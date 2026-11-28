@@ -24,6 +24,8 @@ SENTRY_HOST = re.compile(r"^https://(?:[a-z]{2}\.)?sentry\.io$")   # sentry.io, 
 TESTER_EMAIL = "paul.tester@courtbook.test"
 NO_SUCH_USER = "00000000-0000-0000-0000-000000000000"
 APP_JSON = pathlib.Path("mobile/app.json")
+# Sent with every request: names this tool truthfully instead of the library default (Python-urllib/3.x).
+USER_AGENT = "courtbook-credential-check/1.0 (+https://github.com/paulsaad/courtbook)"
 MODES = {"expo": {"eas", "eas-live"}, "sentry": {"eas"}, "service-key": {"staging-db"},
          "tester-password": {"staging-db"}}
 
@@ -50,12 +52,13 @@ def b64json(part):
 
 
 def http(method, url, headers, body=None, timeout=20):
-    """One request, no retry, no redirects. Returns (status, parsed JSON or None). Never raises with data."""
+    """One request, no retry, no redirects. Returns (status, parsed JSON or None, whether the body was JSON).
+    Never raises with data."""
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *a, **k):
             return None
     opener = urllib.request.build_opener(NoRedirect)
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    req = urllib.request.Request(url, data=body, headers={"user-agent": USER_AGENT, **headers}, method=method)
     try:
         with opener.open(req, timeout=timeout) as r:
             status, raw = r.status, r.read(65536)
@@ -68,9 +71,27 @@ def http(method, url, headers, body=None, timeout=20):
     except Exception:
         raise Refused("Could not reach the service (network). One attempt only; nothing was changed.") from None
     try:
-        return status, json.loads(raw.decode("utf-8")) if raw else None
+        return status, (json.loads(raw.decode("utf-8")) if raw else None), bool(raw)
     except Exception:
-        return status, None
+        return status, None, False
+
+
+def forbidden(service):
+    """A 403 that carries no error response from the service itself: say only what is known."""
+    return Refused(f"{service} answered HTTP 403 (forbidden) without an error response from {service}. This alone "
+                   "does not show whether the credential is valid: the refusal may come from the service or from the "
+                   "network in front of it.")
+
+
+def expo_error_code(data):
+    """The first GraphQL error code (a fixed enum such as UNAUTHORIZED_ERROR); never the message."""
+    errors = data.get("errors") if isinstance(data, dict) else None
+    for e in errors if isinstance(errors, list) else []:
+        ext = e.get("extensions") if isinstance(e, dict) else None
+        code = (ext.get("errorCode") or ext.get("code")) if isinstance(ext, dict) else None
+        if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{1,40}", code):
+            return code
+    return None
 
 
 def app_config():
@@ -101,14 +122,20 @@ def check_expo(token, cfg, url=None):
              "... on UserActor { username } ... on Robot { firstName } } "
              "app { byId(appId: $appId) { fullName } } }")
     body = json.dumps({"query": query, "variables": {"appId": cfg["project_id"]}}).encode()
-    status, data = http("POST", url, {"authorization": f"Bearer {token}", "content-type": "application/json"}, body)
-    if status in (401, 403):
-        raise Refused(f"Expo refused the token (HTTP {status}).")
+    status, data, is_json = http("POST", url, {"authorization": f"Bearer {token}", "content-type": "application/json"}, body)
+    code = expo_error_code(data) if is_json else None
+    if status == 401:
+        raise Refused("Expo refused the token (HTTP 401).")
+    if status == 403:
+        if code:
+            raise Refused(f"Expo answered HTTP 403 with error code {code}.")
+        raise forbidden("Expo")
     if status != 200 or not isinstance(data, dict):
         raise Refused(f"Unexpected answer from Expo (HTTP {status}).")
     actor = (data.get("data") or {}).get("meActor")
     if not actor:
-        raise Refused("Expo did not accept the token (no account for it).")
+        raise Refused(f"Expo did not accept the token (error code {code})." if code else
+                      "Expo did not accept the token (no account for it).")
     app = ((data.get("data") or {}).get("app") or {}).get("byId") or {}
     want = f"@{cfg['owner']}/{cfg['slug']}"
     if app.get("fullName") != want:
@@ -152,14 +179,16 @@ def check_sentry(token, cfg, host_ok=None):
                       f"'{cfg['sentry_org']}'.")
     # "List a Project's Releases" (GET): documented as allowed for org:ci tokens. Read only.
     url = f"{region}/api/0/projects/{org}/{cfg['sentry_project']}/releases/?per_page=1"
-    status, _ = http("GET", url, {"authorization": f"Bearer {token}"})
+    status, _, is_json = http("GET", url, {"authorization": f"Bearer {token}"})
     if status == 200:
         return [f"Sentry organization (from the token, matches mobile/app.json): {org}",
                 f"Sentry server: {region}  Project: {cfg['sentry_project']}",
                 "PASS: the token is accepted for this organization and project (read-only release list). "
                 "Upload itself is proven by the next staging build."]
+    if status == 403 and not is_json:
+        raise forbidden("Sentry")
     reason = {401: "Sentry refused the token (revoked or wrong).",
-              403: "The token is valid but not allowed to read this project's releases.",
+              403: "Sentry answered HTTP 403: this token is not allowed to read this project's releases.",
               404: "Sentry does not know this organization/project for this token."}.get(status)
     raise Refused(reason or f"Unexpected answer from Sentry (HTTP {status}).")
 
@@ -199,13 +228,20 @@ def check_service_key(key, base=None):
         headers["authorization"] = f"Bearer {key}"
     # Asks for a user that cannot exist. Only the server key gets past the admin check to "not found";
     # no user data is returned and nothing changes.
-    status, data = http("GET", f"{base}/auth/v1/admin/users/{NO_SUCH_USER}", headers)
+    status, data, is_json = http("GET", f"{base}/auth/v1/admin/users/{NO_SUCH_USER}", headers)
     code = (data or {}).get("error_code") if isinstance(data, dict) else None
-    if status == 404 and code in (None, "user_not_found"):
+    msg = (data or {}).get("msg") if isinstance(data, dict) else None
+    # PASS needs Supabase's own "user not found" answer (JSON): an empty or non-JSON 404 is not evidence.
+    if status == 404 and is_json and (code == "user_not_found" or (code is None and msg == "User not found")):
         return [f"Key kind: {kind}",
                 "PASS: Supabase accepted it as the staging server key (admin request, answer 'not found'; no data returned)."]
-    reason = {401: "Supabase refused the key (invalid or not this project's).",
-              403: "Supabase accepted the key but it is not the server key (admin access refused)."}.get(status)
+    if status == 403:
+        if is_json and code == "not_admin":
+            raise Refused("Supabase accepted the key but it is not the server key (admin access refused).")
+        if not is_json:
+            raise forbidden("Supabase")
+        raise Refused("Supabase answered HTTP 403 (forbidden) for the admin request.")
+    reason = {401: "Supabase refused the key (invalid or not this project's)."}.get(status)
     raise Refused(reason or f"Unexpected answer from Supabase (HTTP {status}).")
 
 
