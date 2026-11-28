@@ -12,6 +12,9 @@ HOST=aws-0-eu-central-1.pooler.supabase.com
 PW='Rh9-k2#q@w/x:z%Y'                                   # raw form (decoded)
 PWENC=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$PW")
 GOOD="postgresql://postgres.$REF:$PWENC@$HOST:5432/postgres"
+# R1: fake password fragments that malformed strings below place in the user, host, port or database
+# position; none may ever appear in the output or the step summary
+FAKES=(S3cretPassw0rd Hostleak9 hostleak9 Tail7x 48213 DbLeak77pw LeakFromPsql42)
 pass=0; failn=0; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 
 # run_case <id> <label> <want PASS|FAIL> <expected text> <env name> <url> [extra env...]
@@ -26,8 +29,8 @@ run_case() {
   [ -n "$why" ] || grep -qF -- "$text" <<<"$out" || why="missing text: $text"
   # nothing secret in output or summary, except the ::add-mask:: commands GitHub consumes (never shown)
   local shown; shown=$(grep -v '^::add-mask::' <<<"$out"; cat "$sum")
-  for s in "$PW" "$PWENC" "$url" "wrong-$PW" ; do
-    [ -n "$why" ] || [ ${#s} -lt 6 ] || ! grep -qF -- "$s" <<<"$shown" || why="printed a secret"
+  for s in "$PW" "$PWENC" "$url" "wrong-$PW" "${FAKES[@]}"; do
+    [ -n "$why" ] || [ ${#s} -lt 5 ] || ! grep -qF -- "$s" <<<"$shown" || why="printed a secret"
   done
   if [ -z "$why" ]; then pass=$((pass+1)); echo "ok   $id $label"
   else failn=$((failn+1)); echo "FAIL $id $label — $why"; sed 's/^/     | /' <<<"$out"; fi
@@ -44,10 +47,22 @@ run_case V6  "placeholder password"         FAIL "placeholder"           staging
 run_case V7  "no password"                  FAIL "no password"           staging-db "postgresql://postgres.$REF@$HOST:5432/postgres" "${NOPSQL[@]}"
 run_case V8  "other database name"          FAIL "is not postgres"       staging-db "postgresql://postgres.$REF:$PWENC@$HOST:5432/other" "${NOPSQL[@]}"
 run_case V9  "extra parameters"             FAIL "extra parameters"      staging-db "$GOOD?options=-c%20x" "${NOPSQL[@]}"
-run_case V10 "not a pooler host"            FAIL "not a Supabase pooler" staging-db "postgresql://postgres.$REF:$PWENC@evil.example.com:5432/postgres" "${NOPSQL[@]}"
+run_case V10 "not a pooler host"            FAIL "not a Supabase Session pooler" staging-db "postgresql://postgres.$REF:$PWENC@evil.example.com:5432/postgres" "${NOPSQL[@]}"
 run_case V11 "stray space / bad port"       FAIL "not a valid"           staging-db "postgresql://postgres.$REF:$PWENC@$HOST:54 32/postgres" "${NOPSQL[@]}"
 run_case V12 "wrong scheme"                 FAIL "postgresql://"         staging-db "mysql://postgres.$REF:$PWENC@$HOST:5432/postgres" "${NOPSQL[@]}"
 run_case V13 "unknown environment name"     FAIL "environment must be"   live-backup "$GOOD"                             "${NOPSQL[@]}"
+
+echo "— R1: a malformed string never echoes any part of itself (each case asserts no fake fragment is shown)"
+run_case R1a "':' before the password missing"    FAIL "':' between user name and password is missing" staging-db "postgresql://postgres.$REF@S3cretPassw0rd@$HOST:5432/postgres" "${NOPSQL[@]}"
+run_case R1b "user name and password swapped"     FAIL "The user name is not postgres.$REF" staging-db "postgresql://S3cretPassw0rd:postgres.$REF@$HOST:5432/postgres" "${NOPSQL[@]}"
+run_case R1c "unencoded @ and / put password in host" FAIL "The host is not a Supabase Session pooler host" staging-db "postgresql://postgres.$REF:Pw1@Hostleak9/Tail7x@$HOST:5432/postgres" "${NOPSQL[@]}"
+run_case R1d "password digits in the port position" FAIL "The port is not the Session pooler port 5432" staging-db "postgresql://postgres.$REF:x@$HOST:48213/postgres" "${NOPSQL[@]}"
+run_case R1e "password in the database position"   FAIL "The database name is not postgres" staging-db "postgresql://postgres.$REF:x@$HOST:5432/DbLeak77pw" "${NOPSQL[@]}"
+run_case R1f "every refusal states the expected form" FAIL "Expected form: postgresql://postgres.$REF:<password>@" staging-db "postgresql://S3cretPassw0rd:postgres.$REF@$HOST:5432/postgres" "${NOPSQL[@]}"
+# psql itself printing a fragment of the password: its message is withheld
+printf '#!/bin/sh\necho "FATAL: unexpected LeakFromPsql42 $PGPASSWORD" >&2\nexit 2\n' > "$T/psql-noisy"; chmod +x "$T/psql-noisy"
+run_case R1g "an unknown psql message is withheld"  FAIL "its message is not shown"         staging-db "postgresql://postgres.$REF:LeakFromPsql42$PWENC@$HOST:5432/postgres" PSQL="$T/psql-noisy"
+run_case R1h "an unexpected error gives fixed text" FAIL "unexpected error in the check"    staging-db "$GOOD" PSQL=/nonexistent/psql
 
 if ! psql -d postgres -Atc 'select 1' >/dev/null 2>&1; then
   echo "— part 2 skipped: no local PostgreSQL for this user (run with sudo -u postgres)"

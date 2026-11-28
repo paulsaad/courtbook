@@ -35,12 +35,18 @@ rollback;
 """
 
 
+EXPECTED = (f"Expected form: postgresql://postgres.{STAGING_REF}:<password>@aws-<n>-<region>.pooler.supabase.com"
+            ":5432/postgres (Supabase → Connect → Session pooler).")
+
+
 class Refused(Exception):
-    pass
+    """A refusal. Its message is a fixed text: it never repeats any part of the string (R1)."""
 
 
 def validate(url):
-    """Return the connection parts, or raise Refused with a reason that contains no secret."""
+    """Return the connection parts, or raise Refused. Refusal texts are fixed: they say what is expected and
+    never echo a value read from the string, because in a malformed string any part (user, host, port,
+    database) may contain the password, and GitHub masks only the whole secret."""
     if not url:
         raise Refused("STAGING_DB_URL is empty in this job (the environment has no such secret).")
     if LIVE_REF in url:
@@ -51,7 +57,7 @@ def validate(url):
         u = urlsplit(url)
         port = u.port
     except ValueError:
-        raise Refused("The string is not a valid postgresql:// address (check for stray spaces or characters).")
+        raise Refused("The string is not a valid postgresql:// address (check for stray spaces or characters).") from None
     if u.scheme not in ("postgresql", "postgres"):
         raise Refused("The string must start with postgresql://.")
     host = (u.hostname or "").lower()
@@ -59,18 +65,19 @@ def validate(url):
         raise Refused("This is the Direct connection string. Use the Session pooler string "
                       "(GitHub's runners cannot reach the direct host).")
     if not POOLER_HOST.match(host):
-        raise Refused(f"Host '{host}' is not a Supabase pooler host (aws-…pooler.supabase.com).")
+        raise Refused("The host is not a Supabase Session pooler host (aws-<n>-<region>.pooler.supabase.com).")
     if port == 6543:
         raise Refused("Port 6543 is the Transaction pooler. Use the Session pooler string (port 5432).")
     if port != 5432:
-        raise Refused(f"Port {port} is not the Session pooler port 5432.")
+        raise Refused("The port is not the Session pooler port 5432.")
     user = unquote(u.username or "")
     if user != f"postgres.{STAGING_REF}":
-        raise Refused(f"User '{user}' is not postgres.{STAGING_REF} (the staging project's pooler user).")
+        raise Refused(f"The user name is not postgres.{STAGING_REF} (the staging project's pooler user), or the "
+                      "':' between user name and password is missing.")
     if not u.password:
         raise Refused("The string has no password (expected postgres.<ref>:<password>@…).")
     if u.path != "/postgres":
-        raise Refused(f"Database '{u.path.lstrip('/')}' is not postgres.")
+        raise Refused("The database name is not postgres.")
     extra = [k for k, _ in parse_qsl(u.query, keep_blank_values=True) if k != "sslmode"]
     if extra or u.fragment:
         raise Refused("The string has extra parameters after the database name; use Supabase's string as shown.")
@@ -107,25 +114,19 @@ def connect(parts, psql="psql"):
     return r.returncode, r.stdout, r.stderr
 
 
-def redact(text, parts):
-    for secret in {parts.get("password"), parts.get("raw_password")}:
-        if secret:
-            text = text.replace(secret, "***")
-    return text
-
-
 def main():
     env_name = os.environ.get("ENV_NAME", "")
     url = os.environ.get("DB_URL", "")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
-    lines = [f"Environment: {env_name or '?'}"]
+    lines = [f"Environment: {env_name if env_name in ENVIRONMENTS else '(not one of the allowed names)'}"]
 
     def finish(ok, reason):
         lines.append(("PASS: " if ok else "FAIL: ") + reason)
         print("\n".join(lines))
         if summary:
             with open(summary, "a") as f:
-                f.write(f"### Database secret check: `{env_name}` — {'PASS' if ok else 'FAIL'}\n")
+                shown = env_name if env_name in ENVIRONMENTS else "?"
+                f.write(f"### Database secret check: `{shown}` — {'PASS' if ok else 'FAIL'}\n")
                 f.write("".join(f"- {l}\n" for l in lines))
         sys.exit(0 if ok else 1)
 
@@ -134,7 +135,7 @@ def main():
     try:
         parts = validate(url)
     except Refused as e:
-        finish(False, f"{e} Nothing was sent to any database.")
+        finish(False, f"{e} {EXPECTED} Nothing was sent to any database.")
     # Hide the password in GitHub's log even if some tool echoes it (GitHub already hides the whole string).
     for secret in {parts["password"], parts["raw_password"]}:
         print(f"::add-mask::{secret}")
@@ -143,7 +144,9 @@ def main():
               f"User: {parts['user']}  Password: present (not shown)"]
     rc, out, err = connect(parts, os.environ.get("PSQL", "psql"))
     if rc != 0:
-        reason = classify(err) or ("psql failed: " + redact(err.strip().splitlines()[-1] if err.strip() else "no message", parts))
+        # Only known, fixed explanations are shown; any other psql message is withheld, since it could
+        # contain part of the connection settings.
+        reason = classify(err) or f"psql failed (exit {rc}); its message is not shown in case it contains part of the connection settings."
         finish(False, reason + " One attempt only; nothing was changed.")
     got = dict(l.split("|", 1) for l in out.splitlines() if "|" in l)
     lines += [f"Connected as {got.get('user', '?')} to {got.get('database', '?')}",
@@ -160,4 +163,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException:
+        # Never a traceback: an exception message could carry part of the string. Fixed text only.
+        print("FAIL: unexpected error in the check (details withheld so no part of the connection settings "
+              "can appear). Nothing was changed.")
+        sys.exit(1)
