@@ -49,6 +49,11 @@ def validate(url):
     database) may contain the password, and GitHub masks only the whole secret."""
     if not url:
         raise Refused("STAGING_DB_URL is empty in this job (the environment has no such secret).")
+    # R1-b: Python's URL parser silently drops a literal tab or line break, which would mask and send a
+    # different password; any literal control character is refused before parsing.
+    if any(ord(c) < 32 or ord(c) == 127 for c in url):
+        raise Refused("The string contains a control character (such as a line break or tab). "
+                      "Copy it again as one line.")
     if LIVE_REF in url:
         raise Refused(f"The string contains the LIVE project ref {LIVE_REF}. Nothing was tried.")
     if "YOUR-PASSWORD" in url:
@@ -76,6 +81,11 @@ def validate(url):
                       "':' between user name and password is missing.")
     if not u.password:
         raise Refused("The string has no password (expected postgres.<ref>:<password>@…).")
+    # R1-b: a control character (for example an encoded line break, %0A or %0D) would split the
+    # ::add-mask:: command, leaving the rest of the password unmasked. Refused before any mask or connection.
+    if any(ord(c) < 32 or ord(c) == 127 for c in unquote(u.password)):
+        raise Refused("The password contains a control character (such as an encoded line break %0A or %0D). "
+                      "Copy the password again without line breaks.")
     if u.path != "/postgres":
         raise Refused("The database name is not postgres.")
     extra = [k for k, _ in parse_qsl(u.query, keep_blank_values=True) if k != "sslmode"]

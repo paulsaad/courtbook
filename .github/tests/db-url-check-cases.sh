@@ -14,7 +14,7 @@ PWENC=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]
 GOOD="postgresql://postgres.$REF:$PWENC@$HOST:5432/postgres"
 # R1: fake password fragments that malformed strings below place in the user, host, port or database
 # position; none may ever appear in the output or the step summary
-FAKES=(S3cretPassw0rd Hostleak9 hostleak9 Tail7x 48213 DbLeak77pw LeakFromPsql42)
+FAKES=(S3cretPassw0rd Hostleak9 hostleak9 Tail7x 48213 DbLeak77pw LeakFromPsql42 NewlineSecret77 CarriageSecret88 MixedSecret99 LiteralSecret55)
 pass=0; failn=0; T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 
 # run_case <id> <label> <want PASS|FAIL> <expected text> <env name> <url> [extra env...]
@@ -28,7 +28,8 @@ run_case() {
   [ "$got" = "$want" ] || why="expected $want, got $got"
   [ -n "$why" ] || grep -qF -- "$text" <<<"$out" || why="missing text: $text"
   # nothing secret in output or summary, except the ::add-mask:: commands GitHub consumes (never shown)
-  local shown; shown=$(grep -v '^::add-mask::' <<<"$out"; cat "$sum")
+  # a carriage return counts as a line break, as in GitHub's log: text after it on a mask line is shown
+  local shown; shown=$(tr '\r' '\n' <<<"$out" | grep -v '^::add-mask::'; tr '\r' '\n' < "$sum")
   for s in "$PW" "$PWENC" "$url" "wrong-$PW" "${FAKES[@]}"; do
     [ -n "$why" ] || [ ${#s} -lt 5 ] || ! grep -qF -- "$s" <<<"$shown" || why="printed a secret"
   done
@@ -63,6 +64,17 @@ run_case R1f "every refusal states the expected form" FAIL "Expected form: postg
 printf '#!/bin/sh\necho "FATAL: unexpected LeakFromPsql42 $PGPASSWORD" >&2\nexit 2\n' > "$T/psql-noisy"; chmod +x "$T/psql-noisy"
 run_case R1g "an unknown psql message is withheld"  FAIL "its message is not shown"         staging-db "postgresql://postgres.$REF:LeakFromPsql42$PWENC@$HOST:5432/postgres" PSQL="$T/psql-noisy"
 run_case R1h "an unexpected error gives fixed text" FAIL "unexpected error in the check"    staging-db "$GOOD" PSQL=/nonexistent/psql
+# R1-b: a control character in the decoded password would split the ::add-mask:: command
+run_case R1i "encoded line feed %0A in the password" FAIL "contains a control character" staging-db "postgresql://postgres.$REF:abc%0ANewlineSecret77@$HOST:5432/postgres" "${NOPSQL[@]}"
+run_case R1j "encoded carriage return %0D"           FAIL "contains a control character" staging-db "postgresql://postgres.$REF:abc%0DCarriageSecret88@$HOST:5432/postgres" "${NOPSQL[@]}"
+run_case R1k "%0D%0A, tab %09 and DEL %7F"           FAIL "contains a control character" staging-db "postgresql://postgres.$REF:a%09b%7Fc%0D%0AMixedSecret99@$HOST:5432/postgres" "${NOPSQL[@]}"
+run_case R1m "literal line break inside the password" FAIL "contains a control character" staging-db "$(printf 'postgresql://postgres.%s:abc\nLiteralSecret55@%s:5432/postgres' "$REF" "$HOST")" "${NOPSQL[@]}"
+run_case R1n "literal tab inside the password"        FAIL "contains a control character" staging-db "$(printf 'postgresql://postgres.%s:abc\tLiteralSecret55@%s:5432/postgres' "$REF" "$HOST")" "${NOPSQL[@]}"
+# refused before any mask command is emitted (so no mask command can be split)
+cc_out=$(for s in "abc%0ANewlineSecret77" "abc%0DCarriageSecret88" "a%09b%7Fc%0D%0AMixedSecret99" "$(printf 'abc\nLiteralSecret55')"; do
+  env -i PATH="$PATH" ENV_NAME=staging-db DB_URL="postgresql://postgres.$REF:$s@$HOST:5432/postgres" PSQL=/bin/false python3 -I "$CHECK" 2>&1; done)
+if ! grep -q '::add-mask::' <<<"$cc_out"; then pass=$((pass+1)); echo "ok   R1l no mask command is emitted for a refused control character"
+else failn=$((failn+1)); echo "FAIL R1l a mask command was emitted"; fi
 
 if ! psql -d postgres -Atc 'select 1' >/dev/null 2>&1; then
   echo "— part 2 skipped: no local PostgreSQL for this user (run with sudo -u postgres)"
