@@ -1,0 +1,28 @@
+name: Workflow checks
+
+# G1/G2: every credential is read only inside the GitHub environment that holds it, and the
+# credential guard behaves as specified. Reads the workflow files only; uses no secret.
+on:
+  pull_request:
+    paths: [".github/**"]
+  push:
+    paths: [".github/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  credentials:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: YAML reader
+        run: python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --user 'pyyaml==6.0.2'
+      - name: Each credential only inside its environment
+        run: python3 .github/tests/credential-environments.py
+      - name: The check catches each way of undoing it
+        run: bash .github/tests/credential-environments-mutations.sh
+      - name: Credential guard, case by case
+        run: bash .github/tests/secret-guard-cases.sh
