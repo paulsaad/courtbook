@@ -32,6 +32,63 @@ GUARD_JOBS = {"target": ("eas-target", EAS), "placement": ("placement", STAGING_
 # placement guard; instead it is held to exactly this shape (see the rules below).
 DBCHECK_FILE, DBCHECK_EXPR, DBCHECK_ENVS = "db-url-check.yml", "${{ inputs.environment }}", {"staging-db", "staging-backup"}
 DBCHECK_RUN = "python3 -I .github/scripts/db-url-check.py"
+# credential-check.yml: the read-only test of the other environment credentials, same reason (it must run
+# while repository copies exist). Held to this exact shape: job -> environment, condition, secrets, and the
+# only steps allowed to receive a secret (command -> exact env keys).
+CREDCHECK_FILE, CREDCHECK_ENVS = "credential-check.yml", {"eas", "eas-live", "staging-db"}
+_CC = "python3 -I .github/scripts/credential-check.py "
+CREDCHECK_JOBS = {
+    "expo": {"env": "${{ inputs.environment }}",
+             "if": "inputs.environment == 'eas' || inputs.environment == 'eas-live'",
+             "steps": {_CC + "expo": {"EXPO_TOKEN": "EXPO_TOKEN", "ENV_NAME": None},
+                       _CC + "sentry": {"SENTRY_AUTH_TOKEN": "SENTRY_AUTH_TOKEN", "ENV_NAME": None}}},
+    "staging": {"env": "staging-db", "if": "inputs.environment == 'staging-db'",
+                "steps": {_CC + "service-key": {"SERVICE_KEY": "STAGING_SERVICE_ROLE_KEY", "ENV_NAME": None},
+                          _CC + "tester-password": {"TESTER_PASSWORD": "STAGING_TESTER_PASSWORD",
+                                                    "DB_URL": "STAGING_DB_URL", "ENV_NAME": None}}},
+}
+
+
+def check_credcheck(name, doc, jobs, trig):
+    inputs = ((doc.get("on", doc.get(True)) or {}).get("workflow_dispatch") or {}).get("inputs") or {}
+    opts = set((inputs.get("environment") or {}).get("options") or [])
+    if not opts or not opts <= CREDCHECK_ENVS:
+        err(name, "-", f"environment choices must be within {sorted(CREDCHECK_ENVS)} (got {sorted(opts)})")
+    if trig != {"workflow_dispatch"}:
+        err(name, "-", f"must be manual only (triggers: {sorted(trig)})")
+    if doc.get("permissions") != {}:
+        err(name, "-", "workflow permissions must be {}")
+    for jname, job in jobs.items():
+        if jname == "context":
+            if env_of(job) is not None:
+                err(name, jname, "context job must name no environment")
+            for m in REF.finditer(yaml.safe_dump(job, width=10_000)):
+                if not m.group(2):
+                    err(name, jname, f"context job reads the value of {m.group(1)}")
+            continue
+        spec = CREDCHECK_JOBS.get(jname)
+        body = yaml.safe_dump(job, width=10_000)
+        if spec is None:
+            if "secrets." in body:
+                err(name, jname, "only the expo and staging jobs of credential-check.yml may read secrets")
+            continue
+        if env_of(job) != spec["env"]:
+            err(name, jname, f"environment must be {spec['env']}")
+        if str(job.get("if", "")).strip() != spec["if"]:
+            err(name, jname, f"condition must be exactly: {spec['if']}")
+        if (job.get("permissions") or {}) != {"contents": "read"}:
+            err(name, jname, "job permissions must be contents: read")
+        for s in job.get("steps", []):
+            sb = yaml.safe_dump(s, width=10_000)
+            if "secrets." not in sb:
+                continue
+            want = spec["steps"].get(s.get("run"))
+            got = {k: (m.group(1) if (m := re.fullmatch(r"\$\{\{ secrets\.([A-Z0-9_]+) \}\}", str(v))) else None)
+                   for k, v in (s.get("env") or {}).items()}
+            if want is None or got != want or any(k in sb for k in ("secrets.GITHUB_TOKEN",)):
+                err(name, jname, f"step {s.get('name')!r}: only the listed credential-check commands may receive "
+                                 "secrets, each with exactly its own credential")
+
 
 REF = re.compile(r"secrets\.([A-Za-z0-9_]+)(\s*(?:!=|==)\s*'')?")
 errors = []
@@ -66,6 +123,8 @@ for path in sorted(WF.glob("*.yml")):
     if "secrets." in yaml.safe_dump(doc.get("env", {})):
         err(name, "-", "workflow-level env reads a secret (every job would get it)")
     jobs = doc.get("jobs", {})
+    if name == CREDCHECK_FILE:
+        check_credcheck(name, doc, jobs, trig)
     for jname, job in jobs.items():
         body = yaml.safe_dump(job, width=10_000)
         env = env_of(job)
@@ -75,11 +134,14 @@ for path in sorted(WF.glob("*.yml")):
         for m in REF.finditer(body):
             secret, presence = m.group(1), m.group(2)
             if presence:
-                context_ok = name == DBCHECK_FILE and jname == "context" and secret == "STAGING_DB_URL"
+                context_ok = jname == "context" and ((name == DBCHECK_FILE and secret == "STAGING_DB_URL") or
+                                                     (name == CREDCHECK_FILE and secret in EAS | STAGING_DB))
                 if env is not None or (jname not in GUARD_JOBS and not context_ok):
                     err(name, jname, f"presence check of {secret} outside a guard job without environment")
                 continue
             used.add(secret)
+            if name == CREDCHECK_FILE:
+                continue                 # held to its exact shape by check_credcheck()
             if secret in PUBLIC:
                 continue
             if secret not in ALLOWED:
@@ -105,7 +167,8 @@ for path in sorted(WF.glob("*.yml")):
             err(name, jname, "reads both Expo/Sentry and staging-database credentials")
         # gated jobs need their guard, and the guard must check every privileged secret the job reads
         for guard, (mode, covers) in GUARD_JOBS.items():
-            gated = (guard == "target" and env == EAS_EXPR) or (guard == "placement" and env == "staging-db")
+            gated = ((guard == "target" and env == EAS_EXPR) or (guard == "placement" and env == "staging-db")) \
+                and name != CREDCHECK_FILE
             if not gated:
                 continue
             if guard not in needs:
