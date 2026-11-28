@@ -61,5 +61,20 @@ mut M14 "guard job given an environment"           "guard job must name no envir
 mut M15 "workflow-level env reads a secret"         "workflow-level env reads a secret" \
   'sub("staging-db.yml", "\njobs:\n", "\nenv:\n  X: ${{ secrets.STAGING_DB_URL }}\n\njobs:\n")'
 
+if [ -f "$SRC/db-url-check.yml" ]; then
+mut M16 "database check may also choose live-backup"   "environment choices must be within" \
+  'sub("db-url-check.yml", "options: [staging-db, staging-backup]", "options: [staging-db, staging-backup, live-backup]")'
+mut M17 "database check also reads the server key"      "only STAGING_DB_URL" \
+  'sub("db-url-check.yml", "          DB_URL: ${{ secrets.STAGING_DB_URL }}\n", "          DB_URL: ${{ secrets.STAGING_DB_URL }}\n          K: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}\n")'
+mut M18 "database check runs another command"           "the only step with a secret must be" \
+  'sub("db-url-check.yml", "        run: python3 -I .github/scripts/db-url-check.py\n", "        run: python3 -I .github/scripts/db-url-check.py; psql \"$DB_URL\" -c \"select 1\"\n")'
+mut M19 "database check also runs on push"              "must be manual only" \
+  'sub("db-url-check.yml", "on:\n  workflow_dispatch:\n", "on:\n  push:\n  workflow_dispatch:\n")'
+mut M20 "hand-chosen environment used by another workflow" "only db-url-check.yml may" \
+  'f["other.yml"] = "on:\n  workflow_dispatch:\n    inputs:\n      environment:\n        type: choice\n        options: [staging-db]\njobs:\n  x:\n    runs-on: ubuntu-latest\n    environment: ${{ inputs.environment }}\n    steps:\n      - run: echo\n        env:\n          D: ${{ secrets.STAGING_DB_URL }}\n"'
+mut M21 "database check gets write access"              "permissions must be" \
+  'sub("db-url-check.yml", "    permissions:\n      contents: read\n", "    permissions:\n      contents: write\n")'
+fi
+
 echo "$pass passed, $failn failed"
 [ "$failn" -eq 0 ]
