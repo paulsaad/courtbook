@@ -30,6 +30,7 @@
       "channel": "production"
     },
     "staging": {
+      "autoIncrement": true,
       "distribution": "internal",
       "environment": "development",
       "android": {
