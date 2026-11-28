@@ -27,6 +27,11 @@ for name in ("AUTH_MONITOR_HEALTHCHECKS", "AUTH_MONITOR_LOGS_TOKEN", "AUTH_MONIT
     ALLOWED[name] = {"auth-monitor"}
 PUBLIC = {"STAGING_SUPABASE_URL", "STAGING_ANON_KEY", "SENTRY_DSN", "GITHUB_TOKEN"}  # stay repository-level
 GUARD_JOBS = {"target": ("eas-target", EAS), "placement": ("placement", STAGING_DB)}
+# db-url-check.yml: the read-only test of STAGING_DB_URL in an environment. Its check job names the
+# environment chosen by hand and must work while a repository copy still exists, so it has no
+# placement guard; instead it is held to exactly this shape (see the rules below).
+DBCHECK_FILE, DBCHECK_EXPR, DBCHECK_ENVS = "db-url-check.yml", "${{ inputs.environment }}", {"staging-db", "staging-backup"}
+DBCHECK_RUN = "python3 -I .github/scripts/db-url-check.py"
 
 REF = re.compile(r"secrets\.([A-Za-z0-9_]+)(\s*(?:!=|==)\s*'')?")
 errors = []
@@ -70,7 +75,8 @@ for path in sorted(WF.glob("*.yml")):
         for m in REF.finditer(body):
             secret, presence = m.group(1), m.group(2)
             if presence:
-                if env is not None or jname not in GUARD_JOBS:
+                context_ok = name == DBCHECK_FILE and jname == "context" and secret == "STAGING_DB_URL"
+                if env is not None or (jname not in GUARD_JOBS and not context_ok):
                     err(name, jname, f"presence check of {secret} outside a guard job without environment")
                 continue
             used.add(secret)
@@ -78,8 +84,23 @@ for path in sorted(WF.glob("*.yml")):
                 continue
             if secret not in ALLOWED:
                 err(name, jname, f"secret {secret} is not classified (add it to an environment or to PUBLIC)")
+            elif env == DBCHECK_EXPR:
+                if name != DBCHECK_FILE or secret != "STAGING_DB_URL":
+                    err(name, jname, f"reads {secret} in a hand-chosen environment (only {DBCHECK_FILE} may, and only STAGING_DB_URL)")
             elif env not in ALLOWED[secret]:
                 err(name, jname, f"reads {secret} in environment {env!r}; allowed: {sorted(ALLOWED[secret])}")
+        if env == DBCHECK_EXPR and name == DBCHECK_FILE:
+            inputs = ((doc.get("on", doc.get(True)) or {}).get("workflow_dispatch") or {}).get("inputs") or {}
+            opts = set((inputs.get("environment") or {}).get("options") or [])
+            if not opts or not opts <= DBCHECK_ENVS:
+                err(name, jname, f"environment choices must be within {sorted(DBCHECK_ENVS)} (got {sorted(opts)})")
+            if trig != {"workflow_dispatch"}:
+                err(name, jname, f"must be manual only (triggers: {sorted(trig)})")
+            readers = [s for s in job.get("steps", []) if "secrets." in yaml.safe_dump(s)]
+            if len(readers) != 1 or readers[0].get("run") != DBCHECK_RUN or set(readers[0].get("env", {})) != {"DB_URL", "ENV_NAME"}:
+                err(name, jname, f"the only step with a secret must be `{DBCHECK_RUN}` with env DB_URL and ENV_NAME")
+            if (job.get("permissions") or {}) != {"contents": "read"} or doc.get("permissions") != {}:
+                err(name, jname, "permissions must be {} for the workflow and contents: read for this job")
         if used & EAS and used & STAGING_DB:
             err(name, jname, "reads both Expo/Sentry and staging-database credentials")
         # gated jobs need their guard, and the guard must check every privileged secret the job reads
