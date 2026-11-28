@@ -44,6 +44,8 @@ drop trigger if exists photo_evidence_on_report on reports;
 drop function if exists photo_evidence_on_report();
 drop table if exists photo_evidence;
 alter table reports drop column if exists legal_hold_released_at;
+-- the server key's table rights on reports as before 0101 (review of #109, finding 1)
+grant insert, update, delete, truncate on reports to service_role;
 drop function if exists is_photo_moderator();
 -- removing the list is itself logged (photo_moderator_off), before the trigger goes
 delete from photo_moderators;

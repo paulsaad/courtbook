@@ -347,4 +347,23 @@ check "H8 within the 30 days the report cannot be deleted (its copies would go w
   "$(q "$(put $B) $(report_b) $(mod) $(hold true) $(hold false) delete from reports where id = $REP;")$(q "$(put $B) $(report_b) $(mod) $(hold true) $(hold false) update reports set legal_hold_released_at = now() - interval '31 days' where id = $REP; delete from reports where id = $REP;")" "^ERR report_on_legal_hold ?ERR moderation_log_is_append_only$"
 check "H9 the release guard is a trigger nobody can call, and the column is not writable by clients" \
   "$(q "$(as $ADMIN) select photo_hold_release_guard();")$(q "$(as $ADMIN) update reports set legal_hold_released_at = null;")" "ERR .*(permission denied|trigger functions can only be called).*"
+# Review of #109, finding 1: the server key could bypass the hold guard through other columns of reports and the copies
+# were purged by the retention trigger, with nothing logged. Each of the three reproduced writes is now refused, the copy
+# stays, and the log is unchanged; the legitimate paths (security-definer functions) still work.
+logn() { echo "select count(*) from moderation_log where report_id = $REP;"; }   # 2: the moderator's hold on and off, nothing more
+check "H10 the server key cannot end the 30 days after a release (legal_hold_released_at = null): refused, copy kept" \
+  "$(q "$(put $B) $(report_b) $(mod) $(hold true) $(age_report) $(hold false) $(svc) update reports set legal_hold_released_at = null where id = $REP;")$(q "$(put $B) $(report_b) $(mod) $(hold true) $(age_report) $(hold false) $(logn) select photo_evidence_purge(); select count(*) from photo_evidence where report_id = $REP;")" "^ERR permission denied for table reports ?2 *0 1$"
+check "H10b … nor back-date the release (31 days ago): refused, copy kept" \
+  "$(q "$(put $B) $(report_b) $(mod) $(hold true) $(age_report) $(hold false) $(svc) update reports set legal_hold_released_at = now() - interval '31 days' where id = $REP;")" "^ERR permission denied for table reports$"
+check "H10c … nor close an OPEN report in the past (status, closed_at 200 days ago): refused; the report stays open with its copy" \
+  "$(q "$(put $B) $(report_b) $(svc) update reports set status = 'dismissed', closed_at = now() - interval '200 days' where id = $REP;")$(q "$(put $B) $(report_b) select status || ' ' || (select count(*) from photo_evidence where report_id = $REP) from reports where id = $REP;")" "^ERR permission denied for table reports ?open 1$"
+check "H10d … nor insert, delete or truncate reports directly" \
+  "$(q "$(svc) insert into reports (reporter_id, target_kind, profile_id, target_key, reason) values ('$A', 'player', '$B', '$B', 'spam');")$(q "$(put $B) $(report_b) $(svc) delete from reports where id = $REP;")$(q "$(svc) truncate reports;")" "^ERR permission denied for table reports ?ERR permission denied for table reports ?ERR permission denied for table reports$"
+check "H10e exact rights: the server key may read reports but not write them" \
+  "$(q "select string_agg(p, '+' order by p) from unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE']) p where has_table_privilege('service_role', 'reports', p);")" "^SELECT$"
+check "H10f the legitimate paths still work as the server key: account deletion (delete_account_data) removes the reporter's feedback and keeps their reports" \
+  "$(q "$(put $B) $(report_b) $(as $A) select send_feedback('app_problem', 'x'); reset role; select count(*) from reports where target_kind = 'feedback';
+        $(fresh $A) select close_my_account('web') is not null; reset role;
+        $(svc) select delete_account_data('$A') is not null; reset role;
+        select (select status from account_deletions where subject_id = '$A') || ' ' || (select count(*) from reports where id = $REP) || ' ' || (select count(*) from reports where target_kind = 'feedback');")" "^ *1 f t t data_removed 1 0$"
 exit $status

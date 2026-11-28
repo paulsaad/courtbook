@@ -18,7 +18,7 @@ case $required in
   all)   echo "$rows" | awk -F'|' '{ d = $3; for (i = 4; i <= NF; i++) d = d "|" $i; printf "%-6s %s%s\n", $2 == "t" ? "ok" : "FAIL", $1, d == "" ? "" : "  — " d }'
          bad=$(echo "$rows" | awk -F'|' '$2 != "t" { print $1 }') ;;
   status) echo "$rows" | awk -F'|' '{ printf "%-6s %s  — %s\n", $NF == "OK" ? "ok" : $NF, $1, $2 }'
-         bad=$(echo "$rows" | awk -F'|' '$NF != "OK" { print $1 }') ;;
+         bad=$(echo "$rows" | awk -F'|' '$NF != "OK" { print NR ": " $1 }') ;;   # row number too: an unnamed failing row still counts
   *) echo "::error::unknown mode $required"; exit 2 ;;
 esac
 if [ -n "$bad" ]; then
