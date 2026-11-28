@@ -54,6 +54,12 @@ select 'Q6 the moderation log accepts the photo actions',
   coalesce((select pg_get_constraintdef(c.oid) from pg_constraint c where c.conname = 'moderation_log_action_check'), 'missing'),
   case when (select pg_get_constraintdef(c.oid) from pg_constraint c where c.conname = 'moderation_log_action_check') like '%view_photo_evidence%' then 'OK' else 'STOP' end
 union all
+select 'Q6b the server key cannot write reports (writes go through the security-definer functions only)',
+  'service_role: ' || coalesce((select string_agg(p, '+' order by p) from unnest(array['INSERT','UPDATE','DELETE','TRUNCATE']) p where has_table_privilege('service_role', 'public.reports', p)), 'none'),
+  case when not has_table_privilege('service_role', 'public.reports', 'INSERT') and not has_table_privilege('service_role', 'public.reports', 'UPDATE')
+        and not has_table_privilege('service_role', 'public.reports', 'DELETE') and not has_table_privilege('service_role', 'public.reports', 'TRUNCATE')
+       then 'OK' else 'STOP' end
+union all
 select 'Q7 (information) photo moderators listed (0 expected: added only after MFA, Paul''s decision 5)',
   case when to_regclass('public.photo_moderators') is not null
        then (xpath('/row/n/text()', query_to_xml('select count(*) as n from public.photo_moderators', false, true, '')))[1]::text

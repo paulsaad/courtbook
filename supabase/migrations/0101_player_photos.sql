@@ -351,6 +351,14 @@ drop trigger if exists photo_hold_release_guard on reports;
 create trigger photo_hold_release_guard before update of legal_hold on reports
   for each row execute function photo_hold_release_guard();
 
+-- Review of #109, finding 1 (28 Nov): the server key kept INSERT, UPDATE, DELETE and TRUNCATE on reports (0074 revoked
+-- them from anon and authenticated only). Through other columns it could end the 30 days after a release
+-- (legal_hold_released_at) or close an open report in the past (status, closed_at), and the retention trigger then
+-- purged the photo copies at once, with nothing logged. Nothing needs those rights: every write to reports goes through
+-- a security-definer function owned by the database owner (report_content, send_feedback, admin_resolve_report,
+-- admin_reopen_report, admin_set_legal_hold, enforce_report_retention, delete_account_data). Reading stays as it was.
+revoke insert, update, delete, truncate on reports from service_role;
+
 -- hide: the photo leaves every viewer at once (the player may upload a new one); a copy is kept with the report
 create or replace function moderator_hide_player_photo(p_report uuid, p_reason text) returns boolean
 language plpgsql security definer set search_path = public as $$
