@@ -35,12 +35,31 @@ SERVICE_ANON = jwt({"iss": "supabase", "ref": REF, "role": "anon"}, "AnonSigCccc
 SERVICE_LIVE = jwt({"iss": "supabase", "ref": LIVE, "role": "service_role"}, "LiveSigEeeeFfff")
 SERVICE_FORGED = jwt({"iss": "supabase", "ref": REF, "role": "service_role"}, "ForgedSigGggg")
 SECRET_GOOD, SECRET_ODD = "sb_secret_GoodNewKey1234567890", "sb_secret_OddAnswerKey987654"
+# HTTP 403 diagnosis: an edge refusal (plain text), a GraphQL auth error, a JSON 403 with a code, ...
+EXPO_EDGE, EXPO_UNAUTH, EXPO_403CODE = ("ExpoEdge403_ab12cd34ef56gh78ij", "ExpoUnauth_ab12cd34ef56gh78ijk",
+                                        "Expo403Code_ab12cd34ef56gh78ij")
+SECRET_EDGE, SECRET_NOTADMIN, SECRET_OLDGOTRUE, SECRET_404TEXT = (
+    "sb_secret_EdgeBlocked12345678", "sb_secret_NotAdmin123456789", "sb_secret_OldGotrue12345678",
+    "sb_secret_TextNotFound1234567")
+EDGE_TEXT = "error code: 1010"
+ua_seen = []
 TESTER_PW = "Tester-Pass-2026!#"
 LEAK_IN_BODY = "BodyLeakMarker7781"
 seen = []
 
 class Stub(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
+    def text(self, code, body):
+        raw = body.encode()
+        self.send_response(code); self.send_header("content-type", "text/plain")
+        self.send_header("content-length", str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def edge(self):
+        """Models an edge rule that refuses Python's default User-Agent before the service sees the request."""
+        ua = self.headers.get("user-agent", "")
+        ua_seen.append(ua)
+        if ua.startswith("Python-urllib") or not ua:
+            self.text(403, EDGE_TEXT); return True
+        return False
     def reply(self, code, obj, headers=()):
         raw = json.dumps(obj).encode()
         self.send_response(code)
@@ -50,6 +69,7 @@ class Stub(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         seen.append(self.path)
         n = int(self.headers.get("content-length", 0)); self.rfile.read(n)
+        if self.edge(): return
         auth = self.headers.get("authorization", "")
         if self.path != "/graphql": return self.reply(404, {})
         if auth == f"Bearer {EXPO_GOOD}":
@@ -60,11 +80,19 @@ class Stub(http.server.BaseHTTPRequestHandler):
                                              "app": {"byId": None}}, "errors": [{"message": LEAK_IN_BODY}]})
         if auth == f"Bearer {EXPO_ERR}":
             return self.reply(200, {"data": None, "errors": [{"message": f"bad {LEAK_IN_BODY} {EXPO_ERR}"}]})
+        if auth == f"Bearer {EXPO_EDGE}":
+            return self.text(403, f"Forbidden {LEAK_IN_BODY}")
+        if auth == f"Bearer {EXPO_UNAUTH}":
+            return self.reply(200, {"data": None, "errors": [{"message": f"{LEAK_IN_BODY} unauthorized",
+                                                             "extensions": {"errorCode": "UNAUTHORIZED_ERROR"}}]})
+        if auth == f"Bearer {EXPO_403CODE}":
+            return self.reply(403, {"errors": [{"message": LEAK_IN_BODY, "extensions": {"errorCode": "FORBIDDEN_ERROR"}}]})
         if auth == f"Bearer {EXPO_REDIR}":
             return self.reply(302, {"m": LEAK_IN_BODY}, [("location", f"{LOCAL}/stolen")])
         return self.reply(401, {"error": f"unauthorized {LEAK_IN_BODY}"})
     def do_GET(self):
         seen.append(self.path)
+        if self.edge(): return
         auth, apikey = self.headers.get("authorization", ""), self.headers.get("apikey", "")
         m = re.fullmatch(r"/api/0/projects/([^/]+)/([^/]+)/releases/\?per_page=1", self.path)
         if m:
@@ -72,11 +100,16 @@ class Stub(http.server.BaseHTTPRequestHandler):
             if m.groups() != ("courtbook", "react-native"): return self.reply(404, {"detail": LEAK_IN_BODY})
             if tok.endswith("_SentryGoodSecret123"): return self.reply(200, [{"version": LEAK_IN_BODY}])
             if tok.endswith("_SentryNoScope4567"): return self.reply(403, {"detail": LEAK_IN_BODY})
+            if tok.endswith("_SentryEdge403x99"): return self.text(403, f"Forbidden {LEAK_IN_BODY}")
             return self.reply(401, {"detail": f"Invalid token {LEAK_IN_BODY}"})
         if self.path == f"/auth/v1/admin/users/{cc.NO_SUCH_USER}":
             if apikey in (SERVICE_GOOD, SECRET_GOOD) and (apikey.startswith("sb_") or auth == f"Bearer {apikey}"):
                 return self.reply(404, {"code": 404, "error_code": "user_not_found", "msg": "User not found"})
             if apikey == SECRET_ODD: return self.reply(200, {"id": LEAK_IN_BODY, "email": "x@y.z"})
+            if apikey == SECRET_EDGE: return self.text(403, f"Forbidden {LEAK_IN_BODY}")
+            if apikey == SECRET_NOTADMIN: return self.reply(403, {"code": 403, "error_code": "not_admin", "msg": LEAK_IN_BODY})
+            if apikey == SECRET_OLDGOTRUE: return self.reply(404, {"code": 404, "msg": "User not found"})
+            if apikey == SECRET_404TEXT: return self.text(404, f"Not Found {LEAK_IN_BODY}")
             if apikey == SERVICE_ANON: return self.reply(403, {"error_code": "not_admin", "msg": LEAK_IN_BODY})
             return self.reply(401, {"msg": f"Invalid JWT {LEAK_IN_BODY}"})
         return self.reply(404, {})
@@ -92,12 +125,15 @@ SENTRY_NOSCOPE = sentry_tok("courtbook", LOCAL, "SentryNoScope4567")
 SENTRY_REVOKED = sentry_tok("courtbook", LOCAL, "SentryRevokedSecret89")
 SENTRY_OTHERORG = sentry_tok("someoneelse", LOCAL, "SentryOtherOrgSecret1")
 SENTRY_EVILHOST = sentry_tok("courtbook", "https://evil.example.com", "SentryEvilHostSecret2")
+SENTRY_EDGE = sentry_tok("courtbook", LOCAL, "SentryEdge403x99")
 
 FAKES = [EXPO_GOOD, EXPO_OTHER, EXPO_BAD, EXPO_ERR, EXPO_REDIR, SENTRY_GOOD, SENTRY_NOSCOPE, SENTRY_REVOKED,
          SENTRY_OTHERORG, SENTRY_EVILHOST, "SentryGoodSecret123", "SentryNoScope4567", "SentryRevokedSecret89",
          "SentryOtherOrgSecret1", "SentryEvilHostSecret2", SERVICE_GOOD, SERVICE_ANON, SERVICE_LIVE, SERVICE_FORGED,
          "SrvGoodSigAaaaBbbb", "ForgedSigGggg", SECRET_GOOD, SECRET_ODD, TESTER_PW, LEAK_IN_BODY,
-         "NewlineFrag881", "CrFrag992", "TesterWrongPw-1234", "DbPassw0rd-Local77", "S3cretPassw0rd"]
+         "NewlineFrag881", "CrFrag992", "TesterWrongPw-1234", "DbPassw0rd-Local77", "S3cretPassw0rd",
+         EXPO_EDGE, EXPO_UNAUTH, EXPO_403CODE, SECRET_EDGE, SECRET_NOTADMIN, SECRET_OLDGOTRUE, SECRET_404TEXT,
+         SENTRY_EDGE, "SentryEdge403x99", EDGE_TEXT]
 passed = failed = 0
 os.chdir(ROOT)
 
@@ -116,13 +152,14 @@ def run(mode, envname, env):
     text = out.getvalue(); summary = pathlib.Path(summ.name).read_text(); os.unlink(summ.name)
     return code, text, summary
 
-def case(cid, label, mode, envname, env, want, text, extra_secrets=()):
+def case(cid, label, mode, envname, env, want, text, extra_secrets=(), absent=()):
     global passed, failed
     code, out, summary = run(mode, envname, env)
     shown = "\n".join(l for l in out.replace("\r", "\n").split("\n") if not l.startswith("::add-mask::")) + summary
     why = ""
     if (code == 0) != (want == "PASS"): why = f"expected {want}, got exit {code}"
     elif text not in out: why = f"missing text: {text}"
+    elif any(a in out for a in absent): why = f"claims something unproven: {[a for a in absent if a in out]}"
     else:
         for s in list(FAKES) + list(extra_secrets):
             if len(s) >= 5 and s in shown: why = f"showed a secret or response text ({s[:4]}…)"; break
@@ -239,6 +276,29 @@ else:
     else: failed += 1; print(f"FAIL T9 rows changed: {n}")
     for db in ("cc_tester", "cc_nouser", "cc_oddhash"): sql("postgres", f"drop database {db}")
     sql("postgres", f'drop role "{U}"')
+
+print("— HTTP 403 diagnosis and User-Agent")
+UNPROVEN = ("refused the token", "Cloudflare", "invalid", "not the server key", "is not allowed")
+ua_seen.clear()
+case("U1", "every request names CourtBook's check", "expo", "eas", {"EXPO_TOKEN": EXPO_GOOD}, "PASS", "Project visible")
+case("U1s", "(Sentry request)", "sentry", "eas", {"SENTRY_AUTH_TOKEN": SENTRY_GOOD}, "PASS", "PASS")
+case("U1k", "(Supabase request)", "service-key", "staging-db", {"SERVICE_KEY": SECRET_GOOD}, "PASS", "PASS")
+if ua_seen and all(u == cc.USER_AGENT for u in ua_seen) and len(ua_seen) == 3:
+    passed += 1; print(f"ok   U1b all three requests sent User-Agent {cc.USER_AGENT}")
+else: failed += 1; print(f"FAIL U1b User-Agents seen: {ua_seen}")
+saved = cc.USER_AGENT; cc.USER_AGENT = "Python-urllib/3.12"
+code, out, _ = run("expo", "eas", {"EXPO_TOKEN": EXPO_GOOD})
+cc.USER_AGENT = saved
+if code == 1 and "without an error response from Expo" in out: passed += 1; print("ok   U2 the stand-in refuses Python's default User-Agent (models the edge rule)")
+else: failed += 1; print("FAIL U2 stand-in edge model"); print(out)
+case("U3", "Expo: 403 without Expo's own answer", "expo", "eas", {"EXPO_TOKEN": EXPO_EDGE}, "FAIL", "does not show whether the credential is valid", absent=UNPROVEN)
+case("U4", "Expo: GraphQL UNAUTHORIZED_ERROR", "expo", "eas", {"EXPO_TOKEN": EXPO_UNAUTH}, "FAIL", "Expo did not accept the token (error code UNAUTHORIZED_ERROR)")
+case("U5", "Expo: 403 with Expo's own error code", "expo", "eas", {"EXPO_TOKEN": EXPO_403CODE}, "FAIL", "HTTP 403 with error code FORBIDDEN_ERROR", absent=("Cloudflare",))
+case("U6", "Sentry: 403 without Sentry's own answer", "sentry", "eas", {"SENTRY_AUTH_TOKEN": SENTRY_EDGE}, "FAIL", "without an error response from Sentry", absent=UNPROVEN)
+case("U7", "Supabase: 403 without Supabase's own answer", "service-key", "staging-db", {"SERVICE_KEY": SECRET_EDGE}, "FAIL", "without an error response from Supabase", absent=UNPROVEN)
+case("U8", "Supabase: 403 not_admin (its own answer)", "service-key", "staging-db", {"SERVICE_KEY": SECRET_NOTADMIN}, "FAIL", "not the server key")
+case("U9", "Supabase: older 'User not found' answer", "service-key", "staging-db", {"SERVICE_KEY": SECRET_OLDGOTRUE}, "PASS", "accepted it as the staging server key")
+case("U10", "Supabase: a non-JSON 404 is not a PASS", "service-key", "staging-db", {"SERVICE_KEY": SECRET_404TEXT}, "FAIL", "Unexpected answer from Supabase (HTTP 404)")
 
 print("— modes")
 case("M1", "unknown check", "nope", "eas", {}, "FAIL", "unknown check")
