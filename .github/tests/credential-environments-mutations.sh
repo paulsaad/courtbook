@@ -76,5 +76,26 @@ mut M21 "database check gets write access"              "permissions must be" \
   'sub("db-url-check.yml", "    permissions:\n      contents: read\n", "    permissions:\n      contents: write\n")'
 fi
 
+if [ -f "$SRC/credential-check.yml" ]; then
+mut M22 "credential check may also choose live-backup"  "environment choices must be within" \
+  'sub("credential-check.yml", "options: [eas, eas-live, staging-db]", "options: [eas, eas-live, staging-db, live-backup]")'
+mut M23 "expo step also gets the database URL"          "only the listed credential-check commands" \
+  'sub("credential-check.yml", "          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}\n", "          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}\n          D: ${{ secrets.STAGING_DB_URL }}\n")'
+mut M24 "server-key step given the tester password"     "only the listed credential-check commands" \
+  'sub("credential-check.yml", "          SERVICE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}\n", "          SERVICE_KEY: ${{ secrets.STAGING_TESTER_PASSWORD }}\n")'
+mut M25 "expo job condition widened to staging-db"      "condition must be exactly" \
+  'sub("credential-check.yml", "    if: inputs.environment == '"'"'eas'"'"' || inputs.environment == '"'"'eas-live'"'"'\n", "    if: always()\n")'
+mut M26 "credential check runs on push"                 "must be manual only" \
+  'sub("credential-check.yml", "on:\n  workflow_dispatch:\n", "on:\n  push:\n  workflow_dispatch:\n")'
+mut M27 "credential check job gets write access"        "job permissions must be contents: read" \
+  'sub("credential-check.yml", "    environment: staging-db\n    permissions:\n      contents: read\n", "    environment: staging-db\n    permissions:\n      contents: write\n")'
+mut M28 "a step runs another command with the token"    "only the listed credential-check commands" \
+  'sub("credential-check.yml", "        run: python3 -I .github/scripts/credential-check.py expo\n", "        run: curl https://example.com\n")'
+mut M29 "context job reads a value"                     "context job reads the value of EXPO_TOKEN" \
+  'sub("credential-check.yml", "          REPO_EXPO_TOKEN: ${{ secrets.EXPO_TOKEN != '"''"' }}\n", "          REPO_EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}\n")'
+mut M30 "an extra job reads a secret"                   "only the expo and staging jobs" \
+  'sub("credential-check.yml", "\n  staging:\n", "\n  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n        env:\n          T: ${{ secrets.EXPO_TOKEN }}\n\n  staging:\n")'
+fi
+
 echo "$pass passed, $failn failed"
 [ "$failn" -eq 0 ]
