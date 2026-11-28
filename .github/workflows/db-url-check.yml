@@ -1,0 +1,62 @@
+name: Database secret check (read only)
+
+# Is the STAGING_DB_URL stored in a GitHub ENVIRONMENT right? Run by hand, one environment per run.
+# - The check job names the environment, so it reads the environment's own copy: GitHub gives an
+#   environment secret priority over a repository secret of the same name. (If the environment had
+#   no STAGING_DB_URL at all, the repository copy would be used instead — so before the repository
+#   copy is deleted, confirm the exact name on the environment page; after it is deleted, a PASS can
+#   only come from the environment.) The "context" job shows whether a repository copy still exists.
+# - Read only: one connection, one READ ONLY transaction, rolled back. No retry.
+# - The connection string and password are never printed; the password goes to psql through its
+#   environment, not its command line. Only the project ref, host, port, user and PASS/FAIL are shown.
+# Branches: run it from a branch the chosen environment allows (Settings → Environments).
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which environment's STAGING_DB_URL to test"
+        type: choice
+        options: [staging-db, staging-backup]
+
+permissions: {}
+
+concurrency:
+  group: db-url-check-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  context:
+    name: Is a repository copy still present? (no secret value)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository-level STAGING_DB_URL
+        env:
+          REPO_STAGING_DB_URL: ${{ secrets.STAGING_DB_URL != '' }}
+          TARGET: ${{ inputs.environment }}
+        run: |
+          if [ "$REPO_STAGING_DB_URL" = true ]; then
+            msg="still present: the check reads the environment's copy if that copy is named exactly STAGING_DB_URL"
+          else
+            msg="absent: a PASS can only come from the environment's own copy"
+          fi
+          echo "Repository copy of STAGING_DB_URL: $msg"
+          echo "- Repository copy of STAGING_DB_URL: $msg (testing environment \`$TARGET\`)" >> "$GITHUB_STEP_SUMMARY"
+
+  check:
+    name: Read-only connection with the environment's STAGING_DB_URL
+    needs: context
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Connect once, read only
+        env:
+          DB_URL: ${{ secrets.STAGING_DB_URL }}
+          ENV_NAME: ${{ inputs.environment }}
+        run: python3 -I .github/scripts/db-url-check.py
