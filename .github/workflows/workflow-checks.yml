@@ -32,5 +32,7 @@ jobs:
         run: bash .github/tests/live-db-tls.sh
       - name: Database backup source connection (exact target, verified TLS on the source steps only)
         run: python3 .github/tests/backup-tls.py
+      - name: Database backup restore precheck (throwaway local server, synthetic dumps; names what a restore would lack)
+        run: bash .github/tests/backup-restore-precheck.sh
       - name: Which staging-db steps each action runs (apply also runs api, smoke, cancel)
         run: python3 .github/tests/staging-verify-steps.py

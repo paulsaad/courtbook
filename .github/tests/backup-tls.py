@@ -23,7 +23,8 @@ def check(label, ok):
 
 ROOT = "${{ github.workspace }}/.github/certs/supabase-ca.crt"
 SOURCE_STEPS = ["Dump roles, schema and data (Supabase CLI)", "Counts and fingerprints on the source (read only)"]
-LOCAL_STEPS = ["Start a throwaway local Supabase (Postgres 17)", "Restore the dump into it (Supabase's restore steps)",
+PRECHECK = "Restore precheck (every table and column the data dump writes exists locally)"
+LOCAL_STEPS = ["Start a throwaway local Supabase (Postgres 17)", PRECHECK, "Restore the dump into it (Supabase's restore steps)",
                "Compare the restored copy with the source"]
 names = [s.get("name") for s in STEPS]
 
@@ -106,9 +107,32 @@ up = next(s for s in STEPS if str(s.get("uses", "")).startswith("actions/upload-
 check("the passphrase reaches the encrypt step only for a live run",
       enc["env"]["PASS"] == "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}")
 check("the upload runs only for a kept live backup", str(up.get("if")) == "env.KEEP == 'yes' && env.SOURCE == 'live'")
-check("no other step reads BACKUP_PASSPHRASE except the live-only target check",
+LIVE_ONLY = "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}"
+check("the passphrase reaches the target check only for a live run (a staging run never receives it)",
+      BY["Which database (refuses a mismatch)"]["env"]["PASS"] == LIVE_ONLY)
+check("only those two steps read BACKUP_PASSPHRASE, both through the live-only expression",
       [s.get("name") for s in STEPS if "BACKUP_PASSPHRASE" in yaml.safe_dump(s)] ==
-      ["Which database (refuses a mismatch)", "Encrypt and keep (only after a verified restore)"])
+      ["Which database (refuses a mismatch)", "Encrypt and keep (only after a verified restore)"]
+      and yaml.safe_dump(W).count("secrets.BACKUP_PASSPHRASE") == 2)
+
+# --- the restore precheck and the local Auth version -----------------------------------------------------------------
+pre = BY[PRECHECK]
+check("the precheck runs after the local start and before the restore",
+      names.index(LOCAL_STEPS[0]) < names.index(PRECHECK) < names.index("Restore the dump into it (Supabase's restore steps)"))
+check("the precheck reads only the local database and the backup folder (no env, no secret)",
+      not pre.get("env") and "secrets." not in yaml.safe_dump(pre) and "DB_URL" not in pre["run"]
+      and pre["run"] == 'python3 -I .github/scripts/backup-restore-precheck.py /tmp/backup '
+                        '"postgresql://postgres:postgres@127.0.0.1:54322/postgres" /tmp/source-versions.txt')
+start = str(BY[LOCAL_STEPS[0]]["run"])
+check("the local Auth is pinned to the hosted version before the local start",
+      'echo "v2.199.0" > supabase/.temp/gotrue-version' in start
+      and start.index("gotrue-version") < start.index("supabase start") and start.index("supabase init") < start.index("gotrue-version"))
+counts = str(BY[SOURCE_STEPS[1]]["run"])
+check("the source versions are read in the counts step (verified TLS, read only) and never fail the backup",
+      "/tmp/source-versions.txt" in counts and "default_transaction_read_only=on" in counts.split("ver()")[1].split("\n")[0]
+      and "|| echo unreadable" in counts)
+check("the source versions file is removed at the end",
+      "/tmp/source-versions.txt" in str(BY["Remove everything unencrypted from the runner"]["run"]))
 
 
 def run_encrypt(source, passphrase):
