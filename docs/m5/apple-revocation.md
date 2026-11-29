@@ -114,3 +114,39 @@ request, inside `AppleToken`, which prints and serialises as `[apple token]`. No
 4. **Alert routing** into the existing monitoring (W2a).
 5. **Company credentials** at release, set by Paul or the Apple account holder, never in chat. Then one real
    revocation with a test Apple ID on staging (separate approval).
+
+## Production activation: a release blocker for the App Store (review 29 Nov)
+
+**Status: OFF, and it stays off until every step below has passed.** The website route answers 503 `not_configured`
+without the server settings, and the app takes the Apple path only when `EXPO_PUBLIC_APPLE_DELETION=1`, on iOS, for
+an Apple-linked account. `mobile/__tests__/appleDeletionOff.test.ts` fails if any build profile, workflow or script
+in the repository sets the switch. Removing that guard belongs to the activation PR, reviewed with the evidence below.
+
+**The App Store submission is blocked until steps 1–5 have passed.** Apple requires revoking Sign in with Apple
+tokens when an account is deleted.
+
+1. **Credentials (Paul; values never in chat or the repository):**
+   - the Sign in with Apple key `.p8`, its Key ID and the Team ID (`docs/m5/paul-store-steps.md` step 2);
+   - a new random `DELETION_INTENT_SECRET` (32+ bytes) for each environment.
+2. **Server settings** (Vercel), separate for staging and production:
+   - `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_SIGNIN_KEY` (the .p8 contents) and `DELETION_INTENT_SECRET`;
+   - `APPLE_CLIENT_ID` = the app's bundle ID: `app.courtbook.mobile.staging` on staging, `app.courtbook.mobile` on
+     production. The staging identifier needs the Sign in with Apple capability too.
+3. **Configured check (read-only), after the deploy:** `POST /api/account/apple-delete` without a sign-in must answer
+   **401** `not_authenticated`. 503 means still not configured; anything else, stop.
+4. **End-to-end on staging (RV-E1, separate approval),** with a disposable Apple ID on an iPhone, and the staging iOS
+   build or update made with `EXPO_PUBLIC_APPLE_DELETION=1`:
+   - (a) sign in with Apple, then Profile → Delete my account → confirm with Apple. Expect "closed". On the iPhone,
+     Settings → Apple ID → Sign in with Apple no longer lists the app. The deletion record reaches the data step;
+     there is no `appleRevokeFailed` alert;
+   - (b) a second disposable account: cancel the Apple sheet, then the email-code fallback closes it with revocation
+     "skipped". The `appleRevocationSkipped` alert fires, and the closed message tells the person how to remove
+     CourtBook in their Apple ID settings;
+   - (c) an account signed in more than 10 minutes ago without confirming: refused (`reauth_required`), and Apple is
+     not contacted;
+   - (d) confirming with a different Apple ID than the account's: `wrong_apple_account`, nothing closed.
+5. **Once on the production configuration,** with the TestFlight build against live and one more disposable Apple ID:
+   repeat 4(a). Delete the account; nothing else on live is touched.
+
+Only after step 5: the activation PR sets `EXPO_PUBLIC_APPLE_DELETION=1` for the iOS store build and removes the
+guard test. Then the store build.
