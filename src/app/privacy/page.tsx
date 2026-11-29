@@ -30,7 +30,9 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li><b>Email address</b>, to sign you in. You sign in with a code we email you, with Google, or with Apple on iPhone.
             If you use Google or Apple, our sign-in service keeps the details they send for that sign-in, such as your
-            email address and, from Google, your name. We never receive a password from you.</li>
+            email address and, from Google, your name. Players never set a password. The only accounts with a password
+            are ones CourtBook creates and gives a password to, such as the account app-store reviewers use; that
+            password is stored by our sign-in service in a form that cannot be read back.</li>
           <li><b>Your name</b>, so a club knows who booked and the players in your games know who you are.</li>
           <li><b>Phone number</b>, only if you add one. The club you book with can see it, to reach you about the booking.</li>
           <li><b>Your sports and playing level</b>, which you choose yourself, to match you with suitable games.</li>
@@ -38,6 +40,9 @@ export default function PrivacyPage() {
             nothing else about your age.</li>
           <li>When you accepted the community rules, and your choice about game alerts by email (we do not send these
             emails at present).</li>
+          <li><b>A profile photo</b>, only if you add one on the website. Our server keeps only a small square copy
+            (at most 256 × 256 pixels); the file you chose is not stored, and its location and other details are removed.
+            You can remove the photo at any time, which deletes it at once.</li>
           <li><b>Where you play and your favourite clubs</b>, if you save them: up to 10 areas, the area you last browsed,
             and up to 50 favourite clubs, kept on your account so they appear on every device you sign in on. You can
             change or remove them at any time, and they are deleted with your account.</li>
@@ -66,6 +71,12 @@ export default function PrivacyPage() {
           <li>Players you block.</li>
           <li>Reports you make about a message, a game or a player, with a copy of what was reported, and the problems and
             suggestions you send us from the app.</li>
+          <li>When a player is reported, a copy of their profile photo at that moment is kept with the report, so the
+            report can be judged even if the photo is changed. A report about a message or a game keeps the named
+            player&apos;s photo only when the reason is that it is inappropriate or abusive.{" "}
+            <Pending kind="legal">Confirm this wording and the legal basis for keeping the copy.</Pending></li>
+          <li>How many times you tried to upload a photo in the last hour (at most 10 tries an hour are accepted). Only
+            your account and the time are kept, for at most a day.</li>
           <li>What our moderators decide about a report and any note they add, and any suspension of an account.</li>
           <li>Your account deletion request, if you make one: when and how you asked, and its progress.</li>
         </ul>
@@ -114,7 +125,10 @@ export default function PrivacyPage() {
             (Near me stays on your device, see above). The only location information we receive is the approximate
             location (country and city) that Sentry works out for app error reports, described under “Error reports and
             server records”.</li>
-          <li>The app does not ask for access to your contacts, photos, camera or microphone.</li>
+          <li>The app does not ask for access to your contacts, photos, camera or microphone. A profile photo is added on
+            the website, from a file you choose.</li>
+          <li>We do not use profile photos for advertising, analytics, profiling, face recognition or training
+            models, and we do not share them with anyone else.</li>
           <li>We show no advertising, use no advertising or analytics trackers, do not track you across other apps or
             websites, and do not sell information about you.</li>
         </ul>
@@ -125,6 +139,13 @@ export default function PrivacyPage() {
           <li><b>Other players</b> see the name of a game’s organiser, the game’s details, and how many have joined. Only
             the players in a game see each other’s names and that game’s chat. Other players never see your email address
             or phone number through CourtBook.</li>
+          <li><b>Your profile photo</b> is seen by you, and by the organiser and accepted players of a game you share with
+            them, from when you are both in it until 30 days after it ended. It is never shown for a cancelled game,
+            to someone you blocked or who blocked you, or while an account is suspended or being closed, and it is not
+            shown in lists or search. Administrators do not see it as such; only the moderators who handle photo reports
+            see a reported player&apos;s photo, as kept with the report, and each viewing is recorded.{" "}
+            <Pending kind="legal">Whether to say that staff with database access could technically read it, as with
+            any account data.</Pending></li>
           <li><b>A club’s staff</b> see your name and phone number (if you gave one) for your bookings at that club
             only.</li>
           <li><b>Anyone</b> can see whether a court is free or busy, but not who booked it.</li>
@@ -151,6 +172,12 @@ export default function PrivacyPage() {
             hold. The report itself (its kind, reason, dates and decision) is kept without this text.{" "}
             <Pending kind="decision">No latest date for clearing, and no period for keeping the report itself, is
             promised until a retention policy is approved and can be enforced.</Pending></li>
+          <li>Your profile photo is kept until you remove it or your account is deleted; it is hidden from everyone as
+            soon as the account is closed. A copy kept with a report is deleted with the report&apos;s other copies once
+            the report has been closed for 180 days. While a legal hold applies it is kept, and after the hold is
+            released it is kept for 30 more days.{" "}
+            <Pending kind="legal">How long a removed photo stays in database backups (set with the backup
+            plan).</Pending></li>
           <li>Notes written by administrators while handling reports and suspensions are cleared the same way once
             the note itself is 180 days old (counted from when it was written, not from when the report closed). They
             are kept while their report is open or under a legal hold, and while a suspension they concern is still
@@ -164,7 +191,8 @@ export default function PrivacyPage() {
 
       <Section id="choices" title="Your choices and rights">
         <ul className="list-disc space-y-1 pl-5">
-          <li>Change your name, phone number, sports and level in your profile at any time.</li>
+          <li>Change your name, phone number, sports and level in your profile at any time, and add or remove your
+            profile photo on the website.</li>
           <li>Delete your own chat messages, block players, and remove finished games from your list.</li>
           <li>Delete your account in the app or on the website (Profile → Delete my account), or by email — see{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.</li>

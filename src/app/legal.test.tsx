@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, within } from "@testing-library/react";
 import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import PrivacyPage, { metadata as privacyMeta } from "./privacy/page";
 import TermsPage, { metadata as termsMeta } from "./terms/page";
 import DeleteAccountInfo from "./delete-account/page";
@@ -61,8 +62,9 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     it(`${p.name}: no time limit outside a marked item unless the code implements it (no invented commitments)`, () => {
       const { container } = render(p.el());
       const periods = unmarkedText(container).match(/\b\d+\s*(?:hours?|days?|weeks?|months?|years?)\b/gi) ?? [];
-      // 180 days: report text and moderation notes (0082, enforce_report_retention). Nothing else is implemented.
-      for (const x of periods) expect(["180 days"]).toContain(x);
+      // 180 days: report text and moderation notes (0082, enforce_report_retention), and report photo copies (0101).
+      // 30 days: photo visibility after a game, and photo copies after a legal hold is released (0101).
+      for (const x of periods) expect(["180 days", "30 days"]).toContain(x);
     });
 
     it(`${p.name}: no accessibility violations (axe-core)`, async () => {
@@ -145,6 +147,36 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     for (const f of ["src/app/login/LoginForm.tsx", "src/app/profile/ProfileForm.tsx", "src/app/age/AgeForm.tsx"]) {
       expect(readFileSync(f, "utf8")).toMatch(/<LegalLinks\b/);
     }
+  });
+});
+
+describe("profile photos (0101): what the privacy policy says is what the database does", () => {
+  const sql = readFileSync(join(process.cwd(), "supabase/migrations/0101_player_photos.sql"), "utf8");
+  const route = readFileSync(join(process.cwd(), "src/app/api/player-photo/route.ts"), "utf8");
+  const text = () => render(<PrivacyPage />).container.textContent ?? "";
+  it("30 days after a shared game ended, organiser and accepted players only, never across a block", () => {
+    expect(sql).toMatch(/coalesce\(m\.end_at, m\.start_at\) > now\(\) - interval '30 days'/);
+    expect(text()).toMatch(/organiser and accepted players of a game you share with\s+them, from when you are both in it until 30 days after it ended/);
+    expect(text()).toMatch(/to someone you blocked or who blocked you/);
+  });
+  it("at most 256 × 256 and 10 upload tries an hour, as enforced", () => {
+    expect(sql).toMatch(/width between 32 and 256/);
+    expect(sql).toMatch(/interval '1 hour'/);
+    expect(route).toMatch(/10 attempts an hour/);
+    expect(text()).toMatch(/at most 256 × 256 pixels/);
+    expect(text()).toMatch(/at most 10 tries an hour/);
+  });
+  it("the report copy: 180 days after closing, kept under a legal hold and 30 days after its release; its legal basis stays marked", () => {
+    expect(sql).toMatch(/legal_hold_released_at < now\(\) - interval '30 days'/);
+    expect(text()).toMatch(/released it is kept for 30 more days/);
+    const { container } = render(<PrivacyPage />);
+    const legal = [...container.querySelectorAll('mark[data-pending="legal"]')].map((m) => m.textContent ?? "");
+    expect(legal.some((t) => /legal basis for keeping the copy/.test(t))).toBe(true);
+    expect(legal.some((t) => /database backups/.test(t))).toBe(true);
+  });
+  it("passwords: only accounts CourtBook creates have one (the store-reviewer account)", () => {
+    expect(text()).toMatch(/Players never set a password/);
+    expect(text()).not.toMatch(/We never receive a password from you/);
   });
 });
 
