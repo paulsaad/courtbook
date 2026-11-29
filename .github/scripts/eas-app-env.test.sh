@@ -12,6 +12,7 @@ echo "eas $*" >> "$EAS_LOG"
 if [ "$1" = env:pull ]; then
   envname=$2; out=$(echo "$@" | sed -nE 's/.*--path ([^ ]+).*/\1/p')
   var="URL_$envname"; echo "EXPO_PUBLIC_SUPABASE_URL=${!var:-}" > "$out"
+  if [ -n "${EXTRA_ENV:-}" ]; then echo "$EXTRA_ENV" >> "$out"; fi
 fi
 exit 0
 STUB
@@ -34,6 +35,13 @@ rc=$(run live "" "$LIVE" ""); check "live: unchanged (preview environment, live 
 check "live: crash reporting removed" "$(grep -c 'env:delete preview --variable-name EXPO_PUBLIC_SENTRY_DSN' "$work/log")" "1"
 rc=$(run staging "" "" "$STG"); check "staging: unchanged (development environment, staging database, crash reporting on)" "$rc/$(tr '\n' ' ' < "$work/ghenv")/$(grep -c 'EXPO_PUBLIC_SENTRY_DSN --value' "$work/log")" "0/EAS_ENV=development CHANNEL=staging PROFILE=staging APP_VARIANT=staging /1"
 rc=$(run store "$LIVE" "$LIVE" ""); check "an unknown app is refused" "$rc" 1
+# store review, 30 Nov: test-only and not-yet-approved switches set in the EAS environment are refused
+rc=$(EXTRA_ENV=EXPO_PUBLIC_APPLE_DELETION=1 run pilot "$LIVE" "" ""); check "pilot: refused when EAS sets EXPO_PUBLIC_APPLE_DELETION" "$rc" 1
+rc=$(EXTRA_ENV=EXPO_PUBLIC_APPLE_DELETION=1 run live "" "$LIVE" ""); check "live: refused when EAS sets EXPO_PUBLIC_APPLE_DELETION" "$rc" 1
+rc=$(EXTRA_ENV=EXPO_PUBLIC_E2E=1 run pilot "$LIVE" "" ""); check "pilot: refused when EAS sets EXPO_PUBLIC_E2E" "$rc" 1
+rc=$(EXTRA_ENV=EXPO_PUBLIC_E2E=1 run staging "" "" "$STG"); check "staging: refused when EAS sets EXPO_PUBLIC_E2E" "$rc" 1
+rc=$(EXTRA_ENV=EXPO_PUBLIC_APPLE_DELETION=1 run staging "" "" "$STG"); check "staging: Apple deletion allowed (for the approved RV-E1 test only)" "$rc" 0
+rc=$(EXTRA_ENV=EXPO_PUBLIC_E2E_NOTE=x run pilot "$LIVE" "" ""); check "pilot: a different variable with the same prefix is not refused" "$rc" 0
 # the profile the pilot uses exists, builds an app bundle for the store, on channel pilot, never the APK test profiles
 prof=$(node -e "const b=require('$here/../../mobile/eas.json').build.pilot; console.log([b.distribution,b.android.buildType,b.channel,b.environment,b.autoIncrement].join(' '))")
 check "eas.json pilot profile: store app bundle, channel pilot, environment production, version code auto-increment" "$prof" "store app-bundle pilot production true"

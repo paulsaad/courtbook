@@ -58,6 +58,18 @@ fi
 
 eas env:pull "$EAS_ENV" --path /tmp/app.env --non-interactive >/dev/null
 url=$(grep -E '^EXPO_PUBLIC_SUPABASE_URL=' /tmp/app.env | head -1 | cut -d= -f2- | tr -d '"'"'"' ')
+# Store review, 30 Nov: switches that must never reach a distributed build through the EAS environment. Emulator test
+# screens (EXPO_PUBLIC_E2E) are only for the local emulator workflow; Apple account deletion (EXPO_PUBLIC_APPLE_DELETION)
+# stays off for the live and pilot apps until its activation PR (docs/m5/apple-revocation.md).
+blocked="EXPO_PUBLIC_E2E"
+if [ "$APP" != staging ]; then blocked="$blocked EXPO_PUBLIC_APPLE_DELETION"; fi
+for v in $blocked; do
+  if grep -qE "^${v}=" /tmp/app.env; then
+    rm -f /tmp/app.env
+    echo "::error::The $APP app's EAS environment '$EAS_ENV' sets $v, which no distributed $APP build may have. Remove it in EAS. Nothing was built or published."
+    exit 1
+  fi
+done
 rm -f /tmp/app.env
 ref=$(printf '%s' "$url" | sed -nE 's#^https://([a-z0-9]{20})\.supabase\.co/?$#\1#p')
 if [ "$ref" != "$WANT" ]; then
