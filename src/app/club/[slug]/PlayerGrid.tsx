@@ -13,7 +13,7 @@ import { BOOKING_OFFLINE, newToken, reserve as reserveSlot } from "@/lib/reserve
 import { selectionKey, tokenFor } from "@/lib/selection";
 import { useDialog } from "@/components/useDialog";
 import { bookingDurations } from "@/lib/durations";
-import { defaultLength } from "@/lib/labels";
+import { defaultLength, sportsInOrder } from "@/lib/labels";
 import { bookingPanelText } from "@/lib/fees";
 import { UNREADABLE, detailsPath, missingBeforeBooking } from "@/lib/playerDetails";
 
@@ -44,8 +44,8 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
   const known = occ !== null;
   const loading = !known && !(fetched?.date === date && fetched.occ === null);
   const failed = !known && !loading;
-  // only this club's sports, alphabetically by display name (F16)
-  const sports = [...new Set(allCourts.map((c) => c.sport))].sort((a, b) => (sportNames[a] ?? a).localeCompare(sportNames[b] ?? b));
+  // only this club's sports, alphabetically by display name (F16), "Other" last
+  const sports = sportsInOrder([...new Set(allCourts.map((c) => c.sport))].map((code) => ({ code, name_en: sportNames[code] }))).map((s) => s.code);
   const [sport, setSport] = useState<string | null>(null);
   const courts = sport && sports.includes(sport) ? allCourts.filter((c) => c.sport === sport) : allCourts;
 
