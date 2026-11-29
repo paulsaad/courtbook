@@ -97,5 +97,16 @@ mut M30 "an extra job reads a secret"                   "only the expo and stagi
   'sub("credential-check.yml", "\n  staging:\n", "\n  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo\n        env:\n          T: ${{ secrets.EXPO_TOKEN }}\n\n  staging:\n")'
 fi
 
+mut M31 "live job loses its environment"            "live: reads LIVE_DB_URL in environment None" \
+  'sub("live-db.yml", "    environment: live-db\n", "")'
+mut M32 "live job no longer waits for its guard"    "environment live-db without needs: live-guard" \
+  'sub("live-db.yml", "    needs: live-guard\n", "")'
+mut M33 "live guard stops checking LIVE_DB_URL placement" "guard does not check that LIVE_DB_URL is not a repository secret" \
+  'sub("live-db.yml", "          REPO_LIVE_DB_URL: ${{ secrets.LIVE_DB_URL != '"''"' }}\n", "")'
+mut M34 "live job runs in the staging-db environment" "reads LIVE_DB_URL in environment 'staging-db'" \
+  'sub("live-db.yml", "    environment: live-db\n", "    environment: staging-db\n")'
+mut M35 "staging job reads the live credential"     "reads LIVE_DB_URL in environment 'staging-db'" \
+  'sub("staging-db.yml", "      DB: ${{ secrets.STAGING_DB_URL }}\n", "      DB: ${{ secrets.STAGING_DB_URL }}\n      L: ${{ secrets.LIVE_DB_URL }}\n")'
+
 echo "$pass passed, $failn failed"
 [ "$failn" -eq 0 ]

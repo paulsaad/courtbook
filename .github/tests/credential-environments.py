@@ -21,12 +21,14 @@ ALLOWED.update({name: {"staging-db"} for name in STAGING_DB})
 ALLOWED["STAGING_DB_URL"].add("BACKUP")          # db-backup: staging-backup (its own copy)
 for name in ("LIVE_DB_URL", "BACKUP_PASSPHRASE"):
     ALLOWED[name] = {"BACKUP"}
+ALLOWED["LIVE_DB_URL"].add("live-db")             # live-db.yml: the live rollout (main only, Paul approves)
 for name in ("CRON_SECRET", "CRON_SECRET_STAGING", "VERCEL_BYPASS_STAGING", "DELETION_RETRY_URL_STAGING"):
     ALLOWED[name] = {"staging-deletion-retry"}
 for name in ("AUTH_MONITOR_HEALTHCHECKS", "AUTH_MONITOR_LOGS_TOKEN", "AUTH_MONITOR_SENTRY_CRONS"):
     ALLOWED[name] = {"auth-monitor"}
 PUBLIC = {"STAGING_SUPABASE_URL", "STAGING_ANON_KEY", "SENTRY_DSN", "GITHUB_TOKEN"}  # stay repository-level
-GUARD_JOBS = {"target": ("eas-target", EAS), "placement": ("placement", STAGING_DB)}
+GUARD_JOBS = {"target": ("eas-target", EAS), "placement": ("placement", STAGING_DB),
+              "live-guard": ("live-placement", {"LIVE_DB_URL"})}
 # db-url-check.yml: the read-only test of STAGING_DB_URL in an environment. Its check job names the
 # environment chosen by hand and must work while a repository copy still exists, so it has no
 # placement guard; instead it is held to exactly this shape (see the rules below).
@@ -167,8 +169,8 @@ for path in sorted(WF.glob("*.yml")):
             err(name, jname, "reads both Expo/Sentry and staging-database credentials")
         # gated jobs need their guard, and the guard must check every privileged secret the job reads
         for guard, (mode, covers) in GUARD_JOBS.items():
-            gated = ((guard == "target" and env == EAS_EXPR) or (guard == "placement" and env == "staging-db")) \
-                and name != CREDCHECK_FILE
+            gated = ((guard == "target" and env == EAS_EXPR) or (guard == "placement" and env == "staging-db")
+                     or (guard == "live-guard" and env == "live-db")) and name != CREDCHECK_FILE
             if not gated:
                 continue
             if guard not in needs:

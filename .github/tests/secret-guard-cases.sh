@@ -54,5 +54,12 @@ case_ P2 "database URL still a repository secret"     refused "STAGING_DB_URL"  
 case_ P3 "two still repository secrets, both named"   refused "STAGING_SERVICE_ROLE_KEY STAGING_TESTER_PASSWORD" placement REPO_STAGING_DB_URL=false REPO_STAGING_SERVICE_ROLE_KEY=true REPO_STAGING_TESTER_PASSWORD=true
 case_ P4 "unknown mode"                               refused "unknown mode"          bogus
 
+echo "— live-placement (before the live-db job, no environment)"
+case_ L1 "from main, LIVE_DB_URL only in the environment" ok   "LIVE_DB_URL is not a repository secret" live-placement REF=refs/heads/main REPO_LIVE_DB_URL=false
+case_ L2 "LIVE_DB_URL a repository secret"            refused "Still a repository secret: LIVE_DB_URL" live-placement REF=refs/heads/main REPO_LIVE_DB_URL=true
+case_ L3 "from the release branch"                    refused "only from main"        live-placement REF=refs/heads/int/pilot-26nov-staging REPO_LIVE_DB_URL=false
+case_ L4 "from a tag named main"                      refused "only from main"        live-placement REF=refs/tags/main REPO_LIVE_DB_URL=false
+case_ L5 "no REPO_ check passed in"                   refused "no REPO_ checks"       live-placement REF=refs/heads/main
+
 echo "$pass passed, $failn failed"
 [ "$failn" -eq 0 ]

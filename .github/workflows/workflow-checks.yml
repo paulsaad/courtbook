@@ -4,9 +4,9 @@ name: Workflow checks
 # credential guard behaves as specified. Reads the workflow files only; uses no secret.
 on:
   pull_request:
-    paths: [".github/**"]
+    paths: [".github/**", "supabase/live/**"]
   push:
-    paths: [".github/**"]
+    paths: [".github/**", "supabase/live/**"]
 
 permissions:
   contents: read
@@ -26,5 +26,7 @@ jobs:
         run: bash .github/tests/credential-environments-mutations.sh
       - name: Credential guard, case by case
         run: bash .github/tests/secret-guard-cases.sh
+      - name: Live database workflow (steps, order, read-only checks, backup proof)
+        run: python3 .github/tests/live-db-steps.py
       - name: Which staging-db steps each action runs (apply also runs api, smoke, cancel)
         run: python3 .github/tests/staging-verify-steps.py
