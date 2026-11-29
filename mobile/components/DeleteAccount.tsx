@@ -12,6 +12,7 @@ import {
   type AppleDeletionOutcome,
 } from "../lib/appleDeletion";
 import { nativeAppleDeletionDeps } from "../lib/appleDeletionNative";
+import { verifyCodeSameAccount } from "../lib/sameAccount";
 
 /**
  * Profile → Delete account (M2, 0086; Apple and Google require deletion inside the app). One confirmation; the account
@@ -86,9 +87,10 @@ export function DeleteAccount() {
     setBusy(true); setProblem(null);
     const deps = fallbackIntent ? nativeAppleDeletionDeps() : null;
     if (deps && fallbackIntent) {
-      // the fallback: the email code gives the app's own session a recent sign-in, then the same server call
-      const { error } = await supabase.auth.verifyOtp({ email: codeFor, token: code.replace(/\D/g, ""), type: "email" });
-      if (error) setProblem("That code didn't work. Check it, or send a new one.");
+      // the fallback: the email code gives the app's own session a recent sign-in, then the same server call with the
+      // same server-bound intent. Review 29 Nov: only if the code signed in the SAME account (lib/sameAccount.ts).
+      const v = await verifyCodeSameAccount(supabase.auth, codeFor, code);
+      if (!v.ok) setProblem(v.message);
       else await appleDone(await deleteWithFallback(deps, fallbackIntent));
     } else {
       await done(await verifyAndClose(supabase.auth, rpc, supabase.auth, codeFor, code));
