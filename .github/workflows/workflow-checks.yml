@@ -26,3 +26,5 @@ jobs:
         run: bash .github/tests/credential-environments-mutations.sh
       - name: Credential guard, case by case
         run: bash .github/tests/secret-guard-cases.sh
+      - name: Which staging-db steps each action runs (apply also runs api, smoke, cancel)
+        run: python3 .github/tests/staging-verify-steps.py
