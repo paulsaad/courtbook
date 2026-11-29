@@ -22,9 +22,16 @@ describe("E1 Apple deletion switch is off everywhere", () => {
     ...files(".github/scripts", /\.(sh|py|mjs|js)$/),
     ...files("mobile/scripts", /\.(sh|py|mjs|js)$/),
   ];
+  // Review 30 Nov: a script may NAME the switch (eas-app-env.sh refuses an EAS environment that sets it); what fails is
+  // any file that SETS it to the value that switches it on. Test files of those scripts are not build inputs.
+  const SETS_ON = /EXPO_PUBLIC_APPLE_DELETION["']?\s*[:=]\s*["']?1(?![0-9])/;
   it("no build profile, workflow or script sets EXPO_PUBLIC_APPLE_DELETION", () => {
     expect(sources.length).toBeGreaterThan(5);
-    for (const f of sources) expect([f, fs.readFileSync(f, "utf8").includes("EXPO_PUBLIC_APPLE_DELETION")]).toEqual([f, false]);
+    for (const f of sources.filter((x) => !/\.test\.[a-z]+$/.test(x))) expect([f, SETS_ON.test(fs.readFileSync(f, "utf8"))]).toEqual([f, false]);
+  });
+  it("the check catches every way of setting it on", () => {
+    for (const on of ['"EXPO_PUBLIC_APPLE_DELETION": "1"', "EXPO_PUBLIC_APPLE_DELETION: '1'", "EXPO_PUBLIC_APPLE_DELETION=1", "EXPO_PUBLIC_APPLE_DELETION: 1"]) expect([on, SETS_ON.test(on)]).toEqual([on, true]);
+    for (const off of ['blocked="EXPO_PUBLIC_E2E EXPO_PUBLIC_APPLE_DELETION"', "EXPO_PUBLIC_APPLE_DELETION=10", "unset EXPO_PUBLIC_APPLE_DELETION"]) expect([off, SETS_ON.test(off)]).toEqual([off, false]);
   });
   it("the app takes the Apple path only for the exact value \"1\"", () => {
     const { appleDeletionOn } = require("../lib/appleDeletion");
