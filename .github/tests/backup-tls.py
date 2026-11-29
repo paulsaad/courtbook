@@ -99,5 +99,45 @@ for src in ("live", "staging"):
         check(f"{src}: {label}", got_rc == rc and text in out and PW not in out)
 check("an unknown source is refused", target("prod", base("live"))[0] != 0)
 
+# --- a staging rehearsal never keeps a backup, whatever secrets exist ----------------------------------------------
+import os, pathlib, tempfile
+enc = BY["Encrypt and keep (only after a verified restore)"]
+up = next(s for s in STEPS if str(s.get("uses", "")).startswith("actions/upload-artifact"))
+check("the passphrase reaches the encrypt step only for a live run",
+      enc["env"]["PASS"] == "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}")
+check("the upload runs only for a kept live backup", str(up.get("if")) == "env.KEEP == 'yes' && env.SOURCE == 'live'")
+check("no other step reads BACKUP_PASSPHRASE except the live-only target check",
+      [s.get("name") for s in STEPS if "BACKUP_PASSPHRASE" in yaml.safe_dump(s)] ==
+      ["Which database (refuses a mismatch)", "Encrypt and keep (only after a verified restore)"])
+
+
+def run_encrypt(source, passphrase):
+    """The encrypt step's own script, with /tmp moved to a scratch folder; returns (rc, output, KEEP, files left)."""
+    with tempfile.TemporaryDirectory() as d:
+        script = str(enc["run"]).replace("/tmp", d)   # every /tmp path, including "tar -C /tmp"
+        os.makedirs(d + "/backup")
+        for f in ("roles.sql", "schema.sql", "data.sql", "security.sql"):
+            pathlib.Path(d, "backup", f).write_text("-- rehearsal\n")
+        pathlib.Path(d, "source.txt").write_text("rows x|1\n")
+        envf = pathlib.Path(d, "env"); envf.write_text(""); summ = pathlib.Path(d, "summary"); summ.write_text("")
+        r = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True, cwd=d,
+                           env={"PATH": "/usr/bin:/bin", "SOURCE": source, "PASS": passphrase, "HOME": d,
+                                "GITHUB_ENV": str(envf), "GITHUB_STEP_SUMMARY": str(summ)})
+        keep = re.search(r"^KEEP=(\w+)$", envf.read_text(), re.M)
+        left = sorted(p.name for p in pathlib.Path(d).glob("*.tar.gpg"))
+        return r.returncode, r.stdout + r.stderr, keep.group(1) if keep else None, left
+
+
+rc, out, keep, left = run_encrypt("staging", "a-passphrase-that-must-be-ignored")
+check("staging with a passphrase present: encrypted and checked with a throwaway key, KEEP=no, no file, no Kept line",
+      rc == 0 and keep == "no" and not left and "Kept:" not in out and "nothing kept" in out)
+rc, out, keep, left = run_encrypt("staging", "")
+check("staging without a passphrase: the same", rc == 0 and keep == "no" and not left and "Kept:" not in out)
+rc, out, keep, left = run_encrypt("live", "")
+check("live without a passphrase: refused, nothing kept", rc != 0 and "never kept unencrypted" in out and not left)
+rc, out, keep, left = run_encrypt("live", "test-passphrase-123")
+check("live with a passphrase: KEEP=yes, one Kept courtbook-live line", rc == 0 and keep == "yes" and len(left) == 1
+      and re.search(r"Kept: courtbook-live-\d{8}-\d{4}\.tar\.gpg  sha256 [0-9a-f]{64}", out) is not None)
+
 print(f"{'PASS' if fails == 0 else 'FAILED'}: {fails} failure(s)")
 sys.exit(1 if fails else 0)
