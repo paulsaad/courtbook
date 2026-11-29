@@ -174,9 +174,15 @@ describe("profile photos (0101): what the privacy policy says is what the databa
     expect(legal.some((t) => /legal basis for keeping the copy/.test(t))).toBe(true);
     expect(legal.some((t) => /database backups/.test(t))).toBe(true);
   });
-  it("passwords: only accounts CourtBook creates have one (the store-reviewer account)", () => {
-    expect(text()).toMatch(/Players never set a password/);
-    expect(text()).not.toMatch(/We never receive a password from you/);
+  it("passwords: none is needed, and the policy does not claim no player can have one", () => {
+    expect(text()).toMatch(/You never need a password/);
+    expect(text()).toMatch(/If an account has one, such as the\s+account app-store reviewers use/);
+    expect(text()).not.toMatch(/Players never set a password|only accounts with a password|We never receive a password from you/);
+  });
+  it("profile photos: the sharing sentence defers to Who can see what (review 29 Nov)", () => {
+    expect(text()).toMatch(/shown only to the people described under “Who can see what”, and we do not share them with\s+anyone else/);
+    expect(text()).not.toMatch(/training\s+models, and we do not share them with anyone else/);
+    expect(text()).toMatch(/organiser and accepted players of a game you share/);
   });
 });
 

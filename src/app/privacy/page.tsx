@@ -30,9 +30,8 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li><b>Email address</b>, to sign you in. You sign in with a code we email you, with Google, or with Apple on iPhone.
             If you use Google or Apple, our sign-in service keeps the details they send for that sign-in, such as your
-            email address and, from Google, your name. Players never set a password. The only accounts with a password
-            are ones CourtBook creates and gives a password to, such as the account app-store reviewers use; that
-            password is stored by our sign-in service in a form that cannot be read back.</li>
+            email address and, from Google, your name. You never need a password. If an account has one, such as the
+            account app-store reviewers use, our sign-in service stores it in a form that cannot be read back.</li>
           <li><b>Your name</b>, so a club knows who booked and the players in your games know who you are.</li>
           <li><b>Phone number</b>, only if you add one. The club you book with can see it, to reach you about the booking.</li>
           <li><b>Your sports and playing level</b>, which you choose yourself, to match you with suitable games.</li>
@@ -128,7 +127,8 @@ export default function PrivacyPage() {
           <li>The app does not ask for access to your contacts, photos, camera or microphone. A profile photo is added on
             the website, from a file you choose.</li>
           <li>We do not use profile photos for advertising, analytics, profiling, face recognition or training
-            models, and we do not share them with anyone else.</li>
+            models. They are shown only to the people described under “Who can see what”, and we do not share them with
+            anyone else.</li>
           <li>We show no advertising, use no advertising or analytics trackers, do not track you across other apps or
             websites, and do not sell information about you.</li>
         </ul>

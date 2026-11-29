@@ -34,7 +34,10 @@ Decided 29 Nov: individual Apple account; personal Google Play account; Lebanon 
    - Users and Access → Integrations → App Store Connect API → Team Keys → **+**.
    - Name: `EAS`. Access: App Manager.
    - Download the .p8 (also offered only once) into your password manager.
-6. **At submission time,** fill in the record from `docs/m5/store-package.md`:
+6. **Before submitting for review: Apple account deletion must pass first (release blocker).** Sign in with Apple
+   token revocation (#124) is off until its checks in `docs/m5/apple-revocation.md` ("Production activation") pass,
+   including the end-to-end test with a disposable Apple ID (RV-E1). Do not submit before then.
+   **At submission time,** fill in the record from `docs/m5/store-package.md`:
    - App Information: category Sports, plus the age rating questionnaire, then 18+.
    - Pricing and Availability: Free, **Lebanon only**.
    - App Privacy (§2).
@@ -43,7 +46,9 @@ Decided 29 Nov: individual Apple account; personal Google Play account; Lebanon 
 
 ## Google Play Console (play.google.com/console)
 
-7. **Create the developer account.**
+7. **Create the developer account.** **Done 29 Nov:** personal account registered and the fee paid. Identity and
+   device verification may still be pending: check Play Console → Home for a verification task and finish it; app
+   creation and testing wait for it.
    - Choose **Yourself** (personal) and pay the $25 fee.
    - Give your legal name and address, and complete identity verification (ID document), plus email and phone
      verification. If asked, also confirm a physical Android device with the Play Console app (your Galaxy A17).

@@ -319,9 +319,12 @@ Recommended before public launch. Availability on our Supabase plan is still to 
 - **Decided 29 Nov (Paul):** the existing **individual** Apple Developer account for the first release, and a
   **personal** Google Play account. Play production therefore needs a closed test with **at least 12 testers opted in
   continuously for 14 days** first; the pilot is that test. Organisation accounts (D-U-N-S) are not pursued now.
+- **Play account created 29 Nov (Paul):** personal account registered and paid; identity and device verification may
+  still be pending. Next: finish verification, create the app, invite the 12+ testers.
 - App records in App Store Connect and Play Console (bundle / package `app.courtbook.mobile`), availability: **Lebanon
   only** (L2). No EU distribution, so no EU trader-status declaration is needed at launch.
-- Sign in with Apple key for the server (needed by E1).
+- Sign in with Apple key for the server (needed by E1). **E1 stays off until then; App Store submission is blocked
+  until its production activation checks and the end-to-end test RV-E1 pass** (`docs/m5/apple-revocation.md`).
 
 ### Engineering
 | # | Work | Needs a native build? |
