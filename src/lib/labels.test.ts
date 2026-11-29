@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeLabel, codeList, defaultLength, nextHeading } from "./labels";
+import { codeLabel, codeList, defaultLength, nextHeading, sportsInOrder } from "./labels";
 
 describe("codes shown as words on player screens", () => {
   it("sports and levels get a capital first letter", () => {
@@ -30,4 +30,22 @@ describe("a new booking selection starts at 1 h wherever the club allows it (Pau
   it("minimum above 1 h: the shortest", () => expect(defaultLength([90, 120], 90)).toBe(90));
   it("1 h not offered here (e.g. only 30 min free): the shortest", () => expect(defaultLength([30], 30)).toBe(30));
   it("nothing allowed: the fallback", () => expect(defaultLength([], 60)).toBe(60));
+});
+
+describe("sport lists: alphabetical, \"Other\" always last (Paul, 29 Nov)", () => {
+  const rows = ["Other", "Volleyball", "Padel", "Football", "Badminton", "Tennis", "Squash", "Basketball"]
+    .map((name_en) => ({ code: name_en.toLowerCase(), name_en }));
+  it("puts Other after Volleyball, never between Football and Padel", () => {
+    expect(sportsInOrder(rows).map((r) => r.name_en)).toEqual(
+      ["Badminton", "Basketball", "Football", "Padel", "Squash", "Tennis", "Volleyball", "Other"]);
+  });
+  it("keeps Other last wherever it starts, and does not change the input", () => {
+    const first = [{ code: "other", name_en: "Other" }, { code: "tennis", name_en: "Tennis" }, { code: "padel", name_en: "Padel" }];
+    expect(sportsInOrder(first).map((r) => r.code)).toEqual(["padel", "tennis", "other"]);
+    expect(first[0].code).toBe("other");
+  });
+  it("sorts a row without a name by its code's label; empty stays empty", () => {
+    expect(sportsInOrder([{ code: "table_tennis" }, { code: "badminton", name_en: "Badminton" }]).map((r) => r.code)).toEqual(["badminton", "table_tennis"]);
+    expect(sportsInOrder(null)).toEqual([]);
+  });
 });

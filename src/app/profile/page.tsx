@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { safeNextPath } from "@/lib/safeNext";
 import { createClient } from "@/lib/supabase/server";
 import { allLoaded } from "@/lib/load";
+import { sportsInOrder } from "@/lib/labels";
 import ProfileForm from "./ProfileForm";
 import { loadRefDataChecked as loadRefData } from "@/lib/refData";
 
@@ -29,7 +30,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       initial={{ name: p?.name ?? "", phone: p?.phone ?? user.phone ?? "", level: p?.level ?? "", sports: p?.sports ?? [], email_notifications: p?.email_notifications ?? true }}
       next={safeNext}
       firstTime={!p?.name}
-      sports={sports ?? []}
+      sports={sportsInOrder(sports)}
       levels={levels}
       areas={ref.areas}
       photo={photoError ? undefined : { userId: user.id, version: (photoVersion as number | null) ?? null }}
