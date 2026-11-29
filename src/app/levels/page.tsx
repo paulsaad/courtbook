@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
+import { sportsInOrder } from "@/lib/labels";
 import { GROUP_LABEL, GROUP_RANGE, GUIDE, HOW_TO_CHOOSE, INTRO, levelGroup } from "@/lib/levels";
 
 /** "Find your playing level" — the article and the per-sport tables. Public. */
@@ -8,7 +9,7 @@ export default async function LevelsGuide() {
   const supabase = await createClient();
   const { data: sportRows } = loaded(await supabase.from("sports").select("code, name_en").eq("active", true).order("name_en"), "the sports");
   const names = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((s) => [s.code, s.name_en]));
-  const sports = ((sportRows ?? []) as { code: string }[]).map((s) => s.code).filter((c) => GUIDE[c]);
+  const sports = sportsInOrder((sportRows ?? []) as { code: string; name_en: string }[]).map((s) => s.code).filter((c) => GUIDE[c]);
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pt-12">
       <Link href="/profile" className="text-sm text-muted">‹ Profile</Link>
