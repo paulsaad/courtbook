@@ -77,12 +77,9 @@ check("verify needs confirm_ref (the api credential step compares it)",
 for one, step in (("smoke", SMOKE), ("cancel", CANCEL), ("api", API)):
     n = names(one)
     check(f"{one} alone: only its own checks, as before", step in n and not ({API, SMOKE, CANCEL} - {step}) & set(n) and APPLY not in n)
-for act in ACTIONS:
-    if act in ("apply", "undo_0099_0101", "pilot_0093_rollback"):
-        continue
-    if set(names(act)) & WRITERS:
-        check(f"{act}: runs no migration or undo", False)
-check("only apply and the two undo actions change the schema", True)
+others = [act for act in ACTIONS if act not in ("apply", "undo_0099_0101", "pilot_0093_rollback") and set(names(act)) & WRITERS]
+check("only apply and the two undo actions change the schema" + (f" (also: {', '.join(others)})" if others else ""),
+      not others and APPLY in names("apply"))
 # where the credentials may be read is pinned by credential-environments.py (G1/G2); here only that every check above
 # runs inside the one job that waits for the staging-db approval
 check("every step above is in the one job behind the staging-db approval", W["jobs"]["staging"].get("environment") == "staging-db")
