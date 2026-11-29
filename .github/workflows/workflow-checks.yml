@@ -30,5 +30,7 @@ jobs:
         run: python3 .github/tests/live-db-steps.py
       - name: Live database workflow TLS (real handshakes with a throwaway local server and test CAs)
         run: bash .github/tests/live-db-tls.sh
+      - name: Database backup source connection (exact target, verified TLS on the source steps only)
+        run: python3 .github/tests/backup-tls.py
       - name: Which staging-db steps each action runs (apply also runs api, smoke, cancel)
         run: python3 .github/tests/staging-verify-steps.py
