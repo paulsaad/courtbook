@@ -136,7 +136,7 @@ export default function ProfileForm({ initial, next, firstTime, sports, manage, 
           <input className={input} required autoComplete="name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         </label>
         <label className="flex flex-col gap-1 text-sm">Contact phone (needed to book a court)
-          <input className={input} inputMode="tel" autoComplete="tel" placeholder="03 123 456 or +46 70 123 45 67" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+          <input className={input} inputMode="tel" autoComplete="tel" placeholder="03 123 456 or +961 3 123 456" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
           <span className="text-xs text-muted">{PHONE_HELP}</span>
           <span className="text-xs text-muted">{PHONE_PRIVACY}</span>
         </label>

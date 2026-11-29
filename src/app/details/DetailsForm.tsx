@@ -47,7 +47,7 @@ export default function DetailsForm({ userId, ask, next }: { userId: string; ask
         )}
         {ask.includes("phone") && (
           <label className="flex flex-col gap-1 text-sm">Contact phone
-            <input className={input} inputMode="tel" autoComplete="tel" maxLength={24} placeholder="03 123 456 or +46 70 123 45 67" value={phone} aria-invalid={!!errors.phone}
+            <input className={input} inputMode="tel" autoComplete="tel" maxLength={24} placeholder="03 123 456 or +961 3 123 456" value={phone} aria-invalid={!!errors.phone}
               onChange={(e) => { setPhone(e.target.value); setErrors((x) => ({ ...x, phone: undefined })); }} />
             {errors.phone ? <span role="alert" className="text-danger">{errors.phone}</span>
               : savedAs && savedAs !== phone.trim() ? <span className="text-xs text-muted">Saved as {savedAs}</span> : null}

@@ -93,7 +93,7 @@ export default function MyDetails() {
             <Text variant="label" nativeID="phone-label">Contact phone{forBooking ? "" : " (needed to book a court)"}</Text>
             <TextInput
               value={phone} onChangeText={(t) => { setPhone(t); setErrors((x) => ({ ...x, phone: undefined })); }} maxLength={24}
-              keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="03 123 456 or +46 70 123 45 67" placeholderTextColor={color.booked}
+              keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" placeholder="03 123 456 or +961 3 123 456" placeholderTextColor={color.booked}
               accessibilityLabelledBy="phone-label" accessibilityLabel="Contact phone" maxFontSizeMultiplier={MAX_FONT_SCALE}
               style={[styles.input, errors.phone && styles.inputBad]} testID="details-phone" onSubmitEditing={() => void submit()}
             />
