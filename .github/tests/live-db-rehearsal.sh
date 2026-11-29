@@ -38,6 +38,13 @@ out=$(run_step "Preflight, read only (preflight)" "$ROOT" STEP=launch1-0078-0084
 out=$(run_step "$APPLY" "$ROOT" STEP=0085); [ $? != 0 ] && echo "$out" | grep -q "the step before 0085 is not in place" && [ "$(fp $S)" = "$base" ]
 ok "apply 0085 before launch-1: refused (launch-1 not in place), schema unchanged" $?
 
+# 1b. the connect step refuses a session that psql does not report as encrypted (the local server offers TLS)
+TCP="postgresql://${PGUSER:-postgres}:${PGPASSWORD:-}@${PGHOST:-127.0.0.1}:5432/$S"
+out=$(run_step "Connect (read only)" "$ROOT" DB="$TCP?sslmode=disable" PGSSLMODE=require); [ $? != 0 ] && echo "$out" | grep -q "not encrypted"
+ok "connect: an unencrypted session (sslmode=disable in the string) is refused" $?
+out=$(run_step "Connect (read only)" "$ROOT" DB="$TCP" PGSSLMODE=require); [ $? = 0 ] && echo "$out" | grep -q "^TLS: "
+ok "connect: a TLS session is accepted and its protocol shown" $?
+
 # 2. a failure inside a step rolls the whole step back (planted error in 0083 of a scratch checkout)
 mkdir -p "$TMP/co"; cp -r .github supabase "$TMP/co/"
 echo "select 1/0;  -- rehearsal: planted failure" >> "$TMP/co/supabase/migrations/0083_cancel_only_before_start.sql"

@@ -20,6 +20,9 @@ name: Live database (production)
 # required reviewer Paul), and only for the rollout session: added before, deleted the same day. The guard job holds
 # no secret: it refuses any branch but main, a missing or wrong confirm_ref, LIVE_DB_URL as a repository secret, and
 # (apply) a missing, old, failed or non-matching backup, before Paul is asked to approve.
+# In the live job, live-target.py then refuses any LIVE_DB_URL that is not exactly the live project's Session pooler
+# (host, port, user, database; no host/port/sslmode overrides), and TLS is required (PGSSLMODE=require, and the connect
+# step stops unless psql reports an SSL connection).
 # A failed postcheck after a committed apply is reported as such; nothing is undone automatically.
 
 on:
@@ -103,21 +106,26 @@ jobs:
       LIVE_REF: lgujfbwunokobjxlvpuf
       STAGING_REF: pwznauyioqykdwodwpvx
       STEP: ${{ inputs.step }}
+      # libpq refuses an unencrypted connection; live-target.py refuses any weaker sslmode in the string itself
+      PGSSLMODE: require
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
       - name: Refuse anything but live
+        # exact live Session pooler host, port, user, database; TLS required; no host/port/sslmode overrides
         run: |
-          [ -n "$DB" ] || { echo "::error::LIVE_DB_URL is not set in the live-db environment (add it for the session, delete it after). Nothing done."; exit 1; }
-          if echo "$DB" | grep -q "$STAGING_REF"; then echo "::error::LIVE_DB_URL points at STAGING. Nothing done."; exit 1; fi
-          ref=$(echo "$DB" | sed -nE 's#^postgres(ql)?://postgres\.([a-z0-9]+):.*#\2#p')
-          [ "$ref" = "$LIVE_REF" ] || { echo "::error::LIVE_DB_URL is not the live project's Session pooler address (postgresql://postgres.$LIVE_REF:...). Nothing done."; exit 1; }
-          echo "Branch ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}; target project ref: $ref (live)"
+          python3 -I .github/scripts/live-target.py
+          echo "Branch ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}"
 
       - name: Connect (read only)
         run: |
+          # TLS as psql itself reports it for this session (client to pooler); refuse if not encrypted
+          # (psql up to 17 prints "SSL connection (protocol: …"; psql 18 prints a table row "SSL Connection | true")
+          tls=$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -c '\conninfo' 2>&1 | grep -ioE 'SSL connection \(protocol: [^,)]*|SSL Connection *\| *true' | head -1 || true)
+          [ -n "$tls" ] || { echo "::error::The connection is not encrypted (psql reports no SSL connection). Nothing done."; exit 1; }
+          echo "TLS: $tls"
           PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -v ON_ERROR_STOP=1 -At -F ' ' <<'SQL'
           select 'connected as', current_user, 'to', current_database(), '— PostgreSQL', current_setting('server_version');
           select 'staging marker present (must be f):', to_regclass('staging_meta.applied') is not null;

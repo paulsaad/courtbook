@@ -77,7 +77,7 @@ for st in JOBS["live"]["steps"]:
         continue
     exported = 'export PGOPTIONS="-c default_transaction_read_only=on"' in run
     for line in run.split("\n"):
-        if re.search(r"\bpsql\b", line) and not exported and "default_transaction_read_only=on" not in line:
+        if re.search(r'\bpsql "\$DB"', line) and not exported and "default_transaction_read_only=on" not in line:
             writable.append(f"{st.get('name')}: {line.strip()[:60]}")
 check("every psql outside apply opens a read-only session" + (f" (not: {writable})" if writable else ""), not writable)
 text = open(".github/workflows/live-db.yml").read()
@@ -156,6 +156,57 @@ cases = [
 for label, run, log, sha, now, rc, text in cases:
     got_rc, out = proof(run, log, sha, now)
     check(f"backup proof: {label}", got_rc == rc and text in out)
+
+# --- the live target check (live-target.py): exact host, port, user, database; TLS; no overrides -------------
+PW = "Sup3r-Secret_pw"
+HOST = "aws-0-eu-central-1.pooler.supabase.com"
+BASE = f"postgresql://postgres.lgujfbwunokobjxlvpuf:{PW}@{HOST}:5432/postgres"
+
+
+def target(url):
+    r = subprocess.run(["python3", "-I", ".github/scripts/live-target.py"], capture_output=True, text=True,
+                       env={"DB": url, "PATH": "/usr/bin:/bin"})
+    return r.returncode, r.stdout + r.stderr
+
+
+tcases = [
+    ("the live Session pooler string", BASE, 0, "TLS required"),
+    ("the same with sslmode=require", BASE + "?sslmode=require", 0, "TLS required"),
+    ("the same with sslmode=verify-full", BASE + "?sslmode=verify-full", 0, "TLS required"),
+    ("right project ref, wrong host (another pooler)", BASE.replace(HOST, "aws-1-eu-central-1.pooler.supabase.com"), 1, "not the live project's Session pooler host"),
+    ("right project ref, wrong host (another region)", BASE.replace(HOST, "aws-0-us-east-1.pooler.supabase.com"), 1, "not the live project's Session pooler host"),
+    ("right project ref, attacker host", BASE.replace(HOST, "pooler.supabase.com.evil.example"), 1, "not the live project's Session pooler host"),
+    ("right project ref, look-alike host", BASE.replace(HOST, "aws-0-eu-central-1.pooler.supabase.co"), 1, "Direct connection"),
+    ("right project ref, IP address", BASE.replace(HOST, "203.0.113.7"), 1, "not the live project's Session pooler host"),
+    ("direct host", f"postgresql://postgres:{PW}@db.lgujfbwunokobjxlvpuf.supabase.co:5432/postgres", 1, "Direct connection"),
+    ("two hosts", BASE.replace(HOST, HOST + ",evil.example"), 1, "more than one host"),
+    ("host= override in the parameters", BASE + "?host=evil.example", 1, "parameters other than sslmode"),
+    ("hostaddr= override", BASE + "?hostaddr=203.0.113.7", 1, "parameters other than sslmode"),
+    ("port= override", BASE + "?port=6543", 1, "parameters other than sslmode"),
+    ("sslmode=disable", BASE + "?sslmode=disable", 1, "encryption is required"),
+    ("sslmode=prefer", BASE + "?sslmode=prefer", 1, "encryption is required"),
+    ("sslmode=allow", BASE + "?sslmode=allow", 1, "encryption is required"),
+    ("two sslmode values", BASE + "?sslmode=require&sslmode=disable", 1, "encryption is required"),
+    ("transaction pooler port", BASE.replace(":5432", ":6543"), 1, "Transaction pooler"),
+    ("another port", BASE.replace(":5432", ":5433"), 1, "Session pooler port 5432"),
+    ("staging project user", BASE.replace("lgujfbwunokobjxlvpuf", "pwznauyioqykdwodwpvx"), 1, "STAGING project ref"),
+    ("another project's user", BASE.replace("lgujfbwunokobjxlvpuf", "abcdefghijklmnopqrst"), 1, "user name is not"),
+    ("another database", BASE[: -len("/postgres")] + "/other", 1, "database name is not postgres"),
+    ("no password", BASE.replace(f":{PW}@", "@"), 1, "no password"),
+    ("placeholder password", BASE.replace(PW, "[YOUR-PASSWORD]"), 1, "placeholder"),
+    ("a line break", BASE + "\n", 1, "control character"),
+    ("an encoded line break in the password", BASE.replace(PW, PW + "%0A"), 1, "control character"),
+    ("not set", "", 1, "not set"),
+]
+for label, url, rc, text in tcases:
+    got_rc, out = target(url)
+    check(f"live target: {label}", got_rc == rc and text in out and (PW not in out))
+live_steps = {st.get("name"): st for st in JOBS["live"]["steps"]}
+check("the live job requires TLS for every psql (PGSSLMODE=require)", JOBS["live"]["env"].get("PGSSLMODE") == "require")
+check("the target check runs first and is live-target.py",
+      "python3 -I .github/scripts/live-target.py" in str(live_steps["Refuse anything but live"]["run"])
+      and [st.get("name") for st in JOBS["live"]["steps"]][1] == "Refuse anything but live")
+check("connect refuses a session psql does not report as SSL", "not encrypted" in str(live_steps["Connect (read only)"]["run"]))
 
 print(f"{'PASS' if fails == 0 else 'FAILED'}: {fails} failure(s)")
 sys.exit(1 if fails else 0)

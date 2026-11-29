@@ -26,7 +26,7 @@ Rehearsed locally on a 0001–0077 + seed replica:
 - the end state equals a straight 0001–0101 build;
 - bookings, payments, accounts, clubs and blocks are unchanged.
 
-Run it with `.github/tests/live-db-rehearsal.sh` (53 cases).
+Run it with `.github/tests/live-db-rehearsal.sh` (55 cases).
 
 ## Steps, in this order only
 
@@ -44,6 +44,21 @@ Run it with `.github/tests/live-db-rehearsal.sh` (53 cases).
 2. Required reviewer: `paulsaad`.
 3. Deployment branches: **Selected branches → `main` only**.
 4. Add **no secret yet**.
+5. **Confirm the pooler host.** Open Supabase → live project → **Connect** → **Session pooler**. The host must be exactly `aws-0-eu-central-1.pooler.supabase.com`, which is `LIVE_POOLER_HOST` in `.github/scripts/live-target.py`. If it differs, every run is refused until that one line is corrected and reviewed.
+
+**What the target check refuses** (before anything runs):
+- any host other than that one, even with the right project ref in the user name;
+- the direct host;
+- port 6543 or any port other than 5432;
+- another user or database;
+- any parameter other than `sslmode`, including `host=`, `hostaddr=` and `port=`;
+- `sslmode` disable, allow or prefer;
+- the staging ref anywhere;
+- control characters.
+
+TLS is required twice:
+- `PGSSLMODE=require` for every psql in the job;
+- the connect step stops unless psql reports an SSL connection.
 
 The workflow runs only from `main`. So `int` must first reach `main` with `[no-deploy]` (separate go). The production website stays on 18e4e7a, which works on every step up to 0101.
 
