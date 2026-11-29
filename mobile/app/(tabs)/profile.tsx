@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import * as Updates from "expo-updates";
 import { supabase } from "../../lib/supabase";
 import { signOutAllDevices, signOutThisDevice } from "../../lib/signOut";
 import { SIGN_OUT_ALL } from "@shared/signOutText";
@@ -15,6 +14,7 @@ import { sportName } from "../../lib/days";
 import { LevelSheet } from "../../components/LevelSheet";
 import { Chip } from "../../components/Chip";
 import { installedVariant as appVariant } from "../../lib/appIdentity";
+import { TEST_BUILD } from "../../lib/testBuild";
 import { Button } from "../../components/Button";
 import { Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
@@ -235,8 +235,8 @@ export default function Profile() {
           </View>
         </>
       )}
-      {Updates.channel !== "production" && (
-        <Pressable accessibilityRole="button" onPress={() => router.push("/design-preview")} style={styles.previewLink}>
+      {TEST_BUILD && (
+        <Pressable accessibilityRole="button" testID="design-preview-link" onPress={() => router.push("/design-preview")} style={styles.previewLink}>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.previewText}>Component preview (test builds only)</Text>
         </Pressable>
       )}
