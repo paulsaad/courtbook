@@ -4,12 +4,13 @@
   DB=<secret> python3 -I .github/scripts/live-target.py
 
 Accepted form only (Supabase → live project → Connect → Session pooler):
-    postgresql://postgres.<LIVE_REF>:<password>@<LIVE_POOLER_HOST>:5432/postgres[?sslmode=require|verify-ca|verify-full]
+    postgresql://postgres.<LIVE_REF>:<password>@<LIVE_POOLER_HOST>:5432/postgres[?sslmode=verify-full]
 Refused, before anything else runs: another host (even with the right project ref in the user name), the direct
 host, the transaction pooler port, any other port, user or database, any extra parameter (libpq would honour
-host=, hostaddr=, port= or a weaker sslmode= given there), sslmode disable/allow/prefer, the staging ref anywhere,
-a placeholder password, and control characters. The workflow also sets PGSSLMODE=require for the job, so libpq
-refuses an unencrypted connection, and the connect step shows the TLS state psql reports.
+host=, hostaddr=, port=, sslrootcert= or a weaker sslmode= given there: anything but verify-full), the staging ref
+anywhere, a placeholder password, and control characters. The workflow sets PGSSLMODE=verify-full and PGSSLROOTCERT
+to the reviewed Supabase CA for the job (live-ca-check.sh), so libpq verifies the certificate chain and the host
+name; the connect step also stops unless psql reports an SSL connection.
 Refusal texts are fixed: none repeats a value read from the string (in a malformed string any part may hold the
 password; GitHub masks only the whole secret). Exit 0 with one confirming line, 1 with one reason.
 """
@@ -22,7 +23,7 @@ STAGING_REF = "pwznauyioqykdwodwpvx"
 # The live project's Session pooler host (eu-central-1). Confirm on Supabase → live → Connect → Session pooler
 # before the first run; if it differs, every run is refused (fail closed) until this line is corrected and reviewed.
 LIVE_POOLER_HOST = "aws-0-eu-central-1.pooler.supabase.com"
-STRONG_SSL = {"require", "verify-ca", "verify-full"}
+STRONG_SSL = {"verify-full"}   # in the string, anything weaker would override PGSSLMODE=verify-full
 
 
 class Refused(Exception):
@@ -71,8 +72,9 @@ def validate(url: str) -> str:
         raise Refused("The string has parameters other than sslmode after the database name (host, port or others are refused).")
     modes = [v for k, v in params if k == "sslmode"]
     if len(modes) > 1 or (modes and modes[0] not in STRONG_SSL):
-        raise Refused("sslmode, if given, must be require, verify-ca or verify-full (encryption is required).")
-    return f"Target: live project {LIVE_REF}, host {LIVE_POOLER_HOST}, port 5432 (Session pooler), database postgres, TLS required."
+        raise Refused("sslmode, if given, must be verify-full (the certificate and host name are verified).")
+    return (f"Target: live project {LIVE_REF}, host {LIVE_POOLER_HOST}, port 5432 (Session pooler), database postgres, "
+            "TLS with certificate and host name verification (verify-full).")
 
 
 def main() -> None:

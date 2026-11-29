@@ -28,5 +28,7 @@ jobs:
         run: bash .github/tests/secret-guard-cases.sh
       - name: Live database workflow (steps, order, read-only checks, backup proof)
         run: python3 .github/tests/live-db-steps.py
+      - name: Live database workflow TLS (real handshakes with a throwaway local server and test CAs)
+        run: bash .github/tests/live-db-tls.sh
       - name: Which staging-db steps each action runs (apply also runs api, smoke, cancel)
         run: python3 .github/tests/staging-verify-steps.py

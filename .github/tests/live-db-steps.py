@@ -64,8 +64,8 @@ check("actions are exactly check, preflight, apply, postcheck, worker_check, dem
 APPLY = "Apply one approved step (apply)"
 for a in ACTIONS:
     n = names("live", a)
-    check(f"{a}: the target refusal and the read-only connect run first",
-          n[1:3] == ["Refuse anything but live", "Connect (read only)"])
+    check(f"{a}: the target refusal, the CA check and the read-only connect run first",
+          n[1:4] == ["Refuse anything but live", "Reviewed Supabase CA certificate", "Connect (read only)"])
     check(f"{a}: runs the apply step only for apply", (APPLY in n) == (a == "apply"))
 check("the backup proof runs for apply only",
       [a for a in ACTIONS if "Verified live backup from the last 12 hours (apply only)" in names("live-guard", a)] == ["apply"])
@@ -170,9 +170,12 @@ def target(url):
 
 
 tcases = [
-    ("the live Session pooler string", BASE, 0, "TLS required"),
-    ("the same with sslmode=require", BASE + "?sslmode=require", 0, "TLS required"),
-    ("the same with sslmode=verify-full", BASE + "?sslmode=verify-full", 0, "TLS required"),
+    ("the live Session pooler string", BASE, 0, "verify-full"),
+    ("the same with sslmode=verify-full", BASE + "?sslmode=verify-full", 0, "verify-full"),
+    ("sslmode=require (encrypts, verifies nothing)", BASE + "?sslmode=require", 1, "must be verify-full"),
+    ("sslmode=verify-ca (no host name check)", BASE + "?sslmode=verify-ca", 1, "must be verify-full"),
+    ("sslrootcert= in the string (another trust anchor)", BASE + "?sslmode=verify-full&sslrootcert=/tmp/x.crt", 1, "parameters other than sslmode"),
+    ("sslrootcert=system", BASE + "?sslrootcert=system", 1, "parameters other than sslmode"),
     ("right project ref, wrong host (another pooler)", BASE.replace(HOST, "aws-1-eu-central-1.pooler.supabase.com"), 1, "not the live project's Session pooler host"),
     ("right project ref, wrong host (another region)", BASE.replace(HOST, "aws-0-us-east-1.pooler.supabase.com"), 1, "not the live project's Session pooler host"),
     ("right project ref, attacker host", BASE.replace(HOST, "pooler.supabase.com.evil.example"), 1, "not the live project's Session pooler host"),
@@ -183,10 +186,10 @@ tcases = [
     ("host= override in the parameters", BASE + "?host=evil.example", 1, "parameters other than sslmode"),
     ("hostaddr= override", BASE + "?hostaddr=203.0.113.7", 1, "parameters other than sslmode"),
     ("port= override", BASE + "?port=6543", 1, "parameters other than sslmode"),
-    ("sslmode=disable", BASE + "?sslmode=disable", 1, "encryption is required"),
-    ("sslmode=prefer", BASE + "?sslmode=prefer", 1, "encryption is required"),
-    ("sslmode=allow", BASE + "?sslmode=allow", 1, "encryption is required"),
-    ("two sslmode values", BASE + "?sslmode=require&sslmode=disable", 1, "encryption is required"),
+    ("sslmode=disable", BASE + "?sslmode=disable", 1, "must be verify-full"),
+    ("sslmode=prefer", BASE + "?sslmode=prefer", 1, "must be verify-full"),
+    ("sslmode=allow", BASE + "?sslmode=allow", 1, "must be verify-full"),
+    ("two sslmode values", BASE + "?sslmode=verify-full&sslmode=disable", 1, "must be verify-full"),
     ("transaction pooler port", BASE.replace(":5432", ":6543"), 1, "Transaction pooler"),
     ("another port", BASE.replace(":5432", ":5433"), 1, "Session pooler port 5432"),
     ("staging project user", BASE.replace("lgujfbwunokobjxlvpuf", "pwznauyioqykdwodwpvx"), 1, "STAGING project ref"),
@@ -202,7 +205,26 @@ for label, url, rc, text in tcases:
     got_rc, out = target(url)
     check(f"live target: {label}", got_rc == rc and text in out and (PW not in out))
 live_steps = {st.get("name"): st for st in JOBS["live"]["steps"]}
-check("the live job requires TLS for every psql (PGSSLMODE=require)", JOBS["live"]["env"].get("PGSSLMODE") == "require")
+check("the live job verifies certificate and host name for every psql (PGSSLMODE=verify-full)",
+      JOBS["live"]["env"].get("PGSSLMODE") == "verify-full")
+check("the trusted root is the committed reviewed CA file, set for the whole job",
+      JOBS["live"]["env"].get("PGSSLROOTCERT") == "${{ github.workspace }}/.github/certs/supabase-ca.crt")
+names_live = [st.get("name") for st in JOBS["live"]["steps"]]
+check("the CA check runs right after the target check and before any connection",
+      names_live.index("Reviewed Supabase CA certificate") == names_live.index("Refuse anything but live") + 1
+      and names_live.index("Reviewed Supabase CA certificate") < names_live.index("Connect (read only)"))
+ca_step = live_steps["Reviewed Supabase CA certificate"]
+check("the CA check uses the pinned fingerprint and committed file (no override in the workflow)",
+      ca_step.get("run") == "bash .github/scripts/live-ca-check.sh" and not ca_step.get("env"))
+check("no step overrides the TLS settings", not [st.get("name") for st in JOBS["live"]["steps"]
+      if any(k in (st.get("env") or {}) for k in ("PGSSLMODE", "PGSSLROOTCERT", "PGSSLCERT", "PGHOST", "PGHOSTADDR"))])
+r = sh("bash", ".github/scripts/live-ca-check.sh")
+pinned = re.search(r'^PINNED_SHA256="([0-9a-f]*)"', open(".github/scripts/live-ca-check.sh").read(), re.M).group(1)
+if pathlib.Path(".github/certs/supabase-ca.crt").exists() or pinned:
+    check("the committed CA file matches the pinned fingerprint", r.returncode == 0)
+else:
+    check("no reviewed CA yet: every live-db run is refused at the CA check (fail closed)",
+          r.returncode != 0 and "no reviewed CA fingerprint is pinned yet" in r.stdout)
 check("the target check runs first and is live-target.py",
       "python3 -I .github/scripts/live-target.py" in str(live_steps["Refuse anything but live"]["run"])
       and [st.get("name") for st in JOBS["live"]["steps"]][1] == "Refuse anything but live")

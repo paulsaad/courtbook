@@ -26,7 +26,7 @@ Rehearsed locally on a 0001–0077 + seed replica:
 - the end state equals a straight 0001–0101 build;
 - bookings, payments, accounts, clubs and blocks are unchanged.
 
-Run it with `.github/tests/live-db-rehearsal.sh` (55 cases).
+Run it with `.github/tests/live-db-rehearsal.sh` (53 cases). TLS is checked with real handshakes by `.github/tests/live-db-tls.sh` (14 cases).
 
 ## Steps, in this order only
 
@@ -56,9 +56,12 @@ Run it with `.github/tests/live-db-rehearsal.sh` (55 cases).
 - the staging ref anywhere;
 - control characters.
 
-TLS is required twice:
-- `PGSSLMODE=require` for every psql in the job;
-- the connect step stops unless psql reports an SSL connection.
+TLS is verified, not only encrypted:
+- `PGSSLMODE=verify-full` with `PGSSLROOTCERT` set to the reviewed Supabase CA in `.github/certs/` for every psql in the job. libpq checks that the server certificate chains to that CA and names the pooler host.
+- `live-ca-check.sh` refuses the run unless that file is exactly one CA certificate (never an individual server certificate), not expired, with the pinned SHA-256 fingerprint.
+- The connect step also stops unless psql reports an SSL connection.
+
+**Before the first run, a reviewed commit adds the CA** (`.github/certs/README.md`): Paul downloads it from Supabase → live → Database Settings → SSL Configuration. Until then every run is refused at the CA check.
 
 The workflow runs only from `main`. So `int` must first reach `main` with `[no-deploy]` (separate go). The production website stays on 18e4e7a, which works on every step up to 0101.
 

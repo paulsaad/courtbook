@@ -21,8 +21,9 @@ name: Live database (production)
 # no secret: it refuses any branch but main, a missing or wrong confirm_ref, LIVE_DB_URL as a repository secret, and
 # (apply) a missing, old, failed or non-matching backup, before Paul is asked to approve.
 # In the live job, live-target.py then refuses any LIVE_DB_URL that is not exactly the live project's Session pooler
-# (host, port, user, database; no host/port/sslmode overrides), and TLS is required (PGSSLMODE=require, and the connect
-# step stops unless psql reports an SSL connection).
+# (host, port, user, database; no host/port/sslmode overrides). TLS is verified: PGSSLMODE=verify-full with
+# PGSSLROOTCERT = the reviewed Supabase CA (.github/certs/, checked by live-ca-check.sh), and the connect step stops
+# unless psql reports an SSL connection.
 # A failed postcheck after a committed apply is reported as such; nothing is undone automatically.
 
 on:
@@ -106,8 +107,10 @@ jobs:
       LIVE_REF: lgujfbwunokobjxlvpuf
       STAGING_REF: pwznauyioqykdwodwpvx
       STEP: ${{ inputs.step }}
-      # libpq refuses an unencrypted connection; live-target.py refuses any weaker sslmode in the string itself
-      PGSSLMODE: require
+      # libpq verifies the server certificate against the reviewed Supabase CA and the host name (live-ca-check.sh;
+      # live-target.py refuses any sslmode other than verify-full in the string itself)
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/.github/certs/supabase-ca.crt
     steps:
       - uses: actions/checkout@v4
         with:
@@ -118,6 +121,9 @@ jobs:
         run: |
           python3 -I .github/scripts/live-target.py
           echo "Branch ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}"
+
+      - name: Reviewed Supabase CA certificate
+        run: bash .github/scripts/live-ca-check.sh
 
       - name: Connect (read only)
         run: |
