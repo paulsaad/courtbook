@@ -175,12 +175,15 @@ jobs:
 
       - name: Encrypt and keep (only after a verified restore)
         env:
-          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+          # the passphrase reaches this step only for a live backup: a staging rehearsal never receives it
+          PASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}
         run: |
-          KEEP=yes
-          if [ -z "$PASS" ]; then
-            [ "$SOURCE" = staging ] || exit 1
-            # rehearsal: exercise encryption and the check below with a throwaway key; nothing is kept
+          if [ "$SOURCE" = live ]; then
+            [ -n "$PASS" ] || { echo "::error::BACKUP_PASSPHRASE is not set: a live backup is never kept unencrypted."; exit 1; }
+            KEEP=yes
+          else
+            # staging rehearsal: never kept, whatever secrets exist; encryption and the check below run with a
+            # throwaway key that is discarded with the file
             PASS=$(openssl rand -hex 32); echo "::add-mask::$PASS"; KEEP=no
           fi
           name="courtbook-$SOURCE-$(date -u +%Y%m%d-%H%M)"
@@ -205,7 +208,8 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@v4
-        if: env.KEEP == 'yes'
+        # only a live backup is ever kept (a staging rehearsal sets KEEP=no unconditionally)
+        if: env.KEEP == 'yes' && env.SOURCE == 'live'
         with:
           name: ${{ env.NAME }}
           path: /tmp/${{ env.NAME }}.tar.gpg
