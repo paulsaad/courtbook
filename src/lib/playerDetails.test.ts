@@ -46,3 +46,16 @@ describe("player details before a court booking (website, as the app)", () => {
     }
   });
 });
+
+describe("the phone example is Lebanese (Paul, 29 Nov); international numbers are still accepted", () => {
+  const forms = ["../app/profile/ProfileForm.tsx", "../app/details/DetailsForm.tsx", "../../mobile/app/my-details.tsx", "../../mobile/lib/myProfile.ts", "./playerDetails.ts"]
+    .map((f) => resolve(__dirname, f)).filter((f) => existsSync(f));
+  it("help text and every phone box show +961, never another country's number", () => {
+    expect(PHONE_HELP).toContain("+961 3 123 456");
+    for (const f of forms) {
+      const s = readFileSync(f, "utf8");
+      expect(s, f).not.toMatch(/\+46|\+44|\+33|\+1 /);
+      for (const m of s.matchAll(/placeholder="([^"]*\d[^"]*)"/g)) expect(m[1], f).toBe("03 123 456 or +961 3 123 456");
+    }
+  });
+});
