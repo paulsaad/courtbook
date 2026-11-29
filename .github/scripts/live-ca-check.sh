@@ -11,7 +11,7 @@
 #   bash .github/scripts/live-ca-check.sh            (the workflow: committed file, pinned fingerprint)
 #   CA_FILE=… EXPECTED_SHA256=… bash …/live-ca-check.sh   (tests only; the workflow passes neither)
 set -euo pipefail
-PINNED_SHA256=""   # 64 hex characters, lower case, no colons — set in the reviewed commit that adds the file
+PINNED_SHA256="807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"   # 64 hex characters, lower case, no colons — set in the reviewed commit that adds the file
 file="${CA_FILE:-.github/certs/supabase-ca.crt}"
 want="${EXPECTED_SHA256-$PINNED_SHA256}"
 fail() { echo "::error::Supabase CA certificate: $* Nothing was done."; exit 1; }
