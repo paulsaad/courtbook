@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { playerGatePath } from "@/lib/playerGate";
 import { createClient } from "@/lib/supabase/server";
 import { allLoaded, loaded } from "@/lib/load";
+import { sportsInOrder } from "@/lib/labels";
 import MatchBoard, { type MatchRow } from "@/components/MatchBoard";
 import { loadClubHead } from "@/lib/clubHead";
 import ClubHeader from "../ClubHeader";
@@ -22,7 +23,7 @@ export default async function ClubMatches({ params }: { params: Promise<{ slug: 
     supabase.rpc("club_sports", { p_club: club.id }),
     supabase.from("sports").select("code, name_en").eq("active", true).order("name_en"),   // a new game: active sports only (#66 review SF3)
   ]), "this club's games");
-  const sportsHere = ((sportRows ?? []) as { code: string; name_en: string }[]).filter((s) => ((clubSports ?? []) as string[]).includes(s.code));
+  const sportsHere = sportsInOrder((sportRows ?? []) as { code: string; name_en: string }[]).filter((s) => ((clubSports ?? []) as string[]).includes(s.code));
   return (
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col">
       <ClubHeader club={head} tab="/matches" signedIn={!!user} />

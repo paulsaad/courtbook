@@ -10,6 +10,18 @@ export function codeLabel(code: string | null | undefined): string {
   return words[0].toUpperCase() + words.slice(1);
 }
 
+/**
+ * A sport list in display order: alphabetical by name, with "Other" always last (Paul, 29 Nov: it read oddly between
+ * Football and Padel). Rows without a name sort by their code's label. Returns a new array.
+ */
+export function sportsInOrder<T extends { code: string; name_en?: string | null }>(rows: readonly T[] | null | undefined): T[] {
+  const name = (r: T) => r.name_en?.trim() || codeLabel(r.code);
+  return [...(rows ?? [])].sort((a, b) =>
+    a.code === "other" ? (b.code === "other" ? 0 : 1)
+      : b.code === "other" ? -1
+        : name(a).localeCompare(name(b), "en", { sensitivity: "base" }));
+}
+
 /** "padel, tennis" → "Padel, Tennis". */
 export function codeList(codes: readonly string[] | null | undefined): string {
   return (codes ?? []).map(codeLabel).join(", ");

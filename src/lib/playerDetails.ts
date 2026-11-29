@@ -12,7 +12,7 @@ export type Details = { name: string | null; phone: string | null };
 
 export const NAME_MAX = 80;
 export const PHONE_HELP =
-  "Clubs use it to reach you about your bookings. For a number outside Lebanon, start with the country code, for example +46 70 123 45 67.";
+  "Clubs use it to reach you about your bookings. A Lebanese number like 03 123 456 or +961 3 123 456 is enough; for a number outside Lebanon, start with + and its country code.";
 export const PHONE_PRIVACY = "Only club staff see it, for bookings at their club. We don't verify it.";
 export const UNREADABLE = "Couldn't check your details. Check your connection and try again.";
 
@@ -47,7 +47,7 @@ export function checkDetails(v: { name?: string; phone?: string }, ask: Field[],
   return e;
 }
 
-/** What is saved: the name trimmed, the phone in international form (+961…, +46…); an empty phone (editing only) as none. */
+/** What is saved: the name trimmed, the phone in international form (+961…, or another country's code); an empty phone (editing only) as none. */
 export function detailsPatch(v: { name?: string; phone?: string }, ask: Field[]): Partial<Details> {
   const out: Partial<Details> = {};
   if (ask.includes("name")) out.name = (v.name ?? "").trim();
