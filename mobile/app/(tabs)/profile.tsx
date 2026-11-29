@@ -26,6 +26,7 @@ import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
 
 /**
@@ -97,7 +98,11 @@ export default function Profile() {
   }
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    // Edge to edge, Android does not resize the window for the keyboard: without this the account-deletion code field
+    // and its Confirm button, near the bottom of this page, sit behind the keyboard (same cause as the chat composer, 20
+    // Nov, and the report sheets, A17 F1). "handled": a tap on Confirm while the keyboard is open presses it at once.
+    <KeyboardAware testID="profile-keyboard">
+    <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="profile-page">
       {session.status === "loading" ? (
         <Loading label="Checking sign-in" />
       ) : session.status === "signed-out" ? (
@@ -236,6 +241,7 @@ export default function Profile() {
         </Pressable>
       )}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 
