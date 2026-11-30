@@ -75,6 +75,9 @@ export default function PostGame() {
   }
   const page = (body: React.ReactNode) => <View style={styles.page}><Stack.Screen options={{ title: "Post a game" }} />{body}</View>;
   if (!GAME_WRITES_AVAILABLE) return page(<Empty title="Not in the app yet" body="Posting games from the app arrives in the next update." />);
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
+  const paused = (clubs.isPending && clubs.fetchStatus === "paused") || (bookings.isPending && bookings.fetchStatus === "paused");
+  if (paused) return page(<Empty title="You're offline" body="Connect to the internet to post a game." />);
   if (clubs.isPending || bookings.isPending) return page(<Loading label="Loading clubs and your bookings" />);
   if (clubs.error) return page(<ErrorState error={clubs.error} onRetry={() => void clubs.refetch()} />);
 
