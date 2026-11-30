@@ -3,6 +3,7 @@ import nodemailer from "nodemailer";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { bearerMatches } from "@/lib/deletion/request";
 import { siteOrigin } from "@/lib/siteOrigin";
+import { emailFor, type PendingNotice } from "@/lib/notifyEmail";
 
 /**
  * Email fan-out for in-app notifications (W2b; NOT active: needs its secret, SMTP settings and SITE_URL).
@@ -15,6 +16,7 @@ import { siteOrigin } from "@/lib/siteOrigin";
  * What it sends: up to 20 rows the database marks as pending for opted-in recipients; each sent row is marked emailed,
  * a failed one stays pending for the next call. Links use SITE_URL (the configured CourtBook address), never the
  * address the request arrived on. Uses Gmail SMTP (GMAIL_USER / GMAIL_APP_PASSWORD) until a domain + Resend exist.
+ * A chat notice is emailed without any chat text: its email is built without reading the stored body (H4; emailFor).
  */
 export async function POST(request: Request) {
   const auth = bearerMatches(request.headers.get("authorization"), process.env.NOTIFY_WEBHOOK_SECRET);
@@ -29,19 +31,15 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
   const { data: rows } = await admin.rpc("claim_notifications_to_email", { p_limit: 20 });
-  const list = (rows ?? []) as { id: string; email: string; name: string | null; body: string; kind: string; match_id: string | null }[];
+  const list = (rows ?? []) as PendingNotice[];
   if (list.length === 0) return NextResponse.json({ sent: 0 });
 
   const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: smtpUser, pass: smtpPass } });
   const done: string[] = [];
   for (const n of list) {
     try {
-      await transport.sendMail({
-        from: `CourtBook <${smtpUser}>`,
-        to: n.email,
-        subject: `CourtBook: ${n.body.slice(0, 60)}`,
-        text: `${n.body}\n\nOpen: ${site}${n.match_id ? `/matches/${encodeURIComponent(n.match_id)}` : "/notifications"}\n\nTo stop these emails, turn off "Email me about my matches" in your profile.`,
-      });
+      const { subject, text } = emailFor(n, site);
+      await transport.sendMail({ from: `CourtBook <${smtpUser}>`, to: n.email, subject, text });
       done.push(n.id);
     } catch {
       // left unmarked: the next call retries it

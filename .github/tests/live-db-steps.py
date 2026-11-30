@@ -110,8 +110,14 @@ for st in steps:
 apply_run = str(next(s["run"] for s in JOBS["live"]["steps"] if s.get("name") == APPLY))
 check("apply runs the previous step's postcheck, then the preflight, then the migrations",
       apply_run.index("$req") < apply_run.index('"$pre"') < apply_run.index("psql \"$DB\" -X -v ON_ERROR_STOP=1 -q -1"))
-want = [f"{n:04d}" for n in list(range(78, 94)) + [99, 100, 101]]
-check("the steps apply 0078–0093 and 0099–0101, each exactly once, in number order", applied == want)
+want = [f"{n:04d}" for n in list(range(78, 94)) + [99, 100, 101, 102]]
+check("the steps apply 0078–0093 and 0099–0102, each exactly once, in number order", applied == want)
+check("0102 (chat notices without text) is the last step, with its own read-only preflight and postcheck",
+      steps[-1] == "0102" and "preflight: supabase/live/chat_0102_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0102").stdout
+      and "postcheck: supabase/live/chat_0102_postcheck.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0102").stdout)
+check("0102 has no down migration (its undo would restore the chat-text trigger); only a recovery file",
+      not pathlib.Path("supabase/rollback/0102_down.sql").exists() and pathlib.Path("supabase/rollback/0102_recovery.sql").is_file()
+      and "left(new.body" not in pathlib.Path("supabase/rollback/0102_recovery.sql").read_text())
 check("no step applies a payment migration (0094–0098)", not [n for n in applied if "0094" <= n <= "0098"])
 check("an unknown step (0094) is refused", sh("bash", ".github/scripts/live-steps.sh", "0094").returncode != 0)
 check("the live launch-1 checks are exactly the generated ones", sh("python3", ".github/scripts/make-live-checks.py", "--check").returncode == 0)

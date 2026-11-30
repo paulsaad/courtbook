@@ -1,0 +1,76 @@
+# Chat notices without text: migration 0102 (H4)
+
+**Decision (Paul, 26 Nov):** chat-message text never goes into notifications or notification emails. This must be in place before players are invited.
+
+Ported from PR #87 (reviewed, never applied) onto the 0.5.0 line.
+
+## What changes
+
+| Part | Before (0074 / 0026) | After 0102 |
+|---|---|---|
+| New chat notice | `<name>: <first 80 characters>` | `New message from <name>` |
+| Existing chat notices | Hold the excerpt, including deleted and hidden messages | Rewritten to `New message from <name>`; the excerpts are discarded |
+| Email claim (`claim_notifications_to_email`) | Returns the stored text | For chat notices, returns `New message from <name>`, never the stored text |
+| Email route (`/api/notify/email`, website) | Sends the stored text | For chat notices, a fixed subject and line plus the game link; the stored body is not read (`src/lib/notifyEmail.ts`) |
+
+**Unchanged:**
+- **The rest of the trigger:** who is told, hidden games, blocks, and one unread notice per game.
+- **Other notification kinds.**
+- **Moderation evidence:** report snapshots, admin-only.
+- **Grants.**
+- **Push text (0072),** which never carried the text.
+- **The apps:** neither the website nor the app parses chat notice text, so no app change is needed.
+
+**In-transaction guard:** 0102 checks, inside its own transaction, that:
+- no other notification changed;
+- no report changed;
+- the number of chat notices is the same;
+- no chat notice still holds text.
+
+Otherwise it fails and changes nothing.
+
+## Rollout
+| Where | How | Checks |
+|---|---|---|
+| Staging | `staging-db.yml`, `apply` with `migrations: 0102`, after 0101. One at a time | `chat_0102_preflight` before; `chat_0102_postcheck` after (both also as read-only actions) |
+| Live | `live-db.yml`, step `0102`, the last step, after `0101` | `supabase/live/chat_0102_preflight.sql` and `chat_0102_postcheck.sql` (status mode) |
+
+**Preflight.** It pins the exact functions 0102 replaces (0074's trigger, 0026's claim, by md5) and checks:
+- the trigger is attached and enabled;
+- the claim is callable by the server key only;
+- reports are unreadable by client roles.
+
+It also reports how many chat notices hold text.
+
+**Postcheck.** It pins 0102's exact functions and checks:
+- no chat notice holds text;
+- the trigger is still attached;
+- the same grants hold;
+- push text is unchanged.
+
+Each needs Paul's approval. Nothing here has been applied anywhere.
+
+## No rollback: recovery instead
+An ordinary rollback would restore 0074's trigger, which copies chat text again. That is never a recovery target, and the discarded excerpts cannot come back.
+
+**`supabase/rollback/0102_recovery.sql`** (separate approval; no workflow runs it) puts both functions into a quiet state that is at least as private as 0102:
+- **Chat notices:** none are created. Chat itself keeps working.
+- **Email:** chat notices are never emailed.
+- **Data:** no row and no grant changes.
+
+**Return to normal:** apply 0102's function definitions again (0102 is idempotent), then run the postcheck.
+
+The staging `undo_0099_0101` action refuses while 0102 is applied, and 0102 itself cannot be undone through it.
+
+## Tests (local)
+- **`PSQL="sudo -u postgres psql" bash supabase/tests/chat_privacy/notice.sh`:**
+  - legacy state built with 0074's trigger (a deleted, a hidden, a grouped and a live message);
+  - preflight, then a control (the postcheck STOPS before 0102), then 0102, then the postcheck;
+  - nine behaviour checks C1–C9;
+  - idempotence, and the preflight refusing a second apply;
+  - three guard cases;
+  - five recovery checks;
+  - eight mutants, caught with the exact-fingerprint checks ignored.
+- **`.github/tests/live-db-steps.py`** and **`live-db-rehearsal.sh`:** 0102 is the last live step, rehearsed from 0077 through 0102.
+- **`.github/tests/staging-050-steps.sh`:** the staging apply, checks and undo refusals for 0102.
+- **`src/app/api/notify/email/route.test.ts`:** chat emails ignore the body in every form, including text dressed as the safe form. #138's security tests are unchanged.
