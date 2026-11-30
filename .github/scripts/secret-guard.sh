@@ -11,6 +11,8 @@
 #                be the ones of the approved GitHub environment (eas → staging, eas-live → live or pilot).
 #   placement    Runs in a job WITHOUT an environment, before a staging-database job: refuses while
 #                a staging database credential is still a repository secret.
+#   live-placement  The same before the live-database job (live-db.yml): refuses while LIVE_DB_URL is a
+#                repository secret, and unless the run is from main.
 #
 # These checks catch mistakes early and say why. The protection itself is GitHub's: the secrets
 # exist only in the eas / eas-live / staging-db environments, which allow named branches only and
@@ -22,7 +24,7 @@
 #   REPO_<NAME>=true|false   eas-target, placement: whether secret <NAME> is visible to a job
 #                            that names no environment (that is, it is a repository secret)
 set -euo pipefail
-mode="${1:?usage: secret-guard.sh eas-target|eas-in-job|placement}"
+mode="${1:?usage: secret-guard.sh eas-target|eas-in-job|placement|live-placement}"
 fail() { echo "::error::$*"; exit 1; }
 branch="${REF:-}"; branch="${branch#refs/heads/}"
 
@@ -77,6 +79,11 @@ case "$mode" in
   placement)
     repo_level
     echo "No staging database credential is a repository secret."
+    ;;
+  live-placement)
+    [ "${REF:-}" = refs/heads/main ] || fail "The live database is changed or checked only from main. This run is from '${branch}'. Nothing done."
+    repo_level
+    echo "Live database from main; LIVE_DB_URL is not a repository secret."
     ;;
   *) fail "unknown mode '${mode}'" ;;
 esac

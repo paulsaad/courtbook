@@ -1,0 +1,240 @@
+name: Live database (production)
+
+# The live (production) database rollout, one approved step at a time. Nothing here runs by itself.
+#
+# What it can do (input "action"):
+#   check            read only: connect, which project, schema fingerprint summary, data counts and digests
+#   preflight        read only: the chosen step's preflight
+#   apply            the chosen step: its preflight, then its migrations in ONE transaction (all or none), then its
+#                    postcheck. Needs a verified live backup from the last 12 hours (backup_run_id + backup_sha256).
+#   postcheck        read only: the chosen step's postcheck
+#   worker_check     read only: the deletion retry worker's heartbeat and open deletion records (counts only)
+#   demo_switch_check  read only: what the hide_demo_clubs switch currently does
+# What it never does: demo seed, smoke / cancel / api / browser tests, test accounts, the tester sign-in, switches,
+# undo / rollback, payment migrations 0094–0098, or anything on staging. Every check opens the session read only.
+#
+# Steps (input "step", only in this order; each preflight refuses any other state): launch1-0078-0084, 0085,
+# rc-0086-0092, 0093, 0099, 0100, 0101. The map is .github/scripts/live-steps.sh.
+#
+# Credentials (G1/G2, B9): LIVE_DB_URL exists only in the GitHub environment live-db (deployment branch main,
+# required reviewer Paul), and only for the rollout session: added before, deleted the same day. The guard job holds
+# no secret: it refuses any branch but main, a missing or wrong confirm_ref, LIVE_DB_URL as a repository secret, and
+# (apply) a missing, old, failed or non-matching backup, before Paul is asked to approve.
+# In the live job, live-target.py then refuses any LIVE_DB_URL that is not exactly the live project's Session pooler
+# (host, port, user, database; no host/port/sslmode overrides). TLS is verified: PGSSLMODE=verify-full with
+# PGSSLROOTCERT = the reviewed Supabase CA (.github/certs/, checked by live-ca-check.sh), and the connect step stops
+# unless psql reports an SSL connection.
+# A failed postcheck after a committed apply is reported as such; nothing is undone automatically.
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "check | preflight | apply | postcheck | worker_check | demo_switch_check (see the file header)"
+        type: choice
+        options: [check, preflight, apply, postcheck, worker_check, demo_switch_check]
+        default: check
+      step:
+        description: "preflight, apply, postcheck: the rollout step (only in this order)"
+        type: choice
+        options: [launch1-0078-0084, "0085", rc-0086-0092, "0093", "0099", "0100", "0101"]
+        default: launch1-0078-0084
+      confirm_ref:
+        description: "every action: the live project ref, typed exactly (lgujfbwunokobjxlvpuf)"
+        type: string
+        default: ""
+      backup_run_id:
+        description: "apply only: the run number (from its address) of today's 'Database backup (verified)' run, source live"
+        type: string
+        default: ""
+      backup_sha256:
+        description: "apply only: the sha256 on that run's Kept line, checked against your two copies"
+        type: string
+        default: ""
+
+permissions: {}
+
+# one live-database run at a time; a waiting run is never cancelled by a newer one
+concurrency:
+  group: live-db
+  cancel-in-progress: false
+
+jobs:
+  live-guard:
+    name: Branch, inputs, backup proof, secret placement (no secret)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      LIVE_REF: lgujfbwunokobjxlvpuf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: From main, inputs complete
+        env:
+          REF: ${{ github.ref }}
+          ACTION: ${{ inputs.action }}
+          CONFIRM: ${{ inputs.confirm_ref }}
+        run: |
+          [ "$REF" = refs/heads/main ] || { echo "::error::The live database is changed or checked only from main (this run: $REF). Nothing done."; exit 1; }
+          [ "$CONFIRM" = "$LIVE_REF" ] || { echo "::error::confirm_ref must be the live project ref, typed exactly. Nothing done."; exit 1; }
+          echo "Action $ACTION from main @ ${GITHUB_SHA::7}; target: live project $LIVE_REF."
+      - name: Verified live backup from the last 12 hours (apply only)
+        if: inputs.action == 'apply'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BACKUP_RUN_ID: ${{ inputs.backup_run_id }}
+          BACKUP_SHA256: ${{ inputs.backup_sha256 }}
+        run: python3 -I .github/scripts/live-backup-proof.py
+      - name: LIVE_DB_URL is not a repository secret
+        env:
+          REF: ${{ github.ref }}
+          REPO_LIVE_DB_URL: ${{ secrets.LIVE_DB_URL != '' }}
+        run: bash .github/scripts/secret-guard.sh live-placement
+
+  live:
+    runs-on: ubuntu-latest
+    needs: live-guard
+    environment: live-db
+    permissions:
+      contents: read
+    env:
+      DB: ${{ secrets.LIVE_DB_URL }}
+      LIVE_REF: lgujfbwunokobjxlvpuf
+      STAGING_REF: pwznauyioqykdwodwpvx
+      STEP: ${{ inputs.step }}
+      # libpq verifies the server certificate against the reviewed Supabase CA and the host name (live-ca-check.sh;
+      # live-target.py refuses any sslmode other than verify-full in the string itself)
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: ${{ github.workspace }}/.github/certs/supabase-ca.crt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Refuse anything but live
+        # exact live Session pooler host, port, user, database; TLS required; no host/port/sslmode overrides
+        run: |
+          python3 -I .github/scripts/live-target.py
+          echo "Branch ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}"
+
+      - name: Reviewed Supabase CA certificate
+        run: bash .github/scripts/live-ca-check.sh
+
+      - name: Connect (read only)
+        run: |
+          # TLS as psql itself reports it for this session (client to pooler); refuse if not encrypted
+          # (psql up to 17 prints "SSL connection (protocol: …"; psql 18 prints a table row "SSL Connection | true")
+          tls=$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -c '\conninfo' 2>&1 | grep -ioE 'SSL connection \(protocol: [^,)]*|SSL Connection *\| *true' | head -1 || true)
+          [ -n "$tls" ] || { echo "::error::The connection is not encrypted (psql reports no SSL connection). Nothing done."; exit 1; }
+          echo "TLS: $tls"
+          PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -v ON_ERROR_STOP=1 -At -F ' ' <<'SQL'
+          select 'connected as', current_user, 'to', current_database(), '— PostgreSQL', current_setting('server_version');
+          select 'staging marker present (must be f):', to_regclass('staging_meta.applied') is not null;
+          select 'public tables:', count(*) from pg_tables where schemaname = 'public';
+          select 'auth users:', count(*) from auth.users;
+          select 'clubs (published / demo):', count(*) filter (where active), '/', count(*) filter (where is_demo) from public.clubs;
+          SQL
+          [ "$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -At -c "select to_regclass('staging_meta.applied') is null")" = t ] \
+            || { echo "::error::This database has the staging marker table: it is not live. Nothing done."; exit 1; }
+
+      - name: State (read only) (check)
+        if: inputs.action == 'check'
+        run: |
+          export PGOPTIONS="-c default_transaction_read_only=on"
+          psql "$DB" -X -v ON_ERROR_STOP=1 -f supabase/tests/schema_fingerprint_summary.sql
+          psql "$DB" -X -v ON_ERROR_STOP=1 -At -F '|' -f supabase/live/live_snapshot.sql
+
+      - name: Preflight, read only (preflight)
+        if: inputs.action == 'preflight'
+        run: |
+          plan=$(bash .github/scripts/live-steps.sh "$STEP")
+          echo "$plan"
+          read -r req reqmode <<<"$(echo "$plan" | sed -n 's/^requires: //p')"
+          if [ "$req" != none ]; then
+            echo "$STEP: the previous step must be in place (its postcheck)"
+            bash .github/scripts/run-check.sh "$DB" "$req" "$reqmode"
+          fi
+          read -r file mode <<<"$(echo "$plan" | sed -n 's/^preflight: //p')"
+          bash .github/scripts/run-check.sh "$DB" "$file" "$mode"
+
+      - name: Apply one approved step (apply)
+        id: apply
+        if: inputs.action == 'apply'
+        run: |
+          # payment infrastructure (0094–0098) is never applied to live from here
+          for f in supabase/migrations/009[4-8]_*; do
+            [ -e "$f" ] && { echo "::error::a payment migration (0094–0098) is on this branch ($f): nothing was applied."; exit 1; }
+          done
+          plan=$(bash .github/scripts/live-steps.sh "$STEP") || { echo "$plan"; exit 1; }
+          echo "$plan"
+          files=$(echo "$plan" | sed -n 's/^migrations: //p')
+          read -r pre premode <<<"$(echo "$plan" | sed -n 's/^preflight: //p')"
+          read -r post postmode <<<"$(echo "$plan" | sed -n 's/^postcheck: //p')"
+          read -r req reqmode <<<"$(echo "$plan" | sed -n 's/^requires: //p')"
+          if [ "$req" != none ]; then
+            echo "$STEP: checking the previous step is in place (its postcheck)"
+            bash .github/scripts/run-check.sh "$DB" "$req" "$reqmode" \
+              || { echo "::error::the step before $STEP is not in place (its postcheck fails): nothing was applied. Steps run only in this order: $(bash .github/scripts/live-steps.sh --list)"; exit 1; }
+          fi
+          echo "$STEP: running the preflight before applying"
+          bash .github/scripts/run-check.sh "$DB" "$pre" "$premode" \
+            || { echo "::error::$STEP preflight failed: nothing was applied."; exit 1; }
+          echo "$STEP: applying, in one transaction:"; for f in $files; do echo "  $f"; done
+          # The first statement of the transaction prints its id, so a failure can be settled by the database itself.
+          log=$(mktemp)
+          if { printf '%s\n' 'select txid_current() as live_db_txid \gset' '\echo live-db-txid :live_db_txid'
+               for f in $files; do cat "$f"; echo; done; } | psql "$DB" -X -v ON_ERROR_STOP=1 -q -1 > "$log" 2>&1; then
+            cat "$log"
+          else
+            cat "$log"
+            # psql failed: a SQL error (rolled back) or a lost connection, possibly after the server ran COMMIT.
+            # Never infer the outcome from the checks: ask the database for this transaction's status (txid_status).
+            txid=$(sed -n 's/^live-db-txid \([0-9][0-9]*\)$/\1/p' "$log" | head -1)
+            status=
+            [ -n "$txid" ] && status=$(psql "$DB" -X -At -c "select txid_status($txid)" 2>/dev/null || true)
+            echo "$STEP: transaction ${txid:-(id not received)}, status reported by the database: ${status:-unavailable}"
+            case "$status" in
+              committed)
+                echo "::error::$STEP IS APPLIED (the database reports its transaction committed), although this job did not receive the confirmation. Stop and report; do not re-run it. Its postcheck, for information:"
+                bash .github/scripts/run-check.sh "$DB" "$post" "$postmode" || true ;;
+              aborted)
+                echo "::error::$STEP failed and was rolled back as a whole: nothing was applied (the database reports its transaction aborted)." ;;
+              *)
+                echo "::error::$STEP: the outcome could not be determined (the database did not report this transaction as committed or aborted). Stop: run the read-only check and report. Do not re-run the step." ;;
+            esac
+            exit 1
+          fi
+          echo "$STEP: committed; running the postcheck"
+          bash .github/scripts/run-check.sh "$DB" "$post" "$postmode" \
+            || { echo "::error::$STEP IS APPLIED (committed) but its postcheck failed. Stop: report the state shown above. Nothing is undone automatically; any undo needs its own approval."; exit 1; }
+
+      - name: Postcheck, read only (postcheck)
+        if: inputs.action == 'postcheck'
+        run: |
+          plan=$(bash .github/scripts/live-steps.sh "$STEP")
+          echo "$plan"
+          read -r file mode <<<"$(echo "$plan" | sed -n 's/^postcheck: //p')"
+          bash .github/scripts/run-check.sh "$DB" "$file" "$mode"
+
+      - name: Deletion retry worker, read only (worker_check)
+        if: inputs.action == 'worker_check'
+        run: PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -v ON_ERROR_STOP=1 -f supabase/live/m86_worker_check.sql
+
+      - name: Demo-club switch, read only (demo_switch_check)
+        if: inputs.action == 'demo_switch_check'
+        run: bash .github/scripts/run-check.sh "$DB" supabase/live/demo_switch_check.sql all
+
+      - name: Report (read only)
+        if: always()
+        run: |
+          PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -At -F ' ' <<'SQL' || true
+          select 'public functions:', count(*) from pg_proc where pronamespace = 'public'::regnamespace;
+          select 'RLS policies:', count(*) from pg_policies where schemaname = 'public';
+          select 'booking exclusion constraint present:', count(*) > 0 from pg_constraint where conrelid = to_regclass('public.bookings') and contype = 'x';
+          select 'switches set:', coalesce(string_agg(key || '=' || value, ', ' order by key), 'none') from public.app_settings where key in ('hide_demo_clubs', 'require_age_confirmation');
+          SQL
