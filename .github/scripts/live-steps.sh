@@ -8,10 +8,11 @@
 # Live keeps no record of applied migrations (staging has staging_meta.applied), so the order is proven from the
 # schema itself: the previous step's postcheck passes (it is in place) and this step's preflight passes (this step is
 # not). Some preflights alone do not pin the previous step (0100's checks only what 0100 itself changes).
+# 0102 (chat notices without text) has no undo: its recovery is supabase/rollback/0102_recovery.sql, separately approved.
 # Payment infrastructure (0094–0098) is not a step and never will be one here.
 #   live-steps.sh <step>      live-steps.sh --list
 set -euo pipefail
-STEPS="launch1-0078-0084 0085 rc-0086-0092 0093 0099 0100 0101"
+STEPS="launch1-0078-0084 0085 rc-0086-0092 0093 0099 0100 0101 0102"
 [ "${1:-}" = --list ] && { echo "$STEPS"; exit 0; }
 step="${1:?usage: live-steps.sh <step>|--list}"
 case "$step" in
@@ -29,6 +30,8 @@ case "$step" in
                      pre="supabase/live/sports_0100_preflight.sql status";  post="supabase/live/sports_0100_postcheck.sql status" ;;
   0101)              nums="0101"
                      pre="supabase/live/photos_0101_preflight.sql status";  post="supabase/live/photos_0101_postcheck.sql status" ;;
+  0102)              nums="0102"
+                     pre="supabase/live/chat_0102_preflight.sql status";    post="supabase/live/chat_0102_postcheck.sql status" ;;
   *) echo "::error::unknown step '$step' (steps: $STEPS)"; exit 1 ;;
 esac
 # the previous step's postcheck, from the order in STEPS

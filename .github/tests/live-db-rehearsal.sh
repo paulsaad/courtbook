@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rehearses .github/workflows/live-db.yml LOCALLY: runs the workflow's own step scripts (read from the YAML) against a
-# scratch database built like live (0001–0077 + the demo seed, no staging marker), through every rollout step to 0101.
+# scratch database built like live (0001–0077 + the demo seed, no staging marker), through every rollout step to 0102.
 # Never touches live or staging. Needs a local PostgreSQL reachable with the libpq variables:
 #   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=<local password> bash .github/tests/live-db-rehearsal.sh
 set -u
@@ -31,7 +31,7 @@ base=$(fp $S); snap_before=$(snap)
 echo "start: 0001–0077 + seed (like live), schema $base"
 
 # 1. at 0077 every later step's preflight refuses; a read-only check changes nothing
-for st in 0085 rc-0086-0092 0093 0099 0100 0101; do
+for st in 0085 rc-0086-0092 0093 0099 0100 0101 0102; do
   out=$(run_step "Preflight, read only (preflight)" "$ROOT" STEP=$st); [ $? != 0 ]; ok "preflight action for $st refuses at 0077 (previous step or own preflight)" $?
 done
 out=$(run_step "Preflight, read only (preflight)" "$ROOT" STEP=launch1-0078-0084); ok "preflight launch1-0078-0084 passes at 0077" $?
@@ -80,15 +80,15 @@ for st in $ALL; do
   ok "apply $st again: refused, nothing applied" $?
 done
 
-# 6. the result is exactly the schema a straight 0001–0101 build gives; the data the rollout must not touch is unchanged
-build $R 0101
-[ "$(fp $S)" = "$(fp $R)" ]; ok "schema after the rollout = a straight 0001–0101 build ($(fp $S))" $?
+# 6. the result is exactly the schema a straight 0001–0102 build gives; the data the rollout must not touch is unchanged
+build $R 0102
+[ "$(fp $S)" = "$(fp $R)" ]; ok "schema after the rollout = a straight 0001–0102 build ($(fp $S))" $?
 diff <(echo "$snap_before") <(snap) >/dev/null; ok "bookings, payments, accounts, clubs, courts and blocks unchanged" $?
 
 # 7. the read-only actions run at the end state and change nothing
 end=$(fp $S)
 for name in "State (read only) (check)" "Postcheck, read only (postcheck)" "Deletion retry worker, read only (worker_check)" "Demo-club switch, read only (demo_switch_check)"; do
-  out=$(run_step "$name" "$ROOT" STEP=0101); ok "$name runs at 0101" $?
+  out=$(run_step "$name" "$ROOT" STEP=0102); ok "$name runs at 0102" $?
 done
 [ "$(fp $S)" = "$end" ]; ok "the read-only actions changed nothing" $?
 

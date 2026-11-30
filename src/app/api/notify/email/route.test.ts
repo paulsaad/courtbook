@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { siteOrigin } from "@/lib/siteOrigin";
+import { CHAT_EMAIL_LINE, CHAT_EMAIL_SUBJECT, emailFor } from "@/lib/notifyEmail";
 
 const SECRET = "n".repeat(40);
 let pending: Array<{ id: string; email: string; name: string | null; body: string; kind: string; match_id: string | null }>;
@@ -107,6 +108,46 @@ describe("dispatch and retry", () => {
     pending = [];
     expect(await (await call(`Bearer ${SECRET}`)).json()).toEqual({ sent: 0 });
     expect(createTransport).not.toHaveBeenCalled();
+  });
+});
+
+describe("chat notices carry no chat text (H4): the stored body is never read for them", () => {
+  const leaks = ["gate code 4321", "70 123 456", "12 Cedar St", "Karim", "meet at the bar"];
+  it.each([
+    ["a 0074-style excerpt", "Karim Haddad: gate code 4321"],
+    ["text dressed as the safe form", "New message from Karim Haddad: 70 123 456"],
+    ["the safe form with a phone number as the name", "New message from 70 123 456"],
+    ["a line break and a link", "New message from Karim\nmeet at the bar https://evil.example/x"],
+    ["an address on its own", "12 Cedar St"],
+    ["empty", ""],
+  ])("%s: fixed subject and text, the game link, nothing from the body", async (_label, body) => {
+    pending = [{ id: "c1", email: "c@example.invalid", name: "C", body, kind: "match_message", match_id: "m-9" }];
+    expect(await (await call(`Bearer ${SECRET}`)).json()).toEqual({ sent: 1 });
+    const m = sent[0] as { subject?: string; text: string };
+    expect(m.subject).toBe(CHAT_EMAIL_SUBJECT);
+    expect(m.text.startsWith(CHAT_EMAIL_LINE)).toBe(true);
+    expect(m.text).toContain("Open: https://courtbook.example/matches/m-9");
+    for (const w of leaks) { expect(m.subject).not.toContain(w); expect(m.text).not.toContain(w); }
+    if (body) expect(m.text).not.toContain(body);
+    expect(m.text).not.toContain("evil.example");
+    expect(rpc).toHaveBeenCalledWith("mark_notifications_emailed", { p_ids: ["c1"] });
+  });
+  it("the same email for every chat notice, whatever its body (the body is not an input)", () => {
+    const a = emailFor({ id: "1", email: "x", name: null, body: "Karim: secret", kind: "match_message", match_id: "m" }, "https://s.example");
+    const b = emailFor({ id: "1", email: "x", name: null, body: "anything else entirely", kind: "match_message", match_id: "m" }, "https://s.example");
+    expect(a).toEqual(b);
+  });
+  it("other kinds keep their stored text, as before", async () => {
+    pending = [{ id: "j1", email: "j@example.invalid", name: "J", body: "Rana Khoury joined your match", kind: "player_joined", match_id: "m-2" }];
+    await call(`Bearer ${SECRET}`);
+    const m = sent[0] as { subject?: string; text: string };
+    expect(m.subject).toBe("CourtBook: Rana Khoury joined your match");
+    expect(m.text.startsWith("Rana Khoury joined your match")).toBe(true);
+  });
+  it("the route builds every email through emailFor (no other place reads the body)", () => {
+    const src = readFileSync("src/app/api/notify/email/route.ts", "utf8");
+    expect(src).toContain("emailFor(n, site)");
+    expect(src).not.toMatch(/n\.body/);
   });
 });
 
