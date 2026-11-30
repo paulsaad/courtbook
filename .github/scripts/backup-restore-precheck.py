@@ -132,7 +132,7 @@ def main() -> None:
         managed = managed and s in MANAGED
     # The platform migration ledgers (auth.schema_migrations, storage.migrations) are not in the data dump: the local
     # services write their own. They must equal the source's, or the final comparison fails on their row counts.
-    src, loc, ledger = {}, {}, []
+    src, loc, ledger, unread = {}, {}, [], []
     if len(sys.argv) > 3:
         try:
             with open(sys.argv[3]) as f:
@@ -142,12 +142,22 @@ def main() -> None:
         loc = local_versions(url)
         for k, _ in LEDGER:
             a, b = src.get(k, "unreadable"), loc[k]
-            if a != "unreadable" and b != "unreadable" and a != b:
+            if a == "unreadable" or b == "unreadable":
+                unread.append(k)
+            elif a != b:
                 ledger.append(k.split(".")[0])
+    else:
+        unread = [k for k, _ in LEDGER]
     ledger = sorted(set(ledger))
     if not problems and not ledger:
-        print(f"restore precheck: all {len(targets)} tables in the data dump, and every column they write, "
-              "exist locally after roles and schema; the platform migration ledgers match the source")
+        cols = (f"restore precheck: all {len(targets)} tables in the data dump, and every column they write, "
+                "exist locally after roles and schema; ")
+        if not unread:
+            print(cols + "the platform migration ledgers match the source")
+        else:
+            # not a failure on its own (the final comparison still compares the ledger row counts), but never "match"
+            print(cols + "the platform migration ledgers were NOT fully compared (could not read: "
+                  + ", ".join(unread) + "); the final comparison still checks their row counts")
         return
     if problems:
         print(f"::error::The local restore database lacks what the data dump writes ({len(problems)} table(s)):")

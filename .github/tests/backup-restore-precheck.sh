@@ -103,6 +103,11 @@ rc=$(run); ok "with the local Storage at the source's version the precheck passe
 backup '"id", "name"'
 printf 'auth.schema_migrations latest|unreadable\nauth.schema_migrations rows|unreadable\nstorage.migrations latest|unreadable\nstorage.migrations rows|unreadable\n' > "$B/versions"
 rc=$(run); ok "an unreadable source ledger does not fail the precheck by itself (the final comparison still checks the rows)" $([ "$rc" = 0 ]; echo $?)
+ok "but it never says the ledgers match: it says they were not fully compared and names what could not be read" $(grep -q "ledgers were NOT fully compared (could not read: auth.schema_migrations latest, auth.schema_migrations rows, storage.migrations latest, storage.migrations rows)" "$T/out" && ! grep -q "ledgers match the source" "$T/out"; echo $?)
+# one value unreadable, the others equal: still not "match"
+backup '"id", "name"'
+sed -i 's/^storage.migrations rows|.*/storage.migrations rows|unreadable/' "$B/versions"
+rc=$(run); ok "a single unreadable ledger value: passes, names only that value, does not claim a match" $([ "$rc" = 0 ] && grep -q "could not read: storage.migrations rows)" "$T/out" && ! grep -q "ledgers match the source" "$T/out"; echo $?)
 
 # 4. a gap outside the managed schemas is reported as a dump mismatch, not a version difference
 backup '"id", "name"'
