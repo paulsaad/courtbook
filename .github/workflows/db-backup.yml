@@ -130,7 +130,9 @@ jobs:
           # informational only: an unreadable table is reported as such and never fails the backup
           ver() { PGOPTIONS="-c default_transaction_read_only=on" psql "$DB_URL" -X -At -c "$1" 2>/dev/null | grep . || echo unreadable; }
           { echo "auth.schema_migrations latest|$(ver 'select max(version)::text from auth.schema_migrations')"
-            echo "storage.migrations latest|$(ver 'select name from storage.migrations order by id desc limit 1')"; } > /tmp/source-versions.txt
+            echo "auth.schema_migrations rows|$(ver 'select count(*) from auth.schema_migrations')"
+            echo "storage.migrations latest|$(ver 'select name from storage.migrations order by id desc limit 1')"
+            echo "storage.migrations rows|$(ver 'select count(*) from storage.migrations')"; } > /tmp/source-versions.txt
           sed 's/|/: source /' /tmp/source-versions.txt
           echo "$(grep -c '^rows ' /tmp/source.txt) tables counted; source Postgres $(grep '^other server major' /tmp/source.txt | cut -d'|' -f2)"
 
@@ -142,8 +144,11 @@ jobs:
           # the managed schemas (auth, storage) come from the local services, so they must be the hosted versions:
           # hosted Auth has run v2.199.0 since 25 Nov (adds two columns to auth.custom_oauth_providers); CLI 3.2.0
           # would start v2.198.0. The CLI reads this pin (supabase/.temp/<service>-version, as "supabase link" writes).
-          # The restore precheck below fails, naming what is missing, if the source moves ahead again.
+          # Hosted Storage records migration 0081 "s3-multipart-uploads-parts-index" (storage-api >= v1.97.2, 18 Nov);
+          # CLI 3.2.0 would start storage-api v1.96.0 (80 migrations): rehearsal #16 restored 81 ledger rows, source 82.
+          # The restore precheck below fails, naming the service and both versions, if the source moves ahead again.
           mkdir -p supabase/.temp && echo "v2.199.0" > supabase/.temp/gotrue-version
+          echo "v1.97.2" > supabase/.temp/storage-version
           supabase start -x studio,imgproxy,edge-runtime,logflare,vector,mailpit,inbucket,realtime,supavisor,postgres-meta >/dev/null
           echo "local database up"
 

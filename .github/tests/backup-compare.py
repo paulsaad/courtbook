@@ -24,7 +24,7 @@ SOURCE = {
     "rows public.bookings": "55", "rows public.payments": "8", "rows auth.users": "9", "rows auth.sessions": "4",
     "data public.bookings": "a" * 32, "data public.payments": "b" * 32, "data auth.users (account columns)": "c" * 32,
     "security policies (public, storage)": "d" * 32, "schema columns (public)": "e" * 32,
-    "other server major version": "17",
+    "other server major version": "17", "rows storage.migrations": "82",
 }
 fails = 0
 
@@ -69,6 +69,7 @@ case("an extra EMPTY table on the restored side (newer local platform) is tolera
 case("an extra empty table's data hash is still compared", {"rows public.extra": "0", "data public.extra": "9" * 32}, False)
 case("sign-in sessions that changed during the dump are tolerated", {"rows auth.sessions": "7"}, True)
 case("a newer Postgres on the restore side is tolerated", {"other server major version": "18"}, True)
+case("rehearsal #16: the restored Storage ledger has one migration fewer (82 vs 81) is refused", {"rows storage.migrations": "81"}, False)
 case("an older Postgres on the restore side is refused", {"other server major version": "16"}, False)
 case("a missing snapshot line (empty restored output) is refused", {k: None for k in SOURCE}, False)
 
