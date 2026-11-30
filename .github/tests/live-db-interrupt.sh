@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Interrupted and failed releases, LOCALLY: the live workflow's own apply script (read from live-db.yml) against a
 # scratch database built like live (0001–0077 + seed), with the connection cut at chosen points by a local proxy.
+#   I0  a SQL error in the migration                                → the database reports the transaction aborted:
+#                                                                       "nothing was applied", schema unchanged
 #   I1  connection lost in the middle of the migration transaction  → nothing applied; the message says so; a re-run applies
 #   I2  connection lost after the server committed (answer lost)     → the step IS applied; the message must not say
 #                                                                       "nothing was applied"; a re-run is refused
 #   I2b the same, and the database then stays unreachable           → "state could not be determined", never "nothing applied"
+#   I4  the ambiguous case: committed, answer lost, the step's postcheck FAILS and its preflight still PASSES
+#       (a check-based guess would say "nothing applied")          → the database reports committed: "IS APPLIED"
 #   I3  the postcheck fails after a successful commit                 → reported as applied-but-unverified; the next
 #                                                                       step is refused until the postcheck passes
 # Never touches live or staging. Needs a local PostgreSQL on 127.0.0.1:5432 reachable with PGUSER/PGPASSWORD:
@@ -33,6 +37,17 @@ VIA="postgresql://$PGUSER:$PGPASSWORD@127.0.0.1:$PORT/$S?sslmode=disable"
 DIRECT="postgresql://$PGUSER:$PGPASSWORD@127.0.0.1:5432/$S?sslmode=disable"
 post_ok() { bash .github/scripts/run-check.sh "$DIRECT" supabase/live/launch1_postcheck_live.sql all >/dev/null 2>&1; }
 
+# I0 a SQL error inside the transaction (a broken copy of 0083 in a scratch checkout)
+build; base=$(fp)
+git -C "$ROOT" worktree add -q --detach "$TMP/co0" HEAD 2>/dev/null || cp -r "$ROOT" "$TMP/co0"
+cp -r "$ROOT/.github/." "$TMP/co0/.github/"   # the workflow as in this working tree, not as last committed
+cp supabase/migrations/0083_*.sql "$TMP/co0/supabase/migrations/"
+printf "\nselect 1/0;\n" >> "$TMP/co0/supabase/migrations/0083_cancel_only_before_start.sql"
+out=$(run_step "$APPLY" "$TMP/co0" STEP=launch1-0078-0084 DB="$DIRECT"); rc=$?
+[ $rc != 0 ] && [ "$(fp)" = "$base" ] && echo "$out" | grep -q "status reported by the database: aborted" && echo "$out" | grep -q "nothing was applied (the database reports its transaction aborted)"
+ok "I0 a SQL error: the database reports the transaction aborted, nothing applied, schema unchanged" $?
+git -C "$ROOT" worktree remove --force "$TMP/co0" 2>/dev/null
+
 # I1 cut in the middle of the transaction
 build; base=$(fp)
 proxy before-commit
@@ -52,8 +67,8 @@ grep -q "^cut:" "$TMP/proxy.log"; cut=$?
 ok "I2 the answer to COMMIT is lost: the job fails, yet the step IS applied (postcheck passes)" $?
 echo "$out" | grep -q "nothing was applied"; [ $? != 0 ]
 ok "I2 the workflow does not claim 'nothing was applied' when the commit may have happened" $?
-echo "$out" | grep -qi "is applied"
-ok "I2 it reports the step as applied, found by its own read-only checks" $?
+echo "$out" | grep -q "status reported by the database: committed" && echo "$out" | grep -q "IS APPLIED (the database reports its transaction committed)"
+ok "I2 it reports the step as applied, on the database's own word (txid_status = committed)" $?
 out=$(run_step "$APPLY" "$ROOT" STEP=launch1-0078-0084 DB="$DIRECT"); [ $? != 0 ]
 ok "I2 a re-run of the same step is refused (its preflight no longer passes)" $?
 
@@ -64,9 +79,27 @@ out=$(run_step "$APPLY" "$ROOT" STEP=launch1-0078-0084 DB="$VIA"); rc=$?
 [ $rc != 0 ] && [ "$(fp)" != "$base" ] && echo "$out" | grep -q "could not be determined" && ! echo "$out" | grep -q "nothing was applied"
 ok "I2b the commit happened and the database is then unreachable: the job says the state could not be determined, not 'nothing applied'" $?
 
+# I4 the ambiguous case: preflight that still passes after the step, postcheck that fails, answer to COMMIT lost
+build; base=$(fp)
+git -C "$ROOT" worktree add -q --detach "$TMP/co4" HEAD 2>/dev/null || cp -r "$ROOT" "$TMP/co4"
+cp -r "$ROOT/.github/." "$TMP/co4/.github/"   # the workflow as in this working tree, not as last committed
+printf "select 1, 'always passes', true, 'test';\n" > "$TMP/co4/supabase/live/launch1_preflight_live.sql"
+cp supabase/live/launch1_postcheck_live.sql "$TMP/co4/supabase/live/"
+printf "\nselect 'injected failing check', false, 'test';\n" >> "$TMP/co4/supabase/live/launch1_postcheck_live.sql"
+proxy after-commit
+out=$(run_step "$APPLY" "$TMP/co4" STEP=launch1-0078-0084 DB="$VIA"); rc=$?
+pre_still=$(bash "$ROOT/.github/scripts/run-check.sh" "$DIRECT" "$TMP/co4/supabase/live/launch1_preflight_live.sql" part1 >/dev/null 2>&1; echo $?)
+post_now=$(bash "$ROOT/.github/scripts/run-check.sh" "$DIRECT" "$TMP/co4/supabase/live/launch1_postcheck_live.sql" all >/dev/null 2>&1; echo $?)
+[ "$pre_still" = 0 ] && [ "$post_now" != 0 ] && [ "$(fp)" != "$base" ]
+ok "I4 setup: committed, the preflight still passes and the postcheck fails (the case a check-based guess gets wrong)" $?
+[ $rc != 0 ] && echo "$out" | grep -q "IS APPLIED (the database reports its transaction committed)" && ! echo "$out" | grep -q "nothing was applied"
+ok "I4 the workflow reports IS APPLIED from the database's transaction status, never 'nothing was applied'" $?
+git -C "$ROOT" worktree remove --force "$TMP/co4" 2>/dev/null
+
 # I3 postcheck fails after a successful commit (simulated by an extra required row that is false)
 build; base=$(fp)
 git -C "$ROOT" worktree add -q --detach "$TMP/co" HEAD 2>/dev/null || cp -r "$ROOT" "$TMP/co"
+cp -r "$ROOT/.github/." "$TMP/co/.github/"   # the workflow as in this working tree, not as last committed
 cp supabase/live/launch1_postcheck_live.sql "$TMP/co/supabase/live/" 2>/dev/null
 printf "\nselect 'injected failing check', false, 'test';\n" >> "$TMP/co/supabase/live/launch1_postcheck_live.sql"
 kill $PROXY 2>/dev/null; PROXY=
