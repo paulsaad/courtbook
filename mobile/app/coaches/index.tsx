@@ -7,7 +7,7 @@ import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
 import { nameOf, useSports } from "../../lib/sports";
-import { coachesAt, priceLine, sportsLine, useCoaches, type CoachRow } from "../../lib/coaches";
+import { OFFLINE_BODY, coachesAt, priceLine, sportsLine, useCoaches, type CoachRow } from "../../lib/coaches";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
 
 /**
@@ -30,6 +30,9 @@ export default function Coaches() {
   );
 
   if (session.status === "signed-out") return page(<SignInPrompt title="Find a coach" body="Coaches and their prices are shown to signed-in players." />);
+  // Offline before the first answer: React Query pauses the read (fetchStatus "paused") and resumes it on reconnect;
+  // without this the screen would show the spinner indefinitely (#141 review).
+  if (q.isPending && q.fetchStatus === "paused") return page(<Empty title="You're offline" body={OFFLINE_BODY} />);
   if (q.isPending) return page(<Loading label="Loading coaches" />);
   if (q.isError && !q.data) return page(<ErrorState error={q.error} onRetry={() => void q.refetch()} />);
   return page(

@@ -101,9 +101,14 @@ export function weekRows(from: string, windows: readonly CoachWindow[]): { day: 
  * The WhatsApp link with the same opening message as the website, or null when the coach has no usable number (then
  * the screen says so instead of offering a button that cannot work).
  */
+/** Shown when the phone is offline before coaches have loaded (the read is paused and resumes on reconnect). */
+export const OFFLINE_BODY = "Connect to the internet to see coaches. They load as soon as you are back online.";
+
 export function whatsappLink(card: Pick<CoachCard, "name" | "whatsapp">, clubName: string | null, myName: string | null): string | null {
   const e164 = card.whatsapp ? normalizePhone(card.whatsapp) : null;
   if (!e164) return null;
-  const text = `Hi ${card.name ?? ""}, I found you on CourtBook${clubName ? ` (${clubName})` : ""}. I'd like to book a session. — ${myName ?? ""}`;
+  const signature = myName?.trim() ? ` — ${myName.trim()}` : "";   // no name on the profile: no dangling "—"
+  const greeting = card.name?.trim() ? `Hi ${card.name.trim()}` : "Hi";
+  const text = `${greeting}, I found you on CourtBook${clubName ? ` (${clubName})` : ""}. I'd like to book a session.${signature}`;
   return `https://wa.me/${waNumber(e164)}?text=${encodeURIComponent(text)}`;
 }

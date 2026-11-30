@@ -12,13 +12,13 @@ jest.mock("../lib/session", () => ({ useSession: () => mockSession.current }));
 
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
-import { coachesAt, levelsLine, pickClub, priceLine, sportsLine, weekRows, whatsappLink, type CoachCard, type CoachRow } from "../lib/coaches";
+import { OFFLINE_BODY, coachesAt, levelsLine, pickClub, priceLine, sportsLine, weekRows, whatsappLink, type CoachCard, type CoachRow } from "../lib/coaches";
 import Coaches from "../app/coaches/index";
-import Coach, { AVAILABILITY_NOTE, NO_NUMBER } from "../app/coaches/[id]";
+import Coach, { AVAILABILITY_NOTE, NO_NUMBER, OPEN_FAILED } from "../app/coaches/[id]";
 import { ClubCoachesLink } from "../components/ClubCoachesLink";
 
 const rpc = supabase.rpc as jest.Mock;
@@ -37,12 +37,12 @@ const CARD: CoachCard = {
   bio: "Ten years coaching juniors and adults.", whatsapp: "70 123 456",
   clubs: [{ id: "c1", name: "Batroun Padel Club", slug: "batroun", timezone: "Asia/Beirut" }, { id: "c2", name: "Tripoli Courts", slug: "tripoli", timezone: "Asia/Beirut" }],
 };
-/** profiles(name) and sports catalogue reads */
-function tables(name = "Adam") {
+/** profiles(name) and sports catalogue reads; `name` may be a promise to delay the profile read */
+function tables(name: string | null | Promise<string | null> = "Adam") {
   from.mockImplementation((t: string) => {
     const chain = {
       select: () => chain, eq: () => chain, order: async () => ({ data: [{ code: "padel", name_en: "Padel", active: true }, { code: "tennis", name_en: "Tennis", active: true }], error: null }),
-      maybeSingle: async () => ({ data: t === "profiles" ? { name } : null, error: null }),
+      maybeSingle: async () => ({ data: t === "profiles" ? { name: await name } : null, error: null }),
     };
     return chain;
   });
@@ -51,7 +51,9 @@ beforeEach(() => {
   rpc.mockReset(); from.mockReset(); mockPush.mockReset(); mockParams.current = {};
   mockSession.current = { status: "signed-in", session: { user: { id: "me" } } };
   tables();
+  onlineManager.setOnline(true);
 });
+afterEach(() => onlineManager.setOnline(true));
 
 describe("pure helpers", () => {
   it("price in whole dollars an hour; sports and levels in words", () => {
@@ -85,6 +87,10 @@ describe("pure helpers", () => {
     const link = whatsappLink(CARD, "Batroun Padel Club", "Adam")!;
     expect(link.startsWith("https://wa.me/96170123456?text=")).toBe(true);
     expect(decodeURIComponent(link.split("text=")[1])).toBe("Hi Rami Khoury, I found you on CourtBook (Batroun Padel Club). I'd like to book a session. — Adam");
+    const unsigned = decodeURIComponent(whatsappLink(CARD, null, null)!.split("text=")[1]);
+    expect(unsigned).toBe("Hi Rami Khoury, I found you on CourtBook. I'd like to book a session.");   // no name: no dangling "—"
+    expect(decodeURIComponent(whatsappLink(CARD, null, "  ")!.split("text=")[1])).not.toContain("—");
+    expect(decodeURIComponent(whatsappLink({ name: null, whatsapp: "70 123 456" }, null, "Adam")!.split("text=")[1])).toMatch(/^Hi, I found you/);
     expect(whatsappLink({ name: "X", whatsapp: null }, null, null)).toBeNull();
     expect(whatsappLink({ name: "X", whatsapp: "12" }, null, null)).toBeNull();
   });
@@ -119,6 +125,17 @@ describe("the directory", () => {
     rpc.mockResolvedValue({ data: [], error: null });
     await render(wrap(<Coaches />));
     expect(await screen.findByText("No coaches listed yet")).toBeTruthy();
+  });
+  it("offline before anything loaded: says so (no endless spinner), makes no call, and loads on reconnect", async () => {
+    onlineManager.setOnline(false);
+    rpc.mockResolvedValue({ data: [row({})], error: null });
+    await render(wrap(<Coaches />));
+    expect(await screen.findByText("You're offline")).toBeTruthy();
+    expect(screen.getByText(OFFLINE_BODY)).toBeTruthy();
+    expect(screen.queryByLabelText("Loading coaches")).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+    await act(async () => { onlineManager.setOnline(true); });
+    expect(await screen.findByText("Rami Khoury")).toBeTruthy();
   });
   it("a failed read says so and offers Try again, which reads again", async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { message: "boom", code: "500" } });
@@ -167,6 +184,64 @@ describe("the coach page", () => {
     expect(await screen.findByTestId("coach-no-number")).toBeTruthy();
     expect(screen.getByText(NO_NUMBER)).toBeTruthy();
     expect(screen.queryByTestId("coach-whatsapp")).toBeNull();
+  });
+  it("offline before the coach loaded: says so, and loads on reconnect", async () => {
+    mockParams.current = { id: "k1", club: "c1" };
+    answers(CARD);
+    onlineManager.setOnline(false);
+    await render(wrap(<Coach />));
+    expect(await screen.findByText("You're offline")).toBeTruthy();
+    expect(screen.queryByLabelText("Loading coach")).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+    await act(async () => { onlineManager.setOnline(true); });
+    expect(await screen.findByText("Ten years coaching juniors and adults.")).toBeTruthy();
+  });
+  it("the name is still loading: the button waits, then the message is signed with it", async () => {
+    mockParams.current = { id: "k1", club: "c1" };
+    answers(CARD);
+    let give!: (n: string) => void;
+    tables(new Promise<string | null>((r) => { give = r; }));
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await render(wrap(<Coach />));
+    await screen.findByText("Ten years coaching juniors and adults.");
+    fireEvent.press(screen.getByTestId("coach-whatsapp"));
+    expect(open).not.toHaveBeenCalled();                                   // no unsigned message while the name loads
+    await act(async () => { give("Adam"); });
+    await waitFor(() => expect(screen.getByTestId("coach-whatsapp").props.accessibilityState?.busy).toBeFalsy());
+    fireEvent.press(screen.getByTestId("coach-whatsapp"));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(decodeURIComponent(String(open.mock.calls[0][0]))).toMatch(/ — Adam$/);
+    open.mockRestore();
+  });
+  it("a profile without a name: the message goes without a signature", async () => {
+    mockParams.current = { id: "k1", club: "c1" };
+    answers(CARD);
+    tables(null);
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await render(wrap(<Coach />));
+    await screen.findByText("Ten years coaching juniors and adults.");
+    await waitFor(() => expect(from).toHaveBeenCalledWith("profiles"));
+    await waitFor(() => expect(screen.getByTestId("coach-whatsapp").props.accessibilityState?.busy).toBeFalsy());
+    fireEvent.press(screen.getByTestId("coach-whatsapp"));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    const text = decodeURIComponent(String(open.mock.calls[0][0]));
+    expect(text).toMatch(/book a session\.$/);
+    expect(text).not.toContain("—");
+    open.mockRestore();
+  });
+  it("WhatsApp cannot be opened: says so instead of failing silently, and a retry clears it", async () => {
+    mockParams.current = { id: "k1", club: "c1" };
+    answers(CARD);
+    const open = jest.spyOn(Linking, "openURL").mockRejectedValueOnce(new Error("No app")).mockResolvedValueOnce(undefined);
+    await render(wrap(<Coach />));
+    await screen.findByText("Ten years coaching juniors and adults.");
+    await waitFor(() => expect(screen.getByTestId("coach-whatsapp").props.accessibilityState?.busy).toBeFalsy());
+    fireEvent.press(screen.getByTestId("coach-whatsapp"));
+    expect(await screen.findByText(OPEN_FAILED)).toBeTruthy();
+    fireEvent.press(screen.getByTestId("coach-whatsapp"));
+    await waitFor(() => expect(screen.queryByTestId("coach-whatsapp-failed")).toBeNull());
+    expect(open).toHaveBeenCalledTimes(2);
+    open.mockRestore();
   });
   it("a coach no longer listed: Coach not found", async () => {
     mockParams.current = { id: "gone" };

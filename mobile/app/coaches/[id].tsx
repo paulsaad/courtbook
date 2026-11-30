@@ -12,10 +12,11 @@ import { useProfileName } from "../../lib/profile";
 import { nameOf, useSports } from "../../lib/sports";
 import { shortDate } from "../../lib/days";
 import { todayIn } from "../../shared/time";
-import { levelsLine, pickClub, priceLine, sportsLine, useCoach, useCoachWeek, weekRows, whatsappLink } from "../../lib/coaches";
+import { OFFLINE_BODY, levelsLine, pickClub, priceLine, sportsLine, useCoach, useCoachWeek, weekRows, whatsappLink } from "../../lib/coaches";
 import { color, font, radius, space } from "../../lib/theme";
 
 export const AVAILABILITY_NOTE = "Times the coach says they are free. Agree the exact session with them; court booking is separate.";
+export const OPEN_FAILED = "Couldn't open WhatsApp on this phone. Check that WhatsApp is installed, then try again.";
 export const NO_NUMBER = "This coach has not shared a contact number yet.";
 
 /**
@@ -33,6 +34,7 @@ export default function Coach() {
   const q = useCoach(id, { signedIn });
   const me = useProfileName(userId);
   const [chosen, setChosen] = useState<string | undefined>(clubParam);
+  const [openFailed, setOpenFailed] = useState(false);
   const club = pickClub(q.data, chosen);
   const week = useCoachWeek(id, club, { signedIn });
   const page = (title: string, body: ReactNode) => (
@@ -40,13 +42,22 @@ export default function Coach() {
   );
 
   if (session.status === "signed-out") return page("Coach", <SignInPrompt title="Find a coach" body="Coaches and their prices are shown to signed-in players." />);
+  if (q.isPending && q.fetchStatus === "paused") return page("Coach", <Empty title="You're offline" body={OFFLINE_BODY} />);   // see coaches/index
   if (q.isPending) return page("Coach", <Loading label="Loading coach" />);
   if (q.isError && !q.data) return page("Coach", <ErrorState error={q.error} onRetry={() => void q.refetch()} />);
   const card = q.data;
   if (!card) return page("Coach", <Empty title="Coach not found" body="This coach is no longer listed." />);
 
   const name = card.name ?? "Coach";
+  // The message is signed with the player's name: wait while it is being read (a tap would otherwise send an unsigned
+  // message); if it cannot be read (offline, error) or the profile has no name, the message goes without a signature.
+  const nameLoading = !!userId && me.isPending && me.fetchStatus === "fetching";
   const link = whatsappLink(card, club?.name ?? null, me.data ?? null);
+  const contact = async () => {
+    if (!link) return;
+    setOpenFailed(false);
+    try { await Linking.openURL(link); } catch { setOpenFailed(true); }
+  };
   const sportsText = sportsLine(card.sports, (s) => nameOf(s, sports));
   return page(name,
     <View style={{ flex: 1 }}>
@@ -67,7 +78,8 @@ export default function Coach() {
         {club ? (
           <View style={styles.card}>
             <Text variant="heading">{`Next 7 days at ${club.name}`}</Text>
-            {week.isPending ? <Loading label="Loading times" />
+            {week.isPending && week.fetchStatus === "paused" ? <Text variant="secondary" testID="coach-week-offline">Times load when you are back online.</Text>
+              : week.isPending ? <Loading label="Loading times" />
               : week.isError && !week.data ? <ErrorState error={week.error} onRetry={() => void week.refetch()} />
                 : weekRows(todayIn(club.timezone), week.data ?? []).map((d) => (
                   <View key={d.day} style={styles.dayRow} accessible accessibilityLabel={`${shortDate(d.day)}: ${d.times.length ? d.times.join(", ") : "no times"}`}>
@@ -83,7 +95,8 @@ export default function Coach() {
         ) : null}
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: space.md + insets.bottom }]}>
-        {link ? <Button label="Message on WhatsApp" onPress={() => void Linking.openURL(link)} testID="coach-whatsapp" />
+        {openFailed ? <Text variant="secondary" style={styles.noNumber} accessibilityRole="alert" testID="coach-whatsapp-failed">{OPEN_FAILED}</Text> : null}
+        {link ? <Button label="Message on WhatsApp" busy={nameLoading} onPress={() => void contact()} testID="coach-whatsapp" />
           : <Text variant="secondary" style={styles.noNumber} testID="coach-no-number">{NO_NUMBER}</Text>}
       </View>
     </View>,
