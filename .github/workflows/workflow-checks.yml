@@ -34,5 +34,7 @@ jobs:
         run: python3 .github/tests/backup-tls.py
       - name: Database backup restore precheck (throwaway local server, synthetic dumps; names what a restore would lack)
         run: bash .github/tests/backup-restore-precheck.sh
+      - name: Database backup comparison (the workflow's own compare step on crafted snapshots)
+        run: python3 .github/tests/backup-compare.py
       - name: Which staging-db steps each action runs (apply also runs api, smoke, cancel)
         run: python3 .github/tests/staging-verify-steps.py
