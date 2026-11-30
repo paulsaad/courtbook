@@ -50,7 +50,7 @@ psql "host=$T port=$PORT user=postgres dbname=postgres sslmode=disable" -Xq -c \
   || { echo "setup failed"; exit 2; }
 DBL="postgresql://postgres@localhost:$PORT/postgres"
 DBIP="postgresql://postgres@127.0.0.1:$PORT/postgres"
-LIVEFORM="postgresql://postgres.lgujfbwunokobjxlvpuf:pw@aws-0-eu-central-1.pooler.supabase.com:5432/postgres"   # for live-target.py only
+LIVEFORM="postgresql://postgres.lgujfbwunokobjxlvpuf:pw@aws-1-eu-central-1.pooler.supabase.com:5432/postgres"   # for live-target.py only
 echo "throwaway server on port $PORT; server certificate: CN=localhost, SAN localhost only, issued by the test CA"
 
 # --- the CA check (the workflow's step, with the test CA's fingerprint in place of the pinned one)

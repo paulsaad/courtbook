@@ -20,9 +20,9 @@ from urllib.parse import parse_qsl, unquote, urlsplit
 
 LIVE_REF = "lgujfbwunokobjxlvpuf"
 STAGING_REF = "pwznauyioqykdwodwpvx"
-# The live project's Session pooler host (eu-central-1). Confirm on Supabase → live → Connect → Session pooler
-# before the first run; if it differs, every run is refused (fail closed) until this line is corrected and reviewed.
-LIVE_POOLER_HOST = "aws-0-eu-central-1.pooler.supabase.com"
+# The live project's Session pooler host (eu-central-1), as shown on Supabase → live → Connect → Session pooler
+# (confirmed 30 Nov 2026). Live is on aws-1; staging is on aws-0. Any other host is refused (fail closed).
+LIVE_POOLER_HOST = "aws-1-eu-central-1.pooler.supabase.com"
 STRONG_SSL = {"verify-full"}   # in the string, anything weaker would override PGSSLMODE=verify-full
 
 

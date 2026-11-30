@@ -159,7 +159,7 @@ for label, run, log, sha, now, rc, text in cases:
 
 # --- the live target check (live-target.py): exact host, port, user, database; TLS; no overrides -------------
 PW = "Sup3r-Secret_pw"
-HOST = "aws-0-eu-central-1.pooler.supabase.com"
+HOST = "aws-1-eu-central-1.pooler.supabase.com"
 BASE = f"postgresql://postgres.lgujfbwunokobjxlvpuf:{PW}@{HOST}:5432/postgres"
 
 
@@ -176,10 +176,10 @@ tcases = [
     ("sslmode=verify-ca (no host name check)", BASE + "?sslmode=verify-ca", 1, "must be verify-full"),
     ("sslrootcert= in the string (another trust anchor)", BASE + "?sslmode=verify-full&sslrootcert=/tmp/x.crt", 1, "parameters other than sslmode"),
     ("sslrootcert=system", BASE + "?sslrootcert=system", 1, "parameters other than sslmode"),
-    ("right project ref, wrong host (another pooler)", BASE.replace(HOST, "aws-1-eu-central-1.pooler.supabase.com"), 1, "not the live project's Session pooler host"),
-    ("right project ref, wrong host (another region)", BASE.replace(HOST, "aws-0-us-east-1.pooler.supabase.com"), 1, "not the live project's Session pooler host"),
+    ("right project ref, staging's pooler host aws-0", BASE.replace(HOST, "aws-0-eu-central-1.pooler.supabase.com"), 1, "not the live project's Session pooler host"),
+    ("right project ref, wrong host (another region)", BASE.replace(HOST, "aws-1-us-east-1.pooler.supabase.com"), 1, "not the live project's Session pooler host"),
     ("right project ref, attacker host", BASE.replace(HOST, "pooler.supabase.com.evil.example"), 1, "not the live project's Session pooler host"),
-    ("right project ref, look-alike host", BASE.replace(HOST, "aws-0-eu-central-1.pooler.supabase.co"), 1, "Direct connection"),
+    ("right project ref, look-alike host", BASE.replace(HOST, "aws-1-eu-central-1.pooler.supabase.co"), 1, "Direct connection"),
     ("right project ref, IP address", BASE.replace(HOST, "203.0.113.7"), 1, "not the live project's Session pooler host"),
     ("direct host", f"postgresql://postgres:{PW}@db.lgujfbwunokobjxlvpuf.supabase.co:5432/postgres", 1, "Direct connection"),
     ("two hosts", BASE.replace(HOST, HOST + ",evil.example"), 1, "more than one host"),
@@ -219,6 +219,11 @@ check("the CA check uses the pinned fingerprint and committed file (no override 
 check("no step overrides the TLS settings", not [st.get("name") for st in JOBS["live"]["steps"]
       if any(k in (st.get("env") or {}) for k in ("PGSSLMODE", "PGSSLROOTCERT", "PGSSLCERT", "PGHOST", "PGHOSTADDR"))])
 r = sh("bash", ".github/scripts/live-ca-check.sh")
+check("the live pooler host is the one on the live dashboard (aws-1-eu-central-1, confirmed 30 Nov 2026)",
+      'LIVE_POOLER_HOST = "aws-1-eu-central-1.pooler.supabase.com"' in open(".github/scripts/live-target.py").read())
+check("the pinned CA is the reviewed Supabase Root 2021 CA (807025ad…6cafa)",
+      'PINNED_SHA256="807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"' in open(".github/scripts/live-ca-check.sh").read()
+      and "CN = Supabase Root 2021 CA" in r.stdout)
 pinned = re.search(r'^PINNED_SHA256="([0-9a-f]*)"', open(".github/scripts/live-ca-check.sh").read(), re.M).group(1)
 if pathlib.Path(".github/certs/supabase-ca.crt").exists() or pinned:
     check("the committed CA file matches the pinned fingerprint", r.returncode == 0)
