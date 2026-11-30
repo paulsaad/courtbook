@@ -14,6 +14,7 @@ import { supabase } from "../lib/supabase";
 import {
   closeMyAccount, signOutIfClosed, CLOSE_FAILED, CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE,
   PROCESSING_PAUSED, REAUTH_TEXT, legacyRequestText, sendReauthCode, verifyAndClose,
+  NO_OWN_SESSION, OTHER_ACCOUNT_RESTORED, OTHER_ACCOUNT_SIGNED_OUT, OTHER_ACCOUNT_UNCONFIRMED,
 } from "../lib/accountClosing";
 import { DeleteAccount } from "../components/DeleteAccount";
 
@@ -109,6 +110,57 @@ describe("closeMyAccount", () => {
   });
 });
 
+/** supabase.auth for the email-code path, with the phone's session store modelled ("me" signed in). */
+const ME = { access_token: "this-phone", refresh_token: "this-phone-refresh", user: { id: "me" } };
+function codeAuth(verify: () => Promise<{ data: { user: { id: string } | null }; error: unknown }>, fail: { restore?: boolean; signOut?: boolean } = {}) {
+  let current: { access_token: string; refresh_token: string; user?: { id: string } | null } | null = ME;
+  return {
+    getUser: async () => ({ data: { user: { email: "p@example.com" } } }),
+    signInWithOtp: jest.fn(async () => ({ error: null })),
+    verifyOtp: jest.fn(async () => { const r = await verify(); if (!r.error) current = { access_token: "other", refresh_token: "other-refresh", user: r.data.user }; return r; }),
+    getSession: jest.fn(async () => ({ data: { session: current } })),
+    setSession: jest.fn(async () => { if (fail.restore) return { error: { message: "refresh_token_not_found" } }; current = ME; return { error: null }; }),
+    signOut: jest.fn(async () => { if (fail.signOut) return { error: { message: "storage" } }; current = null; return { error: null }; }),
+    current: () => current,
+  };
+}
+
+describe("review 29 Nov: the email code must sign in the same account (verifyAndClose)", () => {
+  it("a code that signs in a DIFFERENT account closes nothing and puts the original session back", async () => {
+    const otp = codeAuth(async () => ({ data: { user: { id: "someone-else" } }, error: null }));
+    const rpc = jest.fn();
+    await expect(verifyAndClose(otp, rpc, phoneAuth(), "p@example.com", "123456")).resolves.toEqual({ ok: false, message: OTHER_ACCOUNT_RESTORED });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(otp.setSession).toHaveBeenCalledWith({ access_token: "this-phone", refresh_token: "this-phone-refresh" });
+    expect(otp.current()).toBe(ME);
+  });
+  it("restore fails: signed out on this phone, confirmed", async () => {
+    const otp = codeAuth(async () => ({ data: { user: { id: "someone-else" } }, error: null }), { restore: true });
+    await expect(verifyAndClose(otp, jest.fn(), phoneAuth(), "p@example.com", "123456")).resolves.toEqual({ ok: false, message: OTHER_ACCOUNT_SIGNED_OUT });
+    expect(otp.current()).toBeNull();
+  });
+  it("restore and sign-out both fail: nothing closed, and it does not claim the phone is signed out", async () => {
+    const otp = codeAuth(async () => ({ data: { user: { id: "someone-else" } }, error: null }), { restore: true, signOut: true });
+    const rpc = jest.fn();
+    await expect(verifyAndClose(otp, rpc, phoneAuth(), "p@example.com", "123456")).resolves.toEqual({ ok: false, message: OTHER_ACCOUNT_UNCONFIRMED });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it("a code answer without a user is not trusted: nothing closed", async () => {
+    const otp = codeAuth(async () => ({ data: { user: null }, error: null }));
+    const rpc = jest.fn();
+    await expect(verifyAndClose(otp, rpc, phoneAuth(), "p@example.com", "123456")).resolves.toEqual({ ok: false, message: OTHER_ACCOUNT_RESTORED });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it("with no signed-in account, the code is not even checked and nothing is closed", async () => {
+    const otp = codeAuth(async () => ({ data: { user: { id: "me" } }, error: null }));
+    otp.getSession.mockResolvedValue({ data: { session: null } } as never);
+    const rpc = jest.fn();
+    await expect(verifyAndClose(otp, rpc, phoneAuth(), "p@example.com", "123456")).resolves.toEqual({ ok: false, message: NO_OWN_SESSION });
+    expect(otp.verifyOtp).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
 describe("review 23 Nov", () => {
   it("signed in too long ago: asks for a code; nothing closed, not signed out", async () => {
     const auth = phoneAuth();
@@ -119,7 +171,7 @@ describe("review 23 Nov", () => {
     await expect(closeMyAccount(async () => err("processing_unavailable"), phoneAuth())).resolves.toEqual({ ok: false, message: PROCESSING_PAUSED });
   });
   it("the code goes to the account's own address and never creates an account; then the same close", async () => {
-    const otp = { getUser: async () => ({ data: { user: { email: "p@example.com" } } }), signInWithOtp: jest.fn(async () => ({ error: null })), verifyOtp: jest.fn(async () => ({ error: null })) };
+    const otp = codeAuth(async () => ({ data: { user: { id: "me" } }, error: null }));
     await expect(sendReauthCode(otp)).resolves.toEqual({ email: "p@example.com" });
     expect(otp.signInWithOtp).toHaveBeenCalledWith({ email: "p@example.com", options: { shouldCreateUser: false } });
     const rpc = jest.fn(async () => ({ data: { status: "closing" }, error: null }));
@@ -128,7 +180,7 @@ describe("review 23 Nov", () => {
     expect(rpc).toHaveBeenCalledWith("close_my_account", { p_via: "app" });
   });
   it("a wrong code closes nothing", async () => {
-    const otp = { getUser: async () => ({ data: { user: { email: "p@example.com" } } }), signInWithOtp: jest.fn(), verifyOtp: jest.fn(async () => ({ error: { message: "invalid" } })) };
+    const otp = codeAuth(async () => ({ data: { user: null }, error: { message: "invalid" } }));
     const rpc = jest.fn();
     await expect(verifyAndClose(otp, rpc, phoneAuth(), "p@example.com", "000000")).resolves.toEqual({ ok: false, message: expect.stringMatching(/code didn't work/) });
     expect(rpc).not.toHaveBeenCalled();

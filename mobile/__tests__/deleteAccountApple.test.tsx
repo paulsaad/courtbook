@@ -89,6 +89,8 @@ describe("Delete account card, Apple switch on", () => {
     // the email code is offered: sent to the account's own address, and the code field is shown
     expect(await screen.findByText(new RegExp(REAUTH_TEXT))).toBeTruthy();
     expect(supabase.auth.signInWithOtp).toHaveBeenCalledWith({ email: "a@example.com", options: { shouldCreateUser: false } });
+    // E7's password confirmation is for password accounts only; an Apple-linked account in the fallback never sees it
+    expect(screen.queryByTestId("delete-account-use-password")).toBeNull();
     fireEvent.changeText(screen.getByTestId("delete-account-code"), "123456");
     await pressOnceReady("delete-account-code-confirm");
     await waitFor(() => expect(supabase.auth.verifyOtp).toHaveBeenCalledTimes(1));

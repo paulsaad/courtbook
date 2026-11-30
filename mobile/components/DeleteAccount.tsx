@@ -3,7 +3,7 @@ import { Alert, Platform, StyleSheet, Text, TextInput, View } from "react-native
 import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import {
-  closeMyAccount, legacyRequestText, REAUTH_TEXT, sendReauthCode, verifyAndClose,
+  closeMyAccount, legacyRequestText, passwordAndClose, REAUTH_TEXT, sendReauthCode, verifyAndClose,
   CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE, type CloseResult,
 } from "../lib/accountClosing";
 import { color, font, radius, space, text, MAX_FONT_SCALE } from "../lib/theme";
@@ -22,6 +22,8 @@ import { verifyCodeSameAccount } from "../lib/sameAccount";
  * second confirmation); while automatic processing is not running the app does not close (the database refuses, the
  * card says to try later or use the website); a request made in an older app version shows "Keep my account".
  */
+/** E7: shown when a recent sign-in is needed but the email code could not be sent. */
+const REAUTH_UNSENT_TEXT = "For your security, confirm it's you before deleting your account. We couldn't send the code to your email just now: send it again, or confirm with your password if you sign in with one.";
 type Mine = { status?: string; requested_at?: string; closed?: boolean } | null;
 const rpc = (fn: string, a: Record<string, unknown>) => supabase.rpc(fn, a);
 
@@ -35,6 +37,9 @@ export function DeleteAccount() {
   // the fallback, and then the same server call. Off: everything below works exactly as before.
   const [appleOn, setAppleOn] = useState(false);
   const [fallbackIntent, setFallbackIntent] = useState<string | null>(null);
+  const [codeSent, setCodeSent] = useState(false);          // E7: false when the email code could not be sent
+  const [usePassword, setUsePassword] = useState(false);   // E7: the reviewer account confirms with its password
+  const [password, setPassword] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -49,13 +54,17 @@ export function DeleteAccount() {
   }, []);
   if (mine === undefined) return null;
 
+  // a recent sign-in is needed: send the code, and show the step whenever the account's address is known, even if
+  // sending failed, so the password confirmation (E7) never depends on email delivery
+  const askReauth = async () => {
+    const sent = await sendReauthCode(supabase.auth);
+    if (sent.email) { setCodeFor(sent.email); setCode(""); }
+    setCodeSent(!("message" in sent));
+    if ("message" in sent) setProblem(sent.message);
+  };
   const done = async (r: CloseResult) => {
-    if (r.ok) { setCodeFor(null); Alert.alert(CLOSED_TITLE, CLOSED_TEXT); return; }
-    if ("reauth" in r) {
-      const sent = await sendReauthCode(supabase.auth);
-      if ("email" in sent) { setCodeFor(sent.email); setCode(""); } else setProblem(sent.message);
-      return;
-    }
+    if (r.ok) { setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, CLOSED_TEXT); return; }
+    if ("reauth" in r) { await askReauth(); return; }
     setProblem(r.message);
   };
   const appleDone = async (o: AppleDeletionOutcome) => {
@@ -66,7 +75,7 @@ export function DeleteAccount() {
       case "use_fallback": {
         setFallbackIntent(o.intent);
         const sent = await sendReauthCode(supabase.auth);
-        if ("email" in sent) { setCodeFor(sent.email); setCode(""); } else setProblem(sent.message);
+        if ("message" in sent) setProblem(sent.message); else { setCodeFor(sent.email); setCode(""); setCodeSent(true); }   // unchanged (E1)
         return;
       }
       case "not_configured": await done(await closeMyAccount(rpc, supabase.auth)); return;   // the existing flow
@@ -97,6 +106,12 @@ export function DeleteAccount() {
     }
     setBusy(false);
   };
+  const confirmPassword = async () => {
+    if (!codeFor || !password) return;
+    setBusy(true); setProblem(null);
+    await done(await passwordAndClose(supabase.auth, rpc, supabase.auth, codeFor, password));
+    setBusy(false);
+  };
   const keep = async () => {
     setBusy(true); setProblem(null);
     const { error } = await supabase.rpc("cancel_account_deletion");
@@ -112,12 +127,29 @@ export function DeleteAccount() {
     <View style={styles.card} testID="delete-account">
       {codeFor ? (
         <>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{REAUTH_TEXT} {codeFor}</Text>
-          <TextInput value={code} onChangeText={setCode} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code"
-            maxLength={10} accessibilityLabel="Sign-in code" style={styles.input} testID="delete-account-code" maxFontSizeMultiplier={MAX_FONT_SCALE} />
-          <Button label="Confirm and delete my account" busy={busy} disabled={code.replace(/\D/g, "").length < 6} onPress={confirmCode} testID="delete-account-code-confirm" />
-          <Button label="Send a new code" variant="secondary" disabled={busy} onPress={() => void done({ ok: false, reauth: true })} />
-          <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setCodeFor(null); setFallbackIntent(null); setProblem(null); }} />
+          {codeSent ? (
+            <>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{REAUTH_TEXT} {codeFor}</Text>
+              <TextInput value={code} onChangeText={setCode} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code"
+                maxLength={10} accessibilityLabel="Sign-in code" style={styles.input} testID="delete-account-code" maxFontSizeMultiplier={MAX_FONT_SCALE} />
+              <Button label="Confirm and delete my account" busy={busy} disabled={code.replace(/\D/g, "").length < 6} onPress={confirmCode} testID="delete-account-code-confirm" />
+            </>
+          ) : (
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body} testID="delete-account-reauth-unsent">{REAUTH_UNSENT_TEXT}</Text>
+          )}
+          <Button label={codeSent ? "Send a new code" : "Send the code again"} variant="secondary" disabled={busy}
+            onPress={() => { setProblem(null); void askReauth(); }} testID="delete-account-resend" />
+          {fallbackIntent ? null : usePassword ? (
+            <>
+              <TextInput value={password} onChangeText={setPassword} secureTextEntry textContentType="password" autoComplete="current-password"
+                autoCapitalize="none" autoCorrect={false} accessibilityLabel="Password" placeholder="Password" placeholderTextColor={color.muted}
+                style={styles.password} testID="delete-account-password" maxFontSizeMultiplier={MAX_FONT_SCALE} />
+              <Button label="Confirm with my password and delete" busy={busy} disabled={!password} onPress={confirmPassword} testID="delete-account-password-confirm" />
+            </>
+          ) : (
+            <Button label="I sign in with a password" variant="quiet" disabled={busy} onPress={() => setUsePassword(true)} testID="delete-account-use-password" />
+          )}
+          <Button label="Keep my account" variant="quiet" disabled={busy} onPress={() => { setCodeFor(null); setCodeSent(false); setFallbackIntent(null); setProblem(null); setUsePassword(false); setPassword(""); }} />
         </>
       ) : mine?.status === "requested" ? (
         <>
@@ -141,5 +173,6 @@ const styles = StyleSheet.create({
   body: { ...text.body, color: color.ink },
   muted: { ...text.caption, color: color.muted },
   problem: { ...text.caption, color: color.danger },
+  password: { minHeight: 48, borderWidth: 1, borderColor: color.line, borderRadius: radius.md, paddingHorizontal: space.md, fontSize: 16, color: color.ink, backgroundColor: color.card },
   input: { minHeight: 48, borderWidth: 1, borderColor: color.line, borderRadius: radius.md, paddingHorizontal: space.md, fontFamily: font.semibold, fontSize: 20, letterSpacing: 4, color: color.ink, backgroundColor: color.card },
 });
