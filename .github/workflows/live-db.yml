@@ -185,8 +185,19 @@ jobs:
           bash .github/scripts/run-check.sh "$DB" "$pre" "$premode" \
             || { echo "::error::$STEP preflight failed: nothing was applied."; exit 1; }
           echo "$STEP: applying, in one transaction:"; for f in $files; do echo "  $f"; done
-          { for f in $files; do cat "$f"; echo; done; } | psql "$DB" -X -v ON_ERROR_STOP=1 -q -1 \
-            || { echo "::error::$STEP failed and was rolled back as a whole: nothing was applied."; exit 1; }
+          { for f in $files; do cat "$f"; echo; done; } | psql "$DB" -X -v ON_ERROR_STOP=1 -q -1 || {
+            # psql failed. A SQL error means the transaction rolled back, but a connection lost while COMMIT was
+            # answered can leave the step committed. Never guess: ask the database with the step's own read-only checks.
+            echo "$STEP: the transaction did not report success; checking what is in the database (read only)"
+            if bash .github/scripts/run-check.sh "$DB" "$post" "$postmode"; then
+              echo "::error::$STEP IS APPLIED (its postcheck passes), although the commit was not confirmed to this job (connection lost). Stop and report; do not re-run it."
+            elif bash .github/scripts/run-check.sh "$DB" "$pre" "$premode" >/dev/null 2>&1; then
+              echo "::error::$STEP failed and was rolled back as a whole: nothing was applied (checked: its preflight still passes)."
+            else
+              echo "::error::$STEP: the database state could not be determined (neither its postcheck nor its preflight passes, or the database cannot be reached). Stop: run the read-only check and report. Do not re-run the step."
+            fi
+            exit 1
+          }
           echo "$STEP: committed; running the postcheck"
           bash .github/scripts/run-check.sh "$DB" "$post" "$postmode" \
             || { echo "::error::$STEP IS APPLIED (committed) but its postcheck failed. Stop: report the state shown above. Nothing is undone automatically; any undo needs its own approval."; exit 1; }
