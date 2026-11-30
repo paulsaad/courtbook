@@ -8,22 +8,40 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin"
 cat > "$work/bin/eas" <<'STUB'
 #!/usr/bin/env bash
+# Stand-in EAS. Variables per environment: URL_<env> (plaintext EXPO_PUBLIC_SUPABASE_URL), and EXTRA_VARS, lines of
+# "scope visibility NAME=value" applying to every environment. Like the real CLI, `env:pull` writes secret variables
+# only as a commented line and leaves account-scope ones in; `env:list --scope S` lists that scope, values masked
+# unless plaintext. LIST_FAILS makes a listing fail.
 echo "eas $*" >> "$EAS_LOG"
-if [ "$1" = env:pull ]; then
-  envname=$2; out=$(echo "$@" | sed -nE 's/.*--path ([^ ]+).*/\1/p')
-  var="URL_$envname"; echo "EXPO_PUBLIC_SUPABASE_URL=${!var:-}" > "$out"
-  if [ -n "${EXTRA_ENV:-}" ]; then echo "$EXTRA_ENV" >> "$out"; fi
-fi
+case "$1" in
+  env:pull)
+    envname=$2; out=$(echo "$@" | sed -nE 's/.*--path ([^ ]+).*/\1/p')
+    var="URL_$envname"; { echo "# Environment: $envname"; echo "EXPO_PUBLIC_SUPABASE_URL=${!var:-}"; } > "$out"
+    printf '%s\n' "${EXTRA_VARS:-}" | while read -r scope vis kv; do
+      [ -n "${kv:-}" ] || continue
+      if [ "$vis" = secret ]; then echo "# ${kv%%=*}=***** (secret)" >> "$out"; else echo "$kv" >> "$out"; fi
+    done ;;
+  env:list)
+    [ -n "${LIST_FAILS:-}" ] && { echo "network error" >&2; exit 1; }
+    envname=$2; want=$(echo "$@" | sed -nE 's/.*--scope ([a-z]+).*/\1/p')
+    printf '\033[1mEnvironment: %s\033[0m\n' "$envname"
+    var="URL_$envname"; [ "$want" = project ] && [ -n "${!var:-}" ] && printf '\033[1mEXPO_PUBLIC_SUPABASE_URL\033[22m=%s\n' "${!var}"
+    printf '%s\n' "${EXTRA_VARS:-}" | while read -r scope vis kv; do
+      [ -n "${kv:-}" ] && [ "$scope" = "$want" ] || continue
+      if [ "$vis" = plaintext ]; then printf '\033[1m%s\033[22m=%s\n' "${kv%%=*}" "${kv#*=}"; else printf '\033[1m%s\033[22m=***** (%s)\n' "${kv%%=*}" "$vis"; fi
+    done ;;
+esac
 exit 0
 STUB
 chmod +x "$work/bin/eas"
 LIVE=https://lgujfbwunokobjxlvpuf.supabase.co; STG=https://pwznauyioqykdwodwpvx.supabase.co
 pass=0; fail=0
 check() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "ok   $1"; else fail=$((fail+1)); echo "FAIL $1  [got: $2 | want: $3]"; fi; }
-run() {   # app, URL for production/preview/development → exit code; GITHUB_ENV and log kept
+run() {   # app, URL for production/preview/development → exit code; GITHUB_ENV, log and pull file kept
   : > "$work/ghenv"; : > "$work/log"
   ( cd "$work" && PATH="$work/bin:$PATH" EAS_LOG="$work/log" GITHUB_ENV="$work/ghenv" URL_production="$2" URL_preview="$3" URL_development="$4" \
-    STAGING_SUPABASE_URL="$STG" STAGING_ANON_KEY=k SENTRY_DSN=https://dsn.example/1 bash "$here/eas-app-env.sh" "$1" >/dev/null 2>&1 ); echo $?
+    STAGING_SUPABASE_URL="${STAGING_URL_OVERRIDE:-$STG}" STAGING_ANON_KEY=k SENTRY_DSN=https://dsn.example/1 \
+    env ${RUN_APP_VARIANT:+APP_VARIANT=$RUN_APP_VARIANT} ${RUN_E2E_BUILD:+E2E_BUILD=$RUN_E2E_BUILD} bash "$here/eas-app-env.sh" "$1" >/dev/null 2>&1 ); echo $?
 }
 rc=$(run pilot "$LIVE" "" ""); check "pilot: accepted with the live database" "$rc" 0
 check "pilot: EAS environment production, channel pilot, profile pilot" "$(tr '\n' ' ' < "$work/ghenv")" "EAS_ENV=production CHANNEL=pilot PROFILE=pilot "
@@ -35,13 +53,32 @@ rc=$(run live "" "$LIVE" ""); check "live: unchanged (preview environment, live 
 check "live: crash reporting removed" "$(grep -c 'env:delete preview --variable-name EXPO_PUBLIC_SENTRY_DSN' "$work/log")" "1"
 rc=$(run staging "" "" "$STG"); check "staging: unchanged (development environment, staging database, crash reporting on)" "$rc/$(tr '\n' ' ' < "$work/ghenv")/$(grep -c 'EXPO_PUBLIC_SENTRY_DSN --value' "$work/log")" "0/EAS_ENV=development CHANNEL=staging PROFILE=staging APP_VARIANT=staging /1"
 rc=$(run store "$LIVE" "$LIVE" ""); check "an unknown app is refused" "$rc" 1
-# store review, 30 Nov: test-only and not-yet-approved switches set in the EAS environment are refused
-rc=$(EXTRA_ENV=EXPO_PUBLIC_APPLE_DELETION=1 run pilot "$LIVE" "" ""); check "pilot: refused when EAS sets EXPO_PUBLIC_APPLE_DELETION" "$rc" 1
-rc=$(EXTRA_ENV=EXPO_PUBLIC_APPLE_DELETION=1 run live "" "$LIVE" ""); check "live: refused when EAS sets EXPO_PUBLIC_APPLE_DELETION" "$rc" 1
-rc=$(EXTRA_ENV=EXPO_PUBLIC_E2E=1 run pilot "$LIVE" "" ""); check "pilot: refused when EAS sets EXPO_PUBLIC_E2E" "$rc" 1
-rc=$(EXTRA_ENV=EXPO_PUBLIC_E2E=1 run staging "" "" "$STG"); check "staging: refused when EAS sets EXPO_PUBLIC_E2E" "$rc" 1
-rc=$(EXTRA_ENV=EXPO_PUBLIC_APPLE_DELETION=1 run staging "" "" "$STG"); check "staging: Apple deletion allowed (for the approved RV-E1 test only)" "$rc" 0
-rc=$(EXTRA_ENV=EXPO_PUBLIC_E2E_NOTE=x run pilot "$LIVE" "" ""); check "pilot: a different variable with the same prefix is not refused" "$rc" 0
+# review 30 Nov: every check happens before EAS is changed; names are found whatever their visibility or scope
+mutations() { grep -cE '^eas env:(set|delete|create|update|push)' "$work/log"; }
+rc=$(EXTRA_VARS="project secret EXPO_PUBLIC_APPLE_DELETION=1" run pilot "$LIVE" "" ""); check "pilot: Apple switch as a SECRET (absent from env:pull) is still refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+EXTRA_VARS="project secret EXPO_PUBLIC_APPLE_DELETION=1" EAS_LOG=/dev/null URL_production="$LIVE" "$work/bin/eas" env:pull production --path "$work/pull.env" --non-interactive
+check "  ...which env:pull's file alone would have missed (only a commented line)" "$(grep -c '^EXPO_PUBLIC_APPLE_DELETION=' "$work/pull.env")/$(grep -c '^# EXPO_PUBLIC_APPLE_DELETION=' "$work/pull.env")" "0/1"
+rc=$(EXTRA_VARS="project sensitive EXPO_PUBLIC_APPLE_DELETION=1" run live "" "$LIVE" ""); check "live: Apple switch as a sensitive variable refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(EXTRA_VARS="account plaintext EXPO_PUBLIC_E2E=1" run pilot "$LIVE" "" ""); check "pilot: test screens set account-wide refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(EXTRA_VARS="project plaintext APP_VARIANT=staging" run pilot "$LIVE" "" ""); check "pilot: APP_VARIANT in EAS refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(EXTRA_VARS="project plaintext E2E_BUILD=1" run live "" "$LIVE" ""); check "live: E2E_BUILD in EAS refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(EXTRA_VARS="project secret E2E_BUILD=1" run staging "" "" "$STG"); check "staging: E2E_BUILD in EAS refused too, EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(EXTRA_VARS="project plaintext APP_VARIANT=staging" run staging "" "" "$STG"); check "staging: its own APP_VARIANT accepted" "$rc" 0
+rc=$(EXTRA_VARS="project sensitive EXPO_PUBLIC_APPLE_DELETION=1" run staging "" "" "$STG"); check "staging: Apple switch allowed (for the approved RV-E1 test only)" "$rc" 0
+rc=$(EXTRA_VARS="project plaintext EXPO_PUBLIC_E2E_NOTE=x" run pilot "$LIVE" "" ""); check "pilot: another name with the same prefix is not refused" "$rc" 0
+rc=$(RUN_APP_VARIANT=staging run pilot "$LIVE" "" ""); check "pilot: APP_VARIANT=staging in the run itself refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(RUN_E2E_BUILD=1 run live "" "$LIVE" ""); check "live: E2E_BUILD=1 in the run itself refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(LIST_FAILS=1 run pilot "$LIVE" "" ""); check "pilot: a listing that fails stops the run (fail closed), EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(run pilot "$STG" "" ""); check "pilot: wrong database refused BEFORE any change (crash-reporting delete not run)" "$rc/$(mutations)" "1/0"
+rc=$(STAGING_URL_OVERRIDE="$LIVE" run staging "" "" "$STG"); check "staging: a staging secret pointing at the live database is refused before it is copied into EAS" "$rc/$(mutations)" "1/0"
+out=$(cd "$work" && PATH="$work/bin:$PATH" EAS_LOG=/dev/null GITHUB_ENV=/dev/null URL_production="$LIVE" EXTRA_VARS="project secret EXPO_PUBLIC_APPLE_DELETION=topsecretvalue123
+project sensitive SOME_KEY=sensitivevalue456" bash "$here/eas-app-env.sh" pilot 2>&1)
+check "no variable value is ever printed (only names)" "$(printf '%s' "$out" | grep -cE 'topsecretvalue123|sensitivevalue456')" "0"
+check "  ...while the refusal names the variable" "$(printf '%s' "$out" | grep -c 'has EXPO_PUBLIC_APPLE_DELETION')" "1"
+# the store profiles never carry the Staging identity or the emulator test build
+for p in production preview pilot; do
+  check "eas.json $p profile: no APP_VARIANT or E2E_BUILD" "$(node -e "const e=(require('$here/../../mobile/eas.json').build['$p']||{}).env||{}; console.log(['APP_VARIANT','E2E_BUILD','EXPO_PUBLIC_E2E','EXPO_PUBLIC_APPLE_DELETION'].filter(k=>k in e).join(',')||'none')")" "none"
+done
 # the profile the pilot uses exists, builds an app bundle for the store, on channel pilot, never the APK test profiles
 prof=$(node -e "const b=require('$here/../../mobile/eas.json').build.pilot; console.log([b.distribution,b.android.buildType,b.channel,b.environment,b.autoIncrement].join(' '))")
 check "eas.json pilot profile: store app bundle, channel pilot, environment production, version code auto-increment" "$prof" "store app-bundle pilot production true"
