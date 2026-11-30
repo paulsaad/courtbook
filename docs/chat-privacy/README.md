@@ -21,8 +21,21 @@ Ported from PR #87 (reviewed, never applied) onto the 0.5.0 line.
 - **Push text (0072),** which never carried the text.
 - **The apps:** neither the website nor the app parses chat notice text, so no app change is needed.
 
-**Concurrency:** 0102 first locks `match_messages` against writes (SHARE ROW EXCLUSIVE; reads go on) and `notifications` exclusively (it adds a column; reads of notifications wait the few milliseconds 0102 takes), with a 10-second lock timeout.
-- A chat message already being written finishes first, and 0102 then rewrites its old-trigger notice.
+**Concurrency:** 0102 first locks `match_messages` against writes (SHARE ROW EXCLUSIVE; reading chat goes on) and `notifications` exclusively (ACCESS EXCLUSIVE, because it adds a column).
+- **How long the locks are held:** until 0102 commits. For that whole time, reading or writing notifications and posting chat messages wait.
+- **What the 10-second `lock_timeout` bounds:** only the wait to acquire the locks, not how long they are held.
+
+**Measured interruption** (`supabase/tests/chat_privacy/volume.sh`; players reading their Activity every 50 ms, posting chat and marking read; Supabase's 8 s statement timeout for signed-in players; local machine, 2 CPUs):
+
+| Notifications (chat) | 0102 to COMMIT | Longest wait: read / post / mark read | Failed player operations |
+|---|---|---|---|
+| 5,013 (2,008) | 0.10 s | 7 ms / none overlapped / 38 ms | 0 |
+| 50,013 (20,008) | 0.44 s | 357 / 164 / 383 ms | 0 |
+| 500,013 (200,008) | 5.2 s | 5.1 / 4.9 / 5.1 s | 0 |
+| 2,000,013 (1,000,008) | 31.9 s | 8 s (timeout) | 18 (statement timeout) |
+
+At pilot volumes the pause is well under a second, so the design stays. The preflight (F9) STOPs above 100,000 notifications, about 1 s here, leaving room for slower hosted hardware. Above that, a different approach would be needed.
+- **In-flight writes:** a chat message already being written finishes first, and 0102 then rewrites its old-trigger notice.
 - A message posted meanwhile waits and gets the new trigger.
 - If the locks are not obtained within 10 seconds, 0102 fails and changes nothing.
 

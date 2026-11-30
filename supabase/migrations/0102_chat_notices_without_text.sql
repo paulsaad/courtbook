@@ -21,9 +21,12 @@
 -- valid after any later rename ("Ali: Coach" renamed "Ali"). The postcheck counts chat notices without the mark.
 --
 -- Concurrency: 0102 first locks match_messages against writes (SHARE ROW EXCLUSIVE; reads go on) and notifications
--- exclusively (it adds a column; reads of notifications wait the few milliseconds 0102 takes), with a 10-second lock
--- timeout. A chat message already being written finishes first, so its old-trigger notice is rewritten too; a new one
--- waits and gets the new trigger. If the locks are not obtained in 10 s, 0102 fails and changes nothing.
+-- exclusively (ACCESS EXCLUSIVE: it adds a column). Both locks are held until 0102 COMMITS: for that whole time, reading
+-- or writing notifications and posting chat messages wait. lock_timeout (10 s) bounds only the wait to ACQUIRE the
+-- locks (if they are not obtained in 10 s, 0102 fails and changes nothing), not how long they are held. A chat message
+-- already being written finishes first, so its old-trigger notice is rewritten too; a new one waits and gets the new
+-- trigger. How long they are held grows with the number of notifications: measured under load (volume.sh), 50k took
+-- 0.44 s and 500k 5.2 s; the preflight (F9) stops above 100k.
 --
 -- Unchanged, and checked inside this transaction (it fails, and changes nothing, otherwise): every other notification
 -- row; the number of chat notices; every existing report and its snapshot (moderation evidence, admin-only). Also

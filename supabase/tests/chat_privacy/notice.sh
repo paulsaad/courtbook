@@ -22,6 +22,9 @@ trap '$PSQL -q -d postgres -c "drop database if exists courtbook_chatnotice" >/d
 q() { $PSQL -d $T -X -q -At "$@" 2>&1; }
 check() { q -F'|' -f "$1"; }                       # status rows: item|detail|OK or STOP
 allok() { [ -n "$1" ] && ! echo "$1" | grep -qv '|OK$'; }
+# the postcheck as run() judges it: in mutation runs (BEHAVIOUR_ONLY=1) P1/P2 (exact function fingerprints) are dropped,
+# so a mutant is caught only by behaviour or by another check, never because its fingerprint differs
+postcheck() { local o; o=$(check $POST); if [ "${BEHAVIOUR_ONLY:-0}" = 1 ]; then echo "$o" | grep -v '^P[12] '; else echo "$o"; fi; }
 # a real STOP: the check ran (no error) and at least one row says STOP; an erroring check never counts as a STOP
 stops() { [ -n "$1" ] && ! echo "$1" | grep -qiE 'error|psql:' && echo "$1" | grep -q '|STOP$'; }
 build() {
@@ -46,15 +49,13 @@ run() {
   ctl=$(check $POST)
   if stops "$ctl"; then echo "  control: the postcheck before 0102 STOPS (as it must)"; else echo "  control FAILED: the postcheck did not STOP before 0102"; ok=1; fi
   q -v ON_ERROR_STOP=1 -1 -f "$mig" >/dev/null || { echo "  0102 failed to apply"; return 1; }
-  post=$(check $POST); echo "$post" | sed 's/^/  post /'
-  # mutants run with P1/P2 (exact function fingerprints) ignored: each must be caught by behaviour or another check
-  [ "${BEHAVIOUR_ONLY:-0}" = 1 ] && post=$(echo "$post" | grep -v '^P[12] ')
-  allok "$post" || ok=1
+  post=$(postcheck); echo "$post" | sed 's/^/  post /'
+  allok "$post" || { echo "  postcheck after 0102 STOPPED"; ok=1; }
   out=$(cd supabase/tests/chat_privacy && $PSQL -d $T -X -q -At -f tests.sql 2>&1); echo "$out" | grep -v '^$' | sed 's/^/  /'
   echo "$out" | grep -qE "^(FAIL|psql)|ERROR" && ok=1
-  echo "$out" | grep -q "checks: 9, failures: 0" || ok=1
+  echo "$out" | grep -q "checks: 10, failures: 0" || ok=1
   q -v ON_ERROR_STOP=1 -1 -f "$mig" >/dev/null || { echo "  second run failed"; ok=1; }
-  if allok "$(check $POST)"; then echo "  idempotent: 0102 again, the postcheck still passes"; else echo "  second run: the postcheck STOPS"; ok=1; fi
+  if allok "$(postcheck)"; then echo "  idempotent: 0102 again, the postcheck still passes"; else echo "  second run: the postcheck STOPS"; ok=1; fi
   if stops "$(check $PRE)"; then echo "  the preflight STOPS once 0102 is in (a second apply is refused)"; else echo "  FAIL: the preflight does not STOP after 0102 (a second apply would not be refused)"; ok=1; fi
   return $ok
 }
@@ -264,5 +265,18 @@ mut "X7 the trigger notifies the sender too" "    if r.pid <> new.profile_id
 " "    if true
 "
 echo "mutants caught: $caught/$total"
+# X9 once more, verbose: the reason must be behaviour (C10 fails, and only C10), with the fingerprints dropped. (P3
+# cannot see C10's notices: tests.sql runs in a transaction that is rolled back.)
+tmp=$(mktemp /tmp/chatnotice.XXXXXX.sql); chmod 644 "$tmp"
+python3 - "$MIG" "$tmp" <<'PY2'
+import sys; s=open(sys.argv[1]).read(); f="'New message from ' || who, true);"
+assert s.count(f)==1; open(sys.argv[2],'w').write(s.replace(f, "'New message from ' || who, false);"))
+PY2
+x9=$(BEHAVIOUR_ONLY=1 run "$tmp" 2>&1); rm -f "$tmp"
+if echo "$x9" | grep -q "FAIL C10" && [ "$(echo "$x9" | grep -cE '^  FAIL C')" = 1 ] && ! echo "$x9" | grep -qE "post P[12] " \
+   && echo "$x9" | grep -q "checks: 10, failures: 1"; then
+  echo "  X9 reason: C10 fails (new chat notices are not marked), and only C10; P1/P2 were not consulted"
+  echo "$x9" | grep "FAIL C10" | sed 's/^/    /'
+else echo "  X9 reason FAIL: not caught by behaviour"; echo "$x9" | grep -E "C10|post P" | sed 's/^/    /'; status=FAIL; fi
 echo "0102 chat notices without text: $status"
 [ "$status" = PASS ]

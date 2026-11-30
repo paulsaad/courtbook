@@ -1,5 +1,8 @@
 -- 0102 (chat notices without text, H4): READ-ONLY preflight, run before supabase/migrations/0102_chat_notices_without_text.sql
 -- (after 0101). Every line must end in OK. Any STOP: do not apply; report it. Changes nothing (selects only).
+-- F9 bounds how long 0102 holds notifications exclusively (until its COMMIT): measured with players reading and writing
+-- (supabase/tests/chat_privacy/volume.sh), 50k notifications took 0.44 s, 500k 5.2 s, and 2M 32 s, when player
+-- requests hit the 8 s statement timeout. Above 100k, stop and plan a different approach instead.
 --   psql "$DB" -X -At -F'|' -f supabase/live/chat_0102_preflight.sql
 -- 0102 replaces two functions; it must replace exactly the versions it was written against (0074's trigger, 0026's
 -- claim). 0102 checks inside its own transaction that no other notification and no moderation evidence changes.
@@ -44,4 +47,9 @@ union all
 select 'F8 the provenance mark does not exist yet (notifications.text_free; 0102 adds it)',
   coalesce((select data_type from information_schema.columns where table_schema = 'public' and table_name = 'notifications' and column_name = 'text_free'), 'absent'),
   case when not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'notifications' and column_name = 'text_free')
-       then 'OK' else 'STOP' end;
+       then 'OK' else 'STOP' end
+union all
+select 'F9 notifications are few enough for 0102''s brief exclusive lock (at most 100000; measured ~1 s here, Supabase''s player statement timeout is 8 s)',
+  (select count(*)::text from notifications),
+  case when (select count(*) from notifications) <= 100000 then 'OK' else 'STOP' end;
+

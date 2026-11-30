@@ -35,6 +35,12 @@ insert into t select 'C3 more and duplicate messages while the notice is unread:
   (select count(*) from notifications where profile_id = pg_temp.u(2) and match_id = pg_temp.game(2) and kind = 'match_message' and read_at is null) = 1
   and pg_temp.leaks() = '', pg_temp.notice(2, pg_temp.game(2));
 
+-- every chat notice written in this transaction (created_at = now(), the transaction's time) came from the new trigger
+insert into t select 'C10 every chat notice written after 0102 carries the mark (text_free = true): written by the new trigger',
+  (select count(*) from notifications where kind = 'match_message' and created_at = now()) > 0
+  and not exists (select 1 from notifications where kind = 'match_message' and created_at = now() and not text_free),
+  (select count(*) filter (where text_free) || ' marked / ' || count(*) || ' new' from notifications where kind = 'match_message' and created_at = now());
+
 select pg_temp.keep('c4', pg_temp.r(pg_temp.u(1), format('select delete_match_message(%L)', pg_temp.got('m5'))));
 insert into t select 'C4 the sender deletes a message: the chat shows it deleted; the notices had no text to begin with',
   pg_temp.got('c4') = 'ok' and pg_temp.leaks() = ''
