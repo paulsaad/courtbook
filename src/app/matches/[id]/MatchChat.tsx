@@ -131,7 +131,6 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
     else await reload();
     setBusy(false);
     outgoing.current = null; setText("");
-    fetch("/api/notify/email", { method: "POST" }).catch(() => {});
   }
   async function acceptRules() {
     setBusy(true); setError(null);
