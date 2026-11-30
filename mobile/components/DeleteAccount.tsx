@@ -3,7 +3,7 @@ import { Alert, Platform, StyleSheet, Text, TextInput, View } from "react-native
 import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import {
-  closeMyAccount, legacyRequestText, passwordAndClose, REAUTH_TEXT, sendReauthCode, verifyAndClose,
+  closeMyAccount, legacyRequestText, passwordAndClose, REAUTH_TEXT, REAUTH_UNREACHABLE, sendReauthCode, verifyAndClose,
   CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE, type CloseResult,
 } from "../lib/accountClosing";
 import { color, font, radius, space, text, MAX_FONT_SCALE } from "../lib/theme";
@@ -84,40 +84,39 @@ export function DeleteAccount() {
       case "refused": setProblem(o.message); return;
     }
   };
-  const close = async () => {
+  // review 30 Nov: every action ends the busy state, even if a sign-in or network call throws; the person can retry
+  const step = async (action: () => Promise<void>) => {
     setBusy(true); setProblem(null);
+    try { await action(); } catch { setProblem(REAUTH_UNREACHABLE); } finally { setBusy(false); }
+  };
+  const close = () => step(async () => {
     const deps = appleOn ? nativeAppleDeletionDeps() : null;
     if (deps) await appleDone(await deleteWithApple(deps));
     else await done(await closeMyAccount(rpc, supabase.auth));
-    setBusy(false);
-  };
+  });
   const confirmCode = async () => {
     if (!codeFor) return;
-    setBusy(true); setProblem(null);
-    const deps = fallbackIntent ? nativeAppleDeletionDeps() : null;
-    if (deps && fallbackIntent) {
-      // the fallback: the email code gives the app's own session a recent sign-in, then the same server call with the
-      // same server-bound intent. Review 29 Nov: only if the code signed in the SAME account (lib/sameAccount.ts).
-      const v = await verifyCodeSameAccount(supabase.auth, codeFor, code);
-      if (!v.ok) setProblem(v.message);
-      else await appleDone(await deleteWithFallback(deps, fallbackIntent));
-    } else {
-      await done(await verifyAndClose(supabase.auth, rpc, supabase.auth, codeFor, code));
-    }
-    setBusy(false);
+    await step(async () => {
+      const deps = fallbackIntent ? nativeAppleDeletionDeps() : null;
+      if (deps && fallbackIntent) {
+        // the fallback: the email code gives the app's own session a recent sign-in, then the same server call with the
+        // same server-bound intent. Review 29 Nov: only if the code signed in the SAME account (lib/sameAccount.ts).
+        const v = await verifyCodeSameAccount(supabase.auth, codeFor, code);
+        if (!v.ok) setProblem(v.message);
+        else await appleDone(await deleteWithFallback(deps, fallbackIntent));
+      } else {
+        await done(await verifyAndClose(supabase.auth, rpc, supabase.auth, codeFor, code));
+      }
+    });
   };
   const confirmPassword = async () => {
     if (!codeFor || !password) return;
-    setBusy(true); setProblem(null);
-    await done(await passwordAndClose(supabase.auth, rpc, supabase.auth, codeFor, password));
-    setBusy(false);
+    await step(async () => { await done(await passwordAndClose(supabase.auth, rpc, supabase.auth, codeFor, password)); });
   };
-  const keep = async () => {
-    setBusy(true); setProblem(null);
+  const keep = () => step(async () => {
     const { error } = await supabase.rpc("cancel_account_deletion");
-    setBusy(false);
     if (error) setProblem("That didn't work. Please try again."); else setMine(null);
-  };
+  });
   const ask = () => Alert.alert(CONFIRM_TITLE, CONFIRM_TEXT, [
     { text: "Keep my account", style: "cancel" },
     { text: "Delete my account", style: "destructive", onPress: close },

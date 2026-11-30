@@ -91,9 +91,11 @@ type Otp = {
   verifyOtp: (a: { email: string; token: string; type: "email" }) => PromiseLike<{ data?: { user?: { id: string } | null } | null; error: unknown }>;
 };
 /** Emails a sign-in code to the account's own address (never creates an account). Returns the address, or a message. */
+export const REAUTH_UNREACHABLE = "We couldn't reach CourtBook just now. Check your connection and try again.";
 export async function sendReauthCode(otp: Otp): Promise<{ email: string } | { message: string; email?: string }> {
-  const { data } = await otp.getUser();
-  const email = data.user?.email;
+  // review 30 Nov: getUser can reject (network); then no address is known and nothing is sent, the person retries
+  let email: string | null | undefined;
+  try { email = (await otp.getUser()).data.user?.email; } catch { return { message: REAUTH_UNREACHABLE }; }
   if (!email) return { message: "We couldn't send you a sign-in code. Contact CourtBook support to delete your account." };
   let error: unknown = null;
   try { ({ error } = await otp.signInWithOtp({ email, options: { shouldCreateUser: false } })); } catch { error = true; }

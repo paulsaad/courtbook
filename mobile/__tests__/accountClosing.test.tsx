@@ -13,7 +13,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { supabase } from "../lib/supabase";
 import {
   closeMyAccount, signOutIfClosed, CLOSE_FAILED, CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE,
-  PROCESSING_PAUSED, REAUTH_TEXT, legacyRequestText, sendReauthCode, verifyAndClose,
+  PROCESSING_PAUSED, REAUTH_TEXT, REAUTH_UNREACHABLE, legacyRequestText, sendReauthCode, verifyAndClose,
   NO_OWN_SESSION, OTHER_ACCOUNT_RESTORED, OTHER_ACCOUNT_SIGNED_OUT, OTHER_ACCOUNT_UNCONFIRMED,
 } from "../lib/accountClosing";
 import { DeleteAccount } from "../components/DeleteAccount";
@@ -169,6 +169,12 @@ describe("review 23 Nov", () => {
   });
   it("automatic processing not running: says to try later or use the website; nothing closed", async () => {
     await expect(closeMyAccount(async () => err("processing_unavailable"), phoneAuth())).resolves.toEqual({ ok: false, message: PROCESSING_PAUSED });
+  });
+  it("review 30 Nov: getUser rejecting (network) returns a retry message, sends nothing and never throws", async () => {
+    const otp = codeAuth(async () => ({ data: { user: { id: "me" } }, error: null }));
+    (otp as unknown as { getUser: () => Promise<never> }).getUser = async () => { throw new TypeError("Network request failed"); };
+    await expect(sendReauthCode(otp)).resolves.toEqual({ message: REAUTH_UNREACHABLE });
+    expect(otp.signInWithOtp).not.toHaveBeenCalled();
   });
   it("the code goes to the account's own address and never creates an account; then the same close", async () => {
     const otp = codeAuth(async () => ({ data: { user: { id: "me" } }, error: null }));

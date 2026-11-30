@@ -10,7 +10,7 @@ jest.mock("../lib/supabase", () => ({
 import { Alert } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { supabase } from "../lib/supabase";
-import { CLOSED_TEXT, CLOSED_TITLE, OTHER_ACCOUNT_RESTORED, OTHER_ACCOUNT_SIGNED_OUT, OTHER_ACCOUNT_UNCONFIRMED, passwordAndClose } from "../lib/accountClosing";
+import { CLOSED_TEXT, CLOSED_TITLE, REAUTH_UNREACHABLE, OTHER_ACCOUNT_RESTORED, OTHER_ACCOUNT_SIGNED_OUT, OTHER_ACCOUNT_UNCONFIRMED, passwordAndClose } from "../lib/accountClosing";
 import { DeleteAccount } from "../components/DeleteAccount";
 
 const ok = (data: unknown = null) => ({ data, error: null });
@@ -147,6 +147,41 @@ describe("the Delete account card, code step", () => {
     alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   });
   afterEach(() => alert.mockRestore());
+
+  const notBusy = (id: string) => waitFor(() => expect(screen.getByTestId(id).props.accessibilityState).toMatchObject({ busy: false }));
+  it("review 30 Nov: getUser rejecting when a recent sign-in is needed: not left busy, a retry message, and retrying works", async () => {
+    // the database keeps refusing until there is a recent sign-in (as on the server)
+    rpc.mockImplementation(async (fn: string) => (fn === "my_account_deletion" ? ok(null) : (closes += 1, err("reauth_required"))));
+    await render(<DeleteAccount />);
+    a.getUser.mockRejectedValueOnce(new TypeError("Network request failed"));   // when the code is asked for
+    fireEvent.press(await screen.findByTestId("delete-account-request"));
+    void alert.mock.calls[0][2][1].onPress();
+    expect(await screen.findByText(REAUTH_UNREACHABLE)).toBeTruthy();
+    await notBusy("delete-account-request");
+    expect(a.signInWithOtp).not.toHaveBeenCalled();
+    expect(closes).toBe(1);                                            // refused by the database: no recent sign-in
+    fireEvent.press(screen.getByTestId("delete-account-request"));    // retry, the network is back
+    void alert.mock.calls[1][2][1].onPress();
+    await screen.findByTestId("delete-account-code");
+    await screen.findByTestId("delete-account-use-password");
+    expect(a.signInWithOtp).toHaveBeenCalledTimes(1);
+    expect(closes).toBe(2);                                            // both refused: nothing closed without a fresh sign-in
+  });
+  it("review 30 Nov: a call throwing (network) ends the busy state; the person can retry (Keep my account)", async () => {
+    let cancels = 0;
+    rpc.mockImplementation(async (fn: string) => {
+      if (fn === "my_account_deletion") return ok({ status: "requested", requested_at: "2026-11-29T10:00:00Z" });
+      if (fn === "cancel_account_deletion") { cancels += 1; if (cancels === 1) throw new TypeError("Network request failed"); return ok(null); }
+      return ok(null);
+    });
+    await render(<DeleteAccount />);
+    fireEvent.press(await screen.findByTestId("delete-account-keep"));
+    expect(await screen.findByText(REAUTH_UNREACHABLE)).toBeTruthy();
+    await notBusy("delete-account-keep");
+    fireEvent.press(screen.getByTestId("delete-account-keep"));          // retry
+    await waitFor(() => expect(cancels).toBe(2));
+    await waitFor(() => expect(screen.queryByTestId("delete-account-keep")).toBeNull());   // the request was withdrawn
+  });
 
   async function toCodeStep() {
     await render(<DeleteAccount />);
