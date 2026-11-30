@@ -18,16 +18,27 @@
 --
 -- Irreversible by design: the discarded excerpts are kept nowhere. There is no down migration. Restoring 0074's trigger
 -- would bring the privacy defect back, so it is not a recovery option: see supabase/rollback/0102_recovery.sql.
+-- Concurrency: 0102 first locks match_messages and notifications against writes (SHARE ROW EXCLUSIVE; reads go on),
+-- with a 10-second lock timeout. A chat message already being written finishes first, so its old-trigger notice is
+-- rewritten too; a new one waits and gets the new trigger. If the locks are not obtained in 10 s, 0102 fails and
+-- changes nothing.
+-- A chat notice counts as text-free ("safe") when it is "New message from <the sender's current name>", or starts
+-- "New message from " and contains no ": ". Every old format (0025, 0072, 0074) is "<name>: <excerpt>" and contains
+-- ": "; the second form keeps a notice safe after its sender changes name. The postcheck uses the same rule.
 -- Checks: supabase/live/chat_0102_preflight.sql (before), chat_0102_postcheck.sql (after). Idempotent.
 
--- 0 the state this transaction must not change -------------------------------------------------------------------
+-- 0 no chat message and no notification is written while 0102 runs (bounded wait; reads are not blocked) --------
+set local lock_timeout = '10s';
+lock table match_messages in share row exclusive mode;
+lock table notifications in share row exclusive mode;
+
+-- the state this transaction must not change (reports are not locked: a report filed meanwhile is new, not changed)
+create temp table h4_evidence on commit drop as select id, snapshot from reports;
 create temp table h4_before on commit drop as
 select (select coalesce(md5(string_agg(id::text || '|' || kind || '|' || profile_id::text || '|' || coalesce(match_id::text, '') || '|'
                                        || coalesce(actor_id::text, '') || '|' || coalesce(body, '') || '|' || coalesce(read_at::text, '')
                                        || '|' || coalesce(emailed_at::text, ''), ',' order by id)), 'none') || ' (' || count(*) || ')'
           from notifications where kind <> 'match_message') as others,
-       (select coalesce(md5(string_agg(id::text || '|' || coalesce(snapshot, ''), ',' order by id)), 'none') || ' (' || count(*) || ')'
-          from reports) as evidence,
        (select count(*) from notifications where kind = 'match_message') as chat_rows;
 
 -- 1 new chat notices: who wrote, never what -----------------------------------------------------------------------
@@ -83,24 +94,26 @@ grant execute on function claim_notifications_to_email(int) to service_role;
 update notifications n
    set body = 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player')
  where n.kind = 'match_message'
-   and n.body is distinct from 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player');
+   and not coalesce((n.body = 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player')
+        or (n.body like 'New message from %' and strpos(n.body, ': ') = 0)), false);
 
 -- 4 nothing else changed, and no chat notice kept its text (else the whole transaction fails) -------------------------
 do $$
-declare b record; others text; evidence text; left_text int; chat_rows int;
+declare b record; others text; changed int; left_text int; chat_rows int;
 begin
   select * into b from h4_before;
   select coalesce(md5(string_agg(id::text || '|' || kind || '|' || profile_id::text || '|' || coalesce(match_id::text, '') || '|'
                                  || coalesce(actor_id::text, '') || '|' || coalesce(body, '') || '|' || coalesce(read_at::text, '')
                                  || '|' || coalesce(emailed_at::text, ''), ',' order by id)), 'none') || ' (' || count(*) || ')'
     into others from notifications where kind <> 'match_message';
-  select coalesce(md5(string_agg(id::text || '|' || coalesce(snapshot, ''), ',' order by id)), 'none') || ' (' || count(*) || ')'
-    into evidence from reports;
+  select count(*) into changed from h4_evidence e left join reports r on r.id = e.id
+   where r.id is null or r.snapshot is distinct from e.snapshot;
   select count(*) into chat_rows from notifications where kind = 'match_message';
   select count(*) into left_text from notifications n where n.kind = 'match_message'
-     and n.body is distinct from 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player');
+     and not coalesce((n.body = 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player')
+        or (n.body like 'New message from %' and strpos(n.body, ': ') = 0)), false);
   if others is distinct from b.others then raise exception '0102: a notification of another kind changed; nothing was applied'; end if;
-  if evidence is distinct from b.evidence then raise exception '0102: moderation evidence changed; nothing was applied'; end if;
+  if changed <> 0 then raise exception '0102: moderation evidence changed; nothing was applied'; end if;
   if chat_rows <> b.chat_rows then raise exception '0102: the number of chat notices changed; nothing was applied'; end if;
   if left_text <> 0 then raise exception '0102: % chat notice(s) still hold text; nothing was applied', left_text; end if;
 end $$;

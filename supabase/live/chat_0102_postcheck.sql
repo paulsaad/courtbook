@@ -13,11 +13,13 @@ select 'P2 the email claim is exactly 0102''s (a chat notice''s stored text is n
   case when (select md5(prosrc) from pg_proc where proname = 'claim_notifications_to_email' and pronamespace = 'public'::regnamespace)
             = '26ea7fa5a8a46ce814a1afa627926195' then 'OK' else 'STOP' end
 union all
-select 'P3 no chat notice holds message text',
+select 'P3 no chat notice holds message text (each is "New message from <name>"; a later name change does not matter)',
   (select count(*)::text from notifications n where n.kind = 'match_message'
-     and n.body is distinct from 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player')),
+     and not coalesce((n.body = 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player')
+        or (n.body like 'New message from %' and strpos(n.body, ': ') = 0)), false)),
   case when not exists (select 1 from notifications n where n.kind = 'match_message'
-     and n.body is distinct from 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player'))
+     and not coalesce((n.body = 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player')
+        or (n.body like 'New message from %' and strpos(n.body, ': ') = 0)), false))
        then 'OK' else 'STOP' end
 union all
 select 'P4 the chat trigger is still attached to match_messages and enabled',

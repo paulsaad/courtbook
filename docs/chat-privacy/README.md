@@ -21,9 +21,20 @@ Ported from PR #87 (reviewed, never applied) onto the 0.5.0 line.
 - **Push text (0072),** which never carried the text.
 - **The apps:** neither the website nor the app parses chat notice text, so no app change is needed.
 
+**Concurrency:** 0102 first locks `match_messages` and `notifications` against writes (SHARE ROW EXCLUSIVE; reads go on), with a 10-second lock timeout.
+- A chat message already being written finishes first, and 0102 then rewrites its old-trigger notice.
+- A message posted meanwhile waits and gets the new trigger.
+- If the locks are not obtained within 10 seconds, 0102 fails and changes nothing.
+
+Without the locks, a writer that fired the old trigger after the rewrite but committed before 0102 did would keep its excerpt. The test reproduces this as case K1.
+
+**Text-free ("safe") rule,** used by the rewrite, the guard and the postcheck: a chat notice is safe if it is `New message from <the sender's current name>`, or starts with `New message from ` and contains no `: `.
+- Every old format (0025, 0072, 0074) is `<name>: <excerpt>` and always contains `: `.
+- The second form keeps a notice safe after its sender changes name.
+
 **In-transaction guard:** 0102 checks, inside its own transaction, that:
 - no other notification changed;
-- no report changed;
+- no existing report changed (a report filed meanwhile is new, not changed);
 - the number of chat notices is the same;
 - no chat notice still holds text.
 
@@ -69,6 +80,8 @@ The staging `undo_0099_0101` action refuses while 0102 is applied, and 0102 itse
   - nine behaviour checks C1–C9;
   - idempotence, and the preflight refusing a second apply;
   - three guard cases;
+  - concurrency K1–K4 with two sessions: K1 is the control and reproduces the leak without the locks; K2 a writer during 0102; K3 an in-flight writer; K4 the 10-second bound;
+  - the name change N1–N3 (P3 stays OK after a rename; old-format and dressed-up text still STOP);
   - five recovery checks;
   - eight mutants, caught with the exact-fingerprint checks ignored.
 - **`.github/tests/live-db-steps.py`** and **`live-db-rehearsal.sh`:** 0102 is the last live step, rehearsed from 0077 through 0102.

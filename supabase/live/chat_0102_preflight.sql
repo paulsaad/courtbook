@@ -38,7 +38,8 @@ select 'F6 no client role can read reports (the moderation evidence stays admin-
 union all
 select 'F7 (information) chat notices: total / holding text (0102 rewrites these) / unread / not yet emailed',
   (select count(*) || ' / '
-          || count(*) filter (where n.body is distinct from 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player'))
+          || count(*) filter (where not coalesce((n.body = 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player')
+        or (n.body like 'New message from %' and strpos(n.body, ': ') = 0)), false))
           || ' / ' || count(*) filter (where n.read_at is null) || ' / ' || count(*) filter (where n.emailed_at is null)
      from notifications n where n.kind = 'match_message'),
   'OK';
