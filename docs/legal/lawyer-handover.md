@@ -1,9 +1,11 @@
-# CourtBook — legal review handover (draft for a Lebanese lawyer, 30 Nov 2026)
+# CourtBook — legal review handover (draft for legal review: Lebanon, and Sweden/EU; 30 Nov 2026, updated after review)
 
 **Status:**
 - Prepared by the engineering team for the lawyer's review. **Nothing here is legal advice, and nothing is approved.**
 - The website's privacy policy, terms and account-deletion pages are drafts: `LEGAL_STATUS = "draft"`, the pages are not indexed, and they are not published as final.
 - This document changes none of them.
+
+**Who should review it:** both **Lebanese law** (the service and its users are in Lebanon) and **Swedish/EU law** (the operator may be in Sweden; Q15). This may mean two advisers.
 
 **What we ask the lawyer for:**
 1. Answers to the questions in §4.
@@ -25,8 +27,10 @@
 - **What it is:** a website and an iPhone/Android app.
   - Players book courts at sports clubs and find other players for games.
   - Clubs manage their calendar.
-  - It is a pilot in North Lebanon, available in Lebanon only. It is free for players. **No money passes through CourtBook:** players pay the club at its desk. A future online payment through a provider is planned, not built for live use.
-- **Who operates it:** to be decided (§4, Q1). Both app-store developer accounts are **personal accounts in Paul's name**, so the stores will show Paul as the seller or developer.
+  - It is a pilot in North Lebanon, available in Lebanon only. Payment: see §2a.
+- **Who operates it:** to be confirmed (§4, Q1 and Q15).
+  - Both app-store developer accounts are **personal accounts in Paul's name**, so the stores will show Paul as the seller or developer.
+  - CourtBook **may be operated by Paul from Sweden**, while the service is offered to users in Lebanon. The precise legal operator and its establishment are not yet decided.
 - **Accounts:**
   - Adults only (18+), asked once and enforced in the database.
   - Sign-in by an emailed code, Google, or Sign in with Apple (iPhone).
@@ -59,6 +63,18 @@
   - **Google Maps** is only opened from a "Directions" link; CourtBook sends it nothing.
 - **What CourtBook does not do:** no advertising, no analytics or tracking SDKs, no precise or background location ("Near me" stays on the phone), no contacts, camera or microphone access, and no sale of data.
 
+## 2a. Two payment models: what is built, and what is agreed for the commercial launch
+| | **Model A: current implementation (first store release)** | **Model B: agreed commercial model (not built)** |
+|---|---|---|
+| What the player pays | The court price, **to the club at its desk** | The court price to the club at its desk, **plus a $1 CourtBook platform fee per booking, paid to CourtBook in the app or website** |
+| Money through CourtBook | **None**. No payment provider is connected for live clubs; a simulated payment exists only at a demo club | The $1 fee, through a local payment provider (Whish Pay is the leading candidate; not contracted) |
+| Who is the merchant | The club, for the court | CourtBook (the operator) for the fee; the club for the court |
+| Refunds | Between the player and the club | The fee's refund rules are not yet decided (for example, a club cancelling, or a player cancelling in time) |
+| Invoices or receipts | None from CourtBook | Not designed |
+| Status | Live-ready | Real payments are required before the **full commercial launch**; not needed for closed testing or the first store release |
+
+The drafts describe Model A only. Model B is a product decision already taken, **not** a change being made now. The engineering preparation (fee quoting and payment records) exists, but no provider adapter, reconciliation or refund flow does.
+
 ## 3. Corrections and missing disclosures in the current drafts (factual; engineering proposes, the lawyer words)
 | # | Page | Current draft | What is true | Proposed draft wording (not approved) |
 |---|---|---|---|---|
@@ -77,8 +93,8 @@
 ## 4. Questions for the lawyer (Lebanese law and practice)
 | # | Question |
 |---|---|
-| Q1 | **Operator.** Can CourtBook be operated by Paul as an individual for the pilot and the store launch, and what must the pages then state (name, address, contact)? What changes if a company is formed later? |
-| Q2 | **Personal-data law (Law No. 81/2018 on electronic transactions and personal data, and anything since).** What applies to CourtBook: any declaration or authorisation before processing, information duties, data-subject rights and response times, security obligations? |
+| Q1 | **Operator.** Can CourtBook be operated by Paul as an individual, possibly from Sweden, for the pilot and the store launch, and what must the pages then state (name, address, contact)? What changes if a company is formed later, and where? (See Q15.) |
+| Q2 | **Lebanese personal-data law (Law No. 81/2018 on electronic transactions and personal data, and anything since).** What applies to CourtBook: any declaration or authorisation before processing, information duties, data-subject rights and response times, security obligations? |
 | Q3 | **Transfers abroad.** The data is processed in Germany (Supabase, Vercel) and by US-based providers (Google, Apple, Sentry, Expo). What must the policy say, and is any consent or authorisation needed? |
 | Q4 | **Consent and legal basis.** Is agreeing to the terms and policy at sign-up enough (the current draft: "By creating an account… you agree")? Is a separate tick needed for any processing, for example profile photos? |
 | Q5 | **Retention.** How long must past bookings and payment records be kept (accounting/commercial), and how long may deletion records, server logs and report copies be kept? The drafts leave these Pending. |
@@ -90,7 +106,8 @@
 | Q11 | **Language.** Must the pages (and the store listings) be available in Arabic, or is English acceptable for the pilot? |
 | Q12 | **Changes to the documents.** Is "we will tell you in the app before a change that matters takes effect" sufficient? |
 | Q13 | **Clubs.** Do CourtBook and each club need a written agreement (data roles, bookings, no-shows), and should the terms describe the club's role differently? |
-| Q14 | **Future payments.** What will be needed before online payment starts (provider named, refunds, fees, invoices)? This is not needed for the first release. |
+| Q14 | **The commercial model (§2a, Model B).** Before the $1 platform fee starts: who must be the merchant of record and in which country; what an individual (vs a company) may do; invoices or receipts and any tax registration for the fee; the consumer information required before payment (price, fee, who is paid for what); refund and cancellation rules for the fee, including when a club cancels; who is responsible to the player if a club fails to honour a paid booking; and the wording the terms and policy will need (provider named, card data not seen by CourtBook). **Not needed for the first release, which uses Model A.** |
+| Q15 | **Applicable law beyond Lebanon.** If Paul operates CourtBook from Sweden (personal developer accounts, users in Lebanon): does the **GDPR** apply (territorial scope: processing in the context of an establishment in the EU), and with it Swedish obligations (supervisory authority IMY, any registration, data-subject rights, records, processor agreements with Supabase, Vercel, Google, Apple, Sentry, Expo)? Do EU or Swedish consumer and e-commerce rules apply to Lebanese users? How do these combine with Lebanese law (Q2, Q3)? Is CourtBook a **"trader"** for the EU Digital Services Act declarations both app stores require now (Paul has not answered them)? What changes if a company is formed, in Sweden or in Lebanon? **We do not assume an answer.** |
 
 ## 5. Store declarations the final pages must match
 - **Apple App Privacy and Google Data safety:** `docs/m5/store-package.md` §2–§3. Re-checked against the code on 30 Nov; no change is needed for 0.5.0. Photos are website-only, so there is no app row.
@@ -100,10 +117,12 @@
 ## 6. Product decisions for Paul (not legal questions)
 | # | Decision |
 |---|---|
-| P1 | Operator identity and postal address to publish (after Q1) |
+| P1 | Operator identity, country and postal address to publish (after Q1, Q15) |
 | P2 | The domain, which sets every public address and the contact email |
 | P3 | The sign-in email sender: dedicated Gmail or a domain with a transactional provider (see "production sign-in email" in the project) |
 | P4 | Keep "within 30 days" for deletion, or another target (after Q6) |
 | P5 | The under-18 closure rule and the no-show limits wording (Pending "proposed" items) |
 | P6 | Email notifications: stay off for launch, or a visible setting and a default before turning them on |
 | P7 | Languages of the pages and listings (after Q11) |
+| P8 | Trader status in Play Console and App Store Connect (after Q15). Both stores ask for it now; leave it unanswered until the legal answer |
+| P9 | The commercial-model details for Model B (fee refunds, receipts, provider) — after Q14, before real payments |

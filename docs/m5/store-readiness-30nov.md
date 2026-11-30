@@ -1,4 +1,4 @@
-# CourtBook — store readiness (30 Nov 2026): Paul's checklist, submission material, signing
+# CourtBook — store readiness (30 Nov 2026, updated after review): Paul's checklist, submission material, signing
 
 **Base:** integration `2a02bf44` (0.5.0, with #124, #125, #127 and #135).
 
@@ -26,23 +26,26 @@
 | A1.1 | developer.apple.com/account → **Membership details** | Note the **Team ID** and the renewal date | Needed for Sign in with Apple. Put the renewal in your calendar: an expired membership removes the app from sale |
 | A1.2 | App Store Connect → **Business** (older name: Agreements, Tax, and Banking) | Check the **Free Apps** agreement shows *Active*; accept any pending agreement | Free; no tax or bank details are needed for a free app |
 | A1.3 | developer.apple.com/account → **Certificates, IDs & Profiles → Identifiers** | Open `app.courtbook.mobile` and `app.courtbook.mobile.staging`: **Sign in with Apple** must be ticked on both. Change nothing else | Reversible |
-| A1.4 ⚠ | Same page → **Keys → +** | Name "CourtBook Sign in with Apple". Tick **Sign in with Apple → Configure →** primary App ID `app.courtbook.mobile`, then Save → Continue → Register. **Download the .p8 once**, straight into your password manager, and note the **Key ID** | The file can be downloaded **only once**. If it is lost, revoke the key and make a new one. Do **not** put it in Vercel yet: that is the E1 activation step, with its own GO. Never paste it into chat |
+| A1.4 | App Store Connect → **Business → Agreements → Compliance → Digital Services Act** | **Trader status: after the legal answer (Q15), not now.** Apple asks every developer, even one who does not distribute in the EU | Apple publishes a trader's verified contact details on EU product pages. Same decision as Play's A2.2 |
+| — | (not now) | **The Sign in with Apple private key is not created in this session.** It belongs to the separately approved Apple revocation configuration sequence (`apple-revocation.md`, "Production activation", step 1), with its own GO | Avoids an unused credential, and the key's one-time download, before it is needed |
 
 **Session A2 — Google Play, about 20 minutes plus waiting**
 
 | # | Where | What you do | Notes |
 |---|---|---|---|
-| A2.1 | Play Console → **Home** | Finish the **identity verification** task (government ID) if it is still open | Google can take a few business days. You can prepare the app meanwhile, but you can't publish until it's verified |
-| A2.2 | Play Console **mobile app**, on an Android phone (the A17 is fine), signed in as the account owner | Select the developer account → **Verify** | Takes about a minute; required before the app can be made available |
-| A2.3 | Play Console → **Settings → Developer account → Account details** | Check the legal name and country | For a personal account these appear on Google Play |
-| A2.4 | Outside Play | Collect **12 or more testers**: people with an Android phone and a Google account (the email address of that account) who will stay opted in for 14 days | Recruiting is the slow part; start now |
+| A2.1 ✅ | Play Console → **Home** | **Identity verification: done 30 Nov 2026** | — |
+| A2.2 | Play Console → **Home** → task **"Declare trader status"** | Answer whether you act as a **trader** (for business purposes) or **not a trader**, as Google's form asks. **Do not guess:** decide it with the legal review (handover Q15), because the operator question (Sweden/EU, Lebanon) affects it | Under the EU Digital Services Act, a trader's contact details are shown to users in the EU. Read Google's form text for exactly what is published and how the answer can be changed **before** answering; secondary sources disagree, so this checklist does not state it |
+| A2.3 | Play Console → **Home** → task **"Verify access to an Android device"** → *View details* → scan the QR code with the **Play Console mobile app** on an Android phone (the A17 is fine), signed in as the account owner → **Verify** | — | Takes about a minute; required before the app can be made available |
+| A2.4 | Play Console → **Home** → task **"Verify your contact phone number"** | Enter the code Google sends to the phone number on the account | — |
+| A2.5 | Play Console → **Settings → Developer account → Account details** | Check the legal name and country | For a personal account these appear on Google Play |
+| A2.6 | Outside Play | Collect **12 or more testers**: people with an Android phone and a Google account (the email address of that account) who will stay opted in for 14 days | Recruiting is the slow part; start now |
 
 **Session A3 — other preparation (no dashboard)**
 
 | # | What | Notes |
 |---|---|---|
-| A3.1 | Send `docs/legal/lawyer-handover.md` to the lawyer | The legal pages are the critical path for both stores |
-| A3.2 | Decide the operator question with the lawyer (handover Q1) | It sets the name on the pages and fits the personal store accounts |
+| A3.1 | Send `docs/legal/lawyer-handover.md` for legal review: **Lebanese law, and Swedish/EU law** (GDPR scope), as the handover asks | The legal pages are the critical path for both stores |
+| A3.2 | Decide the operator question with the lawyer(s) (handover Q1, Q15) | It sets the name on the pages, the trader declaration (A2.2), and fits the personal store accounts |
 | A3.3 | Create a dedicated reviewer mailbox, e.g. a new Gmail used only for store review | Replaces `review@<domain>` if the domain is late. Never use your personal address |
 | A3.4 | Decide the sign-in email sender (project doc "production sign-in email", D1/D2) | Gmail's daily limit applies at launch |
 | A3.5 | **iOS signing: choose how App Store credentials get created** (§4) | One guided session, after the GO for the first iOS build |
@@ -90,7 +93,7 @@
 | Icon and graphics | **Blocked** | They need the logo |
 | Legal URLs | **Blocked** | They need the domain and the lawyer (#126 and #128 stay deferred) |
 | Moderation | **Partly done** | Process approved; the 106-term list is approved as a candidate, **not loaded** (needs a GO) |
-| Payments | **No store work needed** | Pay at the desk; no in-app purchases (Apple 3.1.3(e)) |
+| Payments | **No store work needed for the first release** | Pay at the desk; no in-app purchases (Apple 3.1.3(e)). The agreed commercial model (a $1 CourtBook platform fee paid in the app) is not built; its store and legal treatment is reviewed before it starts (handover §2a, Q14) |
 
 ### 2.2 Listing texts: final-ready drafts
 `[NAME]` = the final name. `[SPORTS]` = only the sports of clubs that are live at submission.
@@ -163,4 +166,4 @@ The password is entered only in the stores' credential fields (24+ characters, f
 | Uploading the first Android release | Paul | By hand in Play Console (C4) | Required by Google for a new app |
 
 ## 5. The one thing to do first
-**Send the lawyer handover (A3.1) today.** The legal pages gate both stores and take the longest. The domain (B1) and the Apple steps (A1) can follow in the same week.
+**Send the legal handover (A3.1) today**, for both the Lebanese and the Swedish/EU review. The legal pages gate both stores and take the longest. The remaining Play tasks (A2.3, A2.4; A2.2 after the legal answer) and the Apple checks (A1) can follow this week.
