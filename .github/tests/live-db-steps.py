@@ -223,7 +223,7 @@ check("the live pooler host is the one on the live dashboard (aws-1-eu-central-1
       'LIVE_POOLER_HOST = "aws-1-eu-central-1.pooler.supabase.com"' in open(".github/scripts/live-target.py").read())
 check("the pinned CA is the reviewed Supabase Root 2021 CA (807025ad…6cafa)",
       'PINNED_SHA256="807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"' in open(".github/scripts/live-ca-check.sh").read()
-      and "CN = Supabase Root 2021 CA" in r.stdout)
+      and re.search(r"CN ?= ?Supabase Root 2021 CA\b", r.stdout) is not None)   # OpenSSL versions print "CN = " or "CN="
 pinned = re.search(r'^PINNED_SHA256="([0-9a-f]*)"', open(".github/scripts/live-ca-check.sh").read(), re.M).group(1)
 if pathlib.Path(".github/certs/supabase-ca.crt").exists() or pinned:
     check("the committed CA file matches the pinned fingerprint", r.returncode == 0)
