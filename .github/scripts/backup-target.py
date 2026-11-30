@@ -16,9 +16,9 @@ import sys
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 REFS = {"live": "lgujfbwunokobjxlvpuf", "staging": "pwznauyioqykdwodwpvx"}
-# Session pooler hosts. Staging's is the one every staging-db run reports. Live's must be confirmed on Supabase → live
-# → Connect → Session pooler before the first live backup (a test keeps it equal to live-target.py's).
-POOLER_HOSTS = {"live": "aws-0-eu-central-1.pooler.supabase.com", "staging": "aws-0-eu-central-1.pooler.supabase.com"}
+# Session pooler hosts, each as shown on that project's Supabase → Connect → Session pooler. They differ: live is on
+# aws-1 (confirmed 30 Nov 2026; a test keeps it equal to live-target.py's), staging on aws-0 (every staging run).
+POOLER_HOSTS = {"live": "aws-1-eu-central-1.pooler.supabase.com", "staging": "aws-0-eu-central-1.pooler.supabase.com"}
 
 
 class Refused(Exception):

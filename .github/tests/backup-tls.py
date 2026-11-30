@@ -58,12 +58,14 @@ check("backup-target.py's live host equals live-target.py's LIVE_POOLER_HOST",
 
 # --- the target rules, both sources --------------------------------------------------------------------------------
 PW = "Sup3r-Secret_pw"
-HOST = "aws-0-eu-central-1.pooler.supabase.com"
+HOSTS = {"live": "aws-1-eu-central-1.pooler.supabase.com", "staging": "aws-0-eu-central-1.pooler.supabase.com"}
 REF = {"live": "lgujfbwunokobjxlvpuf", "staging": "pwznauyioqykdwodwpvx"}
+check("the pooler hosts are the dashboards' (live aws-1, staging aws-0; confirmed 30 Nov 2026)",
+      'POOLER_HOSTS = {"live": "aws-1-eu-central-1.pooler.supabase.com", "staging": "aws-0-eu-central-1.pooler.supabase.com"}' in bt)
 
 
 def base(src):
-    return f"postgresql://postgres.{REF[src]}:{PW}@{HOST}:5432/postgres"
+    return f"postgresql://postgres.{REF[src]}:{PW}@{HOSTS[src]}:5432/postgres"
 
 
 def target(src, url):
@@ -75,10 +77,12 @@ def target(src, url):
 for src in ("live", "staging"):
     b = base(src)
     other = "staging" if src == "live" else "live"
+    HOST = HOSTS[src]
     cases = [
         ("its Session pooler string", b, 0, "certificate and host name verified"),
         ("with sslmode=verify-full", b + "?sslmode=verify-full", 0, "verified"),
-        ("right ref, another pooler host", b.replace(HOST, "aws-1-eu-central-1.pooler.supabase.com"), 1, "Session pooler host"),
+        ("right ref, the other project's pooler host", b.replace(HOST, HOSTS[other]), 1, "Session pooler host"),
+        ("right ref, same pooler in another region", b.replace(HOST, HOST.replace("eu-central-1", "us-east-1")), 1, "Session pooler host"),
         ("right ref, attacker host", b.replace(HOST, "pooler.supabase.com.evil.example"), 1, "Session pooler host"),
         ("right ref, IP address", b.replace(HOST, "203.0.113.7"), 1, "Session pooler host"),
         ("direct host", f"postgresql://postgres:{PW}@db.{REF[src]}.supabase.co:5432/postgres", 1, "Direct connection"),
