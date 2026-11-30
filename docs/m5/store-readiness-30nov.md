@@ -9,7 +9,7 @@
 - `reviewer-access.md`: reviewer access;
 - `apple-revocation.md`: RV-E1;
 - `docs/ops/android-pilot-build.md`: the Android pilot build;
-- `docs/legal/lawyer-handover.md`: the legal questions.
+- `docs/legal/lawyer-handover.md`: the legal readiness notes (facts, corrections, open legal questions).
 
 ## 1. Paul's checklist
 
@@ -26,7 +26,7 @@
 | A1.1 | developer.apple.com/account → **Membership details** | Note the **Team ID** and the renewal date | Needed for Sign in with Apple. Put the renewal in your calendar: an expired membership removes the app from sale |
 | A1.2 | App Store Connect → **Business** (older name: Agreements, Tax, and Banking) | Check the **Free Apps** agreement shows *Active*; accept any pending agreement | Free; no tax or bank details are needed for a free app |
 | A1.3 | developer.apple.com/account → **Certificates, IDs & Profiles → Identifiers** | Open `app.courtbook.mobile` and `app.courtbook.mobile.staging`: **Sign in with Apple** must be ticked on both. Change nothing else | Reversible |
-| A1.4 | App Store Connect → **Business → Agreements → Compliance → Digital Services Act** | **Trader status: after the legal answer (Q15), not now.** Apple asks every developer, even one who does not distribute in the EU | Apple publishes a trader's verified contact details on EU product pages. Same decision as Play's A2.2 |
+| A1.4 | App Store Connect → **Business → Agreements → Compliance → Digital Services Act** | **Trader status: outstanding.** Answer by your informed, truthful self-assessment of whether you act for business purposes (notes P8), using Apple's explanation on that page. Apple asks every developer, even one who does not distribute in the EU | Apple publishes a trader's verified contact details on EU product pages. Same decision as Play's A2.2 |
 | — | (not now) | **The Sign in with Apple private key is not created in this session.** It belongs to the separately approved Apple revocation configuration sequence (`apple-revocation.md`, "Production activation", step 1), with its own GO | Avoids an unused credential, and the key's one-time download, before it is needed |
 
 **Session A2 — Google Play, about 20 minutes plus waiting**
@@ -34,7 +34,7 @@
 | # | Where | What you do | Notes |
 |---|---|---|---|
 | A2.1 ✅ | Play Console → **Home** | **Identity verification: done 30 Nov 2026** | — |
-| A2.2 | Play Console → **Home** → task **"Declare trader status"** | Answer whether you act as a **trader** (for business purposes) or **not a trader**, as Google's form asks. **Do not guess:** decide it with the legal review (handover Q15), because the operator question (Sweden/EU, Lebanon) affects it | Under the EU Digital Services Act, a trader's contact details are shown to users in the EU. Read Google's form text for exactly what is published and how the answer can be changed **before** answering; secondary sources disagree, so this checklist does not state it |
+| A2.2 | Play Console → **Home** → task **"Declare trader status"** | Answer whether you act as a **trader** (for business purposes) or **not a trader**, as Google's form asks. **Outstanding.** Answer by your informed, truthful self-assessment (notes P8), using Google's explanation in the form; a lawyer or a company is not automatically required | Under the EU Digital Services Act, a trader's contact details are shown to users in the EU. Read Google's form text for exactly what is published and how the answer can be changed **before** answering; secondary sources disagree, so this checklist does not state it |
 | A2.3 | Play Console → **Home** → task **"Verify access to an Android device"** → *View details* → scan the QR code with the **Play Console mobile app** on an Android phone (the A17 is fine), signed in as the account owner → **Verify** | — | Takes about a minute; required before the app can be made available |
 | A2.4 | Play Console → **Home** → task **"Verify your contact phone number"** | Enter the code Google sends to the phone number on the account | — |
 | A2.5 | Play Console → **Settings → Developer account → Account details** | Check the legal name and country | For a personal account these appear on Google Play |
@@ -44,8 +44,8 @@
 
 | # | What | Notes |
 |---|---|---|
-| A3.1 | Send `docs/legal/lawyer-handover.md` for legal review: **Lebanese law, and Swedish/EU law** (GDPR scope), as the handover asks | The legal pages are the critical path for both stores |
-| A3.2 | Decide the operator question with the lawyer(s) (handover Q1, Q15) | It sets the name on the pages, the trader declaration (A2.2), and fits the personal store accounts |
+| A3.1 | Go through the legal readiness notes (`docs/legal/lawyer-handover.md`): settle the decisions P1–P9 and the open questions in §4, by your own assessment or a **targeted consultation** where you choose | Accurate final privacy and terms pages are the critical path for both stores; a full legal engagement is not automatically required |
+| A3.2 | Trader status for both stores (A1.4, A2.2) | An informed, truthful self-assessment (notes P8) |
 | A3.3 | Create a dedicated reviewer mailbox, e.g. a new Gmail used only for store review | Replaces `review@<domain>` if the domain is late. Never use your personal address |
 | A3.4 | Decide the sign-in email sender (project doc "production sign-in email", D1/D2) | Gmail's daily limit applies at launch |
 | A3.5 | **iOS signing: choose how App Store credentials get created** (§4) | One guided session, after the GO for the first iOS build |
@@ -83,7 +83,7 @@
 | Item | Status | Evidence / what's missing |
 |---|---|---|
 | Apple App Privacy (`store-package.md` §2) | **Complete for 0.5.0** | No new data in the app since 24 Nov. Photos and coaches are website-only. The location row stays until the Sentry change is applied and verified |
-| Google Data safety (§3) | **Complete for 0.5.0** | Same. "Shared: no" waits for the lawyer (§3 note) |
+| Google Data safety (§3) | **Complete for 0.5.0** | Same. "Shared: no" is a legal point to settle (§3 note) |
 | Permissions (§5) | **Complete** | Verified with a local prebuild on 29 Nov: Android INTERNET, coarse location, VIBRATE; iOS one when-in-use location text; no push, camera, photos, contacts or tracking |
 | Age rating (§4) | **Complete (drafted)** | Paul enters it in B3 and B7 |
 | Account deletion | **Complete in the app and on the web** | Profile → Delete my account; `/delete-account`. Apple revocation is built but **off**; it must be switched on before App Store submission (RV-E1) |
@@ -91,9 +91,9 @@
 | Listing texts | **Final-ready drafts in §2.2** | The name, the sports and the URLs are marked |
 | Screenshots | **Blocked** | They need the final build and branding |
 | Icon and graphics | **Blocked** | They need the logo |
-| Legal URLs | **Blocked** | They need the domain and the lawyer (#126 and #128 stay deferred) |
+| Legal URLs | **Blocked** | They need the domain and the accurate final pages (#126 and #128 stay deferred) |
 | Moderation | **Partly done** | Process approved; the 106-term list is approved as a candidate, **not loaded** (needs a GO) |
-| Payments | **No store work needed for the first release** | Pay at the desk; no in-app purchases (Apple 3.1.3(e)). The agreed commercial model (a $1 CourtBook platform fee paid in the app) is not built; its store and legal treatment is reviewed before it starts (handover §2a, Q14) |
+| Payments | **Model A (pay at the desk) is built** | It supports testing, store review, closed testing and controlled pilot preparation; no in-app purchases (Apple 3.1.3(e)). **It does not by itself authorise the public commercial launch**: that is the agreed Model B, with the $1 CourtBook fee and real payments, not built (notes §2a, Q14). A public listing before Model B would need Paul's explicit decision |
 
 ### 2.2 Listing texts: final-ready drafts
 `[NAME]` = the final name. `[SPORTS]` = only the sports of clubs that are live at submission.
@@ -131,8 +131,8 @@
 - any sport or town without a live club.
 
 ### 2.3 Copyright and seller
-- `© 2026 [operator]`, which follows Q1.
-- With personal accounts, both stores show Paul's legal name as the developer.
+- `© 2026 [Paul's full name]`: Paul operates CourtBook personally (decided 30 Nov).
+- Both stores show Paul's legal name as the developer, which matches the operating model.
 
 ### 2.4 App Review notes / Play "App access" (reviewer)
 > Tap "Sign in with a password" on the first screen and use the credentials in the sign-in fields of this form. The
@@ -166,4 +166,4 @@ The password is entered only in the stores' credential fields (24+ characters, f
 | Uploading the first Android release | Paul | By hand in Play Console (C4) | Required by Google for a new app |
 
 ## 5. The one thing to do first
-**Send the legal handover (A3.1) today**, for both the Lebanese and the Swedish/EU review. The legal pages gate both stores and take the longest. The remaining Play tasks (A2.3, A2.4; A2.2 after the legal answer) and the Apple checks (A1) can follow this week.
+**Finish the two remaining Play verifications (A2.3 device, A2.4 phone) and the Apple checks (A1.1–A1.3): about 30 minutes, nothing to decide.** Then work through the legal readiness notes (A3.1), because accurate final pages are the longest path to both stores. Trader status (A1.4, A2.2) follows your self-assessment.
