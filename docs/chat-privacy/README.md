@@ -21,22 +21,25 @@ Ported from PR #87 (reviewed, never applied) onto the 0.5.0 line.
 - **Push text (0072),** which never carried the text.
 - **The apps:** neither the website nor the app parses chat notice text, so no app change is needed.
 
-**Concurrency:** 0102 first locks `match_messages` and `notifications` against writes (SHARE ROW EXCLUSIVE; reads go on), with a 10-second lock timeout.
+**Concurrency:** 0102 first locks `match_messages` against writes (SHARE ROW EXCLUSIVE; reads go on) and `notifications` exclusively (it adds a column; reads of notifications wait the few milliseconds 0102 takes), with a 10-second lock timeout.
 - A chat message already being written finishes first, and 0102 then rewrites its old-trigger notice.
 - A message posted meanwhile waits and gets the new trigger.
 - If the locks are not obtained within 10 seconds, 0102 fails and changes nothing.
 
 Without the locks, a writer that fired the old trigger after the rewrite but committed before 0102 did would keep its excerpt. The test reproduces this as case K1.
 
-**Text-free ("safe") rule,** used by the rewrite, the guard and the postcheck: a chat notice is safe if it is `New message from <the sender's current name>`, or starts with `New message from ` and contains no `: `.
-- Every old format (0025, 0072, 0074) is `<name>: <excerpt>` and always contains `: `.
-- The second form keeps a notice safe after its sender changes name.
+**Provenance, not wording.** 0102 adds `notifications.text_free` (boolean, not null, default false). Only 0102's trigger and its rewrite set it to true, and clients cannot set it: they cannot insert notifications and may update only `read_at` (0069; postcheck P8).
+- **The rewrite:** changes every chat notice without the mark. On the first application that is every existing chat notice, whatever its wording.
+- **The postcheck (P3):** counts chat notices without the mark.
+- **What can't fool it:** a sender can't use a name that looks like a safe notice to keep an old excerpt from being rewritten. For example, "New message from Sam" writes "door code 1234", then renames to "Sam: door code 1234" (case A0–A1).
+- **What can't break it:** a rewritten notice stays valid after any rename. For example, "Ali: Coach" renames to "Ali" (case N1b).
+- **What text remains:** a rewritten notice's text comes from the sender's current name, never from the message.
 
 **In-transaction guard:** 0102 checks, inside its own transaction, that:
 - no other notification changed;
 - no existing report changed (a report filed meanwhile is new, not changed);
 - the number of chat notices is the same;
-- no chat notice still holds text.
+- every chat notice now carries the mark.
 
 Otherwise it fails and changes nothing.
 
@@ -81,9 +84,9 @@ The staging `undo_0099_0101` action refuses while 0102 is applied, and 0102 itse
   - idempotence, and the preflight refusing a second apply;
   - three guard cases;
   - concurrency K1–K4 with two sessions: K1 is the control and reproduces the leak without the locks; K2 a writer during 0102; K3 an in-flight writer; K4 the 10-second bound;
-  - the name change N1–N3 (P3 stays OK after a rename; old-format and dressed-up text still STOP);
+  - names chosen to look safe, A0–A2, and later renames, N1–N3 including N1b: rewritten regardless of wording; P3 stays OK after a rename; an unmarked row STOPS whatever it says;
   - five recovery checks;
-  - eight mutants, caught with the exact-fingerprint checks ignored.
+  - eleven mutants, caught with the exact-fingerprint checks ignored (including rewriting only notices whose wording looks unsafe, and a trigger that does not set the mark).
 - **`.github/tests/live-db-steps.py`** and **`live-db-rehearsal.sh`:** 0102 is the last live step, rehearsed from 0077 through 0102.
 - **`.github/tests/staging-050-steps.sh`:** the staging apply, checks and undo refusals for 0102.
 - **`src/app/api/notify/email/route.test.ts`:** chat emails ignore the body in every form, including text dressed as the safe form. #138's security tests are unchanged.

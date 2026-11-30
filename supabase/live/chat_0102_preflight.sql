@@ -36,10 +36,12 @@ select 'F6 no client role can read reports (the moderation evidence stays admin-
   case when not has_table_privilege('anon', 'public.reports', 'select') and not has_table_privilege('authenticated', 'public.reports', 'select')
        then 'OK' else 'STOP' end
 union all
-select 'F7 (information) chat notices: total / holding text (0102 rewrites these) / unread / not yet emailed',
-  (select count(*) || ' / '
-          || count(*) filter (where not coalesce((n.body = 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player')
-        or (n.body like 'New message from %' and strpos(n.body, ': ') = 0)), false))
-          || ' / ' || count(*) filter (where n.read_at is null) || ' / ' || count(*) filter (where n.emailed_at is null)
+select 'F7 (information) chat notices: total (0102 rewrites every one) / unread / not yet emailed',
+  (select count(*) || ' / ' || count(*) filter (where n.read_at is null) || ' / ' || count(*) filter (where n.emailed_at is null)
      from notifications n where n.kind = 'match_message'),
-  'OK';
+  'OK'
+union all
+select 'F8 the provenance mark does not exist yet (notifications.text_free; 0102 adds it)',
+  coalesce((select data_type from information_schema.columns where table_schema = 'public' and table_name = 'notifications' and column_name = 'text_free'), 'absent'),
+  case when not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'notifications' and column_name = 'text_free')
+       then 'OK' else 'STOP' end;

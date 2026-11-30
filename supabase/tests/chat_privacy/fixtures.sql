@@ -25,3 +25,17 @@ select pg_temp.r(pg_temp.u(5), format('select admin_hide_message(%L)', (select i
 select pg_temp.say(3, pg_temp.game(1), 'see you at six');
 -- 4. a live message in the second game
 select pg_temp.say(1, pg_temp.game(2), 'gate code 4321');
+-- 5. names chosen to look like a safe notice (review of #140): Nadia (6) organises game 3; "New message from Sam" (7)
+--    and "Ali: Coach" (8) join. Sam writes "door code 1234" under 0074, so Nadia's notice reads
+--    "New message from Sam: door code 1234"; then Sam renames to "Sam: door code 1234", so that old notice equals
+--    "New message from " + his current name. Ali posts only after 0102 (the tests do).
+insert into auth.users (id, phone, email) select pg_temp.u(n), '+9617665000' || lpad(n::text, 2, '0'), 'p' || n || '@example.test' from generate_series(6, 8) n;
+update profiles set rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app', email_notifications = false,
+  name = (array['Nadia Fares', 'New message from Sam', 'Ali: Coach'])[right(id::text, 1)::int - 5]
+where id in (select pg_temp.u(n) from generate_series(6, 8) n);
+select pg_temp.r(pg_temp.u(6), format('select post_match(%L, ''padel'', %L, %L, null, null, 3, ''zz-chatpriv-3'', null, ''open'', null)::text',
+  (select id from clubs where slug = 'batroun'), pg_temp.at(5, '18:00'), pg_temp.at(5, '19:30')));
+select pg_temp.r(pg_temp.u(7), format('select join_match(%L)', (select id from matches where note = 'zz-chatpriv-3')));
+select pg_temp.r(pg_temp.u(8), format('select join_match(%L)', (select id from matches where note = 'zz-chatpriv-3')));
+select pg_temp.say(7, (select id from matches where note = 'zz-chatpriv-3'), 'door code 1234');
+update profiles set name = 'Sam: door code 1234' where id = pg_temp.u(7);

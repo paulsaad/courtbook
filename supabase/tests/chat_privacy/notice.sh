@@ -5,7 +5,7 @@
 # 2. the preflight passes; the postcheck run BEFORE 0102 must STOP (control)
 # 3. 0102; the postcheck passes; tests.sql (rolled back); 0102 again (idempotent); the preflight now STOPs (no second apply)
 # 4. 0102's in-transaction guard: a variant that also changes another notice, or a report, is refused and changes nothing
-# 5. concurrency (K1-K4, two sessions) and a later name change (N1-N3)
+# 5. concurrency (K1-K4, two sessions); names chosen to look safe (A0-A2); a later name change (N1-N3)
 # 6. recovery (supabase/rollback/0102_recovery.sql): chat still works, no notice or row gets text, nothing else changes;
 #    0102 applied again returns to normal
 # 7. mutants of 0102: each must make the run fail, with the postcheck's exact fingerprints (P1, P2) ignored
@@ -68,7 +68,7 @@ guard() {
   local before; before=$(rows)
   tmp=$(mktemp /tmp/chatnotice.XXXXXX.sql); chmod 644 "$tmp"
   python3 - "$MIG" "$tmp" "$2" <<'PY'
-import sys; s=open(sys.argv[1]).read(); a="-- 4 nothing else changed"
+import sys; s=open(sys.argv[1]).read(); a="-- 5 nothing else changed"
 assert s.count(a)==1; open(sys.argv[2],'w').write(s.replace(a, sys.argv[3] + "\n" + a))
 PY
   if q -v ON_ERROR_STOP=1 -1 -f "$tmp" >/dev/null 2>&1; then echo "  FAIL  $1: applied"; status=FAIL
@@ -82,13 +82,17 @@ guard "G3 a chat notice disappears" "delete from notifications where id = (selec
 
 echo "== concurrency: a chat message written while 0102 runs (two sessions)"
 # variants of 0102 (scratch copies): HOLD = held open N seconds after its rewrite and validation, before COMMIT;
-# NOLOCK = the same without its locks (the control: must reproduce the leak, or the test proves nothing)
+# NOLOCK = the same without its locks and without its ALTER (whose exclusive lock alone would serialise writers; the
+# column is added first, in its own transaction): the control, which must reproduce the leak or the test proves nothing
 variant() {  # <out file> <hold seconds> <nolock 0|1>
   python3 - "$MIG" "$1" "$2" "$3" <<'PY2'
 import sys; s=open(sys.argv[1]).read(); hold=int(sys.argv[3]); nolock=sys.argv[4]=="1"
-locks="set local lock_timeout = '10s';\nlock table match_messages in share row exclusive mode;\nlock table notifications in share row exclusive mode;\n"
+locks="set local lock_timeout = '10s';\nlock table match_messages in share row exclusive mode;\nlock table notifications in access exclusive mode;\n"
 assert s.count(locks)==1
-if nolock: s=s.replace(locks, "")
+if nolock:
+    s=s.replace(locks, "")
+    alter="alter table notifications add column if not exists text_free boolean not null default false;\n"
+    assert s.count(alter)==1; s=s.replace(alter, "")
 if hold: s += "\nselect pg_sleep(%d);  -- test only: hold 0102 open before COMMIT\n" % hold
 open(sys.argv[2],'w').write(s)
 PY2
@@ -111,13 +115,13 @@ prep() { build; q -c "update notifications set read_at = now() where profile_id 
 V=$(mktemp /tmp/h4var.XXXXXX.sql)
 
 # K1 the control: without the locks, a writer during the held-open 0102 leaves its excerpt behind after COMMIT
-prep; variant "$V" 4 1
+prep; q -c "alter table notifications add column text_free boolean not null default false" >/dev/null; variant "$V" 4 1
 ( q -v ON_ERROR_STOP=1 -1 -f "$V" >/dev/null ) & mp=$!
 sleep 1.5; t0=$(date +%s.%N); w_post "race one gate code 5555" 0; t1=$(date +%s.%N)
 wait $mp; mrc=$?
 k1="mig=$mrc posted=$(posted 'race one gate code 5555') excerpt=$(excerpts 'gate code 5555')"
 if [ $mrc = 0 ] && [ "$(posted 'race one gate code 5555')" = 1 ] && [ "$(excerpts 'gate code 5555')" -ge 1 ]; then
-  echo "  K1 control reproduced: without locks, an old-trigger excerpt survives 0102's COMMIT ($k1)"
+  echo "  K1 control reproduced: without 0102's locks (column added first), an old-trigger excerpt survives 0102's COMMIT ($k1)"
 else echo "  K1 FAIL: the control did not reproduce the race ($k1); the concurrency test proves nothing"; status=FAIL; fi
 
 # K2 with the locks: the same writer waits for 0102 to commit, then gets the new trigger; no excerpt anywhere
@@ -150,18 +154,53 @@ if [ $mrc != 0 ] && echo "$out" | grep -q "lock timeout" && allok "$pre"; then
 else echo "  K4 FAIL: mig=$mrc $(echo "$out" | tail -1)"; status=FAIL; fi
 rm -f "$V"
 
+echo "== a name chosen to look like a safe notice (review of #140, case 1)"
+G3="(select id from matches where note = 'zz-chatpriv-3')"
+NADIA="'f6000000-0000-4000-8000-000000000006'"
+build
+a0=$(q -c "select n.body || '|' || (n.body = 'New message from ' || (select name from profiles where id = n.actor_id))::text from notifications n where n.profile_id = $NADIA and n.match_id = $G3 and n.kind = 'match_message'")
+if [ "$a0" = "New message from Sam: door code 1234|true" ]; then
+  echo "  A0 control: Nadia's old notice \"New message from Sam: door code 1234\" equals \"New message from \" + Sam's current name (0ff4338's rule would have skipped it)"
+else echo "  A0 FAIL (setup): $a0"; status=FAIL; fi
+q -v ON_ERROR_STOP=1 -1 -f "$MIG" >/dev/null || { echo "  0102 failed"; status=FAIL; }
+a1=$(q -c "select count(*) filter (where not text_free) || '/' || count(*) from notifications where match_id = $G3 and kind = 'match_message'")
+if [ "$a1" = "0/2" ] && allok "$(check $POST)"; then
+  echo "  A1 0102 rewrote both of game 3's old notices regardless of their wording (0 of 2 without the mark); postcheck passes"
+  echo "     (their text is now built from Sam's current name, which he chose; the message itself is no longer the source)"
+else echo "  A1 FAIL: $a1"; status=FAIL; fi
+build
+q -c "update profiles set name = 'Sam' where id = 'f6000000-0000-4000-8000-000000000007'" >/dev/null
+q -v ON_ERROR_STOP=1 -1 -f "$MIG" >/dev/null
+a2=$(q -c "select string_agg(distinct body, ' | ') from notifications where match_id = $G3 and kind = 'match_message'")
+if [ "$a2" = "New message from Sam" ] && [ "$(excerpts 'door code')" = 0 ]; then echo "  A2 with Sam renamed to \"Sam\" before 0102: \"$a2\"; \"door code\" is gone from every notice"
+else echo "  A2 FAIL: '$a2' excerpts=$(excerpts 'door code')"; status=FAIL; fi
+
 echo "== a later name change (0102 applied)"
 build; q -v ON_ERROR_STOP=1 -1 -f "$MIG" >/dev/null
 q -c "update profiles set name = 'Karim H.' where id = 'f6000000-0000-4000-8000-000000000001'" >/dev/null
 if allok "$(check $POST)"; then echo "  N1 the sender renames: notices written as \"New message from Karim Haddad\" still pass P3"
 else echo "  N1 FAIL: a name change fails the postcheck"; status=FAIL; fi
-for planted in "Karim Haddad: gate code 4321" "New message from Karim H.: 70 123 456" "A player: see you at six"; do
+# review case 2: a notice made for "Ali: Coach" stays valid after Ali renames to "Ali"
+q -c "update notifications set read_at = now() where match_id = $G3" >/dev/null
+(cd supabase/tests/chat_privacy && $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<SQL
+begin;
+\ir helpers.sql
+select pg_temp.say(8, $G3, 'see you on court 2');
+commit;
+SQL
+)
+q -c "update profiles set name = 'Ali' where id = 'f6000000-0000-4000-8000-000000000008'" >/dev/null
+n1b=$(q -c "select string_agg(body || '|' || text_free::text || '|' || (body = 'New message from ' || (select name from profiles where id = actor_id) or (body like 'New message from %' and strpos(body, ': ') = 0))::text, ',') from notifications where match_id = $G3 and kind = 'match_message' and actor_id = 'f6000000-0000-4000-8000-000000000008'")
+if allok "$(check $POST)" && [ -n "$n1b" ] && [ "$(echo "$n1b" | tr ',' '\n' | sort -u)" = "New message from Ali: Coach|true|false" ]; then
+  echo "  N1b \"New message from Ali: Coach\", then Ali renames to \"Ali\": the postcheck still passes (0ff4338's rule would have STOPPED: $n1b)"
+else echo "  N1b FAIL: $n1b"; status=FAIL; fi
+for planted in "Karim Haddad: gate code 4321" "New message from Karim H.: 70 123 456" "A player: see you at six" "New message from Karim H."; do
   q -c "insert into notifications (profile_id, kind, match_id, actor_id, body) select 'f6000000-0000-4000-8000-000000000002', 'match_message', match_id, actor_id, '$planted' from notifications where kind = 'match_message' limit 1" >/dev/null
-  if stops "$(check $POST)"; then echo "  N2 P3 stops on \"$planted\""; else echo "  N2 FAIL: P3 does not STOP with \"$planted\""; status=FAIL; fi
+  if stops "$(check $POST)"; then echo "  N2 P3 stops on an unmarked \"$planted\" (wording does not matter)"; else echo "  N2 FAIL: P3 does not STOP with \"$planted\""; status=FAIL; fi
   q -c "delete from notifications where body = '$planted'" >/dev/null
 done
 q -v ON_ERROR_STOP=1 -1 -f "$MIG" >/dev/null && [ "$(q -c "select count(*) from notifications where kind = 'match_message' and body = 'New message from Karim Haddad'")" -ge 1 ] \
-  && echo "  N3 0102 again after the rename leaves the safe notices as they are (it rewrites only notices holding text)" || { echo "  N3 FAIL"; status=FAIL; }
+  && echo "  N3 0102 again after the rename leaves marked notices as they are (it rewrites only notices without the mark)" || { echo "  N3 FAIL"; status=FAIL; }
 
 echo "== recovery (on the migrated database; never 0074's trigger)"
 build; q -v ON_ERROR_STOP=1 -1 -f "$MIG" >/dev/null || { echo "  0102 failed"; status=FAIL; }
@@ -206,18 +245,21 @@ PY
   if BEHAVIOUR_ONLY=1 run "$tmp" >/dev/null 2>&1; then echo "  MISSED  $name"; status=FAIL; else caught=$((caught+1)); echo "  caught  $name"; fi
   rm -f "$tmp"
 }
-mut "X1 new notices still copy the text" "'New message from ' || who);" "who || ': ' || left(new.body, 80));"
+mut "X1 new notices still copy the text (and are marked)" "'New message from ' || who, true);" "who || ': ' || left(new.body, 80), true);"
 mut "X2 existing notices not rewritten (the guard must refuse it)" " where n.kind = 'match_message'
-   and not coalesce(" " where false and n.kind = 'match_message'
-   and not coalesce("
+   and not n.text_free;" " where false;"
 mut "X2b existing notices not rewritten, guard removed too (the postcheck must stop it)" " where n.kind = 'match_message'
-   and not coalesce(" " where false and n.kind = 'match_message'
-   and not coalesce(" "if left_text <> 0 then" "if false then"
+   and not n.text_free;" " where false;" "if unmarked <> 0 then" "if false then"
 mut "X3 the email claim returns stored chat text" "case when n.kind = 'match_message'   -- a chat notice's stored text is never emailed (H4)" "case when false"
 mut "X4 the trigger loses the block rule" "       and not exists (select 1 from player_blocks pb where pb.blocker_id = r.pid and pb.blocked_id = new.profile_id)
 " ""
 mut "X5 the trigger loses grouping (one unread notice per game)" "and n.kind = 'match_message' and n.read_at is null" "and n.kind = 'match_message' and false"
 mut "X6 the email claim becomes callable by players" "grant execute on function claim_notifications_to_email(int) to service_role;" "grant execute on function claim_notifications_to_email(int) to service_role, authenticated;"
+mut "X8 the rewrite skips notices whose wording looks safe (the guard must refuse it)" "   and not n.text_free;" "   and not n.text_free
+   and n.body is distinct from 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player');"
+mut "X8b the same, guard removed too (the postcheck must stop it)" "   and not n.text_free;" "   and not n.text_free
+   and n.body is distinct from 'New message from ' || coalesce((select a.name from profiles a where a.id = n.actor_id), 'A player');" "if unmarked <> 0 then" "if false then"
+mut "X9 the trigger does not set the mark" "'New message from ' || who, true);" "'New message from ' || who, false);"
 mut "X7 the trigger notifies the sender too" "    if r.pid <> new.profile_id
 " "    if true
 "
