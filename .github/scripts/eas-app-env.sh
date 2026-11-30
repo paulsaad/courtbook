@@ -31,7 +31,11 @@ refuse() {
 # ── 1. Every check first, before anything in EAS is changed (review 30 Nov): a refused run leaves EAS as it was. ──
 
 # This run's own settings: the live and pilot apps are never built or published as the Staging app or a test build.
-if [ "$APP" != staging ] && [ -n "${APP_VARIANT:-}" ]; then refuse "APP_VARIANT is set in this run; the $APP app must not have it."; fi
+if [ "$APP" != staging ]; then
+  for v in APP_VARIANT EXPO_PUBLIC_APPLE_DELETION; do
+    if [ -n "${!v:-}" ]; then refuse "$v is set in this run; the $APP app must not have it."; fi
+  done
+fi
 for v in E2E_BUILD EXPO_PUBLIC_E2E; do
   if [ -n "${!v:-}" ]; then refuse "$v is set in this run; no distributed build may have it."; fi
 done
@@ -50,8 +54,20 @@ eas_names=""
 for scope in project account; do
   listing=$(NO_COLOR=1 FORCE_COLOR=0 eas env:list "$EAS_ENV" --scope "$scope" --format short --non-interactive) \
     || refuse "Could not list the $scope variables of EAS environment '$EAS_ENV'."
-  eas_names="$eas_names $(printf '%s\n' "$listing" | sed -E 's/\x1b\[[0-9;]*m//g' | sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' | tr '\n' ' ')"
+  # The CLI's short format (eas-cli env:list): a header "Environment: <name>", then one "NAME=value" line per variable,
+  # or "No variables found for this environment.". Anything else (another format, a notice, a value running over
+  # several lines) means the listing can't be read reliably, so the run stops rather than guess.
+  plain=$(printf '%s\n' "$listing" | sed -E 's/\x1b\[[0-9;]*m//g')
   listing=""
+  if ! printf '%s\n' "$plain" | grep -qxF "Environment: $EAS_ENV"; then
+    plain=""; refuse "The $scope variables of EAS environment '$EAS_ENV' were not listed in the expected format."
+  fi
+  if printf '%s\n' "$plain" | grep -vE '^[[:space:]]*$' | grep -vxF "Environment: $EAS_ENV" \
+       | grep -vxF "No variables found for this environment." | grep -qvE '^[A-Za-z_][A-Za-z0-9_]*='; then
+    plain=""; refuse "The $scope variables of EAS environment '$EAS_ENV' contain a line that is not 'NAME=value'; cannot check them reliably."
+  fi
+  eas_names="$eas_names $(printf '%s\n' "$plain" | sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' | tr '\n' ' ')"
+  plain=""
 done
 for v in $forbidden; do
   case " $eas_names " in *" $v "*) refuse "The $APP app's EAS environment '$EAS_ENV' has $v, which no distributed $APP build may have. Remove it in EAS." ;; esac
@@ -59,16 +75,22 @@ done
 
 # The database each app will use. Staging: the GitHub secret about to be copied into EAS. Live and pilot: what EAS has.
 db_ref() { printf '%s' "$1" | sed -nE 's#^https://([a-z0-9]{20})\.supabase\.co/?$#\1#p'; }
+# Review 30 Nov: fails (non-zero) unless `eas env:pull` succeeded AND wrote the URL. It pulls into a new, empty folder,
+# so no earlier file can be read in its place (env:pull also reuses values from a file already at its path).
 pulled_url() {
-  eas env:pull "$EAS_ENV" --path /tmp/app.env --non-interactive >/dev/null
-  grep -E '^EXPO_PUBLIC_SUPABASE_URL=' /tmp/app.env | head -1 | cut -d= -f2- | tr -d '"'"'"' ' || true
-  rm -f /tmp/app.env
+  local dir rc=0 line=""
+  dir=$(mktemp -d) || return 1
+  eas env:pull "$EAS_ENV" --path "$dir/app.env" --non-interactive >/dev/null || rc=$?
+  if [ "$rc" -eq 0 ] && [ -f "$dir/app.env" ]; then line=$(grep -E '^EXPO_PUBLIC_SUPABASE_URL=' "$dir/app.env" | head -1) || true; fi
+  rm -rf "$dir"
+  [ "$rc" -eq 0 ] && [ -n "$line" ] || return 1
+  printf '%s' "${line#*=}" | tr -d '"'"'"' '
 }
 if [ "$APP" = staging ]; then
   : "${STAGING_SUPABASE_URL:?STAGING_SUPABASE_URL secret missing}" "${STAGING_ANON_KEY:?STAGING_ANON_KEY secret missing}"
   url=$STAGING_SUPABASE_URL
 else
-  url=$(pulled_url)
+  url=$(pulled_url) || refuse "Could not read the database setting of EAS environment '$EAS_ENV' (eas env:pull failed or wrote none)."
 fi
 ref=$(db_ref "$url")
 if [ "$ref" != "$WANT" ]; then refuse "The $APP app would use database '${ref:-$url}', not $WANT."; fi
@@ -109,7 +131,11 @@ else
 fi
 
 # ── 3. Read back what EAS will actually use (a change made by another run meanwhile would show here). ──
-ref=$(db_ref "$(pulled_url)")
+if ! after=$(pulled_url); then
+  echo "::error::Could not read back the database setting of EAS environment '$EAS_ENV' after its settings were written. Nothing was built or published."
+  exit 1
+fi
+ref=$(db_ref "$after")
 if [ "$ref" != "$WANT" ]; then
   echo "::error::The $APP app's EAS environment '$EAS_ENV' points at '${ref:-unknown}', not $WANT, after its settings were written. Nothing was built or published."
   exit 1

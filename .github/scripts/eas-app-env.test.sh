@@ -15,6 +15,8 @@ cat > "$work/bin/eas" <<'STUB'
 echo "eas $*" >> "$EAS_LOG"
 case "$1" in
   env:pull)
+    [ -n "${PULL_FAILS:-}" ] && { echo "network error" >&2; exit 1; }
+    [ -n "${PULL_NOWRITE:-}" ] && exit 0
     envname=$2; out=$(echo "$@" | sed -nE 's/.*--path ([^ ]+).*/\1/p')
     var="URL_$envname"; { echo "# Environment: $envname"; echo "EXPO_PUBLIC_SUPABASE_URL=${!var:-}"; } > "$out"
     printf '%s\n' "${EXTRA_VARS:-}" | while read -r scope vis kv; do
@@ -24,7 +26,8 @@ case "$1" in
   env:list)
     [ -n "${LIST_FAILS:-}" ] && { echo "network error" >&2; exit 1; }
     envname=$2; want=$(echo "$@" | sed -nE 's/.*--scope ([a-z]+).*/\1/p')
-    printf '\033[1mEnvironment: %s\033[0m\n' "$envname"
+    [ -n "${LIST_NOHEADER:-}" ] || printf '\033[1mEnvironment: %s\033[0m\n' "$envname"
+    [ -n "${LIST_EXTRA_LINE:-}" ] && printf '%s\n' "$LIST_EXTRA_LINE"
     var="URL_$envname"; [ "$want" = project ] && [ -n "${!var:-}" ] && printf '\033[1mEXPO_PUBLIC_SUPABASE_URL\033[22m=%s\n' "${!var}"
     printf '%s\n' "${EXTRA_VARS:-}" | while read -r scope vis kv; do
       [ -n "${kv:-}" ] && [ "$scope" = "$want" ] || continue
@@ -41,7 +44,7 @@ run() {   # app, URL for production/preview/development → exit code; GITHUB_EN
   : > "$work/ghenv"; : > "$work/log"
   ( cd "$work" && PATH="$work/bin:$PATH" EAS_LOG="$work/log" GITHUB_ENV="$work/ghenv" URL_production="$2" URL_preview="$3" URL_development="$4" \
     STAGING_SUPABASE_URL="${STAGING_URL_OVERRIDE:-$STG}" STAGING_ANON_KEY=k SENTRY_DSN=https://dsn.example/1 \
-    env ${RUN_APP_VARIANT:+APP_VARIANT=$RUN_APP_VARIANT} ${RUN_E2E_BUILD:+E2E_BUILD=$RUN_E2E_BUILD} bash "$here/eas-app-env.sh" "$1" >/dev/null 2>&1 ); echo $?
+    env ${RUN_APP_VARIANT:+APP_VARIANT=$RUN_APP_VARIANT} ${RUN_E2E_BUILD:+E2E_BUILD=$RUN_E2E_BUILD} ${RUN_APPLE:+EXPO_PUBLIC_APPLE_DELETION=$RUN_APPLE} bash "$here/eas-app-env.sh" "$1" >/dev/null 2>&1 ); echo $?
 }
 rc=$(run pilot "$LIVE" "" ""); check "pilot: accepted with the live database" "$rc" 0
 check "pilot: EAS environment production, channel pilot, profile pilot" "$(tr '\n' ' ' < "$work/ghenv")" "EAS_ENV=production CHANNEL=pilot PROFILE=pilot "
@@ -71,6 +74,20 @@ rc=$(RUN_E2E_BUILD=1 run live "" "$LIVE" ""); check "live: E2E_BUILD=1 in the ru
 rc=$(LIST_FAILS=1 run pilot "$LIVE" "" ""); check "pilot: a listing that fails stops the run (fail closed), EAS unchanged" "$rc/$(mutations)" "1/0"
 rc=$(run pilot "$STG" "" ""); check "pilot: wrong database refused BEFORE any change (crash-reporting delete not run)" "$rc/$(mutations)" "1/0"
 rc=$(STAGING_URL_OVERRIDE="$LIVE" run staging "" "" "$STG"); check "staging: a staging secret pointing at the live database is refused before it is copied into EAS" "$rc/$(mutations)" "1/0"
+# review 30 Nov (2): the database read-back fails closed; a stale file is never read; the run-level Apple switch;
+# a listing that can't be read reliably stops the run
+rc=$(PULL_FAILS=1 run pilot "$LIVE" "" ""); check "pilot: eas env:pull failing stops the run before any change" "$rc/$(mutations)" "1/0"
+echo "EXPO_PUBLIC_SUPABASE_URL=$LIVE" > /tmp/app.env
+rc=$(PULL_NOWRITE=1 run pilot "$LIVE" "" ""); check "pilot: pull 'succeeds' but writes nothing, with a stale /tmp/app.env holding the right URL: refused" "$rc/$(mutations)" "1/0"
+rm -f /tmp/app.env
+rc=$(PULL_FAILS=1 run staging "" "" "$STG"); check "staging: read-back after the changes failing stops the run, nothing handed to the build" "$rc/$(wc -c < "$work/ghenv" | tr -d ' ')" "1/0"
+rc=$(RUN_APPLE=1 run pilot "$LIVE" "" ""); check "pilot: EXPO_PUBLIC_APPLE_DELETION in the run itself refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(RUN_APPLE=1 run live "" "$LIVE" ""); check "live: EXPO_PUBLIC_APPLE_DELETION in the run itself refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+rc=$(RUN_APPLE=1 run staging "" "" "$STG"); check "staging: the run-level Apple switch is allowed (approved RV-E1 test only)" "$rc" 0
+rc=$(LIST_NOHEADER=1 run pilot "$LIVE" "" ""); check "pilot: a listing without the expected 'Environment:' header stops the run" "$rc/$(mutations)" "1/0"
+rc=$(LIST_EXTRA_LINE="Name                      EXPO_PUBLIC_APPLE_DELETION" run pilot "$LIVE" "" ""); check "pilot: a listing in another format (a long-format line) stops the run" "$rc/$(mutations)" "1/0"
+rc=$(LIST_EXTRA_LINE="  continued value line" run pilot "$LIVE" "" ""); check "pilot: a value running over several lines stops the run" "$rc/$(mutations)" "1/0"
+rc=$(LIST_EXTRA_LINE="No variables found for this environment." run pilot "$LIVE" "" ""); check "pilot: the CLI's 'No variables found' line is understood" "$rc" 0
 out=$(cd "$work" && PATH="$work/bin:$PATH" EAS_LOG=/dev/null GITHUB_ENV=/dev/null URL_production="$LIVE" EXTRA_VARS="project secret EXPO_PUBLIC_APPLE_DELETION=topsecretvalue123
 project sensitive SOME_KEY=sensitivevalue456" bash "$here/eas-app-env.sh" pilot 2>&1)
 check "no variable value is ever printed (only names)" "$(printf '%s' "$out" | grep -cE 'topsecretvalue123|sensitivevalue456')" "0"

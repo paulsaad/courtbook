@@ -110,7 +110,7 @@ jobs:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           BUNDLE=$( [ "${{ inputs.app }}" = staging ] && echo app.courtbook.mobile.staging || echo app.courtbook.mobile )
-          node ../.github/scripts/eas-credentials-check.mjs "$BUNDLE" "${{ inputs.platform }}"
+          node ../.github/scripts/eas-credentials-check.mjs "$BUNDLE" "${{ inputs.platform }}" "${{ inputs.app }}"
 
       - name: Type-check
         run: npm run typecheck
@@ -153,8 +153,11 @@ jobs:
       - name: Where to get the build
         run: |
           echo "Open expo.dev, go to the courtbook project, then Builds."
-          if [ "${{ inputs.app }}" = pilot ]; then
-            echo "Pilot: download the .aab; it is uploaded by hand in Play Console > Test and release > Closed testing (docs/ops/android-pilot-build.md)."
+          if [ "${{ inputs.app }}" = pilot ] && [ "${{ inputs.platform }}" = ios ]; then
+            echo "Pilot (iOS): an App Store build for TestFlight. Upload it to App Store Connect (eas submit or Transporter) when approved."
+            echo "Nothing is sent to Apple by this workflow."
+          elif [ "${{ inputs.app }}" = pilot ]; then
+            echo "Pilot (Android): download the .aab; it is uploaded by hand in Play Console > Test and release > Closed testing (docs/ops/android-pilot-build.md)."
             echo "Nothing is sent to Google Play by this workflow."
           else
             echo "The newest build has an install page with a QR code."
