@@ -44,7 +44,7 @@ Run it with `.github/tests/live-db-rehearsal.sh` (53 cases). TLS is checked with
 2. Required reviewer: `paulsaad`.
 3. Deployment branches: **Selected branches → `main` only**.
 4. Add **no secret yet**.
-5. **Confirm the pooler host.** Open Supabase → live project → **Connect** → **Session pooler**. The host must be exactly `aws-0-eu-central-1.pooler.supabase.com`, which is `LIVE_POOLER_HOST` in `.github/scripts/live-target.py`. If it differs, every run is refused until that one line is corrected and reviewed.
+5. **Confirm the pooler host.** Open Supabase → live project → **Connect** → **Session pooler**. The host must be exactly `aws-1-eu-central-1.pooler.supabase.com` (confirmed 30 Nov 2026; staging is on `aws-0`, live is not), which is `LIVE_POOLER_HOST` in `.github/scripts/live-target.py`. If it differs, every run is refused until that one line is corrected and reviewed.
 
 **What the target check refuses** (before anything runs):
 - any host other than that one, even with the right project ref in the user name;
