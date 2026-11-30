@@ -285,10 +285,16 @@ export default function Club() {
           </View>
         )}
 
-        {q.isPending ? (
+        {q.isPending && q.fetchStatus === "paused" ? (
+          // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
+          <Empty title="You're offline" body="Connect to the internet to see free times." />
+        ) : q.isPending ? (
           <Loading label="Loading times" />
         ) : q.isError && !q.data ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+        ) : !club && info.isPending && info.fetchStatus === "paused" ? (
+          // no times for this club that day, and the club itself can't be read offline: don't claim "nothing free"
+          <Empty title="You're offline" body="Connect to the internet to see this club." />
         ) : !club && info.isPending ? (
           // the day has no times for this club yet: wait for the club itself before saying "nothing free"
           <Loading label="Loading the club" />

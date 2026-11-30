@@ -37,6 +37,8 @@ export default function Areas() {
   });
 
   if (!userId) return <Empty title="Sign in to save your areas" body="Your areas are kept on your account, so they follow you to every device." />;
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
+  if ((prefs.isPending && prefs.fetchStatus === "paused") || (govs.isPending && govs.fetchStatus === "paused")) return <Empty title="You're offline" body="Connect to the internet to see your areas." />;
   if (prefs.isPending || govs.isPending) return <Loading label="Loading your areas" />;
   if (prefs.isError) return <ErrorState error={prefs.error} onRetry={() => void prefs.refetch()} />;
   if (!prefs.data) return <Empty title="Not available yet" body="Saving areas isn't available on this server yet." />;

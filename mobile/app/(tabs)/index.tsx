@@ -135,6 +135,9 @@ export default function Home() {
                 <TicketRow label="Court" value={next.title ?? "Court"} last />
               </Ticket>
             </Pressable>
+          ) : agenda.isPending && agenda.fetchStatus === "paused" ? (
+            // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
+            <Text variant="secondary" testID="home-agenda-offline">You're offline. Your next booking shows when you're back online.</Text>
           ) : agenda.isPending ? (
             <Text variant="secondary">Loading…</Text>
           ) : agenda.isError && !agenda.data ? (

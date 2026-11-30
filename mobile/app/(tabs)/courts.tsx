@@ -157,7 +157,10 @@ export default function Courts() {
         <Freshness lastSuccessAt={q.dataUpdatedAt} fetching={q.isFetching} failedSinceSuccess={q.isError && q.dataUpdatedAt > 0} />
       </View>
 
-      {q.isPending ? (
+      {q.isPending && q.fetchStatus === "paused" ? (
+        // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
+        <Empty title="You're offline" body="Connect to the internet to see free courts." />
+      ) : q.isPending ? (
         <Loading label="Loading courts" />
       ) : q.isError && !q.data ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} />
