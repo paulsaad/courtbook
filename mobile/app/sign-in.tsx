@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { sendCodeError, verifyCodeError } from "@shared/authText";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAware } from "../components/KeyboardAware";
 import { router, useLocalSearchParams } from "expo-router";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Linking from "expo-linking";
@@ -120,7 +121,9 @@ export default function SignIn() {
   }
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+    // the code, password and button stay above the keyboard on Android's edge-to-edge window too (pilot QA, 30 Nov)
+    <KeyboardAware>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" testID="sign-in-scroll">
       <Text style={styles.heading}>Sign in</Text>
       {reason === "expired" && (
         <Text style={styles.notice}>Your session ended. Sign in again and you'll be back where you were.</Text>
@@ -209,6 +212,7 @@ export default function SignIn() {
       {busy && <ActivityIndicator style={styles.spinner} />}
       {error !== null && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 
