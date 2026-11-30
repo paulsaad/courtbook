@@ -7,8 +7,11 @@
 // After each call (inside the same transaction) every public table is fingerprinted. Reported:
 //   WRITE  the call succeeded and changed rows the attacker does not own (self-only changes are listed separately)
 //   LEAK   the call succeeded and its result contains another person's phone number or email
-// FAIL on any cross-user write or contact leak. The only accepted writes are the attacker's OWN rows, listed in SELF
-// (function -> table it writes for the caller); each was read and confirmed self-scoped (30 Nov audit).
+// FAIL on any cross-user write or contact leak. The only accepted writes are the caller's OWN rows in the tables listed
+// in SELF (function -> tables), and ownership is checked row by row: for those tables the rows of everyone else are
+// fingerprinted separately and must not change. Also FAIL when an essential target fixture is missing.
+// Refusals are split into authorization refusals and input/state refusals; functions whose calls were all refused for
+// input/state reasons are listed as not exercised by this fuzz (a coverage limit, reported, not hidden).
 // Env: DB (scratch database), PG_MODULE.
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
@@ -36,7 +39,8 @@ T.player = await one("select id from profiles where id <> all($1) and not ('admi
 T.coach = await one("select id from coaches limit 1");
 T.payment = await one("select id from payments limit 1");
 T.message = await one("select id from match_messages limit 1");
-for (const [k, v] of Object.entries(T)) if (!v) console.log(`note: no target for ${k}`);
+const missing = Object.entries(T).filter(([, v]) => !v).map(([k]) => k);
+if (missing.length) { console.log(`RESULT: FAIL: essential target fixture(s) missing: ${missing.join(", ")}`); process.exit(1); }
 
 // other people's secrets that must never come back
 const phones = (await q("select phone from profiles where phone is not null and id <> all($1) union select guest_phone from bookings where guest_phone is not null", [[Z, X]])).map((r) => r.phone).filter((p) => p && p.length >= 6);
@@ -83,7 +87,12 @@ function arg(name, type, i) {
 }
 
 const tables = (await q("select table_name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' order by 1")).map((r) => r.table_name);
-const fpSql = "select " + tables.map((t) => `(select md5(coalesce(string_agg(x::text, ',' order by x::text), '')) from ${t} x) as "${t}"`).join(", ");
+const OWNER = { player_blocks: "blocker_id", player_prefs: "profile_id", club_favourites: "profile_id" };
+const fpSql = "select " + [
+  ...tables.map((t) => `(select md5(coalesce(string_agg(x::text, ',' order by x::text), '')) from ${t} x) as "${t}"`),
+  // everyone else's rows only, in the tables where SELF writes are allowed
+  ...Object.entries(OWNER).map(([t, c]) => `(select md5(coalesce(string_agg(x::text, ',' order by x::text), '')) from ${t} x where x.${c} is distinct from $1::uuid) as "others:${t}"`),
+].join(", ");
 // rows that belong to the attacker (changes there are self-service, not a privilege problem)
 const ownSql = (who) => `select ` + [
   `(select count(*) from profiles where id = '${who}')`,
@@ -94,10 +103,10 @@ for (const f of fns) {
   for (const [label, who] of Object.entries(attackers)) {
     const args = f.argtypes.map((t, i) => arg(f.argnames[i], t, i));
     const c = new Client({ connectionString: DB }); await c.connect();
-    let outcome, text = "", changed = [];
+    let outcome, text = "", changed = [], othersChanged = [];
     try {
       await c.query("begin");
-      const before = (await c.query(fpSql)).rows[0];
+      const before = (await c.query(fpSql, [who])).rows[0];
       await c.query("set local statement_timeout = 5000");
       await c.query("set local role authenticated");
       await c.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true)",
@@ -106,8 +115,9 @@ for (const f of fns) {
       const r = await c.query(`select * from ${f.name}(${ph})`, args);
       text = JSON.stringify(r.rows);
       await c.query("reset role");
-      const after = (await c.query(fpSql)).rows[0];
+      const after = (await c.query(fpSql, [who])).rows[0];
       changed = tables.filter((t) => before[t] !== after[t]);
+      othersChanged = Object.keys(OWNER).filter((t) => before[`others:${t}`] !== after[`others:${t}`]);
       outcome = "ok";
     } catch (e) {
       outcome = "refused: " + e.message.slice(0, 70);
@@ -116,7 +126,7 @@ for (const f of fns) {
       await c.end();
     }
     const leak = [...phones.filter((p) => text.includes(p)).map(() => "phone"), ...emails.filter((m) => text.includes(m)).map(() => "email")];
-    results.push({ fn: f.sig, who: label, outcome, changed, leak: [...new Set(leak)], rows: text === "[]" ? 0 : (text.match(/\},\{/g)?.length ?? 0) + (text.length > 2 ? 1 : 0) });
+    results.push({ fn: f.sig, who: label, outcome, changed, othersChanged, leak: [...new Set(leak)], rows: text === "[]" ? 0 : (text.match(/\},\{/g)?.length ?? 0) + (text.length > 2 ? 1 : 0) });
   }
 }
 
@@ -126,15 +136,28 @@ const SELF = {
   "set_club_favourite(uuid,boolean)": ["club_favourites"],   // the caller's own favourite
 };
 const interesting = results.filter((r) => r.outcome === "ok" && (r.changed.length || r.leak.length));
-const bad = interesting.filter((r) => r.leak.length || r.changed.some((t) => !(SELF[r.fn] ?? []).includes(t)));
-console.log(`functions: ${fns.length}, calls: ${results.length}, refused: ${results.filter((r) => r.outcome !== "ok").length}`);
+const bad = interesting.filter((r) => r.leak.length || r.othersChanged.length
+  || r.changed.some((t) => !(SELF[r.fn] ?? []).includes(t)));
+const AUTH = /forbidden|not_authenticated|not_admin|not_staff|not_member|not_allowed|not_organi[sz]er|not_owner|admin_only|not_moderator|permission denied|row-level security|account_suspended|account_closed/i;
+const refusedAuth = results.filter((r) => r.outcome !== "ok" && AUTH.test(r.outcome));
+const refusedOther = results.filter((r) => r.outcome !== "ok" && !AUTH.test(r.outcome));
+const byFn = {};
+for (const r of results) (byFn[r.fn] ??= []).push(r);
+const notExercised = Object.entries(byFn).filter(([, rs]) => rs.every((r) => r.outcome !== "ok" && !AUTH.test(r.outcome))).map(([fn, rs]) => `${fn}  (${rs[0].outcome.replace(/^refused: /, "")})`);
+const quiet = Object.entries(byFn).filter(([, rs]) => rs.every((r) => r.outcome === "ok" && !r.changed.length && r.rows === 0)).map(([fn]) => fn);
+console.log(`functions: ${fns.length}, calls: ${results.length}: succeeded ${results.filter((r) => r.outcome === "ok").length}, refused for authorization ${refusedAuth.length}, refused for input or state ${refusedOther.length}`);
 console.log("--- calls that succeeded AND changed data or returned another person's contact details");
-for (const r of interesting) console.log(`${r.who}  ${r.fn}  changed=[${r.changed.join(",")}]  leak=[${r.leak.join(",")}]`);
+for (const r of interesting) console.log(`${r.who}  ${r.fn}  changed=[${r.changed.join(",")}]  others' rows changed=[${r.othersChanged.join(",")}]  leak=[${r.leak.join(",")}]`);
 console.log("--- calls that succeeded with rows, no change, no contact leak (read surface)");
 for (const r of results.filter((r) => r.outcome === "ok" && !r.changed.length && !r.leak.length && r.rows > 0)) console.log(`${r.who}  ${r.fn}  rows=${r.rows}`);
+console.log(`--- coverage limits: ${notExercised.length} function(s) refused only for input or state reasons, so their authorization path was not exercised here (covered, where they are, by run.sh / api security.sh)`);
+for (const l of notExercised) console.log(`  ${l}`);
+console.log(`--- ${quiet.length} function(s) succeeded for both callers with no rows and no change (nothing to leak with these arguments)`);
+for (const l of quiet) console.log(`  ${l}`);
+console.log("--- other limits: one argument set per function (heuristic by parameter name); two attacker profiles; storage (photo files) and Auth are not in this replica");
 if (process.env.ALL) for (const r of results) console.log(`${r.who}  ${r.fn}  ${r.outcome}`);
 await admin.end();
 const minimum = fns.length >= 100 && results.filter((r) => r.outcome !== "ok").length > 0;
 console.log(`\n${bad.length === 0 && minimum ? "RESULT: PASS" : "RESULT: FAIL"}: ${bad.length} cross-user write(s) or contact leak(s) in ${results.length} calls`);
-for (const r of bad) console.log(`FAIL  ${r.who}  ${r.fn}  changed=[${r.changed.join(",")}]  leak=[${r.leak.join(",")}]`);
+for (const r of bad) console.log(`FAIL  ${r.who}  ${r.fn}  changed=[${r.changed.join(",")}]  others' rows changed=[${r.othersChanged.join(",")}]  leak=[${r.leak.join(",")}]`);
 process.exit(bad.length === 0 && minimum ? 0 : 1);
