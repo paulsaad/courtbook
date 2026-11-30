@@ -64,7 +64,7 @@ export function safeText(v: unknown): string {
  * token) becomes ":id". Tests keep these lists in step with the code; a name missing here is only shown as ":id".
  */
 export const ROUTE_SEGMENTS = new Set([
-  "activity", "areas", "booking", "bookings", "chat", "club", "courts", "design-preview", "e2e-games", "edit", "game", "games",
+  "activity", "areas", "booking", "bookings", "chat", "club", "coaches", "courts", "design-preview", "e2e-games", "edit", "game", "games",
   "help", "match", "my-details", "post", "profile", "sign-in",
 ]);
 export const API_SEGMENTS = new Set([
@@ -85,6 +85,8 @@ export const API_SEGMENTS = new Set([
   "send_feedback", "unblock_player",
   // player profile completion and levels in the app (26 Nov)
   "set_player_level",
+  // coaches in the app (30 Nov)
+  "coach_availability", "coach_card", "coaches_directory",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app)$/;
 

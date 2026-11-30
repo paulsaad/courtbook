@@ -1,0 +1,204 @@
+/**
+ * Coaches in the app (M4, pilot readiness 30 Nov): the directory and the coach page read only coaches_directory,
+ * coach_card and coach_availability (signed-in only, as on the website), never write, and handle signed-out, loading,
+ * failed, empty, one club's coaches, several clubs and a coach without a WhatsApp number.
+ */
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
+const mockPush = jest.fn();
+const mockParams = { current: {} as Record<string, string> };
+jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockPush(...a), replace: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/coaches", useLocalSearchParams: () => mockParams.current }));
+const mockSession = { current: { status: "signed-in", session: { user: { id: "me" } } } as unknown };
+jest.mock("../lib/session", () => ({ useSession: () => mockSession.current }));
+
+import type { ReactNode } from "react";
+import { Linking } from "react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { supabase } from "../lib/supabase";
+import { coachesAt, levelsLine, pickClub, priceLine, sportsLine, weekRows, whatsappLink, type CoachCard, type CoachRow } from "../lib/coaches";
+import Coaches from "../app/coaches/index";
+import Coach, { AVAILABILITY_NOTE, NO_NUMBER } from "../app/coaches/[id]";
+import { ClubCoachesLink } from "../components/ClubCoachesLink";
+
+const rpc = supabase.rpc as jest.Mock;
+const from = supabase.from as jest.Mock;
+const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
+function wrap(ui: ReactNode) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <SafeAreaProvider initialMetrics={metrics}><QueryClientProvider client={qc}>{ui}</QueryClientProvider></SafeAreaProvider>;
+}
+const row = (o: Partial<CoachRow>): CoachRow => ({
+  coach_id: "k1", name: "Rami Khoury", sports: ["padel"], levels: ["beginner"], price_usd: 25, whatsapp: "70 123 456",
+  club_id: "c1", club_name: "Batroun Padel Club", club_slug: "batroun", town: "Batroun", ...o,
+});
+const CARD: CoachCard = {
+  coach_id: "k1", name: "Rami Khoury", sports: ["padel", "tennis"], levels: ["beginner", "intermediate"], price_usd: 25,
+  bio: "Ten years coaching juniors and adults.", whatsapp: "70 123 456",
+  clubs: [{ id: "c1", name: "Batroun Padel Club", slug: "batroun", timezone: "Asia/Beirut" }, { id: "c2", name: "Tripoli Courts", slug: "tripoli", timezone: "Asia/Beirut" }],
+};
+/** profiles(name) and sports catalogue reads */
+function tables(name = "Adam") {
+  from.mockImplementation((t: string) => {
+    const chain = {
+      select: () => chain, eq: () => chain, order: async () => ({ data: [{ code: "padel", name_en: "Padel", active: true }, { code: "tennis", name_en: "Tennis", active: true }], error: null }),
+      maybeSingle: async () => ({ data: t === "profiles" ? { name } : null, error: null }),
+    };
+    return chain;
+  });
+}
+beforeEach(() => {
+  rpc.mockReset(); from.mockReset(); mockPush.mockReset(); mockParams.current = {};
+  mockSession.current = { status: "signed-in", session: { user: { id: "me" } } };
+  tables();
+});
+
+describe("pure helpers", () => {
+  it("price in whole dollars an hour; sports and levels in words", () => {
+    expect(priceLine(25)).toBe("$25/h");
+    expect(priceLine("30.00")).toBe("$30/h");
+    expect(sportsLine(["padel", "table_tennis"])).toBe("Padel, Table tennis");
+    expect(levelsLine(["beginner", "advanced"])).toBe("Beginner, Advanced");
+  });
+  it("one club's coaches, or everyone", () => {
+    const rows = [row({}), row({ coach_id: "k2", club_id: "c2" })];
+    expect(coachesAt(rows, "c2").map((r) => r.coach_id)).toEqual(["k2"]);
+    expect(coachesAt(rows, undefined)).toHaveLength(2);
+    expect(coachesAt(undefined, "c1")).toEqual([]);
+  });
+  it("the club shown: the one asked for, else the first; none without a card", () => {
+    expect(pickClub(CARD, "c2")?.id).toBe("c2");
+    expect(pickClub(CARD, "nope")?.id).toBe("c1");
+    expect(pickClub(null, "c1")).toBeUndefined();
+  });
+  it("seven days from today, each day's windows in time order, empty days kept", () => {
+    const w = weekRows("2026-11-30", [
+      { day: "2026-12-01", start_time: "18:00:00", end_time: "20:00:00", source: "weekly" },
+      { day: "2026-12-01", start_time: "09:00:00", end_time: "11:00:00", source: "weekly" },
+      { day: "2026-12-09", start_time: "09:00:00", end_time: "10:00:00", source: "weekly" },   // outside the week
+    ]);
+    expect(w.map((d) => d.day)).toEqual(["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]);
+    expect(w[0].times).toEqual([]);
+    expect(w[1].times).toEqual(["09:00–11:00", "18:00–20:00"]);
+  });
+  it("WhatsApp: Lebanese number to wa.me with the website's message; no usable number → no link", () => {
+    const link = whatsappLink(CARD, "Batroun Padel Club", "Adam")!;
+    expect(link.startsWith("https://wa.me/96170123456?text=")).toBe(true);
+    expect(decodeURIComponent(link.split("text=")[1])).toBe("Hi Rami Khoury, I found you on CourtBook (Batroun Padel Club). I'd like to book a session. — Adam");
+    expect(whatsappLink({ name: "X", whatsapp: null }, null, null)).toBeNull();
+    expect(whatsappLink({ name: "X", whatsapp: "12" }, null, null)).toBeNull();
+  });
+});
+
+describe("the directory", () => {
+  it("signed out: asks to sign in and makes no call", async () => {
+    mockSession.current = { status: "signed-out" };
+    await render(wrap(<Coaches />));
+    expect(screen.getByText("Find a coach")).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it("lists coaches with sports, club, town and price; a row opens the coach for that club", async () => {
+    rpc.mockResolvedValue({ data: [row({}), row({ coach_id: "k2", name: null, club_id: "c2", club_name: "Tripoli Courts", town: null, price_usd: 30, sports: ["tennis"] })], error: null });
+    await render(wrap(<Coaches />));
+    expect(await screen.findByText("Rami Khoury")).toBeTruthy();
+    expect(rpc).toHaveBeenCalledWith("coaches_directory");
+    expect(screen.getByText("Batroun Padel Club · Batroun")).toBeTruthy();
+    expect(screen.getByText("Coach")).toBeTruthy();                 // a coach without a name
+    expect(screen.getByText("$30/h")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("coach-k1-c1"));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/coaches/[id]", params: { id: "k1", club: "c1" } });
+  });
+  it("?club= shows only that club's coaches", async () => {
+    mockParams.current = { club: "c2" };
+    rpc.mockResolvedValue({ data: [row({}), row({ coach_id: "k2", club_id: "c2", name: "Lea" })], error: null });
+    await render(wrap(<Coaches />));
+    expect(await screen.findByText("Lea")).toBeTruthy();
+    expect(screen.queryByText("Rami Khoury")).toBeNull();
+  });
+  it("none: an empty state, not a blank screen", async () => {
+    rpc.mockResolvedValue({ data: [], error: null });
+    await render(wrap(<Coaches />));
+    expect(await screen.findByText("No coaches listed yet")).toBeTruthy();
+  });
+  it("a failed read says so and offers Try again, which reads again", async () => {
+    rpc.mockResolvedValueOnce({ data: null, error: { message: "boom", code: "500" } });
+    await render(wrap(<Coaches />));
+    expect(await screen.findByText("Try again")).toBeTruthy();
+    rpc.mockResolvedValueOnce({ data: [row({})], error: null });
+    fireEvent.press(screen.getByText("Try again"));
+    expect(await screen.findByText("Rami Khoury")).toBeTruthy();
+  });
+});
+
+describe("the coach page", () => {
+  function answers(card: CoachCard | null, windows: unknown[] = []) {
+    rpc.mockImplementation(async (fn: string) => fn === "coach_card" ? { data: card ? [card] : [], error: null }
+      : fn === "coach_availability" ? { data: windows, error: null } : { data: [], error: null });
+  }
+  it("shows the coach, the club's next 7 days and the note; WhatsApp opens with the player's name", async () => {
+    mockParams.current = { id: "k1", club: "c1" };
+    answers(CARD, [{ day: "2026-12-01", start_time: "18:00:00", end_time: "20:00:00", source: "weekly" }]);
+    const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await render(wrap(<Coach />));
+    expect(await screen.findByText("Ten years coaching juniors and adults.")).toBeTruthy();
+    expect(screen.getByText("Padel, Tennis · Beginner, Intermediate")).toBeTruthy();
+    expect(await screen.findByText("Next 7 days at Batroun Padel Club")).toBeTruthy();
+    expect(screen.getByText(AVAILABILITY_NOTE)).toBeTruthy();
+    expect(rpc).toHaveBeenCalledWith("coach_availability", expect.objectContaining({ p_coach: "k1", p_club: "c1", p_days: 7 }));
+    await waitFor(() => expect(from).toHaveBeenCalledWith("profiles"));
+    fireEvent.press(screen.getByTestId("coach-whatsapp"));
+    await waitFor(() => expect(open).toHaveBeenCalled());
+    expect(decodeURIComponent(String(open.mock.calls[0][0]))).toContain("— Adam");
+    open.mockRestore();
+  });
+  it("several clubs: choosing another club reads that club's week", async () => {
+    mockParams.current = { id: "k1" };
+    answers(CARD);
+    await render(wrap(<Coach />));
+    expect(await screen.findByText("Next 7 days at Batroun Padel Club")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("coach-club-c2"));
+    expect(await screen.findByText("Next 7 days at Tripoli Courts")).toBeTruthy();
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("coach_availability", expect.objectContaining({ p_club: "c2" })));
+  });
+  it("no usable number: says so instead of a button that cannot work", async () => {
+    mockParams.current = { id: "k1" };
+    answers({ ...CARD, whatsapp: null });
+    await render(wrap(<Coach />));
+    expect(await screen.findByTestId("coach-no-number")).toBeTruthy();
+    expect(screen.getByText(NO_NUMBER)).toBeTruthy();
+    expect(screen.queryByTestId("coach-whatsapp")).toBeNull();
+  });
+  it("a coach no longer listed: Coach not found", async () => {
+    mockParams.current = { id: "gone" };
+    answers(null);
+    await render(wrap(<Coach />));
+    expect(await screen.findByText("Coach not found")).toBeTruthy();
+  });
+  it("signed out: asks to sign in and makes no call", async () => {
+    mockSession.current = { status: "signed-out" };
+    mockParams.current = { id: "k1" };
+    await render(wrap(<Coach />));
+    expect(screen.getByText("Find a coach")).toBeTruthy();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("the club page link", () => {
+  it("shows the number of the club's coaches and opens them", async () => {
+    rpc.mockResolvedValue({ data: [row({}), row({ coach_id: "k2" }), row({ coach_id: "k3", club_id: "c9" })], error: null });
+    await render(wrap(<ClubCoachesLink clubId="c1" signedIn />));
+    expect(await screen.findByText("2 coaches")).toBeTruthy();
+    fireEvent.press(screen.getByTestId("club-coaches"));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: "/coaches", params: { club: "c1" } });
+  });
+  it("nothing for a club without coaches, or signed out", async () => {
+    rpc.mockResolvedValue({ data: [row({ club_id: "c9" })], error: null });
+    await render(wrap(<ClubCoachesLink clubId="c1" signedIn />));
+    await waitFor(() => expect(rpc).toHaveBeenCalled());
+    expect(screen.queryByTestId("club-coaches")).toBeNull();
+    rpc.mockClear();
+    await render(wrap(<ClubCoachesLink clubId="c1" signedIn={false} />));
+    expect(screen.queryByTestId("club-coaches")).toBeNull();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+});

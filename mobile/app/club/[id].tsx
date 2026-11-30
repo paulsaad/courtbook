@@ -15,6 +15,7 @@ import { ClubGames } from "../../components/game/ClubGames";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { Segmented } from "../../components/Segmented";
 import { ClubInfoView } from "../../components/ClubInfoView";
+import { ClubCoachesLink } from "../../components/ClubCoachesLink";
 import { useClubInfo } from "../../lib/clubInfo";
 import { animate } from "../../lib/motion";
 import { PendingReservationBanner } from "../../components/PendingReservation";
@@ -238,6 +239,7 @@ export default function Club() {
           refreshControl={<RefreshControl refreshing={info.isRefetching} onRefresh={() => void info.refetch()} tintColor={color.cedar} />}
         >
           <ClubInfoView query={info} onBook={() => setTab("book")} />
+          <ClubCoachesLink clubId={p.id} signedIn={session.status === "signed-in"} />
         </ScrollView>
       ) : (
       <ScrollView
