@@ -50,7 +50,9 @@ export default function Booking() {
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
   if (!signedIn) return <SignInPrompt title="Sign in to see this booking" body="Your bookings are only shown to you." />;
   if (q.isPending) return <Loading label="Loading your booking" />;
-  if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  // Only a first load that failed is an error page. A refresh that fails (including the re-read after a cancellation
+  // with no answer) keeps the booking on screen, so "couldn't confirm" and Check now stay visible (overnight audit).
+  if (q.isError && !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   if (!b) return <Empty title="Booking not found" body="It isn't one of your bookings." action="Go to Bookings" onAction={() => router.dismissTo("/bookings")} />;
 
   const tz = b.club.timezone;
@@ -73,6 +75,9 @@ export default function Booking() {
     ]);
   }
 
+  // Not current: said once. While a cancellation is unresolved its own message says more, so this stays quiet.
+  const stale = q.isError && cancel.phase === "idle" && !cancel.problem ? `Couldn't refresh · booking as of ${clock(q.dataUpdatedAt)}` : null;
+
   const statusLine =
     b.status === "cancelled" ? "Cancelled" : b.status === "no_show" ? "Marked as a no-show" : b.status === "pending" ? "Waiting for payment" : null;
 
@@ -80,6 +85,7 @@ export default function Booking() {
     // The last line must clear the phone's navigation bar (Android draws the app behind it).
     <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: 48 + insets.bottom }]}>
       <Stack.Screen options={{ title: isNew ? "" : "Booking", headerBackVisible: !isNew, gestureEnabled: !isNew }} />
+      {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {isNew && (
         <View style={styles.hero} accessibilityRole="header">
           <View style={styles.tick}><Icon name="check" size={28} color={color.onDark} strokeWidth={2.6} /></View>
@@ -170,3 +176,9 @@ const styles = StyleSheet.create({
   actions: { gap: 10 },
   cancelBox: { gap: 6, marginTop: space.md, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color.line, borderRadius: radius.md },
 });
+
+/** "HH:MM" of a past successful read, on the phone's clock (as the Games list's "games as of"). */
+function clock(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
