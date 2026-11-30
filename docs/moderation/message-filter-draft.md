@@ -1,6 +1,6 @@
 # CourtBook — message filter: complete draft list and matching rules (for content review, 29–30 Nov)
 
-Status: NOT approved and NOT loaded anywhere. The report-handling process is approved separately.
+Status: NOT approved and NOT loaded anywhere. **108 candidate terms** after the 5 removals agreed on 30 Nov (`retard`, `اير`, `أير`, `نيك`, `ars`); 2 more recommended below (`kes`, `kess`). The report-handling process is approved separately.
 
 ## Matching rules (migration 0074, exactly as on live)
 
@@ -47,7 +47,7 @@ Status: NOT approved and NOT loaded anywhere. The report-handling process is app
 | `اير`, `أير` (ar) | "اير ماكس جديدة", "عندي اير بودز" | **High:** "Air" (Nike Air, AirPods) |
 | `نيك` (ar) | "نيك جاي معنا" | **Medium:** the name Nick. `نيكك`, `بنيكك` and `انيكك` stay |
 
-Removing these four leaves 109 terms. `ايري` stays. The English slur can come back later in a non-French form if needed.
+Removing these four (and `ars`, agreed 30 Nov) leaves 108 terms. `ايري` stays. The English slur can come back later in a non-French form if needed.
 
 **Blocked, legitimate, but rare (keep unless the reviewer disagrees):**
 - `kos` (the island Kos)
@@ -79,9 +79,23 @@ Removing these four leaves 109 terms. `ايري` stays. The English slur can com
 - Possible false positives in a sports chat: `ars`, `kes`, `kos`, `tiz`, `zeb`, `ayr`, `negro`, `fag`, `porn`, `rape`.
 - Missing common variants or spellings.
 
-## Complete list (113 terms)
+## Second probe (30 Nov): `kes`, `kos`, `tiz`, `zeb`, `ars`, with Lebanese and sports messages (33 messages, the 108-term list)
 
-### English (en) — 22
+| Term | Blocked legitimate messages | Allowed correctly | Recommendation |
+|---|---|---|---|
+| `kes`, `kess` | "mabrouk 3al kes!", "kes l3alam started", "mbara kes lebnen bel foot", "jebelna kes may please", "ken bel kes w kharraj", "kes el nekhbe 3al sa3a 8", "kess l3alam" | "kes2a", "kesset", "Kesrouan", "kasset ma3e" | **Remove both.** In Lebanese Arabizi `kes` is كاس, "cup": World Cup, Lebanese Cup, a trophy, a glass. The insult stays covered by the phrases `kes ekhtak`, `kess emmak`, `kos emmak`, `kos ekhtak`, `kosomak` |
+| `kos` | "Kos island trip"; "khalas kos 3al match" (a less common spelling of "cup") | "Kostas", "kosa", "kos2" | Keep. The insult is its main use in chat; review reports |
+| `tiz` | "Tiz is our keeper" (a nickname) | "tizi ouzou", "tizzy", "titz" | Keep (rare) |
+| `zeb` | "Zeb plays padel" (a nickname) | "zebde", "zebdine club", "zebra kit" | Keep (rare) |
+| `ars` (removed) | — | "Ars vs Chelsea tonight", "ARS 2-1 TOT" now pass; "3ars ya zalame" still blocked by `3ars` | Removed as agreed |
+
+**Arabic script:** "كاس العالم", "ربحنا الكاس", "كاسة مي", "زبدة", "كسروان" and "طيارة" all pass: `كس` matches only as a whole word.
+
+**If both recommendations are accepted: 106 terms.**
+
+## Complete list (108 candidate terms; `kes` and `kess` marked for removal)
+
+### English (en) — 21
 cunt
 dick pic
 fag
@@ -100,7 +114,6 @@ nudes
 porn
 rape
 rape you
-retard
 send nudes
 slut
 whore
@@ -125,11 +138,9 @@ pédé
 salope
 suce ma bite
 
-### Arabic (ar) — 34
-أير
+### Arabic (ar) — 31
 الشرموطة
 انيكك
-اير
 ايري
 بقتلك
 بنيكك
@@ -156,18 +167,16 @@ suce ma bite
 منيوك
 منيوكة
 منيوكه
-نيك
 نيكك
 يلعن دينك
 يلعن ربك
 
-### Arabizi (ar-latn) — 39
+### Arabizi (ar-latn) — 38
 2a7ba
 2a7be
 3ars
 ahba
 ahbe
-ars
 ayr
 ayre
 ayri
@@ -175,9 +184,9 @@ b2otlak
 bneekak
 bnikak
 charmouta
-kes
+kes  ← recommended removal (Lebanese "cup")
 kes ekhtak
-kess
+kess  ← recommended removal (Lebanese "cup")
 kess emmak
 khawal
 kos
