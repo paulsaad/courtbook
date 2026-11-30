@@ -92,6 +92,8 @@ out=$(cd "$work" && PATH="$work/bin:$PATH" EAS_LOG=/dev/null GITHUB_ENV=/dev/nul
 project sensitive SOME_KEY=sensitivevalue456" bash "$here/eas-app-env.sh" pilot 2>&1)
 check "no variable value is ever printed (only names)" "$(printf '%s' "$out" | grep -cE 'topsecretvalue123|sensitivevalue456')" "0"
 check "  ...while the refusal names the variable" "$(printf '%s' "$out" | grep -c 'has EXPO_PUBLIC_APPLE_DELETION')" "1"
+out=$(cd "$work" && PATH="$work/bin:$PATH" EAS_LOG=/dev/null GITHUB_ENV=/dev/null URL_production="https://user:pw@not-a-supabase-url.example/raw?token=abc" bash "$here/eas-app-env.sh" pilot 2>&1 || true)
+check "a malformed database URL is never echoed; only 'invalid URL' is shown" "$(printf '%s' "$out" | grep -c 'not-a-supabase-url\|token=abc')/$(printf '%s' "$out" | grep -c "would use database 'invalid URL'")" "0/1"
 # the store profiles never carry the Staging identity or the emulator test build
 for p in production preview pilot; do
   check "eas.json $p profile: no APP_VARIANT or E2E_BUILD" "$(node -e "const e=(require('$here/../../mobile/eas.json').build['$p']||{}).env||{}; console.log(['APP_VARIANT','E2E_BUILD','EXPO_PUBLIC_E2E','EXPO_PUBLIC_APPLE_DELETION'].filter(k=>k in e).join(',')||'none')")" "none"

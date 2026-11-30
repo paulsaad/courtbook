@@ -93,7 +93,7 @@ else
   url=$(pulled_url) || refuse "Could not read the database setting of EAS environment '$EAS_ENV' (eas env:pull failed or wrote none)."
 fi
 ref=$(db_ref "$url")
-if [ "$ref" != "$WANT" ]; then refuse "The $APP app would use database '${ref:-$url}', not $WANT."; fi
+if [ "$ref" != "$WANT" ]; then refuse "The $APP app would use database '${ref:-invalid URL}', not $WANT."; fi
 
 # ── 2. Only now are EAS settings changed. ──
 if [ "$APP" = staging ]; then
@@ -137,7 +137,7 @@ if ! after=$(pulled_url); then
 fi
 ref=$(db_ref "$after")
 if [ "$ref" != "$WANT" ]; then
-  echo "::error::The $APP app's EAS environment '$EAS_ENV' points at '${ref:-unknown}', not $WANT, after its settings were written. Nothing was built or published."
+  echo "::error::The $APP app's EAS environment '$EAS_ENV' points at '${ref:-invalid URL}', not $WANT, after its settings were written. Nothing was built or published."
   exit 1
 fi
 echo "App: $APP · EAS environment: $EAS_ENV · channel: $CHANNEL · database project: $ref (correct for this app)"
