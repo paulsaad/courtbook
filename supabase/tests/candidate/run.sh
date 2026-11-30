@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Full 0.5.0 candidate (player photos included, Paul 27 Nov), staging app variant (LOCAL ONLY: scratch databases, never
-# staging or live). Migrations: 0001–0093, 0099 (F1), 0100 (sports catalogue), 0101 (player photos). M12 (0094–0098)
+# staging or live). Migrations: 0001–0093, 0099 (F1), 0100 (sports catalogue), 0101 (player photos), 0102 (chat notices
+# without text, #140). M12 (0094–0098)
 # is not here.
 #   PSQL="sudo -u postgres psql" PG_MODULE=/tmp/pgdeps/node_modules bash supabase/tests/candidate/run.sh
 # 0  release set (exact migration list, no payment migration)
@@ -76,8 +77,10 @@ done
 SCRIPT=f1_rollout.mjs bash supabase/tests/api/journey.sh > /tmp/cand050s_f1r.log 2>&1 && line "B api f1_rollout.mjs ($(grep -c '^ok' /tmp/cand050s_f1r.log) ok)" PASS || { line "B api f1_rollout.mjs" FAIL; grep -E "^FAIL" /tmp/cand050s_f1r.log | head -5; }
 
 echo "== C. rollback 0101, 0100, then 0099 = plain 0001–0093"
+# built up to 0101: 0102 has no down migration by design (undoing it would restore the chat-text trigger); its recovery
+# path is tested by supabase/tests/chat_privacy/notice.sh
 P=courtbook_cand_plain; R=courtbook_cand_rb
-build $P '$NF < "0094"' && build $R '1'
+build $P '$NF < "0094"' && build $R '$NF < "0102"'
 r=$($PSQL -q -d $R -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0101_down.sql 2>&1 | grep ERROR)$($PSQL -q -d $R -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0100_down.sql 2>&1 | grep ERROR)$($PSQL -q -d $R -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0099_down.sql 2>&1 | grep ERROR)
 d=$(diff <(fp $P) <(fp $R))
 [ -z "$r" ] && [ -z "$d" ] && line "C1 rolled back = plain 0001–0093 ($(fp $P | wc -l) items incl. function bodies)" PASS || { line "C1 rollback" FAIL; echo "$r"; echo "$d" | head; }
