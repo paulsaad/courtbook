@@ -80,6 +80,9 @@ export default function PostGame() {
   if (paused) return page(<Empty title="You're offline" body="Connect to the internet to post a game." />);
   if (clubs.isPending || bookings.isPending) return page(<Loading label="Loading clubs and your bookings" />);
   if (clubs.error) return page(<ErrorState error={clubs.error} onRetry={() => void clubs.refetch()} />);
+  // the player's bookings failed to load: say so rather than a form without them (#142 review); a failed background
+  // refresh keeps the form and what the player has chosen
+  if (bookings.isError && !bookings.data) return page(<ErrorState error={bookings.error} onRetry={() => void bookings.refetch()} />);
 
   const fromBooking = params.booking ? (bookings.data ?? []).find((b) => b.id === params.booking) : undefined;
   if (params.booking && fromBooking?.gameId) {
