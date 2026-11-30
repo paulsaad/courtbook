@@ -91,10 +91,16 @@ def local_columns(backup: str, url: str):
     return cols
 
 
+LEDGER = (("auth.schema_migrations latest", "select max(version)::text from auth.schema_migrations"),
+          ("auth.schema_migrations rows", "select count(*) from auth.schema_migrations"),
+          ("storage.migrations latest", "select name from storage.migrations order by id desc limit 1"),
+          ("storage.migrations rows", "select count(*) from storage.migrations"))
+SERVICE = {"auth": "gotrue", "storage": "storage"}
+
+
 def local_versions(url: str):
     out = {}
-    for k, q in (("auth.schema_migrations latest", "select max(version)::text from auth.schema_migrations"),
-                 ("storage.migrations latest", "select name from storage.migrations order by id desc limit 1")):
+    for k, q in LEDGER:
         r = subprocess.run(["psql", url, "-X", "-At", "-c", q], capture_output=True, text=True)
         out[k] = r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else "unreadable"
     return out
@@ -124,13 +130,9 @@ def main() -> None:
         else:
             continue
         managed = managed and s in MANAGED
-    if not problems:
-        print(f"restore precheck: all {len(targets)} tables in the data dump, and every column they write, "
-              "exist locally after roles and schema")
-        return
-    print(f"::error::The local restore database lacks what the data dump writes ({len(problems)} table(s)):")
-    for p in problems:
-        print(f"  {p}")
+    # The platform migration ledgers (auth.schema_migrations, storage.migrations) are not in the data dump: the local
+    # services write their own. They must equal the source's, or the final comparison fails on their row counts.
+    src, loc, ledger = {}, {}, []
     if len(sys.argv) > 3:
         try:
             with open(sys.argv[3]) as f:
@@ -138,9 +140,26 @@ def main() -> None:
         except OSError:
             src = {}
         loc = local_versions(url)
-        for k in ("auth.schema_migrations latest", "storage.migrations latest"):
-            print(f"  {k}: source {src.get(k, '?')}, local {loc[k]}")
-    if managed:
+        for k, _ in LEDGER:
+            a, b = src.get(k, "unreadable"), loc[k]
+            if a != "unreadable" and b != "unreadable" and a != b:
+                ledger.append(k.split(".")[0])
+    ledger = sorted(set(ledger))
+    if not problems and not ledger:
+        print(f"restore precheck: all {len(targets)} tables in the data dump, and every column they write, "
+              "exist locally after roles and schema; the platform migration ledgers match the source")
+        return
+    if problems:
+        print(f"::error::The local restore database lacks what the data dump writes ({len(problems)} table(s)):")
+        for p in problems:
+            print(f"  {p}")
+    if ledger:
+        print("::error::The local platform services are not at the source's version (their migration ledgers differ): "
+              + ", ".join(f"{x} (pin supabase/.temp/{SERVICE[x]}-version)" for x in ledger))
+    for k, _ in LEDGER:
+        if src or loc:
+            print(f"  {k}: source {src.get(k, '?')}, local {loc.get(k, '?')}")
+    if not problems or managed:
         print("Every gap is in a Supabase-managed schema: the source runs a newer platform version than the local stack. "
               "Pin the local service to the source's version (supabase/.temp/<service>-version in the start step).")
     else:

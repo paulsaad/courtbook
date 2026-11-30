@@ -124,6 +124,11 @@ check("the precheck reads only the local database and the backup folder (no env,
       and pre["run"] == 'python3 -I .github/scripts/backup-restore-precheck.py /tmp/backup '
                         '"postgresql://postgres:postgres@127.0.0.1:54322/postgres" /tmp/source-versions.txt')
 start = str(BY[LOCAL_STEPS[0]]["run"])
+check("the local Storage is pinned to the version whose ledger matches the hosted one (rehearsal #16)",
+      'echo "v1.97.2" > supabase/.temp/storage-version' in str(BY[LOCAL_STEPS[0]]["run"])
+      and str(BY[LOCAL_STEPS[0]]["run"]).index("storage-version") < str(BY[LOCAL_STEPS[0]]["run"]).index("supabase start"))
+check("the source's ledger sizes are recorded too (rows of auth.schema_migrations and storage.migrations)",
+      "storage.migrations rows|" in str(BY[SOURCE_STEPS[1]]["run"]) and "auth.schema_migrations rows|" in str(BY[SOURCE_STEPS[1]]["run"]))
 check("the local Auth is pinned to the hosted version before the local start",
       'echo "v2.199.0" > supabase/.temp/gotrue-version' in start
       and start.index("gotrue-version") < start.index("supabase start") and start.index("supabase init") < start.index("gotrue-version"))

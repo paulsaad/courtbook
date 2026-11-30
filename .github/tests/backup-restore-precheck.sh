@@ -47,7 +47,8 @@ backup() {
     printf '1\tCOPY "public"."ghost" ("%s") FROM stdin;\n' "$SECRET"
     echo '\.'
   } > "$B/data.sql"
-  printf 'auth.schema_migrations latest|20261116120000\nstorage.migrations latest|local-storage-latest\n' > "$B/versions"
+  # by default the source is at the local platform versions (same ledgers); cases below move it ahead
+  printf 'auth.schema_migrations latest|20261020000000\nauth.schema_migrations rows|1\nstorage.migrations latest|local-storage-latest\nstorage.migrations rows|1\n' > "$B/versions"
   : > "$B/security.sql"
 }
 run() { python3 -I "$PRE" "$B" "$(URL "c$N")" "$B/versions" > "$T/out" 2>&1; echo $?; }
@@ -71,6 +72,7 @@ ok "no data value in any output" $(nosecret; echo $?)
 
 # 2. run #15's case: the source's Auth (v2.199.0) wrote two columns the local Auth (v2.198.0) lacks
 backup '"id", "name", "client_auth_method", "client_assertion_audience"'
+sed -i 's/^auth.schema_migrations latest|.*/auth.schema_migrations latest|20261116120000/; s/^auth.schema_migrations rows|.*/auth.schema_migrations rows|2/' "$B/versions"
 rc=$(run); ok "a newer source Auth is refused before the restore (exit 1)" $([ "$rc" = 1 ]; echo $?)
 ok "it names the table and both missing columns" $(grep -q "auth.custom_oauth_providers: column(s) missing locally: client_auth_method, client_assertion_audience" "$T/out"; echo $?)
 ok "it shows the Auth migration versions on both sides" $(grep -q "auth.schema_migrations latest: source 20261116120000, local 20261020000000" "$T/out"; echo $?)
@@ -82,8 +84,25 @@ ok "no data value in any output" $(nosecret; echo $?)
 # 3. once the local Auth matches (the pin), the same dump passes
 backup '"id", "name", "client_auth_method", "client_assertion_audience"'
 sql "c$N" "alter table auth.custom_oauth_providers add column client_auth_method text not null default 'client_secret', add column client_assertion_audience text"
+sql "c$N" "insert into auth.schema_migrations values ('20261116120000')"
+sed -i 's/^auth.schema_migrations latest|.*/auth.schema_migrations latest|20261116120000/; s/^auth.schema_migrations rows|.*/auth.schema_migrations rows|2/' "$B/versions"
 rc=$(run); ok "with the local Auth at the source's version the dump passes" $([ "$rc" = 0 ]; echo $?)
 rc=$(restore); ok "and the restore succeeds" $([ "$rc" = 0 ]; echo $?)
+
+# 3b. rehearsal #16's case: every column is there, but the source's Storage ran one more migration (ledger 82 vs 81)
+backup '"id", "name"'
+sed -i 's/^storage.migrations latest|.*/storage.migrations latest|s3-multipart-uploads-parts-index/; s/^storage.migrations rows|.*/storage.migrations rows|2/' "$B/versions"
+rc=$(run); ok "a newer source Storage (ledger ahead, no missing column) is refused before the restore (exit 1)" $([ "$rc" = 1 ]; echo $?)
+ok "it names Storage and the pin to set" $(grep -q "migration ledgers differ): storage (pin supabase/.temp/storage-version)" "$T/out"; echo $?)
+ok "it shows both Storage ledgers" $(grep -q "storage.migrations latest: source s3-multipart-uploads-parts-index, local local-storage-latest" "$T/out" && grep -q "storage.migrations rows: source 2, local 1" "$T/out"; echo $?)
+ok "it does not blame Auth, whose ledger matches" $(! grep -q "auth (pin" "$T/out"; echo $?)
+# with the local Storage at the source's version (the pin), the same dump passes
+sql "c$N" "insert into storage.migrations values (2, 's3-multipart-uploads-parts-index')"
+rc=$(run); ok "with the local Storage at the source's version the precheck passes" $([ "$rc" = 0 ] && grep -q "ledgers match the source" "$T/out"; echo $?)
+# a source ledger that could not be read is informational, never a failure on its own
+backup '"id", "name"'
+printf 'auth.schema_migrations latest|unreadable\nauth.schema_migrations rows|unreadable\nstorage.migrations latest|unreadable\nstorage.migrations rows|unreadable\n' > "$B/versions"
+rc=$(run); ok "an unreadable source ledger does not fail the precheck by itself (the final comparison still checks the rows)" $([ "$rc" = 0 ]; echo $?)
 
 # 4. a gap outside the managed schemas is reported as a dump mismatch, not a version difference
 backup '"id", "name"'
