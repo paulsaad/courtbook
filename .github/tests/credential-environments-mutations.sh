@@ -28,7 +28,7 @@ EOF
   if [ $rc -ne 0 ] && grep -qF -- "$want" <<<"$out"; then pass=$((pass+1)); echo "ok   $id $label"
   else failn=$((failn+1)); echo "FAIL $id $label (rc=$rc, wanted: $want)"; echo "$out" | sed 's/^/     | /' | head -8; fi
 }
-E="\${{ inputs.app == 'live' && 'eas-live' || 'eas' }}"
+E="\${{ inputs.app == 'staging' && 'eas' || 'eas-live' }}"
 
 mut M1  "e2e job loses its environment"            "e2e: reads STAGING_DB_URL in environment None" \
   'sub("mobile-android-e2e.yml", "    needs: placement\n    environment: staging-db\n", "    needs: placement\n")'

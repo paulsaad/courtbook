@@ -3,11 +3,12 @@
 # "true"/"false" for whether a secret is visible, plus the app, branch and target names.
 #
 #   eas-target   Runs in a job WITHOUT an environment, before any Expo job. Refuses the live app
-#                (CourtBook, channel preview, live database) unless the run is from main, and refuses
+#                (CourtBook, live database: "live", channel preview, and "pilot", channel pilot for Google
+#                Play closed testing) unless the run is from main, and refuses
 #                while an Expo or Sentry token is still a repository secret (readable by any branch's
 #                workflow). Nothing is asked of Paul for a run that would be refused.
 #   eas-in-job   Runs inside the Expo job after eas-app-env.sh: the channel and EAS environment must
-#                be the ones of the approved GitHub environment (eas → staging, eas-live → live).
+#                be the ones of the approved GitHub environment (eas → staging, eas-live → live or pilot).
 #   placement    Runs in a job WITHOUT an environment, before a staging-database job: refuses while
 #                a staging database credential is still a repository secret.
 #
@@ -37,18 +38,23 @@ repo_level() {
 case "$mode" in
   eas-target)
     case "${APP:-}" in
-      live)    env_name=eas-live ;;
-      staging) env_name=eas ;;
-      *) fail "app must be live or staging. Nothing done." ;;
+      live|pilot) env_name=eas-live ;;
+      staging)    env_name=eas ;;
+      *) fail "app must be live, pilot or staging. Nothing done." ;;
     esac
-    if [ "$APP" = live ] && [ "${REF:-}" != refs/heads/main ]; then
-      fail "The live app (CourtBook, channel preview, live database) is built or updated only from main. This run is from '${branch}'. Nothing done."
+    if [ "$APP" != staging ] && [ "${REF:-}" != refs/heads/main ]; then
+      fail "The ${APP} app (CourtBook, live database) is built or updated only from main. This run is from '${branch}'. Nothing done."
     fi
     repo_level
     echo "App ${APP} from ${branch} → environment ${env_name}."
     if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
       { echo "### Waiting for approval: environment \`${env_name}\`"
-        echo "- App: **${APP}** ($([ "$APP" = live ] && echo 'CourtBook, channel preview, live database' || echo 'CourtBook Staging, channel staging, staging database'))"
+        case "$APP" in
+          live)  what='CourtBook, channel preview, live database' ;;
+          pilot) what='CourtBook for Google Play closed testing, channel pilot, live database' ;;
+          *)     what='CourtBook Staging, channel staging, staging database' ;;
+        esac
+        echo "- App: **${APP}** (${what})"
         echo "- Branch: \`${branch}\` @ \`${GITHUB_SHA:-?}\`"
         echo "- Approve only a run you started yourself."; } >> "$GITHUB_STEP_SUMMARY"
     fi
@@ -56,14 +62,15 @@ case "$mode" in
   eas-in-job)
     case "${APP:-}" in
       live)    want_target=eas-live; want_channel=preview; want_eas=preview ;;
+      pilot)   want_target=eas-live; want_channel=pilot;   want_eas=production ;;
       staging) want_target=eas;      want_channel=staging; want_eas=development ;;
-      *) fail "app must be live or staging. Nothing done." ;;
+      *) fail "app must be live, pilot or staging. Nothing done." ;;
     esac
     [ "${TARGET_ENV:-}" = "$want_target" ] || fail "The ${APP} app must run in environment ${want_target}, not '${TARGET_ENV:-}'. Nothing done."
     [ "${CHANNEL:-}" = "$want_channel" ]   || fail "The ${APP} app's channel must be ${want_channel}, not '${CHANNEL:-}'. Nothing done."
     [ "${EAS_ENV:-}" = "$want_eas" ]       || fail "The ${APP} app's EAS environment must be ${want_eas}, not '${EAS_ENV:-}'. Nothing done."
-    if [ "$CHANNEL" = preview ] && [ "${REF:-}" != refs/heads/main ]; then
-      fail "Channel preview (the live app) only from main. This run is from '${branch}'. Nothing done."
+    if [ "$CHANNEL" != staging ] && [ "${REF:-}" != refs/heads/main ]; then
+      fail "Channel ${CHANNEL} (the live app, live database) only from main. This run is from '${branch}'. Nothing done."
     fi
     echo "Target confirmed: app ${APP}, environment ${TARGET_ENV}, channel ${CHANNEL}, EAS environment ${EAS_ENV}, branch ${branch}."
     ;;

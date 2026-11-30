@@ -10,7 +10,7 @@ import pathlib, re, sys
 import yaml
 
 WF = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".github/workflows")
-EAS_EXPR = "${{ inputs.app == 'live' && 'eas-live' || 'eas' }}"
+EAS_EXPR = "${{ inputs.app == 'staging' && 'eas' || 'eas-live' }}"
 BACKUP_EXPR_PARTS = ("'live-backup'", "'staging-backup'")
 
 # secret -> environments (exact `environment:` values) allowed to read its value
@@ -183,11 +183,12 @@ for path in sorted(WF.glob("*.yml")):
             for s in covers:
                 if f"REPO_{s}: ${{{{ secrets.{s} != '' }}}}" not in gbody:
                     err(name, guard, f"guard does not check that {s} is not a repository secret")
-        # Expo jobs: app input is exactly live|staging; in-job target check before any build/publish
+        # Expo jobs: app input is exactly live|staging (or live|pilot|staging); anything but staging → eas-live; in-job target check before any build/publish
         if env == EAS_EXPR:
             opts = (((doc.get("on", doc.get(True)) or {}).get("workflow_dispatch") or {}).get("inputs") or {}).get("app", {}).get("options")
-            if sorted(opts or []) != ["live", "staging"]:
-                err(name, jname, f"app input options must be exactly live, staging (got {opts})")
+            # pilot (#85) is the live app's Play build: same package and live database, so it maps to eas-live too
+            if sorted(opts or []) not in (["live", "staging"], ["live", "pilot", "staging"]):
+                err(name, jname, f"app input options must be exactly live, staging (or live, pilot, staging) (got {opts})")
             if trig != {"workflow_dispatch"}:
                 err(name, jname, f"Expo job must be manual only (triggers: {sorted(trig)})")
             steps = job.get("steps", [])

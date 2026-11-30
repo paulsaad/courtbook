@@ -28,7 +28,7 @@ case_ T2 "live app from main"                         ok      "environment eas-l
 case_ T3 "live app from a candidate branch"           refused "only from main"        eas-target APP=live REF=refs/heads/cand/050-full "${CLEAN[@]}"
 case_ T4 "live app from the release branch"           refused "only from main"        eas-target APP=live REF=refs/heads/int/pilot-26nov-staging "${CLEAN[@]}"
 case_ T5 "live app from a tag named main"             refused "only from main"        eas-target APP=live REF=refs/tags/main "${CLEAN[@]}"
-case_ T6 "unknown app"                                refused "live or staging"       eas-target APP=prod REF=refs/heads/main "${CLEAN[@]}"
+case_ T6 "unknown app"                                refused "live, pilot or staging"     eas-target APP=prod REF=refs/heads/main "${CLEAN[@]}"
 case_ T7 "Expo token still a repository secret"       refused "EXPO_TOKEN"            eas-target APP=staging REF=refs/heads/main REPO_EXPO_TOKEN=true REPO_SENTRY_AUTH_TOKEN=false
 case_ T8 "Sentry token still a repository secret"     refused "SENTRY_AUTH_TOKEN"     eas-target APP=staging REF=refs/heads/main REPO_EXPO_TOKEN=false REPO_SENTRY_AUTH_TOKEN=true
 case_ T9 "no placement inputs at all"                 refused "no REPO_ checks"       eas-target APP=staging REF=refs/heads/main
@@ -47,6 +47,17 @@ case_ J5 "staging app in environment eas-live"        refused "must run in envir
 case_ J6 "live app in environment eas"                refused "must run in environment eas-live" eas-in-job APP=live REF=refs/heads/main TARGET_ENV=eas CHANNEL=preview EAS_ENV=preview
 case_ J7 "live channel from another branch"           refused "only from main"        eas-in-job APP=live REF=refs/heads/int/pilot-26nov-staging TARGET_ENV=eas-live CHANNEL=preview EAS_ENV=preview
 case_ J8 "channel not set"                            refused "channel must be"       eas-in-job APP=staging REF=refs/heads/main TARGET_ENV=eas EAS_ENV=development
+# pilot (#85): the live app's Play build (live database, channel pilot) is held to the live app's rules
+case_ L1 "pilot app from main"                         ok      "environment eas-live." eas-target APP=pilot REF=refs/heads/main "${CLEAN[@]}"
+case_ L2 "pilot app from the release branch"           refused "only from main"        eas-target APP=pilot REF=refs/heads/int/pilot-26nov-staging "${CLEAN[@]}"
+case_ L3 "pilot while the Expo token is a repository secret" refused "EXPO_TOKEN"     eas-target APP=pilot REF=refs/heads/main REPO_EXPO_TOKEN=true REPO_SENTRY_AUTH_TOKEN=false
+case_ L4 "pilot: eas-live / pilot / production on main" ok     "Target confirmed"      eas-in-job APP=pilot REF=refs/heads/main TARGET_ENV=eas-live CHANNEL=pilot EAS_ENV=production
+case_ L5 "pilot in environment eas"                    refused "must run in environment eas-live" eas-in-job APP=pilot REF=refs/heads/main TARGET_ENV=eas CHANNEL=pilot EAS_ENV=production
+case_ L6 "pilot pointed at the test phones' channel"   refused "channel must be pilot" eas-in-job APP=pilot REF=refs/heads/main TARGET_ENV=eas-live CHANNEL=preview EAS_ENV=production
+case_ L7 "pilot with the test phones' EAS environment" refused "EAS environment must be production" eas-in-job APP=pilot REF=refs/heads/main TARGET_ENV=eas-live CHANNEL=pilot EAS_ENV=preview
+case_ L8 "pilot channel from another branch"           refused "only from main"        eas-in-job APP=pilot REF=refs/heads/int/pilot-26nov-staging TARGET_ENV=eas-live CHANNEL=pilot EAS_ENV=production
+case_ L9 "live app pointed at the pilot channel"       refused "channel must be preview" eas-in-job APP=live REF=refs/heads/main TARGET_ENV=eas-live CHANNEL=pilot EAS_ENV=preview
+case_ L10 "staging app pointed at the pilot channel"   refused "channel must be staging" eas-in-job APP=staging REF=refs/heads/main TARGET_ENV=eas CHANNEL=pilot EAS_ENV=development
 
 echo "— placement (before a staging-db job, no environment)"
 case_ P1 "all staging credentials in the environment" ok      "No staging database credential" placement "${DBCLEAN[@]}"

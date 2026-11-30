@@ -39,7 +39,7 @@ jobs:
   kind:
     runs-on: ubuntu-latest
     needs: target
-    environment: ${{ inputs.app == 'live' && 'eas-live' || 'eas' }}
+    environment: ${{ inputs.app == 'staging' && 'eas' || 'eas-live' }}
     defaults:
       run:
         working-directory: mobile
