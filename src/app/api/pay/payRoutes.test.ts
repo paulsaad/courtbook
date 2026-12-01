@@ -311,6 +311,27 @@ describe("POST /api/pay/simulate (Model 1) review fixes", () => {
     const res = await simulate.POST(post("/api/pay/simulate", { paymentId: PAY }));
     expect([res.status, await res.json()]).toEqual([409, { error: "payment_failed" }]);
   });
+  it("0103: a court-and-fee payment under a real provider is never sent to any provider", async () => {
+    provider.name = "whish";
+    provider.start = vi.fn();
+    paymentLookup = { data: { id: PAY, total_usd: 31, status: "pending", provider: "whish", kind: "court_and_fee", session_ref: null, session_url: null, bookings: { status: "pending" } }, error: null };
+    const res = await simulate.POST(post("/api/pay/simulate", { paymentId: PAY }));
+    expect([res.status, await res.json()]).toEqual([409, { error: "court_price_not_online" }]);
+    expect(provider.start).not.toHaveBeenCalled();
+    expect(calls.filter((c) => c.client === "service")).toEqual([]);
+  });
+  it("0103: with a real provider configured, a demo club's payment is still simulated (the real provider is never asked)", async () => {
+    provider.name = "whish";
+    provider.start = vi.fn();
+    paymentLookup = { data: { id: PAY, total_usd: 31, status: "pending", provider: "simulated", kind: "court_and_fee", session_ref: null, session_url: null, bookings: { status: "pending" } }, error: null };
+    serviceRpc.confirm_payment = () => ({ data: "confirmed" });
+    const res = await simulate.POST(post("/api/pay/simulate", { paymentId: PAY }));
+    expect([res.status, await res.json()]).toEqual([200, { outcome: "confirmed" }]);
+    expect(provider.start).not.toHaveBeenCalled();
+    expect(calls.filter((c) => c.client === "service")).toEqual([
+      { client: "service", fn: "confirm_payment", args: { p_payment: PAY, p_provider_ref: `SIM-${PAY.slice(0, 8)}`, p_total_usd: 31 } },
+    ]);
+  });
   it("not payable: the reason is not echoed with the booking's state", async () => {
     paymentLookup = { data: { id: PAY, total_usd: 26, status: "paid", provider: "simulated", kind: "court_and_fee", session_ref: null, session_url: null, bookings: { status: "confirmed" } }, error: null };
     expect(await (await simulate.POST(post("/api/pay/simulate", { paymentId: PAY }))).json()).toEqual({ error: "not_payable" });
