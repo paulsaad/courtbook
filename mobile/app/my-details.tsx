@@ -54,6 +54,8 @@ export default function MyDetails() {
   const title = forBooking ? "Before you book" : "Your details";
   const page = (body: React.ReactNode) => <><Stack.Screen options={{ title }} />{body}</>;
   if (!userId) return page(<Empty title="Sign in first" body="Your details are kept on your account." />);
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
+  if (profile.isPending && profile.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to see your details." />);
   if (profile.isPending) return page(<Loading label="Loading your details" />);
   if (profile.isError && !profile.data) return page(<ErrorState error={profile.error} onRetry={() => void profile.refetch()} />);
 
