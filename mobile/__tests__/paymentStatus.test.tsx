@@ -32,8 +32,8 @@ describe("paymentRow", () => {
   });
   it("pending, failed, expired: not paid", () => {
     expect(paymentRow("ready", pay("pending"), AMOUNTS)).toEqual({ label: "Payment", value: "Waiting for payment", note: "$31 · not confirmed yet" });
-    expect(paymentRow("ready", pay("failed"), AMOUNTS)).toMatchObject({ label: "Payment", value: "Payment failed", tone: "danger" });
-    expect(paymentRow("ready", pay("expired"), AMOUNTS)).toEqual({ label: "Payment", value: "Payment not completed", note: "The time to pay ran out", tone: "danger" });
+    expect(paymentRow("ready", pay("failed"), AMOUNTS)).toEqual({ label: "Payment", value: "Payment failed", note: "Payment not confirmed", tone: "danger" });
+    expect(paymentRow("ready", pay("expired"), AMOUNTS)).toEqual({ label: "Payment", value: "Payment window expired", note: "The time to pay ran out", tone: "danger" });
   });
   it("no payment, still loading, offline, a failed read, an unknown status: never Paid", () => {
     const rows = [
@@ -43,8 +43,9 @@ describe("paymentRow", () => {
     for (const r of rows) { expect(r.label).toBe("Payment"); expect(r.value).not.toMatch(/\$/); }
     expect(rows[3]).toMatchObject({ value: "Couldn't check the payment", retry: true });
   });
-  it("missing, pending and expired describe CourtBook's record: no claim that nothing was charged or that it is unpaid", () => {
-    const rows = [paymentRow("ready", null, AMOUNTS), paymentRow("ready", pay("pending"), AMOUNTS), paymentRow("ready", pay("expired"), AMOUNTS)];
+  it("missing, pending, failed and expired describe CourtBook's record: no claim that nothing was charged or that it is unpaid", () => {
+    const rows = [paymentRow("ready", null, AMOUNTS), paymentRow("ready", pay("pending"), AMOUNTS), paymentRow("ready", pay("expired"), AMOUNTS),
+      paymentRow("ready", pay("failed"), AMOUNTS)];
     expect(rows[0]).toEqual({ label: "Payment", value: "No payment on record" });
     for (const r of rows) {
       const words = [r.label, r.value, r.note ?? ""].join(" | ");
@@ -100,7 +101,7 @@ describe("booking page at a club that takes payment in the app", () => {
     server(booking("expired"), ok({ status: "expired", total_usd: 31 }));
     await show();
     expect(await screen.findByText("The time to pay ran out")).toBeTruthy();
-    expect(screen.getByText("PAYMENT NOT COMPLETED")).toBeTruthy();          // red badge, as a cancelled status
+    expect(screen.getByText("PAYMENT WINDOW EXPIRED")).toBeTruthy();         // red badge, as a cancelled status
     expect(screen.queryByText(/charged|not paid/i)).toBeNull();
     expect(screen.getByText("NOT BOOKED — THE HOLD EXPIRED")).toBeTruthy();   // status badge, in red
     expect(screen.queryByText("Paid")).toBeNull();

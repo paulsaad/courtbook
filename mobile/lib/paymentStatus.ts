@@ -17,7 +17,7 @@ export function paymentRow(read: PaymentRead, payment: { status: string; total_u
   if (read === "loading") return { label: "Payment", value: "Checking…" };
   if (read === "offline") return { label: "Payment", value: "Can't check while offline", note: "Shows when you're back online" };
   if (read === "failed") return { label: "Payment", value: "Couldn't check the payment", retry: true };
-  // missing, pending and expired describe CourtBook's record only: they never claim that no money was charged (#147 review)
+  // missing, pending, failed and expired describe CourtBook's record only: they never claim that no money was charged (#147 review)
   if (!payment) return { label: "Payment", value: "No payment on record" };
 
   const total = money(Number(payment.total_usd ?? amounts.court + amounts.fee));
@@ -27,8 +27,8 @@ export function paymentRow(read: PaymentRead, payment: { status: string; total_u
     case "refund_due": return { label: "Paid", value: total, note: "Refund on its way" };
     case "refunded": return { label: "Refunded", value: total, note: "Refunded in full" };
     case "pending": return { label: "Payment", value: "Waiting for payment", note: `${total} · not confirmed yet` };
-    case "failed": return { label: "Payment", value: "Payment failed", note: "Not paid", tone: "danger" };
-    case "expired": return { label: "Payment", value: "Payment not completed", note: "The time to pay ran out", tone: "danger" };
+    case "failed": return { label: "Payment", value: "Payment failed", note: "Payment not confirmed", tone: "danger" };
+    case "expired": return { label: "Payment", value: "Payment window expired", note: "The time to pay ran out", tone: "danger" };
     default: return { label: "Payment", value: "Payment status unknown" };   // never "Paid" for a status we don't know
   }
 }
