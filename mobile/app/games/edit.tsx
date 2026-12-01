@@ -47,7 +47,9 @@ export default function EditGame() {
   // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
   if (game.isPending && game.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to edit your game." />);
   if (game.isPending) return page(<Loading label="Loading the game" />);
-  if (game.error) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
+  // Only a first load that failed is an error page: a refresh that fails — including the re-read after a save with no
+  // answer — keeps the form and "We couldn't confirm the change" on screen (React Query keeps the data), as #144 does.
+  if (game.isError && !game.data) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
   if (!d || !d.i_organize) return page(<Empty title="Game not available" body="Only the organiser can edit a game." />);
   const lim = editLimits(d);
   if (!lim.editable) return page(<Empty title="This game can't be edited" body={lim.reason ?? undefined} />);
@@ -62,7 +64,7 @@ export default function EditGame() {
     if (out.kind === "done") { router.back(); return; }
     if (out.kind === "signed-out") { router.push("/sign-in"); return; }
     // refused or uncertain: the game was re-read; saving the same values again is safe (update_match sets, never adds)
-    setProblem(out.kind === "uncertain" ? "We couldn't confirm the change. The game has been refreshed — check it, then save again if needed." : out.failure.message);
+    setProblem(out.kind === "uncertain" ? "We couldn't confirm the change. Check the game, then save again if needed." : out.failure.message);
   };
 
   return page(
