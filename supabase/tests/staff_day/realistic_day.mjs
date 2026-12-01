@@ -12,7 +12,6 @@ const rep = (name, cond, detail = "") => { if (cond) { oks++; console.log(`ok   
 const admin = new Client({ connectionString: DB }); await admin.connect();
 const q = async (sql, args = []) => (await admin.query(sql, args)).rows;
 const one = async (sql, args = []) => Object.values((await q(sql, args))[0] ?? {})[0];
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------------ sessions
 async function session(who) {
