@@ -301,6 +301,10 @@ export default function Club() {
         ) : !club && clubMissing(info.error) ? (
           // a link to a club that is not (or no longer) on CourtBook: not "nothing free" (player QA, 26 Nov)
           <Empty title="Club not available" body="This club isn't on CourtBook right now." action="Find a court" onAction={() => router.navigate("/courts")} />
+        ) : !club && info.isError && !info.data ? (
+          // no times for this club that day and the club itself couldn't be read: not "nothing free" (#145 review);
+          // a club that does not exist (PGRST116) is "Club not available", above
+          <ErrorState error={info.error} onRetry={() => void info.refetch()} />
         ) : !club || tiles.every((t) => t.freeCourts.length === 0) ? (
           <Empty title="Nothing free on this day" body="Try another day, or a shorter time." />
         ) : (

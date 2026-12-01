@@ -39,17 +39,19 @@ const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top:
 type Answer = { data: unknown; error: unknown };
 const ok = (data: unknown): Answer => ({ data, error: null });
 
-/** Once online: an empty day, no bookings, no saved areas; any table read answers with nothing. */
-function server(rpcs: Record<string, () => Answer> = {}) {
+type Table = { list?: () => Answer; single?: () => Answer };
+/** Once online: an empty day, no bookings, no saved areas; any table read answers with nothing unless given. */
+function server(rpcs: Record<string, () => Answer> = {}, tables: Record<string, Table> = {}) {
   rpc.mockImplementation(async (fn: string) => rpcs[fn]?.() ?? (
     fn === "my_playing_prefs" ? ok({ asked: true, areas: [], last: null }) : ok([])
   ));
-  from.mockImplementation(() => {
+  from.mockImplementation((table: string) => {
+    const t = tables[table] ?? {};
     const chain: Record<string, unknown> = {};
     for (const m of ["select", "eq", "neq", "in", "is", "gt", "gte", "lt", "lte", "order", "limit"]) chain[m] = () => chain;
     chain.maybeSingle = async () => ok(null);
-    chain.single = async () => ({ data: null, error: { code: "PGRST116", message: "no rows" } });   // no such club
-    chain.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(ok([])).then(res, rej);
+    chain.single = async () => t.single?.() ?? { data: null, error: { code: "PGRST116", message: "no rows" } };   // default: no such club
+    chain.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => Promise.resolve(t.list?.() ?? ok([])).then(res, rej);
     return chain;
   });
 }
@@ -138,3 +140,86 @@ describe("online: unchanged", () => {
   });
 });
 
+
+/* ---------- #145 review: Areas' governorates and towns, and a club whose details fail to load ---------- */
+const LOST: Answer = { data: null, error: { message: "Failed to fetch" } };
+const GOVS = [{ code: "N", name_en: "North", districts: [{ code: "BAT", name_en: "Batroun" }] }];
+
+async function openDistrict() {
+  fireEvent.press(await screen.findByTestId("areas-add"));
+  fireEvent.press(await screen.findByTestId("gov-N"));
+  fireEvent.press(await screen.findByTestId("district-BAT"));
+}
+
+describe("Areas: the governorates fail to load while the player's areas load", () => {
+  it("Add an area says so with Try again (not an empty picker), and Try again lists them", async () => {
+    let fail = true;
+    server({ areas: () => (fail ? LOST : ok(GOVS)) });
+    await show(<Areas />);
+    fireEvent.press(await screen.findByTestId("areas-add"));
+    expect(await screen.findByTestId("govs-error")).toBeTruthy();
+    expect(screen.getByText("Couldn't load the areas.")).toBeTruthy();
+    expect(screen.queryByTestId("gov-N")).toBeNull();
+    fail = false;
+    fireEvent.press(screen.getByTestId("govs-error-retry"));
+    expect(await screen.findByTestId("gov-N")).toBeTruthy();
+    expect(screen.queryByTestId("govs-error")).toBeNull();
+  });
+});
+
+describe("Areas: the towns of a district", () => {
+  it("offline: says towns show when back online (no endless spinner), keeps the whole district, and lists towns on reconnect", async () => {
+    server({ areas: () => ok(GOVS) }, { towns: { list: () => ok([{ id: "t1", name_en: "Kfar Abida" }]) } });
+    await show(<Areas />);
+    fireEvent.press(await screen.findByTestId("areas-add"));
+    fireEvent.press(await screen.findByTestId("gov-N"));
+    onlineManager.setOnline(false);
+    fireEvent.press(await screen.findByTestId("district-BAT"));
+    expect(await screen.findByTestId("towns-offline")).toBeTruthy();
+    expect(screen.queryByLabelText("Loading towns")).toBeNull();
+    expect(screen.getByTestId("whole-BAT")).toBeTruthy();
+    expect(from).not.toHaveBeenCalledWith("towns");
+    await act(async () => { onlineManager.setOnline(true); });
+    expect(await screen.findByTestId("town-t1")).toBeTruthy();
+    expect(screen.queryByTestId("towns-offline")).toBeNull();
+  });
+
+  it("a failed read: says so with Try again (not an empty list), keeps the whole district, and Try again lists them", async () => {
+    let fail = true;
+    server({ areas: () => ok(GOVS) }, { towns: { list: () => (fail ? LOST : ok([{ id: "t1", name_en: "Kfar Abida" }])) } });
+    await show(<Areas />);
+    await openDistrict();
+    expect(await screen.findByTestId("towns-error")).toBeTruthy();
+    expect(screen.getByText("Couldn't load the towns.")).toBeTruthy();
+    expect(screen.getByTestId("whole-BAT")).toBeTruthy();
+    fail = false;
+    fireEvent.press(screen.getByTestId("towns-error-retry"));
+    expect(await screen.findByTestId("town-t1")).toBeTruthy();
+    expect(screen.queryByTestId("towns-error")).toBeNull();
+  });
+});
+
+describe("Club, Book tab: no times that day and the club's details fail to load", () => {
+  const CLUB = { id: "c1", name: "Batroun Padel Club", slug: "batroun", timezone: "Asia/Beirut", active: true };
+
+  it("an error with Try again, not 'Nothing free on this day'; after Try again, a real answer", async () => {
+    mockParams.current = { id: "c1", name: "Batroun Padel Club" };
+    let fail = true;
+    server({}, { clubs: { single: () => (fail ? LOST : ok(CLUB)) } });
+    await show(<Club />);
+    expect(await screen.findByText("Try again")).toBeTruthy();
+    expect(screen.queryByText("Nothing free on this day")).toBeNull();
+    expect(screen.queryByText("Club not available")).toBeNull();
+    fail = false;
+    fireEvent.press(screen.getByText("Try again"));
+    expect(await screen.findByText("Nothing free on this day")).toBeTruthy();   // the club exists and has no times
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("a club that does not exist (PGRST116) is still 'Club not available'", async () => {
+    mockParams.current = { id: "gone", name: "Old club" };
+    await show(<Club />);
+    expect(await screen.findByText("Club not available")).toBeTruthy();
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+});
