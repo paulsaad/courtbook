@@ -13,6 +13,20 @@ cat > "$work/bin/eas" <<'STUB'
 # only as a commented line and leaves account-scope ones in; `env:list --scope S` lists that scope, values masked
 # unless plaintext. LIST_FAILS makes a listing fail.
 echo "eas $*" >> "$EAS_LOG"
+# Like the real CLI (eas-cli 27.11.0, `eas <command> --help`), a flag the command does not have fails the whole command
+# before anything happens. run 46727102699: `env:list --non-interactive` was refused this way.
+case "$1" in
+  env:list)   known="--scope --format --environment --include-sensitive --include-file-content" ;;
+  env:pull)   known="--path --environment --non-interactive" ;;
+  env:set)    known="--name --value --visibility --environment --scope --type --json --non-interactive" ;;
+  env:delete) known="--variable-name --variable-environment --scope --non-interactive" ;;
+  *)          known="" ;;
+esac
+if [ -n "$known" ]; then
+  for a in "$@"; do
+    case "$a" in --*) case " $known " in *" ${a%%=*} "*) ;; *) echo "Nonexistent flag: $a" >&2; exit 2 ;; esac ;; esac
+  done
+fi
 case "$1" in
   env:pull)
     [ -n "${PULL_FAILS:-}" ] && { echo "network error" >&2; exit 1; }

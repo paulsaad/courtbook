@@ -50,9 +50,12 @@ if [ "$APP" != staging ]; then forbidden="$forbidden APP_VARIANT EXPO_PUBLIC_APP
 # and scope (project or account-wide). `eas env:pull` leaves secret ones out of the file, so the names are listed with
 # `eas env:list`. Only names are kept: the listing is never printed and values are discarded at once. If a listing
 # fails, the run stops (nothing is assumed).
+# No --non-interactive here: eas-cli 27.x's env:list has no such flag and refuses the whole command ("Nonexistent
+# flag", run 46727102699). It never prompts when the environment is given, as here (it resolves the project with
+# nonInteractive forced, and CI is non-interactive by default anyway).
 eas_names=""
 for scope in project account; do
-  listing=$(NO_COLOR=1 FORCE_COLOR=0 eas env:list "$EAS_ENV" --scope "$scope" --format short --non-interactive) \
+  listing=$(NO_COLOR=1 FORCE_COLOR=0 eas env:list "$EAS_ENV" --scope "$scope" --format short) \
     || refuse "Could not list the $scope variables of EAS environment '$EAS_ENV'."
   # The CLI's short format (eas-cli env:list): a header "Environment: <name>", then one "NAME=value" line per variable,
   # or "No variables found for this environment.". Anything else (another format, a notice, a value running over
