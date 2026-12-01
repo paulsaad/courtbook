@@ -73,7 +73,7 @@ export function saveProblem(error: unknown): string {
   if (/account_closed/.test(msg)) return "This account is closed, so its details can't be changed.";
   // no answer: the save may or may not have reached the server, so don't say "Not saved". Saving again is harmless
   // (it writes the same values).
-  if (/network|fetch|timeout|abort|offline/i.test(msg)) return "We couldn't confirm it was saved. Check your connection and save again.";
+  if (/network|fetch|timeout|abort|offline/i.test(msg)) return "Not saved. Check your connection and try again.";
   return "Not saved. Something went wrong — try again.";
 }
 

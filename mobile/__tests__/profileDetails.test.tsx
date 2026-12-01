@@ -110,7 +110,7 @@ describe("Profile: sports and levels (optional)", () => {
     await fireEvent.press(await screen.findByText("Tennis · Set your level"));
     await fireEvent.press(within(screen.getByTestId("level-sheet")).getByTestId("level-3"));
     await fireEvent.press(within(screen.getByTestId("level-sheet")).getByTestId("level-save"));
-    expect(await screen.findByText("We couldn't confirm it was saved. Check your connection and save again.")).toBeTruthy();
+    expect(await screen.findByText("Not saved. Check your connection and try again.")).toBeTruthy();
     expect(screen.getByText("Tennis · Set your level")).toBeTruthy();
   });
   it("no sports yet: explains it is optional and offers to add them", async () => {
