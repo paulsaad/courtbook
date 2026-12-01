@@ -40,7 +40,9 @@ export default function Areas() {
   // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
   if ((prefs.isPending && prefs.fetchStatus === "paused") || (govs.isPending && govs.fetchStatus === "paused")) return <Empty title="You're offline" body="Connect to the internet to see your areas." />;
   if (prefs.isPending || govs.isPending) return <Loading label="Loading your areas" />;
-  if (prefs.isError) return <ErrorState error={prefs.error} onRetry={() => void prefs.refetch()} />;
+  // Only a first load that failed is the error page; a refresh that fails keeps the saved areas (React Query keeps the
+  // data) and their Remove buttons, as Bookings does (#144; overnight report Finding 5).
+  if (prefs.isError && !prefs.data) return <ErrorState error={prefs.error} onRetry={() => void prefs.refetch()} />;
   if (!prefs.data) return <Empty title="Not available yet" body="Saving areas isn't available on this server yet." />;
   const areas = prefs.data.areas;
   const g = govs.data?.find((x) => x.code === step?.gov);
