@@ -106,7 +106,7 @@ describe("before the first court booking", () => {
     await wrap(<MyDetails />);
     await fireEvent.changeText(await screen.findByTestId("details-phone"), "70 123 456");
     await fireEvent.press(screen.getByTestId("details-save"));
-    expect(await screen.findByText("Not saved. Check your connection and try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't confirm it was saved. Check your connection and save again.")).toBeTruthy();
     expect(mockBack).not.toHaveBeenCalled();
   });
 

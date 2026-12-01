@@ -29,7 +29,8 @@ export function BlockedPlayers() {
   return (
     <View style={styles.card} testID="blocked-players">
       {q.isLoading ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Loading…</Text>
-        : q.isError ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Couldn't load the list. Pull down to try again later.</Text>
+        // only a first load that failed: a failed refresh keeps the list (and its Unblock buttons) on screen
+        : q.isError && !q.data ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Couldn't load the list. Pull down to try again later.</Text>
         : (q.data ?? []).length === 0 ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>You haven't blocked anyone.</Text>
         : (q.data ?? []).map((b) => (
           <View key={b.profile_id} style={styles.row}>
