@@ -36,7 +36,7 @@ let courtN = 0;
 const newCourt = async () => one("insert into courts (club_id, name, sport, sort) values ($1, $2, 'padel', 900) returning id", [CLUB, `zz-race-${++courtN}`]);
 const DAY = 3;
 const at = async (hhmm, days = DAY) => one(`select ((current_date + ${days})::timestamp + $1::time) at time zone 'Asia/Beirut'`, [hhmm]);
-const T10 = await at("10:00"), T11 = await at("11:00"), T1030 = await at("10:30"), T1130 = await at("11:30"), T12 = await at("12:00"), T13 = await at("13:00");
+const T10 = await at("10:00"), T11 = await at("11:00"), T12 = await at("12:00"), T13 = await at("13:00");
 
 // ------------------------------------------------------------------ sessions
 async function session(who) {
