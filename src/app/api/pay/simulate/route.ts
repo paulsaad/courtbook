@@ -43,7 +43,9 @@ export async function POST(request: Request) {
 
   // 0103: Model 1 is simulated only. CourtBook never takes the court price online (Model 2: the club collects it at its
   // desk), so this route never asks a real provider for a court-and-fee payment, whatever provider the deployment uses.
-  // The database refuses such a payment row too (payments_court_price_simulated_only).
+  // The protections are this refusal and hold_slot (0103), which writes every Model 1 payment as 'simulated'. There is
+  // no table constraint: a court-and-fee row under a real provider written outside hold_slot is refused here, not by
+  // the database.
   if (payment.provider !== "simulated") return NextResponse.json({ error: "court_price_not_online" }, { status: 409 });
   const provider = simulatedProvider;
   const admin = createAdminClient();
