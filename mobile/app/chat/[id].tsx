@@ -123,6 +123,12 @@ export default function Chat() {
     const f = await blockPlayer(m.profile_id);
     if (f) setProblem(f.message); else { afterBlockChange(qc); reloadChat(); }
   });
+  /** What a long press does on this message, in words for screen readers (null: nothing). Mirrors onLong below. */
+  const longLabel = (m: ChatMessage): string | null => {
+    if (m.local) return null;
+    if (m.profile_id !== me) return safety.available && !m.blocked ? "Report or block" : null;
+    return m.deleted ? null : "Delete message";
+  };
   const onLong = (m: ChatMessage) => {
     if (m.local) return;
     if (m.profile_id !== me) {
@@ -178,7 +184,7 @@ export default function Chat() {
             scrollEventThrottle={100}
             renderItem={({ item }) => item.kind === "day"
               ? <Text variant="caption" style={styles.day} accessibilityRole="header">{item.label}</Text>
-              : <Bubble r={item} mine={item.m.profile_id === me} tz={msgTz} onLong={onLong} onRetry={(mid) => void actions.retry(mid)} />}
+              : <Bubble r={item} mine={item.m.profile_id === me} tz={msgTz} onLong={onLong} longLabel={longLabel(item.m)} onRetry={(mid) => void actions.retry(mid)} />}
             testID="chat-list"
           />
           {unseen > 0 ? (
@@ -237,7 +243,7 @@ export default function Chat() {
   );
 }
 
-function Bubble({ r, mine, tz, onLong, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; tz: string; onLong: (m: ChatMessage) => void; onRetry: (id: string) => void }) {
+function Bubble({ r, mine, tz, onLong, longLabel, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; tz: string; onLong: (m: ChatMessage) => void; longLabel: string | null; onRetry: (id: string) => void }) {
   const { m } = r;
   const who = mine ? "You" : m.name ?? "Player";
   const time = hhmm(m.created_at, tz);
@@ -249,7 +255,12 @@ function Bubble({ r, mine, tz, onLong, onRetry }: { r: Extract<ChatRow, { kind: 
       {!mine && r.first ? <Text variant="caption" style={styles.name}>{who}</Text> : null}
       <Pressable
         accessibilityLabel={spoken}
-        accessibilityHint={m.local === "failed" ? "Sends it again" : mine && !m.deleted && !m.local ? "Long press to delete" : undefined}
+        // A failed message is a button (tap to resend). Delete, report and block — long press only for touch — are also
+        // named actions, so TalkBack and VoiceOver users reach them from the actions menu (release pass, 1 Dec).
+        accessibilityRole={m.local === "failed" ? "button" : undefined}
+        accessibilityHint={m.local === "failed" ? "Sends it again" : longLabel ? `Long press, or use actions, to ${longLabel.toLowerCase()}` : undefined}
+        accessibilityActions={longLabel ? [{ name: "longpress", label: longLabel }] : undefined}
+        onAccessibilityAction={(e) => { if (e.nativeEvent.actionName === "longpress") onLong(m); }}
         onLongPress={() => onLong(m)}
         onPress={m.local === "failed" ? () => onRetry(m.id) : undefined}
         delayLongPress={350}

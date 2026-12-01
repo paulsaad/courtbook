@@ -223,4 +223,46 @@ describe("chat screen", () => {
   });
 });
 
+describe("chat accessibility: actions that touch reaches by long press (release pass, 1 Dec)", () => {
+  beforeEach(() => jest.clearAllMocks());
+  const action = (el: { props: Record<string, unknown> }) => el.props.accessibilityActions as { name: string; label: string }[] | undefined;
 
+  it("my message: a named 'Delete message' action that opens the same confirmation", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await show(game, [msg("b", "2026-11-20T10:01:00Z", { profile_id: "me" })]);
+    const bubble = await screen.findByTestId("msg-b");
+    expect(action(bubble)).toEqual([{ name: "longpress", label: "Delete message" }]);
+    expect(bubble.props.accessibilityHint).toBe("Long press, or use actions, to delete message");
+    await fireEvent(bubble, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+    expect(alert).toHaveBeenCalledWith("Delete this message?", expect.any(String), expect.any(Array));
+    alert.mockRestore();
+  });
+
+  it("another player's message, with reporting available: 'Report or block' opens Report and Block", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await show(game, [msg("a", "2026-11-20T10:00:00Z")], true);
+    await waitFor(() => expect(action(screen.getByTestId("msg-a"))).toEqual([{ name: "longpress", label: "Report or block" }]));
+    await fireEvent(screen.getByTestId("msg-a"), "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+    expect(alert).toHaveBeenCalledWith("Nour", undefined, expect.arrayContaining([expect.objectContaining({ text: "Report message" }), expect.objectContaining({ text: "Block Nour" })]));
+    alert.mockRestore();
+  });
+
+  it("no action where a long press does nothing: another player's message before reporting exists, a deleted message", async () => {
+    await show(game, [msg("a", "2026-11-20T10:00:00Z"), msg("d", "2026-11-20T10:02:00Z", { profile_id: "me", body: "", deleted: true })]);
+    expect(action(await screen.findByTestId("msg-a"))).toBeUndefined();
+    expect(action(screen.getByTestId("msg-d"))).toBeUndefined();
+    expect(screen.getByTestId("msg-a").props.accessibilityRole).toBeUndefined();
+  });
+
+  it("a message that failed to send is a button that sends it again", async () => {
+    (supabase.from as jest.Mock).mockReturnValue({ insert: jest.fn(async () => { throw new TypeError("Network request failed"); }) });
+    await show(game, []);
+    await fireEvent.changeText(await screen.findByLabelText("Message the group"), "Running late");
+    await fireEvent.press(screen.getByTestId("chat-send"));
+    expect(await screen.findByText("Not sent — tap to retry")).toBeTruthy();
+    const bubble = screen.getByLabelText(/^You, .*: Running late\. Not sent — tap to retry$/);
+    expect(bubble.props.accessibilityRole).toBe("button");
+    expect(bubble.props.accessibilityHint).toBe("Sends it again");
+    expect(action(bubble)).toBeUndefined();
+  });
+});
