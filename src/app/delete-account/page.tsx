@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LegalLinks, Pending } from "@/components/legal";
-import { CONTACT_EMAIL } from "@/lib/legal";
+import { CONTACT_EMAIL, LEGAL_STATUS, LEGAL_UPDATED } from "@/lib/legal";
 
 export const metadata = { title: "Delete your CourtBook account" };
 
@@ -18,6 +18,8 @@ export default function DeleteAccountInfo() {
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pt-12">
       <Link href="/" className="text-sm text-muted">‹ CourtBook</Link>
       <h1 className="text-[28px] font-extrabold tracking-tight">Delete your CourtBook account</h1>
+      {/* Once published, the same date line as /privacy and /terms: the app's release gate requires it on every page it links to. */}
+      {LEGAL_STATUS === "final" ? <p className="text-sm text-muted">Last updated: {LEGAL_UPDATED}</p> : null}
 
       <section className="card p-4">
         <h2 className="font-bold">In the app or on the website</h2>
