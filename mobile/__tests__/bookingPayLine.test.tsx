@@ -52,9 +52,12 @@ describe("booking screen: what a pay-at-desk booking says about paying (N5)", ()
     await show({ ...booking(2), status: "cancelled" });
     expect(screen.queryByText(/\$30 at the club/)).toBeNull();
   });
-  it("a club that takes payment in the app: unchanged (Paid row)", async () => {
+  it("a club that takes payment in the app: its Payment row, not the pay-at-the-club line", async () => {
+    // usePayment is mocked with no payment, so the row says so; it used to say "Paid" regardless (paymentStatus.test)
     await show({ ...booking(48, "simulated"), status: "cancelled" });
     expect(screen.queryByText("Nothing was paid through CourtBook")).toBeNull();
-    expect(screen.getByText("Paid")).toBeTruthy();
+    expect(screen.queryByText(/\$30 at the club/)).toBeNull();
+    expect(screen.getByText("No payment recorded")).toBeTruthy();
+    expect(screen.queryByText("Paid")).toBeNull();
   });
 });
