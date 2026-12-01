@@ -10,7 +10,7 @@
 #    f1_rollout.mjs (rolls 0099 back, then the website-first rollout through real PostgREST)
 # C  rollback 0101, 0100, then 0099 = a plain 0001–0093 build
 # D  F1's own suite (run.sh with mutants) and activation package; the sports and photo suites and their rollbacks
-# E  M12 later, out of order: 0001–0093, 0099, 0100, 0101, then 0094–0098 = the numeric order (needs M12_DIR)
+# E  M12 later, out of order: 0001–0093, 0099, 0100, 0101, 0102, then 0094–0098 = the numeric order (needs M12_DIR)
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}
@@ -102,9 +102,9 @@ echo "== E. M12 later, out of order"
 if [ -n "$M12_DIR" ] && ls "$M12_DIR"/009[4-8]_*.sql >/dev/null 2>&1; then
   M=$(ls "$M12_DIR"/009[4-8]_*.sql | sort | tr '\n' ' ')
   N=courtbook_cand_num; O=courtbook_cand_ooo
-  build $N '$NF < "0094"' $M supabase/migrations/0099_*.sql supabase/migrations/0100_*.sql supabase/migrations/0101_*.sql && build $O '1' $M
+  build $N '$NF < "0094"' $M supabase/migrations/0099_*.sql supabase/migrations/0100_*.sql supabase/migrations/0101_*.sql supabase/migrations/0102_*.sql && build $O '1' $M
   d=$(diff <(fp $N) <(fp $O))
-  [ -z "$d" ] && line "E1 0099–0101, then M12 = M12, then 0099–0101 ($(fp $N | wc -l) items)" PASS || { line "E1 order" FAIL; echo "$d" | head; }
+  [ -z "$d" ] && line "E1 0099–0102, then M12 = M12, then 0099–0102 ($(fp $N | wc -l) items)" PASS || { line "E1 order" FAIL; echo "$d" | head; }
   $PSQL -q -d postgres -c "drop database if exists $N" -c "drop database if exists $O" >/dev/null 2>&1
 else echo "E1 skipped (M12_DIR not given)"; fi
 
