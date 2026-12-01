@@ -14,6 +14,7 @@ import { useSession } from "../../lib/session";
 import { cancellation, useBooking, usePayment } from "../../lib/bookings";
 import { directionsUrl } from "@shared/places";
 import { money } from "../../lib/queries";
+import { paymentRow, type PaymentRead } from "../../lib/paymentStatus";
 import { durationLabel } from "../../lib/courts";
 import { sportName } from "../../lib/days";
 import { useCancellation } from "../../lib/cancel";
@@ -81,7 +82,11 @@ export default function Booking() {
   const stale = q.isError && cancel.phase === "idle" && !cancel.problem ? `Couldn't refresh · booking as of ${clock(q.dataUpdatedAt)}` : null;
 
   const statusLine =
-    b.status === "cancelled" ? "Cancelled" : b.status === "no_show" ? "Marked as a no-show" : b.status === "pending" ? "Waiting for payment" : null;
+    b.status === "cancelled" ? "Cancelled" : b.status === "no_show" ? "Marked as a no-show"
+      : b.status === "pending" ? "Waiting for payment" : b.status === "expired" ? "Not booked — the hold expired" : null;
+  const payRead: PaymentRead = pay.isPending && pay.fetchStatus === "paused" ? "offline" : pay.isPending ? "loading"
+    : pay.isError && !pay.data ? "failed" : "ready";
+  const { retry: payRetry, ...paid } = paymentRow(payRead, pay.data, { court: price, fee: Number(b.fee_usd ?? 0) });
 
   return (
     // The last line must clear the phone's navigation bar (Android draws the app behind it).
@@ -93,7 +98,7 @@ export default function Booking() {
           <View style={styles.tick}><Icon name="check" size={28} color={color.onDark} strokeWidth={2.6} /></View>
           <Text variant="title">Court booked</Text>
           <Text variant="secondary">
-            {atDesk ? `Reservation confirmed. Pay ${money(price)} at the club.` : "Booked and paid."}
+            {atDesk ? `Reservation confirmed. Pay ${money(price)} at the club.` : paid.label === "Paid" ? "Booked and paid." : "Booked."}
           </Text>
         </View>
       )}
@@ -113,20 +118,21 @@ export default function Booking() {
             ? <TicketRow label="Payment" value={`${money(price)} at the club`} note="Nothing was charged in the app" />
             : <TicketRow label="Payment" value="Nothing was paid through CourtBook" />
         ) : (
-          <TicketRow
-            label="Paid"
-            value={money(Number(pay.data?.total_usd ?? price + Number(b.fee_usd ?? 0)))}
-            note={pay.data?.status === "refund_due" ? "Refund on its way" : pay.data?.status === "refunded" ? "Refunded" : `Court ${money(price)} + fee ${money(Number(b.fee_usd ?? 0))}`}
-          />
+          // "Paid" only when the payment says so (lib/paymentStatus; before M12 in-app payments)
+          <TicketRow {...paid} />
         )}
         <TicketRow
           label={statusLine ? "Status" : "Cancellation"}
           value={statusLine ?? (freeCancel ? `Free until ${formatInTimeZone(cutoffAt, tz, "EEE HH:mm")}` : "Inside the cutoff")}
           note={statusLine ? undefined : freeCancel ? `${b.club.cancel_cutoff_hours} hours before you play` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club`}
-          tone={b.status === "cancelled" ? "danger" : undefined}
+          tone={b.status === "cancelled" || b.status === "expired" ? "danger" : undefined}
           last
         />
       </Ticket>
+
+      {!atDesk && payRetry && (
+        <Button label="Try again" variant="quiet" onPress={() => void pay.refetch()} testID="payment-retry" />
+      )}
 
       {cancel.problem && (
         <Text style={cancel.phase === "idle" ? styles.problem : styles.pending} accessibilityRole="alert" accessibilityLiveRegion="polite">{cancel.problem}</Text>
