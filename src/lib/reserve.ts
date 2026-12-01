@@ -34,8 +34,10 @@ export async function reserve(opts: {
     const row = (Array.isArray(data) ? data[0] : data) as { booking_id: string };
     return { ok: true, value: { bookingId: row.booking_id, href: `/bookings/${row.booking_id}?new=1` } };
   }
+  // The same token as book_at_desk, and as the app sends (mobile/lib/reserve.ts): hold_slot (since 0065) returns the
+  // hold this token already made, so a retry after a lost answer keeps it instead of expiring it and taking a second.
   const { data, error } = await supabase.rpc("hold_slot", {
-    p_club: opts.clubId, p_court: opts.courtId, p_start: opts.start.toISOString(), p_end: opts.end.toISOString(),
+    p_club: opts.clubId, p_court: opts.courtId, p_start: opts.start.toISOString(), p_end: opts.end.toISOString(), p_token: opts.token,
   });
   if (error) return failed(error);
   const row = (Array.isArray(data) ? data[0] : data) as { booking_id: string };
