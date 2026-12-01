@@ -31,9 +31,9 @@ describe("paymentRow", () => {
     expect(paymentRow("ready", pay("refunded"), AMOUNTS)).toMatchObject({ label: "Refunded", value: "$31" });
   });
   it("pending, failed, expired: not paid", () => {
-    expect(paymentRow("ready", pay("pending"), AMOUNTS)).toEqual({ label: "Payment", value: "Waiting for payment", note: "$31 not paid yet" });
+    expect(paymentRow("ready", pay("pending"), AMOUNTS)).toEqual({ label: "Payment", value: "Waiting for payment", note: "$31 · not confirmed yet" });
     expect(paymentRow("ready", pay("failed"), AMOUNTS)).toMatchObject({ label: "Payment", value: "Payment failed", tone: "danger" });
-    expect(paymentRow("ready", pay("expired"), AMOUNTS)).toMatchObject({ label: "Payment", value: "Not paid", tone: "danger" });
+    expect(paymentRow("ready", pay("expired"), AMOUNTS)).toEqual({ label: "Payment", value: "Payment not completed", note: "The time to pay ran out", tone: "danger" });
   });
   it("no payment, still loading, offline, a failed read, an unknown status: never Paid", () => {
     const rows = [
@@ -42,6 +42,14 @@ describe("paymentRow", () => {
     ];
     for (const r of rows) { expect(r.label).toBe("Payment"); expect(r.value).not.toMatch(/\$/); }
     expect(rows[3]).toMatchObject({ value: "Couldn't check the payment", retry: true });
+  });
+  it("missing, pending and expired describe CourtBook's record: no claim that nothing was charged or that it is unpaid", () => {
+    const rows = [paymentRow("ready", null, AMOUNTS), paymentRow("ready", pay("pending"), AMOUNTS), paymentRow("ready", pay("expired"), AMOUNTS)];
+    expect(rows[0]).toEqual({ label: "Payment", value: "No payment on record" });
+    for (const r of rows) {
+      const words = [r.label, r.value, r.note ?? ""].join(" | ");
+      expect(words).not.toMatch(/charged|not paid|unpaid|nothing was|no money|free/i);
+    }
   });
   it("a payment without a total falls back to court + fee", () => {
     expect(paymentRow("ready", pay("paid", null), AMOUNTS).value).toBe("$31");
@@ -83,7 +91,7 @@ describe("booking page at a club that takes payment in the app", () => {
   it("pending: waiting for payment, never Paid", async () => {
     server(booking("pending"), ok({ status: "pending", total_usd: 31 }));
     await show();
-    expect(await screen.findByText("$31 not paid yet")).toBeTruthy();
+    expect(await screen.findByText("$31 · not confirmed yet")).toBeTruthy();
     expect(screen.getAllByText("Waiting for payment").length).toBeGreaterThan(0);
     expect(screen.queryByText("Paid")).toBeNull();
   });
@@ -92,7 +100,8 @@ describe("booking page at a club that takes payment in the app", () => {
     server(booking("expired"), ok({ status: "expired", total_usd: 31 }));
     await show();
     expect(await screen.findByText("The time to pay ran out")).toBeTruthy();
-    expect(screen.getByText("NOT PAID")).toBeTruthy();                       // red badge, as a cancelled status
+    expect(screen.getByText("PAYMENT NOT COMPLETED")).toBeTruthy();          // red badge, as a cancelled status
+    expect(screen.queryByText(/charged|not paid/i)).toBeNull();
     expect(screen.getByText("NOT BOOKED — THE HOLD EXPIRED")).toBeTruthy();   // status badge, in red
     expect(screen.queryByText("Paid")).toBeNull();
     expect(screen.queryByText("Inside the cutoff")).toBeNull();
@@ -130,7 +139,7 @@ describe("booking page at a club that takes payment in the app", () => {
     expect(await screen.findByText("Checking…")).toBeTruthy();
     expect(screen.queryByText("Paid")).toBeNull();
     await act(async () => { answer(ok({ status: "pending", total_usd: 31 })); });
-    expect(await screen.findByText("$31 not paid yet")).toBeTruthy();
+    expect(await screen.findByText("$31 · not confirmed yet")).toBeTruthy();
     expect(screen.queryByText("Checking…")).toBeNull();
   });
 
@@ -154,7 +163,8 @@ describe("booking page at a club that takes payment in the app", () => {
   it("no payment recorded: says so, never Paid", async () => {
     server(booking(), ok(null));
     await show();
-    expect(await screen.findByText("No payment recorded")).toBeTruthy();
+    expect(await screen.findByText("No payment on record")).toBeTruthy();
+    expect(screen.queryByText(/charged|not paid/i)).toBeNull();
     expect(screen.queryByText("Paid")).toBeNull();
   });
 

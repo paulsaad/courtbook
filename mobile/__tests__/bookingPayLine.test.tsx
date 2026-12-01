@@ -57,7 +57,7 @@ describe("booking screen: what a pay-at-desk booking says about paying (N5)", ()
     await show({ ...booking(48, "simulated"), status: "cancelled" });
     expect(screen.queryByText("Nothing was paid through CourtBook")).toBeNull();
     expect(screen.queryByText(/\$30 at the club/)).toBeNull();
-    expect(screen.getByText("No payment recorded")).toBeTruthy();
+    expect(screen.getByText("No payment on record")).toBeTruthy();
     expect(screen.queryByText("Paid")).toBeNull();
   });
 });
