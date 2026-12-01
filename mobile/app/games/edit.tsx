@@ -44,6 +44,8 @@ export default function EditGame() {
   const page = (body: React.ReactNode) => <View style={styles.page}><Stack.Screen options={{ title: "Edit game" }} />{body}</View>;
   if (session.status === "signed-out") return page(<SignInPrompt title="Sign in to edit your game" body="Only the organiser can edit a game." />);
   if (!GAME_WRITES_AVAILABLE) return page(<Empty title="Not in the app yet" body="Managing games from the app arrives in the next update." />);
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
+  if (game.isPending && game.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to edit your game." />);
   if (game.isPending) return page(<Loading label="Loading the game" />);
   if (game.error) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
   if (!d || !d.i_organize) return page(<Empty title="Game not available" body="Only the organiser can edit a game." />);

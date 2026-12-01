@@ -25,6 +25,8 @@ export default function Bookings() {
 
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
   if (!signedIn) return <SignInPrompt title="Your bookings live here" body="Sign in to see your courts and the games you've joined." />;
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
+  if (q.isPending && q.fetchStatus === "paused") return <Empty title="You're offline" body="Connect to the internet to see your bookings." />;
   if (q.isPending) return <Loading label="Loading your bookings" />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
 
