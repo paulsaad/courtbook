@@ -16,8 +16,12 @@ jobs:
             loc=${r#* }; base=${loc%%#*}; base=${base%%\?*}
             echo "$1 | asked: $2 | HTTP ${r%% *} | returned to: $base"
           }
-          probe stable-branch-alias "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/auth/callback"
-          probe stable-alias-root "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/"
+          # must be ALLOWED after the fix (what the website sends)
+          probe stable-callback "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/auth/callback"
+          probe stable-callback-next "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/auth/callback?next=%2Fclub%2Fbatroun"
+          # must stay REFUSED after the fix (no widening)
+          probe stable-other-path "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/admin"
+          probe stable-callback-subpath "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/auth/callback/x"
           probe deployment-url-shape "https://courtbook-staging-abc123def-paul-bc50.vercel.app/auth/callback"
           probe localhost-3000 "http://localhost:3000/auth/callback"
           probe app-scheme "courtbook://auth-callback"
