@@ -6,7 +6,7 @@ import { signOutAllDevices, signOutThisDevice } from "../../lib/signOut";
 import { SIGN_OUT_ALL } from "@shared/signOutText";
 import { useSession } from "../../lib/session";
 import { currentBuild } from "../../lib/buildInfo";
-import { initials, useProfileName } from "../../lib/profile";
+import { useProfileName } from "../../lib/profile";
 import { missingForBooking, useMyProfile } from "../../lib/myProfile";
 import { useMyLevels } from "../../lib/games";
 import { levelLabel } from "@shared/levels";
@@ -26,6 +26,7 @@ import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
+import { MyPhoto, ProfilePhotoActions } from "../../components/ProfilePhoto";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
@@ -114,14 +115,13 @@ export default function Profile() {
       ) : (
         <View style={styles.card}>
           <View style={styles.who}>
-            <View style={styles.avatar} accessible={false}>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.initials}>{initials(shownName ?? email)}</Text>
-            </View>
+            <MyPhoto userId={session.session.user.id} name={shownName ?? email} style={styles.avatar} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.name} numberOfLines={2}>{shownName ?? "Signed in"}</Text>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} selectable numberOfLines={1}>{email ?? "your account"}</Text>
             </View>
           </View>
+          <ProfilePhotoActions userId={session.session.user.id} />
           <View style={styles.detailRows} testID="profile-details">
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Contact phone</Text>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={details.data?.phone ? styles.value : styles.missing} selectable>

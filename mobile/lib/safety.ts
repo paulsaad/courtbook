@@ -56,6 +56,22 @@ export const REPORT_REASONS: { key: ReportReason; label: string }[] = [
   { key: "other", label: "Something else" },
 ];
 export const REPORT_NOTE_MAX = 500;
+
+/**
+ * B3: reporting a player can name their profile picture. The server copies the reported player's photo into every
+ * player report as evidence (0101), so this needs no new reason in the database: it is sent as "inappropriate" with
+ * the note starting "Profile photo." so the moderator knows what to look at.
+ */
+export type ReportChoice = ReportReason | "photo";
+export const PHOTO_REPORT = { key: "photo" as const, label: "Inappropriate profile photo" };
+export const PLAYER_REPORT_REASONS: { key: ReportChoice; label: string }[] = [
+  ...REPORT_REASONS.slice(0, 3), PHOTO_REPORT, ...REPORT_REASONS.slice(3),
+];
+export function reportArgs(choice: ReportChoice, note: string): { reason: ReportReason; note: string } {
+  if (choice !== "photo") return { reason: choice, note };
+  const n = note.trim();
+  return { reason: "inappropriate", note: `Profile photo.${n ? ` ${n}` : ""}`.slice(0, REPORT_NOTE_MAX) };
+}
 export const REPORT_THANKS = "Thanks for reporting this. We review every report and act when our community rules are broken.";
 export const REPORT_BLOCK_OFFER = "You can also block this player now.";
 export const REPORT_DANGER = "If anyone is in danger, contact the police or emergency services now.";

@@ -13,6 +13,7 @@ import { color, font, radius, space, TOUCH } from "../../lib/theme";
 import type { DetailSection, ResolveChoice } from "../../lib/gameScreens";
 import type { Banner, Secondary } from "../../lib/gameState";
 import type { ParticipantRow } from "../../lib/gameTypes";
+import { Avatar } from "../Avatar";
 
 type Of<K extends DetailSection["kind"]> = Extract<DetailSection, { kind: K }>;
 
@@ -46,8 +47,10 @@ const SECONDARY_LABEL: Record<Secondary, string> = { withdraw: "Withdraw request
  * database returned — so the same components serve states A–E and playing, played, private, full and
  * cancelled. Names appear only when the database returned them (organiser and accepted players).
  */
-export function GameDetailView({ sections, me, pendingCount, handlers = {}, refreshing = false, onRefresh, notice }: {
+export function GameDetailView({ sections, me, pendingCount, handlers = {}, refreshing = false, onRefresh, notice, photos }: {
   sections: DetailSection[]; me: string | null; pendingCount: number | null; handlers?: DetailHandlers;
+  /** B3: who in this game has a photo the viewer may see (match_photo_versions); absent → initials */
+  photos?: Map<string, number>;
   refreshing?: boolean; onRefresh?: () => void;
   /** M3-S: a player the viewer blocked is in this game (blockedNotice); shown to the viewer only */
   notice?: string | null;
@@ -87,9 +90,12 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
           <GameSection title={`Requests (${requests.rows.length})`} note={handlers.onDecide ? "Waiting for you" : null} testID="requests">
             {requests.rows.map((r) => (
               <View key={r.profile_id} style={styles.request}>
+                <View style={styles.who}>
+                <Avatar id={r.profile_id} name={r.name} version={photos?.get(r.profile_id)} size={32} />
                 <View style={styles.personText}>
                   <Text variant="strong">{r.name ?? "Player"}</Text>
                   <Text variant="secondary">{levelLabel(r.level)}</Text>
+                </View>
                 </View>
                 {handlers.onDecide ? (
                   <View style={styles.decide}>
@@ -108,7 +114,7 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
                     text={players.paused ? "Joining paused" : players.spots.text} />
           {players.names ? (
             <View style={styles.names} testID="player-names">
-              {players.names.map((p) => <PlayerRow key={p.profile_id} p={p} me={me} onRemove={!p.is_organizer && handlers.onRemove ? () => handlers.onRemove!(p.profile_id) : undefined} />)}
+              {players.names.map((p) => <PlayerRow key={p.profile_id} p={p} me={me} photo={photos?.get(p.profile_id)} onRemove={!p.is_organizer && handlers.onRemove ? () => handlers.onRemove!(p.profile_id) : undefined} />)}
             </View>
           ) : players.privacyNote ? (
             <View style={styles.privacy} testID="privacy-note">
@@ -171,9 +177,10 @@ function Tag({ text }: { text: string }) {
   return <View style={styles.tag}><Text style={styles.tagText}>{text}</Text></View>;
 }
 
-function PlayerRow({ p, me, onRemove }: { p: ParticipantRow; me: string | null; onRemove?: () => void }) {
+function PlayerRow({ p, me, photo, onRemove }: { p: ParticipantRow; me: string | null; photo?: number; onRemove?: () => void }) {
   return (
     <View style={styles.nameRow}>
+      <Avatar id={p.profile_id} name={p.name} version={photo} size={32} />
       <View style={styles.personText}>
         <View style={styles.person}>
           <Text variant="strong" style={{ flexShrink: 1 }}>{p.name ?? "Player"}</Text>
@@ -276,6 +283,7 @@ const styles = StyleSheet.create({
   names: { gap: 0 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: "#EEEAE1", minHeight: TOUCH },
   personText: { flex: 1, gap: 2 },
+  who: { flexDirection: "row", alignItems: "center", gap: space.md },
   person: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
   tag: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: color.cedarSoft },
   tagText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.5, textTransform: "uppercase", color: color.cedarDeep },
