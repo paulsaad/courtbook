@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "MatchSlot",
     short_name: "MatchSlot",
-    description: "Book sports courts, find players and coaches across Lebanon",
+    description: "Find a game, book a court and play: sports courts, players and coaches in Lebanon.",
     start_url: "/",
     display: "standalone",
     background_color: "#f6f6f4",

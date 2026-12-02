@@ -34,4 +34,19 @@ describe("old address → MatchSlot (rebrand)", () => {
     }
     expect(oldHostRedirect(visit({ host: "matchslot.app" }), { ...ENV, OLD_HOSTS: "matchslot.app" })).toBeNull();
   });
+  it("cannot be turned into a redirect to another site (open redirect)", () => {
+    for (const pathname of ["//evil.example/x", "/\\evil.example", "/%2F%2Fevil.example", "/@evil.example"]) {
+      const to = oldHostRedirect(visit({ pathname, search: "?next=https://evil.example" }), ENV)!;
+      expect(new URL(to).host).toBe("matchslot.app");
+    }
+  });
+  it("scheduled jobs, webhooks, monitoring and health checks are /api and never move", () => {
+    for (const p of ["/api/internal/deletions/retry", "/api/pay/webhook", "/api/health", "/api/monitoring/test", "/api/notify/email"]) {
+      for (const method of ["GET", "POST", "HEAD"]) expect(oldHostRedirect(visit({ pathname: p, method }), ENV)).toBeNull();
+    }
+  });
+  it("the query string is kept exactly", () => {
+    expect(oldHostRedirect(visit({ pathname: "/club/x", search: "?d=2026-12-03&sport=padel" }), ENV)).toBe("https://matchslot.app/club/x?d=2026-12-03&sport=padel");
+  });
 });
+

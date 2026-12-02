@@ -197,16 +197,17 @@ jobs:
           # this order, each only after the previous one; its preflight must pass first (nothing is applied otherwise) and
           # its postcheck runs right after it is committed.
           pre050=; post050=; mig050=
-          if echo "$plan" | grep -qE '^0(099|100|101|102)_'; then
-            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0099, 0100, 0101 and 0102 one at a time, each on its own (migrations: one number)."; exit 1; }
+          if echo "$plan" | grep -qE '^0(099|100|101|102|104)_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0099, 0100, 0101, 0102 and 0104 one at a time, each on its own (migrations: one number)."; exit 1; }
             mig050=$(echo "$plan" | cut -c1-4)
             case $mig050 in
               0099) need='^0093_'; pre050=supabase/live/staff_moves_preflight.sql;  post050=supabase/live/staff_moves_postcheck.sql ;;
               0100) need='^0099_'; pre050=supabase/live/sports_0100_preflight.sql;  post050=supabase/live/sports_0100_postcheck.sql ;;
               0101) need='^0100_'; pre050=supabase/live/photos_0101_preflight.sql;  post050=supabase/live/photos_0101_postcheck.sql ;;
               0102) need='^0101_'; pre050=supabase/live/chat_0102_preflight.sql;    post050=supabase/live/chat_0102_postcheck.sql ;;
+              0104) need='^0102_'; pre050=supabase/live/rebrand_0104_preflight.sql; post050=supabase/live/rebrand_0104_postcheck.sql ;;
             esac
-            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig050 needs the previous step applied first (order: 0093, 0099, 0100, 0101, 0102). Nothing was applied."; exit 1; }
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig050 needs the previous step applied first (order: 0093, 0099, 0100, 0101, 0102, 0104). Nothing was applied."; exit 1; }
             echo "$mig050: running the preflight before applying"
             bash .github/scripts/run-check.sh "$DB" "$pre050" status \
               || { echo "::error::$mig050 preflight failed: nothing was applied."; exit 1; }
