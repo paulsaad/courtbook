@@ -9,14 +9,17 @@ import { money } from "./queries";
  * Statuses are the database's payment_status (0012): pending, paid, failed, expired, refund_due, refunded.
  * Pay-at-the-club bookings never come here (they have no payment row).
  */
-export type PaymentRead = "loading" | "offline" | "failed" | "ready";
+export type PaymentRead = "loading" | "offline" | "failed" | "stale" | "ready";
 export type PaymentRow = { label: string; value: string; note?: string; tone?: "danger"; retry?: boolean };
 
 export function paymentRow(read: PaymentRead, payment: { status: string; total_usd: number | null } | null | undefined,
-  amounts: { court: number; fee: number }): PaymentRow {
+  amounts: { court: number; fee: number }, asOf?: string): PaymentRow {
   if (read === "loading") return { label: "Payment", value: "Checking…" };
   if (read === "offline") return { label: "Payment", value: "Can't check while offline", note: "Shows when you're back online" };
   if (read === "failed") return { label: "Payment", value: "Couldn't check the payment", retry: true };
+  // A reload failed but an earlier answer is loaded: show it, and say it may not be current (R1, 2 Dec). A payment can
+  // move on (paid → refund due, pending → paid), so the older status is never shown as if it were today's.
+  if (read === "stale") return { ...paymentRow("ready", payment, amounts), note: `Couldn't refresh · payment as of ${asOf ?? "earlier"}`, retry: true };
   // missing, pending, failed and expired describe CourtBook's record only: they never claim that no money was charged (#147 review)
   if (!payment) return { label: "Payment", value: "No payment on record" };
 
