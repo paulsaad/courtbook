@@ -7,24 +7,19 @@ jobs:
   probe:
     runs-on: ubuntu-latest
     steps:
-      - name: Where does staging Auth send each return address? (no sign-in, no secret)
+      - name: Where does staging Auth return each address? (invalid token, no e-mail, no sign-in, no secret)
         run: |
           AUTH=https://pwznauyioqykdwodwpvx.supabase.co/auth/v1
+          enc() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1"; }
           probe() {
-            loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$AUTH/authorize?provider=google&redirect_to=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$2")")
-            host=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.urlparse(sys.argv[1]).netloc)' "$loc")
-            st=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.parse_qs(urllib.parse.urlparse(sys.argv[1]).query).get("state",[""])[0])' "$loc")
-            claims=$(python3 -c 'import sys,json,base64;p=sys.argv[1].split(".")[1];p+="="*(-len(p)%4);d=json.loads(base64.urlsafe_b64decode(p));print(json.dumps({k:d.get(k) for k in ("referrer","site_url","provider")}))' "$st" 2>/dev/null || echo "no state")
-            echo "$1 | asked: $2 | goes to: $host | state: $claims | state shape: $(python3 -c 'import sys;s=sys.argv[1];print(len(s), s.count("."), s[:24])' "$st") | google redirect_uri: $(python3 -c 'import sys,urllib.parse;print(urllib.parse.parse_qs(urllib.parse.urlparse(sys.argv[1]).query).get("redirect_uri",[""])[0])' "$loc")"
-            python3 -c 'import sys,json,base64
-          s=sys.argv[1]
-          for i,part in enumerate(s.split(".")[:2]):
-              try:
-                  part+="="*(-len(part)%4); print("   part",i,json.dumps(json.loads(base64.urlsafe_b64decode(part)))[:400])
-              except Exception as e: print("   part",i,"not json:",type(e).__name__)' "$st"
+            r=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$AUTH/verify?type=magiclink&token=not-a-real-token&redirect_to=$(enc "$2")")
+            loc=${r#* }; base=${loc%%#*}; base=${base%%\?*}
+            echo "$1 | asked: $2 | HTTP ${r%% *} | returned to: $base"
           }
-          probe stable-branch-alias "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/auth/callback?next=%2F"
-          probe deployment-url-shape "https://courtbook-staging-abc123def-paul-bc50.vercel.app/auth/callback?next=%2F"
-          probe localhost-3000 "http://localhost:3000/auth/callback?next=%2F"
+          probe stable-branch-alias "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/auth/callback"
+          probe stable-alias-root "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/"
+          probe deployment-url-shape "https://courtbook-staging-abc123def-paul-bc50.vercel.app/auth/callback"
+          probe localhost-3000 "http://localhost:3000/auth/callback"
           probe app-scheme "courtbook://auth-callback"
           probe negative-control "https://example.org/auth/callback"
+          probe no-redirect-asked ""
