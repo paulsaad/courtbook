@@ -2,18 +2,32 @@ import { createClient } from "@/lib/supabase/server";
 
 // CSV of a club's payments for a month. Uses the caller's session: the RPC only returns
 // rows for clubs the caller staffs.
+//
+// Every answer, success or error, is marked private and not to be stored: this is financial data for one signed-in
+// staff member, and a shared cache or the browser's disk cache must not keep it. Database error text is never sent to
+// the client; it goes to the server log with its code.
+const NO_STORE = { "cache-control": "private, no-store, max-age=0", pragma: "no-cache" };
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+const text = (body: string, status: number) =>
+  new Response(body, { status, headers: { ...NO_STORE, "content-type": "text/plain; charset=utf-8" } });
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const club = searchParams.get("club");
   const month = searchParams.get("month");
-  if (!club || !month || !/^\d{4}-\d{2}$/.test(month)) return new Response("club and month=YYYY-MM required", { status: 400 });
+  if (!club || !month || !UUID.test(club) || !MONTH.test(month)) return text("club and month=YYYY-MM required", 400);
 
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return new Response("not authenticated", { status: 401 });
+  if (!user) return text("not authenticated", 401);
 
   const { data, error } = await supabase.rpc("payments_list", { p_club: club, p_month: `${month}-01` });
-  if (error) return new Response(error.message, { status: 400 });
+  if (error) {
+    console.error(`payments.csv: payments_list failed (${error.code ?? "no code"}: ${error.message})`);
+    return text("Could not load payments. Please try again.", 500);
+  }
 
   const cols = ["payment_id", "booking_id", "status", "provider", "provider_ref", "player_name", "court_name", "start_at", "end_at", "amount_usd", "fee_usd", "total_usd", "paid_at", "refunded_at", "note"];
   const numeric = new Set(["amount_usd", "fee_usd", "total_usd"]);
@@ -25,6 +39,11 @@ export async function GET(request: Request) {
   };
   const lines = [cols.join(","), ...((data ?? []) as Record<string, unknown>[]).map((r) => cols.map((c) => esc(r[c], c)).join(","))];
   return new Response(lines.join("\n"), {
-    headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="payments-${month}.csv"` },
+    headers: {
+      ...NO_STORE,
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": `attachment; filename="payments-${month}.csv"`,
+      "x-content-type-options": "nosniff",
+    },
   });
 }
