@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { sendCodeError, verifyCodeError } from "@shared/authText";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { KeyboardAware } from "../components/KeyboardAware";
 import { router, useLocalSearchParams } from "expo-router";
 import * as AppleAuthentication from "expo-apple-authentication";
@@ -8,7 +8,8 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { supabase } from "../lib/supabase";
 import { AUTH_REDIRECT_URL } from "../lib/authRedirect";
-import { appleAvailable, signInWithApple } from "../lib/appleAuth";
+import { appleAvailable, NEW_APPLE_ACCOUNT, saveAppleName, signInWithApple } from "../lib/appleAuth";
+import { signOutThisDevice } from "../lib/signOut";
 import { installedVariant } from "../lib/appIdentity";
 import { PASSWORD_HELP, PASSWORD_LINK, passwordErrorText, passwordReady, passwordSignInMode, type PasswordSignInMode } from "../lib/passwordSignIn";
 import { color, radius, TOUCH } from "../lib/theme";
@@ -42,7 +43,14 @@ export default function SignIn() {
     setError(null);
     const result = await signInWithApple();
     setBusy(false);
-    if (result.ok) finish();
+    if (result.ok && result.newAccount) {
+      // A2 (#187): a new account was just made for this Apple ID (with Hide My Email it can't be matched to an existing
+      // one). Nothing is written to it until the person chooses: Sign out leaves it empty; Continue keeps it.
+      Alert.alert(NEW_APPLE_ACCOUNT.title, NEW_APPLE_ACCOUNT.body, [
+        { text: NEW_APPLE_ACCOUNT.signOut, style: "cancel", onPress: () => { void signOutThisDevice(supabase.auth); } },
+        { text: NEW_APPLE_ACCOUNT.continue, onPress: () => { void saveAppleName(result.userId, result.name).finally(finish); } },
+      ], { cancelable: false });
+    } else if (result.ok) finish();
     else if (!result.cancelled) setError(result.message ?? "Apple sign-in failed. Use your email instead.");
   }
 

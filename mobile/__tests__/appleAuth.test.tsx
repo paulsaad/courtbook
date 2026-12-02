@@ -1,0 +1,244 @@
+/**
+ * Sign in with Apple (#187): A1 connect from Profile, A2 new-account notice, A3 credential state, A4 the sign-in library,
+ * and the linking safety cases L1–L4, L7, L8 from the MatchSlot plan §7. L5, L6 (Supabase's same-email linking and
+ * unconfirmed sign-ups) are server behaviour, in Main's staging script; R1–R8 deletion and revocation are the server's
+ * E1 suites plus the device checks. Nothing here can show Apple's sheet: that is the staging iOS build.
+ */
+const mockSignInAsync = jest.fn();
+jest.mock("expo-apple-authentication", () => ({
+  signInAsync: (...a: unknown[]) => mockSignInAsync(...a),
+  isAvailableAsync: jest.fn(async () => true),
+  getCredentialStateAsync: jest.fn(),
+  AppleAuthenticationScope: { FULL_NAME: 0, EMAIL: 1 },
+  AppleAuthenticationCredentialState: { REVOKED: 0, AUTHORIZED: 1, NOT_FOUND: 2, TRANSFERRED: 3 },
+}));
+jest.mock("expo-crypto", () => ({
+  randomUUID: () => "raw",
+  digestStringAsync: jest.fn(async (_alg: unknown, v: string) => `sha256(${v})`),
+  CryptoDigestAlgorithm: { SHA256: "SHA-256" },
+}));
+const mockUpdate = { update: jest.fn(), eq: jest.fn(), is: jest.fn() };
+jest.mock("../lib/supabase", () => ({
+  supabase: {
+    auth: { signInWithIdToken: jest.fn() },
+    from: jest.fn(() => {
+      const chain = {
+        update: (v: unknown) => { mockUpdate.update(v); return chain; },
+        eq: (...a: unknown[]) => { mockUpdate.eq(...a); return chain; },
+        is: async (...a: unknown[]) => { mockUpdate.is(...a); return { error: null }; },
+      };
+      return chain;
+    }),
+  },
+}));
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { supabase } from "../lib/supabase";
+import { isNewAppleAccount, saveAppleName, signInWithApple } from "../lib/appleAuth";
+import { connectApple, LINK_TEXT, type LinkDeps } from "../lib/appleLink";
+import { appleUserId, checkAppleCredential, type CheckDeps } from "../lib/appleCredentialState";
+import { ConnectApple } from "../components/ConnectApple";
+
+/** Source without comments: the guards look at code, not at the notes that explain it. */
+const code = (f: string) => readFileSync(join(__dirname, "..", f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+const idToken = jest.mocked(supabase.auth.signInWithIdToken);
+const now = new Date().toISOString();
+const old = "2026-01-01T00:00:00Z";
+const user = (o: Record<string, unknown> = {}) => ({ id: "u1", created_at: old, identities: [{ provider: "apple" }], ...o });
+beforeEach(() => { jest.clearAllMocks(); });
+
+describe("A4: signing in with Apple", () => {
+  it("the hashed nonce goes to Apple, the raw one to Supabase; name and email are asked for", async () => {
+    mockSignInAsync.mockResolvedValue({ identityToken: "tok", fullName: null });
+    idToken.mockResolvedValue({ data: { user: user() }, error: null } as never);
+    await signInWithApple();
+    expect(mockSignInAsync).toHaveBeenCalledWith({ requestedScopes: [0, 1], nonce: "sha256(rawraw)" });
+    expect(idToken).toHaveBeenCalledWith({ provider: "apple", token: "tok", nonce: "rawraw" });
+  });
+  it("cancelled: nothing is sent to Supabase, and it isn't an error", async () => {
+    mockSignInAsync.mockRejectedValue({ code: "ERR_REQUEST_CANCELED" });
+    await expect(signInWithApple()).resolves.toEqual({ ok: false, cancelled: true });
+    expect(idToken).not.toHaveBeenCalled();
+  });
+  it("no identity token: a message, nothing sent", async () => {
+    mockSignInAsync.mockResolvedValue({ identityToken: null });
+    await expect(signInWithApple()).resolves.toMatchObject({ ok: false, cancelled: false, message: expect.stringMatching(/token/) });
+    expect(idToken).not.toHaveBeenCalled();
+  });
+  it("Apple unavailable: a message", async () => {
+    mockSignInAsync.mockRejectedValue({ code: "ERR_REQUEST_UNKNOWN" });
+    await expect(signInWithApple()).resolves.toMatchObject({ ok: false, cancelled: false, message: expect.stringMatching(/email/) });
+  });
+  it("Supabase refuses: a message", async () => {
+    mockSignInAsync.mockResolvedValue({ identityToken: "tok" });
+    idToken.mockResolvedValue({ data: { user: null }, error: { message: "bad" } } as never);
+    await expect(signInWithApple()).resolves.toMatchObject({ ok: false, message: expect.stringMatching(/Could not finish/) });
+  });
+  it("an existing account: the name Apple sent is written only where the profile has none", async () => {
+    mockSignInAsync.mockResolvedValue({ identityToken: "tok", fullName: { givenName: "Rana", familyName: "Khoury" } });
+    idToken.mockResolvedValue({ data: { user: user() }, error: null } as never);
+    await expect(signInWithApple()).resolves.toMatchObject({ ok: true, newAccount: false });
+    expect(mockUpdate.update).toHaveBeenCalledWith({ name: "Rana Khoury" });
+    expect(mockUpdate.is).toHaveBeenCalledWith("name", null);
+  });
+  it("no name from Apple: nothing is written", async () => {
+    mockSignInAsync.mockResolvedValue({ identityToken: "tok", fullName: { givenName: null, familyName: null } });
+    idToken.mockResolvedValue({ data: { user: user() }, error: null } as never);
+    await signInWithApple();
+    expect(mockUpdate.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("A2: a new account is told, and nothing is written until the person continues", () => {
+  it("a new Apple-only account: newAccount, and the name waits for Continue", async () => {
+    mockSignInAsync.mockResolvedValue({ identityToken: "tok", fullName: { givenName: "Rana" } });
+    idToken.mockResolvedValue({ data: { user: user({ created_at: now }) }, error: null } as never);
+    await expect(signInWithApple()).resolves.toEqual({ ok: true, newAccount: true, userId: "u1", name: "Rana" });
+    expect(mockUpdate.update).not.toHaveBeenCalled();
+    await saveAppleName("u1", "Rana");                              // Continue
+    expect(mockUpdate.update).toHaveBeenCalledWith({ name: "Rana" });
+  });
+  it.each([
+    ["created a minute ago", { created_at: new Date(Date.now() - 61_000).toISOString() }, false],
+    ["also has email (same-email linking, or an older account)", { created_at: now, identities: [{ provider: "email" }, { provider: "apple" }] }, false],
+    ["Apple listed first, plus email", { created_at: now, identities: [{ provider: "apple" }, { provider: "email" }] }, false],
+    ["just created, Apple only", { created_at: now }, true],
+    ["no creation time", { created_at: undefined }, false],
+  ])("%s → %s", (_l, o, expected) => {
+    expect(isNewAppleAccount(user(o) as never)).toBe(expected);
+  });
+});
+
+describe("A1: connect Apple from Profile (L1–L4)", () => {
+  const deps = (o: Partial<LinkDeps> = {}): LinkDeps & { link: jest.Mock; credential: jest.Mock } => ({
+    currentUser: jest.fn(async () => ({ id: "u1", identities: [{ provider: "email" }] })),
+    credential: jest.fn(async () => ({ kind: "ok", token: "tok", rawNonce: "raw", name: null })),
+    link: jest.fn(async () => ({ error: null })),
+    ...o,
+  }) as never;
+
+  it("L1: an email account and a new Apple ID: linked, with Apple's token and nonce only", async () => {
+    const d = deps();
+    await expect(connectApple(d)).resolves.toEqual({ ok: true });
+    expect(d.link).toHaveBeenCalledWith({ provider: "apple", token: "tok", nonce: "raw" });
+  });
+  it("L2: an Apple ID that has its own account: refused, nothing merged, not retried", async () => {
+    const d = deps({ link: jest.fn(async () => ({ error: { code: "identity_already_exists" } })) });
+    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.taken });
+    expect(d.link).toHaveBeenCalledTimes(1);
+  });
+  it("L3: the account already has Apple: refused before Apple's sheet or any call", async () => {
+    const d = deps({ currentUser: jest.fn(async () => ({ id: "u1", identities: [{ provider: "email" }, { provider: "apple" }] })) });
+    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.already });
+    expect(d.credential).not.toHaveBeenCalled();
+    expect(d.link).not.toHaveBeenCalled();
+  });
+  it("L4: Apple's sheet cancelled: nothing changes and nothing is said", async () => {
+    const d = deps({ credential: jest.fn(async () => ({ kind: "cancelled" as const })) });
+    await expect(connectApple(d)).resolves.toEqual({ ok: false, cancelled: true });
+    expect(d.link).not.toHaveBeenCalled();
+  });
+  it("signed out, or another account signed in, while Apple's sheet was open: nothing is linked", async () => {
+    const users = [{ id: "u1", identities: [] }, { id: "u2", identities: [] }];
+    const d = deps({ currentUser: jest.fn(async () => users.shift() ?? null) });
+    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.signedOut });
+    expect(d.link).not.toHaveBeenCalled();
+  });
+  it("manual linking off on the server: 'not available yet'", async () => {
+    const d = deps({ link: jest.fn(async () => ({ error: { code: "manual_linking_disabled" } })) });
+    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.off });
+  });
+  it("linking asks Apple for no name or email (they would not be used)", async () => {
+    mockSignInAsync.mockResolvedValue({ identityToken: "tok" });
+    const { liveLinkDeps } = jest.requireActual("../lib/appleLink");
+    await liveLinkDeps({ getUser: jest.fn(), linkIdentity: jest.fn() }).credential();
+    expect(mockSignInAsync).toHaveBeenCalledWith({ requestedScopes: [], nonce: "sha256(rawraw)" });
+  });
+
+  it("Profile: the button links and says so; refusals are shown; hidden once Apple is connected", async () => {
+    const d = deps({ link: jest.fn(async () => ({ error: { code: "identity_already_exists" } })) });
+    const r = await render(<ConnectApple user={{ id: "u1", identities: [{ provider: "email" }] }} deps={d} available={async () => true} />);
+    await fireEvent.press(await screen.findByTestId("apple-link-button"));
+    expect(await screen.findByText(LINK_TEXT.taken)).toBeTruthy();
+    d.link.mockResolvedValueOnce({ error: null });
+    await fireEvent.press(screen.getByTestId("apple-link-button"));
+    expect(await screen.findByText(LINK_TEXT.done)).toBeTruthy();
+    expect(screen.queryByTestId("apple-link-button")).toBeNull();
+    await r.rerender(<ConnectApple user={{ id: "u1", identities: [{ provider: "apple" }] }} deps={d} available={async () => true} />);
+    await r.unmount();
+    await render(<ConnectApple user={{ id: "u1", identities: [{ provider: "apple" }] }} deps={d} available={async () => true} />);
+    await waitFor(() => expect(screen.queryByTestId("apple-link")).toBeNull());
+  });
+  it("Profile: not shown where Apple isn't available (Android)", async () => {
+    await render(<ConnectApple user={{ id: "u1", identities: [] }} deps={deps()} available={async () => false} />);
+    await waitFor(() => expect(screen.queryByTestId("apple-link")).toBeNull());
+  });
+});
+
+describe("A3: Apple says the person stopped using Sign in with Apple here", () => {
+  const ids = [{ provider: "email" }, { provider: "apple", id: "001.abc", identity_data: { sub: "001.abc" } }];
+  const deps = (state: CheckDeps["state"], os = "ios") => ({ os, state, signOutHere: jest.fn(async () => {}), tell: jest.fn() });
+
+  it.each(["revoked", "not_found"] as const)("%s: this phone signs out and says why", async (s) => {
+    const d = deps(jest.fn(async () => s));
+    await expect(checkAppleCredential(ids, d)).resolves.toBe(true);
+    expect(d.state).toHaveBeenCalledWith("001.abc");
+    expect(d.signOutHere).toHaveBeenCalledTimes(1);
+    expect(d.tell).toHaveBeenCalledTimes(1);
+  });
+  it.each(["authorized", "transferred", "unknown"] as const)("%s: nothing happens", async (s) => {
+    const d = deps(jest.fn(async () => s));
+    await expect(checkAppleCredential(ids, d)).resolves.toBe(false);
+    expect(d.signOutHere).not.toHaveBeenCalled();
+  });
+  it("Apple can't be asked (offline, error): never signed out on doubt", async () => {
+    const d = deps(jest.fn(async () => { throw new Error("offline"); }));
+    await expect(checkAppleCredential(ids, d)).resolves.toBe(false);
+    expect(d.signOutHere).not.toHaveBeenCalled();
+  });
+  it("no Apple identity, or not an iPhone: Apple isn't asked", async () => {
+    const d1 = deps(jest.fn());
+    await checkAppleCredential([{ provider: "email" }], d1);
+    expect(d1.state).not.toHaveBeenCalled();
+    const d2 = deps(jest.fn(), "android");
+    await checkAppleCredential(ids, d2);
+    expect(d2.state).not.toHaveBeenCalled();
+  });
+  it("the Apple user id is the identity's sub (older servers: its id)", () => {
+    expect(appleUserId([{ provider: "apple", id: "x", identity_data: { sub: "001.sub" } }])).toBe("001.sub");
+    expect(appleUserId([{ provider: "apple", id: "001.id" }])).toBe("001.id");
+    expect(appleUserId([{ provider: "google", id: "g" }])).toBeNull();
+  });
+});
+
+describe("L7: Apple's private relay addresses are ordinary addresses to the app", () => {
+  it.each(["abc123@privaterelay.appleid.com", "xyz789@private.icloud.com"])("%s: signs in; the address is neither filtered nor rewritten", async (email) => {
+    mockSignInAsync.mockResolvedValue({ identityToken: "tok" });
+    idToken.mockResolvedValue({ data: { user: user({ created_at: now, email }) }, error: null } as never);
+    await expect(signInWithApple()).resolves.toMatchObject({ ok: true, newAccount: true });
+  });
+  it("no code in the app filters email domains", () => {
+    const files = ["lib/appleAuth.ts", "lib/appleLink.ts", "app/sign-in.tsx", "lib/myProfile.ts"];
+    for (const f of files) expect(code(f)).not.toMatch(/privaterelay|icloud\.com|endsWith\(\s*["']@/);
+  });
+});
+
+describe("L8: no account is ever found by name, phone or email in the sign-in and linking code", () => {
+  it.each(["lib/appleAuth.ts", "lib/appleLink.ts", "components/ConnectApple.tsx"])("%s", (f) => {
+    const src = code(f);
+    expect(src).not.toMatch(/\.(eq|ilike|like|match)\(\s*["'](phone|email|name)["']/);
+    expect(src).not.toMatch(/from\(\s*["']profiles["']\)\s*\.select/);
+    expect(src).not.toMatch(/\.rpc\(/);
+  });
+});
+
+describe("deletion after connecting Apple", () => {
+  it("an email account that connected Apple is deleted through Apple (revocation), like an Apple-only account", () => {
+    const { appleDeletionOn } = jest.requireActual("../lib/appleDeletion");
+    expect(appleDeletionOn("1", "ios", { identities: [{ provider: "email" }] })).toBe(false);
+    expect(appleDeletionOn("1", "ios", { identities: [{ provider: "email" }, { provider: "apple" }] })).toBe(true);
+    expect(appleDeletionOn("1", "ios", { identities: [{ provider: "google" }, { provider: "apple" }] })).toBe(true);
+  });
+});
