@@ -1,5 +1,8 @@
 # Sign in with Apple: launch audit and remaining steps (2 Dec)
 
+> **Identifiers (3 Dec):** MatchSlot — production `app.matchslot.mobile`, staging `app.matchslot.mobile.staging`, schemes `matchslot` / `matchslot-staging`. The single authoritative configuration checklist is the project doc "MatchSlot — configuration steps outside DNS"; this page keeps the audit and the device checks.
+
+
 **Mandatory for the iOS launch (Paul, 2 Dec).**
 
 **Why it is mandatory:**
@@ -12,7 +15,7 @@
 | Area | Status |
 |---|---|
 | Native sign-in (`mobile/lib/appleAuth.ts`, `app/sign-in.tsx`) | **Built.** `expo-apple-authentication`, SHA-256 nonce, `signInWithIdToken`; HIG button (CONTINUE, BLACK); iOS only; the name is written once, only if missing; no email or name asked again |
-| Supabase Apple provider | **Live: on** (read 2 Dec; client ID expected `app.courtbook.mobile`, set 13 Nov). **Staging: off.** Native only, so no Services ID, key or secret rotation in Supabase |
+| Supabase Apple provider | **Live: on** (read 2 Dec; client ID expected `app.courtbook.mobile`, set 13 Nov; at the production cutover `app.matchslot.mobile` is **added** beside it and the old one removed only after the CourtBook apps are retired). **Staging: off.** Native only, so no Services ID, key or secret rotation in Supabase |
 | Session persistence and sign-out | **Built.** Supabase session in SecureStore; sign-out `local`; Apple has no session to end. Apple credential-state check on launch: **proposed (#187, A3)** |
 | New accounts and linking | **Gap.** Automatic linking works only when Apple shares the same real email. With Hide My Email, a separate account is created. **#187:** A1 (Profile → Connect Apple, `linkIdentity` with an ID token; needs manual linking on) and A2 (a notice on a new Apple account) |
 | Private relay email | **Configuration gap.** Mail to `@privaterelay.appleid.com` / `@private.icloud.com` is delivered only from senders registered with Apple and authenticated by SPF/DKIM. That covers sign-in codes (needed for an Apple user on the website or Android) and notices |
@@ -22,19 +25,19 @@
 ## Remaining, in order
 
 1. **Paul, Apple Developer:**
-   - Sign in with Apple on `app.courtbook.mobile` (primary) and on `app.courtbook.mobile.staging` (grouped with the
+   - Sign in with Apple on `app.matchslot.mobile` (primary) and on `app.matchslot.mobile.staging` (grouped with the
      primary);
    - the Sign in with Apple key (`.p8`, Key ID, Team ID);
    - Email Sources for the private relay.
-2. **Paul, Supabase staging:** the Apple provider on, client ID `app.courtbook.mobile.staging`; manual linking on.
+2. **Paul, Supabase staging:** the Apple provider on, client ID `app.matchslot.mobile.staging`; manual linking on.
 3. **Aux:** #187 (A1–A4), reviewed; no build.
-4. **Paul, Vercel `courtbook-staging`:** `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_CLIENT_ID=app.courtbook.mobile.staging`,
+4. **Paul, Vercel `courtbook-staging`:** `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_CLIENT_ID=app.matchslot.mobile.staging`,
    `APPLE_SIGNIN_KEY`, `DELETION_INTENT_SECRET`. Then Main redeploys with approval and checks the route answers 401,
    not 503.
 5. **Approval:** a staging iOS build. Then **physical-device checks** on an iPhone with disposable Apple IDs: S1–S9
    below and RV-E1 (a)–(d).
 6. **Production, separate approvals, at the live rollout:**
-   - Vercel production settings with `APPLE_CLIENT_ID=app.courtbook.mobile`;
+   - Vercel production settings with `APPLE_CLIENT_ID=app.matchslot.mobile`;
    - manual linking on live;
    - the production client ID confirmed;
    - the TestFlight build;
@@ -52,6 +55,6 @@
 | S5 | An existing email-code account with the same real email, then Apple (Share My Email) | the **same** account (automatic linking) |
 | S6 | An existing email account, then Profile → Connect Apple (Hide My Email ID) | linked; afterwards Apple sign-in opens this account |
 | S7 | Connect an Apple ID that already has its own account | refused with the A1 message; nothing merged |
-| S8 | iPhone Settings → Apple ID → Sign in with Apple → CourtBook → Stop Using; reopen the app | signed out with a message (A3) |
+| S8 | iPhone Settings → Apple ID → Sign in with Apple → MatchSlot → Stop Using; reopen the app | signed out with a message (A3) |
 | S9 | A sign-in code to a relay address (website, Android) | arrives through the relay, once the sender is registered |
 | RV-E1 (a)–(d) | `apple-revocation.md` | as specified there; after (a), Apple sign-in again shows the first-time consent sheet (revoked) |
