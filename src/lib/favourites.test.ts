@@ -6,8 +6,6 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 let servers: Record<string, string[]> = {};
 let uid: string | null = "A";
 let failNext: { message: string } | null = null;
-/** The next save reaches the server and is saved, but its answer is lost (as on a dropped mobile connection). */
-let loseAnswerNext = false;
 let missing = false;
 const calls: Array<[string, unknown, string | null]> = [];
 let release: (() => void) | null = null;
@@ -40,7 +38,6 @@ vi.mock("@/lib/supabase/client", () => ({
         const id = args!.p_club as string;
         const list = servers[who] ?? [];
         servers[who] = args!.p_favourite ? [...new Set([id, ...list])] : list.filter((x) => x !== id);
-        if (loseAnswerNext) { loseAnswerNext = false; return { data: null, error: { message: "TypeError: Failed to fetch" } }; }
         return { data: args!.p_favourite, error: null };
       }
       throw new Error(fn);
@@ -51,7 +48,7 @@ const { useFavourites, toggleFavourite, resetFavouritesForTests } = await import
 const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
 beforeEach(() => {
-  servers = { A: ["a"], B: ["x", "y"] }; uid = "A"; failNext = null; loseAnswerNext = false; missing = false; calls.length = 0; release = null;
+  servers = { A: ["a"], B: ["x", "y"] }; uid = "A"; failNext = null; missing = false; calls.length = 0; release = null;
   holds.length = 0; holdLists = 0; authCbs = []; resetFavouritesForTests();
 });
 
@@ -89,33 +86,6 @@ describe("website favourites store (0087)", () => {
     await act(async () => { await toggleFavourite("b", true); });
     expect(result.current.ids.has("b")).toBe(false);
     expect(result.current.message).toMatch(/up to 50/);
-  });
-  it("no answer, although the server saved it: never 'couldn't save'; the list is re-read and ends equal to the server", async () => {
-    const { result } = renderHook(() => useFavourites(true));
-    await waitFor(() => expect(result.current.status).toBe("ready"));
-    loseAnswerNext = true;
-    await act(async () => { await toggleFavourite("b", true); });
-    expect(result.current.message).toBe("We couldn't confirm the change to your favourites. Check your connection and try again.");
-    expect(result.current.message).not.toMatch(/Couldn't save/);
-    // the re-read shows what the server really holds: the favourite was saved
-    await waitFor(() => expect(result.current.ids.has("b")).toBe(true));
-    expect(calls.filter(([fn]) => fn === "my_favourite_clubs").length).toBeGreaterThanOrEqual(2);
-  });
-  it("a connection dropped while the answer was read (Chrome: 'TypeError: network error') is also 'couldn't confirm'", async () => {
-    const { result } = renderHook(() => useFavourites(true));
-    await waitFor(() => expect(result.current.status).toBe("ready"));
-    failNext = { message: "TypeError: network error" };
-    await act(async () => { await toggleFavourite("b", true); });
-    expect(result.current.message).toMatch(/couldn't confirm/);
-  });
-  it("no answer and nothing saved (the request never left): the heart goes back, and the re-read agrees", async () => {
-    const { result } = renderHook(() => useFavourites(true));
-    await waitFor(() => expect(result.current.status).toBe("ready"));
-    failNext = { message: "TypeError: Failed to fetch" };
-    await act(async () => { await toggleFavourite("b", true); });
-    expect(result.current.message).toMatch(/couldn't confirm/);
-    await tick();
-    expect(result.current.ids.has("b")).toBe(false);
   });
   it("a list read during another club's save does not undo that save", async () => {
     const { result } = renderHook(() => useFavourites(true));

@@ -14,7 +14,6 @@ import { PASSWORD_HELP, PASSWORD_LINK, passwordErrorText, passwordReady, passwor
 import { color, radius, TOUCH } from "../lib/theme";
 import { CODE_MAX, cleanCode, codeReady } from "../lib/otpCode";
 import { safeReturnPath } from "../lib/safeReturn";
-import { AlertText } from "../components/Text";
 
 type Stage = "email" | "code";
 
@@ -211,7 +210,7 @@ export default function SignIn() {
       {passwordMode !== "off" && <PasswordSignIn mode={passwordMode} onDone={finish} />}
 
       {busy && <ActivityIndicator style={styles.spinner} />}
-      {error !== null && <AlertText style={styles.error} accessibilityRole="alert">{error}</AlertText>}
+      {error !== null && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
     </ScrollView>
     </KeyboardAware>
   );
@@ -268,7 +267,7 @@ function PasswordSignIn({ mode, onDone }: { mode: Exclude<PasswordSignInMode, "o
         style={[styles.secondary, (busy || !ready) && styles.disabled]} onPress={go} disabled={busy || !ready}>
         <Text style={styles.secondaryText}>{staging ? "Sign in to the test account" : "Sign in"}</Text>
       </Pressable>
-      {error !== null && <AlertText style={styles.error} accessibilityRole="alert">{error}</AlertText>}
+      {error !== null && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
     </View>
   );
 }

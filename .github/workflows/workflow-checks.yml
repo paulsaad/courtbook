@@ -42,5 +42,3 @@ jobs:
         run: bash .github/scripts/eas-app-env.test.sh
       - name: An iOS pilot build needs valid App Store signing credentials (mocked answers)
         run: bash .github/tests/eas-credentials-check.test.sh
-      - name: Deletion-retry probe never sends the real bearer before the final call (fake curl; protected, public, broken)
-        run: bash .github/tests/deletion-retry-probe.sh

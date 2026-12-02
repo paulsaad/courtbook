@@ -54,7 +54,7 @@ export default function Help() {
         <View style={styles.card} testID="recent-players">
           <Text variant="label">Who do you want to report?</Text>
           {players.isLoading ? <Loading label="Loading players" />
-            : players.isError && !players.data ? <Text variant="secondary">Couldn't load your recent players. Try again later.</Text>
+            : players.isError ? <Text variant="secondary">Couldn't load your recent players. Try again later.</Text>
             : (players.data ?? []).length === 0 ? <Text variant="secondary">No players from your recent games.</Text>
             : (players.data ?? []).map((p) => (
               <Pressable key={p.profile_id} accessibilityRole="button" accessibilityLabel={`Report ${p.name ?? "player"}`} onPress={() => setReporting(p)}

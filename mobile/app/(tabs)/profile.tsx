@@ -28,7 +28,6 @@ import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
-import { AlertText } from "../../components/Text";
 
 /**
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
@@ -108,7 +107,7 @@ export default function Profile() {
         <Loading label="Checking sign-in" />
       ) : session.status === "signed-out" ? (
         <>
-          {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert" testID="profile-signout-all-problem">{allProblem}</AlertText> : null}
+          {allProblem ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert" testID="profile-signout-all-problem">{allProblem}</Text> : null}
           <SignInPrompt title="Your profile" body="Sign in to set your levels, see your activity and manage your account." />
         </>
       ) : (
@@ -134,7 +133,7 @@ export default function Profile() {
           <Button label={missing.length ? "Add your details" : "Edit your details"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-edit-details" />
           <Button label="Sign out" variant="secondary" busy={busy} onPress={signOut} />
           <Button label={SIGN_OUT_ALL.button} variant="quiet" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
-          {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
+          {allProblem ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</Text> : null}
         </View>
       )}
       {userId ? (

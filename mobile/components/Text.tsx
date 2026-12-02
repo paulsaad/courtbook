@@ -1,6 +1,5 @@
 import { Platform, StyleSheet, Text as RNText, useWindowDimensions, type StyleProp, type TextProps, type TextStyle } from "react-native";
 import { color, font, MAX_FONT_SCALE } from "../lib/theme";
-import { plainText, useAnnounce } from "../lib/announce";
 
 /**
  * The type scale. Readability floor from the approved design: body 16–17, secondary 15,
@@ -23,24 +22,7 @@ export type Variant = keyof typeof variants;
 
 export function Text({ variant = "body", style, maxFontSizeMultiplier = MAX_FONT_SCALE, ...rest }: TextProps & { variant?: Variant }) {
   const capped = useCappedLineHeight([variants[variant], style], maxFontSizeMultiplier, rest.allowFontScaling);
-  const alert = useAlertProps(rest);
-  return <RNText maxFontSizeMultiplier={maxFontSizeMultiplier} style={[variants[variant], style, capped]} {...alert} {...rest} />;
-}
-
-/**
- * React Native's own Text, unstyled, for screens that use it, with the same read-out as Text when it is an alert.
- * Use it for a message that appears after an action, with `accessibilityRole="alert"`.
- */
-export function AlertText(props: TextProps) {
-  const alert = useAlertProps(props);
-  return <RNText {...alert} {...props} />;
-}
-
-/** A Text with the alert role is read out when it appears (lib/announce.ts); on Android it is also a polite live region. */
-function useAlertProps(p: TextProps): Pick<TextProps, "accessibilityLiveRegion"> {
-  const isAlert = p.accessibilityRole === "alert" || p.role === "alert";
-  useAnnounce(isAlert ? plainText(p.children) : null, { liveRegion: true });
-  return isAlert ? { accessibilityLiveRegion: "polite" } : {};
+  return <RNText maxFontSizeMultiplier={maxFontSizeMultiplier} style={[variants[variant], style, capped]} {...rest} />;
 }
 
 /**

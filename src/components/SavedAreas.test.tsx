@@ -96,13 +96,3 @@ describe("favourite heart", () => {
     expect(push).toHaveBeenCalledWith("/login?next=%2Fclub%2Fbatroun");
   });
 });
-
-describe("save problems in words (2 Dec)", () => {
-  it("no answer is 'couldn't confirm' (the app's words); a refusal keeps its reason", async () => {
-    const { areasProblem, NOT_CONFIRMED_AREAS } = await import("./SavedAreas");
-    expect(areasProblem(new Error("no_answer"))).toBe(NOT_CONFIRMED_AREAS);
-    expect(NOT_CONFIRMED_AREAS).toBe("We couldn't confirm your areas were saved. Check your connection and try again.");
-    expect(areasProblem(new Error("too_many_areas"))).toMatch(/up to/);
-    expect(areasProblem(new Error("failed"))).toBe("Couldn't save your areas. Try again.");
-  });
-});

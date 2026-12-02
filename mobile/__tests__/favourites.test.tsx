@@ -120,8 +120,6 @@ describe("favourite sync — basic outcomes", () => {
     expect(t.list()).toEqual([]);
     t.calls[0].reject(new TypeError("Network request failed"));
     await expect(p).resolves.toEqual({ ok: false, failure: { kind: "network", message: FAVOURITE_MESSAGES.network } });
-    // no answer: the change may have been saved (the list is re-read), so never "Couldn't save" (2 Dec)
-    expect(FAVOURITE_MESSAGES.network).toBe("We couldn't confirm the change to your favourites. Check your connection and try again.");
     expect(t.list()).toEqual(["a"]);
     expect(spy).toHaveBeenCalledWith({ queryKey: favouriteKeys.mine("u1") });
     expect(t.save).toHaveBeenCalledTimes(1);

@@ -5,7 +5,7 @@ import { GROUP_LABEL, GUIDE, levelGroup } from "@shared/levels";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { Button } from "./Button";
-import { saveProblem, useSaveLevel } from "../lib/myProfile";
+import { useSaveLevel } from "../lib/myProfile";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme";
 
 /**
@@ -26,7 +26,7 @@ export function LevelSheet({ sport, sportName, current, onClose }: { sport: stri
     if (!sport) return;
     setProblem(null);
     try { await save.mutateAsync({ sport, level }); onClose(); }
-    catch (e) { setProblem(saveProblem(e)); }     // same words as My details: closed account, no answer, or other
+    catch { setProblem("Not saved. Check your connection and try again."); }
   };
   const close = () => { if (!save.isPending) onClose(); };
 

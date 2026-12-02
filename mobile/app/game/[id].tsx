@@ -144,6 +144,6 @@ export default function GameScreen() {
 /** What the person is told after an action. "Done" needs no message: the refreshed game shows it. */
 function report(o: ActionOutcome) {
   if (o.kind === "refused") Alert.alert("Not done", o.failure.message);
-  if (o.kind === "uncertain") Alert.alert("Couldn't confirm", "The connection dropped. Check the game before trying again.");
+  if (o.kind === "uncertain") Alert.alert("Couldn't confirm", "The connection dropped. The game has been refreshed — check it before trying again.");
   if (o.kind === "signed-out") router.push("/sign-in");
 }
