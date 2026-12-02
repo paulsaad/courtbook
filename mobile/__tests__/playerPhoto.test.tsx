@@ -48,17 +48,30 @@ describe("uploading", () => {
     await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message: PHOTO_TEXT.signedOut });
     expect(d.send).not.toHaveBeenCalled();
   });
+  // Main's contract, docs/profile-photo/API.md (#189)
   it.each([
-    [401, PHOTO_TEXT.signedOut], [403, PHOTO_TEXT.closed], [413, PHOTO_TEXT.tooLarge], [415, PHOTO_TEXT.notImage],
-    [429, PHOTO_TEXT.tooMany], [500, PHOTO_TEXT.failed], [200, PHOTO_TEXT.failed],   // 200 without a version: not a success
+    [400, PHOTO_TEXT.noFile], [401, PHOTO_TEXT.signedOut], [403, PHOTO_TEXT.closed], [413, PHOTO_TEXT.tooLarge],
+    [415, PHOTO_TEXT.notImage], [429, PHOTO_TEXT.tooMany], [500, PHOTO_TEXT.failed], [502, PHOTO_TEXT.failed],
   ])("the route answers %i → %s (sent once, never retried)", async (status, message) => {
-    const d = deps({ send: jest.fn(async () => ({ status, body: status === 200 ? {} : { error: "x" } })) });
+    const d = deps({ send: jest.fn(async () => ({ status, body: null })) });
     await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message });
     expect(d.send).toHaveBeenCalledTimes(1);
   });
-  it("no answer (network): failed, previous photo unchanged", async () => {
+  it.each([403, 429])("%i: the server's own sentence is shown (contract)", async (status) => {
+    const d = deps({ send: jest.fn(async () => ({ status, body: { error: "Your account is suspended, so you cannot change your photo." } })) });
+    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message: "Your account is suspended, so you cannot change your photo." });
+  });
+  it("the unreadable-image text never mentions HEIC (the server accepts JPEG, PNG, WebP; the phone sends JPEG)", () => {
+    expect(PHOTO_TEXT.notImage).toBe("That file is not a photo we can read. Try a JPEG, PNG or WebP.");
+  });
+  it("sent but no answer (network): NOT 'failed' — it may be stored; uncertain, not retried", async () => {
     const d = deps({ send: jest.fn(async () => { throw new TypeError("Network request failed"); }) });
-    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message: PHOTO_TEXT.failed });
+    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true });
+    expect(d.send).toHaveBeenCalledTimes(1);
+  });
+  it("200 without a readable version: stored but unreadable answer → uncertain", async () => {
+    const d = deps({ send: jest.fn(async () => ({ status: 200, body: {} })) });
+    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true });
   });
 });
 
@@ -96,6 +109,14 @@ describe("reading", () => {
     await act(() => new Promise((r) => setTimeout(r, 50)));                                     // and the screen has drawn it (React Query notifies on a timer)
     expect(screen.queryByTestId("avatar-photo-p1", { includeHiddenElements: true })).toBeNull();
   });
+  it("protected pictures are kept in memory only, never written to the image disk cache", () => {
+    for (const f of ["components/Avatar.tsx", "components/ProfilePhoto.tsx"]) {
+      const src = readFileSync(join(__dirname, "..", f), "utf8");
+      const images = src.match(/<Image\b[^>]*>/g) ?? [];
+      expect(images.length).toBeGreaterThan(0);
+      for (const tag of images) expect(tag).toContain('cachePolicy="memory"');
+    }
+  });
   it("screen readers skip the picture: the name is always written beside it", async () => {
     await render(wrap(<Avatar id="p1" name="Rana" version={undefined} />));
     const box = screen.getByTestId("avatar-p1", { includeHiddenElements: true });
@@ -129,6 +150,35 @@ describe("Profile: add, change, remove", () => {
     await fireEvent.press(await screen.findByText(PHOTO_TEXT.change));
     expect(await screen.findByText(PHOTO_TEXT.tooMany)).toBeTruthy();
     expect(screen.getByText(PHOTO_TEXT.remove)).toBeTruthy();
+  });
+  it("an upload with no answer: 'not confirmed', and my version is read again from the server (no retry)", async () => {
+    mine(5);
+    const d = deps({ send: jest.fn(async () => { throw new TypeError("Network request failed"); }) });
+    await render(wrap(<ProfilePhotoActions userId="me" pick={async () => file} deps={() => d} />));
+    await fireEvent.press(await screen.findByText(PHOTO_TEXT.change));
+    expect(await screen.findByText(PHOTO_TEXT.unconfirmed)).toBeTruthy();
+    await waitFor(() => expect(mockRpc.mock.calls.filter((c) => c[0] === "my_photo_version").length).toBeGreaterThan(1));
+    expect(d.send).toHaveBeenCalledTimes(1);
+  });
+  it("an answer that arrives after another account signed in says nothing to that account", async () => {
+    mine(null);
+    let answer: (v: { status: number; body: unknown }) => void = () => {};
+    const d = deps({ send: jest.fn(() => new Promise((res) => { answer = res; })) });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = await render(<QueryClientProvider client={qc}><ProfilePhotoActions userId="me" pick={async () => file} deps={() => d} /></QueryClientProvider>);
+    await fireEvent.press(await screen.findByTestId("photo-choose"));
+    await view.rerender(<QueryClientProvider client={qc}><ProfilePhotoActions userId="someone-else" pick={async () => file} deps={() => d} /></QueryClientProvider>);
+    await act(async () => { answer({ status: 429, body: { error: "too many" } }); });
+    expect(screen.queryByText("too many")).toBeNull();
+    expect(screen.queryByTestId("photo-problem")).toBeNull();
+  });
+  it("a photo that can't be prepared on the phone: its own message, nothing sent", async () => {
+    mine(null);
+    const d = deps();
+    await render(wrap(<ProfilePhotoActions userId="me" pick={async () => { throw new Error("decode"); }} deps={() => d} />));
+    await fireEvent.press(await screen.findByTestId("photo-choose"));
+    expect(await screen.findByText(PHOTO_TEXT.prepareFailed)).toBeTruthy();
+    expect(d.send).not.toHaveBeenCalled();
   });
   it("an upload that works: saved, and my version is read again", async () => {
     mine(null);

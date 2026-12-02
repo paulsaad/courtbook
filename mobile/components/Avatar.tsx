@@ -22,7 +22,7 @@ export function Avatar({ id, name, version, size = 28 }: { id: string; name: str
 /** Only for a player with a visible photo: the image is read once per version, initials until (or unless) it arrives. */
 function Photo({ id, version, box, fallback }: { id: string; version: number; box: object; fallback: React.ReactElement }) {
   const img = usePhotoImage(id, version);
-  return img.data ? <Image source={{ uri: img.data }} style={box} contentFit="cover" testID={`avatar-photo-${id}`} /> : fallback;
+  return img.data ? <Image source={{ uri: img.data }} style={box} contentFit="cover" cachePolicy="memory" testID={`avatar-photo-${id}`} /> : fallback;
 }
 
 const styles = StyleSheet.create({

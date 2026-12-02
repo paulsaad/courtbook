@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, StyleSheet, Text as RNText, View } from "react-native";
 import { Image } from "expo-image";
 import { Button } from "./Button";
@@ -16,7 +16,7 @@ export function MyPhoto({ userId, name, style }: { userId: string; name: string 
   const img = usePhotoImage(userId, v.data ?? null);
   return (
     <View style={[style, { overflow: "hidden" }]} accessible={false} testID="my-photo">
-      {img.data ? <Image source={{ uri: img.data }} style={StyleSheet.absoluteFill} contentFit="cover" testID="my-photo-image" />
+      {img.data ? <Image source={{ uri: img.data }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" testID="my-photo-image" />
         : <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.initials}>{initials(name)}</RNText>}
     </View>
   );
@@ -37,16 +37,23 @@ export function ProfilePhotoActions({ userId, pick, deps, remove }: {
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const has = v.data != null;
+  // An answer that arrives after this account was signed out or switched says nothing about the account now shown.
+  const owner = useRef(userId);
+  useEffect(() => { owner.current = userId; setSaid(null); setBusy(null); }, [userId]);
+  const mine = (id: string) => owner.current === id;
 
   async function choose() {
     setSaid(null);
+    const who = userId;
     let file: Prepared | null;
-    try { file = await (pick ?? pickSquarePhoto)(); } catch { setSaid({ ok: false, text: PHOTO_TEXT.failed }); return; }
-    if (!file) return;                                             // cancelled: nothing sent, nothing said
+    try { file = await (pick ?? pickSquarePhoto)(); } catch { if (mine(who)) setSaid({ ok: false, text: PHOTO_TEXT.prepareFailed }); return; }
+    if (!file || !mine(who)) return;                               // cancelled (or another account now): nothing sent
     setBusy("upload");
     const r = await uploadPhoto(file, (deps ?? liveUploadDeps)());
+    changed();                                                      // whatever happened, the server's version is read again
+    if (!mine(who)) return;
     setBusy(null);
-    if (r.ok) { changed(); setSaid({ ok: true, text: PHOTO_TEXT.saved }); } else setSaid({ ok: false, text: r.message });
+    if (r.ok) setSaid({ ok: true, text: PHOTO_TEXT.saved }); else setSaid({ ok: false, text: r.message });
   }
 
   function confirmRemove() {
@@ -54,10 +61,13 @@ export function ProfilePhotoActions({ userId, pick, deps, remove }: {
     Alert.alert(PHOTO_TEXT.removeTitle, PHOTO_TEXT.removeBody, [
       { text: "Cancel", style: "cancel" },
       { text: PHOTO_TEXT.remove, style: "destructive", onPress: async () => {
+        const who = userId;
         setBusy("remove");
         const r = await (remove ?? removePhoto)();
+        changed();
+        if (!mine(who)) return;
         setBusy(null);
-        if (r.ok) { changed(); setSaid({ ok: true, text: PHOTO_TEXT.removed }); } else setSaid({ ok: false, text: r.message ?? PHOTO_TEXT.removeFailed });
+        if (r.ok) setSaid({ ok: true, text: PHOTO_TEXT.removed }); else setSaid({ ok: false, text: r.message ?? PHOTO_TEXT.removeFailed });
       } },
     ]);
   }

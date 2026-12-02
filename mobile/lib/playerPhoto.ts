@@ -33,7 +33,11 @@ export const PHOTO_TEXT = {
   who: "Only you and players in your games can see it.",
   offline: "You're offline. Connect and try again.",
   tooLarge: "That photo is too large. Pick a smaller one.",
-  notImage: "That file isn't a photo we can read. Pick a JPEG, PNG or HEIC photo.",
+  // texts follow Main's contract (docs/profile-photo/API.md, #189); HEIC is never sent: the phone re-encodes to JPEG
+  notImage: "That file is not a photo we can read. Try a JPEG, PNG or WebP.",
+  noFile: "Choose a photo to upload.",
+  unconfirmed: "We couldn't confirm whether your new photo was saved. Check your profile again in a moment.",
+  prepareFailed: "That photo couldn't be prepared. Try another one.",
   tooMany: "You've changed your photo many times in the last hour. Try again later.",
   closed: "This account can't change its photo.",
   signedOut: "Sign in again, then try once more.",
@@ -43,7 +47,8 @@ export const PHOTO_TEXT = {
   removed: "Photo removed.",
 } as const;
 
-export type UploadResult = { ok: true; version: number } | { ok: false; message: string };
+/** uncertain: the photo may have been stored (no answer): the caller re-reads the server, never retries on its own */
+export type UploadResult = { ok: true; version: number } | { ok: false; message: string; uncertain?: true };
 
 /** A picked image, ready to send: its local file, type and size. */
 export type Prepared = { uri: string; type: string; size: number | null };
@@ -62,14 +67,18 @@ export async function uploadPhoto(file: Prepared, d: UploadDeps): Promise<Upload
   const token = await d.token();
   if (!token || !d.server) return { ok: false, message: PHOTO_TEXT.signedOut };
   let r: { status: number; body: unknown };
-  try { r = await d.send(`${d.server}/api/player-photo`, token, file); } catch { return { ok: false, message: PHOTO_TEXT.failed }; }
-  const version = (r.body as { version?: unknown } | null)?.version;
-  if (r.status === 200 && typeof version === "number") return { ok: true, version };
+  try { r = await d.send(`${d.server}/api/player-photo`, token, file); }
+  catch { return { ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true }; }   // sent, no answer: it may be stored
+  const body = r.body as { version?: unknown; error?: unknown } | null;
+  const said = typeof body?.error === "string" && body.error.trim() ? body.error.trim().slice(0, 200) : null;
+  if (r.status === 200 && typeof body?.version === "number") return { ok: true, version: body.version };
+  if (r.status === 200) return { ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true };   // stored, unreadable answer
+  if (r.status === 400) return { ok: false, message: PHOTO_TEXT.noFile };
   if (r.status === 401) return { ok: false, message: PHOTO_TEXT.signedOut };
-  if (r.status === 403) return { ok: false, message: PHOTO_TEXT.closed };
+  if (r.status === 403) return { ok: false, message: said ?? PHOTO_TEXT.closed };
   if (r.status === 413) return { ok: false, message: PHOTO_TEXT.tooLarge };
   if (r.status === 415) return { ok: false, message: PHOTO_TEXT.notImage };
-  if (r.status === 429) return { ok: false, message: PHOTO_TEXT.tooMany };
+  if (r.status === 429) return { ok: false, message: said ?? PHOTO_TEXT.tooMany };
   return { ok: false, message: PHOTO_TEXT.failed };
 }
 
@@ -118,6 +127,7 @@ export function useMatchPhotoVersions(matchId: string | null | undefined, signed
   return useQuery({
     queryKey: photoKeys.versions(matchId ?? ""),
     enabled: !!matchId && signedIn,
+    refetchOnMount: "always",   // contract: re-read whenever the game screen is shown (a block or a removal shows at once)
     queryFn: async () => {
       const { data, error } = await supabase.rpc("match_photo_versions", { p_match: matchId });
       if (error) throw error;

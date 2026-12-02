@@ -121,7 +121,7 @@ export default function Profile() {
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} selectable numberOfLines={1}>{email ?? "your account"}</Text>
             </View>
           </View>
-          <ProfilePhotoActions userId={session.session.user.id} />
+          <ProfilePhotoActions key={session.session.user.id} userId={session.session.user.id} />
           <View style={styles.detailRows} testID="profile-details">
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Contact phone</Text>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={details.data?.phone ? styles.value : styles.missing} selectable>
