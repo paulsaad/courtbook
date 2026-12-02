@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { isNetworkFailure } from "@/lib/actionError";
+import { isNoAnswer } from "@/lib/actionError";
 import { areasPayload, parsePlayingPrefs, type PlayingArea, type PlayingPrefs } from "@/lib/places";
 import type { Prefs } from "@/lib/prefs";
 
@@ -31,7 +31,7 @@ export function usePlaying(signedIn: boolean) {
   /** The answer to a save never arrived ("Failed to fetch", a timeout): it may have been saved. Re-read the account, so
    *  the screen ends showing what is really saved, and throw "no_answer" (never "failed": that would claim it wasn't). */
   const noAnswer = (error: { message?: string } | null) => {
-    if (!error || !isNetworkFailure(error.message)) return false;
+    if (!error || !isNoAnswer(error.message)) return false;
     setReads((n) => n + 1);
     return true;
   };

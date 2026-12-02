@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { directionsUrl } from "@/lib/places";
-import FavouriteHeart from "@/components/FavouriteHeart";
+import FavouriteHeart, { FavouriteMessage } from "@/components/FavouriteHeart";
 
 export type ClubHead = {
   id: string; lat: number | string | null; lng: number | string | null;
@@ -28,6 +28,7 @@ export default function ClubHeader({ club, tab, signedIn = false }: { club: Club
         <h1 className="text-2xl font-semibold tracking-tight">{club.name}</h1>
         <FavouriteHeart clubId={club.id} clubName={club.name} slug={club.slug} signedIn={signedIn} />
       </div>
+      <FavouriteMessage signedIn={signedIn} className="mt-1" />
       {/* Said in words, at the size it is read at. The cover's own badge disappears into three
           pixels once a listing scales it down, so it cannot be what carries this. */}
       {club.is_demo && (

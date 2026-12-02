@@ -1,6 +1,6 @@
 "use client";
 
-import { isNetworkFailure } from "@/lib/actionError";
+import { isNoAnswer } from "@/lib/actionError";
 import { useEffect, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -128,7 +128,7 @@ export async function toggleFavourite(clubId: string, on: boolean) {
   let error: { message?: string } | null = null;
   try { ({ error } = await createClient().rpc("set_club_favourite", { p_club: clubId, p_favourite: on })); }
   catch { error = { message: "network" }; }   // the request never got an answer
-  if (error && isNetworkFailure(error.message)) error = { message: "network" };
+  if (error && isNoAnswer(error.message)) error = { message: "network" };
   if (g !== gen) return;                  // the account changed meanwhile: this answer is about someone else's list
   pending.delete(clubId);
   const saving = new Set(state.saving); saving.delete(clubId);

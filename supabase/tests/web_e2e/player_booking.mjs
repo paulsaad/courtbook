@@ -8,6 +8,7 @@
 //   P5  the club page now shows that time as booked; My bookings lists it
 //   P6  the player cancels it from the booking page
 //   P7  a player cannot open the staff calendar
+//   P8  a favourite whose answer is lost (saved, answer dropped): "couldn't confirm", and the heart ends as the server has it
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { jwt, API_URL, API_DB } from "../api/lib.mjs";
@@ -136,6 +137,26 @@ try {
   // ---- P7 ----------------------------------------------------------------------------------------------------------
   await page.goto(`${WEB}/staff/batroun`, settled);
   check(await page.getByText(/You are not staff at /).count() > 0, "P7 a player cannot open the staff calendar");
+
+  // ---- P8 a favourite whose answer is lost -------------------------------------------------------------------------
+  // the save really reaches the database and commits; then the browser's connection drops before the page reads the
+  // answer (a dropped mobile connection). Done in the browser, so no retry or preflight can hide it.
+  const clubName = q("select name from clubs where slug = 'batroun'");
+  await page.goto(`${WEB}/club/batroun`, settled);
+  const heart = page.getByRole("button", { name: `Add ${clubName} to favourites` });
+  await heart.waitFor();
+  await page.route("**/rest/v1/rpc/set_club_favourite", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.continue();
+    await route.fetch();                 // committed on the server
+    await route.abort("connectionreset"); // the page never gets the answer
+  }, { times: 1 });
+  await heart.click();
+  const unconfirmed = page.getByText("We couldn't confirm the change to your favourites. Check your connection and try again.");
+  check(await unconfirmed.waitFor({ timeout: 15000 }).then(() => true, () => false), "P8a a favourite whose answer is lost says it couldn't be confirmed (never 'couldn't save')",
+    `shown: ${(await page.getByRole("alert").allInnerTexts()).join(" | ") || "(no alert)"}`);
+  check(q(`select count(*) from club_favourites f join clubs c on c.id = f.club_id where f.profile_id = '${NEW}' and c.slug = 'batroun'`) === "1", "P8b it was saved in the database");
+  check(await page.getByRole("button", { name: `Remove ${clubName} from favourites` }).waitFor({ timeout: 15000 }).then(() => true, () => false),
+    "P8c after the re-read the heart shows what the server holds (a favourite)");
   await ctx.close();
 } catch (e) {
   bad("journey stopped", String(e?.message ?? e).split("\n").slice(0, 4).join(" "));

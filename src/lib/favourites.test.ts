@@ -101,6 +101,13 @@ describe("website favourites store (0087)", () => {
     await waitFor(() => expect(result.current.ids.has("b")).toBe(true));
     expect(calls.filter(([fn]) => fn === "my_favourite_clubs").length).toBeGreaterThanOrEqual(2);
   });
+  it("a connection dropped while the answer was read (Chrome: 'TypeError: network error') is also 'couldn't confirm'", async () => {
+    const { result } = renderHook(() => useFavourites(true));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    failNext = { message: "TypeError: network error" };
+    await act(async () => { await toggleFavourite("b", true); });
+    expect(result.current.message).toMatch(/couldn't confirm/);
+  });
   it("no answer and nothing saved (the request never left): the heart goes back, and the re-read agrees", async () => {
     const { result } = renderHook(() => useFavourites(true));
     await waitFor(() => expect(result.current.status).toBe("ready"));
