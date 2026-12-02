@@ -27,7 +27,12 @@ WEBPID=
 cleanup() { [ -n "$WEBPID" ] && { pkill -P "$WEBPID" 2>/dev/null; kill "$WEBPID" 2>/dev/null; }; bash supabase/tests/api/stop.sh >/dev/null 2>&1; }
 trap cleanup EXIT
 . /tmp/courtbook-api/env
-grep -q '^API_CHECK=200' /tmp/courtbook-api/start.log || { echo "local API did not answer"; cat /tmp/courtbook-api/start.log; exit 2; }
+# PostgREST may still be loading its schema cache (503) right after start: wait for a real answer, up to 60 s
+for i in $(seq 1 120); do
+  [ "$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/rest/v1/clubs?select=id&limit=1")" = 200 ] && break; sleep 0.5
+done
+[ "$(curl -s -o /dev/null -w '%{http_code}' "$API_URL/rest/v1/clubs?select=id&limit=1")" = 200 ] \
+  || { echo "local API did not answer"; cat /tmp/courtbook-api/start.log; tail -30 /tmp/courtbook-api/pgrst.log; exit 2; }
 case "$API_DB" in courtbook_api) ;; *) echo "refusing: API_DB=$API_DB"; exit 2;; esac
 
 # fixtures in the scratch API database: a staff member at the demo club, a player, a brand-new player (no age, name or
