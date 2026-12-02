@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 /**
  * The payments CSV is financial data for one signed-in staff member. These tests pin three things: no answer from this
- * route may be stored by a browser or a shared cache; database error text never reaches the client; and authorization
+ * route may be stored by a browser or a shared cache; database error text reaches neither the client nor the server log; and authorization
  * and the CSV itself are unchanged (the session's RPC decides which rows exist).
  */
 
@@ -81,7 +81,7 @@ describe("/api/payments.csv", () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it("never sends database error text to the client; it is logged on the server with its code", async () => {
+  it("database error text reaches neither the client nor the server log; the log gets a fixed message and the code", async () => {
     const secret = 'relation "payments" does not exist at character 42 (internal detail)';
     result = { data: null, error: { code: "42P01", message: secret } };
     const res = await get(`?club=${CLUB}&month=2026-12`);
@@ -91,7 +91,17 @@ describe("/api/payments.csv", () => {
     expect(body).toBe("Could not load payments. Please try again.");
     expect(body).not.toContain("relation");
     expect(body).not.toContain("42P01");
-    expect(logged.join("\n")).toContain("42P01");
-    expect(logged.join("\n")).toContain(secret);
+    expect(logged).toEqual(["payments.csv: payments_list failed (code 42P01)"]);
+    expect(logged.join("\n")).not.toContain("relation");
+    expect(logged.join("\n")).not.toContain("internal detail");
+  });
+
+  it("an error without a code still logs only the fixed message", async () => {
+    result = { data: null, error: { message: "column p.secret_note does not exist" } };
+    const res = await get(`?club=${CLUB}&month=2026-12`);
+    expect(res.status).toBe(500);
+    expectNoStore(res);
+    expect(await res.text()).toBe("Could not load payments. Please try again.");
+    expect(logged).toEqual(["payments.csv: payments_list failed (code none)"]);
   });
 });

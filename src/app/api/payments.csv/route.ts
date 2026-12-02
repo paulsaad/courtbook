@@ -4,8 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 // rows for clubs the caller staffs.
 //
 // Every answer, success or error, is marked private and not to be stored: this is financial data for one signed-in
-// staff member, and a shared cache or the browser's disk cache must not keep it. Database error text is never sent to
-// the client; it goes to the server log with its code.
+// staff member, and a shared cache or the browser's disk cache must not keep it. Database error text is neither sent to
+// the client nor logged: the server log gets a fixed message and the error code.
 const NO_STORE = { "cache-control": "private, no-store, max-age=0", pragma: "no-cache" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -25,7 +25,8 @@ export async function GET(request: Request) {
 
   const { data, error } = await supabase.rpc("payments_list", { p_club: club, p_month: `${month}-01` });
   if (error) {
-    console.error(`payments.csv: payments_list failed (${error.code ?? "no code"}: ${error.message})`);
+    // the code only: database error text can carry query details or data, and must not be kept in the logs either
+    console.error(`payments.csv: payments_list failed (code ${error.code ?? "none"})`);
     return text("Could not load payments. Please try again.", 500);
   }
 
