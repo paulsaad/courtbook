@@ -1,0 +1,408 @@
+[
+ {
+  "file": "components/DeleteAccount.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "58552d27a3d8cc1a"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/accountClosing.ts",
+  "why": "const rpc = (fn, a) => supabase.rpc(fn, a), passed to closeMyAccount / verifyAndClose / passwordAndClose (lib/accountClosing.ts)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "close_my_account",
+    "keys": [
+     "p_via"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/session.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "via": "lib/accountClosing.ts",
+  "why": "signOutIfClosed((fn, a) => supabase.rpc(fn, a), \u2026) (lib/accountClosing.ts)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_deletion",
+    "keys": [],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/activity.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "ed8d98576e1b7429"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "defaultRpc = supabase.rpc(fn, args); every rpc(\"fn\", {...}) in this file",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "mark_notifications_read",
+    "keys": [
+     "p_ids"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/age.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "dbfd33fac80f0050"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "defaultRpc; every rpc(\"fn\", {...}) in this file",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_age_status",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "confirm_age",
+    "keys": [
+     "p_is_18_or_over",
+     "p_via"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/chat.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "dbfd33fac80f0050"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "defaultRpc; every rpc(\"fn\", {...}) in this file",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "match_messages_list",
+    "keys": [
+     "p_after",
+     "p_match"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "delete_match_message",
+    "keys": [
+     "p_id"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/safety.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "dbfd33fac80f0050"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "defaultRpc; every rpc(\"fn\", {...}) in this file",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "my_account_status",
+    "keys": [],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "report_content",
+    "keys": [
+     "p_kind",
+     "p_note",
+     "p_reason",
+     "p_target"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "block_player",
+    "keys": [
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "unblock_player",
+    "keys": [
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "send_feedback",
+    "keys": [
+     "p_context",
+     "p_kind",
+     "p_text"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/gameActions.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "dbfd33fac80f0050"
+  ],
+  "wrappers": [],
+  "why": "defaultRpc(fn, args) with { fn, args } from rpcFor(), one case per game action. A new case's function name fails rule 3 until it is listed here",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "join_match",
+    "keys": [
+     "p_match"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "leave_match",
+    "keys": [
+     "p_match"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "decide_join",
+    "keys": [
+     "p_accept",
+     "p_match",
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "set_match_status",
+    "keys": [
+     "p_match",
+     "p_status"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "update_match",
+    "keys": [
+     "p_join_mode",
+     "p_level_max",
+     "p_level_min",
+     "p_match",
+     "p_note",
+     "p_players_needed"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "hide_match",
+    "keys": [
+     "p_hidden",
+     "p_match"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "remove_player",
+    "keys": [
+     "p_match",
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "resolve_court",
+    "keys": [
+     "p_booking",
+     "p_match"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/postGame.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "16dc3065a1072cb3"
+  ],
+  "wrappers": [],
+  "why": "rpc(\"post_match\", args), args = postArgs(): the keys of the object it returns",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "post_match",
+    "keys": [
+     "p_booking",
+     "p_club",
+     "p_end",
+     "p_join_mode",
+     "p_level_max",
+     "p_level_min",
+     "p_note",
+     "p_players_needed",
+     "p_sport",
+     "p_start",
+     "p_token"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/games.ts",
+  "kind": "rpc",
+  "name": "open_matches",
+  "sites": 1,
+  "fingerprints": [
+   "2517760f6bc92324"
+  ],
+  "why": "toOpenMatchesParams(filters, now) (lib/gameFilters.ts): the keys it returns",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "open_matches",
+    "keys": [
+     "p_district",
+     "p_fit",
+     "p_from",
+     "p_governorate",
+     "p_limit",
+     "p_sport",
+     "p_to"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/chat.ts",
+  "kind": "from",
+  "name": "match_messages",
+  "sites": 1,
+  "fingerprints": [
+   "ff3fd901a17a5148"
+  ],
+  "why": "row = { id, match_id, profile_id, body } (client id: a retry is a duplicate key, read as sent)",
+  "calls": [
+   {
+    "kind": "from",
+    "table": "match_messages",
+    "admin": false,
+    "ops": [
+     {
+      "op": "insert",
+      "keys": [
+       "body",
+       "id",
+       "match_id",
+       "profile_id"
+      ],
+      "unresolved": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "file": "lib/myProfile.ts",
+  "kind": "from",
+  "name": "profiles",
+  "sites": 1,
+  "fingerprints": [
+   "d629bacbd814a5cd"
+  ],
+  "why": "update(patch), patch: Partial<MyProfile> = { name, phone, sports }; .eq(id).select(id)",
+  "calls": [
+   {
+    "kind": "from",
+    "table": "profiles",
+    "admin": false,
+    "ops": [
+     {
+      "op": "update",
+      "keys": [
+       "name",
+       "phone",
+       "sports"
+      ],
+      "unresolved": null
+     },
+     {
+      "op": "filter",
+      "m": "eq",
+      "col": "id"
+     },
+     {
+      "op": "select",
+      "cols": "id"
+     }
+    ]
+   }
+  ]
+ }
+]
