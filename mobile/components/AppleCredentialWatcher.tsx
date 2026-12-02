@@ -21,19 +21,21 @@ export function AppleCredentialWatcher({ os = Platform.OS }: { os?: string }) {
   useEffect(() => {
     if (!userId || os !== "ios") return;
     let running = false;
+    let current = true;   // false once this account's effect is gone (signed out, switched): its late answers are ignored
     const check = () => {
       if (running) return;
       running = true;
       void checkAppleCredential(identities, {
         os,
         state: async (id) => STATES[await AppleAuthentication.getCredentialStateAsync(id)] ?? "unknown",
+        stillSignedIn: async () => current && (await supabase.auth.getSession()).data.session?.user.id === userId,
         signOutHere: async () => { await signOutThisDevice(supabase.auth); },
         tell: () => Alert.alert(APPLE_STOPPED.title, APPLE_STOPPED.body),
       }).finally(() => { running = false; });
     };
     check();
     const sub = AppState.addEventListener("change", (a) => { if (a === "active") check(); });
-    return () => sub.remove();
+    return () => { current = false; sub.remove(); };
   }, [userId, identities, os]);
   return null;
 }

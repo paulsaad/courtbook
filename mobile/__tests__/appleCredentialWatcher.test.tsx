@@ -8,7 +8,11 @@ jest.mock("expo-apple-authentication", () => ({
   AppleAuthenticationCredentialState: { REVOKED: 0, AUTHORIZED: 1, NOT_FOUND: 2, TRANSFERRED: 3 },
 }));
 const mockSignOut = jest.fn(async () => ({ error: null }));
-jest.mock("../lib/supabase", () => ({ supabase: { auth: { signOut: (...a: unknown[]) => mockSignOut(...(a as [])) } } }));
+const mockNow = { id: "u1" as string | null };   // who the phone's stored session belongs to right now
+jest.mock("../lib/supabase", () => ({ supabase: { auth: {
+  signOut: (...a: unknown[]) => mockSignOut(...(a as [])),
+  getSession: async () => ({ data: { session: mockNow.id ? { user: { id: mockNow.id } } : null } }),
+} } }));
 const mockSession = { current: { status: "signed-in", session: { user: { id: "u1", identities: [{ provider: "apple", identity_data: { sub: "001.abc" } }] } } } as unknown };
 jest.mock("../lib/session", () => ({ useSession: () => mockSession.current }));
 
@@ -50,4 +54,17 @@ it("Android: Apple is never asked", async () => {
   await render(<AppleCredentialWatcher os="android" />);
   await act(async () => { onChange?.("active"); });
   expect(mockState).not.toHaveBeenCalled();
+});
+
+it("the account switches while Apple is answering about the previous one: nobody is signed out", async () => {
+  mockSession.current = { status: "signed-in", session: { user: { id: "u1", identities: [{ provider: "apple", identity_data: { sub: "001.abc" } }] } } };
+  mockNow.id = "u1";
+  let answer: (v: number) => void = () => {};
+  mockState.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+  await render(<AppleCredentialWatcher os="ios" />);
+  await waitFor(() => expect(mockState).toHaveBeenCalled());
+  mockNow.id = "u2";                                   // another account signed in on this phone meanwhile
+  await act(async () => { answer(0); });               // ...then Apple says the first account's credential is revoked
+  expect(mockSignOut).not.toHaveBeenCalled();
+  expect(alert).not.toHaveBeenCalled();
 });

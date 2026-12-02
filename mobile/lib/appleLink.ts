@@ -51,10 +51,16 @@ export async function connectApple(d: LinkDeps): Promise<LinkResult> {
   const now = await d.currentUser();
   if (!now || now.id !== before.id) return { ok: false, message: LINK_TEXT.signedOut };
 
-  const { error } = await d.link({ provider: "apple", token: c.token, nonce: c.rawNonce });
+  let error: { code?: string; message?: string } | null;
+  try { ({ error } = await d.link({ provider: "apple", token: c.token, nonce: c.rawNonce })); }
+  catch { error = { code: "no_answer" }; }
   if (!error) return { ok: true };
   if (error.code === "identity_already_exists") return { ok: false, message: LINK_TEXT.taken };
   if (error.code === "manual_linking_disabled") return { ok: false, message: LINK_TEXT.off };
+  // Any other answer, or none, is uncertain: the link may have been made. The account's identities are read again from
+  // the server; only they decide whether Apple is shown as connected (never the request's outcome alone).
+  const after = await d.currentUser().catch(() => null);
+  if (after && after.id === before.id && hasApple(after)) return { ok: true };
   return { ok: false, message: LINK_TEXT.failed };
 }
 

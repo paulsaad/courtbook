@@ -23,6 +23,9 @@ export function appleUserId(identities: AppleIdentity[] | null | undefined): str
 export type CheckDeps = {
   os: string;
   state: (appleUserId: string) => Promise<CredentialState>;
+  /** Is the account that was checked still the one signed in here? Asked again after Apple answers, so a late answer
+   *  about an account that has since signed out, or been switched for another, signs nobody out. */
+  stillSignedIn: () => Promise<boolean>;
   signOutHere: () => Promise<void>;
   tell: () => void;
 };
@@ -35,6 +38,7 @@ export async function checkAppleCredential(identities: AppleIdentity[] | null | 
   let s: CredentialState;
   try { s = await d.state(id); } catch { return false; }   // offline, simulator, Apple unavailable: never sign out on doubt
   if (s !== "revoked" && s !== "not_found") return false;
+  if (!(await d.stillSignedIn().catch(() => false))) return false;
   await d.signOutHere();
   d.tell();
   return true;

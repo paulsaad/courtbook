@@ -34,10 +34,11 @@ jest.mock("../lib/supabase", () => ({
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { supabase } from "../lib/supabase";
 import { isNewAppleAccount, saveAppleName, signInWithApple } from "../lib/appleAuth";
 import { connectApple, LINK_TEXT, type LinkDeps } from "../lib/appleLink";
+import type { AppleCredential as AppleCredentialT } from "../lib/appleAuth";
 import { appleUserId, checkAppleCredential, type CheckDeps } from "../lib/appleCredentialState";
 import { ConnectApple } from "../components/ConnectApple";
 
@@ -146,6 +147,37 @@ describe("A1: connect Apple from Profile (L1–L4)", () => {
     await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.signedOut });
     expect(d.link).not.toHaveBeenCalled();
   });
+  it("no answer to the link, but the server shows Apple on this account: connected (the server decides, not the request)", async () => {
+    const users = [{ id: "u1", identities: [{ provider: "email" }] }, { id: "u1", identities: [{ provider: "email" }] }, { id: "u1", identities: [{ provider: "email" }, { provider: "apple" }] }];
+    const d = deps({ currentUser: jest.fn(async () => users.shift() ?? null), link: jest.fn(async () => { throw new TypeError("Network request failed"); }) });
+    await expect(connectApple(d)).resolves.toEqual({ ok: true });
+  });
+  it("no answer, and the re-read finds a different account (switched meanwhile) with Apple: not claimed as connected here", async () => {
+    const users = [{ id: "u1", identities: [] }, { id: "u1", identities: [] }, { id: "u2", identities: [{ provider: "apple" }] }];
+    const d = deps({ currentUser: jest.fn(async () => users.shift() ?? null), link: jest.fn(async () => { throw new Error("x"); }) });
+    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.failed });
+  });
+  it("no answer, and the server shows no Apple: not connected, nothing claimed", async () => {
+    const d = deps({ link: jest.fn(async () => ({ error: { code: "unexpected_failure" } })) });
+    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.failed });
+    expect(d.currentUser).toHaveBeenCalledTimes(3);   // before the sheet, after it, and after the uncertain answer
+  });
+  it("an uncertain answer and the re-read fails too (offline): not connected", async () => {
+    let n = 0;
+    const d = deps({ currentUser: jest.fn(async () => { if (++n > 2) throw new Error("offline"); return { id: "u1", identities: [] }; }), link: jest.fn(async () => ({ error: { code: "x" } })) });
+    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.failed });
+  });
+  it("Profile: two taps in the same moment start one link", async () => {
+    let release: () => void = () => {};
+    const d = deps({ credential: jest.fn(() => new Promise<AppleCredentialT>((r) => { release = () => r({ kind: "cancelled" }); })) });
+    const view = await render(<ConnectApple user={{ id: "u1", identities: [] }} deps={d} available={async () => true} />);
+    const b = await screen.findByTestId("apple-link-button");
+    const press = b.props.onClick ?? b.props.onPress;   // the same handler twice, before React re-renders the busy state
+    await act(async () => { press(); press(); });
+    await act(async () => { release(); });
+    expect(d.credential).toHaveBeenCalledTimes(1);
+    await view.unmount();
+  });
   it("manual linking off on the server: 'not available yet'", async () => {
     const d = deps({ link: jest.fn(async () => ({ error: { code: "manual_linking_disabled" } })) });
     await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.off });
@@ -179,7 +211,7 @@ describe("A1: connect Apple from Profile (L1–L4)", () => {
 
 describe("A3: Apple says the person stopped using Sign in with Apple here", () => {
   const ids = [{ provider: "email" }, { provider: "apple", id: "001.abc", identity_data: { sub: "001.abc" } }];
-  const deps = (state: CheckDeps["state"], os = "ios") => ({ os, state, signOutHere: jest.fn(async () => {}), tell: jest.fn() });
+  const deps = (state: CheckDeps["state"], os = "ios", still = true) => ({ os, state, stillSignedIn: jest.fn(async () => still), signOutHere: jest.fn(async () => {}), tell: jest.fn() });
 
   it.each(["revoked", "not_found"] as const)("%s: this phone signs out and says why", async (s) => {
     const d = deps(jest.fn(async () => s));
@@ -205,6 +237,19 @@ describe("A3: Apple says the person stopped using Sign in with Apple here", () =
     const d2 = deps(jest.fn(), "android");
     await checkAppleCredential(ids, d2);
     expect(d2.state).not.toHaveBeenCalled();
+  });
+  it("a late answer about an account no longer signed in here (signed out, or switched) signs nobody out", async () => {
+    const d = deps(jest.fn(async () => "revoked" as const), "ios", false);
+    await expect(checkAppleCredential(ids, d)).resolves.toBe(false);
+    expect(d.stillSignedIn).toHaveBeenCalledTimes(1);
+    expect(d.signOutHere).not.toHaveBeenCalled();
+    expect(d.tell).not.toHaveBeenCalled();
+  });
+  it("the account is re-checked only after Apple answers (not before)", async () => {
+    const order: string[] = [];
+    const d = { ...deps(jest.fn(async () => { order.push("apple"); return "revoked" as const; })), stillSignedIn: jest.fn(async () => { order.push("still"); return true; }) };
+    await checkAppleCredential(ids, d);
+    expect(order).toEqual(["apple", "still"]);
   });
   it("the Apple user id is the identity's sub (older servers: its id)", () => {
     expect(appleUserId([{ provider: "apple", id: "x", identity_data: { sub: "001.sub" } }])).toBe("001.sub");

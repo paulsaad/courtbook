@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "./Button";
 import { AlertText, Text } from "./Text";
@@ -14,14 +14,17 @@ export function ConnectApple({ user, deps, available }: { user: LinkUser; deps?:
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const running = useRef(false);   // two taps in one frame start one link, not two (busy disables the button a render later)
   useEffect(() => { void (available ?? appleAvailable)().then(setShown).catch(() => setShown(false)); }, [available]);
   if (!shown || (hasApple(user) && !said?.ok)) return null;
   if (said?.ok) return <Text variant="secondary" accessibilityRole="alert" testID="apple-link-done">{said.text}</Text>;
 
   async function press() {
+    if (running.current) return;
+    running.current = true;
     setBusy(true);
     setSaid(null);
-    const r = await connectApple(deps ?? liveLinkDeps(supabase.auth as never));
+    const r = await connectApple(deps ?? liveLinkDeps(supabase.auth as never)).finally(() => { running.current = false; });
     setBusy(false);
     if (r.ok) setSaid({ ok: true, text: LINK_TEXT.done });
     else if (!r.cancelled) setSaid({ ok: false, text: r.message ?? LINK_TEXT.failed });
