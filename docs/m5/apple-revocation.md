@@ -1,10 +1,15 @@
 # E1: Sign in with Apple token revocation on account deletion
 
-Status: **prepared, not wired, not configured.**
-- `src/lib/apple/revoke.ts` and `src/lib/apple/deletion.ts` exist with their tests. No route, app screen or migration
-  calls them.
-- Nothing runs until the company's Sign in with Apple key is set. L14 (24 Nov): this runs in the Next.js backend, and
-  credentials are added only at release.
+Status (2 Dec): **built, wired, OFF, not configured.**
+- **Server:** `src/lib/apple/{revoke,deletion,intent,routeDeps}.ts`. The routes are `POST /api/account/apple-delete/intent`
+  and `POST /api/account/apple-delete`. They answer 503 `not_configured` until `APPLE_*` and `DELETION_INTENT_SECRET` are
+  set. The deletion pipeline's older-app hook is wired through `serviceDeps()`, and alerts go through `report()`
+  (`appleRevokeFailed`, `appleRevocationSkipped`).
+- **App:** `mobile/lib/appleDeletion.ts`, `appleDeletionNative.ts` and `components/DeleteAccount.tsx`. OFF unless
+  `EXPO_PUBLIC_APPLE_DELETION=1`; `appleDeletionOff.test.ts` guards that.
+- **Tests:** server suites 191/191 (`src/lib/apple`, `src/app/api/account`, `src/lib/deletion`, 2 Dec).
+- **Remaining:** configuration and real-device verification only, as in "Production activation" below. The
+  whole Sign in with Apple launch audit and Paul's checklist are in `docs/m5/apple-sign-in.md`.
 
 ## Decisions (Paul, 25 Nov)
 
@@ -102,7 +107,7 @@ request, inside `AppleToken`, which prints and serialises as `[apple token]`. No
   the "not closed → no revoke" rule, the revoke-failure alert, and the audience, signature, expiry, issuer and
   algorithm checks.
 
-## Left, after this is reviewed again
+## Left, after this is reviewed again (25 Nov; items 1–4 done by 2 Dec, item 5 open)
 
 1. **The route**, `POST /api/account/apple-delete`. It authenticates the person from their own session, builds the real
    dependencies and calls `closeAppleAccount`, with route tests.
