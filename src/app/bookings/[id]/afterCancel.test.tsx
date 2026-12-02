@@ -23,13 +23,14 @@ vi.mock("@/lib/supabase/client", () => ({
 
 // the booking page's server reads
 let booking: Record<string, unknown> = {};
+let payment: unknown = null;   // the payments row (null: none)
 const ok = (data: unknown) => ({ data, error: null });
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) },
     rpc: async () => ok([]),
     from: (table: string) => {
-      const answer = table === "bookings" ? ok(booking) : table === "sports" ? ok([{ code: "padel", name_en: "Padel" }]) : ok(null);
+      const answer = table === "bookings" ? ok(booking) : table === "sports" ? ok([{ code: "padel", name_en: "Padel" }]) : table === "payments" ? ok(payment) : ok(null);
       const b: Record<string, unknown> = {};
       for (const m of ["select", "eq", "in", "order"]) b[m] = () => b;
       b.single = async () => answer; b.maybeSingle = async () => answer;
@@ -42,7 +43,7 @@ vi.mock("@/lib/supabase/server", () => ({
 import CancelButton from "./CancelButton";
 import BookingPage from "./page";
 
-beforeEach(() => { answers = []; router.replace.mockReset(); router.refresh.mockReset(); });
+beforeEach(() => { answers = []; payment = null; router.replace.mockReset(); router.refresh.mockReset(); });
 afterEach(cleanup);
 
 async function confirmCancel() {
@@ -90,10 +91,49 @@ describe("H9: what a pay-at-desk booking says about paying", () => {
   it.each(["cancelled", "no_show"])("%s: no pay-at-club line, no 'settle when you arrive'", async (status) => {
     booking = make(status);
     await page();
-    expect(screen.getByText(/^Status:/)).toBeTruthy();
+    // named as the app names it (2 Dec), no longer "Status: cancelled" / "Status: no-show"
+    expect(screen.getByText(status === "cancelled" ? "Cancelled" : "Marked as a no-show")).toBeTruthy();
     expect(screen.queryByText("Pay at the club")).toBeNull();
     expect(screen.queryByText(/Settle with/)).toBeNull();
     expect(screen.getByText("Nothing was paid through CourtBook.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull();
   });
 });
+
+// 2 Dec: at a club that takes payment online, the page said "Paid $X" for every booking, whatever the payments row
+// said (an expired hold, a failed or expired payment, no payment: "Paid $0.00"). Now as the app (#147).
+describe("online payment: 'Paid' only when the payment record says paid (as the app)", () => {
+  const future = new Date(Date.now() + 3 * 86400_000);
+  const make = (status: string) => ({
+    id: "04692734-bb44-4d88-a171-fe1854f2c332", club_id: "c1", status, price_usd: 30, fee_usd: 1, cancelled_at: null,
+    start_at: future.toISOString(), end_at: new Date(future.getTime() + 3600_000).toISOString(),
+    clubs: { name: "Demo Club", slug: "demo", timezone: "Asia/Beirut", cancel_cutoff_hours: 6, location_url: null, payment_mode: "fee_online", lat: null, lng: null },
+    courts: { name: "Padel 1", sport: "padel" },
+  });
+  const page = async () => render(await BookingPage({ params: Promise.resolve({ id: "04692734-bb44-4d88-a171-fe1854f2c332" }), searchParams: Promise.resolve({}) }));
+  const line = () => screen.getByTestId("payment-line").textContent;
+
+  it("paid: Paid $31.00", async () => {
+    booking = make("confirmed"); payment = { status: "paid", total_usd: 31 };
+    await page();
+    expect(line()).toBe("Paid$31.00");
+  });
+  it("refund due: Paid, and the refund is on its way", async () => {
+    booking = make("cancelled"); payment = { status: "refund_due", total_usd: 31 };
+    await page();
+    expect(line()).toBe("Paid$31.00");
+    expect(screen.getByText("Refund on its way")).toBeTruthy();
+  });
+  it.each([
+    ["expired", { status: "expired", total_usd: 31 }, "PaymentPayment window expired", "Not booked — the hold expired"],
+    ["expired", { status: "failed", total_usd: 31 }, "PaymentPayment failed", "Not booked — the hold expired"],
+    ["cancelled", null, "PaymentNo payment on record", "Cancelled"],
+  ] as const)("%s booking, payment %j: never 'Paid'", async (status, p, want, named) => {
+    booking = make(status); payment = p;
+    await page();
+    expect(line()).toBe(want);
+    expect(screen.queryByText("Paid")).toBeNull();
+    expect(screen.getByText(named)).toBeTruthy();
+  });
+});
+
