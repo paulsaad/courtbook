@@ -1,0 +1,5 @@
+# Database regression suites run by .github/workflows/database-checks.yml, in order, on a local throwaway PostgreSQL.
+# One path per line, relative to supabase/tests; each must exist and pass. run.sh builds courtbook_test first.
+run.sh
+races/booking_races.sh
+races/closed_account_booking.sh

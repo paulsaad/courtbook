@@ -1,0 +1,517 @@
+[
+ {
+  "file": "components/ClubSettings.tsx",
+  "kind": "from",
+  "name": "clubs",
+  "sites": 1,
+  "fingerprints": [
+   "9f3db696e41af890"
+  ],
+  "why": "update(hasChecklist ? {name, service_fee_usd} : {name, service_fee_usd, active}): both shapes, as one key set",
+  "calls": [
+   {
+    "kind": "from",
+    "table": "clubs",
+    "admin": false,
+    "ops": [
+     {
+      "op": "update",
+      "keys": [
+       "name",
+       "service_fee_usd",
+       "active"
+      ],
+      "unresolved": null
+     },
+     {
+      "op": "filter",
+      "m": "eq",
+      "col": "id"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "file": "app/coach/CoachDashboard.tsx",
+  "kind": "from",
+  "name": "coaches",
+  "sites": 2,
+  "fingerprints": [
+   "b2ab9c10d547aecc",
+   "d09fdd56e5ec8311"
+  ],
+  "why": "row = {sports, levels, price_usd, bio, whatsapp, active}; update by id, or insert with profile_id",
+  "calls": [
+   {
+    "kind": "from",
+    "table": "coaches",
+    "admin": false,
+    "ops": [
+     {
+      "op": "update",
+      "keys": [
+       "sports",
+       "levels",
+       "price_usd",
+       "bio",
+       "whatsapp",
+       "active"
+      ],
+      "unresolved": null
+     },
+     {
+      "op": "filter",
+      "m": "eq",
+      "col": "id"
+     }
+    ]
+   },
+   {
+    "kind": "from",
+    "table": "coaches",
+    "admin": false,
+    "ops": [
+     {
+      "op": "insert",
+      "keys": [
+       "sports",
+       "levels",
+       "price_usd",
+       "bio",
+       "whatsapp",
+       "active",
+       "profile_id"
+      ],
+      "unresolved": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "file": "app/details/DetailsForm.tsx",
+  "kind": "from",
+  "name": "profiles",
+  "sites": 1,
+  "fingerprints": [
+   "f4f2633a2ac87b47"
+  ],
+  "why": "detailsPatch({name, phone}, ask) returns a subset of {name, phone}; then .eq('id').select('id')",
+  "calls": [
+   {
+    "kind": "from",
+    "table": "profiles",
+    "admin": false,
+    "ops": [
+     {
+      "op": "update",
+      "keys": [
+       "name",
+       "phone"
+      ],
+      "unresolved": null
+     },
+     {
+      "op": "filter",
+      "m": "eq",
+      "col": "id"
+     },
+     {
+      "op": "select",
+      "cols": "id"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "file": "app/profile/ProfileForm.tsx",
+  "kind": "from",
+  "name": "profiles",
+  "sites": 1,
+  "fingerprints": [
+   "0d7f4699fe595a2a"
+  ],
+  "why": "{...detailsPatch({name, phone}, ['name','phone']), sports, email_notifications}",
+  "calls": [
+   {
+    "kind": "from",
+    "table": "profiles",
+    "admin": false,
+    "ops": [
+     {
+      "op": "update",
+      "keys": [
+       "name",
+       "phone",
+       "sports",
+       "email_notifications"
+      ],
+      "unresolved": null
+     },
+     {
+      "op": "filter",
+      "m": "eq",
+      "col": "id"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "file": "components/Discover.tsx",
+  "kind": "rpc",
+  "name": "club_discovery",
+  "sites": 2,
+  "fingerprints": [
+   "75efe267825e6fa3",
+   "b1360a13105ee3b6"
+  ],
+  "why": "{...area} = {p_governorate, p_district}",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "club_discovery",
+    "keys": [
+     "p_governorate",
+     "p_district",
+     "p_sport",
+     "p_query"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "components/Discover.tsx",
+  "kind": "rpc",
+  "name": "open_matches",
+  "sites": 1,
+  "fingerprints": [
+   "5fbcb13461ffde93"
+  ],
+  "why": "{...area} = {p_governorate, p_district}",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "open_matches",
+    "keys": [
+     "p_governorate",
+     "p_district",
+     "p_sport",
+     "p_limit"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "app/bookings/[id]/OpenToPlayers.tsx",
+  "kind": "rpc",
+  "name": "post_match",
+  "sites": 1,
+  "fingerprints": [
+   "ab665f2848e8314a"
+  ],
+  "why": "{...request} from postMatchRequest()",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "post_match",
+    "keys": [
+     "p_club",
+     "p_sport",
+     "p_start",
+     "p_end",
+     "p_level_min",
+     "p_level_max",
+     "p_players_needed",
+     "p_note",
+     "p_booking",
+     "p_join_mode",
+     "p_token"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "components/MatchBoard.tsx",
+  "kind": "rpc",
+  "name": "post_match",
+  "sites": 1,
+  "fingerprints": [
+   "b7692c23fcc530d1"
+  ],
+  "why": "{...request} from postMatchRequest()",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "post_match",
+    "keys": [
+     "p_club",
+     "p_sport",
+     "p_start",
+     "p_end",
+     "p_level_min",
+     "p_level_max",
+     "p_players_needed",
+     "p_note",
+     "p_booking",
+     "p_join_mode",
+     "p_token"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "app/admin/reports/ReportsBoard.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "9a75801270bacb69"
+  ],
+  "wrappers": [
+   "refresh",
+   "call"
+  ],
+  "why": "createClient().rpc(fn, args) inside call(); every call(\"fn\", {...}) and refresh(\"fn\", {...}) in this file",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "moderator_hide_player_photo",
+    "keys": [
+     "p_reason",
+     "p_report"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "moderator_photo_evidence_list",
+    "keys": [
+     "p_report"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "admin_report_messages",
+    "keys": [
+     "p_report"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "admin_moderation_log",
+    "keys": [
+     "p_profile",
+     "p_report"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "admin_hide_message",
+    "keys": [
+     "p_message"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "admin_unsuspend",
+    "keys": [
+     "p_profile",
+     "p_reason"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "admin_unsuspend",
+    "keys": [
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "admin_set_legal_hold",
+    "keys": [
+     "p_hold",
+     "p_note",
+     "p_report"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "admin_suspend",
+    "keys": [
+     "p_profile",
+     "p_reason"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "admin_resolve_report",
+    "keys": [
+     "p_action",
+     "p_report",
+     "p_status"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "admin_reopen_report",
+    "keys": [
+     "p_note",
+     "p_report"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "app/matches/[id]/MatchActions.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "144f5dcba25ab595",
+   "344a3fbb415e84ae"
+  ],
+  "wrappers": [
+   "run"
+  ],
+  "why": "createClient().rpc(fn, args) inside run(); every run(\"fn\", {...}) in this file",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "update_match",
+    "keys": [
+     "p_join_mode",
+     "p_level_max",
+     "p_level_min",
+     "p_match",
+     "p_note",
+     "p_players_needed"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "decide_join",
+    "keys": [
+     "p_accept",
+     "p_match",
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "set_match_status",
+    "keys": [
+     "p_match",
+     "p_status"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "leave_match",
+    "keys": [
+     "p_match"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "join_match",
+    "keys": [
+     "p_match"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "app/matches/[id]/MatchChat.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 2,
+  "fingerprints": [
+   "c2f46f66fb604aae"
+  ],
+  "via": "lib/gameSafety.ts",
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "blockPlayer((fn, args) => rpc) and reportMessage((fn, args) => rpc): the calls are written in lib/gameSafety.ts",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "block_player",
+    "keys": [
+     "p_profile"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "report_content",
+    "keys": [
+     "p_kind",
+     "p_target",
+     "p_reason",
+     "p_note"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "app/profile/blocked/BlockedList.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "c2f46f66fb604aae"
+  ],
+  "via": "lib/gameSafety.ts",
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "unblockPlayer((fn, args) => rpc): the call is written in lib/gameSafety.ts",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "unblock_player",
+    "keys": [
+     "p_profile"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/deletion/pipeline.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "da689bc6ef5c69a4"
+  ],
+  "wrappers": [],
+  "why": "rpc: (fn, args) => admin.rpc(fn, args), the service-role client; its deps.rpc(\"fn\", {...}) calls in this file are extracted directly",
+  "calls": []
+ }
+]
