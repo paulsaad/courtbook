@@ -4,20 +4,25 @@
 //       completed", not skipped by the ignore rule); the address serves the new build (a response only it gives)
 //   D1  /api/health answers 200 {"ok":true} (the deployed server reaches its database)
 //   D2  a signed-out visitor sees the demo club's page
-//   S*  the staff calendar on a temporary court of the demo club (zz-dep-1): sign-in redirect, the day's grid, a walk-in,
+//   S*  the staff calendar on a temporary court of the demo club (zz-dep-<run>): sign-in redirect, the day's grid, a walk-in,
 //       a player taking an hour while the desk's form is open (refused, told), a move, a block added and removed, a
 //       cancellation (gone from the grid, in the List view's cancelled bookings), another club refused, a phone-sized
 //       screen
-// Fixtures are throwaway: accounts dep-*-<stamp>@courtbook.test (real Supabase Auth accounts, password sign-in through
-// @supabase/ssr exactly as web_accept does), the temporary court zz-dep-1 and a hidden club zz-dep-<stamp>. Existing
-// clubs, courts, players, bookings and blocks are never touched. Everything is removed before, after, on failure and
-// on cancellation; Z1 checks it.
+// ORDER (review of #176, 2 Dec): D0–D1 are a PREFLIGHT that reads only. Nothing is written to the staging database before
+// every preflight check has passed; a failed preflight stops the run at once, with 0 writes (counted: every write goes
+// through write() or account(), and the count is printed and asserted).
+// Fixtures belong to THIS run only: accounts dep-<tag>-<run>@courtbook.test (real Supabase Auth accounts, password
+// sign-in through @supabase/ssr exactly as web_accept does), the temporary court zz-dep-<run> in the demo club and a
+// hidden club zz-dep-<run>, where <run> is unique to the run. Cleanup selects exactly those names, so it can never touch
+// another run's data, nor existing clubs, courts, players, bookings or blocks. It runs after the journey, on failure and
+// on cancellation, and only if this run wrote anything; Z1 checks it.
 //
 // STAGING (staging-db action deployed_accept): DB, STAGING_SUPABASE_URL, STAGING_ANON_KEY, STAGING_SERVICE_ROLE_KEY,
 //   EXPECTED_REF, BYPASS (Vercel protection bypass for automation), EXPECTED_SHA, GITHUB_TOKEN, GITHUB_REPOSITORY,
 //   PW_MODULE (playwright-core), CHROME.
-// LOCAL rehearsal (MODE=local, supabase/tests/web_e2e/deployed_local.sh): the same steps against a local build behind a
-//   stand-in for Vercel's login wall; sessions are signed locally; identity (D0a, D0b) is not checked.
+// LOCAL rehearsal (MODE=local, supabase/tests/staging_deployed_local.sh): the same steps against a local build behind a
+//   stand-in for Vercel's login wall; sessions are signed locally; identity (D0a, D0b) reads GitHub answers from
+//   GH_FIXTURE (a JSON file standing in for the API), so the same checks and their refusals are exercised.
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
@@ -52,15 +57,18 @@ function sql(q) {
   if (r.status !== 0) throw new Error(`sql: ${r.stderr.trim().slice(0, 300)}`);
   return r.stdout.trim();
 }
-const STAMP = Date.now().toString(36);
+const STAMP = `${Date.now().toString(36)}${randomUUID().replace(/-/g, "").slice(0, 6)}`;   // unique to this run: [a-z0-9]
+const COURT_NAME = `zz-dep-${STAMP}`, CLUB_SLUG = `zz-dep-${STAMP}`;
+let writes = 0;   // every write to the staging database or its Auth goes through write() or account()
+function write(q) { writes++; return sql(q); }
 const PW = `T-${randomUUID()}`;
-const U = "(select id from auth.users where email like 'dep-%@courtbook.test')";
+const U = `(select id from auth.users where email like 'dep-%-${STAMP}@courtbook.test')`;   // this run's accounts only
 const CLUB = sql("select id from clubs where slug = 'batroun'");
 const TZ = sql(`select timezone from clubs where id = '${CLUB}'`);
-const COURTS = `(select id from courts where club_id = '${CLUB}' and name = 'zz-dep-1')`;
-const TESTCLUBS = "(select id from clubs where slug like 'zz-dep-%')";
+const COURTS = `(select id from courts where club_id = '${CLUB}' and name = '${COURT_NAME}')`;   // this run's court only
+const TESTCLUBS = `(select id from clubs where slug = '${CLUB_SLUG}')`;                            // this run's club only
 function cleanup() {
-  sql(`begin;
+  write(`begin;
     delete from notifications where profile_id in ${U} or actor_id in ${U};
     delete from payments where booking_id in (select id from bookings where court_id in ${COURTS} or player_id in ${U} or created_by in ${U});
     delete from bookings where court_id in ${COURTS} or player_id in ${U} or created_by in ${U};
@@ -70,7 +78,7 @@ function cleanup() {
     delete from courts where club_id in ${TESTCLUBS};
     delete from club_staff where profile_id in ${U} or club_id in ${TESTCLUBS};
     delete from clubs where id in ${TESTCLUBS};
-    delete from auth.users where email like 'dep-%@courtbook.test';
+    delete from auth.users where email like 'dep-%-${STAMP}@courtbook.test';
     commit;`);
 }
 const results = [];
@@ -81,6 +89,7 @@ const withBypass = (h = {}) => (BYPASS ? { ...h, "x-vercel-protection-bypass": B
 async function account(tag, name) {
   const email = `dep-${tag}-${STAMP}@courtbook.test`;
   let id;
+  writes++;
   if (MODE === "staging") {
     const admin = createClient(URL_, SERVICE, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data, error } = await admin.auth.admin.createUser({ email, password: PW, email_confirm: true });
@@ -88,9 +97,9 @@ async function account(tag, name) {
     id = data.user.id;
   } else {
     id = randomUUID();
-    sql(`insert into auth.users (id, email) values ('${id}', '${email}')`);
+    write(`insert into auth.users (id, email) values ('${id}', '${email}')`);
   }
-  sql(`update profiles set name = '${name}', age_confirmed_at = now(), age_confirmed_via = 'web' where id = '${id}'`);
+  write(`update profiles set name = '${name}', age_confirmed_at = now(), age_confirmed_via = 'web' where id = '${id}'`);
   return { id, email };
 }
 async function cookiesFor(who) {
@@ -125,8 +134,15 @@ const settled = { waitUntil: "networkidle", timeout: 60000 };
 async function identity() {
   const { stagingIdentity } = await import("./staging_identity.mjs");
   const repo = process.env.GITHUB_REPOSITORY;
-  const gh = (p) => fetch(`https://api.github.com/repos/${repo}/${p}`, { headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: "application/vnd.github+json" } }).then((r) => r.json());
-  const id = await stagingIdentity(process.env.EXPECTED_SHA, gh);   // waits up to 20 minutes for Vercel's answer
+  let gh, opts = {};
+  if (MODE === "staging") {
+    gh = (p) => fetch(`https://api.github.com/repos/${repo}/${p}`, { headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: "application/vnd.github+json" } }).then((r) => r.json());
+  } else {
+    const fx = JSON.parse((await import("node:fs")).readFileSync(process.env.GH_FIXTURE, "utf8"));
+    gh = async (p) => fx[p] ?? {};
+    opts = { polls: 1 };
+  }
+  const id = await stagingIdentity(process.env.EXPECTED_SHA ?? "", gh, opts);   // staging: waits up to 20 min for Vercel
   record("D0a", `staging-web is at the expected commit ${process.env.EXPECTED_SHA.slice(0, 12)}`, id.headOk, id.head);
   record("D0b", "Vercel built that commit for courtbook-staging (completed, not skipped)", id.builtOk, id.built);
 }
@@ -138,19 +154,32 @@ async function servesNewBuild() {
     r.status === 400 && /no-store/.test(r.headers.get("cache-control") ?? ""), `HTTP ${r.status} ${r.headers.get("cache-control")}`);
 }
 
-let exitCode = 0;
-cleanup();
-const bye = () => { try { cleanup(); } finally { process.exit(130); } };
+const bye = () => { try { if (writes) cleanup(); } finally { process.exit(130); } };
 process.on("SIGINT", bye); process.on("SIGTERM", bye);
+
+// ---- PREFLIGHT: reads only; any failure stops here with 0 writes --------------------------------------------------
+console.log(`--- deployed site: ${WEB} (${MODE}); this run: ${STAMP}`);
 try {
-  console.log(`--- deployed site: ${WEB} (${MODE}); fixtures dep-*-${STAMP}@courtbook.test, court zz-dep-1, club zz-dep-${STAMP}`);
-  if (MODE === "staging") await identity();
+  if (MODE === "staging" || process.env.GH_FIXTURE) await identity();
   await servesNewBuild();
   const h = await fetch(`${WEB}/api/health`, { headers: withBypass() });
   const hb = await h.json().catch(() => null);
   record("D1", "/api/health answers 200 {\"ok\":true}", h.status === 200 && hb?.ok === true, `HTTP ${h.status} ${JSON.stringify(hb)}`);
   const unprotected = await fetch(`${WEB}/api/health`, { redirect: "manual" });
-  if (MODE === "staging") record("D1b", "without the bypass the address is still behind Vercel's login", unprotected.status !== 200, `HTTP ${unprotected.status}`);
+  record("D1b", "without the bypass the address is still behind a login wall", unprotected.status !== 200, `HTTP ${unprotected.status}`);
+} catch (e) {
+  record("D0", "preflight could not complete", false, String(e?.message ?? e).split("\n")[0]);
+}
+if (results.some((r) => !r.pass) || writes !== 0) {
+  console.log(`PREFLIGHT FAILED (${results.filter((r) => !r.pass).map((r) => r.id).join(" ")}): stopped before any fixture; writes to the staging database: ${writes}`);
+  console.log("DEPLOYED ACCEPTANCE: FAIL (preflight)");
+  process.exit(1);
+}
+console.log(`preflight passed; writes so far: ${writes}`);
+
+let exitCode = 0;
+try {
+  console.log(`--- fixtures: dep-*-${STAMP}@courtbook.test, court ${COURT_NAME}, club ${CLUB_SLUG}`);
 
   browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
   const anon = await context({ width: 1280, height: 900 });
@@ -160,11 +189,11 @@ try {
 
   // fixtures
   const staff = await account("desk", "zz dep desk"), player = await account("player", "zz dep player");
-  sql(`insert into club_staff (club_id, profile_id) values ('${CLUB}', '${staff.id}')`);
-  sql(`insert into courts (club_id, name, sport, surface, sort) values ('${CLUB}', 'zz-dep-1', 'padel', 'test', 941)`);
-  sql(`insert into clubs (name, slug, slot_minutes, cancel_cutoff_hours, open_time, close_time, min_booking_minutes, max_booking_minutes)
-       values ('zz dep other ${STAMP}', 'zz-dep-${STAMP}', 30, 6, '08:00', '23:00', 60, 120)`);
-  const COURT = sql(`select id from courts where club_id = '${CLUB}' and name = 'zz-dep-1'`);
+  write(`insert into club_staff (club_id, profile_id) values ('${CLUB}', '${staff.id}')`);
+  write(`insert into courts (club_id, name, sport, surface, sort) values ('${CLUB}', '${COURT_NAME}', 'padel', 'test', 941)`);
+  write(`insert into clubs (name, slug, slot_minutes, cancel_cutoff_hours, open_time, close_time, min_booking_minutes, max_booking_minutes)
+       values ('zz dep other ${STAMP}', '${CLUB_SLUG}', 30, 6, '08:00', '23:00', 60, 120)`);
+  const COURT = sql(`select id from courts where club_id = '${CLUB}' and name = '${COURT_NAME}'`);
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 5 * 86400e3));
   const cal = `${WEB}/staff/batroun?date=${day}`;
   const atLocal = (t) => sql(`select ((date '${day}' + time '${t}') at time zone '${TZ}')::text`);
@@ -180,16 +209,16 @@ try {
   await page.goto(cal, settled);
   const grid = page.getByRole("group", { name: /^Courts, / });
   await grid.waitFor();
-  const free = await grid.getByRole("button", { name: /^Add booking zz-dep-1 / }).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label").slice("Add booking zz-dep-1 ".length)));
+  const free = await grid.getByRole("button", { name: new RegExp(`^Add booking ${COURT_NAME} `) }).evaluateAll((els, pre) => els.map((e) => e.getAttribute("aria-label").slice(pre.length)), `Add booking ${COURT_NAME} `);
   record("S1b", `the desk sees the day's calendar (${day}) with the temporary court free`, free.length >= 10, free.length);
   const mins = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
   const fmt = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
   const set = new Set(free.map(mins)); const wins = []; let last = -1e9;
   for (const m of [...set].sort((a, b) => a - b)) if (m - last >= 180 && [0, 30, 60, 90].every((d) => set.has(m + d))) { wins.push(fmt(m)); last = m; }
-  if (wins.length < 5) throw new Error(`not enough free windows on zz-dep-1: ${wins.join(" ")}`);
+  if (wins.length < 5) throw new Error(`not enough free windows on ${COURT_NAME}: ${wins.join(" ")}`);
   const [T1, T2, T3, T4, T5] = wins;
   async function openCell(p, t) {
-    const cell = p.getByRole("button", { name: `Add booking zz-dep-1 ${t}` });
+    const cell = p.getByRole("button", { name: `Add booking ${COURT_NAME} ${t}` });
     for (let i = 0; i < 4; i++) { await cell.click(); if (await p.getByRole("dialog").waitFor({ timeout: 3000 }).then(() => true, () => false)) return p.getByRole("dialog"); }
     throw new Error(`the dialog for ${t} did not open`);
   }
@@ -209,7 +238,7 @@ try {
   // S3 contested hour
   const dlg = await openCell(page, T2);
   await dlg.getByRole("combobox", { name: "Customer name" }).fill("zz dep late");
-  sql(`insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source, created_by)
+  write(`insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source, created_by)
        values ('${CLUB}', '${COURT}', '${player.id}', '${atLocal(T2)}', '${atLocal(T2)}'::timestamptz + interval '1 hour', 'confirmed', 'app', '${player.id}')`);
   const len = dlg.getByRole("radiogroup", { name: "Booking length" }).getByRole("radio").first();
   if (await len.count()) await len.click();
@@ -220,7 +249,7 @@ try {
   record("S3b", "the desk is told the time is no longer free", /taken|no longer free|already|booked|not free|isn.t free|someone/i.test(said), said.slice(0, 160));
   // S4 move
   await page.goto(cal, settled); await grid.waitFor();
-  await page.getByRole("button", { name: /^zz dep walk-in, zz-dep-1, / }).first().click();
+  await page.getByRole("button", { name: new RegExp(`^zz dep walk-in, ${COURT_NAME}, `) }).first().click();
   const sheet = page.getByRole("dialog");
   await sheet.getByRole("button", { name: "Move" }).click();
   await sheet.getByLabel("Start").selectOption(T3);
@@ -238,12 +267,12 @@ try {
   const blocks = () => sql(`select count(*) from blocks where court_id = '${COURT}' and reason = 'zz dep repair'`);
   record("S5a", `a block at ${T4} is recorded`, await waitFor(() => blocks() === "1"));
   await page.goto(cal, settled); await grid.waitFor();
-  await page.getByRole("button", { name: /^zz dep repair, zz-dep-1, .*blocked$/ }).first().click();
+  await page.getByRole("button", { name: new RegExp(`^zz dep repair, ${COURT_NAME}, .*blocked$`) }).first().click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove block" }).click();
   record("S5b", "removing it deletes it", await waitFor(() => blocks() === "0"));
   // S6 cancel
   await page.goto(cal, settled); await grid.waitFor();
-  await page.getByRole("button", { name: /^zz dep walk-in, zz-dep-1, / }).first().click();
+  await page.getByRole("button", { name: new RegExp(`^zz dep walk-in, ${COURT_NAME}, `) }).first().click();
   const cs = page.getByRole("dialog");
   await cs.getByRole("button", { name: "Cancel booking" }).click();
   await cs.getByRole("button", { name: "Confirm cancellation" }).click();
@@ -253,7 +282,7 @@ try {
   await crow.first().waitFor({ timeout: 15000 }).catch(() => {});
   record("S6b", "it is listed among the day's cancelled bookings (List view)", await crow.count() > 0);
   // S7 another club
-  await page.goto(`${WEB}/staff/zz-dep-${STAMP}?date=${day}`, settled);
+  await page.goto(`${WEB}/staff/${CLUB_SLUG}?date=${day}`, settled);
   record("S7", "another club's calendar is refused (no courts shown)", await page.getByRole("group", { name: /^Courts, / }).count() === 0);
   await desk.ctx.close();
   // S8 phone
@@ -269,8 +298,8 @@ try {
 } finally {
   try { await browser?.close(); } catch { /* closed */ }
   try {
-    cleanup();
-    const left = sql(`select (select count(*) from auth.users where email like 'dep-%@courtbook.test') + (select count(*) from courts where name = 'zz-dep-1') + (select count(*) from clubs where slug like 'zz-dep-%')`);
+    if (writes) cleanup();
+    const left = sql(`select (select count(*) from auth.users where email like 'dep-%-${STAMP}@courtbook.test') + (select count(*) from courts where name = '${COURT_NAME}') + (select count(*) from clubs where slug = '${CLUB_SLUG}')`);
     record("Z1", "every fixture is removed", left === "0", left);
   } catch (e) { record("Z1", "every fixture is removed", false, String(e.message)); }
 }

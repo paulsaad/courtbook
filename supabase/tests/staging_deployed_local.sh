@@ -2,8 +2,10 @@
 # Local rehearsal of the deployed-site acceptance (staging_deployed_accept.mjs, MODE=local). LOCAL ONLY.
 # This commit's website is built against a scratch copy of courtbook_test behind PostgREST (supabase/tests/api), served
 # on 127.0.0.1:3100, behind a stand-in for Vercel's login wall on 127.0.0.1:3101 that answers 401 unless the request
-# carries the automation bypass header. The acceptance runs against 3101 with the bypass; then, as a control, without it
-# (it must fail at D1 and D0c). Identity (D0a, D0b) is GitHub's and Vercel's, checked only on staging.
+# carries the automation bypass header. Controls first: a missing bypass, a wrong expected commit and a build Vercel
+# skipped must each stop the run in its read-only preflight, with 0 writes and the database's checksum unchanged. Then
+# the acceptance runs, with another run's look-alike fixtures present: they must survive this run's cleanup.
+# Identity answers come from a fixture standing in for GitHub's API (on staging they are GitHub's and Vercel's).
 #   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh
 #   PSQL="sudo -u postgres psql" PW_MODULE=/tmp/pwdeps/node_modules bash supabase/tests/staging_deployed_local.sh
 set -u
@@ -40,10 +42,51 @@ http.createServer((req, res) => {
 WALLPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:3100/" && break; sleep 0.5; done
 export MODE=local WEB_URL=http://127.0.0.1:3101 API_DB SHOTS=/tmp/courtbook-api/deployed
-echo "== with the bypass"
-BYPASS=$BYPASS node supabase/tests/staging_deployed_accept.mjs || exit 1
-echo "== CONTROL: without the bypass (the wall must stop it at D0c and D1)"
-out=$(BYPASS= node supabase/tests/staging_deployed_accept.mjs 2>&1)
-echo "$out" | grep -E "^  FAIL|summary"
-echo "$out" | grep -q "FAIL  D0c" && echo "$out" | grep -q "FAIL  D1 " && echo "CONTROL: caught" || { echo "CONTROL NOT CAUGHT"; exit 1; }
+# GitHub's answers for the identity checks (D0a, D0b), standing in for the API: staging-web at GOOD, Vercel built it
+GOOD=$(printf 'a%.0s' $(seq 1 40)); OTHER=$(printf 'b%.0s' $(seq 1 40))
+fixture() {   # head sha, Vercel status description → a GitHub fixture file
+  printf '{"branches/staging-web": {"commit": {"sha": "%s"}}, "commits/%s/statuses?per_page=100": [{"context": "Vercel – courtbook-staging", "state": "success", "description": "%s"}]}' "$1" "$GOOD" "$2" > "/tmp/courtbook-api/gh-$3.json"
+}
+fixture "$GOOD" "Deployment has completed" ok
+fixture "$GOOD" "Canceled by Ignored Build Step" skipped
+# a checksum of everything the journey could write (accounts, profiles, clubs, courts, staff, bookings, blocks, payments,
+# notifications): a preflight that stops must leave it exactly as it was
+snap() { $PSQL -X -At -d "$API_DB" -c "select md5(concat_ws('|',
+  (select string_agg(id::text || email, ',' order by id) from auth.users),
+  (select string_agg(id::text || coalesce(name, '') || coalesce(phone, '') || coalesce(age_confirmed_at::text, ''), ',' order by id) from profiles),
+  (select string_agg(id::text || slug || active::text || coalesce(payment_mode::text, ''), ',' order by id) from clubs),
+  (select string_agg(id::text || name || active::text, ',' order by id) from courts),
+  (select string_agg(club_id::text || profile_id::text, ',' order by club_id, profile_id) from club_staff),
+  (select string_agg(id::text || status::text || start_at::text, ',' order by id) from bookings),
+  (select string_agg(id::text, ',' order by id) from blocks),
+  (select string_agg(id::text || status::text, ',' order by id) from payments),
+  (select string_agg(id::text, ',' order by id) from notifications)))"; }
+control() {   # name, expected failing check, env assignments...
+  local name=$1 want=$2; shift 2
+  local before after out
+  before=$(snap)
+  out=$(env "$@" node supabase/tests/staging_deployed_accept.mjs 2>&1); local rc=$?
+  after=$(snap)
+  echo "$out" | grep -E "^  FAIL|PREFLIGHT"
+  if [ $rc != 0 ] && echo "$out" | grep -q "FAIL  $want " && echo "$out" | grep -q "writes to the staging database: 0" && [ "$before" = "$after" ]; then
+    echo "CONTROL $name: caught — stopped in the preflight, 0 writes, database checksum unchanged"
+  else echo "CONTROL $name NOT CAUGHT (rc $rc, checksum $([ "$before" = "$after" ] && echo same || echo CHANGED))"; exit 1; fi
+}
+echo "== C1 missing bypass"
+control "missing bypass" D1 BYPASS= EXPECTED_SHA=$GOOD GH_FIXTURE=/tmp/courtbook-api/gh-ok.json
+echo "== C2 wrong expected commit"
+control "wrong expected SHA" D0a BYPASS=$BYPASS EXPECTED_SHA=$OTHER GH_FIXTURE=/tmp/courtbook-api/gh-ok.json
+echo "== C3 Vercel skipped the build"
+control "skipped build" D0b BYPASS=$BYPASS EXPECTED_SHA=$GOOD GH_FIXTURE=/tmp/courtbook-api/gh-skipped.json
+echo "== isolation: another run's look-alike fixtures must survive this run's cleanup"
+$PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 <<SQL >/dev/null || { echo "decoys failed"; exit 2; }
+insert into auth.users (id, email) values ('dec00000-0000-4000-8000-000000000001', 'dep-desk-otherrun0@courtbook.test');
+insert into courts (club_id, name, sport, surface, sort) select id, 'zz-dep-otherrun0', 'padel', 'test', 942 from clubs where slug = 'batroun';
+insert into clubs (name, slug, slot_minutes, cancel_cutoff_hours, open_time, close_time, min_booking_minutes, max_booking_minutes)
+  values ('zz dep other run', 'zz-dep-otherrun0', 30, 6, '08:00', '23:00', 60, 120);
+SQL
+echo "== the acceptance (identity from the fixture, the bypass)"
+BYPASS=$BYPASS EXPECTED_SHA=$GOOD GH_FIXTURE=/tmp/courtbook-api/gh-ok.json node supabase/tests/staging_deployed_accept.mjs || exit 1
+left=$($PSQL -X -At -d "$API_DB" -c "select (select count(*) from auth.users where email = 'dep-desk-otherrun0@courtbook.test') + (select count(*) from courts where name = 'zz-dep-otherrun0') + (select count(*) from clubs where slug = 'zz-dep-otherrun0')")
+[ "$left" = 3 ] && echo "ISOLATION: another run's account, court and club are untouched (3/3)" || { echo "ISOLATION FAILED: $left/3 left"; exit 1; }
 echo "DEPLOYED ACCEPTANCE (local rehearsal): PASS"
