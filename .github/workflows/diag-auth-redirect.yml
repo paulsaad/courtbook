@@ -10,6 +10,7 @@ jobs:
       - name: Where does staging Auth return each address? (invalid token, no e-mail, no sign-in, no secret)
         run: |
           AUTH=https://pwznauyioqykdwodwpvx.supabase.co/auth/v1
+          echo "== staging (pwznauyioqykdwodwpvx)"
           enc() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$1"; }
           probe() {
             r=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$AUTH/verify?type=magiclink&token=not-a-real-token&redirect_to=$(enc "$2")")
@@ -27,3 +28,10 @@ jobs:
           probe app-scheme "courtbook://auth-callback"
           probe negative-control "https://example.org/auth/callback"
           probe no-redirect-asked ""
+          probe other-vercel-project "https://courtbook-three.vercel.app/auth/callback"
+          probe lookalike-host "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app.example.org/auth/callback"
+          probe http-downgrade "http://courtbook-staging-git-staging-web-paul-bc50.vercel.app/auth/callback"
+          echo "== live (lgujfbwunokobjxlvpuf), read only: its Site URL and that staging is not accepted there"
+          AUTH=https://lgujfbwunokobjxlvpuf.supabase.co/auth/v1
+          probe live-unlisted "https://example.org/auth/callback"
+          probe live-staging-callback "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/auth/callback"
