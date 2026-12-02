@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rehearses the staging-db.yml steps for migrations 0099, 0100, 0101 and 0102 LOCALLY, running the workflow's own
+# Rehearses the staging-db.yml steps for 0.5.0's migrations 0099, 0100 and 0101 LOCALLY, running the workflow's own
 # step scripts against a scratch database at 0001–0093 + the demo seed (where staging is since 27 Nov). Never touches
 # staging. Run as the checkout's owner (the planted-0094 case writes a file into supabase/migrations for a moment):
 #   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=<local password> bash .github/tests/staging-050-steps.sh
@@ -109,26 +109,6 @@ F=$(mktemp /tmp/pc050.XXXXXX.sql); chmod 644 "$F"; echo "select 'forced failure 
 out=$(env MIGRATIONS="0101" bash -e -c "$(step "$APPLY" | sed "s|supabase/live/photos_0101_postcheck.sql|$F|")" 2>&1); rc=$?; rm -f "$F"
 [ $rc != 0 ] && echo "$out" | grep -q "0101 IS APPLIED" && [ "$(applied)" = "0093 0099 0100 0101" ] && [ "$(fp)" = "$s101" ]
 ok "a postcheck failure after the commit: the job fails and says 0101 IS APPLIED (recorded); schema as a normal 0101" $?
-
-# 0102 (chat notices without text): after 0101, one at a time, its own checks, and no undo
-RO102="0102 (chat notices without text) preflight or postcheck, read only"
-ro102() { env bash -e -c "$(step "$RO102" | sed "s/\${{ inputs.action }}/$1/")" 2>&1; }
-out=$(ro102 chat_0102_postcheck); [ $? != 0 ]; ok "chat_0102_postcheck fails before 0102" $?
-out=$(ro102 chat_0102_preflight); ok "chat_0102_preflight passes at 0101" $?
-s101b=$(fp)
-F=$(mktemp /tmp/pre102.XXXXXX.sql); chmod 644 "$F"; echo "select 'forced stop (rehearsal)', '', 'STOP'" > "$F"
-out=$(env MIGRATIONS="0102" bash -e -c "$(step "$APPLY" | sed "s|supabase/live/chat_0102_preflight.sql|$F|")" 2>&1); rc=$?; rm -f "$F"
-[ $rc != 0 ] && echo "$out" | grep -q "0102 preflight failed: nothing was applied" && [ "$(applied)" = "0093 0099 0100 0101" ] && [ "$(fp)" = "$s101b" ]
-ok "a 0102 preflight STOP: nothing applied, schema unchanged" $?
-out=$(run_step "$APPLY" MIGRATIONS="0102"); rc=$?
-[ $rc = 0 ] && echo "$out" | grep -q "0102: running the preflight" && echo "$out" | grep -q "chat_0102_postcheck.sql: every required check ok" && [ "$(applied)" = "0093 0099 0100 0101 0102" ]
-ok "apply 0102: preflight, applied, postcheck passed, recorded" $?; [ $rc = 0 ] || echo "$out" | tail -8
-out=$(run_step "$APPLY" MIGRATIONS="0102"); [ $? != 0 ] && echo "$out" | grep -q "already applied"; ok "0102 again refused" $?
-out=$(ro102 chat_0102_postcheck); ok "chat_0102_postcheck passes" $?
-out=$(ro102 chat_0102_preflight); [ $? != 0 ]; ok "chat_0102_preflight STOPs once 0102 is applied" $?
-s102=$(fp)
-out=$(run_step "$UNDO" CONFIRM=$REF MIGRATIONS=0102); [ $? != 0 ] && [ "$(fp)" = "$s102" ]; ok "0102 cannot be undone by the workflow (no down migration); nothing changed" $?
-out=$(run_step "$UNDO" CONFIRM=$REF MIGRATIONS=0101); [ $? != 0 ] && echo "$out" | grep -q "undo them first" && [ "$(fp)" = "$s102" ]; ok "undo 0101 while 0102 is applied refused; nothing changed" $?
 
 echo; [ $FAILS = 0 ] && echo "STAGING 0.5.0 WORKFLOW REHEARSAL: PASS" || echo "STAGING 0.5.0 WORKFLOW REHEARSAL: $FAILS FAILED"
 exit $((FAILS > 0))

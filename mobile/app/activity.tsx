@@ -25,8 +25,6 @@ export default function Activity() {
   const page = (body: ReactNode) => <View style={styles.page}><Stack.Screen options={{ title: "Activity" }} />{body}</View>;
 
   if (session.status === "signed-out") return page(<SignInPrompt title="Your activity" body="Sign in to see requests, messages and changes to your games." />);
-  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
-  if (q.isPending && q.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to see your activity." />);
   if (q.isPending) return page(<Loading label="Loading activity" />);
   if (q.isError && !q.data) return page(<ErrorState error={q.error} onRetry={() => void q.refetch()} />);
   const rows = q.data ?? [];

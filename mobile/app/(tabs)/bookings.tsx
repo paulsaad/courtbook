@@ -25,13 +25,8 @@ export default function Bookings() {
 
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
   if (!signedIn) return <SignInPrompt title="Your bookings live here" body="Sign in to see your courts and the games you've joined." />;
-  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
-  if (q.isPending && q.fetchStatus === "paused") return <Empty title="You're offline" body="Connect to the internet to see your bookings." />;
   if (q.isPending) return <Loading label="Loading your bookings" />;
-  // Only a first load that failed is an error page. A refresh that fails keeps the list the player already has
-  // (React Query keeps the data) and says it is not current, as Games does (overnight audit, 30 Nov).
-  if (q.isError && !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  const stale = q.isError ? `Couldn't refresh · bookings as of ${clock(q.dataUpdatedAt)}` : null;
+  if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
 
   const { upcoming, past } = splitAgenda(q.data.filter((r) => r.kind === view));
 
@@ -43,7 +38,6 @@ export default function Bookings() {
     >
       <PendingReservationBanner />
       <Segmented options={[{ key: "booking", label: "Courts" }, { key: "match", label: "Games" }]} value={view} onChange={setView} />
-      {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {upcoming.length === 0 && past.length === 0 ? (
         view === "booking" ? (
           <Empty title="No bookings yet" body="Courts you reserve show up here." action="Find a court" onAction={() => router.navigate("/courts")} />
@@ -123,9 +117,3 @@ const styles = StyleSheet.create({
   date: { fontFamily: font.bold, fontSize: 14, letterSpacing: 0.6 },
   time: { fontFamily: font.score, fontSize: 18, color: color.ink },
 });
-
-/** "HH:MM" of a past successful read, on the phone's clock (as the Games list's "games as of"). */
-function clock(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}

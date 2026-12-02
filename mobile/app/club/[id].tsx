@@ -15,7 +15,6 @@ import { ClubGames } from "../../components/game/ClubGames";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { Segmented } from "../../components/Segmented";
 import { ClubInfoView } from "../../components/ClubInfoView";
-import { ClubCoachesLink } from "../../components/ClubCoachesLink";
 import { useClubInfo } from "../../lib/clubInfo";
 import { animate } from "../../lib/motion";
 import { PendingReservationBanner } from "../../components/PendingReservation";
@@ -239,7 +238,6 @@ export default function Club() {
           refreshControl={<RefreshControl refreshing={info.isRefetching} onRefresh={() => void info.refetch()} tintColor={color.cedar} />}
         >
           <ClubInfoView query={info} onBook={() => setTab("book")} />
-          <ClubCoachesLink clubId={p.id} signedIn={session.status === "signed-in"} />
         </ScrollView>
       ) : (
       <ScrollView
@@ -285,26 +283,16 @@ export default function Club() {
           </View>
         )}
 
-        {q.isPending && q.fetchStatus === "paused" ? (
-          // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
-          <Empty title="You're offline" body="Connect to the internet to see free times." />
-        ) : q.isPending ? (
+        {q.isPending ? (
           <Loading label="Loading times" />
         ) : q.isError && !q.data ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />
-        ) : !club && info.isPending && info.fetchStatus === "paused" ? (
-          // no times for this club that day, and the club itself can't be read offline: don't claim "nothing free"
-          <Empty title="You're offline" body="Connect to the internet to see this club." />
         ) : !club && info.isPending ? (
           // the day has no times for this club yet: wait for the club itself before saying "nothing free"
           <Loading label="Loading the club" />
         ) : !club && clubMissing(info.error) ? (
           // a link to a club that is not (or no longer) on CourtBook: not "nothing free" (player QA, 26 Nov)
           <Empty title="Club not available" body="This club isn't on CourtBook right now." action="Find a court" onAction={() => router.navigate("/courts")} />
-        ) : !club && info.isError && !info.data ? (
-          // no times for this club that day and the club itself couldn't be read: not "nothing free" (#145 review);
-          // a club that does not exist (PGRST116) is "Club not available", above
-          <ErrorState error={info.error} onRetry={() => void info.refetch()} />
         ) : !club || tiles.every((t) => t.freeCourts.length === 0) ? (
           <Empty title="Nothing free on this day" body="Try another day, or a shorter time." />
         ) : (

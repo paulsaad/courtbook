@@ -28,9 +28,8 @@ export default function FavouriteHeart({ clubId, clubName, slug, signedIn, class
   );
 }
 
-/** The reason a save was refused, or that it couldn't be confirmed, once, near the hearts. Every page that draws a heart
- *  shows it (Courts, a club's page, Home's "Your clubs"): without it a refused or unconfirmed tap just flipped back. */
-export function FavouriteMessage({ signedIn, className = "mx-5 mt-2" }: { signedIn: boolean; className?: string }) {
+/** The reason a save was refused, once, near the hearts. */
+export function FavouriteMessage({ signedIn }: { signedIn: boolean }) {
   const fav = useFavourites(signedIn);
-  return fav.message ? <p role="alert" className={`${className} rounded-xl bg-sand-soft px-3 py-2 text-sm`}>{fav.message}</p> : null;
+  return fav.message ? <p role="alert" className="mx-5 mt-2 rounded-xl bg-sand-soft px-3 py-2 text-sm">{fav.message}</p> : null;
 }

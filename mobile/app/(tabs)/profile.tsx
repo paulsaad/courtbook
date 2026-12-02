@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
+import * as Updates from "expo-updates";
 import { supabase } from "../../lib/supabase";
 import { signOutAllDevices, signOutThisDevice } from "../../lib/signOut";
 import { SIGN_OUT_ALL } from "@shared/signOutText";
@@ -14,7 +15,6 @@ import { sportName } from "../../lib/days";
 import { LevelSheet } from "../../components/LevelSheet";
 import { Chip } from "../../components/Chip";
 import { installedVariant as appVariant } from "../../lib/appIdentity";
-import { TEST_BUILD } from "../../lib/testBuild";
 import { Button } from "../../components/Button";
 import { Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
@@ -26,9 +26,7 @@ import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
-import { KeyboardAware } from "../../components/KeyboardAware";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
-import { AlertText } from "../../components/Text";
 
 /**
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
@@ -99,16 +97,12 @@ export default function Profile() {
   }
 
   return (
-    // Edge to edge, Android does not resize the window for the keyboard: without this the account-deletion code field
-    // and its Confirm button, near the bottom of this page, sit behind the keyboard (same cause as the chat composer, 20
-    // Nov, and the report sheets, A17 F1). "handled": a tap on Confirm while the keyboard is open presses it at once.
-    <KeyboardAware testID="profile-keyboard">
-    <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="profile-page">
+    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       {session.status === "loading" ? (
         <Loading label="Checking sign-in" />
       ) : session.status === "signed-out" ? (
         <>
-          {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert" testID="profile-signout-all-problem">{allProblem}</AlertText> : null}
+          {allProblem ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert" testID="profile-signout-all-problem">{allProblem}</Text> : null}
           <SignInPrompt title="Your profile" body="Sign in to set your levels, see your activity and manage your account." />
         </>
       ) : (
@@ -134,7 +128,7 @@ export default function Profile() {
           <Button label={missing.length ? "Add your details" : "Edit your details"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-edit-details" />
           <Button label="Sign out" variant="secondary" busy={busy} onPress={signOut} />
           <Button label={SIGN_OUT_ALL.button} variant="quiet" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
-          {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
+          {allProblem ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</Text> : null}
         </View>
       )}
       {userId ? (
@@ -236,13 +230,12 @@ export default function Profile() {
           </View>
         </>
       )}
-      {TEST_BUILD && (
-        <Pressable accessibilityRole="button" testID="design-preview-link" onPress={() => router.push("/design-preview")} style={styles.previewLink}>
+      {Updates.channel !== "production" && (
+        <Pressable accessibilityRole="button" onPress={() => router.push("/design-preview")} style={styles.previewLink}>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.previewText}>Component preview (test builds only)</Text>
         </Pressable>
       )}
     </ScrollView>
-    </KeyboardAware>
   );
 }
 

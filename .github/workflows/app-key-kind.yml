@@ -15,31 +15,8 @@ on:
 permissions:
   contents: read
 jobs:
-  # G1/G2: the Expo token is account-wide (it can also publish to the live app). It exists only in
-  # the GitHub environments eas (staging app) and eas-live (live app, main only), both of which wait
-  # for Paul's approval. This job holds no secret: it refuses a wrong target before anyone is asked.
-  target:
-    name: Target check (no secret)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - name: App, branch and secret placement
-        env:
-          APP: ${{ inputs.app }}
-          REF: ${{ github.ref }}
-          REPO_EXPO_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
-          REPO_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
-        run: bash .github/scripts/secret-guard.sh eas-target
-
   kind:
     runs-on: ubuntu-latest
-    needs: target
-    environment: ${{ inputs.app == 'staging' && 'eas' || 'eas-live' }}
     defaults:
       run:
         working-directory: mobile

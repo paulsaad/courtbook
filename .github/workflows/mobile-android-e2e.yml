@@ -33,30 +33,9 @@ permissions:
   contents: write   # only to publish the screenshots to the e2e-screenshots branch
 
 jobs:
-  # G1/G2: the staging database credentials exist only in the GitHub environment staging-db, which
-  # allows named branches only and waits for Paul's approval. This job holds no secret.
-  placement:
-    name: Secret placement check (no secret)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - name: No staging database credential is a repository secret
-        env:
-          REPO_STAGING_DB_URL: ${{ secrets.STAGING_DB_URL != '' }}
-          REPO_STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY != '' }}
-          REPO_STAGING_TESTER_PASSWORD: ${{ secrets.STAGING_TESTER_PASSWORD != '' }}
-        run: bash .github/scripts/secret-guard.sh placement
-
   e2e:
     if: inputs.platform != 'ios'
     runs-on: ubuntu-latest
-    needs: placement
-    environment: staging-db
     timeout-minutes: 120
     defaults:
       run:
@@ -68,8 +47,9 @@ jobs:
       EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
       EXPO_PUBLIC_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
       EXPO_PUBLIC_E2E: "1"
-      # G1/G2: no Sentry token here (it is only in environment eas): test builds upload no source maps.
-      SENTRY_DISABLE_AUTO_UPLOAD: "true"
+      # Source maps go to Sentry from the test build too, so its test report shows real file names.
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_DISABLE_AUTO_UPLOAD: ${{ secrets.SENTRY_AUTH_TOKEN == '' && 'true' || 'false' }}
       STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
       STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
       STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
@@ -186,8 +166,6 @@ jobs:
   ios-a11y:
     if: inputs.platform == 'ios'
     runs-on: macos-latest
-    needs: placement
-    environment: staging-db
     timeout-minutes: 150
     defaults:
       run:

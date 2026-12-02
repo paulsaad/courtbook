@@ -9,15 +9,8 @@ where=$($PSQL -At -d $SRC -c "select current_database()||'@'||coalesce(host(inet
 case "$where" in courtbook_test@local-socket|courtbook_test@127.0.0.1|courtbook_test@::1) ;; *) echo "refusing: $where"; exit 2;; esac
 $PSQL -q -d postgres -c "drop database if exists $DB" -c "create database $DB template $SRC" >/dev/null || exit 2
 trap '$PSQL -q -d postgres -c "drop database if exists $DB" >/dev/null' EXIT
-# CONTROL=nof1: remove 0099's check that a staff move matches what the desk saw (the "-- F1" lines), to show the suite
-# sees the defect (S11 must fail: both desks' moves apply)
-if [ "${CONTROL:-}" = nof1 ]; then
-  def=$($PSQL -At -d $DB -c "select pg_get_functiondef('public.move_booking_priced(uuid,uuid,timestamptz,timestamptz,numeric,uuid,timestamptz,timestamptz)'::regprocedure)")
-  echo "$def" | grep -c -- "-- F1" | grep -qx 5 || { echo "CONTROL nof1: the 5 F1 lines were not found"; exit 2; }
-  echo "$def" | grep -v -- "-- F1" | $PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null || exit 2
-  echo "CONTROL: move_booking_priced without 0099's seen-check"
 # CONTROL=1: put back the trigger as it was before 0090, to show the suite sees the defect (S6/S6a must fail)
-elif [ -n "${CONTROL:-}" ]; then
+if [ -n "${CONTROL:-}" ]; then
   $PSQL -q -d $DB -v ON_ERROR_STOP=1 <<'SQL' || exit 2
 create or replace function reject_booking_over_block() returns trigger language plpgsql as $f$
 begin

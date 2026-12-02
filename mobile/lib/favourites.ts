@@ -75,8 +75,7 @@ export function useFavourites(userId: string | null, available: boolean = FAVOUR
 export const FAVOURITE_MESSAGES = {
   club_not_found: "This club isn't available any more.",
   too_many_favourites: "You can keep up to 50 favourite clubs. Remove one to add another.",
-  // no answer: the change may have been saved; the list is re-read (rule 5), so don't say it wasn't (2 Dec)
-  network: "We couldn't confirm the change to your favourites. Check your connection and try again.",
+  network: "Couldn't save your favourite. Check your connection and try again.",
   unknown: "Couldn't save your favourite. Try again.",
 } as const;
 

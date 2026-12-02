@@ -6,7 +6,6 @@ import { signOutThisDevice } from "../lib/signOut";
 import { useSession } from "../lib/session";
 import { useAgeState, useConfirmAge } from "../lib/age";
 import { color, font, space, text, MAX_FONT_SCALE } from "../lib/theme";
-import { AlertText } from "./Text";
 
 /**
  * Full-screen question over the whole app for a signed-in person who has not confirmed they are 18 or over (0080).
@@ -44,7 +43,7 @@ export function AgeGate() {
               setBusy(false); setProblem(p);
             }} />
             <Button label="No, I am under 18" variant="secondary" disabled={busy} onPress={() => setUnder(true)} testID="age-no" />
-            {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{problem}</AlertText> : null}
+            {problem ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
           </>
         )}
       </View>

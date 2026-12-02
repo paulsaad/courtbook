@@ -1,13 +1,8 @@
 import Link from "next/link";
-import { LegalLinks, LegalStatusNotice, Pending } from "@/components/legal";
-import { CONTACT_EMAIL, LEGAL_STATUS } from "@/lib/legal";
+import { LegalLinks, Pending } from "@/components/legal";
+import { CONTACT_EMAIL } from "@/lib/legal";
 
-// Same draft/final behaviour as /privacy and /terms: not indexed while draft (the page stays public; only search
-// engines are asked to skip it), indexable once final.
-export const metadata = {
-  title: "Delete your CourtBook account",
-  robots: LEGAL_STATUS === "draft" ? { index: false, follow: false } : undefined,
-};
+export const metadata = { title: "Delete your CourtBook account" };
 
 /**
  * M2: the public page app stores link to ("how to delete your account and data"). Works without signing in, for
@@ -23,8 +18,6 @@ export default function DeleteAccountInfo() {
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pt-12">
       <Link href="/" className="text-sm text-muted">‹ CourtBook</Link>
       <h1 className="text-[28px] font-extrabold tracking-tight">Delete your CourtBook account</h1>
-      {/* As on /privacy and /terms: the draft notice, or once final the date (the app's release gate requires it). */}
-      <LegalStatusNotice />
 
       <section className="card p-4">
         <h2 className="font-bold">In the app or on the website</h2>
