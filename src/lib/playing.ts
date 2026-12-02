@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { isNoAnswer } from "@/lib/actionError";
 import { areasPayload, parsePlayingPrefs, type PlayingArea, type PlayingPrefs } from "@/lib/places";
 import type { Prefs } from "@/lib/prefs";
 
@@ -15,6 +16,7 @@ const missingFunction = (e: { code?: string; message?: string } | null) =>
 export function usePlaying(signedIn: boolean) {
   const [prefs, setPrefs] = useState<PlayingPrefs | null>(null);
   const [available, setAvailable] = useState(false);
+  const [reads, setReads] = useState(0);   // bumped to re-read what the account holds (after a save got no answer)
   useEffect(() => {
     if (!signedIn) return;
     let alive = true;
@@ -25,12 +27,23 @@ export function usePlaying(signedIn: boolean) {
       setPrefs(parsePlayingPrefs(data));
     });
     return () => { alive = false; };
-  }, [signedIn]);
+  }, [signedIn, reads]);
+  /** The answer to a save never arrived ("Failed to fetch", a timeout): it may have been saved. Re-read the account, so
+   *  the screen ends showing what is really saved, and throw "no_answer" (never "failed": that would claim it wasn't). */
+  const noAnswer = (error: { message?: string } | null) => {
+    if (!error || !isNoAnswer(error.message)) return false;
+    setReads((n) => n + 1);
+    return true;
+  };
 
-  /** Replace the saved list (in order). Throws a short code on refusal. */
+  /** Replace the saved list (in order). Throws a short code on refusal, "no_answer" when the answer was lost. */
   const saveAreas = useCallback(async (areas: PlayingArea[]) => {
-    const { data, error } = await createClient().rpc("set_playing_areas", { p_areas: areasPayload(areas) });
-    if (error) throw new Error(/^[a-z_]+$/.test(error.message ?? "") ? error.message : "failed");
+    let res: { data: unknown; error: { message?: string } | null };
+    try { res = await createClient().rpc("set_playing_areas", { p_areas: areasPayload(areas) }); }
+    catch { res = { data: null, error: { message: "Failed to fetch" } }; }
+    const { data, error } = res;
+    if (noAnswer(error)) throw new Error("no_answer");
+    if (error) throw new Error(/^[a-z_]+$/.test(error.message ?? "") ? error.message! : "failed");
     const next = parsePlayingPrefs(data);
     setPrefs(next);
     return next;
@@ -40,7 +53,8 @@ export function usePlaying(signedIn: boolean) {
   const dismissQuestion = useCallback(async () => {
     let error: { message?: string } | null = null;
     try { ({ error } = await createClient().rpc("dismiss_areas_question")); }
-    catch { error = { message: "failed" }; }
+    catch { error = { message: "Failed to fetch" }; }
+    if (noAnswer(error)) throw new Error("no_answer");
     if (error) throw new Error(/^[a-z_]+$/.test(error.message ?? "") ? error.message : "failed");
     setPrefs((p) => (p ? { ...p, asked: true } : p));
   }, []);

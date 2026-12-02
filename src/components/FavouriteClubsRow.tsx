@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useFavourites } from "@/lib/favourites";
-import FavouriteHeart from "./FavouriteHeart";
+import FavouriteHeart, { FavouriteMessage } from "./FavouriteHeart";
 
 /** Home: "Your clubs" — every favourite, wherever it is (Beirut, Batroun, Tripoli…), one tap to the club. */
 export default function FavouriteClubsRow({ signedIn }: { signedIn: boolean }) {
@@ -13,6 +13,7 @@ export default function FavouriteClubsRow({ signedIn }: { signedIn: boolean }) {
   return (
     <section className="flex flex-col gap-2.5" aria-labelledby="your-clubs">
       <div className="flex items-baseline justify-between"><h2 id="your-clubs" className="text-xl font-bold">Your clubs</h2><Link href="/courts" className="text-sm font-semibold text-turf">All clubs</Link></div>
+      <FavouriteMessage signedIn className="" />
       <div className="-mx-5 flex gap-3 overflow-x-auto px-5 pb-1">
         {clubs.map((c) => (
           <div key={c.club_id} className="card relative flex min-w-[200px] items-center gap-2 p-3">
