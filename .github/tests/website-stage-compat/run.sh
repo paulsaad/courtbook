@@ -8,8 +8,8 @@
 # granted (table or column level) to anon, authenticated and service_role, RLS has a permissive policy for the command,
 # and an rpc signature takes exactly those argument names with EXECUTE granted. Any verdict that differs from the
 # reference stage is reported. A call the extractor cannot read (a function name, row or arguments that are not
-# literals) must be covered by a reviewed entry in manual.json, or the run FAILS (resolve.py; resolve-controls.sh plants
-# unaccounted calls and requires that failure). controls.json are deliberately wrong calls that must be caught.
+# literals) must be covered by a reviewed entry in manual.json, bound to the reviewed source by fingerprint, or the run
+# FAILS (resolve.py; resolve-controls.sh plants unaccounted calls, and edits reviewed ones in place, and requires that failure). controls.json are deliberately wrong calls that must be caught.
 # Limit: RLS is checked for the presence of a permissive policy, not for whether its condition admits the caller's rows.
 #
 #   REPO_ROOT=$PWD bash .github/tests/website-stage-compat/run.sh 59a2f11:0089:0086 6e499a5:0089:0092 ...

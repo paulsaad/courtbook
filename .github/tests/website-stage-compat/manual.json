@@ -4,6 +4,9 @@
   "kind": "from",
   "name": "clubs",
   "sites": 1,
+  "fingerprints": [
+   "9f3db696e41af890"
+  ],
   "why": "update(hasChecklist ? {name, service_fee_usd} : {name, service_fee_usd, active}): both shapes, as one key set",
   "calls": [
    {
@@ -34,6 +37,10 @@
   "kind": "from",
   "name": "coaches",
   "sites": 2,
+  "fingerprints": [
+   "b2ab9c10d547aecc",
+   "d09fdd56e5ec8311"
+  ],
   "why": "row = {sports, levels, price_usd, bio, whatsapp, active}; update by id, or insert with profile_id",
   "calls": [
    {
@@ -87,6 +94,9 @@
   "kind": "from",
   "name": "profiles",
   "sites": 1,
+  "fingerprints": [
+   "f4f2633a2ac87b47"
+  ],
   "why": "detailsPatch({name, phone}, ask) returns a subset of {name, phone}; then .eq('id').select('id')",
   "calls": [
    {
@@ -120,6 +130,9 @@
   "kind": "from",
   "name": "profiles",
   "sites": 1,
+  "fingerprints": [
+   "0d7f4699fe595a2a"
+  ],
   "why": "{...detailsPatch({name, phone}, ['name','phone']), sports, email_notifications}",
   "calls": [
    {
@@ -151,6 +164,10 @@
   "kind": "rpc",
   "name": "club_discovery",
   "sites": 2,
+  "fingerprints": [
+   "75efe267825e6fa3",
+   "b1360a13105ee3b6"
+  ],
   "why": "{...area} = {p_governorate, p_district}",
   "calls": [
    {
@@ -171,6 +188,9 @@
   "kind": "rpc",
   "name": "open_matches",
   "sites": 1,
+  "fingerprints": [
+   "5fbcb13461ffde93"
+  ],
   "why": "{...area} = {p_governorate, p_district}",
   "calls": [
    {
@@ -191,6 +211,9 @@
   "kind": "rpc",
   "name": "post_match",
   "sites": 1,
+  "fingerprints": [
+   "ab665f2848e8314a"
+  ],
   "why": "{...request} from postMatchRequest()",
   "calls": [
    {
@@ -218,6 +241,9 @@
   "kind": "rpc",
   "name": "post_match",
   "sites": 1,
+  "fingerprints": [
+   "b7692c23fcc530d1"
+  ],
   "why": "{...request} from postMatchRequest()",
   "calls": [
    {
@@ -245,6 +271,9 @@
   "kind": "rpc",
   "name": null,
   "sites": 1,
+  "fingerprints": [
+   "9a75801270bacb69"
+  ],
   "wrappers": [
    "refresh",
    "call"
@@ -355,6 +384,10 @@
   "kind": "rpc",
   "name": null,
   "sites": 1,
+  "fingerprints": [
+   "144f5dcba25ab595",
+   "344a3fbb415e84ae"
+  ],
   "wrappers": [
    "run"
   ],
@@ -415,6 +448,9 @@
   "kind": "rpc",
   "name": null,
   "sites": 2,
+  "fingerprints": [
+   "c2f46f66fb604aae"
+  ],
   "via": "lib/gameSafety.ts",
   "wrappers": [
    "rpc"
@@ -447,6 +483,9 @@
   "kind": "rpc",
   "name": null,
   "sites": 1,
+  "fingerprints": [
+   "c2f46f66fb604aae"
+  ],
   "via": "lib/gameSafety.ts",
   "wrappers": [
    "rpc"
@@ -468,6 +507,9 @@
   "kind": "rpc",
   "name": null,
   "sites": 1,
+  "fingerprints": [
+   "da689bc6ef5c69a4"
+  ],
   "wrappers": [],
   "why": "rpc: (fn, args) => admin.rpc(fn, args), the service-role client; its deps.rpc(\"fn\", {...}) calls in this file are extracted directly",
   "calls": []

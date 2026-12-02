@@ -9,6 +9,9 @@ Rules, all fail-closed:
   1. Unresolved sites. A call whose function name is not a literal, whose arguments or row are not an object literal, or
      whose filter/row keys are computed, needs an entry with the same file, kind and name (table or function; null for a
      dynamic function name). The entry says how many such sites it covers; more sites in the code than reviewed fails.
+     Each site's fingerprint (extract.mjs: the call's tokens plus the declarations its arguments use, one level deep)
+     must be one the entry records as reviewed: a reviewed call whose arguments change fails until it is reviewed again
+     and its new fingerprint recorded.
   2. Dynamic names. An entry for rpc(fn, args) lists the wrapper(s) that pass fn ("run", "call", ...) and every call
      through them. The wrapper calls are re-read from the file (or from "via", where the calls are written): a call
      through a wrapper that is not in the entry, or whose first argument is not a string literal, fails.
@@ -17,7 +20,8 @@ Rules, all fail-closed:
      database through a variable is caught here even before any wrapper is reviewed.
   F1 (#101, integrated as 0099): moveBooking(db, args, seen) makes two non-literal move_booking_priced calls: the
   5-argument fallback (always checked) and the 8-argument call (checked when F1_SQL=1, i.e. both stages >= 0099; below
-  0099 it is reported as not checked, by design, because the page falls back to the 5-argument call).
+  0099 it is reported as not checked, by design, because the page falls back to the 5-argument call). Both calls are
+  bound to their reviewed fingerprints (F1_REVIEWED) the same way.
 Limits (printed with every run): a call is checked for existence, columns, argument names, grants and the PRESENCE of a
 permissive RLS policy for the command. Whether that policy's condition lets this caller touch these rows is NOT checked
 here; the database suites (run.sh, the races, security.sh) cover that.
@@ -39,8 +43,13 @@ def unresolved(x):
 
 F1_FALLBACK = ["p_booking", "p_court", "p_start", "p_end", "p_expected_price"]
 F1_CALL = F1_FALLBACK + ["p_seen_court", "p_seen_start", "p_seen_end"]
+F1_REVIEWED = {"54e43a091fdc50e7", "ca014aff6ec4a339"}   # moveBooking.ts as reviewed in #101 / 0099
+def changed(x, reviewed, what):
+    problems.append(f"CHANGED since review: {x['file']}:{x['line']} {x.get('expr', '')} — fingerprint {x.get('fp')} is not "
+                    f"among the reviewed {sorted(reviewed)} for {what}; review the call and record its new fingerprint")
 def f1(x):
     if not (x["kind"] == "rpc" and x.get("fn") == "move_booking_priced" and x.get("unresolved")): return None
+    if x.get("fp") not in F1_REVIEWED: changed(x, F1_REVIEWED, "the F1 rule"); return []
     if x["unresolved"].startswith("not an object literal (args)"):
         return [dict(x, keys=F1_FALLBACK, unresolved=None, file=x["file"] + " (F1 fallback, resolved)")]
     if x["unresolved"].startswith("spread or computed property (...seen)"):
@@ -67,6 +76,9 @@ for key, xs in sorted(sites.items(), key=lambda kv: str(kv[0])):
         problems.append(f"UNMAPPED call ({key[1]} {key[2] or '<name not a literal>'}) at {where}: {why}"); continue
     if len(xs) > e["sites"]:
         problems.append(f"MORE unresolved sites than reviewed for {key}: {len(xs)} in the code, {e['sites']} in manual.json ({where})"); continue
+    stale = [x for x in xs if x.get("fp") not in set(e.get("fingerprints") or [])]
+    for x in stale: changed(x, e.get("fingerprints") or [], f"{key}")
+    if stale: continue
     # 2. dynamic names: re-read every wrapper call
     if e["name"] is None and e["kind"] == "rpc":
         text = read(e.get("via") or e["file"])
