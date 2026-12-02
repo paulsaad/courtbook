@@ -62,7 +62,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
             </span></li>)}
           </ul>
         ) : (
-          <p className="text-sm text-muted">{m.join_mode === "approval" ? "Ask to join; the organizer approves." : "Join to see who's playing."}</p>
+          <p className="text-sm text-muted">{m.join_mode === "approval" ? "Ask to join; the organiser approves." : "Join to see who's playing."}</p>
         )}
       </section>
       <MatchActions m={m} participants={participants} />

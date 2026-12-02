@@ -102,19 +102,19 @@ export default function MatchActions({ m, participants }: { m: MatchRow; partici
           </>
         ) : <p className="text-sm text-muted">Cancelled.</p>
       ) : m.status === "cancelled" ? (
-        <p className="text-sm text-muted">The organizer cancelled this match.</p>
+        <p className="text-sm text-muted">The organiser cancelled this match.</p>
       ) : m.my_status === "accepted" ? (
         <button disabled={busy} onClick={() => run("leave_match", { p_match: m.match_id })} className={secondary}>Leave</button>
       ) : m.my_status === "pending" ? (
         <>
-          <p className="rounded-xl bg-paper p-3 text-center text-sm">Request sent — waiting for the organizer.</p>
+          <p className="rounded-xl bg-paper p-3 text-center text-sm">Request sent — waiting for the organiser.</p>
           <button disabled={busy} onClick={() => run("leave_match", { p_match: m.match_id })} className="py-2 text-sm text-muted">Withdraw request</button>
         </>
       ) : m.my_status === "declined" ? (
-        <p className="text-sm text-muted">The organizer could not take you this time.</p>
+        <p className="text-sm text-muted">You're not in this game.</p>
       ) : m.status === "open" ? (
         <button disabled={busy} onClick={() => run("join_match", { p_match: m.match_id })} className={primary}>{m.join_mode === "approval" ? "Ask to join" : "Join"}</button>
-      ) : <p className="text-sm text-muted">{m.closed_reason === "no_court" ? "The court booking for this match was cancelled. Joining is paused until the organizer decides." : m.joined >= m.players_needed ? "This match is full." : "The organizer is not taking more players."}</p>}
+      ) : <p className="text-sm text-muted">{m.closed_reason === "no_court" ? "The court booking for this match was cancelled. Joining is paused until the organiser decides." : m.joined >= m.players_needed ? "This match is full." : "The organizer is not taking more players."}</p>}
     </div>
   );
 }

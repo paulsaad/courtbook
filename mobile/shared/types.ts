@@ -119,7 +119,7 @@ export const ERRORS: Record<string, string> = {
   organizer_cannot_join: "You organise this match.",
   booking_not_found: "Pick one of your own upcoming bookings.",
   not_pending_join: "That request is no longer pending.",
-  join_declined: "The organizer declined your request for this match.",
+  join_declined: "You can't join this game: the organiser declined your request or removed you.",
   sport_mismatch: "That booking is for a different sport.",
   booking_already_posted: "A match is already posted for that booking.",
   // M3-S (chat and player safety) refusals
@@ -147,7 +147,7 @@ export const ERRORS: Record<string, string> = {
   text_required: "Write a few words first.",
   // M3-H (game hardening) refusals
   court_not_lost: "Something went wrong. Refresh and try again.",
-  court_lost: "The court booking for this match was cancelled. Joining is paused until the organizer decides.",
+  court_lost: "The court booking for this match was cancelled. Joining is paused until the organiser decides.",
   match_cancelled: "This match was cancelled.",
   match_over: "This match has already been played.",
   match_started: "This match has already started.",

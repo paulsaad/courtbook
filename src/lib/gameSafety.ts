@@ -22,7 +22,7 @@ export const REPORT_DANGER = "If anyone is in danger, contact the police or emer
 
 export const BLOCKED_PATH = "/profile/blocked";
 /** The app's sentence; its "You can unblock them in Profile" is shown with a link to the website's page (SafetyConfirm). */
-export const BLOCK_EXPLAINED = "You won't see their messages or games, and they can't join yours. They aren't told.";
+export const BLOCK_EXPLAINED = "You won't see their messages or games, and they can't join yours. They aren't told. Games you're already in together don't change.";
 export const UNBLOCK_EXPLAINED = "You'll see their messages and games again, and they can ask to join yours. They aren't told.";
 
 /**
