@@ -16,18 +16,27 @@ import { createClient } from "@/lib/supabase/client";
  * - An answer that arrives after the account changed, or after a newer load started, is dropped.
  * - A save that finishes after the account changed touches nothing.
  * - Signed out (`useFavourites(false)` or an auth event without a session) empties it too.
+ *
+ * A re-read that fails AFTER a list was shown (e.g. the re-read after an unconfirmed save, on a dead connection) keeps
+ * that list and its hearts on screen and marks it `stale`; only a failed FIRST load is `failed` (nothing drawn). A
+ * stale list is re-read when the browser is back online, when the tab becomes visible again, and on the next mount.
  */
 export type FavouriteClub = {
   club_id: string; created_at: string; name: string; slug: string; town: string | null; district_code: string | null;
   governorate_code: string | null; cover_url: string | null; lat: number | string | null; lng: number | string | null; is_demo: boolean | null;
 };
-type State = { status: "idle" | "loading" | "ready" | "unavailable" | "failed"; clubs: FavouriteClub[]; ids: Set<string>; saving: Set<string>; message: string | null };
+type State = {
+  status: "idle" | "loading" | "ready" | "unavailable" | "failed"; clubs: FavouriteClub[]; ids: Set<string>; saving: Set<string>;
+  message: string | null;
+  /** The list shown is the last one read; a later re-read failed, so it may be out of date. */
+  stale: boolean;
+};
 
 /** Choices still being saved: a list read during a save must not undo them (the app's rule 2). */
 const pending = new Map<string, boolean>();
 const withPending = (ids: Set<string>) => { const out = new Set(ids); pending.forEach((on, id) => { if (on) out.add(id); else out.delete(id); }); return out; };
 
-const fresh = (): State => ({ status: "idle", clubs: [], ids: new Set(), saving: new Set(), message: null });
+const fresh = (): State => ({ status: "idle", clubs: [], ids: new Set(), saving: new Set(), message: null, stale: false });
 let state: State = fresh();
 let owner: string | null = null;   // whose list `state` holds
 let gen = 0;                       // bumped on every account change: older answers and saves are dropped
@@ -35,6 +44,7 @@ let loadSeq = 0;                   // only the newest load may write the list
 let syncing: Promise<void> | null = null;
 let syncGen = -1;
 let watching = false;
+let retryWired = false;
 const listeners = new Set<() => void>();
 const set = (s: Partial<State>) => { state = { ...state, ...s }; listeners.forEach((l) => l()); };
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
@@ -72,6 +82,12 @@ function watchAuth() {
       if (uid && listeners.size > 0) void sync();
     });
   } catch { /* the load-time check below still applies */ }
+  if (retryWired) return;
+  retryWired = true;   // once per page, even across test resets
+  // a stale list (a re-read failed) is read again once the connection is back, or the tab is looked at again
+  const retry = () => { if (owner && state.stale && listeners.size > 0) void load(); };
+  window.addEventListener("online", retry);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") retry(); });
 }
 
 async function load() {
@@ -87,11 +103,13 @@ async function load() {
   if (g !== gen || seq !== loadSeq) return;
   if (error) {
     const missing = error.code === "PGRST202" || /could not find the function/i.test(error.message ?? "");
-    set({ status: missing ? "unavailable" : "failed" });
+    if (missing) set({ status: "unavailable" });
+    else if (state.status === "ready") set({ stale: true });   // keep what was shown; read again on reconnection
+    else set({ status: "failed" });                            // a first load that failed: nothing to show
     return;
   }
   const clubs = (data ?? []) as FavouriteClub[];
-  set({ status: "ready", clubs, ids: withPending(new Set(clubs.map((c) => c.club_id))) });
+  set({ status: "ready", stale: false, clubs, ids: withPending(new Set(clubs.map((c) => c.club_id))) });
 }
 
 /** Make the store match the signed-in account: load if it is new or not loaded yet. One at a time. */
@@ -102,7 +120,7 @@ function sync(): Promise<void> {
   ref.p = (async () => {
     try {
       const uid = await sessionUser();
-      if (uid !== owner || state.status === "idle" || state.status === "failed") await load();
+      if (uid !== owner || state.status === "idle" || state.status === "failed" || state.stale) await load();
     } finally { if (syncing === ref.p) syncing = null; }
   })();
   syncing = ref.p;

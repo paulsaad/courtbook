@@ -9,6 +9,8 @@
 //   P6  the player cancels it from the booking page
 //   P7  a player cannot open the staff calendar
 //   P8  a favourite whose answer is lost (saved, answer dropped): "couldn't confirm", and the heart ends as the server has it
+//       P8d-g: the answer to removing it is lost AND the re-read fails: the heart stays drawn with the message; back online,
+//       the list is re-read and the heart shows what the server holds
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { jwt, API_URL, API_DB } from "../api/lib.mjs";
@@ -157,6 +159,26 @@ try {
   check(q(`select count(*) from club_favourites f join clubs c on c.id = f.club_id where f.profile_id = '${NEW}' and c.slug = 'batroun'`) === "1", "P8b it was saved in the database");
   check(await page.getByRole("button", { name: `Remove ${clubName} from favourites` }).waitFor({ timeout: 15000 }).then(() => true, () => false),
     "P8c after the re-read the heart shows what the server holds (a favourite)");
+  let reread = false;
+  await page.route("**/rest/v1/rpc/set_club_favourite", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.continue();
+    await route.fetch(); await route.abort("connectionreset");
+  }, { times: 1 });
+  await page.route("**/rest/v1/rpc/my_favourite_clubs", async (route) => {
+    if (route.request().method() === "OPTIONS") return route.continue();
+    reread = true; await route.abort("internetdisconnected");   // the re-read gets no answer either
+  }, { times: 1 });
+  await page.getByRole("button", { name: `Remove ${clubName} from favourites` }).click();
+  for (let i = 0; i < 60 && !reread; i++) await page.waitForTimeout(250);
+  await page.waitForTimeout(500);
+  check(reread && q(`select count(*) from club_favourites f join clubs c on c.id = f.club_id where f.profile_id = '${NEW}' and c.slug = 'batroun'`) === "0",
+    "P8d the removal was saved, and the re-read after it got no answer");
+  check(await page.getByRole("button", { name: new RegExp(`(Add ${clubName} to|Remove ${clubName} from) favourites`) }).count() > 0,
+    "P8e the heart is still drawn (the last list read stays on screen)");
+  check(await unconfirmed.count() > 0, "P8f and the page still says the change couldn't be confirmed");
+  await ctx.setOffline(true); await ctx.setOffline(false);   // the connection comes back: the browser fires "online"
+  check(await page.getByRole("button", { name: `Add ${clubName} to favourites` }).waitFor({ timeout: 15000 }).then(() => true, () => false),
+    "P8g back online, the list is re-read and the heart shows what the server holds (not a favourite)");
   await ctx.close();
 } catch (e) {
   bad("journey stopped", String(e?.message ?? e).split("\n").slice(0, 4).join(" "));

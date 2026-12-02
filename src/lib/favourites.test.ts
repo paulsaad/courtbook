@@ -9,6 +9,8 @@ let failNext: { message: string } | null = null;
 /** The next save reaches the server and is saved, but its answer is lost (as on a dropped mobile connection). */
 let loseAnswerNext = false;
 let missing = false;
+/** The next n list reads get no answer (a dead connection). */
+let failLists = 0;
 const calls: Array<[string, unknown, string | null]> = [];
 let release: (() => void) | null = null;
 /** Hold the next list read(s) until the returned function is called. */
@@ -30,6 +32,7 @@ vi.mock("@/lib/supabase/client", () => ({
       if (missing) return { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
       if (!who) return { data: null, error: { message: "not_authenticated" } };
       if (fn === "my_favourite_clubs") {
+        if (failLists > 0) { failLists--; return { data: null, error: { message: "TypeError: Failed to fetch" } }; }
         const snapshot = [...(servers[who] ?? [])];
         if (holdLists > 0) { holdLists--; await new Promise<void>((r) => holds.push(r)); }
         return { data: snapshot.map((id, i) => ({ club_id: id, created_at: `2026-11-2${i}`, name: id, slug: id, town: null })), error: null };
@@ -47,11 +50,11 @@ vi.mock("@/lib/supabase/client", () => ({
     },
   }),
 }));
-const { useFavourites, toggleFavourite, resetFavouritesForTests } = await import("./favourites");
+const { useFavourites, toggleFavourite, resetFavouritesForTests, FAVOURITE_MESSAGES } = await import("./favourites");
 const tick = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 
 beforeEach(() => {
-  servers = { A: ["a"], B: ["x", "y"] }; uid = "A"; failNext = null; loseAnswerNext = false; missing = false; calls.length = 0; release = null;
+  servers = { A: ["a"], B: ["x", "y"] }; uid = "A"; failNext = null; loseAnswerNext = false; missing = false; failLists = 0; calls.length = 0; release = null;
   holds.length = 0; holdLists = 0; authCbs = []; resetFavouritesForTests();
 });
 
@@ -116,6 +119,41 @@ describe("website favourites store (0087)", () => {
     expect(result.current.message).toMatch(/couldn't confirm/);
     await tick();
     expect(result.current.ids.has("b")).toBe(false);
+  });
+  it("no answer to a save AND the re-read fails: hearts and Home's row stay, the message stays, and reconnecting re-reads", async () => {
+    const { result } = renderHook(() => useFavourites(true));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    loseAnswerNext = true; failLists = 1;
+    await act(async () => { await toggleFavourite("b", true); });
+    await tick(); await tick();
+    expect(result.current.status).toBe("ready");             // not "failed": nothing disappears
+    expect(result.current.stale).toBe(true);
+    expect(result.current.clubs.map((c) => c.club_id)).toEqual(["a"]);
+    expect([...result.current.ids]).toEqual(["a"]);           // the last confirmed list
+    expect(result.current.message).toBe(FAVOURITE_MESSAGES.network);
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await waitFor(() => expect(result.current.stale).toBe(false));
+    expect([...result.current.ids].sort()).toEqual(["a", "b"]);   // the server did save it
+    expect(result.current.message).toBe(FAVOURITE_MESSAGES.network);
+  });
+  it("a stale list is also re-read on the next mount", async () => {
+    const first = renderHook(() => useFavourites(true));
+    await waitFor(() => expect(first.result.current.status).toBe("ready"));
+    loseAnswerNext = true; failLists = 1;
+    await act(async () => { await toggleFavourite("b", true); });
+    await waitFor(() => expect(first.result.current.stale).toBe(true));
+    first.unmount();
+    const again = renderHook(() => useFavourites(true));
+    await waitFor(() => expect(again.result.current.stale).toBe(false));
+    expect([...again.result.current.ids].sort()).toEqual(["a", "b"]);
+  });
+  it("a FIRST load that fails is still 'failed' (no hearts drawn), and the next mount tries again", async () => {
+    failLists = 1;
+    const first = renderHook(() => useFavourites(true));
+    await waitFor(() => expect(first.result.current.status).toBe("failed"));
+    first.unmount();
+    const again = renderHook(() => useFavourites(true));
+    await waitFor(() => expect(again.result.current.status).toBe("ready"));
   });
   it("a list read during another club's save does not undo that save", async () => {
     const { result } = renderHook(() => useFavourites(true));
