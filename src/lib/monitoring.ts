@@ -80,7 +80,7 @@ export const ROUTES = [
   "/auth/callback", "/auth/signout", "/bookings", "/bookings/[id]", "/club/[slug]", "/club/[slug]/coaches",
   "/club/[slug]/info", "/club/[slug]/matches", "/coach", "/coaches", "/coaches/[id]", "/courts", "/delete-account", "/details", "/levels", "/login",
   "/matches/[id]", "/me", "/notifications", "/pay/[id]", "/play", "/privacy", "/profile", "/profile/blocked", "/staff", "/staff/[slug]",
-  "/staff/[slug]/payments", "/staff/[slug]/settings", "/terms",
+  "/staff/[slug]/payments", "/staff/[slug]/settings", "/support", "/terms",
   // files served by the app itself
   "/favicon.ico", "/icon.png", "/manifest.webmanifest",
 ] as const;
