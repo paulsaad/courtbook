@@ -64,7 +64,7 @@ bash supabase/tests/run.sh > /tmp/cand050s_run.log 2>&1; rrc=$?
 for s in races/booking_races.sh races/court_deactivation_race.sh races/closed_account_booking.sh staff_ops/staff_ops.sh \
          m83/cancel.sh m3/safety.sh m3/hardening.sh m3/hardening_races.sh m10/moderation.sh m80/age.sh \
          m86/deletion86.sh m86/races86.sh m86/pipeline_e2e.sh m86/old_app_answers.sh m86/ported_deletion_races.sh \
-         integration/m2_m14.sh repeat_use/repeat_use.sh favourites/club_favourites.sh club_setup/club_setup.sh; do
+         integration/m2_m14.sh repeat_use/repeat_use.sh favourites/club_favourites.sh club_setup/club_setup.sh staff_day/realistic_day.sh; do
   timeout 900 bash supabase/tests/$s > /tmp/cand050s_$(echo $s | tr / _).log 2>&1; rc=$?
   sum=$(grep -Ei "^RESULT|summary|checks, [0-9]+ failed|ALL: " /tmp/cand050s_$(echo $s | tr / _).log | tail -1)
   [ $rc = 0 ] && ! echo "$sum" | grep -qE "(^| )FAIL|[1-9][0-9]* failed|[1-9][0-9]* FAIL" && line "B $s" "PASS  $sum" || line "B $s" "FAIL rc=$rc $sum"
