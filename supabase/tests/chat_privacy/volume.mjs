@@ -1,14 +1,15 @@
 // 0102 under load: applies migration 0102 while players keep reading and writing, and measures the interruption.
 // LOCAL ONLY (a scratch database prepared by volume.sh). Run through volume.sh, which builds the data first.
-//   node supabase/tests/chat_privacy/volume.cjs   (env: PGHOST PGUSER PGPASSWORD PGDATABASE; MIG; STMT_TIMEOUT)
+//   node supabase/tests/chat_privacy/volume.mjs   (env: PGHOST PGUSER PGPASSWORD PGDATABASE; MIG; STMT_TIMEOUT; PG_MODULE)
 // Sessions, all as role authenticated with a player's JWT subject, like PostgREST, with Supabase's default
 // statement_timeout for that role (8 s; anon is 3 s):
 //   4 readers   the Activity query: own latest 50 notifications, every 50 ms
 //   1 poster    a chat message every 400 ms, rotating over (player, game) pairs (stays under the 30 per 10 min limit)
 //   1 marker    marks the player's unread notifications read, every 300 ms
 // Timeline: 3 s of baseline, then 0102 (psql -1, as the workflows run it), then 3 s after it ends.
-const { Client } = require("pg");
-const { spawn } = require("node:child_process");
+import { spawn } from "node:child_process";
+// the pg driver: from PG_MODULE (a node_modules folder outside the repository, as the race suites use), else "pg"
+const { Client } = (await import(process.env.PG_MODULE ? `${process.env.PG_MODULE}/pg/lib/index.js` : "pg")).default;
 
 const STMT = process.env.STMT_TIMEOUT || "8s";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

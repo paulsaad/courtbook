@@ -36,7 +36,7 @@ select p.a[1 + (n % array_length(p.a, 1))], 'player_joined', g.a[1 + (n % array_
 analyze notifications;
 SQL
 echo "preflight F9 (volume bound): $(psql -X -At -F'|' -f supabase/live/chat_0102_preflight.sql | grep '^F9' | awk -F'|' '{print $NF" ("$2" notifications)"}')"
-node supabase/tests/chat_privacy/volume.cjs
+PG_MODULE=${PG_MODULE:-${NODE_PATH:-/tmp/pgdeps/node_modules}} node supabase/tests/chat_privacy/volume.mjs
 rc=$?
 post=$(psql -X -At -F'|' -f supabase/live/chat_0102_postcheck.sql 2>&1)
 left=$(psql -X -At -c "select count(*) from notifications where kind = 'match_message' and not text_free")
