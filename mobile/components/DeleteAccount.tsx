@@ -13,6 +13,7 @@ import {
 } from "../lib/appleDeletion";
 import { nativeAppleDeletionDeps } from "../lib/appleDeletionNative";
 import { verifyCodeSameAccount } from "../lib/sameAccount";
+import { AlertText } from "./Text";
 
 /**
  * Profile → Delete account (M2, 0086; Apple and Google require deletion inside the app). One confirmation; the account
@@ -162,7 +163,7 @@ export function DeleteAccount() {
           <Button label="Delete my account…" variant="quiet" busy={busy} onPress={ask} testID="delete-account-request" />
         </>
       )}
-      {problem ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
+      {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{problem}</AlertText> : null}
     </View>
   );
 }

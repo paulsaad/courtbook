@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { Button } from "./Button";
 import { useSession } from "../lib/session";
 import { reservations, type Selection } from "../lib/pendingReservation";
+import { useAnnounce } from "../lib/announce";
 import { shortDate } from "../lib/days";
 import { color, font, radius, space } from "../lib/theme";
 
@@ -56,11 +57,16 @@ export function PendingReservationBanner({ style }: { style?: object }) {
   const store = reservations();
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const mine = s.pending && s.userId && s.pending.userId === s.userId ? s.pending : null;
+  const outcome = s.outcome && s.outcome.userId === s.userId ? s.outcome : null;
+  // A booking's outcome must be heard by screen-reader users, who may be elsewhere on the screen (lib/announce.ts).
+  useAnnounce(mine ? (s.phase === "sending" ? null : `Booking not confirmed yet. ${s.note ?? ""}`.trim())
+    : outcome ? (outcome.kind === "booked" ? `Your booking went through. ${describe(outcome.sel)}` : `Booking not made. ${outcome.message}`)
+    : null);
 
   if (mine) {
     const busy = s.phase === "sending" || s.phase === "checking";
     return (
-      <View style={[styles.card, styles.waiting, style]} accessibilityRole="alert" accessibilityLiveRegion="polite" testID="pending-banner">
+      <View style={[styles.card, styles.waiting, style]} accessibilityRole="alert" testID="pending-banner">
         <View style={styles.head}>
           <Icon name="clock" size={20} color={color.warnInk} />
           <Text style={[styles.title, { color: color.warnInk }]}>Booking not confirmed yet</Text>
