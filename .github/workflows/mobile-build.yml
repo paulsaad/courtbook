@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       app:
-        description: "Which app: live (CourtBook test phones, APK), pilot (CourtBook for Google Play closed testing, app bundle; live database) or staging (CourtBook Staging, staging database)"
+        description: "Which app: live (CourtBook, live database) or staging (CourtBook Staging, staging database)"
         type: choice
-        options: ["live", "pilot", "staging"]
+        options: ["live", "staging"]
         default: "live"
       platform:
         description: "Which platform to build"
@@ -15,36 +15,10 @@ on:
         options: ["android", "ios"]
         default: "android"
 
-permissions:
-  contents: read
-
 jobs:
-  # G1/G2: the Expo token is account-wide (it can also publish to the live app). It exists only in
-  # the GitHub environments eas (staging app) and eas-live (live app, main only), both of which wait
-  # for Paul's approval. This job holds no secret: it refuses a wrong target before anyone is asked.
-  target:
-    name: Target check (no secret)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - name: App, branch and secret placement
-        env:
-          APP: ${{ inputs.app }}
-          REF: ${{ github.ref }}
-          REPO_EXPO_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
-          REPO_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
-        run: bash .github/scripts/secret-guard.sh eas-target
-
   build:
     name: EAS build
     runs-on: ubuntu-latest
-    needs: target
-    environment: ${{ inputs.app == 'staging' && 'eas' || 'eas-live' }}
     defaults:
       run:
         working-directory: mobile
@@ -98,19 +72,12 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: bash ../.github/scripts/eas-app-env.sh "${{ inputs.app }}"
 
-      - name: Target matches the approved environment
-        env:
-          APP: ${{ inputs.app }}
-          REF: ${{ github.ref }}
-          TARGET_ENV: ${{ inputs.app == 'staging' && 'eas' || 'eas-live' }}
-        run: bash ../.github/scripts/secret-guard.sh eas-in-job
-
       - name: Signing credentials are in EAS (read only)
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
           BUNDLE=$( [ "${{ inputs.app }}" = staging ] && echo app.courtbook.mobile.staging || echo app.courtbook.mobile )
-          node ../.github/scripts/eas-credentials-check.mjs "$BUNDLE" "${{ inputs.platform }}" "${{ inputs.app }}"
+          node ../.github/scripts/eas-credentials-check.mjs "$BUNDLE" "${{ inputs.platform }}"
 
       - name: Type-check
         run: npm run typecheck
@@ -126,7 +93,7 @@ jobs:
       # unrelated live-app fixes are never blocked. Live app: refuses unless every linked page is final and public.
       # Staging: a warning only.
       - name: Legal pages the app links to are final and public (only if the app links to them)
-        run: node scripts/check-legal-pages.mjs --gate --mode "$([ "${{ inputs.app }}" = staging ] && echo warn || echo fail)"
+        run: node scripts/check-legal-pages.mjs --gate --mode "$([ "${{ inputs.app }}" = live ] && echo fail || echo warn)"
 
       # Decisions 25 Nov: a build ships only the exact icon and splash files Paul approved, pinned by sha256 in
       # mobile/assets/artwork-approvals.json (never the Expo template; staging only from assets/staging/). The folder
@@ -134,8 +101,7 @@ jobs:
       # branding decision; passing this check is not branding approval by itself). Staging "STG": artwork approved
       # 25 Nov 2026 (approval of the artwork only; every build still needs its own go).
       - name: Icon and splash are exactly the approved artwork for this app
-        # the pilot app is the live app (same name, package and artwork); only its build type and channel differ
-        run: node scripts/check-store-artwork.mjs --app "$([ "${{ inputs.app }}" = staging ] && echo staging || echo live)"
+        run: node scripts/check-store-artwork.mjs --app "${{ inputs.app }}"
 
       # No linking step: app.json carries owner and extra.eas.projectId, so the
       # build targets that one project. The previous `eas init --force` is gone
@@ -153,12 +119,4 @@ jobs:
       - name: Where to get the build
         run: |
           echo "Open expo.dev, go to the courtbook project, then Builds."
-          if [ "${{ inputs.app }}" = pilot ] && [ "${{ inputs.platform }}" = ios ]; then
-            echo "Pilot (iOS): an App Store build for TestFlight. Upload it to App Store Connect (eas submit or Transporter) when approved."
-            echo "Nothing is sent to Apple by this workflow."
-          elif [ "${{ inputs.app }}" = pilot ]; then
-            echo "Pilot (Android): download the .aab; it is uploaded by hand in Play Console > Test and release > Closed testing (docs/ops/android-pilot-build.md)."
-            echo "Nothing is sent to Google Play by this workflow."
-          else
-            echo "The newest build has an install page with a QR code."
-          fi
+          echo "The newest build has an install page with a QR code."

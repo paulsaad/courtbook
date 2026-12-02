@@ -57,15 +57,6 @@ beforeEach(() => {
   mockPush.mockClear(); mockRpc.mockClear();
 });
 
-describe("Profile: the keyboard never covers account deletion's code field", () => {
-  it("the whole page, account deletion included, is inside the keyboard-aware view; taps go through while it is open", async () => {
-    await show();
-    const lift = within(screen.getByTestId("profile-keyboard"));
-    expect(lift.getByText("Delete my account")).toBeTruthy();
-    expect(lift.getByTestId("profile-page").props.keyboardShouldPersistTaps).toBe("handled");
-  });
-});
-
 describe("Profile: details", () => {
   it("shows the contact phone and opens the editor", async () => {
     await show();

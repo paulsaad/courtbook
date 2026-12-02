@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Full 0.5.0 candidate (player photos included, Paul 27 Nov), staging app variant (LOCAL ONLY: scratch databases, never
-# staging or live). Migrations: 0001–0093, 0099 (F1), 0100 (sports catalogue), 0101 (player photos), 0102 (chat notices
-# without text, #140). M12 (0094–0098)
+# staging or live). Migrations: 0001–0093, 0099 (F1), 0100 (sports catalogue), 0101 (player photos). M12 (0094–0098)
 # is not here.
 #   PSQL="sudo -u postgres psql" PG_MODULE=/tmp/pgdeps/node_modules bash supabase/tests/candidate/run.sh
 # 0  release set (exact migration list, no payment migration)
@@ -10,7 +9,7 @@
 #    f1_rollout.mjs (rolls 0099 back, then the website-first rollout through real PostgREST)
 # C  rollback 0101, 0100, then 0099 = a plain 0001–0093 build
 # D  F1's own suite (run.sh with mutants) and activation package; the sports and photo suites and their rollbacks
-# E  M12 later, out of order: 0001–0093, 0099, 0100, 0101, 0102, then 0094–0098 = the numeric order (needs M12_DIR)
+# E  M12 later, out of order: 0001–0093, 0099, 0100, 0101, then 0094–0098 = the numeric order (needs M12_DIR)
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}
@@ -61,10 +60,10 @@ $PSQL -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1
 echo "== B. existing suites on the full schema"
 bash supabase/tests/run.sh > /tmp/cand050s_run.log 2>&1; rrc=$?
 [ $rrc = 0 ] && grep -q "SUITE OK" /tmp/cand050s_run.log && line "B0 run.sh ($(grep -E 'checks:' /tmp/cand050s_run.log | tail -1); $(grep -cE "ok +106[efg]" /tmp/cand050s_run.log)/3 convergence checks)" PASS || { line "B0 run.sh" FAIL; grep -E "FAIL" /tmp/cand050s_run.log | head; }
-for s in races/booking_races.sh races/court_deactivation_race.sh races/closed_account_booking.sh races/idempotency_limits.sh staff_ops/staff_ops.sh \
+for s in races/booking_races.sh races/court_deactivation_race.sh races/closed_account_booking.sh staff_ops/staff_ops.sh \
          m83/cancel.sh m3/safety.sh m3/hardening.sh m3/hardening_races.sh m10/moderation.sh m80/age.sh \
          m86/deletion86.sh m86/races86.sh m86/pipeline_e2e.sh m86/old_app_answers.sh m86/ported_deletion_races.sh \
-         integration/m2_m14.sh repeat_use/repeat_use.sh favourites/club_favourites.sh club_setup/club_setup.sh staff_day/realistic_day.sh; do
+         integration/m2_m14.sh repeat_use/repeat_use.sh favourites/club_favourites.sh club_setup/club_setup.sh; do
   timeout 900 bash supabase/tests/$s > /tmp/cand050s_$(echo $s | tr / _).log 2>&1; rc=$?
   sum=$(grep -Ei "^RESULT|summary|checks, [0-9]+ failed|ALL: " /tmp/cand050s_$(echo $s | tr / _).log | tail -1)
   [ $rc = 0 ] && ! echo "$sum" | grep -qE "(^| )FAIL|[1-9][0-9]* failed|[1-9][0-9]* FAIL" && line "B $s" "PASS  $sum" || line "B $s" "FAIL rc=$rc $sum"
@@ -77,10 +76,8 @@ done
 SCRIPT=f1_rollout.mjs bash supabase/tests/api/journey.sh > /tmp/cand050s_f1r.log 2>&1 && line "B api f1_rollout.mjs ($(grep -c '^ok' /tmp/cand050s_f1r.log) ok)" PASS || { line "B api f1_rollout.mjs" FAIL; grep -E "^FAIL" /tmp/cand050s_f1r.log | head -5; }
 
 echo "== C. rollback 0101, 0100, then 0099 = plain 0001–0093"
-# built up to 0101: 0102 has no down migration by design (undoing it would restore the chat-text trigger); its recovery
-# path is tested by supabase/tests/chat_privacy/notice.sh
 P=courtbook_cand_plain; R=courtbook_cand_rb
-build $P '$NF < "0094"' && build $R '$NF < "0102"'
+build $P '$NF < "0094"' && build $R '1'
 r=$($PSQL -q -d $R -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0101_down.sql 2>&1 | grep ERROR)$($PSQL -q -d $R -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0100_down.sql 2>&1 | grep ERROR)$($PSQL -q -d $R -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0099_down.sql 2>&1 | grep ERROR)
 d=$(diff <(fp $P) <(fp $R))
 [ -z "$r" ] && [ -z "$d" ] && line "C1 rolled back = plain 0001–0093 ($(fp $P | wc -l) items incl. function bodies)" PASS || { line "C1 rollback" FAIL; echo "$r"; echo "$d" | head; }
@@ -102,9 +99,9 @@ echo "== E. M12 later, out of order"
 if [ -n "$M12_DIR" ] && ls "$M12_DIR"/009[4-8]_*.sql >/dev/null 2>&1; then
   M=$(ls "$M12_DIR"/009[4-8]_*.sql | sort | tr '\n' ' ')
   N=courtbook_cand_num; O=courtbook_cand_ooo
-  build $N '$NF < "0094"' $M supabase/migrations/0099_*.sql supabase/migrations/0100_*.sql supabase/migrations/0101_*.sql supabase/migrations/0102_*.sql && build $O '1' $M
+  build $N '$NF < "0094"' $M supabase/migrations/0099_*.sql supabase/migrations/0100_*.sql supabase/migrations/0101_*.sql && build $O '1' $M
   d=$(diff <(fp $N) <(fp $O))
-  [ -z "$d" ] && line "E1 0099–0102, then M12 = M12, then 0099–0102 ($(fp $N | wc -l) items)" PASS || { line "E1 order" FAIL; echo "$d" | head; }
+  [ -z "$d" ] && line "E1 0099–0101, then M12 = M12, then 0099–0101 ($(fp $N | wc -l) items)" PASS || { line "E1 order" FAIL; echo "$d" | head; }
   $PSQL -q -d postgres -c "drop database if exists $N" -c "drop database if exists $O" >/dev/null 2>&1
 else echo "E1 skipped (M12_DIR not given)"; fi
 

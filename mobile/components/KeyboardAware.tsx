@@ -7,11 +7,11 @@ import { KeyboardAvoidingView, View, type ViewStyle } from "react-native";
  * (the chat composer was hidden behind it on the emulator, 20 Nov); padding is added instead. The
  * offset is where this view starts on screen (under the header), measured, not guessed.
  */
-export function KeyboardAware({ children, style, testID }: { children: ReactNode; style?: ViewStyle; testID?: string }) {
+export function KeyboardAware({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const ref = useRef<{ measureInWindow: (cb: (x: number, y: number) => void) => void } | null>(null);
   const [top, setTop] = useState(0);
   return (
-    <View ref={ref as never} style={[{ flex: 1 }, style]} testID={testID} onLayout={() => ref.current?.measureInWindow((_x, y) => { if (Math.abs(y - top) > 1) setTop(y); })}>
+    <View ref={ref as never} style={[{ flex: 1 }, style]} onLayout={() => ref.current?.measureInWindow((_x, y) => { if (Math.abs(y - top) > 1) setTop(y); })}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={top}>
         {children}
       </KeyboardAvoidingView>

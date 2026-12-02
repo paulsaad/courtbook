@@ -1,4 +1,0 @@
-# The migration stage each environment's database is at. Updated by the person who applies a migration, in the same
-# reviewed change that records it (docs/ops). The database-checks workflow reads it; it never connects to either.
-staging=0101
-live=0093

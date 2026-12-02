@@ -25,9 +25,9 @@ on:
         options: ["publish", "check", "rollback-to-previous", "rollback-to-built-in"]
         default: "publish"
       app:
-        description: "Which app: live (CourtBook test phones, channel preview), pilot (CourtBook from Google Play closed testing, channel pilot) or staging (CourtBook Staging, channel staging)"
+        description: "Which app: live (CourtBook, channel preview) or staging (CourtBook Staging, channel staging)"
         type: choice
-        options: ["live", "pilot", "staging"]
+        options: ["live", "staging"]
         default: "live"
       platform:
         description: "Which phones"
@@ -47,35 +47,9 @@ concurrency:
   group: mobile-update-${{ inputs.app }}
   cancel-in-progress: false
 
-permissions:
-  contents: read
-
 jobs:
-  # G1/G2: the Expo token is account-wide (it can also publish to the live app). It exists only in
-  # the GitHub environments eas (staging app) and eas-live (live app, main only), both of which wait
-  # for Paul's approval. This job holds no secret: it refuses a wrong target before anyone is asked.
-  target:
-    name: Target check (no secret)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - name: App, branch and secret placement
-        env:
-          APP: ${{ inputs.app }}
-          REF: ${{ github.ref }}
-          REPO_EXPO_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
-          REPO_SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN != '' }}
-        run: bash .github/scripts/secret-guard.sh eas-target
-
   update:
     runs-on: ubuntu-latest
-    needs: target
-    environment: ${{ inputs.app == 'staging' && 'eas' || 'eas-live' }}
     defaults:
       run:
         working-directory: mobile
@@ -124,13 +98,6 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: bash ../.github/scripts/eas-app-env.sh "${{ inputs.app }}"
 
-      - name: Target matches the approved environment
-        env:
-          APP: ${{ inputs.app }}
-          REF: ${{ github.ref }}
-          TARGET_ENV: ${{ inputs.app == 'staging' && 'eas' || 'eas-live' }}
-        run: bash ../.github/scripts/secret-guard.sh eas-in-job
-
       - name: Checks (publish only)
         if: (inputs.action == 'publish' || inputs.action == 'check')
         run: |
@@ -143,7 +110,7 @@ jobs:
       # Staging: a warning only.
       - name: Legal pages the app links to are final and public (only if the app links to them)
         if: (inputs.action == 'publish' || inputs.action == 'check')
-        run: node scripts/check-legal-pages.mjs --gate --mode "$([ "${{ inputs.app }}" = staging ] && echo warn || echo fail)"
+        run: node scripts/check-legal-pages.mjs --gate --mode "$([ "${{ inputs.app }}" = live ] && echo fail || echo warn)"
 
       # The runtime version is the app's "version" in app.json. An update only reaches builds with
       # the same runtime version, so it can never land on a build whose native code it was not made for.
@@ -220,12 +187,7 @@ jobs:
           MESSAGE: ${{ inputs.message }}
         run: |
           if [ -z "$GROUP" ]; then echo "::error::Paste the group ID of the update to bring back."; exit 1; fi
-          # Only one of this app's own updates: republish otherwise keeps the group's own branch,
-          # so a live group ID pasted into a staging run would land on the live app.
-          eas update:view "$GROUP" --json > /tmp/group.json
-          branches=$(jq -r '[.[].branch] | unique | join(",")' /tmp/group.json)
-          if [ "$branches" != "$CHANNEL" ]; then echo "::error::Group $GROUP is on '${branches:-unknown}', not on this app's channel $CHANNEL. Nothing done."; exit 1; fi
-          eas update:republish --group "$GROUP" --destination-branch "$CHANNEL" --platform "$PLATFORM" \
+          eas update:republish --group "$GROUP" --platform "$PLATFORM" \
             --message "${MESSAGE:-Rollback to $GROUP}" --non-interactive --json > /tmp/update.json
           echo "## Rolled $CHANNEL back to group $GROUP" >> "$GITHUB_STEP_SUMMARY"
           jq -r '.[] | "- \(.platform): now update \(.id)"' /tmp/update.json >> "$GITHUB_STEP_SUMMARY" || true

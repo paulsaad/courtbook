@@ -94,12 +94,8 @@ export default function Chat() {
 
   if (session.status === "signed-out") return page(<SignInPrompt title="Sign in to see the chat" body="Chat is for the players in a game." />);
   if (!CHAT_AVAILABLE) return page(<Empty title="Not in the app yet" body="Chat arrives in a later update." />);
-  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
-  if (game.isPending && game.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to see the chat." />);
   if (game.isPending) return page(<Loading label="Loading the chat" />);
-  // Only a first load that failed is an error page: a game refresh that fails (the game is re-read every few seconds)
-  // keeps the messages and what the player is typing on screen (React Query keeps the data), as #144 does for bookings.
-  if (game.isError && !game.data) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
+  if (game.error) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
   if (!d || !member) return page(<Empty title="Chat is for the players in this game" body="You're no longer in this game." />);
 
   const state = composerState({ member, cancelled: d.status === "cancelled", finished: d.finished }, online);

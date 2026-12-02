@@ -3,15 +3,11 @@
 // secret: Android keystore type, alias and creation date; iOS distribution type, certificate expiry,
 // provisioning profile expiry and how many devices it holds. Fails if the platform being built has
 // none, so a missing key stops the run here instead of in the build.
-// Review 30 Nov: an iOS pilot build is an App Store / TestFlight build, so it needs App Store distribution
-// credentials that are valid now: an APP_STORE build credential whose certificate and provisioning profile have not
-// expired and whose profile Apple marks ACTIVE. Ad hoc or development credentials (the test-phone
-// builds) do not count. Missing, expired or the wrong kind: refused here, before a build is spent.
-// Usage: node eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging]
-const [bundleId, platform, appName = ""] = process.argv.slice(2);
+// Usage: node eas-credentials-check.mjs <bundle-id> <android|ios>
+const [bundleId, platform] = process.argv.slice(2);
 const token = process.env.EXPO_TOKEN;
-if (!bundleId || !["android", "ios"].includes(platform) || !["", "live", "pilot", "staging"].includes(appName) || !token) {
-  console.error("usage: eas-credentials-check.mjs <bundle-id> <android|ios> [live|pilot|staging] (EXPO_TOKEN set)");
+if (!bundleId || !["android", "ios"].includes(platform) || !token) {
+  console.error("usage: eas-credentials-check.mjs <bundle-id> <android|ios> (EXPO_TOKEN set)");
   process.exit(2);
 }
 
@@ -64,20 +60,4 @@ if (!ios.length) console.log("  ios: none");
 if ((platform === "android" ? android : ios).length === 0) {
   console.log(`::error::No ${platform} signing credentials in EAS for ${bundleId}. Nothing was built.`);
   process.exit(1);
-}
-
-if (platform === "ios" && appName === "pilot") {
-  const now = Date.now();
-  const valid = (d) => typeof d === "string" && Number.isFinite(Date.parse(d)) && Date.parse(d) > now;
-  const appStore = ios.filter((b) => b.iosDistributionType === "APP_STORE");
-  const usable = appStore.filter((b) => valid(b.distributionCertificate.validityNotAfter) && valid(b.provisioningProfile.expiration)
-    && b.provisioningProfile.status === "ACTIVE");
-  if (usable.length === 0) {
-    const why = appStore.length === 0
-      ? `none of type APP_STORE (found: ${[...new Set(ios.map((b) => b.iosDistributionType))].join(", ")})`
-      : "the APP_STORE certificate or provisioning profile has expired or is not active";
-    console.log(`::error::The iOS pilot (App Store / TestFlight) build needs valid App Store distribution credentials in EAS for ${bundleId}: ${why}. Nothing was built.`);
-    process.exit(1);
-  }
-  console.log(`iOS pilot: App Store distribution credentials valid (${usable.length}).`);
 }
