@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
-# The staff calendar in a real browser (Chrome), against the real website build and the real database API.
+# Browser journeys (Chrome) against the real website build and the real database API: the staff calendar
+# (staff_calendar.mjs) and a new player's first booking (player_booking.mjs), on one build.
 # LOCAL ONLY: a scratch copy of courtbook_test behind PostgREST (supabase/tests/api/start.sh), a minimal local stand-in
 # for Supabase Auth's user endpoint (in supabase/tests/api/proxy.mjs), and `next build` + `next start` on 127.0.0.1.
 # Nothing here can reach staging or live: the website is built with the local API's URL and keys only.
 #
 #   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh                       # courtbook_test, once
-#   PSQL="sudo -u postgres psql" PW_MODULE=/tmp/pwdeps/node_modules bash supabase/tests/web_e2e/staff_calendar.sh
+#   PSQL="sudo -u postgres psql" PW_MODULE=/tmp/pwdeps/node_modules bash supabase/tests/web_e2e/run.sh
 # Needs: npm ci (next, @supabase/ssr), playwright-core in PW_MODULE (outside the repository), Chrome (CHROME, default
 # /usr/bin/google-chrome).
-# WITH_CONTROL=1: after the journey passes, staff_book (the desk's walk-in booking function) is taken away from signed-in
-# users in the scratch database and the journey runs again: it must then FAIL at its first desk booking (S2a), which
-# shows that it really drives the calendar end to end rather than passing on its own.
+# WITH_CONTROL=1: after both journeys pass, each runs again with the function it books through taken away from signed-in
+# users in the scratch database (staff_book for the desk, book_at_desk for the player): each must then FAIL at its booking
+# step (S2a, P4a), which shows that it really drives the website end to end rather than passing on its own.
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}
@@ -28,10 +29,14 @@ trap cleanup EXIT
 grep -q '^API_CHECK=200' /tmp/courtbook-api/start.log || { echo "local API did not answer"; cat /tmp/courtbook-api/start.log; exit 2; }
 case "$API_DB" in courtbook_api) ;; *) echo "refusing: API_DB=$API_DB"; exit 2;; esac
 
-# fixtures in the scratch API database: a staff member at the demo club, a player, and a second club (not theirs)
+# fixtures in the scratch API database: a staff member at the demo club, a player, a brand-new player (no age, name or
+# phone yet), a second club (not theirs); the demo club books at the desk, as every pilot club does
 $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 <<'SQL' >/dev/null || { echo "fixtures failed"; exit 2; }
 insert into auth.users (id, email) values ('e2e00000-0000-4000-8000-000000000001', 'desk@e2e.test'),
-                                         ('e2e00000-0000-4000-8000-000000000002', 'player@e2e.test');
+                                         ('e2e00000-0000-4000-8000-000000000002', 'player@e2e.test'),
+                                         ('e2e00000-0000-4000-8000-000000000003', 'new@e2e.test'),
+                                         ('e2e00000-0000-4000-8000-000000000004', 'new2@e2e.test');   -- the player control's own new player
+update clubs set payment_mode = 'at_desk' where slug = 'batroun';
 update profiles set name = 'Desk Tester' where id = 'e2e00000-0000-4000-8000-000000000001';
 update profiles set name = 'Rana Player', phone = '+96170000002' where id = 'e2e00000-0000-4000-8000-000000000002';
 insert into club_staff (club_id, profile_id) select id, 'e2e00000-0000-4000-8000-000000000001' from clubs where slug = 'batroun';
@@ -49,15 +54,24 @@ curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/" && { echo "port $POR
 node node_modules/next/dist/bin/next start -H 127.0.0.1 -p "$PORT" >/tmp/courtbook-api/web.log 2>&1 &
 WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
-WEB_URL=http://127.0.0.1:$PORT node "${E2E_SCRIPT:-supabase/tests/web_e2e/staff_calendar.mjs}"; rc=$?
-[ $rc = 0 ] || exit 1
-if [ "${WITH_CONTROL:-}" = 1 ]; then
-  $PSQL -q -d "$API_DB" -At -c "select 'revoke execute on function ' || oid::regprocedure || ' from authenticated, public;' from pg_proc where proname = 'staff_book'" \
+export WEB_URL=http://127.0.0.1:$PORT
+fail=0
+for j in staff_calendar player_booking; do
+  echo "== $j"
+  node "supabase/tests/web_e2e/$j.mjs" || fail=1
+done
+[ $fail = 0 ] || { echo "BROWSER JOURNEYS: FAIL"; exit 1; }
+control() {   # journey, function to take away, step that must fail (a fresh new player for the player journey)
+  $PSQL -q -d "$API_DB" -At -c "select 'revoke execute on function ' || oid::regprocedure || ' from authenticated, public;' from pg_proc where proname = '$2'" \
     | $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 >/dev/null || { echo "control setup failed"; exit 2; }
-  echo "== CONTROL: staff_book revoked from signed-in users in the scratch database; the journey must fail at S2a"
-  out=$(WEB_URL=http://127.0.0.1:$PORT node supabase/tests/web_e2e/staff_calendar.mjs 2>&1); crc=$?
+  echo "== CONTROL $1: $2 revoked from signed-in users in the scratch database; the journey must fail at $3"
+  out=$(E2E_NEW_PLAYER=e2e00000-0000-4000-8000-000000000004 node "supabase/tests/web_e2e/$1.mjs" 2>&1); crc=$?
   echo "$out" | grep -E "^(FAIL|summary)" | head -6
-  if [ $crc != 0 ] && echo "$out" | grep -q "^FAIL S2a"; then echo "CONTROL: caught (the journey failed at the desk booking, as it must)"
-  else echo "CONTROL NOT CAUGHT: the journey did not fail at S2a without staff_book"; exit 1; fi
+  if [ $crc != 0 ] && echo "$out" | grep -q "^FAIL $3 "; then echo "CONTROL $1: caught"
+  else echo "CONTROL $1 NOT CAUGHT: the journey did not fail at $3 without $2"; exit 1; fi
+}
+if [ "${WITH_CONTROL:-}" = 1 ]; then
+  control staff_calendar staff_book S2a
+  control player_booking book_at_desk P4a
 fi
-echo "STAFF CALENDAR (browser): PASS"
+echo "BROWSER JOURNEYS: PASS"

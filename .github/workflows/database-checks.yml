@@ -72,10 +72,10 @@ jobs:
             if bash "supabase/tests/$s"; then echo "::endgroup::"; echo "PASS $s"; else echo "::endgroup::"; echo "::error::FAIL $s"; fail=1; fi
           done < supabase/tests/ci-suites.txt
           exit $fail
-  staff-calendar-browser:
-    # The staff calendar in Chrome against this commit's website, built for the runner's own scratch database behind
-    # PostgREST (supabase/tests/web_e2e/staff_calendar.sh). Never reaches staging or live: the website is built with the
-    # local API's URL and keys only. WITH_CONTROL=1: the journey must also FAIL once the desk's booking function is taken
+  browser-journeys:
+    # The staff calendar and a new player's first booking in Chrome against this commit's website, built for the runner's own scratch database behind
+    # PostgREST (supabase/tests/web_e2e/run.sh). Never reaches staging or live: the website is built with the
+    # local API's URL and keys only. WITH_CONTROL=1: each journey must also FAIL once the function it books through is taken
     # away in the scratch database.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -93,10 +93,10 @@ jobs:
       - name: Scratch database (supabase/tests/run.sh)
         env: { PSQL: "sudo -u postgres psql" }
         run: bash supabase/tests/run.sh > /tmp/run.log 2>&1 || { tail -40 /tmp/run.log; exit 1; }
-      - name: Staff calendar journey in Chrome, with its control
+      - name: Browser journeys in Chrome (staff calendar, player first booking), with their controls
         env: { PSQL: "sudo -u postgres psql", PW_MODULE: /tmp/pwdeps/node_modules, WITH_CONTROL: "1", E2E_SHOT: /tmp/e2e-failure.png }
-        run: bash supabase/tests/web_e2e/staff_calendar.sh
+        run: bash supabase/tests/web_e2e/run.sh
       - name: Screenshot of the step that stopped (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
-        with: { name: staff-calendar-failure, path: /tmp/e2e-failure.png, if-no-files-found: ignore }
+        with: { name: browser-journey-failure, path: /tmp/e2e-failure.png, if-no-files-found: ignore }

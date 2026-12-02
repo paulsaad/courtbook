@@ -24,10 +24,15 @@ function verified(auth) {
   const c = JSON.parse(Buffer.from(m[2], "base64url").toString());
   return c.role === "authenticated" && c.sub && c.exp > Date.now() / 1000 ? c : null;
 }
+// Supabase Auth answers browsers from other origins (CORS), as PostgREST does: the website's own pages call it from the
+// browser (e.g. auth.getUser() before a booking).
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version" };
 function authStub(req, res) {
-  const json = (code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
+  const json = (code, body) => { res.writeHead(code, { "content-type": "application/json", ...CORS }); res.end(JSON.stringify(body)); };
   const path = req.url.split("?")[0];
-  if (path === "/auth/v1/logout") { res.writeHead(204); res.end(); return; }
+  if (req.method === "OPTIONS") { res.writeHead(204, CORS); res.end(); return; }
+  if (path === "/auth/v1/logout") { res.writeHead(204, CORS); res.end(); return; }
   if (path !== "/auth/v1/user" || req.method !== "GET") return json(404, { code: 404, error_code: "not_found", msg: "not served by the local stand-in" });
   const c = verified(req.headers.authorization);
   if (!c) return json(401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
