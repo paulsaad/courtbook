@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { finishRun } from "./web_accept_finish.mjs";
 import { createServerClient } from "@supabase/ssr";
 
 const DB = process.env.DB, URL_ = process.env.STAGING_SUPABASE_URL?.trim(), ANON = process.env.STAGING_ANON_KEY?.trim();
@@ -37,28 +38,54 @@ const TESTCLUBS = "(select id from clubs where slug like 'zz-web-%' or slug like
 const IDS = [];    // every account this run made, kept after one is deleted (its sign-in row and e-mail are gone)
 const idList = () => (IDS.length ? IDS.map((i) => `'${i}'`).join(",") : "null");
 const RUN = () => `(select id from auth.users where email like 'web-%@courtbook.test' union all select unnest(array[${IDS.length ? idList() : ""}]::uuid[]))`;
-/** Everything this run's accounts own, table by table (Z0 before clean-up, Z1 after). */
-function leftovers() {
-  const L = `(${idList()})`, TC = "(select id from courts where name like 'zz-web-%')";
+const inList = (a) => (a && a.length ? `(${a.map((x) => `'${x}'`).join(",")})` : "(null)");
+/** The ids of every record this run made, read BEFORE clean-up (review of #183): the check after clean-up then counts
+ *  these exact rows, instead of finding them through parent rows (accounts, courts, clubs) it has just deleted. */
+function retain() {
+  const ids = (q) => { const v = sql(`select coalesce(string_agg(x::text, ','), '') from (${q}) z(x)`); return v ? [...new Set(v.split(","))] : []; };
+  const A = inList(ids(`select * from ${RUN()} a`));
+  const K = { accounts: ids(`select * from ${RUN()} a`) };
+  K.clubs = ids(`select id from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%'`);
+  K.courts = ids(`select id from courts where name like 'zz-web-%' or club_id in ${inList(K.clubs)}`);
+  K.prices = ids(`select id from price_rules where club_id in ${inList(K.clubs)}`);
+  K.staff = ids(`select club_id::text || ':' || profile_id::text from club_staff where profile_id in ${A} or club_id in ${inList(K.clubs)}`);
+  K.bookings = ids(`select id from bookings where court_id in ${inList(K.courts)} or player_id in ${A} or created_by in ${A}`);
+  K.payments = ids(`select id from payments where booking_id in ${inList(K.bookings)}`);
+  K.games = ids(`select id from matches where organizer_id in ${A}`);
+  K.players = ids(`select match_id::text || ':' || profile_id::text from match_players where profile_id in ${A} or match_id in ${inList(K.games)}`);
+  K.messages = ids(`select id from match_messages where profile_id in ${A} or match_id in ${inList(K.games)}`);
+  K.reports = ids(`select id from reports where reporter_id in ${A} or profile_id in ${A} or handled_by in ${A} or match_id in ${inList(K.games)}`);
+  K.moderation_log = ids(`select id from moderation_log where admin_id in ${A} or profile_id in ${A} or report_id in ${inList(K.reports)}`);
+  K.suspensions = ids(`select profile_id from account_suspensions where profile_id in ${A} or suspended_by in ${A}`);
+  K.notifications = ids(`select id from notifications where profile_id in ${A} or actor_id in ${A} or match_id in ${inList(K.games)}`);
+  K.deletion_records = ids(`select id from account_deletions where subject_id in ${A} or processed_by in ${A}`);
+  return K;
+}
+/** How many of this run's records exist: the kept ids (if any) OR found through this run's accounts (by id, deleted
+ *  account included, and by e-mail). Z0 before clean-up, Z1 after. */
+function count(K = {}) {
+  const L = inList([...new Set([...IDS, ...(K.accounts ?? [])])]), k = (n) => inList(K[n]);
   const q = {
     accounts: `select count(*) from auth.users where email like 'web-%@courtbook.test' or id in ${L}`,
     profiles: `select count(*) from profiles where id in ${L}`,
-    courts: `select count(*) from courts where name like 'zz-web-%'`,
-    clubs: `select count(*) from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%'`,
-    deletion_records: `select count(*) from account_deletions where subject_id in ${L} or processed_by in ${L}`,
-    bookings: `select count(*) from bookings where player_id in ${L} or created_by in ${L} or court_id in ${TC}`,
-    games: `select count(*) from matches where organizer_id in ${L}`,
-    game_players: `select count(*) from match_players where profile_id in ${L}`,
-    messages: `select count(*) from match_messages where profile_id in ${L}`,
-    reports: `select count(*) from reports where reporter_id in ${L} or profile_id in ${L} or handled_by in ${L}`,
-    moderation_log: `select count(*) from moderation_log where admin_id in ${L} or profile_id in ${L}`,
-    suspensions: `select count(*) from account_suspensions where profile_id in ${L} or suspended_by in ${L}`,
-    notifications: `select count(*) from notifications where profile_id in ${L} or actor_id in ${L}`,
-    staff: `select count(*) from club_staff where profile_id in ${L}`,
+    clubs: `select count(*) from clubs where id in ${k("clubs")} or slug like 'zz-web-%' or slug like 'zzz-web-%'`,
+    courts: `select count(*) from courts where id in ${k("courts")} or name like 'zz-web-%'`,
+    prices: `select count(*) from price_rules where id in ${k("prices")}`,
+    staff: `select count(*) from club_staff where club_id::text || ':' || profile_id::text in ${k("staff")} or profile_id in ${L}`,
+    bookings: `select count(*) from bookings where id in ${k("bookings")} or player_id in ${L} or created_by in ${L}`,
+    payments: `select count(*) from payments where id in ${k("payments")} or booking_id in ${k("bookings")}`,
+    games: `select count(*) from matches where id in ${k("games")} or organizer_id in ${L}`,
+    players: `select count(*) from match_players where match_id::text || ':' || profile_id::text in ${k("players")} or profile_id in ${L}`,
+    messages: `select count(*) from match_messages where id in ${k("messages")} or profile_id in ${L}`,
+    reports: `select count(*) from reports where id in ${k("reports")} or reporter_id in ${L} or profile_id in ${L} or handled_by in ${L}`,
+    moderation_log: `select count(*) from moderation_log where id in ${k("moderation_log")} or admin_id in ${L} or profile_id in ${L}`,
+    suspensions: `select count(*) from account_suspensions where profile_id in ${k("suspensions")} or profile_id in ${L} or suspended_by in ${L}`,
+    notifications: `select count(*) from notifications where id in ${k("notifications")} or profile_id in ${L} or actor_id in ${L}`,
+    deletion_records: `select count(*) from account_deletions where id in ${k("deletion_records")} or subject_id in ${L} or processed_by in ${L}`,
   };
-  return Object.fromEntries(Object.entries(q).map(([k, x]) => [k, Number(sql(x))]));
+  return Object.fromEntries(Object.entries(q).map(([n, x]) => [n, Number(sql(x))]));
 }
-const nonzero = (o) => Object.entries(o).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`).join(", ") || "none";
+const nonzero = (o) => Object.entries(o ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`).join(", ") || "none";
 const SEEN = {};   // what this run reached, so Z0 knows which tables must show its records
 function cleanup() {
   const U = RUN();   // this run's accounts, including any deleted through the website
@@ -72,8 +99,8 @@ function cleanup() {
     delete from match_messages where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});
     delete from match_players where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});
     delete from matches where organizer_id in ${U};
-    delete from payments where booking_id in (select id from bookings where court_id in ${TESTCOURTS} or player_id in ${U} or created_by in ${U});
-    delete from bookings where court_id in ${TESTCOURTS} or player_id in ${U} or created_by in ${U};
+    delete from payments where booking_id in (select id from bookings where court_id in ${TESTCOURTS} or court_id in (select id from courts where club_id in ${TESTCLUBS}) or player_id in ${U} or created_by in ${U});
+    delete from bookings where court_id in ${TESTCOURTS} or court_id in (select id from courts where club_id in ${TESTCLUBS}) or player_id in ${U} or created_by in ${U};
     delete from courts where id in ${TESTCOURTS};
     delete from price_rules where club_id in ${TESTCLUBS};
     delete from courts where club_id in ${TESTCLUBS};
@@ -341,14 +368,15 @@ try {
   record("X", "test run stopped", false, e.message);
 } finally {
   try { await browser?.close(); } catch {}
-  // Z0 (control): the same count finds this run's records before the clean-up, in every table the run reached
-  const before = leftovers();
-  const need = ["accounts", "courts", ...(SEEN.deletion ? ["deletion_records"] : []), ...(SEEN.games ? ["games", "game_players", "messages"] : []), ...(SEEN.report ? ["reports"] : []), ...(SEEN.log ? ["moderation_log"] : [])];
-  record("Z0", `control: before clean-up the count sees this run's records (${need.join(", ")})`, need.every((k) => before[k] > 0), nonzero(before));
-  cleanup();
-  const after = leftovers();
-  record("Z1", "clean-up: nothing this run's accounts owned is left (accounts, profiles, courts, clubs, deletion records, bookings, games, players, messages, reports, moderation log, suspensions, notifications, staff); payment mode restored; switches off",
-    Object.values(after).every((n) => n === 0) && sql(`select payment_mode from clubs where id='${CLUB}'`) === MODE && sql("select count(*) from app_settings where key in ('hide_demo_clubs','require_age_confirmation') and value = 'true'") === "0", `left: ${nonzero(after)}`);
+  // Z0, clean-up, Z1: each step isolated (web_accept_finish.mjs); the clean-up is attempted whatever happens before it
+  finishRun({
+    retain, count, cleanup, record, nonzero,
+    need: ["accounts", "courts", ...(SEEN.deletion ? ["deletion_records"] : []), ...(SEEN.games ? ["games", "players", "messages"] : []), ...(SEEN.report ? ["reports"] : []), ...(SEEN.log ? ["moderation_log"] : [])],
+    extra: () => {
+      const mode = sql(`select payment_mode from clubs where id='${CLUB}'`), sw = sql("select count(*) from app_settings where key in ('hide_demo_clubs','require_age_confirmation') and value = 'true'");
+      return [mode === MODE && sw === "0", `payment mode ${mode} (expected ${MODE}); switches on: ${sw}`];
+    },
+  });
 }
 const failed = results.filter((r) => !r.pass);
 console.log(`\nchecks: ${results.length}, failures: ${failed.length}`);
