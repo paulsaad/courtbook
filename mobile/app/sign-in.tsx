@@ -4,10 +4,10 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { KeyboardAware } from "../components/KeyboardAware";
 import { router, useLocalSearchParams } from "expo-router";
 import * as AppleAuthentication from "expo-apple-authentication";
-import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { supabase } from "../lib/supabase";
 import { AUTH_REDIRECT_URL } from "../lib/authRedirect";
+import { AUTH_RETURN_TEXT, readAuthReturn } from "../lib/authReturn";
 import { appleAvailable, signInWithApple } from "../lib/appleAuth";
 import { installedVariant } from "../lib/appIdentity";
 import { PASSWORD_HELP, PASSWORD_LINK, passwordErrorText, passwordReady, passwordSignInMode, type PasswordSignInMode } from "../lib/passwordSignIn";
@@ -100,22 +100,22 @@ export default function SignIn() {
       return;
     }
 
-    const returned = Linking.parse(result.url);
-    const authCode = typeof returned.queryParams?.code === "string" ? returned.queryParams.code : null;
-    if (!authCode) {
+    // Only this app's own return address is read, and a refusal is told as one (lib/authReturn.ts)
+    const returned = readAuthReturn(result.url, redirectTo);
+    if (returned.kind !== "code") {
       setBusy(false);
-      // Overwhelmingly the cause is the redirect URL missing from Supabase's
-      // allow list, so the message says where to look rather than just failing.
-      setError(
-        `Google came back without a sign-in code. Check that ${AUTH_REDIRECT_URL} is on the Redirect URLs list in Supabase.`
-      );
+      if (returned.kind === "refused") setError(AUTH_RETURN_TEXT.refused);
+      else if (returned.kind === "wrong_place") setError(AUTH_RETURN_TEXT.failed);
+      // the right address without a code: overwhelmingly the redirect URL missing from Supabase's allow list
+      else setError(`Google came back without a sign-in code. Check that ${AUTH_REDIRECT_URL} is on the Redirect URLs list in Supabase.`);
       return;
     }
+    const authCode = returned.code;
 
     const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(authCode);
     setBusy(false);
     if (exchangeError) {
-      setError("Could not finish Google sign-in. Use your email instead.");
+      setError(AUTH_RETURN_TEXT.failed);
       return;
     }
     finish();
