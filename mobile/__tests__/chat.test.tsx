@@ -231,9 +231,9 @@ describe("chat accessibility: actions that touch reaches by long press (release 
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     await show(game, [msg("b", "2026-11-20T10:01:00Z", { profile_id: "me" })]);
     const bubble = await screen.findByTestId("msg-b");
-    expect(action(bubble)).toEqual([{ name: "longpress", label: "Delete message" }]);
-    expect(bubble.props.accessibilityHint).toBe("Long press, or use actions, to delete message");
-    await fireEvent(bubble, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+    expect(action(bubble)).toEqual([{ name: "delete", label: "Delete message" }]);
+    expect(bubble.props.accessibilityHint).toBe("Action available: Delete message");
+    await fireEvent(bubble, "accessibilityAction", { nativeEvent: { actionName: "delete" } });
     expect(alert).toHaveBeenCalledWith("Delete this message?", expect.any(String), expect.any(Array));
     alert.mockRestore();
   });
@@ -241,9 +241,21 @@ describe("chat accessibility: actions that touch reaches by long press (release 
   it("another player's message, with reporting available: 'Report or block' opens Report and Block", async () => {
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
     await show(game, [msg("a", "2026-11-20T10:00:00Z")], true);
-    await waitFor(() => expect(action(screen.getByTestId("msg-a"))).toEqual([{ name: "longpress", label: "Report or block" }]));
-    await fireEvent(screen.getByTestId("msg-a"), "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+    await waitFor(() => expect(action(screen.getByTestId("msg-a"))).toEqual([{ name: "reportOrBlock", label: "Report or block" }]));
+    await fireEvent(screen.getByTestId("msg-a"), "accessibilityAction", { nativeEvent: { actionName: "reportOrBlock" } });
     expect(alert).toHaveBeenCalledWith("Nour", undefined, expect.arrayContaining([expect.objectContaining({ text: "Report message" }), expect.objectContaining({ text: "Block Nour" })]));
+    alert.mockRestore();
+  });
+
+  it("custom actions only: no standard action name (longpress is Android-only), and another action name does nothing", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await show(game, [msg("b", "2026-11-20T10:01:00Z", { profile_id: "me" })]);
+    const bubble = await screen.findByTestId("msg-b");
+    const standard = ["activate", "longpress", "increment", "decrement", "expand", "collapse", "magicTap", "escape"];
+    for (const a of action(bubble) ?? []) expect(standard).not.toContain(a.name);
+    await fireEvent(bubble, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+    await fireEvent(bubble, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    expect(alert).not.toHaveBeenCalled();
     alert.mockRestore();
   });
 
