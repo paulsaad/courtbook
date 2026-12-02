@@ -1,5 +1,6 @@
 "use client";
 
+import { isNetworkFailure } from "@/lib/actionError";
 import { useEffect, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 
@@ -43,6 +44,9 @@ export const FAVOURITE_MESSAGES: Record<string, string> = {
   club_not_found: "This club isn't available any more.",
   too_many_favourites: "You can keep up to 50 favourite clubs. Remove one to add another.",
   failed: "Couldn't save your favourite. Try again.",
+  // No answer (offline, timeout): the change may or may not have been saved, so the heart goes back to what the server
+  // last confirmed and the list is re-read. Same words as the app (mobile/lib/favourites.ts).
+  network: "We couldn't confirm the change to your favourites. Check your connection and try again.",
 };
 
 async function sessionUser(): Promise<string | null> {
@@ -123,7 +127,8 @@ export async function toggleFavourite(clubId: string, on: boolean) {
   set({ ids: withPending(state.ids), saving: new Set([...state.saving, clubId]), message: null });
   let error: { message?: string } | null = null;
   try { ({ error } = await createClient().rpc("set_club_favourite", { p_club: clubId, p_favourite: on })); }
-  catch { error = { message: "failed" }; }
+  catch { error = { message: "network" }; }   // the request never got an answer
+  if (error && isNetworkFailure(error.message)) error = { message: "network" };
   if (g !== gen) return;                  // the account changed meanwhile: this answer is about someone else's list
   pending.delete(clubId);
   const saving = new Set(state.saving); saving.delete(clubId);
@@ -132,6 +137,8 @@ export async function toggleFavourite(clubId: string, on: boolean) {
     if (on) back.delete(clubId); else back.add(clubId);
     const code = error.message && /^[a-z_]+$/.test(error.message) ? error.message : "failed";
     set({ ids: back, saving, message: FAVOURITE_MESSAGES[code] ?? FAVOURITE_MESSAGES.failed });
+    // no answer, or an unexpected failure: the server may hold the change after all, so its list decides
+    if (code === "network" || code === "failed") void load();
     return;
   }
   set({ saving });
