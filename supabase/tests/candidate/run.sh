@@ -61,7 +61,7 @@ $PSQL -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1
 echo "== B. existing suites on the full schema"
 bash supabase/tests/run.sh > /tmp/cand050s_run.log 2>&1; rrc=$?
 [ $rrc = 0 ] && grep -q "SUITE OK" /tmp/cand050s_run.log && line "B0 run.sh ($(grep -E 'checks:' /tmp/cand050s_run.log | tail -1); $(grep -cE "ok +106[efg]" /tmp/cand050s_run.log)/3 convergence checks)" PASS || { line "B0 run.sh" FAIL; grep -E "FAIL" /tmp/cand050s_run.log | head; }
-for s in races/booking_races.sh races/court_deactivation_race.sh races/closed_account_booking.sh staff_ops/staff_ops.sh \
+for s in races/booking_races.sh races/court_deactivation_race.sh races/closed_account_booking.sh races/idempotency_limits.sh staff_ops/staff_ops.sh \
          m83/cancel.sh m3/safety.sh m3/hardening.sh m3/hardening_races.sh m10/moderation.sh m80/age.sh \
          m86/deletion86.sh m86/races86.sh m86/pipeline_e2e.sh m86/old_app_answers.sh m86/ported_deletion_races.sh \
          integration/m2_m14.sh repeat_use/repeat_use.sh favourites/club_favourites.sh club_setup/club_setup.sh; do
