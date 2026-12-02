@@ -32,7 +32,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("fresh data when a player comes back", () => {
-  it("back after 30 s or more: the page's data is read again (after checking CourtBook answers)", async () => {
+  it("back after 30 s or more: the page's data is read again (after checking MatchSlot answers)", async () => {
     render(<FreshOnReturn />);
     setVisibility("hidden"); vi.advanceTimersByTime(STALE_AFTER_MS + 5000); setVisibility("visible");
     await settle();

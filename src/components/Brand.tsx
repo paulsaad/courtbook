@@ -13,7 +13,7 @@ export function Cedar({ size = 22, className = "" }: { size?: number; className?
 export function Wordmark({ size = 24 }: { size?: number }) {
   return (
     <span className="inline-flex items-center gap-2 font-extrabold tracking-tight text-ink" style={{ fontSize: size }}>
-      <Cedar size={size} />CourtBook
+      <Cedar size={size} />MatchSlot
     </span>
   );
 }

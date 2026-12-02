@@ -58,7 +58,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
         )}
         <div className="-mx-4 overflow-x-auto px-4">
         <table className="w-full min-w-max text-sm">
-          <thead className="text-left text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap pl-4 text-right">Paid bookings</th><th className="whitespace-nowrap pl-4 text-right">Collected</th><th className="whitespace-nowrap pl-4 text-right">CourtBook fees</th><th className="whitespace-nowrap pl-4 text-right">Club share</th></tr></thead>
+          <thead className="text-left text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap pl-4 text-right">Paid bookings</th><th className="whitespace-nowrap pl-4 text-right">Collected</th><th className="whitespace-nowrap pl-4 text-right">MatchSlot fees</th><th className="whitespace-nowrap pl-4 text-right">Club share</th></tr></thead>
           <tbody>
             {summary.map((s) => (
               <tr key={s.club_id} className="border-t border-grid">
@@ -97,7 +97,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
         </div>
         {balances.some((b) => Number(b.simulated_share ?? 0) > 0) && (
           <p className="mt-3 rounded-lg bg-slate-soft px-3 py-2 text-xs text-muted">
-            An outstanding balance means CourtBook is holding this club&apos;s money. Simulated bookings are excluded, so a club that has only test bookings is owed nothing.
+            An outstanding balance means MatchSlot is holding this club&apos;s money. Simulated bookings are excluded, so a club that has only test bookings is owed nothing.
           </p>
         )}
         {isAdmin && clubId && <PayoutForm clubId={clubId} />}

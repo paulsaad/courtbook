@@ -36,11 +36,11 @@ const SAFETY_ERRORS: Record<string, string> = {
   bad_reason: "Choose a reason for the report.",
   note_too_long: `Keep the note under ${REPORT_NOTE_MAX} characters.`,
   not_found: "This message or player isn't available any more.",
-  account_suspended: "Your account is suspended. Contact courtbook.contact@gmail.com.",
+  account_suspended: "Your account is suspended. Contact support@matchslot.app.",
 };
 const REASONS = Object.keys(SAFETY_ERRORS).sort((a, b) => b.length - a.length);
 
-export const SAFETY_OFFLINE = "Couldn't reach CourtBook. Check your connection and try again.";
+export const SAFETY_OFFLINE = "Couldn't reach MatchSlot. Check your connection and try again.";
 export const SAFETY_UNAVAILABLE = "Reporting and blocking aren't available yet. Try again later.";
 export const SAFETY_UNKNOWN = "Something went wrong. Try again.";
 

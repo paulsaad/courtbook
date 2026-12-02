@@ -227,14 +227,14 @@ describe("how the desk settles each booking (review 24 Nov: from the verified pa
   };
   const app = (id: string, name: string, extra: Partial<Booking>): Booking => ({ ...booking(id, name), source: "app", fee_usd: 1, ...extra });
   it("a desk walk-in: take payment at the desk", async () => {
-    expect(await open(booking("w1", "Walk In"))).toMatch(/take payment at the desk, not through CourtBook/);
+    expect(await open(booking("w1", "Walk In"))).toMatch(/take payment at the desk, not through MatchSlot/);
   });
-  it("an app booking at a desk-payment club (no CourtBook payment): take payment at the desk, never 'paid in the app'", async () => {
+  it("an app booking at a desk-payment club (no MatchSlot payment): take payment at the desk, never 'paid in the app'", async () => {
     const text = await open(app("d1", "Desk Player", { fee_usd: 0, payments: null }));
     expect(text).toMatch(/take payment at the desk/);
     expect(text).not.toMatch(/paid in the app/);
   });
-  it("paid through CourtBook: paid in the app, with the fee", async () => {
+  it("paid through MatchSlot: paid in the app, with the fee", async () => {
     expect(await open(app("p1", "App Player", { payments: { status: "paid" } }))).toMatch(/\+ \$1\.00 fee · paid in the app/);
   });
   it("a fee but NO payment read (missing or failed): 'payment status not loaded', never 'paid in the app'", async () => {

@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "CourtBook",
-    short_name: "CourtBook",
+    name: "MatchSlot",
+    short_name: "MatchSlot",
     description: "Book sports courts, find players and coaches across Lebanon",
     start_url: "/",
     display: "standalone",

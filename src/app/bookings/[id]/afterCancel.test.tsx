@@ -56,7 +56,7 @@ describe("H14: cancel retried after a lost answer", () => {
   it("the refusal 'no longer active' refreshes the page, so it shows the booking as cancelled", async () => {
     answers = [{ data: null, error: { message: "Failed to fetch" } }, { data: null, error: { message: "not_confirmed", code: "P0001" } }];
     await confirmCancel();
-    await screen.findByText(/Couldn't reach CourtBook/);
+    await screen.findByText(/Couldn't reach MatchSlot/);
     expect(router.refresh).not.toHaveBeenCalled();   // a dropped connection reloads nothing (W5)
     fireEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
@@ -95,7 +95,7 @@ describe("H9: what a pay-at-desk booking says about paying", () => {
     expect(screen.getByText(status === "cancelled" ? "Cancelled" : "Marked as a no-show")).toBeTruthy();
     expect(screen.queryByText("Pay at the club")).toBeNull();
     expect(screen.queryByText(/Settle with/)).toBeNull();
-    expect(screen.getByText("Nothing was paid through CourtBook.")).toBeTruthy();
+    expect(screen.getByText("Nothing was paid through MatchSlot.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull();
   });
 });

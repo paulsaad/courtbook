@@ -5,10 +5,10 @@ import TabBar from "@/components/TabBar";
 import FreshOnReturn from "@/components/FreshOnReturn";
 
 export const metadata: Metadata = {
-  title: "CourtBook",
+  title: "MatchSlot",
   description: "Book sports courts, find players and coaches across Lebanon",
-  applicationName: "CourtBook",
-  appleWebApp: { capable: true, statusBarStyle: "default", title: "CourtBook" },
+  applicationName: "MatchSlot",
+  appleWebApp: { capable: true, statusBarStyle: "default", title: "MatchSlot" },
   icons: { apple: "/icons/apple-touch-icon.png" },
 };
 

@@ -141,7 +141,7 @@ describe("chat notices carry no chat text (H4): the stored body is never read fo
     pending = [{ id: "j1", email: "j@example.invalid", name: "J", body: "Rana Khoury joined your match", kind: "player_joined", match_id: "m-2" }];
     await call(`Bearer ${SECRET}`);
     const m = sent[0] as { subject?: string; text: string };
-    expect(m.subject).toBe("CourtBook: Rana Khoury joined your match");
+    expect(m.subject).toBe("MatchSlot: Rana Khoury joined your match");
     expect(m.text.startsWith("Rana Khoury joined your match")).toBe(true);
   });
   it("the route builds every email through emailFor (no other place reads the body)", () => {

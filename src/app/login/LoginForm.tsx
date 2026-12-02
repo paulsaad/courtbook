@@ -70,7 +70,7 @@ export default function LoginForm() {
 
   return (
     <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-5 p-6">
-      <div className="flex items-center gap-2"><Cedar size={26} /><h1 className="text-2xl font-extrabold tracking-tight">Sign in to CourtBook</h1></div>
+      <div className="flex items-center gap-2"><Cedar size={26} /><h1 className="text-2xl font-extrabold tracking-tight">Sign in to MatchSlot</h1></div>
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
       {state !== "sent" && (
         <>

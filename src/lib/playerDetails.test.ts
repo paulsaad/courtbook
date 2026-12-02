@@ -35,7 +35,7 @@ describe("player details before a court booking (website, as the app)", () => {
   it("a contact phone already on another account is refused with its reason (unique profiles_phone_key)", () => {
     // retrying can never work, so the player is told to use another number
     expect(saveProblem({ code: "23505", message: 'duplicate key value violates unique constraint "profiles_phone_key"', details: "Key (phone)=(+9613123456) already exists." }))
-      .toBe("This phone number is already on another CourtBook account. Enter a different number.");
+      .toBe("This phone number is already on another MatchSlot account. Enter a different number.");
     // another unique violation is not about the phone
     expect(saveProblem({ code: "23505", message: 'duplicate key value violates unique constraint "x_pkey"' })).toMatch(/Something went wrong/);
   });

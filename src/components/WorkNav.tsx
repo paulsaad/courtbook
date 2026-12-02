@@ -43,7 +43,7 @@ export function WorkNavBar(props: Props & { openReports?: number | null }) {
   return (
     <header className="fixed inset-x-0 top-0 z-20 hidden h-16 border-b border-grid bg-white/95 backdrop-blur lg:block">
       <nav aria-label={props.area === "staff" ? "Club staff" : "Admin"} className="mx-auto flex h-16 max-w-[1600px] items-center gap-1 px-6">
-        <Link href="/" aria-label="CourtBook home" className="mr-4 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><Wordmark size={20} /></Link>
+        <Link href="/" aria-label="MatchSlot home" className="mr-4 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><Wordmark size={20} /></Link>
         <span className="mr-4 max-w-[320px] truncate border-l border-grid pl-4 text-[15px] font-semibold text-ink" title={title}>{title}</span>
         {items.map((i) => {
           const on = i.key === props.active;

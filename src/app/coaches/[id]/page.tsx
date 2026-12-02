@@ -31,7 +31,7 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
   const { data: me } = loaded(await supabase.from("profiles").select("name").eq("id", user.id).single(), "this coach");
   const e164 = card.whatsapp ? normalizePhone(card.whatsapp) : null;
   const waNum = e164 ? waNumber(e164) : null;
-  const waText = encodeURIComponent(`Hi ${card.name ?? ""}, I found you on CourtBook${club ? ` (${club.name})` : ""}. I'd like to book a session. — ${me?.name ?? ""}`);
+  const waText = encodeURIComponent(`Hi ${card.name ?? ""}, I found you on MatchSlot${club ? ` (${club.name})` : ""}. I'd like to book a session. — ${me?.name ?? ""}`);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-28">

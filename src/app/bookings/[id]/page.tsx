@@ -59,7 +59,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5">
-      <Link href="/me" className="text-sm text-muted">‹ My CourtBook</Link>
+      <Link href="/me" className="text-sm text-muted">‹ My MatchSlot</Link>
       <div>
         {isNew && b.status === "confirmed" && <p className="mb-2 inline-block rounded-full bg-turf-soft px-3 py-1 text-sm font-medium text-turf">{atDesk ? `Reservation confirmed · Pay $${Number(b.price_usd ?? 0).toFixed(2)} at the club` : "Booked"}</p>}
         <h1 className="text-2xl font-semibold tracking-tight">{club.name}</h1>
@@ -81,7 +81,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
             {payLine.note && <p className="mt-2 text-muted">{payLine.note}</p>}
           </>
         )}
-        {atDesk && <p className="mt-2 text-xs text-muted">{b.status === "confirmed" ? `Nothing is paid through CourtBook. Settle with ${club.name} when you arrive.` : "Nothing was paid through CourtBook."}</p>}
+        {atDesk && <p className="mt-2 text-xs text-muted">{b.status === "confirmed" ? `Nothing is paid through MatchSlot. Settle with ${club.name} when you arrive.` : "Nothing was paid through MatchSlot."}</p>}
       </div>
 
       {upcoming && <OpenToPlayers bookingId={b.id} sport={court.sport} sportName={sportLabel.get(court.sport) ?? court.sport} match={match} />}

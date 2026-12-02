@@ -61,7 +61,7 @@ export async function POST(request: Request) {
     }
     try {
       const started = await provider.start({
-        paymentId: payment.id, totalUsd: Number(payment.total_usd), currency: "USD", description: "CourtBook court booking",
+        paymentId: payment.id, totalUsd: Number(payment.total_usd), currency: "USD", description: "MatchSlot court booking",
         returnUrl: `${origin}/pay/return?payment=${payment.id}`, failUrl: `${origin}/pay/return?payment=${payment.id}&failed=1`,
       });
       if (started.kind !== "redirect") throw new Error("provider_requires_verification");
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
 
   // simulated: no gateway, no session; confirm server-side with the DB amount
   const started = await provider.start({
-    paymentId: payment.id, totalUsd: Number(payment.total_usd), currency: "USD", description: "CourtBook court booking",
+    paymentId: payment.id, totalUsd: Number(payment.total_usd), currency: "USD", description: "MatchSlot court booking",
     returnUrl: `${origin}/pay/return?payment=${payment.id}`, failUrl: `${origin}/pay/return?payment=${payment.id}&failed=1`,
   });
   if (started.kind !== "immediate") return NextResponse.json({ error: "unexpected_provider_result" }, { status: 500 });

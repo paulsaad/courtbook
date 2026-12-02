@@ -61,8 +61,10 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     it(`${p.name}: no time limit outside a marked item unless the code implements it (no invented commitments)`, () => {
       const { container } = render(p.el());
       const periods = unmarkedText(container).match(/\b\d+\s*(?:hours?|days?|weeks?|months?|years?)\b/gi) ?? [];
-      // 180 days: report text and moderation notes (0082, enforce_report_retention). Nothing else is implemented.
-      for (const x of periods) expect(["180 days"]).toContain(x);
+      // 180 days: report text and moderation notes (0082, enforce_report_retention). 30 days: how long a profile photo
+      // stays visible to the players of a shared game after it (0101 can_see_player_photo; photo suite V1–V3, exact
+      // boundary). Nothing else is implemented.
+      for (const x of periods) expect(["180 days", "30 days"]).toContain(x);
     });
 
     it(`${p.name}: no accessibility violations (axe-core)`, async () => {

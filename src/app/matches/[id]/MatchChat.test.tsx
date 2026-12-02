@@ -105,7 +105,7 @@ describe("web chat: report and block", () => {
     fireEvent.click(screen.getByText("Report message"));
     fireEvent.click(screen.getByLabelText("Spam"));
     fireEvent.click(screen.getByText("Send report"));
-    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't reach CourtBook. Check your connection and try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't reach MatchSlot. Check your connection and try again.");
     expect((screen.getByLabelText("Spam") as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByText("Send report"));
     await screen.findByRole("dialog", { name: "Report sent" });

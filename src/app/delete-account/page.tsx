@@ -5,7 +5,7 @@ import { CONTACT_EMAIL, LEGAL_STATUS } from "@/lib/legal";
 // Same draft/final behaviour as /privacy and /terms: not indexed while draft (the page stays public; only search
 // engines are asked to skip it), indexable once final.
 export const metadata = {
-  title: "Delete your CourtBook account",
+  title: "Delete your MatchSlot account",
   robots: LEGAL_STATUS === "draft" ? { index: false, follow: false } : undefined,
 };
 
@@ -21,8 +21,8 @@ const CONTACT = CONTACT_EMAIL;
 export default function DeleteAccountInfo() {
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pt-12">
-      <Link href="/" className="text-sm text-muted">‹ CourtBook</Link>
-      <h1 className="text-[28px] font-extrabold tracking-tight">Delete your CourtBook account</h1>
+      <Link href="/" className="text-sm text-muted">‹ MatchSlot</Link>
+      <h1 className="text-[28px] font-extrabold tracking-tight">Delete your MatchSlot account</h1>
       {/* As on /privacy and /terms: the draft notice, or once final the date (the app's release gate requires it). */}
       <LegalStatusNotice />
 
@@ -39,8 +39,8 @@ export default function DeleteAccountInfo() {
       <section className="card p-4">
         <h2 className="font-bold">Without the app</h2>
         <p className="mt-2 text-sm">
-          Email <a href={`mailto:${CONTACT}?subject=Delete%20my%20CourtBook%20account`} className="font-semibold text-turf">{CONTACT}</a> from
-          the email address on your account, with the subject “Delete my CourtBook account”. We may ask you to confirm with
+          Email <a href={`mailto:${CONTACT}?subject=Delete%20my%20MatchSlot%20account`} className="font-semibold text-turf">{CONTACT}</a> from
+          the email address on your account, with the subject “Delete my MatchSlot account”. We may ask you to confirm with
           a code sent to that address, so that nobody else can delete your account.
         </p>
       </section>
@@ -53,12 +53,12 @@ export default function DeleteAccountInfo() {
             notifications and blocked-player list. You are taken out of the games you joined.</li>
           <li><b>Cancelled:</b> your upcoming bookings, under the club’s normal cancellation rules, and the games you organise
             (their players are told).</li>
-          <li><b>Kept without your name:</b> past bookings and payments, because clubs and CourtBook must keep them for their
+          <li><b>Kept without your name:</b> past bookings and payments, because clubs and MatchSlot must keep them for their
             accounts <Pending kind="legal">for the period the law requires</Pending>; refunds already owed to you are still paid.</li>
           <li><b>Kept for safety:</b> reports about content or players, as required to handle abuse, then cleared on schedule.</li>
         </ul>
       </section>
-      <p className="text-sm text-muted">Club staff and admins: ask the club (or CourtBook) to remove your role first.</p>
+      <p className="text-sm text-muted">Club staff and admins: ask the club (or MatchSlot) to remove your role first.</p>
       <LegalLinks current="/delete-account" />
     </main>
   );

@@ -3,7 +3,7 @@
  * retried later, or — held accounts — waits for a review). The app has its own copy (mobile/components/DeleteAccount.tsx);
  * keep the two in step.
  */
-export const CONFIRM_TITLE = "Delete your CourtBook account?";
+export const CONFIRM_TITLE = "Delete your MatchSlot account?";
 export const CONFIRM_TEXT =
   "You'll be signed out straight away and can't undo this. Your upcoming bookings and the games you organise are " +
   "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +

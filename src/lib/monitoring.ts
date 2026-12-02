@@ -107,7 +107,7 @@ export function routeTemplate(path: string): string {
 }
 
 /** Hosts whose name may be sent: our own deployments, local development and Supabase. */
-const OUR_HOST = /^(?:courtbook[a-z0-9-]{0,60}\.vercel\.app|localhost(?::\d{1,5})?|127\.0\.0\.1(?::\d{1,5})?)$/;
+const OUR_HOST = /^(?:courtbook[a-z0-9-]{0,60}\.vercel\.app|(?:www\.|staging\.)?matchslot\.app|localhost(?::\d{1,5})?|127\.0\.0\.1(?::\d{1,5})?)$/;
 const SUPABASE_HOST = /^[a-z0-9]{20}\.supabase\.co$/;
 const KNOWN_HOST = /^(?:[a-z0-9-]{1,63}\.)*(?:googleapis\.com|gstatic\.com|google\.com|sentry\.io)$/;
 const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;

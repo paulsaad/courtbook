@@ -41,7 +41,7 @@ export default async function LevelsGuide() {
           </ol>
         </section>
       ))}
-      <p className="text-xs text-muted">These are self-selected app levels, drafted for CourtBook; they will be refined with coach and player feedback. An official competition rating uses its own scale.</p>
+      <p className="text-xs text-muted">These are self-selected app levels, drafted for MatchSlot; they will be refined with coach and player feedback. An official competition rating uses its own scale.</p>
     </main>
   );
 }
