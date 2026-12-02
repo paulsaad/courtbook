@@ -88,15 +88,17 @@ insert into t select 'F5 a fee change during payment does not change the held bo
 from (select 1) one left join payments p on p.id = pg_temp.py('chg') left join bookings b on b.id = pg_temp.bk('chg');
 
 -- reporting adds up for every fee (the staff export and the monthly summary read these)
+-- both select by when the payment was made (paid_at), i.e. now; not by the booking's day, which falls in the next
+-- month when the suite runs on the last days of a month (it failed on 29 Nov for that reason alone)
 select pg_temp.keep('list', pg_temp.r(pg_temp.u(9), format(
   $q$select count(*) || '|' || sum(amount_usd) || '|' || sum(fee_usd) || '|' || sum(total_usd) from payments_list(%L, %L) where provider_ref like 'fee-ref-%%'$q$,
-  pg_temp.club(), date_trunc('month', pg_temp.at(2, '12:00') at time zone 'Asia/Beirut')::date)));
+  pg_temp.club(), date_trunc('month', now() at time zone 'Asia/Beirut')::date)));
 insert into t values ('F6 the payments export lists all five with court, fee and total adding up (fees $2.25 in all)',
   pg_temp.got('list') = '5|125.00|2.25|127.25', pg_temp.got('list'));
 update profiles set roles = array_append(roles, 'admin') where id = pg_temp.u(8);
 select pg_temp.keep('sum', pg_temp.r(pg_temp.u(8), format(
   $q$select simulated_bookings || '|' || simulated_total from payments_summary(%L) where club_id = %L$q$,
-  date_trunc('month', pg_temp.at(2, '12:00') at time zone 'Asia/Beirut')::date, pg_temp.club())));
+  date_trunc('month', now() at time zone 'Asia/Beirut')::date, pg_temp.club())));
 insert into t values ('F7 the monthly summary counts the five as test money (never as real takings)',
   split_part(pg_temp.got('sum'), '|', 1)::int >= 5 and pg_temp.got('sum') !~ '^ERR', pg_temp.got('sum'));
 update profiles set roles = array_remove(roles, 'admin') where id = pg_temp.u(8);

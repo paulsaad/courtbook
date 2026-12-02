@@ -1,25 +1,105 @@
 #!/usr/bin/env bash
 # Which app a build or update is for, and proof that it is wired to the right database.
-#   live    → CourtBook          channel preview, EAS environment "preview",      live database
+#   live    → CourtBook          channel preview, EAS environment "preview",      live database  (APK, test phones)
+#   pilot   → CourtBook          channel pilot,   EAS environment "production",   live database  (app bundle for
+#             Google Play closed testing; its own update channel, so updates for test phones never reach pilot players)
 #   staging → CourtBook Staging  channel staging, EAS environment "development",  staging database
 # (EAS's free plan has only the three standard environments, so "development" holds the staging
 # app's settings; the development build profile is not used.)
-# For staging, the database settings are copied into EAS from the GitHub secrets every time, so
-# GitHub is the single place they are kept. Then, for either app, the settings EAS will actually use
-# are read back and the database project is checked against the app. Any mismatch stops the run
-# before anything is built or published. Run from mobile/.
+# Order (review 30 Nov): (1) every check, before EAS is changed: this run's own switches, forbidden variable names in
+# EAS (any visibility, project or account scope), and the database the app will use; (2) only then the EAS settings:
+# for staging, the database settings are copied from the GitHub secrets every time, so GitHub is the single place they
+# are kept; (3) what EAS will actually use is read back and checked again. Any refusal stops the run before anything is
+# built or published. Run from mobile/.
 set -euo pipefail
-APP="${1:?live or staging}"
+APP="${1:?live, pilot or staging}"
 LIVE_REF=lgujfbwunokobjxlvpuf
 STAGING_REF=pwznauyioqykdwodwpvx
 case "$APP" in
   live)    EAS_ENV=preview;     CHANNEL=preview; PROFILE=preview; VARIANT="";      WANT=$LIVE_REF ;;
+  pilot)   EAS_ENV=production;  CHANNEL=pilot;   PROFILE=pilot;   VARIANT="";      WANT=$LIVE_REF ;;
   staging) EAS_ENV=development; CHANNEL=staging; PROFILE=staging; VARIANT=staging; WANT=$STAGING_REF ;;
-  *) echo "::error::app must be live or staging"; exit 1 ;;
+  *) echo "::error::app must be live, pilot or staging"; exit 1 ;;
 esac
 
+
+refuse() {
+  echo "::error::$1 Nothing was built or published, and the EAS environment was not changed."
+  exit 1
+}
+
+# ── 1. Every check first, before anything in EAS is changed (review 30 Nov): a refused run leaves EAS as it was. ──
+
+# This run's own settings: the live and pilot apps are never built or published as the Staging app or a test build.
+if [ "$APP" != staging ]; then
+  for v in APP_VARIANT EXPO_PUBLIC_APPLE_DELETION; do
+    if [ -n "${!v:-}" ]; then refuse "$v is set in this run; the $APP app must not have it."; fi
+  done
+fi
+for v in E2E_BUILD EXPO_PUBLIC_E2E; do
+  if [ -n "${!v:-}" ]; then refuse "$v is set in this run; no distributed build may have it."; fi
+done
+
+# Switches no distributed build of this app may get from EAS: emulator test builds and screens (E2E_BUILD,
+# EXPO_PUBLIC_E2E, local emulator workflow only); for live and pilot also the Staging app's identity (APP_VARIANT) and
+# Apple account deletion (EXPO_PUBLIC_APPLE_DELETION, off until its activation PR, docs/m5/apple-revocation.md).
+forbidden="E2E_BUILD EXPO_PUBLIC_E2E"
+if [ "$APP" != staging ]; then forbidden="$forbidden APP_VARIANT EXPO_PUBLIC_APPLE_DELETION"; fi
+
+# Names of every variable EAS has for this environment, whatever their visibility (plaintext, sensitive or secret)
+# and scope (project or account-wide). `eas env:pull` leaves secret ones out of the file, so the names are listed with
+# `eas env:list`. Only names are kept: the listing is never printed and values are discarded at once. If a listing
+# fails, the run stops (nothing is assumed).
+# No --non-interactive here: eas-cli 27.x's env:list has no such flag and refuses the whole command ("Nonexistent
+# flag", run 46727102699). It never prompts when the environment is given, as here (it resolves the project with
+# nonInteractive forced, and CI is non-interactive by default anyway).
+eas_names=""
+for scope in project account; do
+  listing=$(NO_COLOR=1 FORCE_COLOR=0 eas env:list "$EAS_ENV" --scope "$scope" --format short) \
+    || refuse "Could not list the $scope variables of EAS environment '$EAS_ENV'."
+  # The CLI's short format (eas-cli env:list): a header "Environment: <name>", then one "NAME=value" line per variable,
+  # or "No variables found for this environment.". Anything else (another format, a notice, a value running over
+  # several lines) means the listing can't be read reliably, so the run stops rather than guess.
+  plain=$(printf '%s\n' "$listing" | sed -E 's/\x1b\[[0-9;]*m//g')
+  listing=""
+  if ! printf '%s\n' "$plain" | grep -qxF "Environment: $EAS_ENV"; then
+    plain=""; refuse "The $scope variables of EAS environment '$EAS_ENV' were not listed in the expected format."
+  fi
+  if printf '%s\n' "$plain" | grep -vE '^[[:space:]]*$' | grep -vxF "Environment: $EAS_ENV" \
+       | grep -vxF "No variables found for this environment." | grep -qvE '^[A-Za-z_][A-Za-z0-9_]*='; then
+    plain=""; refuse "The $scope variables of EAS environment '$EAS_ENV' contain a line that is not 'NAME=value'; cannot check them reliably."
+  fi
+  eas_names="$eas_names $(printf '%s\n' "$plain" | sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' | tr '\n' ' ')"
+  plain=""
+done
+for v in $forbidden; do
+  case " $eas_names " in *" $v "*) refuse "The $APP app's EAS environment '$EAS_ENV' has $v, which no distributed $APP build may have. Remove it in EAS." ;; esac
+done
+
+# The database each app will use. Staging: the GitHub secret about to be copied into EAS. Live and pilot: what EAS has.
+db_ref() { printf '%s' "$1" | sed -nE 's#^https://([a-z0-9]{20})\.supabase\.co/?$#\1#p'; }
+# Review 30 Nov: fails (non-zero) unless `eas env:pull` succeeded AND wrote the URL. It pulls into a new, empty folder,
+# so no earlier file can be read in its place (env:pull also reuses values from a file already at its path).
+pulled_url() {
+  local dir rc=0 line=""
+  dir=$(mktemp -d) || return 1
+  eas env:pull "$EAS_ENV" --path "$dir/app.env" --non-interactive >/dev/null || rc=$?
+  if [ "$rc" -eq 0 ] && [ -f "$dir/app.env" ]; then line=$(grep -E '^EXPO_PUBLIC_SUPABASE_URL=' "$dir/app.env" | head -1) || true; fi
+  rm -rf "$dir"
+  [ "$rc" -eq 0 ] && [ -n "$line" ] || return 1
+  printf '%s' "${line#*=}" | tr -d '"'"'"' '
+}
 if [ "$APP" = staging ]; then
   : "${STAGING_SUPABASE_URL:?STAGING_SUPABASE_URL secret missing}" "${STAGING_ANON_KEY:?STAGING_ANON_KEY secret missing}"
+  url=$STAGING_SUPABASE_URL
+else
+  url=$(pulled_url) || refuse "Could not read the database setting of EAS environment '$EAS_ENV' (eas env:pull failed or wrote none)."
+fi
+ref=$(db_ref "$url")
+if [ "$ref" != "$WANT" ]; then refuse "The $APP app would use database '${ref:-invalid URL}', not $WANT."; fi
+
+# ── 2. Only now are EAS settings changed. ──
+if [ "$APP" = staging ]; then
   eas env:set "$EAS_ENV" --name EXPO_PUBLIC_SUPABASE_URL --value "$STAGING_SUPABASE_URL" --visibility plaintext --non-interactive >/dev/null
   eas env:set "$EAS_ENV" --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value "$STAGING_ANON_KEY" --visibility sensitive --non-interactive >/dev/null
   eas env:set "$EAS_ENV" --name APP_VARIANT --value staging --visibility plaintext --non-interactive >/dev/null
@@ -30,7 +110,7 @@ fi
 # when present; without it the app sends nothing.
 # The live app stays off until Paul decides to switch it on (2026-11-15): only staging gets the DSN,
 # and the live environment has it removed if it was ever set.
-if [ "$APP" = live ]; then
+if [ "$APP" = live ] || [ "$APP" = pilot ]; then
   eas env:delete "$EAS_ENV" --variable-name EXPO_PUBLIC_SENTRY_DSN --non-interactive >/dev/null 2>&1 || true
   echo "Crash reporting: off for the live app (not yet approved)"
 elif [ -n "${SENTRY_DSN:-}" ]; then
@@ -53,12 +133,14 @@ else
   echo "Source maps: not uploaded"
 fi
 
-eas env:pull "$EAS_ENV" --path /tmp/app.env --non-interactive >/dev/null
-url=$(grep -E '^EXPO_PUBLIC_SUPABASE_URL=' /tmp/app.env | head -1 | cut -d= -f2- | tr -d '"'"'"' ')
-rm -f /tmp/app.env
-ref=$(printf '%s' "$url" | sed -nE 's#^https://([a-z0-9]{20})\.supabase\.co/?$#\1#p')
+# ── 3. Read back what EAS will actually use (a change made by another run meanwhile would show here). ──
+if ! after=$(pulled_url); then
+  echo "::error::Could not read back the database setting of EAS environment '$EAS_ENV' after its settings were written. Nothing was built or published."
+  exit 1
+fi
+ref=$(db_ref "$after")
 if [ "$ref" != "$WANT" ]; then
-  echo "::error::The $APP app's EAS environment '$EAS_ENV' points at '${ref:-$url}', not $WANT. Nothing was built or published."
+  echo "::error::The $APP app's EAS environment '$EAS_ENV' points at '${ref:-invalid URL}', not $WANT, after its settings were written. Nothing was built or published."
   exit 1
 fi
 echo "App: $APP · EAS environment: $EAS_ENV · channel: $CHANNEL · database project: $ref (correct for this app)"

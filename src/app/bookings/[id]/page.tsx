@@ -8,6 +8,7 @@ import { isMalformedId } from "@/lib/ids";
 import { hhmm, nowMs } from "@/lib/time";
 import CancelButton from "./CancelButton";
 import { clubPhoneFrom } from "@/lib/clubContactPhone";
+import { bookingStatusLine, paymentLine } from "@/lib/bookingPayment";
 import OpenToPlayers, { type BookingMatch } from "./OpenToPlayers";
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
@@ -52,6 +53,8 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   const tellClub = upcoming && atDesk && !freeCancel;
   const clubPhone = tellClub ? clubPhoneFrom(await supabase.from("clubs").select("contact_phone").eq("id", b.club_id).maybeSingle()) : null;
 
+  const payLine = paymentLine(pay as { status: string; total_usd: number | string | null } | null, { court: Number(b.price_usd ?? 0), fee: Number(b.fee_usd ?? 0) });
+
   const waText = encodeURIComponent(`Court booked ✅ ${club.name}, ${court.name}\n${day}, ${time}\n${directions ?? ""}`.trim());
 
   return (
@@ -62,7 +65,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         <h1 className="text-2xl font-semibold tracking-tight">{club.name}</h1>
         <p className="mt-1 text-lg">{court.name} · {day}</p>
         <p className="text-lg">{time}</p>
-        {b.status !== "confirmed" && <p className="mt-2 text-sm text-muted">Status: {b.status === "no_show" ? "no-show" : b.status}</p>}
+        {bookingStatusLine(b.status) && <p className={`mt-2 text-sm ${b.status === "cancelled" || b.status === "expired" ? "text-danger" : "text-muted"}`}>{bookingStatusLine(b.status)}</p>}
       </div>
 
       <div className="rounded-2xl border border-grid bg-white p-4 text-sm">
@@ -73,9 +76,9 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         ) : (
           <>
             <div className="flex justify-between py-1"><span>Booking fee</span><span>${Number(b.fee_usd ?? 0).toFixed(2)}</span></div>
-            <div className="mt-2 flex justify-between border-t border-grid pt-3 font-semibold"><span>Paid</span><span>${Number(pay?.total_usd ?? 0).toFixed(2)}</span></div>
-            {pay?.status === "refund_due" && <p className="mt-2 text-muted">Refund on its way.</p>}
-            {pay?.status === "refunded" && <p className="mt-2 text-muted">Refunded.</p>}
+            {/* "Paid" only when the payments row says so; otherwise what the record says (lib/bookingPayment.ts, as the app) */}
+            <div className="mt-2 flex justify-between border-t border-grid pt-3 font-semibold" data-testid="payment-line"><span>{payLine.label}</span><span className={payLine.danger ? "text-danger" : undefined}>{payLine.value}</span></div>
+            {payLine.note && <p className="mt-2 text-muted">{payLine.note}</p>}
           </>
         )}
         {atDesk && <p className="mt-2 text-xs text-muted">{b.status === "confirmed" ? `Nothing is paid through CourtBook. Settle with ${club.name} when you arrive.` : "Nothing was paid through CourtBook."}</p>}

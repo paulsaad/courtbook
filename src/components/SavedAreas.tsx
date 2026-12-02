@@ -28,6 +28,16 @@ export function SavedAreaChips({ prefs, govs, current, onPick, none = false }: {
   );
 }
 
+/** No answer: the areas may have been saved (the list is re-read). Same words as the app (mobile/app/areas.tsx). */
+export const NOT_CONFIRMED_AREAS = "We couldn't confirm your areas were saved. Check your connection and try again.";
+export const NOT_CONFIRMED_DISMISS = "We couldn't confirm that was saved. Check your connection and try again.";
+export function areasProblem(e: unknown): string {
+  const code = (e as Error)?.message;
+  if (code === "no_answer") return NOT_CONFIRMED_AREAS;
+  if (code === "too_many_areas") return `You can keep up to ${MAX_AREAS} areas.`;
+  return "Couldn't save your areas. Try again.";
+}
+
 export function AreasQuestion({ govs, onSave, onDismiss }: { govs: Governorate[]; onSave: (areas: PlayingArea[]) => Promise<unknown>; onDismiss: () => Promise<unknown> }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -46,13 +56,13 @@ export function AreasQuestion({ govs, onSave, onDismiss }: { govs: Governorate[]
           onClick={async () => {
             setBusy(true); setError(null);
             try { await onSave(picked.map((g) => ({ governorate: g, district: null, town: null }))); }
-            catch { setError("Couldn't save your areas. Try again."); setBusy(false); }
+            catch (e) { setError(areasProblem(e)); setBusy(false); }
           }}>{busy ? "Saving…" : "Save"}</button>
         <button type="button" disabled={busy} className="btn btn-secondary"
           onClick={async () => {
             setBusy(true); setError(null);
             try { await onDismiss(); }   // on success the question is no longer rendered
-            catch { setError("Couldn't save that. Try again."); }
+            catch (e) { setError((e as Error).message === "no_answer" ? NOT_CONFIRMED_DISMISS : "Couldn't save that. Try again."); }
             setBusy(false);
           }}>Not now</button>
       </div>
@@ -80,7 +90,7 @@ export function PlayingAreasEditor({ govs, prefs, onSave }: { govs: Governorate[
   const save = async (areas: PlayingArea[]) => {
     setBusy(true); setError(null);
     try { await onSave(areas); setGov(""); setDistrict(""); setTown(""); }
-    catch (e) { setError((e as Error).message === "too_many_areas" ? `You can keep up to ${MAX_AREAS} areas.` : "Couldn't save your areas. Try again."); }
+    catch (e) { setError(areasProblem(e)); }
     setBusy(false);
   };
   const adding: PlayingArea | null = gov ? { governorate: gov, district: district || null, town: district && town ? town : null,

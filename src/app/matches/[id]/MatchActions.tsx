@@ -30,7 +30,6 @@ export default function MatchActions({ m, participants }: { m: MatchRow; partici
       if (!isNetworkFailure(error.message)) router.refresh();
       return false;
     }
-    fetch("/api/notify/email", { method: "POST" }).catch(() => {});   // best-effort email fan-out
     router.refresh();
     return true;
   }

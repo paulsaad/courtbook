@@ -14,6 +14,7 @@ import { useSession } from "../../lib/session";
 import { cancellation, useBooking, usePayment } from "../../lib/bookings";
 import { directionsUrl } from "@shared/places";
 import { money } from "../../lib/queries";
+import { paymentRow, type PaymentRead } from "../../lib/paymentStatus";
 import { durationLabel } from "../../lib/courts";
 import { sportName } from "../../lib/days";
 import { useCancellation } from "../../lib/cancel";
@@ -49,8 +50,12 @@ export default function Booking() {
 
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
   if (!signedIn) return <SignInPrompt title="Sign in to see this booking" body="Your bookings are only shown to you." />;
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
+  if (q.isPending && q.fetchStatus === "paused") return <Empty title="You're offline" body="Connect to the internet to see this booking." />;
   if (q.isPending) return <Loading label="Loading your booking" />;
-  if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
+  // Only a first load that failed is an error page. A refresh that fails (including the re-read after a cancellation
+  // with no answer) keeps the booking on screen, so "couldn't confirm" and Check now stay visible (overnight audit).
+  if (q.isError && !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   if (!b) return <Empty title="Booking not found" body="It isn't one of your bookings." action="Go to Bookings" onAction={() => router.dismissTo("/bookings")} />;
 
   const tz = b.club.timezone;
@@ -73,19 +78,27 @@ export default function Booking() {
     ]);
   }
 
+  // Not current: said once. While a cancellation is unresolved its own message says more, so this stays quiet.
+  const stale = q.isError && cancel.phase === "idle" && !cancel.problem ? `Couldn't refresh · booking as of ${clock(q.dataUpdatedAt)}` : null;
+
   const statusLine =
-    b.status === "cancelled" ? "Cancelled" : b.status === "no_show" ? "Marked as a no-show" : b.status === "pending" ? "Waiting for payment" : null;
+    b.status === "cancelled" ? "Cancelled" : b.status === "no_show" ? "Marked as a no-show"
+      : b.status === "pending" ? "Waiting for payment" : b.status === "expired" ? "Not booked — the hold expired" : null;
+  const payRead: PaymentRead = pay.isPending && pay.fetchStatus === "paused" ? "offline" : pay.isPending ? "loading"
+    : pay.isError && !pay.data ? "failed" : pay.isError ? "stale" : "ready";
+  const { retry: payRetry, ...paid } = paymentRow(payRead, pay.data, { court: price, fee: Number(b.fee_usd ?? 0) }, clock(pay.dataUpdatedAt));
 
   return (
     // The last line must clear the phone's navigation bar (Android draws the app behind it).
     <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: 48 + insets.bottom }]}>
       <Stack.Screen options={{ title: isNew ? "" : "Booking", headerBackVisible: !isNew, gestureEnabled: !isNew }} />
+      {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {isNew && (
         <View style={styles.hero} accessibilityRole="header">
           <View style={styles.tick}><Icon name="check" size={28} color={color.onDark} strokeWidth={2.6} /></View>
           <Text variant="title">Court booked</Text>
           <Text variant="secondary">
-            {atDesk ? `Reservation confirmed. Pay ${money(price)} at the club.` : "Booked and paid."}
+            {atDesk ? `Reservation confirmed. Pay ${money(price)} at the club.` : paid.label === "Paid" ? "Booked and paid." : "Booked."}
           </Text>
         </View>
       )}
@@ -105,20 +118,21 @@ export default function Booking() {
             ? <TicketRow label="Payment" value={`${money(price)} at the club`} note="Nothing was charged in the app" />
             : <TicketRow label="Payment" value="Nothing was paid through CourtBook" />
         ) : (
-          <TicketRow
-            label="Paid"
-            value={money(Number(pay.data?.total_usd ?? price + Number(b.fee_usd ?? 0)))}
-            note={pay.data?.status === "refund_due" ? "Refund on its way" : pay.data?.status === "refunded" ? "Refunded" : `Court ${money(price)} + fee ${money(Number(b.fee_usd ?? 0))}`}
-          />
+          // "Paid" only when the payment says so (lib/paymentStatus; before M12 in-app payments)
+          <TicketRow {...paid} />
         )}
         <TicketRow
           label={statusLine ? "Status" : "Cancellation"}
           value={statusLine ?? (freeCancel ? `Free until ${formatInTimeZone(cutoffAt, tz, "EEE HH:mm")}` : "Inside the cutoff")}
           note={statusLine ? undefined : freeCancel ? `${b.club.cancel_cutoff_hours} hours before you play` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club`}
-          tone={b.status === "cancelled" ? "danger" : undefined}
+          tone={b.status === "cancelled" || b.status === "expired" ? "danger" : undefined}
           last
         />
       </Ticket>
+
+      {!atDesk && payRetry && (
+        <Button label="Try again" variant="quiet" onPress={() => void pay.refetch()} testID="payment-retry" />
+      )}
 
       {cancel.problem && (
         <Text style={cancel.phase === "idle" ? styles.problem : styles.pending} accessibilityRole="alert" accessibilityLiveRegion="polite">{cancel.problem}</Text>
@@ -170,3 +184,9 @@ const styles = StyleSheet.create({
   actions: { gap: 10 },
   cancelBox: { gap: 6, marginTop: space.md, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color.line, borderRadius: radius.md },
 });
+
+/** "HH:MM" of a past successful read, on the phone's clock (as the Games list's "games as of"). */
+function clock(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}

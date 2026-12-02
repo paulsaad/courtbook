@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 import { Button } from "./Button";
 import { useSession } from "../lib/session";
 import { reservations, type Selection } from "../lib/pendingReservation";
+import { useAnnounce } from "../lib/announce";
 import { shortDate } from "../lib/days";
 import { color, font, radius, space } from "../lib/theme";
 
@@ -52,15 +53,36 @@ export function describe(sel: Selection): string {
  * another club). Stays until the database has answered; "Check now" only reads, never re-sends.
  * After it resolves away from the club's screen, says how it ended once.
  */
+/**
+ * What the banner says about a booking the token check found. It may be found long after it was made (the app was
+ * closed), by which time the club may have cancelled it or its hold may have expired: "went through" only when it is
+ * confirmed now; otherwise its status, in the booking page's words (2 Dec).
+ */
+export function foundTitle(status: string): { title: string; ok: boolean } {
+  switch (status) {
+    case "confirmed": return { title: "Your booking went through", ok: true };
+    case "cancelled": return { title: "Booking made, then cancelled", ok: false };
+    case "expired": return { title: "Not booked — the hold expired", ok: false };
+    case "pending": return { title: "Court held — waiting for payment", ok: false };
+    case "no_show": return { title: "Marked as a no-show", ok: false };
+    default: return { title: "Check this booking", ok: false };
+  }
+}
+
 export function PendingReservationBanner({ style }: { style?: object }) {
   const store = reservations();
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const mine = s.pending && s.userId && s.pending.userId === s.userId ? s.pending : null;
+  const outcome = s.outcome && s.outcome.userId === s.userId ? s.outcome : null;
+  // A booking's outcome must be heard by screen-reader users, who may be elsewhere on the screen (lib/announce.ts).
+  useAnnounce(mine ? (s.phase === "sending" ? null : `Booking not confirmed yet. ${s.note ?? ""}`.trim())
+    : outcome ? (outcome.kind === "booked" ? `${foundTitle(outcome.status).title}. ${describe(outcome.sel)}` : `Booking not made. ${outcome.message}`)
+    : null);
 
   if (mine) {
     const busy = s.phase === "sending" || s.phase === "checking";
     return (
-      <View style={[styles.card, styles.waiting, style]} accessibilityRole="alert" accessibilityLiveRegion="polite" testID="pending-banner">
+      <View style={[styles.card, styles.waiting, style]} accessibilityRole="alert" testID="pending-banner">
         <View style={styles.head}>
           <Icon name="clock" size={20} color={color.warnInk} />
           <Text style={[styles.title, { color: color.warnInk }]}>Booking not confirmed yet</Text>
@@ -76,11 +98,12 @@ export function PendingReservationBanner({ style }: { style?: object }) {
   const o = s.outcome && s.outcome.userId === s.userId ? s.outcome : null;
   if (!o) return null;
   if (o.kind === "booked") {
+    const { title, ok } = foundTitle(o.status);
     return (
-      <View style={[styles.card, styles.done, style]} accessibilityRole="alert" testID="pending-banner">
+      <View style={[styles.card, ok ? styles.done : styles.ended, style]} accessibilityRole="alert" testID="pending-banner">
         <View style={styles.head}>
-          <Icon name="check" size={20} color={color.cedarDeep} strokeWidth={2.4} />
-          <Text style={[styles.title, { color: color.cedarDeep, flex: 1 }]}>Your booking went through</Text>
+          {ok ? <Icon name="check" size={20} color={color.cedarDeep} strokeWidth={2.4} /> : null}
+          <Text style={[styles.title, ok ? { color: color.cedarDeep } : null, { flex: 1 }]}>{title}</Text>
           <Close onPress={() => store.acknowledge()} />
         </View>
         <Text variant="strong">{describe(o.sel)}</Text>

@@ -94,8 +94,12 @@ export default function Chat() {
 
   if (session.status === "signed-out") return page(<SignInPrompt title="Sign in to see the chat" body="Chat is for the players in a game." />);
   if (!CHAT_AVAILABLE) return page(<Empty title="Not in the app yet" body="Chat arrives in a later update." />);
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
+  if (game.isPending && game.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to see the chat." />);
   if (game.isPending) return page(<Loading label="Loading the chat" />);
-  if (game.error) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
+  // Only a first load that failed is an error page: a game refresh that fails (the game is re-read every few seconds)
+  // keeps the messages and what the player is typing on screen (React Query keeps the data), as #144 does for bookings.
+  if (game.isError && !game.data) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
   if (!d || !member) return page(<Empty title="Chat is for the players in this game" body="You're no longer in this game." />);
 
   const state = composerState({ member, cancelled: d.status === "cancelled", finished: d.finished }, online);
@@ -119,6 +123,14 @@ export default function Chat() {
     const f = await blockPlayer(m.profile_id);
     if (f) setProblem(f.message); else { afterBlockChange(qc); reloadChat(); }
   });
+  /** What a long press does on this message, as a screen-reader action (null: nothing). Mirrors onLong below. A custom
+   *  action name, not the standard "longpress": React Native documents that one as Android-only, and on Android maps it to
+   *  the system long-click. Custom actions are listed under their label by both TalkBack and VoiceOver (review of #161, 2 Dec). */
+  const longAction = (m: ChatMessage): { name: string; label: string } | null => {
+    if (m.local) return null;
+    if (m.profile_id !== me) return safety.available && !m.blocked ? { name: "reportOrBlock", label: "Report or block" } : null;
+    return m.deleted ? null : { name: "delete", label: "Delete message" };
+  };
   const onLong = (m: ChatMessage) => {
     if (m.local) return;
     if (m.profile_id !== me) {
@@ -174,7 +186,7 @@ export default function Chat() {
             scrollEventThrottle={100}
             renderItem={({ item }) => item.kind === "day"
               ? <Text variant="caption" style={styles.day} accessibilityRole="header">{item.label}</Text>
-              : <Bubble r={item} mine={item.m.profile_id === me} tz={msgTz} onLong={onLong} onRetry={(mid) => void actions.retry(mid)} />}
+              : <Bubble r={item} mine={item.m.profile_id === me} tz={msgTz} onLong={onLong} longAction={longAction(item.m)} onRetry={(mid) => void actions.retry(mid)} />}
             testID="chat-list"
           />
           {unseen > 0 ? (
@@ -233,11 +245,13 @@ export default function Chat() {
   );
 }
 
-function Bubble({ r, mine, tz, onLong, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; tz: string; onLong: (m: ChatMessage) => void; onRetry: (id: string) => void }) {
+function Bubble({ r, mine, tz, onLong, longAction, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; tz: string; onLong: (m: ChatMessage) => void; longAction: { name: string; label: string } | null; onRetry: (id: string) => void }) {
   const { m } = r;
   const who = mine ? "You" : m.name ?? "Player";
   const time = hhmm(m.created_at, tz);
-  const status = m.local === "sending" ? "Sending…" : m.local === "failed" ? "Not sent — tap to retry" : null;
+  // "failed" is only ever a send with no answer (a refused send is discarded): it may have arrived, and tapping resends
+  // the same id, which the database counts as sent (lib/chat.ts). So not "Not sent" (review of #159, 2 Dec).
+  const status = m.local === "sending" ? "Sending…" : m.local === "failed" ? "Couldn't confirm it was sent — tap to retry" : null;
   const shown = m.deleted ? "Message deleted" : m.blocked ? "Message from a player you blocked" : m.body;
   const spoken = `${who}, ${time}: ${shown}${status ? `. ${status}` : ""}`;
   return (
@@ -245,7 +259,12 @@ function Bubble({ r, mine, tz, onLong, onRetry }: { r: Extract<ChatRow, { kind: 
       {!mine && r.first ? <Text variant="caption" style={styles.name}>{who}</Text> : null}
       <Pressable
         accessibilityLabel={spoken}
-        accessibilityHint={m.local === "failed" ? "Sends it again" : mine && !m.deleted && !m.local ? "Long press to delete" : undefined}
+        // A failed message is a button (tap to resend). Delete, report and block — long press only for touch — are also
+        // custom named actions, so TalkBack and VoiceOver users reach them from the actions menu (release pass, 1 Dec).
+        accessibilityRole={m.local === "failed" ? "button" : undefined}
+        accessibilityHint={m.local === "failed" ? "Sends it again" : longAction ? `Action available: ${longAction.label}` : undefined}
+        accessibilityActions={longAction ? [longAction] : undefined}
+        onAccessibilityAction={(e) => { if (longAction && e.nativeEvent.actionName === longAction.name) onLong(m); }}
         onLongPress={() => onLong(m)}
         onPress={m.local === "failed" ? () => onRetry(m.id) : undefined}
         delayLongPress={350}

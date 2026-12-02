@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { areasPayload, parsePlayingPrefs, type PlayingArea, type PlayingPrefs } from "@shared/places";
 import { supabase } from "./supabase";
+import { classify } from "./errors";
 
 /**
  * Saved playing areas and the last browsing area, on the account (0088), so a player who plays in Beirut in the week
@@ -29,11 +30,18 @@ export function useSaveAreas(userId: string | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (areas: PlayingArea[]) => {
-      const { data, error } = await supabase.rpc("set_playing_areas", { p_areas: areasPayload(areas) });
-      if (error) throw new Error(typeof error.message === "string" && /^[a-z_]+$/.test(error.message) ? error.message : "failed");
+      let res: { data: unknown; error: { message?: unknown } | null };
+      try { res = await supabase.rpc("set_playing_areas", { p_areas: areasPayload(areas) }); }
+      catch (e) { throw new Error(classify(e).kind === "network" ? "network" : "failed"); }
+      const { data, error } = res;
+      // "network": no answer, so the list may or may not have been saved (2 Dec)
+      if (error) throw new Error(classify(error).kind === "network" ? "network" : typeof error.message === "string" && /^[a-z_]+$/.test(error.message) ? error.message : "failed");
       return parsePlayingPrefs(data);
     },
     onSuccess: (next) => { if (userId) qc.setQueryData(playingKeys.mine(userId), next); },
+    // A failed save re-reads the saved list (a read, never a second save), so the screen ends showing what the server
+    // has, including a save whose answer was lost.
+    onError: () => { if (userId) void qc.invalidateQueries({ queryKey: playingKeys.mine(userId) }); },
   });
 }
 
