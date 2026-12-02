@@ -19,8 +19,6 @@ const code = (p: string) => readFileSync(join(ROOT, p), "utf8").replace(/\/\*[\s
 
 /** Allowed, and why. */
 const ALLOWED: Record<string, RegExp> = {
-  // must stay word for word the website's (src/lib/deletion/copy.ts): renamed together with the website's B1
-  "lib/accountClosing.ts": /CourtBook/,
   // the CourtBook test installs keep working until R6 (variant.test)
   "lib/variant.ts": /app\.courtbook\.mobile/,
   // internal Sentry event titles, never shown to players; alert rules match them
