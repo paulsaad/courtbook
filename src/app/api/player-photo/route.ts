@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { processPhoto } from "@/lib/playerPhoto/process";
-import { PHOTO, sameOrigin, toPgBytea } from "@/lib/playerPhoto/shared";
+import { PHOTO, toPgBytea } from "@/lib/playerPhoto/shared";
+import { photoCaller, type PhotoCallerResult } from "@/lib/playerPhoto/caller";
 
 /**
  * DRAFT — the player's own photo: POST uploads or replaces it, DELETE removes it.
@@ -10,6 +10,9 @@ import { PHOTO, sameOrigin, toPgBytea } from "@/lib/playerPhoto/shared";
  * The only writer. The bytes a browser sends are never stored: they are decoded and re-encoded here (processPhoto),
  * and only the result is written, by set_player_photo, which refuses any caller but the server. The photo lives in
  * the database row, so there is no storage object to orphan and nothing to clean up if the write fails.
+ *
+ * Called by the website (session cookie, same-origin only) and by the app (Bearer access token): photoCaller decides
+ * which, and never mixes the two. Limits, refusals and the re-encoding are the same for both.
  */
 
 const REFUSALS: Record<string, { status: number; error: string }> = {
@@ -19,11 +22,16 @@ const REFUSALS: Record<string, { status: number; error: string }> = {
   too_many_uploads: { status: 429, error: "You've changed your photo many times in the last hour. Please try again later." },
 };
 
+function refused(r: Extract<PhotoCallerResult, { ok: false }>) {
+  return r.reason === "cross_site"
+    ? NextResponse.json({ error: "Forbidden." }, { status: 403 })
+    : NextResponse.json({ error: "Sign in first." }, { status: 401 });
+}
+
 export async function POST(request: Request) {
-  if (!sameOrigin(request)) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+  const who = await photoCaller(request, { change: true });
+  if (!who.ok) return refused(who);
+  const user = { id: who.caller.userId };
 
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");
@@ -60,11 +68,9 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  if (!sameOrigin(request)) return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  const { error } = await supabase.rpc("remove_player_photo");
+  const who = await photoCaller(request, { change: true });
+  if (!who.ok) return refused(who);
+  const { error } = await who.caller.db.rpc("remove_player_photo");
   if (error) {
     console.error(`player-photo: could not remove (${error.code}: ${error.message})`);
     return NextResponse.json({ error: "Your photo could not be removed because of a problem on our side. Please try again." }, { status: 500 });

@@ -7,11 +7,33 @@ import sharp from "sharp";
  * which client ran which call. The database rules themselves are tested in supabase/tests/photo/player_photos.sh.
  */
 vi.mock("server-only", () => ({}));
-type Call = { client: "user" | "service"; fn: string; args?: unknown };
+type Call = { client: "user" | "service" | "app"; fn: string; args?: unknown };
 let calls: Call[];
 let user: { id: string } | null;
 let userRpc: Record<string, { data?: unknown; error?: { message: string; code?: string } | null }>;
 let serviceRpc: Record<string, { data?: unknown; error?: { message: string; code?: string } | null }>;
+// the app's caller: the token TOKEN belongs to appUser (null = Supabase Auth refuses it: expired, revoked or forged)
+let appUser: { id: string } | null;
+let appRpc: Record<string, { data?: unknown; error?: { message: string; code?: string } | null }>;
+let authAsked: number;
+const TOKEN = "aaaa.bbbb.cccc";
+vi.mock("@/lib/supabase/bearer", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/supabase/bearer")>();
+  return {
+    ...real,
+    // the real header parsing; only the Auth server's answer is simulated
+    playerFromBearer: async (request: Request) => {
+      const token = real.bearerToken(request.headers.get("authorization"));
+      if (!token) return null;
+      authAsked++;
+      if (token !== TOKEN || !appUser) return null;
+      return {
+        userId: appUser.id,
+        player: { rpc: async (fn: string, args?: unknown) => { calls.push({ client: "app", fn, args }); return { data: null, error: null, ...(appRpc[fn] ?? {}) }; } },
+      };
+    },
+  };
+});
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: { getUser: async () => ({ data: { user } }) },
@@ -51,7 +73,7 @@ function form(file: Blob | string | null, headers: Record<string, string> = { or
   return new Request(`${SITE}/api/player-photo`, { method: "POST", headers, body });
 }
 
-beforeEach(() => { calls = []; user = { id: ME }; userRpc = {}; serviceRpc = { set_player_photo: { data: 3 } }; });
+beforeEach(() => { calls = []; user = { id: ME }; userRpc = {}; serviceRpc = { set_player_photo: { data: 3 } }; appUser = { id: OTHER }; appRpc = {}; authAsked = 0; });
 
 describe("processPhoto", () => {
   it("re-encodes to a 256 px square WebP with no EXIF (GPS and owner gone)", async () => {
@@ -282,5 +304,90 @@ describe("GET /api/admin/photo-evidence/[id] (#67, decision 4)", () => {
     const res = await get(EV);
     expect(res.status).toBe(500);
     expect(res.headers.get("cache-control")).toBe("private, no-store, max-age=0");
+  });
+});
+
+// B3 (MatchSlot, 2 Dec): the app calls the same routes with its access token. Only the token counts; it never falls
+// back to the cookie; same limits, refusals and re-encoding; no Origin needed (an app request carries no cookie).
+describe("app requests (Authorization: Bearer)", () => {
+  const app = (headers: Record<string, string> = {}) => ({ authorization: `Bearer ${TOKEN}`, ...headers });
+  const appForm = (file: Blob | null, headers?: Record<string, string>) => form(file, headers ?? app());
+  const appDel = (headers?: Record<string, string>) => new Request(`${SITE}/api/player-photo`, { method: "DELETE", headers: headers ?? app() });
+  const appGet = (id: string, headers?: Record<string, string>) =>
+    view.GET(new Request(`${SITE}/api/player-photo/${id}?v=1`, { headers: headers ?? app() }), { params: Promise.resolve({ id }) });
+
+  it("an upload is stored for the TOKEN's player (not the cookie's), re-encoded, through the service client", async () => {
+    const input = await jpegWithGps();
+    const res = await upload.POST(appForm(new Blob([new Uint8Array(input)], { type: "image/jpeg" })));
+    expect(res.status).toBe(200);
+    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload", "service:set_player_photo"]);
+    expect(calls[0].args).toEqual({ p_actor: OTHER });
+    const args = calls[1].args as { p_actor: string; p_image: string };
+    expect(args.p_actor).toBe(OTHER);
+    const stored = shared.fromPgBytea(args.p_image)!;
+    const meta = await sharp(stored).metadata();
+    expect([meta.format, meta.width, meta.height, meta.exif]).toEqual(["webp", 256, 256, undefined]);
+    expect(stored.includes(Buffer.from("secret-owner"))).toBe(false);
+  });
+  it("needs no Origin header (apps send none), but a cookie-only request without Origin is still refused", async () => {
+    expect((await upload.POST(appForm(new Blob([new Uint8Array(await jpegWithGps(300, 300))])))).status).toBe(200);
+    calls = [];
+    expect((await upload.POST(form(new Blob(["x"]), {}))).status).toBe(403);
+    expect(calls).toEqual([]);
+  });
+  it.each([
+    ["an expired, revoked or forged token (Auth refuses it)", () => { appUser = null; }, app()],
+    ["another token", () => {}, { authorization: "Bearer xxxx.yyyy.zzzz" }],
+    ["a malformed header", () => {}, { authorization: "Bearer not-a-jwt" }],
+    ["an empty Bearer", () => {}, { authorization: "Bearer " }],
+    ["another scheme", () => {}, { authorization: `Basic ${TOKEN}` }],
+  ])("%s is 401 and never falls back to the signed-in cookie", async (_label, setup, headers) => {
+    setup();
+    expect(user).not.toBeNull();                                   // the control: a valid cookie session exists
+    const res = await upload.POST(appForm(new Blob([new Uint8Array(await jpegWithGps(300, 300))]), { ...headers, origin: SITE, "sec-fetch-site": "same-origin" }));
+    expect(res.status).toBe(401);
+    expect(calls).toEqual([]);
+    expect((await upload.DELETE(appDel({ ...headers, origin: SITE, "sec-fetch-site": "same-origin" }))).status).toBe(401);
+    expect(calls).toEqual([]);
+    expect((await appGet(ME, headers)).status).toBe(404);
+    expect(calls).toEqual([]);
+  });
+  it("a malformed header is refused without asking Auth", async () => {
+    await upload.POST(appForm(new Blob(["x"]), { authorization: "Bearer not-a-jwt" }));
+    expect(authAsked).toBe(0);
+  });
+  it("same limits and refusals as the website: over 4 MB 413 before any call; non-image 415; 429/403 from the limit", async () => {
+    expect((await upload.POST(appForm(new Blob([new Uint8Array(shared.PHOTO.maxInput + 1)], { type: "image/jpeg" })))).status).toBe(413);
+    expect(calls).toEqual([]);
+    expect((await upload.POST(appForm(new Blob(["not an image"], { type: "image/jpeg" })))).status).toBe(415);
+    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload"]);
+    for (const [msg, status] of [["too_many_uploads", 429], ["account_closed", 403], ["suspended", 403]] as const) {
+      calls = [];
+      serviceRpc = { claim_photo_upload: { error: { message: msg, code: "P0001" } } };
+      expect((await upload.POST(appForm(new Blob([new Uint8Array(await jpegWithGps(300, 300))])))).status).toBe(status);
+      expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload"]);
+    }
+  });
+  it("removal runs as the token's player (the database's own rules), never the service key or the cookie", async () => {
+    const res = await upload.DELETE(appDel());
+    expect(res.status).toBe(200);
+    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["app:remove_player_photo"]);
+  });
+  it("viewing asks the database as the token's player; same private headers; 304 on a matching version", async () => {
+    const webp = (await processPhoto(await jpegWithGps(300, 300)) as { webp: Buffer }).webp;
+    appRpc = { player_photo: { data: [{ image: shared.toPgBytea(webp), version: 7 }] } };
+    const res = await appGet(ME);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/webp");
+    expect(res.headers.get("cache-control")).toBe("private, no-cache");
+    expect(res.headers.get("etag")).toBe('"v7"');
+    expect(calls).toEqual([{ client: "app", fn: "player_photo", args: { p_subject: ME } }]);
+    expect((await appGet(ME, app({ "if-none-match": '"v7"' }))).status).toBe(304);
+  });
+  it("not visible to the token's player is the same uncached 404", async () => {
+    appRpc = { player_photo: { data: [] } };
+    const res = await appGet(ME);
+    expect(res.status).toBe(404);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
   });
 });
