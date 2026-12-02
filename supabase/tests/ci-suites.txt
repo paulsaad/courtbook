@@ -5,3 +5,4 @@ races/idempotency_limits.sh
 races/booking_races.sh
 races/closed_account_booking.sh
 staff_day/realistic_day.sh
+web_accept_finish.sh
