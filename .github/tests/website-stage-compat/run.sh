@@ -48,7 +48,7 @@ for a in "$@"; do
   mkdir -p "$work/$ref"; git -C "$root" archive "$ref" src | tar -x -C "$work/$ref"
   REPO_ROOT=$root node "$here/extract.mjs" "$work/$ref/src" >"$work/$ref.raw.json"
   # every call the extractor could not read must be covered by the reviewed mapping (resolve.py), or the run fails
-  if ! python3 "$here/resolve.py" "$work/$ref.raw.json" "$here/manual.json" "$work/cat_$s.json" "$work/$ref/src" "$work/$ref.json"; then
+  if ! python3 -B "$here/resolve.py" "$work/$ref.raw.json" "$here/manual.json" "$work/cat_$s.json" "$work/$ref/src" "$work/$ref.json"; then
     bad=1; continue
   fi
   if [ -z "${controls_done:-}" ]; then   # once per run: planted unaccounted calls must make resolve.py fail

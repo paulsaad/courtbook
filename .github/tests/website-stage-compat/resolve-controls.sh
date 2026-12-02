@@ -16,7 +16,7 @@ PY
 plant() {   # name, file (relative to src), code appended
   rm -rf "$tmp/src"; cp -r "$src" "$tmp/src"; mkdir -p "$(dirname "$tmp/src/$2")"; printf '\n%s\n' "$3" >>"$tmp/src/$2"
   REPO_ROOT=$root node "$here/extract.mjs" "$tmp/src" >"$tmp/raw.json"
-  if python3 "$here/resolve.py" "$tmp/raw.json" "$here/manual.json" "$cat" "$tmp/src" "$tmp/out.json" >"$tmp/log" 2>&1; then
+  if python3 -B "$here/resolve.py" "$tmp/raw.json" "$here/manual.json" "$cat" "$tmp/src" "$tmp/out.json" >"$tmp/log" 2>&1; then
     echo "RESOLVE CONTROL NOT CAUGHT ($1):"; cat "$tmp/log"; exit 1; fi
   grep -q "$4" "$tmp/log" || { echo "RESOLVE CONTROL failed for the wrong reason ($1):"; cat "$tmp/log"; exit 1; }
   echo "  resolve control caught: $1"
@@ -40,6 +40,6 @@ if [ -f "$src/app/matches/[id]/MatchActions.tsx" ]; then
 fi
 # and the website as it is passes
 REPO_ROOT=$root node "$here/extract.mjs" "$src" >"$tmp/raw.json"
-python3 "$here/resolve.py" "$tmp/raw.json" "$here/manual.json" "$cat" "$src" "$tmp/out.json" >"$tmp/log" 2>&1 \
+python3 -B "$here/resolve.py" "$tmp/raw.json" "$here/manual.json" "$cat" "$src" "$tmp/out.json" >"$tmp/log" 2>&1 \
   || { echo "RESOLVE CONTROL: the unplanted website failed:"; cat "$tmp/log"; exit 1; }
 echo "resolve controls: every planted unaccounted call was refused; the unplanted website passes"
