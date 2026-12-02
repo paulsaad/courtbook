@@ -50,7 +50,10 @@ export default function Areas() {
   const commit = async (next: PlayingArea[]) => {
     try { await save.mutateAsync(next); setStep(null); }
     catch (e) {
-      Alert.alert("Not saved", (e as Error).message === "too_many_areas" ? `You can keep up to ${MAX_AREAS} areas.` : "Couldn't save your areas. Check your connection and try again.");
+      const why = (e as Error).message;
+      // No answer: the list may have been saved (the screen re-reads it), so don't say "Not saved" (2 Dec).
+      if (why === "network") Alert.alert("Not confirmed", "We couldn't confirm your areas were saved. Check your connection and try again.");
+      else Alert.alert("Not saved", why === "too_many_areas" ? `You can keep up to ${MAX_AREAS} areas.` : "Couldn't save your areas. Try again.");
     }
   };
   const add = (a: PlayingArea) => (areas.some((x) => sameArea(x, a)) ? setStep(null) : void commit([...areas, a]));
