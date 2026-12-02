@@ -1,0 +1,24 @@
+name: diag auth redirect (read only, throwaway)
+on:
+  push:
+    branches: [diag/auth-redirect]
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Where does staging Auth send each return address? (no sign-in, no secret)
+        run: |
+          AUTH=https://pwznauyioqykdwodwpvx.supabase.co/auth/v1
+          probe() {
+            loc=$(curl -s -o /dev/null -w '%{redirect_url}' "$AUTH/authorize?provider=google&redirect_to=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1],safe=""))' "$2")")
+            host=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.urlparse(sys.argv[1]).netloc)' "$loc")
+            st=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.parse_qs(urllib.parse.urlparse(sys.argv[1]).query).get("state",[""])[0])' "$loc")
+            claims=$(python3 -c 'import sys,json,base64;p=sys.argv[1].split(".")[1];p+="="*(-len(p)%4);d=json.loads(base64.urlsafe_b64decode(p));print(json.dumps({k:d.get(k) for k in ("referrer","site_url","provider")}))' "$st" 2>/dev/null || echo "no state")
+            echo "$1 | asked: $2 | goes to: $host | state: $claims"
+          }
+          probe stable-branch-alias "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/auth/callback?next=%2F"
+          probe deployment-url-shape "https://courtbook-staging-abc123def-paul-bc50.vercel.app/auth/callback?next=%2F"
+          probe localhost-3000 "http://localhost:3000/auth/callback?next=%2F"
+          probe app-scheme "courtbook://auth-callback"
+          probe negative-control "https://example.org/auth/callback"
