@@ -29,6 +29,7 @@ import { haptic } from "../../lib/haptics";
 import { missingForBooking, useMyProfile } from "../../lib/myProfile";
 import { bookingDays, shortDate, sportName } from "../../lib/days";
 import { color, font, radius, space } from "../../lib/theme";
+import { APP_NAME } from "../../lib/brand";
 
 /**
  * A club's availability, times first (approved design 3). Every free/not-free state comes from
@@ -324,7 +325,7 @@ export default function Club() {
           <Loading label="Loading the club" />
         ) : !club && clubMissing(info.error) ? (
           // a link to a club that is not (or no longer) on CourtBook: not "nothing free" (player QA, 26 Nov)
-          <Empty title="Club not available" body="This club isn't on CourtBook right now." action="Find a court" onAction={() => router.navigate("/courts")} />
+          <Empty title="Club not available" body={`This club isn't on ${APP_NAME} right now.`} action="Find a court" onAction={() => router.navigate("/courts")} />
         ) : !club && info.isError && !info.data ? (
           // no times for this club that day and the club itself couldn't be read: not "nothing free" (#145 review);
           // a club that does not exist (PGRST116) is "Club not available", above

@@ -8,7 +8,7 @@ import GameScreen from "./game/[id]";
 
 /**
  * EMULATOR TEST BUILD ONLY: the real Find a game and Game screens over the Stitch sample data, for
- * screenshots (courtbook-staging://e2e-games?view=board, …?view=detail&state=A&id=e2e-g). A release
+ * screenshots (matchslot-staging://e2e-games?view=board, …?view=detail&state=A&id=e2e-g). A release
  * build has no EXPO_PUBLIC_E2E and is sent to Home. The sample answers live in this screen's own
  * query client, so nothing here reaches the app's cache or the database.
  */

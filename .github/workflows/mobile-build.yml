@@ -139,7 +139,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          BUNDLE=$( [ "${{ inputs.app }}" = staging ] && echo app.courtbook.mobile.staging || echo app.courtbook.mobile )
+          BUNDLE=$( [ "${{ inputs.app }}" = staging ] && echo app.matchslot.mobile.staging || echo app.matchslot.mobile )
           node ../.github/scripts/eas-credentials-check.mjs "$BUNDLE" "${{ inputs.platform }}" "${{ inputs.app }}"
 
       - name: Type-check

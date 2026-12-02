@@ -82,7 +82,7 @@ export const supabase = createClient(url, anonKey, {
     // There is no browser URL to read a session out of on a device.
     detectSessionInUrl: false,
     // The OAuth round trip leaves the app for a browser and comes back through
-    // the courtbook:// scheme, so the code is exchanged explicitly on return.
+    // the matchslot:// scheme, so the code is exchanged explicitly on return.
     flowType: "pkce",
   },
 });

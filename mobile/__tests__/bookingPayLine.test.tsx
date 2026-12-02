@@ -42,11 +42,11 @@ describe("booking screen: what a pay-at-desk booking says about paying (N5)", ()
     expect(screen.getByText("$30 at the club")).toBeTruthy();
     expect(screen.getByText("Nothing was charged in the app")).toBeTruthy();
   });
-  it.each(["cancelled", "no_show", "expired"])("%s: no 'at the club' payment line; 'Nothing was paid through CourtBook'", async (status) => {
+  it.each(["cancelled", "no_show", "expired"])("%s: no 'at the club' payment line; 'Nothing was paid through MatchSlot'", async (status) => {
     await show({ ...booking(48), status });
     expect(screen.queryByText(/at the club/)).toBeNull();
     expect(screen.queryByText("Nothing was charged in the app")).toBeNull();
-    expect(screen.getByText("Nothing was paid through CourtBook")).toBeTruthy();
+    expect(screen.getByText("Nothing was paid through MatchSlot")).toBeTruthy();
   });
   it("cancelled by the desk, seen on return (same booking row, status changed): no pay line", async () => {
     await show({ ...booking(2), status: "cancelled" });
@@ -55,7 +55,7 @@ describe("booking screen: what a pay-at-desk booking says about paying (N5)", ()
   it("a club that takes payment in the app: its Payment row, not the pay-at-the-club line", async () => {
     // usePayment is mocked with no payment, so the row says so; it used to say "Paid" regardless (paymentStatus.test)
     await show({ ...booking(48, "simulated"), status: "cancelled" });
-    expect(screen.queryByText("Nothing was paid through CourtBook")).toBeNull();
+    expect(screen.queryByText("Nothing was paid through MatchSlot")).toBeNull();
     expect(screen.queryByText(/\$30 at the club/)).toBeNull();
     expect(screen.getByText("No payment on record")).toBeTruthy();
     expect(screen.queryByText("Paid")).toBeNull();

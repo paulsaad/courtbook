@@ -29,6 +29,7 @@ import { DeleteAccount } from "../../components/DeleteAccount";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
+import { STAGING_APP_NAME } from "../../lib/brand";
 
 /**
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
@@ -54,7 +55,7 @@ export default function Profile() {
   const session = useSession();
   const [busy, setBusy] = useState(false);
   const build = [
-    ...(appVariant === "staging" ? [{ label: "App", value: "CourtBook Staging (test database)" }] : []),
+    ...(appVariant === "staging" ? [{ label: "App", value: `${STAGING_APP_NAME} (test database)` }] : []),
     ...currentBuild(),
   ];
   const fault = useSyncExternalStore(subscribeFault, currentFault);

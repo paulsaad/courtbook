@@ -117,7 +117,7 @@ describe("before the first court booking", () => {
     await wrap(<MyDetails />);
     await fireEvent.changeText(await screen.findByTestId("details-phone"), "3 123 456");
     await fireEvent.press(screen.getByTestId("details-save"));
-    expect(await screen.findByText("This phone number is already on another CourtBook account. Enter a different number.")).toBeTruthy();
+    expect(await screen.findByText("This phone number is already on another MatchSlot account. Enter a different number.")).toBeTruthy();
     expect(screen.queryByText(/try again/)).toBeNull();
     expect(mockBack).not.toHaveBeenCalled();
   });
