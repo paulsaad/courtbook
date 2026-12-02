@@ -16,14 +16,12 @@ jobs:
             st=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.parse_qs(urllib.parse.urlparse(sys.argv[1]).query).get("state",[""])[0])' "$loc")
             claims=$(python3 -c 'import sys,json,base64;p=sys.argv[1].split(".")[1];p+="="*(-len(p)%4);d=json.loads(base64.urlsafe_b64decode(p));print(json.dumps({k:d.get(k) for k in ("referrer","site_url","provider")}))' "$st" 2>/dev/null || echo "no state")
             echo "$1 | asked: $2 | goes to: $host | state: $claims | state shape: $(python3 -c 'import sys;s=sys.argv[1];print(len(s), s.count("."), s[:24])' "$st") | google redirect_uri: $(python3 -c 'import sys,urllib.parse;print(urllib.parse.parse_qs(urllib.parse.urlparse(sys.argv[1]).query).get("redirect_uri",[""])[0])' "$loc")"
-            python3 - "$st" <<'PYX'
-import sys,json,base64
-s=sys.argv[1]
-for i,part in enumerate(s.split(".")[:2]):
-    try:
-        part+="="*(-len(part)%4); print("   part",i,json.dumps(json.loads(base64.urlsafe_b64decode(part)))[:400])
-    except Exception as e: print("   part",i,"not json:",type(e).__name__)
-PYX
+            python3 -c 'import sys,json,base64
+          s=sys.argv[1]
+          for i,part in enumerate(s.split(".")[:2]):
+              try:
+                  part+="="*(-len(part)%4); print("   part",i,json.dumps(json.loads(base64.urlsafe_b64decode(part)))[:400])
+              except Exception as e: print("   part",i,"not json:",type(e).__name__)' "$st"
           }
           probe stable-branch-alias "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/auth/callback?next=%2F"
           probe deployment-url-shape "https://courtbook-staging-abc123def-paul-bc50.vercel.app/auth/callback?next=%2F"
