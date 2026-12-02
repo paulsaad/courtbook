@@ -41,6 +41,12 @@ jobs:
       # would have caught the 0.2.0 iOS build failure before a build was spent on it.
       - name: Release bundling, as EAS runs it (iOS and Android, mobile/ only)
         run: npm run check:bundle
+      # What a native build would contain, without building (expo prebuild of the live and staging apps into a
+      # throwaway copy): Android permissions, removed location permissions, iOS location/Face ID texts, the privacy
+      # manifest (required reasons and the exact collected-data list), staging/live isolation and artwork. Until
+      # 2 Dec this ran only by hand; a change adding a permission or breaking isolation passed CI.
+      - name: Native configuration of both apps (expo prebuild, no build)
+        run: bash scripts/check-native-config.sh
 
   # Phone-size layout checks in a browser build with faked data (scripts/layout): times never under
   # the booking panel, ticket times clear of the court marking and above the perforation, Info tab
