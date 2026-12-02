@@ -4,7 +4,10 @@
 # on 127.0.0.1:3100, behind a stand-in for Vercel's login wall on 127.0.0.1:3101 that answers 401 unless the request
 # carries the automation bypass header. Controls first: a missing bypass, a wrong expected commit and a build Vercel
 # skipped must each stop the run in its read-only preflight, with 0 writes and the database's checksum unchanged. Then
-# the acceptance runs, with another run's look-alike fixtures present: they must survive this run's cleanup.
+# the acceptance runs, with another run's look-alike fixtures present (account, level, match, court, club): they must
+# survive this run's cleanup, and the database checksum must be identical before and after the full run.
+# KNOWN_GAPS=phone_in_use (the first release, 4cbef13's website): the gap is first run NOT declared (C4) and must fail at
+# P3e alone, still removing everything it made; then the acceptance runs with it declared.
 # Identity answers come from a fixture standing in for GitHub's API (on staging they are GitHub's and Vercel's).
 #   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh
 #   PSQL="sudo -u postgres psql" PW_MODULE=/tmp/pwdeps/node_modules bash supabase/tests/staging_deployed_local.sh
@@ -60,7 +63,11 @@ snap() { $PSQL -X -At -d "$API_DB" -c "select md5(concat_ws('|',
   (select string_agg(id::text || status::text || start_at::text, ',' order by id) from bookings),
   (select string_agg(id::text, ',' order by id) from blocks),
   (select string_agg(id::text || status::text, ',' order by id) from payments),
-  (select string_agg(id::text, ',' order by id) from notifications)))"; }
+  (select string_agg(id::text, ',' order by id) from notifications),
+  (select string_agg(id::text || status::text, ',' order by id) from matches),
+  (select string_agg(match_id::text || profile_id::text || status::text, ',' order by match_id, profile_id) from match_players),
+  (select string_agg(id::text, ',' order by id) from match_messages),
+  (select string_agg(profile_id::text || sport::text || level, ',' order by profile_id, sport) from player_levels)))"; }
 control() {   # name, expected failing check, env assignments...
   local name=$1 want=$2; shift 2
   local before after out
@@ -70,7 +77,7 @@ control() {   # name, expected failing check, env assignments...
   echo "$out" | grep -E "^  FAIL|PREFLIGHT"
   if [ $rc != 0 ] && echo "$out" | grep -q "FAIL  $want " && echo "$out" | grep -q "writes to the staging database: 0" && [ "$before" = "$after" ]; then
     echo "CONTROL $name: caught — stopped in the preflight, 0 writes, database checksum unchanged"
-  else echo "CONTROL $name NOT CAUGHT (rc $rc, checksum $([ "$before" = "$after" ] && echo same || echo CHANGED))"; exit 1; fi
+  else echo "$out" | tail -15; echo "CONTROL $name NOT CAUGHT (rc $rc, checksum $([ "$before" = "$after" ] && echo same || echo CHANGED))"; exit 1; fi
 }
 echo "== C1 missing bypass"
 control "missing bypass" D1 BYPASS= EXPECTED_SHA=$GOOD GH_FIXTURE=/tmp/courtbook-api/gh-ok.json
@@ -84,9 +91,24 @@ insert into auth.users (id, email) values ('dec00000-0000-4000-8000-000000000001
 insert into courts (club_id, name, sport, surface, sort) select id, 'zz-dep-otherrun0', 'padel', 'test', 942 from clubs where slug = 'batroun';
 insert into clubs (name, slug, slot_minutes, cancel_cutoff_hours, open_time, close_time, min_booking_minutes, max_booking_minutes)
   values ('zz dep other run', 'zz-dep-otherrun0', 30, 6, '08:00', '23:00', 60, 120);
+insert into player_levels (profile_id, sport, level) values ('dec00000-0000-4000-8000-000000000001', 'padel', 5);
+insert into matches (club_id, sport, organizer_id, start_at, players_needed, note)
+  select id, 'padel', 'dec00000-0000-4000-8000-000000000001', now() + interval '9 days', 3, 'zz dep otherrun0' from clubs where slug = 'batroun';
 SQL
-echo "== the acceptance (identity from the fixture, the bypass)"
-BYPASS=$BYPASS EXPECTED_SHA=$GOOD GH_FIXTURE=/tmp/courtbook-api/gh-ok.json node supabase/tests/staging_deployed_accept.mjs || exit 1
-left=$($PSQL -X -At -d "$API_DB" -c "select (select count(*) from auth.users where email = 'dep-desk-otherrun0@courtbook.test') + (select count(*) from courts where name = 'zz-dep-otherrun0') + (select count(*) from clubs where slug = 'zz-dep-otherrun0')")
-[ "$left" = 3 ] && echo "ISOLATION: another run's account, court and club are untouched (3/3)" || { echo "ISOLATION FAILED: $left/3 left"; exit 1; }
+if echo "${KNOWN_GAPS-}" | grep -q phone_in_use; then
+  echo "== C4 the same gap NOT declared: the run must fail at P3e only, and still remove everything it made"
+  before=$(snap)
+  out=$(KNOWN_GAPS= BYPASS=$BYPASS EXPECTED_SHA=$GOOD GH_FIXTURE=/tmp/courtbook-api/gh-ok.json node supabase/tests/staging_deployed_accept.mjs 2>&1); rc=$?; echo "$out" > /tmp/courtbook-api/c4.log
+  after=$(snap)
+  fl=$(echo "$out" | grep -E "^  FAIL" | awk '{print $2}' | tr '\n' ' ')
+  echo "$out" | grep -E "^  FAIL|^  KNOWN|Z1"
+  [ $rc != 0 ] && [ "$fl" = "P3e " ] && [ "$before" = "$after" ] && echo "CONTROL undeclared gap: caught — P3e alone failed; database checksum unchanged after cleanup" \
+    || { echo "CONTROL undeclared gap NOT as expected (rc $rc, failed: $fl, checksum $([ "$before" = "$after" ] && echo same || echo CHANGED))"; exit 1; }
+fi
+echo "== the acceptance (identity from the fixture, the bypass; known gaps: ${KNOWN_GAPS:-none})"
+before=$(snap)
+BYPASS=$BYPASS EXPECTED_SHA=$GOOD GH_FIXTURE=/tmp/courtbook-api/gh-ok.json KNOWN_GAPS="${KNOWN_GAPS-}" node supabase/tests/staging_deployed_accept.mjs || exit 1
+[ "$before" = "$(snap)" ] && echo "CLEANUP: database checksum identical before and after the full run" || { echo "CLEANUP: checksum CHANGED"; exit 1; }
+left=$($PSQL -X -At -d "$API_DB" -c "select (select count(*) from auth.users where email = 'dep-desk-otherrun0@courtbook.test') + (select count(*) from courts where name = 'zz-dep-otherrun0') + (select count(*) from clubs where slug = 'zz-dep-otherrun0') + (select count(*) from player_levels where profile_id = 'dec00000-0000-4000-8000-000000000001') + (select count(*) from matches where note = 'zz dep otherrun0')")
+[ "$left" = 5 ] && echo "ISOLATION: another run's account, level, match, court and club are untouched (5/5)" || { echo "ISOLATION FAILED: $left/5 left"; exit 1; }
 echo "DEPLOYED ACCEPTANCE (local rehearsal): PASS"

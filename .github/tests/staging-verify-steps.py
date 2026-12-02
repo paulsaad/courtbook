@@ -88,6 +88,10 @@ check("deployed_accept: its acceptance step, after the API credential check (con
       and not any("Build this branch" in x for x in d))
 check("deployed_accept: never a migration, an undo, an account or demo change, or the other checks",
       not set(d) & (WRITERS | ACCOUNT_OR_DATA | {API, SMOKE, CANCEL}))
+step_d = next(x for x in W["jobs"]["staging"]["steps"] if x.get("name") == DEPLOYED)
+check("deployed_accept: a declared known gap is limited to phone_in_use, checked before anything runs",
+      "grep -qE '^(phone_in_use)?$'" in step_d["run"] and step_d["run"].index("KNOWN_GAPS") < step_d["run"].index("npm ci")
+      and step_d["env"].get("KNOWN_GAPS") == "${{ inputs.known_gaps }}")
 check("deployed_accept runs only for its own action", all(DEPLOYED not in names(a) for a in ACTIONS if a != "deployed_accept"))
 # where the credentials may be read is pinned by credential-environments.py (G1/G2); here only that every check above
 # runs inside the one job that waits for the staging-db approval
