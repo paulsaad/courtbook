@@ -52,10 +52,13 @@ describe("paymentRow", () => {
       expect(words).not.toMatch(/charged|not paid|unpaid|nothing was|no money|free/i);
     }
   });
-  it("stale: the earlier status with a not-current note and Try again, never a status it didn't have", () => {
-    expect(paymentRow("stale", pay("paid"), AMOUNTS, "14:05")).toEqual({ label: "Paid", value: "$31", note: "Couldn't refresh · payment as of 14:05", retry: true });
-    expect(paymentRow("stale", pay("pending"), AMOUNTS, "14:05")).toMatchObject({ label: "Payment", value: "Waiting for payment", retry: true });
-    expect(paymentRow("stale", null, AMOUNTS, "14:05")).toMatchObject({ value: "No payment on record", retry: true });
+  it("stale: the earlier status and its explanation kept, the warning added, Try again; never a status it didn't have", () => {
+    const w = "couldn't refresh · as of 14:05";
+    expect(paymentRow("stale", pay("paid"), AMOUNTS, "14:05")).toEqual({ label: "Paid", value: "$31", note: `Court $30 + fee $1 · ${w}`, retry: true });
+    expect(paymentRow("stale", pay("refund_due"), AMOUNTS, "14:05")).toEqual({ label: "Paid", value: "$31", note: `Refund on its way · ${w}`, retry: true });
+    expect(paymentRow("stale", pay("pending"), AMOUNTS, "14:05")).toEqual({ label: "Payment", value: "Waiting for payment", note: `$31 · not confirmed yet · ${w}`, retry: true });
+    expect(paymentRow("stale", pay("failed"), AMOUNTS, "14:05")).toMatchObject({ note: `Payment not confirmed · ${w}`, tone: "danger", retry: true });
+    expect(paymentRow("stale", null, AMOUNTS, "14:05")).toEqual({ label: "Payment", value: "No payment on record", note: w, retry: true });
   });
   it("a payment without a total falls back to court + fee", () => {
     expect(paymentRow("ready", pay("paid", null), AMOUNTS).value).toBe("$31");
@@ -143,12 +146,12 @@ describe("booking page at a club that takes payment in the app", () => {
     expect(await screen.findByText("Court $30 + fee $1")).toBeTruthy();
     expect(screen.queryByTestId("payment-retry")).toBeNull();
     await act(async () => { await qc.refetchQueries({ predicate: (q) => JSON.stringify(q.queryKey).includes("pay") }); });
-    expect(await screen.findByText(/^Couldn't refresh · payment as of \d\d:\d\d$/)).toBeTruthy();
-    expect(screen.getByText("Paid")).toBeTruthy();                       // the last answer, not hidden…
-    expect(screen.queryByText("Court $30 + fee $1")).toBeNull();          // …but no longer stated as current
+    // the last answer and its explanation, marked as not current
+    expect(await screen.findByText(/^Court \$30 \+ fee \$1 · couldn't refresh · as of \d\d:\d\d$/)).toBeTruthy();
+    expect(screen.getByText("Paid")).toBeTruthy();
     fireEvent.press(screen.getByTestId("payment-retry"));
     expect(await screen.findByText("Refund on its way")).toBeTruthy();
-    expect(screen.queryByText(/Couldn't refresh/)).toBeNull();
+    expect(screen.queryByText(/couldn't refresh/)).toBeNull();
     expect(screen.queryByTestId("payment-retry")).toBeNull();
   });
 

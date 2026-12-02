@@ -19,7 +19,11 @@ export function paymentRow(read: PaymentRead, payment: { status: string; total_u
   if (read === "failed") return { label: "Payment", value: "Couldn't check the payment", retry: true };
   // A reload failed but an earlier answer is loaded: show it, and say it may not be current (R1, 2 Dec). A payment can
   // move on (paid → refund due, pending → paid), so the older status is never shown as if it were today's.
-  if (read === "stale") return { ...paymentRow("ready", payment, amounts), note: `Couldn't refresh · payment as of ${asOf ?? "earlier"}`, retry: true };
+  // The earlier explanation ("Refund on its way", "not confirmed yet") stays, with the warning after it (review, 2 Dec).
+  if (read === "stale") {
+    const was = paymentRow("ready", payment, amounts);
+    return { ...was, note: [was.note, `couldn't refresh · as of ${asOf ?? "earlier"}`].filter(Boolean).join(" · "), retry: true };
+  }
   // missing, pending, failed and expired describe CourtBook's record only: they never claim that no money was charged (#147 review)
   if (!payment) return { label: "Payment", value: "No payment on record" };
 
