@@ -6,7 +6,8 @@ Evaluates every step's `if:` for each action, the way GitHub would before any st
     "After apply, a check failed" note only when the apply step itself succeeded;
   - verify runs api, smoke and cancel and never the migration, undo, tester or any account change;
   - smoke, cancel and api alone are unchanged;
-  - nothing changes the database's schema outside apply and the two undo actions.
+  - nothing changes the database's schema outside apply and the two undo actions;
+  - deployed_accept tests the deployed site only: no build, no migration, no other check.
 Static: never connects to anything.
 """
 import re
@@ -80,6 +81,14 @@ for one, step in (("smoke", SMOKE), ("cancel", CANCEL), ("api", API)):
 others = [act for act in ACTIONS if act not in ("apply", "undo_0099_0101", "pilot_0093_rollback") and set(names(act)) & WRITERS]
 check("only apply and the two undo actions change the schema" + (f" (also: {', '.join(others)})" if others else ""),
       not others and APPLY in names("apply"))
+DEPLOYED = "Deployed website acceptance on staging (deployed_accept)"
+d = names("deployed_accept")
+check("deployed_accept: its acceptance step, after the API credential check (confirm_ref), and nothing that builds a website",
+      DEPLOYED in d and "API credentials are staging's (api)" in d and d.index("API credentials are staging's (api)") < d.index(DEPLOYED)
+      and not any("Build this branch" in x for x in d))
+check("deployed_accept: never a migration, an undo, an account or demo change, or the other checks",
+      not set(d) & (WRITERS | ACCOUNT_OR_DATA | {API, SMOKE, CANCEL}))
+check("deployed_accept runs only for its own action", all(DEPLOYED not in names(a) for a in ACTIONS if a != "deployed_accept"))
 # where the credentials may be read is pinned by credential-environments.py (G1/G2); here only that every check above
 # runs inside the one job that waits for the staging-db approval
 check("every step above is in the one job behind the staging-db approval", W["jobs"]["staging"].get("environment") == "staging-db")
