@@ -111,7 +111,7 @@ export default function MatchActions({ m, participants }: { m: MatchRow; partici
           <button disabled={busy} onClick={() => run("leave_match", { p_match: m.match_id })} className="py-2 text-sm text-muted">Withdraw request</button>
         </>
       ) : m.my_status === "declined" ? (
-        <p className="text-sm text-muted">You're not in this game.</p>
+        <p className="text-sm text-muted">You&apos;re not in this game.</p>
       ) : m.status === "open" ? (
         <button disabled={busy} onClick={() => run("join_match", { p_match: m.match_id })} className={primary}>{m.join_mode === "approval" ? "Ask to join" : "Join"}</button>
       ) : <p className="text-sm text-muted">{m.closed_reason === "no_court" ? "The court booking for this match was cancelled. Joining is paused until the organiser decides." : m.joined >= m.players_needed ? "This match is full." : "The organizer is not taking more players."}</p>}
