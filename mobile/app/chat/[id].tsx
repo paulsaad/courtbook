@@ -249,7 +249,9 @@ function Bubble({ r, mine, tz, onLong, longAction, onRetry }: { r: Extract<ChatR
   const { m } = r;
   const who = mine ? "You" : m.name ?? "Player";
   const time = hhmm(m.created_at, tz);
-  const status = m.local === "sending" ? "Sending…" : m.local === "failed" ? "Not sent — tap to retry" : null;
+  // "failed" is only ever a send with no answer (a refused send is discarded): it may have arrived, and tapping resends
+  // the same id, which the database counts as sent (lib/chat.ts). So not "Not sent" (review of #159, 2 Dec).
+  const status = m.local === "sending" ? "Sending…" : m.local === "failed" ? "Couldn't confirm it was sent — tap to retry" : null;
   const shown = m.deleted ? "Message deleted" : m.blocked ? "Message from a player you blocked" : m.body;
   const spoken = `${who}, ${time}: ${shown}${status ? `. ${status}` : ""}`;
   return (
