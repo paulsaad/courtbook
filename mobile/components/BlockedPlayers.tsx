@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "./Button";
 import { afterBlockChange, unblockPlayer, useBlockedPlayers } from "../lib/safety";
 import { color, radius, space, text, MAX_FONT_SCALE } from "../lib/theme";
+import { AlertText } from "./Text";
 
 /**
  * Profile → Blocked players (M3-S; UX §4.6 "Block": "You can unblock them in Profile"). Only the
@@ -29,7 +30,8 @@ export function BlockedPlayers() {
   return (
     <View style={styles.card} testID="blocked-players">
       {q.isLoading ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Loading…</Text>
-        : q.isError ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Couldn't load the list. Pull down to try again later.</Text>
+        // only a first load that failed: a failed refresh keeps the list (and its Unblock buttons) on screen
+        : q.isError && !q.data ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Couldn't load the list. Pull down to try again later.</Text>
         : (q.data ?? []).length === 0 ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>You haven't blocked anyone.</Text>
         : (q.data ?? []).map((b) => (
           <View key={b.profile_id} style={styles.row}>
@@ -37,7 +39,7 @@ export function BlockedPlayers() {
             <Button label="Unblock" variant="secondary" busy={busy === b.profile_id} onPress={() => unblock(b.profile_id, b.name)} testID={`unblock-${b.profile_id}`} />
           </View>
         ))}
-      {problem ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{problem}</Text> : null}
+      {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{problem}</AlertText> : null}
     </View>
   );
 }

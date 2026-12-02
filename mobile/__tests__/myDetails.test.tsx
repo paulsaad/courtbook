@@ -106,8 +106,28 @@ describe("before the first court booking", () => {
     await wrap(<MyDetails />);
     await fireEvent.changeText(await screen.findByTestId("details-phone"), "70 123 456");
     await fireEvent.press(screen.getByTestId("details-save"));
-    expect(await screen.findByText("Not saved. Check your connection and try again.")).toBeTruthy();
+    expect(await screen.findByText("We couldn't confirm it was saved. Check your connection and save again.")).toBeTruthy();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  // profiles_phone_key (0001): a phone already on another account can never be saved; retrying is pointless (Main, 2 Dec)
+  it("a phone already on another account: told to use another number, not to try again; no return to the booking", async () => {
+    mockDb.row = { name: "Rana", phone: null, sports: [] };
+    mockDb.updateError = { code: "23505", message: 'duplicate key value violates unique constraint "profiles_phone_key"', details: "Key (phone)=(+9613123456) already exists." };
+    await wrap(<MyDetails />);
+    await fireEvent.changeText(await screen.findByTestId("details-phone"), "3 123 456");
+    await fireEvent.press(screen.getByTestId("details-save"));
+    expect(await screen.findByText("This phone number is already on another CourtBook account. Enter a different number.")).toBeTruthy();
+    expect(screen.queryByText(/try again/)).toBeNull();
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+  it("another unique violation is not about the phone: the general message", async () => {
+    mockDb.row = { name: "Rana", phone: null, sports: [] };
+    mockDb.updateError = { code: "23505", message: 'duplicate key value violates unique constraint "x_pkey"', details: "Key (id)=(1) already exists." };
+    await wrap(<MyDetails />);
+    await fireEvent.changeText(await screen.findByTestId("details-phone"), "70 123 456");
+    await fireEvent.press(screen.getByTestId("details-save"));
+    expect(await screen.findByText("Not saved. Something went wrong — try again.")).toBeTruthy();
   });
 
   it("a closed account cannot change its details (0086), and is told so", async () => {

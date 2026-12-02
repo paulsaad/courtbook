@@ -1,12 +1,12 @@
 name: Mobile checks
 
-# Runs on every push that touches the app or the web files it shares (src/lib).
+# Runs on every push that touches the app, the web files it shares (src/lib), the migrations or the stage checks.
 # Nothing here talks to Expo or Supabase; it only proves the code is sound.
 on:
   push:
-    paths: ["mobile/**", "src/lib/**", ".github/workflows/mobile-*.yml"]
+    paths: ["mobile/**", "src/lib/**", ".github/workflows/mobile-*.yml", "supabase/migrations/**", ".github/tests/*-stage-compat/**"]
   pull_request:
-    paths: ["mobile/**", "src/lib/**", ".github/workflows/mobile-*.yml"]
+    paths: ["mobile/**", "src/lib/**", ".github/workflows/mobile-*.yml", "supabase/migrations/**", ".github/tests/*-stage-compat/**"]
 
 jobs:
   checks:
@@ -68,3 +68,32 @@ jobs:
           name: layout-screenshots
           path: /tmp/layout-shots/
           if-no-files-found: ignore
+
+  # Every database call in the app, against databases built from this commit's migrations (local PostgreSQL; never
+  # staging or live). Gate: the app works at the newest migration. Information: what staging and live need before an
+  # app build for them (store builds refuse to start without it: mobile-build.yml, database-stage).
+  stage-compat:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Start the runner's local PostgreSQL
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: This app at the newest migration (gate)
+        run: |
+          latest=$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | cut -c1-4)
+          staging=$(sed -n 's/^staging=//p' .github/tests/website-stage-compat/deployed-stages.txt)
+          REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:$latest:$staging"
+      - name: What an app build needs from each database (information, not a gate)
+        run: |
+          latest=$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | cut -c1-4)
+          for env in staging live; do
+            s=$(sed -n "s/^$env=//p" .github/tests/website-stage-compat/deployed-stages.txt)
+            echo "== $env is at $s"
+            REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:$s:$latest" \
+              && echo "$env: this app works at $s" || echo "$env: apply the migrations above $s before an app build for $env"
+          done
+
