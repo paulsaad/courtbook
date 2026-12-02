@@ -34,6 +34,7 @@ const U = "(select id from auth.users where email like 'web-%@courtbook.test')";
 const TESTCOURTS = `(select id from courts where club_id = '${CLUB}' and name like 'zz-web-%')`;
 // (zzz-web-…: two hidden clubs left by the first runs of this test on 23 Nov, before the URL-name fix)
 const TESTCLUBS = "(select id from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%')";
+const GONE = [];   // accounts this run deleted through the website (their sign-in account no longer exists)
 function cleanup() {
   sql(`begin;
     alter table moderation_log disable trigger moderation_log_append_only;
@@ -52,7 +53,7 @@ function cleanup() {
     delete from courts where club_id in ${TESTCLUBS};
     delete from club_staff where profile_id in ${U} or club_id in ${TESTCLUBS};
     delete from clubs where id in ${TESTCLUBS};
-    delete from account_deletions where subject_id in ${U} or processed_by in ${U} or summary::text like '%web-%@courtbook.test%';
+    delete from account_deletions where subject_id in ${U} or processed_by in ${U} or summary::text like '%web-%@courtbook.test%'${GONE.length ? ` or subject_id in (${GONE.map((g) => `'${g}'`).join(",")})` : ""};
     update profiles set roles = array_remove(roles, 'admin') where id in ${U};   -- an admin account cannot be deleted (profiles_delete_guard)
     delete from auth.users where email like 'web-%@courtbook.test';
     update clubs set payment_mode = '${MODE}' where id = '${CLUB}';
@@ -136,10 +137,18 @@ try {
       !!r1.error && !!r2.error && (!!r3.error || r3.data.length === 0) && (!!r4.error || r4.data.length === 0) && (!!r5.error || r5.data.length === 0),
       [errOf(r1), errOf(r2), errOf(r3) ?? r3.data?.length, errOf(r4) ?? r4.data?.length, errOf(r5) ?? r5.data?.length].join(" | "));
   }
-  { const r = await fetch(`${APP}/api/admin/delete-account`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject: D.id }) });
-    record("V5", "signed out: the admin delete route refuses (401)", r.status === 401, r.status); }
-  { const r = await P.page.evaluate(async (s) => (await fetch("/api/admin/delete-account", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject: s }) })).status, D.id);
-    record("V6", "ordinary player: the admin delete route refuses (403) and nothing happens", r === 403 && sql(`select count(*) from auth.users where id='${D.id}'`) === "1", r); }
+  // the admin deletion route since M2 (0086, 23 Nov): a JSON POST from a page of this site with { subject, action }
+  // ("retry" | "release"); then sign-in (401), then admin (403). The checks call it as the page would.
+  const post = (page, body) => page.evaluate(async (b) => (await fetch("/api/admin/delete-account", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) })).status, body);
+  { await go(anon, "/");
+    const r = await post(anon, { subject: D.id, action: "retry" });
+    record("V5a", "signed out, from the site's own page: the admin delete route refuses (401)", r === 401, r);
+    const x = await fetch(`${APP}/api/admin/delete-account`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject: D.id, action: "retry" }) });
+    record("V5b", "a request not sent from the site's own pages is refused before anything else (403)", x.status === 403, x.status); }
+  { const r = await post(P.page, { subject: D.id, action: "retry" });
+    record("V6a", "ordinary player: the admin delete route refuses (403) and nothing happens", r === 403 && sql(`select count(*) from auth.users where id='${D.id}'`) === "1" && sql(`select count(*) from account_deletions where subject_id='${D.id}'`) === "0", r);
+    const b = await post(P.page, { subject: D.id });
+    record("V6b", "without an action the route refuses the request (400) and nothing happens", b === 400 && sql(`select count(*) from account_deletions where subject_id='${D.id}'`) === "0", b); }
 
   // ------------------------------------------------------------------ G. 18+
   console.log("--- G. 18+ question (website)");
@@ -159,33 +168,29 @@ try {
     record("G9", "a player cannot mark themselves confirmed by writing the profile directly", sql(`select (age_confirmed_at is null)::text from profiles where id='${Q.id}'`) === "true", errOf(r) ?? `${r.data?.length} row(s)`); }
 
   // ------------------------------------------------------------------ D. account deletion
-  console.log("--- D. account deletion: request, activity blocked, admin processing");
+  // M2 (0086, 23 Nov): one confirmation closes the account, signs it out everywhere and runs the deletion at once
+  // (/api/account/close); if a step fails, the retry route or the admin page finishes it. Nothing waits for an admin.
+  console.log("--- D. account deletion (M2): one confirmation closes the account; the deletion runs at once");
   sql(`update clubs set payment_mode = 'at_desk' where id = '${CLUB}'`);
   const b1 = await D.api.rpc("book_at_desk", { p_court: COURT, p_start: at(3, "10:00"), p_end: at(3, "11:00"), p_token: randomUUID() });
   const DB1 = (Array.isArray(b1.data) ? b1.data[0] : b1.data)?.booking_id;
   record("D0", "fixture: the account has a future booking", !!DB1, errOf(b1));
-  { await go(D.page, "/profile"); await click(D.page, "Delete my account…"); await click(D.page, "Yes, delete my account");
-    record("D1", "profile → Delete my account → Yes: request recorded, the page offers to keep the account", await hasText(D.page, "Keep my account (cancel the request)"));
-    await shot(D.page, "d1-requested");
-    record("D2", "stored as requested (web)", sql(`select status || '/' || requested_via from account_deletions where subject_id='${D.id}' and status = 'requested'`) === "requested/web"); }
-  { const r = await D.api.rpc("book_at_desk", { p_court: COURT, p_start: at(3, "12:00"), p_end: at(3, "13:00"), p_token: randomUUID() });
-    record("D3", "while deletion is pending: a new booking is refused", (errOf(r) ?? "").includes("account_deletion_requested"), errOf(r) ?? "booked!");
-    record("D4", "...the existing booking is untouched until an admin processes it", sql(`select status from bookings where id='${DB1}'`) === "confirmed"); }
-  { await go(A.page, "/admin/deletions");
-    record("D5", "admin: the request is listed with its upcoming booking", await hasText(A.page, "zz web delete") && (await text(A.page)).includes("Upcoming bookings: 1"));
-    await shot(A.page, "d5-board");
-    // the row of this account only
-    const clicked = await A.page.evaluate(() => {
-      const row = [...document.querySelectorAll("li, article, div")].filter((e) => e.innerText.includes("zz web delete") && [...e.querySelectorAll("button")].some((b) => b.innerText.trim() === "Delete…")).sort((a, b) => a.innerText.length - b.innerText.length)[0];
-      const b = row && [...row.querySelectorAll("button")].find((x) => x.innerText.trim() === "Delete…"); if (!b) return false; b.click(); return true; });
-    if (!clicked) throw new Error("no Delete… button on the test account's row");
-    await click(A.page, "Delete permanently");
-    const gone = await until(A.page, () => !document.body.innerText.includes("zz web delete"), null, 30000).then(() => true, () => false);
-    await shot(A.page, "d6-after");
-    record("D6", "admin: Delete permanently → the request leaves the board", gone);
-    record("D7", "the sign-in account is gone", sql(`select count(*) from auth.users where id='${D.id}'`) === "0");
-    record("D8", "the request is done", sql(`select status from account_deletions where subject_id='${D.id}' order by requested_at desc limit 1`) === "done");
-    record("D9", "the future booking is cancelled and no longer linked to the person", sql(`select status || '/' || coalesce(player_id::text, 'none') from bookings where id='${DB1}'`) === "cancelled/none"); }
+  GONE.push(D.id);   // its deletion record is removed by the clean-up even after the sign-in account is gone
+  { await go(D.page, "/profile");
+    await click(D.page, "Delete my account…");
+    await until(D.page, () => [...document.querySelectorAll("button")].some((b) => b.innerText.trim() === "Delete my account" && !b.disabled), null, 15000);
+    await click(D.page, "Delete my account");
+    const closed = await until(D.page, () => location.pathname === "/account-closed", null, 45000).then(() => true, () => false);
+    await shot(D.page, "d1-closed");
+    record("D1", "profile → Delete my account… → Delete my account: the account is closed and the page says so (/account-closed)", closed, new URL(D.page.url()).pathname);
+    record("D2", "recorded as a website request", sql(`select coalesce((select requested_via from account_deletions where subject_id='${D.id}' order by requested_at desc limit 1), 'none')`) === "web"); }
+  { const status = () => sql(`select coalesce((select status from account_deletions where subject_id='${D.id}' order by requested_at desc limit 1), 'none')`);
+    for (let i = 0; i < 120 && status() !== "done"; i++) await new Promise((r) => setTimeout(r, 500));
+    record("D3", "the deletion finishes (done), without an admin", status() === "done", `${status()} ${sql(`select coalesce((select last_error from account_deletions where subject_id='${D.id}' order by requested_at desc limit 1), '')`)}`);
+    record("D4", "the sign-in account is gone", sql(`select count(*) from auth.users where id='${D.id}'`) === "0");
+    record("D5", "the future booking is cancelled and no longer linked to the person", sql(`select status || '/' || coalesce(player_id::text, 'none') from bookings where id='${DB1}'`) === "cancelled/none");
+    const r = await D.api.rpc("book_at_desk", { p_court: COURT, p_start: at(3, "12:00"), p_end: at(3, "13:00"), p_token: randomUUID() });
+    record("D6", "the old session can no longer book", !!r.error, errOf(r) ?? "booked!"); }
   sql(`update clubs set payment_mode = '${MODE}' where id = '${CLUB}'`);
 
   // ------------------------------------------------------------------ C. new club: hidden until complete and published
@@ -218,8 +223,9 @@ try {
     record("C4", "Publish is not available while incomplete", btn === true, `disabled=${btn}`);
     const r = await A.api.from("clubs").update({ active: true }).eq("id", NC).select("id");
     record("C5", "even directly, the database refuses to publish an incomplete club", !!r.error && sql(`select active::text from clubs where id='${NC}'`) === "false", errOf(r) ?? "published!"); }
-  // complete the checklist (the forms for courts, hours and prices are unchanged by launch-1; set as data here)
-  sql(`update clubs set town_id = (select id from towns order by id limit 1), address = 'Test street', contact_phone = '+96170000000' where id = '${NC}';
+  // complete the checklist (the forms for courts, hours and prices are unchanged by launch-1; set as data here);
+  // since 0089 (24 Nov) the location item also needs the exact map point (lat/lng)
+  sql(`update clubs set town_id = (select id from towns order by id limit 1), address = 'Test street', contact_phone = '+96170000000', lat = 34.2553, lng = 35.6581 where id = '${NC}';
        insert into courts (club_id, name, sport, surface, sort) values ('${NC}', 'Court 1', 'padel', 'test', 1);
        insert into price_rules (club_id, weekday_mask, start_time, end_time, price_usd) values ('${NC}', 127, '00:00', '23:59', 20);
        insert into club_staff (club_id, profile_id) values ('${NC}', '${A.id}');`);
