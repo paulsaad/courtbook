@@ -1,5 +1,4 @@
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatInTimeZone } from "date-fns-tz";
@@ -31,7 +30,6 @@ import { color, font, radius, space } from "../../lib/theme";
 export default function Booking() {
   const p = useLocalSearchParams<{ id: string; new?: string }>();
   const session = useSession();
-  const insets = useSafeAreaInsets();
   const signedIn = session.status === "signed-in";
   const q = useBooking(signedIn ? p.id : undefined);
   const b = q.data;
@@ -90,7 +88,7 @@ export default function Booking() {
 
   return (
     // The last line must clear the phone's navigation bar (Android draws the app behind it).
-    <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: 48 + insets.bottom }]}>
+    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: isNew ? "" : "Booking", headerBackVisible: !isNew, gestureEnabled: !isNew }} />
       {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {isNew && (
