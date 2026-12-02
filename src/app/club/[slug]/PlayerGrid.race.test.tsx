@@ -145,4 +145,18 @@ describe("club page Reserve while the details are read (review of #73)", () => {
     await waitFor(() => expect(booked).toHaveLength(3));
     expect(booked[2].p_token).not.toBe(booked[0].p_token);
   });
+
+  it("at a club that takes payment in the app, the hold carries the selection's token and a retry reuses it", async () => {
+    bookAnswer = () => ({ data: null, error: { message: "Failed to fetch" } });   // the answer is lost
+    const { container: c } = render(<PlayerGrid signedIn club={{ ...(club as object), payment_mode: "simulated", is_demo: true, service_fee_usd: 1 } as never}
+      courts={COURTS} occ={[]} occError={false} date={tomorrow} hold={null} preselect={null} sportNames={{ padel: "Padel" }} />);
+    fireEvent.click(cell(c, 4));
+    fireEvent.click(await reserveButton());
+    await waitFor(() => expect(booked).toHaveLength(1));
+    expect(booked[0]).toMatchObject({ fn: "hold_slot", p_court: "k1", p_start: at("10:00"), p_end: at("11:00") });
+    expect(typeof booked[0].p_token).toBe("string");
+    fireEvent.click(await reserveButton());                          // same selection again
+    await waitFor(() => expect(booked).toHaveLength(2));
+    expect(booked[1].p_token).toBe(booked[0].p_token);
+  });
 });

@@ -12,6 +12,12 @@
  * The wording is the website's (src/lib/deletion/copy.ts); a test keeps the two identical.
  */
 import { revokeAllSessions, type SignOutAllAuth } from "../shared/signOutAll";
+import {
+  NO_OWN_SESSION, ownSession, verifyCodeSameAccount, wrongAccountText, type CodeStore, type SessionStore,
+} from "./sameAccount";
+// the texts the screens and tests use, from the one shared rule (review 29 Nov)
+export { NO_OWN_SESSION, OTHER_ACCOUNT_RESTORED, OTHER_ACCOUNT_SIGNED_OUT, OTHER_ACCOUNT_UNCONFIRMED } from "./sameAccount";
+import { passwordErrorText } from "./passwordSignIn";
 
 export const CONFIRM_TITLE = "Delete your CourtBook account?";
 export const CONFIRM_TEXT =
@@ -82,20 +88,48 @@ export async function closeMyAccount(rpc: Rpc, auth: CloseAuth): Promise<CloseRe
 type Otp = {
   getUser: () => PromiseLike<{ data: { user: { email?: string | null } | null } }>;
   signInWithOtp: (a: { email: string; options: { shouldCreateUser: boolean } }) => PromiseLike<{ error: unknown }>;
-  verifyOtp: (a: { email: string; token: string; type: "email" }) => PromiseLike<{ error: unknown }>;
+  verifyOtp: (a: { email: string; token: string; type: "email" }) => PromiseLike<{ data?: { user?: { id: string } | null } | null; error: unknown }>;
 };
 /** Emails a sign-in code to the account's own address (never creates an account). Returns the address, or a message. */
-export async function sendReauthCode(otp: Otp): Promise<{ email: string } | { message: string }> {
-  const { data } = await otp.getUser();
-  const email = data.user?.email;
+export const REAUTH_UNREACHABLE = "We couldn't reach CourtBook just now. Check your connection and try again.";
+export async function sendReauthCode(otp: Otp): Promise<{ email: string } | { message: string; email?: string }> {
+  // review 30 Nov: getUser can reject (network); then no address is known and nothing is sent, the person retries
+  let email: string | null | undefined;
+  try { email = (await otp.getUser()).data.user?.email; } catch { return { message: REAUTH_UNREACHABLE }; }
   if (!email) return { message: "We couldn't send you a sign-in code. Contact CourtBook support to delete your account." };
-  const { error } = await otp.signInWithOtp({ email, options: { shouldCreateUser: false } });
-  return error ? { message: "We couldn't send the code just now. Please try again in a minute." } : { email };
+  let error: unknown = null;
+  try { ({ error } = await otp.signInWithOtp({ email, options: { shouldCreateUser: false } })); } catch { error = true; }
+  // E7: the address comes back even when sending failed (or was rate-limited), so the screen can still offer the
+  // password confirmation; the database's 10-minute rule is unchanged either way
+  return error ? { message: "We couldn't send the code just now. Please try again in a minute.", email } : { email };
 }
-/** A fresh sign-in from the code, then the same close. */
-export async function verifyAndClose(otp: Otp, rpc: Rpc, auth: CloseAuth, email: string, code: string): Promise<CloseResult> {
-  const { error } = await otp.verifyOtp({ email, token: code.replace(/\D/g, ""), type: "email" });
-  if (error) return { ok: false, message: "That code didn't work. Check it, or send a new one." };
+type PasswordAuth = SessionStore & {
+  signInWithPassword: (a: { email: string; password: string }) =>
+    PromiseLike<{ data?: { user?: { id: string } | null } | null; error: { message?: string; status?: number; code?: string } | null }>;
+};
+type CodeAuth = Otp & CodeStore;
+
+/**
+ * E7: the store-reviewer account signs in with a password and cannot read the emailed code. Confirming with the password
+ * is a fresh sign-in of the same account (the address is the account's own, from getUser), which the database's own
+ * 10-minute rule accepts exactly as it accepts the code. The server never grants recency. Accounts without a password
+ * get the ordinary "don't match" text and nothing changes. The fresh sign-in must be the same account (wrongAccountText).
+ */
+export async function passwordAndClose(pw: PasswordAuth, rpc: Rpc, auth: CloseAuth, email: string, password: string): Promise<CloseResult> {
+  const before = await ownSession(pw);
+  if (!before) return { ok: false, message: NO_OWN_SESSION };
+  let res: Awaited<ReturnType<PasswordAuth["signInWithPassword"]>>;
+  try { res = await pw.signInWithPassword({ email, password }); } catch { res = { error: { message: "network" } }; }
+  if (res.error) return { ok: false, message: passwordErrorText(res.error, "store") };
+  const wrong = await wrongAccountText(pw, before, res.data?.user?.id);
+  if (wrong) return { ok: false, message: wrong };
+  return closeMyAccount(rpc, auth);
+}
+
+/** A fresh sign-in from the emailed code, then the same close; the same-account check as for the password (29 Nov). */
+export async function verifyAndClose(otp: CodeAuth, rpc: Rpc, auth: CloseAuth, email: string, code: string): Promise<CloseResult> {
+  const v = await verifyCodeSameAccount(otp, email, code);
+  if (!v.ok) return v;
   return closeMyAccount(rpc, auth);
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { sendCodeError, verifyCodeError } from "@shared/authText";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAware } from "../components/KeyboardAware";
 import { router, useLocalSearchParams } from "expo-router";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as Linking from "expo-linking";
@@ -9,6 +10,7 @@ import { supabase } from "../lib/supabase";
 import { AUTH_REDIRECT_URL } from "../lib/authRedirect";
 import { appleAvailable, signInWithApple } from "../lib/appleAuth";
 import { installedVariant } from "../lib/appIdentity";
+import { PASSWORD_HELP, PASSWORD_LINK, passwordErrorText, passwordReady, passwordSignInMode, type PasswordSignInMode } from "../lib/passwordSignIn";
 import { color, radius, TOUCH } from "../lib/theme";
 import { CODE_MAX, cleanCode, codeReady } from "../lib/otpCode";
 import { safeReturnPath } from "../lib/safeReturn";
@@ -21,6 +23,8 @@ type Stage = "email" | "code";
  * e.g. the app was opened straight onto this screen.
  */
 export default function SignIn() {
+  // E7: password sign-in in both apps (staging test accounts; the live store-reviewer account). lib/passwordSignIn.ts
+  const passwordMode = passwordSignInMode(installedVariant);
   const { returnTo, reason } = useLocalSearchParams<{ returnTo?: string; reason?: string }>();
   const [apple, setApple] = useState(false);
   useEffect(() => {
@@ -117,7 +121,9 @@ export default function SignIn() {
   }
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
+    // the code, password and button stay above the keyboard on Android's edge-to-edge window too (pilot QA, 30 Nov)
+    <KeyboardAware>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" testID="sign-in-scroll">
       <Text style={styles.heading}>Sign in</Text>
       {reason === "expired" && (
         <Text style={styles.notice}>Your session ended. Sign in again and you'll be back where you were.</Text>
@@ -201,42 +207,65 @@ export default function SignIn() {
         </>
       )}
 
-      {installedVariant === "staging" && <StagingPasswordSignIn onDone={finish} />}
+      {passwordMode !== "off" && <PasswordSignIn mode={passwordMode} onDone={finish} />}
 
       {busy && <ActivityIndicator style={styles.spinner} />}
       {error !== null && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 
 /**
- * CourtBook Staging only: sign in to a test account with a password. Staging cannot send email to
- * arbitrary addresses, and automated tests need to sign in without one. The live app never shows
- * this — the check is on the installed bundle ID, which no over-the-air update can change — and
- * live accounts have no passwords.
+ * Email and password sign-in (E7; lib/passwordSignIn.ts).
+ * - Staging: the "Staging test account" box, always open (automated tests and testers; staging can't email anyone).
+ * - Store builds of the live app: a plainly labelled link that opens the same form. It is for the store-reviewer
+ *   account, the only live account with a password; the help text says so. Errors never show Supabase's own text.
+ * The testIDs are the same in both, so the automated flows keep working.
  */
-function StagingPasswordSignIn({ onDone }: { onDone: () => void }) {
+function PasswordSignIn({ mode, onDone }: { mode: Exclude<PasswordSignInMode, "off">; onDone: () => void }) {
+  const [open, setOpen] = useState(mode === "staging");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const ready = passwordReady(email, password);
   async function go() {
+    if (!ready || busy) return;
     setBusy(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    let failure: { message?: string; status?: number; code?: string } | null = null;
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      failure = error ? { message: error.message, status: (error as { status?: number }).status, code: (error as { code?: string }).code } : null;
+    } catch {
+      failure = { message: "network" };
+    }
     setBusy(false);
-    if (error) setError("Test sign-in failed: " + error.message);
-    else onDone();
+    if (failure) setError(passwordErrorText(failure, mode));
+    else { setPassword(""); onDone(); }
   }
+  if (!open) {
+    return (
+      <Pressable testID="password-sign-in-open" accessibilityRole="button" onPress={() => setOpen(true)} hitSlop={8}>
+        <Text style={styles.link}>{PASSWORD_LINK}</Text>
+      </Pressable>
+    );
+  }
+  const staging = mode === "staging";
   return (
-    <View style={styles.staging}>
-      <Text style={styles.stagingTitle}>Staging test account</Text>
-      <TextInput testID="staging-email" accessibilityLabel="Test account email" style={styles.input} value={email} onChangeText={setEmail}
-        autoCapitalize="none" autoCorrect={false} keyboardType="email-address" placeholder="test email" placeholderTextColor="#9a9a9a" />
-      <TextInput testID="staging-password" accessibilityLabel="Test account password" style={styles.input} value={password} onChangeText={setPassword}
-        secureTextEntry placeholder="password" placeholderTextColor="#9a9a9a" />
-      <Pressable testID="staging-sign-in" accessibilityRole="button" style={[styles.secondary, busy && styles.disabled]} onPress={go} disabled={busy}>
-        <Text style={styles.secondaryText}>Sign in to the test account</Text>
+    <View style={staging ? styles.staging : styles.passwordBox}>
+      <Text style={staging ? styles.stagingTitle : styles.passwordTitle}>{staging ? "Staging test account" : PASSWORD_LINK}</Text>
+      {!staging && <Text style={styles.muted}>{PASSWORD_HELP}</Text>}
+      <TextInput testID="staging-email" accessibilityLabel={staging ? "Test account email" : "Email address for password sign-in"} style={styles.input}
+        value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false} keyboardType="email-address"
+        textContentType="username" autoComplete="email" placeholder={staging ? "test email" : "Email"} placeholderTextColor="#9a9a9a" />
+      <TextInput testID="staging-password" accessibilityLabel={staging ? "Test account password" : "Password"} style={styles.input}
+        value={password} onChangeText={setPassword} secureTextEntry textContentType="password" autoComplete="current-password"
+        autoCapitalize="none" autoCorrect={false} placeholder={staging ? "password" : "Password"} placeholderTextColor="#9a9a9a" onSubmitEditing={go} />
+      <Pressable testID="staging-sign-in" accessibilityRole="button" accessibilityState={{ disabled: busy || !ready }}
+        style={[styles.secondary, (busy || !ready) && styles.disabled]} onPress={go} disabled={busy || !ready}>
+        <Text style={styles.secondaryText}>{staging ? "Sign in to the test account" : "Sign in"}</Text>
       </Pressable>
       {error !== null && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
     </View>
@@ -246,6 +275,8 @@ function StagingPasswordSignIn({ onDone }: { onDone: () => void }) {
 const styles = StyleSheet.create({
   staging: { marginTop: 12, padding: 14, gap: 10, borderRadius: radius.md, borderWidth: 1, borderColor: color.warnInk, backgroundColor: color.warnSoft },
   stagingTitle: { fontSize: 14, fontWeight: "700", color: color.warnInk },
+  passwordBox: { marginTop: 4, padding: 14, gap: 10, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.card },
+  passwordTitle: { fontSize: 16, fontWeight: "700", color: color.ink },
   scroll: { flex: 1, backgroundColor: color.ground },
   page: { flexGrow: 1, padding: 20, gap: 14, justifyContent: "center" },
   heading: { fontSize: 28, fontWeight: "700", color: color.ink, marginBottom: 4 },

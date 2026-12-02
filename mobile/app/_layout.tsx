@@ -78,6 +78,8 @@ function RootLayout() {
               <Stack.Screen name="game/[id]" options={{ title: "Game" }} />
               <Stack.Screen name="match/[id]" options={{ title: "Game" }} />
               <Stack.Screen name="activity" options={{ title: "Activity" }} />
+              <Stack.Screen name="coaches/index" options={{ title: "Coaches" }} />
+              <Stack.Screen name="coaches/[id]" options={{ title: "Coach" }} />
               <Stack.Screen name="help" options={{ title: "Help & Feedback" }} />
               <Stack.Screen name="areas" options={{ title: "Where I play" }} />
               <Stack.Screen name="my-details" options={{ title: "Your details" }} />

@@ -39,7 +39,17 @@ export function BookingPicker({ visible, sport, onPick, onClose }: { visible: bo
             </Pressable>
           ))}
           {agenda.isSuccess && rows.length === 0 ? <Text variant="secondary" style={styles.intro}>You have no upcoming confirmed bookings.</Text> : null}
-          {agenda.isPending ? <Text variant="secondary" style={styles.intro}>Loading your bookings…</Text> : null}
+          {agenda.isPending && agenda.fetchStatus === "paused" ? <Text variant="secondary" style={styles.intro} testID="picker-offline">You're offline. Connect to the internet to see your bookings.</Text>
+            : agenda.isPending ? <Text variant="secondary" style={styles.intro}>Loading your bookings…</Text> : null}
+          {/* a failed read is not "no bookings": say so and offer a retry (it used to show nothing at all) */}
+          {agenda.isError && !agenda.data ? (
+            <View style={styles.intro} testID="picker-error">
+              <Text variant="secondary">Couldn't load your bookings.</Text>
+              <Pressable accessibilityRole="button" onPress={() => void agenda.refetch()} style={{ minHeight: TOUCH, justifyContent: "center" }}>
+                <Text style={{ fontFamily: font.semibold, color: color.cedarDeep }}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </ScrollView>
       </View>
     </Modal>

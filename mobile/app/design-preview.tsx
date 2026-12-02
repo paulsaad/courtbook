@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Redirect } from "expo-router";
+import { TEST_BUILD } from "../lib/testBuild";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../components/Text";
 import { Button } from "../components/Button";
@@ -27,7 +29,12 @@ const TILES = [
   { time: "18:30", free: 0 }, { time: "19:00", free: 2 }, { time: "19:30", free: 1 },
 ];
 
-export default function DesignPreview() {
+/** Test builds only (lib/testBuild.ts): a store build that opens this route by link goes home instead. */
+export default function DesignPreviewRoute() {
+  return TEST_BUILD ? <DesignPreview /> : <Redirect href="/" />;
+}
+
+function DesignPreview() {
   const [day, setDay] = useState("1");
   const [slot, setSlot] = useState(4);
   const [seg, setSeg] = useState<"courts" | "games">("courts");

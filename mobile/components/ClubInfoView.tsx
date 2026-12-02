@@ -23,10 +23,12 @@ import { fade } from "../lib/motion";
  * club's photos (below the quick stats), About as its own section, arrival notes in the Location card.
  */
 export function ClubInfoView({ query, onBook }: {
-  query: { data?: ClubInfo; isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
+  query: { data?: ClubInfo; isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown; fetchStatus?: string };
   onBook: () => void;
 }) {
   const { width, fontScale } = useWindowDimensions();
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
+  if (query.isPending && query.fetchStatus === "paused") return <Empty title="You're offline" body="Connect to the internet to see the club's details." />;
   if (query.isPending) return <Loading label="Loading club details" />;
   if (query.isError && !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (!query.data) return <Empty title="Club not found" body="It may no longer take bookings." />;
