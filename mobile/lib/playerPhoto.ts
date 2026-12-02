@@ -85,9 +85,9 @@ export const liveUploadDeps = (): UploadDeps => ({
   },
 });
 
-export async function removePhoto(rpc = (fn: string) => supabase.rpc(fn)): Promise<{ ok: boolean; message?: string }> {
+export async function removePhoto(): Promise<{ ok: boolean; message?: string }> {
   if (!onlineManager.isOnline()) return { ok: false, message: PHOTO_TEXT.offline };
-  const { error } = await rpc("remove_player_photo");
+  const { error } = await supabase.rpc("remove_player_photo");
   return error ? { ok: false, message: PHOTO_TEXT.removeFailed } : { ok: true };
 }
 
