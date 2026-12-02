@@ -26,8 +26,8 @@ import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
-import { MyPhoto, ProfilePhotoActions } from "../../components/ProfilePhoto";
 import { KeyboardAware } from "../../components/KeyboardAware";
+import { MyPhoto, ProfilePhotoActions } from "../../components/ProfilePhoto";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
 
