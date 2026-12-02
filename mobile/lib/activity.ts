@@ -37,6 +37,19 @@ export function unreadCount(rows: Notice[] | undefined): number {
   return (rows ?? []).filter((r) => !r.read_at).length;
 }
 
+/**
+ * Where a tapped notice goes (A17 acceptance, 2 Dec: "New message from …" opened the game, one more tap from the chat).
+ * A chat message opens that game's chat; everything else about a game opens the game. The chat screen itself decides who
+ * may read it (players in the game only; RLS on the messages), so an old notice never grants access: someone removed,
+ * or whose game was deleted, gets "Chat is for the players in this game" and a way to the game. Notices without a game
+ * are not links.
+ */
+export function noticeTarget(n: Pick<Notice, "kind" | "match_id">): { pathname: "/chat/[id]" | "/game/[id]"; params: { id: string }; hint: string } | null {
+  if (!n.match_id) return null;
+  if (n.kind === "match_message") return { pathname: "/chat/[id]", params: { id: n.match_id }, hint: "Opens the chat" };
+  return { pathname: "/game/[id]", params: { id: n.match_id }, hint: "Opens the game" };
+}
+
 /** Kind → icon (§4.7). Unknown kinds get the plain bell. */
 export function kindIcon(kind: string): IconName {
   switch (kind) {

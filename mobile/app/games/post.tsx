@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Text } from "../../components/Text";
 import { KeyboardAware } from "../../components/KeyboardAware";
@@ -33,7 +32,6 @@ const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed"
  * checks — it never posts twice (lib/postGame.ts).
  */
 export default function PostGame() {
-  const insets = useSafeAreaInsets();   // A17: the last controls must clear Android's navigation bar (edge to edge)
   const params = useLocalSearchParams<{ booking?: string; club?: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
@@ -121,7 +119,7 @@ export default function PostGame() {
 
   return page(
     <KeyboardAware>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: space.xxxl * 2 + insets.bottom }]} keyboardShouldPersistTaps="handled" testID="post-game">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="post-game">
         {usable.length > 0 || booking ? (
           <Field label="Court" hint={booking ? "Club, sport and time come from your booking." : null}>
             <ChoiceRow title="No booking — choose a time" detail="Arrange the court yourself" selected={!d.bookingId}

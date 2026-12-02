@@ -1,5 +1,5 @@
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useWindowInsets } from "../../lib/insets";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { Text } from "../Text";
@@ -15,7 +15,7 @@ import { color, font, radius, space, TOUCH } from "../../lib/theme";
  * Shown only when game writes are switched on.
  */
 export function BookingPicker({ visible, sport, onPick, onClose }: { visible: boolean; sport: string; onPick: (bookingId: string) => void; onClose: () => void }) {
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();   // a Modal: its own window, over the bars
   const agenda = useAgenda(visible);
   const now = Date.now();
   const rows = (agenda.data ?? []).filter((r) => r.kind === "booking" && r.status === "confirmed" && new Date(r.start_at).getTime() > now);
