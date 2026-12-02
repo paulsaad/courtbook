@@ -99,7 +99,7 @@ try {
   await page.getByLabel("Name").fill("Nadia Test");
   await page.getByLabel("Contact phone").fill("70 000 002");
   await page.getByRole("button", { name: "Save and continue" }).click();
-  const inUse = page.getByText("This phone number is already on another CourtBook account. Enter a different number.");
+  const inUse = page.getByText("This phone number is already on another MatchSlot account. Enter a different number.");
   check(await inUse.waitFor({ timeout: 10000 }).then(() => true, () => false) && new URL(page.url()).pathname === "/details",
     "P3e a phone already on another account is refused with a clear reason, and the player stays on the form");
   check(q(`select coalesce(phone, '-') from profiles where id = '${NEW}'`) === "-", "P3f nothing was saved");
