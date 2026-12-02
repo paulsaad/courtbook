@@ -80,7 +80,7 @@ describe("views that come and go", () => {
     onlineManager.setOnline(true);
     await render(<SafeAreaProvider initialMetrics={metrics}><OfflineBanner /></SafeAreaProvider>);
     for (const online of [false, true, false]) await act(async () => onlineManager.setOnline(online));
-    expect(said()).toEqual(["You're offline. Showing what was last loaded.", "You're offline. Showing what was last loaded."]);
+    expect(said()).toEqual(["You're offline. What you see may be out of date.", "You're offline. What you see may be out of date."]);
     onlineManager.setOnline(true);
   });
   it("a page that failed to load is read out, without saying its title twice", async () => {
