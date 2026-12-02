@@ -23,7 +23,7 @@ import { shouldAnnounce, plainText } from "../lib/announce";
 import { AlertText, Text } from "../components/Text";
 import { ErrorState } from "../components/StateView";
 import { OfflineBanner } from "../components/OfflineBanner";
-import { PendingReservationBanner, describe as describeSel } from "../components/PendingReservation";
+import { PendingReservationBanner, describe as describeSel, foundTitle } from "../components/PendingReservation";
 
 let announce: jest.SpyInstance;
 beforeEach(() => { announce = jest.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => {}); });
@@ -102,5 +102,23 @@ describe("views that come and go", () => {
     expect(screen.getByTestId("pending-banner").props.accessibilityLiveRegion).toBeUndefined();   // the hook speaks; no double
     await setState({ pending: null, phase: "idle", note: null, outcome: { kind: "not-booked", userId: "me", sel, message: "That time was just taken." } });
     expect(said().at(-1)).toBe("Booking not made. That time was just taken.");
+  });
+
+  // 2 Dec: the token check can find the booking long after it was made; it says "went through" only if it still is.
+  it.each([
+    ["confirmed", "Your booking went through", true],
+    ["cancelled", "Booking made, then cancelled", false],
+    ["expired", "Not booked — the hold expired", false],
+    ["pending", "Court held — waiting for payment", false],
+    ["something_new", "Check this booking", false],
+  ] as const)("a found booking that is %s: \"%s\", seen and heard", async (status, title, ok) => {
+    expect(foundTitle(status)).toEqual({ title, ok });
+    mockStore.state = { userId: "me", loaded: true, pending: null, phase: "idle", note: null, outcome: null, notice: null };
+    await render(<PendingReservationBanner />);
+    await setState({ pending: null, phase: "idle", note: null, outcome: { kind: "booked", userId: "me", sel, bookingId: "b1", status } });
+    expect(screen.getByText(title)).toBeTruthy();
+    if (!ok) expect(screen.queryByText("Your booking went through")).toBeNull();
+    expect(said().at(-1)).toBe(`${title}. ${describeSel(sel)}`);
+    expect(screen.getByText("View booking")).toBeTruthy();                  // the booking page shows the details
   });
 });
