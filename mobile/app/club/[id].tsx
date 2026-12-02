@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -73,9 +73,11 @@ export default function Club() {
   const [notice, setNotice] = useState<string | null>(null);
   const tile = tiles.find((t) => sameInstant(t.start, start));
   const freeCourts = tile?.freeCourts ?? [];
-  // The first free court is pre-selected when a time is picked. A court the player chose is never swapped for another:
-  // if it stops being free, the choice is cleared and they are told (below) (A17 acceptance, 2 Dec).
-  const court = courtId ? freeCourts.find((c) => c.id === courtId) ?? null : freeCourts[0] ?? null;
+  // The court on screen is only ever the one in courtId: never derived from "the first free court" at render time, so
+  // a refresh can't change it unseen. When a time is set (tapped, or arriving from Courts) the first free court is
+  // written into courtId as a real selection (below); from then on it is protected exactly like one the player tapped:
+  // if it stops being free, the choice is cleared and they are told (A17 acceptance and review of #186, 2 Dec).
+  const court = courtId ? freeCourts.find((c) => c.id === courtId) ?? null : null;
   const picked = useRef<{ id: string; name: string } | null>(null);
 
   const session = useSession();
@@ -103,21 +105,30 @@ export default function Club() {
     if (locked || !start || !q.isSuccess || !club) return;
     if (!tile || tile.freeCourts.length === 0) {
       setStart(null);
+      setCourtId(null);
       setNotice(`${hhmm(start, club.timezone)} is no longer free for ${durationLabel(dur ?? 0)}. Pick another time.`);
     }
   }, [locked, tile, start, q.isSuccess, club, dur]);
 
-  // The court the player chose went (someone booked it): clear the time and court, and say which court went. Before,
-  // the first other free court was selected without a word; the summary followed, but the player never chose it.
+  // A time is set and no court is chosen yet: the first free court becomes the selection, by name, before paint.
+  useLayoutEffect(() => {
+    if (locked || courtId || !tile || tile.freeCourts.length === 0) return;
+    const first = tile.freeCourts[0];
+    picked.current = { id: first.id, name: first.name };
+    setCourtId(first.id);
+  }, [locked, courtId, tile]);
+
+  // The selected court went (someone booked it, or it isn't free for the new length): clear the time and court, and
+  // say which court went. Automatic or tapped, it is never replaced by another court without the player choosing it.
   useEffect(() => {
     if (locked || !courtId || !tile || !club) return;
     if (!tile.freeCourts.some((c) => c.id === courtId)) {
       const name = picked.current?.id === courtId ? picked.current.name : "The court you chose";
       setCourtId(null);
       setStart(null);
-      setNotice(`${name} is no longer free at ${hhmm(tile.start, club.timezone)}. Pick a time and court again.`);
+      setNotice(`${name} is no longer free at ${hhmm(tile.start, club.timezone)} for ${durationLabel(dur ?? 0)}. Pick a time and court again.`);
     }
-  }, [locked, courtId, tile, club]);
+  }, [locked, courtId, tile, club, dur]);
 
   const prices = useTilePrices(club?.id ?? null, dur, tiles);
   const quote = useQuote(court?.id ?? null, tile ? tile.start : null, dur);
@@ -275,7 +286,7 @@ export default function Club() {
           {isDemo && <Text style={styles.demo}>Demo club — not a real venue</Text>}
         </View>
         <View style={styles.pickers}>
-          <DateStrip days={days} selected={date} disabled={locked} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setNotice(null); }} />
+          <DateStrip days={days} selected={date} disabled={locked} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setCourtId(null); setNotice(null); }} />
           {durations.length > 0 && (
             <View style={styles.durRow}>
               <Text variant="secondary">Play for</Text>
