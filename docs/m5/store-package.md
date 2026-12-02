@@ -18,13 +18,13 @@ Legend:
 | Privacy policy and terms pages (`/privacy`, `/terms`) | **Built on this branch**, draft-marked, not published. Final text: Paul (operator, address, law) + Legal |
 | Account deletion: in-app path and web URL | **Ready.** Profile → Delete my account (app and website); public `/delete-account` (email route without the app). Two provisional phrases are now marked (M2b) |
 | Links to the legal pages | **Website:** built on this branch (sign-in, profile, the 18+ question, the deletion page). **App:** moved to a separate, deferred PR, merged only after the approved pages are public (§1a). Unrelated app fixes are not blocked |
-| Apple App Privacy answers (§2) | **Ready.** Installation ID in native crashes: **declared** (decided 23 Nov). Sentry-derived approximate location: declared until the prepared Sentry change is applied and verified (§9 E2b) |
+| Apple App Privacy answers (§2) | **Ready.** The app's privacy manifest now lists the same collected data types (#158, integrated 2 Dec; checked in CI by `privacyManifest.test.ts` and `check-native-config.sh`). Installation ID in native crashes: **declared** (decided 23 Nov). Sentry-derived approximate location: declared until the prepared Sentry change is applied and verified (§9 E2b) |
 | Google Data safety answers (§3) | **Ready**, same two declarations; "sharing with clubs" to confirm (Legal) |
 | Age rating answers, both stores (§4) | **Ready** (18+ decided) |
 | Permissions (§5) | **Ready.** Today: nothing to declare beyond Sign in with Apple. **From the native build with #20 (Near me):** one while-in-use, approximate location permission on each platform (iOS purpose string; Android coarse location), asked only on a tap; no store declaration form needed (no background location). Privacy answers unchanged (§2, §3) |
 | Listing text (§6) | **Drafted**; app name and support URL: **Paul** |
 | Screenshots and graphics (§7) | **Eng** after the store build exists; specifications below |
-| Reviewer access (§8) | **Approved in principle (23 Nov):** one dedicated, player-only reviewer account with a password, on Supabase's existing sign-in. Built closer to store submission (E7). Label and server-side restriction: decided then |
+| Reviewer access (§8) | **App side built (E7, #125):** the live app shows a plainly labelled "Sign in with a password" link (`mobile/lib/passwordSignIn.ts`); it only signs in, never creates an account. **Still to do before submission:** the reviewer account and Review Club on live, and checks V1–V3 (`docs/m5/reviewer-access.md`) |
 | Sign in with Apple token revocation on deletion (§9 E1) | **Eng, blocked on Account.** Where it runs is decided (L14, 24 Nov: the existing Next.js backend); it needs the company's Sign in with Apple key |
 | Message filter word list (Apple 1.2) | **Paul**: the filter exists (0074) but its list is empty by design |
 | Developer accounts, D-U-N-S, store records (§9) | **Account / Paul** |
@@ -223,9 +223,11 @@ renamed (M7). Not made now: tonight's staging builds are for acceptance only.
   the reviewer is**; if the app normally uses a one-time code, provide **reusable credentials that bypass it**.
   Otherwise the app may be rejected.
 
-**What the live app has today:** sign-in by emailed one-time code, Google, or Apple. There is no password entry (the
-password form exists only in the Staging app, `mobile/app/sign-in.tsx` `StagingPasswordSignIn`). A reviewer cannot
-receive a code sent to an address we own, so **today the live app has no dependable reviewer route**.
+**What the live app has (E7, #125, since 29 Nov):** sign-in by emailed one-time code, Google, or Apple, plus a plainly
+labelled **"Sign in with a password"** link for accounts CourtBook has given a password (only the reviewer account;
+`mobile/lib/passwordSignIn.ts`). It only signs in. The reviewer route is therefore in the app; what remains is the
+reviewer account and Review Club on live, and checks V1–V3 (`docs/m5/reviewer-access.md`). *(Until 29 Nov the
+password form existed only in the Staging app, so the live app had no dependable reviewer route.)*
 
 **Withdrawn (review, 23 Nov):** "reviewers sign in with their own Apple or Google identity". Neither store asks for
 that, and it is not dependable. We could not prepare that account (18+ answer, rules accepted, a booking to show and
