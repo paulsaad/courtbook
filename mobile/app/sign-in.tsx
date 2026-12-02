@@ -7,13 +7,13 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import * as WebBrowser from "expo-web-browser";
 import { supabase } from "../lib/supabase";
 import { AUTH_REDIRECT_URL } from "../lib/authRedirect";
-import { AUTH_RETURN_TEXT, readAuthReturn } from "../lib/authReturn";
 import { appleAvailable, signInWithApple } from "../lib/appleAuth";
 import { installedVariant } from "../lib/appIdentity";
 import { PASSWORD_HELP, PASSWORD_LINK, passwordErrorText, passwordReady, passwordSignInMode, type PasswordSignInMode } from "../lib/passwordSignIn";
 import { color, radius, TOUCH } from "../lib/theme";
 import { CODE_MAX, cleanCode, codeReady } from "../lib/otpCode";
 import { safeReturnPath } from "../lib/safeReturn";
+import { AUTH_RETURN_TEXT, readAuthReturn } from "../lib/authReturn";
 import { AlertText } from "../components/Text";
 
 type Stage = "email" | "code";
