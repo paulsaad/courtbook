@@ -49,7 +49,10 @@ beforeEach(() => {
     if (fn === "areas") return ok([{ code: "north", name_en: "North", name_ar: "", districts: [{ code: "batroun", name_en: "Batroun", name_ar: "" }] }, { code: "beirut", name_en: "Beirut", name_ar: "", districts: [] }]);
     return ok(null);
   });
-  from.mockImplementation(() => ({ select: () => ({ eq: () => ({ order: async () => ok([{ id: "t-batroun", name_en: "Batroun" }, { id: "t-kfar", name_en: "Kfar Abida" }]) }), in: async () => ok([]) }) }));
+  // per table: the sports catalogue used to get the towns' rows (no code), so Courts drew sport chips without keys
+  from.mockImplementation((table: string) => ({ select: () => ({ eq: () => ({ order: async () => ok(table === "sports"
+    ? [{ code: "padel", name_en: "Padel", active: true }, { code: "tennis", name_en: "Tennis", active: true }]
+    : [{ id: "t-batroun", name_en: "Batroun" }, { id: "t-kfar", name_en: "Kfar Abida" }]) }), in: async () => ok([]) }) }));
 });
 
 describe("data layer", () => {
