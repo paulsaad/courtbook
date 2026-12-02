@@ -30,7 +30,7 @@ export const PHOTO_TEXT = {
   remove: "Remove photo",
   removeTitle: "Remove your photo?",
   removeBody: "Players in your games will see your initials instead.",
-  who: "Only you and players in your games can see it.",
+  who: "Optional. Only you and the players in your games can see it.",   // the website's wording (#191)
   offline: "You're offline. Connect and try again.",
   tooLarge: "That photo is too large. Pick a smaller one.",
   // texts follow Main's contract (docs/profile-photo/API.md, #189); HEIC is never sent: the phone re-encodes to JPEG
