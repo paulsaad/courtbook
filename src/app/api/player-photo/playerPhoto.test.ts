@@ -108,6 +108,45 @@ describe("processPhoto", () => {
   });
 });
 
+describe("formats: decided by the bytes, only JPEG, PNG and WebP (WP2.2)", () => {
+  const pic = (fmt: "png" | "webp" | "jpeg" | "gif" | "tiff") => sharp({ create: { width: 300, height: 200, channels: 3, background: { r: 10, g: 120, b: 60 } } })[fmt]().toBuffer();
+  it.each(["jpeg", "png", "webp"] as const)("%s is accepted and becomes a 256 px WebP", async (fmt) => {
+    const r = await processPhoto(await pic(fmt));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect((await sharp(r.webp).metadata()).format).toBe("webp");
+  });
+  it.each(["gif", "tiff"] as const)("%s is refused, though the library could read it", async (fmt) => {
+    expect(await processPhoto(await pic(fmt))).toEqual({ ok: false, reason: "not_image" });
+  });
+  it("an SVG is refused before it is rendered (even a tiny, valid one)", async () => {
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="red"/></svg>');
+    expect((await sharp(svg).metadata()).format).toBe("svg");                     // the control: the library would read it
+    expect(await processPhoto(svg)).toEqual({ ok: false, reason: "not_image" });
+  });
+  it("a PNG renamed .jpg and sent as image/jpeg is judged by its bytes (accepted as PNG); a text file named .png is refused", async () => {
+    const res = await upload.POST(form(new File([new Uint8Array(await pic("png"))], "x.jpg", { type: "image/jpeg" })));
+    expect(res.status).toBe(200);
+    calls = [];
+    const bad = await upload.POST(form(new File(["GIF89a not really"], "x.png", { type: "image/png" })));
+    expect(bad.status).toBe(415);
+  });
+  it("an animated WebP keeps one frame (no animation is stored)", async () => {
+    const frames = await sharp({ create: { width: 64, height: 128, channels: 3, background: "#123456" } }).webp().toBuffer();
+    const anim = await sharp(frames, { pages: -1 }).webp({ loop: 0 }).toBuffer();
+    const r = await processPhoto(anim);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect((await sharp(r.webp).metadata()).pages ?? 1).toBe(1);
+  });
+  it("a form field naming another player is ignored: the photo is always the caller's", async () => {
+    const body = new FormData();
+    body.append("file", new File([new Uint8Array(await pic("png"))], "x.png", { type: "image/png" }));
+    body.append("profile_id", OTHER); body.append("p_actor", OTHER);
+    const res = await upload.POST(new Request(`${SITE}/api/player-photo`, { method: "POST", headers: { origin: SITE, "sec-fetch-site": "same-origin" }, body }));
+    expect(res.status).toBe(200);
+    expect(calls.filter((c) => c.client === "service").every((c) => (c.args as { p_actor: string }).p_actor === ME)).toBe(true);
+  });
+});
+
 describe("pixel limit (decompression bomb)", () => {
   it("a small file holding a valid image just over the pixel limit is refused, not decoded", async () => {
     const { MAX_INPUT_PIXELS } = await import("@/lib/playerPhoto/process");

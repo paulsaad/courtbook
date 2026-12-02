@@ -1,0 +1,52 @@
+# Profile photos — native API contract (stable from #189; changes need a note on #191/#194 first)
+
+Everything a client may do with photos. The database decides who may see what; the server is the only writer.
+
+## Upload or replace — `POST /api/player-photo`
+- **Auth:** `Authorization: Bearer <Supabase access token>` (app), or the website's session cookie with a same-origin
+  request. A request carrying an Authorization header is judged by the token only and never by a cookie.
+- **Body:** `multipart/form-data`, one field `file`. Any other field is ignored: the photo is always the caller's.
+- **Accepted:** JPEG, PNG or WebP, judged by the bytes (name and declared type are ignored), at most **4 MB** and
+  **40 million pixels**. The app should send a JPEG with the longer side ≤ 1024 px.
+- **Stored:** a new 256 × 256 WebP ≤ 64 KB, EXIF and location removed; an animation keeps its first frame.
+- **Limit:** 10 attempts per account per hour, counted before decoding.
+
+| Status | Body | Meaning | App text |
+|---|---|---|---|
+| 200 | `{ "version": n }` | stored; `n` is new and higher than any earlier version | — |
+| 400 | `{ error }` | no `file` field (also an interrupted upload) | "Choose a photo to upload." |
+| 401 | `{ error }` | no, malformed, expired or revoked token | session ended: sign in again |
+| 403 | `{ error }` | account closed or suspended (website only: cross-site request) | the error text as sent |
+| 413 | `{ error }` | over 4 MB, or too many pixels | "That photo is too large. Please pick a smaller one." |
+| 415 | `{ error }` | not a JPEG, PNG or WebP image | "That file is not a photo we can read. Try a JPEG, PNG or WebP." |
+| 429 | `{ error }` | more than 10 attempts in the hour | the error text as sent |
+| 500 | `{ error }` | server or database problem | try again; keep the old photo |
+
+## Remove — `DELETE /api/player-photo` (same auth), or the database function `remove_player_photo()`
+200 `{ "removed": true }` whether or not a photo existed. Always the caller's own photo.
+
+## Read
+- `match_photo_versions(p_match)`: `[{ profile_id, version }]` for the players of that game whose photo the caller may
+  see now. No row means show initials.
+- `player_photo(p_subject)`: `[{ image (bytea, WebP), version }]` or no row. "No photo" and "not allowed" are the same.
+- `my_photo_version()`: the caller's own version or null.
+- Website route `GET /api/player-photo/<id>?v=<version>` (cookie or Bearer): `image/webp`, `Cache-Control: private,
+  no-cache`, `ETag "v<version>"`, 304 on a matching `If-None-Match`; 404 (never cached) for no photo, not allowed,
+  signed out or a malformed id.
+- **Cache:** key by `profile_id + version`. A new, removed or hidden photo has a new or no version, so it is never served
+  from a stale entry. Re-read versions whenever the game screen is shown.
+
+## Who sees a photo (decided per request, as the caller)
+The owner; the organiser and accepted players of a game shared with the owner that is not cancelled, until 30 days
+after it ended; never across a block (either direction); never while the owner is suspended or closing; never a
+pending requester; admins only as listed photo moderators, through reports.
+
+## Report a photo
+`report_content('player', <profile_id>, 'inappropriate', '<note starting "Profile photo">')`. Every player report keeps
+a copy of the reported player's photo for the photo moderators (0101). Website: "Profile photo: <note>"; app: "Profile
+photo. <note>". Both start with "Profile photo".
+
+## Deletion
+Closing an account hides the photo at once; the data step deletes it (an upload that overlapped the closure included).
+Moderation copies kept with a report follow the report's retention (180 days after closing; kept while open or on legal
+hold; 30 days after a hold is released) and are **not** deleted with the account. That is the one intended exception.
