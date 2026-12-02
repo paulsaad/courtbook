@@ -28,6 +28,11 @@ describe("player details before a court booking (website, as the app)", () => {
   it("wording for failures and the reason line", () => {
     expect(saveProblem({ message: "account_closed" })).toMatch(/closed/);
     expect(saveProblem({ message: "Failed to fetch" })).toMatch(/connection/);
+    // the database refuses a contact phone already on another account (unique profiles_phone_key): retrying cannot work
+    expect(saveProblem({ code: "23505", message: 'duplicate key value violates unique constraint "profiles_phone_key"', details: "Key (phone)=(+9613123456) already exists." }))
+      .toBe("This phone number is already on another CourtBook account. Enter a different number.");
+    // another unique violation is not about the phone
+    expect(saveProblem({ code: "23505", message: 'duplicate key value violates unique constraint "x_pkey"' })).toMatch(/Something went wrong/);
     expect(whyWeAsk(["phone"])).toBe("The club needs a number to reach you about this booking. We ask once.");
   });
   it("the details step returns to the exact selection", () => {

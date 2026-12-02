@@ -2,7 +2,8 @@
 // website and database API (see run.sh). Each step acts through the page and checks the database.
 //   P1  signed out: choosing a time asks to sign in, and comes back to that time
 //   P2  a new player is asked once to confirm they are 18 or over, then returns to the club
-//   P3  Reserve asks for a name and contact phone the first time, then returns with the same time selected
+//   P3  Reserve asks for a name and contact phone the first time (a number already on another account is refused
+//       with its reason), then returns with the same time selected
 //   P4  Reserve books it: the booking page opens; the database has one confirmed app booking for this player
 //   P5  the club page now shows that time as booked; My bookings lists it
 //   P6  the player cancels it from the booking page
@@ -91,7 +92,14 @@ try {
   await page.waitForURL((u) => u.pathname === "/details", { timeout: 15000 }).catch(() => {});
   check(new URL(page.url()).pathname === "/details", "P3a the first Reserve asks for a name and contact phone", page.url());
   check(q(`select count(*) from bookings where player_id = '${NEW}'`) === "0", "P3b nothing is booked yet");
+  // a number already on another account (the fixture player's +961 70 000 002) is refused: the player is told why
   await page.getByLabel("Name").fill("Nadia Test");
+  await page.getByLabel("Contact phone").fill("70 000 002");
+  await page.getByRole("button", { name: "Save and continue" }).click();
+  const inUse = page.getByText("This phone number is already on another CourtBook account. Enter a different number.");
+  check(await inUse.waitFor({ timeout: 10000 }).then(() => true, () => false) && new URL(page.url()).pathname === "/details",
+    "P3e a phone already on another account is refused with a clear reason, and the player stays on the form");
+  check(q(`select coalesce(phone, '-') from profiles where id = '${NEW}'`) === "-", "P3f nothing was saved");
   await page.getByLabel("Contact phone").fill(PHONE_LOCAL);
   await page.getByRole("button", { name: "Save and continue" }).click();
   await page.waitForURL((u) => u.pathname === "/club/batroun", { timeout: 15000 }).catch(() => {});
