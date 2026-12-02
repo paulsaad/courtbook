@@ -24,6 +24,9 @@ for name in ("LIVE_DB_URL", "BACKUP_PASSPHRASE"):
 ALLOWED["LIVE_DB_URL"].add("live-db")             # live-db.yml: the live rollout (main only, Paul approves)
 for name in ("CRON_SECRET", "CRON_SECRET_STAGING", "VERCEL_BYPASS_STAGING", "DELETION_RETRY_URL_STAGING"):
     ALLOWED[name] = {"staging-deletion-retry"}
+# The staging website's automation bypass also opens the deployed site for staging-db's deployed_accept (2 Dec): it
+# passes Vercel's login wall for the staging address only; it is no database or API credential.
+ALLOWED["VERCEL_BYPASS_STAGING"] = {"staging-deletion-retry", "staging-db"}
 for name in ("AUTH_MONITOR_HEALTHCHECKS", "AUTH_MONITOR_LOGS_TOKEN", "AUTH_MONITOR_SENTRY_CRONS"):
     ALLOWED[name] = {"auth-monitor"}
 PUBLIC = {"STAGING_SUPABASE_URL", "STAGING_ANON_KEY", "SENTRY_DSN", "GITHUB_TOKEN"}  # stay repository-level

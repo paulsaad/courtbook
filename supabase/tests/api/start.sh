@@ -44,7 +44,7 @@ db-pool = 20
 CONF
 nohup "$BIN" /tmp/courtbook-api/pgrst.conf > /tmp/courtbook-api/pgrst.log 2>&1 &
 echo $! > /tmp/courtbook-api/pgrst.pid
-nohup node supabase/tests/api/proxy.mjs > /tmp/courtbook-api/proxy.log 2>&1 &
+API_JWT_SECRET=$SECRET nohup node supabase/tests/api/proxy.mjs > /tmp/courtbook-api/proxy.log 2>&1 &
 echo $! > /tmp/courtbook-api/proxy.pid
 for i in $(seq 1 40); do curl -s -o /dev/null http://127.0.0.1:54329/rest/v1/ && break; sleep 0.5; done
 code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:54329/rest/v1/clubs?select=id\&limit=1)
