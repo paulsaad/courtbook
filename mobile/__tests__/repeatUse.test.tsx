@@ -171,6 +171,41 @@ describe("Where I play (areas screen)", () => {
     await waitFor(() => expect(alert).toHaveBeenCalledWith("Not saved", "You can keep up to 10 areas."));
     alert.mockRestore();
   });
+  // 2 Dec: a save with no answer may have reached the server. Say so, and re-read the saved list (a read, never a
+  // second save), so the screen ends showing what the server has.
+  it.each([
+    ["an error with no server answer", async () => ({ data: null, error: { message: "TypeError: Network request failed", code: "" } })],
+    ["a thrown network failure", async () => { throw new TypeError("Network request failed"); }],
+  ])("no answer (%s): 'Not confirmed', not 'Not saved', and the saved list is re-read", async (_name, lost) => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const base = rpc.getMockImplementation()!;
+    rpc.mockImplementation(async (fn: string, a?: Record<string, unknown>) => {
+      if (fn !== "set_playing_areas") return base(fn, a);
+      // the save reached the server; only its answer is lost
+      prefs = { asked: true, last: null, areas: [{ governorate: "beirut", district: null, town: null, label: "Beirut" }] };
+      return lost();
+    });
+    await render(wrap(<Areas />));
+    fireEvent.press(await screen.findByTestId("areas-add"));
+    fireEvent.press(await screen.findByTestId("gov-beirut"));
+    fireEvent.press(await screen.findByTestId("all-beirut"));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("Not confirmed", "We couldn't confirm your areas were saved. Check your connection and try again."));
+    expect(alert).not.toHaveBeenCalledWith("Not saved", expect.anything());
+    expect(await screen.findByRole("button", { name: "Remove Beirut" })).toBeTruthy();
+    expect(calls().filter((c) => c === "set_playing_areas")).toHaveLength(1);
+    alert.mockRestore();
+  });
+  it("a server error that answered is still 'Not saved', without the connection advice", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    const base = rpc.getMockImplementation()!;
+    rpc.mockImplementation(async (fn: string, a?: Record<string, unknown>) => (fn === "set_playing_areas" ? { data: null, error: { message: "internal error", code: "XX000" } } : base(fn, a)));
+    await render(wrap(<Areas />));
+    fireEvent.press(await screen.findByTestId("areas-add"));
+    fireEvent.press(await screen.findByTestId("gov-beirut"));
+    fireEvent.press(await screen.findByTestId("all-beirut"));
+    await waitFor(() => expect(alert).toHaveBeenCalledWith("Not saved", "Couldn't save your areas. Try again."));
+    alert.mockRestore();
+  });
 });
 
 describe("Courts tab: last area and saved areas", () => {
