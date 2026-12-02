@@ -5,9 +5,10 @@ import { fitLabel, rangeLabel } from "@shared/levels";
 import { BEIRUT, localDate } from "./gameFilters";
 import { shiftDate } from "@shared/time";
 import type { GameFilters } from "./gameFilters";
-import { gameView, organiserActions, type Banner, type GameView, type OrganiserAction, type Primary, type Secondary } from "./gameState";
+import { gameView, organiserActions, outHow, type OutHow, type Banner, type GameView, type OrganiserAction, type Primary, type Secondary } from "./gameState";
 import { loadView, splitPeople, useGame, useGamePeople, useOpenGames, type LoadView } from "./games";
 import { useSafety } from "./safety";
+import { useActivity } from "./activity";
 import { GAME_WRITES_AVAILABLE, JOIN_LATER_TEXT, MANAGE_LATER_TEXT, useGameActions } from "./gameActions";
 import type { GameDetail, ParticipantRow } from "./gameTypes";
 
@@ -72,6 +73,8 @@ export type DetailOptions = {
   /** Report a game (M3-S, stage 4). */
   report: boolean;
   now?: Date;
+  /** Removed or declined, from the player's notices (gameState.outHow). */
+  how?: OutHow;
 };
 
 const SECONDARY_NEEDS_WRITES = new Set<Secondary>(["withdraw", "leave", "manage", "hide"]);
@@ -83,7 +86,7 @@ const SECONDARY_NEEDS_WRITES = new Set<Secondary>(["withdraw", "leave", "manage"
  * players; for anyone else it is empty and only counts are shown.
  */
 export function detailSections(d: GameDetail, people: ParticipantRow[] | undefined, o: DetailOptions): DetailSection[] {
-  const v = gameView(d);
+  const v = gameView(d, o.how);
   const tz = d.club_timezone ?? undefined;
   const organiser = d.organizer_name?.trim() || null;
   const out: DetailSection[] = [
@@ -137,7 +140,10 @@ export function useGameScreen(id: string | undefined, { signedIn }: { signedIn: 
     signedIn, online, hasData: q.data !== undefined, dataIsNull: q.data === null,
     isPending: q.isPending, fetchStatus: q.fetchStatus, error: q.error,
   });
-  const sections = load.kind === "ready" && detail ? detailSections(detail, people.data, features) : null;
+  // only matters to a player who is out of the game: their own notices say whether they were removed or declined
+  const notices = useActivity({ signedIn: signedIn && detail?.my_status === "declined" });
+  const how = detail && id ? outHow(notices.data, id) : "unknown";
+  const sections = load.kind === "ready" && detail ? detailSections(detail, people.data, { ...features, how }) : null;
   const refetch = () => { void q.refetch(); if (namesVisible) void people.refetch(); };
   return { load, detail, sections, actions, features, safety, refetch, refreshing: q.isRefetching || people.isRefetching };
 }
