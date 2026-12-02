@@ -60,7 +60,9 @@ export function saveProblem(error: unknown): string {
   const e = (error ?? {}) as { message?: unknown };
   const msg = typeof e.message === "string" ? e.message : "";
   if (/account_closed/.test(msg)) return "This account is closed, so its details can't be changed.";
-  if (/network|fetch|timeout|abort|offline/i.test(msg)) return "Not saved. Check your connection and try again.";
+  // No answer: the save may have reached the server, so don't say "Not saved". Saving again is the player's choice (never
+  // automatic) and harmless: it writes the same values. Same sentence in the app (mobile/lib/myProfile.ts), 2 Dec.
+  if (/network|fetch|timeout|abort|offline/i.test(msg)) return "We couldn't confirm it was saved. Check your connection and save again.";
   return "Not saved. Something went wrong — try again.";
 }
 

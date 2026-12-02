@@ -28,6 +28,8 @@ describe("player details before a court booking (website, as the app)", () => {
   it("wording for failures and the reason line", () => {
     expect(saveProblem({ message: "account_closed" })).toMatch(/closed/);
     expect(saveProblem({ message: "Failed to fetch" })).toMatch(/connection/);
+    // a lost answer may have been saved: never "Not saved" (review of #159, 2 Dec)
+    for (const m of ["Failed to fetch", "Network request failed", "timeout", "AbortError"]) expect(saveProblem({ message: m })).toBe("We couldn't confirm it was saved. Check your connection and save again.");
     expect(whyWeAsk(["phone"])).toBe("The club needs a number to reach you about this booking. We ask once.");
   });
   it("the details step returns to the exact selection", () => {
@@ -41,7 +43,7 @@ describe("player details before a court booking (website, as the app)", () => {
     for (const s of [PHONE_HELP, PHONE_PRIVACY, whyWeAsk(["name", "phone"]), whyWeAsk(["name"]), whyWeAsk(["phone"]),
       "Enter your name, as the club should see it.", "Enter a phone number the club can reach you on.",
       "That doesn't look like a full phone number. For a number outside Lebanon, start with + and the country code.",
-      "This account is closed, so its details can't be changed.", "Not saved. Check your connection and try again.", UNREADABLE]) {
+      "This account is closed, so its details can't be changed.", "We couldn't confirm it was saved. Check your connection and save again.", UNREADABLE]) {
       expect(a.includes(s) || a.includes(s.replace("'", "\\'")), s).toBe(true);
     }
   });

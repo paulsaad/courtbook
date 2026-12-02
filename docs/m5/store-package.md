@@ -76,12 +76,19 @@ step 3.
 Tracking: **No** (no data used to track across other companies' apps or websites; no advertising identifier; no
 data brokers).
 
+**The app's privacy manifest mirrors this table** (`mobile/app.json` → `ios.privacyManifests.NSPrivacyCollectedDataTypes`,
+one entry per "Yes" row, same "linked", no tracking, purpose App Functionality; checked by
+`mobile/__tests__/privacyManifest.test.ts`). It lists what CourtBook itself collects, including through its own Sentry
+and Supabase use. The SDK manifests bundled today (Expo modules, React Native) declare required-reason APIs only, no
+collected data. Change a row here and in `app.json` together, and App Store Connect's answers to match.
+
 | Apple data type | Collected | Linked to user | Purpose | Why (code) |
 | --- | --- | --- | --- | --- |
 | Contact Info → Name | Yes | Yes | App Functionality | profile name, shown to clubs and game partners |
 | Contact Info → Email Address | Yes | Yes | App Functionality | sign-in |
 | Contact Info → Phone Number | Yes (optional) | Yes | App Functionality | optional, for the club about a booking |
-| User Content → Other User Content | Yes | Yes | App Functionality | game chat, game notes, reports (with a copy of the reported content) |
+| User Content → Emails or Text Messages | Yes | Yes | App Functionality | game chat (in-app messages between a game's players; Apple counts non-SMS messages here). Decided 1 Dec |
+| User Content → Other User Content | Yes | Yes | App Functionality | game notes, reports (with a copy of the reported content) |
 | User Content → Customer Support | Yes | Yes | App Functionality | "Report an app problem / Suggest an improvement" (`send_feedback`) |
 | Identifiers → User ID | Yes | Yes | App Functionality | account ID |
 | Identifiers → Device ID | **Yes** (declared, decided 23 Nov) | No | App Functionality | native crash reports carry a random installation ID (§9 E2). No native filter is planned for it |
