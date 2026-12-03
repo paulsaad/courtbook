@@ -33,6 +33,11 @@ const SHOTS = [
   ["05-play-games", "player", "/play", ["mobile", "desktop"]],
   ["06-courts", "player", "/courts", ["mobile", "desktop"]],
   ["07-booking", "player", `/bookings/${ids.booking}`, ["mobile", "desktop"]],
+  ...(ids.fees ? [
+    // #199 evidence inside the ticket: the fee from each booking's own payment record (the club is back at the desk)
+    ["07b-booking-fee-kept", "player", "/bookings/e2e0f000-0000-4000-8000-000000000001", ["mobile", "desktop"]],
+    ["07c-booking-club-cancelled-fee-owed-back", "player", "/bookings/e2e0f000-0000-4000-8000-000000000002", ["mobile", "desktop"]],
+  ] : []),
   ["08-game", "player", `/matches/${ids.match}`, ["mobile", "desktop"]],
   ["09-club-games", "player", "/club/batroun/matches", ["mobile"]],
   ["10-profile", "player", "/profile", ["mobile"]],
