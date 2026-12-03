@@ -1,6 +1,7 @@
 # M5 — App Store and Google Play readiness package (CourtBook)
 
-Branch `m5-store-readiness`, 23 Nov 2026. Draft for review. Nothing submitted, no account changed, nothing published.
+Branch `m5-store-readiness`, 23 Nov 2026; **updated 29 Nov for 0.5.0** (profile photos, reviewer access, Paul's publisher
+decisions). Draft for review. Nothing submitted, no account changed, nothing published.
 Requirements were checked against Apple's and Google's current pages on 23 Nov 2026 (sources at the end).
 Every answer below was checked against the code (evidence: `docs/m5/privacy-evidence.md`).
 
@@ -24,8 +25,10 @@ Legend:
 | Permissions (§5) | **Ready.** Today: nothing to declare beyond Sign in with Apple. **From the native build with #20 (Near me):** one while-in-use, approximate location permission on each platform (iOS purpose string; Android coarse location), asked only on a tap; no store declaration form needed (no background location). Privacy answers unchanged (§2, §3) |
 | Listing text (§6) | **Drafted**; app name and support URL: **Paul** |
 | Screenshots and graphics (§7) | **Eng** after the store build exists; specifications below |
-| Reviewer access (§8) | **Approved in principle (23 Nov):** one dedicated, player-only reviewer account with a password, on Supabase's existing sign-in. Built closer to store submission (E7). Label and server-side restriction: decided then |
-| Sign in with Apple token revocation on deletion (§9 E1) | **Eng, blocked on Account.** Where it runs is decided (L14, 24 Nov: the existing Next.js backend); it needs the company's Sign in with Apple key |
+| Reviewer access (§8) | **Built (E7, draft #125):** "Sign in with a password" in the live app, and deletion confirmed by password. The account itself: Paul (`docs/m5/reviewer-access.md`) |
+| Profile photos (0101, 0.5.0) | **Website only in 0.5.0**: the app has no photo code and no photo permission, so the app's store answers (§2, §3) are unchanged. `/privacy` and `/delete-account` now describe photos (drafts; Q items marked for the lawyer). Rows ready for the first app version that shows or uploads them (§2, §3) |
+| Publisher (Paul, 29 Nov) | **Apple: the existing individual account** (seller shown as Paul). **Google: a personal account** (12 testers opted in for 14 days before production; the closed test is the pilot). **Lebanon only.** Real payments before the full public launch, not before closed testing. 18+ kept |
+| Sign in with Apple token revocation on deletion (§9 E1) | **Built, OFF (draft #124, on 0.5.0).** Needs the Sign in with Apple key from Paul's Apple account and five server settings |
 | Message filter word list (Apple 1.2) | **Paul**: the filter exists (0074) but its list is empty by design |
 | Developer accounts, D-U-N-S, store records (§9) | **Account / Paul** |
 
@@ -95,8 +98,9 @@ collected data. Change a row here and in `app.json` together, and App Store Conn
 | Purchases → Purchase History | Yes | Yes | App Functionality | bookings with their prices (paid at the desk today) |
 | Diagnostics → Crash Data | Yes | No | App Functionality | Sentry error reports: no account, name, email or IP; error text withheld. Native crashes also carry an installation ID and device details (§9 E2) |
 | Other Data → Other Data Types | Yes | Yes | App Functionality | 18+ answer, sports and playing level, community-rules acceptance |
+| User Content → Photos or Videos | **No in 0.5.0** (photos are added and shown on the website only). **Yes** from the first app version that shows or uploads them | Yes | App Functionality | not used for tracking |
 | Location → Coarse Location | **Yes, for now** | No | App Functionality | Sentry derives country and city for app error reports. Remove this row only after the prepared Sentry change is applied **and verified** (§9 E2b). **Near me (M14, #20) does not add to this row:** the approximate position is used only on the phone to sort clubs and is never sent, and Apple does not count data processed only on the device as collected |
-| Health, Financial (payment) info, Sensitive info, Contacts, Browsing/Search history, Usage data, Performance data, Audio/Photos, Precise location | No | — | — | none collected |
+| Health, Financial (payment) info, Sensitive info, Contacts, Browsing/Search history, Usage data, Performance data, Audio, Precise location | No | — | — | none collected |
 
 Notes:
 - **App Functionality** includes "minimize app crashes" in Apple's definitions; there is no analytics use.
@@ -132,7 +136,8 @@ Notes:
 | App info and performance → Diagnostics | Yes | No | Analytics |
 | Device or other IDs | **Yes** (declared; §9 E2) | No | Analytics |
 | Location → Approximate location | **Yes, for now** (§9 E2b; derived by Sentry for error reports) | No | Analytics |
-| Precise location, Financial (payment info), Health, Photos/videos, Audio, Files, Calendar, Contacts, Web browsing, Installed apps, Search history | No | — | — |
+| Photos and videos → Photos | **No in 0.5.0** (website only). From the first app version with photos: **Yes**, deletable (remove, or delete the account). Whether showing it to a shared game's players is "sharing": Legal (Play exempts transfers the user initiates and expects) | Yes | App functionality |
+| Precise location, Financial (payment info), Health, Videos, Audio, Files, Calendar, Contacts, Web browsing, Installed apps, Search history | No | — | — |
 
 ## 4. Age rating and target audience
 
@@ -167,54 +172,72 @@ Notes:
 | --- | --- | --- |
 | Android | INTERNET, VIBRATE (normal permissions); SYSTEM_ALERT_WINDOW and external storage explicitly removed (`blockedPermissions`). **From the native build that includes #20 (Near me):** ACCESS_COARSE_LOCATION, asked only when the player taps Near me; ACCESS_FINE_LOCATION and ACCESS_BACKGROUND_LOCATION blocked (`check-native-config`) | None: Play's location declaration form applies to background location, which is blocked. Target API 36 (meets the 31 Aug 2026 rule) |
 | iOS | No camera, photos, contacts, microphone or tracking strings. **From the native build that includes #20:** one location string, while in use only: "CourtBook uses your approximate location only while you use the app, to show the nearest clubs. Your location stays on your phone." Full accuracy, always and background off. Privacy manifest present (4 required-reason APIs, no tracking); `ITSAppUsesNonExemptEncryption = false`; Sign in with Apple capability | Export compliance: already answered "no non-exempt encryption". App Tracking Transparency: not used. Review notes: say that Near me is optional and an area can be chosen instead |
-| Both | No push notifications, no background location, no in-app purchases (today) | — |
+| Both | No push notifications, no background location, no in-app purchases (today). **0.5.0: no photo-library or camera permission** (profile photos are website only). An app version that uploads photos needs an iOS photo-library purpose string; Android's system photo picker needs no permission | — |
 
 New native permissions or SDKs: **none added by this branch** (rule kept). The location permission above arrives
 with #20 and needs a new store build; the answers in §2 and §3 stay true with it (24 Nov).
 
-## 6. Listing metadata (draft — Paul approves wording and name)
+## 6. Listing metadata (updated 29 Nov for 0.5.0; name provisional until L18)
 
-| Field | Apple limit | Google limit | Draft |
+| Field | Limit | Text | Length |
 | --- | --- | --- | --- |
-| App name | 30 | 30 | **CourtBook** (Paul: confirm, and check the name is free in both stores) |
-| Subtitle (Apple) / Short description (Google) | 30 / 80 | — / 80 | Apple: "Book courts. Find players." Google: "Book padel and tennis courts in Lebanon and find players for your game." |
-| Category | — | — | Sports (both) |
-| Keywords (Apple) | 100 | — | padel,tennis,court,booking,club,players,game,sports,Lebanon,Tripoli,Batroun |
-| Promotional text (Apple) | 170 | — | "Book a court at your club in seconds, and find players at your level for your next game." |
-| Copyright (Apple) | — | — | "© 2026 [operator]" (Paul) |
+| App name | 30 | **CourtBook** (provisional, L18; reserve it by creating the App Store Connect record) | 9 |
+| Apple subtitle | 30 | `Book courts. Find players.` | 26 |
+| Apple promotional text | 170 | `Book a court at your club in a few taps, see what's free, and find players at your level for your next game. Free to use; you pay the club as usual.` | 148 |
+| Apple keywords | 100 | `padel,tennis,football,squash,basketball,volleyball,badminton,court,booking,club,game,players,Lebanon` | 100 |
+| Google short description | 80 | `Book sports courts at your club in Lebanon and find players for your next game.` | 79 |
+| Category | — | Apple: Sports (secondary Lifestyle). Google: Sports | |
+| Price, availability | — | Free, no in-app purchases; **Lebanon only** | |
+| Copyright (Apple) | — | `© 2026 <seller name>`: the individual Apple account's name today | |
 
-**Description (both stores, 4000 limit):**
-> CourtBook is the simple way to play padel and tennis in Lebanon.
+**Description (both stores, ≤ 4,000):**
+> CourtBook makes it easy to book a court and get a game together in Lebanon.
 >
-> Book a court: see which courts are free at your club, pick a time and book. You pay the club at the desk as usual.
-> Cancel from the app before your booking starts.
+> BOOK A COURT
+> See which courts are free at your club, pick a time and book in a few taps. You pay the club at the desk, as usual. Your bookings are in one place, and you can cancel from the app before the club's cancellation time.
 >
-> Find a game: post a game for your level, or join one near you. Players in the game can chat to organise it.
+> FIND A GAME
+> Post a game for your sport and level, or ask to join one. The organiser accepts players, and everyone in the game can chat to sort out the details.
 >
-> Know your club: opening hours, courts, prices, how to get there, and how to contact the club.
+> FIND YOUR CLUB
+> Browse clubs by area, or use Near me to see the closest ones. Your location stays on your phone. Save your favourite clubs and areas. Each club page shows opening hours, courts, prices, directions and how to contact the club.
 >
-> Safe by design: CourtBook is for adults (18+). Community rules apply to every chat. You can report a message, a game or
-> a player, and block anyone. Our team reviews reports.
+> YOUR LEVEL, YOUR SPORTS
+> Set your sports and playing level, so games match players who suit each other.
 >
-> You can delete your account at any time from your profile.
+> SAFE BY DESIGN
+> CourtBook is for adults (18+). Community rules apply to every chat. Report a message, a game or a player, or block anyone, in one tap. Our team reviews every report.
+>
+> YOUR DATA
+> No ads and no tracking. You can delete your account at any time from your profile.
 
-Check before submission: the description must not mention in-app payment until it exists, nor clubs that are not live.
+Check before submission: remove any sport whose clubs are not live; never mention online payment before M12; mention
+profile photos only in a version whose app shows them (0.5.0 does not).
+
+**Age rating (both stores; see §4):** the store rating describes content; CourtBook's 18+ account rule is enforced in the
+app and the database. Apple: answer the questionnaire (user-generated content and messaging: yes), then set 18+.
+Google: the IARC questionnaire gives the regional ratings; Target audience is set separately to 18 and over only.
 
 ## 7. Screenshots and graphics
 
 | Store | Required | Specification (checked 23 Nov 2026) |
 | --- | --- | --- |
-| Apple | iPhone screenshots, at least 1 (up to 10) | "iPhone with Dynamic Island (medium display)": **1179 × 2556 or 1206 × 2622** portrait, PNG/JPEG, no transparency. **No iPad set**: the app does not support iPad (`supportsTablet: false`) |
+| Apple | iPhone screenshots, at least 1 (up to 10) | "iPhone with Dynamic Island (medium display)": **1179 × 2556 or 1206 × 2622** portrait, PNG/JPEG, no transparency (rechecked 29 Nov). Native size from an iPhone 15/16 (1179 × 2556) or 17 (1206 × 2622), side + volume-up, on the TestFlight build. **No iPad set** (`supportsTablet: false`) |
 | Apple | App icon | Taken from the build: `mobile/assets/icon.png` is 1024 × 1024 RGB, no alpha — ready |
 | Google | App icon | **512 × 512, 32-bit PNG, ≤ 1 MB** — to export from the same artwork (Eng, 10 min) |
 | Google | Feature graphic | **1024 × 500**, required to publish — Paul/designer |
-| Google | Phone screenshots | at least 2 (up to 8); shortest side ≥ 320 px, longest ≤ 3840 px |
+| Google | Phone screenshots | at least 2 (up to 8); JPEG or 24-bit PNG, no alpha; sides 320–3840 px; long side ≤ 2.3 × short side (rechecked 29 Nov). For promotion: at least 4 at ≥ 1080 px, 9:16 (1080 × 1920). The Maestro run's Pixel 6 shots (1080 × 2400, ratio 2.22) are accepted |
 
 Proposed set (5 screens, same for both stores): Courts (free times), Booking confirmation, Find a game, Game chat,
 Club info. Made from the **store build** with real (or clearly fictional) club data, after the demo club is hidden or
 renamed (M7). Not made now: tonight's staging builds are for acceptance only.
 
-## 8. Reviewer access (Apple 2.1, Google "Sign-in details") — approved in principle 23 Nov; built closer to submission
+## 8. Reviewer access (Apple 2.1, Google "Sign-in details") — **built 29 Nov (E7, draft #125)**
+
+**Built:** the live app shows "Sign in with a password" (always, from the installed bundle ID; never hidden, never a
+build switch that an update could drop), and deletion's code step offers "I sign in with a password". Creating,
+preparing, entering and rotating the account: `docs/m5/reviewer-access.md`. The design record below is kept; its
+pending label decision is settled by the built wording.
 
 **What the stores require** (official pages, read 23 Nov 2026):
 - Apple 2.1(a): if the app has a login, include **demo account info**. A built-in demo mode is accepted only **with
@@ -300,12 +323,15 @@ Recommended before public launch. Availability on our Supabase plan is still to 
 - Provider list and transfers; "sharing with clubs" answer for Google; liability clause; consent wording.
 
 ### Accounts (Paul, outside the code)
-- **Apple Developer Program as an organisation** (company, D-U-N-S number) and **Google Play organisation account**
-  (company, D-U-N-S; organisation accounts are exempt from the 12-tester / 14-day closed test that applies to new
-  personal accounts).
+- **Decided 29 Nov (Paul):** the existing **individual** Apple Developer account for the first release, and a
+  **personal** Google Play account. Play production therefore needs a closed test with **at least 12 testers opted in
+  continuously for 14 days** first; the pilot is that test. Organisation accounts (D-U-N-S) are not pursued now.
+- **Play account created 29 Nov (Paul):** personal account registered and paid; identity and device verification may
+  still be pending. Next: finish verification, create the app, invite the 12+ testers.
 - App records in App Store Connect and Play Console (bundle / package `app.courtbook.mobile`), availability: **Lebanon
   only** (L2). No EU distribution, so no EU trader-status declaration is needed at launch.
-- Sign in with Apple key for the server (needed by E1).
+- Sign in with Apple key for the server (needed by E1). **E1 stays off until then; App Store submission is blocked
+  until its production activation checks and the end-to-end test RV-E1 pass** (`docs/m5/apple-revocation.md`).
 
 ### Engineering
 | # | Work | Needs a native build? |
