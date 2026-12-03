@@ -18,6 +18,7 @@ import { isNetworkFailure } from "@/lib/actionError";
 import { DESK_UNCONFIRMED, DESK_UNREACHABLE, deskStateShown, landed, type Reader } from "./landed";
 import { changedElsewhere, describeChange, type Current } from "./changed";
 import { moveBooking } from "./moveBooking";
+import { sportLabel } from "@/lib/labels";
 
 type Props = { club: Club; courts: Court[]; bookings: Booking[]; blocks: Block[]; date: string; view: StaffView; sport: string | null; court: string | null; loadFailed?: boolean; sportNames: Record<string, string>;
   /** the address named a view or sport (then it is used as is, and remembered on desktop) */
@@ -712,7 +713,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   const courtHead = (c: Court, extra = "") => (
     <div key={c.id} className={`px-1 text-center text-sm lg:sticky lg:top-0 lg:z-10 ${draftOn(c.id, date) ? "rounded-t-lg bg-draft-soft lg:bg-draft-soft" : "lg:bg-paper"} ${extra}`}>
       <div className={`font-medium leading-tight lg:text-[15px] ${draftOn(c.id, date) ? "text-draft" : ""}`}>{c.name}</div>
-      <div className="text-xs text-muted">{sportNames[c.sport] ?? c.sport}</div>
+      <div className="text-xs text-muted">{sportLabel(c.sport, sportNames[c.sport])}</div>
     </div>
   );
 
@@ -729,7 +730,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
           {view === "week" ? (
             <div className="leading-tight">
               <div className="text-2xl font-semibold tracking-tight">Week of {formatInTimeZone(clubLocalToUtc(wkStart, "12:00", club.timezone), club.timezone, "d MMM")}</div>
-              <div className="text-sm text-muted">{weekAll ? `All ${sport ? `${sportNames[sport] ?? sport} ` : ""}courts` : weekCourt?.name ?? "No courts"}</div>
+              <div className="text-sm text-muted">{weekAll ? `All ${sport ? `${sportLabel(sport, sportNames[sport])} ` : ""}courts` : weekCourt?.name ?? "No courts"}</div>
             </div>
           ) : (
             <div className="flex items-end gap-3">
@@ -789,7 +790,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
             <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All sports</Link>
             {sports.map((sp) => (
-              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{sportNames[sp] ?? sp}</Link>
+              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
             ))}
           </div>
         )}
@@ -1092,7 +1093,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         </div>
       )}
       {isDesktop && (view === "grid" || view === "list") && typeof document !== "undefined" && createPortal(
-        <PrintDay club={club} title={`${dayName} ${dayNum} ${monthName}`} sport={sport ? sportNames[sport] ?? sport : null}
+        <PrintDay club={club} title={`${dayName} ${dayNum} ${monthName}`} sport={sport ? sportLabel(sport, sportNames[sport]) : null}
           rows={listRows} courtName={courtName} bookings={shownBookings.length} blocks={shownBlocks.length} />,
         document.body,
       )}

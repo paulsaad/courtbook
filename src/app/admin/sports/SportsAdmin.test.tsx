@@ -18,7 +18,7 @@ vi.mock("@/lib/supabase/client", () => ({
     },
   }),
 }));
-const { default: SportsAdmin, codeFromName, parseAliases, sportError, CODE_RULE } = await import("./SportsAdmin");
+const { default: SportsAdmin, codeFromName, parseAliases, sportError, CODE_RULE, UNCERTAIN } = await import("./SportsAdmin");
 
 const rows = [
   { code: "padel", name_en: "Padel", name_ar: "بادل", aliases: [], active: true },
@@ -41,12 +41,38 @@ describe("admin Sports (F15)", () => {
     expect(parseAliases("ping pong, Ping Pong , ,tt")).toEqual(["ping pong", "tt"]);
     expect(parseAliases("")).toEqual([]);
   });
-  it("the database's refusals in words; never raw text", () => {
-    expect(sportError({ message: 'duplicate key value violates unique constraint "sports_name_en_unique"', code: "23505" })).toMatch(/English name/);
-    expect(sportError({ message: 'duplicate key value violates unique constraint "sports_pkey"', code: "23505" })).toMatch(/code already exists/);
-    expect(sportError({ message: "sport_code_permanent" })).toMatch(/can't be changed/);
-    expect(sportError({ message: 'new row violates row-level security policy for table "sports"', code: "42501" })).toMatch(/Only admins/);
-    expect(sportError({ message: "something with Jana in it" })).not.toContain("Jana");
+  it("the database's refusals in words (nothing changed); anything else is uncertain; never raw text", () => {
+    expect(sportError({ message: 'duplicate key value violates unique constraint "sports_name_en_unique"', code: "23505" })).toEqual({ text: expect.stringMatching(/English name.*Nothing was changed/), uncertain: false });
+    expect(sportError({ message: 'duplicate key value violates unique constraint "sports_pkey"', code: "23505" }).text).toMatch(/code already exists/);
+    expect(sportError({ message: "sport_code_permanent" }).text).toMatch(/can't be changed/);
+    expect(sportError({ message: 'new row violates row-level security policy for table "sports"', code: "42501" }).text).toMatch(/Only admins/);
+    for (const e of [{ message: "TypeError: fetch failed" }, { message: "", code: "PGRST000" }, { message: "upstream timeout", code: "57014" }, null]) {
+      expect(sportError(e)).toEqual({ text: UNCERTAIN, uncertain: true });
+    }
+    expect(sportError({ message: "something with Jana in it" }).text).not.toContain("Jana");
+    expect(UNCERTAIN).not.toMatch(/nothing (was )?changed/i);
+  });
+  it("an uncertain answer (lost, time-out, server error): says so and reloads the list; never 'nothing was changed'", async () => {
+    answer = { error: { message: "TypeError: fetch failed" } };
+    render(<SportsAdmin rows={rows} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Turn on" })[0]);
+    expect((await screen.findByRole("alert")).textContent).toBe(UNCERTAIN);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+  it("…the same when adding and when editing", async () => {
+    answer = { error: { message: "", code: "PGRST000" } };
+    render(<SportsAdmin rows={rows} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add a sport" }));
+    fireEvent.change(screen.getByPlaceholderText(/English name/), { target: { value: "Cricket" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add sport" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(UNCERTAIN);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    cleanup(); refresh.mockClear();
+    render(<SportsAdmin rows={rows} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(UNCERTAIN);
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
   it("lists every sport with its state and code; table tennis shows it is off", () => {
     render(<SportsAdmin rows={rows} />);

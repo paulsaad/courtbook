@@ -11,6 +11,7 @@ import type { ClubMedia } from "@/lib/media";
 import { friendlyError } from "@/lib/types";
 import { clubPoint, linkWithoutPoint, pointFromMapLink } from "@/lib/places";
 import type { Governorate, Sport, Town, TownWithArea } from "@/lib/geo";
+import { sportLabel } from "@/lib/labels";
 
 type ClubRow = {
   id: string; name: string; slug: string; active: boolean; timezone: string; location_url: string | null;
@@ -260,7 +261,7 @@ function Courts({ clubId, courts, sports, busy, run }: { clubId: string; courts:
   const [name, setName] = useState("");
   const [confirmOff, setConfirmOff] = useState<string | null>(null);
   const [sport, setSport] = useState(sports[0]?.code ?? "other");
-  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
+  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
   const [surface, setSurface] = useState("");
   return (
     <section className={section}>

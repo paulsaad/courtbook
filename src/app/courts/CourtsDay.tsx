@@ -15,6 +15,7 @@ import { clubPoint, coarsen, distanceLabel, sortByDistance, type LatLng, type Pl
 import { IconSearch } from "@/components/Icons";
 import BookSheet, { type SheetClub } from "./BookSheet";
 import { placeLine } from "@/app/club/[slug]/ClubHeader";
+import { sportLabel } from "@/lib/labels";
 
 export type DaySlot = {
   club_id: string; club_name: string; slug: string; town: string | null; district: string | null; price_from: number | null; sports: string[];
@@ -63,7 +64,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [showAll, setShowAll] = useState<Record<string, boolean>>({});
   const stripRef = useRef<HTMLDivElement>(null);
-  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
+  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
   const playing = usePlaying(signedIn);
   const [fromAccount, setFromAccount] = useState(false);
   const [near, setNear] = useState<Near>({ status: "off", origin: null });

@@ -21,14 +21,16 @@ export default async function ClubMatches({ params }: { params: Promise<{ slug: 
     supabase.from("bookings").select("id, start_at, end_at, courts!bookings_court_id_fkey(name)").eq("player_id", user.id).eq("club_id", club.id).eq("status", "confirmed").gt("start_at", new Date().toISOString()).order("start_at"),
     loadClubHead(supabase, club),
     supabase.rpc("club_sports", { p_club: club.id }),
-    supabase.from("sports").select("code, name_en").eq("active", true).order("name_en"),   // a new game: active sports only (#66 review SF3)
+    supabase.from("sports").select("code, name_en, active"),   // names for every game; a NEW game offers active sports only (#66 review SF3)
   ]), "this club's games");
-  const sportsHere = sportsInOrder((sportRows ?? []) as { code: string; name_en: string }[]).filter((s) => ((clubSports ?? []) as string[]).includes(s.code));
+  const allSports = (sportRows ?? []) as { code: string; name_en: string; active: boolean }[];
+  const sportNames = Object.fromEntries(allSports.map((s) => [s.code, s.name_en]));
+  const sportsHere = sportsInOrder(allSports.filter((s) => s.active)).filter((s) => ((clubSports ?? []) as string[]).includes(s.code));
   return (
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col">
       <ClubHeader club={head} tab="/matches" signedIn={!!user} />
       <div className="mx-auto flex w-full max-w-md flex-col gap-5 p-5 pb-24">
-      <MatchBoard club={club} rows={(rows ?? []) as MatchRow[]} sports={sportsHere} myBookings={(myBookings ?? []) as unknown as { id: string; start_at: string; end_at: string; courts: { name: string } | null }[]} />
+      <MatchBoard club={club} rows={(rows ?? []) as MatchRow[]} sports={sportsHere} sportNames={sportNames} myBookings={(myBookings ?? []) as unknown as { id: string; start_at: string; end_at: string; courts: { name: string } | null }[]} />
       </div>
     </main>
   );

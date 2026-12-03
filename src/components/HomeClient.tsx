@@ -14,6 +14,7 @@ import type { PlayingArea } from "@/lib/places";
 import { IconCourt, IconPin, IconRacket, IconSearch, IconUsers } from "./Icons";
 import type { OpenMatch } from "./Discover";
 import { fitLabel, rangeLabel } from "@/lib/levels";
+import { sportLabel } from "@/lib/labels";
 
 const TZ = "Asia/Beirut";
 
@@ -28,7 +29,7 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn }: 
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [q, setQ] = useState("");
-  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
+  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
   const playing = usePlaying(signedIn);
   // the account's last area wins over this browser's, once, when it arrives (the player may have moved device)
   const [fromAccount, setFromAccount] = useState(false);

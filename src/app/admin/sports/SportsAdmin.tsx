@@ -21,19 +21,24 @@ export function parseAliases(text: string): string[] {
   return text.split(",").map((a) => a.trim()).filter((a) => a && !seen.has(a.toLowerCase()) && (seen.add(a.toLowerCase()), true));
 }
 
-/** The database's refusals in words; anything else is shown as a generic failure (never raw text). */
-export function sportError(e: { message?: string; code?: string } | null | undefined): string {
+/** An answer we could not read as a refusal: the change may or may not have been saved (a lost answer, a time-out,
+ *  a server error). Said as such, and the list is reloaded so the admin sees what is actually stored. */
+export const UNCERTAIN = "We couldn't confirm whether that was saved. The list has been reloaded: check it before trying again.";
+
+/** The database's refusals in words (the statement was refused, so nothing changed); anything else is UNCERTAIN. */
+export function sportError(e: { message?: string; code?: string } | null | undefined): { text: string; uncertain: boolean } {
   const m = `${e?.message ?? ""} ${e?.code ?? ""}`;
-  if (/sports_name_en_unique/.test(m)) return "Another sport already has that English name.";
-  if (/sports_pkey|23505/.test(m)) return "A sport with that code already exists.";
-  if (/sport_code_permanent/.test(m)) return "A sport's code can't be changed.";
-  if (/sports_names_present|sports_names_trimmed/.test(m)) return "Enter an English name.";
-  if (/sport_check|value for domain sport|23514/.test(m)) return "That code isn't allowed: a lower-case letter first, then letters, numbers or _.";
-  if (/row-level security|42501|permission denied/.test(m)) return "Only admins can change sports.";
-  return "That didn't work, and nothing was changed. Please try again.";
+  const refused = (text: string) => ({ text, uncertain: false });
+  if (/sports_name_en_unique/.test(m)) return refused("Another sport already has that English name. Nothing was changed.");
+  if (/sports_pkey/.test(m)) return refused("A sport with that code already exists. Nothing was changed.");
+  if (/sport_code_permanent/.test(m)) return refused("A sport's code can't be changed. Nothing was changed.");
+  if (/sports_names_present|sports_names_trimmed/.test(m)) return refused("Enter an English name. Nothing was changed.");
+  if (/sport_check|value for domain sport/.test(m)) return refused("That code isn't allowed: a lower-case letter first, then letters, numbers or _.");
+  if (/row-level security|42501|permission denied/.test(m)) return refused("Only admins can change sports. Nothing was changed.");
+  return { text: UNCERTAIN, uncertain: true };
 }
 
-function SportEditor({ row, onDone }: { row: SportRow; onDone: () => void }) {
+function SportEditor({ row, onDone, onUncertain }: { row: SportRow; onDone: () => void; onUncertain: () => void }) {
   const [nameEn, setNameEn] = useState(row.name_en);
   const [nameAr, setNameAr] = useState(row.name_ar ?? "");
   const [aliases, setAliases] = useState((row.aliases ?? []).join(", "));
@@ -46,7 +51,7 @@ function SportEditor({ row, onDone }: { row: SportRow; onDone: () => void }) {
       .update({ name_en: nameEn.trim(), name_ar: nameAr.trim() || null, aliases: parseAliases(aliases) })
       .eq("code", row.code);
     setBusy(false);
-    if (error) { setError(sportError(error)); return; }
+    if (error) { const e2 = sportError(error); setError(e2.text); if (e2.uncertain) onUncertain(); return; }
     onDone();
   }
   return (
@@ -84,20 +89,20 @@ export default function SportsAdmin({ rows }: { rows: SportRow[] }) {
     setBusyCode(r.code); setRowError(null);
     const { error } = await createClient().from("sports").update({ active }).eq("code", r.code);
     setBusyCode(null);
-    if (error) { setRowError({ code: r.code, text: sportError(error) }); return; }
+    if (error) { const e2 = sportError(error); setRowError({ code: r.code, text: e2.text }); if (e2.uncertain) router.refresh(); return; }
     router.refresh();
   }
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
     const c = code.trim();
-    if (!CODE_RULE.test(c)) { setError(sportError({ code: "23514" })); return; }
+    if (!CODE_RULE.test(c)) { setError(sportError({ message: "value for domain sport" }).text); return; }
     setBusy(true); setError(null);
     // new sports start OFF: an admin checks the names, then turns it on (as table tennis was added, I-1)
     const { error } = await createClient().from("sports")
       .insert({ code: c, name_en: name.trim(), name_ar: nameAr.trim() || null, aliases: parseAliases(aliases), active: false });
     setBusy(false);
-    if (error) { setError(sportError(error)); return; }
+    if (error) { const e2 = sportError(error); setError(e2.text); if (e2.uncertain) router.refresh(); return; }
     setAdding(false); setName(""); setCode(""); setCodeEdited(false); setNameAr(""); setAliases("");
     router.refresh();
   }
@@ -127,7 +132,7 @@ export default function SportsAdmin({ rows }: { rows: SportRow[] }) {
               </div>
             </div>
             {rowError?.code === r.code && <p role="alert" className="px-4 pb-3 text-sm text-danger">{rowError.text}</p>}
-            {editing === r.code && <SportEditor row={r} onDone={() => { setEditing(null); router.refresh(); }} />}
+            {editing === r.code && <SportEditor row={r} onDone={() => { setEditing(null); router.refresh(); }} onUncertain={() => router.refresh()} />}
           </li>
         ))}
       </ul>

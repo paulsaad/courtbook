@@ -10,6 +10,7 @@ import CancelButton from "./CancelButton";
 import { clubPhoneFrom } from "@/lib/clubContactPhone";
 import { bookingStatusLine, paymentLine } from "@/lib/bookingPayment";
 import OpenToPlayers, { type BookingMatch } from "./OpenToPlayers";
+import { sportLabel } from "@/lib/labels";
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
   const { id } = await params;
@@ -36,7 +37,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
     supabase.from("sports").select("code, name_en"),
   ]), "this booking");
   const match = ((bm ?? []) as NonNullable<BookingMatch>[])[0] ?? null;
-  const sportLabel = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((x) => [x.code, x.name_en]));
+  const sportNames = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((x) => [x.code, x.name_en]));
   const club = b.clubs as unknown as { name: string; slug: string; timezone: string; cancel_cutoff_hours: number; location_url: string | null; payment_mode: string | null; lat: number | string | null; lng: number | string | null };
   const directions = directionsUrl(club.lat, club.lng, club.location_url);
   const atDesk = club.payment_mode === "at_desk";
@@ -84,7 +85,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         {atDesk && <p className="mt-2 text-xs text-muted">{b.status === "confirmed" ? `Nothing is paid through CourtBook. Settle with ${club.name} when you arrive.` : "Nothing was paid through CourtBook."}</p>}
       </div>
 
-      {upcoming && <OpenToPlayers bookingId={b.id} sport={court.sport} sportName={sportLabel.get(court.sport) ?? court.sport} match={match} />}
+      {upcoming && <OpenToPlayers bookingId={b.id} sport={court.sport} sportName={sportLabel(court.sport, sportNames.get(court.sport))} match={match} />}
 
       {upcoming && (
         <>

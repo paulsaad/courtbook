@@ -5,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
 import { todayIn } from "@/lib/time";
 import { normalizePhone, waNumber } from "@/lib/phone";
-import { codeList } from "@/lib/labels";
+import { codeList, sportList } from "@/lib/labels";
 import { isMalformedId } from "@/lib/ids";
 
 type Card = { coach_id: string; name: string | null; sports: string[]; levels: string[]; price_usd: number; bio: string | null; whatsapp: string | null; clubs: { id: string; name: string; slug: string; timezone: string }[] };
@@ -23,6 +23,8 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
   const { data } = loaded(cardRead, "this coach");
   const card = ((data ?? []) as Card[])[0];
   if (!card) notFound();
+  const { data: sportRows } = loaded(await supabase.from("sports").select("code, name_en"), "this coach");   // the catalogue's names
+  const sportNames = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((x) => [x.code, x.name_en]));
   const club = card.clubs.find((c) => c.slug === qClub) ?? card.clubs[0];
   const from = club ? todayIn(club.timezone) : new Date().toISOString().slice(0, 10);
   const { data: win } = club ? loaded(await supabase.rpc("coach_availability", { p_coach: id, p_club: club.id, p_from: from, p_days: 7 }), "this coach") : { data: [] };
@@ -38,7 +40,7 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
       <Link href={club ? `/club/${club.slug}/coaches` : "/"} className="text-sm text-muted">‹ Coaches</Link>
       <div>
         <div className="flex items-baseline justify-between"><h1 className="text-2xl font-semibold tracking-tight">{card.name ?? "Coach"}</h1><span className="text-lg font-semibold">${Number(card.price_usd).toFixed(0)}/h</span></div>
-        <p className="text-sm text-muted">{codeList(card.sports)}{card.levels.length ? ` · ${codeList(card.levels)}` : ""}</p>
+        <p className="text-sm text-muted">{sportList(card.sports, sportNames)}{card.levels.length ? ` · ${codeList(card.levels)}` : ""}</p>
         {card.bio && <p className="mt-2">{card.bio}</p>}
         {card.clubs.length > 1 && (
           <div className="mt-3 flex gap-2">{card.clubs.map((c) => <Link key={c.id} href={`/coaches/${id}?club=${c.slug}`} className={`rounded-full border px-3 py-1 text-sm ${c.id === club?.id ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{c.name}</Link>)}</div>
