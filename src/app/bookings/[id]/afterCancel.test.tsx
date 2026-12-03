@@ -136,7 +136,7 @@ describe("online payment: 'Paid' only when the payment record says paid (as the 
   });
   // M12 (port, 3 Dec): with no payment record, what was paid through CourtBook decides the wording (M12's reviewed
   // rule): nothing was, so the court is settled at the club. #179's guarantee is unchanged: never "Paid".
-  it("cancelled booking, no payment record: nothing was paid through CourtBook; never 'Paid'", async () => {
+  it("cancelled booking, no payment record: nothing was paid through us; never 'Paid'", async () => {
     booking = make("cancelled"); payment = null;
     await page();
     expect(screen.queryByTestId("payment-line")).toBeNull();
