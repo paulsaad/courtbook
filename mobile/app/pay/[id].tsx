@@ -6,6 +6,7 @@ import * as Linking from "expo-linking";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
+import { feeOnlyCheckout } from "@shared/checkoutTerms";
 import { Text } from "../../components/Text";
 import { Button } from "../../components/Button";
 import { Ticket, TicketRow } from "../../components/Ticket";
@@ -14,12 +15,11 @@ import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
 import { useOnline } from "../../lib/online";
 import { useBooking, usePayment } from "../../lib/bookings";
-import { money } from "../../lib/queries";
 import { durationLabel } from "../../lib/courts";
 import { supabase } from "../../lib/supabase";
 import { recoverFromAuthFailure } from "../../lib/authRecovery";
 import { FEE_PAYMENTS_ON, payController } from "../../lib/payments";
-import { FEE_TERMS, RELEASE_TOO_LATE, TEST_MODE_NOTE, payView, releaseOutcome, startProblem, type PaymentStatus } from "../../lib/feePayment";
+import { RELEASE_TOO_LATE, TEST_MODE_NOTE, payView, releaseOutcome, startProblem, type PaymentStatus } from "../../lib/feePayment";
 import { color, font, radius, space } from "../../lib/theme";
 
 /**
@@ -136,6 +136,8 @@ export default function Pay() {
   const holdLeftMs = holdAt ? Date.parse(holdAt) - now : null;
   const view = payView(status, { holdLeftMs, online, busy: busy !== null });
   const simulated = pay.data.provider === "simulated";
+  // What the player pays, where, and on what conditions: the same words as the website (shared/checkoutTerms.ts).
+  const terms = feeOnlyCheckout({ price, fee, cutoffHours: b.club.cancel_cutoff_hours, clubName: b.club.name });
 
   async function onPrimary() {
     if (!userId || !paymentId || busy) return;
@@ -225,12 +227,17 @@ export default function Pay() {
       >
         <TicketRow label="Club" value={b.club.name} />
         <TicketRow label="Court" value={[b.court?.name, durationLabel(minutes)].filter(Boolean).join(" · ")} />
-        <TicketRow label="Court price" value={money(price)} note="Pay at the club" />
-        <TicketRow label="CourtBook booking fee" value={money(fee)} note="Pay online now" last />
+        {terms.lines.map((l) => <TicketRow key={l.label} label={l.label} value={l.amount} />)}
+        <TicketRow label={terms.total.label} value={terms.total.amount} last />
       </Ticket>
 
       {view.message && <Text style={view.tone === "bad" ? styles.problem : view.tone === "warn" ? styles.pending : undefined} variant="body">{view.message}</Text>}
       {problem && <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite">{problem}</Text>}
+
+      {/* Every condition, before Pay (review of #199, 3 Dec) */}
+      <View style={styles.conditions} testID="pay-conditions">
+        {terms.conditions.map((c) => <Text key={c} variant="body">{c}</Text>)}
+      </View>
 
       <View style={styles.actions}>
         {view.primary !== "none" && (
@@ -253,10 +260,11 @@ export default function Pay() {
         )}
       </View>
 
-      <View style={styles.terms}>
-        <Text variant="caption">{FEE_TERMS}</Text>
-        {simulated && <Text variant="caption" style={{ color: color.warnInk }}>{TEST_MODE_NOTE}</Text>}
-      </View>
+      {simulated && (
+        <View style={styles.terms}>
+          <Text variant="caption" style={{ color: color.warnInk }}>{TEST_MODE_NOTE}</Text>
+        </View>
+      )}
     </ScrollView>
   );
 }
@@ -268,5 +276,6 @@ const styles = StyleSheet.create({
   problem: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
   pending: { fontFamily: font.semibold, fontSize: 15, color: color.warnInk },
   actions: { gap: 10 },
+  conditions: { gap: 8, padding: space.lg, borderRadius: radius.md, backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
   terms: { gap: 6, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color.line, borderRadius: radius.md },
 });

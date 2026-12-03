@@ -17,6 +17,8 @@ jest.mock("../lib/bookings", () => ({
   ...jest.requireActual("../lib/bookings"),
   useBooking: () => ({ isPending: false, isError: false, data: mockBooking.current, refetch: jest.fn() }),
   usePayment: () => ({ data: undefined }),
+  // 0114 extra-payment read (#199): none here (a database without my_booking_money)
+  useBookingMoney: () => ({ isPending: false, isError: false, fetchStatus: "idle", data: { kind: "unavailable" } }),
 }));
 
 import { render, screen } from "@testing-library/react-native";

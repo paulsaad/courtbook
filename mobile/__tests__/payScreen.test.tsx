@@ -51,12 +51,13 @@ jest.mock("../lib/payments", () => {
   return { FEE_PAYMENTS_ON: true, payController: () => ctl, mockStore: store };
 });
 
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Pay from "../app/pay/[id]";
 import PaymentReturn from "../app/payment-return";
 import { FEE_TERMS, TEST_MODE_NOTE } from "../lib/feePayment";
+import { feeOnlyCheckout } from "@shared/checkoutTerms";
 
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 24 } };
 const flush = () => act(async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); });
@@ -85,9 +86,16 @@ it("a held court: the fee to pay, the court price paid at the club, the approved
   mockServer.answers = [status("awaiting_payment")];
   await open();
   expect(screen.getByText("Pay the booking fee to confirm")).toBeTruthy();
-  expect(screen.getByText("Pay at the club")).toBeTruthy();
-  expect(screen.getByText("Pay online now")).toBeTruthy();
-  expect(screen.getByText(FEE_TERMS)).toBeTruthy();
+  // review of #199 (3 Dec): the shared checkout terms — court at the club, fee now, total, and every condition before Pay
+  const t = feeOnlyCheckout({ price: 25, fee: 1, cutoffHours: 6, clubName: "Batroun Padel & Tennis Club" });
+  for (const l of [...t.lines, t.total]) { expect(screen.getByText(l.label)).toBeTruthy(); expect(screen.getByText(l.amount)).toBeTruthy(); }
+  expect(screen.getByText("Court — pay Batroun Padel & Tennis Club at the club")).toBeTruthy();
+  expect(screen.getByText("$26.00")).toBeTruthy();
+  const conds = screen.getByTestId("pay-conditions");
+  for (const c of t.conditions) expect(within(conds).getByText(c)).toBeTruthy();
+  expect(t.conditions).toHaveLength(3);
+  expect(screen.queryByText(FEE_TERMS)).toBeNull();               // replaced by the shared wording
+  expect(screen.queryByText(/CourtBook/)).toBeNull();
   expect(screen.queryByText(/Court booked/)).toBeNull();
   expect(screen.getByText(/Held for you for \d:\d\d/)).toBeTruthy();
   expect(screen.getByTestId("pay-abandon")).toBeTruthy();

@@ -1,5 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
+import { extraPaymentLine } from "@shared/checkoutTerms";
+import { isMissingFunction } from "./safety";
 
 export type BookingDetail = {
   id: string; club_id: string; status: string; start_at: string; end_at: string; price_usd: number | null; fee_usd: number | null;
@@ -105,4 +107,32 @@ export function usePayment(bookingId: string | undefined) {
         kind: typeof r.kind === "string" ? r.kind : "court_and_fee", provider: String(r.provider ?? "") } as BookingPayment;
     },
   });
+}
+
+/**
+ * Money owed back on the player's own booking (my_booking_money, 0114): a confirmed booking never hides a refund
+ * obligation (a duplicate or extra charge). The function missing (a database before 0114) → "unavailable" (nothing is
+ * shown); any other failure is an error, so the screen says it couldn't check.
+ */
+export type BookingMoney = { feeKeptUsd: number; owedBackUsd: number; refundedUsd: number };
+export type BookingMoneyRead = { kind: "unavailable" } | { kind: "ok"; money: BookingMoney | null };
+type MoneyRpc = (fn: string, args: object) => PromiseLike<{ data: unknown; error: unknown }>;
+export async function fetchBookingMoney(bookingId: string, rpc: MoneyRpc = (fn, args) => supabase.rpc(fn, args)): Promise<BookingMoneyRead> {
+  const { data, error } = await rpc("my_booking_money", { p_booking: bookingId });
+  if (error) { if (isMissingFunction(error)) return { kind: "unavailable" }; throw error; }
+  const r = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined;
+  if (!r) return { kind: "ok", money: null };
+  return { kind: "ok", money: { feeKeptUsd: Number(r.fee_kept_usd ?? 0), owedBackUsd: Number(r.owed_back_usd ?? 0), refundedUsd: Number(r.refunded_usd ?? 0) } };
+}
+export function useBookingMoney(bookingId: string | undefined) {
+  return useQuery({ queryKey: ["booking-money", bookingId], enabled: !!bookingId, queryFn: () => fetchBookingMoney(bookingId!) });
+}
+
+export const EXTRA_CHECK_FAILED = { label: "Extra charges", value: "Couldn't check", note: "We couldn't check for an extra charge on this booking. Open it again to check." };
+/** The row shown with a confirmed booking: an extra payment owed back or refunded; "couldn't check" when the read failed. */
+export function extraPaymentRow(read: "loading" | "failed" | "ready", r: BookingMoneyRead | undefined): { label: string; value: string; note: string } | null {
+  if (read === "failed") return EXTRA_CHECK_FAILED;
+  if (read === "loading" || !r || r.kind === "unavailable") return null;
+  const line = extraPaymentLine(r.money ? { owedBackUsd: r.money.owedBackUsd, refundedUsd: r.money.refundedUsd } : null);
+  return line ? { label: line.label, value: line.amount, note: line.note } : null;
 }

@@ -44,10 +44,22 @@ export function unreadCount(rows: Notice[] | undefined): number {
  * or whose game was deleted, gets "Chat is for the players in this game" and a way to the game. Notices without a game
  * are not links.
  */
-export function noticeTarget(n: Pick<Notice, "kind" | "match_id">): { pathname: "/chat/[id]" | "/game/[id]"; params: { id: string }; hint: string } | null {
+export type NoticeTarget =
+  | { pathname: "/chat/[id]" | "/game/[id]"; params: { id: string }; hint: string }
+  | { pathname: "/bookings"; params: Record<string, never>; hint: string };
+export function noticeTarget(n: Pick<Notice, "kind" | "match_id">): NoticeTarget | null {
+  // M12 (0114): a booking cancelled because of a problem on MatchSlot's side. Notices carry no booking id, so it opens
+  // the player's bookings, where the cancelled booking and its refund are shown.
+  if (n.kind === "booking_cancelled_platform") return { pathname: "/bookings", params: {}, hint: "Opens your bookings" };
   if (!n.match_id) return null;
   if (n.kind === "match_message") return { pathname: "/chat/[id]", params: { id: n.match_id }, hint: "Opens the chat" };
   return { pathname: "/game/[id]", params: { id: n.match_id }, hint: "Opens the game" };
+}
+
+/** The fixed wording for kinds whose text the app owns (the same words the server writes, 0114). */
+export const PLATFORM_CANCEL_TEXT = "Your booking was cancelled because of a problem on our side. Any MatchSlot fee you paid will be refunded.";
+export function noticeText(n: Pick<Notice, "kind" | "body">): string {
+  return n.kind === "booking_cancelled_platform" ? PLATFORM_CANCEL_TEXT : n.body;
 }
 
 /** Kind → icon (§4.7). Unknown kinds get the plain bell. */
@@ -55,7 +67,7 @@ export function kindIcon(kind: string): IconName {
   switch (kind) {
     case "join_request": case "player_joined": return "players";
     case "join_accepted": return "check";
-    case "join_declined": case "player_removed": case "match_cancelled": return "close";
+    case "join_declined": case "player_removed": case "match_cancelled": case "booking_cancelled_platform": return "close";
     case "player_left": return "back";
     case "match_message": return "chat";
     case "booking_moved": case "match_full_waiting": return "clock";
