@@ -28,6 +28,8 @@ export type LinkDeps = {
    * current when it leaves (review of #192, 3 Dec). `forUser` is that account, for anything done after the answer.
    */
   link: (c: { provider: "apple"; token: string; nonce: string }, auth: { token: string; forUser: string }) => Promise<{ error: { code?: string; message?: string } | null }>;
+  /** #202: after a confirmed connection, hand Apple's one-time code to the server for `forUser` (fire and forget). */
+  afterLink?: (forUser: string, code: string | null) => void;
 };
 /**
  * unconfirmed: the link may or may not have been made, and the server could not be asked (or another account is signed
@@ -73,14 +75,15 @@ export async function connectApple(d: LinkDeps, forUser: string): Promise<LinkRe
   let error: { code?: string; message?: string } | null;
   try { ({ error } = await d.link({ provider: "apple", token: c.token, nonce: c.rawNonce }, { token: auth.token, forUser })); }
   catch { error = { code: "no_answer" }; }
-  if (!error) return { ok: true };
+  const connected = (): LinkResult => { try { d.afterLink?.(forUser, c.code); } catch { /* never blocks */ } return { ok: true }; };
+  if (!error) return connected();
   if (error.code === "identity_already_exists") return { ok: false, message: LINK_TEXT.taken };
   if (error.code === "manual_linking_disabled") return { ok: false, message: LINK_TEXT.off };
   // Any other answer, or none, is uncertain: the link may have been made. The account's identities are read again from
   // the server; only they decide whether Apple is shown as connected (never the request's outcome alone).
   const after = await d.currentUser().catch(() => null);
   if (after && after.id === forUser) {
-    return hasApple(after) ? { ok: true } : { ok: false, message: LINK_TEXT.failed };   // the server answered: authoritative
+    return hasApple(after) ? connected() : { ok: false, message: LINK_TEXT.failed };   // the server answered: authoritative
   }
   // The server could not be asked, or another account is signed in now: whether the link was made is not known.
   return { ok: false, message: LINK_TEXT.unconfirmed, unconfirmed: true };

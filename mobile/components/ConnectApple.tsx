@@ -5,6 +5,7 @@ import { AlertText, Text } from "./Text";
 import { supabase, supabaseAnonKey, supabaseOrigin } from "../lib/supabase";
 import { appleAvailable } from "../lib/appleAuth";
 import { connectApple, hasApple, liveLinkDeps, LINK_TEXT, recheckApple, type LinkDeps, type LinkResult, type LinkUser } from "../lib/appleLink";
+import { captureAfterApple } from "../lib/appleTokenCapture";
 
 /**
  * A1 (#187): Profile → "Connect Sign in with Apple". iPhone only (Apple's sheet), and only for an account without Apple.
@@ -31,7 +32,8 @@ export function ConnectApple({ user, deps, available }: { user: LinkUser; deps?:
   if (!shown || (hasApple(user) && !said?.ok)) return null;
   if (said?.ok) return <Text variant="secondary" accessibilityRole="alert" testID="apple-link-done">{said.text}</Text>;
 
-  const live = () => deps ?? liveLinkDeps(supabase.auth as never, { origin: supabaseOrigin, anonKey: supabaseAnonKey });
+  // #202: after a confirmed connection, Apple's one-time code goes to the server for this account (fire and forget)
+  const live = () => deps ?? { ...liveLinkDeps(supabase.auth as never, { origin: supabaseOrigin, anonKey: supabaseAnonKey }), afterLink: captureAfterApple };
   /** Runs one operation for this account; its answer is used only if the same account and epoch are still current. */
   function begin(): (() => boolean) | null {
     if (running.current) return null;
