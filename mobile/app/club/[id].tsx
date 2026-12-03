@@ -27,8 +27,9 @@ import { reserveButton } from "../../lib/reserveButton";
 import { useOnline } from "../../lib/online";
 import { haptic } from "../../lib/haptics";
 import { missingForBooking, useMyProfile } from "../../lib/myProfile";
-import { bookingDays, shortDate, sportName } from "../../lib/days";
+import { bookingDays, shortDate } from "../../lib/days";
 import { color, font, radius, space } from "../../lib/theme";
+import { useSportName } from "../../lib/sportNames";
 
 /**
  * A club's availability, times first (approved design 3). Every free/not-free state comes from
@@ -42,6 +43,7 @@ function clubMissing(error: unknown): boolean {
 }
 
 export default function Club() {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const p = useLocalSearchParams<{ id: string; name?: string; date?: string; sport?: string; at?: string; tab?: string }>();
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // F5: above this text scale the price goes under the booking details instead of beside them.
@@ -288,7 +290,7 @@ export default function Club() {
         <View style={styles.head}>
           {(town || cutoff !== null) && (
             <Text variant="secondary">
-              {[town, sport ? sportName(sport) : null, cutoff !== null ? `Free cancellation up to ${cutoff} h before` : null].filter(Boolean).join(" · ")}
+              {[town, sport ? sportLabel(sport) : null, cutoff !== null ? `Free cancellation up to ${cutoff} h before` : null].filter(Boolean).join(" · ")}
             </Text>
           )}
           {isDemo && <Text style={styles.demo}>Demo club — not a real venue</Text>}
@@ -388,7 +390,7 @@ export default function Club() {
             <View testID="booking-summary" style={stackSummary ? styles.summaryStacked : styles.summaryRow}>
               <View style={{ flexShrink: 1 }}>
                 <Text variant="strong">{unit(shortDate(shown.date))}{"\u00A0· "}{timeRange(hhmm(shown.start, tz), hhmm(new Date(Date.parse(shown.start) + shown.minutes * 60_000), tz))}</Text>
-                <Text variant="secondary">{joinParts([sport ? sportName(sport) : null, shown.courtName, durationLabel(shown.minutes)].filter((x): x is string => !!x))}</Text>
+                <Text variant="secondary">{joinParts([sport ? sportLabel(sport) : null, shown.courtName, durationLabel(shown.minutes)].filter((x): x is string => !!x))}</Text>
               </View>
               <View style={{ alignItems: stackSummary ? "flex-start" : "flex-end" }}>
                 {shown.price !== null ? (

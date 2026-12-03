@@ -162,8 +162,8 @@ export function mapsUrl(club: Pick<ClubInfoRow, "lat" | "lng" | "location_url">)
 }
 
 /** "Padel · artificial grass" */
-export function courtLine(c: InfoCourt): string {
-  return [sportName(c.sport), c.surface].filter(Boolean).join(" · ");
+export function courtLine(c: InfoCourt, name: (code: string) => string = sportName): string {
+  return [name(c.sport), c.surface].filter(Boolean).join(" · ");
 }
 
 /**
@@ -250,8 +250,8 @@ export function ratesNote(isDemo: boolean | null | undefined): string {
  * grass", "clay" — the approved design keeps the database's wording). The sport is added when the name doesn't already say it ("Court 3" → "Padel · clay"), and
  * stands alone when there is no surface ("Pitch 1" → "Football").
  */
-export function courtDetail(c: InfoCourt): string {
-  const sport = sportName(c.sport);
+export function courtDetail(c: InfoCourt, name: (code: string) => string = sportName): string {
+  const sport = name(c.sport);
   const named = c.name.toLowerCase().includes(sport.toLowerCase());
   if (!c.surface) return sport;
   return named ? c.surface : `${sport} · ${c.surface}`;
