@@ -9,6 +9,7 @@ import appJson from "../app.json";
 import { APP_NAME, STAGING_APP_NAME, SUPPORT_EMAIL, TAGLINE } from "../lib/brand";
 import { WEBSITE_URL as LEGAL_WEBSITE, LEGAL_PAGES } from "../lib/legal";
 import { CONTACT_EMAIL, SUSPENDED_TEXT } from "../lib/safety";
+import { CLOSE_MESSAGES, CONFIRM_TITLE, PROCESSING_PAUSED, REAUTH_UNREACHABLE, sendReauthCode } from "../lib/accountClosing";
 
 const ROOT = join(__dirname, "..");
 const sources = (dir: string): string[] => readdirSync(join(ROOT, dir)).flatMap((f) => {
@@ -19,8 +20,6 @@ const code = (p: string) => readFileSync(join(ROOT, p), "utf8").replace(/\/\*[\s
 
 /** Allowed, and why. */
 const ALLOWED: Record<string, RegExp> = {
-  // must stay word for word the website's (src/lib/deletion/copy.ts): renamed together with the website's B1
-  "lib/accountClosing.ts": /CourtBook/,
   // the CourtBook test installs keep working until R6 (variant.test)
   "lib/variant.ts": /app\.courtbook\.mobile/,
   // internal Sentry event titles, never shown to players; alert rules match them
@@ -46,6 +45,16 @@ describe("MatchSlot in the app (B2)", () => {
     expect(LEGAL_PAGES.map((p) => p.url)).toEqual(["https://matchslot.app/privacy", "https://matchslot.app/terms", "https://matchslot.app/delete-account"]);
     expect(CONTACT_EMAIL).toBe(SUPPORT_EMAIL);
     expect(SUSPENDED_TEXT).toContain("support@matchslot.app");
+  });
+
+  it("account deletion says MatchSlot (3 Dec: the website renamed its deletion copy in #190, ending the exception)", async () => {
+    expect(CONFIRM_TITLE).toBe("Delete your MatchSlot account?");
+    expect(CLOSE_MESSAGES.staff_role).toBe("You are staff at a club, so this account can't be deleted here. Contact MatchSlot support.");
+    expect(CLOSE_MESSAGES.admin_role).toBe("Admin accounts can't be deleted here. Contact MatchSlot support.");
+    expect(PROCESSING_PAUSED).toContain("delete it on the MatchSlot website");
+    expect(REAUTH_UNREACHABLE).toBe("We couldn't reach MatchSlot just now. Check your connection and try again.");
+    const noEmail = await sendReauthCode({ getUser: async () => ({ data: { user: { email: null } }, error: null }), reauthenticate: async () => ({ error: null }) } as never);
+    expect(JSON.stringify(noEmail)).toContain("Contact MatchSlot support to delete your account.");
   });
 
   it("the location permission text names MatchSlot", () => {
