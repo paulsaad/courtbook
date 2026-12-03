@@ -28,20 +28,22 @@ jest.mock("../lib/supabase", () => ({
 }));
 const mockRouter = { push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() };
 jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockRouter.push(...a), replace: (...a: unknown[]) => mockRouter.replace(...a), dismissTo: (...a: unknown[]) => mockRouter.dismissTo(...a) }, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams.current }));
-jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
+const mockUser = { id: "me" };
+jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: mockUser.id } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/authRecovery", () => ({ recoverFromAuthFailure: jest.fn() }));
 const mockOpen = jest.fn(async (_url: string, _back: string) => ({ type: "dismiss" }));
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: (u: string, b: string) => mockOpen(u, b) }));
 jest.mock("expo-linking", () => ({ createURL: (p: string) => `courtbook://${p}` }));
-const mockServer: { sent: Array<{ path: string; body: Record<string, string> }>; answers: Array<{ status: number; body: unknown }> } = { sent: [], answers: [] };
+const mockServer: { sent: Array<{ path: string; body: Record<string, string>; token?: string }>; answers: Array<{ status: number; body: unknown } | (() => Promise<{ status: number; body: unknown }>)> } = { sent: [], answers: [] };
 jest.mock("../lib/payments", () => {
   const { PayController } = jest.requireActual("../lib/payController");
   const store = new Map<string, string>();
   let n = 0;
   const ctl = new PayController({
     storage: { getItem: async (k: string) => store.get(k) ?? null, setItem: async (k: string, v: string) => { store.set(k, v); }, removeItem: async (k: string) => { store.delete(k); } },
-    post: async (path: string, body: Record<string, string>) => { mockServer.sent.push({ path, body }); return mockServer.answers.shift() ?? null; },
+    post: async (path: string, body: Record<string, string>, token: string) => { mockServer.sent.push({ path, body, token }); const a = mockServer.answers.shift(); return typeof a === "function" ? a() : (a ?? null); },
+    session: async () => ({ userId: mockUser.id, token: `jwt-${mockUser.id}` }),
     newKey: () => `key-${++n}`,
     isOnline: () => true,
     now: () => 0,
@@ -76,7 +78,7 @@ async function open() {
   await flush();
 }
 
-beforeEach(() => { mockServer.sent = []; mockServer.answers = []; mockOpen.mockClear(); mockRouter.replace.mockClear(); mockParams.current = { id: "bk-1" }; mockOther.clear(); });
+beforeEach(() => { mockUser.id = "me"; mockServer.sent = []; mockServer.answers = []; mockOpen.mockClear(); mockRouter.replace.mockClear(); mockParams.current = { id: "bk-1" }; mockOther.clear(); });
 
 it("a held court: the fee to pay, the court price paid at the club, the approved terms — never 'Court booked'", async () => {
   held();
@@ -152,7 +154,7 @@ async function seedFirstPaymentThenAnother() {
   const answers: unknown[] = [{ status: 200, body: { redirect: "https://pay.example/s/1" } }];
   const earlier = new PayController({
     storage: { getItem: async (k: string) => mockStore.get(k) ?? null, setItem: async (k: string, v: string) => { mockStore.set(k, v); }, removeItem: async (k: string) => { mockStore.delete(k); } },
-    post: async () => answers.shift() ?? null, newKey: () => "k-first", isOnline: () => true, now: () => (t += 1000),
+    post: async () => answers.shift() ?? null, session: async () => ({ userId: "me", token: "jwt-me" }), newKey: () => "k-first", isOnline: () => true, now: () => (t += 1000),
   });
   await earlier.start("me", "bk-1", "pay-1");
   await earlier.remember("me", "bk-2", "pay-2");
@@ -192,3 +194,4 @@ it("review of PR #37 — reopening the first booking after visiting another: Con
   expect(mockServer.sent.filter((x) => x.path.endsWith("/start")).map((x) => x.body)).toEqual([{ paymentId: "pay-1", requestKey: "k-first" }]);
   expect(entriesIn(store).map((e) => e.paymentId).sort()).toEqual(["pay-1", "pay-2"]);
 });
+

@@ -81,13 +81,15 @@ export type StartAnswer =
   | { kind: "ended"; state: string }                    // the attempt this key named failed or expired
   | { kind: "refused"; error: string; final: boolean }  // a named answer from the server
   | { kind: "auth" }                                    // the session was rejected: sign in again
-  | { kind: "unknown" };
+  | { kind: "unknown" }
+  | { kind: "account-changed" };                        // another account (or none) is signed in now: nothing was sent
 
 export type StatusAnswer =
   | { kind: "status"; status: PaymentStatus }
   | { kind: "refused"; error: string }
   | { kind: "auth" }
-  | { kind: "unknown" };
+  | { kind: "unknown" }
+  | { kind: "account-changed" };   // another account (or none) is signed in now: nothing was asked
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -145,6 +147,7 @@ export function keepKeyAfterStart(a: StartAnswer): boolean {
     case "refused": return !a.final;
     case "finished": return false;
     case "ended": return false;
+    case "account-changed": return true;   // nothing was sent: the key still names the unsent attempt
   }
 }
 
