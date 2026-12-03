@@ -4,64 +4,119 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 
 const calls: Array<[string, unknown]> = [];
 const refresh = vi.fn();
+const ID = "3f2a1c9e-7b4d-4e21-9a0b-5c6d7e8f9a01";
+const ID2 = "9b8c7d6e-5f4a-4b3c-8d2e-1f0a9b8c7d6e";
+const ROW = {
+  id: ID, status: "confirmed", start_at: "2026-12-10T16:00:00Z", end_at: "2026-12-10T17:30:00Z", fee_usd: 1,
+  clubs: { name: "Batroun Padel", timezone: "Asia/Beirut" }, courts: { name: "Court 2" },
+  payments: [{ kind: "fee_only", status: "paid", fee_charges: [{ amount: 1, currency: "USD", disposition: "kept" }] }],
+};
+let row: unknown = ROW;
+let readError: { message: string } | null = null;
 let answer: { data: unknown; error: { message: string } | null } = { data: { cancelled_now: true, refund_owed: true }, error: null };
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/lib/supabase/client", () => ({
-  createClient: () => ({ rpc: async (fn: string, args: unknown) => { calls.push([fn, args]); return answer; } }),
+  createClient: () => ({
+    rpc: async (fn: string, args: unknown) => { calls.push([fn, args]); return answer; },
+    from: (t: string) => {
+      const b: Record<string, unknown> = {};
+      b.select = (cols: string) => { calls.push([`read:${t}`, cols]); return b; };
+      b.eq = (c: string, v: unknown) => { calls.push([`eq:${c}`, v]); return b; };
+      b.maybeSingle = async () => ({ data: readError ? null : row, error: readError });
+      return b;
+    },
+  }),
 }));
 const PlatformFault = (await import("./PlatformFault")).default;
-const ID = "3f2a1c9e-7b4d-4e21-9a0b-5c6d7e8f9a01";
 
 function fill(ref: string, note: string) {
   fireEvent.change(screen.getByLabelText("Booking id or link"), { target: { value: ref } });
   fireEvent.change(screen.getByLabelText("Reason"), { target: { value: note } });
 }
+const rpcCalls = () => calls.filter(([f]) => !f.startsWith("read:") && !f.startsWith("eq:"));
+async function checkBooking() { await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Check booking" })); }); }
 
 describe("PlatformFault (admin, 0114)", () => {
-  beforeEach(() => { calls.length = 0; refresh.mockClear(); answer = { data: { cancelled_now: true, refund_owed: true }, error: null }; });
+  beforeEach(() => {
+    calls.length = 0; refresh.mockClear(); row = ROW; readError = null;
+    answer = { data: { cancelled_now: true, refund_owed: true }, error: null };
+  });
   afterEach(cleanup);
 
-  it("asks for a booking and a reason before it can go on; nothing is called", () => {
+  it("nothing can be recorded before the booking is checked; a bad reference is refused", () => {
     render(<PlatformFault />);
-    const go = screen.getByRole("button", { name: "Record as our fault…" });
-    expect(go).toHaveProperty("disabled", true);
-    fill("booking 12", "Our outage");
-    expect(screen.getByText("Paste the booking's id or its link.")).toBeTruthy();
-    expect(go).toHaveProperty("disabled", true);
-    fill(ID, "ab");
-    expect(go).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Record as our fault…" })).toHaveProperty("disabled", true);
+    fill(`https://evil.example/bookings/${ID}`, "Our outage");
+    expect(screen.getByText(/on a MatchSlot address/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Check booking" })).toBeNull();
+    fill(ID, "Our outage");
+    expect(screen.getByRole("button", { name: "Record as our fault…" })).toHaveProperty("disabled", true);
     expect(calls).toEqual([]);
   });
 
-  it("confirms first, then records exactly that booking and reason, and says what happened", async () => {
+  it("reads the booking named by the link's PATH only, and shows club, court, time, status and fee", async () => {
     render(<PlatformFault />);
-    fill(`https://staging.matchslot.app/bookings/${ID}`, "  Slot given twice by our error ");
+    fill(`https://staging.matchslot.app/bookings/${ID}?ref=${ID2}`, "Slot given twice by our error");
+    await checkBooking();
+    expect(calls).toContainEqual(["eq:id", ID]);
+    const s = screen.getByTestId("fault-summary").textContent ?? "";
+    expect(s).toContain("Batroun Padel");
+    expect(s).toContain("Court 2");
+    expect(s).toContain("Thu 10 Dec 2026, 18:00–19:30");
+    expect(s).toContain("Confirmed");
+    expect(s).toContain("1.00 USD kept");
+    expect(s).toContain(ID);
+    expect(rpcCalls()).toEqual([]);
+  });
+
+  it("confirms with the summary, then records exactly that booking and reason", async () => {
+    render(<PlatformFault />);
+    fill(ID, "  Slot given twice by our error ");
+    await checkBooking();
     fireEvent.click(screen.getByRole("button", { name: "Record as our fault…" }));
-    expect(calls).toEqual([]);
-    expect(screen.getByText(/Continue\?/)).toBeTruthy();
+    expect(screen.getAllByTestId("fault-summary").length).toBeGreaterThan(0);
+    expect(screen.getByText(/will be cancelled now/)).toBeTruthy();
+    expect(rpcCalls()).toEqual([]);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Yes, record it" })); });
-    expect(calls).toEqual([["admin_platform_fault", { p_booking: ID, p_note: "Slot given twice by our error" }]]);
+    expect(rpcCalls()).toEqual([["admin_platform_fault", { p_booking: ID, p_note: "Slot given twice by our error" }]]);
     expect(screen.getByRole("status").textContent).toMatch(/is cancelled.*owed back/);
     expect(refresh).toHaveBeenCalled();
   });
 
-  it("a refusal is worded and changes nothing; Cancel calls nothing", async () => {
+  it("changing the reference drops the checked booking: nothing is recorded against an unchecked one", async () => {
+    render(<PlatformFault />);
+    fill(ID, "Our outage");
+    await checkBooking();
+    fireEvent.change(screen.getByLabelText("Booking id or link"), { target: { value: ID2 } });
+    expect(screen.queryByTestId("fault-summary")).toBeNull();
+    expect(screen.getByRole("button", { name: "Record as our fault…" })).toHaveProperty("disabled", true);
+  });
+
+  it("a booking that is not confirmed or cancelled cannot be recorded; a failed read changes nothing", async () => {
+    row = { ...ROW, status: "pending" };
+    render(<PlatformFault />);
+    fill(ID, "Our outage");
+    await checkBooking();
+    expect(screen.getByText(/Only a confirmed or cancelled booking/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Record as our fault…" })).toHaveProperty("disabled", true);
+    cleanup(); readError = { message: "connection lost" };
+    render(<PlatformFault />);
+    fill(ID, "Our outage");
+    await checkBooking();
+    expect(screen.getByRole("status").textContent).toMatch(/Couldn't load this booking/);
+    expect(rpcCalls()).toEqual([]);
+  });
+
+  it("a refusal is worded and changes nothing; an unknown outcome reloads and says to check first", async () => {
     answer = { data: null, error: { message: "already_decided" } };
     render(<PlatformFault />);
     fill(ID, "Our outage");
-    fireEvent.click(screen.getByRole("button", { name: "Record as our fault…" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(calls).toEqual([]);
+    await checkBooking();
     fireEvent.click(screen.getByRole("button", { name: "Record as our fault…" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Yes, record it" })); });
     expect(screen.getByRole("status").textContent).toMatch(/already recorded/);
     expect(refresh).not.toHaveBeenCalled();
-  });
-
-  it("an unknown outcome reloads the page and says to check before retrying", async () => {
     answer = { data: null, error: { message: "Failed to fetch" } };
-    render(<PlatformFault />);
-    fill(ID, "Our outage");
     fireEvent.click(screen.getByRole("button", { name: "Record as our fault…" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Yes, record it" })); });
     expect(screen.getByRole("status").textContent).toMatch(/couldn't confirm/);

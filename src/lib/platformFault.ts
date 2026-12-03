@@ -5,17 +5,26 @@
  * The database decides everything (admin only, note required, one decision per booking); this only reads the input
  * and words the answers.
  */
-const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const UUID_ONLY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The only path a booking link has: /bookings/<id>, optionally with a trailing slash. */
+const BOOKING_PATH = /^\/bookings\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i;
+/** MatchSlot's own website addresses; the page adds its own origin (staging or a preview). */
+export const BOOKING_ORIGINS = ["https://matchslot.app", "https://www.matchslot.app", "https://staging.matchslot.app"] as const;
 
-/** A booking id, or a booking link (…/bookings/<id>), as pasted. Anything else: null. */
-export function bookingRef(input: string): string | null {
+/**
+ * A booking id, or a link to a booking on one of our own addresses, as pasted. The link is PARSED: its origin must be
+ * one of `origins`, its path exactly /bookings/<id>; the id is that path segment, never a UUID found elsewhere in the
+ * text, the query or the fragment. Anything else: null.
+ */
+export function bookingRef(input: string, origins: readonly string[] = BOOKING_ORIGINS): string | null {
   const t = input.trim();
   if (!t) return null;
-  const m = t.match(UUID);
-  if (!m) return null;
-  // a bare id, or a link whose path names the booking; never an id taken from elsewhere in a longer text
-  if (t.toLowerCase() === m[0].toLowerCase()) return m[0].toLowerCase();
-  return /\/bookings\/[0-9a-f-]{36}(?:[/?#].*)?$/i.test(t) ? m[0].toLowerCase() : null;
+  if (UUID_ONLY.test(t)) return t.toLowerCase();
+  let url: URL;
+  try { url = new URL(t); } catch { return null; }
+  if (!origins.includes(url.origin) || url.username || url.password) return null;
+  const m = url.pathname.match(BOOKING_PATH);
+  return m ? m[1].toLowerCase() : null;
 }
 
 export const NOTE_MIN = 3;
@@ -47,4 +56,33 @@ export function faultResult(r: { cancelled_now?: boolean; refund_owed?: boolean 
   const parts = [r?.cancelled_now ? "The booking is cancelled and the player is told it was our fault." : "The booking was already cancelled; the player is told it was our fault."];
   parts.push(r?.refund_owed ? "The MatchSlot fee is now owed back: refund it in the provider's portal, then record it under fees to refund." : "No MatchSlot fee was kept for it, so nothing is owed back.");
   return parts.join(" ");
+}
+
+/** What the admin sees before deciding (read only; the admin may read every booking, payment and fee charge). */
+export type FaultBooking = {
+  id: string; status: string; start_at: string; end_at: string; fee_usd: number | string | null;
+  clubs: { name: string; timezone: string } | null; courts: { name: string } | null;
+  payments: { kind: string | null; status: string; fee_charges: { amount: number | string; currency: string; disposition: string }[] | null }[] | null;
+};
+
+const STATUS: Record<string, string> = {
+  confirmed: "Confirmed", cancelled: "Cancelled", pending: "Waiting for payment", expired: "Expired", no_show: "No-show",
+};
+export function statusText(s: string): string { return STATUS[s] ?? s; }
+/** Only these can be recorded (the database checks it again). */
+export function eligible(s: string): boolean { return s === "confirmed" || s === "cancelled"; }
+
+/** The MatchSlot fee for this booking, from its fee charges (per currency): kept, owed back, refunded. */
+export function feeText(b: Pick<FaultBooking, "payments" | "fee_usd">): string {
+  const sums = new Map<string, { kept: number; due: number; refunded: number }>();
+  for (const p of b.payments ?? []) for (const c of p.fee_charges ?? []) {
+    const t = sums.get(c.currency) ?? { kept: 0, due: 0, refunded: 0 };
+    const a = Number(c.amount);
+    if (c.disposition === "kept") t.kept += a; else if (c.disposition === "refund_due") t.due += a; else if (c.disposition === "refunded") t.refunded += a;
+    sums.set(c.currency, t);
+  }
+  if (sums.size === 0) return Number(b.fee_usd ?? 0) > 0 ? `No MatchSlot fee was charged online (booking fee $${Number(b.fee_usd).toFixed(2)}, not taken)` : "No MatchSlot fee";
+  return [...sums.entries()].map(([cur, t]) => [
+    t.kept ? `${t.kept.toFixed(2)} ${cur} kept` : "", t.due ? `${t.due.toFixed(2)} ${cur} owed back` : "", t.refunded ? `${t.refunded.toFixed(2)} ${cur} refunded` : "",
+  ].filter(Boolean).join(", ") || `0.00 ${cur}`).join("; ");
 }

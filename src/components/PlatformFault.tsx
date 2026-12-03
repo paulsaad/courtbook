@@ -2,8 +2,25 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
-import { NOTE_MAX, bookingRef, faultError, faultResult, noteOk } from "@/lib/platformFault";
+import { BOOKING_ORIGINS, NOTE_MAX, type FaultBooking, bookingRef, eligible, faultError, faultResult, feeText, noteOk, statusText } from "@/lib/platformFault";
+
+const SUMMARY = "id, status, start_at, end_at, fee_usd, clubs(name, timezone), courts!bookings_court_id_fkey(name), payments(kind, status, fee_charges(amount, currency, disposition))";
+
+function Summary({ b }: { b: FaultBooking }) {
+  const tz = b.clubs?.timezone ?? "Asia/Beirut";
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-grid p-3" data-testid="fault-summary">
+      <dt className="text-muted">Club</dt><dd>{b.clubs?.name ?? "—"}</dd>
+      <dt className="text-muted">Court</dt><dd>{b.courts?.name ?? "—"}</dd>
+      <dt className="text-muted">When</dt><dd>{formatInTimeZone(new Date(b.start_at), tz, "EEE d MMM yyyy, HH:mm")}–{formatInTimeZone(new Date(b.end_at), tz, "HH:mm")}</dd>
+      <dt className="text-muted">Status</dt><dd>{statusText(b.status)}</dd>
+      <dt className="text-muted">MatchSlot fee</dt><dd>{feeText(b)}</dd>
+      <dt className="text-muted">Booking</dt><dd className="break-all font-mono text-xs">{b.id}</dd>
+    </dl>
+  );
+}
 
 /**
  * Record a booking as failed because of a problem on MatchSlot's side (0114 admin_platform_fault). Two steps: fill in,
@@ -17,8 +34,24 @@ export default function PlatformFault() {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
-  const id = bookingRef(ref);
-  const ready = !!id && noteOk(note);
+  const [booking, setBooking] = useState<FaultBooking | null>(null);
+  const [checking, setChecking] = useState(false);
+  const origins = typeof window === "undefined" ? [...BOOKING_ORIGINS] : [...BOOKING_ORIGINS, window.location.origin];
+  const id = bookingRef(ref, origins);
+  const ready = !!booking && booking.id === id && eligible(booking.status) && noteOk(note);
+
+  // Read only: what the admin is about to decide on. Nothing can be recorded without it.
+  async function check() {
+    if (!id) return;
+    setChecking(true); setMessage(null); setBooking(null);
+    let res: { data: unknown; error: { message?: string } | null };
+    try { res = await createClient().from("bookings").select(SUMMARY).eq("id", id).maybeSingle(); }
+    catch { res = { data: null, error: { message: "network" } }; }
+    setChecking(false);
+    if (res.error) { setMessage({ text: "Couldn't load this booking. Nothing was changed; try again.", tone: "error" }); return; }
+    if (!res.data) { setMessage({ text: "No booking has that reference.", tone: "error" }); return; }
+    setBooking(res.data as FaultBooking);
+  }
 
   async function record() {
     if (!id) return;
@@ -34,7 +67,7 @@ export default function PlatformFault() {
       return;
     }
     setMessage({ text: faultResult(res.data as { cancelled_now?: boolean; refund_owed?: boolean }), tone: "ok" });
-    setRef(""); setNote("");
+    setRef(""); setNote(""); setBooking(null);
     router.refresh();
   }
 
@@ -47,15 +80,19 @@ export default function PlatformFault() {
       {message && <p className={`mb-2 rounded-lg px-3 py-2 text-sm ${message.tone === "ok" ? "bg-turf-soft text-turf" : "bg-red-50 text-danger"}`} role="status">{message.text}</p>}
       <div className="flex flex-col gap-2 text-sm">
         <input aria-label="Booking id or link" placeholder="Booking id or link (…/bookings/…)" value={ref} disabled={busy || confirming}
-          onChange={(e) => { setRef(e.target.value); setMessage(null); }} className="rounded-lg border border-grid px-3 py-1.5" />
-        {ref.trim() && !id && <p className="text-xs text-danger">Paste the booking&apos;s id or its link.</p>}
+          onChange={(e) => { setRef(e.target.value); setMessage(null); setBooking(null); setConfirming(false); }} className="rounded-lg border border-grid px-3 py-1.5" />
+        {ref.trim() && !id && <p className="text-xs text-danger">Paste the booking&apos;s id, or its link on a MatchSlot address (…/bookings/…).</p>}
+        {id && !booking && <button disabled={checking || busy} onClick={check} className="self-start rounded-lg border border-grid px-3 py-1.5 disabled:opacity-50">{checking ? "Checking…" : "Check booking"}</button>}
+        {booking && booking.id === id && <Summary b={booking} />}
+        {booking && booking.id === id && !eligible(booking.status) && <p className="text-xs text-danger">Only a confirmed or cancelled booking can be recorded as our fault.</p>}
         <textarea aria-label="Reason" placeholder="What went wrong on our side (kept with the record)" value={note} maxLength={NOTE_MAX} rows={2} disabled={busy || confirming}
           onChange={(e) => { setNote(e.target.value); setMessage(null); }} className="rounded-lg border border-grid px-3 py-1.5" />
         {!confirming ? (
           <button disabled={!ready || busy} onClick={() => setConfirming(true)} className="self-start rounded-lg border border-grid px-3 py-1.5 disabled:opacity-50">Record as our fault…</button>
         ) : (
           <div className="flex flex-col gap-2 rounded-lg bg-paper p-3">
-            <p>Booking <span className="font-mono">{id?.slice(0, 8)}</span>: if it is confirmed it is cancelled now, and any MatchSlot fee kept for it is owed back. The player is notified. Continue?</p>
+            {booking && <Summary b={booking} />}
+            <p>{booking?.status === "confirmed" ? "This booking will be cancelled now" : "This booking is already cancelled"}; any MatchSlot fee kept for it becomes owed back to the player, and the player is notified. This can&apos;t be undone here. Continue?</p>
             <div className="flex gap-3">
               <button disabled={busy} onClick={record} className="rounded-lg bg-danger px-3 py-1.5 text-white disabled:opacity-50">{busy ? "Recording…" : "Yes, record it"}</button>
               <button disabled={busy} onClick={() => setConfirming(false)} className="text-muted">Cancel</button>
