@@ -47,14 +47,16 @@ function Item({ item }: { item: QueueItem }) {
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
 
-  async function decide(fn: "approve_player_photo" | "decline_player_photo") {
+  // two literal calls, so the stage-compatibility check reads their names and arguments
+  async function decide(approve: boolean) {
     setBusy(true); setError(null);
-    const args: Record<string, unknown> = { p_profile: item.profile_id, p_version: item.version };
-    if (fn === "decline_player_photo") args.p_reason = reason;
-    const { error: e } = await createClient().rpc(fn, args);
+    const db = createClient();
+    const { error: e } = approve
+      ? await db.rpc("approve_player_photo", { p_profile: item.profile_id, p_version: item.version })
+      : await db.rpc("decline_player_photo", { p_profile: item.profile_id, p_version: item.version, p_reason: reason });
     setBusy(false);
     if (e) { setError(reviewErrorText(e.message)); return; }
-    setDone(fn === "approve_player_photo" ? "Approved. Other players in their games can now see it." : "Declined. The player can choose another photo.");
+    setDone(approve ? "Approved. Other players in their games can now see it." : "Declined. The player can choose another photo.");
     router.refresh();
   }
 
@@ -71,7 +73,7 @@ function Item({ item }: { item: QueueItem }) {
         {done ? <p role="status" className="font-medium">{done}</p> : (
           <>
             <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={busy} onClick={() => void decide("approve_player_photo")} className="rounded-xl bg-turf px-3 py-2 font-semibold text-white">Approve</button>
+              <button type="button" disabled={busy} onClick={() => void decide(true)} className="rounded-xl bg-turf px-3 py-2 font-semibold text-white">Approve</button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <label className="sr-only" htmlFor={`reason-${item.profile_id}`}>Reason for declining</label>
@@ -80,7 +82,7 @@ function Item({ item }: { item: QueueItem }) {
                 <option value="">Reason for declining…</option>
                 {DECLINE_REASONS.map((r) => <option key={r.code} value={r.code}>{r.label}</option>)}
               </select>
-              <button type="button" disabled={busy || !reason} onClick={() => void decide("decline_player_photo")} className="rounded-xl border border-grid bg-white px-3 py-2 text-cedar">Decline</button>
+              <button type="button" disabled={busy || !reason} onClick={() => void decide(false)} className="rounded-xl border border-grid bg-white px-3 py-2 text-cedar">Decline</button>
             </div>
           </>
         )}
