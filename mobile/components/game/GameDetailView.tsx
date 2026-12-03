@@ -1,6 +1,5 @@
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { useRef } from "react";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { levelLabel } from "@shared/levels";
 import { Text } from "../Text";
 import { Icon, type IconName } from "../Icon";
@@ -53,7 +52,6 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
   /** M3-S: a player the viewer blocked is in this game (blockedNotice); shown to the viewer only */
   notice?: string | null;
 }) {
-  const insets = useSafeAreaInsets();
   const scroll = useRef<ScrollViewInstance | null>(null);
   const resolveY = useRef(0);
   const get = <K extends DetailSection["kind"]>(k: K) => sections.find((s) => s.kind === k) as Of<K> | undefined;
@@ -164,7 +162,7 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
       </ScrollView>
 
       <ActionBar actions={actions} spots={hero.phase === "open" && !organiserView && !players.names ? players.spots.text : null}
-                 onPrimary={primaryPress} onSecondary={handlers.onSecondary} busy={handlers.busy} bottom={insets.bottom} />
+                 onPrimary={primaryPress} onSecondary={handlers.onSecondary} busy={handlers.busy} bottom={0} />
     </View>
   );
 }
@@ -285,7 +283,7 @@ const styles = StyleSheet.create({
   removeText: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
   privacy: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: "#F7F4ED" },
   quote: { borderLeftWidth: 2, borderLeftColor: color.red, paddingLeft: space.md, paddingVertical: space.xs },
-  quoteText: { fontFamily: font.regular, fontStyle: "italic", fontSize: 16, lineHeight: 22, color: color.ink },
+  quoteText: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },   // not italic: see lib/fonts.ts
   detailsCard: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, paddingHorizontal: space.lg },
   detailRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md, rowGap: space.xs, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: "#EEEAE1", minHeight: TOUCH },
   lastRow: { borderBottomWidth: 0 },

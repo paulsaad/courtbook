@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
 import { Chip } from "../../components/Chip";
@@ -44,7 +43,6 @@ function clubMissing(error: unknown): boolean {
 
 export default function Club() {
   const p = useLocalSearchParams<{ id: string; name?: string; date?: string; sport?: string; at?: string; tab?: string }>();
-  const insets = useSafeAreaInsets();
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // F5: above this text scale the price goes under the booking details instead of beside them.
   const stackSummary = fontScale > SUMMARY_BESIDE_PRICE_MAX_SCALE;
@@ -75,12 +73,22 @@ export default function Club() {
   const [notice, setNotice] = useState<string | null>(null);
   const tile = tiles.find((t) => sameInstant(t.start, start));
   const freeCourts = tile?.freeCourts ?? [];
-  const court = freeCourts.find((c) => c.id === courtId) ?? freeCourts[0] ?? null;
+  // The court on screen is only ever the one in courtId: never derived from "the first free court" at render time, so
+  // a refresh can't change it unseen. When a time is set (tapped, or arriving from Courts) the first free court is
+  // written into courtId as a real selection (below); from then on it is protected exactly like one the player tapped:
+  // if it stops being free, the choice is cleared and they are told (A17 acceptance and review of #186, 2 Dec).
+  const court = courtId ? freeCourts.find((c) => c.id === courtId) ?? null : null;
+  const picked = useRef<{ id: string; name: string } | null>(null);
 
   const session = useSession();
   const online = useOnline();
   const myDetails = useMyProfile(session.status === "signed-in" ? session.session.user.id : null);
-  const resumeKey = useRef<string | null>(null);
+  // The selection to reserve on return from "Before you book", and the account it was chosen by: it is reserved on return
+  // only for that same account (WP4, 3 Dec: a session that ended there and another account signing in must not book it).
+  const resumeKey = useRef<{ key: string; userId: string } | null>(null);
+  const meNow = session.status === "signed-in" ? session.session.user.id : null;
+  const latestUser = useRef(meNow);
+  latestUser.current = meNow;
   const [detailsProblem, setDetailsProblem] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const mode = useClubMode(club?.id ?? null);
@@ -102,9 +110,30 @@ export default function Club() {
     if (locked || !start || !q.isSuccess || !club) return;
     if (!tile || tile.freeCourts.length === 0) {
       setStart(null);
+      setCourtId(null);
       setNotice(`${hhmm(start, club.timezone)} is no longer free for ${durationLabel(dur ?? 0)}. Pick another time.`);
     }
   }, [locked, tile, start, q.isSuccess, club, dur]);
+
+  // A time is set and no court is chosen yet: the first free court becomes the selection, by name, before paint.
+  useLayoutEffect(() => {
+    if (locked || courtId || !tile || tile.freeCourts.length === 0) return;
+    const first = tile.freeCourts[0];
+    picked.current = { id: first.id, name: first.name };
+    setCourtId(first.id);
+  }, [locked, courtId, tile]);
+
+  // The selected court went (someone booked it, or it isn't free for the new length): clear the time and court, and
+  // say which court went. Automatic or tapped, it is never replaced by another court without the player choosing it.
+  useEffect(() => {
+    if (locked || !courtId || !tile || !club) return;
+    if (!tile.freeCourts.some((c) => c.id === courtId)) {
+      const name = picked.current?.id === courtId ? picked.current.name : "The court you chose";
+      setCourtId(null);
+      setStart(null);
+      setNotice(`${name} is no longer free at ${hhmm(tile.start, club.timezone)} for ${durationLabel(dur ?? 0)}. Pick a time and court again.`);
+    }
+  }, [locked, courtId, tile, club, dur]);
 
   const prices = useTilePrices(club?.id ?? null, dur, tiles);
   const quote = useQuote(court?.id ?? null, tile ? tile.start : null, dur);
@@ -166,9 +195,9 @@ export default function Club() {
       courtId: court.id, courtName: court.name, date, start: tile.start, minutes: dur, price: livePrice ?? null,
     };
   }
-  function submitNow() {
+  function submitNow(forUser: string) {
     const sel = selection();
-    if (sel) void res.submit(sel);
+    if (sel) void res.submit(sel, forUser);
   }
   // The selection as of the latest render, so a check that finishes later can see whether the player changed it.
   const latestKey = useRef(selKey);
@@ -183,6 +212,7 @@ export default function Club() {
       router.push({ pathname: "/sign-in" });
       return;
     }
+    const who = session.session.user.id;
     // The first court booking needs a name and a contact phone (Paul, 26 Nov). Only what is missing is asked, once;
     // the details screen comes back here and this same selection is reserved (see the focus effect below).
     setDetailsProblem(null);
@@ -191,26 +221,28 @@ export default function Club() {
       checking.current = true;
       try { prof = (await myDetails.refetch()).data; } finally { checking.current = false; }
       // The player picked another time, court or length while the details were read: book nothing. The new
-      // selection is on screen with its own Reserve.
-      if (latestKey.current !== sel.key) return;
+      // selection is on screen with its own Reserve. Likewise if another account is signed in by then.
+      if (latestKey.current !== sel.key || latestUser.current !== who) return;
     }
     if (!prof) { setDetailsProblem("Couldn't check your details. Check your connection and try again."); return; }
     if (missingForBooking(prof).length > 0) {
-      resumeKey.current = sel.key;
+      resumeKey.current = { key: sel.key, userId: who };
       router.push({ pathname: "/my-details", params: { for: "booking" } });
       return;
     }
-    void res.submit(sel);
+    if (latestUser.current !== who) return; // another account by now: nothing is reserved
+    void res.submit(sel, who);
   }
   // Back from "Before you book": details saved → reserve the very selection the player chose (only if it is unchanged
   // and still on screen); closed without saving → nothing happens, and Reserve asks again next time.
   useFocusEffect(useCallback(() => {
-    const key = resumeKey.current;
-    if (!key) return;
+    const resume = resumeKey.current;
+    if (!resume) return;
     resumeKey.current = null;
-    if (key === selKey && myDetails.data && missingForBooking(myDetails.data).length === 0) submitNow();
+    if (resume.userId !== meNow) return;   // signed out or another account: nothing is reserved; Reserve asks again
+    if (resume.key === selKey && myDetails.data && missingForBooking(myDetails.data).length === 0) submitNow(resume.userId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selKey, myDetails.data]));
+  }, [selKey, myDetails.data, meNow]));
 
   const atDesk = mode.data === "at_desk";
   const reserveBtn = reserveButton({
@@ -231,11 +263,11 @@ export default function Club() {
         />
       </View>
       {tab === "games" ? (
-        <ClubGames clubId={p.id} signedIn={session.status === "signed-in"} bottom={insets.bottom} />
+        <ClubGames clubId={p.id} signedIn={session.status === "signed-in"} bottom={0} />
       ) : tab === "info" ? (
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: insets.bottom + space.xxxl }}
+          contentContainerStyle={{ paddingBottom: space.xxxl }}
           refreshControl={<RefreshControl refreshing={info.isRefetching} onRefresh={() => void info.refetch()} tintColor={color.cedar} />}
         >
           <ClubInfoView query={info} onBook={() => setTab("book")} />
@@ -262,7 +294,7 @@ export default function Club() {
           {isDemo && <Text style={styles.demo}>Demo club — not a real venue</Text>}
         </View>
         <View style={styles.pickers}>
-          <DateStrip days={days} selected={date} disabled={locked} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setNotice(null); }} />
+          <DateStrip days={days} selected={date} disabled={locked} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setCourtId(null); setNotice(null); }} />
           {durations.length > 0 && (
             <View style={styles.durRow}>
               <Text variant="secondary">Play for</Text>
@@ -335,19 +367,22 @@ export default function Club() {
       {tab === "book" && shown && (club || res.pending) && (
         // F6: the panel never takes more than PANEL_MAX_SHARE of the screen. At the largest text the
         // details scroll inside it, and Reserve stays pinned below them, above the safe area.
-        <View testID="booking-panel" style={[styles.panel, { paddingBottom: insets.bottom + 14, maxHeight: Math.round(windowHeight * PANEL_MAX_SHARE) }]}>
+        <View testID="booking-panel" style={[styles.panel, { paddingBottom: 14, maxHeight: Math.round(windowHeight * PANEL_MAX_SHARE) }]}>
           <ScrollView ref={details} testID="booking-details" style={styles.details} contentContainerStyle={styles.detailsContent} persistentScrollbar>
-            <View style={styles.courtRow} accessibilityRole="radiogroup">
-              <Text variant="label" style={{ marginRight: 10, flexShrink: 0 }} numberOfLines={1}>Court</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {/* Every free court is visible at once (they wrap): none is cut off at an edge, and the chosen one is always
+                in view (A17 acceptance, 2 Dec: a one-line horizontal scroll clipped names and hid the selection). */}
+            <View style={styles.courtBlock}>
+              <Text variant="label" nativeID="court-label">Court</Text>
+              <View style={styles.courtChips} accessibilityRole="radiogroup" accessibilityLabelledBy="court-label" testID="court-choices">
                 {locked ? (
-                  <Chip label={shown.courtName} selected disabled onPress={() => {}} />
+                  <Chip label={shown.courtName} selected disabled role="radio" onPress={() => {}} />
                 ) : (
                   freeCourts.map((c) => (
-                    <Chip key={c.id} label={courtLabel(c, tile ? prices.data?.get(tile.start) : undefined)} selected={c.id === shown.courtId} onPress={() => setCourtId(c.id)} />
+                    <Chip key={c.id} testID={`court-${c.id}`} role="radio" label={courtLabel(c, tile ? prices.data?.get(tile.start) : undefined)} selected={c.id === shown.courtId}
+                      onPress={() => { picked.current = { id: c.id, name: c.name }; setCourtId(c.id); }} />
                   ))
                 )}
-              </ScrollView>
+              </View>
             </View>
             {!locked && freeCourts.length === 1 && <Text variant="caption">The only court free at this time.</Text>}
             <View testID="booking-summary" style={stackSummary ? styles.summaryStacked : styles.summaryRow}>
@@ -441,7 +476,8 @@ const styles = StyleSheet.create({
   // and the SE showed two columns with an empty third.
   cell: { width: "31.5%" },
   panel: { backgroundColor: color.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderTopWidth: 1, borderColor: color.line, paddingHorizontal: 20, paddingTop: 14, gap: 10 },
-  courtRow: { flexDirection: "row", alignItems: "center" },
+  courtBlock: { gap: 6 },
+  courtChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   summaryRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", gap: 12 },
   summaryStacked: { gap: 6 },
   details: { flexGrow: 0, flexShrink: 1 },

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "../components/Text";
 import { Button } from "../components/Button";
@@ -20,7 +19,6 @@ import { color, font, radius, space } from "../lib/theme";
 type Step = { gov: string | null; district: string | null };
 
 export default function Areas() {
-  const insets = useSafeAreaInsets();   // A17: a long list must end above Android's navigation bar (edge to edge)
   const session = useSession();
   const userId = session.status === "signed-in" ? session.session.user.id : null;
   const prefs = usePlayingPrefs(userId);
@@ -50,7 +48,10 @@ export default function Areas() {
   const commit = async (next: PlayingArea[]) => {
     try { await save.mutateAsync(next); setStep(null); }
     catch (e) {
-      Alert.alert("Not saved", (e as Error).message === "too_many_areas" ? `You can keep up to ${MAX_AREAS} areas.` : "Couldn't save your areas. Check your connection and try again.");
+      const why = (e as Error).message;
+      // No answer: the list may have been saved (the screen re-reads it), so don't say "Not saved" (2 Dec).
+      if (why === "network") Alert.alert("Not confirmed", "We couldn't confirm your areas were saved. Check your connection and try again.");
+      else Alert.alert("Not saved", why === "too_many_areas" ? `You can keep up to ${MAX_AREAS} areas.` : "Couldn't save your areas. Try again.");
     }
   };
   const add = (a: PlayingArea) => (areas.some((x) => sameArea(x, a)) ? setStep(null) : void commit([...areas, a]));
@@ -74,7 +75,7 @@ export default function Areas() {
   );
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: 40 + insets.bottom }]}>
+    <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: 40 }]}>
       <Text variant="secondary">Your areas are one tap away on Courts, on every device.</Text>
       {areas.length === 0 ? <Text>No areas yet.</Text> : (
         <View style={styles.list}>

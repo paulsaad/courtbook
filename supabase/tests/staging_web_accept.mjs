@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { finishRun } from "./web_accept_finish.mjs";
 import { createServerClient } from "@supabase/ssr";
 
 const DB = process.env.DB, URL_ = process.env.STAGING_SUPABASE_URL?.trim(), ANON = process.env.STAGING_ANON_KEY?.trim();
@@ -34,7 +35,60 @@ const U = "(select id from auth.users where email like 'web-%@courtbook.test')";
 const TESTCOURTS = `(select id from courts where club_id = '${CLUB}' and name like 'zz-web-%')`;
 // (zzz-web-…: two hidden clubs left by the first runs of this test on 23 Nov, before the URL-name fix)
 const TESTCLUBS = "(select id from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%')";
+const IDS = [];    // every account this run made, kept after one is deleted (its sign-in row and e-mail are gone)
+const idList = () => (IDS.length ? IDS.map((i) => `'${i}'`).join(",") : "null");
+const RUN = () => `(select id from auth.users where email like 'web-%@courtbook.test' union all select unnest(array[${IDS.length ? idList() : ""}]::uuid[]))`;
+const inList = (a) => (a && a.length ? `(${a.map((x) => `'${x}'`).join(",")})` : "(null)");
+/** The ids of every record this run made, read BEFORE clean-up (review of #183): the check after clean-up then counts
+ *  these exact rows, instead of finding them through parent rows (accounts, courts, clubs) it has just deleted. */
+function retain() {
+  const ids = (q) => { const v = sql(`select coalesce(string_agg(x::text, ','), '') from (${q}) z(x)`); return v ? [...new Set(v.split(","))] : []; };
+  const A = inList(ids(`select * from ${RUN()} a`));
+  const K = { accounts: ids(`select * from ${RUN()} a`) };
+  K.clubs = ids(`select id from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%'`);
+  K.courts = ids(`select id from courts where name like 'zz-web-%' or club_id in ${inList(K.clubs)}`);
+  K.prices = ids(`select id from price_rules where club_id in ${inList(K.clubs)}`);
+  K.staff = ids(`select club_id::text || ':' || profile_id::text from club_staff where profile_id in ${A} or club_id in ${inList(K.clubs)}`);
+  K.bookings = ids(`select id from bookings where court_id in ${inList(K.courts)} or player_id in ${A} or created_by in ${A}`);
+  K.payments = ids(`select id from payments where booking_id in ${inList(K.bookings)}`);
+  K.games = ids(`select id from matches where organizer_id in ${A}`);
+  K.players = ids(`select match_id::text || ':' || profile_id::text from match_players where profile_id in ${A} or match_id in ${inList(K.games)}`);
+  K.messages = ids(`select id from match_messages where profile_id in ${A} or match_id in ${inList(K.games)}`);
+  K.reports = ids(`select id from reports where reporter_id in ${A} or profile_id in ${A} or handled_by in ${A} or match_id in ${inList(K.games)}`);
+  K.moderation_log = ids(`select id from moderation_log where admin_id in ${A} or profile_id in ${A} or report_id in ${inList(K.reports)}`);
+  K.suspensions = ids(`select profile_id from account_suspensions where profile_id in ${A} or suspended_by in ${A}`);
+  K.notifications = ids(`select id from notifications where profile_id in ${A} or actor_id in ${A} or match_id in ${inList(K.games)}`);
+  K.deletion_records = ids(`select id from account_deletions where subject_id in ${A} or processed_by in ${A}`);
+  return K;
+}
+/** How many of this run's records exist: the kept ids (if any) OR found through this run's accounts (by id, deleted
+ *  account included, and by e-mail). Z0 before clean-up, Z1 after. */
+function count(K = {}) {
+  const L = inList([...new Set([...IDS, ...(K.accounts ?? [])])]), k = (n) => inList(K[n]);
+  const q = {
+    accounts: `select count(*) from auth.users where email like 'web-%@courtbook.test' or id in ${L}`,
+    profiles: `select count(*) from profiles where id in ${L}`,
+    clubs: `select count(*) from clubs where id in ${k("clubs")} or slug like 'zz-web-%' or slug like 'zzz-web-%'`,
+    courts: `select count(*) from courts where id in ${k("courts")} or name like 'zz-web-%'`,
+    prices: `select count(*) from price_rules where id in ${k("prices")}`,
+    staff: `select count(*) from club_staff where club_id::text || ':' || profile_id::text in ${k("staff")} or profile_id in ${L}`,
+    bookings: `select count(*) from bookings where id in ${k("bookings")} or player_id in ${L} or created_by in ${L}`,
+    payments: `select count(*) from payments where id in ${k("payments")} or booking_id in ${k("bookings")}`,
+    games: `select count(*) from matches where id in ${k("games")} or organizer_id in ${L}`,
+    players: `select count(*) from match_players where match_id::text || ':' || profile_id::text in ${k("players")} or profile_id in ${L}`,
+    messages: `select count(*) from match_messages where id in ${k("messages")} or profile_id in ${L}`,
+    reports: `select count(*) from reports where id in ${k("reports")} or reporter_id in ${L} or profile_id in ${L} or handled_by in ${L}`,
+    moderation_log: `select count(*) from moderation_log where id in ${k("moderation_log")} or admin_id in ${L} or profile_id in ${L}`,
+    suspensions: `select count(*) from account_suspensions where profile_id in ${k("suspensions")} or profile_id in ${L} or suspended_by in ${L}`,
+    notifications: `select count(*) from notifications where id in ${k("notifications")} or profile_id in ${L} or actor_id in ${L}`,
+    deletion_records: `select count(*) from account_deletions where id in ${k("deletion_records")} or subject_id in ${L} or processed_by in ${L}`,
+  };
+  return Object.fromEntries(Object.entries(q).map(([n, x]) => [n, Number(sql(x))]));
+}
+const nonzero = (o) => Object.entries(o ?? {}).filter(([, n]) => n > 0).map(([k, n]) => `${k} ${n}`).join(", ") || "none";
+const SEEN = {};   // what this run reached, so Z0 knows which tables must show its records
 function cleanup() {
+  const U = RUN();   // this run's accounts, including any deleted through the website
   sql(`begin;
     alter table moderation_log disable trigger moderation_log_append_only;
     delete from moderation_log where admin_id in ${U} or profile_id in ${U} or report_id in (select id from reports where reporter_id in ${U} or profile_id in ${U});
@@ -45,8 +99,8 @@ function cleanup() {
     delete from match_messages where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});
     delete from match_players where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});
     delete from matches where organizer_id in ${U};
-    delete from payments where booking_id in (select id from bookings where court_id in ${TESTCOURTS} or player_id in ${U} or created_by in ${U});
-    delete from bookings where court_id in ${TESTCOURTS} or player_id in ${U} or created_by in ${U};
+    delete from payments where booking_id in (select id from bookings where court_id in ${TESTCOURTS} or court_id in (select id from courts where club_id in ${TESTCLUBS}) or player_id in ${U} or created_by in ${U});
+    delete from bookings where court_id in ${TESTCOURTS} or court_id in (select id from courts where club_id in ${TESTCLUBS}) or player_id in ${U} or created_by in ${U};
     delete from courts where id in ${TESTCOURTS};
     delete from price_rules where club_id in ${TESTCLUBS};
     delete from courts where club_id in ${TESTCLUBS};
@@ -68,6 +122,7 @@ async function person(tag, name) {
   const { data, error } = await admin.auth.admin.createUser({ email, password: PW, email_confirm: true });
   if (error) throw new Error(`createUser: ${error.message}`);
   const id = data.user.id;
+  IDS.push(id);
   sql(`update profiles set name = '${name}' where id = '${id}'`);
   // signed in exactly as the website does it (@supabase/ssr), so the browser carries the site's own cookies
   const jar = [];
@@ -136,10 +191,18 @@ try {
       !!r1.error && !!r2.error && (!!r3.error || r3.data.length === 0) && (!!r4.error || r4.data.length === 0) && (!!r5.error || r5.data.length === 0),
       [errOf(r1), errOf(r2), errOf(r3) ?? r3.data?.length, errOf(r4) ?? r4.data?.length, errOf(r5) ?? r5.data?.length].join(" | "));
   }
-  { const r = await fetch(`${APP}/api/admin/delete-account`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject: D.id }) });
-    record("V5", "signed out: the admin delete route refuses (401)", r.status === 401, r.status); }
-  { const r = await P.page.evaluate(async (s) => (await fetch("/api/admin/delete-account", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject: s }) })).status, D.id);
-    record("V6", "ordinary player: the admin delete route refuses (403) and nothing happens", r === 403 && sql(`select count(*) from auth.users where id='${D.id}'`) === "1", r); }
+  // the admin deletion route since M2 (0086, 23 Nov): a JSON POST from a page of this site with { subject, action }
+  // ("retry" | "release"); then sign-in (401), then admin (403). The checks call it as the page would.
+  const post = (page, body) => page.evaluate(async (b) => (await fetch("/api/admin/delete-account", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) })).status, body);
+  { await go(anon, "/");
+    const r = await post(anon, { subject: D.id, action: "retry" });
+    record("V5a", "signed out, from the site's own page: the admin delete route refuses (401)", r === 401, r);
+    const x = await fetch(`${APP}/api/admin/delete-account`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ subject: D.id, action: "retry" }) });
+    record("V5b", "a request not sent from the site's own pages is refused before anything else (403)", x.status === 403, x.status); }
+  { const r = await post(P.page, { subject: D.id, action: "retry" });
+    record("V6a", "ordinary player: the admin delete route refuses (403) and nothing happens", r === 403 && sql(`select count(*) from auth.users where id='${D.id}'`) === "1" && sql(`select count(*) from account_deletions where subject_id='${D.id}'`) === "0", r);
+    const b = await post(P.page, { subject: D.id });
+    record("V6b", "without an action the route refuses the request (400) and nothing happens", b === 400 && sql(`select count(*) from account_deletions where subject_id='${D.id}'`) === "0", b); }
 
   // ------------------------------------------------------------------ G. 18+
   console.log("--- G. 18+ question (website)");
@@ -159,33 +222,44 @@ try {
     record("G9", "a player cannot mark themselves confirmed by writing the profile directly", sql(`select (age_confirmed_at is null)::text from profiles where id='${Q.id}'`) === "true", errOf(r) ?? `${r.data?.length} row(s)`); }
 
   // ------------------------------------------------------------------ D. account deletion
-  console.log("--- D. account deletion: request, activity blocked, admin processing");
+  // M2 (0086, 23 Nov): one confirmation closes the account, signs it out everywhere and runs the deletion at once
+  // (/api/account/close); if a step fails, the retry route or the admin page finishes it. Nothing waits for an admin.
+  console.log("--- D. account deletion (M2): one confirmation closes the account; the deletion runs at once");
   sql(`update clubs set payment_mode = 'at_desk' where id = '${CLUB}'`);
   const b1 = await D.api.rpc("book_at_desk", { p_court: COURT, p_start: at(3, "10:00"), p_end: at(3, "11:00"), p_token: randomUUID() });
   const DB1 = (Array.isArray(b1.data) ? b1.data[0] : b1.data)?.booking_id;
   record("D0", "fixture: the account has a future booking", !!DB1, errOf(b1));
-  { await go(D.page, "/profile"); await click(D.page, "Delete my account…"); await click(D.page, "Yes, delete my account");
-    record("D1", "profile → Delete my account → Yes: request recorded, the page offers to keep the account", await hasText(D.page, "Keep my account (cancel the request)"));
-    await shot(D.page, "d1-requested");
-    record("D2", "stored as requested (web)", sql(`select status || '/' || requested_via from account_deletions where subject_id='${D.id}' and status = 'requested'`) === "requested/web"); }
-  { const r = await D.api.rpc("book_at_desk", { p_court: COURT, p_start: at(3, "12:00"), p_end: at(3, "13:00"), p_token: randomUUID() });
-    record("D3", "while deletion is pending: a new booking is refused", (errOf(r) ?? "").includes("account_deletion_requested"), errOf(r) ?? "booked!");
-    record("D4", "...the existing booking is untouched until an admin processes it", sql(`select status from bookings where id='${DB1}'`) === "confirmed"); }
-  { await go(A.page, "/admin/deletions");
-    record("D5", "admin: the request is listed with its upcoming booking", await hasText(A.page, "zz web delete") && (await text(A.page)).includes("Upcoming bookings: 1"));
-    await shot(A.page, "d5-board");
-    // the row of this account only
-    const clicked = await A.page.evaluate(() => {
-      const row = [...document.querySelectorAll("li, article, div")].filter((e) => e.innerText.includes("zz web delete") && [...e.querySelectorAll("button")].some((b) => b.innerText.trim() === "Delete…")).sort((a, b) => a.innerText.length - b.innerText.length)[0];
-      const b = row && [...row.querySelectorAll("button")].find((x) => x.innerText.trim() === "Delete…"); if (!b) return false; b.click(); return true; });
-    if (!clicked) throw new Error("no Delete… button on the test account's row");
-    await click(A.page, "Delete permanently");
-    const gone = await until(A.page, () => !document.body.innerText.includes("zz web delete"), null, 30000).then(() => true, () => false);
-    await shot(A.page, "d6-after");
-    record("D6", "admin: Delete permanently → the request leaves the board", gone);
-    record("D7", "the sign-in account is gone", sql(`select count(*) from auth.users where id='${D.id}'`) === "0");
-    record("D8", "the request is done", sql(`select status from account_deletions where subject_id='${D.id}' order by requested_at desc limit 1`) === "done");
-    record("D9", "the future booking is cancelled and no longer linked to the person", sql(`select status || '/' || coalesce(player_id::text, 'none') from bookings where id='${DB1}'`) === "cancelled/none"); }
+  { await go(D.page, "/profile");
+    await click(D.page, "Delete my account…");
+    await until(D.page, () => [...document.querySelectorAll("button")].some((b) => b.innerText.trim() === "Delete my account" && !b.disabled), null, 15000);
+    await click(D.page, "Delete my account");
+    const closed = await until(D.page, () => location.pathname === "/account-closed", null, 45000).then(() => true, () => false);
+    await shot(D.page, "d1-closed");
+    record("D1", "profile → Delete my account… → Delete my account: the account is closed and the page says so (/account-closed)", closed, new URL(D.page.url()).pathname);
+    SEEN.deletion = true;
+    record("D2", "recorded as a website request", sql(`select coalesce((select requested_via from account_deletions where subject_id='${D.id}' order by requested_at desc limit 1), 'none')`) === "web"); }
+  { const status = () => sql(`select coalesce((select status from account_deletions where subject_id='${D.id}' order by requested_at desc limit 1), 'none')`);
+    for (let i = 0; i < 120 && status() !== "done"; i++) await new Promise((r) => setTimeout(r, 500));
+    record("D3", "the deletion finishes (done), without an admin", status() === "done", `${status()} ${sql(`select coalesce((select last_error from account_deletions where subject_id='${D.id}' order by requested_at desc limit 1), '')`)}`);
+    record("D4", "the sign-in account is gone", sql(`select count(*) from auth.users where id='${D.id}'`) === "0");
+    record("D5", "the future booking is cancelled and no longer linked to the person", sql(`select status || '/' || coalesce(player_id::text, 'none') from bookings where id='${DB1}'`) === "cancelled/none");
+    // D6: the deleted account's still-unexpired token tries a free hour. The API checks only the token's signature, so
+    // the refusal comes from the database: the account's profile row is gone (bookings.player_id must reference one;
+    // 23503), or, if the deletion were still open, account_closed. Anything else (a refusal about the slot, or a
+    // booking) fails. D6c books the SAME hour, with the same call, as a live player: so the hour was bookable and the
+    // refusal was about the account.
+    const S0 = at(3, "12:00"), S1 = at(3, "13:00");
+    const onSlot = () => sql(`select count(*) from bookings where court_id='${COURT}' and start_at='${S0}' and status <> 'cancelled'`);
+    const r = await D.api.rpc("book_at_desk", { p_court: COURT, p_start: S0, p_end: S1, p_token: randomUUID() });
+    const why = errOf(r) ?? "booked!";
+    const gone = !!r.error && ((r.error.code === "23503" && /bookings_player_id_fkey/.test(why)) || why === "account_closed" || r.status === 401 || /^PGRST30[1-3]$/.test(r.error.code ?? ""));
+    record("D6a", "the deleted account's old session is refused for the account itself (profile gone / account closed / token refused)", gone, `${r.error?.code ?? ""} ${why}`.trim());
+    record("D6b", "and nothing was booked: no booking for the deleted account, the hour still free",
+      sql(`select count(*) from bookings where player_id='${D.id}' or created_by='${D.id}'`) === "0" && onSlot() === "0", `slot ${onSlot()}`);
+    const c = await P.api.rpc("book_at_desk", { p_court: COURT, p_start: S0, p_end: S1, p_token: randomUUID() });
+    const cid = (Array.isArray(c.data) ? c.data[0] : c.data)?.booking_id;
+    record("D6c", "control: a live player books that same hour with the same call",
+      !c.error && !!cid && sql(`select coalesce((select player_id::text from bookings where id='${cid}'), '')`) === P.id && onSlot() === "1", errOf(c)); }
   sql(`update clubs set payment_mode = '${MODE}' where id = '${CLUB}'`);
 
   // ------------------------------------------------------------------ C. new club: hidden until complete and published
@@ -210,7 +284,11 @@ try {
     record("C2", "signed out: the hidden club's page is not found, and it is in neither discovery nor the bookable slots",
       !t.includes(`ZZ Web ${STAMP}`) && !d.error && !(d.data ?? []).some((c) => c.slug === SLUG) && !ds.error && !(ds.data ?? []).some((c) => c.slug === SLUG),
       `page ${end}: ${t.slice(0, 60).replace(/\s+/g, " ")} | discovery ${errOf(d) ?? "ok"} | slots ${errOf(ds) ?? "ok"}`);
-    console.log(`        (information: the club's own row is readable through the API by anyone: ${(r.data ?? []).length} row — unchanged by launch-1)`); }
+    // 0085: an unpublished club's row is unreadable through the API (no error, no row). Controls: the same anonymous
+    // query reads the published demo club now (C2b), and this club once published (C8).
+    const pub = await anonApi.from("clubs").select("id").eq("id", CLUB);
+    record("C2a", "signed out: the hidden club's own row is unreadable through the API (0085): no row, no error", !r.error && (r.data ?? []).length === 0, `${errOf(r) ?? "ok"}, ${(r.data ?? []).length} row`);
+    record("C2b", "control: the same anonymous query reads a published club", !pub.error && (pub.data ?? []).length === 1, `${errOf(pub) ?? "ok"}, ${(pub.data ?? []).length} row`); }
   { await go(A.page, `/staff/${SLUG}/settings`);
     const t = await text(A.page);
     record("C3", "settings: the readiness checklist is shown and lists what is missing", t.includes("Ready for players?") && /add at least one court|choose the town|add a phone number/.test(t), t.match(/Ready for players\?[\s\S]{0,200}/)?.[0]);
@@ -218,8 +296,9 @@ try {
     record("C4", "Publish is not available while incomplete", btn === true, `disabled=${btn}`);
     const r = await A.api.from("clubs").update({ active: true }).eq("id", NC).select("id");
     record("C5", "even directly, the database refuses to publish an incomplete club", !!r.error && sql(`select active::text from clubs where id='${NC}'`) === "false", errOf(r) ?? "published!"); }
-  // complete the checklist (the forms for courts, hours and prices are unchanged by launch-1; set as data here)
-  sql(`update clubs set town_id = (select id from towns order by id limit 1), address = 'Test street', contact_phone = '+96170000000' where id = '${NC}';
+  // complete the checklist (the forms for courts, hours and prices are unchanged by launch-1; set as data here);
+  // since 0089 (24 Nov) the location item also needs the exact map point (lat/lng)
+  sql(`update clubs set town_id = (select id from towns order by id limit 1), address = 'Test street', contact_phone = '+96170000000', lat = 34.2553, lng = 35.6581 where id = '${NC}';
        insert into courts (club_id, name, sport, surface, sort) values ('${NC}', 'Court 1', 'padel', 'test', 1);
        insert into price_rules (club_id, weekday_mask, start_time, end_time, price_usd) values ('${NC}', 127, '00:00', '23:59', 20);
        insert into club_staff (club_id, profile_id) values ('${NC}', '${A.id}');`);
@@ -231,7 +310,7 @@ try {
     record("C7", "Publish to players → published", pub && sql(`select active::text from clubs where id='${NC}'`) === "true");
     const r = await anonApi.from("clubs").select("id").eq("slug", SLUG);
     await go(anon, `/club/${SLUG}`);
-    record("C8", "signed out: the published club is readable and its page shows it", (r.data ?? []).length === 1 && (await text(anon)).includes(`ZZ Web ${STAMP}`)); }
+    record("C8", "signed out: the published club is readable through the same query (control for C2a) and its page shows it", (r.data ?? []).length === 1 && (await text(anon)).includes(`ZZ Web ${STAMP}`)); }
 
   // ------------------------------------------------------------------ M. moderation
   console.log("--- M. reports, admin actions, legal hold, permissions");
@@ -242,6 +321,7 @@ try {
   const rep = await T.api.rpc("report_content", { p_kind: "message", p_target: MSG, p_reason: "abuse", p_note: "web acceptance test" });
   record("M0", "fixture: a player reports a message in their game", !rep.error, errOf(rep));
   const REP = sql(`select id from reports where message_id='${MSG}'`);
+  SEEN.games = true; SEEN.report = !!REP;
   const inCard = async (fn, ...args) => A.page.evaluate((stamp, fnSrc, args) => {
     const art = [...document.querySelectorAll('article[aria-label^="Report"]')].find((a) => a.innerText.includes(stamp)); if (!art) return "no card";
     return new Function("art", "args", fnSrc)(art, args);
@@ -277,7 +357,7 @@ try {
   await press("Release legal hold"); await reason("acceptance test release"); await press("Release legal hold"); await settle();
   record("M9", "Release legal hold (with a reason)", sql(`select legal_hold::text from reports where id='${REP}'`) === "false");
   { const l = log();
-    record("M10", "every action is in the moderation log, in order", l === "legal_hold_on,hide_message,suspend,unsuspend,resolve,reopen,legal_hold_off", l); }
+    SEEN.log = true; record("M10", "every action is in the moderation log, in order", l === "legal_hold_on,hide_message,suspend,unsuspend,resolve,reopen,legal_hold_off", l); }
   { const r1 = await T.api.rpc("admin_resolve_report", { p_report: REP, p_status: "dismissed", p_action: "x" });
     const r2 = await T.api.rpc("admin_set_legal_hold", { p_report: REP, p_hold: true, p_note: "x" });
     const r3 = await T.api.from("moderation_log").select("id").limit(1);
@@ -288,10 +368,15 @@ try {
   record("X", "test run stopped", false, e.message);
 } finally {
   try { await browser?.close(); } catch {}
-  cleanup();
-  const left = sql(`select (select count(*) from auth.users where email like 'web-%@courtbook.test') + (select count(*) from courts where name like 'zz-web-%') + (select count(*) from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%')`);
-  record("Z1", "clean-up: no test accounts, courts, clubs, games, reports or log entries left; payment mode restored; switches off",
-    left === "0" && sql(`select payment_mode from clubs where id='${CLUB}'`) === MODE && sql("select count(*) from app_settings where key in ('hide_demo_clubs','require_age_confirmation') and value = 'true'") === "0", `left: ${left}`);
+  // Z0, clean-up, Z1: each step isolated (web_accept_finish.mjs); the clean-up is attempted whatever happens before it
+  finishRun({
+    retain, count, cleanup, record, nonzero,
+    need: ["accounts", "courts", ...(SEEN.deletion ? ["deletion_records"] : []), ...(SEEN.games ? ["games", "players", "messages"] : []), ...(SEEN.report ? ["reports"] : []), ...(SEEN.log ? ["moderation_log"] : [])],
+    extra: () => {
+      const mode = sql(`select payment_mode from clubs where id='${CLUB}'`), sw = sql("select count(*) from app_settings where key in ('hide_demo_clubs','require_age_confirmation') and value = 'true'");
+      return [mode === MODE && sw === "0", `payment mode ${mode} (expected ${MODE}); switches on: ${sw}`];
+    },
+  });
 }
 const failed = results.filter((r) => !r.pass);
 console.log(`\nchecks: ${results.length}, failures: ${failed.length}`);

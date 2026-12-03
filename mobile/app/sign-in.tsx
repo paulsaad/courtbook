@@ -4,7 +4,6 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { KeyboardAware } from "../components/KeyboardAware";
 import { router, useLocalSearchParams } from "expo-router";
 import * as AppleAuthentication from "expo-apple-authentication";
-import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { supabase } from "../lib/supabase";
 import { AUTH_REDIRECT_URL } from "../lib/authRedirect";
@@ -14,6 +13,9 @@ import { PASSWORD_HELP, PASSWORD_LINK, passwordErrorText, passwordReady, passwor
 import { color, radius, TOUCH } from "../lib/theme";
 import { CODE_MAX, cleanCode, codeReady } from "../lib/otpCode";
 import { safeReturnPath } from "../lib/safeReturn";
+import { AUTH_RETURN_TEXT, readAuthReturn } from "../lib/authReturn";
+import { diagnose } from "../lib/diagnostics";
+import { AlertText } from "../components/Text";
 
 type Stage = "email" | "code";
 
@@ -99,22 +101,21 @@ export default function SignIn() {
       return;
     }
 
-    const returned = Linking.parse(result.url);
-    const authCode = typeof returned.queryParams?.code === "string" ? returned.queryParams.code : null;
-    if (!authCode) {
+    // Only this app's own return address is read, and a refusal is told as one (lib/authReturn.ts)
+    const returned = readAuthReturn(result.url, redirectTo);
+    if (returned.kind !== "code") {
       setBusy(false);
-      // Overwhelmingly the cause is the redirect URL missing from Supabase's
-      // allow list, so the message says where to look rather than just failing.
-      setError(
-        `Google came back without a sign-in code. Check that ${AUTH_REDIRECT_URL} is on the Redirect URLs list in Supabase.`
-      );
+      if (returned.kind === "refused") setError(AUTH_RETURN_TEXT.refused);
+      else if (returned.kind === "wrong_place") { setError(AUTH_RETURN_TEXT.failed); diagnose("google_return_wrong_place"); }
+      else { setError(AUTH_RETURN_TEXT.unfinished); diagnose("google_return_no_code"); }   // for support: see lib/crash.ts
       return;
     }
+    const authCode = returned.code;
 
     const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(authCode);
     setBusy(false);
     if (exchangeError) {
-      setError("Could not finish Google sign-in. Use your email instead.");
+      setError(AUTH_RETURN_TEXT.failed);
       return;
     }
     finish();
@@ -210,7 +211,7 @@ export default function SignIn() {
       {passwordMode !== "off" && <PasswordSignIn mode={passwordMode} onDone={finish} />}
 
       {busy && <ActivityIndicator style={styles.spinner} />}
-      {error !== null && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+      {error !== null && <AlertText style={styles.error} accessibilityRole="alert">{error}</AlertText>}
     </ScrollView>
     </KeyboardAware>
   );
@@ -267,7 +268,7 @@ function PasswordSignIn({ mode, onDone }: { mode: Exclude<PasswordSignInMode, "o
         style={[styles.secondary, (busy || !ready) && styles.disabled]} onPress={go} disabled={busy || !ready}>
         <Text style={styles.secondaryText}>{staging ? "Sign in to the test account" : "Sign in"}</Text>
       </Pressable>
-      {error !== null && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
+      {error !== null && <AlertText style={styles.error} accessibilityRole="alert">{error}</AlertText>}
     </View>
   );
 }
