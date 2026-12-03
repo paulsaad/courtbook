@@ -70,3 +70,18 @@ describe("PayPanel fee button: one request key per tap, kept until the outcome i
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/bookings/b1?new=1"));
   });
 });
+
+// review of #199: before paying, the court price at the club, the fee online, the total and the conditions
+describe("before paying a fee-only booking: what is paid where, the total, and the conditions", () => {
+  it("shows the court at the club, the fee now, the total, and every condition", () => {
+    render(<PayPanel {...props} cutoffHours={6} />);
+    const box = screen.getByTestId("checkout-terms").textContent ?? "";
+    expect(box).toContain("Court — pay Club at the club$25.00");
+    expect(box).toContain("Booking fee — pay online now$1.00");
+    expect(box).toContain("Total for this booking$26.00");
+    expect(box).toMatch(/court price is paid to Club when you arrive; it is never charged online/);
+    expect(box).toMatch(/If you cancel, the booking fee is not refunded\. You can cancel in the app until 6 hours before the start/);
+    expect(box).toMatch(/refunded if the club cancels, if your booking can't be confirmed, or if we fail to provide your booking/);
+    expect(box).toMatch(/charged more than once, the extra is refunded/);
+  });
+});

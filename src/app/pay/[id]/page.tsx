@@ -12,7 +12,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
 
   const read = await supabase
     .from("bookings")
-    .select("id, status, start_at, end_at, hold_expires_at, price_usd, fee_usd, clubs(name, slug, timezone), courts!bookings_court_id_fkey(name)")
+    .select("id, status, start_at, end_at, hold_expires_at, price_usd, fee_usd, clubs(name, slug, timezone, cancel_cutoff_hours), courts!bookings_court_id_fkey(name)")
     .eq("id", id)
     .eq("player_id", user.id)
     .single();
@@ -29,7 +29,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
     : { data: [] as { status: string; outcome: string | null; attempt_no: number }[] };
   const last = (attempts ?? [])[0] ?? null;
 
-  const club = b.clubs as unknown as { name: string; slug: string; timezone: string };
+  const club = b.clubs as unknown as { name: string; slug: string; timezone: string; cancel_cutoff_hours: number };
   const court = b.courts as unknown as { name: string };
 
   return (
@@ -38,6 +38,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
       paymentId={p.id}
       status={b.status}
       clubName={club.name}
+      cutoffHours={club.cancel_cutoff_hours}
       clubSlug={club.slug}
       timezone={club.timezone}
       courtName={court.name}

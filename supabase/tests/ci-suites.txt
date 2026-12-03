@@ -28,3 +28,5 @@ races/payment_gaps_m12.sh
 races/role_matrix_m12.sh
 races/stress_m12.sh
 races/deletion_lock_order.sh
+payments/platform_fault_owed.sh
+payments/m12_checks.sh

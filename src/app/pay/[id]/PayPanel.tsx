@@ -8,10 +8,13 @@ import { useEffect, useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { hhmm } from "@/lib/time";
+import { feeOnlyCheckout } from "@/lib/checkoutTerms";
 
 type Props = {
   bookingId: string; paymentId: string; status: string;
   clubName: string; clubSlug: string; timezone: string; courtName: string;
+  /** the club's cancellation cutoff, said before paying (review of #199) */
+  cutoffHours?: number;
   startAt: string; endAt: string; holdExpiresAt: string | null;
   price: number; fee: number; total: number;
   /** fee_online club (M12.1): only the booking fee is paid here; the court is paid at the club */
@@ -109,11 +112,14 @@ export default function PayPanel(p: Props) {
       </div>
 
       {p.feeOnly ? (
-        <div className="rounded-2xl border border-grid bg-white p-4 text-sm">
-          <div className="flex justify-between py-1"><span>Court — pay at the club</span><span>${p.price.toFixed(2)}</span></div>
-          <div className="mt-2 flex justify-between border-t border-grid pt-3 text-base font-semibold"><span>CourtBook booking fee — pay now</span><span>${p.fee.toFixed(2)}</span></div>
-          <p className="mt-2 text-xs text-muted">The booking fee is not refunded if you cancel. It is refunded if the club cancels or the booking can&apos;t be confirmed.</p>
-        </div>
+        // review of #199: before paying, the court price at the club, the fee online, the total, and the conditions
+        // (src/lib/checkoutTerms.ts, the same words as the app)
+        (() => { const t = feeOnlyCheckout({ price: p.price, fee: p.fee, cutoffHours: p.cutoffHours ?? 0, clubName: p.clubName }); return (
+        <div className="rounded-2xl border border-grid bg-white p-4 text-sm" data-testid="checkout-terms">
+          {t.lines.map((l) => <div key={l.label} className="flex justify-between py-1"><span>{l.label}</span><span>{l.amount}</span></div>)}
+          <div className="mt-2 flex justify-between border-t border-grid pt-3 text-base font-semibold"><span>{t.total.label}</span><span>{t.total.amount}</span></div>
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted">{t.conditions.map((c) => <li key={c}>{c}</li>)}</ul>
+        </div>); })()
       ) : (
       <div className="rounded-2xl border border-grid bg-white p-4 text-sm">
         <div className="flex justify-between py-1"><span>Court</span><span>${p.price.toFixed(2)}</span></div>

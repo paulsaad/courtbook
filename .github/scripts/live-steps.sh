@@ -9,7 +9,7 @@
 # schema itself: the previous step's postcheck passes (it is in place) and this step's preflight passes (this step is
 # not). Some preflights alone do not pin the previous step (0100's checks only what 0100 itself changes).
 # 0102 (chat notices without text) has no undo: its recovery is supabase/rollback/0102_recovery.sql, separately approved.
-# Payment infrastructure (retired 0094–0098, now 0105–0110) is not a step and never will be one here.
+# Payment infrastructure (retired 0094–0098, now 0105–0110 and 0114) is not a step and never will be one here.
 #   live-steps.sh <step>      live-steps.sh --list
 set -euo pipefail
 STEPS="launch1-0078-0084 0085 rc-0086-0092 0093 0099 0100 0101 0102"
