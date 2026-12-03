@@ -71,6 +71,9 @@ export const configNote = note;
 /** The project origin (https://<ref>.supabase.co), for public storage addresses. */
 export const supabaseOrigin = url;
 
+/** The public anon key (not a secret: it ships in every app), for the few auth requests made with an explicit token. */
+export const supabaseAnonKey = anonKey;
+
 /** The project host, for error messages. Not a secret — the anon key is, and is never shown. */
 export const supabaseHost = url.replace(/^https?:\/\//, "");
 
