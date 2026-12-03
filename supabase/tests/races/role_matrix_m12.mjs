@@ -63,6 +63,8 @@ const refused = (r) => !!r.err;
 const denied = (r) => /permission denied/.test(r.err ?? "");
 const empty = (r) => !r.err && (r.rows?.length ?? 0) === 0;
 const zeroRows = (r) => !r.err && r.count === 0;
+// 0103 (#170) removes the unused table rights: a direct write is then refused outright, which is stronger than "0 rows"
+const writesNothing = (r) => zeroRows(r) || /permission denied/.test(r.err ?? "");
 
 // ------------------------------------------------------------------ real state to attack: B's paid fee booking at X; a desk booking at Y
 const at = async (hhmm, days) => one(`select ((current_date + ${days})::timestamp + $1::time) at time zone 'Asia/Beirut'`, [hhmm]);
@@ -89,8 +91,8 @@ rep("R6 player A starts a payment on B's hold: refused (not_found)", (await atte
 rep("R7 player A releases B's hold: refused", refused(await attempt(A, "select release_hold($1)", [hB2.booking_id])));
 rep("R8 player A cancels B's booking: refused", refused(await attempt(A, "select cancel_booking($1, false)", [hB2.booking_id])));
 rep("R9 player A marks B's booking club-caused: refused", refused(await attempt(A, "select cancel_booking($1, true)", [hB2.booking_id])));
-rep("R10 player A confirms a booking by writing the table: 0 rows", zeroRows(await attempt(A, "update bookings set status = 'confirmed' where id = $1", [hB2.booking_id])));
-rep("R11 player A marks a payment paid by writing the table: 0 rows", zeroRows(await attempt(A, "update payments set status = 'paid' where id = $1", [hB2.payment_id])));
+rep("R10 player A confirms a booking by writing the table: 0 rows, or refused (0103)", writesNothing(await attempt(A, "update bookings set status = 'confirmed' where id = $1", [hB2.booking_id])));
+rep("R11 player A marks a payment paid by writing the table: 0 rows, or refused (0103)", writesNothing(await attempt(A, "update payments set status = 'paid' where id = $1", [hB2.payment_id])));
 rep("R12 player A inserts a fee charge: permission denied", denied(await attempt(A, "insert into fee_charges (provider, provider_ref, amount, currency, collected, disposition) values ('whish','x',1,'USD',true,'kept')")));
 for (const [fn, args] of [["record_attempt_result($1, 'succeeded', 'x', 1, 'USD')", [aB]], ["reconcile_provider_charge('whish', $1, 'x', 1, 'USD')", [aB]],
   ["open_payment_attempt($1, 'u', 's')", [aB]], ["abandon_payment_attempt($1, 'n')", [aB]], ["confirm_payment($1, 'x', 1)", [hB2.payment_id]],
