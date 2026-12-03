@@ -50,7 +50,12 @@ r=$(printf '%s\n' "begin;" "insert into auth.users (id, phone) values ('$U', '+9
   "select title || ' | ' || body from push_text((select id from notifications where profile_id = '$U'));" "rollback;" | $PSQL -d $B -X -q -At 2>&1 | grep -v '^$' | tail -1)
 [ "$r" = "MatchSlot | Open MatchSlot for details." ] && ok "T4a a notification without a game gets the push text: $r" || bad "T4a" "$r"
 r=$(printf '%s\n' "\\set VERBOSITY terse" "begin;" "set local role authenticated;" "insert into blocks (club_id, court_id, start_at, end_at) select c.club_id, c.id, now() + interval '1 day', now() + interval '1 day 1 hour' from courts c limit 1;" "rollback;" | $PSQL -d $B -X -q -At 2>&1)
-echo "$r" | grep -q "MatchSlot has been updated. Reload the page, then block the time again." && ok "T4b an outdated staff page inserting a block directly is refused naming MatchSlot" || bad "T4b" "$r"
+# with 0103 (#170) the direct insert is refused before the trigger runs (permission denied); without it the trigger
+# refuses it naming MatchSlot. Either way nothing is written; the trigger's own text is checked in T4c.
+{ echo "$r" | grep -q "MatchSlot has been updated. Reload the page, then block the time again." || echo "$r" | grep -q "permission denied for table blocks"; } \
+  && ok "T4b an outdated staff page inserting a block directly is refused (by the MatchSlot trigger, or by 0103's rights)" || bad "T4b" "$r"
+r=$($PSQL -d $B -X -q -At -c "select position('MatchSlot has been updated. Reload the page, then block the time again.' in prosrc) > 0 from pg_proc where proname = 'blocks_direct_insert_refused'")
+[ "$r" = t ] && ok "T4c the trigger's refusal names MatchSlot" || bad "T4c" "$r"
 r=$(apply $B $DOWN); [ -z "$r" ] || bad "T5 the undo applies" "$r"
 [ "$(fp $B)" = "$before" ] && ok "T5a the undo restores the 0102 schema exactly" || bad "T5a" "$(diff <(echo "$before") <(fp $B) | head)"
 r=$(apply $B $UP); [ -z "$r" ] && [ "$(fp $B)" = "$after" ] && ok "T5b 0104 applies again after the undo, with the same result" || bad "T5b" "$r"
