@@ -90,10 +90,22 @@ prevents it next time. Mark the Sentry issue *resolved* (A2 tells you if it come
 - **Daily, sign-in email:** the email provider's dashboard shows deliveries and no refusals (daily cap).
 - **Weekly, deletions:** `/admin/deletions` has nothing "needs attention".
 - **Platform-fault fee refund (only once 0114 is applied and fee payments are live):** when MatchSlot itself caused a
-  booking to fail or be cancelled, an admin records it in the Supabase SQL editor, signed in as that admin's own
-  account (never the service key), with a second person checking the booking first:
-  `select admin_platform_fault('<booking id>', '<short reason>');` It never reopens a booking; it marks the fee
-  refund as due, and the refund is then completed on the admin payments page with the provider's reference.
+  booking to fail or be cancelled, an admin records it, with a second person checking the booking first. The function
+  accepts only a signed-in admin (the SQL editor alone is refused as `forbidden`), so in the Supabase SQL editor run it
+  as that admin, in one transaction (the admin's own user id, recorded as the decider):
+
+  ```sql
+  begin;
+  select set_config('request.jwt.claims', json_build_object('sub', '<admin user id>', 'role', 'authenticated')::text, true),
+         set_config('request.jwt.claim.sub', '<admin user id>', true);
+  set local role authenticated;
+  select admin_platform_fault('<booking id>', '<short reason>');
+  commit;
+  ```
+
+  (Checked locally on 0114: without the two settings the answer is `forbidden`; with them, an unknown booking answers
+  `not_found`.) It never reopens a booking; it marks the fee refund as due (or answers `nothing_to_refund`, `already_decided`, …),
+  and the refund is then completed on the admin payments page with the provider's reference.
 
 ## Accounts involved (names only)
 
