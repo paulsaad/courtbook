@@ -107,6 +107,25 @@ Nothing has been applied anywhere, and the draft is not to be merged before inde
 | Before checkout: court at the club, fee online, total, conditions | Pay page (website) shows all four from `checkoutTerms.ts`; the app takes the same file (`mobile/shared/checkoutTerms.ts`). | PayPanel and checkoutTerms tests |
 | Preflight/postcheck 0107–0110; staging step map; keep the guard | Seven steps' checks; `m12_checks.sh` walks them all. `STAGING-STEPS.md` is prepared, **not active**. The guard now also refuses 0114. | 39 checks in CI |
 
+## Review of `ed48ca8` (3 Dec): what changed (head `cfcb24b`)
+- **Aux's app candidate `0ae7df53`** was taken as a fast-forward (it brings #197 as merged), and integration `d84d683` (#197, #198) was merged in.
+- **Currencies:** `my_booking_money` returns one row per currency (`currency, kept, owed_back, refunded`). Nothing is added across currencies or labelled USD. Tests C1–C4.
+- **Platform fault after a player's cancellation:** `admin_platform_fault` covers both cases.
+  - A confirmed booking is cancelled.
+  - An already-cancelled booking stays cancelled, and a kept fee becomes owed back.
+  - Money already owed back is left alone (`nothing_to_refund`).
+  - One decision per booking (`already_decided`), recorded with the booking's state.
+  - Tests P1–P7: both orders, races with the player's cancel, two decisions at once, decision vs refund completion, Model 1. The control fails.
+- **Wording:** "Refund due" until completed with a reference; "Refunded" only after.
+- **Display:** refund lines per currency whatever the booking's status; the fee line follows the payment record only.
+  - Matrix: cancelled × pending, expired, paid, refund_due, refunded, each with and without additional charges.
+- **Waiting for Aux** (the contract is posted on #199):
+  - the app's copy of `checkoutTerms.ts`;
+  - per-currency refund lines;
+  - "Refund due" in `paymentStatus.ts` and `feePayment.ts`.
+
+  Until then, `check:shared` and the website's cross-platform wording test fail. That is intended.
+
 ## Combined candidate rehearsal (local scratch merge, not pushed)
 **Merged:** this branch + #170 (0103) + #190 (0104) + #198 (0111), so the chain is 0103, 0104, 0105–0110, 0111, 0114.
 
