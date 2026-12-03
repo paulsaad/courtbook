@@ -4,6 +4,8 @@ drop function if exists my_photo(), my_pending_photo(), photo_review_queue(), ph
   approve_player_photo(uuid, int), decline_player_photo(uuid, int, text);
 drop table if exists player_photo_pending;
 drop table if exists photo_decisions;
+drop table if exists player_photo_declined;
+drop function if exists photo_subject_active(uuid);
 drop function if exists photo_decisions_append_only();
 create or replace function set_player_photo(p_actor uuid, p_image bytea, p_width int, p_height int)
 returns int language plpgsql security definer set search_path = public as $$
