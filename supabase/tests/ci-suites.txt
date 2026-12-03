@@ -7,3 +7,4 @@ races/closed_account_booking.sh
 races/game_court_cancel_race.sh
 staff_day/realistic_day.sh
 web_accept_finish.sh
+chat_access/removed_blocked.sh
