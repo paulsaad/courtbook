@@ -36,6 +36,22 @@ describe("platform-fault admin action: input", () => {
     expect(bookingRef(`https://matchslot.app.evil.example/bookings/${ID}`)).toBeNull();
     expect(bookingRef(`https://user@matchslot.app/bookings/${ID}`)).toBeNull();
   });
+  it("ports, protocols, encodings and misleading forms", () => {
+    expect(bookingRef(`https://matchslot.app:443/bookings/${ID}`)).toBe(ID);          // the default port is the same origin
+    expect(bookingRef(`https://matchslot.app:8443/bookings/${ID}`)).toBeNull();       // another port is another origin
+    expect(bookingRef(`ftp://matchslot.app/bookings/${ID}`)).toBeNull();
+    expect(bookingRef(`javascript:alert(1)//matchslot.app/bookings/${ID}`)).toBeNull();
+    expect(bookingRef(`data:text/html,https://matchslot.app/bookings/${ID}`)).toBeNull();
+    expect(bookingRef(`https://matchslot.app/bookings%2F${ID}`)).toBeNull();           // an encoded slash is not a path
+    expect(bookingRef(`https://matchslot.app/bookings/%33${ID.slice(1)}`)).toBeNull(); // an encoded id character
+    expect(bookingRef(`https://matchslot.app/bookings/${ID}%2F${ID2}`)).toBeNull();
+    expect(bookingRef(`https://matchslot.app/club/x/../../bookings/${ID}`)).toBe(ID);  // dot segments resolve to the booking path
+    expect(bookingRef(`https://matchslot.app/bookings/${ID2}/../${ID}`)).toBe(ID);     // …and only to the resolved path's id
+    expect(bookingRef(`https://MATCHSLOT.APP/bookings/${ID}`)).toBe(ID);               // host case is not significant
+    expect(bookingRef(`https://matchslot.app@evil.example/bookings/${ID}`)).toBeNull();
+    expect(bookingRef(`https://evil.example\\@matchslot.app/bookings/${ID}`)).toBeNull();
+    expect(bookingRef(`  https://staging.matchslot.app/bookings/${ID}  `)).toBe(ID);
+  });
   it("refuses anything else, never guessing an id out of other text", () => {
     expect(bookingRef("")).toBeNull();
     expect(bookingRef("booking 12")).toBeNull();
