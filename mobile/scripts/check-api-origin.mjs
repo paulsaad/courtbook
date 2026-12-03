@@ -9,7 +9,14 @@
  *
  * The probe sends an invalid bearer token ("Authorization: Bearer probe.not-a-token") and no body: every route judges
  * the token first and refuses with 401 before doing anything, so nothing is read, created or removed. No redirect is
- * followed (a redirect means the wrong origin or a protection page).
+ * followed (a redirect means the wrong origin or a protection page). Each route has a bounded time (10 s, request and body
+ * together); a route that does not answer in time is a failure, so the build step cannot hang.
+ *
+ * What a pass proves, and what it does not: the route is deployed at the app's origin, reachable, and refuses an
+ * invalid token with the API's own 401 JSON before acting. It does NOT prove that an authenticated request succeeds
+ * (a valid session, the database functions, Apple's revocation call, storage). Those stay covered by the
+ * authenticated staging acceptance tests (Main's staging scripts and the device checklist), which this does not
+ * replace.
  *
  * Usage: node scripts/check-api-origin.mjs --app live|pilot|staging [--mode fail|warn] [--base https://…]
  *   live:    fail (default) on any problem.   staging: warn only (the staging host may be protected or redeploying).
@@ -49,17 +56,27 @@ export function judge(route, origin, res) {
   return null;
 }
 
-export async function probe(origin, fetchImpl = fetch) {
+export const TIMEOUT_MS = 10_000;
+
+export async function probe(origin, fetchImpl = fetch, timeoutMs = TIMEOUT_MS) {
   const problems = [];
   for (const route of ROUTES) {
     let res;
+    const ac = new AbortController();
+    let timer;
+    // The signal aborts a real fetch (request and body); the race also bounds a fetch that ignores the signal.
+    const late = new Promise((_, reject) => { timer = setTimeout(() => { ac.abort(); reject(new Error(`timed out after ${timeoutMs} ms`)); }, timeoutMs); });
     try {
-      const r = await fetchImpl(`${origin}${route.path}`, { method: route.method, redirect: "manual", headers: { Authorization: "Bearer probe.not-a-token" } });
-      const contentType = r.headers.get("content-type") ?? "";
-      const body = /json/i.test(contentType) ? await r.json().catch(() => null) : null;
-      res = { status: r.status, contentType, body, location: r.headers.get("location") };
+      res = await Promise.race([late, (async () => {
+        const r = await fetchImpl(`${origin}${route.path}`, { method: route.method, redirect: "manual", signal: ac.signal, headers: { Authorization: "Bearer probe.not-a-token" } });
+        const contentType = r.headers.get("content-type") ?? "";
+        const body = /json/i.test(contentType) ? await r.json().catch(() => null) : null;
+        return { status: r.status, contentType, body, location: r.headers.get("location") };
+      })()]);
     } catch (e) {
       res = { error: e?.message ?? String(e) };
+    } finally {
+      clearTimeout(timer);
     }
     const p = judge(route, origin, res);
     if (p) problems.push(p);

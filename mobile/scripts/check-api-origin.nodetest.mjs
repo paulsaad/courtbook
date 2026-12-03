@@ -36,3 +36,19 @@ test("a protection page or a missing deployment fails the probe", async () => {
   assert.equal((await probe("https://x", async () => redirect(307, "https://vercel.com/login"))).length, ROUTES.length);
   assert.equal((await probe("https://x", async () => { throw new Error("offline"); })).length, ROUTES.length);
 });
+
+test("a route that never answers fails within the bound, and the signal is aborted", async () => {
+  const signals = [];
+  const t0 = Date.now();
+  const problems = await probe("https://x", (_u, init) => { signals.push(init.signal); return new Promise(() => {}); }, 50);
+  assert.equal(problems.length, ROUTES.length);
+  for (const p of problems) assert.match(p, /no answer \(timed out after 50 ms\)/);
+  assert.ok(Date.now() - t0 < 2000);
+  assert.ok(signals.every((s) => s.aborted));
+});
+
+test("a body that never finishes is bounded too", async () => {
+  const stuck = () => ({ status: 401, headers: { get: (h) => (h === "content-type" ? "application/json" : null) }, json: () => new Promise(() => {}) });
+  const problems = await probe("https://x", async () => stuck(), 50);
+  assert.equal(problems.length, ROUTES.length);
+});
