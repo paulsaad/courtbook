@@ -3,6 +3,7 @@ import { supabase } from "./supabase";
 import { normalizePhone, waNumber } from "../shared/phone";
 import { shiftDate, todayIn } from "../shared/time";
 import { sportName } from "./days";
+import { APP_NAME } from "./brand";
 
 /**
  * Coaches (native plan §3 "Coach discovery: Full", M4): the same three reads as the website's /coaches pages, under the
@@ -109,6 +110,6 @@ export function whatsappLink(card: Pick<CoachCard, "name" | "whatsapp">, clubNam
   if (!e164) return null;
   const signature = myName?.trim() ? ` — ${myName.trim()}` : "";   // no name on the profile: no dangling "—"
   const greeting = card.name?.trim() ? `Hi ${card.name.trim()}` : "Hi";
-  const text = `${greeting}, I found you on CourtBook${clubName ? ` (${clubName})` : ""}. I'd like to book a session.${signature}`;
+  const text = `${greeting}, I found you on ${APP_NAME}${clubName ? ` (${clubName})` : ""}. I'd like to book a session.${signature}`;
   return `https://wa.me/${waNumber(e164)}?text=${encodeURIComponent(text)}`;
 }

@@ -17,6 +17,7 @@ import { useActivity, useMarkRead } from "../../lib/activity";
 import type { ActionOutcome, GameAction } from "../../lib/gameActions";
 import { NOT_AVAILABLE, organiserActions } from "../../lib/gameState";
 import { color, space } from "../../lib/theme";
+import { NO_COURT } from "../../lib/gameFormat";
 
 /** Asks each sentence in turn (GR-10: no court, level outside the range); resolves true only if all are accepted. */
 function confirmAll(sentences: string[], okLabel: string): Promise<boolean> {
@@ -113,7 +114,7 @@ export default function GameScreen() {
       };
       handlers.onChoose = async (c) => {
         if (c === "link") setPicking(true);
-        if (c === "without" && await confirm("Go ahead without a court booking?", "The game will show “No court booked through CourtBook”. Your players are told.", "Go ahead")) await run({ kind: "resolveCourt", bookingId: null });
+        if (c === "without" && await confirm("Go ahead without a court booking?", `The game will show “${NO_COURT}”. Your players are told.`, "Go ahead")) await run({ kind: "resolveCourt", bookingId: null });
         if (c === "cancel" && await confirm("Cancel this game?", "Everyone in the game and everyone waiting is told.", "Cancel game", true)) await run({ kind: "status", status: "cancelled" });
       };
     }

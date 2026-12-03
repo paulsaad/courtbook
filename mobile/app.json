@@ -1,16 +1,16 @@
 {
   "expo": {
-    "name": "CourtBook",
+    "name": "MatchSlot",
     "slug": "courtbook",
     "owner": "paulsaad",
     "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "scheme": "courtbook",
+    "scheme": "matchslot",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.courtbook.mobile",
+      "bundleIdentifier": "app.matchslot.mobile",
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -153,7 +153,7 @@
       }
     },
     "android": {
-      "package": "app.courtbook.mobile",
+      "package": "app.matchslot.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -189,7 +189,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "CourtBook uses your approximate location only while you use the app, to show the nearest clubs. Your location stays on your phone.",
+          "locationWhenInUsePermission": "MatchSlot uses your approximate location only while you use the app, to show the nearest clubs. Your location stays on your phone.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false,
