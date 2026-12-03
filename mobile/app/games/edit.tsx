@@ -11,11 +11,12 @@ import { useSession } from "../../lib/session";
 import { useOnline } from "../../lib/online";
 import { useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
-import { sportName } from "../../lib/days";
+
 import { GAME_WRITES_AVAILABLE, useGameActions, type GameEdit } from "../../lib/gameActions";
 import { editLimits, editNote } from "../../lib/gameEdit";
 import { MAX_PLAYERS, NOTE_MAX } from "../../lib/postGame";
 import { color, space } from "../../lib/theme";
+import { useSportName } from "../../lib/sports";
 
 const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed");
 
@@ -27,6 +28,7 @@ const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed"
  * requests in the order they asked, up to the places left (S15).
  */
 export default function EditGame() {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const { id } = useLocalSearchParams<{ id: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
@@ -70,7 +72,7 @@ export default function EditGame() {
   return page(
     <KeyboardAware>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="edit-game">
-        <Text variant="secondary" testID="edit-summary">{(() => { const w = gameWhen(d.start_at, d.end_at, d.club_timezone ?? undefined); return [sportName(d.sport), w.day, w.time, d.club_name].filter(Boolean).join(" · "); })()}</Text>
+        <Text variant="secondary" testID="edit-summary">{(() => { const w = gameWhen(d.start_at, d.end_at, d.club_timezone ?? undefined); return [sportLabel(d.sport), w.day, w.time, d.club_name].filter(Boolean).join(" · "); })()}</Text>
         <Field label="Players needed" hint={lim.minPlayers > 1 ? `Not counting you. ${d.joined} already in, so at least ${lim.minPlayers}.` : "Not counting you."}>
           <Stepper value={e.playersNeeded} min={lim.minPlayers} max={MAX_PLAYERS} onChange={(n) => set({ playersNeeded: n })} label="Players needed" unit={playersUnit} testID="players" />
         </Field>

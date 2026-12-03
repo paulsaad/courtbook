@@ -15,11 +15,12 @@ import { directionsUrl } from "@shared/places";
 import { money } from "../../lib/queries";
 import { paymentRow, type PaymentRead } from "../../lib/paymentStatus";
 import { durationLabel } from "../../lib/courts";
-import { sportName } from "../../lib/days";
+
 import { useCancellation } from "../../lib/cancel";
 import { ClubContactAction } from "../../components/ClubContactAction";
 import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
 import { color, font, radius, space } from "../../lib/theme";
+import { useSportName } from "../../lib/sports";
 
 /**
  * One of the player's bookings: the confirmation right after reserving (?new=1) and the detail
@@ -28,6 +29,7 @@ import { color, font, radius, space } from "../../lib/theme";
  * cancelling goes through cancel_booking, which decides any refund. Wording matches the website.
  */
 export default function Booking() {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const p = useLocalSearchParams<{ id: string; new?: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
@@ -105,7 +107,7 @@ export default function Booking() {
         date={formatInTimeZone(new Date(b.start_at), tz, "EEEE d MMMM")}
         start={hhmm(b.start_at, tz)}
         end={hhmm(b.end_at, tz)}
-        sport={b.court ? { key: b.court.sport, label: sportName(b.court.sport) } : undefined}
+        sport={b.court ? { key: b.court.sport, label: sportLabel(b.court.sport) } : undefined}
       >
         <TicketRow label="Club" value={b.club.name} />
         <TicketRow label="Court" value={[b.court?.name, durationLabel(minutes)].filter(Boolean).join(" · ")} />

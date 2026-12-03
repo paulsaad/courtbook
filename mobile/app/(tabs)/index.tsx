@@ -17,9 +17,10 @@ import { useSession } from "../../lib/session";
 import { firstName, useProfileName } from "../../lib/profile";
 import { splitAgenda, useAgenda } from "../../lib/bookings";
 import { BEIRUT, useDaySlots } from "../../lib/queries";
-import { sportName } from "../../lib/days";
+
 import { badgeText, unreadCount, useActivity } from "../../lib/activity";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
+import { useSportName } from "../../lib/sports";
 
 /**
  * Home (approved design 1R): book a court first, then the player's next booking. Everything shown is
@@ -41,6 +42,7 @@ function ActivityBell() {
 }
 
 export default function Home() {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const session = useSession();
   const insets = useSafeAreaInsets(); // no header on Home: the brand row is the top of the screen
   const userId = session.status === "signed-in" ? session.session.user.id : null;
@@ -88,7 +90,7 @@ export default function Home() {
         {sports.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportRow}>
             {sports.map((s) => (
-              <Chip key={s} label={sportName(s)} tone="sport"
+              <Chip key={s} label={sportLabel(s)} tone="sport"
                     icon={<SportMark sport={s} size={16} />}
                     onPress={() => router.navigate({ pathname: "/courts", params: { sport: s } })} />
             ))}

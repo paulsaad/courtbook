@@ -4,9 +4,10 @@ import { Icon } from "../Icon";
 import { FitPill } from "./FitPill";
 import { SlotDots } from "./SlotDots";
 import { boardCard, NO_COURT } from "../../lib/gameFormat";
-import { sportName } from "../../lib/days";
+
 import { color, font, radius, space } from "../../lib/theme";
 import type { OpenGameRow } from "../../lib/gameTypes";
+import { useSportName } from "../../lib/sports";
 
 /**
  * One game on the Find a game board (approved Stitch export 14, "time first"). The whole card is one
@@ -15,7 +16,8 @@ import type { OpenGameRow } from "../../lib/gameTypes";
  * open_matches returned — nothing is computed about permissions here.
  */
 export function GameCard({ row, onPress, now, label: forced }: { row: OpenGameRow; onPress: () => void; now?: Date; label?: string }) {
-  const c = boardCard(row, now);
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
+  const c = boardCard(row, now, undefined, sportLabel);
   const noCourt = c.court === NO_COURT;
   const label = forced ?? (c.joined ? "Joined" : c.join);
   const green = !forced && row.join_mode === "open" && !c.joined;
@@ -32,7 +34,7 @@ export function GameCard({ row, onPress, now, label: forced }: { row: OpenGameRo
         <View style={styles.when}>
           <View style={styles.eyebrowRow}>
             <View style={styles.tick} />
-            <Text variant="eyebrow" style={styles.eyebrow}>{`${sportName(row.sport)} · ${c.when.day}`}</Text>
+            <Text variant="eyebrow" style={styles.eyebrow}>{`${sportLabel(row.sport)} · ${c.when.day}`}</Text>
           </View>
           <Text style={styles.time}>{c.when.time}</Text>
         </View>

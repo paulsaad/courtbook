@@ -20,19 +20,10 @@ export function shortDate(key: string): string {
   return `${WD[d.getUTCDay()]} ${d.getUTCDate()} ${MONTH[d.getUTCMonth()].slice(0, 3)}`;
 }
 
-/**
- * The admin catalogue's names, every sport including deactivated ones (#203: renamed and new sports show without an app
- * build; a deactivated sport keeps its name in old bookings and games). Filled by lib/sports.ts when the catalogue loads.
- */
-let catalogueNames: ReadonlyMap<string, string> = new Map();
-export function setSportNames(names: ReadonlyMap<string, string>): void { catalogueNames = names; }
-
-/** A sport's display name: the catalogue's (when loaded), else a readable name from its code ("table_tennis" →
- *  "Table tennis"), so an unknown or not-yet-loaded sport is never blank. */
+/** A readable name from a sport code ("table_tennis" → "Table tennis"). The catalogue's own name (lib/sports.ts) wins
+ *  where it is loaded; this is the fallback for a code the app has not seen yet (sports are admin-managed). */
 export function sportName(code: string): string {
   if (!code) return "Other";
-  const named = catalogueNames.get(code);
-  if (named) return named;
   if (code === "other") return "Other";
   const words = code.replace(/_/g, " ");
   return words[0].toUpperCase() + words.slice(1);

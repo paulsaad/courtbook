@@ -12,7 +12,7 @@ import { useSession } from "../../lib/session";
 import { useOnline } from "../../lib/online";
 import { useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
-import { sportName } from "../../lib/days";
+
 import { useActivity, useMarkRead } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
@@ -22,6 +22,7 @@ import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesA
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
 import { useQueryClient } from "@tanstack/react-query";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
+import { useSportName } from "../../lib/sports";
 
 /**
  * Game chat (docs/m3/04-ux-spec.md §4.5, J8). For the organiser and accepted players; everything it
@@ -29,6 +30,7 @@ import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/the
  * messages while reading older ones show a "New messages" pill instead of moving the list.
  */
 export default function Chat() {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const { id } = useLocalSearchParams<{ id: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
@@ -69,7 +71,7 @@ export default function Chat() {
   }, [messages, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const w = d ? gameWhen(d.start_at, d.end_at, tz) : null;
-  const title = d && w ? `${sportName(d.sport)} · ${w.day.split(" ")[0]} ${w.time.split("–")[0]}` : "Chat";
+  const title = d && w ? `${sportLabel(d.sport)} · ${w.day.split(" ")[0]} ${w.time.split("–")[0]}` : "Chat";
   const page = (body: React.ReactNode) => (
     <View style={styles.page}>
       <Stack.Screen options={{

@@ -238,7 +238,7 @@ describe("Post a game: sports offered (#66 review SF3)", () => {
   it("offers only the clubs' sports that are active in the catalogue", async () => {
     fakePost(jest.fn());
     const qc = client();
-    qc.setQueryData(sportsKey, [{ code: "padel", name: "Padel" }], { updatedAt: Date.now() + 864e5 });   // tennis deactivated
+    qc.setQueryData(sportsKey, { choices: [{ code: "padel", name: "Padel" }], names: new Map([["padel", "Padel"], ["tennis", "Tennis"]]) }, { updatedAt: Date.now() + 864e5 });   // tennis deactivated
     await show(<PostGame />, qc);
     expect(await screen.findByTestId("sport-padel")).toBeTruthy();
     expect(screen.queryByTestId("sport-tennis")).toBeNull();

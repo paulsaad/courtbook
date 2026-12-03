@@ -29,6 +29,7 @@ import { DeleteAccount } from "../../components/DeleteAccount";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
+import { useSportName } from "../../lib/sports";
 
 /**
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
@@ -51,6 +52,7 @@ function ActivityLink() {
 }
 
 export default function Profile() {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const session = useSession();
   const [busy, setBusy] = useState(false);
   const build = [
@@ -144,7 +146,7 @@ export default function Profile() {
             {details.data && details.data.sports.length > 0 ? (
               <View style={styles.levelChips}>
                 {details.data.sports.map((sp) => (
-                  <Chip key={sp} label={`${sportName(sp)} · ${levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : "Set your level"}`}
+                  <Chip key={sp} label={`${sportLabel(sp)} · ${levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : "Set your level"}`}
                         onPress={() => setLevelFor(sp)} testID={`level-chip-${sp}`} />
                 ))}
               </View>
@@ -153,7 +155,7 @@ export default function Profile() {
             )}
             <Button label={details.data?.sports.length ? "Change sports" : "Add sports"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-sports" />
           </View>
-          <LevelSheet sport={levelFor} sportName={levelFor ? sportName(levelFor) : ""} current={levelFor ? levels.data?.[levelFor] ?? null : null} onClose={() => setLevelFor(null)} />
+          <LevelSheet sport={levelFor} sportName={levelFor ? sportLabel(levelFor) : ""} current={levelFor ? levels.data?.[levelFor] ?? null : null} onClose={() => setLevelFor(null)} />
         </>
       ) : null}
       {session.status === "signed-in" ? <ActivityLink /> : null}

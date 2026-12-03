@@ -1,65 +1,97 @@
 /**
- * #203 (admin Sports), native side (review 3 Dec, round 6): a renamed or new sport shows its admin name without an app
- * build; choices stay alphabetical and active-only; a deactivated sport keeps its name on old bookings and games.
+ * #203 (admin Sports), native side (review 3 Dec, round 7): sport names come from the admin catalogue through React
+ * Query, so a rendered screen follows a rename without a restart; a deactivated sport leaves the choices but keeps its
+ * name on old games; choices stay alphabetical; codes never change.
  */
-const mockQuery: { rows: unknown[]; error: unknown; calls: string[] } = { rows: [], error: null, calls: [] };
+const mockDb: { rows: { code: string; name_en: string | null; active: boolean }[]; error: unknown; calls: string[] } = { rows: [], error: null, calls: [] };
 jest.mock("../lib/supabase", () => ({
   supabase: {
     from: (t: string) => {
-      mockQuery.calls.push(`from:${t}`);
+      mockDb.calls.push(`from:${t}`);
       const chain = {
-        select: (c: string) => { mockQuery.calls.push(`select:${c}`); return chain; },
-        eq: (k: string, v: unknown) => { mockQuery.calls.push(`eq:${k}=${String(v)}`); return chain; },
-        order: async (k: string) => { mockQuery.calls.push(`order:${k}`); return { data: mockQuery.rows, error: mockQuery.error }; },
+        select: (c: string) => { mockDb.calls.push(`select:${c}`); return chain; },
+        eq: (k: string, v: unknown) => { mockDb.calls.push(`eq:${k}=${String(v)}`); return chain; },
+        order: async (k: string) => { mockDb.calls.push(`order:${k}`); return { data: mockDb.rows.map((r) => ({ ...r })), error: mockDb.error }; },
       };
       return chain;
     },
   },
 }));
+import { Text } from "react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, waitFor } from "@testing-library/react-native";
-import { catalogueNameMap, choosable, SportsCatalogueLoader } from "../lib/sports";
-import { setSportNames, sportName } from "../lib/days";
+import { act, render, screen, waitFor } from "@testing-library/react-native";
+import { CATALOGUE_STALE_MS, catalogueNameMap, choosable, sportsKey, useSports } from "../lib/sports";
+import { GameHero } from "../components/game/GameHero";
 
-beforeEach(() => { setSportNames(new Map()); mockQuery.rows = []; mockQuery.error = null; mockQuery.calls = []; });
+const hero = {
+  kind: "hero", sport: "football", dateLine: "Sat 21 Nov", levels: null, statusLabel: "Open", club: "Batroun Club", town: "Batroun",
+  courtText: "Pitch 1", booked: true, minutes: 90, when: { time: "18:00–19:30", a11y: "Saturday 21 November, 18:00 to 19:30" },
+} as unknown as Parameters<typeof GameHero>[0]["hero"];
 
-const rows = [
-  { code: "football", name_en: "Football (5-a-side)", active: true },   // renamed by an admin
-  { code: "pickleball", name_en: "Pickleball", active: true },          // added by an admin
-  { code: "squash", name_en: "Squash", active: false },                 // deactivated; old bookings still name it
-  { code: "beach_volley", name_en: "Beach volleyball", active: false },
-  { code: "other", name_en: "Other", active: true },
-  { code: "padel", name_en: "  ", active: true },                       // blank name: the code fallback
-];
+function Choices() {
+  const list = useSports();
+  return <Text testID="choices">{list.map((s) => `${s.code}:${s.name}`).join("|")}</Text>;
+}
+const eyebrow = () => screen.getByText(/· Sat 21 Nov$/).props.children as string;
+const choices = () => screen.getByTestId("choices").props.children as string;
 
-describe("catalogue names everywhere", () => {
-  it("every row's name, active or not; blank names left to the fallback", () => {
-    expect([...catalogueNameMap(rows).entries()]).toEqual([
-      ["football", "Football (5-a-side)"], ["pickleball", "Pickleball"], ["squash", "Squash"], ["beach_volley", "Beach volleyball"], ["other", "Other"],
-    ]);
-  });
-  it("loaded at the root: the query reads every row (no active filter), and sportName then uses the admin's names", async () => {
-    mockQuery.rows = rows;
-    expect(sportName("football")).toBe("Football");                  // before: the code fallback
+beforeEach(() => {
+  mockDb.error = null; mockDb.calls = [];
+  mockDb.rows = [
+    { code: "football", name_en: "Football", active: true },
+    { code: "padel", name_en: "Padel", active: true },
+    { code: "tennis", name_en: "Tennis", active: true },
+  ];
+});
+
+describe("a rendered game screen follows the admin catalogue", () => {
+  it("rename → the open screen updates; deactivate → gone from choices, kept on the game; codes and order hold", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    await render(<QueryClientProvider client={client}><SportsCatalogueLoader /></QueryClientProvider>);
-    await waitFor(() => expect(sportName("football")).toBe("Football (5-a-side)"));
-    expect(mockQuery.calls).toEqual(["from:sports", "select:code, name_en, active", "order:name_en"]);
-    expect(sportName("pickleball")).toBe("Pickleball");
-    expect(sportName("beach_volley")).toBe("Beach volleyball");       // deactivated: old games keep their name
-    expect(sportName("squash")).toBe("Squash");
-    expect(sportName("padel")).toBe("Padel");                         // blank catalogue name → readable code
-    expect(sportName("curling")).toBe("Curling");                     // not in the catalogue at all
-    expect(sportName("")).toBe("Other");
+    await render(<QueryClientProvider client={client}><GameHero hero={hero} /><Choices /></QueryClientProvider>);
+    await waitFor(() => expect(choices()).toBe("football:Football|padel:Padel|tennis:Tennis"));
+    expect(eyebrow()).toBe("Football · Sat 21 Nov");
+    expect(mockDb.calls).toEqual(["from:sports", "select:code, name_en, active", "order:name_en"]);   // every row, no active filter
+
+    // an admin renames football (same code); the catalogue refreshes (app resume or a screen asking again)
+    mockDb.rows[0] = { code: "football", name_en: "Futsal", active: true };
+    await act(async () => { await client.refetchQueries({ queryKey: sportsKey }); });
+    await waitFor(() => expect(eyebrow()).toBe("Futsal · Sat 21 Nov"));                   // no restart, same screen
+    expect(choices()).toBe("football:Futsal|padel:Padel|tennis:Tennis");                   // alphabetical by name, codes kept
+    expect(screen.getByTestId("game-hero").props.accessibilityLabel).toMatch(/^Futsal, /);
+
+    // the admin turns it off
+    mockDb.rows[0] = { code: "football", name_en: "Futsal", active: false };
+    await act(async () => { await client.refetchQueries({ queryKey: sportsKey }); });
+    await waitFor(() => expect(choices()).toBe("padel:Padel|tennis:Tennis"));            // no longer offered
+    expect(eyebrow()).toBe("Futsal · Sat 21 Nov");                                         // the old game keeps its name
   });
-  it("choices: active only, alphabetical by the admin's names, 'Other' left out", () => {
+
+  it("a catalogue that can't be read: readable code names and the sports this version knows; nothing blank", async () => {
+    mockDb.error = { message: "offline" };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    await render(<QueryClientProvider client={client}><GameHero hero={{ ...hero, sport: "beach_volley" } as typeof hero} /><Choices /></QueryClientProvider>);
+    await waitFor(() => expect(mockDb.calls).toContain("order:name_en"));
+    expect(eyebrow()).toBe("Beach volley · Sat 21 Nov");
+    expect(choices()).toMatch(/^badminton:Badminton\|/);
+  });
+
+  it("refreshes within minutes: the catalogue is stale after CATALOGUE_STALE_MS, so resume or a screen asking again re-reads it", () => {
+    expect(CATALOGUE_STALE_MS).toBeLessThanOrEqual(15 * 60 * 1000);
+  });
+});
+
+describe("the catalogue's pure parts", () => {
+  const rows = [
+    { code: "football", name_en: "Football (5-a-side)", active: true },
+    { code: "pickleball", name_en: "Pickleball", active: true },
+    { code: "squash", name_en: "Squash", active: false },
+    { code: "other", name_en: "Other", active: true },
+    { code: "padel", name_en: "  ", active: true },
+  ];
+  it("names: every row, active or not; blank names left to the code fallback", () => {
+    expect([...catalogueNameMap(rows).entries()]).toEqual([["football", "Football (5-a-side)"], ["pickleball", "Pickleball"], ["squash", "Squash"], ["other", "Other"]]);
+  });
+  it("choices: active only, alphabetical, Other left out", () => {
     expect(choosable(rows).map((s) => s.name)).toEqual(["Football (5-a-side)", "Padel", "Pickleball"]);
-  });
-  it("a catalogue that cannot be read changes no names (the code fallback stays)", async () => {
-    mockQuery.error = { message: "offline" };
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    await render(<QueryClientProvider client={client}><SportsCatalogueLoader /></QueryClientProvider>);
-    await waitFor(() => expect(mockQuery.calls).toContain("order:name_en"));
-    expect(sportName("football")).toBe("Football");
   });
 });

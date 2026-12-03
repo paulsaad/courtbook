@@ -10,10 +10,11 @@ import {
   clubPhotos, clubSports, courtDetail, facilityGroups, infoDuration, lengthRange, mapsUrl, notAvailableSentence,
   rateCards, ratesNote, type ClubInfo,
 } from "../lib/clubInfo";
-import { sportName } from "../lib/days";
+
 import { color, font, radius, space } from "../lib/theme";
 import { haptic } from "../lib/haptics";
 import { fade } from "../lib/motion";
+import { useSportName } from "../lib/sports";
 
 /**
  * The club's Info tab, built to the approved design "CourtBook — Club Info (Definitive Master)"
@@ -26,6 +27,7 @@ export function ClubInfoView({ query, onBook }: {
   query: { data?: ClubInfo; isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown; fetchStatus?: string };
   onBook: () => void;
 }) {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const { width, fontScale } = useWindowDimensions();
   // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
   if (query.isPending && query.fetchStatus === "paused") return <Empty title="You're offline" body="Connect to the internet to see the club's details." />;
@@ -62,7 +64,7 @@ export function ClubInfoView({ query, onBook }: {
         {sports.length > 0 && (
           <View style={styles.pills}>
             {sports.map((s) => (
-              <View key={s} style={styles.pill}><Text style={styles.pillText}>{sportName(s)}</Text></View>
+              <View key={s} style={styles.pill}><Text style={styles.pillText}>{sportLabel(s)}</Text></View>
             ))}
           </View>
         )}
@@ -200,11 +202,11 @@ export function ClubInfoView({ query, onBook }: {
         <Section title="Courts & surfaces" aside={`${courts.length} ${courts.length === 1 ? "court" : "courts"}`}>
           <View style={[styles.card, styles.courtsCard]}>
             {courts.map((c, i) => (
-              <View key={c.id} style={styles.courtRow} accessible accessibilityLabel={`${c.name}, ${courtDetail(c)}`}>
+              <View key={c.id} style={styles.courtRow} accessible accessibilityLabel={`${c.name}, ${courtDetail(c, sportLabel)}`}>
                 <View style={styles.courtMark}><SportMark sport={c.sport} size={22} /></View>
                 <View style={[styles.courtText, i > 0 && styles.courtDivider]}>
                   <Text style={styles.courtName}>{c.name}</Text>
-                  <Text style={styles.courtDetail}>{courtDetail(c)}</Text>
+                  <Text style={styles.courtDetail}>{courtDetail(c, sportLabel)}</Text>
                 </View>
               </View>
             ))}
