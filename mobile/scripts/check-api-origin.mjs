@@ -18,7 +18,7 @@
  * authenticated staging acceptance tests (Main's staging scripts and the device checklist), which this does not
  * replace.
  *
- * Usage: node scripts/check-api-origin.mjs --app live|pilot|staging [--mode fail|warn] [--base https://…]
+ * Usage: node scripts/check-api-origin.mjs --app live|pilot|staging [--mode fail|warn] [--base https://…] [--payments on]
  *   live:    fail (default) on any problem.   staging: warn only (the staging host may be protected or redeploying).
  */
 import { readFileSync } from "node:fs";
@@ -33,6 +33,19 @@ export const ROUTES = [
     notReady: { 503: "deployed but not configured (APPLE_* and DELETION_INTENT_SECRET are not set)" } },
   { method: "POST", path: "/api/player-photo", what: "profile photo upload", notReady: {} },
   { method: "DELETE", path: "/api/player-photo", what: "profile photo removal", notReady: {} },
+];
+
+/**
+ * The booking-fee payment API (M12, #199). Same origin as above for MatchSlot builds (lib/feePayment.ts
+ * PAYMENT_SERVER_BY_APP: live → https://matchslot.app). A deployment with payments off answers 503
+ * payments_not_configured before judging the token. Probed for every build; a failure only with --payments on (a
+ * build that turns payments on), otherwise reported for information, so a payments-off build is never blocked by it.
+ */
+export const PAYMENT_ROUTES = [
+  { method: "POST", path: "/api/native/pay/start", what: "booking-fee payment start",
+    notReady: { 503: "deployed, but payments are off on this deployment (payments_not_configured)" } },
+  { method: "POST", path: "/api/native/pay/status", what: "booking-fee payment status",
+    notReady: { 503: "deployed, but payments are off on this deployment (payments_not_configured)" } },
 ];
 
 /** The website origin per app, read from the app's own source (the one place it is defined). */
@@ -58,9 +71,9 @@ export function judge(route, origin, res) {
 
 export const TIMEOUT_MS = 10_000;
 
-export async function probe(origin, fetchImpl = fetch, timeoutMs = TIMEOUT_MS) {
+export async function probe(origin, fetchImpl = fetch, timeoutMs = TIMEOUT_MS, routes = ROUTES) {
   const problems = [];
-  for (const route of ROUTES) {
+  for (const route of routes) {
     let res;
     const ac = new AbortController();
     let timer;
@@ -91,9 +104,17 @@ async function main() {
   // pilot = the live database and website, distributed through Google Play closed testing
   const origin = arg("--base") ?? originsFromSource()[app === "pilot" ? "live" : app];
   if (!origin) { console.error(`No origin for app "${app}"`); process.exit(1); }
+  const payments = arg("--payments") === "on";
   const problems = await probe(origin);
-  if (!problems.length) { console.log(`PASS ${app}: ${ROUTES.length} API routes answer at ${origin} as the deployed API`); return; }
-  for (const p of problems) console.log(mode === "warn" ? `::warning::${p}` : `FAIL ${p}`);
+  const payProblems = await probe(origin, fetch, TIMEOUT_MS, PAYMENT_ROUTES);
+  // payments: blocking only for a build that turns them on; otherwise information
+  const blocking = payments ? [...problems, ...payProblems] : problems;
+  if (!payments) for (const p of payProblems) console.log(`info (payments off in this build): ${p}`);
+  if (!blocking.length) {
+    console.log(`PASS ${app}: ${ROUTES.length + (payments ? PAYMENT_ROUTES.length : 0)} API routes answer at ${origin} as the deployed API`);
+    return;
+  }
+  for (const p of blocking) console.log(mode === "warn" ? `::warning::${p}` : `FAIL ${p}`);
   if (mode !== "warn") process.exit(1);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();

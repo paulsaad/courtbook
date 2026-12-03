@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { judge, originsFromSource, probe, ROUTES } from "./check-api-origin.mjs";
+import { judge, originsFromSource, PAYMENT_ROUTES, probe, ROUTES } from "./check-api-origin.mjs";
 
 const json = (status, body) => ({ status, headers: { get: (h) => (h === "content-type" ? "application/json; charset=utf-8" : null) }, json: async () => body });
 const html = (status) => ({ status, headers: { get: (h) => (h === "content-type" ? "text/html" : null) }, json: async () => { throw new Error("html"); } });
@@ -51,4 +51,16 @@ test("a body that never finishes is bounded too", async () => {
   const stuck = () => ({ status: 401, headers: { get: (h) => (h === "content-type" ? "application/json" : null) }, json: () => new Promise(() => {}) });
   const problems = await probe("https://x", async () => stuck(), 50);
   assert.equal(problems.length, ROUTES.length);
+});
+
+test("payment API (M12): ready only when both routes refuse the invalid token with 401 JSON; payments off → named", async () => {
+  const calls = [];
+  const ok = await probe("https://matchslot.app", async (url, init) => { calls.push(`${init.method} ${url}`); return json(401, { error: "not_authenticated" }); }, 1000, PAYMENT_ROUTES);
+  assert.deepEqual(ok, []);
+  assert.deepEqual(calls, ["POST https://matchslot.app/api/native/pay/start", "POST https://matchslot.app/api/native/pay/status"]);
+  const off = await probe("https://matchslot.app", async () => json(503, { error: "payments_not_configured" }), 1000, PAYMENT_ROUTES);
+  assert.equal(off.length, 2);
+  for (const p of off) assert.match(p, /payments are off on this deployment/);
+  const missing = await probe("https://matchslot.app", async () => html(404), 1000, PAYMENT_ROUTES);
+  for (const p of missing) assert.match(p, /not deployed/);
 });
