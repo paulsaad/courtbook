@@ -12,8 +12,11 @@ export const STAGING_SUPABASE_HOST = "pwznauyioqykdwodwpvx.supabase.co";
 export function testErrorsAllowed(
   vercelEnv = process.env.VERCEL_ENV,
   supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL,
+  gitRef = process.env.VERCEL_GIT_COMMIT_REF,
 ): boolean {
-  if (vercelEnv !== "preview") return false;
+  // a Preview, or staging-web as the courtbook-staging project's production branch; the staging database is required
+  // either way (the live project never has it)
+  if (vercelEnv !== "preview" && !(vercelEnv === "production" && gitRef === "staging-web")) return false;
   try {
     const url = new URL(supabaseUrl ?? "");
     return url.protocol === "https:" && url.host === STAGING_SUPABASE_HOST;
