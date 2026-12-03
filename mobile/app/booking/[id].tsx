@@ -34,17 +34,22 @@ export default function Booking() {
   const signedIn = session.status === "signed-in";
   const q = useBooking(signedIn ? p.id : undefined);
   const b = q.data;
-  const atDesk = b?.club.payment_mode === "at_desk";
-  const pay = usePayment(signedIn && b && !atDesk ? b.id : undefined);
-  // M12.1/M12.4 Model 2: the court is paid at the club and only the CourtBook fee online ('fee_only'). A fee_online
+  // What this booking says about money comes from ITS OWN payment record, never from the club's current payment mode
+  // (review of #199, round 7, as the website): a club that later moves from fee_online to at_desk does not hide a paid
+  // fee or a refund still owed on an earlier booking. No payment record (read successfully) = paid at the club.
+  const pay = usePayment(signedIn && b ? b.id : undefined);
+  const atDesk = pay.isSuccess && !pay.data;
+  // M12.1/M12.4 Model 2: the court is paid at the club and only the booking fee online ('fee_only'). A fee_online
   // booking with a $0 fee has no payment row at all and is shown like a desk booking. Model 1 (court and fee online,
   // demo clubs) is unchanged.
-  const feeOnly = !atDesk && pay.data?.kind === "fee_only";
-  const deskLike = atDesk || (b?.club.payment_mode === "fee_online" && pay.isSuccess && !pay.data);
+  const feeOnly = pay.data?.kind === "fee_only";
+  const deskLike = atDesk;
+  // The payment record not read yet (loading, offline, failed): no claim about refunds either way
+  const payUnknown = !pay.isSuccess;
   // 0114: any booking with a payment record says what is due back to the player and what has been refunded, one line
   // per currency, whatever the booking's status (a cancelled booking can still have money owed back), and alongside a
   // confirmed booking, never instead of it.
-  const moneyQ = useBookingMoney(signedIn && b && !atDesk && pay.data ? b.id : undefined);
+  const moneyQ = useBookingMoney(signedIn && b && pay.data ? b.id : undefined);
   const queryClient = useQueryClient();
   const cancel = useCancellation({
     bookingId: p.id,
@@ -82,6 +87,7 @@ export default function Booking() {
       ? freeCancel ? "Nothing was paid through CourtBook, so there is nothing to refund." : "This is inside the cutoff — the club is expecting you, so let them know."
       : feeOnly
         ? `${freeCancel ? "The court was never paid through CourtBook." : "This is inside the cutoff — the club is expecting you, so let them know."} ${feeCancelNote(pay.data?.status, fee)}`
+      : payUnknown ? "We couldn't check this booking's payment. Whatever applies is decided when you cancel and shown on the booking."
       : freeCancel ? "You will be refunded in full." : "This is inside the cutoff: the payment is not refunded.";
     Alert.alert("Cancel this booking?", msg, [
       { text: "Keep it", style: "cancel" },
@@ -188,6 +194,7 @@ export default function Booking() {
               ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through CourtBook.` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club.`
               : feeOnly
                 ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
+              : payUnknown ? `Free cancellation ends ${cutoffLabel}. We couldn't check this booking's payment.`
               : freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start: no refund.`}
           </Text>
           {/* PR-9b: the notice asks the player to tell the club, so give them the way to */}

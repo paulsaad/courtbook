@@ -12,10 +12,12 @@ jest.mock("../components/ClubContactAction", () => {
   return { ClubContactAction: ({ clubId }: { clubId: string }) => <Text>{`contact-action:${clubId}`}</Text> };
 });
 const mockBooking: { current: unknown } = { current: null };
+const mockPayment: { current: unknown } = { current: { isPending: false, isSuccess: true, isError: false, data: null } };
 jest.mock("../lib/bookings", () => ({
   ...jest.requireActual("../lib/bookings"),
   useBooking: () => ({ isPending: false, isError: false, data: mockBooking.current, refetch: jest.fn() }),
-  usePayment: () => ({ data: undefined }),
+  // the booking's own payment record decides (round 7): none, read successfully — a pay-at-the-club booking
+  usePayment: () => mockPayment.current,
   // 0114 extra-payment read (#199): none here (a database without my_booking_money)
   useBookingMoney: () => ({ isPending: false, isError: false, fetchStatus: "idle", data: { kind: "unavailable" } }),
 }));
@@ -32,6 +34,7 @@ function booking(startInHours: number, mode = "at_desk", clubId: string | null =
     court: { name: "Court 1", sport: "padel" },
   };
 }
+beforeEach(() => { mockPayment.current = { isPending: false, isSuccess: true, isError: false, data: null }; });
 async function show(b: unknown) {
   mockBooking.current = b;
   await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><Booking /></SafeAreaProvider>);
@@ -47,7 +50,8 @@ describe("booking screen: a way to tell the club (PR-9b)", () => {
     await show(booking(48));
     expect(screen.queryByText(/^contact-action:/)).toBeNull();
   });
-  it("a club that takes payment in the app, inside the cutoff (no 'tell the club' notice): no contact action", async () => {
+  it("a booking paid in the app (its payment record), inside the cutoff (no 'tell the club' notice): no contact action", async () => {
+    mockPayment.current = { isPending: false, isSuccess: true, isError: false, data: { id: "p1", status: "paid", total_usd: 31, kind: "court_and_fee", provider: "simulated" } };
     await show(booking(2, "simulated"));
     expect(screen.queryByText(/please tell the club\.$/)).toBeNull();
     expect(screen.queryByText(/^contact-action:/)).toBeNull();

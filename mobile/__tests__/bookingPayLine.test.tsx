@@ -13,10 +13,12 @@ jest.mock("../components/ClubContactAction", () => {
   return { ClubContactAction: ({ clubId }: { clubId: string }) => <Text>{`contact-action:${clubId}`}</Text> };
 });
 const mockBooking: { current: unknown } = { current: null };
+const mockPayment: { current: unknown } = { current: { isPending: false, isSuccess: true, isError: false, data: null } };
 jest.mock("../lib/bookings", () => ({
   ...jest.requireActual("../lib/bookings"),
   useBooking: () => ({ isPending: false, isError: false, data: mockBooking.current, refetch: jest.fn() }),
-  usePayment: () => ({ data: undefined }),
+  // the booking's own payment record decides (round 7): none, read successfully — a pay-at-the-club booking
+  usePayment: () => mockPayment.current,
   // 0114 extra-payment read (#199): none here (a database without my_booking_money)
   useBookingMoney: () => ({ isPending: false, isError: false, fetchStatus: "idle", data: { kind: "unavailable" } }),
 }));
@@ -33,6 +35,7 @@ function booking(startInHours: number, mode = "at_desk", clubId: string | null =
     court: { name: "Court 1", sport: "padel" },
   };
 }
+beforeEach(() => { mockPayment.current = { isPending: false, isSuccess: true, isError: false, data: null }; });
 async function show(b: unknown) {
   mockBooking.current = b;
   await render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><Booking /></SafeAreaProvider>);
@@ -54,13 +57,13 @@ describe("booking screen: what a pay-at-desk booking says about paying (N5)", ()
     await show({ ...booking(2), status: "cancelled" });
     expect(screen.queryByText(/\$30 at the club/)).toBeNull();
   });
-  it("a club that takes payment in the app: its Payment row, not the pay-at-the-club line", async () => {
-    // usePayment is mocked with no payment, so the row says so; it used to say "Paid" regardless (paymentStatus.test)
+  it("its payment record not read yet (any club): no pay-at-the-club line, no 'nothing was paid', never 'Paid'", async () => {
+    // round 7: what a booking says about money comes from its own payment record, so until it is read nothing is claimed
+    mockPayment.current = { isPending: true, isSuccess: false, isError: false, fetchStatus: "fetching", data: undefined };
     await show({ ...booking(48, "simulated"), status: "cancelled" });
     expect(screen.queryByText("Nothing was paid through CourtBook")).toBeNull();
-    // M12 line: an in-app club's payment row waits for its payment record (M12.4), so no "Paid" without one
     expect(screen.queryByText(/\$30 at the club/)).toBeNull();
-    expect(screen.getByText("No payment on record")).toBeTruthy();
+    expect(screen.getByText("Checking…")).toBeTruthy();
     expect(screen.queryByText("Paid")).toBeNull();
   });
 });

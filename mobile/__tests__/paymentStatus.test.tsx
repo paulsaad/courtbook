@@ -188,20 +188,22 @@ describe("booking page at a club that takes payment in the app", () => {
     expect(screen.queryByText("Can't check while offline")).toBeNull();
   });
 
-  it("no payment recorded: says so, never Paid", async () => {
+  it("no payment record (an in-app club): as the website, the booking is paid at the club; never Paid", async () => {
+    // round 7: the booking's own payment record decides, not the club's current mode (website: atDesk = !pay)
     server(booking(), ok(null));
     await show();
-    expect(await screen.findByText("No payment on record")).toBeTruthy();
-    expect(screen.queryByText(/charged|not paid/i)).toBeNull();
+    expect(await screen.findByText("$30 at the club")).toBeTruthy();
+    expect(screen.getByText("Nothing was charged in the app")).toBeTruthy();
     expect(screen.queryByText("Paid")).toBeNull();
+    expect(from).toHaveBeenCalledWith("payments");
   });
 
-  it("pay at the club is unchanged", async () => {
+  it("pay at the club: the booking's own payment record is still read, and with none it is paid at the club", async () => {
     server({ ...booking(), clubs: { ...booking().clubs, payment_mode: "at_desk" } }, ok(null));
     await show();
     expect(await screen.findByText("$30 at the club")).toBeTruthy();
     expect(screen.getByText("Nothing was charged in the app")).toBeTruthy();
-    expect(from).not.toHaveBeenCalledWith("payments");
+    expect(from).toHaveBeenCalledWith("payments");
   });
 });
 

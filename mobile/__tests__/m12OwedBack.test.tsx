@@ -18,7 +18,7 @@ const mockState: { booking: unknown; payment: unknown; money: unknown; moneyArg:
 jest.mock("../lib/bookings", () => ({
   ...jest.requireActual("../lib/bookings"),
   useBooking: () => ({ isPending: false, isError: false, data: mockState.booking, refetch: jest.fn() }),
-  usePayment: () => ({ isPending: false, isSuccess: true, isError: false, data: mockState.payment }),
+  usePayment: (id: string | undefined) => (id ? { isPending: false, isSuccess: true, isError: false, data: mockState.payment } : { isPending: true, isSuccess: false, isError: false, fetchStatus: "idle", data: undefined }),
   useBookingMoney: (id: string | undefined) => { mockState.moneyArg.push(id); return mockState.money; },
 }));
 
@@ -138,5 +138,23 @@ describe("notice booking_cancelled_platform", () => {
     expect(noticeText({ kind: "join_accepted", body: "You're in" })).toBe("You're in");
     expect(noticeTarget({ kind: "join_accepted", match_id: "m1" })).toEqual({ pathname: "/game/[id]", params: { id: "m1" }, hint: "Opens the game" });
     expect(noticeTarget({ kind: "join_accepted", match_id: null })).toBeNull();
+  });
+});
+
+describe("round 7: the booking's own payment record decides, not the club's current payment mode", () => {
+  it("paid online, then the club moved to the desk, with a refund still due: the fee and the refund stay visible", async () => {
+    const atDeskNow = { ...booking(), club: { ...booking().club, payment_mode: "at_desk" } };
+    await show(atDeskNow, ok(row("USD", 0, 1, 0)), payment("paid"));
+    expect(mockState.moneyArg).toContain("b1");                              // the refund read is made
+    expect(screen.getByText("Refund due to you")).toBeTruthy();
+    expect(screen.getByText("$1.00 paid")).toBeTruthy();                    // the fee line from the record
+    expect(screen.queryByText("Nothing was charged in the app")).toBeNull(); // never the desk wording for a paid booking
+    expect(screen.queryByText(/Nothing was paid through/)).toBeNull();
+  });
+  it("the same, cancelled after the change: the refund due is still shown", async () => {
+    const atDeskNow = { ...booking("cancelled"), club: { ...booking().club, payment_mode: "at_desk" } };
+    await show(atDeskNow, ok(row("USD", 0, 1, 0)), payment("refund_due"));
+    expect(screen.getByText("Refund due to you")).toBeTruthy();
+    expect(screen.queryByText(/Nothing was paid through/)).toBeNull();
   });
 });
