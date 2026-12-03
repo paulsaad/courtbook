@@ -16,9 +16,8 @@ import { useSession } from "../../lib/session";
 import { useOnline } from "../../lib/online";
 import { useBooking, usePayment } from "../../lib/bookings";
 import { durationLabel } from "../../lib/courts";
-import { supabase } from "../../lib/supabase";
 import { recoverFromAuthFailure } from "../../lib/authRecovery";
-import { FEE_PAYMENTS_ON, payController } from "../../lib/payments";
+import { FEE_PAYMENTS_ON, payController, releaseHoldFor } from "../../lib/payments";
 import { RELEASE_TOO_LATE, TEST_MODE_NOTE, payView, releaseOutcome, startProblem, type PaymentStatus } from "../../lib/feePayment";
 import { color, font, radius, space } from "../../lib/theme";
 
@@ -172,26 +171,32 @@ export default function Pay() {
   }
 
   function onAbandon() {
-    if (!view.canAbandon || busy) return;
+    if (!view.canAbandon || busy || !userId || !b || !paymentId) return;
+    // Bound to the account that opened this confirmation (review 3 Dec, round 5): if another account is signed in by
+    // the time Release is pressed, or while it is sent, nothing is released, forgotten or opened.
+    const who = userId, bookingId = b.id, pid = paymentId;
     // 0109 (M1): "nothing has been charged" only when every earlier attempt is known to have taken nothing
     Alert.alert("Release this court?", `Your hold ends now and the court is free for others. ${status?.noFeeTaken ? "Nothing has been charged." : "If you were charged, the fee will be refunded."}`, [
       { text: "Keep it", style: "cancel" },
       {
         text: "Release", style: "destructive", onPress: async () => {
+          if (latestUser.current !== who) return;                       // a stale confirmation does nothing
           setBusy("abandon");
-          const { data, error } = await supabase.rpc("release_hold", { p_booking: b!.id });
+          const r = await releaseHoldFor(who, bookingId);
+          if (latestUser.current !== who || r.kind === "account-changed") { if (latestUser.current === who) setBusy(null); return; }
           setBusy(null);
-          if (error) { setProblem("The hold couldn't be released. Check your connection and try again."); return; }
+          if (r.kind === "error") { setProblem("The hold couldn't be released. Check your connection and try again."); return; }
+          const data = r.data;
           // 0109 (M2): the payment may have confirmed the booking first; then the court is booked, never "released"
           if (releaseOutcome(data) === "already_confirmed") {
-            if (userId) await ctl.forget(userId, paymentId!);
+            await ctl.forget(who, pid);
             void queryClient.invalidateQueries({ queryKey: ["my-agenda"] });
             void queryClient.invalidateQueries({ queryKey: ["active-hold"] });
             Alert.alert(RELEASE_TOO_LATE.title, RELEASE_TOO_LATE.body);
-            router.replace(`/booking/${b!.id}`);
+            router.replace(`/booking/${bookingId}`);
             return;
           }
-          if (userId) await ctl.forget(userId, paymentId!);
+          await ctl.forget(who, pid);
           void queryClient.invalidateQueries({ queryKey: ["my-agenda"] });
           void queryClient.invalidateQueries({ queryKey: ["day-slots"] });
           void queryClient.invalidateQueries({ queryKey: ["active-hold"] });

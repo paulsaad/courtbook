@@ -57,3 +57,27 @@ export function payController(): PayController {
     now: () => Date.now(),
   }));
 }
+
+/**
+ * Releasing a held court (release_hold), bound to the account that opened the confirmation (review 3 Dec, round 5):
+ * sent only while the stored session is that account's, with that account's token. With another account (or none)
+ * signed in, nothing is sent ("account-changed").
+ */
+export type ReleaseAnswer = { kind: "account-changed" } | { kind: "error" } | { kind: "ok"; data: unknown };
+export type ReleaseDeps = {
+  session: () => Promise<{ userId: string; token: string } | null>;
+  release: (bookingId: string, token: string) => PromiseLike<{ data: unknown; error: unknown }>;
+};
+export const realReleaseDeps: ReleaseDeps = {
+  session: async () => {
+    const s = (await supabase.auth.getSession()).data.session;
+    return s?.user?.id && s.access_token ? { userId: s.user.id, token: s.access_token } : null;
+  },
+  release: (bookingId, token) => supabase.rpc("release_hold", { p_booking: bookingId }).setHeader("Authorization", `Bearer ${token}`),
+};
+export async function releaseHoldFor(userId: string, bookingId: string, deps: ReleaseDeps = realReleaseDeps): Promise<ReleaseAnswer> {
+  const s = await deps.session().catch(() => null);
+  if (!s || s.userId !== userId || !s.token) return { kind: "account-changed" };
+  const { data, error } = await deps.release(bookingId, s.token);
+  return error ? { kind: "error" } : { kind: "ok", data };
+}

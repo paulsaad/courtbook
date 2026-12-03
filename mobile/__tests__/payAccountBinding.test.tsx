@@ -36,6 +36,7 @@ jest.mock("../lib/authRecovery", () => ({ recoverFromAuthFailure: jest.fn() }));
 const mockOpen = jest.fn(async (_url: string, _back: string) => ({ type: "dismiss" }));
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: (u: string, b: string) => mockOpen(u, b) }));
 jest.mock("expo-linking", () => ({ createURL: (p: string) => `courtbook://${p}` }));
+const mockReleases: Array<{ bookingId: string; token: string }> = [];
 const mockServer: { sent: Array<{ path: string; body: Record<string, string>; token?: string }>; answers: Array<{ status: number; body: unknown } | (() => Promise<{ status: number; body: unknown }>)> } = { sent: [], answers: [] };
 jest.mock("../lib/payments", () => {
   const { PayController } = jest.requireActual("../lib/payController");
@@ -49,10 +50,17 @@ jest.mock("../lib/payments", () => {
     isOnline: () => true,
     now: () => 0,
   });
-  return { FEE_PAYMENTS_ON: true, payController: () => ctl, mockStore: store };
+  const { releaseHoldFor } = jest.requireActual("../lib/payments");
+  const releaseDeps = {
+    session: async () => ({ userId: mockUser.id, token: `jwt-${mockUser.id}` }),
+    release: async (bookingId: string, token: string) => { mockReleases.push({ bookingId, token }); return { data: { released: true }, error: null }; },
+  };
+  return { FEE_PAYMENTS_ON: true, payController: () => ctl, mockStore: store,
+    releaseHoldFor: (who: string, id: string) => releaseHoldFor(who, id, releaseDeps) };
 });
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Alert, type AlertButton } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Pay from "../app/pay/[id]";
@@ -97,4 +105,49 @@ it("payment-account binding: a start that answers after another account signed i
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); });   // every await of the start has run
   await flush();
   expect(mockOpen).not.toHaveBeenCalled();
+});
+
+describe("Release confirmation bound to the account that opened it (review 3 Dec, round 5)", () => {
+  async function openConfirmation() {
+    held();
+    mockServer.answers = [status("awaiting_payment")];
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await open();
+    await act(async () => { fireEvent.press(screen.getByTestId("pay-abandon")); });
+    const buttons = (alert.mock.calls.at(-1)?.[2] ?? []) as AlertButton[];
+    alert.mockRestore();
+    const release = buttons.find((x) => x.text === "Release");
+    expect(release).toBeTruthy();
+    return release!;
+  }
+  beforeEach(() => { mockReleases.length = 0; mockRouter.dismissTo.mockClear(); mockRouter.replace.mockClear(); });
+
+  it("same account: released with that account's token, then back to Courts", async () => {
+    const release = await openConfirmation();
+    await act(async () => { await release.onPress?.(); });
+    await flush();
+    expect(mockReleases).toEqual([{ bookingId: "bk-1", token: "jwt-me" }]);
+    expect(mockRouter.dismissTo).toHaveBeenCalledWith("/courts");
+  });
+
+  it("another account signed in while the confirmation was open: pressing Release does nothing", async () => {
+    const release = await openConfirmation();
+    mockUser.id = "someone-else";
+    await act(async () => { screen.rerender(tree()); });
+    await act(async () => { await release.onPress?.(); });
+    await flush();
+    expect(mockReleases).toEqual([]);                               // nothing sent, as either account
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("the session changes between the screen's check and the send: nothing is sent", async () => {
+    const release = await openConfirmation();
+    // the screen still renders as "me", but the stored session is already another account's
+    mockUser.id = "someone-else";
+    await act(async () => { await release.onPress?.(); });
+    await flush();
+    expect(mockReleases).toEqual([]);
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+  });
 });

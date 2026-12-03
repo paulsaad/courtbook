@@ -14,18 +14,30 @@ import { BUNDLE_ID, variantFromAppId, type Variant } from "./variant";
 // ------------------------------------------------------------------ switch and server (fail closed)
 
 /**
- * The only CourtBook servers each app may send a payment request to. The staging app talks only to the staging
- * website, the live app only to the live one; nothing here is read from configuration, so a mistaken variable can
- * switch the feature off but can never point an app at the other environment's server.
+ * The only server each installed app may send a payment request to, by its installed identifier (native, fixed at
+ * build time; an over-the-air update cannot change it). Staging apps talk only to a staging website, live apps only to
+ * a live one; nothing here is read from configuration, so a mistaken variable can switch the feature off but can never
+ * point an app at the other environment's server.
  *
- * Staging: the `staging-web` branch of the `courtbook-staging` Vercel project (Vercel's branch-address pattern). That
- * project is behind Vercel Authentication for every deployment, so the app cannot reach it until a decision on that
- * protection is made — see docs/m12/m12-4-native-payments.md ("staging access"). Until then the staging app's
- * payment requests are refused by Vercel and the app says so; nothing is weakened here to work around it.
+ * MatchSlot (review 3 Dec, round 5): the live app → https://matchslot.app. The staging app stays on the current staging
+ * website until https://staging.matchslot.app serves /api/native/pay/* (then it is one line here, with Main). The
+ * CourtBook test installs keep their own servers during the transition (until R6). A MatchSlot identifier is accepted
+ * only where this build's variant rules know it (lib/variant.ts), so before the rebrand those apps stay off.
+ * Every build with payments on probes its server first (scripts/check-api-origin.mjs, payment routes).
+ *
+ * The staging website is behind Vercel Authentication — see docs/m12/m12-4-native-payments.md ("staging access").
  */
+const STAGING_WEBSITE = "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app";
+export const PAYMENT_SERVER_BY_APP: Readonly<Record<string, { variant: Variant; server: string }>> = {
+  "app.matchslot.mobile": { variant: "production", server: "https://matchslot.app" },
+  "app.matchslot.mobile.staging": { variant: "staging", server: STAGING_WEBSITE },
+  "app.courtbook.mobile": { variant: "production", server: "https://courtbook-three.vercel.app" },
+  "app.courtbook.mobile.staging": { variant: "staging", server: STAGING_WEBSITE },
+};
+/** The server for this build's own identifiers (BUNDLE_ID), per variant. */
 export const PAYMENT_SERVER: Record<Variant, string> = {
-  production: "https://courtbook-three.vercel.app",
-  staging: "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app",
+  production: PAYMENT_SERVER_BY_APP[BUNDLE_ID.production].server,
+  staging: PAYMENT_SERVER_BY_APP[BUNDLE_ID.staging].server,
 };
 
 export type PaymentConfig =
@@ -41,8 +53,9 @@ export function paymentConfig(appId: string | null | undefined, flag: string | u
   if (flag !== "1") return { enabled: false, reason: "off" };
   if (appId) {
     const variant = variantFromAppId(appId);
-    if (!variant || BUNDLE_ID[variant] !== appId) return { enabled: false, reason: "unknown-app" };
-    return { enabled: true, server: PAYMENT_SERVER[variant], variant };
+    const entry = PAYMENT_SERVER_BY_APP[appId];
+    if (!variant || !entry || entry.variant !== variant) return { enabled: false, reason: "unknown-app" };
+    return { enabled: true, server: entry.server, variant };
   }
   if (!devServer) return { enabled: false, reason: "bad-dev-server" };
   let u: URL;
@@ -248,7 +261,7 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
         primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
     case "refund_due":
       return { ...base, title: "Booking not confirmed — refund due",
-        message: "Your payment arrived after the booking could no longer be confirmed. The booking fee will be refunded.", primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
+        message: "Your payment arrived after the booking could no longer be confirmed. The booking fee is due back to you; it shows as refunded once the refund has been completed.", primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
     case "cancelled":
       return { ...base, title: "Booking cancelled", message: null, primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "bad" };
   }
@@ -276,7 +289,7 @@ export function feeLine(paymentStatus: string | null | undefined, fee: number, n
   switch (paymentStatus) {
     case "paid": return { value: `${amount} paid`, note: "Paid online" };
     case "pending": return { value: `${amount} not paid yet`, note: "Awaiting payment" };
-    case "refund_due": return { value: `${amount} refund due`, note: "Refund on its way" };
+    case "refund_due": return { value: `${amount} refund due`, note: "Refund due" };
     case "refunded": return { value: `${amount} refunded`, note: "Refunded" };
     // 0109 (M1): the payment row alone cannot tell a provider's refusal from CourtBook's own timeout
     case "expired": case "failed": return { value: "Not paid", note: noFeeTaken ? "No fee was taken" : NOT_CONFIRMED_NOTE };

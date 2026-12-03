@@ -56,10 +56,16 @@ export function noticeTarget(n: Pick<Notice, "kind" | "match_id">): NoticeTarget
   return { pathname: "/game/[id]", params: { id: n.match_id }, hint: "Opens the game" };
 }
 
-/** The fixed wording for kinds whose text the app owns (the same words the server writes, 0114). */
-export const PLATFORM_CANCEL_TEXT = "Your booking was cancelled because of a problem on our side. Any MatchSlot fee you paid will be refunded.";
+/** The fixed wording for kinds whose text the app owns (0114 writes one of two sentences; both say the fee is due
+ *  back, not refunded). Anything else under this kind shows the sentence that is true in both cases. */
+export const PLATFORM_CANCEL_TEXTS = [
+  "Your booking was cancelled because of a problem on our side. Any MatchSlot fee you paid is due back to you.",
+  "A problem on our side affected your booking. The MatchSlot fee you paid is due back to you.",
+] as const;
+export const PLATFORM_CANCEL_TEXT = PLATFORM_CANCEL_TEXTS[1];
 export function noticeText(n: Pick<Notice, "kind" | "body">): string {
-  return n.kind === "booking_cancelled_platform" ? PLATFORM_CANCEL_TEXT : n.body;
+  if (n.kind !== "booking_cancelled_platform") return n.body;
+  return (PLATFORM_CANCEL_TEXTS as readonly string[]).includes(n.body) ? n.body : PLATFORM_CANCEL_TEXT;
 }
 
 /** Kind → icon (§4.7). Unknown kinds get the plain bell. */

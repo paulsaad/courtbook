@@ -19,7 +19,7 @@ export function paymentRow(read: PaymentRead, payment: { status: string; total_u
   if (read === "failed") return { label: "Payment", value: "Couldn't check the payment", retry: true };
   // A reload failed but an earlier answer is loaded: show it, and say it may not be current (R1, 2 Dec). A payment can
   // move on (paid → refund due, pending → paid), so the older status is never shown as if it were today's.
-  // The earlier explanation ("Refund on its way", "not confirmed yet") stays, with the warning after it (review, 2 Dec).
+  // The earlier explanation ("Refund due", "not confirmed yet") stays, with the warning after it (review, 2 Dec).
   if (read === "stale") {
     const was = paymentRow("ready", payment, amounts);
     return { ...was, note: [was.note, `couldn't refresh · as of ${asOf ?? "earlier"}`].filter(Boolean).join(" · "), retry: true };
@@ -31,7 +31,7 @@ export function paymentRow(read: PaymentRead, payment: { status: string; total_u
   const parts = `Court ${money(amounts.court)} + fee ${money(amounts.fee)}`;
   switch (payment.status) {
     case "paid": return { label: "Paid", value: total, note: parts };
-    case "refund_due": return { label: "Paid", value: total, note: "Refund on its way" };
+    case "refund_due": return { label: "Paid", value: total, note: "Refund due" };
     case "refunded": return { label: "Refunded", value: total, note: "Refunded in full" };
     case "pending": return { label: "Payment", value: "Waiting for payment", note: `${total} · not confirmed yet` };
     case "failed": return { label: "Payment", value: "Payment failed", note: "Payment not confirmed", tone: "danger" };
