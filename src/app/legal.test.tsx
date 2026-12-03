@@ -173,10 +173,22 @@ describe("M5 privacy policy: what it says is absent stays absent in the code", (
     }
   });
 
-  it("“The app does not ask for … contacts, photos, camera or microphone”: no such library and no such permission", () => {
-    expect(deps.filter((d) => /contacts|image-picker|media-library|camera|audio|av$|expo-av|microphone/i.test(d))).toEqual([]);
+  it("“The app does not ask for access to your contacts, camera or microphone”: no such library and no such permission", () => {
+    expect(deps.filter((d) => /contacts|media-library|camera|audio|av$|expo-av|microphone/i.test(d))).toEqual([]);
     expect(appJson.android?.permissions ?? []).toEqual([]);
     expect(Object.keys(appJson.ios?.infoPlist ?? {}).filter((k) => /UsageDescription$/.test(k))).toEqual([]);
+  });
+
+  it("“you choose one picture in your phone’s own photo picker; the app does not read the rest of your photo library”", () => {
+    // #194 (profile photos) adds expo-image-picker for the system picker only: every permission it could ask for is off
+    if (!deps.includes("expo-image-picker")) return;
+    const plugin = (appJson.plugins ?? []).find((p: unknown) => Array.isArray(p) && p[0] === "expo-image-picker") as [string, Record<string, unknown>] | undefined;
+    expect(plugin?.[1]).toMatchObject({ photosPermission: false, cameraPermission: false, microphonePermission: false });
+    expect(appJson.android?.blockedPermissions).toEqual(expect.arrayContaining([
+      "android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+    ]));
+    expect(Object.keys(appJson.ios?.infoPlist ?? {}).filter((k) => /Photo|Camera|Microphone/.test(k))).toEqual([]);
   });
 
   it("“no advertising or analytics trackers”: none among the website's or the app's libraries", () => {

@@ -8,11 +8,11 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   useEffect(() => reportBoundary(error), [error]);
   return (
     <html lang="en">
-      <body style={{ fontFamily: "system-ui, sans-serif", margin: 0, padding: "64px 24px", textAlign: "center", color: "#121614", background: "#f6f6f4" }}>
+      <body style={{ fontFamily: "system-ui, sans-serif", margin: 0, padding: "64px 24px", textAlign: "center", color: "#0f1512", background: "#f7f8f5" }}>
         <h1 style={{ fontSize: 20 }}>Couldn&apos;t load MatchSlot</h1>
         <p style={{ color: "#6b7270" }}>Check your connection and try again.</p>
         <button type="button" onClick={() => reset()}
-          style={{ minHeight: 44, padding: "12px 20px", borderRadius: 12, border: 0, background: "#0f7a47", color: "#fff", fontSize: 16 }}>Try again</button>
+          style={{ minHeight: 44, padding: "12px 20px", borderRadius: 12, border: 0, background: "#063d30", color: "#fff", fontSize: 16 }}>Try again</button>
       </body>
     </html>
   );

@@ -12,7 +12,8 @@ export const metadata: Metadata = {
   title: "MatchSlot — FIND • BOOK • PLAY",   // pages set their own full titles ("Privacy policy — MatchSlot")
   description: DESCRIPTION,
   ...(/^https:\/\//.test(SITE) ? { metadataBase: new URL(SITE) } : {}),
-  openGraph: { type: "website", siteName: "MatchSlot", title: "MatchSlot — FIND • BOOK • PLAY", description: DESCRIPTION, locale: "en_GB" },
+  openGraph: { type: "website", siteName: "MatchSlot", title: "MatchSlot — FIND • BOOK • PLAY", description: DESCRIPTION, locale: "en_GB",
+    images: [{ url: "/brand/matchslot-profile-square.png", width: 1024, height: 1024, alt: "MatchSlot" }] },   // approved social square
   twitter: { card: "summary", title: "MatchSlot — FIND • BOOK • PLAY", description: DESCRIPTION },
   // only the production website may be indexed (lib/seo.ts); staging and previews never
   robots: indexable({ VERCEL_ENV: process.env.VERCEL_ENV, SITE_URL: process.env.SITE_URL }) ? undefined : { index: false, follow: false },
@@ -25,7 +26,7 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#0f7a47",
+  themeColor: "#063d30",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
