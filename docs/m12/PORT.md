@@ -103,4 +103,9 @@ Nothing has been applied anywhere, and the draft is not to be merged before inde
    - `a17CourtChoice.test.tsx`: `club/[id].tsx`, which git merged without conflict;
    - `a17Layout.test.tsx`: `pay/[id].tsx` reads the safe-area inset, which only the tab bar may.
 2. **Staging step map for 0105–0110:** preflights and postchecks exist only for 0105 and 0106. A reviewed step map is needed before any staging application (Paul's approval).
-3. **Fee policy (3 Dec decision):** the code keeps the fee on a voluntary cancellation and refunds it for a club cancellation, a late or duplicate charge, an extra charge and unmatched money. Legal and provider confirmation are still required. No Whish-specific behaviour is implemented.
+3. **Fee policy (3 Dec decision), as the code and suites stand:**
+   - **kept** on a voluntary player cancellation (F7);
+   - **owed back** for a club cancellation (F10, P1), a late charge on an expired hold (F6), a duplicate (F8b) and an extra charge (F13, F14d);
+   - **unmatched money** is recorded for reconciliation (F14a), not refunded automatically.
+
+   Not yet checked against the decision: a refund for a MatchSlot technical failure, and the "not refundable" condition shown before payment on every screen. Legal and provider confirmation are still required. No Whish-specific behaviour is implemented.
