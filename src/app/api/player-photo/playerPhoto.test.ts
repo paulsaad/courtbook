@@ -218,7 +218,7 @@ describe("POST /api/player-photo", () => {
     const input = await jpegWithGps();
     const res = await upload.POST(form(new Blob([new Uint8Array(input)], { type: "image/jpeg" })));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ version: 3 });
+    expect(await res.json()).toEqual({ version: 3, state: "pending" });
     expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload", "service:set_player_photo"]);
     expect(calls[0].args).toEqual({ p_actor: ME });
     const args = calls[1].args as { p_actor: string; p_image: string; p_width: number };

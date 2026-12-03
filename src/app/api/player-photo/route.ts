@@ -96,7 +96,7 @@ export async function POST(request: Request) {
     console.error(`player-photo: could not save (${error.code}: ${error.message})`);
     return NextResponse.json({ error: "Your photo could not be saved because of a problem on our side. Please try again." }, { status: 500 });
   }
-  return NextResponse.json({ version: data as number });
+  return NextResponse.json({ version: data as number, state: "pending" });   // 0111: visible to others only after approval
 }
 
 export async function DELETE(request: Request) {

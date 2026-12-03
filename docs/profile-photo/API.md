@@ -1,4 +1,8 @@
-# Profile photos — native API contract (stable from #189; changes need a note on #191/#194 first)
+# Profile photos — native API contract
+
+> **0111 (photo pre-approval, draft):** an upload is PENDING until a photo moderator approves that exact version. See the "Pre-approval" section at the end; everything else below stands.
+
+Stable from #189; changes need a note on #191/#194 first.
 
 Everything a client may do with photos. The database decides who may see what; the server is the only writer.
 
@@ -58,3 +62,15 @@ photo. <note>". Both start with "Profile photo".
 Closing an account hides the photo at once; the data step deletes it (an upload that overlapped the closure included).
 Moderation copies kept with a report follow the report's retention (180 days after closing; kept while open or on legal
 hold; 30 days after a hold is released) and are **not** deleted with the account. That is the one intended exception.
+
+## Pre-approval (0111, draft — proposed to Aux on #194, to be frozen once he confirms)
+- `POST` → `200 { "version": n, "state": "pending" }`. Nobody but the owner and photo moderators can see a pending photo.
+- `my_photo()` → `{ approved_version, pending_version, declined_at }` (caller only). `my_photo_version()` still returns
+  the approved version. `my_pending_photo()` → the caller's own pending `{ image, version, uploaded_at }`.
+- Others: `player_photo`, `match_photo_versions` and the website route return **approved** photos only (unchanged calls).
+  During a replacement they keep returning the previous approved photo.
+- Removal clears approved and pending. Closure hides both; the data step deletes both.
+- Owner notices `photo_approved` / `photo_declined`: fixed sentences, no image, no reason, no moderator.
+- Moderators (website only): `photo_review_queue()`, `photo_review_image(profile, version)`,
+  `approve_player_photo(profile, version)`, `decline_player_photo(profile, version, reason)`; a version that is no
+  longer the pending one is refused (`stale_version`); decisions are logged append-only in `photo_decisions`.
