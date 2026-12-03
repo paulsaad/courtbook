@@ -1,5 +1,10 @@
 # E1: Sign in with Apple token revocation on account deletion
 
+> **Current reference: `docs/m5/apple-sign-in.md`** (MatchSlot identifiers, what is built, configuration order, device
+> checks). This page keeps E1's design and history. Older text below that names CourtBook (identifiers, wording) is
+> superseded; see apple-sign-in.md § 5. Revocation for deletions from the website, Android or support (stored,
+> encrypted tokens, migration 0112) is in #202 and adds its own section here.
+
 Status (2 Dec): **built, wired, OFF, not configured.**
 - **Server:** `src/lib/apple/{revoke,deletion,intent,routeDeps}.ts`. The routes are `POST /api/account/apple-delete/intent`
   and `POST /api/account/apple-delete`. They answer 503 `not_configured` until `APPLE_*` and `DELETION_INTENT_SECRET` are
@@ -15,7 +20,7 @@ Status (2 Dec): **built, wired, OFF, not configured.**
 
 | # | Decision |
 | --- | --- |
-| E1-a | **Fresh Apple authentication at deletion; no long-lived Apple refresh tokens stored** |
+| E1-a | **Fresh Apple authentication at deletion; no long-lived Apple refresh tokens stored.** *Superseded 3 Dec for deletions not started on iOS:* the cross-platform design (approved in principle) stores the refresh token encrypted and bound to the account, for at most 72 hours after deletion begins (#202). The fresh-code path stays first on iOS |
 | E1-b | **Apple authentication may replace the email code only if it satisfies the existing Supabase recent-authentication requirement** |
 | E1-c | **Deletion continues if revocation fails, with an operational alert** |
 
@@ -25,7 +30,7 @@ Status (2 Dec): **built, wired, OFF, not configured.**
 | --- | --- | --- |
 | 1 | Verify the Apple identity token's signature, audience, issuer and expiry, not just the decoded subject | `verifyAppleIdToken()` checks, in this order: the RS256 signature against Apple's published keys (`/auth/keys`, cached one hour, refetched once for an unknown key id); `alg` must be RS256 (none/HS256/ES256 refused); `iss` = `https://appleid.apple.com`; `aud` contains our client id; `exp` not passed and `iat` not in the future (60 s clock skew); `sub` present. Only then is `sub` used. If Apple's keys are unreachable, that is an outage, never a verdict |
 | 2 | Separate code exchange and identity verification from revocation | Three functions: `exchangeCode()`, `verifyAppleIdToken()` and `revokeToken()`. The ordering is in `closeAppleAccount()`, and each step can be replaced in tests |
-| 3 | Deletion stays possible when Apple is unavailable; secure fallback; existing safety rules preserved | **Fallback** = the existing email-code confirmation, then the same database closure. Revocation is recorded as skipped with an alert, and the person is told how to remove CourtBook from their Apple ID settings. Every closure still goes through `close_my_account` as the person, so the recent sign-in, staff/admin refusals and paused-processing rules are all unchanged |
+| 3 | Deletion stays possible when Apple is unavailable; secure fallback; existing safety rules preserved | **Fallback** = the existing email-code confirmation, then the same database closure. Revocation is recorded as skipped with an alert, and the person is told how to remove the app from their Apple ID settings (now: "To finish, remove MatchSlot from your Apple ID: Settings → [your name] → Sign in with Apple → MatchSlot → Stop Using."). Every closure still goes through `close_my_account` as the person, so the recent sign-in, staff/admin refusals and paused-processing rules are all unchanged |
 | 4 | Full-flow tests | `deletion.test.ts`, 18 tests (below) |
 | 5 | Expected Apple identity from server-side identity records only | `appleSubsFromUser()` reads the identities of the **authenticated** user from Supabase's admin API, and only those with provider `apple`. The request carries no identifier; a forged one is ignored (tested) |
 
@@ -112,7 +117,7 @@ request, inside `AppleToken`, which prints and serialises as `[apple token]`. No
 1. **The route**, `POST /api/account/apple-delete`. It authenticates the person from their own session, builds the real
    dependencies and calls `closeAppleAccount`, with route tests.
 2. **The app's deletion screen for Apple accounts**: the Apple sheet, the Supabase sign-in, the call, the fallback
-   offer, and the "remove CourtBook in Settings → Apple ID → Sign in with Apple" text after a skipped or failed
+   offer, and the "remove MatchSlot in Settings → [your name] → Sign in with Apple" (was CourtBook) text after a skipped or failed
    revocation. JavaScript only, so it can go over the air.
 3. **Old app versions:** the pipeline hook is built and tested. Wiring it into `serviceDeps()` goes with the route:
    read the user with the admin API, `appleLinkState()`, alert, and set the mark.
@@ -146,7 +151,7 @@ tokens when an account is deleted.
      there is no `appleRevokeFailed` alert;
    - (b) a second disposable account: cancel the Apple sheet, then the email-code fallback closes it with revocation
      "skipped". The `appleRevocationSkipped` alert fires, and the closed message tells the person how to remove
-     CourtBook in their Apple ID settings;
+     MatchSlot in their Apple ID settings (was CourtBook);
    - (c) an account signed in more than 10 minutes ago without confirming: refused (`reauth_required`), and Apple is
      not contacted;
    - (d) confirming with a different Apple ID than the account's: `wrong_apple_account`, nothing closed.
