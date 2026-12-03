@@ -6,7 +6,7 @@ import { Icon } from "../components/Icon";
 import { Empty, ErrorState, Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
-import { kindIcon, relativeTime, useActivity, useMarkRead, type Notice } from "../lib/activity";
+import { noticeTarget, kindIcon, relativeTime, useActivity, useMarkRead, type Notice } from "../lib/activity";
 import { color, font, radius, space, TOUCH } from "../lib/theme";
 
 /**
@@ -25,6 +25,8 @@ export default function Activity() {
   const page = (body: ReactNode) => <View style={styles.page}><Stack.Screen options={{ title: "Activity" }} />{body}</View>;
 
   if (session.status === "signed-out") return page(<SignInPrompt title="Your activity" body="Sign in to see requests, messages and changes to your games." />);
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
+  if (q.isPending && q.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to see your activity." />);
   if (q.isPending) return page(<Loading label="Loading activity" />);
   if (q.isError && !q.data) return page(<ErrorState error={q.error} onRetry={() => void q.refetch()} />);
   const rows = q.data ?? [];
@@ -51,13 +53,14 @@ export function ActivityRow({ n, now, unread = !n.read_at }: { n: Notice; now?: 
         <Text style={[styles.body, unread && styles.bodyUnread]}>{n.body}</Text>
         <Text variant="caption">{when}</Text>
       </View>
-      {n.match_id ? <Icon name="chevronRight" size={20} color={color.muted} /> : null}
+      {noticeTarget(n) ? <Icon name="chevronRight" size={20} color={color.muted} /> : null}
     </>
   );
   const label = `${unread ? "Unread. " : ""}${n.body}, ${when}`;
-  return n.match_id ? (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Opens the game"
-               onPress={() => router.push({ pathname: "/game/[id]", params: { id: n.match_id! } })}
+  const target = noticeTarget(n);
+  return target ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={target.hint}
+               onPress={() => router.push({ pathname: target.pathname, params: target.params })}
                style={({ pressed }) => [styles.row, unread && styles.rowUnread, pressed && { opacity: 0.85 }]} testID={`notice-${n.id}`}>
       {inner}
     </Pressable>

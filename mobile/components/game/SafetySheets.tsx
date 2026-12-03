@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { useWindowInsets } from "../../lib/insets";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
 import { Button } from "../Button";
@@ -10,7 +10,8 @@ import {
 } from "../../lib/safety";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 
-export const BLOCK_EXPLAINED = "You won't see their messages or games, and they can't join yours. They aren't told. You can unblock them in Profile.";
+// "already in together": blocking changes no game you share now; an organiser can still remove the player (A17, 2 Dec)
+export const BLOCK_EXPLAINED = "You won't see their messages or games, and they can't join yours. Games you're already in together don't change. They aren't told. You can unblock them in Profile.";
 
 /** The one confirmation before blocking, wherever the block starts (chat, a report, Help & Feedback). */
 export function confirmBlock(name: string | null, onBlock: () => void) {
@@ -21,17 +22,22 @@ export function confirmBlock(name: string | null, onBlock: () => void) {
 }
 
 function Sheet({ visible, title, onClose, children }: { visible: boolean; title: string; onClose: () => void; children: React.ReactNode }) {
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();   // a Modal: its own window, over the bars
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      {/* A17, 28 Nov: the keyboard covered the sheet. A modal is its own window and the app draws edge to edge, so
+          Android does not resize it for the keyboard: the sheet is lifted by padding instead (as KeyboardAware does for
+          screens), and its scrolling body keeps the text field and the send button reachable above the keyboard. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" testID="sheet-keyboard">
       <Pressable style={styles.scrim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.md }]}>
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{title}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="none">{children}</ScrollView>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

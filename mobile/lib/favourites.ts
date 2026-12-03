@@ -75,7 +75,8 @@ export function useFavourites(userId: string | null, available: boolean = FAVOUR
 export const FAVOURITE_MESSAGES = {
   club_not_found: "This club isn't available any more.",
   too_many_favourites: "You can keep up to 50 favourite clubs. Remove one to add another.",
-  network: "Couldn't save your favourite. Check your connection and try again.",
+  // no answer: the change may have been saved; the list is re-read (rule 5), so don't say it wasn't (2 Dec)
+  network: "We couldn't confirm the change to your favourites. Check your connection and try again.",
   unknown: "Couldn't save your favourite. Try again.",
 } as const;
 
@@ -182,6 +183,9 @@ export function createFavouriteSync(o: {
     if (!stale() && running.size === 0 && (touched || resync)) {
       touched = false;
       void o.qc.invalidateQueries({ queryKey: key }); // rule 6
+      // and Home's "Your clubs" rows (name, town), read separately: a row fetched while a save was still pending can
+      // lack the club just added (A17, 28 Nov: re-added Batroun stayed off Home until the app restarted)
+      void o.qc.invalidateQueries({ queryKey: ["favourite-clubs", o.userId] });
     }
     return result;
   }

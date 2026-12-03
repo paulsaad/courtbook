@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
@@ -17,7 +16,7 @@ import { sportName } from "../../lib/days";
 import { useActivity, useMarkRead } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
-  CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
+  ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
 } from "../../lib/chat";
 import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety } from "../../lib/safety";
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
@@ -35,7 +34,6 @@ export default function Chat() {
   const signedIn = session.status === "signed-in";
   const me = signedIn ? session.session.user.id : null;
   const online = useOnline();
-  const insets = useSafeAreaInsets();
   const game = useGame(id, { signedIn });
   const d = game.data;
   const member = !!d && (d.i_organize || d.my_status === "accepted");
@@ -57,9 +55,11 @@ export default function Chat() {
   const reloadChat = () => { qc.setQueryData<ChatData>(chatKey(id ?? ""), (x) => (x ? { ...x, fullAt: 0 } : x)); void chat.refetch(); };
   const list = useRef<FlatList<ChatRow>>(null);
   const lastCount = useRef(0);
-  const tz = d?.club_timezone ?? "Asia/Beirut";
+  const tz = d?.club_timezone ?? "Asia/Beirut";          // the game's own times (title)
+  const msgTz = useMemo(() => deviceTimeZone(tz), [tz]);   // when messages were sent: the phone's time
   const messages = chat.data?.messages ?? [];
-  const rows = useMemo(() => chatRows(messages, tz), [messages, tz]);
+  const rows = useMemo(() => chatRows(messages, msgTz), [messages, msgTz]);
+  const alone = !!d && d.i_organize && d.joined === 0;
 
   // new messages: followed when at the bottom (onContentSizeChange), otherwise counted for the pill
   useEffect(() => {
@@ -92,9 +92,15 @@ export default function Chat() {
 
   if (session.status === "signed-out") return page(<SignInPrompt title="Sign in to see the chat" body="Chat is for the players in a game." />);
   if (!CHAT_AVAILABLE) return page(<Empty title="Not in the app yet" body="Chat arrives in a later update." />);
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (Games, #141).
+  if (game.isPending && game.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to see the chat." />);
   if (game.isPending) return page(<Loading label="Loading the chat" />);
-  if (game.error) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
-  if (!d || !member) return page(<Empty title="Chat is for the players in this game" body="You're no longer in this game." />);
+  // Only a first load that failed is an error page: a game refresh that fails (the game is re-read every few seconds)
+  // keeps the messages and what the player is typing on screen (React Query keeps the data), as #144 does for bookings.
+  if (game.isError && !game.data) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
+  // Reached from an old notice, or after being removed: no access, and a way to the game (A17 acceptance, 2 Dec).
+  if (!d || !member) return page(<Empty title="Chat is for the players in this game" body={d ? "You're no longer in this game." : "This game is no longer available."}
+    action={d ? "Open the game" : undefined} onAction={d ? () => router.replace({ pathname: "/game/[id]", params: { id: id! } }) : undefined} />);
 
   const state = composerState({ member, cancelled: d.status === "cancelled", finished: d.finished }, online);
   const send = async (rulesJustAccepted = false) => {
@@ -117,6 +123,14 @@ export default function Chat() {
     const f = await blockPlayer(m.profile_id);
     if (f) setProblem(f.message); else { afterBlockChange(qc); reloadChat(); }
   });
+  /** What a long press does on this message, as a screen-reader action (null: nothing). Mirrors onLong below. A custom
+   *  action name, not the standard "longpress": React Native documents that one as Android-only, and on Android maps it to
+   *  the system long-click. Custom actions are listed under their label by both TalkBack and VoiceOver (review of #161, 2 Dec). */
+  const longAction = (m: ChatMessage): { name: string; label: string } | null => {
+    if (m.local) return null;
+    if (m.profile_id !== me) return safety.available && !m.blocked ? { name: "reportOrBlock", label: "Report or block" } : null;
+    return m.deleted ? null : { name: "delete", label: "Delete message" };
+  };
   const onLong = (m: ChatMessage) => {
     if (m.local) return;
     if (m.profile_id !== me) {
@@ -160,7 +174,8 @@ export default function Chat() {
             data={rows}
             keyExtractor={(r) => r.key}
             contentContainerStyle={[styles.list, rows.length === 0 && { flexGrow: 1, justifyContent: "center" }]}
-            ListEmptyComponent={<Empty title="No messages yet" body="Say hello to the players in this game." />}
+            ListEmptyComponent={<Empty title="No messages yet" body={alone ? ALONE_HINT : "Say hello to the players in this game."} />}
+            ListHeaderComponent={alone && rows.length > 0 ? <Text variant="caption" style={styles.day} testID="chat-alone">{ALONE_HINT}</Text> : undefined}
             onContentSizeChange={() => { if (atBottom) list.current?.scrollToEnd({ animated: false }); }}
             onScroll={(e) => {
               const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
@@ -171,7 +186,7 @@ export default function Chat() {
             scrollEventThrottle={100}
             renderItem={({ item }) => item.kind === "day"
               ? <Text variant="caption" style={styles.day} accessibilityRole="header">{item.label}</Text>
-              : <Bubble r={item} mine={item.m.profile_id === me} tz={tz} onLong={onLong} onRetry={(mid) => void actions.retry(mid)} />}
+              : <Bubble r={item} mine={item.m.profile_id === me} tz={msgTz} onLong={onLong} longAction={longAction(item.m)} onRetry={(mid) => void actions.retry(mid)} />}
             testID="chat-list"
           />
           {unseen > 0 ? (
@@ -182,7 +197,7 @@ export default function Chat() {
           ) : null}
         </View>
       )}
-      <View style={[styles.composer, { paddingBottom: insets.bottom + space.sm }]}>
+      <View style={[styles.composer, { paddingBottom: space.sm }]}>
         {problem ? <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite" testID="chat-problem">{problem}</Text> : null}
         {state.canSend ? (
           <View style={styles.inputRow}>
@@ -230,11 +245,13 @@ export default function Chat() {
   );
 }
 
-function Bubble({ r, mine, tz, onLong, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; tz: string; onLong: (m: ChatMessage) => void; onRetry: (id: string) => void }) {
+function Bubble({ r, mine, tz, onLong, longAction, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; tz: string; onLong: (m: ChatMessage) => void; longAction: { name: string; label: string } | null; onRetry: (id: string) => void }) {
   const { m } = r;
   const who = mine ? "You" : m.name ?? "Player";
   const time = hhmm(m.created_at, tz);
-  const status = m.local === "sending" ? "Sending…" : m.local === "failed" ? "Not sent — tap to retry" : null;
+  // "failed" is only ever a send with no answer (a refused send is discarded): it may have arrived, and tapping resends
+  // the same id, which the database counts as sent (lib/chat.ts). So not "Not sent" (review of #159, 2 Dec).
+  const status = m.local === "sending" ? "Sending…" : m.local === "failed" ? "Couldn't confirm it was sent — tap to retry" : null;
   const shown = m.deleted ? "Message deleted" : m.blocked ? "Message from a player you blocked" : m.body;
   const spoken = `${who}, ${time}: ${shown}${status ? `. ${status}` : ""}`;
   return (
@@ -242,9 +259,17 @@ function Bubble({ r, mine, tz, onLong, onRetry }: { r: Extract<ChatRow, { kind: 
       {!mine && r.first ? <Text variant="caption" style={styles.name}>{who}</Text> : null}
       <Pressable
         accessibilityLabel={spoken}
-        accessibilityHint={m.local === "failed" ? "Sends it again" : mine && !m.deleted && !m.local ? "Long press to delete" : undefined}
+        // A failed message is a button (tap to resend). Delete, report and block — long press only for touch — are also
+        // custom named actions, so TalkBack and VoiceOver users reach them from the actions menu (release pass, 1 Dec).
+        accessibilityRole={m.local === "failed" || longAction ? "button" : undefined}
+        accessibilityHint={m.local === "failed" ? "Sends it again" : longAction ? `Opens: ${longAction.label}` : undefined}
+        accessibilityActions={longAction ? [longAction] : undefined}
+        onAccessibilityAction={(e) => { if (longAction && e.nativeEvent.actionName === longAction.name) onLong(m); }}
         onLongPress={() => onLong(m)}
-        onPress={m.local === "failed" ? () => onRetry(m.id) : undefined}
+        // A tap opens the same choices as a long press (report or block, or delete for your own message), which some
+        // players found hard to hold on a short incoming message (A17 acceptance, 2 Dec). Nothing happens without a
+        // second, explicit choice: delete and block each ask first. A failed message's tap still sends it again.
+        onPress={m.local === "failed" ? () => onRetry(m.id) : longAction ? () => onLong(m) : undefined}
         delayLongPress={350}
         style={[styles.bubble, mine ? styles.mine : styles.theirs, m.local === "failed" && styles.failed]}
         testID={`msg-${m.id}`}
@@ -265,12 +290,15 @@ const styles = StyleSheet.create({
   left: { alignSelf: "flex-start" },
   right: { alignSelf: "flex-end", alignItems: "flex-end" },
   name: { color: color.ink, fontFamily: font.semibold },
-  bubble: { paddingHorizontal: space.md, paddingVertical: space.sm + 2, borderRadius: radius.lg },
+  // At least 44 × 64: a one-word message is as easy to press and hold as a long one (A17 acceptance, 2 Dec).
+  bubble: { paddingHorizontal: space.md, paddingVertical: space.sm + 2, borderRadius: radius.lg, minHeight: TOUCH - 4, minWidth: 64, justifyContent: "center" },
   mine: { backgroundColor: color.cedarSoft },
   theirs: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
   failed: { borderWidth: 1, borderColor: color.danger },
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },
-  deleted: { fontFamily: font.regular, fontStyle: "italic", fontSize: 15, lineHeight: 20, color: color.muted },
+  // Not italic: no italic face is loaded, and Android's faked slant draws wider than the text was measured, so the
+  // last word wrapped out of sight ("Message deleted" showed "Message"; A17 acceptance, 2 Dec). Muted and upright.
+  deleted: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: color.muted },
   pill: {
     position: "absolute", bottom: space.md, alignSelf: "center", backgroundColor: color.card, borderRadius: radius.pill,
     borderWidth: 1, borderColor: color.line, paddingHorizontal: space.lg, minHeight: 40, justifyContent: "center",

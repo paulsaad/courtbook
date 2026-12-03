@@ -1,5 +1,5 @@
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useWindowInsets } from "../../lib/insets";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { Text } from "../Text";
@@ -15,7 +15,7 @@ import { color, font, radius, space, TOUCH } from "../../lib/theme";
  * Shown only when game writes are switched on.
  */
 export function BookingPicker({ visible, sport, onPick, onClose }: { visible: boolean; sport: string; onPick: (bookingId: string) => void; onClose: () => void }) {
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();   // a Modal: its own window, over the bars
   const agenda = useAgenda(visible);
   const now = Date.now();
   const rows = (agenda.data ?? []).filter((r) => r.kind === "booking" && r.status === "confirmed" && new Date(r.start_at).getTime() > now);
@@ -39,7 +39,17 @@ export function BookingPicker({ visible, sport, onPick, onClose }: { visible: bo
             </Pressable>
           ))}
           {agenda.isSuccess && rows.length === 0 ? <Text variant="secondary" style={styles.intro}>You have no upcoming confirmed bookings.</Text> : null}
-          {agenda.isPending ? <Text variant="secondary" style={styles.intro}>Loading your bookings…</Text> : null}
+          {agenda.isPending && agenda.fetchStatus === "paused" ? <Text variant="secondary" style={styles.intro} testID="picker-offline">You're offline. Connect to the internet to see your bookings.</Text>
+            : agenda.isPending ? <Text variant="secondary" style={styles.intro}>Loading your bookings…</Text> : null}
+          {/* a failed read is not "no bookings": say so and offer a retry (it used to show nothing at all) */}
+          {agenda.isError && !agenda.data ? (
+            <View style={styles.intro} testID="picker-error">
+              <Text variant="secondary">Couldn't load your bookings.</Text>
+              <Pressable accessibilityRole="button" onPress={() => void agenda.refetch()} style={{ minHeight: TOUCH, justifyContent: "center" }}>
+                <Text style={{ fontFamily: font.semibold, color: color.cedarDeep }}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </ScrollView>
       </View>
     </Modal>

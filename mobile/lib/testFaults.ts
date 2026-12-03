@@ -1,6 +1,5 @@
-import * as Updates from "expo-updates";
 import type { Attempt, Lookup, ReserveResult } from "./reserve";
-import { installedVariant } from "./appIdentity";
+import { TEST_BUILD } from "./testBuild";
 
 /**
  * Test builds only: make the next reservations lose their connection on purpose, so the
@@ -26,7 +25,7 @@ export const FAULT_LABEL: Record<Fault, string> = {
 };
 
 // Test builds: the live app's preview channel, the CourtBook Staging app, development builds.
-let available = __DEV__ || Updates.channel === "preview" || installedVariant === "staging";
+let available = TEST_BUILD;
 let fault: Fault = "off";
 const listeners = new Set<() => void>();
 

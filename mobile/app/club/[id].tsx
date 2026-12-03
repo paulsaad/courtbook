@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
 import { Chip } from "../../components/Chip";
@@ -15,6 +14,7 @@ import { ClubGames } from "../../components/game/ClubGames";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { Segmented } from "../../components/Segmented";
 import { ClubInfoView } from "../../components/ClubInfoView";
+import { ClubCoachesLink } from "../../components/ClubCoachesLink";
 import { useClubInfo } from "../../lib/clubInfo";
 import { animate } from "../../lib/motion";
 import { PendingReservationBanner } from "../../components/PendingReservation";
@@ -45,7 +45,6 @@ function clubMissing(error: unknown): boolean {
 
 export default function Club() {
   const p = useLocalSearchParams<{ id: string; name?: string; date?: string; sport?: string; at?: string; tab?: string }>();
-  const insets = useSafeAreaInsets();
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // F5: above this text scale the price goes under the booking details instead of beside them.
   const stackSummary = fontScale > SUMMARY_BESIDE_PRICE_MAX_SCALE;
@@ -76,7 +75,12 @@ export default function Club() {
   const [notice, setNotice] = useState<string | null>(null);
   const tile = tiles.find((t) => sameInstant(t.start, start));
   const freeCourts = tile?.freeCourts ?? [];
-  const court = freeCourts.find((c) => c.id === courtId) ?? freeCourts[0] ?? null;
+  // The court on screen is only ever the one in courtId: never derived from "the first free court" at render time, so
+  // a refresh can't change it unseen. When a time is set (tapped, or arriving from Courts) the first free court is
+  // written into courtId as a real selection (below); from then on it is protected exactly like one the player tapped:
+  // if it stops being free, the choice is cleared and they are told (A17 acceptance and review of #186, 2 Dec).
+  const court = courtId ? freeCourts.find((c) => c.id === courtId) ?? null : null;
+  const picked = useRef<{ id: string; name: string } | null>(null);
 
   const session = useSession();
   const online = useOnline();
@@ -109,9 +113,30 @@ export default function Club() {
     if (locked || !start || !q.isSuccess || !club) return;
     if (!tile || tile.freeCourts.length === 0) {
       setStart(null);
+      setCourtId(null);
       setNotice(`${hhmm(start, club.timezone)} is no longer free for ${durationLabel(dur ?? 0)}. Pick another time.`);
     }
   }, [locked, tile, start, q.isSuccess, club, dur]);
+
+  // A time is set and no court is chosen yet: the first free court becomes the selection, by name, before paint.
+  useLayoutEffect(() => {
+    if (locked || courtId || !tile || tile.freeCourts.length === 0) return;
+    const first = tile.freeCourts[0];
+    picked.current = { id: first.id, name: first.name };
+    setCourtId(first.id);
+  }, [locked, courtId, tile]);
+
+  // The selected court went (someone booked it, or it isn't free for the new length): clear the time and court, and
+  // say which court went. Automatic or tapped, it is never replaced by another court without the player choosing it.
+  useEffect(() => {
+    if (locked || !courtId || !tile || !club) return;
+    if (!tile.freeCourts.some((c) => c.id === courtId)) {
+      const name = picked.current?.id === courtId ? picked.current.name : "The court you chose";
+      setCourtId(null);
+      setStart(null);
+      setNotice(`${name} is no longer free at ${hhmm(tile.start, club.timezone)} for ${durationLabel(dur ?? 0)}. Pick a time and court again.`);
+    }
+  }, [locked, courtId, tile, club, dur]);
 
   const prices = useTilePrices(club?.id ?? null, dur, tiles);
   const quote = useQuote(court?.id ?? null, tile ? tile.start : null, dur);
@@ -243,14 +268,15 @@ export default function Club() {
         />
       </View>
       {tab === "games" ? (
-        <ClubGames clubId={p.id} signedIn={session.status === "signed-in"} bottom={insets.bottom} />
+        <ClubGames clubId={p.id} signedIn={session.status === "signed-in"} bottom={0} />
       ) : tab === "info" ? (
         <ScrollView
           style={{ flex: 1 }}
-          contentContainerStyle={{ paddingBottom: insets.bottom + space.xxxl }}
+          contentContainerStyle={{ paddingBottom: space.xxxl }}
           refreshControl={<RefreshControl refreshing={info.isRefetching} onRefresh={() => void info.refetch()} tintColor={color.cedar} />}
         >
           <ClubInfoView query={info} onBook={() => setTab("book")} />
+          <ClubCoachesLink clubId={p.id} signedIn={session.status === "signed-in"} />
         </ScrollView>
       ) : (
       <ScrollView
@@ -273,7 +299,7 @@ export default function Club() {
           {isDemo && <Text style={styles.demo}>Demo club — not a real venue</Text>}
         </View>
         <View style={styles.pickers}>
-          <DateStrip days={days} selected={date} disabled={locked} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setNotice(null); }} />
+          <DateStrip days={days} selected={date} disabled={locked} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setCourtId(null); setNotice(null); }} />
           {durations.length > 0 && (
             <View style={styles.durRow}>
               <Text variant="secondary">Play for</Text>
@@ -296,16 +322,26 @@ export default function Club() {
           </View>
         )}
 
-        {q.isPending ? (
+        {q.isPending && q.fetchStatus === "paused" ? (
+          // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
+          <Empty title="You're offline" body="Connect to the internet to see free times." />
+        ) : q.isPending ? (
           <Loading label="Loading times" />
         ) : q.isError && !q.data ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+        ) : !club && info.isPending && info.fetchStatus === "paused" ? (
+          // no times for this club that day, and the club itself can't be read offline: don't claim "nothing free"
+          <Empty title="You're offline" body="Connect to the internet to see this club." />
         ) : !club && info.isPending ? (
           // the day has no times for this club yet: wait for the club itself before saying "nothing free"
           <Loading label="Loading the club" />
         ) : !club && clubMissing(info.error) ? (
           // a link to a club that is not (or no longer) on CourtBook: not "nothing free" (player QA, 26 Nov)
           <Empty title="Club not available" body="This club isn't on CourtBook right now." action="Find a court" onAction={() => router.navigate("/courts")} />
+        ) : !club && info.isError && !info.data ? (
+          // no times for this club that day and the club itself couldn't be read: not "nothing free" (#145 review);
+          // a club that does not exist (PGRST116) is "Club not available", above
+          <ErrorState error={info.error} onRetry={() => void info.refetch()} />
         ) : !club || tiles.every((t) => t.freeCourts.length === 0) ? (
           <Empty title="Nothing free on this day" body="Try another day, or a shorter time." />
         ) : (
@@ -336,19 +372,22 @@ export default function Club() {
       {tab === "book" && shown && (club || res.pending) && (
         // F6: the panel never takes more than PANEL_MAX_SHARE of the screen. At the largest text the
         // details scroll inside it, and Reserve stays pinned below them, above the safe area.
-        <View testID="booking-panel" style={[styles.panel, { paddingBottom: insets.bottom + 14, maxHeight: Math.round(windowHeight * PANEL_MAX_SHARE) }]}>
+        <View testID="booking-panel" style={[styles.panel, { paddingBottom: 14, maxHeight: Math.round(windowHeight * PANEL_MAX_SHARE) }]}>
           <ScrollView ref={details} testID="booking-details" style={styles.details} contentContainerStyle={styles.detailsContent} persistentScrollbar>
-            <View style={styles.courtRow} accessibilityRole="radiogroup">
-              <Text variant="label" style={{ marginRight: 10, flexShrink: 0 }} numberOfLines={1}>Court</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {/* Every free court is visible at once (they wrap): none is cut off at an edge, and the chosen one is always
+                in view (A17 acceptance, 2 Dec: a one-line horizontal scroll clipped names and hid the selection). */}
+            <View style={styles.courtBlock}>
+              <Text variant="label" nativeID="court-label">Court</Text>
+              <View style={styles.courtChips} accessibilityRole="radiogroup" accessibilityLabelledBy="court-label" testID="court-choices">
                 {locked ? (
-                  <Chip label={shown.courtName} selected disabled onPress={() => {}} />
+                  <Chip label={shown.courtName} selected disabled role="radio" onPress={() => {}} />
                 ) : (
                   freeCourts.map((c) => (
-                    <Chip key={c.id} label={courtLabel(c, tile ? prices.data?.get(tile.start) : undefined)} selected={c.id === shown.courtId} onPress={() => setCourtId(c.id)} />
+                    <Chip key={c.id} testID={`court-${c.id}`} role="radio" label={courtLabel(c, tile ? prices.data?.get(tile.start) : undefined)} selected={c.id === shown.courtId}
+                      onPress={() => { picked.current = { id: c.id, name: c.name }; setCourtId(c.id); }} />
                   ))
                 )}
-              </ScrollView>
+              </View>
             </View>
             {!locked && freeCourts.length === 1 && <Text variant="caption">The only court free at this time.</Text>}
             <View testID="booking-summary" style={stackSummary ? styles.summaryStacked : styles.summaryRow}>
@@ -449,7 +488,8 @@ const styles = StyleSheet.create({
   // and the SE showed two columns with an empty third.
   cell: { width: "31.5%" },
   panel: { backgroundColor: color.card, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, borderTopWidth: 1, borderColor: color.line, paddingHorizontal: 20, paddingTop: 14, gap: 10 },
-  courtRow: { flexDirection: "row", alignItems: "center" },
+  courtBlock: { gap: 6 },
+  courtChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   summaryRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", gap: 12 },
   summaryStacked: { gap: 6 },
   details: { flexGrow: 0, flexShrink: 1 },

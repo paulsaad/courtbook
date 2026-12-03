@@ -24,8 +24,7 @@ import { color, font, radius, space, TOUCH } from "../../lib/theme";
 /**
  * Home (approved design 1R): book a court first, then the player's next booking. Everything shown is
  * read from the database — the sports offered are the ones with free courts today, the next booking
- * comes from my_agenda. Find a game (M3) opens the games board; coaches join Home when that screen
- * exists (M4) — nothing here points at a screen that is not built.
+ * comes from my_agenda. Find a game (M3) opens the games board; Find a coach (M4) opens the coach directory.
  */
 /** Home header bell (§4.7): opens Activity; the unread count is a red badge and part of the label. */
 function ActivityBell() {
@@ -109,6 +108,16 @@ export default function Home() {
         <Icon name="chevronRight" size={22} color={color.muted} />
       </Pressable>
 
+      <Pressable accessibilityRole="button" accessibilityLabel="Find a coach" accessibilityHint="Coaches at the clubs, with their prices"
+                 onPress={() => router.push("/coaches")} style={({ pressed }) => [styles.gameCard, pressed && { opacity: 0.9 }]} testID="home-coaches">
+        <View style={styles.gameIcon}><Icon name="coach" size={24} color={color.cedar} /></View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={styles.gameTitle}>Find a coach</Text>
+          <Text variant="secondary">Coaches at the clubs, with their prices</Text>
+        </View>
+        <Icon name="chevronRight" size={22} color={color.muted} />
+      </Pressable>
+
       {userId ? (
         <View style={styles.section}>
           <View style={styles.sectionHead}>
@@ -126,6 +135,9 @@ export default function Home() {
                 <TicketRow label="Court" value={next.title ?? "Court"} last />
               </Ticket>
             </Pressable>
+          ) : agenda.isPending && agenda.fetchStatus === "paused" ? (
+            // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
+            <Text variant="secondary" testID="home-agenda-offline">You're offline. Your next booking shows when you're back online.</Text>
           ) : agenda.isPending ? (
             <Text variant="secondary">Loading…</Text>
           ) : agenda.isError && !agenda.data ? (

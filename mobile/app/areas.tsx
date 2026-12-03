@@ -35,8 +35,12 @@ export default function Areas() {
   });
 
   if (!userId) return <Empty title="Sign in to save your areas" body="Your areas are kept on your account, so they follow you to every device." />;
+  // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
+  if ((prefs.isPending && prefs.fetchStatus === "paused") || (govs.isPending && govs.fetchStatus === "paused")) return <Empty title="You're offline" body="Connect to the internet to see your areas." />;
   if (prefs.isPending || govs.isPending) return <Loading label="Loading your areas" />;
-  if (prefs.isError) return <ErrorState error={prefs.error} onRetry={() => void prefs.refetch()} />;
+  // Only a first load that failed is the error page; a refresh that fails keeps the saved areas (React Query keeps the
+  // data) and their Remove buttons, as Bookings does (#144; overnight report Finding 5).
+  if (prefs.isError && !prefs.data) return <ErrorState error={prefs.error} onRetry={() => void prefs.refetch()} />;
   if (!prefs.data) return <Empty title="Not available yet" body="Saving areas isn't available on this server yet." />;
   const areas = prefs.data.areas;
   const g = govs.data?.find((x) => x.code === step?.gov);
@@ -44,7 +48,10 @@ export default function Areas() {
   const commit = async (next: PlayingArea[]) => {
     try { await save.mutateAsync(next); setStep(null); }
     catch (e) {
-      Alert.alert("Not saved", (e as Error).message === "too_many_areas" ? `You can keep up to ${MAX_AREAS} areas.` : "Couldn't save your areas. Check your connection and try again.");
+      const why = (e as Error).message;
+      // No answer: the list may have been saved (the screen re-reads it), so don't say "Not saved" (2 Dec).
+      if (why === "network") Alert.alert("Not confirmed", "We couldn't confirm your areas were saved. Check your connection and try again.");
+      else Alert.alert("Not saved", why === "too_many_areas" ? `You can keep up to ${MAX_AREAS} areas.` : "Couldn't save your areas. Try again.");
     }
   };
   const add = (a: PlayingArea) => (areas.some((x) => sameArea(x, a)) ? setStep(null) : void commit([...areas, a]));
@@ -55,8 +62,20 @@ export default function Areas() {
     </Pressable>
   );
 
+  /** A line in the picker for a list that is not there (offline or failed), with Try again when a retry can help. */
+  const note = (text: string, onRetry: (() => void) | null, testID: string) => (
+    <View key={testID} style={styles.row} testID={testID}>
+      <Text variant="secondary" style={{ flex: 1 }} accessibilityLiveRegion="polite">{text}</Text>
+      {onRetry ? (
+        <Pressable accessibilityRole="button" onPress={onRetry} style={styles.remove} testID={`${testID}-retry`}>
+          <Text style={styles.removeText}>Try again</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: 40 }]}>
       <Text variant="secondary">Your areas are one tap away on Courts, on every device.</Text>
       {areas.length === 0 ? <Text>No areas yet.</Text> : (
         <View style={styles.list}>
@@ -79,6 +98,8 @@ export default function Areas() {
         : step === null ? <Button label="Add an area" variant="secondary" onPress={() => setStep({ gov: null, district: null })} testID="areas-add" />
         : (
           <View style={styles.list} testID="areas-picker">
+            {/* the governorates failed to load: say so, not an empty picker (#145 review); saved areas stay above */}
+            {!g && govs.isError && !govs.data ? note("Couldn't load the areas.", () => void govs.refetch(), "govs-error") : null}
             {!g && (govs.data ?? []).map((x) => row(x.name_en, () => setStep({ gov: x.code, district: null }), `gov-${x.code}`))}
             {g && !step?.district && (
               <>
@@ -90,8 +111,12 @@ export default function Areas() {
               <>
                 {row(`The whole of ${g.districts.find((d) => d.code === step.district)?.name_en ?? "this district"}`,
                   () => add({ governorate: g.code, district: step.district, town: null, label: g.districts.find((d) => d.code === step.district)?.name_en }), `whole-${step.district}`, false)}
-                {towns.isPending ? <Loading label="Loading towns" /> : (towns.data ?? []).map((t) =>
-                  row(t.name_en, () => add({ governorate: g.code, district: step.district, town: t.id, label: t.name_en }), `town-${t.id}`, false))}
+                {/* the whole district (above) stays available whatever happens to the towns (#145 review) */}
+                {towns.isPending && towns.fetchStatus === "paused" ? note("You're offline. Towns show when you're back online.", null, "towns-offline")
+                  : towns.isPending ? <Loading label="Loading towns" />
+                  : towns.isError && !towns.data ? note("Couldn't load the towns.", () => void towns.refetch(), "towns-error")
+                  : (towns.data ?? []).map((t) =>
+                    row(t.name_en, () => add({ governorate: g.code, district: step.district, town: t.id, label: t.name_en }), `town-${t.id}`, false))}
               </>
             )}
             <Button label="Cancel" variant="quiet" onPress={() => setStep(null)} />

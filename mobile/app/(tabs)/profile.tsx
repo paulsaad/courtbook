@@ -1,8 +1,9 @@
-import { useState, useSyncExternalStore } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
-import * as Updates from "expo-updates";
 import { supabase } from "../../lib/supabase";
+import { signOutAllDevices, signOutThisDevice } from "../../lib/signOut";
+import { SIGN_OUT_ALL } from "@shared/signOutText";
 import { useSession } from "../../lib/session";
 import { currentBuild } from "../../lib/buildInfo";
 import { initials, useProfileName } from "../../lib/profile";
@@ -13,6 +14,7 @@ import { sportName } from "../../lib/days";
 import { LevelSheet } from "../../components/LevelSheet";
 import { Chip } from "../../components/Chip";
 import { installedVariant as appVariant } from "../../lib/appIdentity";
+import { TEST_BUILD } from "../../lib/testBuild";
 import { Button } from "../../components/Button";
 import { Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
@@ -24,7 +26,9 @@ import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
+import { KeyboardAware } from "../../components/KeyboardAware";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
+import { AlertText } from "../../components/Text";
 
 /**
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
@@ -69,16 +73,44 @@ export default function Profile() {
   async function signOut() {
     setBusy(true);
     // The session provider empties the cache on every sign-out, however it happens.
-    await supabase.auth.signOut();
+    // F2: this phone only (lib/signOut.ts); account closure still signs out everywhere (lib/accountClosing.ts)
+    await signOutThisDevice(supabase.auth);
     setBusy(false);
+  }
+  // F2 review S3: every device (Supabase global sign-out), after a confirmation; see shared/signOutText.ts
+  const [allProblem, setAllProblem] = useState<string | null>(null);
+  // the "already ended" message is for the signed-out screen; signing in again clears it
+  useEffect(() => {
+    if (session.status === "signed-in") setAllProblem((p) => (p === SIGN_OUT_ALL.thisDeviceEnded ? null : p));
+  }, [session.status]);
+  function signOutEverywhere() {
+    setAllProblem(null);
+    Alert.alert(SIGN_OUT_ALL.title, SIGN_OUT_ALL.body, [
+      { text: SIGN_OUT_ALL.cancel, style: "cancel" },
+      { text: SIGN_OUT_ALL.confirm, style: "destructive", onPress: async () => {
+        setBusy(true);
+        const r = await signOutAllDevices(supabase.auth);
+        setBusy(false);
+        // failed: this phone stays signed in; the others may be too (the server did not confirm)
+        // this_device_ended: this phone is now signed out too (follow-up 27 Nov), and the message stays on screen
+        if (!r.ok) setAllProblem(r.reason === "this_device_ended" ? SIGN_OUT_ALL.thisDeviceEnded : SIGN_OUT_ALL.failed);
+      } },
+    ]);
   }
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    // Edge to edge, Android does not resize the window for the keyboard: without this the account-deletion code field
+    // and its Confirm button, near the bottom of this page, sit behind the keyboard (same cause as the chat composer, 20
+    // Nov, and the report sheets, A17 F1). "handled": a tap on Confirm while the keyboard is open presses it at once.
+    <KeyboardAware testID="profile-keyboard">
+    <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="profile-page">
       {session.status === "loading" ? (
         <Loading label="Checking sign-in" />
       ) : session.status === "signed-out" ? (
-        <SignInPrompt title="Your profile" body="Sign in to set your levels, see your activity and manage your account." />
+        <>
+          {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert" testID="profile-signout-all-problem">{allProblem}</AlertText> : null}
+          <SignInPrompt title="Your profile" body="Sign in to set your levels, see your activity and manage your account." />
+        </>
       ) : (
         <View style={styles.card}>
           <View style={styles.who}>
@@ -101,6 +133,8 @@ export default function Profile() {
           </View>
           <Button label={missing.length ? "Add your details" : "Edit your details"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-edit-details" />
           <Button label="Sign out" variant="secondary" busy={busy} onPress={signOut} />
+          <Button label={SIGN_OUT_ALL.button} variant="quiet" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
+          {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
         </View>
       )}
       {userId ? (
@@ -202,12 +236,13 @@ export default function Profile() {
           </View>
         </>
       )}
-      {Updates.channel !== "production" && (
-        <Pressable accessibilityRole="button" onPress={() => router.push("/design-preview")} style={styles.previewLink}>
+      {TEST_BUILD && (
+        <Pressable accessibilityRole="button" testID="design-preview-link" onPress={() => router.push("/design-preview")} style={styles.previewLink}>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.previewText}>Component preview (test builds only)</Text>
         </Pressable>
       )}
     </ScrollView>
+    </KeyboardAware>
   );
 }
 
@@ -225,6 +260,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", justifyContent: "space-between", gap: space.md },
   detailRows: { gap: 2 },
   missing: { ...text.body, color: color.warnInk },
+  problem: { ...text.caption, color: color.danger },
   levelChips: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   previewLink: { minHeight: 48, justifyContent: "center", alignItems: "center" },
   activity: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 8 },

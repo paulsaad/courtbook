@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import type { Breadcrumb, ErrorEvent } from "@sentry/react-native";
+import { setDiagnosticReporter, type Diagnostic } from "./diagnostics";
 import * as Updates from "expo-updates";
 import * as Application from "expo-application";
 import { installedVariant } from "./appIdentity";
@@ -37,6 +38,8 @@ import { GAME_ERRORS } from "./gameErrors";
 export const SAFE_MESSAGES = new Set<string>([
   "CourtBook test report (staging)", "CourtBook test report (production)", "CourtBook test report (development)",
   "CourtBook privacy probe",
+  // Google sign-in came back unusable (#196): which case only, never the address, a code or anything about the person
+  "Google sign-in: return without a code", "Google sign-in: return to another address",
 ]);
 /** Platform messages with no personal content (connection failures). */
 const NETWORK_MESSAGES = new Set(["Network request failed", "Network request timed out", "Aborted", "The operation was aborted.", "Load failed"]);
@@ -64,7 +67,7 @@ export function safeText(v: unknown): string {
  * token) becomes ":id". Tests keep these lists in step with the code; a name missing here is only shown as ":id".
  */
 export const ROUTE_SEGMENTS = new Set([
-  "activity", "areas", "booking", "bookings", "chat", "club", "courts", "design-preview", "e2e-games", "edit", "game", "games",
+  "activity", "areas", "booking", "bookings", "chat", "club", "coaches", "courts", "design-preview", "e2e-games", "edit", "game", "games",
   "help", "match", "my-details", "post", "profile", "sign-in",
   // M12.4
   "pay", "payment-return",
@@ -89,6 +92,8 @@ export const API_SEGMENTS = new Set([
   "my_active_hold", "release_hold", "api", "native", "pay", "start", "status",
   // player profile completion and levels in the app (26 Nov)
   "set_player_level",
+  // coaches in the app (30 Nov)
+  "coach_availability", "coach_card", "coaches_directory",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app)$/;
 
@@ -260,6 +265,7 @@ export function startCrashReporting(dsn = process.env.EXPO_PUBLIC_SENTRY_DSN) {
     },
     beforeBreadcrumb: (b) => scrubBreadcrumb(b),
   });
+  setDiagnosticReporter(reportDiagnostic);
   return true;
 }
 
@@ -271,6 +277,15 @@ function logForTests(event: unknown) {
   const json = JSON.stringify(event);
   const n = Math.ceil(json.length / 3000);
   for (let i = 0; i < n; i++) console.log(`SENTRY_EVENT ${i + 1}/${n} ${json.slice(i * 3000, (i + 1) * 3000)}`);
+}
+
+/**
+ * Google sign-in came back without a usable code (#196 review, 3 Dec). The player is told in plain words; this fixed
+ * message is what support sees (usually the return address missing from the auth server's allowed list). Nothing from
+ * the returned address is sent.
+ */
+export function reportDiagnostic(d: Diagnostic) {
+  Sentry.captureMessage(d === "google_return_no_code" ? "Google sign-in: return without a code" : "Google sign-in: return to another address", "warning");
 }
 
 /** For the Test tools: a handled test error, so a report can be checked end to end. */

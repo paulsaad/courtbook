@@ -35,7 +35,7 @@ export function missingForBooking(p: Pick<MyProfile, "name" | "phone"> | null | 
 
 export const NAME_MAX = 80;
 export const PHONE_HELP =
-  "Clubs use it to reach you about your bookings. For a number outside Lebanon, start with the country code, for example +46 70 123 45 67.";
+  "Clubs use it to reach you about your bookings. A Lebanese number like 03 123 456 or +961 3 123 456 is enough; for a number outside Lebanon, start with + and its country code.";
 export const PHONE_PRIVACY = "Only club staff see it, for bookings at their club. We don't verify it.";
 
 /** The form's check. Returns one sentence per field that needs fixing; `phoneRequired` is false when only editing. */
@@ -55,7 +55,7 @@ export function checkDetails(v: { name?: string; phone?: string }, ask: Field[],
 }
 
 /**
- * What is saved: the name trimmed, the phone in international form (+961…, +46…) so a club can dial it from anywhere.
+ * What is saved: the name trimmed, the phone in international form (+961…, or another country's code) so a club can dial it from anywhere.
  * An empty phone (only possible when editing) is saved as no phone.
  */
 export function detailsPatch(v: { name?: string; phone?: string; sports?: string[] }, ask: Field[]): Partial<MyProfile> {
@@ -67,11 +67,19 @@ export function detailsPatch(v: { name?: string; phone?: string; sports?: string
 }
 
 /** A failed save in words. A closed account (0086) cannot change its profile; anything else is the connection or the server. */
+/** A contact phone is unique across accounts (profiles_phone_key, 0001): a number already on another account is refused,
+ *  and trying again can never work, so the player is told to use another number. Same rule and words as the website
+ *  (src/lib/playerDetails.ts, #173; Main's coordination note on #172, 2 Dec). */
+export const PHONE_IN_USE = "This phone number is already on another CourtBook account. Enter a different number.";
+
 export function saveProblem(error: unknown): string {
-  const e = (error ?? {}) as { message?: unknown };
+  const e = (error ?? {}) as { message?: unknown; code?: unknown; details?: unknown };
   const msg = typeof e.message === "string" ? e.message : "";
+  if (e.code === "23505" && /phone/.test(`${msg} ${typeof e.details === "string" ? e.details : ""}`)) return PHONE_IN_USE;
   if (/account_closed/.test(msg)) return "This account is closed, so its details can't be changed.";
-  if (/network|fetch|timeout|abort|offline/i.test(msg)) return "Not saved. Check your connection and try again.";
+  // No answer: the save may have reached the server, so don't say "Not saved". Saving again is the player's choice (never
+  // automatic) and harmless: it writes the same values. Same sentence on the website (src/lib/playerDetails.ts), 2 Dec.
+  if (/network|fetch|timeout|abort|offline/i.test(msg)) return "We couldn't confirm it was saved. Check your connection and save again.";
   return "Not saved. Something went wrong — try again.";
 }
 

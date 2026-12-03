@@ -1,0 +1,118 @@
+import { useState, type ReactNode } from "react";
+import { Linking, ScrollView, StyleSheet, View } from "react-native";
+import { Stack, useLocalSearchParams } from "expo-router";
+import { Text } from "../../components/Text";
+import { Chip } from "../../components/Chip";
+import { Button } from "../../components/Button";
+import { Empty, ErrorState, Loading } from "../../components/StateView";
+import { SignInPrompt } from "../../components/SignInPrompt";
+import { useSession } from "../../lib/session";
+import { useProfileName } from "../../lib/profile";
+import { nameOf, useSports } from "../../lib/sports";
+import { shortDate } from "../../lib/days";
+import { todayIn } from "../../shared/time";
+import { OFFLINE_BODY, levelsLine, pickClub, priceLine, sportsLine, useCoach, useCoachWeek, weekRows, whatsappLink } from "../../lib/coaches";
+import { color, font, radius, space } from "../../lib/theme";
+
+export const AVAILABILITY_NOTE = "Times the coach says they are free. Agree the exact session with them; court booking is separate.";
+export const OPEN_FAILED = "Couldn't open WhatsApp on this phone. Check that WhatsApp is installed, then try again.";
+export const NO_NUMBER = "This coach has not shared a contact number yet.";
+
+/**
+ * A coach (M4), as on the website's /coaches/[id]: sports, levels, price, about, the next 7 days the coach says they are
+ * free at the chosen club, and "Message on WhatsApp" with the same opening text. Booking a coach is not in the app;
+ * the player agrees the session with the coach.
+ */
+export default function Coach() {
+  const { id, club: clubParam } = useLocalSearchParams<{ id: string; club?: string }>();
+  const session = useSession();
+  const signedIn = session.status === "signed-in";
+  const userId = signedIn ? session.session.user.id : null;
+  const sports = useSports();
+  const q = useCoach(id, { signedIn });
+  const me = useProfileName(userId);
+  const [chosen, setChosen] = useState<string | undefined>(clubParam);
+  const [openFailed, setOpenFailed] = useState(false);
+  const club = pickClub(q.data, chosen);
+  const week = useCoachWeek(id, club, { signedIn });
+  const page = (title: string, body: ReactNode) => (
+    <View style={styles.page}><Stack.Screen options={{ title }} />{body}</View>
+  );
+
+  if (session.status === "signed-out") return page("Coach", <SignInPrompt title="Find a coach" body="Coaches and their prices are shown to signed-in players." />);
+  if (q.isPending && q.fetchStatus === "paused") return page("Coach", <Empty title="You're offline" body={OFFLINE_BODY} />);   // see coaches/index
+  if (q.isPending) return page("Coach", <Loading label="Loading coach" />);
+  if (q.isError && !q.data) return page("Coach", <ErrorState error={q.error} onRetry={() => void q.refetch()} />);
+  const card = q.data;
+  if (!card) return page("Coach", <Empty title="Coach not found" body="This coach is no longer listed." />);
+
+  const name = card.name ?? "Coach";
+  // The message is signed with the player's name: wait while it is being read (a tap would otherwise send an unsigned
+  // message); if it cannot be read (offline, error) or the profile has no name, the message goes without a signature.
+  const nameLoading = !!userId && me.isPending && me.fetchStatus === "fetching";
+  const link = whatsappLink(card, club?.name ?? null, me.data ?? null);
+  const contact = async () => {
+    if (!link) return;
+    setOpenFailed(false);
+    try { await Linking.openURL(link); } catch { setOpenFailed(true); }
+  };
+  const sportsText = sportsLine(card.sports, (s) => nameOf(s, sports));
+  return page(name,
+    <View style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 120 }]} testID="coach-page">
+        <View style={styles.head}>
+          <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{name}</Text>
+          <Text style={styles.price}>{priceLine(card.price_usd)}</Text>
+        </View>
+        <Text variant="secondary">{[sportsText, levelsLine(card.levels)].filter(Boolean).join(" · ")}</Text>
+        {card.bio ? <Text>{card.bio}</Text> : null}
+
+        {card.clubs.length > 1 ? (
+          <View style={styles.clubs} accessibilityLabel="Club">
+            {card.clubs.map((c) => <Chip key={c.id} label={c.name} selected={c.id === club?.id} onPress={() => setChosen(c.id)} testID={`coach-club-${c.id}`} />)}
+          </View>
+        ) : null}
+
+        {club ? (
+          <View style={styles.card}>
+            <Text variant="heading">{`Next 7 days at ${club.name}`}</Text>
+            {week.isPending && week.fetchStatus === "paused" ? <Text variant="secondary" testID="coach-week-offline">Times load when you are back online.</Text>
+              : week.isPending ? <Loading label="Loading times" />
+              : week.isError && !week.data ? <ErrorState error={week.error} onRetry={() => void week.refetch()} />
+                : weekRows(todayIn(club.timezone), week.data ?? []).map((d) => (
+                  <View key={d.day} style={styles.dayRow} accessible accessibilityLabel={`${shortDate(d.day)}: ${d.times.length ? d.times.join(", ") : "no times"}`}>
+                    <Text variant="secondary" style={styles.day}>{shortDate(d.day)}</Text>
+                    <View style={styles.times}>
+                      {d.times.length === 0 ? <Text variant="secondary">—</Text>
+                        : d.times.map((t) => <View key={t} style={styles.time}><Text style={styles.timeText}>{t}</Text></View>)}
+                    </View>
+                  </View>
+                ))}
+            <Text variant="caption">{AVAILABILITY_NOTE}</Text>
+          </View>
+        ) : null}
+      </ScrollView>
+      <View style={[styles.footer, { paddingBottom: space.md }]}>
+        {openFailed ? <Text variant="secondary" style={styles.noNumber} accessibilityRole="alert" testID="coach-whatsapp-failed">{OPEN_FAILED}</Text> : null}
+        {link ? <Button label="Message on WhatsApp" busy={nameLoading} onPress={() => void contact()} testID="coach-whatsapp" />
+          : <Text variant="secondary" style={styles.noNumber} testID="coach-no-number">{NO_NUMBER}</Text>}
+      </View>
+    </View>,
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: color.ground },
+  content: { padding: space.lg, gap: space.md },
+  head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.md, flexWrap: "wrap" },
+  price: { fontFamily: font.semibold, fontSize: 18, color: color.ink },
+  clubs: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  card: { gap: space.sm, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
+  dayRow: { flexDirection: "row", alignItems: "flex-start", gap: space.md, paddingVertical: space.xs, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
+  day: { width: 96 },
+  times: { flex: 1, flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: space.xs },
+  time: { paddingHorizontal: space.sm, paddingVertical: 2, borderRadius: radius.sm, backgroundColor: color.cedarSoft },
+  timeText: { fontFamily: font.semibold, fontSize: 14, color: color.cedarDeep },
+  footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.lg, paddingTop: space.md, backgroundColor: color.ground, borderTopWidth: 1, borderTopColor: color.line },
+  noNumber: { textAlign: "center" },
+});
