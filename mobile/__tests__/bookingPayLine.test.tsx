@@ -16,7 +16,7 @@ const mockBooking: { current: unknown } = { current: null };
 jest.mock("../lib/bookings", () => ({
   ...jest.requireActual("../lib/bookings"),
   useBooking: () => ({ isPending: false, isError: false, data: mockBooking.current, refetch: jest.fn() }),
-  usePayment: () => ({ data: undefined }),
+  usePayment: () => ({ data: null, isSuccess: true }),   // loaded, no payment record (M12: before loading the row says "Checking…")
 }));
 
 import { render, screen } from "@testing-library/react-native";

@@ -66,6 +66,8 @@ export function safeText(v: unknown): string {
 export const ROUTE_SEGMENTS = new Set([
   "activity", "areas", "booking", "bookings", "chat", "club", "coaches", "courts", "design-preview", "e2e-games", "edit", "game", "games",
   "help", "match", "my-details", "post", "profile", "sign-in",
+  // M12.4
+  "pay", "payment-return",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -83,6 +85,8 @@ export const API_SEGMENTS = new Set([
   "my_account_status", "my_age_status", "my_agenda", "my_blocked_players", "my_levels", "my_recent_players",
   "my_rules_accepted", "open_matches", "post_match", "quote_price", "report_content", "request_account_deletion",
   "send_feedback", "unblock_player",
+  // M12.4: the hold the player is paying for, and the CourtBook server's app payment endpoints (paths only)
+  "my_active_hold", "release_hold", "api", "native", "pay", "start", "status",
   // player profile completion and levels in the app (26 Nov)
   "set_player_level",
   // coaches in the app (30 Nov)

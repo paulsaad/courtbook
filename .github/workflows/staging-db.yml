@@ -19,7 +19,7 @@ on:
       action:
         description: "check = connect and report; apply = apply migrations not yet applied (+ demo seed), then, only if that succeeded, the same checks as verify, in the same approved run; verify = api, smoke and cancel in one run (needs confirm_ref); smoke = booking checks in SQL; cancel = cancellation and refund checks in SQL (temporary courts and accounts, removed after); web_accept = launch-1 website flows in a browser against this branch's website built for staging (throwaway accounts, club and court, removed after; needs confirm_ref); deployed_accept = the website ACTUALLY DEPLOYED on staging (courtbook-staging's staging-web address): staging-web is at expected_sha and Vercel built that commit (not skipped), the address serves the new build, /api/health, then in a browser: the staff calendar on a temporary court, a new player's first booking on that court (18+, details, a phone already on another account, Reserve, cancel), finding players and chat (post, join, accept, chat, outsider, leave, cancel) and the admin and staff refusals (throwaway accounts, court, club and match, removed after; needs confirm_ref and expected_sha; known_gaps optional); api = checks through Supabase's API and the web payment route (throwaway players, cleaned up); tester = Paul's staging-app sign-in (paul.tester@courtbook.test, password from the STAGING_TESTER_PASSWORD secret) and demo club at the desk; demo_at_desk = only the demo club's payment mode back to at the desk (nothing else); m3_0067_preflight / m3_0067_postcheck and m3_0072_preflight / m3_0072_postcheck, m3_0073_*, m3_0074_* and m3_0075_* = read-only checks before / after applying 0067 0072, 0073 or 0074 (supabase/live/00xx_*.sql); blocks_0076_* / blocks_0077_* = read-only checks before / after 0076 or 0077 (calendar blocks); blocks_functional = the block rules tried as a demo-club desk account, in one transaction that is rolled back; m7_0078_* = read-only checks before / after 0078 (hide demo clubs); m7_demo_hidden_on / _off = staging only: set the hide_demo_clubs switch on or off (nothing else); launch1_preflight / launch1_postcheck = read-only checks before / after applying 0078–0084 together (supabase/live/launch1_*.sql); m85_preflight / m85_postcheck = read-only checks before / after applying 0085 (unpublished clubs unreadable); auth_checks = real Supabase Auth behaviour account closing relies on (sign-in time in the token, global sign-out, ban, delete, same email again; throwaway auth-*@courtbook.test users made with the admin API, no email sent, removed after; no migration; needs confirm_ref); m86_worker_check = read only: the deletion retry worker's last run and open deletion records by status (counts only; the R1 release gate); m86_old_app = after 0086 only: the released app's deletion calls (request, cancel, status) as a throwaway account in ONE transaction that is rolled back, compared with the answers the released screen is tested against; rc_preflight / rc_postcheck = read-only checks before / after applying the release candidate's 0086–0092 (supabase/live/rc_0086_0091_*.sql); rc87_preflight = read only: the preflight for 0087–0092 once 0086 is applied (supabase/live/rc_0087_0092_preflight.sql; apply runs it itself before 0087); pilot_0093_preflight / pilot_0093_postcheck = read-only checks before / after applying 0093 (supabase/live/pilot_0093_*.sql; apply runs the preflight itself and the postcheck after); pilot_0093_functional = after 0093: closed and open accounts against book_at_desk and the older-app request, in ONE transaction that is rolled back; pilot_0093_rollback = staging only, needs confirm_ref: undo 0093 (supabase/rollback/0093_down.sql) and forget it in staging_meta.applied, in one transaction; refuses and changes nothing if anything after 0093 is applied; f1_0099_* / sports_0100_* / photos_0101_* / chat_0102_* = read-only checks before / after 0099 (staff moves compare what the desk saw), 0100 (sports catalogue), 0101 (player photos) or 0102 (chat notices without text), each failing on any STOP, error or empty result; apply runs the matching preflight before and postcheck after each of these, and applies them only one at a time, in order (0099, then 0100, then 0101, then 0102); 0102 has no undo (its recovery, supabase/rollback/0102_recovery.sql, is never run by this workflow); undo_0099_0101 = staging only, needs confirm_ref and migrations = the ONE number to undo (0101, 0100 or 0099, newest first): runs supabase/rollback/<n>_down.sql and forgets it, in one transaction; refuses and changes nothing if a later migration is applied; it never confirms discarding stored photos (0101_down refuses while photos exist); coords_audit = read only: active clubs whose map point can't be trusted (supabase/tests/favourites/club_coordinates_audit.sql); test_conflicts = read only: what occupies the demo courts the smoke/API tests used to book (no player details)"
         type: choice
-        options: [check, apply, verify, smoke, cancel, api, web_accept, deployed_accept, reset_demo, tester, demo_at_desk, m3_0067_preflight, m3_0067_postcheck, m3_0072_preflight, m3_0072_postcheck, m3_0073_preflight, m3_0073_postcheck, m3_0074_preflight, m3_0074_postcheck, m3_0075_preflight, m3_0075_postcheck, blocks_0076_preflight, blocks_0076_postcheck, blocks_0077_preflight, blocks_0077_postcheck, blocks_functional, m7_0078_preflight, m7_0078_postcheck, m7_demo_hidden_on, m7_demo_hidden_off, launch1_preflight, launch1_postcheck, m85_preflight, m85_postcheck, auth_checks, m86_worker_check, m86_old_app, rc_preflight, rc_postcheck, rc87_preflight, pilot_0093_preflight, pilot_0093_postcheck, pilot_0093_functional, pilot_0093_rollback, f1_0099_preflight, f1_0099_postcheck, sports_0100_preflight, sports_0100_postcheck, photos_0101_preflight, photos_0101_postcheck, chat_0102_preflight, chat_0102_postcheck, undo_0099_0101, coords_audit, test_conflicts, m3_accounts, m3_test_games, m3_test_games_shared, m3_test_games_cleanup, m3_moderator_check, m3_moderator_grant]
+        options: [check, apply, verify, smoke, cancel, api, web_accept, deployed_accept, reset_demo, tester, demo_at_desk, m3_0067_preflight, m3_0067_postcheck, m3_0072_preflight, m3_0072_postcheck, m3_0073_preflight, m3_0073_postcheck, m3_0074_preflight, m3_0074_postcheck, m3_0075_preflight, m3_0075_postcheck, blocks_0076_preflight, blocks_0076_postcheck, blocks_0077_preflight, blocks_0077_postcheck, blocks_functional, m7_0078_preflight, m7_0078_postcheck, m7_demo_hidden_on, m7_demo_hidden_off, launch1_preflight, launch1_postcheck, m85_preflight, m85_postcheck, auth_checks, m86_worker_check, m86_old_app, rc_preflight, rc_postcheck, rc87_preflight, pilot_0093_preflight, pilot_0093_postcheck, pilot_0093_functional, pilot_0093_rollback, f1_0099_preflight, f1_0099_postcheck, sports_0100_preflight, sports_0100_postcheck, photos_0101_preflight, photos_0101_postcheck, chat_0102_preflight, chat_0102_postcheck, undo_0099_0101, coords_audit, test_conflicts, m3_accounts, m3_test_games, m3_test_games_shared, m3_test_games_cleanup, m3_moderator_check, m3_moderator_grant, access_audit]
         default: check
       migrations:
         description: "apply only: the exact migration numbers to apply, e.g. '0068 0069 0070 0071' — nothing else is applied; 'check' lists what is pending"
@@ -30,7 +30,7 @@ on:
         type: string
         default: ""
       confirm_ref:
-        description: "apply, verify, api, web_accept, deployed_accept and auth_checks: the staging project ref, exactly as 'check' reported it"
+        description: "apply, verify, api, web_accept, deployed_accept, auth_checks and access_audit: the staging project ref, exactly as 'check' reported it"
         type: string
         default: ""
       expected_sha:
@@ -187,11 +187,13 @@ jobs:
             bash .github/scripts/run-check.sh "$DB" supabase/live/pilot_0093_preflight.sql part1 \
               || { echo "::error::0093 preflight failed: nothing was applied."; exit 1; }
           fi
-          # Payment infrastructure (M12, 0094–0098) is never applied from this workflow: refuse if any such file is on this
-          # branch, named, or already recorded, before anything else happens.
-          if ls supabase/migrations | grep -qE '^009[4-8]_'; then echo "::error::a payment migration (0094–0098) is on this branch: nothing was applied."; exit 1; fi
-          if echo "$MIGRATIONS" | tr ', ' '\n\n' | grep -qE '^009[4-8]$'; then echo "::error::0094–0098 (payments) are never applied here: nothing was applied."; exit 1; fi
-          if grep -qE '^009[4-8]_' /tmp/applied.txt; then echo "::error::a payment migration is recorded as applied on this database: stop and report. Nothing was applied."; exit 1; fi
+          # Payment infrastructure (M12: retired numbers 0094–0098, now 0105–0110 in docs/migrations/REGISTRY.md) is never
+          # applied from this workflow until a reviewed, approved step map for 0105–0110 exists: refuse if any such file is
+          # on this branch, named, or already recorded, before anything else happens.
+          pay='^0(09[4-8]|10[5-9]|110)'
+          if ls supabase/migrations | grep -qE "${pay}_"; then echo "::error::a payment migration (0105–0110, formerly 0094–0098 and 0103) is on this branch: nothing was applied."; exit 1; fi
+          if echo "$MIGRATIONS" | tr ', ' '\n\n' | grep -qE "${pay}\$"; then echo "::error::payment migrations are never applied here: nothing was applied."; exit 1; fi
+          if grep -qE "${pay}_" /tmp/applied.txt; then echo "::error::a payment migration is recorded as applied on this database: stop and report. Nothing was applied."; exit 1; fi
           # 0099 (staff moves compare what the desk saw), 0100 (sports catalogue), 0101 (player photos), 0102 (chat notices
           # without text): one per run, in
           # this order, each only after the previous one; its preflight must pass first (nothing is applied otherwise) and
@@ -253,7 +255,7 @@ jobs:
           fi
 
       - name: API credentials are staging's (api)
-        if: inputs.action == 'api' || inputs.action == 'verify' || inputs.action == 'apply' || inputs.action == 'web_accept' || inputs.action == 'auth_checks' || inputs.action == 'deployed_accept'
+        if: inputs.action == 'api' || inputs.action == 'verify' || inputs.action == 'apply' || inputs.action == 'web_accept' || inputs.action == 'auth_checks' || inputs.action == 'deployed_accept' || inputs.action == 'access_audit'
         env:
           CONFIRM: ${{ inputs.confirm_ref }}
           S_URL: ${{ secrets.STAGING_SUPABASE_URL }}
@@ -266,6 +268,21 @@ jobs:
           host=$(node -e 'console.log(new URL(process.argv[1].trim()).host)' "$S_URL")
           [ "$host" = "$REF.supabase.co" ] || { echo "::error::STAGING_SUPABASE_URL is $host, expected $REF.supabase.co"; exit 1; }
           echo "API URL host: $host (matches the database's ref $REF)"
+
+      # M12.4 staging plan, conditions 2 and 3 (24 Nov). READ ONLY: one public GET of Supabase Auth's settings (the same
+      # answer any holder of the anon key gets) and one read-only SQL audit. Prints no address, name, phone or text.
+      - name: Staging access audit (access_audit)
+        if: inputs.action == 'access_audit'
+        env:
+          S_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          S_ANON: ${{ secrets.STAGING_ANON_KEY }}
+        run: |
+          settings=$(curl -sS --fail --max-time 20 -H "apikey: $S_ANON" "${S_URL%/}/auth/v1/settings") || { echo "::error::could not read the Auth settings"; exit 1; }
+          echo "Auth settings (staging):"
+          echo "$settings" | jq -r '"  new sign-ups: " + (if .disable_signup then "BLOCKED (only existing accounts can sign in)" else "ALLOWED" end),
+            "  email confirmation skipped (mailer_autoconfirm): " + (.mailer_autoconfirm | tostring),
+            "  sign-in methods on: " + ([.external | to_entries[] | select(.value == true) | .key] | join(", "))'
+          bash .github/scripts/run-check.sh "$DB" supabase/staging/access_audit.sql all
 
       - uses: actions/setup-node@v4
         if: inputs.action == 'api' || inputs.action == 'verify' || inputs.action == 'apply' || inputs.action == 'web_accept' || inputs.action == 'auth_checks' || inputs.action == 'deployed_accept'
