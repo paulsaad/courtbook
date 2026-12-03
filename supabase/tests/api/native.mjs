@@ -211,7 +211,7 @@ console.log("--- F2 races and resilience");
     s.status === 200 && s.body.state === "payment_open" && reported.some(([k, , d]) => k === "paymentProvider" && d.code === "provider_unavailable"), s.body);
 }
 {
-  // 0098 (M1, Paul 26 Nov) replaces the M12.1 rule: money discovered after the hold's deadline is owed back, never
+  // 0109 (M1, Paul 26 Nov) replaces the M12.1 rule: money discovered after the hold's deadline is owed back, never
   // confirmed on discovery time (no trustworthy provider time is used). The slot is then set free.
   const x = await hold();
   await pay(x);
@@ -219,7 +219,7 @@ console.log("--- F2 races and resilience");
   const s1 = await look(x);
   gw.pay((await attemptsOf(x))[0].id);
   const s2 = await look(x);
-  rep("N15 hold past its deadline but not yet swept, page open: still payment_open; money arriving then is owed back, the booking not confirmed (0098)",
+  rep("N15 hold past its deadline but not yet swept, page open: still payment_open; money arriving then is owed back, the booking not confirmed (0109)",
     s1.body.state === "payment_open" && s2.body.state === "refund_due" && s2.body.noFeeTaken === false && (await row(x)).booking === "expired", { s1: s1.body, s2: s2.body });
 
   const y = await hold();

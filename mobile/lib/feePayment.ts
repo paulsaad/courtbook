@@ -69,7 +69,7 @@ export type PaymentStatus = {
   attempt: { status: string; outcome: string | null; attemptNo: number } | null;
   attemptsLeft: number;
   refundsDue: number;
-  /** 0098 (M1): true only when every attempt is known to have taken nothing. Missing or false: never "no fee was taken". */
+  /** 0109 (M1): true only when every attempt is known to have taken nothing. Missing or false: never "no fee was taken". */
   noFeeTaken: boolean;
 };
 
@@ -194,7 +194,7 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
     if (a.error === "payment_in_progress") return "A payment for this booking is already in progress. Tap Check payment.";
     return RETRY_FINAL[a.error] ?? "Something went wrong. Nothing was charged.";
   }
-  // 0098 (M1 review S3): an expired attempt may be CourtBook's own timeout (unknown_timeout): never "nothing was charged"
+  // 0109 (M1 review S3): an expired attempt may be CourtBook's own timeout (unknown_timeout): never "nothing was charged"
   if (a.kind === "ended") return a.state === "failed" ? "That payment didn't go through. Nothing was charged." : "That payment page expired. If you were charged, the fee will be refunded.";
   return null;
 }
@@ -203,7 +203,7 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
  * The screen for a known server state. `holdLeftMs` is from the device clock and is display only: the server decides
  * whether the hold is still live.
  */
-// 0098 (M1, Paul 26 Nov): "No fee was taken" only when the provider said so (or nothing was sent to it)
+// 0109 (M1, Paul 26 Nov): "No fee was taken" only when the provider said so (or nothing was sent to it)
 export const HOLD_ENDED_NO_FEE = "Your 10-minute hold ended before a payment arrived. No fee was taken. You can reserve again if the court is still free.";
 export const HOLD_ENDED_UNCERTAIN = "Your 10-minute hold ended. We couldn't confirm the payment. If you were charged, the fee will be refunded. You can reserve again if the court is still free.";
 export const NOT_CONFIRMED_NOTE = "If you were charged, the fee will be refunded";
@@ -241,7 +241,7 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
   }
 }
 
-/** 0098 (M2): what release_hold answered. Before 0098 it answered nothing (void): treated as released, as before. */
+/** 0109 (M2): what release_hold answered. Before 0109 it answered nothing (void): treated as released, as before. */
 export function releaseOutcome(data: unknown): "released" | "already_confirmed" | "already_closed" {
   return data === "already_confirmed" || data === "already_closed" ? data : "released";
 }
@@ -265,7 +265,7 @@ export function feeLine(paymentStatus: string | null | undefined, fee: number, n
     case "pending": return { value: `${amount} not paid yet`, note: "Awaiting payment" };
     case "refund_due": return { value: `${amount} refund due`, note: "Refund on its way" };
     case "refunded": return { value: `${amount} refunded`, note: "Refunded" };
-    // 0098 (M1): the payment row alone cannot tell a provider's refusal from CourtBook's own timeout
+    // 0109 (M1): the payment row alone cannot tell a provider's refusal from CourtBook's own timeout
     case "expired": case "failed": return { value: "Not paid", note: noFeeTaken ? "No fee was taken" : NOT_CONFIRMED_NOTE };
     default: return { value: "See details", note: "Fee status unavailable" };
   }

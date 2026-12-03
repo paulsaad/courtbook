@@ -311,7 +311,7 @@ describe("POST /api/pay/simulate (Model 1) review fixes", () => {
     const res = await simulate.POST(post("/api/pay/simulate", { paymentId: PAY }));
     expect([res.status, await res.json()]).toEqual([409, { error: "payment_failed" }]);
   });
-  it("0103: a court-and-fee payment under a real provider is never sent to any provider", async () => {
+  it("0110: a court-and-fee payment under a real provider is never sent to any provider", async () => {
     provider.name = "whish";
     provider.start = vi.fn();
     paymentLookup = { data: { id: PAY, total_usd: 31, status: "pending", provider: "whish", kind: "court_and_fee", session_ref: null, session_url: null, bookings: { status: "pending" } }, error: null };
@@ -320,7 +320,7 @@ describe("POST /api/pay/simulate (Model 1) review fixes", () => {
     expect(provider.start).not.toHaveBeenCalled();
     expect(calls.filter((c) => c.client === "service")).toEqual([]);
   });
-  it("0103: with a real provider configured, a demo club's payment is still simulated (the real provider is never asked)", async () => {
+  it("0110: with a real provider configured, a demo club's payment is still simulated (the real provider is never asked)", async () => {
     provider.name = "whish";
     provider.start = vi.fn();
     paymentLookup = { data: { id: PAY, total_usd: 31, status: "pending", provider: "simulated", kind: "court_and_fee", session_ref: null, session_url: null, bookings: { status: "pending" } }, error: null };

@@ -127,13 +127,22 @@ describe("online payment: 'Paid' only when the payment record says paid (as the 
   it.each([
     ["expired", { status: "expired", total_usd: 31 }, "PaymentPayment window expired", "Not booked — the hold expired"],
     ["expired", { status: "failed", total_usd: 31 }, "PaymentPayment failed", "Not booked — the hold expired"],
-    ["cancelled", null, "PaymentNo payment on record", "Cancelled"],
   ] as const)("%s booking, payment %j: never 'Paid'", async (status, p, want, named) => {
     booking = make(status); payment = p;
     await page();
     expect(line()).toBe(want);
     expect(screen.queryByText("Paid")).toBeNull();
     expect(screen.getByText(named)).toBeTruthy();
+  });
+  // M12 (port, 3 Dec): with no payment record, what was paid through CourtBook decides the wording (M12's reviewed
+  // rule): nothing was, so the court is settled at the club. #179's guarantee is unchanged: never "Paid".
+  it("cancelled booking, no payment record: nothing was paid through CourtBook; never 'Paid'", async () => {
+    booking = make("cancelled"); payment = null;
+    await page();
+    expect(screen.queryByTestId("payment-line")).toBeNull();
+    expect(screen.queryByText("Paid")).toBeNull();
+    expect(screen.getByText("Nothing was paid through CourtBook.")).toBeTruthy();
+    expect(screen.getByText("Cancelled")).toBeTruthy();
   });
 });
 

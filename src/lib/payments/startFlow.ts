@@ -6,7 +6,7 @@ import { chargeCoverage } from "./coverage";
 import { isSafeRedirect, isUuid, providerCallbackUrl } from "./urls";
 
 /**
- * The one server-side payment engine for the CourtBook booking fee (M12.1 rules, 0094), shared by the website
+ * The one server-side payment engine for the CourtBook booking fee (M12.1 rules, 0105), shared by the website
  * (/api/pay/start, signed in by cookie) and the app (/api/native/pay/*, signed in by bearer token — M12.4). Each route
  * only establishes WHO the player is and builds a database client that acts as that player; everything else is here.
  *
@@ -45,13 +45,13 @@ export type FlowDeps = {
 const ok = (body: Record<string, unknown>, status = 200): FlowResult => ({ status, body });
 /** No attempt is unresolved after these: the caller may forget its key. */
 export const FINAL = new Set(["bad_request", "not_authenticated", "not_found", "token_required", "wrong_payment_mode", "not_payable",
-  "hold_expired", "attempts_exhausted", "payments_not_configured", "gateway_error", "account_closed"]);   // account_closed: 0097 (#64)
+  "hold_expired", "attempts_exhausted", "payments_not_configured", "gateway_error", "account_closed"]);   // account_closed: 0108 (#64)
 export const fail = (error: string, status: number, extra: Record<string, unknown> = {}): FlowResult => ({ status, body: { error, final: FINAL.has(error), ...extra } });
 
 const STATUS: Record<string, number> = {
   not_authenticated: 401, not_found: 404, token_required: 400, wrong_payment_mode: 409, not_payable: 409,
   hold_expired: 409, attempts_exhausted: 409, payments_not_configured: 503, attempt_in_progress: 409,
-  account_closed: 403,   // 0097 (#64): a closing or closed account starts no new payment
+  account_closed: 403,   // 0108 (#64): a closing or closed account starts no new payment
 };
 
 type AttemptRow = { attempt_id: string; attempt_no: number; provider: string; amount_usd: number | string; currency: string; status: string; session_url: string | null; already: boolean };
@@ -185,7 +185,7 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
  * If any of the reads fails (the payment, its attempts, the refunds owed), the answer is 503
  * `payment_status_unavailable` (not final): no state, no counts — never "nothing tried" or "nothing owed".
  */
-/** Why an attempt ended, when the provider itself said nothing was taken (or it was never sent): 0098. */
+/** Why an attempt ended, when the provider itself said nothing was taken (or it was never sent): 0109. */
 const NO_CHARGE_REASONS = ["provider_failed", "provider_expired", "abandoned"];
 
 export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "provider"> & { userId: string }, input: { paymentId: unknown }): Promise<FlowResult> {
@@ -253,7 +253,7 @@ export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "p
     attempt: latest ? { status: latest.status, outcome: latest.outcome, attemptNo: latest.attempt_no } : null,
     attemptsLeft: Math.max(0, 3 - attempts.length),
     refundsDue,
-    // 0098 (M1): "no fee was taken" may be said only when every attempt is known to have taken nothing: refused or
+    // 0109 (M1): "no fee was taken" may be said only when every attempt is known to have taken nothing: refused or
     // expired by the provider itself, or never sent to it. CourtBook's own timeout (unknown_timeout) is not that.
     noFeeTaken: refundsDue === 0 && attempts.every((x) => (x.status === "failed" || x.status === "expired") && NO_CHARGE_REASONS.includes(x.end_reason ?? "")),
   });

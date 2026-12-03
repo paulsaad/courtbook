@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 0103: CourtBook never takes the court price online. A Model 1 (court + fee) payment is always simulated, whatever
+# 0110: CourtBook never takes the court price online. A Model 1 (court + fee) payment is always simulated, whatever
 # provider the deployment uses. LOCAL ONLY.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh && PSQL="sudo -u postgres psql" bash supabase/tests/payments/court_price_never_online.sh
-# Each case runs in a rolled-back transaction on courtbook_test. The control (N4, N5) applies 0103's rollback in a
+# Each case runs in a rolled-back transaction on courtbook_test. The control (N4, N5) applies 0110's rollback in a
 # scratch copy and shows the defect it corrects (a $31 court-and-fee payment under 'whish', confirmed as collected).
 set -u
 cd "$(dirname "$0")/../../.."
@@ -41,15 +41,15 @@ check "N3 Model 2 is unchanged: a fee-only payment at a real fee-online club tak
   "whish\|fee_only\|false\|pending\|false$"
 done
 
-# Control: 0103's rollback in a scratch copy brings the defect back; 0103 applied again corrects it.
+# Control: 0110's rollback in a scratch copy brings the defect back; 0110 applied again corrects it.
 S=courtbook_courtprice_ctl
 $PSQL -q -d postgres -c "drop database if exists $S" -c "create database $S template courtbook_test" >/dev/null 2>&1 || { echo "could not make the scratch copy"; exit 2; }
 trap '$PSQL -q -d postgres -c "drop database if exists courtbook_courtprice_ctl" >/dev/null 2>&1' EXIT
-$PSQL -d $S -q -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0103_down.sql >/dev/null 2>&1 || { echo "FAIL rollback did not apply"; status=1; }
-check "N4 control: without 0103 the same hold is a court-price-plus-fee payment under 'whish', confirmed as collected money" \
+$PSQL -d $S -q -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0110_down.sql >/dev/null 2>&1 || { echo "FAIL rollback did not apply"; status=1; }
+check "N4 control: without 0110 the same hold is a court-price-plus-fee payment under 'whish', confirmed as collected money" \
   "$(q $S "$setup $as_p1 $hold $confirm $row")" "confirmed .*whish\|court_and_fee\|true\|paid\|true$"
-$PSQL -d $S -q -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0103_m12_court_price_never_online.sql >/dev/null 2>&1 || { echo "FAIL 0103 did not re-apply"; status=1; }
-check "N5 re-applied, 0103 corrects it again" "$(q $S "$setup $as_p1 $hold $row")" "simulated\|court_and_fee\|true\|pending\|false$"
+$PSQL -d $S -q -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0110_m12_court_price_never_online.sql >/dev/null 2>&1 || { echo "FAIL 0110 did not re-apply"; status=1; }
+check "N5 re-applied, 0110 corrects it again" "$(q $S "$setup $as_p1 $hold $row")" "simulated\|court_and_fee\|true\|pending\|false$"
 
 [ $status = 0 ] && echo "RESULT: PASS" || echo "RESULT: FAIL"
 exit $status

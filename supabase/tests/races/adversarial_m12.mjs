@@ -1,5 +1,5 @@
 // Adversarial booking and payment suite (overnight assignment of 26 Nov, priority 2). An independent attempt to break
-// the booking and payment rules on a scratch database migrated to 0096, with real roles (`set local role` + JWT
+// the booking and payment rules on a scratch database migrated to 0107, with real roles (`set local role` + JWT
 // claims) and real concurrency (one connection per caller, all calls sent at once). Every scenario states its
 // invariant and checks the database afterwards; the global invariants G1–G9 are checked after every scenario.
 //
@@ -286,9 +286,9 @@ const record = (id, invariant, actual, pass) => { results.push({ id, invariant, 
   const y = await heldAndStarted(PLAYERS[11], court2, s, e);
   await call("service", RESULT, [y.attempt, "failed", null, null, null]);
   const late = await succeed(y.attempt, `s9b-${randomUUID()}`);
-  // 0098 (M1, Paul 26 Nov): a closed attempt is never revived; the money is recorded and owed back, the live hold stays
+  // 0109 (M1, Paul 26 Nov): a closed attempt is never revived; the money is recorded and owed back, the live hold stays
   const yc = await charges(y.payment);
-  record("S9b", "'failed' then success (hold still live): money is not lost (recorded, owed back); the attempt is not revived; the hold stays pending (0098)",
+  record("S9b", "'failed' then success (hold still live): money is not lost (recorded, owed back); the attempt is not revived; the hold stays pending (0109)",
     { late: late.rows?.[0]?.r ?? late, b: await bookingStatus(y.booking), c: yc },
     late.rows?.[0]?.r === "late" && (await bookingStatus(y.booking)) === "pending" && yc.length === 1 && yc[0].disposition === "refund_due");
   // (c) success for attempt 1 arrives after the player already paid with attempt 2 (two charges): the second is owed back
@@ -373,13 +373,14 @@ const record = (id, invariant, actual, pass) => { results.push({ id, invariant, 
 }
 
 // ================================================================== S12 a staff move vs a new hold on the target slot (×10)
+// (the move states what the desk saw, as 0099 requires: the booking as it is when the move is sent)
 {
   let bad = 0, errs = [], wins = {};
   for (let i = 0; i < 10; i++) {
     const c1 = await newCourt(), c2 = await newCourt();
     const s = await at("10:00", 5), e = await at("11:00", 5);
     const walk = await call(STAFF[0], "select staff_book($1, $2, $3, $4, 'Mover', null) as id", [CLUB, c1, s, e]);
-    const rs = await herd([[STAFF[1], "select move_booking($1, $2, $3, $4)", [walk.rows[0].id, c2, s, e]],
+    const rs = await herd([[STAFF[1], "select move_booking_priced($1, $2, $3, $4, (quote_move($1, $2, $3, $4)->>'new')::numeric, b.court_id, b.start_at, b.end_at) from bookings b where b.id = $1", [walk.rows[0].id, c2, s, e]],
       [PLAYERS[17], HOLD, [CLUB, c2, s, e, randomUUID()]]]);
     errs.push(...errorsIn(rs));
     const n2 = Number(await one("select count(*) from bookings where court_id = $1 and status in ('pending','confirmed')", [c2]));
@@ -397,7 +398,9 @@ const record = (id, invariant, actual, pass) => { results.push({ id, invariant, 
   const court = await newCourt();
   const a = await call(STAFF[0], "select staff_book($1, $2, $3, $4, 'First', null) as id", [CLUB, court, await at("12:00", 5), await at("13:00", 5)]);
   const b = await call(STAFF[0], "select staff_book($1, $2, $3, $4, 'Second', null) as id", [CLUB, court, await at("13:00", 5), await at("14:00", 5)]);
-  const MOVE_PRICED = "select move_booking_priced($1, $2, $3, $4, (quote_move($1, $2, $3, $4)->>'new')::numeric)";
+  // 0099 (F1, integrated before M12): a staff move states what the desk saw (the booking's court and times as shown);
+  // the older 4- and 5-argument calls are refused (move_needs_reload). The desk here saw the booking as it is.
+  const MOVE_PRICED = "select move_booking_priced($1, $2, $3, $4, (quote_move($1, $2, $3, $4)->>'new')::numeric, b.court_id, b.start_at, b.end_at) from bookings b where b.id = $1";
   const ext = await call(STAFF[0], MOVE_PRICED, [a.rows[0].id, court, await at("12:00", 5), await at("13:30", 5)]);
   const endA = await one("select end_at from bookings where id = $1", [a.rows[0].id]);
   record("S13", "extending into the next booking: refused; the booking keeps its original end", { ext, endA },

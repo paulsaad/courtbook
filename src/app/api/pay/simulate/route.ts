@@ -9,7 +9,7 @@ import { isUuid } from "@/lib/payments/urls";
 /**
  * Start (or resume) payment for a pending payment the caller owns.
  * - Eligibility: payment pending AND booking pending (hold still live). Otherwise 409.
- * - 0103: simulated only. A court-and-fee payment is never sent to a real provider (CourtBook does not take the court
+ * - 0110: simulated only. A court-and-fee payment is never sent to a real provider (CourtBook does not take the court
  *   price online); the gateway-session branch that could have done so is removed.
  * - Model 1 only (court + fee online, demo clubs). A fee-only payment (fee_online clubs, M12.1) is paid through
  *   /api/pay/start, by attempts; confirm_payment refuses it anyway.
@@ -41,9 +41,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "not_payable" }, { status: 409 });
   }
 
-  // 0103: Model 1 is simulated only. CourtBook never takes the court price online (Model 2: the club collects it at its
+  // 0110: Model 1 is simulated only. CourtBook never takes the court price online (Model 2: the club collects it at its
   // desk), so this route never asks a real provider for a court-and-fee payment, whatever provider the deployment uses.
-  // The protections are this refusal and hold_slot (0103), which writes every Model 1 payment as 'simulated'. There is
+  // The protections are this refusal and hold_slot (0110), which writes every Model 1 payment as 'simulated'. There is
   // no table constraint: a court-and-fee row under a real provider written outside hold_slot is refused here, not by
   // the database.
   if (payment.provider !== "simulated") return NextResponse.json({ error: "court_price_not_online" }, { status: 409 });

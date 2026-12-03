@@ -1,4 +1,4 @@
--- 0096: the CourtBook service fee is refused, not rounded, unless it is a whole number of cents (review 25 Nov:
+-- 0107: the CourtBook service fee is refused, not rounded, unless it is a whole number of cents (review 25 Nov:
 -- enforce it in the database before real payments, not only in the admin form).
 --
 -- Why a type change: clubs.service_fee_usd was numeric(6,2). Postgres rounds a value to the column's scale while

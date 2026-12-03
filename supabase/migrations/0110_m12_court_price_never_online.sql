@@ -1,4 +1,4 @@
--- 0103 (draft, M12 only; isolated branch like 0094–0098, applied nowhere): CourtBook never takes the court price online.
+-- 0110 (draft, M12 only; isolated branch like 0105–0109, applied nowhere): CourtBook never takes the court price online.
 --
 -- Agreed model (Model 2, 24 Nov): the club collects the full court price at its desk; CourtBook collects only its
 -- booking fee online. The only path that puts a court price into a payment row is Model 1 ('simulated' clubs, demo
@@ -9,7 +9,7 @@
 -- /api/pay/simulate would have asked that provider for the full $31 the day its start() is implemented.
 --
 -- Now: hold_slot writes a Model 1 (court + fee) payment as 'simulated', whatever provider the deployment uses. Demo
--- clubs keep working (and moving no money) after a real provider is configured. Everything else is 0094's. With the
+-- clubs keep working (and moving no money) after a real provider is configured. Everything else is 0105's. With the
 -- /api/pay/simulate change in the same PR (Model 1 never calls a real provider), no path creates or charges a
 -- court-and-fee payment under a real provider.
 --
@@ -18,7 +18,7 @@
 -- any exist on live has not been checked (read-only: select count(*) from payments where kind = 'court_and_fee' and
 -- provider <> 'simulated'). Adding it is a separate decision once that count is known.
 
--- the hold: 0094's hold_slot, with only the Model 1 provider changed
+-- the hold: 0105's hold_slot, with only the Model 1 provider changed
 create or replace function hold_slot(p_club uuid, p_court uuid, p_start timestamptz, p_end timestamptz, p_token uuid default null)
 returns table (booking_id uuid, payment_id uuid, amount_usd numeric, fee_usd numeric, total_usd numeric,
                hold_expires_at timestamptz, already boolean)
@@ -44,7 +44,7 @@ begin
   select * into c from clubs where id = p_club and active for share;
   if not found then raise exception 'club_not_found'; end if;
   if c.payment_mode = 'at_desk' then raise exception 'wrong_payment_mode'; end if;
-  -- 0094: a real club never takes a simulated fee
+  -- 0105: a real club never takes a simulated fee
   if c.payment_mode = 'fee_online' and v_provider = 'simulated' and not c.is_demo then raise exception 'payments_not_configured'; end if;
   if p_start > now() + make_interval(days => c.booking_window_days) then raise exception 'beyond_booking_window'; end if;
   if not exists (select 1 from courts where id = p_court and club_id = p_club and active) then raise exception 'court_not_found'; end if;
@@ -112,7 +112,7 @@ begin
     return;
   end if;
 
-  -- 'simulated' (demo clubs, Model 1): court + fee, simulated. 0103: never the deployment's real provider — CourtBook
+  -- 'simulated' (demo clubs, Model 1): court + fee, simulated. 0110: never the deployment's real provider — CourtBook
   -- takes no court price online
   insert into bookings (id, club_id, court_id, player_id, start_at, end_at, status, source, created_by,
                         hold_expires_at, price_usd, fee_usd, client_token)

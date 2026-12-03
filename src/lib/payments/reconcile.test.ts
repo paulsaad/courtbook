@@ -137,7 +137,7 @@ describe("runPaymentReconciliation", () => {
 
 describe("a provider that has never heard of an attempt (\"unknown\")", () => {
   const g = new FakeGateway(() => 0);
-  // 0098 (M1): recorded as CourtBook's own inference (unknown_timeout), never as the provider's expiry
+  // 0109 (M1): recorded as CourtBook's own inference (unknown_timeout), never as the provider's expiry
   it(`is "pending" for ${UNKNOWN_GRACE_MINUTES} minutes, then recorded as unknown_timeout; without the attempt's age, always pending`, async () => {
     const created = new Date("2026-12-01T10:00:00Z");
     for (const [minutes, want] of [[1, "pending"], [UNKNOWN_GRACE_MINUTES - 1, "pending"], [UNKNOWN_GRACE_MINUTES + 1, "unknown_timeout"]] as const) {

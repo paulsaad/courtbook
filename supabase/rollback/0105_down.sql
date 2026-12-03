@@ -1,14 +1,14 @@
--- Rollback of 0094 (M12.1 fee_online payments): back to exactly the 0093 schema (0093 = the pilot's closed-account
+-- Rollback of 0105 (M12.1 fee_online payments): back to exactly the schema before 0105 (renumbered from 0094; its functions are as 0093 left them, the pilot's closed-account
 -- fix, PR-8; hold_slot below is its version, with the refusal under the profile lock). STAGING ONLY, and only while no
 -- fee-only money exists: it refuses (and changes nothing) if any attempt, fee charge, fee-only payment or fee_online
--- club exists. Run as ONE transaction (psql -1). Verified locally: 0001–0093 → 0094 → this script gives a schema
--- fingerprint identical to 0001–0093 (supabase/tests/schema_fingerprint.sql).
+-- club exists. Run as ONE transaction (psql -1). Verified locally: every migration below 0105 → 0105 → this script gives a
+-- schema fingerprint identical to every migration below 0105 (supabase/tests/schema_fingerprint.sql).
 do $$
 begin
-  -- 0095 reads 0094's tables: undo 0095 first (supabase/rollback/0095_down.sql), never leave its functions dangling
+  -- 0106 reads 0105's tables: undo 0106 first (supabase/rollback/0106_down.sql), never leave its functions dangling
   if to_regclass('public.payment_reconciliation') is not null or to_regclass('public.payment_reconciliation_issues') is not null
      or to_regprocedure('payment_reconciliation_health(text,interval)') is not null then
-    raise exception 'rollback refused: 0095 is applied; undo 0095 first';
+    raise exception 'rollback refused: 0106 is applied; undo 0106 first';
   end if;
   if exists (select 1 from clubs where payment_mode = 'fee_online') then raise exception 'rollback refused: a club is in fee_online mode'; end if;
   if exists (select 1 from payments where kind = 'fee_only') then raise exception 'rollback refused: fee-only payments exist'; end if;
@@ -26,7 +26,7 @@ drop function if exists attempts_to_check(interval, interval, int);
 drop function if exists complete_fee_refund(uuid, numeric, text, text);
 drop function if exists fee_refunds_due();
 
--- the functions 0094 replaced, exactly as they were after 0093
+-- the functions 0105 replaced, exactly as they were after 0093 (0099–0104 do not touch them: docs/migrations/REGISTRY.md)
 CREATE OR REPLACE FUNCTION public.set_club_payment_mode(p_club uuid, p_mode text)
  RETURNS integer
  LANGUAGE plpgsql

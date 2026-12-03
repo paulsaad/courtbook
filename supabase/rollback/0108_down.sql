@@ -1,5 +1,5 @@
--- Rollback of 0097 (draft): restores start_payment_attempt and record_attempt_result exactly as 0094 defined them.
--- Grants are unchanged by 0097 (create or replace keeps them), so nothing else to restore.
+-- Rollback of 0108 (draft): restores start_payment_attempt and record_attempt_result exactly as 0105 defined them.
+-- Grants are unchanged by 0108 (create or replace keeps them), so nothing else to restore.
 begin;
 create or replace function start_payment_attempt(p_payment uuid, p_request uuid)
 returns table (attempt_id uuid, attempt_no int, provider text, amount_usd numeric, currency text, status text,

@@ -360,7 +360,7 @@ describe("B1: what the payment screen says", () => {
   });
   it("confirmed → booking; expired, refund due: explained, nothing to press but the booking", () => {
     expect(payView(status({ state: "confirmed" }), o)).toMatchObject({ title: "Court booked", primary: "view-booking" });
-    // 0098 (M1): "No fee was taken" only when the server says every attempt took nothing
+    // 0109 (M1): "No fee was taken" only when the server says every attempt took nothing
     expect(payView(status({ state: "hold_expired", noFeeTaken: true }), o).message).toMatch(/No fee was taken/);
     expect(payView(status({ state: "hold_expired", noFeeTaken: false }), o).message).toBe(HOLD_ENDED_UNCERTAIN);
     expect(payView(status({ state: "hold_expired", noFeeTaken: false }), o).message).not.toMatch(/No fee was taken/);
@@ -426,7 +426,7 @@ describe("B2/G: the app carries no server or provider credential and no payment-
   });
 });
 
-describe("0098 (M12 review M1/M2)", () => {
+describe("0109 (M12 review M1/M2)", () => {
   it("the server's noFeeTaken is read strictly: anything but true is not 'no fee was taken'", () => {
     const base = { state: "hold_expired", bookingStatus: "expired", paymentStatus: "expired", holdExpiresAt: null, attempt: null, attemptsLeft: 2, refundsDue: 0 };
     for (const [v, want] of [[true, true], [false, false], ["true", false], [undefined, false], [1, false]] as const) {
@@ -448,7 +448,7 @@ describe("0098 (M12 review M1/M2)", () => {
   });
 });
 
-describe("0098 (M12 review S3): an attempt that ended", () => {
+describe("0109 (M12 review S3): an attempt that ended", () => {
   it("expired (possibly CourtBook's own timeout) never says nothing was charged; failed (the provider refused) does", () => {
     expect(startProblem({ kind: "ended", state: "expired" }, true)).toBe("That payment page expired. If you were charged, the fee will be refunded.");
     expect(startProblem({ kind: "ended", state: "expired" }, true)).not.toMatch(/Nothing was charged/);

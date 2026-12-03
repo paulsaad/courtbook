@@ -1,32 +1,32 @@
-# M12.1 (0094 fee_online payments) — staging procedure (DRAFT, not approved, nothing run)
+# M12.1 (0105 fee_online payments) — staging procedure (DRAFT, not approved, nothing run)
 
 Prepared 24 Nov 2026 on `m12-1-staging` (on top of the accepted M12.1 baseline `d22ec3c`, PR #34). **Nothing in this
 document has been run on staging.** Each step below is run only with Paul's go, after the 72-hour deletion-scheduler
 trial is complete and independently accepted.
 
-## 1. Where staging is, and what 0094 needs
+## 1. Where staging is, and what 0105 needs
 
 - **Staging database** (`pwznauyioqykdwodwpvx`): migrations 0001–0086 (staging step 1, 24 Nov). 0087–0092 are not
   applied.
-- **0094 depends on 0087–0093.** Checked against the code (0093 is the pilot's closed-account fix, PR-8, #55;
+- **0105 depends on 0087–0093.** Checked against the code (0093 is the pilot's closed-account fix, PR-8, #55;
   renumbered 25 Nov: this migration was 0093 before):
 
-  | 0094 relies on | From | How |
+  | 0105 relies on | From | How |
   | --- | --- | --- |
-  | `move_price_plan`, `quote_move`, `move_booking_priced` | 0091 | 0094 replaces `move_price_plan` (0091's signature and its callers) |
+  | `move_price_plan`, `quote_move`, `move_booking_priced` | 0091 | 0105 replaces `move_price_plan` (0091's signature and its callers) |
   | `reject_booking_over_block` skipping the row being written | 0090 | a fee success just after the hold's deadline confirms the hold; without 0090 that confirmation fails |
-  | `delete_account_data` | 0086 | 0094 replaces it (0086's body plus the shared fee rule) |
-  | `bookings_need_active_court`, `set_club_base_prices` | 0092 | none directly; the replaced function bodies were taken from a 0001–0092 database, so applying 0087–0092 *after* 0094 would overwrite part of 0094 |
+  | `delete_account_data` | 0086 | 0105 replaces it (0086's body plus the shared fee rule) |
+  | `bookings_need_active_court`, `set_club_base_prices` | 0092 | none directly; the replaced function bodies were taken from a 0001–0092 database, so applying 0087–0092 *after* 0105 would overwrite part of 0105 |
   | `club_readiness_rows` requiring `at_desk` for real clubs | 0081 / 0089 | keeps real-payment clubs unpublishable (§4) |
-  | `hold_slot` refusing a closed account under the profile lock, before any court | 0093 | 0094 replaces `hold_slot` with the same refusal; its rollback restores 0093's version. The preflight refuses to run without 0093; the workflow refuses 0094 unless 0093 is recorded as applied; the postcheck confirms the refusal is still there |
+  | `hold_slot` refusing a closed account under the profile lock, before any court | 0093 | 0105 replaces `hold_slot` with the same refusal; its rollback restores 0093's version. The preflight refuses to run without 0093; the workflow refuses 0105 unless 0093 is recorded as applied; the postcheck confirms the refusal is still there |
 
-  0087–0089 add nothing 0094 uses, but `0094` is numbered after them: applying it first would make them "out of
+  0087–0089 add nothing 0105 uses, but `0105` is numbered after them: applying it first would make them "out of
   order". **Order: the release-candidate staging steps for 0087–0092 (`docs/ops/release-candidate-staging.md`, steps
-  4–7, each with its own approval) first, then the pilot's 0093 (its own approval), then 0094.**
+  4–7, each with its own approval) first, then the pilot's 0093 (its own approval), then 0105.**
 - **Rehearsed locally on a 0001–0093 database (re-run 25 Nov after renumbering):** the preflight passes (and fails on
-  0001–0092 at the 0093 row); 0094 applies; the postcheck passes (and fails if `hold_slot` loses the refusal); the
-  rollback returns a schema identical to 0001–0093 (fingerprint), and 0094 applies again after it
-  (`supabase/tests/payments/rollback_0094.sh`).
+  0001–0092 at the 0093 row); 0105 applies; the postcheck passes (and fails if `hold_slot` loses the refusal); the
+  rollback returns a schema identical to 0001–0093 (fingerprint), and 0105 applies again after it
+  (`supabase/tests/payments/rollback_0105.sh`).
 
 ## 2. The staging website
 
@@ -51,12 +51,12 @@ so the deletion schedule keeps running. The combined commit is built and fully t
 
 | # | Action (GitHub → Actions → Staging database, branch = the combined branch) | Changes staging? | Pass |
 | --- | --- | --- | --- |
-| 0 | `check` | no | pending lists `0094_fee_online_payments.sql` only |
+| 0 | `check` | no | pending lists `0105_fee_online_payments.sql` only |
 | 1 | `m12_1_preflight` | no (read only) | every part-1 row `ok` (11) |
-| 2 | `apply`, migrations `0094`, confirm_ref `pwznauyioqykdwodwpvx` | **yes** | the workflow reruns the preflight first and refuses 0094 with any other number; "1 migration applied" |
+| 2 | `apply`, migrations `0105`, confirm_ref `pwznauyioqykdwodwpvx` | **yes** | the workflow reruns the preflight first and refuses 0105 with any other number; "1 migration applied" |
 | 3 | `m12_1_postcheck` | no (read only) | every row `ok` (12) |
 | 4 | `m12_1_functional` | no (one transaction, rolled back) | `60 checks, 0 failed`; afterwards 0 attempts, 0 charges |
-| 5 | `smoke`, `cancel`, `api`, `rc_postcheck` | throwaway data, removed after | as before 0094 (desk and demo payment paths unchanged) |
+| 5 | `smoke`, `cancel`, `api`, `rc_postcheck` | throwaway data, removed after | as before 0105 (desk and demo payment paths unchanged) |
 | 6 | Push the combined commit to `staging-web` | website | Vercel deployment Ready; staging URL still asks for Vercel login; deletion schedule still listed and active; its next Sentry check-in `ok` |
 | 7 | Paul on his phone, staging website (§5) | demo club mode, briefly | §5 |
 | 8 | `demo_at_desk` | demo club back to the desk | the staging app books the demo club again |
@@ -66,7 +66,7 @@ so the deletion schedule keeps running. The combined commit is built and fully t
 - Before step 2: nothing changed.
 - After step 2: if step 3 or 4 fails, run `m12_1_rollback` (confirm_ref required).
   - It refuses, and changes nothing, if any fee-only payment, attempt, charge or `fee_online` club exists.
-  - Otherwise it undoes 0094 and forgets it in `staging_meta.applied`, in one transaction.
+  - Otherwise it undoes 0105 and forgets it in `staging_meta.applied`, in one transaction.
 - Website: redeploy the previous `staging-web` commit.
 
 ## 4. Real payments stay off for actual clubs

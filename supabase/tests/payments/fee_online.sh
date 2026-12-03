@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# M12.1 (0094) fee-only payments: attempts, charges, refunds, cancellations — then mutation checks: each deliberate
-# mistake in 0094 must make the suite fail. LOCAL ONLY (refuses any database but the local courtbook_test).
+# M12.1 (0105) fee-only payments: attempts, charges, refunds, cancellations — then mutation checks: each deliberate
+# mistake in 0105 must make the suite fail. LOCAL ONLY (refuses any database but the local courtbook_test).
 #   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh && PSQL="sudo -u postgres psql" bash supabase/tests/payments/fee_online.sh
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}
-MIG=supabase/migrations/0094_fee_online_payments.sql
+MIG=supabase/migrations/0105_fee_online_payments.sql
 where=$($PSQL -At -d courtbook_test -c "select current_database()||'@'||coalesce(host(inet_server_addr()),'local-socket')" 2>/dev/null)
 case "$where" in courtbook_test@local-socket|courtbook_test@127.0.0.1|courtbook_test@::1) ;; *) echo "refusing: $where"; exit 2;; esac
 T=courtbook_test
@@ -19,12 +19,12 @@ status=PASS
 echo "$out" | grep -qE "^(FAIL|psql)|ERROR" && status=FAIL
 
 echo "== mutation checks (each mutant must make the suite fail)"
-# Mutants are loaded into a scratch copy, never into courtbook_test: putting 0094 back afterwards would also undo
+# Mutants are loaded into a scratch copy, never into courtbook_test: putting 0105 back afterwards would also undo
 # every later migration that replaced one of its functions, and later suites would test old code.
 T=courtbook_fee_mut
 $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null || { echo "could not make the scratch copy"; exit 2; }
 trap '$PSQL -q -d postgres -c "drop database if exists courtbook_fee_mut" >/dev/null 2>&1' EXIT
-# name | text in 0094 | replacement
+# name | text in 0105 | replacement
 MUTANTS=(
   "M1 a wrong amount confirms|elsif p_amount <> a.amount_usd then|elsif false then"
   "M2 a wrong currency confirms|if v_currency <> a.currency then|if false then"
@@ -46,23 +46,23 @@ MUTANTS=(
   "M19 a recorded reference counts as recorded whatever its evidence|  if c.amount = p_amount and c.currency = p_currency and c.attempt_id is not distinct from p_attempt then return true; end if;|  return true;"
   "M14 an unmatched charge is dropped|  insert into fee_charges (provider, provider_ref, amount, currency, collected, disposition, reason, refund_due_at)\n  values (p_provider, v_ref, p_amount, v_currency, p_provider <> 'simulated', 'refund_due', 'unmatched', now())\n  on conflict (provider, provider_ref) do nothing;|"
 )
-# 0098 review (S1): each mutant is made in the definition IN FORCE — the newest of 0098, 0097, 0094 that contains the
-# text — and loaded into a fresh copy of courtbook_test. A mutant of 0094 is followed by 0097 and 0098 again, so the
-# functions they replaced are theirs again (reloading 0094 alone put back 0094's record_attempt_result, which breaks
-# 0098's end_reason constraint: every mutant then "failed" for that reason, not its own). X0, a no-op, must pass.
-LATER=(supabase/migrations/0097_closed_account_fee_payments.sql supabase/migrations/0098_m12_late_charges_release_actor.sql)
+# 0109 review (S1): each mutant is made in the definition IN FORCE — the newest of 0109, 0108, 0105 that contains the
+# text — and loaded into a fresh copy of courtbook_test. A mutant of 0105 is followed by 0108 and 0109 again, so the
+# functions they replaced are theirs again (reloading 0105 alone put back 0105's record_attempt_result, which breaks
+# 0109's end_reason constraint: every mutant then "failed" for that reason, not its own). X0, a no-op, must pass.
+LATER=(supabase/migrations/0108_closed_account_fee_payments.sql supabase/migrations/0109_m12_late_charges_release_actor.sql)
 MUTANTS=("X0 no-op control (must NOT be caught)|-- Lock order everywhere: club (share)|-- Lock order everywhere: club (share)" "${MUTANTS[@]}")
 fresh() { $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null; }
 caught=0; total=0
 for m in "${MUTANTS[@]}"; do
   name=${m%%|*}; rest=${m#*|}; from=${rest%%|*}; to=${rest#*|}
   target=""
-  for f in supabase/migrations/0098_m12_late_charges_release_actor.sql supabase/migrations/0097_closed_account_fee_payments.sql "$MIG"; do   # newest first
+  for f in supabase/migrations/0109_m12_late_charges_release_actor.sql supabase/migrations/0108_closed_account_fee_payments.sql "$MIG"; do   # newest first
     [ -f "$f" ] || continue
     FROM="$from" python3 -c "import os,sys; f=os.environ['FROM'].replace('\\\\n','\n'); sys.exit(0 if open(sys.argv[1]).read().count(f)==1 else 1)" "$f" && { target=$f; break; }
   done
   [ -n "$target" ] || { echo "  MUTANT NOT APPLIED: $name"; status=FAIL; continue; }
-  tmp=$(mktemp /tmp/m0094.XXXXXX); chmod 644 "$tmp"   # read by the database's own user
+  tmp=$(mktemp /tmp/m0105.XXXXXX); chmod 644 "$tmp"   # read by the database's own user
   FROM="$from" TO="$to" python3 -c "import os,sys; s=open(sys.argv[1]).read(); f=os.environ['FROM'].replace('\\\\n','\n'); t=os.environ['TO'].replace('\\\\n','\n'); n=s.count(f); assert n==1, (n, f); open(sys.argv[2],'w').write(s.replace(f,t))" "$target" "$tmp" \
     || { echo "  MUTANT NOT APPLIED: $name"; status=FAIL; rm -f "$tmp"; continue; }
   fresh

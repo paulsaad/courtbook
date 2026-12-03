@@ -1,9 +1,9 @@
 // M12 review M1–M3 (26 Nov): the six mandatory regression cases of the handover ("handover: M12 decisions M1–M3 and
 // regression cases to the main session"), plus M3 and the unknown-timeout wording rule, on a scratch database migrated
-// to 0098 with real roles and real concurrency (one connection per caller; concurrent calls released together by an
+// to 0109 with real roles and real concurrency (one connection per caller; concurrent calls released together by an
 // advisory-lock barrier). Simulated provider answers only, given as the server routes give them (service_role).
 // Fictional players only. LOCAL ONLY.
-//   PSQL="sudo -u postgres psql" bash supabase/tests/payments/m12_m1_m3.sh        (CONTROL=1: without 0098, must fail)
+//   PSQL="sudo -u postgres psql" bash supabase/tests/payments/m12_m1_m3.sh        (CONTROL=1: without 0109, must fail)
 // Env: DB (connection string), PG_MODULE (folder holding node_modules/pg). LOCAL ONLY.
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
@@ -123,7 +123,7 @@ const record = (id, invariant, actual, pass) => { results.push({ id, invariant, 
 // ------------------------------------------------------------------ extra building blocks
 const RECONCILE = "select reconcile_provider_charge('whish', $1, $2, $3, $4) as r";
 const reconcile = (attempt, ref, amount = 1, cur = "USD") => call("service", RECONCILE, [attempt, ref, amount, cur]);
-// to_jsonb: also readable on a database without 0098's columns (CONTROL), where they are simply missing
+// to_jsonb: also readable on a database without 0109's columns (CONTROL), where they are simply missing
 const attemptRow = async (id) => (await q("select to_jsonb(a) j from payment_attempts a where id = $1", [id]))[0]?.j ?? {};
 const backdate = (booking, minutes) => q("update bookings set hold_expires_at = now() - make_interval(mins => $2) where id = $1", [booking, minutes]);
 // the court time passes (simulated): the slot triggers are bypassed for this one update only

@@ -46,6 +46,16 @@ out=$(run_step "$APPLY" MIGRATIONS="0099"); rc=$?
 psql -q -d $S -c "delete from staging_meta.applied where name = '0095_recorded_elsewhere.sql'" >/dev/null
 [ $rc != 0 ] && echo "$out" | grep -q "payment migration is recorded as applied" && [ "$(applied)" = 0093 ]
 ok "a recorded 0094–0098 blocks every apply; nothing applied" $?
+# the payment migrations' current numbers (0105–0110, M12 port) are refused by name and when recorded; their files on
+# the branch do not block other migrations
+out=$(run_step "$APPLY" MIGRATIONS="0105"); rc=$?
+[ $rc != 0 ] && { echo "$out" | grep -q "0105–0110 (payments) are not applied" || echo "$out" | grep -q "0105: no such file"; } && [ "$(applied)" = 0093 ]
+ok "apply 0105 refused; nothing applied" $?
+psql -q -d $S -c "insert into staging_meta.applied (name) values ('0106_recorded_elsewhere.sql')" >/dev/null
+out=$(run_step "$APPLY" MIGRATIONS="0099"); rc=$?
+psql -q -d $S -c "delete from staging_meta.applied where name = '0106_recorded_elsewhere.sql'" >/dev/null
+[ $rc != 0 ] && echo "$out" | grep -q "payment migration is recorded as applied" && [ "$(applied)" = 0093 ]
+ok "a recorded 0105–0110 blocks every apply; nothing applied" $?
 
 # one at a time, in order
 out=$(run_step "$APPLY" MIGRATIONS="0099 0100"); [ $? != 0 ] && echo "$out" | grep -q "one at a time" && [ "$(applied)" = 0093 ]; ok "0099 and 0100 together refused" $?

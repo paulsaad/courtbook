@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Deletion vs booking-attempt lock order on the M12 chain (deletion_lock_order.mjs): the pilot's 0093 refusal in
-# book_at_desk and the same refusal in 0094's hold_slot, at a fee_online club too. Scratch copy of the local test
+# book_at_desk and the same refusal in 0105's hold_slot, at a fee_online club too. Scratch copy of the local test
 # database, dropped after. LOCAL ONLY.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh && PSQL="sudo -u postgres psql" bash supabase/tests/races/deletion_lock_order.sh
 # CONTROL=1: remove the refusal line from hold_slot and book_at_desk in the copy (each otherwise exactly as installed),

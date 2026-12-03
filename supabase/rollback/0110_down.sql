@@ -1,5 +1,5 @@
--- Rollback of 0103 (draft, M12): hold_slot is 0094's again (a Model 1 payment takes the deployment's provider).
--- Restores the behaviour 0103 corrected; for the test control and for recovery only.
+-- Rollback of 0110 (draft, M12): hold_slot is 0105's again (a Model 1 payment takes the deployment's provider).
+-- Restores the behaviour 0110 corrected; for the test control and for recovery only.
 -- ------------------------------------------------------------------ 5. the hold
 create or replace function hold_slot(p_club uuid, p_court uuid, p_start timestamptz, p_end timestamptz, p_token uuid default null)
 returns table (booking_id uuid, payment_id uuid, amount_usd numeric, fee_usd numeric, total_usd numeric,
@@ -26,7 +26,7 @@ begin
   select * into c from clubs where id = p_club and active for share;
   if not found then raise exception 'club_not_found'; end if;
   if c.payment_mode = 'at_desk' then raise exception 'wrong_payment_mode'; end if;
-  -- 0094: a real club never takes a simulated fee
+  -- 0105: a real club never takes a simulated fee
   if c.payment_mode = 'fee_online' and v_provider = 'simulated' and not c.is_demo then raise exception 'payments_not_configured'; end if;
   if p_start > now() + make_interval(days => c.booking_window_days) then raise exception 'beyond_booking_window'; end if;
   if not exists (select 1 from courts where id = p_court and club_id = p_club and active) then raise exception 'court_not_found'; end if;

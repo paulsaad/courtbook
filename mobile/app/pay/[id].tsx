@@ -162,7 +162,7 @@ export default function Pay() {
 
   function onAbandon() {
     if (!view.canAbandon || busy) return;
-    // 0098 (M1): "nothing has been charged" only when every earlier attempt is known to have taken nothing
+    // 0109 (M1): "nothing has been charged" only when every earlier attempt is known to have taken nothing
     Alert.alert("Release this court?", `Your hold ends now and the court is free for others. ${status?.noFeeTaken ? "Nothing has been charged." : "If you were charged, the fee will be refunded."}`, [
       { text: "Keep it", style: "cancel" },
       {
@@ -171,7 +171,7 @@ export default function Pay() {
           const { data, error } = await supabase.rpc("release_hold", { p_booking: b!.id });
           setBusy(null);
           if (error) { setProblem("The hold couldn't be released. Check your connection and try again."); return; }
-          // 0098 (M2): the payment may have confirmed the booking first; then the court is booked, never "released"
+          // 0109 (M2): the payment may have confirmed the booking first; then the court is booked, never "released"
           if (releaseOutcome(data) === "already_confirmed") {
             if (userId) await ctl.forget(userId, paymentId!);
             void queryClient.invalidateQueries({ queryKey: ["my-agenda"] });

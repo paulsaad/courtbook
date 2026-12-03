@@ -11,7 +11,7 @@ name: Live database (production)
 #   worker_check     read only: the deletion retry worker's heartbeat and open deletion records (counts only)
 #   demo_switch_check  read only: what the hide_demo_clubs switch currently does
 # What it never does: demo seed, smoke / cancel / api / browser tests, test accounts, the tester sign-in, switches,
-# undo / rollback, payment migrations 0094–0098, or anything on staging. Every check opens the session read only.
+# undo / rollback, payment migrations (retired 0094–0098, now 0105–0110), or anything on staging. Every check opens the session read only.
 #
 # Steps (input "step", only in this order; each preflight refuses any other state): launch1-0078-0084, 0085,
 # rc-0086-0092, 0093, 0099, 0100, 0101, 0102. The map is .github/scripts/live-steps.sh.

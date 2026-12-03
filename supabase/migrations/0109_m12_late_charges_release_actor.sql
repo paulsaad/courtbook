@@ -1,4 +1,4 @@
--- 0098 (draft, M12 only; isolated branch, never on the pilot line): M1–M3 of the independent M12 review (26 Nov),
+-- 0109 (draft, M12 only; isolated branch, never on the pilot line): M1–M3 of the independent M12 review (26 Nov),
 -- with Paul's decisions of 26 Nov ("handover: M12 decisions M1–M3 and regression cases"). Applied nowhere; real
 -- payments stay off.
 --
@@ -32,7 +32,7 @@ alter table payment_attempts add column if not exists end_reason text;
 alter table payment_attempts drop constraint if exists payment_attempts_end_reason_check;
 alter table payment_attempts add constraint payment_attempts_end_reason_check
   check (end_reason is null or end_reason in ('provider_failed', 'provider_expired', 'unknown_timeout', 'abandoned'));
--- attempts that ended before 0098 (local tests only): what their status said
+-- attempts that ended before 0109 (local tests only): what their status said
 -- (conservative: an old 'expired' may have been CourtBook's own timeout, so it is never taken as the provider's word)
 update payment_attempts set end_reason = case status when 'failed' then 'provider_failed' else 'unknown_timeout' end
 where status in ('failed', 'expired') and end_reason is null;
@@ -80,7 +80,7 @@ begin
   select * into p from payments where id = p_payment;
   if not found or p.profile_id is distinct from v_player then raise exception 'not_found'; end if;
   if p.kind <> 'fee_only' then raise exception 'wrong_payment_mode'; end if;
-  -- 0097: a closing or closed account starts no new payment (its open holds are cancelled by the data step)
+  -- 0108: a closing or closed account starts no new payment (its open holds are cancelled by the data step)
   if deletion_requested(v_player) then raise exception 'account_closed'; end if;
 
   perform 1 from clubs where id = p.club_id for share;
@@ -108,7 +108,7 @@ begin
     raise exception 'attempt_in_progress';
   end if;
 
-  -- 0098 (M1): the attempt keeps the deadline it was started under; a hold extended later never stretches it
+  -- 0109 (M1): the attempt keeps the deadline it was started under; a hold extended later never stretches it
   insert into payment_attempts (payment_id, club_id, attempt_no, request_key, provider, amount_usd, currency, hold_deadline)
   values (p.id, p.club_id, v_n + 1, p_request, p.provider, p.total_usd, p.currency, b.hold_expires_at)
   returning * into a;
@@ -133,7 +133,7 @@ declare
   v_live boolean;
   v_closed boolean := false;
 begin
-  -- 0098: 'unknown_timeout' = CourtBook's own inference (the provider never knew the attempt for UNKNOWN_GRACE_MINUTES),
+  -- 0109: 'unknown_timeout' = CourtBook's own inference (the provider never knew the attempt for UNKNOWN_GRACE_MINUTES),
   -- recorded as expired with that reason, so the player is never told "no fee was taken" on it
   if p_result is null or p_result not in ('succeeded', 'failed', 'expired', 'unknown_timeout', 'pending') then raise exception 'bad_result'; end if;
   select * into a from payment_attempts where id = p_attempt;
@@ -181,7 +181,7 @@ begin
   end if;
 
   v_real := a.provider <> 'simulated';
-  -- 0098 (M1, Paul 26 Nov): CourtBook's own state decides; provider times are never needed and never trusted here.
+  -- 0109 (M1, Paul 26 Nov): CourtBook's own state decides; provider times are never needed and never trusted here.
   -- Confirmed only if the attempt is still unresolved, the payment and the hold still wait, the deadline the attempt was
   -- started under has not passed, and the court time has not begun. Anything else is recorded and owed back.
   -- the earlier of the deadline the attempt was started under and the hold's own (a hold extended later never
@@ -193,21 +193,21 @@ begin
   elsif p_amount <> a.amount_usd then v_outcome := 'wrong_amount'; v_reason := 'wrong_amount';
   elsif p.status = 'paid' then v_outcome := 'duplicate'; v_reason := 'duplicate';
   elsif a.status in ('failed', 'expired') then
-    -- 0098 (M1 rule 1): CourtBook had closed this attempt; that is final. The charge is owed back, whenever the provider
+    -- 0109 (M1 rule 1): CourtBook had closed this attempt; that is final. The charge is owed back, whenever the provider
     -- says it was taken; the booking is never revived by it
     v_outcome := 'late'; v_reason := 'not_confirmed'; v_closed := true;
     v_note := 'paid after the attempt was closed (' || coalesce(a.end_reason, a.status) || ')';
   elsif p.status = 'pending' and b.status = 'pending' and deletion_requested(b.player_id) then
-    -- 0097: money taken after the player closed their account. The account is being deleted, so the booking is never
+    -- 0108: money taken after the player closed their account. The account is being deleted, so the booking is never
     -- confirmed for it; the charge is recorded and owed back, as for any success after the hold ended. (Read without
     -- locking the profile: hold_slot takes profile → court, this path court → profile would invert it. A closure that
     -- commits after this check is the same as closing right after paying: the data step cancels the booking, D1.)
     v_outcome := 'late'; v_reason := 'not_confirmed'; v_note := 'paid after the account was closed';
   elsif p.status = 'pending' and b.status = 'pending' and b.start_at <= now() then
-    -- 0098 (M1): never confirm a slot whose time has begun
+    -- 0109 (M1): never confirm a slot whose time has begun
     v_outcome := 'late'; v_reason := 'not_confirmed'; v_note := 'paid after the court time had begun';
   elsif p.status = 'pending' and b.status = 'pending' and not v_live then
-    -- 0098 (M1 rule 2): discovered after the deadline the attempt was started under. Without trustworthy provider timing
+    -- 0109 (M1 rule 2): discovered after the deadline the attempt was started under. Without trustworthy provider timing
     -- (none is recorded) the conservative outcome: owed back. Discovery time is never taken as the charge time.
     v_outcome := 'late'; v_reason := 'not_confirmed'; v_note := 'paid after the hold deadline';
   elsif v_live then v_outcome := 'confirmed';
@@ -241,13 +241,13 @@ begin
   -- money arrived for a payment that no longer waits for it: the payment row says so too (as confirm_payment does).
   -- Simulated money at a club since switched to the desk is left alone (the at_desk trigger refuses it); its charge
   -- above is the record.
-  -- 0098: a late charge on an attempt CourtBook had closed, while the same hold is still live (another attempt may yet
+  -- 0109: a late charge on an attempt CourtBook had closed, while the same hold is still live (another attempt may yet
   -- pay it): only the charge is owed back; the hold, its payment and the other attempt are left alone
   if v_outcome = 'late' and v_closed and v_live and not deletion_requested(b.player_id) then
     return v_outcome;
   end if;
-  -- 0098 (M1): a hold past its deadline or its court time is ended, so the slot is visibly free (it was only waiting for
-  -- someone to touch the court: expire_stale_holds). The 0097 closed-account case is left to the data step, as before.
+  -- 0109 (M1): a hold past its deadline or its court time is ended, so the slot is visibly free (it was only waiting for
+  -- someone to touch the court: expire_stale_holds). The 0108 closed-account case is left to the data step, as before.
   if v_outcome = 'late' and not v_live and b.status = 'pending' and not deletion_requested(b.player_id) then
     update bookings set status = 'expired' where id = b.id and status = 'pending';
   end if;
@@ -331,7 +331,7 @@ begin
   if p.kind = 'fee_only' then
     if p_cause <> 'club' then return false; end if;     -- D1: the player's own cancellation keeps the fee, at any time
     perform 1 from payment_attempts where payment_id = p.id for update;
-    -- 0098 (M3): who chose "the club is cancelling" (the signed-in staff member), and when
+    -- 0109 (M3): who chose "the club is cancelling" (the signed-in staff member), and when
     update fee_charges set disposition = 'refund_due', reason = 'club_cancelled', refund_due_at = now(),
            club_cancel_by = auth.uid(), club_cancel_at = now()
     where payment_id = p.id and disposition = 'kept';
@@ -370,7 +370,7 @@ begin
   begin v_attempt := btrim(p_external_ref)::uuid; exception when invalid_text_representation then v_attempt := null; end;
   select * into a from payment_attempts where id = v_attempt and provider = p_provider;
   if not found then v_attempt := null; end if;                    -- the attempt the provider's record names, if ours
-  -- 0098 (case 6): the provider's list shows a charge we already recorded but WITHOUT any reference (none, or blank):
+  -- 0109 (case 6): the provider's list shows a charge we already recorded but WITHOUT any reference (none, or blank):
   -- the same money, if amount and currency agree. A reference that is present but not ours stays a conflict, below.
   if nullif(btrim(p_external_ref), '') is null and exists (select 1 from fee_charges where provider = p_provider and provider_ref = v_ref
                                      and amount = p_amount and currency = v_currency) then

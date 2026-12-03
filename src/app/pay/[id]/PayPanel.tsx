@@ -27,7 +27,7 @@ const FINISHED = new Set(["succeeded", "failed", "expired"]);
 export function attemptNotice(a: Props["lastAttempt"], left: number): string | null {
   if (!a) return null;
   const again = left > 0 ? ` You can try again (${left} ${left === 1 ? "try" : "tries"} left).` : " No tries left for this hold: pick the slot again if it is still free.";
-  // 0098 (M1 review S3): "did not go through" only when the provider itself said so, or it was never sent to it;
+  // 0109 (M1 review S3): "did not go through" only when the provider itself said so, or it was never sent to it;
   // CourtBook's own timeout (unknown_timeout, or no reason recorded) may still turn out to have taken the money
   if ((a.status === "failed" || a.status === "expired") && ["provider_failed", "provider_expired", "abandoned"].includes(a.endReason ?? ""))
     return `That payment did not go through.${again}`;
@@ -93,7 +93,7 @@ export default function PayPanel(p: Props) {
   async function giveUp() {
     setBusy(true);
     const { data } = await createClient().rpc("release_hold", { p_booking: p.bookingId });
-    // 0098 (M2): the payment confirmed the booking first: the court is booked, never answered as released
+    // 0109 (M2): the payment confirmed the booking first: the court is booked, never answered as released
     if (data === "already_confirmed") { router.replace(`/bookings/${p.bookingId}?new=1`); return; }
     router.replace(`/club/${p.clubSlug}`);
   }

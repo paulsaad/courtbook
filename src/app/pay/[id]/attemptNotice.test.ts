@@ -13,7 +13,7 @@ describe("attemptNotice", () => {
     expect(attemptNotice({ status: "expired", outcome: null }, 1)).toContain("(1 try left)");
     expect(attemptNotice({ status: "failed", outcome: null }, 0)).toContain("No tries left");
   });
-  // 0098 (M12 review S3): only the provider's own refusal or expiry (or never sent) is "did not go through"
+  // 0109 (M12 review S3): only the provider's own refusal or expiry (or never sent) is "did not go through"
   it("CourtBook's own timeout, or no recorded reason: never 'did not go through'", () => {
     for (const a of [{ status: "expired", outcome: null, endReason: "unknown_timeout" }, { status: "expired", outcome: null }, { status: "failed", outcome: null, endReason: null }])
       expect(attemptNotice(a, 2)).toBe("We couldn't confirm that payment. If you were charged, the fee will be refunded. You can try again (2 tries left).");

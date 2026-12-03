@@ -2,7 +2,7 @@ import "server-only";
 import type { PaymentProvider } from "./provider";
 
 /**
- * Provider-independent handling of payment attempts (M12.1, 0094). Three callers share it, so they cannot disagree:
+ * Provider-independent handling of payment attempts (M12.1, 0105). Three callers share it, so they cannot disagree:
  * the provider's callback, the player's return page and the sweeper/reconciliation. Each one only ASKS the provider
  * (attemptStatus) and hands the answer to record_attempt_result, which is idempotent: asking twice, or from two places
  * at once, records a charge once.
@@ -20,7 +20,7 @@ export const PAYMENT_CODES = new Set([
   "not_authenticated", "not_found", "token_required", "wrong_payment_mode", "not_payable", "hold_expired", "attempts_exhausted",
   "attempt_not_found", "evidence_incomplete", "attempt_evidence_conflict", "duplicate_provider_ref", "charge_evidence_conflict",
   "bad_result", "bad_provider", "use_payment_attempts", "payments_not_configured",
-  "account_closed",   // 0097: a closing or closed account starts no new payment
+  "account_closed",   // 0108: a closing or closed account starts no new payment
 ]);
 
 /** The database's refusal as a known code, or `fallback`. The raw message never leaves the server. */
@@ -53,7 +53,7 @@ export async function verifyAndRecord(admin: Rpc, provider: PaymentProvider, att
   if (status.state === "unknown") {
     const made = opts.createdAt ? new Date(opts.createdAt).getTime() : NaN;
     const old = Number.isFinite(made) && (opts.now ?? new Date()).getTime() - made > UNKNOWN_GRACE_MINUTES * 60_000;
-    // 0098 (M1): CourtBook's own inference, recorded as such (end_reason unknown_timeout), never as the provider's expiry
+    // 0109 (M1): CourtBook's own inference, recorded as such (end_reason unknown_timeout), never as the provider's expiry
     status = { state: old ? "unknown_timeout" : "pending" } as const;
   }
   const args = status.state === "succeeded"
@@ -88,7 +88,7 @@ async function rotate(admin: Rpc, attemptId: string, summary: SweepSummary): Pro
  *  `more` (M12.3): more attempts were waiting than this run could ask about — the run is not complete. */
 export type SweepSummary = { checked: number; skipped: number; more?: boolean; outcomes: Record<string, number>; failures: Record<string, number> };
 
-/** attempts_to_check (0094) returns at most this many rows per call. */
+/** attempts_to_check (0105) returns at most this many rows per call. */
 export const SWEEP_MAX_LIMIT = 200;
 
 /**

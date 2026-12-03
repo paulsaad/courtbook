@@ -1,4 +1,4 @@
--- 0097 (draft, M12): a closing or closed account is never confirmed or charged anew through the fee-online path.
+-- 0108 (draft, M12): a closing or closed account is never confirmed or charged anew through the fee-online path.
 --
 -- Found by the adversarial suite (supabase/tests/races/adversarial_m12.mjs, S16, 26 Nov). Between a player closing
 -- their account (close_my_account → account_deletions 'closing') and the data step that cancels their holds
@@ -12,7 +12,7 @@
 --   1. record_attempt_result: a success for a hold whose player is closing/closed is recorded as 'late' — attempt
 --      succeeded, charge 'refund_due' ('not_confirmed'), payment 'refund_due' — and the booking is not confirmed.
 --   2. start_payment_attempt: refused with 'account_closed' for a closing/closed account.
--- Everything else in both functions is exactly 0094's. No table, grant or other function changes.
+-- Everything else in both functions is exactly 0105's. No table, grant or other function changes.
 
 create or replace function start_payment_attempt(p_payment uuid, p_request uuid)
 returns table (attempt_id uuid, attempt_no int, provider text, amount_usd numeric, currency text, status text,
@@ -32,7 +32,7 @@ begin
   select * into p from payments where id = p_payment;
   if not found or p.profile_id is distinct from v_player then raise exception 'not_found'; end if;
   if p.kind <> 'fee_only' then raise exception 'wrong_payment_mode'; end if;
-  -- 0097: a closing or closed account starts no new payment (its open holds are cancelled by the data step)
+  -- 0108: a closing or closed account starts no new payment (its open holds are cancelled by the data step)
   if deletion_requested(v_player) then raise exception 'account_closed'; end if;
 
   perform 1 from clubs where id = p.club_id for share;
@@ -129,7 +129,7 @@ begin
   elsif p_amount <> a.amount_usd then v_outcome := 'wrong_amount'; v_reason := 'wrong_amount';
   elsif p.status = 'paid' then v_outcome := 'duplicate'; v_reason := 'duplicate';
   elsif p.status = 'pending' and b.status = 'pending' and deletion_requested(b.player_id) then
-    -- 0097: money taken after the player closed their account. The account is being deleted, so the booking is never
+    -- 0108: money taken after the player closed their account. The account is being deleted, so the booking is never
     -- confirmed for it; the charge is recorded and owed back, as for any success after the hold ended. (Read without
     -- locking the profile: hold_slot takes profile → court, this path court → profile would invert it. A closure that
     -- commits after this check is the same as closing right after paying: the data step cancels the booking, D1.)
