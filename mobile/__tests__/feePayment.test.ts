@@ -1,3 +1,4 @@
+import { CHECKING_MESSAGE, UNEXPECTED_REFUSAL } from "../lib/feePayment";
 import {
   FEE_TERMS, PAYMENT_SERVER, afterReserve, feeCancelNote, feeLine, keepKeyAfterStart, keepKeyAfterStatus, payView, paymentConfig,
   readStart, readStatus, reservableInApp, safePaymentPage, startProblem, HOLD_ENDED_UNCERTAIN, releaseOutcome, type PaymentStatus } from "../lib/feePayment";
@@ -112,17 +113,18 @@ describe("C: the request key (M12.1 rules: same key → same attempt; never two 
 /** A phone: secure storage that can fail, a server we script, a connection we switch. */
 function phone() {
   const store = new Map<string, string>();
-  const sent: Array<{ path: string; body: Record<string, string> }> = [];
+  const sent: Array<{ path: string; body: Record<string, string>; token?: string }> = [];
   let answers: Array<{ status: number; body: unknown } | null | (() => Promise<{ status: number; body: unknown } | null>)> = [];
   let n = 0, clock = 0;
-  const env = { online: true, storageFails: false };
+  const env = { online: true, storageFails: false, signedIn: "user-a" as string | null };
   const deps: PayDeps = {
     storage: {
       getItem: async (k) => store.get(k) ?? null,
       setItem: async (k, v) => { if (env.storageFails) throw new Error("keystore"); store.set(k, v); },
       removeItem: async (k) => { store.delete(k); },
     },
-    post: async (path, body) => { sent.push({ path, body }); const a = answers.shift(); return typeof a === "function" ? a() : (a ?? null); },
+    post: async (path, body, token) => { sent.push({ path, body, token }); const a = answers.shift(); return typeof a === "function" ? a() : (a ?? null); },
+    session: async () => (env.signedIn ? { userId: env.signedIn, token: `jwt-${env.signedIn}` } : null),
     newKey: () => `key-${++n}`,
     isOnline: () => env.online,
     now: () => (clock += 1_000),
@@ -453,5 +455,69 @@ describe("0109 (M12 review S3): an attempt that ended", () => {
     expect(startProblem({ kind: "ended", state: "expired" }, true)).toBe("That payment page expired. If you were charged, the fee will be refunded.");
     expect(startProblem({ kind: "ended", state: "expired" }, true)).not.toMatch(/Nothing was charged/);
     expect(startProblem({ kind: "ended", state: "failed" }, true)).toMatch(/Nothing was charged/);
+  });
+});
+
+describe("payment-account binding (review 3 Dec): every request carries the initiating account's token, or is not sent", () => {
+  const U = "user-a", B = "booking-1", P = "payment-1";
+  const open = { status: 200, body: { url: "https://pay.example/x", attempt: "a1" } };
+
+  it("start and status go with user-a's own token", async () => {
+    const ph = phone();
+    ph.answer(open, { status: 200, body: { state: "payment_open" } });
+    const c = new PayController(ph.deps);
+    await c.start(U, B, P);
+    await c.check(U, P);
+    expect(ph.sent.map((x) => x.token)).toEqual(["jwt-user-a", "jwt-user-a"]);
+  });
+  it("another account signed in when the start would leave: nothing is sent, the key stays for user-a", async () => {
+    const ph = phone();
+    ph.env.signedIn = "user-b";
+    const c = new PayController(ph.deps);
+    expect(await c.start(U, B, P)).toEqual({ kind: "account-changed" });
+    expect(ph.sent).toEqual([]);
+    expect(storedKey(ph.store, U, P)).toBe("key-1");               // kept: the same attempt if user-a taps again
+  });
+  it("signed out: nothing is sent either", async () => {
+    const ph = phone();
+    ph.env.signedIn = null;
+    expect(await new PayController(ph.deps).start(U, B, P)).toEqual({ kind: "account-changed" });
+    expect(ph.sent).toEqual([]);
+  });
+  it("a status read (or recovery) for user-a while user-b is signed in asks nothing and leaves user-a's entries", async () => {
+    const ph = phone();
+    ph.answer(open);
+    const c = new PayController(ph.deps);
+    await c.start(U, B, P);
+    ph.env.signedIn = "user-b";
+    expect(await c.check(U, P)).toEqual({ kind: "account-changed" });
+    await c.settleOthers(U, "other");
+    expect(ph.sent.length).toBe(1);
+    expect(storedKey(ph.store, U, P)).toBe("key-1");
+  });
+});
+
+describe("payment wording (review 3 Dec, round 4): claims only what the server's evidence supports", () => {
+  it("an unexpected or unknown refusal never says nothing was charged", () => {
+    for (const error of ["something_new", "bad_request", "gateway_error", "internal"]) {
+      const m = startProblem({ kind: "refused", error, final: true }, true)!;
+      expect([error, m]).toEqual([error, expect.not.stringMatching(/nothing was charged/i)]);
+      expect(m).toMatch(/Check payment/);
+    }
+    expect(startProblem({ kind: "refused", error: "something_new", final: true }, true)).toBe(UNEXPECTED_REFUSAL);
+  });
+  it("only a refusal where nothing reached a provider may say so", () => {
+    expect(startProblem({ kind: "refused", error: "payments_not_configured", final: true }, true)).toMatch(/Nothing was charged/);
+  });
+  it("an unknown outcome never promises a duplicate charge is impossible; it says what happens if one occurs", () => {
+    const v = payView({ state: "checking" } as never, { holdLeftMs: null, online: true, busy: false });
+    expect(v.message).toBe(CHECKING_MESSAGE);
+    expect(v.message).not.toMatch(/won't be charged twice|cannot be charged twice|never be charged twice/i);
+    expect(v.message).toMatch(/refunded/);
+    expect(v.message).toMatch(/Don't pay again/);
+  });
+  it("no wording anywhere in the payment texts promises that duplicate charges cannot happen", () => {
+    const src = require("fs").readFileSync(require("path").join(__dirname, "../lib/feePayment.ts"), "utf8");
+    expect(src).not.toMatch(/won't be charged twice|charged twice is impossible|never charged twice/i);
   });
 });

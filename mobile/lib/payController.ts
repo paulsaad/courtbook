@@ -20,8 +20,13 @@ type Record_ = { v: 2; userId: string; entries: StoredPayment[] };
 
 export type PayDeps = {
   storage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };
-  /** POST JSON to the CourtBook server with the player's token; null when there was no usable HTTP answer. */
-  post: (path: "/api/native/pay/start" | "/api/native/pay/status", body: Record<string, string>) => Promise<{ status: number; body: unknown } | null>;
+  /**
+   * POST JSON to the server with THIS token — the initiating account's, never whatever session is current when the
+   * request leaves (payment-account binding, review 3 Dec). null when there was no usable HTTP answer.
+   */
+  post: (path: "/api/native/pay/start" | "/api/native/pay/status", body: Record<string, string>, token: string) => Promise<{ status: number; body: unknown } | null>;
+  /** The stored session right now: whose it is and its access token, read together. */
+  session: () => Promise<{ userId: string; token: string } | null>;
   newKey: () => string;
   isOnline: () => boolean;
   now: () => number;
@@ -97,6 +102,17 @@ export class PayController {
     await this.change(userId, (es) => es.filter((e) => e.paymentId !== paymentId));
   }
 
+  /**
+   * The authorization for a request by `userId`: the current session's token only if that session is `userId`'s.
+   * Every payment request (start, status, recovery) is sent with it, so it can only ever act for, and be read as,
+   * the account the payment belongs to; with another account (or none) signed in, nothing is sent and the stored
+   * entry is left for its owner.
+   */
+  private async authFor(userId: string): Promise<string | null> {
+    const s = await this.deps.session().catch(() => null);
+    return s && s.userId === userId && s.token ? s.token : null;
+  }
+
   /** Busy with a start or a check: a second tap is ignored rather than queued. */
   get busy() { return this.inFlight !== null; }
 
@@ -124,7 +140,9 @@ export class PayController {
         key = (await this.entry(userId, paymentId))?.requestKey ?? null;
         if (!key) return { kind: "not-saved" as const };
       }
-      const res = await this.deps.post("/api/native/pay/start", { paymentId, requestKey: key });
+      const token = await this.authFor(userId);
+      if (!token) return { kind: "account-changed" as const };      // nothing sent; the key stays for its owner
+      const res = await this.deps.post("/api/native/pay/start", { paymentId, requestKey: key }, token);
       const answer = res ? readStart(res.status, res.body) : ({ kind: "unknown" } as const);
       if (!keepKeyAfterStart(answer)) await this.change(userId, (es) => es.map((e) => (e.paymentId === paymentId && e.requestKey === key ? { ...e, requestKey: null } : e)));
       return answer;
@@ -133,7 +151,9 @@ export class PayController {
 
   /** Where one payment stands, and that entry updated from the answer. Not guarded (used by check and settleOthers). */
   private async statusOf(userId: string, paymentId: string): Promise<StatusAnswer> {
-    const res = await this.deps.post("/api/native/pay/status", { paymentId });
+    const token = await this.authFor(userId);
+    if (!token) return { kind: "account-changed" };                  // nothing asked; this account's entries untouched
+    const res = await this.deps.post("/api/native/pay/status", { paymentId }, token);
     const answer = res ? readStatus(res.status, res.body) : ({ kind: "unknown" } as const);
     if (answer.kind === "status") {
       const st = answer.status;

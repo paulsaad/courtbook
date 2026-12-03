@@ -19,10 +19,8 @@ export const FEE_PAYMENTS_ON = payments.enabled;
 /** No answer after this long is "unknown" — never a failure, never retried on its own. */
 export const PAYMENT_CALL_TIMEOUT_MS = 20_000;
 
-async function post(path: string, body: Record<string, string>): Promise<{ status: number; body: unknown } | null> {
+async function post(path: string, body: Record<string, string>, token: string): Promise<{ status: number; body: unknown } | null> {
   if (!payments.enabled) return { status: 503, body: { error: "payments_not_configured", final: true } };
-  const { data } = await supabase.auth.getSession();          // refreshed by supabase-js when it has expired
-  const token = data.session?.access_token;
   if (!token) return { status: 401, body: { error: "not_authenticated", final: true } };
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), PAYMENT_CALL_TIMEOUT_MS);
@@ -49,6 +47,11 @@ export function payController(): PayController {
   return (controller ??= new PayController({
     storage: ChunkedSecureStore,
     post,
+    // the stored session (refreshed by supabase-js when it has expired), read as one: whose it is and its token
+    session: async () => {
+      const s = (await supabase.auth.getSession()).data.session;
+      return s?.user?.id && s.access_token ? { userId: s.user.id, token: s.access_token } : null;
+    },
     newKey: () => Crypto.randomUUID(),
     isOnline: () => onlineManager.isOnline(),
     now: () => Date.now(),

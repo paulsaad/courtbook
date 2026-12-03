@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { router } from "expo-router";
 import { Loading } from "../components/StateView";
 import { useSession } from "../lib/session";
@@ -11,10 +11,16 @@ import { payController } from "../lib/payments";
  */
 export default function PaymentReturn() {
   const session = useSession();
+  const me = session.status === "signed-in" ? session.session.user.id : null;
+  const latest = useRef(me);
+  latest.current = me;
   useEffect(() => {
     if (session.status === "loading") return;
     if (session.status !== "signed-in") { router.replace("/sign-in"); return; }
-    void payController().toRecover(session.session.user.id).then((s) => {
+    const who = session.session.user.id;
+    // only this account's own remembered payments (stored per account); an answer after an account change opens nothing
+    void payController().toRecover(who).then((s) => {
+      if (latest.current !== who) return;
       if (s) router.replace({ pathname: "/pay/[id]", params: { id: s.bookingId } });
       else router.replace("/bookings");
     });
