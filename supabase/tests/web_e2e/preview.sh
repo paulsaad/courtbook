@@ -86,5 +86,8 @@ MATCH_ID=$($PSQL -At -d "$API_DB" -v ON_ERROR_STOP=1 -c "insert into matches (cl
   from clubs where slug = 'batroun' returning id" | head -1)
 $PSQL -q -d "$API_DB" -c "update profiles set roles = '{player,admin}', name = 'Olga Admin' where id = 'e2e00000-0000-4000-8000-000000000007'" >/dev/null
 [ -n "$BOOKING_ID" ] && [ -n "$MATCH_ID" ] || { echo "preview fixtures failed (booking=$BOOKING_ID match=$MATCH_ID)"; exit 2; }
-export PREVIEW_IDS="{\"booking\":\"$BOOKING_ID\",\"match\":\"$MATCH_ID\",\"day\":\"$DAY\",\"player\":\"e2e00000-0000-4000-8000-000000000005\",\"staff\":\"e2e00000-0000-4000-8000-000000000001\",\"admin\":\"e2e00000-0000-4000-8000-000000000007\"}"
+# with M12 (#199): two fee-online bookings, one with the fee kept and one cancelled by the club with the fee owed back
+$PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 -f supabase/tests/web_e2e/preview_fees.sql >/dev/null || { echo "fee fixtures failed"; exit 2; }
+FEES=$($PSQL -At -d "$API_DB" -c "select count(*) from bookings where id in ('e2e0f000-0000-4000-8000-000000000001', 'e2e0f000-0000-4000-8000-000000000002')")
+export PREVIEW_IDS="{\"fees\":$([ "$FEES" = 2 ] && echo true || echo false),\"booking\":\"$BOOKING_ID\",\"match\":\"$MATCH_ID\",\"day\":\"$DAY\",\"player\":\"e2e00000-0000-4000-8000-000000000005\",\"staff\":\"e2e00000-0000-4000-8000-000000000001\",\"admin\":\"e2e00000-0000-4000-8000-000000000007\"}"
 node supabase/tests/web_e2e/preview.mjs
