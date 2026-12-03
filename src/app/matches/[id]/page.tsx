@@ -32,10 +32,11 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   // finished means the match has ended, not merely started (same rule as hide_match)
   const endsAt = m.end_at ? new Date(m.end_at).getTime() : new Date(m.start_at).getTime() + 3 * 60 * 60 * 1000;
   const finished = endsAt < nowMs();
-  const [{ data: people }, { data: msgs }, { data: hidden }] = allLoaded(await Promise.all([
+  const [{ data: people }, { data: msgs }, { data: hidden }, { data: sportRow }] = allLoaded(await Promise.all([
     supabase.rpc("match_participants", { p_match: id }),
     member ? supabase.rpc("match_messages_list", { p_match: id, p_after: null }) : Promise.resolve({ data: [] }),
       supabase.rpc("match_is_hidden", { p_match: id }),
+    supabase.from("sports").select("name_en").eq("code", m.sport).maybeSingle(),   // the catalogue's name, even if since deactivated
   ]), "this game");
   // H11: opening this game marks only this game's own unread notices read (never every notice)
   const marked = await markGameNoticesRead(supabase as never, user.id, id);
@@ -52,7 +53,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
       <div className="flex justify-between text-sm"><Link href="/play" className="text-muted">‹ Find a game</Link><Link href={`/club/${m.club_slug}/matches`} className="text-action">{m.club_name} board ›</Link></div>
       <NoticesRead marked={marked.join(",")} />
       <h1 className="sr-only">Game</h1>
-      <GameHero m={m} tz={tz} />
+      <GameHero m={m} tz={tz} sportName={(sportRow as { name_en?: string } | null)?.name_en} />
       <section className="rounded-2xl border border-grid bg-white p-4">
         <h2 className="mb-2 font-medium">Players {m.joined + 1}/{m.players_needed + 1}</h2>
         {accepted.length > 0 ? (

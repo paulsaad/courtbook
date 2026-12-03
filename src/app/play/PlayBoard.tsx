@@ -10,6 +10,7 @@ import AreaPicker from "@/components/AreaPicker";
 import type { OpenMatch } from "@/components/Discover";
 import { fitLabel, rangeLabel } from "@/lib/levels";
 import { playWindowEnd } from "@/lib/playWindow";
+import { sportLabel } from "@/lib/labels";
 
 const TZ = "Asia/Beirut";
 const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
@@ -24,7 +25,7 @@ export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Go
   // a failed read is said as such, never shown as "no open matches" (W1, audit B2); Try again re-runs it
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
+  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
 
   // restore remembered filters after hydration (deferred so server and first client render match)
   useEffect(() => { const t = setTimeout(() => { setPrefs(readPrefs()); setLoaded(true); }, 0); return () => clearTimeout(t); }, []);

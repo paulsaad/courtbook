@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
-import { sportsInOrder } from "@/lib/labels";
+import { sportsInOrder, sportLabel } from "@/lib/labels";
 import { GROUP_LABEL, GROUP_RANGE, GUIDE, HOW_TO_CHOOSE, INTRO, levelGroup } from "@/lib/levels";
 
 /** "Find your playing level" — the article and the per-sport tables. Public. */
@@ -26,10 +26,10 @@ export default async function LevelsGuide() {
           <div key={g} className="flex gap-3 border-t border-grid px-4 py-3 text-sm"><b className="w-28 shrink-0">{GROUP_LABEL[g]} {GROUP_RANGE[g][0]}–{GROUP_RANGE[g][1]}</b><span className="text-ink/80">{g === "beginner" ? "You are building the basics and becoming comfortable joining games." : g === "intermediate" ? "You can contribute reliably and are learning to handle pressure and make better choices." : "You can execute skills and adapt your decisions as the speed and difficulty increase."}</span></div>
         ))}
       </section>
-      <nav className="-mx-5 flex gap-2 overflow-x-auto px-5">{sports.map((c) => <a key={c} href={`#${c}`} className="chip">{names.get(c) ?? c}</a>)}</nav>
+      <nav className="-mx-5 flex gap-2 overflow-x-auto px-5">{sports.map((c) => <a key={c} href={`#${c}`} className="chip">{sportLabel(c, names.get(c))}</a>)}</nav>
       {sports.map((c) => (
         <section key={c} id={c} className="flex flex-col gap-2 scroll-mt-4">
-          <h2 className="text-xl font-bold">{names.get(c) ?? c}</h2>
+          <h2 className="text-xl font-bold">{sportLabel(c, names.get(c))}</h2>
           <p className="text-sm text-muted">{GUIDE[c].intro}</p>
           <ol className="card divide-y divide-grid overflow-hidden">
             {GUIDE[c].levels.map(({ level, text }) => (

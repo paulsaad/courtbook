@@ -4,7 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { allLoaded, loaded } from "@/lib/load";
 import { loadClubHead } from "@/lib/clubHead";
 import ClubHeader from "../ClubHeader";
-import { codeList } from "@/lib/labels";
+import { codeList, sportList } from "@/lib/labels";
 
 type CoachRow = { coach_id: string; name: string | null; sports: string[]; levels: string[]; price_usd: number; bio: string | null; whatsapp: string | null };
 
@@ -15,7 +15,8 @@ export default async function ClubCoaches({ params }: { params: Promise<{ slug: 
   if (!user) redirect(`/login?next=/club/${slug}/coaches`);
   const { data: club } = loaded(await supabase.from("clubs").select("id, name, slug, open_time, close_time, location_url, town_id, is_demo, lat, lng").eq("slug", slug).single(), "this club");
   if (!club) notFound();
-  const [{ data }, head] = allLoaded(await Promise.all([supabase.rpc("coaches_at_club", { p_club: club.id }), loadClubHead(supabase, club)]), "this club's coaches");
+  const [{ data }, head, { data: sportRows }] = allLoaded(await Promise.all([supabase.rpc("coaches_at_club", { p_club: club.id }), loadClubHead(supabase, club), supabase.from("sports").select("code, name_en")]), "this club's coaches");
+  const sportNames = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((x) => [x.code, x.name_en]));
   const coaches = (data ?? []) as CoachRow[];
 
   return (
@@ -28,7 +29,7 @@ export default async function ClubCoaches({ params }: { params: Promise<{ slug: 
           <li key={c.coach_id}>
             <Link href={`/coaches/${c.coach_id}?club=${club.slug}`} className="block rounded-2xl border border-grid bg-white p-4 active:bg-paper">
               <div className="flex items-baseline justify-between"><span className="text-lg font-medium">{c.name ?? "Coach"}</span><span className="font-semibold">${Number(c.price_usd).toFixed(0)}/h</span></div>
-              <div className="mt-1 text-sm text-muted">{codeList(c.sports)}{c.levels.length ? ` · ${codeList(c.levels)}` : ""}</div>
+              <div className="mt-1 text-sm text-muted">{sportList(c.sports, sportNames)}{c.levels.length ? ` · ${codeList(c.levels)}` : ""}</div>
               {c.bio && <p className="mt-2 line-clamp-2 text-sm">{c.bio}</p>}
             </Link>
           </li>

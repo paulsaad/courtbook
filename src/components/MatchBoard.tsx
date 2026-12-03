@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { clubLocalToUtc, hhmm, todayIn } from "@/lib/time";
 import { actionError, isNetworkFailure } from "@/lib/actionError";
 import { forgetRequest, tokenForRequest, type RequestTokens } from "@/lib/requestToken";
-import { codeLabel } from "@/lib/labels";
+import { sportLabel } from "@/lib/labels";
 
 export type MatchRow = {
   match_id: string; club_id: string; club_name: string; club_slug: string; sport: string; start_at: string; end_at: string | null;
@@ -24,7 +24,7 @@ type MyBooking = { id: string; start_at: string; end_at: string; courts: { name:
 const input = "rounded-xl border border-grid bg-white px-3 py-2.5 text-base outline-none focus:border-action";
 const chip = (on: boolean) => `rounded-xl border px-3 py-2 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
 
-export function MatchCard({ m, tz }: { m: MatchRow; tz: string }) {
+export function MatchCard({ m, tz, sportName }: { m: MatchRow; tz: string; sportName?: string | null }) {
   const spots = m.players_needed - m.joined;
   return (
     <Link href={`/matches/${m.match_id}`} className="block rounded-2xl border border-grid bg-white p-4 active:bg-paper">
@@ -32,14 +32,14 @@ export function MatchCard({ m, tz }: { m: MatchRow; tz: string }) {
         <span className="font-medium">{formatInTimeZone(new Date(m.start_at), tz, "EEE d MMM · HH:mm")}{m.end_at ? `–${hhmm(m.end_at, tz)}` : ""}</span>
         <span className={`rounded-full px-2 py-0.5 text-xs ${m.status === "open" ? "bg-turf-soft text-turf" : "bg-slate-soft text-muted"}`}>{m.status === "open" ? `${spots} spot${spots === 1 ? "" : "s"} left` : m.status === "cancelled" ? "Cancelled" : m.closed_reason === "full" ? "Full" : m.closed_reason === "no_court" ? "Court cancelled" : "Private"}</span>
       </div>
-      <div className="mt-1 text-sm text-muted">{codeLabel(m.sport)} · {rangeLabel(m.level_min, m.level_max, m.level_legacy)}{m.court_name ? ` · ${m.court_name} booked` : ""} · by {m.organizer_name ?? "player"}{m.i_organize ? " (you)" : m.my_status === "accepted" ? " · you're in" : m.my_status === "pending" ? " · requested" : ""}{m.i_organize && m.pending > 0 ? ` · ${m.pending} waiting` : ""}</div>
+      <div className="mt-1 text-sm text-muted">{sportLabel(m.sport, sportName)} · {rangeLabel(m.level_min, m.level_max, m.level_legacy)}{m.court_name ? ` · ${m.court_name} booked` : ""} · by {m.organizer_name ?? "player"}{m.i_organize ? " (you)" : m.my_status === "accepted" ? " · you're in" : m.my_status === "pending" ? " · requested" : ""}{m.i_organize && m.pending > 0 ? ` · ${m.pending} waiting` : ""}</div>
       {!m.i_organize && m.level_min != null && (() => { const f = fitLabel(m.my_level, m.level_min, m.level_max); return <div className={`mt-1 text-xs ${f.tone === "ok" ? "text-turf" : f.tone === "warn" ? "text-sand" : "text-muted"}`}>{f.text}</div>; })()}
       {m.note && <p className="mt-2 text-sm">{m.note}</p>}
     </Link>
   );
 }
 
-export default function MatchBoard({ club, rows, myBookings, sports }: { club: ClubX; rows: MatchRow[]; myBookings: MyBooking[]; sports: { code: string; name_en: string }[] }) {
+export default function MatchBoard({ club, rows, myBookings, sports, sportNames }: { club: ClubX; rows: MatchRow[]; myBookings: MyBooking[]; sports: { code: string; name_en: string }[]; sportNames?: Record<string, string> }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -101,7 +101,7 @@ export default function MatchBoard({ club, rows, myBookings, sports }: { club: C
       )}
 
       {rows.length === 0 && !open && <p className="text-muted">No open matches in the next two weeks. Post one.</p>}
-      <ul className="flex flex-col gap-3">{rows.map((m) => <li key={m.match_id}><MatchCard m={m} tz={club.timezone} /></li>)}</ul>
+      <ul className="flex flex-col gap-3">{rows.map((m) => <li key={m.match_id}><MatchCard m={m} tz={club.timezone} sportName={sportNames?.[m.sport] ?? sports.find((x) => x.code === m.sport)?.name_en} /></li>)}</ul>
     </>
   );
 }

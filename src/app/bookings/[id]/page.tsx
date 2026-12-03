@@ -13,7 +13,7 @@ import { clubPhoneFrom } from "@/lib/clubContactPhone";
 import { bookingStatusLine, paymentLine } from "@/lib/bookingPayment";
 import OpenToPlayers, { type BookingMatch } from "./OpenToPlayers";
 import { Ticket, TicketRow } from "@/components/Ticket";
-import { codeLabel } from "@/lib/labels";
+import { sportLabel } from "@/lib/labels";
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
   const { id } = await params;
@@ -40,7 +40,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
     supabase.from("sports").select("code, name_en"),
   ]), "this booking");
   const match = ((bm ?? []) as NonNullable<BookingMatch>[])[0] ?? null;
-  const sportLabel = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((x) => [x.code, x.name_en]));
+  const sportNames = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((x) => [x.code, x.name_en]));
   const club = b.clubs as unknown as { name: string; slug: string; timezone: string; cancel_cutoff_hours: number; location_url: string | null; payment_mode: string | null; lat: number | string | null; lng: number | string | null };
   const directions = directionsUrl(club.lat, club.lng, club.location_url);
   // What was paid through CourtBook decides the wording, not the club's mode today (it may have changed since):
@@ -86,7 +86,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
       <h1 className="sr-only">{club.name}, {court.name}</h1>
       {/* The app's booking ticket (review 3 Dec): date and time on the emerald band; club, court, status and cancellation
           rows; then the payment box exactly as before, inside the ticket (its wording comes from the payment record) */}
-      <Ticket date={day} start={hhmm(b.start_at, tz)} end={hhmm(b.end_at, tz)} sport={sportLabel.get(court.sport) ?? codeLabel(court.sport)} label={`${club.name}, ${court.name}, ${day}, ${time}`}>
+      <Ticket date={day} start={hhmm(b.start_at, tz)} end={hhmm(b.end_at, tz)} sport={sportLabel(court.sport, sportNames.get(court.sport))} label={`${club.name}, ${court.name}, ${day}, ${time}`}>
         <TicketRow label="Club" value={club.name} />
         <TicketRow label="Court" value={court.name} />
         {bookingStatusLine(b.status)
@@ -126,7 +126,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
       </div>
       </Ticket>
 
-      {upcoming && <OpenToPlayers bookingId={b.id} sport={court.sport} sportName={sportLabel.get(court.sport) ?? court.sport} match={match} />}
+      {upcoming && <OpenToPlayers bookingId={b.id} sport={court.sport} sportName={sportLabel(court.sport, sportNames.get(court.sport))} match={match} />}
 
       {upcoming && (
         <>
