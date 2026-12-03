@@ -110,10 +110,14 @@ for st in steps:
 apply_run = str(next(s["run"] for s in JOBS["live"]["steps"] if s.get("name") == APPLY))
 check("apply runs the previous step's postcheck, then the preflight, then the migrations",
       apply_run.index("$req") < apply_run.index('"$pre"') < apply_run.index("psql \"$DB\" -X -v ON_ERROR_STOP=1 -q -1"))
-want = [f"{n:04d}" for n in list(range(78, 94)) + [99, 100, 101, 102, 104]]
-check("the steps apply 0078–0093, 0099–0102 and 0104, each exactly once, in number order", applied == want)
-check("0102 (chat notices without text) comes right before 0104, with its own read-only preflight and postcheck",
-      steps[-2:] == ["0102", "0104"] and "preflight: supabase/live/chat_0102_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0102").stdout
+want = [f"{n:04d}" for n in list(range(78, 94)) + [99, 100, 101, 102, 103, 104]]
+check("the steps apply 0078–0093, 0099–0103 and 0104, each exactly once, in number order", applied == want)
+check("0103 (table-privilege hardening) comes right before 0104, with its own read-only preflight and postcheck, and an exact rollback",
+      steps[-2] == "0103" and "preflight: supabase/live/privileges_0103_preflight.sql all" in sh("bash", ".github/scripts/live-steps.sh", "0103").stdout
+      and "postcheck: supabase/live/privileges_0103_postcheck.sql all" in sh("bash", ".github/scripts/live-steps.sh", "0103").stdout
+      and pathlib.Path("supabase/rollback/0103_down.sql").is_file())
+check("0102 (chat notices without text) comes right before 0103, with its own read-only preflight and postcheck",
+      steps[-3] == "0102" and "preflight: supabase/live/chat_0102_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0102").stdout
       and "postcheck: supabase/live/chat_0102_postcheck.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0102").stdout)
 check("0102 has no down migration (its undo would restore the chat-text trigger); only a recovery file",
       not pathlib.Path("supabase/rollback/0102_down.sql").exists() and pathlib.Path("supabase/rollback/0102_recovery.sql").is_file()
