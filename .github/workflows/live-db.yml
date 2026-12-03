@@ -14,7 +14,10 @@ name: Live database (production)
 # undo / rollback, payment migrations 0094–0098, or anything on staging. Every check opens the session read only.
 #
 # Steps (input "step", only in this order; each preflight refuses any other state): launch1-0078-0084, 0085,
-# rc-0086-0092, 0093, 0099, 0100, 0101, 0102. The map is .github/scripts/live-steps.sh.
+# rc-0086-0092, 0093, 0099, 0100, 0101, 0102, 0111, 0112. The map is .github/scripts/live-steps.sh.
+# 0111 (photo pre-approval) and 0112 (Apple token storage) also need input "authorize" set to that step's own live
+# phrase (live-steps.sh --authorize <step>); the guard refuses anything else before Paul is asked to approve, and the
+# apply step checks it again. The staging phrases are different, so a staging approval never applies anything here.
 #
 # Credentials (G1/G2, B9): LIVE_DB_URL exists only in the GitHub environment live-db (deployment branch main,
 # required reviewer Paul), and only for the rollout session: added before, deleted the same day. The guard job holds
@@ -37,10 +40,14 @@ on:
       step:
         description: "preflight, apply, postcheck: the rollout step (only in this order)"
         type: choice
-        options: [launch1-0078-0084, "0085", rc-0086-0092, "0093", "0099", "0100", "0101", "0102"]
+        options: [launch1-0078-0084, "0085", rc-0086-0092, "0093", "0099", "0100", "0101", "0102", "0111", "0112"]
         default: launch1-0078-0084
       confirm_ref:
         description: "every action: the live project ref, typed exactly (lgujfbwunokobjxlvpuf)"
+        type: string
+        default: ""
+      authorize:
+        description: "apply 0111 or 0112 only: that step's own live authorization, typed exactly: 'apply 0111 photo pre-approval on live' or 'apply 0112 apple token storage on live'. Empty for every other step"
         type: string
         default: ""
       backup_run_id:
@@ -78,9 +85,19 @@ jobs:
           REF: ${{ github.ref }}
           ACTION: ${{ inputs.action }}
           CONFIRM: ${{ inputs.confirm_ref }}
+          STEP: ${{ inputs.step }}
+          AUTHORIZE: ${{ inputs.authorize }}
         run: |
           [ "$REF" = refs/heads/main ] || { echo "::error::The live database is changed or checked only from main (this run: $REF). Nothing done."; exit 1; }
           [ "$CONFIRM" = "$LIVE_REF" ] || { echo "::error::confirm_ref must be the live project ref, typed exactly. Nothing done."; exit 1; }
+          if [ "$ACTION" = apply ]; then
+            phrase=$(bash .github/scripts/live-steps.sh --authorize "$STEP") || { echo "::error::unknown step. Nothing done."; exit 1; }
+            if [ "$phrase" = none ]; then
+              [ -z "$AUTHORIZE" ] || { echo "::error::authorize is only for 0111 and 0112; leave it empty for $STEP. Nothing done."; exit 1; }
+            else
+              [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$STEP needs its own authorization: authorize must be exactly '$phrase'. Nothing done."; exit 1; }
+            fi
+          fi
           echo "Action $ACTION from main @ ${GITHUB_SHA::7}; target: live project $LIVE_REF."
       - name: Verified live backup from the last 12 hours (apply only)
         if: inputs.action == 'apply'
@@ -107,6 +124,7 @@ jobs:
       LIVE_REF: lgujfbwunokobjxlvpuf
       STAGING_REF: pwznauyioqykdwodwpvx
       STEP: ${{ inputs.step }}
+      AUTHORIZE: ${{ inputs.authorize }}
       # libpq verifies the server certificate against the reviewed Supabase CA and the host name (live-ca-check.sh;
       # live-target.py refuses any sslmode other than verify-full in the string itself)
       PGSSLMODE: verify-full
@@ -176,6 +194,11 @@ jobs:
           read -r pre premode <<<"$(echo "$plan" | sed -n 's/^preflight: //p')"
           read -r post postmode <<<"$(echo "$plan" | sed -n 's/^postcheck: //p')"
           read -r req reqmode <<<"$(echo "$plan" | sed -n 's/^requires: //p')"
+          phrase=$(echo "$plan" | sed -n 's/^authorize: //p')
+          if [ "$phrase" != none ]; then
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$STEP needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            echo "$STEP: authorized ('$phrase')"
+          fi
           if [ "$req" != none ]; then
             echo "$STEP: checking the previous step is in place (its postcheck)"
             bash .github/scripts/run-check.sh "$DB" "$req" "$reqmode" \
