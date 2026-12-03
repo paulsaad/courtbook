@@ -7,20 +7,28 @@ Everything a client may do with photos. The database decides who may see what; t
   request. A request carrying an Authorization header is judged by the token only and never by a cookie.
 - **Body:** `multipart/form-data`, one field `file`. Any other field is ignored: the photo is always the caller's.
 - **Accepted:** JPEG, PNG or WebP, judged by the bytes (name and declared type are ignored), at most **4 MB** and
-  **40 million pixels**. The app should send a JPEG with the longer side ≤ 1024 px.
+  **40 million pixels**. The whole request may be at most 4 MB + 64 KB; it is measured while it is read, before any
+  parsing (a larger declared length is refused unread). Vercel's own function body ceiling is 4.5 MB. The app should send a JPEG with the longer side ≤ 1024 px.
 - **Stored:** a new 256 × 256 WebP ≤ 64 KB, EXIF and location removed; an animation keeps its first frame.
 - **Limit:** 10 attempts per account per hour, counted before decoding.
 
 | Status | Body | Meaning | App text |
 |---|---|---|---|
 | 200 | `{ "version": n }` | stored; `n` is new and higher than any earlier version | — |
-| 400 | `{ error }` | no `file` field (also an interrupted upload) | "Choose a photo to upload." |
-| 401 | `{ error }` | no, malformed, expired or revoked token | session ended: sign in again |
+| 400 | `{ error }` | no `file` field, malformed or non-multipart body, or an interrupted upload | "Choose a photo to upload." |
+| 401 | `{ error }` | no or malformed header, or Supabase Auth refuses the token (bad signature, expired, unknown user, or a session Auth no longer accepts) | session ended: sign in again |
 | 403 | `{ error }` | account closed or suspended (website only: cross-site request) | the error text as sent |
-| 413 | `{ error }` | over 4 MB, or too many pixels | "That photo is too large. Please pick a smaller one." |
+| 413 | `{ error }` | the file over 4 MB, the request over 4 MB + 64 KB, or too many pixels | "That photo is too large. Please pick a smaller one." |
 | 415 | `{ error }` | not a JPEG, PNG or WebP image | "That file is not a photo we can read. Try a JPEG, PNG or WebP." |
 | 429 | `{ error }` | more than 10 attempts in the hour | the error text as sent |
 | 500 | `{ error }` | server or database problem | try again; keep the old photo |
+
+**What "refused token" does and does not guarantee.** The server asks Supabase Auth about every token (it does not trust
+the token's own claims). A malformed, forged or expired token is always refused. A token whose session was signed out
+is refused only if Supabase Auth checks that session when asked; an access token can otherwise stay usable until it
+expires (one hour by default). We do not claim instant revocation; staging test S-REVOKE (sign out everywhere, then
+reuse the old token) records the actual behaviour. Account state is checked separately on every upload: a closed or
+suspended account is refused whatever its token.
 
 ## Remove — `DELETE /api/player-photo` (same auth), or the database function `remove_player_photo()`
 200 `{ "removed": true }` whether or not a photo existed. Always the caller's own photo.

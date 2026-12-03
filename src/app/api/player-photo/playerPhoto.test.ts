@@ -108,6 +108,33 @@ describe("processPhoto", () => {
   });
 });
 
+describe("the body is measured before it is parsed (review 3 Dec)", () => {
+  const raw = (body: BodyInit | null, headers: Record<string, string>) =>
+    upload.POST(new Request(`${SITE}/api/player-photo`, { method: "POST", headers: { origin: SITE, "sec-fetch-site": "same-origin", ...headers }, body, duplex: "half" } as RequestInit));
+  it("a declared length over the cap is refused (413) without reading or counting anything", async () => {
+    const res = await raw("x", { "content-type": "multipart/form-data; boundary=b", "content-length": String(shared.PHOTO.maxBody + 1) });
+    expect(res.status).toBe(413);
+    expect(calls).toEqual([]);
+  });
+  it("a body larger than the cap with no or a false length is cut off at the cap (413), never parsed", async () => {
+    let sent = 0;
+    const endless = new ReadableStream({ pull(c) { sent += 65536; c.enqueue(new Uint8Array(65536)); if (sent > 50 * 1024 * 1024) c.close(); } });
+    const res = await raw(endless, { "content-type": "multipart/form-data; boundary=b" });
+    expect(res.status).toBe(413);
+    expect(sent).toBeLessThan(shared.PHOTO.maxBody + 3 * 65536);   // stopped reading at the cap, not 50 MB
+    expect(calls).toEqual([]);
+  });
+  it("malformed multipart, or not multipart at all, is 400 and nothing is counted", async () => {
+    expect((await raw("--b\r\ngarbage", { "content-type": "multipart/form-data; boundary=b" })).status).toBe(400);
+    expect((await raw("{}", { "content-type": "application/json" })).status).toBe(400);
+    expect(calls).toEqual([]);
+  });
+  it("a photo just under the limit still fits in the body cap with its multipart wrapping", async () => {
+    expect(shared.PHOTO.maxBody).toBeLessThan(4.5 * 1000 * 1000);   // under Vercel's function body ceiling
+    expect(shared.PHOTO.maxBody - shared.PHOTO.maxInput).toBeGreaterThanOrEqual(64 * 1024);
+  });
+});
+
 describe("formats: decided by the bytes, only JPEG, PNG and WebP (WP2.2)", () => {
   const pic = (fmt: "png" | "webp" | "jpeg" | "gif" | "tiff") => sharp({ create: { width: 300, height: 200, channels: 3, background: { r: 10, g: 120, b: 60 } } })[fmt]().toBuffer();
   it.each(["jpeg", "png", "webp"] as const)("%s is accepted and becomes a 256 px WebP", async (fmt) => {
