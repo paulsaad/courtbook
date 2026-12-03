@@ -16,7 +16,7 @@ const mockBooking: { current: unknown } = { current: null };
 jest.mock("../lib/bookings", () => ({
   ...jest.requireActual("../lib/bookings"),
   useBooking: () => ({ isPending: false, isError: false, data: mockBooking.current, refetch: jest.fn() }),
-  usePayment: () => ({ data: null, isSuccess: true }),   // loaded, no payment record (M12: before loading the row says "Checking…")
+  usePayment: () => ({ data: undefined }),
 }));
 
 import { render, screen } from "@testing-library/react-native";
@@ -56,6 +56,7 @@ describe("booking screen: what a pay-at-desk booking says about paying (N5)", ()
     // usePayment is mocked with no payment, so the row says so; it used to say "Paid" regardless (paymentStatus.test)
     await show({ ...booking(48, "simulated"), status: "cancelled" });
     expect(screen.queryByText("Nothing was paid through CourtBook")).toBeNull();
+    // M12 line: an in-app club's payment row waits for its payment record (M12.4), so no "Paid" without one
     expect(screen.queryByText(/\$30 at the club/)).toBeNull();
     expect(screen.getByText("No payment on record")).toBeTruthy();
     expect(screen.queryByText("Paid")).toBeNull();
