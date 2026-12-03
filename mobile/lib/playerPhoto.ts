@@ -3,6 +3,7 @@ import { onlineManager } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { installedVariant } from "./appIdentity";
 import { DELETION_SERVER } from "./appleDeletionNative";
+import { useSession } from "./session";
 import type { Variant } from "./variant";
 
 /**
@@ -43,31 +44,59 @@ export const PHOTO_TEXT = {
   signedOut: "Sign in again, then try once more.",
   failed: "Your photo couldn't be saved. Your previous photo is unchanged. Try again.",
   removeFailed: "Your photo couldn't be removed. Try again.",
+  removeUnconfirmed: "We couldn't confirm whether your photo was removed. Check your profile again in a moment.",
   saved: "Photo saved.",
   removed: "Photo removed.",
 } as const;
 
-/** uncertain: the photo may have been stored (no answer): the caller re-reads the server, never retries on its own */
-export type UploadResult = { ok: true; version: number } | { ok: false; message: string; uncertain?: true };
+/**
+ * uncertain: the photo may have been stored (no answer): the caller re-reads the server, never retries on its own.
+ * aborted: the account that started this is no longer the one signed in (or the screen that started it has gone):
+ * nothing was sent, and the result is for nobody.
+ */
+export type UploadResult = { ok: true; version: number } | { ok: false; message: string; uncertain?: true; aborted?: true };
 
-/** A picked image, ready to send: its local file, type and size. */
-export type Prepared = { uri: string; type: string; size: number | null };
+/** A picked image, ready to send: its local file, type and size, and the temporary files made for it (deleted after). */
+export type Prepared = { uri: string; type: string; size: number | null; temp?: string[] };
+
+/** The signed-in account and its access token, read together from one session. */
+export type Authorized = { userId: string; token: string };
 
 export type UploadDeps = {
   online: () => boolean;
-  token: () => Promise<string | null>;
+  session: () => Promise<Authorized | null>;
   server: string | null;
   send: (url: string, token: string, file: Prepared) => Promise<{ status: number; body: unknown }>;
 };
+export type RemoveDeps = Omit<UploadDeps, "send"> & {
+  remove: (url: string, token: string) => Promise<{ status: number; body: unknown }>;
+};
+
+const ABORTED = { ok: false as const, message: "", aborted: true as const };
+
+/**
+ * The authorization for a write by `forUser`: the current session's token, only if that session is `forUser`'s and the
+ * operation is still wanted. Every write sends this token explicitly, so the server applies it to `forUser` and to
+ * nobody else, whatever happens to the stored session afterwards (review of #194, 3 Dec: a token read from "the current
+ * session" after an account switch would have written to the other account).
+ */
+async function authorizeFor(forUser: string, d: { session: () => Promise<Authorized | null> }, live: () => boolean) {
+  if (!live()) return null;
+  const s = await d.session().catch(() => null);
+  if (!live() || !s || s.userId !== forUser || !s.token) return null;
+  return s;
+}
 
 /** Maps the route's answers to the player's words. Nothing is retried: the route counts every attempt. */
-export async function uploadPhoto(file: Prepared, d: UploadDeps): Promise<UploadResult> {
+export async function uploadPhoto(file: Prepared, d: UploadDeps, forUser: string, live: () => boolean = () => true): Promise<UploadResult> {
+  if (!live()) return ABORTED;
   if (!d.online()) return { ok: false, message: PHOTO_TEXT.offline };
   if (file.size != null && file.size > MAX_UPLOAD) return { ok: false, message: PHOTO_TEXT.tooLarge };
-  const token = await d.token();
-  if (!token || !d.server) return { ok: false, message: PHOTO_TEXT.signedOut };
+  if (!d.server) return { ok: false, message: PHOTO_TEXT.signedOut };
+  const auth = await authorizeFor(forUser, d, live);
+  if (!auth) return live() ? { ok: false, message: PHOTO_TEXT.signedOut } : ABORTED;
   let r: { status: number; body: unknown };
-  try { r = await d.send(`${d.server}/api/player-photo`, token, file); }
+  try { r = await d.send(`${d.server}/api/player-photo`, auth.token, file); }
   catch { return { ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true }; }   // sent, no answer: it may be stored
   const body = r.body as { version?: unknown; error?: unknown } | null;
   const said = typeof body?.error === "string" && body.error.trim() ? body.error.trim().slice(0, 200) : null;
@@ -82,9 +111,14 @@ export async function uploadPhoto(file: Prepared, d: UploadDeps): Promise<Upload
   return { ok: false, message: PHOTO_TEXT.failed };
 }
 
+async function currentSession(): Promise<Authorized | null> {
+  const s = (await supabase.auth.getSession()).data.session;
+  return s?.user?.id && s.access_token ? { userId: s.user.id, token: s.access_token } : null;
+}
+
 export const liveUploadDeps = (): UploadDeps => ({
   online: () => onlineManager.isOnline(),
-  token: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
+  session: currentSession,
   server: installedVariant ? PHOTO_SERVER[installedVariant] : null,
   send: async (url, token, file) => {
     const form = new FormData();
@@ -94,10 +128,32 @@ export const liveUploadDeps = (): UploadDeps => ({
   },
 });
 
-export async function removePhoto(): Promise<{ ok: boolean; message?: string }> {
-  if (!onlineManager.isOnline()) return { ok: false, message: PHOTO_TEXT.offline };
-  const { error } = await supabase.rpc("remove_player_photo");
-  return error ? { ok: false, message: PHOTO_TEXT.removeFailed } : { ok: true };
+export const liveRemoveDeps = (): RemoveDeps => ({
+  online: () => onlineManager.isOnline(),
+  session: currentSession,
+  server: installedVariant ? PHOTO_SERVER[installedVariant] : null,
+  remove: async (url, token) => {
+    const res = await fetch(url, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+    return { status: res.status, body: await res.json().catch(() => null) };
+  },
+});
+
+/**
+ * Removes `forUser`'s photo through the website route (DELETE, contract #189) with `forUser`'s own token, so it can only
+ * ever remove that account's photo. No answer: "not confirmed" and the caller re-reads; never retried.
+ */
+export async function removePhoto(d: RemoveDeps, forUser: string, live: () => boolean = () => true): Promise<{ ok: boolean; message?: string; aborted?: true }> {
+  if (!live()) return ABORTED;
+  if (!d.online()) return { ok: false, message: PHOTO_TEXT.offline };
+  if (!d.server) return { ok: false, message: PHOTO_TEXT.signedOut };
+  const auth = await authorizeFor(forUser, d, live);
+  if (!auth) return live() ? { ok: false, message: PHOTO_TEXT.signedOut } : ABORTED;
+  let r: { status: number; body: unknown };
+  try { r = await d.remove(`${d.server}/api/player-photo`, auth.token); }
+  catch { return { ok: false, message: PHOTO_TEXT.removeUnconfirmed }; }
+  if (r.status === 200) return { ok: true };
+  if (r.status === 401) return { ok: false, message: PHOTO_TEXT.signedOut };
+  return { ok: false, message: PHOTO_TEXT.removeFailed };
 }
 
 /** "\x89504e…" (PostgREST bytea) → base64. */
@@ -116,17 +172,31 @@ export function byteaToBase64(hex: string): string | null {
   return out;
 }
 
+/**
+ * Every protected key carries the viewer: an answer read for account A is filed under A, so even a late answer that
+ * lands after B signed in is never shown to B (the cache is also emptied on every account change, lib/session.tsx).
+ */
 export const photoKeys = {
-  versions: (match: string) => ["photo-versions", match] as const,
-  mine: (user: string | null) => ["my-photo-version", user] as const,
-  image: (subject: string, version: number) => ["photo", subject, version] as const,
+  versions: (viewer: string, match: string) => ["photo-versions", viewer, match] as const,
+  mine: (user: string) => ["my-photo-version", user] as const,
+  image: (viewer: string, subject: string, version: number) => ["photo", viewer, subject, version] as const,
 };
 
-/** Who in this game has a photo the signed-in player may see, and its version. Empty when signed out or on error. */
+function useViewer(): string | null {
+  const s = useSession();
+  return s.status === "signed-in" ? s.session.user.id : null;
+}
+
+/**
+ * Who in this game has a photo the signed-in player may see, and its version. Fails closed: signed out, an error, or a
+ * re-read that failed (the earlier answer may be out of date: a block, a removal, the 30 days ending) all mean no
+ * photos, initials for everyone, until a read succeeds.
+ */
 export function useMatchPhotoVersions(matchId: string | null | undefined, signedIn: boolean) {
-  return useQuery({
-    queryKey: photoKeys.versions(matchId ?? ""),
-    enabled: !!matchId && signedIn,
+  const viewer = useViewer();
+  const q = useQuery({
+    queryKey: photoKeys.versions(viewer ?? "", matchId ?? ""),
+    enabled: !!matchId && signedIn && !!viewer,
     refetchOnMount: "always",   // contract: re-read whenever the game screen is shown (a block or a removal shows at once)
     queryFn: async () => {
       const { data, error } = await supabase.rpc("match_photo_versions", { p_match: matchId });
@@ -134,25 +204,30 @@ export function useMatchPhotoVersions(matchId: string | null | undefined, signed
       return new Map(((data ?? []) as { profile_id: string; version: number }[]).map((r) => [r.profile_id, r.version]));
     },
   });
+  return { ...q, data: !viewer || q.isError ? undefined : q.data };
 }
 
+/** My own photo's version, only while `userId` is the account signed in. */
 export function useMyPhotoVersion(userId: string | null) {
-  return useQuery({
-    queryKey: photoKeys.mine(userId),
-    enabled: !!userId,
+  const viewer = useViewer();
+  const q = useQuery({
+    queryKey: photoKeys.mine(userId ?? ""),
+    enabled: !!userId && viewer === userId,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("my_photo_version");
       if (error) throw error;
       return (data as number | null) ?? null;
     },
   });
+  return { ...q, data: viewer === userId ? q.data : undefined };
 }
 
 /** The image as a data URI, for one version. A version that is no longer the current one (replaced) reads as none. */
 export function usePhotoImage(subject: string | null | undefined, version: number | null | undefined) {
+  const viewer = useViewer();
   return useQuery({
-    queryKey: photoKeys.image(subject ?? "", version ?? 0),
-    enabled: !!subject && version != null,
+    queryKey: photoKeys.image(viewer ?? "", subject ?? "", version ?? 0),
+    enabled: !!viewer && !!subject && version != null,
     staleTime: Infinity,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("player_photo", { p_subject: subject });

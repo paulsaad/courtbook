@@ -6,9 +6,10 @@ import { AlertText, Text } from "./Text";
 import { initials } from "../lib/profile";
 import { color, font, MAX_FONT_SCALE } from "../lib/theme";
 import {
-  liveUploadDeps, PHOTO_TEXT, removePhoto, uploadPhoto, useMyPhotoVersion, usePhotoChanged, usePhotoImage, type Prepared, type UploadDeps,
+  liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, removePhoto, uploadPhoto, useMyPhotoVersion, usePhotoChanged, usePhotoImage,
+  type Prepared, type RemoveDeps, type UploadDeps,
 } from "../lib/playerPhoto";
-import { pickSquarePhoto } from "../lib/photoPicker";
+import { deleteTemp, pickSquarePhoto } from "../lib/photoPicker";
 
 /** B3: my own picture on Profile (initials when none), in the existing round frame. */
 export function MyPhoto({ userId, name, style }: { userId: string; name: string | null; style: object }) {
@@ -25,49 +26,80 @@ export function MyPhoto({ userId, name, style }: { userId: string; name: string 
 /**
  * B3: Add / Change / Remove photo. Optional. A failed upload keeps the previous photo (the server writes only a
  * finished image); removing asks first. Offline: nothing is sent, and the player is told.
+ *
+ * Every write belongs to the account that started it (review of #194, 3 Dec). The operation records that account and an
+ * epoch; the epoch moves on when this screen goes away or the account changes, which ends the operation: whatever is
+ * pending (the picker, the preparation, the confirmation, the server's answer) can no longer act. The write itself is
+ * sent with that account's own token, read from a session that must still be that account's (lib/playerPhoto.ts), so it
+ * cannot reach another account even if the stored session changes while it is in flight. One operation at a time,
+ * from the first tap (a ref, not the busy state, which only takes effect a render later).
  */
-export function ProfilePhotoActions({ userId, pick, deps, remove }: {
+export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }: {
   userId: string;
   pick?: () => Promise<Prepared | null>;
   deps?: () => UploadDeps;
-  remove?: () => Promise<{ ok: boolean; message?: string }>;
+  removeDeps?: () => RemoveDeps;
+  cleanup?: (uris: readonly string[] | undefined) => void;
 }) {
   const v = useMyPhotoVersion(userId);
   const changed = usePhotoChanged();
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const has = v.data != null;
-  // An answer that arrives after this account was signed out or switched says nothing about the account now shown.
-  const owner = useRef(userId);
-  useEffect(() => { owner.current = userId; setSaid(null); setBusy(null); }, [userId]);
-  const mine = (id: string) => owner.current === id;
+  const epoch = useRef(0);
+  const running = useRef(false);
+  useEffect(() => {
+    epoch.current += 1;
+    setSaid(null);
+    setBusy(null);
+    return () => { epoch.current += 1; running.current = false; };
+  }, [userId]);
+  const begin = () => { const e = epoch.current; return () => epoch.current === e; };
+  const removeTemp = cleanup ?? deleteTemp;
 
   async function choose() {
-    setSaid(null);
+    if (running.current) return;
+    running.current = true;
     const who = userId;
-    let file: Prepared | null;
-    try { file = await (pick ?? pickSquarePhoto)(); } catch { if (mine(who)) setSaid({ ok: false, text: PHOTO_TEXT.prepareFailed }); return; }
-    if (!file || !mine(who)) return;                               // cancelled (or another account now): nothing sent
-    setBusy("upload");
-    const r = await uploadPhoto(file, (deps ?? liveUploadDeps)());
-    changed();                                                      // whatever happened, the server's version is read again
-    if (!mine(who)) return;
-    setBusy(null);
-    if (r.ok) setSaid({ ok: true, text: PHOTO_TEXT.saved }); else setSaid({ ok: false, text: r.message });
+    const live = begin();
+    let file: Prepared | null = null;
+    try {
+      setSaid(null);
+      try { file = await (pick ?? pickSquarePhoto)(); }
+      catch { if (live()) setSaid({ ok: false, text: PHOTO_TEXT.prepareFailed }); return; }
+      if (!file || !live()) return;                                 // cancelled, or the account or screen changed: nothing sent
+      setBusy("upload");
+      const r = await uploadPhoto(file, (deps ?? liveUploadDeps)(), who, live);
+      if (!live() || ("aborted" in r && r.aborted)) return;
+      changed();                                                    // whatever happened, the server's version is read again
+      setBusy(null);
+      if (r.ok) setSaid({ ok: true, text: PHOTO_TEXT.saved }); else setSaid({ ok: false, text: r.message });
+    } finally {
+      removeTemp(file?.temp);
+      if (live()) { running.current = false; setBusy((b) => (b === "upload" ? null : b)); }
+    }
   }
 
   function confirmRemove() {
+    if (running.current) return;
     setSaid(null);
+    const who = userId;
+    const live = begin();
     Alert.alert(PHOTO_TEXT.removeTitle, PHOTO_TEXT.removeBody, [
       { text: "Cancel", style: "cancel" },
       { text: PHOTO_TEXT.remove, style: "destructive", onPress: async () => {
-        const who = userId;
-        setBusy("remove");
-        const r = await (remove ?? removePhoto)();
-        changed();
-        if (!mine(who)) return;
-        setBusy(null);
-        if (r.ok) setSaid({ ok: true, text: PHOTO_TEXT.removed }); else setSaid({ ok: false, text: r.message ?? PHOTO_TEXT.removeFailed });
+        if (!live() || running.current) return;                    // a confirmation left open across an account change does nothing
+        running.current = true;
+        try {
+          setBusy("remove");
+          const r = await removePhoto((removeDeps ?? liveRemoveDeps)(), who, live);
+          if (!live() || r.aborted) return;
+          changed();
+          setBusy(null);
+          if (r.ok) setSaid({ ok: true, text: PHOTO_TEXT.removed }); else setSaid({ ok: false, text: r.message ?? PHOTO_TEXT.removeFailed });
+        } finally {
+          if (live()) running.current = false;
+        }
       } },
     ]);
   }

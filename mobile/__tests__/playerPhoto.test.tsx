@@ -7,6 +7,8 @@
 const mockRpc = jest.fn();
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...a), auth: { getSession: jest.fn() } } }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
+const mockViewer = { id: "me" as string | null };
+jest.mock("../lib/session", () => ({ useSession: () => (mockViewer.id ? { status: "signed-in", session: { user: { id: mockViewer.id } } } : { status: "signed-out" }) }));
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -14,38 +16,42 @@ import { Alert } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { byteaToBase64, MAX_UPLOAD, PHOTO_TEXT, uploadPhoto, type UploadDeps } from "../lib/playerPhoto";
+import { byteaToBase64, MAX_UPLOAD, PHOTO_TEXT, uploadPhoto, type RemoveDeps, type UploadDeps } from "../lib/playerPhoto";
 import { PHOTO_REPORT, PLAYER_REPORT_REASONS, REPORT_REASONS, reportArgs } from "../lib/safety";
 import { Avatar } from "../components/Avatar";
 import { ProfilePhotoActions } from "../components/ProfilePhoto";
 
 const file = { uri: "file:///p.jpg", type: "image/jpeg", size: 200_000 };
-const deps = (o: Partial<UploadDeps> = {}): UploadDeps & { send: jest.Mock } => ({
-  online: () => true, token: async () => "tok", server: "https://staging.example",
+const deps = (o: Partial<UploadDeps> = {}): UploadDeps & { send: jest.Mock; session: jest.Mock } => ({
+  online: () => true, session: jest.fn(async () => ({ userId: "me", token: "tok" })), server: "https://staging.example",
   send: jest.fn(async () => ({ status: 200, body: { version: 42 } })), ...o,
 }) as never;
+const removeDeps = (o: Partial<RemoveDeps> = {}): RemoveDeps & { remove: jest.Mock; session: jest.Mock } => ({
+  online: () => true, session: jest.fn(async () => ({ userId: "me", token: "tok-me" })), server: "https://staging.example",
+  remove: jest.fn(async () => ({ status: 200, body: { removed: true } })), ...o,
+}) as never;
 const wrap = (children: ReactNode) => <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>;
-beforeEach(() => { jest.clearAllMocks(); });
+beforeEach(() => { jest.clearAllMocks(); mockViewer.id = "me"; });
 
 describe("uploading", () => {
   it("sends the prepared photo to the website's route with the player's bearer token; returns the new version", async () => {
     const d = deps();
-    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: true, version: 42 });
+    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: true, version: 42 });
     expect(d.send).toHaveBeenCalledWith("https://staging.example/api/player-photo", "tok", file);
   });
   it("offline: nothing is sent", async () => {
     const d = deps({ online: () => false });
-    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message: PHOTO_TEXT.offline });
+    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: PHOTO_TEXT.offline });
     expect(d.send).not.toHaveBeenCalled();
   });
   it("larger than the server accepts: refused on the phone, nothing sent", async () => {
     const d = deps();
-    await expect(uploadPhoto({ ...file, size: MAX_UPLOAD + 1 }, d)).resolves.toEqual({ ok: false, message: PHOTO_TEXT.tooLarge });
+    await expect(uploadPhoto({ ...file, size: MAX_UPLOAD + 1 }, d, "me")).resolves.toEqual({ ok: false, message: PHOTO_TEXT.tooLarge });
     expect(d.send).not.toHaveBeenCalled();
   });
   it("no session: nothing sent", async () => {
-    const d = deps({ token: async () => null });
-    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message: PHOTO_TEXT.signedOut });
+    const d = deps({ session: jest.fn(async () => null) });
+    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: PHOTO_TEXT.signedOut });
     expect(d.send).not.toHaveBeenCalled();
   });
   // Main's contract, docs/profile-photo/API.md (#189)
@@ -54,24 +60,24 @@ describe("uploading", () => {
     [415, PHOTO_TEXT.notImage], [429, PHOTO_TEXT.tooMany], [500, PHOTO_TEXT.failed], [502, PHOTO_TEXT.failed],
   ])("the route answers %i → %s (sent once, never retried)", async (status, message) => {
     const d = deps({ send: jest.fn(async () => ({ status, body: null })) });
-    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message });
+    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message });
     expect(d.send).toHaveBeenCalledTimes(1);
   });
   it.each([403, 429])("%i: the server's own sentence is shown (contract)", async (status) => {
     const d = deps({ send: jest.fn(async () => ({ status, body: { error: "Your account is suspended, so you cannot change your photo." } })) });
-    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message: "Your account is suspended, so you cannot change your photo." });
+    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: "Your account is suspended, so you cannot change your photo." });
   });
   it("the unreadable-image text never mentions HEIC (the server accepts JPEG, PNG, WebP; the phone sends JPEG)", () => {
     expect(PHOTO_TEXT.notImage).toBe("That file is not a photo we can read. Try a JPEG, PNG or WebP.");
   });
   it("sent but no answer (network): NOT 'failed' — it may be stored; uncertain, not retried", async () => {
     const d = deps({ send: jest.fn(async () => { throw new TypeError("Network request failed"); }) });
-    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true });
+    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true });
     expect(d.send).toHaveBeenCalledTimes(1);
   });
   it("200 without a readable version: stored but unreadable answer → uncertain", async () => {
     const d = deps({ send: jest.fn(async () => ({ status: 200, body: {} })) });
-    await expect(uploadPhoto(file, d)).resolves.toEqual({ ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true });
+    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true });
   });
 });
 
@@ -105,7 +111,7 @@ describe("reading", () => {
     mockRpc.mockResolvedValue({ data: [{ image: "\\x4d616e", version: 8 }], error: null });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     await render(<QueryClientProvider client={qc}><Avatar id="p1" name="Rana" version={7} /></QueryClientProvider>);
-    await waitFor(() => expect(qc.getQueryState(["photo", "p1", 7])?.status).toBe("success"));   // the answer is in, not pending
+    await waitFor(() => expect(qc.getQueryState(["photo", "me", "p1", 7])?.status).toBe("success"));   // the answer is in, not pending
     await act(() => new Promise((r) => setTimeout(r, 50)));                                     // and the screen has drawn it (React Query notifies on a timer)
     expect(screen.queryByTestId("avatar-photo-p1", { includeHiddenElements: true })).toBeNull();
   });
@@ -187,17 +193,18 @@ describe("Profile: add, change, remove", () => {
     expect(await screen.findByText(PHOTO_TEXT.saved)).toBeTruthy();
     await waitFor(() => expect(mockRpc.mock.calls.filter((c) => c[0] === "my_photo_version").length).toBeGreaterThan(1));
   });
-  it("remove asks first; Cancel removes nothing; Remove removes", async () => {
+  it("remove asks first; Cancel removes nothing; Remove removes my photo with my own token", async () => {
     mine(5);
     const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
-    const remove = jest.fn(async () => ({ ok: true }));
-    await render(wrap(<ProfilePhotoActions userId="me" pick={jest.fn()} deps={deps} remove={remove} />));
+    const rd = removeDeps();
+    await render(wrap(<ProfilePhotoActions userId="me" pick={jest.fn()} deps={deps} removeDeps={() => rd} />));
     await fireEvent.press(await screen.findByTestId("photo-remove"));
     const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => unknown }[];
     expect(alert.mock.calls[0][0]).toBe(PHOTO_TEXT.removeTitle);
-    expect(remove).not.toHaveBeenCalled();
-    await buttons.find((b) => b.text === PHOTO_TEXT.remove)!.onPress!();
-    expect(remove).toHaveBeenCalledTimes(1);
+    expect(rd.remove).not.toHaveBeenCalled();
+    await act(async () => { await buttons.find((b) => b.text === PHOTO_TEXT.remove)!.onPress!(); });
+    expect(rd.remove).toHaveBeenCalledTimes(1);
+    expect(rd.remove).toHaveBeenCalledWith("https://staging.example/api/player-photo", "tok-me");
     expect(await screen.findByText(PHOTO_TEXT.removed)).toBeTruthy();
     alert.mockRestore();
   });
