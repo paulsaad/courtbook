@@ -15,9 +15,11 @@ export type PaymentRow = { payment_id: string; status: string; player_name: stri
 const usd = (n: number | string) => `$${Number(n).toFixed(2)}`;
 const tz = "Asia/Beirut";
 
-export default function PaymentsDashboard({ month, summary, refunds, rows, clubId, backHref, title, basePath, balances, isAdmin }: {
+export default function PaymentsDashboard({ month, summary, refunds, rows, clubId, backHref, title, basePath, balances, isAdmin, actions }: {
   month: string; summary: Summary[]; refunds: RefundRow[]; rows: PaymentRow[] | null; clubId: string | null; backHref: string; title: string; basePath: string;
   balances: Balance[]; isAdmin: boolean;
+  /** Shown under the page title, above the month summary (admin: fees to refund, a problem on our side). */
+  actions?: React.ReactNode;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -48,6 +50,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
         </div>
       </div>
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
+      {actions}
 
       <section className="rounded-2xl border border-grid bg-white p-4">
         <h2 className="mb-3 font-medium">Month summary</h2>
