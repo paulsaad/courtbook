@@ -144,9 +144,10 @@ export function useBlockedPlayers(enabled: boolean) {
   });
 }
 
-/** After a block or unblock: my list, and every board and game (blocked organisers' games are hidden). */
+/** After a block or unblock: my list, every board and game (blocked organisers' games are hidden), and photo visibility. */
 export function afterBlockChange(qc: ReturnType<typeof useQueryClient>) {
-  for (const k of [blockedKey, ["games"], ["club-games"], ["game"]]) void qc.invalidateQueries({ queryKey: k });
+  // photo-versions: a blocked player's photo is gone from every open game and chat at once (review of #194, 3 Dec)
+  for (const k of [blockedKey, ["games"], ["club-games"], ["game"], ["photo-versions"]]) void qc.invalidateQueries({ queryKey: k });
 }
 
 /**

@@ -36,7 +36,7 @@ beforeEach(() => { jest.clearAllMocks(); mockViewer.id = "me"; });
 describe("uploading", () => {
   it("sends the prepared photo to the website's route with the player's bearer token; returns the new version", async () => {
     const d = deps();
-    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: true, version: 42 });
+    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: true, version: 42, state: "approved" });
     expect(d.send).toHaveBeenCalledWith("https://staging.example/api/player-photo", "tok", file);
   });
   it("offline: nothing is sent", async () => {
@@ -132,7 +132,7 @@ describe("reading", () => {
 });
 
 describe("Profile: add, change, remove", () => {
-  const mine = (v: number | null) => mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo_version" ? { data: v, error: null } : { data: null, error: null }));
+  const mine = (v: number | null) => mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo_version" ? { data: v, error: null } : fn === "my_photo" ? { data: null, error: { code: "PGRST202" } } : { data: null, error: null }));
 
   it("no photo: 'Add photo', and who can see it", async () => {
     mine(null);

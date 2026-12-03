@@ -6,18 +6,23 @@ import { AlertText, Text } from "./Text";
 import { initials } from "../lib/profile";
 import { color, font, MAX_FONT_SCALE } from "../lib/theme";
 import {
-  liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, removePhoto, uploadPhoto, useMyPhotoVersion, usePhotoChanged, usePhotoImage,
+  liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
   type Prepared, type RemoveDeps, type UploadDeps,
 } from "../lib/playerPhoto";
 import { deleteTemp, pickSquarePhoto } from "../lib/photoPicker";
 
-/** B3: my own picture on Profile (initials when none), in the existing round frame. */
+/**
+ * B3: my own picture on Profile (initials when none), in the existing round frame. With pre-approval (0111) the owner
+ * sees a waiting picture (only the owner can read it); everyone else keeps seeing the approved one, or initials.
+ */
 export function MyPhoto({ userId, name, style }: { userId: string; name: string | null; style: object }) {
-  const v = useMyPhotoVersion(userId);
-  const img = usePhotoImage(userId, v.data ?? null);
+  const me = useMyPhoto(userId).data;
+  const pending = useMyPendingImage(userId, me?.state === "pending" ? me.pending : null);
+  const approved = usePhotoImage(userId, me ? me.approved : null);
+  const uri = me?.state === "pending" ? pending.data ?? approved.data : approved.data;
   return (
     <View style={[style, { overflow: "hidden" }]} accessible={false} testID="my-photo">
-      {img.data ? <Image source={{ uri: img.data }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" testID="my-photo-image" />
+      {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="memory" testID={uri === pending.data ? "my-photo-pending-image" : "my-photo-image"} />
         : <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.initials}>{initials(name)}</RNText>}
     </View>
   );
@@ -41,11 +46,15 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
   removeDeps?: () => RemoveDeps;
   cleanup?: (uris: readonly string[] | undefined) => void;
 }) {
-  const v = useMyPhotoVersion(userId);
+  const me = useMyPhoto(userId).data;
   const changed = usePhotoChanged();
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
-  const has = v.data != null;
+  const has = !!me && (me.approved != null || me.pending != null);
+  // What the server says about my photo now (0111); a message from the last action takes its place until the next one.
+  const status = me?.state === "pending" ? PHOTO_TEXT.pending : me?.state === "declined" ? PHOTO_TEXT.declined : null;
+  // "Waiting for approval" said after an upload gives way to the server's state once that changes (approved, declined).
+  useEffect(() => { setSaid((x) => (x?.text === PHOTO_TEXT.pending && me?.state !== "pending" ? null : x)); }, [me?.state]);
   const epoch = useRef(0);
   const running = useRef(false);
   useEffect(() => {
@@ -73,7 +82,7 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
       if (!live() || ("aborted" in r && r.aborted)) return;
       changed();                                                    // whatever happened, the server's version is read again
       setBusy(null);
-      if (r.ok) setSaid({ ok: true, text: PHOTO_TEXT.saved }); else setSaid({ ok: false, text: r.message });
+      if (r.ok) setSaid({ ok: true, text: r.state === "pending" ? PHOTO_TEXT.pending : PHOTO_TEXT.saved }); else setSaid({ ok: false, text: r.message });
     } finally {
       removeTemp(file?.temp);
       if (live()) { running.current = false; setBusy((b) => (b === "upload" ? null : b)); }
@@ -110,10 +119,11 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
         <View style={{ flex: 1 }}><Button label={has ? PHOTO_TEXT.change : PHOTO_TEXT.add} variant="quiet" busy={busy === "upload"} disabled={!!busy} onPress={() => void choose()} testID="photo-choose" /></View>
         {has ? <View style={{ flex: 1 }}><Button label={PHOTO_TEXT.remove} variant="quiet" busy={busy === "remove"} disabled={!!busy} onPress={confirmRemove} testID="photo-remove" /></View> : null}
       </View>
-      <Text variant="caption">{PHOTO_TEXT.who}</Text>
+      <Text variant="caption">{me?.preapproval ? PHOTO_TEXT.whoChecked : PHOTO_TEXT.who}</Text>
       {said ? (said.ok
         ? <Text variant="secondary" accessibilityRole="alert" testID="photo-said">{said.text}</Text>
-        : <AlertText accessibilityRole="alert" testID="photo-problem">{said.text}</AlertText>) : null}
+        : <AlertText accessibilityRole="alert" testID="photo-problem">{said.text}</AlertText>)
+        : status ? <Text variant="secondary" testID={me?.state === "pending" ? "photo-pending" : "photo-declined"}>{status}</Text> : null}
     </View>
   );
 }

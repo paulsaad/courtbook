@@ -25,7 +25,25 @@ export async function fetchActivity(): Promise<Notice[]> {
 
 /** Signed-out visitors make no call. Refreshed on focus and every 60 s while on screen (§5.2). */
 export function useActivity({ signedIn }: { signedIn: boolean }) {
-  return useQuery({ queryKey: activityKey, enabled: signedIn, staleTime: 30_000, refetchInterval: 60_000, queryFn: fetchActivity });
+  const q = useQuery({ queryKey: activityKey, enabled: signedIn, staleTime: 30_000, refetchInterval: 60_000, queryFn: fetchActivity });
+  usePhotoDecisionRefresh(q.data);
+  return q;
+}
+
+/**
+ * A photo decision arriving in Activity re-reads my photo's state, so Profile shows it without waiting for its own
+ * refresh. The notice itself is never the state: Profile shows what my_photo() says.
+ */
+export function usePhotoDecisionRefresh(rows: Notice[] | undefined) {
+  const qc = useQueryClient();
+  const latest = (rows ?? []).find((r) => (PHOTO_NOTICE_KINDS as readonly string[]).includes(r.kind))?.id ?? null;
+  const seen = useRef<string | null>(null);
+  useEffect(() => {
+    if (latest && latest !== seen.current) {
+      void qc.invalidateQueries({ queryKey: ["my-photo"] });
+      seen.current = latest;
+    }
+  }, [latest, qc]);
 }
 
 /** "99+" above 99, nothing at 0. */
@@ -44,7 +62,15 @@ export function unreadCount(rows: Notice[] | undefined): number {
  * or whose game was deleted, gets "Chat is for the players in this game" and a way to the game. Notices without a game
  * are not links.
  */
-export function noticeTarget(n: Pick<Notice, "kind" | "match_id">): { pathname: "/chat/[id]" | "/game/[id]"; params: { id: string }; hint: string } | null {
+export type NoticeTarget =
+  | { pathname: "/chat/[id]" | "/game/[id]"; params: { id: string }; hint: string }
+  | { pathname: "/profile"; params: Record<string, never>; hint: string };
+
+/** Photo decisions (0111) open Profile, where the photo's current state is read from the server (never from the notice). */
+export const PHOTO_NOTICE_KINDS = ["photo_approved", "photo_declined"] as const;
+
+export function noticeTarget(n: Pick<Notice, "kind" | "match_id">): NoticeTarget | null {
+  if ((PHOTO_NOTICE_KINDS as readonly string[]).includes(n.kind)) return { pathname: "/profile", params: {}, hint: "Opens your profile" };
   if (!n.match_id) return null;
   if (n.kind === "match_message") return { pathname: "/chat/[id]", params: { id: n.match_id }, hint: "Opens the chat" };
   return { pathname: "/game/[id]", params: { id: n.match_id }, hint: "Opens the game" };
@@ -54,8 +80,8 @@ export function noticeTarget(n: Pick<Notice, "kind" | "match_id">): { pathname: 
 export function kindIcon(kind: string): IconName {
   switch (kind) {
     case "join_request": case "player_joined": return "players";
-    case "join_accepted": return "check";
-    case "join_declined": case "player_removed": case "match_cancelled": return "close";
+    case "join_accepted": case "photo_approved": return "check";
+    case "join_declined": case "player_removed": case "match_cancelled": case "photo_declined": return "close";
     case "player_left": return "back";
     case "match_message": return "chat";
     case "booking_moved": case "match_full_waiting": return "clock";

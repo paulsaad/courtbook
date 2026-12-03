@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isMissingFunction } from "./safety";
 import { onlineManager } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { installedVariant } from "./appIdentity";
@@ -31,7 +32,11 @@ export const PHOTO_TEXT = {
   remove: "Remove photo",
   removeTitle: "Remove your photo?",
   removeBody: "Players in your games will see your initials instead.",
-  who: "Optional. Only you and the players in your games can see it.",   // the website's wording (#191)
+  who: "Optional. Only you and the players in your games can see it.",   // the website's wording (#191), before pre-approval
+  // pre-approval (0111, #198): the website's exact texts (PHOTO_TEXT in src/app/profile/ProfilePhoto.tsx)
+  whoChecked: "Optional. New photos are checked by our team first. Only you and the players in your games can see your photo.",
+  pending: "Waiting for approval. Other players see your current photo, or your initials, until then.",
+  declined: "Your new photo wasn't approved. You can choose another one.",
   offline: "You're offline. Connect and try again.",
   tooLarge: "That photo is too large. Pick a smaller one.",
   // texts follow Main's contract (docs/profile-photo/API.md, #189); HEIC is never sent: the phone re-encodes to JPEG
@@ -54,7 +59,9 @@ export const PHOTO_TEXT = {
  * aborted: the account that started this is no longer the one signed in (or the screen that started it has gone):
  * nothing was sent, and the result is for nobody.
  */
-export type UploadResult = { ok: true; version: number } | { ok: false; message: string; uncertain?: true; aborted?: true };
+export type UploadResult =
+  | { ok: true; version: number; state: "pending" | "approved" }
+  | { ok: false; message: string; uncertain?: true; aborted?: true };
 
 /** A picked image, ready to send: its local file, type and size, and the temporary files made for it (deleted after). */
 export type Prepared = { uri: string; type: string; size: number | null; temp?: string[] };
@@ -98,9 +105,10 @@ export async function uploadPhoto(file: Prepared, d: UploadDeps, forUser: string
   let r: { status: number; body: unknown };
   try { r = await d.send(`${d.server}/api/player-photo`, auth.token, file); }
   catch { return { ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true }; }   // sent, no answer: it may be stored
-  const body = r.body as { version?: unknown; error?: unknown } | null;
+  const body = r.body as { version?: unknown; state?: unknown; error?: unknown } | null;
   const said = typeof body?.error === "string" && body.error.trim() ? body.error.trim().slice(0, 200) : null;
-  if (r.status === 200 && typeof body?.version === "number") return { ok: true, version: body.version };
+  // 0111: { version, state: "pending" }. A server without `state` is before pre-approval: public at once (contract).
+  if (r.status === 200 && typeof body?.version === "number") return { ok: true, version: body.version, state: body.state === "pending" ? "pending" : "approved" };
   if (r.status === 200) return { ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true };   // stored, unreadable answer
   if (r.status === 400) return { ok: false, message: PHOTO_TEXT.noFile };
   if (r.status === 401) return { ok: false, message: PHOTO_TEXT.signedOut };
@@ -178,7 +186,8 @@ export function byteaToBase64(hex: string): string | null {
  */
 export const photoKeys = {
   versions: (viewer: string, match: string) => ["photo-versions", viewer, match] as const,
-  mine: (user: string) => ["my-photo-version", user] as const,
+  mine: (user: string) => ["my-photo", user] as const,
+  pending: (user: string, version: number) => ["my-pending-photo", user, version] as const,
   image: (viewer: string, subject: string, version: number) => ["photo", viewer, subject, version] as const,
 };
 
@@ -187,47 +196,119 @@ function useViewer(): string | null {
   return s.status === "signed-in" ? s.session.user.id : null;
 }
 
+/** How often an open game or chat re-reads who may be seen (a block, a removal from the game, the 30 days ending). */
+export const PHOTO_REFRESH_MS = 60_000;
+
 /**
- * Who in this game has a photo the signed-in player may see, and its version. Fails closed: signed out, an error, or a
- * re-read that failed (the earlier answer may be out of date: a block, a removal, the 30 days ending) all mean no
- * photos, initials for everyone, until a read succeeds.
+ * Who in this game has a photo the signed-in player may see, and its version. Fails closed: signed out, not enabled
+ * (no longer a member, no game), an error, or a re-read that failed (the earlier answer may be out of date: a block, a
+ * removal, the 30 days ending) all mean no photos, initials for everyone, until a read succeeds. A cached answer is
+ * never shown while the read is not allowed (review of #194, 3 Dec). While the screen stays open it is read again at
+ * least every PHOTO_REFRESH_MS, and at once when the app comes back to the foreground.
  */
 export function useMatchPhotoVersions(matchId: string | null | undefined, signedIn: boolean) {
   const viewer = useViewer();
+  const enabled = !!matchId && signedIn && !!viewer;
   const q = useQuery({
     queryKey: photoKeys.versions(viewer ?? "", matchId ?? ""),
-    enabled: !!matchId && signedIn && !!viewer,
+    enabled,
     refetchOnMount: "always",   // contract: re-read whenever the game screen is shown (a block or a removal shows at once)
+    refetchOnWindowFocus: "always",
+    refetchInterval: PHOTO_REFRESH_MS,
+    refetchIntervalInBackground: false,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("match_photo_versions", { p_match: matchId });
       if (error) throw error;
       return new Map(((data ?? []) as { profile_id: string; version: number }[]).map((r) => [r.profile_id, r.version]));
     },
   });
-  return { ...q, data: !viewer || q.isError ? undefined : q.data };
+  return { ...q, data: enabled && !q.isError ? q.data : undefined };
 }
 
-/** My own photo's version, only while `userId` is the account signed in. */
-export function useMyPhotoVersion(userId: string | null) {
+/**
+ * My own photo's state (contract 0111, docs/profile-photo/API.md "Pre-approval"):
+ *   pending  — `pending` is waiting; `approved` (or none) is what others see meanwhile
+ *   declined — `declined` was refused and nothing newer is waiting
+ *   approved — others in shared games see `approved`
+ *   none     — no photo
+ * null: no row, the account is suspended or closing (initials). `preapproval` is false on a server before 0111, where
+ * my_photo() does not exist: there, my_photo_version() is the photo others see, at once.
+ */
+export type MyPhoto = {
+  state: "pending" | "declined" | "approved" | "none";
+  approved: number | null; pending: number | null; declined: number | null;
+  preapproval: boolean;
+} | null;
+
+type Answer = PromiseLike<{ data: unknown; error: unknown }>;
+/** The two reads, as literal calls (the stage-compatibility gate reads them). */
+export type MyPhotoReads = { myPhoto: () => Answer; myPhotoVersion: () => Answer };
+const liveMyPhotoReads: MyPhotoReads = {
+  myPhoto: () => supabase.rpc("my_photo"),
+  myPhotoVersion: () => supabase.rpc("my_photo_version"),
+};
+
+export async function fetchMyPhoto(reads: MyPhotoReads = liveMyPhotoReads): Promise<MyPhoto> {
+  const { data, error } = await reads.myPhoto();
+  if (!error) {
+    const r = (data as { state: string; approved_version: number | null; pending_version: number | null; declined_version: number | null }[] | null)?.[0];
+    if (!r) return null;
+    const state = (["pending", "declined", "approved", "none"] as const).find((x) => x === r.state);
+    if (!state) throw new Error(`my_photo: unknown state ${String(r.state).slice(0, 20)}`);
+    return {
+      state, preapproval: true,
+      approved: r.approved_version ?? null,
+      pending: state === "pending" ? r.pending_version ?? null : null,
+      declined: state === "declined" ? r.declined_version ?? null : null,   // never an old refusal against a new picture
+    };
+  }
+  if (!isMissingFunction(error)) throw error;
+  const old = await reads.myPhotoVersion();
+  if (old.error) throw old.error;
+  const v = (old.data as number | null) ?? null;
+  return { state: v == null ? "none" : "approved", approved: v, pending: null, declined: null, preapproval: false };
+}
+
+/** My own photo's state, only while `userId` is the account signed in. Re-read every minute while one is waiting. */
+export function useMyPhoto(userId: string | null) {
   const viewer = useViewer();
   const q = useQuery({
     queryKey: photoKeys.mine(userId ?? ""),
     enabled: !!userId && viewer === userId,
-    queryFn: async () => {
-      const { data, error } = await supabase.rpc("my_photo_version");
-      if (error) throw error;
-      return (data as number | null) ?? null;
-    },
+    refetchOnMount: "always",
+    refetchInterval: (query) => (query.state.data?.state === "pending" ? PHOTO_REFRESH_MS : false),
+    queryFn: () => fetchMyPhoto(),
   });
   return { ...q, data: viewer === userId ? q.data : undefined };
+}
+
+/** My own waiting picture, as a data URI: only mine, only while I am signed in, only that exact version. */
+export function useMyPendingImage(userId: string | null, version: number | null | undefined) {
+  const viewer = useViewer();
+  const enabled = !!userId && viewer === userId && version != null;
+  const q = useQuery({
+    queryKey: photoKeys.pending(userId ?? "", version ?? 0),
+    enabled,
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("my_pending_photo");
+      if (error) throw error;
+      const row = (data as { image: string; version: number }[] | null)?.[0];
+      if (!row || row.version !== version) return null;
+      const b64 = byteaToBase64(row.image);
+      return b64 ? `data:image/webp;base64,${b64}` : null;
+    },
+  });
+  return { ...q, data: enabled ? q.data : undefined };
 }
 
 /** The image as a data URI, for one version. A version that is no longer the current one (replaced) reads as none. */
 export function usePhotoImage(subject: string | null | undefined, version: number | null | undefined) {
   const viewer = useViewer();
-  return useQuery({
+  const enabled = !!viewer && !!subject && version != null;
+  const q = useQuery({
     queryKey: photoKeys.image(viewer ?? "", subject ?? "", version ?? 0),
-    enabled: !!viewer && !!subject && version != null,
+    enabled,
     staleTime: Infinity,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("player_photo", { p_subject: subject });
@@ -238,13 +319,14 @@ export function usePhotoImage(subject: string | null | undefined, version: numbe
       return b64 ? `data:image/webp;base64,${b64}` : null;
     },
   });
+  return { ...q, data: enabled ? q.data : undefined };
 }
 
 /** After my photo changed: my version, and every game's versions, are read again. */
 export function usePhotoChanged() {
   const qc = useQueryClient();
   return () => {
-    void qc.invalidateQueries({ queryKey: ["my-photo-version"] });
+    void qc.invalidateQueries({ queryKey: ["my-photo"] });
     void qc.invalidateQueries({ queryKey: ["photo-versions"] });
   };
 }
