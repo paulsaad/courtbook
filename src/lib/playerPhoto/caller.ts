@@ -7,9 +7,12 @@ import { sameOrigin } from "@/lib/playerPhoto/shared";
  * Who is asking, for the photo routes: the website (its session cookie) or the app (its Supabase access token in
  * `Authorization: Bearer`, checked with Supabase Auth by playerFromBearer).
  *
- * - A request that carries an Authorization header is an APP request, and only the token counts. A missing, malformed,
- *   expired or revoked token is refused; it NEVER falls back to a cookie, so a request cannot be authenticated as one
- *   player by its token and as another by its cookie.
+ * - A request that carries an Authorization header is an APP request, and only the token counts. Supabase Auth is asked
+ *   about the token every time: a missing, malformed, forged or expired token is refused, and so is a token whose
+ *   session Auth no longer accepts. We do not claim that signing out elsewhere revokes an access token at once: an
+ *   access token can stay usable until it expires unless Auth refuses its session (docs/profile-photo/API.md; staging
+ *   test S-REVOKE records the real behaviour). A refused token NEVER falls back to a cookie, so a request cannot be
+ *   authenticated as one player by its token and as another by its cookie.
  * - A request without one is a WEBSITE request: the cookie session, and for a change (POST/DELETE) the same-origin
  *   check first, as before. Cross-site forgery needs the browser to attach the cookie by itself; an app request
  *   carries no cookie, and a browser on another site cannot set an Authorization header on our routes without a CORS
