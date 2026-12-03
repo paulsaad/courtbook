@@ -14,7 +14,8 @@ jest.mock("../lib/supabase", () => ({ supabase: {
 } }));
 jest.mock("../lib/secureStorage", () => ({ ChunkedSecureStore: {} }));
 import { act, renderHook } from "@testing-library/react-native";
-import { onlineManager } from "@tanstack/react-query";
+import { setNet } from "./fixtures/net";
+import { connectivity } from "../lib/connectivityLive";
 import { supabase } from "../lib/supabase";
 import { MESSAGES, useReservation, type Selection } from "../lib/reservation";
 import { PendingReservations, QUIET_MS, __useStoreForTests, realDeps, reservations } from "../lib/pendingReservation";
@@ -44,7 +45,7 @@ beforeEach(async () => {
   mockToken = 0;
   clock = 1_000_000;
   disk.clear();
-  onlineManager.setOnline(true);
+  setNet(true);
   const store = new PendingReservations({
     ...realDeps,
     storage: { getItem: async (k) => disk.get(k) ?? null, setItem: async (k, v) => { disk.set(k, v); }, removeItem: async (k) => { disk.delete(k); } },
@@ -77,7 +78,7 @@ it("locks while the request is out: a second tap sends nothing", async () => {
 });
 
 it("offline: sends nothing and says so", async () => {
-  onlineManager.setOnline(false);
+  setNet(false);
   const { view } = await setup();
   await act(async () => { await view.result.current.submit(sel(), "u1"); });
   expect(rpc).not.toHaveBeenCalled();
@@ -85,8 +86,21 @@ it("offline: sends nothing and says so", async () => {
   expect(view.result.current.locked).toBe(false);
 });
 
+it("returning from another app, unreachable while the display waits: still sends nothing (safeguard not delayed)", async () => {
+  // iPhone 11, 3 Dec: the offline bar now waits a few seconds after a foreground before showing a reachability blip.
+  // The reservation's own check reads the strict signal, so a tap in that window is held back exactly as before.
+  connectivity.foreground();
+  connectivity.report({ isConnected: true, isInternetReachable: false });
+  expect(connectivity.shownOnline()).toBe(true);   // the bar is not shown yet
+  const { view } = await setup();
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(view.result.current.problem).toBe(MESSAGES.offline);
+  setNet(true);
+});
+
 it("no answer, then back online: finds the booking by its token instead of assuming", async () => {
-  rpc.mockImplementation(() => { onlineManager.setOnline(false); return lost(); });
+  rpc.mockImplementation(() => { setNet(false); return lost(); });
   const { view, onReserved } = await setup();
   await act(async () => { await view.result.current.submit(sel(), "u1"); });
   await flush();
@@ -95,7 +109,7 @@ it("no answer, then back online: finds the booking by its token instead of assum
   expect(view.result.current.problem).toBe(MESSAGES.uncertain);
   expect(onReserved).not.toHaveBeenCalled();
   const c = lookup({ data: { id: "b7", status: "confirmed" }, error: null });
-  await act(async () => { onlineManager.setOnline(true); reservationsRecheck(); });
+  await act(async () => { setNet(true); reservationsRecheck(); });
   await flush();
   expect(c.eq).toHaveBeenCalledWith("client_token", "tok-1");
   expect(c.eq).toHaveBeenCalledWith("player_id", "u1");
@@ -135,13 +149,13 @@ it("a refusal is final, unlocks, and a different selection gets a new token", as
 });
 
 it("another club's screen while one is unresolved: blocked, says why, sends nothing", async () => {
-  rpc.mockImplementation(() => { onlineManager.setOnline(false); return lost(); });
+  rpc.mockImplementation(() => { setNet(false); return lost(); });
   const first = await setup("club");
   await act(async () => { await first.view.result.current.submit(sel(), "u1"); });
   await flush();
   await act(async () => { await first.view.unmount(); });
   rpc.mockReset();
-  onlineManager.setOnline(true);
+  setNet(true);
   from.mockImplementation(() => { throw new Error("lookup must not decide here"); });
   const other = await setup("club-2");
   expect(other.view.result.current.blockedBy?.clubId).toBe("club");

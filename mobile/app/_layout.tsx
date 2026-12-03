@@ -51,6 +51,9 @@ export function Shell() {
   const inner = screenInsets(window, { offline: !online, testStrip });
   return (
     <View style={{ flex: 1, backgroundColor: color.ground }}>
+      {/* One place decides the status bar (iPhone 11, 3 Dec: dark icons were barely visible on the dark offline bar).
+          The root and the bar each had their own StatusBar, so which style won depended on which one mounted last. */}
+      <StatusBar style={online ? "dark" : "light"} />
       <OfflineBanner />
       <WindowInsetsContext.Provider value={window}>
         <SafeAreaInsetsContext.Provider value={inner}>
@@ -111,7 +114,6 @@ function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
-          <StatusBar style="dark" />
           <PathTracker />
           <PendingReservationWatcher />
           <SportsCatalogueLoader />
