@@ -40,3 +40,17 @@ SQL
   *) echo "unknown CONTROL=$CONTROL"; exit 2;;
 esac
 sudo -u postgres env PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" DB="postgresql:///$DB?host=/var/run/postgresql" node supabase/tests/apple/apple_tokens.mjs
+rc=$?
+[ -n "${CONTROL:-}" ] && exit $rc
+# The undo (local development only): refused while a revocation is due; then drops cleanly; 0112 applies again.
+fail=0
+chk() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
+due=$($PSQL -At -d $DB -c "select count(*) from apple_tokens where revoke_after is not null")
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/rollback/0112_down.sql >/dev/null 2>&1; r=$?
+[ "$due" -gt 0 ] && [ $r -ne 0 ]; chk "B1 undo refused while revocations are due ($due)" $?
+$PSQL -q -d $DB -c "delete from apple_tokens where revoke_after is not null" >/dev/null
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/rollback/0112_down.sql >/dev/null 2>&1; chk "B2 undo succeeds once none are due" $?
+[ -z "$($PSQL -At -d $DB -c "select to_regclass('public.apple_tokens')")" ] && [ "$($PSQL -At -d $DB -c "select count(*) from pg_proc where proname like 'apple_token%'")" = 0 ]; chk "B3 nothing of 0112 is left" $?
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0112_apple_token_revocation.sql >/dev/null 2>&1; chk "B4 0112 applies again" $?
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0112_apple_token_revocation.sql >/dev/null 2>&1; chk "B5 and is idempotent" $?
+[ $rc -eq 0 ] && [ $fail -eq 0 ]
