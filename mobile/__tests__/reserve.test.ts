@@ -78,25 +78,32 @@ describe("reserve — answers that are not a refusal", () => {
 });
 
 describe("findByToken", () => {
+  const A = { userId: "u-a", token: "jwt-a" };
   const from = supabase.from as jest.Mock;
   const chain = (result: unknown) => {
-    const c: { select: () => unknown; eq: jest.Mock; maybeSingle: () => Promise<unknown> } = { select: () => c, eq: jest.fn(() => c), maybeSingle: () => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result)) };
+    const c: { select: () => unknown; eq: jest.Mock; setHeader: jest.Mock; maybeSingle: () => Promise<unknown> } = { select: () => c, eq: jest.fn(() => c), setHeader: jest.fn(() => c), maybeSingle: () => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result)) };
     from.mockReturnValueOnce(c);
     return c;
   };
   it("finds the booking the token made", async () => {
     const c = chain({ data: { id: "b9", status: "confirmed" }, error: null });
-    expect(await findByToken("tok-1")).toEqual({ kind: "found", bookingId: "b9", status: "confirmed" });
+    expect(await findByToken("tok-1", A)).toEqual({ kind: "found", bookingId: "b9", status: "confirmed" });
     expect(c.eq).toHaveBeenCalledWith("client_token", "tok-1");
+  });
+  it("review of #197 (round 4): the read is the owner's own — its player_id and its token, never the shared session", async () => {
+    const c = chain({ data: null, error: null });
+    await findByToken("tok-1", A);
+    expect(c.eq).toHaveBeenCalledWith("player_id", "u-a");
+    expect(c.setHeader).toHaveBeenCalledWith("Authorization", "Bearer jwt-a");
   });
   it("'absent' only when the database answered", async () => {
     chain({ data: null, error: null });
-    expect(await findByToken("t")).toEqual({ kind: "absent" });
+    expect(await findByToken("t", A)).toEqual({ kind: "absent" });
     chain({ data: null, error: { message: "TypeError: Network request failed", code: "" } });
-    expect(await findByToken("t")).toEqual({ kind: "unreachable" });
+    expect(await findByToken("t", A)).toEqual({ kind: "unreachable" });
     chain(new TypeError("Network request failed"));
-    expect(await findByToken("t")).toEqual({ kind: "unreachable" });    chain({ data: null, error: { message: "JWT expired", code: "PGRST301" } });
-    expect(await findByToken("t")).toEqual({ kind: "unreachable", auth: true }); // never "absent"
+    expect(await findByToken("t", A)).toEqual({ kind: "unreachable" });    chain({ data: null, error: { message: "JWT expired", code: "PGRST301" } });
+    expect(await findByToken("t", A)).toEqual({ kind: "unreachable", auth: true }); // never "absent"
   });
 });
 

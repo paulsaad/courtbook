@@ -3,7 +3,7 @@ jest.mock("../lib/secureStorage", () => ({ ChunkedSecureStore: {} }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "unused" }));
 import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
 import { CALL_TIMEOUT_MS } from "../lib/reserve";
-import { MESSAGES, PendingReservations, QUIET_MS, RECHECK_MS, SEND_WINDOW_MS, SERVER_STATEMENT_TIMEOUT_MS, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
+import { MESSAGES, PendingReservations, ownerBoundLookup, QUIET_MS, RECHECK_MS, SEND_WINDOW_MS, SERVER_STATEMENT_TIMEOUT_MS, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
 
 /**
  * The unresolved-reservation store on its own, with a fake phone storage, a fake database and a
@@ -24,6 +24,7 @@ function world() {
   let authLost = 0;
   let failWrites = false;
   const lookups: string[] = [];
+  const lookupAuth: string[] = [];          // the token each recovery read was sent with
   let nextReserve: (a: Attempt) => Promise<ReserveResult> = async () => ({ kind: "uncertain", failure: { kind: "network", message: "x" } as never });
   let nextLookup: (t: string) => Promise<Lookup> = async (t) => {
     const b = db.bookings.get(t);
@@ -41,14 +42,19 @@ function world() {
       const id = sessionOverride ? sessionOverride.id : latest?.getState().userId ?? null;
       return id ? { userId: id, token: `jwt-${id}` } : null;
     },
-    lookup: (t) => { lookups.push(t); return nextLookup(t); },
+    // as the real ownerBoundLookup: only when the stored session is the owner's (checked without an extra await)
+    lookup: (t, owner) => {
+      const id = sessionOverride ? sessionOverride.id : latest?.getState().userId ?? null;
+      if (id !== owner) return Promise.resolve({ kind: "not-asked" as const });
+      lookups.push(t); lookupAuth.push(`jwt-${id}`); return nextLookup(t);
+    },
     newAttempt: (a) => ({ ...a, token: `tok-${++n}` }),
     isOnline: () => online,
     now: () => clock,
     onAuthLost: () => { authLost++; },
   };
   return {
-    disk, db, deps, reserveCalls, lookups,
+    disk, db, deps, reserveCalls, lookups, lookupAuth,
     authLost: () => authLost,
     failWrites: (v: boolean) => { failWrites = v; },
     store: () => (latest = new PendingReservations(deps)),
@@ -738,5 +744,55 @@ describe("review of #197 (round 3): one ownership invariant across every asynchr
     await s.setUser("u2");
     await jest.advanceTimersByTimeAsync(QUIET_MS * 2);
     expect(w.lookups.length).toBe(lookupsBefore);
+  });
+});
+
+describe("review of #197 (round 4): recovery reads are the owner's own", () => {
+  test("ownerBoundLookup (the real dependency): reads only with the owner's session and token", async () => {
+    const find = jest.fn(async () => ({ kind: "absent" as const }));
+    const as = (id: string | null) => async () => (id ? { userId: id, token: `jwt-${id}` } : null);
+    await expect(ownerBoundLookup(as("u1"), find)("tok", "u1")).resolves.toEqual({ kind: "absent" });
+    expect(find).toHaveBeenCalledWith("tok", { userId: "u1", token: "jwt-u1" });
+    find.mockClear();
+    await expect(ownerBoundLookup(as("u2"), find)("tok", "u1")).resolves.toEqual({ kind: "not-asked" });
+    await expect(ownerBoundLookup(as(null), find)("tok", "u1")).resolves.toEqual({ kind: "not-asked" });
+    await expect(ownerBoundLookup(async () => { throw new Error("keychain"); }, find)("tok", "u1")).resolves.toEqual({ kind: "not-asked" });
+    expect(find).not.toHaveBeenCalled();
+  });
+  test("the lookup goes with the owner's token", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    await s.submit(sel(), "u1");
+    await s.check();
+    expect(w.lookupAuth.every((t) => t === "jwt-u1")).toBe(true);
+    expect(w.lookupAuth.length).toBeGreaterThan(0);
+  });
+  test("another session stored (store not yet told): nothing is read, never 'not booked', still unresolved and kept", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    await s.submit(sel(), "u1");                        // no answer: unresolved
+    const before = w.lookups.length;
+    w.sessionAs("u2");                                  // the phone's session is already another account's
+    w.tick(QUIET_MS * 3);                               // long past the quiet time: an "absent" would settle it
+    await s.check();
+    expect(w.lookups.length).toBe(before);              // nothing read with the wrong session
+    expect(s.getState().outcome).toBeNull();
+    expect(s.getState().phase).toBe("uncertain");
+    expect(s.mine()?.token).toBe("tok-1");
+    expect(w.disk.has(storageKey("u1"))).toBe(true);
+  });
+  test("signed out at the session (none stored): nothing is read either", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    await s.submit(sel(), "u1");
+    const before = w.lookups.length;
+    w.sessionAs(null);
+    w.tick(QUIET_MS * 3);
+    await s.check();
+    expect(w.lookups.length).toBe(before);
+    expect(s.getState().outcome).toBeNull();
   });
 });

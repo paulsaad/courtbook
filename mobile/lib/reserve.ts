@@ -118,9 +118,17 @@ export type Lookup =
  * security) by the token the attempt sent. "absent" is an answer from the database; "unreachable"
  * means we still do not know.
  */
-export async function findByToken(token: string): Promise<Lookup> {
+/**
+ * The recovery read for one account's attempt (review of #197, round 4): sent with THAT account's own token and
+ * filtered to its own bookings (player_id), never with whatever session supabase-js holds. A wrong session can then
+ * never read "absent" for another account's attempt; row-level security still applies on top.
+ */
+export async function findByToken(token: string, auth: { userId: string; token: string }): Promise<Lookup> {
   try {
-    const { data, error } = await limited(supabase.from("bookings").select("id, status").eq("client_token", token).maybeSingle());
+    const { data, error } = await limited(
+      supabase.from("bookings").select("id, status").eq("client_token", token).eq("player_id", auth.userId)
+        .setHeader("Authorization", `Bearer ${auth.token}`).maybeSingle(),
+    );
     if (error) return classify(error).kind === "auth" ? { kind: "unreachable", auth: true } : { kind: "unreachable" };
     const row = data as { id: string; status: string } | null;
     return row ? { kind: "found", bookingId: row.id, status: row.status } : { kind: "absent" };

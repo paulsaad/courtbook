@@ -24,7 +24,8 @@ const rpc = mockRpcInner;
 const from = supabase.from as jest.Mock;
 const lost = () => Promise.resolve({ data: null, error: { message: "TypeError: Network request failed", code: "" } });
 const lookup = (result: unknown) => {
-  const c: { select: () => unknown; eq: jest.Mock; maybeSingle: () => Promise<unknown> } = { select: () => c, eq: jest.fn(() => c), maybeSingle: () => Promise.resolve(result) };
+  // the recovery read sets the owner's Authorization header and filters by player_id (#197 round 4)
+  const c: { select: () => unknown; eq: jest.Mock; setHeader: jest.Mock; maybeSingle: () => Promise<unknown> } = { select: () => c, eq: jest.fn(() => c), setHeader: jest.fn(() => c), maybeSingle: () => Promise.resolve(result) };
   from.mockReturnValueOnce(c);
   return c;
 };
@@ -97,6 +98,8 @@ it("no answer, then back online: finds the booking by its token instead of assum
   await act(async () => { onlineManager.setOnline(true); reservationsRecheck(); });
   await flush();
   expect(c.eq).toHaveBeenCalledWith("client_token", "tok-1");
+  expect(c.eq).toHaveBeenCalledWith("player_id", "u1");
+  expect(c.setHeader).toHaveBeenCalledWith("Authorization", "Bearer jwt-u1");
   expect(onReserved).toHaveBeenCalledWith("b7", "confirmed");
 }, 15_000);
 

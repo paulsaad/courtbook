@@ -109,6 +109,9 @@ export type State = {
   notice: { clubId: string; message: string } | null; // e.g. "you're offline, nothing was sent"
 };
 
+/** A recovery read that was not made because the stored session is not the attempt's owner. Never an answer. */
+export type NotAsked = { kind: "not-asked" };
+
 export type SubmitResult = "sent" | "blocked" | "offline" | "signed-out" | "not-saved";
 export type Authorized = { userId: string; token: string };
 
@@ -118,7 +121,11 @@ export type Deps = {
   reserve: (a: Attempt, auth: Authorized) => Promise<ReserveResult>;
   /** The stored session right now: whose it is and its access token, read together. */
   session: () => Promise<Authorized | null>;
-  lookup: (token: string) => Promise<Lookup>;
+  /**
+   * Reads `owner`'s own booking for the token, as `owner`: with owner's token and filtered to owner's bookings
+   * (review of #197, round 4). When the stored session is not owner's, nothing is read: { kind: "not-asked" }.
+   */
+  lookup: (token: string, owner: string) => Promise<Lookup | NotAsked>;
   newAttempt: (a: Omit<Attempt, "token">) => Attempt;
   isOnline: () => boolean;
   now: () => number;
@@ -314,10 +321,17 @@ export class PendingReservations {
     this.hold(o);
     this.clearTimer();
     this.set({ phase: "checking", note: MESSAGES.checking });
-    const r = await this.deps.lookup(p.token);
+    // The read goes out only as the attempt's owner (review of #197, round 4): "not booked" can only ever come from
+    // the owner's own bookings, read with the owner's own token.
+    const r = await this.deps.lookup(p.token, o.userId);
     this.release(o);
     // Another epoch, or another attempt by now: this answer is not applied (the record stays for its owner).
     if (!this.live(o) || this.mine()?.token !== p.token) return;
+    if (r.kind === "not-asked") {
+      // another session is stored (or none): nothing was read; still unknown, looked at again later
+      this.set({ phase: "uncertain", note: MESSAGES.uncertain });
+      return this.schedule(o, RECHECK_MS);
+    }
     if (r.kind === "found") {
       return this.settle(o, p, { kind: "booked", userId: p.userId, sel: p.sel, bookingId: r.bookingId, status: r.status });
     }
@@ -425,15 +439,32 @@ export class PendingReservations {
   private clearTimer() { if (this.timer) { clearTimeout(this.timer); this.timer = null; } }
 }
 
+/**
+ * The real recovery read: the stored session must be `owner`'s, and the read is made with its token (findByToken also
+ * filters by player_id). Otherwise nothing is read.
+ */
+export function ownerBoundLookup(
+  session: () => Promise<Authorized | null>,
+  find: (token: string, auth: Authorized) => Promise<Lookup>,
+): (token: string, owner: string) => Promise<Lookup | NotAsked> {
+  return async (token, owner) => {
+    const auth = await session().catch(() => null);
+    if (!auth || auth.userId !== owner || !auth.token) return { kind: "not-asked" };
+    return find(token, auth);
+  };
+}
+
+async function realSession(): Promise<Authorized | null> {
+  const s = (await supabase.auth.getSession()).data.session;
+  return s?.user?.id && s.access_token ? { userId: s.user.id, token: s.access_token } : null;
+}
+
 export const realDeps: Deps = {
   storage: ChunkedSecureStore,
   // Test builds can drop connections on purpose (Profile → Test tools); production passes straight through.
   reserve: (a, auth) => withReserveFault((x) => reserve(x, { auth }), a),
-  session: async () => {
-    const s = (await supabase.auth.getSession()).data.session;
-    return s?.user?.id && s.access_token ? { userId: s.user.id, token: s.access_token } : null;
-  },
-  lookup: (token) => withLookupFault(findByToken, token),
+  session: realSession,
+  lookup: (token, owner) => ownerBoundLookup(realSession, (t, auth) => withLookupFault((x) => findByToken(x, auth), t))(token, owner),
   newAttempt,
   isOnline: () => onlineManager.isOnline(),
   now: () => Date.now(),
