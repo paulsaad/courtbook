@@ -384,3 +384,32 @@ describe("baseOptions", () => {
     expect(IGNORE_ERRORS).toContain("Load failed");
   });
 });
+
+describe("0112: Apple tokens, codes, ciphertext and the token key never reach Sentry", () => {
+  const SECRETS = ["r.APPLESECRET-refresh-0123", "c.APPLESECRET-code-4567", "\\xdeadbeefAPPLESECRET", "APPLESECRETKEYbase64AAAAAAAAAAAAAAAAAAAAAAAA="];
+  const all = SECRETS.join(" ");
+  const ev = {
+    ...dirtyEvent(),
+    message: `apple_token_store failed ${all}`,
+    logentry: { message: all, params: SECRETS },
+    transaction: "POST /api/account/apple-token",
+    extra: { token: SECRETS[0], code: SECRETS[1] },
+    tags: { area: "account", code: "store_failed", token: SECRETS[0] },
+    contexts: { state: { authorizationCode: SECRETS[1], ciphertext: SECRETS[2], APPLE_TOKEN_KEY: SECRETS[3] } },
+    request: {
+      method: "POST", url: `${SITE}/api/account/apple-token?code=${SECRETS[1]}`,
+      data: JSON.stringify({ authorizationCode: SECRETS[1] }),
+      headers: { authorization: `Bearer ${SECRETS[0]}` },
+    },
+    exception: { values: [{ type: "Error", value: all, stacktrace: { frames: [{ filename: `${SITE}/x.js`, function: "seal", lineno: 1, colno: 1, in_app: true, vars: { token: SECRETS[0], key: SECRETS[3] } }] } }] },
+    breadcrumbs: [{ category: "fetch", type: "http", data: { method: "POST", url: `https://appleid.apple.com/auth/revoke?token=${SECRETS[0]}`, body: all }, timestamp: 1 }],
+  } as unknown as ErrorEvent;
+  it("none of them survives, anywhere in the event", () => {
+    const out = JSON.stringify(scrubEvent(ev));
+    expect(out).not.toContain("APPLESECRET");
+  });
+  it("our own report for this route carries a fixed message and a code only", () => {
+    expect(SAFE_MESSAGES.appleTokenNotStored).toBe("account: Apple token not stored");
+    expect(safeText(SAFE_MESSAGES.appleRevocationExpired)).toBe(SAFE_MESSAGES.appleRevocationExpired);
+  });
+});

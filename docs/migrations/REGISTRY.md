@@ -12,7 +12,7 @@ here first; a reserved number that is later abandoned stays retired.
 | 0104 | #190 MatchSlot player texts | reserved, draft |
 | 0105–0110 | M12 port (fee_online, reconciliation, whole cents, closed-account fees, late charges, court price never online) | reserved, port in progress |
 | 0111 | photo pre-approval (`feat/photo-preapproval`) | reserved, draft |
-| 0112 | Apple revocation credentials | reserved |
+| 0112 | Apple revocation credentials (`0112_apple_token_revocation.sql`, draft PR) | in review; applied nowhere |
 | 0113 | admin sports catalogue (only if a migration proves necessary) | reserved |
 | 0114 | M12 follow-up: MatchSlot fault refund, money owed back visible to the player (#199; after 0110) | reserved |
 | 0115+ | next claim | free |

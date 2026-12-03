@@ -3,6 +3,7 @@ import { processDeletion, serviceDeps, type Outcome } from "@/lib/deletion/pipel
 import { bearerMatches } from "@/lib/deletion/request";
 import { report } from "@/lib/report";
 import { finishRetryCheckIn, startRetryCheckIn } from "@/lib/deletion/monitor";
+import { bounded } from "@/lib/bounded";
 
 /**
  * M2 (0086), R1: continues closed accounts whose processing is due (app closures, and website runs that failed part
@@ -25,6 +26,10 @@ import { finishRetryCheckIn, startRetryCheckIn } from "@/lib/deletion/monitor";
  * message with the reason as a code; no account id. R2 (the Sentry rule that emails it) is a proposal only.
  * Answers counts only.
  *
+ * 0112 (off unless Sign in with Apple and APPLE_TOKEN_KEY are configured): then retries the Apple token revocations
+ * that are due (accounts deleted from any platform), within APPLE_MS, and deletes any token past its 72 hours
+ * (alerted). Their counts are under `apple`; a failure to read them is the problem "apple_tokens".
+ *
  * Status (review 24 Nov, PR #31): 200 only when the whole run succeeded. If a record failed, the alert check or an
  * alert's marking failed, or the heartbeat could not be recorded, it answers 500 with the same counts plus
  * `problems` (codes only), so the scheduler shows the run as failed. The status changes nothing else: failed records
@@ -37,9 +42,11 @@ export const maxDuration = 60;
 const BUDGET_MS = 40_000;   // stop starting new records after this; the rest are picked up next time
 const BATCH = 20;
 const ALERTS = 10;          // alerts per run (each waits up to 2 s for Sentry); the rest are raised next run
+const APPLE_MS = 8_000;     // Apple token retries per run (each revocation call gives up after 8 s; leased, so a cut run is safe)
+const APPLE_BATCH = 10;
 
 /** Why a run that got past the due list still answers 500 (codes only, never an account id). */
-type Problem = "records_failed" | "attention_check" | "alert_marking" | "heartbeat";
+type Problem = "records_failed" | "attention_check" | "alert_marking" | "heartbeat" | "apple_tokens";
 
 async function run(request: Request) {
   const auth = bearerMatches(request.headers.get("authorization"), process.env.CRON_SECRET);
@@ -87,6 +94,18 @@ async function runAuthorised(): Promise<NextResponse> {
   let alerts = 0;
   const problems: Problem[] = [];
   if (counts.failed > 0) problems.push("records_failed");
+
+  // 0112: stored Apple tokens still to revoke (only when configured)
+  let apple: { revoked: number; retry: number; expired: number; swept: number } | undefined;
+  const appleSetup = await import("@/lib/apple/routeDeps").then((m) => m.appleTokenSetup() ? m : null).catch(() => null);
+  if (appleSetup) {
+    const { revokeDue } = await import("@/lib/apple/storedTokens");
+    const deps = appleSetup.appleTokenRevokeDeps(appleSetup.appleTokenSetup()!);
+    const r = await bounded(APPLE_MS, (signal) => revokeDue(deps, APPLE_BATCH, signal));
+    if (r.done) apple = { revoked: r.value.revoked, retry: r.value.retry, expired: r.value.expired + r.value.swept, swept: r.value.swept };
+    // a cut-off run is not a problem (the rest stays leased and due); failing to read or sweep them is
+    if ((!r.done && r.reason === "error") || (r.done && !r.value.ok)) problems.push("apple_tokens");
+  }
   const attention = await deps.rpc("deletions_needing_attention", {});
   if (attention.error || !Array.isArray(attention.data)) {
     problems.push("attention_check");
@@ -101,7 +120,7 @@ async function runAuthorised(): Promise<NextResponse> {
       else if (!problems.includes("alert_marking")) problems.push("alert_marking");
     }
   }
-  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0 };
+  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}) };
   // the heartbeat: only a run that got this far counts (a failing run lets the app's one-step closing pause)
   const beat = await deps.rpc("record_deletion_worker_run", { p_counts: summary });
   if (beat.error) {

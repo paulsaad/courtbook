@@ -27,10 +27,22 @@ const MESSAGES: Record<string, string> = {
 };
 const GENERIC = "That did not work, and nothing was changed. Please try again.";
 
-async function leave(supabase: ReturnType<typeof createClient>) {
+/**
+ * 0112: an account that used Sign in with Apple is shown how to remove MatchSlot from the Apple ID unless the server
+ * confirmed the revocation (`appleRevoked`). Unknown (an error, or an already-closed account) counts as unconfirmed.
+ */
+async function usedApple(supabase: ReturnType<typeof createClient>): Promise<boolean> {
+  try {
+    const { data } = await supabase.auth.getUser();
+    return (data.user?.identities ?? []).some((i) => i.provider === "apple");
+  } catch { return false; }
+}
+
+async function leave(supabase: ReturnType<typeof createClient>, appleRevoked = false) {
+  const apple = !appleRevoked && (await usedApple(supabase));
   try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the server already signed this session out */ }
   // a full page load, not router.push: nothing the browser held for this person survives into the next page
-  window.location.assign("/account-closed"); // eslint-disable-line @next/next/no-location-assign-relative-destination
+  window.location.assign(apple ? "/account-closed?apple=1" : "/account-closed");
 }
 
 export default function DeleteAccount() {
@@ -69,7 +81,11 @@ export default function DeleteAccount() {
     try {
       res = await fetch("/api/account/close", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
     } catch { /* offline: unknown whether it reached us; the check below decides */ }
-    if (res?.ok) { await leave(supabase); return; }
+    if (res?.ok) {
+      const body = (await res.json().catch(() => ({}))) as { appleRevoked?: unknown };
+      await leave(supabase, body.appleRevoked === true);
+      return;
+    }
     const errCode = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
     if (errCode === "reauth_required") { await sendCode(); setBusy(false); return; }
     if (!res || res.status >= 500) {
