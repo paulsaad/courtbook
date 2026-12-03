@@ -544,3 +544,199 @@ describe("review of #197 (3 Dec, second round): the owner is the account that ch
   });
 });
 
+
+describe("review of #197 (round 3): one ownership invariant across every asynchronous boundary", () => {
+  /** A reserve call the test answers when it wants. */
+  function heldReserve(w: ReturnType<typeof world>) {
+    const answers: ((r: ReserveResult) => void)[] = [];
+    w.onReserve(() => new Promise<ReserveResult>((r) => { answers.push(r); }));
+    return (r: ReserveResult) => answers.shift()!(r);
+  }
+  const noAnswerAuth: ReserveResult = { kind: "uncertain", failure: { kind: "auth", message: "x" } as never };
+  const refused: ReserveResult = { kind: "refused", failure: { kind: "slot_taken", message: "That time was just taken." } as never };
+  const reserved: ReserveResult = { kind: "reserved", value: { bookingId: "bk-1", confirmed: true } } as never;
+  const stored = (w: ReturnType<typeof world>, u: string) => { const raw = w.disk.get(storageKey(u)); return raw ? JSON.parse(raw) : null; };
+
+  test("A's send has no answer and its session is refused after B signed in: B is not signed out, B's state untouched, A's attempt kept with the later quiet time", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    const answer = heldReserve(w);
+    const a = s.submit(sel(), "u1");
+    await settle();
+    const before = stored(w, "u1").quietAfter;
+    await s.setUser("u2");
+    w.tick(5_000);
+    answer(noAnswerAuth);
+    await a;
+    await settle();
+    expect(w.authLost()).toBe(0);                                  // B is never signed out for A's attempt
+    expect(s.getState()).toMatchObject({ userId: "u2", pending: null, phase: "idle", note: null });
+    expect(stored(w, "u1").token).toBe("tok-1");                   // kept for its owner
+    expect(before).toBe(1_000_000 + SEND_WINDOW_MS + QUIET_MS);
+    expect(stored(w, "u1").quietAfter).toBe(1_005_000 + QUIET_MS);  // updated from the moment the send ended
+  });
+
+  test("A's late answer never unlocks B's own send in flight (busy belongs to B's generation)", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    const answer = heldReserve(w);
+    const a = s.submit(sel(), "u1");
+    await settle();
+    await s.setUser("u2");
+    const b = s.submit(sel("k2|18:00|60"), "u2");                  // B sends: held too
+    await settle();
+    answer(refused);                                               // A's answer arrives first
+    await a;
+    await settle();
+    expect(await s.submit(sel("k3|19:00|60"), "u2")).toBe("blocked");   // B's send still holds the slot
+    expect(s.getState().phase).toBe("sending");
+    answer(noAnswer() as never);
+    await b;
+  });
+
+  test("A→B→A: the first epoch's late answer never overwrites or removes the newer attempt of the same account", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    const answer = heldReserve(w);
+    const old = s.submit(sel(), "u1");                             // tok-1, held
+    await settle();
+    await s.setUser("u2");
+    // the database had in fact booked tok-1; back on A, the stored tok-1 is looked up and settled
+    w.db.bookings.set("tok-1", { id: "bk-1", status: "confirmed" });
+    await s.setUser("u1");
+    await settle();
+    expect(s.getState().outcome).toMatchObject({ kind: "booked", bookingId: "bk-1" });
+    expect(stored(w, "u1")).toBeNull();
+    // A reserves again: tok-2, held
+    const fresh = s.submit(sel("k2|18:00|60"), "u1");
+    await settle();
+    expect(stored(w, "u1").token).toBe("tok-2");
+    answer(noAnswer() as never);                                   // the FIRST epoch's tok-1 send finally ends, no answer
+    await old;
+    await settle();
+    expect(stored(w, "u1").token).toBe("tok-2");                   // not overwritten by tok-1
+    expect(s.getState().pending?.token).toBe("tok-2");             // the current epoch's state untouched
+    expect(s.getState().phase).toBe("sending");
+    answer(reserved);
+    await fresh;
+  });
+
+  test("A→B→A: the first epoch's 'reserved' and 'refused' remove only their own stored attempt", async () => {
+    for (const late of [reserved, refused]) {
+      const w = world();
+      const s = w.store();
+      await s.setUser("u1");
+      const answer = heldReserve(w);
+      const old = s.submit(sel(), "u1");
+      await settle();
+      await s.setUser("u2");
+      w.db.bookings.set("tok-1", { id: "bk-1", status: "confirmed" });
+      await s.setUser("u1");
+      await settle();
+      w.onReserve(async () => noAnswer());
+      await s.submit(sel("k2|18:00|60"), "u1");                    // tok-2 stays unresolved
+      expect(stored(w, "u1").token).toBe("tok-2");
+      answer(late);
+      await old;
+      await settle();
+      expect(stored(w, "u1").token).toBe("tok-2");
+      expect(s.mine()?.token).toBe("tok-2");
+    }
+  });
+
+  test("an earlier epoch's late answer never frees the slot held by the current account's lookup (no second lookup)", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    const answer = heldReserve(w);
+    const a = s.submit(sel(), "u1");
+    await settle();
+    // B has an unresolved attempt of its own, and its lookup is in flight
+    w.disk.set(storageKey("u2"), JSON.stringify({ v: 1, userId: "u2", sel: sel("b|1|60"), token: "tok-b", mode: "at_desk", clubId: "club", courtId: "court", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T15:30:00.000Z", quietAfter: 0 }));
+    w.onLookup(() => new Promise<Lookup>(() => {}));
+    await s.setUser("u2");
+    await settle();
+    expect(w.lookups).toEqual(["tok-b"]);
+    answer(refused);                                               // A's send ends now
+    await a;
+    await settle();
+    await s.check();                                               // must not start a second, concurrent lookup
+    expect(w.lookups).toEqual(["tok-b"]);
+  });
+
+  test("a lookup that answers after the account changed is not applied, and the record stays for its owner", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    w.onReserve(async () => noAnswer());
+    await s.submit(sel(), "u1");
+    let answerLookup: (l: Lookup) => void = () => {};
+    w.onLookup(() => new Promise<Lookup>((r) => { answerLookup = r; }));
+    w.tick(QUIET_MS + 1);
+    const c = s.check();
+    await settle();
+    await s.setUser("u2");
+    answerLookup({ kind: "absent" });
+    await c;
+    await settle();
+    expect(s.getState()).toMatchObject({ userId: "u2", outcome: null, pending: null });
+    expect(stored(w, "u1").token).toBe("tok-1");
+    expect(w.authLost()).toBe(0);
+  });
+
+  test("a lookup refused for the session after a switch signs nobody out", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    w.onReserve(async () => noAnswer());
+    await s.submit(sel(), "u1");
+    let answerLookup: (l: Lookup) => void = () => {};
+    w.onLookup(() => new Promise<Lookup>((r) => { answerLookup = r; }));
+    const c = s.check();
+    await settle();
+    await s.setUser("u2");
+    answerLookup({ kind: "unreachable", auth: true } as Lookup);
+    await c;
+    expect(w.authLost()).toBe(0);
+  });
+
+  test("A→B→A while A's first read is slow: the stale read never overwrites the newer epoch's state", async () => {
+    const w = world();
+    let release: () => void = () => {};
+    const read = w.deps.storage.getItem;
+    let calls = 0;
+    // the first read takes its value now and answers late (a slow keychain)
+    w.deps.storage.getItem = async (k) => { const v = await read(k); if (++calls === 1) await new Promise<void>((r) => { release = r; }); return v; };
+    w.disk.set(storageKey("u1"), JSON.stringify({ v: 1, userId: "u1", sel: sel(), token: "old", mode: "at_desk", clubId: "club", courtId: "court", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T16:00:00.000Z", quietAfter: 0 }));
+    const s = w.store();
+    void s.setUser("u1");                  // read #1 held
+    await settle();
+    void s.setUser("u2");
+    void s.setUser("u1");                  // read #2 queued behind #1 (one account's storage is serialised)
+    w.disk.delete(storageKey("u1"));       // meanwhile the record is gone (e.g. settled elsewhere)
+    release();
+    await settle();
+    expect(s.getState().pending).toBeNull();   // #1's stale "old" is not applied …
+    expect(s.getState().outcome).toBeNull();   // … nor settled as "not booked" for the current epoch
+    expect(w.lookups).not.toContain("old");
+    expect(s.getState().loaded).toBe(true);
+  });
+
+  test("a timer scheduled in one epoch never looks up in the next", async () => {
+    jest.useFakeTimers();
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    w.onReserve(async () => noAnswer());
+    await s.submit(sel(), "u1");
+    w.setOnline(true);
+    await s.check();                                               // absent too early → timer
+    const lookupsBefore = w.lookups.length;
+    await s.setUser("u2");
+    await jest.advanceTimersByTimeAsync(QUIET_MS * 2);
+    expect(w.lookups.length).toBe(lookupsBefore);
+  });
+});

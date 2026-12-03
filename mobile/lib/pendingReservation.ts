@@ -141,23 +141,48 @@ function parse(raw: string | null): Stored | null {
   }
 }
 
+/**
+ * One ownership invariant (review of #197, round 3):
+ *
+ *   Every asynchronous operation is started for an Op = { generation, userId } — the account epoch it belongs to.
+ *   setUser() begins a new generation. After any await, an operation may change shared state (state, busy, retry,
+ *   timer, notices) or act on the session (onAuthLost) ONLY while it is live: same generation, same account.
+ *   Persistent storage is always addressed by the operation's own account, and only through owner-checked writes:
+ *   an operation writes or removes the stored attempt only if the stored token is still its own token. Storage access
+ *   for one account is serialised, so a read-check-write cannot interleave with another.
+ *
+ * Consequences: an earlier epoch's operation can never clear, overwrite or unlock the current epoch's state, never
+ * remove or replace another attempt's stored record, and never sign anyone out. Unresolved attempts stay stored for
+ * their owner (with the later quiet time when known) and are looked up when that account is signed in again.
+ */
+type Op = { generation: number; userId: string };
+
 export class PendingReservations {
   private state: State = { userId: null, loaded: false, pending: null, phase: "idle", note: null, outcome: null, notice: null };
   private listeners = new Set<() => void>();
-  private busy = false;
+  /** The generation whose operation holds the one in-flight slot (send or lookup); null when none. */
+  private busyGen: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private loading: Promise<void> = Promise.resolve();
   /** After a reliable "not booked", the token is kept (in memory) for "try again" with the same selection. */
   private retry: { key: string; attempt: Attempt } | null = null;
-
-  /** Incremented on every account change; a submit started under one generation never completes under another. */
+  /** Incremented on every account change. */
   private generation = 0;
+  /** Serialises storage access per account (owner-checked writes are read-check-write). */
+  private queues = new Map<string, Promise<unknown>>();
 
   constructor(private deps: Deps) {}
 
   getState = (): State => this.state;
   subscribe = (fn: () => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   private set(patch: Partial<State>) { this.state = { ...this.state, ...patch }; this.listeners.forEach((l) => l()); }
+
+  private op(userId: string): Op { return { generation: this.generation, userId }; }
+  private live(o: Op) { return o.generation === this.generation && this.state.userId === o.userId; }
+  private get busy() { return this.busyGen === this.generation; }
+  private hold(o: Op) { this.busyGen = o.generation; }
+  /** Releases the slot only if this operation's epoch holds it. */
+  private release(o: Op) { if (this.busyGen === o.generation) this.busyGen = null; }
 
   /** The signed-in player's unresolved attempt, or null. */
   mine(): Stored | null {
@@ -166,28 +191,32 @@ export class PendingReservations {
   }
 
   /**
-   * Who is signed in. Switching account sets the previous account's attempt aside (it stays stored)
-   * and reads this account's, left by an earlier run of the app.
+   * Who is signed in. Switching account begins a new generation: the previous account's attempt is set aside (it
+   * stays stored) and this account's, left by an earlier run of the app, is read.
    */
   setUser(userId: string | null): Promise<void> {
     if (userId === this.state.userId) return this.loading;
     this.generation++;
     this.clearTimer();
-    this.busy = false;
+    this.busyGen = null;
     this.retry = null;
     this.set({ userId, loaded: false, pending: null, phase: "idle", note: null, outcome: null, notice: null });
     if (!userId) return (this.loading = Promise.resolve());
+    const o = this.op(userId);
     this.loading = (async () => {
       let p: Stored | null = null;
       try {
-        const raw = await this.deps.storage.getItem(storageKey(userId));
-        p = parse(raw);
-        if (p && p.userId !== userId) p = null;
-        if (raw && !p) await this.deps.storage.removeItem(storageKey(userId)).catch(() => {}); // unreadable: no token to look up
+        p = await this.exclusive(userId, async () => {
+          const raw = await this.deps.storage.getItem(storageKey(userId));
+          const parsed = parse(raw);
+          const ok = parsed && parsed.userId === userId ? parsed : null;
+          if (raw && !ok) await this.deps.storage.removeItem(storageKey(userId)).catch(() => {}); // unreadable: no token to look up
+          return ok;
+        });
       } catch {
         p = null;
       }
-      if (this.state.userId !== userId) return; // signed out or switched while reading
+      if (!this.live(o)) return; // signed out or switched while reading (A→B→A included: a newer read owns the state)
       this.set({ loaded: true, ...(p ? { pending: p, phase: "uncertain" as Phase, note: MESSAGES.uncertain } : {}) });
       this.recheckIfWaiting();
     })();
@@ -200,17 +229,16 @@ export class PendingReservations {
   }
 
   /**
-   * Reserves `sel` for `forUser`, the account that chose it on screen (review of #197, 3 Dec). The store never infers the
-   * owner from whoever is signed in after a wait: if another account (or none) is current once this account's stored
-   * attempt has been read, nothing is saved or sent.
+   * Reserves `sel` for `forUser`, the account that chose it on screen. The store never infers the owner from whoever
+   * is signed in after a wait: if another account (or none) is current once this account's stored attempt has been
+   * read, nothing is saved or sent.
    */
   async submit(sel: Selection, forUser: string): Promise<SubmitResult> {
-    // Never start before this account's stored attempt has been read. Any account change while waiting (even away
-    // and back to the same account) drops the tap: the player taps again on the screen as it now is.
+    // Any account change while this account's stored attempt is being read (even away and back) drops the tap.
     const generation = this.generation;
     await this.loading;
-    const userId = this.state.userId;
-    if (generation !== this.generation || !userId || userId !== forUser || !this.state.loaded) return "signed-out";
+    if (generation !== this.generation || this.state.userId !== forUser || !this.state.loaded) return "signed-out";
+    const o = this.op(forUser);
     if (this.busy || this.mine()) return "blocked"; // one unresolved reservation at a time
     if (!this.deps.isOnline()) {
       this.set({ notice: { clubId: sel.clubId, message: MESSAGES.offline } });
@@ -221,47 +249,54 @@ export class PendingReservations {
       ? this.retry.attempt
       : this.deps.newAttempt({ mode: sel.mode, clubId: sel.clubId, courtId: sel.courtId, start, end: new Date(start.getTime() + sel.minutes * 60_000) });
     const pending: Stored = {
-      v: 1, userId, sel, token: attempt.token, mode: attempt.mode, clubId: attempt.clubId, courtId: attempt.courtId,
+      v: 1, userId: o.userId, sel, token: attempt.token, mode: attempt.mode, clubId: attempt.clubId, courtId: attempt.courtId,
       start: attempt.start.toISOString(), end: attempt.end.toISOString(),
       quietAfter: this.deps.now() + SEND_WINDOW_MS + QUIET_MS, // if the app dies mid-send
     };
-    this.busy = true;
+    this.hold(o);
     this.set({ pending, phase: "sending", note: null, outcome: null, notice: null });
-    // Written before anything is sent: whatever happens next, the token can be looked up. If it
-    // cannot be written, nothing is sent — a request whose token could be lost is not made.
-    if (!(await this.save(pending))) {
-      this.busy = false;
+    // Written before anything is sent: whatever happens next, the token can be looked up. Never over another
+    // unresolved attempt of this account (that one is shown instead); if the write fails, nothing is sent.
+    const saved = await this.saveFirst(pending);
+    if (saved !== "saved") {
+      this.release(o);
+      if (!this.live(o)) return "signed-out";
+      if (saved.kind === "other") {
+        this.set({ pending: saved.stored, phase: "uncertain", note: MESSAGES.uncertain });
+        this.recheckIfWaiting();
+        return "blocked";
+      }
       this.set({ pending: null, phase: "idle", notice: { clubId: sel.clubId, message: MESSAGES.notSaved } });
       return "not-saved";
     }
-    // Review of #197 (3 Dec): the reservation goes out with the token of the account that chose it, read from a session
-    // that must still be that account's. If another account (or none) is signed in by now, nothing is sent and the
-    // stored attempt, never sent, is withdrawn.
-    const auth = await this.deps.session().catch(() => null);
-    if (this.state.userId !== userId || !auth || auth.userId !== userId) {
-      this.busy = false;
-      await this.deps.storage.removeItem(storageKey(userId)).catch(() => {});
-      if (this.state.userId === userId) this.set({ pending: null, phase: "idle", note: null });
+    // Sent with the token of the account that chose it, read from a session that must still be that account's.
+    // Otherwise nothing is sent and the stored attempt, never sent, is withdrawn (only if it is still this one).
+    const auth = this.live(o) ? await this.deps.session().catch(() => null) : null;
+    if (!this.live(o) || !auth || auth.userId !== o.userId) {
+      this.release(o);
+      await this.removeIfMine(o.userId, pending.token);
+      if (this.live(o)) this.set({ pending: null, phase: "idle", note: null });
       return "signed-out";
     }
     const r = await this.deps.reserve(attempt, auth);
-    this.busy = false;
-    if (this.state.userId !== userId) return "sent"; // signed out meanwhile: stays stored for that account
+    this.release(o);
     if (r.kind === "reserved") {
-      await this.settle({ kind: "booked", userId, sel, bookingId: r.value.bookingId, status: r.value.confirmed ? "confirmed" : "pending" });
+      await this.settle(o, pending, { kind: "booked", userId: o.userId, sel, bookingId: r.value.bookingId, status: r.value.confirmed ? "confirmed" : "pending" });
       return "sent";
     }
     if (r.kind === "refused") {
-      this.retry = null; // the database said no; a new tap is a new attempt
-      await this.settle({ kind: "not-booked", userId, sel, message: r.failure.message });
+      if (this.live(o)) this.retry = null; // the database said no; a new tap is a new attempt
+      await this.settle(o, pending, { kind: "not-booked", userId: o.userId, sel, message: r.failure.message });
       return "sent";
     }
+    // No answer: the booking may exist. The stored record keeps the later quiet time (if it is still this attempt's);
+    // if the write fails, the stored copy keeps the earlier, later quiet time: safe.
     const waiting = { ...pending, quietAfter: this.deps.now() + QUIET_MS };
-    // If this second write fails, the stored copy keeps the earlier, later quiet time: safe.
-    await this.save(waiting);
+    await this.saveIfMine(waiting);
+    if (!this.live(o)) return "sent"; // its owner sees it again, from storage, when signed in
     if (r.failure.kind === "auth") {
-      // A retry was refused for the session, after an earlier call may have committed: unresolved
-      // until the player signs in again (setUser then reads it back and looks it up).
+      // A retry was refused for the session, after an earlier call may have committed: unresolved until the player
+      // signs in again. Only the account that owns this attempt is signed out, and only while it is current.
       this.set({ pending: waiting, phase: "uncertain", note: MESSAGES.signIn });
       this.deps.onAuthLost();
       return "sent";
@@ -275,19 +310,21 @@ export class PendingReservations {
   async check(): Promise<void> {
     const p = this.mine();
     if (!p || this.busy) return;
-    this.busy = true;
+    const o = this.op(p.userId);
+    this.hold(o);
     this.clearTimer();
     this.set({ phase: "checking", note: MESSAGES.checking });
     const r = await this.deps.lookup(p.token);
-    this.busy = false;
-    if (this.mine()?.token !== p.token) return; // signed out or switched meanwhile
+    this.release(o);
+    // Another epoch, or another attempt by now: this answer is not applied (the record stays for its owner).
+    if (!this.live(o) || this.mine()?.token !== p.token) return;
     if (r.kind === "found") {
-      return this.settle({ kind: "booked", userId: p.userId, sel: p.sel, bookingId: r.bookingId, status: r.status });
+      return this.settle(o, p, { kind: "booked", userId: p.userId, sel: p.sel, bookingId: r.bookingId, status: r.status });
     }
     const now = this.deps.now();
     if (r.kind === "absent" && now >= p.quietAfter) {
       this.retry = { key: p.sel.key, attempt: toAttempt(p) };
-      return this.settle({ kind: "not-booked", userId: p.userId, sel: p.sel, message: MESSAGES.absent });
+      return this.settle(o, p, { kind: "not-booked", userId: p.userId, sel: p.sel, message: MESSAGES.absent });
     }
     if (r.kind === "unreachable" && r.auth) {
       this.set({ phase: "uncertain", note: MESSAGES.signIn });
@@ -297,7 +334,7 @@ export class PendingReservations {
     // Not found too soon to believe, or no answer at all: still unknown.
     const early = r.kind === "absent";
     this.set({ phase: "uncertain", note: early ? MESSAGES.settling : MESSAGES.uncertain });
-    this.schedule(early ? Math.max(1_000, p.quietAfter - now) : RECHECK_MS);
+    this.schedule(o, early ? Math.max(1_000, p.quietAfter - now) : RECHECK_MS);
   }
 
   /** The outcome has been shown (or the player moved on). */
@@ -311,25 +348,77 @@ export class PendingReservations {
     if (Object.keys(patch).length) this.set(patch);
   }
 
-  private async settle(outcome: Outcome) {
-    this.clearTimer();
-    this.set({ pending: null, phase: "idle", note: null, outcome });
-    await this.deps.storage.removeItem(storageKey(outcome.userId)).catch(() => {});
-  }
-
-  /** True only when the phone confirms the write. */
-  private async save(p: Stored): Promise<boolean> {
-    try {
-      await this.deps.storage.setItem(storageKey(p.userId), JSON.stringify(p));
-      return true;
-    } catch {
-      return false;
+  /**
+   * The attempt's outcome is established. Its stored record goes (only if it is still this attempt's); the screen
+   * changes only while the operation is live. An outcome reached in another epoch is not shown to anyone: the
+   * owner finds the booking in Bookings, or nothing, which is true.
+   */
+  private async settle(o: Op, p: Stored, outcome: Outcome) {
+    if (this.live(o)) {
+      this.clearTimer();
+      this.set({ pending: null, phase: "idle", note: null, outcome });
     }
+    await this.removeIfMine(o.userId, p.token);
   }
 
-  private schedule(ms: number) {
+  /** Runs `fn` with this account's storage to itself (read-check-write is never interleaved). */
+  private exclusive<T>(userId: string, fn: () => Promise<T>): Promise<T> {
+    const prev = this.queues.get(userId) ?? Promise.resolve();
+    const run = prev.catch(() => {}).then(fn);
+    const tail = run.catch(() => {});
+    this.queues.set(userId, tail);
+    void tail.then(() => { if (this.queues.get(userId) === tail) this.queues.delete(userId); });
+    return run;
+  }
+
+  private async readStored(userId: string): Promise<Stored | null> {
+    const p = parse(await this.deps.storage.getItem(storageKey(userId)));
+    return p && p.userId === userId ? p : null;
+  }
+
+  /** The first write of an attempt: never over another unresolved attempt of the same account. */
+  private saveFirst(p: Stored): Promise<"saved" | { kind: "failed" } | { kind: "other"; stored: Stored }> {
+    return this.exclusive(p.userId, async () => {
+      try {
+        const cur = await this.readStored(p.userId);
+        if (cur && cur.token !== p.token) return { kind: "other" as const, stored: cur };
+        await this.deps.storage.setItem(storageKey(p.userId), JSON.stringify(p));
+        return "saved" as const;
+      } catch {
+        return { kind: "failed" as const };
+      }
+    });
+  }
+
+  /** Updates the stored record only if it is still this attempt's. */
+  private saveIfMine(p: Stored): Promise<boolean> {
+    return this.exclusive(p.userId, async () => {
+      try {
+        const cur = await this.readStored(p.userId);
+        if (!cur || cur.token !== p.token) return false;
+        await this.deps.storage.setItem(storageKey(p.userId), JSON.stringify(p));
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  /** Removes the stored record only if it is still the attempt with this token. */
+  private removeIfMine(userId: string, token: string): Promise<void> {
+    return this.exclusive(userId, async () => {
+      try {
+        const cur = await this.readStored(userId);
+        if (cur && cur.token === token) await this.deps.storage.removeItem(storageKey(userId));
+      } catch {
+        // stays stored: looked up again later, which is safe
+      }
+    });
+  }
+
+  private schedule(o: Op, ms: number) {
     this.clearTimer();
-    this.timer = setTimeout(() => { this.timer = null; this.recheckIfWaiting(); }, ms);
+    this.timer = setTimeout(() => { this.timer = null; if (this.live(o)) this.recheckIfWaiting(); }, ms);
   }
   /** Stop any scheduled look-up (tests, and a store being replaced). */
   dispose() { this.clearTimer(); this.listeners.clear(); }
