@@ -5,7 +5,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/server";
 import { allLoaded, loaded } from "@/lib/load";
 import { isMissingFunction } from "@/lib/missingFunction";
-import { extraPaymentLine } from "@/lib/checkoutTerms";
+import { REFUND_DUE_NOTE, bookingFeeLine, refundLines, type MoneyRow } from "@/lib/checkoutTerms";
 import { isMalformedId } from "@/lib/ids";
 import { hhmm, nowMs } from "@/lib/time";
 import CancelButton from "./CancelButton";
@@ -46,12 +46,16 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   //   fee_only — the court is paid at the club, only the booking fee was paid online (M12.1).
   const atDesk = !pay;
   const feeOnly = pay?.kind === "fee_only";
-  // 0114 (review of #199): a confirmed booking never hides money owed back (a duplicate or extra charge). Only for a
-  // fee payment; before 0114 the function is missing and nothing extra is said; any other failure stops the page (W1).
+  // 0114 (review of #199): money owed back or refunded is shown whatever the booking's status, one line per currency,
+  // never added across currencies. Only for a fee payment; before 0114 the function is missing and nothing extra is
+  // said; any other failure stops the page (W1): an owed refund is never hidden by a lost answer.
   const moneyRes = feeOnly ? await supabase.rpc("my_booking_money", { p_booking: id }) : null;
-  const moneyRow = moneyRes && !(moneyRes.error && isMissingFunction(moneyRes.error))
-    ? ((loaded(moneyRes, "this booking").data ?? []) as { owed_back_usd: number | string; refunded_usd: number | string }[])[0] ?? null : null;
-  const extra = b.status === "confirmed" && moneyRow ? extraPaymentLine({ owedBackUsd: Number(moneyRow.owed_back_usd), refundedUsd: Number(moneyRow.refunded_usd) }) : null;
+  const moneyRows: MoneyRow[] = moneyRes && !(moneyRes.error && isMissingFunction(moneyRes.error))
+    ? ((loaded(moneyRes, "this booking").data ?? []) as { currency: string; kept: number | string; owed_back: number | string; refunded: number | string }[])
+        .map((r) => ({ currency: r.currency, kept: Number(r.kept), owedBack: Number(r.owed_back), refunded: Number(r.refunded) }))
+    : [];
+  const refunds = refundLines(moneyRows);
+  const feeLine = bookingFeeLine(pay?.status, Number(b.fee_usd ?? 0));
   const court = b.courts as unknown as { name: string; sport: string };
   const tz = club.timezone;
   const day = formatInTimeZone(new Date(b.start_at), tz, "EEEE d MMMM");
@@ -87,14 +91,16 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
           b.status === "confirmed" && <div className="mt-2 flex justify-between border-t border-grid pt-3 font-semibold"><span>Pay at the club</span><span>${Number(b.price_usd ?? 0).toFixed(2)}</span></div>
         ) : feeOnly ? (
           <>
-            <div className="flex justify-between py-1"><span>Booking fee, paid online</span><span>${Number(b.fee_usd ?? 0).toFixed(2)}</span></div>
-            {extra && <div className="mt-2 flex justify-between border-t border-grid pt-3 font-semibold" data-testid="extra-payment"><span>{extra.label}</span><span>{extra.amount}</span></div>}
-            {extra && <p className="mt-1 text-xs text-muted">{extra.note}</p>}
+            {/* the fee as the payment record says it, never "paid" without the record (#147/#179) */}
+            <div className="flex justify-between py-1" data-testid="fee-line"><span>{feeLine.label}</span><span>{feeLine.amount}</span></div>
             {/* H9, as at the desk: the court is paid at the club only while the booking is confirmed */}
             {b.status === "confirmed" && <div className="mt-2 flex justify-between border-t border-grid pt-3 font-semibold"><span>Pay at the club</span><span>${Number(b.price_usd ?? 0).toFixed(2)}</span></div>}
-            {(pay?.status === "refund_due" || pay?.status === "refunded" || b.status === "confirmed") && <p className="mt-2 text-xs text-muted">
-              {pay?.status === "refund_due" ? "The booking fee is being refunded." : pay?.status === "refunded" ? "The booking fee was refunded."
-                : `The court is paid to ${club.name} when you arrive. The booking fee is not refunded if you cancel; it is refunded if the club cancels or if we fail to provide your booking because of a problem on our side.`}
+            {refunds.length > 0 && <div className="mt-2 border-t border-grid pt-3" data-testid="refunds">
+              {refunds.map((r) => <div key={r.label + r.amount} className="flex justify-between py-0.5 font-semibold"><span>{r.label}</span><span>{r.amount}</span></div>)}
+              {refunds.some((r) => r.label === "Refund due to you") && <p className="mt-1 text-xs text-muted">{REFUND_DUE_NOTE}</p>}
+            </div>}
+            {b.status === "confirmed" && pay?.status === "paid" && <p className="mt-2 text-xs text-muted">
+              {`The court is paid to ${club.name} when you arrive. The booking fee is not refunded if you cancel; it will be refunded if the club cancels or if we fail to provide your booking because of a problem on our side.`}
             </p>}
           </>
         ) : (

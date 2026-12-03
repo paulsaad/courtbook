@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extraPaymentLine, feeOnlyCheckout } from "./checkoutTerms";
+import { REFUND_DUE_NOTE, bookingFeeLine, feeOnlyCheckout, formatMoney, refundLines } from "./checkoutTerms";
 
 describe("feeOnlyCheckout (shared with the app)", () => {
   const t = feeOnlyCheckout({ price: 30, fee: 1, cutoffHours: 6, clubName: "Batroun Padel" });
@@ -17,17 +17,32 @@ describe("feeOnlyCheckout (shared with the app)", () => {
   });
 });
 
-describe("extraPaymentLine: a confirmed booking never hides money owed back", () => {
-  it("owed back: says the booking is confirmed AND the amount being refunded", () => {
-    expect(extraPaymentLine({ owedBackUsd: 1, refundedUsd: 0 })).toEqual({ label: "Extra payment — being refunded", amount: "$1.00",
-      note: "Your booking is confirmed. You were charged more than once; $1.00 is being refunded to you." });
+describe("money per currency, never added; refund due vs refunded (review of ed48ca8)", () => {
+  it("formats each amount in its own currency", () => {
+    expect(formatMoney(1, "USD")).toBe("$1.00");
+    expect(formatMoney(90000, "LBP")).toBe("LBP 90,000");
+    expect(formatMoney(2.5, "EUR")).toBe("EUR 2.50");
   });
-  it("refunded: says so; nothing owed and nothing refunded: no line", () => {
-    expect(extraPaymentLine({ owedBackUsd: 0, refundedUsd: 1 })?.label).toBe("Extra payment — refunded");
-    expect(extraPaymentLine({ owedBackUsd: 0, refundedUsd: 0 })).toBeNull();
-    expect(extraPaymentLine(null)).toBeNull();
+  it("a correct USD fee and an LBP charge owed back: one line, in LBP; nothing added across currencies", () => {
+    expect(refundLines([{ currency: "LBP", kept: 0, owedBack: 90000, refunded: 0 }, { currency: "USD", kept: 1, owedBack: 0, refunded: 0 }]))
+      .toEqual([{ label: "Refund due to you", amount: "LBP 90,000" }]);
   });
-  it("owed back takes precedence over refunded", () => {
-    expect(extraPaymentLine({ owedBackUsd: 2, refundedUsd: 1 })?.amount).toBe("$2.00");
+  it("obligations and completed refunds in two currencies: each on its own line; due before refunded", () => {
+    expect(refundLines([{ currency: "LBP", kept: 0, owedBack: 0, refunded: 90000 }, { currency: "USD", kept: 1, owedBack: 1, refunded: 2 }])).toEqual([
+      { label: "Refund due to you", amount: "$1.00" }, { label: "Refunded to you", amount: "LBP 90,000" }, { label: "Refunded to you", amount: "$2.00" }]);
+  });
+  it("nothing owed or refunded: no line", () => {
+    expect(refundLines([{ currency: "USD", kept: 1, owedBack: 0, refunded: 0 }])).toEqual([]);
+    expect(refundLines([])).toEqual([]);
+  });
+  it("the booking fee line follows the payment record only: never 'paid' without it; refund due is not refunded", () => {
+    expect(bookingFeeLine("paid", 1).label).toBe("Booking fee — paid online");
+    expect(bookingFeeLine("refund_due", 1).label).toBe("Booking fee — refund due");
+    expect(bookingFeeLine("refunded", 1).label).toBe("Booking fee — refunded");
+    for (const s of ["pending", "failed", "expired", null, undefined, "weird"]) expect(bookingFeeLine(s, 1).label).not.toMatch(/paid online|refund/);
+  });
+  it("no text says a refund is under way: 'refund due' is an obligation", () => {
+    expect(REFUND_DUE_NOTE).toMatch(/shows as refunded once the refund has been completed/);
+    expect(JSON.stringify(refundLines([{ currency: "USD", kept: 0, owedBack: 1, refunded: 0 }]))).not.toMatch(/being refunded|on its way/);
   });
 });

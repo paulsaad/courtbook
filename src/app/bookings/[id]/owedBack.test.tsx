@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-/** Review of #199: a confirmed booking with an outstanding duplicate-charge refund shows BOTH facts (0114). */
+/** Review of #199 (ed48ca8): money owed back or refunded is shown whatever the booking's status, per currency; the fee
+ *  line follows the payment record only; "refund due" until completed, then "refunded" (0114). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { LoadError } from "@/lib/load";
@@ -13,6 +14,7 @@ vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.Re
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc: async () => ({ data: null, error: null }) }) }));
 let booking: Record<string, unknown> = {};
 let money: { data: unknown; error: unknown } = { data: [], error: null };
+let payStatus = "paid";
 const ok = (data: unknown) => ({ data, error: null });
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -20,7 +22,7 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: async (fn: string) => (fn === "my_booking_money" ? money : ok([])),
     from: (table: string) => {
       const answer = table === "bookings" ? ok(booking) : table === "sports" ? ok([{ code: "padel", name_en: "Padel" }])
-        : table === "payments" ? ok({ status: "paid", total_usd: 1, kind: "fee_only" }) : ok(null);
+        : table === "payments" ? ok({ status: payStatus, total_usd: 1, kind: "fee_only" }) : ok(null);
       const b: Record<string, unknown> = {};
       for (const m of ["select", "eq", "in", "order"]) b[m] = () => b;
       b.single = async () => answer; b.maybeSingle = async () => answer;
@@ -38,35 +40,75 @@ const make = (status: string) => ({
   courts: { name: "Padel 1", sport: "padel" },
 });
 const page = async () => render(await BookingPage({ params: Promise.resolve({ id: "04692734-bb44-4d88-a171-fe1854f2c332" }), searchParams: Promise.resolve({}) }));
-beforeEach(() => { money = ok([]); });
+beforeEach(() => { money = ok([]); payStatus = "paid"; });
 afterEach(cleanup);
+const row = (currency: string, kept: number, owed: number, refunded: number) => ({ currency, kept, owed_back: owed, refunded });
+const text = (id: string) => screen.queryByTestId(id)?.textContent ?? null;
 
-describe("confirmed booking + money owed back", () => {
-  it("shows the booking as booked AND the extra payment being refunded", async () => {
-    booking = make("confirmed"); money = ok([{ fee_kept_usd: 1, owed_back_usd: 1, refunded_usd: 0 }]);
+describe("confirmed booking with an extra charge owed back", () => {
+  it("shows the booking AND the refund due; never 'being refunded'", async () => {
+    booking = make("confirmed"); money = ok([row("USD", 1, 1, 0)]);
     await page();
-    expect(screen.getByTestId("extra-payment").textContent).toBe("Extra payment — being refunded$1.00");
-    expect(screen.getByText(/Your booking is confirmed\. You were charged more than once; \$1\.00 is being refunded to you\./)).toBeTruthy();
-    expect(screen.getByText("Booking fee, paid online")).toBeTruthy();
+    expect(text("fee-line")).toBe("Booking fee — paid online$1.00");
+    expect(text("refunds")).toContain("Refund due to you$1.00");
     expect(screen.getByText("Pay at the club")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/being refunded|on its way/);
   });
-  it("once refunded: says it was refunded", async () => {
-    booking = make("confirmed"); money = ok([{ fee_kept_usd: 1, owed_back_usd: 0, refunded_usd: 1 }]);
+  it("a USD fee and an erroneous LBP charge: the LBP amount in LBP, never added to dollars", async () => {
+    booking = make("confirmed"); money = ok([row("LBP", 0, 90000, 0), row("USD", 1, 0, 0)]);
     await page();
-    expect(screen.getByTestId("extra-payment").textContent).toBe("Extra payment — refunded$1.00");
+    expect(text("refunds")).toContain("Refund due to youLBP 90,000");
+    expect(text("refunds")).not.toMatch(/\$90|90,001|\$1\.00/);
   });
-  it("nothing extra: no line", async () => {
-    booking = make("confirmed"); money = ok([{ fee_kept_usd: 1, owed_back_usd: 0, refunded_usd: 0 }]);
+  it("refunds completed in two currencies: each 'refunded' in its own currency", async () => {
+    booking = make("confirmed"); money = ok([row("LBP", 0, 0, 90000), row("USD", 1, 0, 1)]);
     await page();
-    expect(screen.queryByTestId("extra-payment")).toBeNull();
+    expect(text("refunds")).toContain("Refunded to youLBP 90,000");
+    expect(text("refunds")).toContain("Refunded to you$1.00");
+    expect(text("refunds")).not.toContain("Refund due");
   });
-  it("before 0114 (function missing): the page loads, no line", async () => {
-    booking = make("confirmed"); money = { data: null, error: { code: "PGRST202", message: "Could not find the function public.my_booking_money" } };
+});
+
+// the review's matrix: cancelled bookings, each payment state, with and without an additional charge
+describe.each([
+  ["pending", "Booking fee — not paid yet"],
+  ["expired", "Booking fee — not paid"],
+  ["paid", "Booking fee — paid online"],
+  ["refund_due", "Booking fee — refund due"],
+  ["refunded", "Booking fee — refunded"],
+])("cancelled booking, payment %s", (status, feeText) => {
+  it("the fee line follows the payment record; the court is not 'pay at the club'", async () => {
+    booking = make("cancelled"); payStatus = status; money = ok([]);
     await page();
-    expect(screen.queryByTestId("extra-payment")).toBeNull();
+    expect(text("fee-line")).toBe(`${feeText}$1.00`);
+    expect(screen.queryByText("Pay at the club")).toBeNull();
+    if (status !== "paid") expect(text("fee-line")).not.toMatch(/paid online/);
+  });
+  it("an additional charge owed back stays visible after the cancellation", async () => {
+    booking = make("cancelled"); payStatus = status; money = ok([row("USD", status === "paid" ? 1 : 0, 1, 0)]);
+    await page();
+    expect(text("refunds")).toContain("Refund due to you$1.00");
+  });
+  it("a completed refund of an additional charge stays visible after the cancellation", async () => {
+    booking = make("cancelled"); payStatus = status; money = ok([row("USD", 0, 0, 1)]);
+    await page();
+    expect(text("refunds")).toContain("Refunded to you$1.00");
+  });
+});
+
+describe("reading the money", () => {
+  it("nothing owed or refunded: no refund lines", async () => {
+    booking = make("confirmed"); money = ok([row("USD", 1, 0, 0)]);
+    await page();
+    expect(text("refunds")).toBeNull();
+  });
+  it("before 0114 (function missing): the page loads, no refund lines", async () => {
+    booking = make("cancelled"); money = { data: null, error: { code: "PGRST202", message: "Could not find the function public.my_booking_money" } };
+    await page();
+    expect(text("refunds")).toBeNull();
   });
   it("a failed read stops the page: an owed refund is never hidden by a lost answer", async () => {
-    booking = make("confirmed"); money = { data: null, error: { code: "08006", message: "connection lost" } };
+    booking = make("cancelled"); money = { data: null, error: { code: "08006", message: "connection lost" } };
     await expect(page()).rejects.toBeInstanceOf(LoadError);
   });
 });

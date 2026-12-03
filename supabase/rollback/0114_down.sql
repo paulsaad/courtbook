@@ -6,6 +6,7 @@ do $$ begin
     raise exception 'refused: platform-fault cancellations exist (financial records); nothing changed';
   end if;
 end $$;
+drop function if exists admin_platform_fault(uuid, text);
 drop function if exists admin_cancel_platform_fault(uuid, text);
 drop function if exists my_booking_money(uuid);
 drop table if exists platform_fault_cancellations;

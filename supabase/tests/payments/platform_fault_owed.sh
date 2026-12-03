@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 0114 platform fault and owed-back visibility (platform_fault_owed.mjs) on its own scratch database built from this checkout's migrations,
 # dropped after. LOCAL ONLY.   PSQL="sudo -u postgres psql" bash supabase/tests/payments/platform_fault_owed.sh
-# CONTROL=1: settle_payment_on_cancel keeps the fee for the 'platform' cause (the defect 0114 fixes); T2, T3 and T6 must fail.
+# CONTROL=1: settle_payment_on_cancel keeps the fee for the 'platform' cause (the defect 0114 fixes); T2 and P1 must fail.
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}
@@ -27,7 +27,7 @@ sudo -u postgres env PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" DB="post
   node supabase/tests/payments/platform_fault_owed.mjs > /tmp/platform_fault_owed.out 2>&1; rc=$?
 cat /tmp/platform_fault_owed.out
 if [ -n "${CONTROL:-}" ]; then
-  if [ $rc -ne 0 ] && grep -q "^FAIL  T2 " /tmp/platform_fault_owed.out && grep -q "^FAIL  T3 " /tmp/platform_fault_owed.out && grep -qE "^[0-9]+ ok, [0-9]+ failed$" /tmp/platform_fault_owed.out; then
+  if [ $rc -ne 0 ] && grep -q "^FAIL  T2 " /tmp/platform_fault_owed.out && grep -q "^FAIL  P1 " /tmp/platform_fault_owed.out && grep -qE "^[0-9]+ ok, [0-9]+ failed$" /tmp/platform_fault_owed.out; then
     echo "CONTROL: PASS (the fee kept on a MatchSlot failure is detected)"; exit 0; fi
   echo "CONTROL: FAIL"; exit 1
 fi

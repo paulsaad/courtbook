@@ -7,15 +7,21 @@
 --      the fee is kept, a retry charges nothing more (start_payment_attempt refuses a paid payment), and any second
 --      charge that still happens is owed back as a duplicate or extra charge (0105/0109, unchanged).
 --    - A GENUINE FAILURE TO PROVIDE THE BOOKED SERVICE because of MatchSlot (the club never had the booking, the court
---      was given twice because of our defect, …) is decided by an admin: admin_cancel_platform_fault cancels the
---      booking (also once its time has passed: the service was not provided) and the money follows settle_payment_on_cancel
---      with the new cause 'platform': the fee is owed back (reason platform_fault), and on a Model 1 demo club the court
---      price too. Who decided, when and why is recorded (platform_fault_cancellations, append-only through ordinary
---      access). The player is told in fixed words, without the admin's note.
--- V. A confirmed booking never hides money owed back (review: "a confirmed booking must not conceal a refund
---    obligation"). my_booking_money(booking) gives the caller, for their OWN booking only, the fee kept, the amount owed
---    back and the amount refunded, from fee_charges (a duplicate or an extra charge on a confirmed booking is 'refund_due'
---    while the booking stays 'confirmed'). Nothing for anyone else's booking.
+--      was given twice because of our defect, …) is decided by an admin: admin_platform_fault. Who pressed Cancel does
+--      not decide who was responsible (review of ed48ca8, point 2):
+--        a confirmed booking is cancelled (also once its time has passed: the service was not provided);
+--        a booking the player (or anyone) already cancelled stays cancelled — never reopened — and a fee it KEPT becomes
+--        owed back. Money already owed back (club cancellation, an extra charge) is left as it is: never a second
+--        obligation. Nothing to owe back is refused (nothing_to_refund) and records nothing.
+--      The money follows settle_payment_on_cancel with the cause 'platform': the fee is owed back (platform_fault), on
+--      a Model 1 demo club the court price too. ONE decision per booking (already_decided otherwise). Who decided,
+--      when, why and in which state the booking was are recorded (platform_fault_cancellations, append-only through
+--      ordinary access). The player is told in fixed words, without the admin's note.
+-- V. A booking never hides money owed back, whatever its status (review: "a confirmed booking must not conceal a refund
+--    obligation"; review of ed48ca8, points 1 and 4). my_booking_money(booking) gives the caller, for their OWN booking
+--    only, ONE ROW PER CURRENCY: the amount kept, the amount owed back ('refund_due': an obligation, not a refund
+--    started) and the amount refunded (completed with a provider reference). Amounts in different currencies are never
+--    added together (a wrong-currency charge is recorded in its own currency). Nothing for anyone else's booking.
 -- Lock order unchanged: court → booking → payment → payment_attempts → fee_charges.
 -- Idempotent. Undo: supabase/rollback/0114_down.sql (refuses once a platform-fault refund exists).
 
@@ -28,6 +34,7 @@ create table if not exists platform_fault_cancellations (
   booking_id  uuid primary key,                -- no foreign key: the record outlives the booking's account
   admin_id    uuid not null,
   note        text not null check (length(btrim(note)) between 3 and 300),
+  booking_was text not null check (booking_was in ('confirmed', 'cancelled')),   -- the booking's status when decided
   decided_at  timestamptz not null default now()
 );
 alter table platform_fault_cancellations enable row level security;
@@ -46,7 +53,7 @@ create or replace function settle_payment_on_cancel(p_booking uuid, p_cause text
 language plpgsql security definer set search_path = public as $$
 declare b bookings%rowtype; p payments%rowtype; v_cutoff int; n int;
 begin
-  -- 0114: 'platform' = MatchSlot failed to provide the booked service (admin_cancel_platform_fault): owed back, as 'club'
+  -- 0114: 'platform' = MatchSlot failed to provide the booked service (admin_platform_fault): owed back, as 'club'
   if p_cause is null or p_cause not in ('player', 'club', 'account_deleted', 'platform') then raise exception 'bad_cause'; end if;
   select * into b from bookings where id = p_booking;
   select * into p from payments where booking_id = p_booking for update;
@@ -55,7 +62,8 @@ begin
     update payments set status = 'expired' where id = p.id and status = 'pending';
     return false;                                       -- an open attempt that later succeeds is owed back (late)
   end if;
-  if b.status <> 'confirmed' then return false; end if;
+  -- 0114: a MatchSlot failure is owed back also on a booking already cancelled (never reopened; kept money only)
+  if b.status <> 'confirmed' and not (p_cause = 'platform' and b.status = 'cancelled') then return false; end if;
 
   if p.kind = 'fee_only' then
     if p_cause not in ('club', 'platform') then return false; end if;   -- D1: the player's own cancellation keeps the fee
@@ -93,40 +101,50 @@ end $$;
 revoke all on function settle_payment_on_cancel(uuid, text) from public, anon, authenticated, service_role;
 
 -- ------------------------------------------------------------------ T: an admin's decision
-create or replace function admin_cancel_platform_fault(p_booking uuid, p_note text) returns jsonb
+create or replace function admin_platform_fault(p_booking uuid, p_note text) returns jsonb
 language plpgsql security definer set search_path = public as $$
-declare v_court uuid; b bookings%rowtype; owed boolean;
+declare v_court uuid; b bookings%rowtype; owed boolean; was text;
 begin
   if auth.uid() is null or not is_admin() then raise exception 'forbidden'; end if;
   if p_note is null or length(btrim(p_note)) < 3 or length(btrim(p_note)) > 300 then raise exception 'note_required'; end if;
   select court_id into v_court from bookings where id = p_booking;
   if not found then raise exception 'not_found'; end if;
   if v_court is not null then perform 1 from courts where id = v_court for update; end if;
-  select * into b from bookings where id = p_booking for update;
+  select * into b from bookings where id = p_booking for update;     -- serialises with a cancellation and a second decision
   perform 1 from payments where booking_id = p_booking for update;
-  if b.status <> 'confirmed' then raise exception 'not_confirmed'; end if;   -- a second call, or nothing to cancel
+  if exists (select 1 from platform_fault_cancellations where booking_id = p_booking) then raise exception 'already_decided'; end if;
+  if b.status not in ('confirmed', 'cancelled') then raise exception 'not_eligible'; end if;
+  was := b.status;
   owed := settle_payment_on_cancel(p_booking, 'platform');
-  update bookings set status = 'cancelled', cancelled_at = now() where id = p_booking;
-  insert into platform_fault_cancellations (booking_id, admin_id, note) values (p_booking, auth.uid(), btrim(p_note));
-  perform notify(b.player_id, 'booking_cancelled_platform', null,
-    'Your booking was cancelled because of a problem on our side. Any MatchSlot fee you paid will be refunded.');
-  return jsonb_build_object('cancelled', true, 'refund_owed', owed);
+  if was = 'confirmed' then
+    update bookings set status = 'cancelled', cancelled_at = now() where id = p_booking;
+  elsif not owed then
+    raise exception 'nothing_to_refund';   -- already cancelled and nothing kept (already owed back, or never paid)
+  end if;
+  insert into platform_fault_cancellations (booking_id, admin_id, note, booking_was) values (p_booking, auth.uid(), btrim(p_note), was);
+  perform notify(b.player_id, 'booking_cancelled_platform', null, case when was = 'confirmed'
+    then 'Your booking was cancelled because of a problem on our side. Any MatchSlot fee you paid is due back to you.'
+    else 'A problem on our side affected your booking. The MatchSlot fee you paid is due back to you.' end);
+  return jsonb_build_object('cancelled_now', was = 'confirmed', 'refund_owed', owed);
 end $$;
-revoke all on function admin_cancel_platform_fault(uuid, text) from public, anon;
-grant execute on function admin_cancel_platform_fault(uuid, text) to authenticated;   -- admins only (checked inside)
+revoke all on function admin_platform_fault(uuid, text) from public, anon;
+grant execute on function admin_platform_fault(uuid, text) to authenticated;   -- admins only (checked inside)
 
 -- ------------------------------------------------------------------ V: the player's own money for one booking
-create or replace function my_booking_money(p_booking uuid)
-returns table (fee_kept_usd numeric, owed_back_usd numeric, refunded_usd numeric)
+drop function if exists my_booking_money(uuid);
+create function my_booking_money(p_booking uuid)
+returns table (currency text, kept numeric, owed_back numeric, refunded numeric)
 language sql stable security definer set search_path = public as $$
-  select coalesce(sum(c.amount) filter (where c.disposition = 'kept'), 0),
+  select c.currency,
+         coalesce(sum(c.amount) filter (where c.disposition = 'kept'), 0),
          coalesce(sum(c.amount) filter (where c.disposition = 'refund_due'), 0),
-         coalesce(sum(coalesce(c.refund_amount, c.amount)) filter (where c.disposition = 'refunded'), 0)
+         coalesce(sum(c.refund_amount) filter (where c.disposition = 'refunded'), 0)
   from bookings b
-  left join payments p on p.booking_id = b.id
-  left join fee_charges c on c.payment_id = p.id
+  join payments p on p.booking_id = b.id
+  join fee_charges c on c.payment_id = p.id
   where b.id = p_booking and auth.uid() is not null and b.player_id = auth.uid()
-  group by b.id;
+  group by c.currency
+  order by c.currency;
 $$;
 revoke all on function my_booking_money(uuid) from public, anon;
 grant execute on function my_booking_money(uuid) to authenticated;

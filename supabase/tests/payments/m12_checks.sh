@@ -33,7 +33,7 @@ done
 $PSQL -q -d $S -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0114_down.sql >/dev/null 2>&1; ok "0114: the rollback applies while no MatchSlot-fault record exists" $?
 diff <(fp $R) <(fp $S) >/dev/null; ok "0114: after the rollback the schema is identical to before it" $?
 $PSQL -q -d $S -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0114_m12_platform_fault_and_owed_back.sql >/dev/null 2>&1; ok "0114 applies again" $?
-$PSQL -q -d $S -c "insert into platform_fault_cancellations (booking_id, admin_id, note) values (gen_random_uuid(), gen_random_uuid(), 'rehearsal')" >/dev/null
+$PSQL -q -d $S -c "insert into platform_fault_cancellations (booking_id, admin_id, note, booking_was) values (gen_random_uuid(), gen_random_uuid(), 'rehearsal', 'cancelled')" >/dev/null
 before=$(fp $S | md5sum)
 out=$($PSQL -q -d $S -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0114_down.sql 2>&1)
 echo "$out" | grep -q "refused: platform-fault cancellations exist" && [ "$(fp $S | md5sum)" = "$before" ]

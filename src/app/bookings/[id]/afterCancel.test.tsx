@@ -122,7 +122,7 @@ describe("online payment: 'Paid' only when the payment record says paid (as the 
     booking = make("cancelled"); payment = { status: "refund_due", total_usd: 31 };
     await page();
     expect(line()).toBe("Paid$31.00");
-    expect(screen.getByText("Refund on its way")).toBeTruthy();
+    expect(screen.getByText("Refund due")).toBeTruthy();
   });
   it.each([
     ["expired", { status: "expired", total_usd: 31 }, "PaymentPayment window expired", "Not booked — the hold expired"],
