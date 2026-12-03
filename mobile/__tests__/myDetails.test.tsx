@@ -157,7 +157,7 @@ describe("editing later, from Profile", () => {
   it("sport chips come from the catalogue, alphabetical; a player's own deactivated sport stays removable (#66 review SF2)", async () => {
     mockDb.row = { name: "Rana", phone: "+96170123456", sports: ["squash"] };
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: Infinity } } });
-    qc.setQueryData(sportsKey, [{ code: "cricket", name: "Cricket" }, { code: "padel", name: "Padel" }, { code: "table_tennis", name: "Table tennis" }], { updatedAt: Date.now() + 864e5 });
+    qc.setQueryData(sportsKey, { choices: [{ code: "cricket", name: "Cricket" }, { code: "padel", name: "Padel" }, { code: "table_tennis", name: "Table tennis" }], names: new Map([["cricket", "Cricket"], ["padel", "Padel"], ["table_tennis", "Table tennis"]]) }, { updatedAt: Date.now() + 864e5 });
     await render(
       <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
         <QueryClientProvider client={qc}><MyDetails /></QueryClientProvider>

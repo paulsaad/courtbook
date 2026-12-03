@@ -3,10 +3,11 @@ import { Text } from "../Text";
 import { Icon } from "../Icon";
 import { CourtLines } from "../CourtLines";
 import { SportMark } from "../SportMark";
-import { sportName } from "../../lib/days";
+
 import { NO_COURT } from "../../lib/gameFormat";
 import { color, font, radius, space } from "../../lib/theme";
 import type { DetailSection } from "../../lib/gameScreens";
+import { useSportName } from "../../lib/sportNames";
 
 /** Like the booking ticket: the time stays on one line and follows text size only this far (F7). */
 export const HERO_TIME_MAX_SCALE = 1.2;
@@ -20,8 +21,9 @@ type Hero = Extract<DetailSection, { kind: "hero" }>;
  * those words (P1); after a cancelled booking the court line says the same, never a struck-out court.
  */
 export function GameHero({ hero }: { hero: Hero }) {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const place = [hero.club, hero.town].filter(Boolean).join(" · ");
-  const a11y = [sportName(hero.sport), hero.when.a11y, hero.statusLabel, place, hero.courtText].filter(Boolean).join(", ");
+  const a11y = [sportLabel(hero.sport), hero.when.a11y, hero.statusLabel, place, hero.courtText].filter(Boolean).join(", ");
   return (
     <View style={styles.card} accessible accessibilityLabel={a11y} testID="game-hero">
       <View style={styles.edge} />
@@ -30,7 +32,7 @@ export function GameHero({ hero }: { hero: Hero }) {
         <View style={styles.topRow}>
           <View style={styles.eyebrowRow}>
             <SportMark sport={hero.sport} size={16} color={color.redOnDark} />
-            <Text style={styles.eyebrow}>{`${sportName(hero.sport)} · ${hero.dateLine}`}</Text>
+            <Text style={styles.eyebrow}>{`${sportLabel(hero.sport)} · ${hero.dateLine}`}</Text>
           </View>
           <View style={styles.levels}><Text style={styles.levelsText}>{hero.levels ?? "All levels"}</Text></View>
         </View>
