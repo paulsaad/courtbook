@@ -35,7 +35,8 @@ export default function PrivacyPage() {
           <li><b>Phone number</b>, only if you add one. The club you book with can see it, to reach you about the booking.</li>
           <li><b>Your sports and playing level</b>, which you choose yourself, to match you with suitable games.</li>
           <li><b>Your profile photo</b>, only if you add one. Our server keeps a new small copy (256 × 256 pixels) and
-            discards the file you chose, with its location and other details. You can change or remove it at any time.{" "}
+            discards the file you chose, with its location and other details. You can change or remove it at any time. A
+            new photo is checked by our photo moderators before anyone else can see it.{" "}
             <Pending kind="legal">Wording and legal basis to be confirmed (profile-photo privacy review).</Pending></li>
           <li><b>Your answer to “Are you 18 or over?”</b>, with when and where you gave it (app or website). We keep
             nothing else about your age.</li>
@@ -131,8 +132,9 @@ export default function PrivacyPage() {
             or phone number through MatchSlot.</li>
           <li><b>Your profile photo</b>, if you add one, is seen by you and by the organiser and accepted players of a
             game you share (not a cancelled one), until 30 days after that game. Never by someone you blocked or who
-            blocked you, and never in public lists or search. If someone reports you, a copy is kept with the report for
-            our moderators.</li>
+            blocked you, and never in public lists or search. A new photo is first seen only by you and our photo
+            moderators; until they approve it, other players see your previous photo or your initials. If someone
+            reports you, a copy is kept with the report for our moderators.</li>
           <li><b>A club’s staff</b> see your name and phone number (if you gave one) for your bookings at that club
             only.</li>
           <li><b>Anyone</b> can see whether a court is free or busy, but not who booked it.</li>
@@ -164,7 +166,11 @@ export default function PrivacyPage() {
             are kept while their report is open or under a legal hold, and while a suspension they concern is still
             in force.</li>
           <li>Your profile photo is deleted when you remove it, and hidden at once and then deleted when your account is
-            deleted. A copy kept with a report follows that report’s rules above.</li>
+            deleted. A copy kept with a report follows that report’s rules above. A photo that is not approved is
+            deleted at once. We keep a record of each approval decision (which photo version, approved or not, a reason
+            code, the moderator and the time, but not the image), also after your account is deleted.{" "}
+            <Pending kind="legal">How long the decision record is kept, and when it is anonymised (photo moderation
+            review).</Pending></li>
           <li>If you delete your account, we delete or anonymise your data as described on{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.{" "}
             <Pending kind="legal">How long past bookings and payment records are kept without your name, and how long
