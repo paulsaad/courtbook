@@ -41,8 +41,6 @@ export default function Booking() {
   // demo clubs) is unchanged.
   const feeOnly = !atDesk && pay.data?.kind === "fee_only";
   const deskLike = atDesk || (b?.club.payment_mode === "fee_online" && pay.isSuccess && !pay.data);
-  // until the payment row is read, nothing about money is claimed (never "Paid" for an unknown status)
-  const payKnown = atDesk || pay.isSuccess;
   const queryClient = useQueryClient();
   const cancel = useCancellation({
     bookingId: p.id,
@@ -109,7 +107,7 @@ export default function Booking() {
           <Text variant="secondary">
             {/* M12 Model 2 wording, with #147's rule kept: "paid" only when the payment record says Paid */}
             {deskLike ? `Reservation confirmed. Pay ${money(price)} at the club.`
-              : feeOnly ? `Booking fee paid. Pay ${money(price)} at the club.`
+              : feeOnly ? `${pay.data?.status === "paid" ? "Booking fee paid." : "Reservation confirmed."} Pay ${money(price)} at the club.`
               : paid.label === "Paid" ? "Booked and paid." : "Booked."}
           </Text>
         </View>
@@ -123,9 +121,7 @@ export default function Booking() {
       >
         <TicketRow label="Club" value={b.club.name} />
         <TicketRow label="Court" value={[b.court?.name, durationLabel(minutes)].filter(Boolean).join(" · ")} />
-        {!payKnown ? (
-          <TicketRow label="Payment" value={pay.isError ? "Couldn't load" : "Checking…"} note={pay.isError ? "Pull back and open the booking again" : undefined} />
-        ) : deskLike ? (
+        {deskLike ? (
           // N5 (as the website's H9, #93): only a confirmed booking is paid at the club; a cancelled, no-show or expired
           // one has nothing to settle there
           b.status === "confirmed"
@@ -138,7 +134,8 @@ export default function Booking() {
             <TicketRow label="CourtBook fee" value={feeLine(pay.data?.status, fee).value} note={feeLine(pay.data?.status, fee).note} />
           </>
         ) : (
-          // "Paid" only when the payment says so (lib/paymentStatus; before M12 in-app payments)
+          // Model 1, and any payment not read yet: "Paid" only when the payment says so; loading, offline, a failed or
+          // stale read are each said as such (lib/paymentStatus, #147)
           <TicketRow {...paid} />
         )}
         <TicketRow

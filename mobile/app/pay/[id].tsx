@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, AppState, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
@@ -33,7 +32,6 @@ import { color, font, radius, space } from "../../lib/theme";
 export default function Pay() {
   const p = useLocalSearchParams<{ id: string }>();
   const session = useSession();
-  const insets = useSafeAreaInsets();
   const online = useOnline();
   const queryClient = useQueryClient();
   const signedIn = session.status === "signed-in";
@@ -197,7 +195,7 @@ export default function Pay() {
     : null;
 
   return (
-    <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: 48 + insets.bottom }]}>
+    <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: 48 }]}>
       <Stack.Screen options={{ title: "Booking fee" }} />
       <View accessibilityRole="header">
         <Text variant="title" style={{ fontSize: 26, lineHeight: 30 }}>{view.title}</Text>
