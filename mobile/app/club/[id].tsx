@@ -85,7 +85,13 @@ export default function Club() {
   const session = useSession();
   const online = useOnline();
   const myDetails = useMyProfile(session.status === "signed-in" ? session.session.user.id : null);
-  const resumeKey = useRef<string | null>(null);
+  // The selection to reserve on return from "Before you book", and the account it was chosen by: it is reserved on return
+  // only for that same account (WP4, 3 Dec: a session that ended there and another account signing in must not book it).
+  const resumeKey = useRef<{ key: string; userId: string } | null>(null);
+  const meNow = session.status === "signed-in" ? session.session.user.id : null;
+  const latestUser = useRef(meNow);
+  latestUser.current = meNow;
+  const reserveDisabled = useRef(true);   // the Reserve button's state as of the latest render (set below)
   const [detailsProblem, setDetailsProblem] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const clubPay = useClubPayment(club?.id ?? null);
@@ -198,9 +204,11 @@ export default function Club() {
       courtId: court.id, courtName: court.name, date, start: tile.start, minutes: dur, price: livePrice ?? null,
     };
   }
-  function submitNow() {
+  function submitNow(forUser: string) {
     const sel = selection();
-    if (sel && !reserveBtn.disabled) void res.submit(sel);   // M12.4: never while a held court waits for its fee
+    // M12.4: never while a held court waits for its fee (read from the latest render: the focus effect below is memoised
+    // and would otherwise see the button as it was when the player left); #197: reserved for the account that chose it.
+    if (sel && !reserveDisabled.current) void res.submit(sel, forUser);
   }
   // The selection as of the latest render, so a check that finishes later can see whether the player changed it.
   const latestKey = useRef(selKey);
@@ -215,6 +223,7 @@ export default function Club() {
       router.push({ pathname: "/sign-in" });
       return;
     }
+    const who = session.session.user.id;
     // The first court booking needs a name and a contact phone (Paul, 26 Nov). Only what is missing is asked, once;
     // the details screen comes back here and this same selection is reserved (see the focus effect below).
     setDetailsProblem(null);
@@ -223,26 +232,28 @@ export default function Club() {
       checking.current = true;
       try { prof = (await myDetails.refetch()).data; } finally { checking.current = false; }
       // The player picked another time, court or length while the details were read: book nothing. The new
-      // selection is on screen with its own Reserve.
-      if (latestKey.current !== sel.key) return;
+      // selection is on screen with its own Reserve. Likewise if another account is signed in by then.
+      if (latestKey.current !== sel.key || latestUser.current !== who) return;
     }
     if (!prof) { setDetailsProblem("Couldn't check your details. Check your connection and try again."); return; }
     if (missingForBooking(prof).length > 0) {
-      resumeKey.current = sel.key;
+      resumeKey.current = { key: sel.key, userId: who };
       router.push({ pathname: "/my-details", params: { for: "booking" } });
       return;
     }
-    void res.submit(sel);
+    if (latestUser.current !== who) return; // another account by now: nothing is reserved
+    void res.submit(sel, who);
   }
   // Back from "Before you book": details saved → reserve the very selection the player chose (only if it is unchanged
   // and still on screen); closed without saving → nothing happens, and Reserve asks again next time.
   useFocusEffect(useCallback(() => {
-    const key = resumeKey.current;
-    if (!key) return;
+    const resume = resumeKey.current;
+    if (!resume) return;
     resumeKey.current = null;
-    if (key === selKey && myDetails.data && missingForBooking(myDetails.data).length === 0) submitNow();
+    if (resume.userId !== meNow) return;   // signed out or another account: nothing is reserved; Reserve asks again
+    if (resume.key === selKey && myDetails.data && missingForBooking(myDetails.data).length === 0) submitNow(resume.userId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selKey, myDetails.data]));
+  }, [selKey, myDetails.data, meNow]));
 
   const atDesk = mode.data === "at_desk";
   // M12.4 fee_online (this build pays in the app): a $0 fee confirms at once like the desk; a fee needs payment.
@@ -254,6 +265,7 @@ export default function Club() {
     modePending: mode.isPending, atDesk: atDesk || (feeClub && fee === 0), feeOnline: feeClub && fee > 0, held,
     priceKnown: shown !== null && shown.price !== null, // the panel renders only when shown exists
   });
+  reserveDisabled.current = reserveBtn.disabled;
   const groups = groupTiles(tiles, club?.timezone ?? BEIRUT);
   const tz = club?.timezone ?? res.pending?.timezone ?? BEIRUT;
 
