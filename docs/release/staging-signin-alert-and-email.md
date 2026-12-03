@@ -89,7 +89,7 @@ No account, database or website is touched.
       <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#0F1512;">Type this code in MatchSlot Staging — in the app or on the website — to sign in to {{ .Email }}:</p>
       <p style="margin:0 0 16px;padding:14px 0;text-align:center;font-size:32px;font-weight:800;letter-spacing:6px;color:#063D30;background:#E3EFE8;border-radius:12px;font-family:'SF Mono',Menlo,Consolas,monospace;">{{ .Token }}</p>
       <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#4A5450;">The code expires in 1 hour and works once. Asked for a new one? Only the latest code works.</p>
-      <p style="margin:0;font-size:15px;line-height:1.5;color:#4A5450;">If you didn't ask for this code, ignore this email — nobody can sign in without it.</p>
+      <p style="margin:0;font-size:15px;line-height:1.5;color:#4A5450;">If you didn't ask for this code, you can ignore this email. MatchSlot will never ask you for this code.</p>
     </div>
     <div style="padding:16px 24px;border-top:1px solid #DCE3DE;font-size:13px;line-height:1.5;color:#4A5450;">
       MatchSlot Staging · test environment, not the real service · support@matchslot.app
@@ -113,7 +113,7 @@ No account, database or website is touched.
       <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#0F1512;">Type this code in MatchSlot Staging — in the app or on the website — to finish creating your account for {{ .Email }}:</p>
       <p style="margin:0 0 16px;padding:14px 0;text-align:center;font-size:32px;font-weight:800;letter-spacing:6px;color:#063D30;background:#E3EFE8;border-radius:12px;font-family:'SF Mono',Menlo,Consolas,monospace;">{{ .Token }}</p>
       <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#4A5450;">The code expires in 1 hour and works once. Asked for a new one? Only the latest code works.</p>
-      <p style="margin:0;font-size:15px;line-height:1.5;color:#4A5450;">If you didn't ask for this code, ignore this email — nobody can sign in without it.</p>
+      <p style="margin:0;font-size:15px;line-height:1.5;color:#4A5450;">If you didn't ask for this code, you can ignore this email. MatchSlot will never ask you for this code.</p>
     </div>
     <div style="padding:16px 24px;border-top:1px solid #DCE3DE;font-size:13px;line-height:1.5;color:#4A5450;">
       MatchSlot Staging · test environment, not the real service · support@matchslot.app
@@ -142,4 +142,34 @@ No account, database or website is touched.
 
 **Undo:** paste the saved subject and body back into each template.
 
-Production uses `production-*.html` (subjects without "Staging"). It is installed at R5 with its own review, not now.
+## Part 3: final template review (4 Dec)
+
+| Check | Result |
+|---|---|
+| Code placeholder | `{{ .Token }}` exactly once per template |
+| Email placeholder | `{{ .Email }}` once per template, to show which address the code is for |
+| Links | none at all, so nothing can be broken. `ConfirmationURL`, `TokenHash`, `SiteURL` and `RedirectTo` are absent, even in comments |
+| Expiry | the text says 1 hour; the real expiry is Supabase's Email OTP Expiration. Install only if it reads 3600, or change the sentence first |
+| Security wording | changed on 4 Dec: "nobody can sign in without it" was an absolute claim. Now: "If you didn't ask for this code, you can ignore this email. MatchSlot will never ask you for this code." |
+| Data shown | only the code and the address it was sent to. No name, phone, booking or account id |
+| Staging distinction | header "MATCHSLOT STAGING", body "MatchSlot Staging", footer "test environment, not the real service"; subjects contain "Staging" |
+| Branding | approved palette: emerald `#063D30`, the signature red `#FF0000` as the top rule, paper `#F7F8F5`. A text wordmark is used, because many mail apps block images. No new artwork |
+| Contrast | body text `#0F1512` on white; muted `#4A5450` on white (about 7.5:1); the code in `#063D30` on `#E3EFE8`; the header in white on `#063D30`. All above WCAG AA |
+| Readability | previews at 390 px (phone) and 800 px (desktop) in `docs/release/email/previews/`, for all four templates |
+| Sender | staging: "MatchSlot Staging" `<noreply@mail.matchslot.app>` (configured 3 Dec). Production: "MatchSlot" `<noreply@mail.matchslot.app>`, set at R5 |
+
+**Production** (R5, its own approval): `production-magic-link.html` and `production-confirm-signup.html`, with subjects "Your MatchSlot sign-in code" and "Welcome to MatchSlot — your sign-in code". The same checks and backup apply, on the live project.
+
+**Backup and restore**, per project, before installing:
+- Authentication → Emails → Templates. For each of Magic Link and Confirm signup, copy the **subject** and the **whole body** (source view) into a private note named with the date and project.
+- **Restore:** paste both back, Save, and send one test code.
+
+**Test plan after installing** (each a pass/fail with the time):
+1. **Gmail:** request a code on `/login` for an existing test address. It arrives in the Inbox within 1 minute, with sender "MatchSlot Staging", the new subject and design. The code signs in. Show original: `spf=pass dkim=pass dmarc=pass`.
+2. **New address:** sign up with a brand-new test address. The Confirm signup email arrives, and its code works.
+3. **Expiry:** a code older than the configured expiry is refused, and a newer code works ("only the latest code works").
+4. **Apple private relay:** on the iPhone, an account that signed in with Apple and "Hide My Email" (`…@privaterelay.appleid.com`) requests a code. It must arrive in the real inbox behind the relay. The relay accepts it only from the registered sources (`mail.matchslot.app`, `send.mail.matchslot.app`), and DKIM passes.
+   - Do **not** use Profile → Delete account for this (Aux's 3 Dec safety note). Sign out, then use the sign-in email code flow for that address.
+   - If nothing arrives within 5 minutes: Resend → Logs for that message (bounced or delivered), and Apple's relay failure notice to the developer email.
+5. **App:** the same code flow in the staging app (Android and iPhone).
+6. **Phone mail app:** the email reads correctly, with no horizontal scrolling and the code legible.
