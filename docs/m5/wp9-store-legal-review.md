@@ -11,11 +11,11 @@ where store answers live; this PR only adds a pointer there (the photo rows arri
 
 | # | Where | Today | MatchSlot | Who |
 |---|---|---|---|---|
-| I1 | App name, both stores | CourtBook | **MatchSlot** (check availability in both stores before R4) | Paul |
+| I1 | App name, both stores | CourtBook | **MatchSlot**, tagline **FIND • BOOK • PLAY** | **decided 3 Dec** (Paul); availability is confirmed when each store record is created (R4) |
 | I2 | Bundle / package | `app.courtbook.mobile` | `app.matchslot.mobile` (staging `.staging`) | decided |
 | I3 | Privacy, terms, deletion URLs | `https://<domain>/…` | `https://matchslot.app/privacy`, `/terms`, `/delete-account` | decided (live at R5) |
-| I4 | Support URL (Apple, required) | open | `https://matchslot.app/support` (the page exists: `src/app/support/page.tsx`; MatchSlot wording with #190) | Paul confirms |
-| I5 | Contact email (Google, required) | `courtbook.contact@gmail.com` | `support@matchslot.app`: forwarding verified 3 Dec (the first test landed in Spam: mark it Not spam / add a filter). Replies still go out from the Gmail until branded replies are set up | Paul confirms |
+| I4 | Support URL (Apple, required) | open | `https://matchslot.app/support` | **decided 3 Dec**. Before submission it must answer on production: D3 with `matchslot.app` attached; the page exists (`src/app/support/page.tsx`, MatchSlot wording in #190) |
+| I5 | Contact email (Google, required) | `courtbook.contact@gmail.com` | `support@matchslot.app` | **decided 3 Dec**. Inbound forwarding verified 3 Dec (the first test landed in Spam: mark it Not spam / add a filter). **Before submission:** an outgoing reply from `support@matchslot.app` is verified (branded replies, configuration C6c); until then replies come from the Gmail |
 | I6 | Listing text, reviewer "CourtBook Review Club", iOS location string | CourtBook | MatchSlot wording (the app's strings are changed in #193) | Paul approves the listing |
 | I7 | Screenshots, feature graphic | none | from the MatchSlot store builds; Google 512 px icon from the approved Google Play visual | after R3 builds |
 
@@ -65,9 +65,9 @@ where store answers live; this PR only adds a pointer there (the photo rows arri
 
 | Action | Who | Blocks |
 |---|---|---|
-| I1, I4, I5: name availability, support URL, contact email | Paul | R4 |
+| Before store submission: the production support page answers at `https://matchslot.app/support`; one outgoing reply from `support@matchslot.app` received with SPF/DKIM/DMARC pass | Paul (C6c) / Main (D3) | R4 submission |
 | P2 retention period and #201 | Paul + Legal | publishing photos to players (release blocker #201) |
 | P3 wording on `/privacy` | Legal, then Main | switching on 0112 capture |
 | P4 fee and refund terms | Paul + Legal | switching on fee payments |
-| Store package rewrite to MatchSlot (identity rows I1–I7) | Main, after Paul's I1/I4/I5 | R4 |
+| Store package rewrite to MatchSlot (identity rows I1–I7; I1, I4 and I5 decided) | Main | R4 |
 | P5/P6 from the package (filter list, report response time) | Paul | iOS submission |
