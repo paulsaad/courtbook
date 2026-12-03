@@ -18,9 +18,16 @@ import { appleCredential, type AppleCredential } from "./appleAuth";
  */
 export type LinkUser = { id: string; identities?: { provider?: string }[] | null };
 export type LinkDeps = {
+  /** The server's view of the signed-in account (identities included). */
   currentUser: () => Promise<LinkUser | null>;
+  /** The stored session's account and access token, or null. */
+  session: () => Promise<{ userId: string; token: string } | null>;
   credential: () => Promise<AppleCredential>;
-  link: (c: { provider: "apple"; token: string; nonce: string }) => Promise<{ error: { code?: string; message?: string } | null }>;
+  /**
+   * The link request itself, sent with `auth.token` — the initiating account's token — never with whatever session is
+   * current when it leaves (review of #192, 3 Dec). `forUser` is that account, for anything done after the answer.
+   */
+  link: (c: { provider: "apple"; token: string; nonce: string }, auth: { token: string; forUser: string }) => Promise<{ error: { code?: string; message?: string } | null }>;
 };
 /**
  * unconfirmed: the link may or may not have been made, and the server could not be asked (or another account is signed
@@ -45,9 +52,13 @@ export function hasApple(user: LinkUser | null | undefined): boolean {
   return !!user?.identities?.some((i) => i.provider === "apple");
 }
 
-export async function connectApple(d: LinkDeps): Promise<LinkResult> {
+/**
+ * Links Apple to `forUser`, the account whose Profile started it. Every step re-checks that account: before the sheet,
+ * after it, and the request carries that account's own token, so it can only ever link that account.
+ */
+export async function connectApple(d: LinkDeps, forUser: string): Promise<LinkResult> {
   const before = await d.currentUser();
-  if (!before) return { ok: false, message: LINK_TEXT.signedOut };
+  if (!before || before.id !== forUser) return { ok: false, message: LINK_TEXT.signedOut };
   if (hasApple(before)) return { ok: false, message: LINK_TEXT.already };
 
   const c = await d.credential();
@@ -55,10 +66,12 @@ export async function connectApple(d: LinkDeps): Promise<LinkResult> {
   if (c.kind !== "ok") return { ok: false, message: LINK_TEXT.failed };
 
   const now = await d.currentUser();
-  if (!now || now.id !== before.id) return { ok: false, message: LINK_TEXT.signedOut };
+  if (!now || now.id !== forUser) return { ok: false, message: LINK_TEXT.signedOut };
+  const auth = await d.session().catch(() => null);
+  if (!auth || auth.userId !== forUser) return { ok: false, message: LINK_TEXT.signedOut };   // nothing was sent
 
   let error: { code?: string; message?: string } | null;
-  try { ({ error } = await d.link({ provider: "apple", token: c.token, nonce: c.rawNonce })); }
+  try { ({ error } = await d.link({ provider: "apple", token: c.token, nonce: c.rawNonce }, { token: auth.token, forUser })); }
   catch { error = { code: "no_answer" }; }
   if (!error) return { ok: true };
   if (error.code === "identity_already_exists") return { ok: false, message: LINK_TEXT.taken };
@@ -66,7 +79,7 @@ export async function connectApple(d: LinkDeps): Promise<LinkResult> {
   // Any other answer, or none, is uncertain: the link may have been made. The account's identities are read again from
   // the server; only they decide whether Apple is shown as connected (never the request's outcome alone).
   const after = await d.currentUser().catch(() => null);
-  if (after && after.id === before.id) {
+  if (after && after.id === forUser) {
     return hasApple(after) ? { ok: true } : { ok: false, message: LINK_TEXT.failed };   // the server answered: authoritative
   }
   // The server could not be asked, or another account is signed in now: whether the link was made is not known.
@@ -80,14 +93,52 @@ export async function recheckApple(d: Pick<LinkDeps, "currentUser">, accountId: 
   return hasApple(u) ? "connected" : "not_connected";
 }
 
-/** The real dependencies: the signed-in session and Apple's sheet without name or email (linking needs neither). */
-export function liveLinkDeps(auth: {
-  getUser: () => Promise<{ data: { user: LinkUser | null } }>;
-  linkIdentity: (c: { provider: "apple"; token: string; nonce: string }) => Promise<{ error: { code?: string; message?: string } | null }>;
-}): LinkDeps {
+/** GoTrue's error code from an error body ({ error_code } on current servers, { code } on some). */
+function errorCode(body: unknown): string | undefined {
+  const b = (body ?? {}) as { error_code?: unknown; code?: unknown };
+  if (typeof b.error_code === "string") return b.error_code;
+  if (typeof b.code === "string") return b.code;
+  return undefined;
+}
+
+/**
+ * The real dependencies: the signed-in session and Apple's sheet without name or email (linking needs neither).
+ *
+ * The link is the same request supabase-js's linkIdentity makes (POST /auth/v1/token?grant_type=id_token with
+ * link_identity), but sent with the initiating account's token, which linkIdentity cannot take: it always uses the
+ * session current when the request leaves. Its answer (a new session for that account) is not stored; instead, if the
+ * same account is still signed in, its own session is refreshed so its user (identities included) is current, and
+ * account deletion sees Apple at once. No refresh is made for any other account.
+ */
+export function liveLinkDeps(
+  auth: {
+    getUser: () => Promise<{ data: { user: LinkUser | null } }>;
+    getSession: () => Promise<{ data: { session: { access_token: string; user: { id: string } } | null } }>;
+    refreshSession: () => Promise<unknown>;
+  },
+  server: { origin: string; anonKey: string; fetch?: typeof fetch },
+): LinkDeps {
+  const f = server.fetch ?? fetch;
   return {
     currentUser: async () => (await auth.getUser()).data.user,
+    session: async () => {
+      const s = (await auth.getSession()).data.session;
+      return s ? { userId: s.user.id, token: s.access_token } : null;
+    },
     credential: () => appleCredential(false),
-    link: (c) => auth.linkIdentity(c),
+    link: async (c, a) => {
+      const res = await f(`${server.origin}/auth/v1/token?grant_type=id_token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: server.anonKey, Authorization: `Bearer ${a.token}` },
+        body: JSON.stringify({ provider: c.provider, id_token: c.token, nonce: c.nonce, link_identity: true }),
+      });
+      if (res.ok) {
+        const still = (await auth.getSession().catch(() => null))?.data.session?.user.id;
+        if (still === a.forUser) await auth.refreshSession().catch(() => {});
+        return { error: null };
+      }
+      const body = await res.json().catch(() => null);
+      return { error: { code: errorCode(body) ?? `http_${res.status}` } };
+    },
   };
 }

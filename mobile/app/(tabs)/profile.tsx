@@ -133,7 +133,7 @@ export default function Profile() {
             ) : null}
           </View>
           <Button label={missing.length ? "Add your details" : "Edit your details"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-edit-details" />
-          <ConnectApple user={session.session.user} />
+          <ConnectApple key={session.session.user.id} user={session.session.user} />
           <Button label="Sign out" variant="secondary" busy={busy} onPress={signOut} />
           <Button label={SIGN_OUT_ALL.button} variant="quiet" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
           {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
