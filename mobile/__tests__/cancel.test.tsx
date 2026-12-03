@@ -1,13 +1,14 @@
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn() } }));
 import { act, renderHook } from "@testing-library/react-native";
-import { onlineManager } from "@tanstack/react-query";
+import { setNet } from "./fixtures/net";
+import { connectivity } from "../lib/connectivityLive";
 import { supabase } from "../lib/supabase";
 import { CANCEL_MESSAGES, useCancellation } from "../lib/cancel";
 
 const rpc = supabase.rpc as jest.Mock;
 const flush = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
 
-beforeEach(() => { rpc.mockReset(); onlineManager.setOnline(true); });
+beforeEach(() => { rpc.mockReset(); setNet(true); });
 
 async function setup(statuses: (string | "unreachable")[]) {
   const read = jest.fn(async () => statuses.shift() ?? "confirmed");
@@ -16,20 +17,45 @@ async function setup(statuses: (string | "unreachable")[]) {
 }
 
 it("offline: sends nothing, booking unchanged", async () => {
-  onlineManager.setOnline(false);
+  setNet(false);
   const { view } = await setup([]);
   await act(async () => { await view.result.current.submit(); });
   expect(rpc).not.toHaveBeenCalled();
   expect(view.result.current.problem).toBe(CANCEL_MESSAGES.offline);
 });
 
-it("connection drops mid-request: shows the database's status once back online (it did cancel)", async () => {
-  rpc.mockImplementationOnce(() => { onlineManager.setOnline(false); return Promise.resolve({ data: null, error: { message: "TypeError: Network request failed", code: "" } }); });
+it("unreachable for a moment after returning to the app: the offline refusal does not wait for the display", async () => {
+  // iPhone 11, 3 Dec: the bar waits out a foreground blip; the cancellation safeguard does not.
+  connectivity.foreground();
+  connectivity.report({ isConnected: true, isInternetReachable: false });
+  expect(connectivity.shownOnline()).toBe(true);
+  const { view } = await setup([]);
+  await act(async () => { await view.result.current.submit(); });
+  expect(rpc).not.toHaveBeenCalled();
+  expect(view.result.current.problem).toBe(CANCEL_MESSAGES.offline);
+});
+
+it("a request lost while unreachable is re-checked when the strict signal returns (not onlineManager)", async () => {
+  rpc.mockImplementationOnce(() => {
+    connectivity.report({ isConnected: false, isInternetReachable: false });
+    return Promise.resolve({ data: null, error: { message: "TypeError: Network request failed", code: "" } });
+  });
   const { view, read } = await setup(["cancelled"]);
   await act(async () => { await view.result.current.submit(); });
   expect(view.result.current.phase).toBe("uncertain");
   expect(read).not.toHaveBeenCalled();
-  await act(async () => { onlineManager.setOnline(true); });
+  await act(async () => { connectivity.report({ isConnected: true, isInternetReachable: true }); });
+  await flush();
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+it("connection drops mid-request: shows the database's status once back online (it did cancel)", async () => {
+  rpc.mockImplementationOnce(() => { setNet(false); return Promise.resolve({ data: null, error: { message: "TypeError: Network request failed", code: "" } }); });
+  const { view, read } = await setup(["cancelled"]);
+  await act(async () => { await view.result.current.submit(); });
+  expect(view.result.current.phase).toBe("uncertain");
+  expect(read).not.toHaveBeenCalled();
+  await act(async () => { setNet(true); });
   await flush();
   expect(read).toHaveBeenCalledTimes(1);
   expect(view.result.current.phase).toBe("idle");
