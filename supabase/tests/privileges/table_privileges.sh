@@ -121,7 +121,11 @@ for c in "${cases[@]}"; do
   id=${c%%|*}; sql=${c#*|}; key=${id%% *}
   b=$(run_case $BASE "$sql"); h=$(run_case $HARD "$sql")
   if [[ " $declared " == *" $key "* ]]; then
-    if [[ $key == D05 || $key == D06 ]] && [ "$b" != truncated ]; then bad "$id (control: a player could truncate it before the draft)" "before: $b"; continue; fi
+    # control: before 0103 a player HOLDS the right. Postgres checks the TRUNCATE right before foreign keys, so "cannot
+    # truncate a table referenced in a foreign key constraint" (payments, once M12's payment tables reference it) also
+    # proves the right was there; "permission denied" would not.
+    if [[ $key == D05 || $key == D06 ]] && [ "$b" != truncated ] && ! echo "$b" | grep -q "cannot truncate a table referenced in a foreign key constraint"; then
+      bad "$id (control: a player could truncate it before the draft)" "before: $b"; continue; fi
     if echo "$h" | grep -q "permission denied"; then ok "$id — before: ${b:0:60} | after: refused"; else bad "$id (expected permission denied)" "before: $b | after: $h"; fi
   elif [ "$b" = "$h" ]; then ok "$id — same before and after: ${h:0:70}"
   else bad "$id changed" "before: $b | after: $h"; fi
