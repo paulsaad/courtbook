@@ -42,7 +42,7 @@ insert into auth.users (id, email, email_confirmed_at, last_sign_in_at) values (
 update profiles set roles = array_append(roles, 'admin') where id = '$MOD';
 with k as (select id, club_id from courts where club_id = (select id from clubs where slug = 'batroun') order by sort limit 1),
 b as (insert into bookings (club_id, court_id, player_id, status, source, start_at, end_at, price_usd, fee_usd)
-      select club_id, id, '$MOD', 'confirmed', 'app', date_trunc('hour', now()) + interval '4 days', date_trunc('hour', now()) + interval '4 days 1 hour', 30, 1 from k
+      select club_id, id, '$MOD', 'confirmed', 'app', ((((now() at time zone 'Asia/Beirut')::date + 4) + time '18:00') at time zone 'Asia/Beirut'), ((((now() at time zone 'Asia/Beirut')::date + 4) + time '19:00') at time zone 'Asia/Beirut'), 30, 1 from k
       returning id, club_id)
 insert into payments (booking_id, profile_id, club_id, provider, amount_usd, fee_usd, total_usd, status, paid_at)
 select id, '$MOD', club_id, 'simulated', 30, 1, 31, 'paid', now() from b;
