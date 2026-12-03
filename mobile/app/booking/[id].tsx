@@ -21,6 +21,7 @@ import { ClubContactAction } from "../../components/ClubContactAction";
 import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
 import { color, font, radius, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
+import { APP_NAME } from "../../lib/brand";
 
 /**
  * One of the player's bookings: the confirmation right after reserving (?new=1) and the detail
@@ -70,7 +71,7 @@ export default function Booking() {
 
   function confirmCancel() {
     const msg = atDesk
-      ? freeCancel ? "Nothing was paid through CourtBook, so there is nothing to refund." : "This is inside the cutoff — the club is expecting you, so let them know."
+      ? freeCancel ? `Nothing was paid through ${APP_NAME}, so there is nothing to refund.` : "This is inside the cutoff — the club is expecting you, so let them know."
       : freeCancel ? "You will be refunded in full." : "This is inside the cutoff: the payment is not refunded.";
     Alert.alert("Cancel this booking?", msg, [
       { text: "Keep it", style: "cancel" },
@@ -116,7 +117,7 @@ export default function Booking() {
           // one has nothing to settle there
           b.status === "confirmed"
             ? <TicketRow label="Payment" value={`${money(price)} at the club`} note="Nothing was charged in the app" />
-            : <TicketRow label="Payment" value="Nothing was paid through CourtBook" />
+            : <TicketRow label="Payment" value={`Nothing was paid through ${APP_NAME}`} />
         ) : (
           // "Paid" only when the payment says so (lib/paymentStatus; before M12 in-app payments)
           <TicketRow {...paid} />
@@ -157,7 +158,7 @@ export default function Booking() {
         <View style={styles.cancelBox}>
           <Text variant="caption" style={{ textAlign: "center" }}>
             {atDesk
-              ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through CourtBook.` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club.`
+              ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club.`
               : freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start: no refund.`}
           </Text>
           {/* PR-9b: the notice asks the player to tell the club, so give them the way to */}

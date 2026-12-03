@@ -3,6 +3,7 @@ import { supabase } from "./supabase";
 import type { Failure } from "./errors";
 import { gameFailure } from "./gameErrors";
 import { GAME_WRITES_AVAILABLE } from "./gameActions";
+import { APP_NAME, SUPPORT_EMAIL } from "./brand";
 
 /**
  * Report, block, community rules and Help & Feedback (docs/m3/05-architecture.md §5.6; UX §4.6).
@@ -158,10 +159,10 @@ export type FeedbackKind = "app_problem" | "suggestion";
 export const FEEDBACK_MAX = 1000;
 export const FEEDBACK_TEXT: Record<FeedbackKind, { title: string; prompt: string }> = {
   app_problem: { title: "Report an app problem", prompt: "What happened? What did you tap, and what did you expect?" },
-  suggestion: { title: "Suggest an improvement", prompt: "What would make CourtBook better for you?" },
+  suggestion: { title: "Suggest an improvement", prompt: `What would make ${APP_NAME} better for you?` },
 };
-export const FEEDBACK_THANKS = "Thanks. Only the CourtBook team sees this.";
-export const CONTACT_EMAIL = "courtbook.contact@gmail.com";
+export const FEEDBACK_THANKS = `Thanks. Only the ${APP_NAME} team sees this.`;
+export const CONTACT_EMAIL = SUPPORT_EMAIL;
 
 /** What the team needs to look into a problem: platform, version and update. Nothing about the person. */
 export function feedbackContext(os: string, build: { label: string; value: string }[]): string {
@@ -193,7 +194,7 @@ export function useRecentPlayers(enabled: boolean) {
 }
 
 export const SUSPENDED_TITLE = "Account suspended";
-export const SUSPENDED_TEXT = "You can't post, join or message for now. Contact courtbook.contact@gmail.com.";
+export const SUSPENDED_TEXT = `You can't post, join or message for now. Contact ${SUPPORT_EMAIL}.`;
 
 /** Argument names as on the draft (checked by the unit tests against the SQL file). */
 export const SAFETY_RPC_ARGS = {

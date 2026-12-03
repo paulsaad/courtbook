@@ -88,8 +88,10 @@ echo "   artwork (ios icon, android foreground, splash) live: $art_live| staging
 chk "S1 staging: generated icons and splash exist and differ from live, one by one" \
   "$(paste -d' ' <(echo $art_live | tr ' ' '\n') <(echo $art_staging | tr ' ' '\n') | awk 'NF!=2 || $1=="missing" || $2=="missing" || $1==$2 {bad=1} END {if (!bad && NR==3) print "true"}')" \
   "live: $art_live staging: $art_staging"
-chk "isolation: live is app.courtbook.mobile, 'CourtBook', scheme courtbook" "$(echo "$id_live" | grep -q "applicationId 'app.courtbook.mobile'|app.courtbook.mobile|CourtBook|courtbook " && echo true)" "$id_live"
-chk "isolation: staging is app.courtbook.mobile.staging, 'CourtBook Staging', scheme courtbook-staging, nothing shared" \
-  "$(echo "$id_staging" | grep -q "applicationId 'app.courtbook.mobile.staging'|app.courtbook.mobile.staging|CourtBook Staging|courtbook-staging " && ! echo "$id_staging" | grep -qE "(^| )courtbook( |$)" && echo true)" "$id_staging"
+chk "isolation: live is app.matchslot.mobile, 'MatchSlot', scheme matchslot" "$(echo "$id_live" | grep -q "applicationId 'app.matchslot.mobile'|app.matchslot.mobile|MatchSlot|matchslot " && echo true)" "$id_live"
+chk "isolation: staging is app.matchslot.mobile.staging, 'MatchSlot Staging', scheme matchslot-staging, nothing shared" \
+  "$(echo "$id_staging" | grep -q "applicationId 'app.matchslot.mobile.staging'|app.matchslot.mobile.staging|MatchSlot Staging|matchslot-staging " && ! echo "$id_staging" | grep -qE "(^| )matchslot( |$)" && echo true)" "$id_staging"
+# B2 (2 Dec): no CourtBook identity, name or scheme is left in either generated app
+chk "rebrand: neither app carries a CourtBook identifier, name or scheme" "$(echo "$id_live $id_staging" | grep -qi courtbook || echo true)" "$id_live $id_staging"
 echo
 [ $fails = 0 ] && echo "RESULT: PASS" || { echo "RESULT: FAIL ($fails)"; exit 1; }

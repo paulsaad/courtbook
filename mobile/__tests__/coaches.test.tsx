@@ -86,9 +86,9 @@ describe("pure helpers", () => {
   it("WhatsApp: Lebanese number to wa.me with the website's message; no usable number → no link", () => {
     const link = whatsappLink(CARD, "Batroun Padel Club", "Adam")!;
     expect(link.startsWith("https://wa.me/96170123456?text=")).toBe(true);
-    expect(decodeURIComponent(link.split("text=")[1])).toBe("Hi Rami Khoury, I found you on CourtBook (Batroun Padel Club). I'd like to book a session. — Adam");
+    expect(decodeURIComponent(link.split("text=")[1])).toBe("Hi Rami Khoury, I found you on MatchSlot (Batroun Padel Club). I'd like to book a session. — Adam");
     const unsigned = decodeURIComponent(whatsappLink(CARD, null, null)!.split("text=")[1]);
-    expect(unsigned).toBe("Hi Rami Khoury, I found you on CourtBook. I'd like to book a session.");   // no name: no dangling "—"
+    expect(unsigned).toBe("Hi Rami Khoury, I found you on MatchSlot. I'd like to book a session.");   // no name: no dangling "—"
     expect(decodeURIComponent(whatsappLink(CARD, null, "  ")!.split("text=")[1])).not.toContain("—");
     expect(decodeURIComponent(whatsappLink({ name: null, whatsapp: "70 123 456" }, null, "Adam")!.split("text=")[1])).toMatch(/^Hi, I found you/);
     expect(whatsappLink({ name: "X", whatsapp: null }, null, null)).toBeNull();
