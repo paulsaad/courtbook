@@ -14,4 +14,5 @@ here first; a reserved number that is later abandoned stays retired.
 | 0111 | photo pre-approval (`feat/photo-preapproval`) | reserved, draft |
 | 0112 | Apple revocation credentials | reserved |
 | 0113 | admin sports catalogue (only if a migration proves necessary) | reserved |
-| 0114+ | next claim | free |
+| 0114 | M12 follow-up: MatchSlot fault refund, money owed back visible to the player (#199; after 0110) | reserved |
+| 0115+ | next claim | free |
