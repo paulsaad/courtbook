@@ -46,6 +46,8 @@ ok = bool(i.get('NSLocationWhenInUseUsageDescription')) and i.get('NSLocationDef
 print('true' if ok else 'false')")" "$(plist "$info" | python3 -c "import json,sys; i=json.load(sys.stdin); print({k:v for k,v in i.items() if 'Location' in k or k=='UIBackgroundModes'})")"
   chk "A1 $variant: SYSTEM_ALERT_WINDOW and external storage are removed even if a library adds them" \
     "$(for p in SYSTEM_ALERT_WINDOW READ_EXTERNAL_STORAGE WRITE_EXTERNAL_STORAGE; do echo "$removed" | grep -q "android.permission.$p " || echo missing; done | grep -q missing || echo true)" "$removed"
+  # B3 (profile pictures): the system photo picker needs no permission; no camera, microphone or library access text
+  chk "P1 $variant: no camera, microphone or photo-library usage text (photos come from the system picker)" "$(plist "$info" | python3 -c "import json,sys; i=json.load(sys.stdin); print('true' if not any(k in i for k in ('NSCameraUsageDescription','NSMicrophoneUsageDescription','NSPhotoLibraryUsageDescription','NSPhotoLibraryAddUsageDescription')) else 'false')")"
   chk "N2 $variant: no Face ID usage text (the app never uses Face ID)" "$(plist "$info" | python3 -c "import json,sys; print('true' if 'NSFaceIDUsageDescription' not in json.load(sys.stdin) else 'false')")"
   chk "I1 $variant: the app target has a privacy manifest" "$([ -f "$priv" ] && echo true)" "$priv"
   if [ -f "$priv" ]; then
@@ -61,8 +63,8 @@ print(' '.join(sorted(t['NSPrivacyAccessedAPIType'].replace('NSPrivacyAccessedAP
 import json,sys
 m=json.load(sys.stdin)
 print(' '.join(sorted(t['NSPrivacyCollectedDataType'].replace('NSPrivacyCollectedDataType','')+':'+('L' if t['NSPrivacyCollectedDataTypeLinked'] else '-')+('T' if t['NSPrivacyCollectedDataTypeTracking'] else '')+':'+','.join(p.replace('NSPrivacyCollectedDataTypePurpose','') for p in t['NSPrivacyCollectedDataTypePurposes']) for t in m.get('NSPrivacyCollectedDataTypes',[]))))")
-    want="CoarseLocation:-:AppFunctionality CrashData:-:AppFunctionality CustomerSupport:L:AppFunctionality DeviceID:-:AppFunctionality EmailAddress:L:AppFunctionality EmailsOrTextMessages:L:AppFunctionality Name:L:AppFunctionality OtherDataTypes:L:AppFunctionality OtherUserContent:L:AppFunctionality PhoneNumber:L:AppFunctionality PurchaseHistory:L:AppFunctionality UserID:L:AppFunctionality"
-    chk "I1 $variant: declares the collected data of store-package §2 (12 types), none for tracking" "$([ "$collected" = "$want" ] && echo true)" "$collected"
+    want="CoarseLocation:-:AppFunctionality CrashData:-:AppFunctionality CustomerSupport:L:AppFunctionality DeviceID:-:AppFunctionality EmailAddress:L:AppFunctionality EmailsOrTextMessages:L:AppFunctionality Name:L:AppFunctionality OtherDataTypes:L:AppFunctionality OtherUserContent:L:AppFunctionality PhoneNumber:L:AppFunctionality PhotosorVideos:L:AppFunctionality PurchaseHistory:L:AppFunctionality UserID:L:AppFunctionality"
+    chk "I1 $variant: declares the collected data of store-package §2 (13 types), none for tracking" "$([ "$collected" = "$want" ] && echo true)" "$collected"
   fi
   pkg=$(grep -o 'package="[^"]*"' "$man" | head -1); grep -q 'applicationId' "$d/android/app/build.gradle" && pkg=$(grep -o "applicationId '[^']*'" "$d/android/app/build.gradle")
   bid=$(plist "$info" | python3 -c "import json,sys; print(json.load(sys.stdin).get('CFBundleIdentifier',''))")
