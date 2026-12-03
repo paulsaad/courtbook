@@ -132,7 +132,7 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
   let started;
   try {
     started = await provider.startAttempt({
-      attemptId: attempt.attempt_id, amountUsd: Number(attempt.amount_usd), currency: "USD", description: "CourtBook booking fee",
+      attemptId: attempt.attempt_id, amountUsd: Number(attempt.amount_usd), currency: "USD", description: "MatchSlot booking fee",
       returnUrl: d.returnUrl(base, attempt.attempt_id), callbackUrl: providerCallbackUrl(base, provider.name),
     });
   } catch (e) {
