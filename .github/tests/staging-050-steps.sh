@@ -44,21 +44,19 @@ ok "a 0094–0098 file on the branch blocks every apply, even 0099; nothing appl
 psql -q -d $S -c "insert into staging_meta.applied (name) values ('0095_recorded_elsewhere.sql')" >/dev/null
 out=$(run_step "$APPLY" MIGRATIONS="0099"); rc=$?
 psql -q -d $S -c "delete from staging_meta.applied where name = '0095_recorded_elsewhere.sql'" >/dev/null
-[ $rc != 0 ] && echo "$out" | grep -q "payment migration is recorded as applied" && [ "$(applied)" = 0093 ]
+[ $rc != 0 ] && echo "$out" | grep -q "retired payment migration (0094–0098) is recorded" && [ "$(applied)" = 0093 ]
 ok "a recorded 0094–0098 blocks every apply; nothing applied" $?
-# the payment migrations' current numbers (0105–0110, M12 port) are refused by name and when recorded; their files on
-# the branch do not block other migrations
+# the M12 payment migrations (0105–0110, 0114) have their own step (staging-m12-steps.sh rehearses it): without their
+# own authorization, or out of order, nothing is applied
 out=$(run_step "$APPLY" MIGRATIONS="0105"); rc=$?
-[ $rc != 0 ] && { echo "$out" | grep -q "0105–0110 and 0114 (payments) are not applied" || echo "$out" | grep -q "0105: no such file"; } && [ "$(applied)" = 0093 ]
-ok "apply 0105 refused; nothing applied" $?
-out=$(run_step "$APPLY" MIGRATIONS="0114"); rc=$?
-[ $rc != 0 ] && echo "$out" | grep -q "0105–0110 and 0114 (payments) are not applied" && [ "$(applied)" = 0093 ]
-ok "apply 0114 refused; nothing applied" $?
-psql -q -d $S -c "insert into staging_meta.applied (name) values ('0106_recorded_elsewhere.sql')" >/dev/null
-out=$(run_step "$APPLY" MIGRATIONS="0099"); rc=$?
-psql -q -d $S -c "delete from staging_meta.applied where name = '0106_recorded_elsewhere.sql'" >/dev/null
-[ $rc != 0 ] && echo "$out" | grep -q "payment migration is recorded as applied" && [ "$(applied)" = 0093 ]
-ok "a recorded 0105–0110 blocks every apply; nothing applied" $?
+[ $rc != 0 ] && echo "$out" | grep -q "0105 needs its own authorization" && [ "$(applied)" = 0093 ]
+ok "apply 0105 without its own authorization refused; nothing applied" $?
+out=$(run_step "$APPLY" MIGRATIONS="0114" AUTHORIZE="apply 0114 payments on staging"); rc=$?
+[ $rc != 0 ] && echo "$out" | grep -q "0114 needs 0110 applied first" && [ "$(applied)" = 0093 ]
+ok "apply 0114 before 0110 refused; nothing applied" $?
+out=$(run_step "$APPLY" MIGRATIONS="0105" AUTHORIZE="apply 0105 payments on staging"); rc=$?
+[ $rc != 0 ] && echo "$out" | grep -q "0105 needs 0103 applied first" && [ "$(applied)" = 0093 ]
+ok "apply 0105 at 0093 (0103 and 0104 not applied) refused; nothing applied" $?
 
 # one at a time, in order
 out=$(run_step "$APPLY" MIGRATIONS="0099 0100"); [ $? != 0 ] && echo "$out" | grep -q "one at a time" && [ "$(applied)" = 0093 ]; ok "0099 and 0100 together refused" $?
