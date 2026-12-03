@@ -125,7 +125,7 @@ it("a provider timeout: says not to pay again; the page is not opened and nothin
   await act(async () => { fireEvent.press(screen.getByTestId("pay-primary")); });
   await flush();
   expect(mockOpen).not.toHaveBeenCalled();
-  expect(screen.getByText(/Don't pay again/)).toBeTruthy();
+  expect(screen.getAllByText(/Don't pay again/).length).toBeGreaterThan(0);   // the problem and the checking state both say it
   expect(screen.getByText("Checking your payment")).toBeTruthy();
   expect(mockServer.sent.filter((s) => s.path.endsWith("/start"))).toHaveLength(1);
 });

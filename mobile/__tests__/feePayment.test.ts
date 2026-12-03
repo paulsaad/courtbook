@@ -1,3 +1,4 @@
+import { CHECKING_MESSAGE, UNEXPECTED_REFUSAL } from "../lib/feePayment";
 import {
   FEE_TERMS, PAYMENT_SERVER, afterReserve, feeCancelNote, feeLine, keepKeyAfterStart, keepKeyAfterStatus, payView, paymentConfig,
   readStart, readStatus, reservableInApp, safePaymentPage, startProblem, HOLD_ENDED_UNCERTAIN, releaseOutcome, type PaymentStatus } from "../lib/feePayment";
@@ -493,5 +494,30 @@ describe("payment-account binding (review 3 Dec): every request carries the init
     await c.settleOthers(U, "other");
     expect(ph.sent.length).toBe(1);
     expect(storedKey(ph.store, U, P)).toBe("key-1");
+  });
+});
+
+describe("payment wording (review 3 Dec, round 4): claims only what the server's evidence supports", () => {
+  it("an unexpected or unknown refusal never says nothing was charged", () => {
+    for (const error of ["something_new", "bad_request", "gateway_error", "internal"]) {
+      const m = startProblem({ kind: "refused", error, final: true }, true)!;
+      expect([error, m]).toEqual([error, expect.not.stringMatching(/nothing was charged/i)]);
+      expect(m).toMatch(/Check payment/);
+    }
+    expect(startProblem({ kind: "refused", error: "something_new", final: true }, true)).toBe(UNEXPECTED_REFUSAL);
+  });
+  it("only a refusal where nothing reached a provider may say so", () => {
+    expect(startProblem({ kind: "refused", error: "payments_not_configured", final: true }, true)).toMatch(/Nothing was charged/);
+  });
+  it("an unknown outcome never promises a duplicate charge is impossible; it says what happens if one occurs", () => {
+    const v = payView({ state: "checking" } as never, { holdLeftMs: null, online: true, busy: false });
+    expect(v.message).toBe(CHECKING_MESSAGE);
+    expect(v.message).not.toMatch(/won't be charged twice|cannot be charged twice|never be charged twice/i);
+    expect(v.message).toMatch(/refunded/);
+    expect(v.message).toMatch(/Don't pay again/);
+  });
+  it("no wording anywhere in the payment texts promises that duplicate charges cannot happen", () => {
+    const src = require("fs").readFileSync(require("path").join(__dirname, "../lib/feePayment.ts"), "utf8");
+    expect(src).not.toMatch(/won't be charged twice|charged twice is impossible|never charged twice/i);
   });
 });

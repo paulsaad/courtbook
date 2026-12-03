@@ -175,15 +175,24 @@ export type PayView = {
   tone: "neutral" | "good" | "warn" | "bad";
 };
 
+/** An answer the app does not know: never "nothing was charged" (review 3 Dec, round 4). */
+export const UNEXPECTED_REFUSAL = "The payment couldn't be started. Tap Check payment to see where your payment stands. If you were charged, the fee will be refunded.";
+/**
+ * While a payment's outcome is unknown. No promise that a second charge is impossible: the system detects and
+ * refunds duplicate charges (reconciliation), so the player is told not to pay again and what happens if they were.
+ */
+export const CHECKING_MESSAGE = "We don't know yet whether this payment went through. Don't pay again — check again in a moment. If you were charged more than once, the extra payment will be refunded.";
+
 const RETRY_FINAL: Record<string, string> = {
   hold_expired: "Your 10-minute hold has ended, so this booking can no longer be paid. The court is free for others again — you can reserve it again if it is still free.",
   attempts_exhausted: "Three payment attempts were used for this hold. Release it and reserve again to try once more.",
   not_payable: "This booking can't be paid any more.",
   wrong_payment_mode: "This club no longer takes the fee in the app. Open the booking for details.",
   payments_not_configured: "Payments are not available in the app right now. Nothing was charged.",
-  gateway_error: "The payment provider couldn't start the payment. Nothing was charged. You can try again.",
+  // review 3 Dec (round 4): "nothing was charged" only where the server's evidence says nothing reached a provider
+  gateway_error: "The payment provider couldn't start the payment, so no payment page was opened. Tap Check payment to see where your payment stands, or try again.",
   not_found: "This payment isn't one of yours.",
-  bad_request: "Something went wrong. Nothing was charged.",
+  bad_request: "The payment couldn't be started. Tap Check payment to see where your payment stands.",
 };
 
 /** One message for an answer to "Pay" that did not open a page. */
@@ -195,7 +204,8 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
   if (a.kind === "refused") {
     if (a.error === "payment_uncertain") return "The payment provider didn't answer in time. You may or may not have been charged — tap Check payment. Don't pay again.";
     if (a.error === "payment_in_progress") return "A payment for this booking is already in progress. Tap Check payment.";
-    return RETRY_FINAL[a.error] ?? "Something went wrong. Nothing was charged.";
+    // an unexpected refusal is not evidence that nothing was charged: the server's status is
+    return RETRY_FINAL[a.error] ?? UNEXPECTED_REFUSAL;
   }
   // 0109 (M1 review S3): an expired attempt may be CourtBook's own timeout (unknown_timeout): never "nothing was charged"
   if (a.kind === "ended") return a.state === "failed" ? "That payment didn't go through. Nothing was charged." : "That payment page expired. If you were charged, the fee will be refunded.";
@@ -229,7 +239,7 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
       return { ...base, title: "Payment in progress", message: "Finish paying on the payment page, or check whether it has gone through. Don't start a second payment.",
         primary: "continue", primaryLabel: "Continue payment", countdown: true, tone: "warn" };
     case "checking":
-      return { ...base, title: "Checking your payment", message: "We don't know yet whether this payment went through. You won't be charged twice — check again in a moment.",
+      return { ...base, title: "Checking your payment", message: CHECKING_MESSAGE,
         primary: "check", primaryLabel: "Check payment", canCheck: false, tone: "warn" };
     case "confirmed":
       return { ...base, title: "Court booked", message: "Your booking fee is paid. Pay the court price at the club.", primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "good" };
