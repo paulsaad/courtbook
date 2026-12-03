@@ -27,8 +27,7 @@ export default async function AdminPayments({ searchParams }: { searchParams: Pr
   return (
     <>
     <WorkNav area="admin" active="payments" />
-    <div className="mx-auto flex max-w-2xl flex-col gap-4 px-5 pt-5"><FeeRefunds rows={(feeRefunds ?? []) as FeeRefundRow[]} /><PlatformFault /></div>
-    <PaymentsDashboard month={month} summary={(summary ?? []) as Summary[]} refunds={(refunds ?? []) as RefundRow[]} rows={rows as PaymentRow[] | null} clubId={clubId} balances={(balances ?? []) as Balance[]} isAdmin backHref="/admin" title="Payments" basePath="/admin/payments" />
+    <PaymentsDashboard actions={<><FeeRefunds rows={(feeRefunds ?? []) as FeeRefundRow[]} /><PlatformFault /></>} month={month} summary={(summary ?? []) as Summary[]} refunds={(refunds ?? []) as RefundRow[]} rows={rows as PaymentRow[] | null} clubId={clubId} balances={(balances ?? []) as Balance[]} isAdmin backHref="/admin" title="Payments" basePath="/admin/payments" />
     </>
   );
 }
