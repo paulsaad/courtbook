@@ -51,6 +51,8 @@ const shared = await import("@/lib/playerPhoto/shared");
 const upload = await import("./route");
 const view = await import("./[id]/route");
 const evidence = await import("../admin/photo-evidence/[id]/route");
+const pending = await import("./pending/route");
+const review = await import("../admin/photo-review/[profile]/[version]/route");
 
 const ME = "a0000000-0000-4000-8000-00000000000a";
 const OTHER = "b0000000-0000-4000-8000-00000000000b";
@@ -218,7 +220,7 @@ describe("POST /api/player-photo", () => {
     const input = await jpegWithGps();
     const res = await upload.POST(form(new Blob([new Uint8Array(input)], { type: "image/jpeg" })));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ version: 3 });
+    expect(await res.json()).toEqual({ version: 3, state: "pending" });
     expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload", "service:set_player_photo"]);
     expect(calls[0].args).toEqual({ p_actor: ME });
     const args = calls[1].args as { p_actor: string; p_image: string; p_width: number };
@@ -262,7 +264,7 @@ describe("POST /api/player-photo", () => {
     expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload"]);
     if (msg === "too_many_uploads") expect((await res.json()).error).toMatch(/many times in the last hour/);
   });
-  it.each([["account_closed", 403], ["suspended", 403], ["something else", 500]])("database refusal %s → %i", async (msg, status) => {
+  it.each([["account_closed", 403], ["suspended", 403], ["uploads_paused", 503], ["something else", 500]])("database refusal %s → %i", async (msg, status) => {
     serviceRpc = { set_player_photo: { error: { message: msg, code: "P0001" } } };
     const res = await upload.POST(form(new Blob([new Uint8Array(await jpegWithGps(300, 300))])));
     expect(res.status).toBe(status);
@@ -455,5 +457,79 @@ describe("app requests (Authorization: Bearer)", () => {
     const res = await appGet(ME);
     expect(res.status).toBe(404);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
+  });
+});
+
+// 0111 photo pre-approval: the owner's own pending photo, and a moderator's view of one exact pending version
+describe("GET /api/player-photo/pending (0111: the caller's own only)", () => {
+  const img = async () => shared.toPgBytea((await processPhoto(await jpegWithGps(300, 300)) as { webp: Buffer }).webp);
+  it("website: the caller's pending photo, never cached, asked as the caller with no argument", async () => {
+    userRpc = { my_pending_photo: { data: [{ image: await img(), version: 9, uploaded_at: "x" }] } };
+    const res = await pending.GET(new Request(`${SITE}/api/player-photo/pending`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/webp");
+    expect(res.headers.get("cache-control")).toBe("private, no-store, max-age=0");
+    expect(res.headers.get("x-photo-version")).toBe("9");
+    expect(calls).toEqual([{ client: "user", fn: "my_pending_photo", args: undefined }]);
+  });
+  it("app: by its token only", async () => {
+    appRpc = { my_pending_photo: { data: [{ image: await img(), version: 4, uploaded_at: "x" }] } };
+    const res = await pending.GET(new Request(`${SITE}/api/player-photo/pending`, { headers: { authorization: `Bearer ${TOKEN}` } }));
+    expect(res.status).toBe(200);
+    expect(calls.map((c) => c.client)).toEqual(["app"]);
+    const bad = await pending.GET(new Request(`${SITE}/api/player-photo/pending`, { headers: { authorization: "Bearer nope" } }));
+    expect(bad.status).toBe(404);
+  });
+  it("none, signed out, or no schema: 404; a database fault: 500", async () => {
+    userRpc = { my_pending_photo: { data: [] } };
+    expect((await pending.GET(new Request(`${SITE}/api/player-photo/pending`))).status).toBe(404);
+    user = null;
+    expect((await pending.GET(new Request(`${SITE}/api/player-photo/pending`))).status).toBe(404);
+    user = { id: ME };
+    userRpc = { my_pending_photo: { error: { message: "Could not find the function public.my_pending_photo", code: "PGRST202" } } };
+    expect((await pending.GET(new Request(`${SITE}/api/player-photo/pending`))).status).toBe(404);
+    userRpc = { my_pending_photo: { error: { message: "boom", code: "XX000" } } };
+    expect((await pending.GET(new Request(`${SITE}/api/player-photo/pending`))).status).toBe(500);
+  });
+});
+
+describe("GET /api/admin/photo-review/[profile]/[version] (0111)", () => {
+  const get = (profile: string, version: string, headers: Record<string, string> = {}) =>
+    review.GET(new Request(`${SITE}/api/admin/photo-review/${profile}/${version}`, { headers }), { params: Promise.resolve({ profile, version }) });
+  const img = async () => shared.toPgBytea((await processPhoto(await jpegWithGps(300, 300)) as { webp: Buffer }).webp);
+  it("a moderator gets that exact version, never cached, asked as the caller", async () => {
+    userRpc = { photo_review_image: { data: await img() } };
+    const res = await get(OTHER, "41");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("private, no-store, max-age=0");
+    expect(calls).toEqual([{ client: "user", fn: "photo_review_image", args: { p_profile: OTHER, p_version: 41 } }]);
+  });
+  it("every refusal is the same uncached 404", async () => {
+    for (const message of ["forbidden", "stale_version", "account_closed", "version_required", "Could not find the function public.photo_review_image"]) {
+      userRpc = { photo_review_image: { error: { message } } };
+      const res = await get(OTHER, "41");
+      expect(res.status).toBe(404);
+      expect(res.headers.get("cache-control")).toBe("private, no-store, max-age=0");
+    }
+  });
+  it("a malformed id or version, signed out, or a cross-site request: 404 without asking the database", async () => {
+    for (const [p, v] of [["../x", "1"], [OTHER, "0"], [OTHER, "-1"], [OTHER, "1.5"], [OTHER, "abc"], [OTHER, "99999999999"], [OTHER, ""]]) expect((await get(p, v)).status).toBe(404);
+    expect((await get(OTHER, "41", { "sec-fetch-site": "cross-site" })).status).toBe(404);
+    user = null;
+    expect((await get(OTHER, "41")).status).toBe(404);
+    expect(calls).toEqual([]);
+  });
+  it("any other failure is an uncached 500", async () => {
+    userRpc = { photo_review_image: { error: { message: "boom", code: "XX000" } } };
+    expect((await get(OTHER, "41")).status).toBe(500);
+  });
+});
+
+describe("0111 forward recovery: uploads paused", () => {
+  it("503 with a plain message; the current photo is said to be unchanged", async () => {
+    serviceRpc = { set_player_photo: { error: { message: "uploads_paused" } } };
+    const res = await upload.POST(form(new Blob([await jpegWithGps(400, 400)], { type: "image/jpeg" })));
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("New photos are paused for now. Your current photo hasn't changed. Please try again later.");
   });
 });

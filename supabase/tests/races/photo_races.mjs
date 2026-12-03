@@ -1,4 +1,5 @@
-// Profile photos under real concurrency (WP2.3). The photo is one row per player in the database (0101), written only
+// Profile photos under real concurrency (WP2.3). Since 0111 an upload is a PENDING photo (player_photo_pending); the
+// races below act on that row, which is where uploads, replacements and removals meet. The photo is one row per player in the database (0101), written only
 // by the server (set_player_photo) after it has re-encoded the upload, so there is no storage object that could be left
 // behind; what can race is the row. Orders: ab / ba (the second call starts while the first is uncommitted) and sim.
 //   P  two replacements of the same player's photo at once: both succeed, exactly one row remains, and it is the one
@@ -63,14 +64,14 @@ async function race(mode, a, b) {
 }
 const put = (p, tag) => [null, "select set_player_photo($1, $2::bytea, 192, 192) as v", [p, img(tag)]];
 const short = (r) => (r.ok ? "ok" : r.err.replace(/^.*?ERROR:\s*/, "").slice(0, 60));
-const row = async (p) => (await q("select version, get_byte(image, length(image) - 1) as tag from player_photos where profile_id = $1", [p]))[0] ?? null;
+const row = async (p) => (await q("select version, get_byte(image, length(image) - 1) as tag from player_photo_pending where profile_id = $1", [p]))[0] ?? null;
 const MODES = ["ab", "ba", "sim", "sim", "sim", "sim", "sim", "sim"];
 const versions = new Set();
 
 for (const [i, mode] of MODES.entries()) {
   const P = await person(), tag = `${mode}#${i + 1}`;
   const [r1, r2] = await race(mode, put(P, 1), put(P, 2));
-  const r = await row(P), n = await one("select count(*)::int from player_photos where profile_id = $1", [P]);
+  const r = await row(P), n = await one("select count(*)::int from player_photo_pending where profile_id = $1", [P]);
   const last = mode === "ab" ? 2 : mode === "ba" ? 1 : null;
   const v1 = r1.ok ? r1.rows[0].v : null, v2 = r2.ok ? r2.rows[0].v : null;
   [v1, v2].forEach((v) => v != null && versions.add(v));
@@ -108,7 +109,7 @@ for (const [i, mode] of MODES.entries()) {
   const s = await session(null); const late = await s.run("select set_player_photo($1, $2::bytea, 192, 192)", [P, img(6)]); await s.end();
   rep(`K2 ${tag} after the closure is committed, a new upload is refused (account_closed)`, !late.ok && /account_closed/.test(late.err), short(late));
   await q("select delete_account_data($1)", [P]).catch((e) => rep(`K3 ${tag} data step ran`, false, e.message));
-  rep(`K3 ${tag} the data step leaves no photo, whichever call won`, (await one("select count(*)::int from player_photos where profile_id = $1", [P])) === 0);
+  rep(`K3 ${tag} the data step leaves no photo, whichever call won`, (await one("select count(*)::int from player_photo_pending where profile_id = $1", [P])) === 0);
 }
 
 const A = await person(), B = await person();
