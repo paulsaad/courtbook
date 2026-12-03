@@ -1,6 +1,17 @@
 let mockToken = 0;
 jest.mock("expo-crypto", () => ({ randomUUID: () => `tok-${++mockToken}` }));
-jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn() } }));
+// rpc behaves like a supabase-js query: a promise with setHeader (the reservation sets its own Authorization header);
+// the stored session is u1's, as after store.setUser("u1").
+const mockRpcInner = jest.fn();
+const mockHeaders: string[] = [];
+jest.mock("../lib/supabase", () => ({ supabase: {
+  rpc: (...a: unknown[]) => {
+    const p = Promise.resolve(mockRpcInner(...a));
+    return Object.assign(p, { setHeader(n: string, v: string) { mockHeaders.push(`${n}: ${v}`); return p; } });
+  },
+  from: jest.fn(),
+  auth: { getSession: async () => ({ data: { session: { user: { id: "u1" }, access_token: "jwt-u1" } } }) },
+} }));
 jest.mock("../lib/secureStorage", () => ({ ChunkedSecureStore: {} }));
 import { act, renderHook } from "@testing-library/react-native";
 import { onlineManager } from "@tanstack/react-query";
@@ -9,7 +20,7 @@ import { MESSAGES, useReservation, type Selection } from "../lib/reservation";
 import { PendingReservations, QUIET_MS, __useStoreForTests, realDeps, reservations } from "../lib/pendingReservation";
 
 /** The club screen's hook, over the real store, the real reserve() and lookup, and a fake database. */
-const rpc = supabase.rpc as jest.Mock;
+const rpc = mockRpcInner;
 const from = supabase.from as jest.Mock;
 const lost = () => Promise.resolve({ data: null, error: { message: "TypeError: Network request failed", code: "" } });
 const lookup = (result: unknown) => {
@@ -27,6 +38,7 @@ let clock = 1_000_000;
 const disk = new Map<string, string>();
 beforeEach(async () => {
   rpc.mockReset();
+  mockHeaders.length = 0;
   from.mockReset();
   mockToken = 0;
   clock = 1_000_000;
@@ -140,3 +152,12 @@ it("another club's screen while one is unresolved: blocked, says why, sends noth
 function reservationsRecheck() { reservations().recheckIfWaiting(); }
 
 afterAll(() => reservations().dispose());
+
+it("review of #197: every reservation call carries u1's own token, not whichever session is stored", async () => {
+  const { view } = await setup();
+  rpc.mockImplementation(lost);
+  await act(async () => { await view.result.current.submit(sel()); });
+  await flush();
+  expect(mockHeaders.length).toBeGreaterThan(0);
+  expect(new Set(mockHeaders)).toEqual(new Set(["Authorization: Bearer jwt-u1"]));
+});
