@@ -1,5 +1,6 @@
+import { NOT_CONFIRMED_NOTE as SHARED_NOT_CONFIRMED } from "@shared/checkoutTerms";
 import { variantFromAppId } from "../lib/variant";
-import { CHECKING_MESSAGE, UNEXPECTED_REFUSAL } from "../lib/feePayment";
+import { CHECKING_MESSAGE, NOT_CONFIRMED_NOTE, UNEXPECTED_REFUSAL } from "../lib/feePayment";
 import {
   FEE_TERMS, PAYMENT_SERVER, PAYMENT_SERVER_BY_APP, afterReserve, feeCancelNote, feeLine, keepKeyAfterStart, keepKeyAfterStatus, payView, paymentConfig,
   readStart, readStatus, reservableInApp, safePaymentPage, startProblem, HOLD_ENDED_UNCERTAIN, releaseOutcome, type PaymentStatus } from "../lib/feePayment";
@@ -404,7 +405,13 @@ describe("D: the fee on the booking screen", () => {
     expect(feeLine("pending", 1).note).toBe("Awaiting payment");
     expect(feeLine("refund_due", 1).note).toBe("Refund due");
     expect(feeLine("refunded", 1).note).toBe("Refunded");
-    expect(feeLine("expired", 1).value).toBe("Not paid");
+    // review of bfdb39d: never "Not paid" — "Not confirmed" without the server's evidence, "Not charged" only with it
+    for (const st of ["expired", "failed"]) {
+      expect(feeLine(st, 1)).toEqual({ value: "Not confirmed", note: "If you were charged, the fee will be refunded." });
+      expect(feeLine(st, 1, true)).toEqual({ value: "Not charged", note: "No fee was taken" });
+      for (const notEvidence of [undefined, false, 1, "true"] as unknown[]) expect(feeLine(st, 1, notEvidence as boolean).value).not.toMatch(/charged|paid/i);
+    }
+    expect(feeLine("pending", 1).value).toBe("$1.00 not confirmed yet");
     for (const s of [undefined, null, "", "weird", "PAID"]) expect(feeLine(s, 1).value).not.toMatch(/paid$/i);
   });
   it("cancelling: the player's own cancellation keeps the fee; a $0 fee has nothing to say; no refund maths", () => {
@@ -452,7 +459,8 @@ describe("0109 (M12 review M1/M2)", () => {
     }
   });
   it("the booking screen's fee line never says 'No fee was taken' unless told so", () => {
-    expect(feeLine("expired", 1).note).toBe("If you were charged, the fee will be refunded");
+    expect(feeLine("expired", 1).note).toBe(NOT_CONFIRMED_NOTE);
+    expect(NOT_CONFIRMED_NOTE).toBe(SHARED_NOT_CONFIRMED);
     expect(feeLine("failed", 1).note).not.toMatch(/No fee/);
     expect(feeLine("expired", 1, true).note).toBe("No fee was taken");
   });

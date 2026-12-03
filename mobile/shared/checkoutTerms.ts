@@ -40,16 +40,30 @@ export function formatMoney(amount: number, currency: string): string {
   return `${currency} ${amount.toLocaleString("en-US", { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
+/**
+ * 0109 (M1, reviewed): "no fee was taken" may be said only when EVERY attempt is known to have taken nothing — refused
+ * or expired by the provider itself, or never sent to it — and nothing is owed back. CourtBook's own timeout
+ * (unknown_timeout) is not that. The one definition, used by the server's status (startFlow.ts), the website and the app.
+ */
+export const NO_CHARGE_REASONS = ["provider_failed", "provider_expired", "abandoned"];
+export function noFeeTaken(attempts: { status: string; end_reason?: string | null }[], refundsDue: number): boolean {
+  return refundsDue === 0 && attempts.every((x) => (x.status === "failed" || x.status === "expired") && NO_CHARGE_REASONS.includes(x.end_reason ?? ""));
+}
+export const NOT_CONFIRMED_NOTE = "If you were charged, the fee will be refunded.";
+
 /** The booking fee's line, from the payment record only (the authoritative-evidence rule, #147/#179): never "paid"
- *  unless the record says so. A refund is "due" until it is completed with a provider reference, then "refunded". */
-export function bookingFeeLine(paymentStatus: string | null | undefined, fee: number): { label: string; amount: string } {
+ *  unless the record says so, and never "not charged" unless noFeeTaken (above) says so. A refund is "due" until it is
+ *  completed with a provider reference, then "refunded". */
+export function bookingFeeLine(paymentStatus: string | null | undefined, fee: number, feeNotTaken = false): { label: string; amount: string; note?: string } {
   const amount = usd(fee);
   switch (paymentStatus) {
     case "paid": return { label: "Booking fee — paid online", amount };
     case "refund_due": return { label: "Booking fee — refund due", amount };
     case "refunded": return { label: "Booking fee — refunded", amount };
-    case "pending": return { label: "Booking fee — not paid yet", amount };
-    case "failed": case "expired": return { label: "Booking fee — not paid", amount };
+    case "pending": return { label: "Booking fee — not confirmed yet", amount };
+    case "failed": case "expired":
+      // verified non-payment, or an uncertain outcome: never the first without the evidence (review of bfdb39d)
+      return feeNotTaken ? { label: "Booking fee — not charged", amount } : { label: "Booking fee — not confirmed", amount, note: NOT_CONFIRMED_NOTE };
     default: return { label: "Booking fee — status unknown", amount };
   }
 }

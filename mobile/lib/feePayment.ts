@@ -1,4 +1,5 @@
 import { BUNDLE_ID, variantFromAppId, type Variant } from "./variant";
+import { NOT_CONFIRMED_NOTE } from "@shared/checkoutTerms";
 
 /**
  * Paying the CourtBook booking fee in the app (M12.4, Model 2: the court is paid at the club, only the fee online).
@@ -232,7 +233,8 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
 // 0109 (M1, Paul 26 Nov): "No fee was taken" only when the provider said so (or nothing was sent to it)
 export const HOLD_ENDED_NO_FEE = "Your 10-minute hold ended before a payment arrived. No fee was taken. You can reserve again if the court is still free.";
 export const HOLD_ENDED_UNCERTAIN = "Your 10-minute hold ended. We couldn't confirm the payment. If you were charged, the fee will be refunded. You can reserve again if the court is still free.";
-export const NOT_CONFIRMED_NOTE = "If you were charged, the fee will be refunded";
+/** The shared wording (shared/checkoutTerms.ts): the website and the app say it the same way. */
+export { NOT_CONFIRMED_NOTE };
 
 export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | null; online: boolean; busy: boolean }): PayView {
   const base = { message: null, canCheck: true, canAbandon: false, countdown: false, tone: "neutral" as const };
@@ -283,16 +285,22 @@ export function afterReserve(status: string): "booking-new" | "pay" | "booking" 
 // ------------------------------------------------------------------ the booking screen's fee line (Model 2)
 
 export type FeeLine = { value: string; note: string };
-/** The CourtBook fee on a fee_online booking, from the payment row the player can read. Unknown is never "Paid". */
+/**
+ * The booking fee on a fee_online booking, from the payment row the player can read. Unknown is never "Paid".
+ * Failed or expired (review of bfdb39d, as the website's bookingFeeLine): "Not charged" ONLY when the server's status
+ * says noFeeTaken (shared rule: every attempt refused or expired by the provider, or never sent, and nothing owed back).
+ * The payment row alone cannot tell a provider's refusal from CourtBook's own timeout, so without that evidence (the
+ * booking screen has no status answer) the outcome is uncertain: "Not confirmed", with the refund note. Never "Not paid".
+ */
 export function feeLine(paymentStatus: string | null | undefined, fee: number, noFeeTaken = false): FeeLine {
   const amount = `$${fee.toFixed(2)}`;
   switch (paymentStatus) {
     case "paid": return { value: `${amount} paid`, note: "Paid online" };
-    case "pending": return { value: `${amount} not paid yet`, note: "Awaiting payment" };
+    case "pending": return { value: `${amount} not confirmed yet`, note: "Awaiting payment" };
     case "refund_due": return { value: `${amount} refund due`, note: "Refund due" };
     case "refunded": return { value: `${amount} refunded`, note: "Refunded" };
-    // 0109 (M1): the payment row alone cannot tell a provider's refusal from CourtBook's own timeout
-    case "expired": case "failed": return { value: "Not paid", note: noFeeTaken ? "No fee was taken" : NOT_CONFIRMED_NOTE };
+    case "expired": case "failed":
+      return noFeeTaken === true ? { value: "Not charged", note: "No fee was taken" } : { value: "Not confirmed", note: NOT_CONFIRMED_NOTE };
     default: return { value: "See details", note: "Fee status unavailable" };
   }
 }
