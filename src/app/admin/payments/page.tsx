@@ -4,6 +4,7 @@ import { allLoaded, loaded } from "@/lib/load";
 import PaymentsDashboard, { type Balance, type PaymentRow, type RefundRow, type Summary } from "@/components/PaymentsDashboard";
 import WorkNav from "@/components/WorkNav";
 import FeeRefunds, { type FeeRefundRow } from "@/components/FeeRefunds";
+import PlatformFault from "@/components/PlatformFault";
 
 export default async function AdminPayments({ searchParams }: { searchParams: Promise<{ month?: string; club?: string }> }) {
   const { month: qMonth, club: qClub } = await searchParams;
@@ -26,7 +27,7 @@ export default async function AdminPayments({ searchParams }: { searchParams: Pr
   return (
     <>
     <WorkNav area="admin" active="payments" />
-    <div className="mx-auto max-w-2xl px-5 pt-5"><FeeRefunds rows={(feeRefunds ?? []) as FeeRefundRow[]} /></div>
+    <div className="mx-auto flex max-w-2xl flex-col gap-4 px-5 pt-5"><FeeRefunds rows={(feeRefunds ?? []) as FeeRefundRow[]} /><PlatformFault /></div>
     <PaymentsDashboard month={month} summary={(summary ?? []) as Summary[]} refunds={(refunds ?? []) as RefundRow[]} rows={rows as PaymentRow[] | null} clubId={clubId} balances={(balances ?? []) as Balance[]} isAdmin backHref="/admin" title="Payments" basePath="/admin/payments" />
     </>
   );
