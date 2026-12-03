@@ -26,6 +26,7 @@ import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
+import { ConnectApple } from "../../components/ConnectApple";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
@@ -134,6 +135,7 @@ export default function Profile() {
             ) : null}
           </View>
           <Button label={missing.length ? "Add your details" : "Edit your details"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-edit-details" />
+          <ConnectApple key={session.session.user.id} user={session.session.user} />
           <Button label="Sign out" variant="secondary" busy={busy} onPress={signOut} />
           <Button label={SIGN_OUT_ALL.button} variant="quiet" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
           {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}

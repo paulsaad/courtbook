@@ -13,6 +13,7 @@ import { trackPath } from "../lib/authRecovery";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { PendingReservationWatcher } from "../components/PendingReservation";
 import { SportsCatalogueLoader } from "../lib/sports";
+import { AppleCredentialWatcher } from "../components/AppleCredentialWatcher";
 import { TestFaultBanner } from "../components/TestFaultBanner";
 import { ConnectionBlocked } from "../components/ConnectionBlocked";
 import { connectionBlocked } from "../lib/supabase";
@@ -115,6 +116,7 @@ function RootLayout() {
           <PathTracker />
           <PendingReservationWatcher />
           <SportsCatalogueLoader />
+          <AppleCredentialWatcher />
           <Shell />
         </SessionProvider>
       </QueryClientProvider>
