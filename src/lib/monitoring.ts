@@ -361,7 +361,10 @@ export const IGNORE_ERRORS: (string | RegExp)[] = [
 
 /** "production" | "staging" (branch m3-dev) | "preview" (other branches) | "development". */
 export function monitoringEnvironment(vercelEnv: string | undefined, gitRef: string | undefined): string {
-  if (vercelEnv === "production") return "production";
+  // staging-web may become the PRODUCTION branch of the separate courtbook-staging project, so that its custom domain
+  // (staging.matchslot.app) is reachable by the apps under Standard Deployment Protection; it is still staging. The
+  // live project's production branch is main.
+  if (vercelEnv === "production") return gitRef === "staging-web" ? "staging" : "production";
   // staging websites: m3-dev (main project, until 24 Nov) and staging-web (courtbook-staging project)
   if (vercelEnv === "preview") return gitRef === "m3-dev" || gitRef === "staging-web" ? "staging" : "preview";
   return "development";

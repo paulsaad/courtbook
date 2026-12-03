@@ -11,7 +11,13 @@ describe("testErrorsAllowed: explicit allowlist (review correction 3)", () => {
     expect(testErrorsAllowed("preview", `${STAGING}/`)).toBe(true);
   });
   it("refuses production, local, unknown and missing environments", () => {
-    for (const env of ["production", "development", "test", "Preview", "", undefined]) expect(testErrorsAllowed(env, STAGING)).toBe(false);
+    for (const env of ["production", "development", "test", "Preview", "", undefined]) expect(testErrorsAllowed(env, STAGING, "main")).toBe(false);
+    expect(testErrorsAllowed("production", STAGING, undefined)).toBe(false);
+  });
+  it("allows staging-web as the staging project's PRODUCTION branch, only with the staging database", () => {
+    expect(testErrorsAllowed("production", STAGING, "staging-web")).toBe(true);
+    expect(testErrorsAllowed("production", "https://lgujfbwunokobjxlvpuf.supabase.co", "staging-web")).toBe(false);
+    expect(testErrorsAllowed("production", STAGING, "staging-web-2")).toBe(false);
   });
   it("refuses a preview connected to any other database, or to none", () => {
     for (const url of ["https://lgujfbwunokobjxlvpuf.supabase.co", `http://${STAGING_SUPABASE_HOST}`,
