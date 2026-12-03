@@ -29,6 +29,6 @@ const styles = StyleSheet.create({
   dot: { alignItems: "center", justifyContent: "center" },
   open: { borderWidth: 1.5, borderStyle: "dashed", borderColor: color.red },
   initials: { fontFamily: font.bold, fontSize: 11, color: color.onDark },
-  count: { marginLeft: 6, fontFamily: font.bold, fontSize: 14, color: color.red },
+  count: { marginLeft: 6, fontFamily: font.bold, fontSize: 14, color: color.redInk },
   full: { color: color.muted },
 });
