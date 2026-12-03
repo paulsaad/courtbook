@@ -114,7 +114,7 @@ export default function SportsAdmin({ rows }: { rows: SportRow[] }) {
           <li key={r.code} data-testid={`sport-${r.code}`}>
             <div className="flex items-center justify-between gap-3 px-4 py-3">
               <div className="min-w-0">
-                <div className="font-medium">{r.name_en}{r.name_ar ? <span className="ms-2 text-muted" dir="rtl">{r.name_ar}</span> : null}</div>
+                <div className="font-medium">{r.name_en}{r.name_ar ? <span className="ml-2 inline-block text-muted" dir="rtl">{r.name_ar}</span> : null}</div>
                 <div className="text-sm text-muted">
                   {r.active ? "On" : "Off"} · code {r.code}
                   {r.aliases?.length ? ` · also: ${r.aliases.join(", ")}` : ""}
