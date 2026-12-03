@@ -201,3 +201,11 @@ describe("configuration", () => {
     expect(o.beforeBreadcrumb({ category: "console", message: P.email })).toBeNull();
   });
 });
+
+describe("#196 review: the Google sign-in diagnostic is a fixed message", () => {
+  it("both messages are on the safe list, so they pass the filter as written and nothing else does", () => {
+    const { SAFE_MESSAGES } = jest.requireActual("../lib/crash");
+    expect(SAFE_MESSAGES.has("Google sign-in: return without a code")).toBe(true);
+    expect(SAFE_MESSAGES.has("Google sign-in: return to another address")).toBe(true);
+  });
+});

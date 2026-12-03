@@ -15,6 +15,8 @@ jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: (...a: unknown[]) =
 jest.mock("../lib/authRedirect", () => ({ AUTH_REDIRECT_URL: "matchslot-staging://auth-callback" }));
 jest.mock("../lib/appleAuth", () => ({ appleAvailable: async () => false, signInWithApple: jest.fn() }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
+const mockReport = jest.fn();
+jest.mock("../lib/crash", () => ({ reportAuthReturn: (...a: unknown[]) => mockReport(...a) }));
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import SignIn from "../app/sign-in";
@@ -85,5 +87,35 @@ describe("the sign-in screen", () => {
     await waitFor(() => expect(mockOpen).toHaveBeenCalled());
     expect(mockExchange).not.toHaveBeenCalled();
     expect(screen.queryByText(AUTH_RETURN_TEXT.failed)).toBeNull();
+  });
+});
+
+describe("review of #196 (3 Dec): no configuration advice on the player's screen; a fixed diagnostic for support", () => {
+  beforeEach(() => jest.clearAllMocks());
+  async function google(url: string) {
+    mockOpen.mockResolvedValue({ type: "success", url });
+    await render(<SignIn />);
+    await fireEvent.press(await screen.findByText(/Continue with Google/i));
+  }
+  it("right address, no code: plain words, nothing about Supabase or redirect lists; one diagnostic", async () => {
+    await google(STAGING);
+    expect(await screen.findByText(AUTH_RETURN_TEXT.unfinished)).toBeTruthy();
+    expect(screen.queryByText(/Supabase|Redirect|auth-callback|matchslot-staging/i)).toBeNull();
+    expect(mockReport).toHaveBeenCalledWith("no_code");
+    expect(mockExchange).not.toHaveBeenCalled();
+  });
+  it("another address: plain words and a diagnostic that carries no address or code", async () => {
+    await google(`${LIVE}?code=${CODE}`);
+    expect(await screen.findByText(AUTH_RETURN_TEXT.failed)).toBeTruthy();
+    expect(mockReport).toHaveBeenCalledTimes(1);
+    expect(mockReport.mock.calls[0]).toEqual(["wrong_place"]);
+  });
+  it("refused by the person: no diagnostic (nothing is wrong)", async () => {
+    await google(`${STAGING}?error=access_denied`);
+    expect(await screen.findByText(AUTH_RETURN_TEXT.refused)).toBeTruthy();
+    expect(mockReport).not.toHaveBeenCalled();
+  });
+  it("no player-facing Google text mentions configuration", () => {
+    for (const t of Object.values(AUTH_RETURN_TEXT)) expect(t).not.toMatch(/Supabase|Redirect|URL|allow list/i);
   });
 });

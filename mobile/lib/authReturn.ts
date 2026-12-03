@@ -43,4 +43,7 @@ export function readAuthReturn(url: string | null | undefined, expected: string)
 export const AUTH_RETURN_TEXT = {
   refused: "Google sign-in was cancelled or didn't finish. Try again, or use your email.",
   failed: "Could not finish Google sign-in. Use your email instead.",
+  // the right address but no code: usually a setting on our side, which the player cannot fix; told in plain words,
+  // and reported as a fixed diagnostic (lib/crash.ts reportAuthReturn), not shown as configuration advice
+  unfinished: "Google sign-in couldn't be finished right now. Please use your email, or try again later.",
 } as const;

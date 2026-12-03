@@ -14,6 +14,7 @@ import { color, radius, TOUCH } from "../lib/theme";
 import { CODE_MAX, cleanCode, codeReady } from "../lib/otpCode";
 import { safeReturnPath } from "../lib/safeReturn";
 import { AUTH_RETURN_TEXT, readAuthReturn } from "../lib/authReturn";
+import { reportAuthReturn } from "../lib/crash";
 import { AlertText } from "../components/Text";
 
 type Stage = "email" | "code";
@@ -105,9 +106,8 @@ export default function SignIn() {
     if (returned.kind !== "code") {
       setBusy(false);
       if (returned.kind === "refused") setError(AUTH_RETURN_TEXT.refused);
-      else if (returned.kind === "wrong_place") setError(AUTH_RETURN_TEXT.failed);
-      // the right address without a code: overwhelmingly the redirect URL missing from Supabase's allow list
-      else setError(`Google came back without a sign-in code. Check that ${AUTH_REDIRECT_URL} is on the Redirect URLs list in Supabase.`);
+      else if (returned.kind === "wrong_place") { setError(AUTH_RETURN_TEXT.failed); reportAuthReturn("wrong_place"); }
+      else { setError(AUTH_RETURN_TEXT.unfinished); reportAuthReturn("no_code"); }   // for support: see lib/crash.ts
       return;
     }
     const authCode = returned.code;
