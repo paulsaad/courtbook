@@ -5,7 +5,9 @@ original in brand/approved/MatchSlot_Approved_Brand_Complete, by technical opera
 retouched, traced or regenerated. Run from the repository root:
 
     python3 brand/exports.py            # writes the files below
-    python3 brand/exports.py --check    # verifies the committed files are exactly what this script makes
+    python3 brand/exports.py --check    # verifies the committed files are what this script makes: copies byte for
+                                        # byte, generated images pixel for pixel (PNG compression differs between
+                                        # zlib builds, so encoded bytes are not compared for generated files)
 
 Operations used, and nothing else:
   copy      byte-for-byte copy of the original
@@ -148,13 +150,18 @@ def outputs():
     }
 
 
+def same_pixels(a, b):
+    x, y = Image.open(io.BytesIO(a)), Image.open(io.BytesIO(b))
+    return x.format == y.format == "PNG" and x.mode == y.mode and x.size == y.size and x.tobytes() == y.tobytes()
+
+
 def main():
     check = "--check" in sys.argv
     bad = 0
     for rel, data in outputs().items():
         p = ROOT / rel
         if check:
-            same = p.exists() and p.read_bytes() == data
+            same = p.exists() and (p.read_bytes() == data or same_pixels(p.read_bytes(), data))
             print(("ok   " if same else "DIFF ") + rel)
             bad |= not same
         else:
