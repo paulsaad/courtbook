@@ -5,7 +5,7 @@ Reviewed: `docs/m5/store-package.md` (23 Nov, CourtBook), `docs/m5/privacy-evide
 photos, #199 M12, #192/#204 Apple). Nothing was submitted, no store record exists, nothing published.
 
 Each finding: what is wrong or stale, the exact change, and whose decision it is. The store package stays the place
-where store answers live; the changes marked **[store-package]** are applied there in this PR.
+where store answers live; this PR only adds a pointer there (the photo rows arrive with #194).
 
 ## 1. Product identity (stale: CourtBook)
 
@@ -23,7 +23,7 @@ where store answers live; the changes marked **[store-package]** are applied the
 
 | # | Change | Apple (App Privacy) | Google (Data safety) | Privacy page | Status |
 |---|---|---|---|---|---|
-| P1 | **Profile photos (#194, 0101/0111)** | User Content → **Photos or Videos: Yes**, linked, App Functionality (the app's privacy manifest in #194 already lists `PhotosorVideos`) | Photos and videos → **Photos: Yes**, optional, App functionality | describes the photo, its size and pre-approval, with a legal marker, from #190 (integration alone does not yet mention pre-approval) | **[store-package]** rows updated; App Store Connect answers at R4 |
+| P1 | **Profile photos (#194, 0101/0111)** | User Content → **Photos or Videos: Yes**, linked, App Functionality (the app's privacy manifest in #194 already lists `PhotosorVideos`) | Photos and videos → **Photos: Yes**, optional, App functionality | describes the photo, its size and pre-approval, with a legal marker, from #190 (integration alone does not yet mention pre-approval) | the §2/§3 rows, the app's manifest and its test come with #194 (checked: `privacyManifest.test.ts` expects 13 types there); App Store Connect answers at R4 |
 | P2 | **Photo moderation (0111)**: moderators see waiting photos; decisions are logged (`photo_decisions`) | no new type | no new type | add: who reviews, what is kept and for how long (issue #201 is the release blocker for the log's retention) | Legal + #201 |
 | P3 | **Apple refresh token (0112)**, once activated | not a data type (a credential), nothing to declare | nothing to declare | **add** (proposed wording, §4) before capture is switched on | Legal |
 | P4 | **Fee payments (M12)**, only when activated | Purchases → Purchase History already declared; Financial Info only if MatchSlot receives payment details (the design keeps them at the provider) | Financial info → Purchase history already declared | the terms' "Pending" fee and refund section must be written before activation (gate G8) | Paul + Legal |

@@ -2,8 +2,8 @@
 
 > **MatchSlot (3 Dec):** product identity, privacy answers and policy checks changed with the rebrand and the
 > release features (photos, Apple revocation, M12). The changes and open decisions are in
-> `docs/m5/wp9-store-legal-review.md`; rows below marked "WP9" are already updated. Identity rows (name, bundle, URLs,
-> contact) are rewritten once Paul decides I1, I4 and I5 there.
+> `docs/m5/wp9-store-legal-review.md`. The photo rows of §2 and §3 arrive with #194 (with the app's manifest and its
+> test). Identity rows (name, bundle, URLs, contact) are rewritten once Paul decides I1, I4 and I5 there.
 
 Branch `m5-store-readiness`, 23 Nov 2026. Draft for review. Nothing submitted, no account changed, nothing published.
 Requirements were checked against Apple's and Google's current pages on 23 Nov 2026 (sources at the end).
@@ -97,12 +97,11 @@ collected data. Change a row here and in `app.json` together, and App Store Conn
 | User Content → Customer Support | Yes | Yes | App Functionality | "Report an app problem / Suggest an improvement" (`send_feedback`) |
 | Identifiers → User ID | Yes | Yes | App Functionality | account ID |
 | Identifiers → Device ID | **Yes** (declared, decided 23 Nov) | No | App Functionality | native crash reports carry a random installation ID (§9 E2). No native filter is planned for it |
-| User Content → Photos or Videos | **Yes** (WP9, from the release with #194) | Yes | App Functionality | optional profile photo, shown after a moderator approves it (0101/0111); listed in the app's privacy manifest in #194 |
 | Purchases → Purchase History | Yes | Yes | App Functionality | bookings with their prices (paid at the desk today) |
 | Diagnostics → Crash Data | Yes | No | App Functionality | Sentry error reports: no account, name, email or IP; error text withheld. Native crashes also carry an installation ID and device details (§9 E2) |
 | Other Data → Other Data Types | Yes | Yes | App Functionality | 18+ answer, sports and playing level, community-rules acceptance |
 | Location → Coarse Location | **Yes, for now** | No | App Functionality | Sentry derives country and city for app error reports. Remove this row only after the prepared Sentry change is applied **and verified** (§9 E2b). **Near me (M14, #20) does not add to this row:** the approximate position is used only on the phone to sort clubs and is never sent, and Apple does not count data processed only on the device as collected |
-| Health, Financial (payment) info, Sensitive info, Contacts, Browsing/Search history, Usage data, Performance data, Audio, Precise location | No | — | — | none collected (Photos: see the WP9 row above) |
+| Health, Financial (payment) info, Sensitive info, Contacts, Browsing/Search history, Usage data, Performance data, Audio/Photos, Precise location | No | — | — | none collected |
 
 Notes:
 - **App Functionality** includes "minimize app crashes" in Apple's definitions; there is no analytics use.
@@ -132,14 +131,13 @@ Notes:
 | Personal info → Phone number | Yes | **Yes** | App functionality |
 | Personal info → Other info (18+ answer, sports, level) | Yes | No | App functionality |
 | Financial info → Purchase history | Yes | No | App functionality |
-| Photos and videos → Photos | **Yes** (WP9, from the release with #194) | **Yes** | App functionality |
 | Messages → Other in-app messages | Yes | **Yes** (only if you chat) | App functionality |
 | App activity → Other user-generated content (game notes, reports, feedback) | Yes | **Yes** | App functionality |
 | App info and performance → Crash logs | Yes | No | Analytics (to fix problems) |
 | App info and performance → Diagnostics | Yes | No | Analytics |
 | Device or other IDs | **Yes** (declared; §9 E2) | No | Analytics |
 | Location → Approximate location | **Yes, for now** (§9 E2b; derived by Sentry for error reports) | No | Analytics |
-| Precise location, Financial (payment info), Health, Videos, Audio, Files, Calendar, Contacts, Web browsing, Installed apps, Search history | No | — | — |
+| Precise location, Financial (payment info), Health, Photos/videos, Audio, Files, Calendar, Contacts, Web browsing, Installed apps, Search history | No | — | — |
 
 ## 4. Age rating and target audience
 
