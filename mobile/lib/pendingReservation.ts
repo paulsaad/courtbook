@@ -1,6 +1,7 @@
 import { onlineManager } from "@tanstack/react-query";
 import { ChunkedSecureStore } from "./secureStorage";
 import { recoverFromAuthFailure } from "./authRecovery";
+import { supabase } from "./supabase";
 import { withLookupFault, withReserveFault } from "./testFaults";
 import { CALL_TIMEOUT_MS, RESERVE_ATTEMPTS, RESERVE_WAITS_MS, findByToken, newAttempt, reserve, type Attempt, type Lookup, type ReserveResult } from "./reserve";
 
@@ -109,10 +110,14 @@ export type State = {
 };
 
 export type SubmitResult = "sent" | "blocked" | "offline" | "signed-out" | "not-saved";
+export type Authorized = { userId: string; token: string };
 
 export type Deps = {
   storage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };
-  reserve: (a: Attempt) => Promise<ReserveResult>;
+  /** Sends the attempt with this account's own token on every call (retries included): never another session's. */
+  reserve: (a: Attempt, auth: Authorized) => Promise<ReserveResult>;
+  /** The stored session right now: whose it is and its access token, read together. */
+  session: () => Promise<Authorized | null>;
   lookup: (token: string) => Promise<Lookup>;
   newAttempt: (a: Omit<Attempt, "token">) => Attempt;
   isOnline: () => boolean;
@@ -217,7 +222,17 @@ export class PendingReservations {
       this.set({ pending: null, phase: "idle", notice: { clubId: sel.clubId, message: MESSAGES.notSaved } });
       return "not-saved";
     }
-    const r = await this.deps.reserve(attempt);
+    // Review of #197 (3 Dec): the reservation goes out with the token of the account that chose it, read from a session
+    // that must still be that account's. If another account (or none) is signed in by now, nothing is sent and the
+    // stored attempt, never sent, is withdrawn.
+    const auth = await this.deps.session().catch(() => null);
+    if (this.state.userId !== userId || !auth || auth.userId !== userId) {
+      this.busy = false;
+      await this.deps.storage.removeItem(storageKey(userId)).catch(() => {});
+      if (this.state.userId === userId) this.set({ pending: null, phase: "idle", note: null });
+      return "signed-out";
+    }
+    const r = await this.deps.reserve(attempt, auth);
     this.busy = false;
     if (this.state.userId !== userId) return "sent"; // signed out meanwhile: stays stored for that account
     if (r.kind === "reserved") {
@@ -312,7 +327,11 @@ export class PendingReservations {
 export const realDeps: Deps = {
   storage: ChunkedSecureStore,
   // Test builds can drop connections on purpose (Profile → Test tools); production passes straight through.
-  reserve: (a) => withReserveFault(reserve, a),
+  reserve: (a, auth) => withReserveFault((x) => reserve(x, { auth }), a),
+  session: async () => {
+    const s = (await supabase.auth.getSession()).data.session;
+    return s?.user?.id && s.access_token ? { userId: s.user.id, token: s.access_token } : null;
+  },
   lookup: (token) => withLookupFault(findByToken, token),
   newAttempt,
   isOnline: () => onlineManager.isOnline(),

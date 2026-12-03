@@ -44,17 +44,23 @@ export async function limited<R>(builder: PromiseLike<R>): Promise<R> {
 
 type Row = { booking_id: string; payment_id?: string | null; hold_expires_at?: string | null; already?: boolean | null };
 
-async function callOnce(a: Attempt): Promise<{ data: Row | null; error: unknown }> {
+/**
+ * The Authorization header is the reserving account's own token, set on the call itself: supabase-js keeps an explicit
+ * Authorization header instead of the stored session's (review of #197, 3 Dec), so a sign-in switch between retries
+ * cannot send this attempt as somebody else.
+ */
+async function callOnce(a: Attempt, token?: string): Promise<{ data: Row | null; error: unknown }> {
+  const as = <T extends { setHeader(n: string, v: string): T }>(b: T) => (token ? b.setHeader("Authorization", `Bearer ${token}`) : b);
   if (a.mode === "at_desk") {
-    const { data, error } = await limited(supabase.rpc("book_at_desk", {
+    const { data, error } = await limited(as(supabase.rpc("book_at_desk", {
       p_court: a.courtId, p_start: a.start.toISOString(), p_end: a.end.toISOString(), p_token: a.token,
-    }));
+    })));
     const row = (Array.isArray(data) ? data[0] : data) as Row | null;
     return { data: row, error };
   }
-  const { data, error } = await limited(supabase.rpc("hold_slot", {
+  const { data, error } = await limited(as(supabase.rpc("hold_slot", {
     p_club: a.clubId, p_court: a.courtId, p_start: a.start.toISOString(), p_end: a.end.toISOString(), p_token: a.token,
-  }));
+  })));
   const row = (Array.isArray(data) ? data[0] : data) as Row | null;
   return { data: row, error };
 }
@@ -64,7 +70,7 @@ export const RESERVE_ATTEMPTS = 3;
 const defaultWait = (n: number) => 600 * 2 ** n;
 export const RESERVE_WAITS_MS = Array.from({ length: RESERVE_ATTEMPTS - 1 }, (_, n) => defaultWait(n)).reduce((a, b) => a + b, 0);
 
-export async function reserve(a: Attempt, opts: { attempts?: number; waitMs?: (n: number) => number } = {}): Promise<ReserveResult> {
+export async function reserve(a: Attempt, opts: { attempts?: number; waitMs?: (n: number) => number; auth?: { token: string } } = {}): Promise<ReserveResult> {
   const attempts = opts.attempts ?? RESERVE_ATTEMPTS;
   const wait = opts.waitMs ?? defaultWait;
   let last: Failure = { kind: "unknown", message: "Something went wrong. Try again." };
@@ -73,7 +79,7 @@ export async function reserve(a: Attempt, opts: { attempts?: number; waitMs?: (n
     let data: Row | null = null;
     let error: unknown = null;
     try {
-      ({ data, error } = await callOnce(a));
+      ({ data, error } = await callOnce(a, opts.auth?.token));
     } catch (thrown) {
       error = thrown; // fetch rejects outright when the connection drops
     }

@@ -59,6 +59,7 @@ describe("test faults", () => {
       reserve: (x) => withReserveFault(async (y) => { sent.push(y.token); db.set(y.token, db.get(y.token) ?? `b-${db.size + 1}`); return { kind: "reserved", value: { bookingId: db.get(y.token)!, paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }; }, x),
       lookup: (t) => withLookupFault(async (u) => (db.has(u) ? { kind: "found", bookingId: db.get(u)!, status: "confirmed" } : { kind: "absent" }), t),
       newAttempt: (x) => ({ ...x, token: "tok-1" }),
+      session: async () => ({ userId: "u1", token: "jwt-u1" }),
       isOnline: () => true,
       now: () => 0,
       onAuthLost: () => {},

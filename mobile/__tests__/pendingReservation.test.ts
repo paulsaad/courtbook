@@ -18,6 +18,9 @@ function world() {
   let online = true;
   let n = 0;
   const reserveCalls: Attempt[] = [];
+  const reserveAuth: string[] = [];          // the token each reservation was sent with
+  let latest: PendingReservations | null = null;
+  let sessionOverride: { id: string | null } | null = null;   // the phone's stored session, when a test switches it
   let authLost = 0;
   let failWrites = false;
   const lookups: string[] = [];
@@ -32,7 +35,12 @@ function world() {
       setItem: async (k, v) => { if (failWrites) throw new Error("keychain unavailable"); disk.set(k, v); },
       removeItem: async (k) => { disk.delete(k); },
     },
-    reserve: (a) => { reserveCalls.push(a); return nextReserve(a); },
+    reserve: (a, auth) => { reserveCalls.push(a); reserveAuth.push(auth.token); return nextReserve(a); },
+    // the stored session follows the store's signed-in account (as the app's session does), unless a test switches it
+    session: async () => {
+      const id = sessionOverride ? sessionOverride.id : latest?.getState().userId ?? null;
+      return id ? { userId: id, token: `jwt-${id}` } : null;
+    },
     lookup: (t) => { lookups.push(t); return nextLookup(t); },
     newAttempt: (a) => ({ ...a, token: `tok-${++n}` }),
     isOnline: () => online,
@@ -43,7 +51,9 @@ function world() {
     disk, db, deps, reserveCalls, lookups,
     authLost: () => authLost,
     failWrites: (v: boolean) => { failWrites = v; },
-    store: () => new PendingReservations(deps),
+    store: () => (latest = new PendingReservations(deps)),
+    reserveAuth,
+    sessionAs: (id: string | null) => { sessionOverride = { id }; },
     tick: (ms: number) => { clock += ms; },
     setOnline: (v: boolean) => { online = v; },
     onReserve: (f: typeof nextReserve) => { nextReserve = f; },
@@ -392,5 +402,50 @@ describe("review corrections (2026-11-14)", () => {
     expect(SERVER_STATEMENT_TIMEOUT_MS).toBe(8_000); // live: authenticated statement_timeout=8s
     expect(QUIET_MS).toBeGreaterThanOrEqual(SERVER_STATEMENT_TIMEOUT_MS * 3);
     expect(CALL_TIMEOUT_MS).toBeGreaterThan(SERVER_STATEMENT_TIMEOUT_MS);
+  });
+});
+
+describe("review of #197 (3 Dec): a reservation is sent only as the account that chose it", () => {
+  test("sent with that account's own token", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    w.onReserve(noAnswer);
+    await s.submit(sel());
+    expect(w.reserveAuth).toEqual(["jwt-u1"]);
+  });
+
+  test("another account is signed in by the time the attempt is written: nothing is sent; the unsent attempt is withdrawn", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    const write = w.deps.storage.setItem;
+    w.deps.storage.setItem = async (k, v) => { await write(k, v); w.sessionAs("u2"); };   // B signs in during the write
+    await expect(s.submit(sel())).resolves.toBe("signed-out");
+    expect(w.reserveCalls).toEqual([]);
+    expect(w.disk.get(storageKey("u1"))).toBeUndefined();
+    expect(s.getState().pending).toBeNull();
+  });
+
+  test("signed out during the write: nothing is sent", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    const write = w.deps.storage.setItem;
+    w.deps.storage.setItem = async (k, v) => { await write(k, v); w.sessionAs(null); };
+    await expect(s.submit(sel())).resolves.toBe("signed-out");
+    expect(w.reserveCalls).toEqual([]);
+  });
+
+  test("the store moved to another account during the write: nothing is sent, and that account's state is untouched", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    const write = w.deps.storage.setItem;
+    w.deps.storage.setItem = async (k, v) => { await write(k, v); await s.setUser("u2"); };
+    await expect(s.submit(sel())).resolves.toBe("signed-out");
+    expect(w.reserveCalls).toEqual([]);
+    expect(s.getState().userId).toBe("u2");
+    expect(s.getState().pending).toBeNull();
   });
 });

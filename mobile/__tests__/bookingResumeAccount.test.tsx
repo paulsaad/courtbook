@@ -19,7 +19,8 @@ const mockWho = { id: "me" as string | null };
 jest.mock("../lib/session", () => ({ useSession: () => (mockWho.id ? { status: "signed-in", session: { user: { id: mockWho.id } } } : { status: "signed-out" }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 const mockDetails = { missing: ["phone"] as string[] };
-jest.mock("../lib/myProfile", () => ({ useMyProfile: () => ({ data: { name: "Rana", phone: null, sports: [] }, refetch: jest.fn() }), missingForBooking: () => mockDetails.missing }));
+const mockProfile: { data: unknown; refetch: jest.Mock } = { data: { name: "Rana", phone: null, sports: [] }, refetch: jest.fn() };
+jest.mock("../lib/myProfile", () => ({ useMyProfile: () => mockProfile, missingForBooking: () => mockDetails.missing }));
 jest.mock("../lib/clubInfo", () => ({ useClubInfo: () => ({ data: undefined, isRefetching: false, refetch: jest.fn() }) }));
 const mockRes: { locked: boolean; pending: unknown; phase: string; submit: jest.Mock } = { locked: false, pending: null, phase: "idle", submit: jest.fn() };
 jest.mock("../lib/reservation", () => ({
@@ -54,7 +55,10 @@ import Club from "../app/club/[id]";
 
 const tree = () => <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><Club /></SafeAreaProvider>;
 
-beforeEach(() => { jest.clearAllMocks(); mockWho.id = "me"; mockDetails.missing = ["phone"]; mockRes.submit = jest.fn(); });
+beforeEach(() => {
+  jest.clearAllMocks(); mockWho.id = "me"; mockDetails.missing = ["phone"]; mockRes.submit = jest.fn();
+  mockProfile.data = { name: "Rana", phone: null, sports: [] }; mockProfile.refetch = jest.fn();
+});
 
 async function toDetails() {
   const r = await render(tree());
@@ -90,4 +94,31 @@ it("signed out meanwhile: nothing is reserved on return", async () => {
   await act(async () => { r.rerender(tree()); });
   await act(async () => { mockFocus.current?.(); });
   expect(mockRes.submit).not.toHaveBeenCalled();
+});
+
+describe("review of #197 (3 Dec): the details are being re-read when the account changes", () => {
+  async function tapWhileDetailsLoad() {
+    let answer: (v: { data: unknown }) => void = () => {};
+    mockProfile.data = undefined;                                   // not loaded yet: Reserve re-reads them
+    mockProfile.refetch = jest.fn(() => new Promise((r) => { answer = r; }));
+    mockDetails.missing = [];
+    const r = await render(tree());
+    await screen.findByTestId("court-choices");
+    await fireEvent.press(screen.getByTestId("reserve-button"));
+    expect(mockProfile.refetch).toHaveBeenCalledTimes(1);
+    return { r, answer: (v: { data: unknown }) => answer(v) };
+  }
+  it("same account: the selection is reserved once the details arrive", async () => {
+    const { answer } = await tapWhileDetailsLoad();
+    await act(async () => { answer({ data: { name: "Rana", phone: "+96170123456", sports: [] } }); });
+    expect(mockRes.submit).toHaveBeenCalledTimes(1);
+  });
+  it("another account signed in while they were read: nothing reserved, no details screen", async () => {
+    const { r, answer } = await tapWhileDetailsLoad();
+    mockWho.id = "someone-else";
+    await act(async () => { r.rerender(tree()); });
+    await act(async () => { answer({ data: { name: "Other", phone: "+96170999999", sports: [] } }); });
+    expect(mockRes.submit).not.toHaveBeenCalled();
+    expect(router.push).not.toHaveBeenCalledWith({ pathname: "/my-details", params: { for: "booking" } });
+  });
 });

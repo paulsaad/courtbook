@@ -119,3 +119,19 @@ describe("a rejected session (review correction, 2026-11-14)", () => {
     expect(new Set(rpc.mock.calls.map((c) => c[1].p_token)).size).toBe(1);
   });
 });
+
+describe("review of #197 (3 Dec): every call, retries included, carries the reserving account's token", () => {
+  test("each call sets Authorization to that token, not the stored session's", async () => {
+    const headers: string[] = [];
+    rpc.mockImplementation(() => {
+      const b = {
+        setHeader: (n: string, v: string) => { headers.push(`${n}: ${v}`); return b; },
+        then: (ok: (r: unknown) => unknown) => Promise.resolve({ data: null, error: { message: "fetch failed" } }).then(ok),
+      };
+      return b;
+    });
+    const a = newAttempt({ mode: "at_desk", clubId: "c", courtId: "k", start: new Date("2030-01-01T10:00:00Z"), end: new Date("2030-01-01T11:00:00Z") });
+    await reserve(a, { attempts: 3, waitMs: () => 0, auth: { token: "jwt-A" } });
+    expect(headers).toEqual(["Authorization: Bearer jwt-A", "Authorization: Bearer jwt-A", "Authorization: Bearer jwt-A"]);
+  });
+});
