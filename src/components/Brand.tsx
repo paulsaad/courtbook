@@ -8,6 +8,8 @@ import Image from "next/image";
  *   Emblem      07_Compact/MatchSlot_Emblem.png    — beside a heading (home, sign-in)
  *   Wordmark    Emblem + 07_Compact/MatchSlot_Wordmark.png on a dark-emerald bar — the desktop top bars
  *   BrandBanner 06_Website/MatchSlot_Website_A.png — the website's logo with FIND • BOOK • PLAY (home)
+ *   BrandLogoLight 09_Transparent/MatchSlot_Emerald_B.png — the transparent emerald logo for light pages (sign-in, as the
+ *               app's sign-in screen); real transparency, so it sits directly on the page background
  */
 export function Emblem({ size = 28, className = "" }: { size?: number; className?: string }) {
   return <Image src="/brand/matchslot-emblem.png" width={size} height={size} alt="" aria-hidden="true" className={`shrink-0 rounded-[22%] ${className}`} />;
@@ -29,4 +31,8 @@ export function BrandBanner({ className = "" }: { className?: string }) {
     <Image src="/brand/matchslot-website-a.png" width={1000} height={260} priority alt="MatchSlot — Find, Book, Play"
       className={`h-auto w-full max-w-[420px] rounded-2xl ${className}`} />
   );
+}
+
+export function BrandLogoLight({ size = 156 }: { size?: number }) {
+  return <Image src="/brand/matchslot-emerald-b.png" width={size} height={size} priority alt="MatchSlot — Find, Book, Play" className="self-center" />;
 }

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 vi.mock("next/image", () => ({ default: (p: Record<string, unknown>) => { const { priority, ...rest } = p; void priority; return <img {...(rest as object)} />; } }));
-const { BrandBanner, Emblem, Wordmark } = await import("./Brand");
+const { BrandBanner, BrandLogoLight, Emblem, Wordmark } = await import("./Brand");
 const sha = (f: string) => createHash("sha256").update(readFileSync(f)).digest("hex");
 
 /**
@@ -17,6 +17,7 @@ describe("MatchSlot brand on the website (approved package)", () => {
     expect(sha("public/brand/matchslot-website-a.png")).toBe("e901cd27476c0a9b11340cb2cf6358aad7129781e321a998eb12f0cfc6a62b74");   // 06_Website/MatchSlot_Website_A.png
     expect(sha("public/brand/matchslot-emblem.png")).toBe("970ad062c86eabf99f39c9b096c492368dc0cc9f62cd953eeff71b4ff36ead22");      // 07_Compact/MatchSlot_Emblem.png
     expect(sha("public/brand/matchslot-wordmark.png")).toBe("5c1bf1e62deaa69efa2f024e0edd919516f736fae3fc269191b245ab284d3290");     // 07_Compact/MatchSlot_Wordmark.png
+    expect(sha("public/brand/matchslot-emerald-b.png")).toBe("6a8530aec6cc46c1016fd781553b28f277f8f38a2385958c3ea06171623f0df6");   // 09_Transparent/MatchSlot_Emerald_B.png
     expect(sha("public/brand/matchslot-profile-square.png")).toBe("b81b7756dd23f0f1642fbd43760462b500e89aa9dfde9e75148e5bde3934b96b"); // 11_Social/MatchSlot_Profile_Square.png
     expect(sha("src/app/favicon.ico")).toBe("45c6fca5b1cec524152b10491c3d6a98d8b773f3d734bd39198dad4d658386ce");                    // 08_Favicon/MatchSlot_Favicon_A.ico
     expect(sha("src/app/icon.png")).toBe("c027d3ff5d8f6d90a7c53045ad00b87efc37c43636caad4943566081680e0e57");                       // 08_Favicon/MatchSlot_Favicon_A_64.png
@@ -28,6 +29,12 @@ describe("MatchSlot brand on the website (approved package)", () => {
     expect(imgs.map((i) => i.getAttribute("alt"))).toEqual(["", "MatchSlot", "MatchSlot — Find, Book, Play", ""]);
     expect(container.querySelector(".bg-night")).toBeTruthy();
     expect(container.textContent).toBe("");
+  });
+  it("sign-in: the transparent emerald logo (the app's sign-in logo), as an image with the product name as its text", () => {
+    const { container } = render(<BrandLogoLight />);
+    const img = container.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("/brand/matchslot-emerald-b.png");
+    expect(img.getAttribute("alt")).toBe("MatchSlot — Find, Book, Play");
   });
   it("palette: the app's values, the agreed off-white background, emerald theme colour", () => {
     const css = readFileSync("src/app/globals.css", "utf8");
