@@ -1,4 +1,5 @@
 import { classify, type Failure } from "./errors";
+import { SUPPORT_EMAIL } from "./brand";
 
 /**
  * Game copy for every server reason Find a Game can meet (docs/m3/04-ux-spec.md §4.8).
@@ -51,7 +52,7 @@ export const GAME_ERRORS: Record<string, string> = {
   rules_not_accepted: "Please accept the community rules first.",
   bad_target: "You can't report or block yourself.",
   bad_reason: "Choose a reason for the report.",
-  account_suspended: "Your account is suspended. Contact courtbook.contact@gmail.com.",
+  account_suspended: `Your account is suspended. Contact ${SUPPORT_EMAIL}.`,
   text_required: "Write a few words first.",
 };
 

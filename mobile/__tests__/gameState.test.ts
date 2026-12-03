@@ -140,10 +140,10 @@ describe("gameView — wording from the approved journeys (J2)", () => {
 });
 
 describe("gameView — join confirmations", () => {
-  it("P1: a game with no CourtBook court always asks first, in plain words", () => {
+  it("P1: a game with no MatchSlot court always asks first, in plain words", () => {
     const v = gameView(g({ has_court: false, court_name: null }));
     expect(v.courtText).toBe(NO_COURT);
-    expect(v.joinConfirm).toEqual(["No court is booked through CourtBook for this game. Rami says they are arranging the court. Join anyway?"]);
+    expect(v.joinConfirm).toEqual(["No court is booked through MatchSlot for this game. Rami says they are arranging the court. Join anyway?"]);
   });
   it("level outside the range asks first; inside, or level unset, does not", () => {
     expect(gameView(g({ my_level: 8, join_mode: "approval" })).joinConfirm).toEqual(["This game is for levels 4–6. You're 8. Ask to join anyway?"]);

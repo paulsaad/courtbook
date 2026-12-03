@@ -19,6 +19,7 @@
  * Everything here is injected (AppleDeletionDeps) so the handoff can be tested without Apple or Supabase.
  */
 import { PROCESSING_PAUSED, CLOSE_MESSAGES } from "./accountClosing";
+import { APP_NAME } from "./brand";
 
 export type Session = { userId: string; accessToken: string };
 export type ApiAnswer = { status: number; body: unknown } | null;   // null: no answer (network)
@@ -49,14 +50,14 @@ export type AppleDeletionOutcome =
   | { kind: "refused"; message: string };
 
 export const MISMATCH_TEXT =
-  "That Apple ID belongs to a different CourtBook account, so nothing was deleted. Try again with the Apple ID you use for this account.";
+  `That Apple ID belongs to a different ${APP_NAME} account, so nothing was deleted. Try again with the Apple ID you use for this account.`;
 export const UNKNOWN_TEXT =
   "We couldn't confirm whether your account was deleted. Please check your connection and open Profile again before trying anything else.";
 export const APPLE_FAILED_TEXT = "That didn't work, and nothing was changed. Please try again.";
 /** Server answers after which the email code is offered (fourth review): Apple could not be used, nothing changed. */
 export const RECOVERABLE_APPLE = new Set(["apple_unavailable", "apple_code_rejected", "apple_identity_unverified", "apple_code_missing"]);
 export const REVOCATION_NOTE =
-  "To also remove CourtBook from your Apple ID, open Settings → your name → Sign in with Apple → CourtBook → Stop Using Apple ID.";
+  `To also remove ${APP_NAME} from your Apple ID, open Settings → your name → Sign in with Apple → ${APP_NAME} → Stop Using Apple ID.`;
 const FAILED = "That didn't work, and nothing was changed. Please try again.";
 
 const intentOf = (a: ApiAnswer) => (a && a.status === 200 && typeof (a.body as { intent?: unknown })?.intent === "string" ? (a.body as { intent: string }).intent : null);

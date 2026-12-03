@@ -1,10 +1,10 @@
 # Run at 360 dp with text at 160 % and 200 % (run-android.sh). The booking panel at the largest text:
 # date and time, court, duration, price, payment and cancellation text all reachable and readable,
 # and Reserve on screen and enabled (F5/F6, 18 Nov). large-text-reserve.yaml then presses it.
-appId: app.courtbook.mobile.staging
+appId: app.matchslot.mobile.staging
 ---
 - runFlow: _sign-in.yaml
-- openLink: "courtbook-staging://club/${E2E_CLUB}?date=${E2E_DATE}"
+- openLink: "matchslot-staging://club/${E2E_CLUB}?date=${E2E_DATE}"
 - extendedWaitUntil: { visible: { id: "time-.*" }, timeout: 30000, optional: true }
 - scrollUntilVisible: { element: { id: "time-.*" }, direction: DOWN, timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 5000 }   # the list may still be moving after the scroll
