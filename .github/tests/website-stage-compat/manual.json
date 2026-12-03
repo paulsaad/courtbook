@@ -513,5 +513,32 @@
   "wrappers": [],
   "why": "rpc: (fn, args) => admin.rpc(fn, args), the service-role client; its deps.rpc(\"fn\", {...}) calls in this file are extracted directly",
   "calls": []
+ },
+ {
+  "file": "app/matches/[id]/PhotoReport.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "c2f46f66fb604aae"
+  ],
+  "via": "lib/gameSafety.ts",
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "reportPlayerPhoto((fn, args) => rpc): the call is written in lib/gameSafety.ts (report_content 'player', 'inappropriate', note)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "report_content",
+    "keys": [
+     "p_kind",
+     "p_target",
+     "p_reason",
+     "p_note"
+    ],
+    "admin": false
+   }
+  ]
  }
 ]
