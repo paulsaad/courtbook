@@ -24,9 +24,12 @@ const ok = (data: unknown = null) => ({ data, error: null });
 const err = (message: string) => ({ data: null, error: { message } });
 
 describe("wording and contract", () => {
-  it("the app's texts are the website's, word for word", () => {
-    const flat = WEB_COPY.replace(/"\s*\+\s*"/g, "");
-    for (const t of [CONFIRM_TITLE, CONFIRM_TEXT, CLOSED_TITLE, CLOSED_TEXT]) expect(flat).toContain(t);
+  it("the app's texts are the website's, word for word (the product name aside, during the MatchSlot rebrand)", () => {
+    // The website says MatchSlot from #190; the app follows in its own rebrand batch (#191). Until both ship together,
+    // only the product name may differ: every other word must still match.
+    const brand = (x: string) => x.replace(/\b(?:MatchSlot|CourtBook)\b/g, "<product>");
+    const flat = brand(WEB_COPY.replace(/"\s*\+\s*"/g, ""));
+    for (const t of [CONFIRM_TITLE, CONFIRM_TEXT, CLOSED_TITLE, CLOSED_TEXT]) expect(flat).toContain(brand(t));
   });
   it("never claims the data has been deleted", () => {
     for (const t of [CONFIRM_TEXT, CLOSED_TITLE, CLOSED_TEXT]) expect(t).not.toMatch(/has been deleted|have been deleted|was deleted|erased/i);
