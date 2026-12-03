@@ -3,7 +3,7 @@
 > **Current reference: `docs/m5/apple-sign-in.md`** (MatchSlot identifiers, what is built, configuration order, device
 > checks). This page keeps E1's design and history. Older text below that names CourtBook (identifiers, wording) is
 > superseded; see apple-sign-in.md § 5. Revocation for deletions from the website, Android or support (stored,
-> encrypted tokens, migration 0112) is in #202 and adds its own section here.
+> encrypted tokens, migration 0112; merged 3 Dec as `871398c`, OFF) is § "0112" at the end of this page.
 
 Status (2 Dec): **built, wired, OFF, not configured.**
 - **Server:** `src/lib/apple/{revoke,deletion,intent,routeDeps}.ts`. The routes are `POST /api/account/apple-delete/intent`
@@ -161,7 +161,7 @@ tokens when an account is deleted.
 Only after step 5: the activation PR sets `EXPO_PUBLIC_APPLE_DELETION=1` for the iOS store build and removes the
 guard test. Then the store build.
 
-## 0112: revocation from every platform (stored tokens) — draft, OFF
+## 0112: revocation from every platform (stored tokens) — merged 3 Dec (`871398c`), OFF
 
 Design approved in principle 3 Dec ("designs for review: photo pre-approval and Apple revocation from every
 platform"), subject to independent security review. Separate draft PR. Nothing is configured; nothing is applied to

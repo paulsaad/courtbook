@@ -32,12 +32,13 @@ directly into the service that needs them.
 | Native sign-in: `signInWithIdToken`, SHA-256 nonce, HIG button, name stored once, iOS only | app, `mobile/lib/appleAuth.ts`, `app/sign-in.tsx` | merged; works only once the provider is configured |
 | Connect Apple from a signed-in session (`linkIdentity`), new-account notice, credential-state check, tests | Aux's **#192** | draft, in review |
 | **E1**: deletion started **in the iPhone app** (fresh Apple code → verify → close → revoke) | `src/lib/apple/{revoke,deletion,intent,routeDeps}.ts`, `/api/account/apple-delete{,/intent}`; app `appleDeletion*.ts` | merged, **OFF** (503 until configured; the app's `EXPO_PUBLIC_APPLE_DELETION` unset) |
-| **0112**: deletion from **any platform** (website, Android, support). The refresh token is captured at an Apple sign-in or connection on iOS, encrypted (AES-256-GCM, `APPLE_TOKEN_KEY`) and bound to the account's own linked Apple ID; revoked before the sign-in is removed; retried for 72 hours; then deleted | **#202**: migration 0112, `/api/account/apple-token`, `src/lib/apple/{tokenVault,storedTokens,retention}.ts` | draft, security re-review; **OFF**; 0112 applied nowhere |
-| "Stop Using" instruction whenever revocation is unconfirmed (website, Android, iPhone) | website in #202; app per the contract on #192 | draft |
-| Retention sweep (72 hours), independent of Apple and of the key | #202, deletion retry run | draft |
-| Forward recovery: pause capture only (`supabase/recovery/0112_pause_capture.sql`) | #202 | draft |
+| **0112**: deletion from **any platform** (website, Android, support). The refresh token is captured at an Apple sign-in or connection on iOS, encrypted (AES-256-GCM, `APPLE_TOKEN_KEY`) and bound to the account's own linked Apple ID; revoked before the sign-in is removed; retried for 72 hours; then deleted | **#202**, merged 3 Dec (`871398c`): migration 0112, `/api/account/apple-token`, `src/lib/apple/{tokenVault,storedTokens,retention}.ts` | merged, **OFF** (no credentials or key); 0112 applied to no shared database |
+| App capture of Apple's one-time code after sign-in and connection | Aux's **#204** (stacked on #192); off unless `EXPO_PUBLIC_APPLE_TOKEN_CAPTURE=1` | draft |
+| "Stop Using" instruction whenever revocation is unconfirmed (website, Android, iPhone) | website: merged (#202); app: per the contract on #192/#204 | website merged; app draft |
+| Retention sweep (72 hours), independent of Apple and of the key | merged (#202), deletion retry run | merged; runs only where the retry schedule runs |
+| Forward recovery: pause capture only (`supabase/recovery/0112_pause_capture.sql`) | merged (#202) | not run anywhere |
 
-Design and decisions: `docs/m5/apple-revocation.md` (E1, and the 0112 section in #202). The 3 Dec design that
+Design and decisions: `docs/m5/apple-revocation.md` (E1, and § "0112: revocation from every platform"). The 3 Dec design that
 introduced stored tokens supersedes E1's decision E1-a ("no long-lived refresh tokens stored"); that document says so.
 
 ## 3. Configuration, in order (each step: Paul's GO)
@@ -48,7 +49,7 @@ introduced stored tokens supersedes E1's decision E1-a ("no long-lived refresh t
    - email sources, after the email DNS is verified.
 2. **Supabase staging:** Apple provider on with client ID `app.matchslot.mobile.staging`; manual linking on;
    `matchslot-staging://auth-callback` in the redirect list.
-3. **Reviews and merges:** #192 (app), #202 (server; focused security re-review first).
+3. **Reviews and merges:** #192 and #204 (app). #202 (server) is merged (`871398c`).
 4. **Database staging:** 0112 through the gated staging workflow (separate approval).
 5. **Vercel staging environment** (sensitive variables):
    - `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_CLIENT_ID=app.matchslot.mobile.staging`, `APPLE_SIGNIN_KEY`,
@@ -61,8 +62,9 @@ introduced stored tokens supersedes E1's decision E1-a ("no long-lived refresh t
    (`APPLE_CLIENT_ID=app.matchslot.mobile`, a **different** `APPLE_TOKEN_KEY`), manual linking on live, 0112 on live,
    the TestFlight build, then the activation PR (`EXPO_PUBLIC_APPLE_DELETION=1` in the store build).
 
-The single checklist for every service (Apple, Google, email, Supabase, Vercel, builds) remains the project doc
-"MatchSlot — configuration steps outside DNS"; the consolidated configuration checklist (WP9) folds these steps in.
+The release-wide order (migrations, deployments, configuration, activation switches, acceptance gates) is
+`docs/release/CONFIGURATION.md`. Click-by-click steps per service remain in the project doc "MatchSlot — configuration
+steps outside DNS".
 
 ## 4. Device checks (iPhone staging build; disposable Apple IDs)
 
@@ -78,7 +80,7 @@ The single checklist for every service (Apple, Google, email, Supabase, Vercel, 
 | S8 | iPhone Settings → [your name] → Sign in with Apple → MatchSlot → Stop Using; reopen | signed out with a message |
 | S9 | A sign-in code to a relay address (website, Android) | arrives once the sender is registered |
 | RV-E1 (a)–(d) | `apple-revocation.md` | deletion in the iPhone app revokes (Apple then shows the first-time consent sheet) |
-| RV-0112 1–7 | `apple-revocation.md` § 0112 "Staging device checklist" (#202) | capture on sign-in and on connection; wrong Apple ID refused; actual revocation after deleting **from the website and from Android**; Apple unreachable → Stop Using shown, then retried; capture paused; E1 unchanged |
+| RV-0112 1–7 | `apple-revocation.md` § 0112 "Staging device checklist" | capture on sign-in and on connection; wrong Apple ID refused; actual revocation after deleting **from the website and from Android**; Apple unreachable → Stop Using shown, then retried; capture paused; E1 unchanged |
 
 ## 5. Superseded (CourtBook): do not follow for new configuration
 
