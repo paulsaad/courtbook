@@ -155,17 +155,18 @@ describe("A1: connect Apple from Profile (L1–L4)", () => {
   it("no answer, and the re-read finds a different account (switched meanwhile) with Apple: not claimed as connected here", async () => {
     const users = [{ id: "u1", identities: [] }, { id: "u1", identities: [] }, { id: "u2", identities: [{ provider: "apple" }] }];
     const d = deps({ currentUser: jest.fn(async () => users.shift() ?? null), link: jest.fn(async () => { throw new Error("x"); }) });
-    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.failed });
+    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.unconfirmed, unconfirmed: true });
   });
   it("no answer, and the server shows no Apple: not connected, nothing claimed", async () => {
     const d = deps({ link: jest.fn(async () => ({ error: { code: "unexpected_failure" } })) });
     await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.failed });
     expect(d.currentUser).toHaveBeenCalledTimes(3);   // before the sheet, after it, and after the uncertain answer
   });
-  it("an uncertain answer and the re-read fails too (offline): not connected", async () => {
+  it("an uncertain answer and the re-read fails too (offline): UNCONFIRMED, never 'nothing was changed'", async () => {
     let n = 0;
     const d = deps({ currentUser: jest.fn(async () => { if (++n > 2) throw new Error("offline"); return { id: "u1", identities: [] }; }), link: jest.fn(async () => ({ error: { code: "x" } })) });
-    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.failed });
+    await expect(connectApple(d)).resolves.toEqual({ ok: false, message: LINK_TEXT.unconfirmed, unconfirmed: true });
+    expect(LINK_TEXT.unconfirmed).not.toMatch(/Nothing was changed/);
   });
   it("Profile: two taps in the same moment start one link", async () => {
     let release: () => void = () => {};
@@ -177,6 +178,31 @@ describe("A1: connect Apple from Profile (L1–L4)", () => {
     await act(async () => { release(); });
     expect(d.credential).toHaveBeenCalledTimes(1);
     await view.unmount();
+  });
+  it("recheckApple: the server's answer for the same account; anything else stays unknown", async () => {
+    const { recheckApple } = jest.requireActual("../lib/appleLink");
+    await expect(recheckApple({ currentUser: async () => ({ id: "u1", identities: [{ provider: "apple" }] }) }, "u1")).resolves.toBe("connected");
+    await expect(recheckApple({ currentUser: async () => ({ id: "u1", identities: [] }) }, "u1")).resolves.toBe("not_connected");
+    await expect(recheckApple({ currentUser: async () => ({ id: "u2", identities: [{ provider: "apple" }] }) }, "u1")).resolves.toBe("unknown");
+    await expect(recheckApple({ currentUser: async () => { throw new Error("offline"); } }, "u1")).resolves.toBe("unknown");
+  });
+  it("Profile: an unconfirmed link offers 'Check again', which settles it from the server", async () => {
+    let reads = 0;
+    const d = deps({
+      currentUser: jest.fn(async () => {
+        reads++;
+        if (reads === 3) throw new Error("offline");                                  // the re-read after the uncertain link fails
+        return { id: "u1", identities: reads >= 4 ? [{ provider: "email" }, { provider: "apple" }] : [{ provider: "email" }] };
+      }),
+      link: jest.fn(async () => { throw new TypeError("Network request failed"); }),
+    });
+    await render(<ConnectApple user={{ id: "u1", identities: [{ provider: "email" }] }} deps={d} available={async () => true} />);
+    await fireEvent.press(await screen.findByTestId("apple-link-button"));
+    expect(await screen.findByText(LINK_TEXT.unconfirmed)).toBeTruthy();
+    expect(screen.queryByText(LINK_TEXT.failed)).toBeNull();
+    await fireEvent.press(screen.getByTestId("apple-link-recheck"));
+    expect(await screen.findByText(LINK_TEXT.done)).toBeTruthy();
+    expect(d.link).toHaveBeenCalledTimes(1);                                        // checking again never links again
   });
   it("manual linking off on the server: 'not available yet'", async () => {
     const d = deps({ link: jest.fn(async () => ({ error: { code: "manual_linking_disabled" } })) });

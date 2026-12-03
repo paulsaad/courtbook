@@ -24,6 +24,12 @@ type Stage = "email" | "code";
  * that expired) and closes back onto it. `returnTo` is only used when there is nothing underneath,
  * e.g. the app was opened straight onto this screen.
  */
+/** Runs `act` only while `userId` is still the account signed in on this phone. */
+async function forNewAccount(userId: string, act: () => PromiseLike<unknown>): Promise<void> {
+  const now = (await supabase.auth.getSession()).data.session?.user.id;
+  if (now === userId) await act();
+}
+
 export default function SignIn() {
   // E7: password sign-in in both apps (staging test accounts; the live store-reviewer account). lib/passwordSignIn.ts
   const passwordMode = passwordSignInMode(installedVariant);
@@ -47,8 +53,10 @@ export default function SignIn() {
       // A2 (#187): a new account was just made for this Apple ID (with Hide My Email it can't be matched to an existing
       // one). Nothing is written to it until the person chooses: Sign out leaves it empty; Continue keeps it.
       Alert.alert(NEW_APPLE_ACCOUNT.title, NEW_APPLE_ACCOUNT.body, [
-        { text: NEW_APPLE_ACCOUNT.signOut, style: "cancel", onPress: () => { void signOutThisDevice(supabase.auth); } },
-        { text: NEW_APPLE_ACCOUNT.continue, onPress: () => { void saveAppleName(result.userId, result.name).finally(finish); } },
+        // Both choices are for the account the notice was shown for: if another account is signed in by the time the
+        // person taps (review of #192, 3 Dec), the stale notice signs nobody out and writes nothing.
+        { text: NEW_APPLE_ACCOUNT.signOut, style: "cancel", onPress: () => { void forNewAccount(result.userId, () => signOutThisDevice(supabase.auth)); } },
+        { text: NEW_APPLE_ACCOUNT.continue, onPress: () => { void forNewAccount(result.userId, () => saveAppleName(result.userId, result.name).finally(finish)); } },
       ], { cancelable: false });
     } else if (result.ok) finish();
     else if (!result.cancelled) setError(result.message ?? "Apple sign-in failed. Use your email instead.");

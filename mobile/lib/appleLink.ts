@@ -22,7 +22,11 @@ export type LinkDeps = {
   credential: () => Promise<AppleCredential>;
   link: (c: { provider: "apple"; token: string; nonce: string }) => Promise<{ error: { code?: string; message?: string } | null }>;
 };
-export type LinkResult = { ok: true } | { ok: false; cancelled?: true; message?: string };
+/**
+ * unconfirmed: the link may or may not have been made, and the server could not be asked (or another account is signed
+ * in now): never "nothing was changed". The screen offers "Check again", which asks the server (recheckApple).
+ */
+export type LinkResult = { ok: true } | { ok: false; cancelled?: true; message?: string; unconfirmed?: true };
 
 export const LINK_TEXT = {
   button: "Connect Sign in with Apple",
@@ -33,6 +37,8 @@ export const LINK_TEXT = {
   off: "Connecting Apple isn't available yet. Nothing was changed.",
   signedOut: "You were signed out before Apple answered. Nothing was changed.",
   failed: "Apple couldn't be connected. Nothing was changed. Try again.",
+  unconfirmed: "We couldn't confirm whether Apple was connected. Check again in a moment.",
+  checkAgain: "Check again",
 } as const;
 
 export function hasApple(user: LinkUser | null | undefined): boolean {
@@ -60,8 +66,18 @@ export async function connectApple(d: LinkDeps): Promise<LinkResult> {
   // Any other answer, or none, is uncertain: the link may have been made. The account's identities are read again from
   // the server; only they decide whether Apple is shown as connected (never the request's outcome alone).
   const after = await d.currentUser().catch(() => null);
-  if (after && after.id === before.id && hasApple(after)) return { ok: true };
-  return { ok: false, message: LINK_TEXT.failed };
+  if (after && after.id === before.id) {
+    return hasApple(after) ? { ok: true } : { ok: false, message: LINK_TEXT.failed };   // the server answered: authoritative
+  }
+  // The server could not be asked, or another account is signed in now: whether the link was made is not known.
+  return { ok: false, message: LINK_TEXT.unconfirmed, unconfirmed: true };
+}
+
+/** "Check again" after an unconfirmed link: the server's answer for the same account, or still unknown. */
+export async function recheckApple(d: Pick<LinkDeps, "currentUser">, accountId: string): Promise<"connected" | "not_connected" | "unknown"> {
+  const u = await d.currentUser().catch(() => null);
+  if (!u || u.id !== accountId) return "unknown";
+  return hasApple(u) ? "connected" : "not_connected";
 }
 
 /** The real dependencies: the signed-in session and Apple's sheet without name or email (linking needs neither). */

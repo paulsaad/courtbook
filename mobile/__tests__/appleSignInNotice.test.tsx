@@ -5,7 +5,11 @@
  */
 const mockReplace = jest.fn();
 const mockSignOut = jest.fn(async () => ({ error: null }));
-jest.mock("../lib/supabase", () => ({ supabase: { auth: { signOut: (...a: unknown[]) => mockSignOut(...(a as [])) } } }));
+const mockStored = { id: "u1" as string | null };   // whose session the phone holds when a choice is tapped
+jest.mock("../lib/supabase", () => ({ supabase: { auth: {
+  signOut: (...a: unknown[]) => mockSignOut(...(a as [])),
+  getSession: async () => ({ data: { session: mockStored.id ? { user: { id: mockStored.id } } : null } }),
+} } }));
 jest.mock("expo-router", () => ({ router: { canGoBack: () => false, back: jest.fn(), replace: (...a: unknown[]) => mockReplace(...a) }, useLocalSearchParams: () => ({}) }));
 jest.mock("expo-apple-authentication", () => {
   const { Pressable } = jest.requireActual("react-native");
@@ -28,13 +32,13 @@ jest.mock("../lib/appleAuth", () => ({
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "production" }));
 
 import { Alert } from "react-native";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import SignIn from "../app/sign-in";
 import { NEW_APPLE_ACCOUNT } from "../lib/appleAuth";
 
 type Btn = { text: string; onPress?: () => void };
 let alert: jest.SpyInstance;
-beforeEach(() => { jest.clearAllMocks(); alert = jest.spyOn(Alert, "alert").mockImplementation(() => {}); });
+beforeEach(() => { jest.clearAllMocks(); mockStored.id = "u1"; alert = jest.spyOn(Alert, "alert").mockImplementation(() => {}); });
 afterEach(() => alert.mockRestore());
 const buttons = () => alert.mock.calls[0][2] as Btn[];
 
@@ -72,5 +76,31 @@ describe("A2 on the sign-in screen", () => {
     await appleSignIn({ ok: true, newAccount: false, userId: "u1", name: null });
     await waitFor(() => expect(mockReplace).toHaveBeenCalled());
     expect(alert).not.toHaveBeenCalled();
+  });
+});
+
+describe("review of #192 (3 Dec): a notice left open while another account signs in does nothing", () => {
+  it("stale Sign out: the other account is not signed out", async () => {
+    await appleSignIn({ ok: true, newAccount: true, userId: "u1", name: "Rana" });
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    mockStored.id = "u2";
+    await act(async () => { buttons()[0].onPress?.(); });
+    expect(mockSignOut).not.toHaveBeenCalled();
+  });
+  it("stale Continue: no name written to anyone, the screen does not act for the other account", async () => {
+    await appleSignIn({ ok: true, newAccount: true, userId: "u1", name: "Rana" });
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    mockStored.id = "u2";
+    await act(async () => { buttons()[1].onPress?.(); });
+    expect(mockSaveName).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+  it("signed out meanwhile: Sign out and Continue do nothing", async () => {
+    await appleSignIn({ ok: true, newAccount: true, userId: "u1", name: "Rana" });
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    mockStored.id = null;
+    await act(async () => { buttons()[0].onPress?.(); buttons()[1].onPress?.(); });
+    expect(mockSignOut).not.toHaveBeenCalled();
+    expect(mockSaveName).not.toHaveBeenCalled();
   });
 });
