@@ -62,10 +62,17 @@ def label(im, text, pad=40, bg=(244, 244, 242)):
     return c
 
 
-def adaptive_full(fg_path, bg_hex):
+def adaptive_full(fg_path, bg, shift=(0, 0)):
+    """bg: a colour (#RRGGBB) or a background-layer image path. shift: the foreground moved against the background,
+    as a launcher's parallax or pulse effect may do (the reason for the 18 dp margins)."""
     fg = Image.open(fg_path).convert("RGBA")
-    full = Image.new("RGBA", fg.size, hexrgb(bg_hex) + (255,))
-    full.alpha_composite(fg)
+    if str(bg).startswith("#"):
+        full = Image.new("RGBA", fg.size, hexrgb(bg) + (255,))
+    else:
+        full = Image.open(bg).convert("RGBA").resize(fg.size, Image.LANCZOS)
+    dx, dy = shift
+    n = fg.width
+    full.alpha_composite(fg.crop((max(0, -dx), max(0, -dy), n - max(0, dx), n - max(0, dy))), dest=(max(0, dx), max(0, dy)))
     return full
 
 
@@ -138,7 +145,7 @@ def row(tiles, title):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    adaptive_previews(A / "android-icon-foreground.png", "#003922", "Live (MatchSlot)").save(OUT / "android-adaptive-live.png")
+    adaptive_previews(A / "android-icon-foreground.png", A / "android-adaptive-background.png", "Live (MatchSlot)").save(OUT / "android-adaptive-live.png")
     adaptive_previews(A / "staging/android-icon-foreground.png", "#1F2328", "Staging (approved STG, unchanged)").save(OUT / "android-adaptive-staging.png")
     row([ios_icon(A / "icon.png", "iOS live: MatchSlot"), ios_icon(A / "staging/icon.png", "iOS staging: STG (unchanged)"),
          label(Image.open(ROOT / "brand/exports/google-play-icon-512.png").resize((300, 300), Image.LANCZOS), "Google Play 512 (store masks it)")],
@@ -160,21 +167,18 @@ if __name__ == "__main__":
 
 
 def approved_comparison():
-    """The approved Android previews beside the adaptive icon as implemented (scale 0.536, 66 dp safe zone) and, for
-    the decision only, at 0.567 (the approved circle's proportion; outside the 66 dp guideline, inside the 72 dp
-    visible area). Same pixel size, same light ground; the artwork-to-mask ratio is measured on each."""
-    import exports as E
+    """The approved Android previews beside the adaptive icon as it was (flat #003922 background, feathered foreground)
+    and as it is now (the icon's own gradient as the background layer, the artwork unmixed from it), both at 0.536.
+    Same pixel size, same light ground; the artwork-to-mask ratio is measured on each. Last column: the new layers with
+    the foreground moved 18 dp-equivalent against the background (parallax), to show there is no seam or ghost."""
+    import subprocess, tempfile
     from measure_icon import measure
     B = ROOT / "brand/approved/MatchSlot_Approved_Brand_Complete/04_Android"
-    def ours(scale, shape, size):
-        old = E.ADAPTIVE_SCALE
-        E.ADAPTIVE_SCALE = scale
-        try:
-            fg = E.adaptive_foreground()
-        finally:
-            E.ADAPTIVE_SCALE = old
-        full = Image.new("RGBA", fg.size, hexrgb("#003922") + (255,))
-        full.alpha_composite(fg)
+    old_fg = Path(tempfile.mkdtemp()) / "old-fg.png"
+    old_fg.write_bytes(subprocess.run(["git", "show", "6cb0c08f:mobile/assets/android-icon-foreground.png"], cwd=ROOT,
+                                      capture_output=True, check=True).stdout)
+    def view(fg, bg, shape, size, shift=(0, 0)):
+        full = adaptive_full(fg, bg, shift)
         n = full.width
         v = full.crop((n // 6, n // 6, n - n // 6, n - n // 6)).resize((size, size), Image.LANCZOS)
         v.putalpha(mask(shape, size))
@@ -182,16 +186,22 @@ def approved_comparison():
         g.paste(v, (0, 0), v)
         return g
     rows = []
-    for shape, ref in [("circle", "MatchSlot_Circle_Preview.png"), ("rounded square", "MatchSlot_Rounded_Square_Preview.png")]:
-        a = Image.open(B / ref).convert("RGB")
+    shapes = [("circle", "MatchSlot_Circle_Preview.png"), ("rounded square", "MatchSlot_Rounded_Square_Preview.png"),
+              ("squircle", None), ("teardrop", None)]
+    for shape, ref in shapes:
+        size = 434
         tiles = []
-        m = measure(a)
-        tiles.append(label(a, f"approved {shape}: artwork {m['w_ratio']:.0%} of width"))
-        for sc, name in [(549 / 1024, "implemented 0.536"), (0.567, "option 0.567")]:
-            o = ours(sc, shape, a.width)
-            m = measure(o)
-            tiles.append(label(o, f"{name}: {m['w_ratio']:.0%} of width"))
-        rows.append(row(tiles, f"Android {shape}: approved reference vs adaptive icon — PLATFORM SIMULATION"))
+        if ref:
+            a = Image.open(B / ref).convert("RGB")
+            size = a.width
+            tiles.append(label(a, f"approved {shape}: artwork {measure(a)['w_ratio']:.0%} of width"))
+        o = view(old_fg, "#003922", shape, size)
+        tiles.append(label(o, f"before: flat background, {measure(o)['w_ratio']:.0%}"))
+        nw = view(A / "android-icon-foreground.png", A / "android-adaptive-background.png", shape, size)
+        tiles.append(label(nw, f"now: own gradient layer, {measure(nw)['w_ratio']:.0%}"))
+        sh = view(A / "android-icon-foreground.png", A / "android-adaptive-background.png", shape, size, shift=(-171, 120))
+        tiles.append(label(sh, "now, layers shifted (parallax test)"))
+        rows.append(row(tiles, f"Android {shape} (scale 0.536) — PLATFORM SIMULATION"))
     W = max(r.width for r in rows)
     s = Image.new("RGB", (W, sum(r.height for r in rows)), (244, 244, 242))
     y = 0
@@ -201,6 +211,22 @@ def approved_comparison():
     return s
 
 
+def tagline_detail():
+    """The area around FIND • BOOK • PLAY at 2× in the 72 dp view: before (a darker patch of the original background
+    travelled with the foreground) and now (only the lettering's own shadow)."""
+    import subprocess, tempfile
+    old_fg = Path(tempfile.mkdtemp()) / "old-fg.png"
+    old_fg.write_bytes(subprocess.run(["git", "show", "6cb0c08f:mobile/assets/android-icon-foreground.png"], cwd=ROOT,
+                                      capture_output=True, check=True).stdout)
+    box = (200, 560, 824, 800)
+    a = adaptive_full(old_fg, "#003922").convert("RGB").crop(box)
+    b = adaptive_full(A / "android-icon-foreground.png", A / "android-adaptive-background.png").convert("RGB").crop(box)
+    w, h = a.width * 2, a.height * 2
+    return row([label(a.resize((w, h), Image.LANCZOS), "before"), label(b.resize((w, h), Image.LANCZOS), "now")],
+               "Tagline area, 2× — PLATFORM SIMULATION")
+
+
 if __name__ == "__main__" and len(__import__("sys").argv) > 1 and __import__("sys").argv[1] == "--compare":
     __import__("sys").path.insert(0, str(ROOT / "brand"))
     approved_comparison().save(OUT / "android-vs-approved.png", optimize=True)
+    tagline_detail().save(OUT / "android-tagline-detail.png", optimize=True)

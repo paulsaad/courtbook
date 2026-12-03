@@ -46,6 +46,7 @@ export const OBSOLETE = new Map([
   ["60da674280957f513770af65181967fd9cd23cb0d3a23ede5005d74bdadbd8a9", "an earlier android-icon-monochrome.png (staging/android-icon-monochrome.png)"],
   ["59ea2c834e5f09d47921e1602e063cd3ea8c1f956993f91096e57f9bfa2c5a27", "an earlier icon.png (staging/icon.png)"],
   ["58002627d0f50631dc5d05eaa60e62587bb27bf226374705f13bbf2b2e01e4cc", "an earlier splash-icon.png (staging/splash-icon.png)"],
+  ["34e285bfbcb904902ba2230eb41f35d003060c867a78048099a6758b806c9fb4", "the first MatchSlot adaptive foreground (feathered onto a flat colour; superseded 3 Dec by the two-layer export)"],
 ]);
 // sha256 of the approved STG staging files: staging only, never in the live app.
 export const STAGING_ONLY = new Set([

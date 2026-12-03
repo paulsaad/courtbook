@@ -24,7 +24,7 @@ const B = "../brand/approved/MatchSlot_Approved_Brand_Complete/";
 
 test("live today: the MatchSlot exports, pinned byte for byte, fail only because the implementation is not yet accepted", () => {
   const art = artworkOf(app);
-  assert.deepEqual(art.map(([l]) => l), ["icon", "android.adaptiveIcon.foregroundImage", "expo-splash-screen.image", "expo-splash-screen.android.image"]);
+  assert.deepEqual(art.map(([l]) => l), ["icon", "android.adaptiveIcon.foregroundImage", "android.adaptiveIcon.backgroundImage", "expo-splash-screen.image", "expo-splash-screen.android.image"]);
   const p = problems("live", art, colorsOf(app), hashOf, approvals, infoOf);
   assert.deepEqual(p, ["the live artwork is not approved (status: pending_acceptance)"]);
   assert.equal(approvals.live.status, "pending_acceptance");

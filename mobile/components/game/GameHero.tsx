@@ -11,11 +11,13 @@ import { APP_NAME } from "../../lib/brand";
 
 /** Like the booking ticket: the time stays on one line and follows text size only this far (F7). */
 export const HERO_TIME_MAX_SCALE = 1.2;
+/** The smaller end time follows text size further (it is short and has room). */
+export const HERO_END_MAX_SCALE = 1.4;
 
-/** "18:00–19:30" → ["18:00", "– 19:30"]: the end keeps its dash and never breaks inside (no-break space). */
-export function heroTimeParts(time: string): string[] {
+/** "18:00–19:30" → { start: "18:00", end: "19:30" } (shown as the booking confirmation does: start, then "to 19:30"). */
+export function heroTimeParts(time: string): { start: string; end?: string } {
   const [start, end] = time.split("–").map((x) => x.trim());
-  return end ? [start, `–\u00A0${end}`] : [start];
+  return end ? { start, end } : { start };
 }
 
 type Hero = Extract<DetailSection, { kind: "hero" }>;
@@ -28,6 +30,7 @@ type Hero = Extract<DetailSection, { kind: "hero" }>;
  */
 export function GameHero({ hero }: { hero: Hero }) {
   const place = [hero.club, hero.town].filter(Boolean).join(" · ");
+  const times = heroTimeParts(hero.when.time);
   const a11y = [sportName(hero.sport), hero.when.a11y, hero.statusLabel, place, hero.courtText].filter(Boolean).join(", ");
   return (
     <View style={styles.card} accessible accessibilityLabel={a11y} testID="game-hero">
@@ -42,14 +45,14 @@ export function GameHero({ hero }: { hero: Hero }) {
           <View style={styles.levels}><Text style={styles.levelsText}>{hero.levels ?? "All levels"}</Text></View>
         </View>
         <View style={styles.timeRow}>
-          {/* Review 3 Dec: the whole start and end time are always shown. Start and end are separate pieces that wrap
-              onto two lines when one line is too narrow (small phones, large text); nothing is cut or shrunk. */}
+          {/* Review 3 Dec (final): the booking confirmation's hierarchy. The start time large, "to <end>" smaller on the
+              line below, always: two lines by design, never one line that might not fit. Nothing is cut or shrunk; if
+              the duration does not fit beside the times (narrow phone, large text) it moves under them. */}
           <View style={styles.times} testID="game-hero-time">
-            {heroTimeParts(hero.when.time).map((part) => (
-              <Text key={part} style={styles.time} maxFontSizeMultiplier={HERO_TIME_MAX_SCALE}>{part}</Text>
-            ))}
+            <Text style={styles.time} testID="game-hero-start" maxFontSizeMultiplier={HERO_TIME_MAX_SCALE}>{times.start}</Text>
+            {times.end ? <Text style={styles.end} testID="game-hero-end" maxFontSizeMultiplier={HERO_END_MAX_SCALE}>{`to\u00A0${times.end}`}</Text> : null}
           </View>
-          {hero.minutes ? <Text style={styles.minutes}>{`${hero.minutes} min`}</Text> : null}
+          {hero.minutes ? <Text style={styles.minutes} testID="game-hero-minutes">{`${hero.minutes}\u00A0min`}</Text> : null}
         </View>
         <View style={styles.status} testID="game-status"><Text style={styles.statusText}>{hero.statusLabel}</Text></View>
         <View style={styles.rule} />
@@ -79,9 +82,10 @@ const styles = StyleSheet.create({
   eyebrow: { flexShrink: 1, fontFamily: font.bold, fontSize: 13, lineHeight: 17, letterSpacing: 0.8, textTransform: "uppercase", color: color.redOnDark },
   levels: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" },
   levelsText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: "uppercase", color: color.onDark },
-  timeRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: space.md, marginTop: space.xs },
-  times: { flex: 1, flexDirection: "row", flexWrap: "wrap", columnGap: 10 },
+  timeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", columnGap: space.md, rowGap: space.xs, marginTop: space.xs },
+  times: { flexGrow: 1, flexShrink: 0 },
   time: { fontFamily: font.score, fontSize: 38, lineHeight: 44, color: color.onDark },   // Inter is ~25% wider than the former narrow face (3 Dec)
+  end: { fontFamily: font.scoreSemi, fontSize: 22, lineHeight: 28, color: color.onDarkMuted },   // as the ticket: start 50 / "to" 26
   minutes: { fontFamily: font.scoreSemi, fontSize: 18, lineHeight: 26, color: color.onDarkMuted, textTransform: "uppercase" },
   status: { alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.sm, backgroundColor: "rgba(255,255,255,0.14)", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)" },
   statusText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: "uppercase", color: color.onDark },

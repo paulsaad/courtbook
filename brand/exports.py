@@ -14,18 +14,29 @@ Operations used, and nothing else:
   crop      a rectangle of the original's own pixels, at its own scale
   pad       the canvas extended with one flat colour sampled from the original's own background
   resize    Lanczos resampling, same aspect ratio (no stretching)
-  feather   background pixels AROUND the artwork faded to transparent with distance from it, so the icon's own background
-            gradient blends into the flat adaptive-icon background colour without a square seam. The opacity of every
-            artwork pixel (clock, sector, flame, athletes, arc, lettering, and HALO_PX of background around them) is
-            unchanged; only plain background farther out becomes transparent.
+  extract   the icon's own background gradient (its glow), estimated from its own plain-background pixels: the
+            artwork and MASK_PX around it are left out and the gradient is carried across them by normalised Gaussian
+            convolution at broad scales (BG_SIGMAS, blended continuously), so it holds the glow and no shape of the
+            artwork. The plain background differs from it by 2 levels of 255 typically (5 at the 95th percentile).
+            Nothing is drawn or added.
+  unmix     colour-to-alpha against that extracted gradient: every artwork pixel stays fully opaque with its original
+            colour; the artwork's own soft light and shadow around it (flame glow, the lettering's shadow) become
+            partly transparent with the least opacity that reproduces them exactly over the gradient (error ≤ 4 of
+            255), fading out between MATTE_PX - MATTE_TAPER and MATTE_PX from the artwork; plain background becomes
+            fully transparent. So the foreground carries no patch of background.
 
 Derived files:
   mobile/assets/icon.png                    copy of 02_iOS/MatchSlot_iOS.png (1024 RGB, no alpha: App Store icon)
   mobile/assets/favicon.png                 copy of 08_Favicon/MatchSlot_Favicon_A_48.png (the app's web build only)
-  mobile/assets/android-icon-foreground.png 02_iOS icon with its background feathered (above), resized to 549 px (0.536),
-                                            centred on a transparent 1024 canvas. Every artwork pixel lies within the
-                                            66 dp safe zone (radius 313 px of 1024).
-  (adaptive background)                     flat colour ADAPTIVE_BG, sampled from the iOS icon's outer 20 px ring
+  mobile/assets/android-icon-foreground.png 02_iOS icon unmixed from its background gradient (above), resized to 549 px
+                                            (0.536), centred on a transparent 1024 canvas. Every artwork pixel lies
+                                            within the 66 dp safe zone (radius 313 px of 1024).
+  mobile/assets/android-adaptive-background.png the icon's extracted background gradient, resized so the original square
+                                            fills the 72 dp visible area (683 px of 1024): every launcher mask shows
+                                            the gradient as the approved Android previews show it. The 18 dp margins
+                                            that only parallax or pulse effects reveal continue its edge, softened
+                                            with distance (the 72 dp area itself is the gradient, untouched).
+  (adaptive background colour)              ADAPTIVE_BG, the icon's outer 20 px ring: fallback only
   mobile/assets/splash-matchslot.png        crop of 05_Splash/MatchSlot_Splash.png around the composition (iOS)
   mobile/assets/splash-matchslot-android.png the same composition at native scale, padded with the splash's own
                                             background to a square whose inscribed 2/3 circle contains it (Android 12+
@@ -53,8 +64,12 @@ ADAPTIVE_BG = "#003922"      # mean of the iOS icon's outer 20 px ring, (0.4, 56
 SPLASH_BG = "#002A1A"        # the splash's own background: median pixel (0, 42, 26)
 ADAPTIVE_SCALE = 549 / 1024  # 0.536: the farthest content pixel (584 px from centre) lands at 313 px = 33 dp of 108
 CONTENT_THRESHOLD = 90       # summed RGB difference from ADAPTIVE_BG that counts as artwork (the background gradient stays below)
-HALO_PX = 24                 # fully opaque background kept around the artwork (original 1024 px scale)
-FADE_PX = 90                 # then fading to transparent over this distance (original scale)
+MASK_PX = 60                 # background this close to the artwork is not used to estimate the gradient (its shadows)
+MATTE_PX = 114               # the artwork's own light and shadow is looked for only this close to it (original scale)
+NOISE = 4                    # a difference from the gradient below this many levels is plain background (its grain)
+BG_SIGMAS = (96, 192, 384)   # Gaussian scales of the extracted gradient: the broad glow only, no shape of the artwork
+MATTE_TAPER = 40             # px over which the artwork's own light and shadow fades out before MATTE_PX
+EDGE_BAND = 24               # softening (px) of the background layer's margins beyond the visible 72 dp
 SPLASH_MARGIN = 48           # px of the splash's own background kept around the composition (iOS crop)
 SPLASH_THRESHOLD = 30        # summed RGB difference from the background that counts as composition
 
@@ -76,28 +91,82 @@ def check_ring(path, ring=20):
     return "#%02X%02X%02X" % tuple(int(round(x)) for x in r.mean(0))
 
 
-def adaptive_foreground():
+def normconv(img, known, sigmas):
+    """Each pixel: the Gaussian-weighted mean of the KNOWN pixels around it. Coarsest scale first, then each finer
+    scale blended in by how much known support it has there (a continuous weight: no contour where scales meet)."""
+    from scipy.ndimage import gaussian_filter
+    out = None
+    for s in sorted(sigmas, reverse=True):
+        num = np.dstack([gaussian_filter(img[..., c] * known, s, mode="nearest") for c in range(3)])
+        den = gaussian_filter(known.astype(float), s, mode="nearest")
+        est = num / np.maximum(den, 1e-12)[..., None]
+        if out is None:
+            assert den.min() > 1e-12
+            out = est
+        else:
+            w = np.clip((den - 0.1) / 0.4, 0, 1)
+            w = (w * w * (3 - 2 * w))[..., None]
+            out = w * est + (1 - w) * out
+    return out
+
+
+@__import__("functools").lru_cache(maxsize=1)
+def icon_layers():
+    """The iOS icon split into its background gradient (RGB, float) and its artwork (RGB colour, alpha 0..1)."""
     from scipy.ndimage import distance_transform_edt
     icon = Image.open(IOS).convert("RGB")
     assert icon.size == (1024, 1024)
     assert check_ring(IOS) == ADAPTIVE_BG, check_ring(IOS)
-    a = np.asarray(icon).astype(int)
+    a = np.asarray(icon).astype(float)
     art = np.abs(a - np.array(hexrgb(ADAPTIVE_BG))).sum(2) > CONTENT_THRESHOLD
     dist = distance_transform_edt(~art)                       # px from the nearest artwork pixel (0 on the artwork)
-    t = np.clip((dist - HALO_PX) / FADE_PX, 0, 1)
-    alpha = 1 - t * t * (3 - 2 * t)                           # smoothstep: 1 on and near the artwork, 0 far from it
-    # and nothing reaches the icon's own square edge (no hard edge even where the artwork is close to it)
-    y, x = np.mgrid[0:1024, 0:1024]
-    edge = np.minimum.reduce([x, y, 1023 - x, 1023 - y]).astype(float)
-    alpha = np.minimum(alpha, np.clip(edge / 40, 0, 1))
-    assert alpha[art].min() > 0.99, "an artwork pixel would lose opacity"
-    rgba = np.dstack([a.astype(np.uint8), (alpha * 255).round().astype(np.uint8)])
+    bg = normconv(a, dist > MASK_PX, list(BG_SIGMAS))
+    d = a - bg
+    up = np.where(d > 0, d / np.maximum(255 - bg, 1), 0)      # least opacity that reaches a lighter pixel
+    dn = np.where(d < 0, -d / np.maximum(bg, 1), 0)           # ... or a darker one
+    alpha = np.maximum(up, dn).max(2)
+    alpha = np.where(np.abs(d).max(2) < NOISE, 0, alpha)
+    taper = np.clip((MATTE_PX - dist) / MATTE_TAPER, 0, 1)        # the artwork's own light and shadow fades out
+    alpha = alpha * taper * taper * (3 - 2 * taper)                # smoothly by MATTE_PX: no contour where it ends
+    alpha = np.clip(np.where(art, 1, alpha), 0, 1)
+    rgb = np.where(alpha[..., None] > 0, bg + d / np.maximum(alpha, 1e-6)[..., None], 0).clip(0, 255)
+    assert (alpha[art] == 1).all() and (rgb[art] == a[art]).all(), "an artwork pixel would change"
+    near = dist <= MATTE_PX - MATTE_TAPER
+    assert np.abs(alpha[..., None] * rgb + (1 - alpha[..., None]) * bg - a)[near].max() <= 4.5, "not reproduced over its gradient"
+    return bg, rgb, alpha
+
+
+def adaptive_foreground():
+    _, rgb, alpha = icon_layers()
+    rgba = np.dstack([rgb, alpha * 255]).round().clip(0, 255).astype(np.uint8)
     side = round(1024 * ADAPTIVE_SCALE)
     small = Image.fromarray(rgba, "RGBA").resize((side, side), Image.LANCZOS)
     canvas = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
     off = (1024 - side) // 2
     canvas.paste(small, (off, off), small)
     return canvas
+
+
+def adaptive_background():
+    from scipy.ndimage import distance_transform_edt
+    bg, _, _ = icon_layers()
+    side = round(1024 * 72 / 108)                             # the original square fills the 72 dp visible area
+    off = (1024 - side) // 2
+    small = np.asarray(Image.fromarray(bg.round().clip(0, 255).astype(np.uint8)).resize((side, side), Image.LANCZOS)).astype(float)
+    layer = np.zeros((1024, 1024, 3))
+    inside = np.zeros((1024, 1024), bool)
+    layer[off:off + side, off:off + side] = small
+    inside[off:off + side, off:off + side] = True
+    # the margins (outside the visible 72 dp; only a parallax or pulse effect shows them): each pixel continues the
+    # nearest edge pixel of the gradient, softened with distance from the edge. The 72 dp area itself is not touched.
+    from scipy.ndimage import gaussian_filter
+    dout, (iy, ix) = distance_transform_edt(~inside, return_indices=True)
+    ext = layer[iy, ix]
+    soft = np.dstack([gaussian_filter(ext[..., c], EDGE_BAND, mode="nearest") for c in range(3)])
+    k = np.clip(dout / (2 * EDGE_BAND), 0, 1)
+    k = (k * k * (3 - 2 * k))[..., None]
+    out = np.where(inside[..., None], layer, (1 - k) * ext + k * soft)
+    return Image.fromarray(out.round().clip(0, 255).astype(np.uint8), "RGB")
 
 
 def splash_box():
@@ -141,6 +210,7 @@ def outputs():
         "mobile/assets/icon.png": IOS.read_bytes(),
         "mobile/assets/favicon.png": (SRC / "08_Favicon/MatchSlot_Favicon_A_48.png").read_bytes(),   # app's web build only
         "mobile/assets/android-icon-foreground.png": png(adaptive_foreground()),
+        "mobile/assets/android-adaptive-background.png": png(adaptive_background()),
         "mobile/assets/splash-matchslot.png": png(splash_ios()),
         "mobile/assets/splash-matchslot-android.png": png(splash_android()),
         "brand/exports/google-play-icon-512.png": png(play_icon()),

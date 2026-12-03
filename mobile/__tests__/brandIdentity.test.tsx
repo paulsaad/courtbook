@@ -89,6 +89,17 @@ describe("colours: the official palette, readable", () => {
     // the signature red itself only for large bold text (≥ 3:1) and marks
     expect(contrast(color.red, color.ground)).toBeGreaterThanOrEqual(3);
   });
+  it("page background is the MatchSlot off-white #F7F8F5 (Paul, 3 Dec); text and status colours stay readable on it; cards keep a visible edge", () => {
+    expect(color.ground).toBe("#F7F8F5");
+    for (const c of [color.ink, color.muted, color.cedarDeep, color.redInk, color.danger, color.booked]) {
+      expect([c, contrast(c, color.ground) >= 4.5]).toEqual([c, true]);
+    }
+    expect(contrast(color.warnInk, color.warnSoft)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(color.danger, color.dangerSoft)).toBeGreaterThanOrEqual(4.5);
+    // white cards barely differ from the page (1.07:1), so their edge is the hairline: darker than both card and page
+    expect(contrast(color.line, color.card)).toBeGreaterThan(contrast(color.card, color.ground));
+    expect(contrast(color.line, color.ground)).toBeGreaterThanOrEqual(1.25);
+  });
   it("the signature red is never small text: every text style that uses color.red is ≥ 18.7 px bold", () => {
     const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(join(d, e.name)) : /\.tsx$/.test(e.name) ? [join(d, e.name)] : []);

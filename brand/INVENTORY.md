@@ -7,7 +7,8 @@ Native exports are made only by `brand/exports.py`, using technical operations:
 - crop;
 - pad with the image's own background colour;
 - Lanczos resize;
-- background feathering around the artwork.
+- extraction of the icon's own background gradient (artwork left out, carried across by normalised convolution);
+- colour-to-alpha of the artwork against that gradient (artwork pixels unchanged).
 
 CI runs `python3 brand/exports.py --check`, which fails if any committed export differs from what the script makes.
 
@@ -17,7 +18,7 @@ The two `.txt` files were recorded from the project's text copy of the package. 
 |---|---|---|---|---|---|---|
 | `00_Reference_Sheet.png` | Reference only (gate refuses it as a platform asset) | 1440×1480 | PNG RGB, no alpha | `f8d86b95ddb06094d4eab643d954075c15590e0128586a3d0bc492953b3aba45` | — | — |
 | `01_Master/MatchSlot_Master.png` | Master logo; Main (website, social) | 1254×1254 | PNG RGB, no alpha | `8e601756e3a326fc1835836bcc537473db1f5c701bfaea66c85cb852540c1a8a` | — | — |
-| `02_iOS/MatchSlot_iOS.png` | App icon (iOS + Expo base icon); source of the Android adaptive foreground | 1024×1024 | PNG RGB, no alpha | `456958bc2dfc9d8bc27d98492993bca54405066271e57432b3d38dcb3314159c` | `mobile/assets/icon.png` 1024×1024, PNG RGB, no alpha, sha256 `456958bc2dfc9d8bc27d98492993bca54405066271e57432b3d38dcb3314159c`<br>`mobile/assets/android-icon-foreground.png` 1024×1024, PNG RGBA, alpha, sha256 `34e285bfbcb904902ba2230eb41f35d003060c867a78048099a6758b806c9fb4` | copy; feather + resize 0.536 onto 1024 transparent canvas |
+| `02_iOS/MatchSlot_iOS.png` | App icon (iOS + Expo base icon); source of both Android adaptive layers | 1024×1024 | PNG RGB, no alpha | `456958bc2dfc9d8bc27d98492993bca54405066271e57432b3d38dcb3314159c` | `mobile/assets/icon.png` 1024×1024, PNG RGB, no alpha, sha256 `456958bc2dfc9d8bc27d98492993bca54405066271e57432b3d38dcb3314159c`<br>`mobile/assets/android-icon-foreground.png` 1024×1024, PNG RGBA, alpha, sha256 `e7dc146419a67ab20a99aaf7c0bb2ff005df12c3909833baa6a413eb309a8465`<br>`mobile/assets/android-adaptive-background.png` 1024×1024, PNG RGB, sha256 `3b435cd946c16e0de902a6f30616e12cddc266506c840ad6164b4979279f5694` | copy; foreground: colour-to-alpha against the extracted gradient + resize 0.536 onto 1024 transparent canvas; background: the extracted gradient resized so the original square fills the 72 dp visible area (683 px), margins continued smoothly |
 | `03_Google_Play/MatchSlot_Google_Play_Visual.png` | Google Play 512 icon | 1254×1254 | PNG RGB, no alpha | `7011127ec4c805b30ac1478a3692c05af9ebbd0dd63fae862fd445ad9ead9666` | `brand/exports/google-play-icon-512.png` 512×512, PNG RGB, no alpha, sha256 `7261627ab005964109c205cdc3a341b21677e149bc127c18dc3164642e3e28b4` | resize 1254→512 (Lanczos) |
 | `04_Android/MatchSlot_Circle_Preview.png` | Reference only (launcher look) | 436×447 | PNG RGB, no alpha | `ba8574fc4d14de03c1f321663779e1d9b1e4f992bfd18248fde81c8d39590f5e` | — | — |
 | `04_Android/MatchSlot_Rounded_Square_Preview.png` | Reference only (launcher look) | 447×447 | PNG RGB, no alpha | `454c8fe27e356334888963f356ee5b1b52e3eabb2a3f2d52fa5f2c15a017f6d7` | — | — |
@@ -44,7 +45,7 @@ The two `.txt` files were recorded from the project's text copy of the package. 
 
 | Value | Source | Where |
 |---|---|---|
-| `#003922` | Mean colour of the iOS icon's outer 20 px ring | Android adaptive-icon background (seamless with the icon's own background) |
+| `#003922` | Mean colour of the iOS icon's outer 20 px ring | Android adaptive-icon background colour: fallback only (the background layer is the icon's own gradient) |
 | `#002A1A` | Median background pixel of the approved splash | Splash background, iOS and Android |
 
 Guideline values in `mobile/lib/theme.ts`:

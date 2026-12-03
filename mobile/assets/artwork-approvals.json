@@ -19,7 +19,7 @@
     "approvalNote": "Artwork approval only, exactly as shown in stg_preview.png: no border, charcoal #1F2328, centred white STG, no decoration. Not authorization to merge or to run a native build."
   },
   "live": {
-    "design": "Official MatchSlot branding, V3 lineage (Paul, 3 Dec 2026). App icon: 02_iOS/MatchSlot_iOS.png byte for byte. Android adaptive: that icon with its background feathered around the artwork, scaled 0.536 into the 66 dp safe zone, on #003922 (the icon's own edge colour). Splash: 05_Splash/MatchSlot_Splash.png cropped around the composition (iOS) and padded square at native scale for Android 12+, on #002A1A (the splash's own background). Exports and every operation: brand/exports.py; inventory: brand/INVENTORY.md.",
+    "design": "Official MatchSlot branding, V3 lineage (Paul, 3 Dec 2026). App icon: 02_iOS/MatchSlot_iOS.png byte for byte. Android adaptive (refined 3 Dec): two layers from that icon. Foreground: its artwork unmixed from its own background gradient (artwork pixels unchanged; its own glow and shadow kept as partial transparency), scaled 0.536 into the 66 dp safe zone. Background: the icon's own extracted background gradient, scaled so the original square fills the 72 dp visible area, as in the approved Android previews; #003922 (the icon's edge colour) is the fallback colour. Splash: 05_Splash/MatchSlot_Splash.png cropped around the composition (iOS) and padded square at native scale for Android 12+, on #002A1A (the splash's own background). Exports and every operation: brand/exports.py; inventory: brand/INVENTORY.md.",
     "status": "pending_acceptance",
     "approvedBy": null,
     "approvedOn": null,
@@ -29,7 +29,8 @@
     },
     "files": {
       "./assets/icon.png": "456958bc2dfc9d8bc27d98492993bca54405066271e57432b3d38dcb3314159c",
-      "./assets/android-icon-foreground.png": "34e285bfbcb904902ba2230eb41f35d003060c867a78048099a6758b806c9fb4",
+      "./assets/android-icon-foreground.png": "e7dc146419a67ab20a99aaf7c0bb2ff005df12c3909833baa6a413eb309a8465",
+      "./assets/android-adaptive-background.png": "3b435cd946c16e0de902a6f30616e12cddc266506c840ad6164b4979279f5694",
       "./assets/splash-matchslot.png": "f906d6a41fe3cdb28d5ddc479e748b5e63bd18e57fbee134c768717881f7c839",
       "./assets/splash-matchslot-android.png": "f114569c0a953ea28440f79dfc4c8724440e1a5bf0edef9afff996345a5d4de7"
     },

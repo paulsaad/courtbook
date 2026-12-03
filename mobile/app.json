@@ -148,7 +148,8 @@
       "package": "app.matchslot.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#003922",
-        "foregroundImage": "./assets/android-icon-foreground.png"
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-adaptive-background.png"
       },
       "predictiveBackGestureEnabled": false,
       "blockedPermissions": [
