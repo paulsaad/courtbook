@@ -50,7 +50,7 @@ describe("POST /api/account/apple-token (0112)", () => {
     expect(stored).toEqual([]);
   });
   it("bearer only: no or a wrong bearer (a cookie session included) is 401", async () => {
-    for (const h of [{}, { authorization: "Bearer other" }, { cookie: "sb-access-token=xyz" }]) {
+    for (const h of [{}, { authorization: "Bearer other" }, { cookie: "sb-access-token=xyz" }] as Record<string, string>[]) {
       const res = await route.POST(post({ authorizationCode: SECRET_CODE }, h));
       expect(res.status).toBe(401);
     }
