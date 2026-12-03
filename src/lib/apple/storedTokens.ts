@@ -15,6 +15,7 @@ import { fromPgBytea, toPgBytea, type Vault } from "./tokenVault";
  * Pure logic over injected dependencies; the wiring is in routeDeps.ts. Nothing here returns, throws or reports a
  * token or a code in clear: results and alerts carry fixed codes.
  */
+// Server only: every call below runs with the service key (createAdminClient, wired in routeDeps.ts).
 export type Rpc = (fn: string, args: Record<string, unknown>, signal?: AbortSignal) => PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>;
 export type TokenAlert = "appleRevokeFailed" | "appleRevocationExpired" | "appleTokenUnreadable" | "appleTokenNotStored";
 
