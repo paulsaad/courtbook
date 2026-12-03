@@ -24,7 +24,7 @@ import OpenToPlayers from "./bookings/[id]/OpenToPlayers";
 import MatchBoard, { type MatchRow } from "@/components/MatchBoard";
 import LevelSheet from "@/components/LevelSheet";
 
-const OFFLINE = "Couldn't reach CourtBook. Check your connection and try again.";
+const OFFLINE = "Couldn't reach MatchSlot. Check your connection and try again.";
 const m: MatchRow = {
   match_id: "m1", club_id: "c1", club_name: "Club", club_slug: "c", sport: "padel", start_at: "2026-12-01T16:00:00Z", end_at: null,
   level_min: null, level_max: null, level_legacy: false, my_level: null, players_needed: 3, joined: 1, pending: 0, status: "open", closed_reason: null,

@@ -1,19 +1,38 @@
+import Image from "next/image";
+
 /**
- * CourtBook mark: an original Lebanese-cedar silhouette — broad, flat, layered tiers on a short trunk — in cedar green.
- * (Not the flag's artwork; drawn from the tree's shape.)
+ * MatchSlot marks (approved package, 3 Dec: brand/approved/MatchSlot_Approved_Brand_Complete). These are the package's
+ * own images, copied byte for byte into public/brand; nothing is redrawn and the lettering is never set as text.
+ * Each image's background is the dark emerald #002A19, so a mark always sits on that colour (`bg-night`).
+ *
+ *   Emblem      07_Compact/MatchSlot_Emblem.png    — beside a heading (home, sign-in)
+ *   Wordmark    Emblem + 07_Compact/MatchSlot_Wordmark.png on a dark-emerald bar — the desktop top bars
+ *   BrandBanner 06_Website/MatchSlot_Website_A.png — the website's logo with FIND • BOOK • PLAY (home)
+ *   BrandLogoLight 09_Transparent/MatchSlot_Emerald_B.png — the transparent emerald logo for light pages (sign-in, as the
+ *               app's sign-in screen); real transparency, so it sits directly on the page background
  */
-export function Cedar({ size = 22, className = "" }: { size?: number; className?: string }) {
+export function Emblem({ size = 28, className = "" }: { size?: number; className?: string }) {
+  return <Image src="/brand/matchslot-emblem.png" width={size} height={size} alt="" aria-hidden="true" className={`shrink-0 rounded-[22%] ${className}`} />;
+}
+
+const WORDMARK_RATIO = 650 / 90;
+export function Wordmark({ size = 24 }: { size?: number }) {
+  const h = Math.round(size * 0.62);
   return (
-<svg width={size} height={size * 0.8} viewBox="0 0 48 38" fill="currentColor" className={`text-turf ${className}`} aria-hidden="true">
-      <path fillRule="evenodd" d="M23.2 0.9 L22.6 2.6 L21.7 2.9 L20.8 3.4 L19.7 4.2 L18.5 5.3 L19.5 6.0 L20.1 7.0 L20.6 7.7 L20.8 8.1 L20.8 8.2 L20.9 6.6 L19.7 6.9 L18.2 7.6 L16.5 8.6 L14.5 9.9 L15.5 11.2 L16.9 12.1 L17.9 12.7 L18.4 13.0 L18.5 13.0 L18.7 10.8 L17.2 11.2 L15.3 11.9 L12.9 13.0 L10.0 14.5 L11.0 16.3 L13.3 17.1 L14.9 17.5 L15.7 17.7 L15.9 17.6 L16.1 15.2 L14.5 15.6 L12.1 16.4 L8.9 17.7 L5.0 19.4 L6.0 21.9 L9.3 22.4 L11.5 22.7 L12.8 22.7 L13.0 22.4 L13.3 19.9 L11.7 20.4 L9.0 21.3 L5.3 22.9 L0.5 24.9 L1.5 28.4 L5.6 28.6 L8.5 28.5 L10.1 28.2 L10.4 27.7 L19.8 27.7 L19.6 32.2 L16.5 34.6 L11.5 35.9 L10.8 37.2 L16.0 36.7 L20.8 35.6 L24.0 36.6 L27.2 35.6 L32.5 36.9 L37.8 37.4 L36.5 35.9 L31.2 34.4 L28.2 32.2 L28.0 27.7 L37.9 27.7 L38.2 28.1 L39.8 28.3 L42.8 28.2 L47.0 27.8 L48.0 24.7 L43.2 22.7 L39.6 21.3 L37.1 20.3 L35.8 19.9 L36.2 22.4 L36.4 22.6 L37.8 22.5 L40.3 22.1 L44.0 21.5 L45.0 19.3 L40.7 17.6 L37.3 16.4 L34.7 15.6 L33.0 15.2 L33.3 17.6 L33.5 17.7 L34.5 17.5 L36.3 16.9 L39.0 16.1 L40.0 14.4 L36.7 13.0 L33.9 11.9 L31.8 11.2 L30.2 10.8 L30.4 13.0 L30.5 13.0 L31.1 12.6 L32.3 11.9 L34.0 11.0 L35.0 9.8 L32.7 8.5 L30.7 7.6 L29.0 6.9 L27.7 6.6 L27.8 8.2 L27.8 8.1 L28.1 7.8 L28.7 7.2 L29.5 6.2 L30.5 5.3 L29.1 4.2 L27.8 3.4 L26.5 2.9 L25.4 2.6 L24.5 0.0z M19.5 10.3 a1.3 0.8 0 1 0 2.6 0 a1.3 0.8 0 1 0 -2.6 0z M24.4 11.1 a1.0 0.7 0 1 0 2.0 0 a1.0 0.7 0 1 0 -2.0 0z M27.1 11.1 a1.5 0.8 0 1 0 3.0 0 a1.5 0.8 0 1 0 -3.0 0z M14.3 14.7 a1.9 0.9 0 1 0 3.8 0 a1.9 0.9 0 1 0 -3.8 0z M20.4 14.7 a1.2 0.8 0 1 0 2.4 0 a1.2 0.8 0 1 0 -2.4 0z M26.0 15.5 a1.0 0.7 0 1 0 2.0 0 a1.0 0.7 0 1 0 -2.0 0z M29.6 15.5 a1.8 0.9 0 1 0 3.6 0 a1.8 0.9 0 1 0 -3.6 0z M11.4 19.4 a2.1 1.0 0 1 0 4.2 0 a2.1 1.0 0 1 0 -4.2 0z M18.7 19.4 a1.1 0.8 0 1 0 2.2 0 a1.1 0.8 0 1 0 -2.2 0z M24.2 20.2 a1.4 0.8 0 1 0 2.8 0 a1.4 0.8 0 1 0 -2.8 0z M30.8 20.2 a2.0 1.0 0 1 0 4.0 0 a2.0 1.0 0 1 0 -4.0 0z M13.4 24.4 a1.6 0.9 0 1 0 3.2 0 a1.6 0.9 0 1 0 -3.2 0z M20.8 24.4 a1.0 0.8 0 1 0 2.0 0 a1.0 0.8 0 1 0 -2.0 0z M27.2 25.2 a1.2 0.8 0 1 0 2.4 0 a1.2 0.8 0 1 0 -2.4 0z M33.0 25.2 a2.2 1.1 0 1 0 4.4 0 a2.2 1.1 0 1 0 -4.4 0z" />
-    </svg>
+    <span className="inline-flex items-center gap-1.5 rounded-xl bg-night px-2" style={{ height: Math.round(size * 1.6) }}>
+      <Image src="/brand/matchslot-emblem.png" width={Math.round(size * 1.3)} height={Math.round(size * 1.3)} alt="" aria-hidden="true" />
+      <Image src="/brand/matchslot-wordmark.png" width={Math.round(h * WORDMARK_RATIO)} height={h} alt="MatchSlot" />
+    </span>
   );
 }
 
-export function Wordmark({ size = 24 }: { size?: number }) {
+export function BrandBanner({ className = "" }: { className?: string }) {
   return (
-    <span className="inline-flex items-center gap-2 font-extrabold tracking-tight text-ink" style={{ fontSize: size }}>
-      <Cedar size={size} />CourtBook
-    </span>
+    <Image src="/brand/matchslot-website-a.png" width={1000} height={260} priority alt="MatchSlot — Find, Book, Play"
+      className={`h-auto w-full max-w-[420px] rounded-2xl ${className}`} />
   );
+}
+
+export function BrandLogoLight({ size = 156 }: { size?: number }) {
+  return <Image src="/brand/matchslot-emerald-b.png" width={size} height={size} priority alt="MatchSlot — Find, Book, Play" className="self-center" />;
 }

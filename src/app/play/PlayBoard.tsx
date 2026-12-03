@@ -76,7 +76,7 @@ export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Go
               </div>
               <div className="mt-1 text-sm">{sportName(m.sport)} · {rangeLabel(m.level_min, m.level_max, m.level_legacy)} · {m.club_name}{m.town ? ` · ${m.town}` : ""}</div>
               {!m.i_joined && m.level_min != null && (() => { const f = fitLabel(m.my_level, m.level_min, m.level_max); return <div className={`text-xs ${f.tone === "ok" ? "text-turf" : f.tone === "warn" ? "text-sand" : "text-muted"}`}>{f.text}</div>; })()}
-              <div className="text-sm text-muted">by {m.organizer_name ?? "player"}{m.join_mode === "approval" ? " · organizer approves" : ""}</div>
+              <div className="text-sm text-muted">by {m.organizer_name ?? "player"}{m.join_mode === "approval" ? " · organiser approves" : ""}</div>
             </Link>
           );
         })}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { APPLE_STOP_USING, CLOSED_TITLE, CLOSED_TEXT } from "@/lib/deletion/copy";
 
-export const metadata = { title: "Your account is closed · CourtBook" };
+export const metadata = { title: "Your account is closed · MatchSlot" };
 
 /**
  * M2 (0086): shown after "Delete my account" (D5). The person is already signed out. It never says the data has been
@@ -20,7 +20,7 @@ export default async function AccountClosed({ searchParams }: { searchParams: Pr
       <p className="text-sm text-muted">
         Questions? See <Link href="/delete-account" className="font-semibold text-turf">what happens to your data</Link>.
       </p>
-      <Link href="/" className="btn btn-secondary self-start">Back to CourtBook</Link>
+      <Link href="/" className="btn btn-secondary self-start">Back to MatchSlot</Link>
     </main>
   );
 }

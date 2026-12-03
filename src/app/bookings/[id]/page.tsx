@@ -12,6 +12,8 @@ import CancelButton from "./CancelButton";
 import { clubPhoneFrom } from "@/lib/clubContactPhone";
 import { bookingStatusLine, paymentLine } from "@/lib/bookingPayment";
 import OpenToPlayers, { type BookingMatch } from "./OpenToPlayers";
+import { Ticket, TicketRow } from "@/components/Ticket";
+import { codeLabel } from "@/lib/labels";
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
   const { id } = await params;
@@ -79,16 +81,20 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5">
-      <Link href="/me" className="text-sm text-muted">‹ My CourtBook</Link>
-      <div>
-        {isNew && b.status === "confirmed" && <p className="mb-2 inline-block rounded-full bg-turf-soft px-3 py-1 text-sm font-medium text-turf">{atDesk || feeOnly ? `Reservation confirmed · Pay $${Number(b.price_usd ?? 0).toFixed(2)} at the club` : "Booked"}</p>}
-        <h1 className="text-2xl font-semibold tracking-tight">{club.name}</h1>
-        <p className="mt-1 text-lg">{court.name} · {day}</p>
-        <p className="text-lg">{time}</p>
-        {bookingStatusLine(b.status) && <p className={`mt-2 text-sm ${b.status === "cancelled" || b.status === "expired" ? "text-danger" : "text-muted"}`}>{bookingStatusLine(b.status)}</p>}
-      </div>
+      <Link href="/me" className="text-sm text-muted">‹ My MatchSlot</Link>
+      {isNew && b.status === "confirmed" && <p className="self-start rounded-full bg-turf-soft px-3 py-1 text-sm font-medium text-turf">{atDesk || feeOnly ? `Reservation confirmed · Pay $${Number(b.price_usd ?? 0).toFixed(2)} at the club` : "Booked"}</p>}
+      <h1 className="sr-only">{club.name}, {court.name}</h1>
+      {/* The app's booking ticket (review 3 Dec): date and time on the emerald band; club, court, status and cancellation
+          rows; then the payment box exactly as before, inside the ticket (its wording comes from the payment record) */}
+      <Ticket date={day} start={hhmm(b.start_at, tz)} end={hhmm(b.end_at, tz)} sport={sportLabel.get(court.sport) ?? codeLabel(court.sport)} label={`${club.name}, ${court.name}, ${day}, ${time}`}>
+        <TicketRow label="Club" value={club.name} />
+        <TicketRow label="Court" value={court.name} />
+        {bookingStatusLine(b.status)
+          ? <TicketRow label="Status" value={bookingStatusLine(b.status)!} danger={b.status === "cancelled" || b.status === "expired"} />
+          : <TicketRow label="Cancellation" value={freeCancel ? `Free until ${formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm")}` : "Inside the cutoff"}
+              note={freeCancel ? `${club.cancel_cutoff_hours} hours before you play` : `Less than ${club.cancel_cutoff_hours} h before start`} />}
 
-      <div className="rounded-2xl border border-grid bg-white p-4 text-sm">
+      <div className="py-3 text-sm" data-testid="payment-box">
         <div className="flex justify-between py-1"><span>Court</span><span>${Number(b.price_usd ?? 0).toFixed(2)}</span></div>
         {atDesk ? (
           // H9: only a confirmed booking is paid at the club; a cancelled one (or a no-show) has nothing to settle here
@@ -116,8 +122,9 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
             {payLine.note && <p className="mt-2 text-muted">{payLine.note}</p>}
           </>
         )}
-        {atDesk && <p className="mt-2 text-xs text-muted">{b.status === "confirmed" ? `Nothing is paid through CourtBook. Settle with ${club.name} when you arrive.` : "Nothing was paid through CourtBook."}</p>}
+        {atDesk && <p className="mt-2 text-xs text-muted">{b.status === "confirmed" ? `Nothing is paid through MatchSlot. Settle with ${club.name} when you arrive.` : "Nothing was paid through MatchSlot."}</p>}
       </div>
+      </Ticket>
 
       {upcoming && <OpenToPlayers bookingId={b.id} sport={court.sport} sportName={sportLabel.get(court.sport) ?? court.sport} match={match} />}
 

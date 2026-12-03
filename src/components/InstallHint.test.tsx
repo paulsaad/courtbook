@@ -28,7 +28,7 @@ describe("Add to Home Screen hint", () => {
     const recoverable: unknown[] = [];
     await act(async () => { hydrateRoot(host, <InstallHint />, { onRecoverableError: (e) => recoverable.push(e) }); });
     expect(recoverable).toEqual([]);
-    expect(host.textContent).toContain("Add CourtBook to your home screen");
+    expect(host.textContent).toContain("Add MatchSlot to your home screen");
     expect(host.textContent).toContain("Tap Share");
   });
 

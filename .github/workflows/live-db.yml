@@ -14,7 +14,7 @@ name: Live database (production)
 # undo / rollback, payment migrations (retired 0094–0098, now 0105–0110 and 0114), or anything on staging. Every check opens the session read only.
 #
 # Steps (input "step", only in this order; each preflight refuses any other state): launch1-0078-0084, 0085,
-# rc-0086-0092, 0093, 0099, 0100, 0101, 0102. The map is .github/scripts/live-steps.sh.
+# rc-0086-0092, 0093, 0099, 0100, 0101, 0102, 0104. The map is .github/scripts/live-steps.sh.
 #
 # Credentials (G1/G2, B9): LIVE_DB_URL exists only in the GitHub environment live-db (deployment branch main,
 # required reviewer Paul), and only for the rollout session: added before, deleted the same day. The guard job holds
@@ -37,7 +37,7 @@ on:
       step:
         description: "preflight, apply, postcheck: the rollout step (only in this order)"
         type: choice
-        options: [launch1-0078-0084, "0085", rc-0086-0092, "0093", "0099", "0100", "0101", "0102"]
+        options: [launch1-0078-0084, "0085", rc-0086-0092, "0093", "0099", "0100", "0101", "0102", "0104"]
         default: launch1-0078-0084
       confirm_ref:
         description: "every action: the live project ref, typed exactly (lgujfbwunokobjxlvpuf)"

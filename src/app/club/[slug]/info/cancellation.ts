@@ -4,6 +4,6 @@
  */
 export function cancellationLine(paymentMode: string | null, cutoffHours: number): { label: string; text: string } {
   if (paymentMode === "at_desk")
-    return { label: "Cancellation", text: `Free until ${cutoffHours} h before. Nothing is paid through CourtBook.` };
+    return { label: "Cancellation", text: `Free until ${cutoffHours} h before. Nothing is paid through MatchSlot.` };
   return { label: "Free cancellation", text: `until ${cutoffHours} h before; no refund after` };
 }

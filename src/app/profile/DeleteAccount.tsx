@@ -21,8 +21,8 @@ import { CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, legacyRequestText } from "@/l
  */
 type State = { status: string; requested_at?: string; closed?: boolean } | null;
 const MESSAGES: Record<string, string> = {
-  staff_role: "You are staff at a club, so this account can't be deleted here. Contact CourtBook support.",
-  admin_role: "Admin accounts can't be deleted here. Contact CourtBook support.",
+  staff_role: "You are staff at a club, so this account can't be deleted here. Contact MatchSlot support.",
+  admin_role: "Admin accounts can't be deleted here. Contact MatchSlot support.",
   not_authenticated: "Your session has ended. Sign in again, then try again.",
 };
 const GENERIC = "That did not work, and nothing was changed. Please try again.";
@@ -68,7 +68,7 @@ export default function DeleteAccount() {
   async function sendCode(): Promise<boolean> {
     const { data } = await supabase.auth.getUser();
     const email = data.user?.email;
-    if (!email) { setError("We couldn't send you a sign-in code. Contact CourtBook support to delete your account."); return false; }
+    if (!email) { setError("We couldn't send you a sign-in code. Contact MatchSlot support to delete your account."); return false; }
     const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     if (error) { setError("We couldn't send the code just now. Please try again in a minute."); return false; }
     setCodeFor(email); setCode("");
@@ -143,7 +143,7 @@ export default function DeleteAccount() {
         </div>
       ) : (
         <>
-          <p className="text-sm text-muted">Permanently delete your CourtBook account. <Link href="/delete-account" className="font-semibold text-turf">What is deleted</Link></p>
+          <p className="text-sm text-muted">Permanently delete your MatchSlot account. <Link href="/delete-account" className="font-semibold text-turf">What is deleted</Link></p>
           <button type="button" onClick={() => setConfirming(true)} className="py-1 text-left text-[15px] font-semibold text-cedar">Delete my account…</button>
         </>
       )}

@@ -52,7 +52,7 @@ export async function POST(request: Request) {
 
   // simulated: no gateway, no session, no URL used; confirm server-side with the DB amount
   const started = await provider.start({
-    paymentId: payment.id, totalUsd: Number(payment.total_usd), currency: "USD", description: "CourtBook court booking",
+    paymentId: payment.id, totalUsd: Number(payment.total_usd), currency: "USD", description: "MatchSlot court booking",
     returnUrl: "", failUrl: "",
   });
   if (started.kind !== "immediate") return NextResponse.json({ error: "unexpected_provider_result" }, { status: 500 });

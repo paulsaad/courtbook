@@ -9,7 +9,7 @@ import { CONTACT_EMAIL, LEGAL_STATUS } from "@/lib/legal";
  * Marked items (Pending) are not final. Do not add a commitment here without the evidence or a decision behind it.
  */
 export const metadata = {
-  title: "Privacy policy — CourtBook",
+  title: "Privacy policy — MatchSlot",
   robots: LEGAL_STATUS === "draft" ? { index: false, follow: false } : undefined,
 };
 
@@ -19,9 +19,9 @@ export default function PrivacyPage() {
       path="/privacy"
       title="Privacy policy"
       intro={<p>
-        This explains what CourtBook collects when you use the website or the CourtBook app on iPhone or Android, why, who
-        can see it, how long it is kept, and what you can do about it. CourtBook is run by{" "}
-        <Pending kind="decision">[operator: name of the company that runs CourtBook]</Pending>, of{" "}
+        This explains what MatchSlot collects when you use the website or the MatchSlot app on iPhone or Android, why, who
+        can see it, how long it is kept, and what you can do about it. MatchSlot is run by{" "}
+        <Pending kind="decision">[operator: name of the company that runs MatchSlot]</Pending>, of{" "}
         <Pending kind="decision">[postal address]</Pending>. You can reach us at <a href={`mailto:${CONTACT_EMAIL}`} className="font-semibold text-turf">{CONTACT_EMAIL}</a>.
       </p>}
     >
@@ -34,6 +34,10 @@ export default function PrivacyPage() {
           <li><b>Your name</b>, so a club knows who booked and the players in your games know who you are.</li>
           <li><b>Phone number</b>, only if you add one. The club you book with can see it, to reach you about the booking.</li>
           <li><b>Your sports and playing level</b>, which you choose yourself, to match you with suitable games.</li>
+          <li><b>Your profile photo</b>, only if you add one. Our server keeps a new small copy (256 × 256 pixels) and
+            discards the file you chose, with its location and other details. You can change or remove it at any time. A
+            new photo is checked by our photo moderators before anyone else can see it.{" "}
+            <Pending kind="legal">Wording and legal basis to be confirmed (profile-photo privacy review).</Pending></li>
           <li><b>Your answer to “Are you 18 or over?”</b>, with when and where you gave it (app or website). We keep
             nothing else about your age.</li>
           <li>When you accepted the community rules, and your choice about game alerts by email (we do not send these
@@ -47,10 +51,10 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>For each booking: the club, court, date and time, price, how it was made, and whether it was kept,
             cancelled or missed.</li>
-          <li>Today you pay the club at its desk, and nothing is paid through CourtBook. Where a booking has a payment
+          <li>Today you pay the club at its desk, and nothing is paid through MatchSlot. Where a booking has a payment
             record, it holds the amount, any fee, its status and the payment provider’s reference.{" "}
             <Pending kind="proposed">When payment in the app is introduced, card details will be handled by the payment
-            provider and never seen or stored by CourtBook. The provider will be named here before that starts.</Pending></li>
+            provider and never seen or stored by MatchSlot. The provider will be named here before that starts.</Pending></li>
         </ul>
 
         <h3 className="mt-2 font-semibold">Games and chat</h3>
@@ -114,7 +118,8 @@ export default function PrivacyPage() {
             (Near me stays on your device, see above). The only location information we receive is the approximate
             location (country and city) that Sentry works out for app error reports, described under “Error reports and
             server records”.</li>
-          <li>The app does not ask for access to your contacts, photos, camera or microphone.</li>
+          <li>The app does not ask for access to your contacts, camera or microphone. If you add a profile photo, you choose
+            one picture in your phone’s own photo picker; the app does not read the rest of your photo library.</li>
           <li>We show no advertising, use no advertising or analytics trackers, do not track you across other apps or
             websites, and do not sell information about you.</li>
         </ul>
@@ -124,14 +129,19 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li><b>Other players</b> see the name of a game’s organiser, the game’s details, and how many have joined. Only
             the players in a game see each other’s names and that game’s chat. Other players never see your email address
-            or phone number through CourtBook.</li>
+            or phone number through MatchSlot.</li>
+          <li><b>Your profile photo</b>, if you add one, is seen by you and by the organiser and accepted players of a
+            game you share (not a cancelled one), until 30 days after that game. Never by someone you blocked or who
+            blocked you, and never in public lists or search. A new photo is first seen only by you and our photo
+            moderators; until they approve it, other players see your previous photo or your initials. If someone
+            reports you, a copy is kept with the report for our moderators.</li>
           <li><b>A club’s staff</b> see your name and phone number (if you gave one) for your bookings at that club
             only.</li>
           <li><b>Anyone</b> can see whether a court is free or busy, but not who booked it.</li>
-          <li><b>CourtBook’s administrators</b> can see what is needed to run the service, handle reports, and process
+          <li><b>MatchSlot’s administrators</b> can see what is needed to run the service, handle reports, and process
             deletion requests.</li>
           <li><b>Our service providers</b> process data for us: Supabase (database and sign-in, hosted in Frankfurt,
-            Germany), Vercel (website, Frankfurt), Google (sending sign-in emails, and Google sign-in if you use it), Apple
+            Germany), Vercel (website, Frankfurt), Resend (sending our emails, such as sign-in codes), Google (Google sign-in if you use it), Apple
             (Sign in with Apple), Sentry (error reports), and Expo (delivering app updates).{" "}
             <Pending kind="legal">Confirm the list, where each provider processes data, and the wording on transfers
             outside Lebanon.</Pending></li>
@@ -155,6 +165,12 @@ export default function PrivacyPage() {
             the note itself is 180 days old (counted from when it was written, not from when the report closed). They
             are kept while their report is open or under a legal hold, and while a suspension they concern is still
             in force.</li>
+          <li>Your profile photo is deleted when you remove it, and hidden at once and then deleted when your account is
+            deleted. A copy kept with a report follows that report’s rules above. A photo that is not approved is
+            deleted at once. We keep a record of each approval decision (which photo version, approved or not, a reason
+            code, the moderator and the time, but not the image), also after your account is deleted.{" "}
+            <Pending kind="legal">How long the decision record is kept, and when it is anonymised (photo moderation
+            review).</Pending></li>
           <li>If you delete your account, we delete or anonymise your data as described on{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.{" "}
             <Pending kind="legal">How long past bookings and payment records are kept without your name, and how long
@@ -174,12 +190,12 @@ export default function PrivacyPage() {
       </Section>
 
       <Section id="age" title="Age">
-        <p>CourtBook is for people aged 18 and over. We ask once, before you book, join a game or chat.{" "}
+        <p>MatchSlot is for people aged 18 and over. We ask once, before you book, join a game or chat.{" "}
           <Pending kind="proposed">If we learn that an account belongs to someone under 18, we will close it.</Pending></p>
       </Section>
 
       <Section id="security" title="Security">
-        <p>Everything between your device and CourtBook travels encrypted. Access rules in our database decide who can
+        <p>Everything between your device and MatchSlot travels encrypted. Access rules in our database decide who can
           read or change each piece of information, so players, club staff and administrators each see only what their
           role allows.</p>
       </Section>

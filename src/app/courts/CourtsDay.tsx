@@ -221,7 +221,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
       </div>
       {(near.status === "denied" || near.status === "unavailable") && (
         <p className="mx-5 mt-2 rounded-xl bg-sand-soft px-3 py-2 text-sm">
-          {near.status === "denied" ? "Location is off for CourtBook in this browser. Choose an area instead, or allow location and tap Near me again." : "Couldn't find your location. Choose an area instead."}
+          {near.status === "denied" ? "Location is off for MatchSlot in this browser. Choose an area instead, or allow location and tap Near me again." : "Couldn't find your location. Choose an area instead."}
         </p>
       )}
       <div className="pt-2"><SavedAreaChips prefs={playing.prefs} govs={areas} current={areaFromPrefs(prefs)} none={nearOn} onPick={pickArea} /></div>

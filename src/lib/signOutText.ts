@@ -18,7 +18,7 @@ export const SIGN_OUT_ALL = {
   button: "Sign out of all devices",
   title: "Sign out of all devices?",
   body:
-    "You'll be signed out here, and no other phone or browser where you use CourtBook will be able to renew its " +
+    "You'll be signed out here, and no other phone or browser where you use MatchSlot will be able to renew its " +
     "sign-in. A device that's already open may stay signed in for a while, until its current sign-in runs out. Use " +
     "this if you lost a phone or signed in on someone else's device.",
   confirm: "Sign out everywhere",

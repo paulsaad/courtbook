@@ -47,7 +47,7 @@ describe("player navigation", () => {
     expect(top.className).toMatch(/(^| )hidden( |$)/);
     expect(top.className).toContain("lg:block");
     const labels = [...top.querySelectorAll("nav a")].map((a) => a.getAttribute("aria-label") ?? a.textContent);
-    expect(labels).toEqual(["CourtBook home", "Home", "Courts", "Find a game", "Bookings", "Profile", "Notifications"]);
+    expect(labels).toEqual(["MatchSlot home", "Home", "Courts", "Find a game", "Bookings", "Profile", "Notifications"]);
   });
 
   it("the unread count shows on the desktop bell and on the phone Profile tab", async () => {

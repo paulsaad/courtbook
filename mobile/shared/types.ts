@@ -71,7 +71,7 @@ export function settlement(b: Pick<Booking, "status" | "source" | "payments">): 
 export const SETTLEMENT_TEXT: Record<Settlement, string> = {
   awaiting: "awaiting payment in the app",
   paid_in_app: "paid in the app",
-  at_desk: "take payment at the desk, not through CourtBook",
+  at_desk: "take payment at the desk, not through MatchSlot",
   refund_owed: "payment being refunded, not collected",
   not_paid: "not paid — take payment at the desk",
   unknown: "payment status not loaded — check Payments before taking money",
@@ -147,15 +147,15 @@ export const ERRORS: Record<string, string> = {
   organizer_cannot_join: "You organise this match.",
   booking_not_found: "Pick one of your own upcoming bookings.",
   not_pending_join: "That request is no longer pending.",
-  join_declined: "The organizer declined your request for this match.",
+  join_declined: "You can't join this game: the organiser declined your request or removed you.",
   sport_mismatch: "That booking is for a different sport.",
   booking_already_posted: "A match is already posted for that booking.",
   // M3-S (chat and player safety) refusals
   blocked: "You can't join this match.",
-  account_suspended: "Your account is suspended. Contact courtbook.contact@gmail.com.",
+  account_suspended: "Your account is suspended. Contact support@matchslot.app.",
   rules_not_accepted: "Please accept the community rules first.",
-  age_not_confirmed: "CourtBook is for people aged 18 and over. Please confirm your age first: reload the page and you will be asked.",
-  under_18: "CourtBook is only for people aged 18 and over.",
+  age_not_confirmed: "MatchSlot is for people aged 18 and over. Please confirm your age first: reload the page and you will be asked.",
+  under_18: "MatchSlot is only for people aged 18 and over.",
   club_not_ready: "This club isn't ready for players yet. Finish the checklist at the top of this page, then publish.",
   bad_contact: "Check the phone number (digits, spaces, +, - and brackets) and the email address.",
   already_handled: "This report was already handled. Reopen it first; the earlier decision stays on record.",
@@ -175,7 +175,7 @@ export const ERRORS: Record<string, string> = {
   text_required: "Write a few words first.",
   // M3-H (game hardening) refusals
   court_not_lost: "Something went wrong. Refresh and try again.",
-  court_lost: "The court booking for this match was cancelled. Joining is paused until the organizer decides.",
+  court_lost: "The court booking for this match was cancelled. Joining is paused until the organiser decides.",
   match_cancelled: "This match was cancelled.",
   match_over: "This match has already been played.",
   match_started: "This match has already started.",
@@ -216,8 +216,10 @@ export const ERRORS: Record<string, string> = {
   booking_changed_elsewhere: "This booking was changed on another screen, so your move was not saved.",
   bad_players_needed: "Choose between 1 and 30 players.",
   bad_range: "The end must be after the start.",
-  // 0077: the database's own sentence for an outdated page, shown as written
-  "CourtBook has been updated": "CourtBook has been updated. Reload the page, then block the time again.",
+  // 0077 / 0104: the database's own sentence for an outdated page, shown with today's name. Before 0104 the database
+  // still says "CourtBook has been updated" (staging and live until the rebrand migration): both are understood.
+  "MatchSlot has been updated": "MatchSlot has been updated. Reload the page, then block the time again.",
+  "CourtBook has been updated": "MatchSlot has been updated. Reload the page, then block the time again.",
 };
 
 // Longest first, so a code that contains another wins (`rules_not_accepted` over `not_accepted`,
@@ -247,9 +249,9 @@ export function blockErrorText(message: string | undefined, club: Pick<Club, "op
 /** Community rules, accepted once before a player's first chat message. Wording approved by Paul (20 Nov, revised). */
 export const COMMUNITY_RULES_TITLE = "Community rules";
 export const COMMUNITY_RULES = [
-  "Keep it about sports. CourtBook is for finding players, booking courts and organising games.",
+  "Keep it about sports. MatchSlot is for finding players, booking courts and organising games.",
   "Respect others. Harassment, threats, insults and hate speech are not allowed.",
   "Respect personal boundaries. Don't make unwanted romantic or sexual advances toward other players.",
-  "No advertising or solicitation. Do not use CourtBook to sell products, promote services, recruit people or ask for money.",
-  "Respect privacy. Only use another player's contact information to arrange a game. If someone breaks these rules, report it. CourtBook may remove messages or suspend accounts.",
+  "No advertising or solicitation. Do not use MatchSlot to sell products, promote services, recruit people or ask for money.",
+  "Respect privacy. Only use another player's contact information to arrange a game. If someone breaks these rules, report it. MatchSlot may remove messages or suspend accounts.",
 ];

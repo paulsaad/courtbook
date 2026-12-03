@@ -50,9 +50,9 @@ test("reads WEBSITE_URL and every page from the app's own mobile/lib/legal.ts", 
 
 test("the website's real titles are the ones expected (src/app pages)", () => {
   const src = (f) => readFileSync(new URL(`../../src/app/${f}/page.tsx`, import.meta.url), "utf8");
-  assert.match(src("privacy"), /title: "Privacy policy — CourtBook"/);
-  assert.match(src("terms"), /title: "Terms of use — CourtBook"/);
-  assert.match(src("delete-account"), /title: "Delete your CourtBook account"/);
+  assert.match(src("privacy"), /title: "Privacy policy — MatchSlot"/);
+  assert.match(src("terms"), /title: "Terms of use — MatchSlot"/);
+  assert.match(src("delete-account"), /title: "Delete your MatchSlot account"/);
 });
 
 test("--gate checks only when a screen or component links to the pages", () => {
@@ -64,4 +64,12 @@ test("--gate checks only when a screen or component links to the pages", () => {
   assert.deepEqual(linkingFiles(none), []);
   assert.deepEqual(linkingFiles([{ path: "app/help.tsx", text: 'import { LegalLinks } from "../components/LegalLinks";\nimport { x } from "../lib/legal";' }]), ["app/help.tsx"]);
   assert.deepEqual(linkingFiles([{ path: "components/LegalLinks.tsx", text: 'import { LEGAL_PAGES, openLegalPage } from "../lib/legal";' }]), ["components/LegalLinks.tsx"]);
+});
+
+test("the deletion page passes under either product name, and not under another title", () => {
+  const ok = { url: "https://x.example/delete-account", finalUrl: "https://x.example/delete-account", status: 200, headers: {}, key: "delete-account" };
+  const page = (t) => `<html><head><title>${t}</title></head><body>Last updated: 1 Dec 2026</body></html>`;
+  assert.deepEqual(pageProblems({ ...ok, html: page("Delete your MatchSlot account") }), []);
+  assert.deepEqual(pageProblems({ ...ok, html: page("Delete your CourtBook account") }), []);
+  assert.ok(pageProblems({ ...ok, html: page("Delete your account") }).some((x) => x.startsWith("title is")));
 });

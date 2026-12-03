@@ -44,7 +44,7 @@ export default function CancelButton({ bookingId, freeCancel, cutoffHours, cutof
           {keptFee !== undefined
             ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${cutoffHours} h before start — please tell the club.`} The $${keptFee.toFixed(2)} booking fee is not refunded.`
             : nothingPaid
-            ? (freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through CourtBook.` : `Less than ${cutoffHours} h before start — please tell the club.`)
+            ? (freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through MatchSlot.` : `Less than ${cutoffHours} h before start — please tell the club.`)
             : (freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${cutoffHours} h before start: no refund.`)}
         </p>
         {nothingPaid && !freeCancel && (clubPhone ? (
@@ -60,9 +60,9 @@ export default function CancelButton({ bookingId, freeCancel, cutoffHours, cutof
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
       <p className="text-sm">
         {keptFee !== undefined
-          ? `The $${keptFee.toFixed(2)} booking fee is not refunded when you cancel; the court was never paid through CourtBook.${freeCancel ? "" : " This is inside the cutoff — the club is expecting you, so let them know."}`
+          ? `The $${keptFee.toFixed(2)} booking fee is not refunded when you cancel; the court was never paid through MatchSlot.${freeCancel ? "" : " This is inside the cutoff — the club is expecting you, so let them know."}`
           : nothingPaid
-          ? (freeCancel ? "Nothing was paid through CourtBook, so there is nothing to refund." : "This is inside the cutoff — the club is expecting you, so let them know.")
+          ? (freeCancel ? "Nothing was paid through MatchSlot, so there is nothing to refund." : "This is inside the cutoff — the club is expecting you, so let them know.")
           : (freeCancel ? "You will be refunded in full." : "This is inside the cutoff: the payment is not refunded.")} Cancel this booking?
       </p>
       <button disabled={busy} onClick={cancel} className="rounded-xl bg-danger py-3 font-medium text-white disabled:opacity-50">{busy ? "Cancelling…" : "Yes, cancel"}</button>

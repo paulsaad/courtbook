@@ -14,7 +14,7 @@ export type Reserved = { bookingId: string; href: string };
 
 /** The phone could not reach CourtBook (no connection, or it dropped). Chrome, Safari and Firefox wording. */
 export const isNetworkFailure = (message: string | undefined) => /failed to fetch|load failed|networkerror|network request failed/i.test(message ?? "");
-export const BOOKING_OFFLINE = "Couldn't reach CourtBook. Check your connection and try again.";
+export const BOOKING_OFFLINE = "Couldn't reach MatchSlot. Check your connection and try again.";
 type Failed = { ok: false; message: string; code?: string; offline?: boolean };
 const failed = (error: { message: string; code?: string }): Failed =>
   ({ ok: false, message: error.message, code: error.code, ...(isNetworkFailure(error.message) ? { offline: true } : {}) });
