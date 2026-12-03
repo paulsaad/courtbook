@@ -36,6 +36,11 @@ export default function Pay() {
   const queryClient = useQueryClient();
   const signedIn = session.status === "signed-in";
   const userId = signedIn ? session.session.user.id : null;
+  // Payment-account binding (review 3 Dec): an answer is used only while the account that asked is still signed in.
+  // A late check, start or return from the payment page after an account change changes nothing on this screen,
+  // signs nobody out and opens nothing.
+  const latestUser = useRef(userId);
+  latestUser.current = userId;
   const q = useBooking(signedIn ? p.id : undefined);
   const b = q.data;
   const pay = usePayment(signedIn && b ? b.id : undefined);
@@ -50,8 +55,10 @@ export default function Pay() {
 
   const check = useCallback(async (quiet = false) => {
     if (!userId || !paymentId) return;
+    const who = userId;
     setBusy((x) => x ?? "check");
-    const r = await ctl.check(userId, paymentId);
+    const r = await ctl.check(who, paymentId);
+    if (latestUser.current !== who || r.kind === "account-changed") return;
     setBusy((x) => (x === "check" ? null : x));
     if (r.kind === "status") {
       setStatus(r.status);
@@ -135,9 +142,11 @@ export default function Pay() {
     if (view.primary === "check") return void check();
     if (view.primary === "view-booking") return router.replace({ pathname: "/booking/[id]", params: { id: b!.id } });
     if (view.primary !== "pay" && view.primary !== "continue") return;
+    const who = userId;
     setBusy("pay");
     setProblem(null);
-    const r = await ctl.start(userId, b!.id, paymentId);
+    const r = await ctl.start(who, b!.id, paymentId);
+    if (latestUser.current !== who || r.kind === "account-changed") return;   // nothing sent, nothing shown
     if (r.kind === "busy") { setBusy(null); return; }
     if (r.kind === "offline") { setBusy(null); setProblem("You're offline, so nothing was sent. Reconnect and try again."); return; }
     if (r.kind === "not-saved") { setBusy(null); setProblem("Your phone couldn't save this payment safely, so nothing was sent. Try again — if it keeps happening, restart the app."); return; }
@@ -147,8 +156,10 @@ export default function Pay() {
       try {
         await WebBrowser.openAuthSessionAsync(r.url, Linking.createURL("payment-return"));
       } catch {
+        if (latestUser.current !== who) return;
         setProblem("The payment page couldn't be opened. Nothing was charged by opening it — tap Check payment.");
       }
+      if (latestUser.current !== who) return;                          // back from the page as another account
       setBusy(null);
       return void check();
     }
