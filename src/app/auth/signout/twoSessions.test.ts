@@ -79,7 +79,7 @@ describe("F2: account closure still ends every session", () => {
     const res = await as(phone, () => closeRoute(new Request("http://localhost:3000/api/account/close", {
       method: "POST", headers: { origin: "http://localhost:3000", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }),
     })));
-    expect(await res.json()).toEqual({ closed: true });
+    expect(await res.json()).toEqual({ closed: true, appleRevoked: false });
     expect(logoutScopes()).toEqual(["global", "local"]);   // confirmed revocation, then this browser's cookies (27 Nov)
     expect(auth.alive()).toHaveLength(0);
     expect(await signedIn(desk)).toEqual({ user: false, refreshed: false });
@@ -96,7 +96,7 @@ describe("F2: account closure still ends every session", () => {
         method: "POST", headers: { origin: "http://localhost:3000", "content-type": "application/json" }, body: JSON.stringify({ confirm: true }),
       })));
       auth.logoutAnswer = null;
-      expect(await res.json()).toEqual({ closed: true });
+      expect(await res.json()).toEqual({ closed: true, appleRevoked: false });
       expect(report).toHaveBeenCalledWith("deletionStepFailed", "account", { code: "global_signout" });
       expect([...phone.keys()].filter((k) => k.includes("auth-token"))).toEqual([]);
       expect(auth.alive().length).toBeGreaterThan(0);        // the ban (processDeletion step B) is what ends it then

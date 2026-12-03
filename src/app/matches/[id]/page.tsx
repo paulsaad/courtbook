@@ -12,6 +12,7 @@ import { markGameNoticesRead } from "@/lib/noticeRead";
 import { type MatchRow } from "@/components/MatchBoard";
 import { GameHero } from "@/components/GameHero";
 import Avatar from "@/components/Avatar";
+import PhotoReport from "./PhotoReport";
 import { photoUrl } from "@/lib/playerPhoto/shared";
 
 export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
@@ -56,7 +57,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         <h2 className="mb-2 font-medium">Players {m.joined + 1}/{m.players_needed + 1}</h2>
         {accepted.length > 0 ? (
           <ul className="divide-y divide-grid text-sm">
-            {accepted.map((p) => <li key={p.profile_id} className="flex items-center justify-between gap-2 py-2"><span className="flex items-center gap-2">{avatars && <Avatar name={p.name} src={photoOf.get(p.profile_id) ?? null} size={28} />}{p.name ?? "Player"}{p.is_organizer ? " · organizer" : ""}</span><span className="text-muted">
+            {accepted.map((p) => <li key={p.profile_id} className="flex items-center justify-between gap-2 py-2"><span className="flex items-center gap-2">{avatars && <Avatar name={p.name} src={photoOf.get(p.profile_id) ?? null} size={28} />}{p.name ?? "Player"}{p.is_organizer ? " · organizer" : ""}{avatars && p.profile_id !== user.id && photoOf.has(p.profile_id) && <PhotoReport profileId={p.profile_id} name={p.name} />}</span><span className="text-muted">
               {p.level != null ? `Level ${p.level}`
                 : p.profile_id === user.id
                   ? <Link href="/profile" className="text-action underline">Level not set — set yours</Link>

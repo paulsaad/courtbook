@@ -1,6 +1,17 @@
 let mockToken = 0;
 jest.mock("expo-crypto", () => ({ randomUUID: () => `tok-${++mockToken}` }));
-jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn() } }));
+// rpc behaves like a supabase-js query: a promise with setHeader (the reservation sets its own Authorization header);
+// the stored session is u1's, as after store.setUser("u1").
+const mockRpcInner = jest.fn();
+const mockHeaders: string[] = [];
+jest.mock("../lib/supabase", () => ({ supabase: {
+  rpc: (...a: unknown[]) => {
+    const p = Promise.resolve(mockRpcInner(...a));
+    return Object.assign(p, { setHeader(n: string, v: string) { mockHeaders.push(`${n}: ${v}`); return p; } });
+  },
+  from: jest.fn(),
+  auth: { getSession: async () => ({ data: { session: { user: { id: "u1" }, access_token: "jwt-u1" } } }) },
+} }));
 jest.mock("../lib/secureStorage", () => ({ ChunkedSecureStore: {} }));
 import { act, renderHook } from "@testing-library/react-native";
 import { onlineManager } from "@tanstack/react-query";
@@ -9,11 +20,12 @@ import { MESSAGES, useReservation, type Selection } from "../lib/reservation";
 import { PendingReservations, QUIET_MS, __useStoreForTests, realDeps, reservations } from "../lib/pendingReservation";
 
 /** The club screen's hook, over the real store, the real reserve() and lookup, and a fake database. */
-const rpc = supabase.rpc as jest.Mock;
+const rpc = mockRpcInner;
 const from = supabase.from as jest.Mock;
 const lost = () => Promise.resolve({ data: null, error: { message: "TypeError: Network request failed", code: "" } });
 const lookup = (result: unknown) => {
-  const c: { select: () => unknown; eq: jest.Mock; maybeSingle: () => Promise<unknown> } = { select: () => c, eq: jest.fn(() => c), maybeSingle: () => Promise.resolve(result) };
+  // the recovery read sets the owner's Authorization header and filters by player_id (#197 round 4)
+  const c: { select: () => unknown; eq: jest.Mock; setHeader: jest.Mock; maybeSingle: () => Promise<unknown> } = { select: () => c, eq: jest.fn(() => c), setHeader: jest.fn(() => c), maybeSingle: () => Promise.resolve(result) };
   from.mockReturnValueOnce(c);
   return c;
 };
@@ -27,6 +39,7 @@ let clock = 1_000_000;
 const disk = new Map<string, string>();
 beforeEach(async () => {
   rpc.mockReset();
+  mockHeaders.length = 0;
   from.mockReset();
   mockToken = 0;
   clock = 1_000_000;
@@ -51,11 +64,11 @@ it("locks while the request is out: a second tap sends nothing", async () => {
   let release!: (v: unknown) => void;
   rpc.mockReturnValueOnce(new Promise((r) => { release = r; }));
   const { view, onReserved } = await setup();
-  await act(async () => { void view.result.current.submit(sel()); });
+  await act(async () => { void view.result.current.submit(sel(), "u1"); });
   await flush();
   expect(view.result.current.locked).toBe(true);
   expect(view.result.current.pending?.key).toBe(sel().key);
-  await act(async () => { void view.result.current.submit(sel("other|17:00|60")); });
+  await act(async () => { void view.result.current.submit(sel("other|17:00|60"), "u1"); });
   expect(rpc).toHaveBeenCalledTimes(1);
   await act(async () => { release({ data: [{ booking_id: "b1", already: false }], error: null }); });
   await flush();
@@ -66,7 +79,7 @@ it("locks while the request is out: a second tap sends nothing", async () => {
 it("offline: sends nothing and says so", async () => {
   onlineManager.setOnline(false);
   const { view } = await setup();
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   expect(rpc).not.toHaveBeenCalled();
   expect(view.result.current.problem).toBe(MESSAGES.offline);
   expect(view.result.current.locked).toBe(false);
@@ -75,7 +88,7 @@ it("offline: sends nothing and says so", async () => {
 it("no answer, then back online: finds the booking by its token instead of assuming", async () => {
   rpc.mockImplementation(() => { onlineManager.setOnline(false); return lost(); });
   const { view, onReserved } = await setup();
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   await flush();
   expect(view.result.current.phase).toBe("uncertain");
   expect(view.result.current.locked).toBe(true); // still showing exactly what was sent
@@ -85,6 +98,8 @@ it("no answer, then back online: finds the booking by its token instead of assum
   await act(async () => { onlineManager.setOnline(true); reservationsRecheck(); });
   await flush();
   expect(c.eq).toHaveBeenCalledWith("client_token", "tok-1");
+  expect(c.eq).toHaveBeenCalledWith("player_id", "u1");
+  expect(c.setHeader).toHaveBeenCalledWith("Authorization", "Bearer jwt-u1");
   expect(onReserved).toHaveBeenCalledWith("b7", "confirmed");
 }, 15_000);
 
@@ -92,7 +107,7 @@ it("no answer, and later the database has no such booking: unlocks, and trying a
   rpc.mockImplementationOnce(lost).mockImplementationOnce(lost).mockImplementationOnce(lost);
   lookup({ data: null, error: null }); // too soon to believe
   const { view, onReserved } = await setup();
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   await flush();
   expect(view.result.current.phase).toBe("uncertain");
   expect(view.result.current.problem).toBe(MESSAGES.settling);
@@ -102,7 +117,7 @@ it("no answer, and later the database has no such booking: unlocks, and trying a
   expect(view.result.current.phase).toBe("idle");
   expect(view.result.current.problem).toBe(MESSAGES.absent);
   rpc.mockResolvedValueOnce({ data: [{ booking_id: "b8", already: false }], error: null });
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   await flush();
   expect(new Set(rpc.mock.calls.map((c) => c[1].p_token))).toEqual(new Set(["tok-1"]));
   expect(onReserved).toHaveBeenCalledWith("b8", "confirmed");
@@ -111,18 +126,18 @@ it("no answer, and later the database has no such booking: unlocks, and trying a
 it("a refusal is final, unlocks, and a different selection gets a new token", async () => {
   rpc.mockResolvedValueOnce({ data: null, error: { message: "slot_taken", code: "P0001" } });
   const { view } = await setup();
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   expect(view.result.current.phase).toBe("idle");
   expect(view.result.current.problem).toBe("That slot was just taken.");
   rpc.mockResolvedValueOnce({ data: [{ booking_id: "b2" }], error: null });
-  await act(async () => { await view.result.current.submit(sel("court|17:00|90")); });
+  await act(async () => { await view.result.current.submit(sel("court|17:00|90"), "u1"); });
   expect(rpc.mock.calls.map((c) => c[1].p_token)).toEqual(["tok-1", "tok-2"]);
 });
 
 it("another club's screen while one is unresolved: blocked, says why, sends nothing", async () => {
   rpc.mockImplementation(() => { onlineManager.setOnline(false); return lost(); });
   const first = await setup("club");
-  await act(async () => { await first.view.result.current.submit(sel()); });
+  await act(async () => { await first.view.result.current.submit(sel(), "u1"); });
   await flush();
   await act(async () => { await first.view.unmount(); });
   rpc.mockReset();
@@ -132,7 +147,7 @@ it("another club's screen while one is unresolved: blocked, says why, sends noth
   expect(other.view.result.current.blockedBy?.clubId).toBe("club");
   expect(other.view.result.current.locked).toBe(false);
   expect(other.view.result.current.problem).toBe(MESSAGES.blocked);
-  await act(async () => { await other.view.result.current.submit(sel("court2|18:00|60", "club-2")); });
+  await act(async () => { await other.view.result.current.submit(sel("court2|18:00|60", "club-2"), "u1"); });
   expect(rpc).not.toHaveBeenCalled();
 }, 15_000);
 
@@ -140,3 +155,12 @@ it("another club's screen while one is unresolved: blocked, says why, sends noth
 function reservationsRecheck() { reservations().recheckIfWaiting(); }
 
 afterAll(() => reservations().dispose());
+
+it("review of #197: every reservation call carries u1's own token, not whichever session is stored", async () => {
+  const { view } = await setup();
+  rpc.mockImplementation(lost);
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
+  await flush();
+  expect(mockHeaders.length).toBeGreaterThan(0);
+  expect(new Set(mockHeaders)).toEqual(new Set(["Authorization: Bearer jwt-u1"]));
+});

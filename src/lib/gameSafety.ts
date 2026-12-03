@@ -68,6 +68,24 @@ export async function reportMessage(rpc: Rpc, messageId: string, reason: ReportR
   } catch (e) { return safetyError(e); }
 }
 
+/**
+ * Report a player's profile photo (MatchSlot launch requirement: reporting inappropriate images). It is a player
+ * report (report_content 'player', reason 'inappropriate'), which 0101 already answers by keeping a copy of the
+ * photo with the report for the photo moderators; no new database reason. The note starts with "Profile photo" so a
+ * moderator sees at once what was reported; the player's own words follow it.
+ */
+export const PHOTO_REPORT_NOTE = "Profile photo";
+export function photoReportNote(note: string): string {
+  const n = note.trim();
+  return (n === "" ? PHOTO_REPORT_NOTE : `${PHOTO_REPORT_NOTE}: ${n}`).slice(0, REPORT_NOTE_MAX);
+}
+export async function reportPlayerPhoto(rpc: Rpc, profileId: string, note: string): Promise<string | null> {
+  try {
+    const { error } = await rpc("report_content", { p_kind: "player", p_target: profileId, p_reason: "inappropriate", p_note: photoReportNote(note) });
+    return error ? safetyError(error) : null;
+  } catch (e) { return safetyError(e); }
+}
+
 export async function blockPlayer(rpc: Rpc, profileId: string): Promise<string | null> {
   try {
     const { error } = await rpc("block_player", { p_profile: profileId });

@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { photoCaller } from "@/lib/playerPhoto/caller";
 import { UUID, fromPgBytea } from "@/lib/playerPhoto/shared";
 
 /**
@@ -8,17 +8,19 @@ import { UUID, fromPgBytea } from "@/lib/playerPhoto/shared";
  * "No photo" and "not allowed" are the same 404, so the endpoint does not tell a stranger whether someone has a photo.
  * Cached privately but revalidated every time (no-cache + ETag), so a block or a closed account takes effect at once;
  * a revalidation that still matches costs a 304 without the bytes.
+ *
+ * The website asks with its session cookie, the app with its Bearer access token (photoCaller); either way the
+ * database is asked AS the caller. A missing or refused token is the same 404, without asking the database.
  */
 const NONE = () => new Response(null, { status: 404, headers: { "Cache-Control": "private, no-store" } });
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!UUID.test(id)) return NONE();
-  const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return NONE();
+  const who = await photoCaller(request, { change: false });
+  if (!who.ok) return NONE();
 
-  const { data, error } = await supabase.rpc("player_photo", { p_subject: id });
+  const { data, error } = await who.caller.db.rpc("player_photo", { p_subject: id });
   if (error) {
     console.error(`player-photo: read failed (${error.code}: ${error.message})`);
     return new Response(null, { status: 500, headers: { "Cache-Control": "private, no-store" } });

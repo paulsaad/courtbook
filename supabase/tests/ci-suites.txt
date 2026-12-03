@@ -8,4 +8,9 @@ races/game_court_cancel_race.sh
 staff_day/realistic_day.sh
 web_accept_finish.sh
 rebrand/matchslot_texts.sh
+photo/player_photos.sh
+photo/player_photos_rollback.sh
+races/photo_races.sh
 chat_access/removed_blocked.sh
+races/photo_preapproval.sh
+apple/apple_tokens.sh
