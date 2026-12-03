@@ -1,6 +1,7 @@
+import { variantFromAppId } from "../lib/variant";
 import { CHECKING_MESSAGE, UNEXPECTED_REFUSAL } from "../lib/feePayment";
 import {
-  FEE_TERMS, PAYMENT_SERVER, afterReserve, feeCancelNote, feeLine, keepKeyAfterStart, keepKeyAfterStatus, payView, paymentConfig,
+  FEE_TERMS, PAYMENT_SERVER, PAYMENT_SERVER_BY_APP, afterReserve, feeCancelNote, feeLine, keepKeyAfterStart, keepKeyAfterStatus, payView, paymentConfig,
   readStart, readStatus, reservableInApp, safePaymentPage, startProblem, HOLD_ENDED_UNCERTAIN, releaseOutcome, type PaymentStatus } from "../lib/feePayment";
 import { PayController, paymentStorageKey, type PayDeps } from "../lib/payController";
 import { HELD_LABEL, reserveButton } from "../lib/reserveButton";
@@ -24,7 +25,21 @@ describe("G: the feature is off unless a build turns it on, and each app talks o
     // a development server given to a native build is ignored: it can never redirect an installed app
     expect(paymentConfig("app.courtbook.mobile", "1", "http://localhost:3000")).toMatchObject({ server: PAYMENT_SERVER.production });
     expect(PAYMENT_SERVER.staging).not.toEqual(PAYMENT_SERVER.production);
-    for (const s of Object.values(PAYMENT_SERVER)) expect(s).toMatch(/^https:\/\/[a-z0-9-]+\.vercel\.app$/);
+    for (const s of Object.values(PAYMENT_SERVER)) expect(s).toMatch(/^https:\/\/[a-z0-9.-]+$/);
+  });
+  it("round 5 (3 Dec): MatchSlot origins by installed identifier; CourtBook installs keep theirs; environments never cross", () => {
+    expect(PAYMENT_SERVER_BY_APP["app.matchslot.mobile"]).toEqual({ variant: "production", server: "https://matchslot.app" });
+    expect(PAYMENT_SERVER_BY_APP["app.courtbook.mobile"]).toEqual({ variant: "production", server: "https://courtbook-three.vercel.app" });
+    // staging stays on the current staging website until staging.matchslot.app serves the payment API
+    expect(PAYMENT_SERVER_BY_APP["app.matchslot.mobile.staging"].variant).toBe("staging");
+    expect(PAYMENT_SERVER_BY_APP["app.matchslot.mobile.staging"].server).not.toBe("https://matchslot.app");
+    for (const [id, e] of Object.entries(PAYMENT_SERVER_BY_APP)) {
+      expect([id, e.server.startsWith("https://")]).toEqual([id, true]);
+      if (e.variant === "staging") for (const live of Object.values(PAYMENT_SERVER_BY_APP).filter((x) => x.variant === "production")) expect(e.server).not.toBe(live.server);
+    }
+    // an identifier this build's variant rules don't know stays off, even if it has a server here
+    const known = (id: string) => paymentConfig(id, "1", undefined).enabled;
+    for (const id of Object.keys(PAYMENT_SERVER_BY_APP)) expect(known(id)).toBe(variantFromAppId(id) === PAYMENT_SERVER_BY_APP[id].variant);
   });
   it("outside a native build: only a plain localhost http origin; missing or anything else → off", () => {
     expect(paymentConfig(null, "1", "http://localhost:3000")).toEqual({ enabled: true, server: "http://localhost:3000", variant: null });
@@ -387,7 +402,7 @@ describe("D: the fee on the booking screen", () => {
   it("each payment status in words; unknown is never 'paid'", () => {
     expect(feeLine("paid", 1)).toEqual({ value: "$1.00 paid", note: "Paid online" });
     expect(feeLine("pending", 1).note).toBe("Awaiting payment");
-    expect(feeLine("refund_due", 1).note).toBe("Refund on its way");
+    expect(feeLine("refund_due", 1).note).toBe("Refund due");
     expect(feeLine("refunded", 1).note).toBe("Refunded");
     expect(feeLine("expired", 1).value).toBe("Not paid");
     for (const s of [undefined, null, "", "weird", "PAID"]) expect(feeLine(s, 1).value).not.toMatch(/paid$/i);

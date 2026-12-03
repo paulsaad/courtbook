@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { extraPaymentLine } from "@shared/checkoutTerms";
+import { REFUND_DUE_NOTE, refundLines, type MoneyRow } from "@shared/checkoutTerms";
 import { isMissingFunction } from "./safety";
 
 export type BookingDetail = {
@@ -110,29 +110,36 @@ export function usePayment(bookingId: string | undefined) {
 }
 
 /**
- * Money owed back on the player's own booking (my_booking_money, 0114): a confirmed booking never hides a refund
- * obligation (a duplicate or extra charge). The function missing (a database before 0114) → "unavailable" (nothing is
- * shown); any other failure is an error, so the screen says it couldn't check.
+ * Money owed back and refunded on the player's own booking (my_booking_money, 0114): one row per currency
+ * {currency, kept, owed_back, refunded}; no rows = nothing on record. Amounts in different currencies are never added
+ * and never assumed to be USD. The function missing (a database before 0114) → "unavailable" (nothing is shown); any
+ * other failure is an error, so the screen says it couldn't check — never "nothing owed".
  */
-export type BookingMoney = { feeKeptUsd: number; owedBackUsd: number; refundedUsd: number };
-export type BookingMoneyRead = { kind: "unavailable" } | { kind: "ok"; money: BookingMoney | null };
-type MoneyRpc = (fn: string, args: object) => PromiseLike<{ data: unknown; error: unknown }>;
-export async function fetchBookingMoney(bookingId: string, rpc: MoneyRpc = (fn, args) => supabase.rpc(fn, args)): Promise<BookingMoneyRead> {
-  const { data, error } = await rpc("my_booking_money", { p_booking: bookingId });
+export type BookingMoneyRead = { kind: "unavailable" } | { kind: "ok"; rows: MoneyRow[] };
+type MoneyRpc = (args: { p_booking: string }) => PromiseLike<{ data: unknown; error: unknown }>;
+export async function fetchBookingMoney(bookingId: string, rpc: MoneyRpc = (args) => supabase.rpc("my_booking_money", { p_booking: args.p_booking })): Promise<BookingMoneyRead> {
+  const { data, error } = await rpc({ p_booking: bookingId });
   if (error) { if (isMissingFunction(error)) return { kind: "unavailable" }; throw error; }
-  const r = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null | undefined;
-  if (!r) return { kind: "ok", money: null };
-  return { kind: "ok", money: { feeKeptUsd: Number(r.fee_kept_usd ?? 0), owedBackUsd: Number(r.owed_back_usd ?? 0), refundedUsd: Number(r.refunded_usd ?? 0) } };
+  const list = (Array.isArray(data) ? data : data ? [data] : []) as Record<string, unknown>[];
+  const rows: MoneyRow[] = [];
+  for (const r of list) {
+    const currency = typeof r.currency === "string" && r.currency.trim() ? r.currency.trim() : null;
+    const kept = Number(r.kept ?? 0), owedBack = Number(r.owed_back ?? 0), refunded = Number(r.refunded ?? 0);
+    // a row without its currency, or with an amount that isn't a number, can't be shown truthfully: an error, not zero
+    if (!currency || ![kept, owedBack, refunded].every(Number.isFinite)) throw new Error("my_booking_money: unreadable row");
+    rows.push({ currency, kept, owedBack, refunded });
+  }
+  return { kind: "ok", rows };
 }
 export function useBookingMoney(bookingId: string | undefined) {
   return useQuery({ queryKey: ["booking-money", bookingId], enabled: !!bookingId, queryFn: () => fetchBookingMoney(bookingId!) });
 }
 
-export const EXTRA_CHECK_FAILED = { label: "Extra charges", value: "Couldn't check", note: "We couldn't check for an extra charge on this booking. Open it again to check." };
-/** The row shown with a confirmed booking: an extra payment owed back or refunded; "couldn't check" when the read failed. */
-export function extraPaymentRow(read: "loading" | "failed" | "ready", r: BookingMoneyRead | undefined): { label: string; value: string; note: string } | null {
-  if (read === "failed") return EXTRA_CHECK_FAILED;
-  if (read === "loading" || !r || r.kind === "unavailable") return null;
-  const line = extraPaymentLine(r.money ? { owedBackUsd: r.money.owedBackUsd, refundedUsd: r.money.refundedUsd } : null);
-  return line ? { label: line.label, value: line.amount, note: line.note } : null;
+export const REFUND_CHECK_FAILED = { label: "Refunds", value: "Couldn't check", note: "We couldn't check for a refund due on this booking. Open it again to check." };
+/** The refund rows shown on a booking, whatever its status: one per currency and kind (due / refunded); "couldn't
+ *  check" when the read failed; nothing while loading or before 0114. */
+export function refundRows(read: "loading" | "failed" | "ready", r: BookingMoneyRead | undefined): { label: string; value: string; note?: string }[] {
+  if (read === "failed") return [REFUND_CHECK_FAILED];
+  if (read === "loading" || !r || r.kind === "unavailable") return [];
+  return refundLines(r.rows).map((l) => ({ label: l.label, value: l.amount, note: l.label === "Refund due to you" ? REFUND_DUE_NOTE : undefined }));
 }

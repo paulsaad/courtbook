@@ -10,7 +10,7 @@ import { Ticket, TicketRow } from "../../components/Ticket";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
-import { cancellation, extraPaymentRow, useBooking, useBookingMoney, usePayment } from "../../lib/bookings";
+import { cancellation, refundRows, useBooking, useBookingMoney, usePayment } from "../../lib/bookings";
 import { directionsUrl } from "@shared/places";
 import { money } from "../../lib/queries";
 import { paymentRow, type PaymentRead } from "../../lib/paymentStatus";
@@ -41,9 +41,10 @@ export default function Booking() {
   // demo clubs) is unchanged.
   const feeOnly = !atDesk && pay.data?.kind === "fee_only";
   const deskLike = atDesk || (b?.club.payment_mode === "fee_online" && pay.isSuccess && !pay.data);
-  // 0114: a confirmed booking with a payment also says any extra charge owed back or refunded, with the booking, never
-  // instead of it. Read only for the player's own confirmed booking that has a payment.
-  const moneyQ = useBookingMoney(signedIn && b && !atDesk && b.status === "confirmed" && pay.data ? b.id : undefined);
+  // 0114: any booking with a payment record says what is due back to the player and what has been refunded, one line
+  // per currency, whatever the booking's status (a cancelled booking can still have money owed back), and alongside a
+  // confirmed booking, never instead of it.
+  const moneyQ = useBookingMoney(signedIn && b && !atDesk && pay.data ? b.id : undefined);
   const queryClient = useQueryClient();
   const cancel = useCancellation({
     bookingId: p.id,
@@ -96,9 +97,9 @@ export default function Booking() {
       : b.status === "pending" ? "Waiting for payment" : b.status === "expired" ? "Not booked — the hold expired" : null;
   const payRead: PaymentRead = pay.isPending && pay.fetchStatus === "paused" ? "offline" : pay.isPending ? "loading"
     : pay.isError && !pay.data ? "failed" : pay.isError ? "stale" : "ready";
-  const extra = b.status === "confirmed" && pay.data
-    ? extraPaymentRow(moneyQ.isError || (moneyQ.isPending && moneyQ.fetchStatus === "paused") ? "failed" : moneyQ.isPending ? "loading" : "ready", moneyQ.data)
-    : null;
+  const refunds = pay.data
+    ? refundRows(moneyQ.isError || (moneyQ.isPending && moneyQ.fetchStatus === "paused") ? "failed" : moneyQ.isPending ? "loading" : "ready", moneyQ.data)
+    : [];
   const { retry: payRetry, ...paid } = paymentRow(payRead, pay.data, { court: price, fee: Number(b.fee_usd ?? 0) }, clock(pay.dataUpdatedAt));
 
   return (
@@ -144,7 +145,7 @@ export default function Booking() {
           // stale read are each said as such (lib/paymentStatus, #147)
           <TicketRow {...paid} />
         )}
-        {extra && <TicketRow label={extra.label} value={extra.value} note={extra.note} />}
+        {refunds.map((r) => <TicketRow key={`${r.label}·${r.value}`} label={r.label} value={r.value} note={r.note} />)}
         <TicketRow
           label={statusLine ? "Status" : "Cancellation"}
           value={statusLine ?? (freeCancel ? `Free until ${formatInTimeZone(cutoffAt, tz, "EEE HH:mm")}` : "Inside the cutoff")}
