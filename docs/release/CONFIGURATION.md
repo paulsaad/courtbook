@@ -28,8 +28,8 @@ each with its read-only preflight before and postcheck after, in **number order*
 |---|---|---|---|---|
 | M1 | **0103** table privileges (#170) | 0102 | `supabase/live/privileges_0103_*.sql` (mode all) | `supabase/rollback/0103_down.sql` (exact re-grant; separate approval) |
 | M2 | **0104** MatchSlot player texts (#190) | 0102 (independent of 0103) | `supabase/live/rebrand_0104_*.sql` | `supabase/rollback/0104_down.sql` |
-| M3 | **0105 → 0110** M12 payments (#199), one at a time | each the previous | `supabase/live/m12_*_{preflight,postcheck}.sql`; plan `docs/m12/STAGING-STEPS.md`. **Not wired yet:** `staging-db.yml` still refuses 0105–0110 and 0114 by name; a separate reviewed PR must add these steps (open item, blocks M3 and therefore D1) | per `docs/m12/PORT.md` |
-| M4 | **0111** photo pre-approval | 0101 | #207: `supabase/live/preapproval_0111_{preflight,postcheck}.sql` (status); own phrase `apply 0111 photo pre-approval on staging` / `… on live`; the preflight needs at least one photo moderator (C8) | forward only: `supabase/recovery/0111_pause_photo_uploads.sql` (the undo is local development only) |
+| M3 | **0105 → 0110** M12 payments (#199), one at a time | each the previous | `supabase/live/m12_*_{preflight,postcheck}.sql`; plan `docs/m12/STAGING-STEPS.md`, wired in **#210** (draft, on #199): own phrase `apply <number> payments on staging`, one per run, 0105 after 0103 and 0104, part-1 preflight, postcheck after commit | per `docs/m12/PORT.md` |
+| M4 | **0111** photo pre-approval | 0101 | #207: `supabase/live/preapproval_0111_{preflight,postcheck}.sql` (status); own phrase `apply 0111 photo pre-approval on staging` / `… on live`; the preflight needs an **operational** photo moderator (C8, signed in within 14 days) and the **hold** (uploads paused): 0111 lands as schema only; photos are activated separately (A1–A7 in `docs/release/gates-0111-0112.md`) | forward only: `supabase/recovery/0111_pause_photo_uploads.sql` (the undo is local development only) |
 | M5 | **0112** Apple token storage | 0086 | #207: `supabase/live/apple_0112_{preflight,postcheck}.sql` (status); own phrase `apply 0112 apple token storage on staging` / `… on live` | forward only: `supabase/recovery/0112_pause_capture.sql` (the undo is local development only) |
 | M6 | **0114** M12 platform fault and owed back (#199) | 0110 | `supabase/live/m12_7_0114_*.sql` | `supabase/rollback/0114_down.sql` (refuses once used) |
 
@@ -39,7 +39,9 @@ each with its read-only preflight before and postcheck after, in **number order*
   - 0103 and 0104 are wired in their own PRs (#170 and #190), on staging and live.
   - 0111 and 0112 are wired in **#207** (draft), on staging and live. Each needs its own typed phrase, and the staging and live phrases differ. Each has a read-only preflight and postcheck and forward recovery only. Details: `docs/release/gates-0111-0112.md`.
   - #207 also closes the generic path: staging refuses any migration from 0099 on that has no reviewed step.
-  - M12 (0105–0110, 0114) has its checks and step map in #199. **Its staging steps are not wired:** the workflow refuses them, so M3 needs one more reviewed PR.
+  - M12 (0105–0110, 0114) is wired on staging in **#210** (stacked on #199); live has no payment step.
+  - **Rehearsed together:** `.github/tests/staging-release-sequence.sh` on `cand/3dec-integration` applies 0103 → 0114 through the workflow's own apply step from 0102 + seed, each authorized, checked and recorded. At the end, every postcheck passes, the existing money is unchanged, photos are still held, and the schema equals a straight build.
+  - **Old clients:** the deployed staging website and its app (`staging-web` `3d17d7a`) were checked by stage-compat at every stage 0103 → 0114 against 0102: 0 missing, 0 regressions.
 
 ## 2. Application deployment order
 
@@ -63,7 +65,7 @@ call is deployed.
 | C4 | Email provider (Resend) | domain verified; staging credential (R3), live credential (R5) | **Staging done 3 Dec**: region eu-west-1, sending only, tracking off, a dedicated staging API key (held by Paul). Live credential: R5 |
 | C5 | Vercel domains | `staging.matchslot.app` on `staging-web` (R1/R3); `matchslot.app` and `www` on production (R5) | **Staging done 3 Dec** (project courtbook-staging, Preview, branch `staging-web`; the old CourtBook site is still served, no new deployment). Production: R5 |
 | C6 | Supabase auth, staging then live | SMTP to the provider; Site URL; redirect entries (add MatchSlot, keep CourtBook until R6); Apple provider client ID; manual identity linking on | **Staging done 3 Dec** (`pwznauyioqykdwodwpvx`): SMTP `smtp.resend.com:465`, sender `noreply@mail.matchslot.app` "MatchSlot Staging" (code delivered to the Inbox, SPF/DKIM/DMARC pass); Site URL `https://staging.matchslot.app`; added `https://staging.matchslot.app/auth/callback*` and `matchslot-staging://auth-callback`, the three older entries kept; Apple provider on, client ID `app.matchslot.mobile.staging`, no OAuth secret (native only), users without email off, manual linking on. Email code and Google verified. Live: unchanged (R5) |
-| C6b | Supabase auth email templates, staging then live | Magic Link and Confirm signup still say CourtBook (staging: "CourtBook Staging"). Replace with `docs/release/email/staging-*.html` (staging) and `production-*.html` (live): code only (`{{ .Token }}`, `{{ .Email }}`), subjects "Your MatchSlot sign-in code" / "Welcome to MatchSlot — your sign-in code" (staging: "MatchSlot Staging"). First read the project's Email OTP Expiration: the text says 1 hour, so it must be 3600 s or the sentence is changed. Copy the current text before replacing (undo). Verify: one code email each, from a test address | Staging: next, separate approval. Live: R5 |
+| C6b | Supabase auth email templates, staging then live (exact staging subjects, HTML, previews, checks and steps: `docs/release/staging-signin-alert-and-email.md`) | Magic Link and Confirm signup still say CourtBook (staging: "CourtBook Staging"). Replace with `docs/release/email/staging-*.html` (staging) and `production-*.html` (live): code only (`{{ .Token }}`, `{{ .Email }}`), subjects "Your MatchSlot sign-in code" / "Welcome to MatchSlot — your sign-in code" (staging: "MatchSlot Staging"). First read the project's Email OTP Expiration: the text says 1 hour, so it must be 3600 s or the sentence is changed. Copy the current text before replacing (undo). Verify: one code email each, from a test address | Staging: next, separate approval. Live: R5 |
 | C6c | Support replies | Branded outgoing replies from `support@matchslot.app` | Not configured. Until then replies go from the support Gmail; say so in WP9 I5 |
 | C7 | Vercel environment, staging then production (different values) | `SITE_URL`; `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_CLIENT_ID`, `APPLE_SIGNIN_KEY`, `DELETION_INTENT_SECRET`; `APPLE_TOKEN_KEY`, `APPLE_TOKEN_KEY_ID`; `CRON_SECRET`; `PAYMENT_SITE_URL` (M12) | Staging: `SITE_URL=https://staging.matchslot.app`, `APPLE_TEAM_ID=28GH75WDR6`, `APPLE_KEY_ID=X8DYDFWYT9`, `APPLE_CLIENT_ID=app.matchslot.mobile.staging` (production: `app.matchslot.mobile`); the key values are entered by Paul only. **Leave `APPLE_TOKEN_KEY`/`_ID` unset** for the first Apple tests (capture stays off), and leave `CANONICAL_ORIGIN`/`OLD_HOSTS` unset on staging |
 | C8 | Database settings (not secrets) | at least one **photo moderator** (`docs/profile-photo/MODERATION.md`) before 0111 serves players | with M4; #207's preflight refuses 0111 without one |
@@ -97,7 +99,7 @@ Setting a variable does nothing until the next deployment, which is its own appr
 | G6 | Website visual acceptance (#190): actual renders reviewed; optionally a Preview deployment (separate approval, test environment, old-address move off) | merging #190 |
 | G7 | Old-address move: `matchslot.app` serves; sign-in verified on it (C6 live); `support@` delivers; `/api` and `/api/native/pay/*` answer on it | setting `CANONICAL_ORIGIN`/`OLD_HOSTS` |
 | G8 | Real payments: provider answers, merchant account, security review, legal review of terms and refund policy | any switch in the M12 rows of §4 beyond simulated |
-| G9 | Store submissions: store and legal review (WP9) complete | D4 |
+| G9 | Store submissions: store and legal review (WP9) complete. Decided 3 Dec: store name **MatchSlot**, tagline **FIND • BOOK • PLAY**, support URL `https://matchslot.app/support`, support email `support@matchslot.app`. **Before submission:** the production support page answers at that URL (D3, domain attached), and an outgoing reply from `support@matchslot.app` is verified (branded replies, C6c). Photo retention and fee terms: separate review | D4 |
 
 ## Order of the whole staging release (R3)
 
@@ -108,16 +110,17 @@ M1 → M2 → M3 → M4 → M5 → M6 (each G1) → C6 staging, C7 staging, C8 �
 | # | Action | Who | Needs | Proof |
 |---|---|---|---|---|
 | S0 | Merge, in dependency order, each PR once it is approved: #170, #190, #203, #199, #207 (and Aux's app PRs) | Main/Aux | approvals; the rehearsal on `cand/3dec-integration` | CI green on each merge commit |
-| S1 | The PR wiring M12's staging steps (0105–0110, 0114), with a step rehearsal like `staging-0111-0112-steps.sh` | Main | review | its tests |
+| S1 | #210: M12's staging steps (0105–0110, 0114) | Main (done, draft) | review | `staging-m12-steps.sh`, `staging-release-sequence.sh` |
 | S2 | Staging backup ("Database backup (verified)", source staging) | Paul approves | — | kept line + sha256 |
 | S3 | `apply` 0103, then 0104 (any order; each after 0102) | Paul approves each | S0 | preflight, postcheck |
 | S4 | `apply` 0105 … 0110, one per run | Paul approves each | S1, S2 | each pair of checks |
-| S5 | C8: one photo moderator on staging; then `apply` 0111 with its phrase | Paul | S0 | 0111 checks (F5 passes) |
+| S5 | C8: one photo moderator on staging, who signs in there; the hold (`0111_pause_photo_uploads.sql`); then `apply` 0111 with its phrase (schema only) | Paul | S0 | 0111 checks (F5 operational, F6 held) |
 | S6 | `apply` 0112 with its phrase | Paul | S0 | 0112 checks |
 | S7 | `apply` 0114 | Paul | S4 | 0114 checks |
 | S8 | C6b staging templates; C7 staging variables (no `APPLE_TOKEN_KEY`) | Paul | — | one code email (G4) |
 | S9 | D1: `staging-web` set to the merged integration head by the same release procedure as `3d17d7a`, then `deployed_accept` with that sha | Paul approves | S3–S8 all green | deployed_accept PASS; website stage-compat at the then staging stage: 0 missing |
-| S10 | G2 (deletion retry on staging, heartbeat), G3 (monitoring test event) | Paul approves | S9 | worker_check; Sentry event |
+| S10 | G2 (deletion retry on staging, heartbeat), G3 (monitoring test event), Sentry rule N1 (staging) | Paul approves | S9 | worker_check; Sentry event; N1 test notification |
+| S10b | Photos: O1 (the moderator opens `/admin/photos`), then activation (resume uploads), then O2 | Paul approves the resume | S9 | A5–A7 |
 | S11 | D2: Android staging APK and iOS staging ad hoc build from the same head | Paul authorizes each EAS build | S9, S10 | the build checks; installs |
 | S12 | G5 device acceptance (A17, iPhone): sign-in incl. Apple AP1–AP10, deletion, photos, payments (simulated), branding | Paul | S11 | results sheet |
 
