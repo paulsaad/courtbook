@@ -15,7 +15,7 @@ where store answers live; this PR only adds a pointer there (the photo rows arri
 | I2 | Bundle / package | `app.courtbook.mobile` | `app.matchslot.mobile` (staging `.staging`) | decided |
 | I3 | Privacy, terms, deletion URLs | `https://<domain>/…` | `https://matchslot.app/privacy`, `/terms`, `/delete-account` | decided (live at R5) |
 | I4 | Support URL (Apple, required) | open | `https://matchslot.app/support` (the page exists: `src/app/support/page.tsx`; MatchSlot wording with #190) | Paul confirms |
-| I5 | Contact email (Google, required) | `courtbook.contact@gmail.com` | `support@matchslot.app` (after DNS forwarding works) | Paul |
+| I5 | Contact email (Google, required) | `courtbook.contact@gmail.com` | `support@matchslot.app`: forwarding verified 3 Dec (the first test landed in Spam: mark it Not spam / add a filter). Replies still go out from the Gmail until branded replies are set up | Paul confirms |
 | I6 | Listing text, reviewer "CourtBook Review Club", iOS location string | CourtBook | MatchSlot wording (the app's strings are changed in #193) | Paul approves the listing |
 | I7 | Screenshots, feature graphic | none | from the MatchSlot store builds; Google 512 px icon from the approved Google Play visual | after R3 builds |
 

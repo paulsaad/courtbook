@@ -22,11 +22,45 @@ why it matters for the pilot, and the smallest fix. Nothing here is configured o
 |---|---|---|---|---|
 | M1 | The Sentry alert rules exist only as proposals: deletion attention (R2, `m2-deletion-alert-proposal.md`) and the runbook's A1–A4. Not verified as configured on production | A stuck deletion or a site outage would be seen only by chance | Paul, with approval: create/confirm the rules; I verify read-only (rule list) | Paul / Main |
 | M2 | The new **Apple 0112** and **M12 payment** messages are not in any alert rule (`appleRevocationExpired`, `appleTokenKeyUnavailable`, `appleRevokeFailed`, `paymentConflict`, `paymentReconcile`) | Apple requires revocation; a payment conflict is money | Add them to the same email rule as R2 (one rule, message filter "account: Apple" and "payment:") when each feature is activated | Paul (configuration) |
-| M3 | **Photo moderation backlog has no signal.** With 0111, a player's new photo waits for a moderator; nothing tells anyone that photos are waiting | Players see "Waiting for approval" indefinitely if no one looks | Pilot: the moderator checks `/admin/photos` daily (runbook line). Later: a count on the admin home and an alert after 24 h waiting | Main (runbook now) |
-| M4 | **Platform-fault refunds (0114) have no admin screen**: `admin_platform_fault` requires a signed-in admin, so without a screen it is run in the SQL editor as that admin (runbook §7) | Only matters once fee payments are live | Runbook procedure (SQL, two-person check) until a screen is justified; no UI now (no new features) | Main (runbook) |
-| M5 | Sign-in email failures (Supabase mailer errors) are not alerted (the 26 Nov "E1 Auth mailer-error alert" item) | With Resend's daily cap, codes can stop arriving silently | Paul: the Supabase Auth log alert, or a daily read of the provider's dashboard during the pilot | Paul |
+| M3 | **Photo moderation backlog has no signal.** With 0111, a player's new photo waits for a moderator | Players see "Waiting for approval" indefinitely if no one looks | **#208 (draft):** the admin home shows moderators the count and the oldest wait, red after 24 h. Runbook: the moderator checks `/admin/photos` daily. An email after 24 h needs a scheduled job (separate decision) | Main (#208) |
+| M4 | **Platform-fault refunds (0114) had no admin screen** | Matters once fee payments are live | **#209 (draft, stacked on #199):** `/admin/payments` → "A problem on our side": booking id or link + reason → confirmation → `admin_platform_fault`. Refusals are worded; an unknown outcome reloads and says to check first. Runbook §7 SQL stays as the fallback | Main (#209) |
+| M5 | Sign-in email failures are not alerted | Codes can stop arriving silently (provider cap, SMTP failure) | The website already reports every 5xx from sending a code as `auth: sign-in code could not be sent` (tags `code`, `status`; no address). **Rule N1 below** emails Paul. Paul also checks two limits, read only: Supabase staging → Authentication → Rate Limits → emails per hour (custom SMTP), and Resend's plan daily cap. A rejected send is reported; a later bounce at Resend is not (Resend webhooks would be a separate decision) | Paul (configuration, after approval) |
 | M6 | The monitoring test messages still say "CourtBook monitoring test" | Cosmetic, internal only | Rename with the next monitoring change; Sentry filters must follow | Main, later |
 | M7 | The retention sweep runs only where `deletion-retry` runs; that schedule is inactive on Preview branches | A Preview with 0112 applied and tokens stored would keep them past 72 h | Release rule (already in `docs/release/CONFIGURATION.md` §4): 0112 only where the schedule is enabled | release gate |
+
+### Proposed Sentry configuration (exact; NOT applied; each rule is Paul's GO)
+
+Project `courtbook-web` (Developer plan: email only, one member). The rules applied on 30 Nov are unchanged:
+- A1–A2;
+- "Deletion worker missed/failed" (1535309);
+- P2 "Deletion needs attention" (1555883).
+
+Every new rule:
+- is an **issue alert**, action **send a notification to Paul (email)**;
+- has trigger **"A new event is captured"** (every event);
+- has filter match **any**, with each filter set to **"The event's message value equals"** the exact fixed text below.
+
+| Rule (name) | Environment | Message filters (equals, any of) | Action interval | When to create |
+|---|---|---|---|---|
+| **N1 Sign-in code not sent** | `staging`, then a copy for `production` at R5 | `auth: sign-in code could not be sent` | 30 min | now for staging (the staging SMTP is live) |
+| **N2 Apple revocation needs attention** | the environment where capture is switched on | `account: Apple token revocation gave up after 72 hours` · `account: Apple token key not configured on this server` · `account: stored Apple token could not be decrypted` · `account: Apple revocation outcome not recorded` · `account: Apple token revocation failed` | 60 min | with 0112 capture (§4 of the release configuration), not before |
+| **N3 Payment needs attention** | `staging` for the simulated M12 acceptance; `production` only with G8 | `payment: provider records conflict with a recorded charge` · `payment: reconciliation run needs attention` | 5 min | staging: with M3; production: G8 |
+
+**Test for each rule, after creating it.** Use the same method as T1 on 30 Nov.
+1. Send one synthetic event to the rule's environment, carrying only:
+   - the fixed message;
+   - the environment;
+   - `area` and `code=test`;
+   - `test=synthetic`;
+   - no user.
+2. Expect exactly one email for the rule.
+3. Then send a control event with a different fixed message. Expect no email for the rule.
+4. Leave the synthetic issues unresolved, as with WEB-J.
+
+**Not proposed:**
+- an alert on `booking: unexpected error` (noise; A1 covers new issues);
+- on `auth: code exchange failed` (seen in normal use when a link is opened twice);
+- the photo backlog (#208 shows it in the admin, not by email).
 
 ## 2. Staff workflows (club desk)
 
