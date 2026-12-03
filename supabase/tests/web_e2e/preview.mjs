@@ -56,6 +56,21 @@ try {
       await page.screenshot({ path: `${OUT}/${name}`, fullPage: vp === "mobile" });
       const final = new URL(page.url()).pathname;
       index.push({ name, who: who ?? "signed out", path, final, status: typeof res?.status === "function" ? res.status() : "?" });
+      if (file === "11-staff-calendar" && vp === "mobile") {
+        // review 3 Dec: the desk calendar on a phone: the court columns scroll sideways and stay readable. Scroll the
+        // widest sideways-scrolling area to its right end and record what a desk person can reach (actual render).
+        const m = await page.evaluate(() => {
+          const els = [...document.querySelectorAll("*")].filter((e) => e.scrollWidth > e.clientWidth + 4 && /(auto|scroll)/.test(getComputedStyle(e).overflowX));
+          const el = els.sort((a, b) => b.scrollWidth - a.scrollWidth)[0];
+          if (!el) return { scrollable: false };
+          const before = el.scrollLeft; el.scrollLeft = el.scrollWidth;
+          return { scrollable: true, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, moved: el.scrollLeft - before, headersVisible: [...el.querySelectorAll("div")].map((d) => d.textContent ?? "").filter((t) => /^Tennis \d/.test(t)).length };
+        });
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `${OUT}/11b-staff-calendar-mobile-scrolled-right.png` });
+        index.push({ name: "11b-staff-calendar-mobile-scrolled-right.png", who, path, final, status: "actual render after sideways scroll", measured: m });
+        console.log(`11b-staff-calendar-mobile-scrolled-right.png  ${JSON.stringify(m)}`);
+      }
       console.log(`${name}  ${who ?? "signed out"}  ${path} → ${final}  [${index.at(-1).status}]`);
       await ctx.close();
     }
