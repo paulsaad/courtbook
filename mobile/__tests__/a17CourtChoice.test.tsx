@@ -161,7 +161,7 @@ describe("the automatic court (review of #186, 2 Dec): selected for the player, 
     await fireEvent.press(screen.getByTestId("reserve-button"));
     await act(async () => {});
     expect(mockRes.submit).toHaveBeenCalledTimes(1);
-    expect(mockRes.submit).toHaveBeenCalledWith(expect.objectContaining({ courtId: "k2", courtName: "Padel 2" }));
+    expect(mockRes.submit).toHaveBeenCalledWith(expect.objectContaining({ courtId: "k2", courtName: "Padel 2" }), "me");
   });
 
   it("while a reservation is out the selection is frozen: a refresh that takes the court changes and clears nothing", async () => {
