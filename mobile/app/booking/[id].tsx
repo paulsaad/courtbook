@@ -20,7 +20,7 @@ import { useCancellation } from "../../lib/cancel";
 import { ClubContactAction } from "../../components/ClubContactAction";
 import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
 import { color, font, radius, space } from "../../lib/theme";
-import { useSportName } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 
 /**
  * One of the player's bookings: the confirmation right after reserving (?new=1) and the detail

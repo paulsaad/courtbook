@@ -29,7 +29,7 @@ import { haptic } from "../../lib/haptics";
 import { missingForBooking, useMyProfile } from "../../lib/myProfile";
 import { bookingDays, shortDate } from "../../lib/days";
 import { color, font, radius, space } from "../../lib/theme";
-import { useSportName } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 
 /**
  * A club's availability, times first (approved design 3). Every free/not-free state comes from

@@ -14,7 +14,7 @@ import {
 import { color, font, radius, space } from "../lib/theme";
 import { haptic } from "../lib/haptics";
 import { fade } from "../lib/motion";
-import { useSportName } from "../lib/sports";
+import { useSportName } from "../lib/sportNames";
 
 /**
  * The club's Info tab, built to the approved design "CourtBook — Club Info (Definitive Master)"

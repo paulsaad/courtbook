@@ -7,7 +7,7 @@ import { boardCard, NO_COURT } from "../../lib/gameFormat";
 
 import { color, font, radius, space } from "../../lib/theme";
 import type { OpenGameRow } from "../../lib/gameTypes";
-import { useSportName } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 
 /**
  * One game on the Find a game board (approved Stitch export 14, "time first"). The whole card is one

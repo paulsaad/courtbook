@@ -7,7 +7,7 @@ import { Icon } from "../Icon";
 import { useAgenda } from "../../lib/bookings";
 
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
-import { useSportName } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 
 /**
  * GR-9 "Link another existing booking": the organiser's own upcoming confirmed bookings (my_agenda,

@@ -29,7 +29,7 @@ import { DeleteAccount } from "../../components/DeleteAccount";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
-import { useSportName } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 
 /**
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update

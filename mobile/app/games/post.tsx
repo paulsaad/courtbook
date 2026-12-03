@@ -20,7 +20,8 @@ import {
 } from "../../lib/postGame";
 import { newMessageId as newKey } from "../../lib/chat";
 import { color, radius, space } from "../../lib/theme";
-import { useSports, useSportName } from "../../lib/sports";
+import { useSports } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 import { NO_COURT } from "../../lib/gameFormat";
 
 const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed");

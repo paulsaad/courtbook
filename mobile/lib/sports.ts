@@ -1,7 +1,8 @@
-import { QueryClientContext, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { useCallback, useContext } from "react";
 import { sportName } from "./days";
+import { CATALOGUE_STALE_MS, sportsKey, type Catalogue, type CatalogueSport } from "./sportNames";
+export { CATALOGUE_STALE_MS, sportsKey, useSportName, type Catalogue, type CatalogueSport } from "./sportNames";
 
 /**
  * The sports catalogue (admin-managed, F15): which sports players can choose, by display name, alphabetically (F16).
@@ -11,7 +12,6 @@ import { sportName } from "./days";
  * becomes the display name everywhere (lib/days.ts sportName), so a renamed sport reads as renamed and a deactivated one
  * keeps its name on old bookings and games (#203).
  */
-export type CatalogueSport = { code: string; name: string };
 
 // Only sports active everywhere. Table tennis is left out (I-7, #108 review): it starts inactive (0100) and appears from
 // the catalogue once an admin activates it, so an app that cannot read the catalogue never offers it early.
@@ -36,10 +36,7 @@ export function catalogueNameMap(rows: { code: string; name_en: string | null }[
   return m;
 }
 
-export const sportsKey = ["sports-catalogue"] as const;
 
-/** The whole catalogue, as one React Query entry: the active choices and every row's name (inactive included). */
-export type Catalogue = { choices: CatalogueSport[]; names: Map<string, string> };
 
 /**
  * Refreshed like every other read (lib/query.ts): when the app comes back to the foreground or a screen asks again,
@@ -47,7 +44,6 @@ export type Catalogue = { choices: CatalogueSport[]; names: Map<string, string> 
  * within minutes, without a restart: every screen reads the names through this query (useSportName), so a new answer
  * re-renders them.
  */
-export const CATALOGUE_STALE_MS = 10 * 60 * 1000;
 
 export function useCatalogue() {
   return useQuery({
@@ -68,18 +64,6 @@ export function useCatalogue() {
 /** Active sports, alphabetical: the choices. Until the catalogue loads (or if it can't), the sports this version knows. */
 export function useSports(): CatalogueSport[] {
   return useCatalogue().data?.choices ?? KNOWN_SPORTS;
-}
-
-/** code → the display name: the catalogue's (any sport, deactivated included) once loaded, else the readable code. */
-export function useSportName(): (code: string) => string {
-  // A label never breaks a screen: outside a query client (a component rendered on its own) the readable code name is
-  // used. In the app the root provider is always there, so this is the catalogue, live.
-  const client = QueryClientContext ? useContext(QueryClientContext) : undefined;
-  return client ? useCatalogueNames() : sportName;
-}
-function useCatalogueNames(): (code: string) => string {
-  const names = useCatalogue().data?.names;
-  return useCallback((code: string) => (code && names?.get(code)) || sportName(code), [names]);
 }
 
 /** Mounted once at the root: starts the catalogue read at launch, so names are the admin's from the first screens. */

@@ -7,7 +7,7 @@ import { SportMark } from "../SportMark";
 import { NO_COURT } from "../../lib/gameFormat";
 import { color, font, radius, space } from "../../lib/theme";
 import type { DetailSection } from "../../lib/gameScreens";
-import { useSportName } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 
 /** Like the booking ticket: the time stays on one line and follows text size only this far (F7). */
 export const HERO_TIME_MAX_SCALE = 1.2;

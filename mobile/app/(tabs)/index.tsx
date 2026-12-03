@@ -20,7 +20,7 @@ import { BEIRUT, useDaySlots } from "../../lib/queries";
 
 import { badgeText, unreadCount, useActivity } from "../../lib/activity";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
-import { useSportName } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 
 /**
  * Home (approved design 1R): book a court first, then the player's next booking. Everything shown is

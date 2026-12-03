@@ -16,7 +16,7 @@ import { GAME_WRITES_AVAILABLE, useGameActions, type GameEdit } from "../../lib/
 import { editLimits, editNote } from "../../lib/gameEdit";
 import { MAX_PLAYERS, NOTE_MAX } from "../../lib/postGame";
 import { color, space } from "../../lib/theme";
-import { useSportName } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 
 const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed");
 

@@ -22,7 +22,7 @@ import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesA
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
 import { useQueryClient } from "@tanstack/react-query";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
-import { useSportName } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 
 /**
  * Game chat (docs/m3/04-ux-spec.md §4.5, J8). For the organiser and accepted players; everything it
