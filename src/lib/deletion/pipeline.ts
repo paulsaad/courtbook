@@ -32,7 +32,19 @@ export type DeletionDeps = {
    *  app closed it directly) and raise `appleRevocationSkipped`. Never blocks D. In serviceDeps only when E1 is
    *  configured (routeDeps.appleRevocationHook); today it is not. */
   appleRevocation?: AppleRevocationHook;
+  /** 0112: revoke the account's stored Apple tokens before D removes the sign-in (bounded by APPLE_TOKEN_MS; whatever
+   *  is left goes to the retry schedule for up to 72 hours). Must never throw past its bound. In serviceDeps only when
+   *  Sign in with Apple AND the token key are configured (routeDeps.appleTokenHook); today neither is. */
+  appleTokens?: AppleTokenHook;
 };
+
+export type AppleTokenHook = {
+  /** "revoked": every Apple identity on the account revoked now; "pending": left for the retry schedule; "none": no
+   *  stored token. Records the outcome on the sign-in (so the older-app check below does not alert for it). */
+  revoke: (id: string, signal: AbortSignal) => Promise<"revoked" | "pending" | "none">;
+};
+/** Revoking stored tokens may take at most this long before D goes ahead (never delays deletion beyond it). */
+export const APPLE_TOKEN_MS = 8_000;
 
 export type AppleRevocationHook = {
   /** The sign-in's Apple link and whether a revocation outcome is already recorded on it. null: could not read. */
@@ -63,7 +75,7 @@ async function noteAppleRevocation(subject: string, hook: AppleRevocationHook, m
 }
 
 export type Outcome =
-  | { result: "done" }
+  | { result: "done"; apple?: "revoked" | "pending" | "none" }
   | { result: "held"; reason: string | null }
   | { result: "skipped"; reason: string }          // busy, leased, held (nothing to do), done, cancelled, none
   | { result: "failed"; step: Step; code: string }
@@ -146,6 +158,12 @@ export async function processDeletion(subject: string, deps: DeletionDeps): Prom
 
     // D (first, E1: notice an Apple link that was never revoked, while the sign-in record still exists; never blocks)
     stop = await renew("auth_delete"); if (stop) return stop;
+    let apple: "revoked" | "pending" | "none" | undefined;
+    if (deps.appleTokens) {
+      const hook = deps.appleTokens;
+      const r = await bounded(APPLE_TOKEN_MS, (signal) => hook.revoke(subject, signal));
+      apple = r.done ? r.value : "pending";     // timed out or failed: the tokens stay due; the retry schedule continues
+    }
     if (deps.appleRevocation) await noteAppleRevocation(subject, deps.appleRevocation);
     const del = await deps.deleteUser(subject);
     if (del.error && !notFound(del.error)) return await fail("auth_delete", "failed");
@@ -154,7 +172,7 @@ export async function processDeletion(subject: string, deps: DeletionDeps): Prom
     stop = await renew("finish"); if (stop) return stop;
     const fin = await deps.rpc("finish_account_deletion", { p_subject: subject });
     if (fin.error) return await fail("finish", dbCode(fin.error));
-    return { result: "done" };
+    return apple ? { result: "done", apple } : { result: "done" };
   } catch {
     // a thrown network error: unknown step outcome; every step is repeatable, so record and let a later run continue
     return await fail("record", "exception").catch(() => ({ result: "failed", step: "record", code: "exception" }) as Outcome);
@@ -174,5 +192,7 @@ export async function serviceDeps(): Promise<DeletionDeps> {
     // E1 older-app check before D: undefined (off) unless Sign in with Apple deletion is configured. Loading it can
     // never stop the deletion: any failure means no check.
     appleRevocation: await import("@/lib/apple/routeDeps").then((m) => m.appleRevocationHook()).catch(() => undefined),
+    // 0112 stored-token revocation before D: undefined (off) unless Apple and APPLE_TOKEN_KEY are configured
+    appleTokens: await import("@/lib/apple/routeDeps").then((m) => m.appleTokenHook()).catch(() => undefined),
   };
 }

@@ -82,7 +82,9 @@ describe("Booking page", () => {
     from.mockImplementation((table: string) => {
       const chain: Record<string, unknown> = {};
       chain.select = () => chain; chain.eq = () => chain;
-      // the booking's own payment record (read for every booking since round 7): none — a pay-at-the-club booking
+      // the booking's own payment record (read for every booking since round 7): none — a pay-at-the-club booking;
+      // the sports catalogue (#205): its own read, empty
+      chain.order = async () => ({ data: [], error: null });
       chain.maybeSingle = async () => table === "payments" ? { data: null, error: null } : answers.length > 1 ? answers.shift()! : answers[0];
       return chain;
     });

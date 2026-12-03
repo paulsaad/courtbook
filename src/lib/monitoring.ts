@@ -43,6 +43,10 @@ export const SAFE_MESSAGES = {
   appleIdentityRejected: "account: Apple identity rejected",
   appleCloseResultUnknown: "account: closing result unknown",
   appleRevocationMarkFailed: "account: Apple revocation outcome not recorded",
+  appleRevocationExpired: "account: Apple token revocation gave up after 72 hours",
+  appleTokenUnreadable: "account: stored Apple token could not be decrypted",
+  appleTokenNotStored: "account: Apple token not stored",
+  appleTokenKeyUnavailable: "account: Apple token key not configured on this server",
   testServer: "CourtBook monitoring test (server)",
   testBrowser: "CourtBook monitoring test (browser)",
 } as const;
@@ -80,13 +84,7 @@ export function safeText(text: unknown, exceptionType?: string): string {
 
 /** Every page and route of the website (src/app). Kept in step with the folders by monitoring.routes.test.ts. */
 export const ROUTES = [
-  "/api/account/apple-delete", "/api/account/apple-delete/intent", "/api/account/close", "/api/admin/delete-account",
-  "/api/admin/photo-evidence/[id]", "/api/admin/photo-review/[profile]/[version]", "/api/club-media", "/api/health",
-  "/api/internal/deletions/retry", "/api/internal/payments/sweep", "/api/monitoring/test", "/api/native/pay/start",
-  "/api/native/pay/status", "/api/notify/email", "/api/pay/callback/[provider]", "/api/pay/simulate",
-  "/api/pay/start", "/api/payments.csv", "/api/player-photo", "/api/player-photo/[id]", "/api/player-photo/pending",
-  "/", "/account-closed", "/admin", "/admin/clubs/[slug]", "/admin/deletions", "/admin/monitoring",
-  "/admin/payments", "/admin/photos", "/admin/reports", "/age",
+  "/", "/account-closed", "/admin", "/admin/clubs/[slug]", "/admin/deletions", "/admin/monitoring", "/admin/payments", "/admin/photos", "/admin/reports", "/age", "/api/account/apple-delete", "/api/account/apple-delete/intent", "/api/account/apple-token", "/api/account/close", "/api/admin/delete-account", "/api/admin/photo-evidence/[id]", "/api/admin/photo-review/[profile]/[version]", "/api/club-media", "/api/health", "/api/internal/deletions/retry", "/api/internal/payments/sweep", "/api/monitoring/test", "/api/native/pay/start", "/api/native/pay/status", "/api/notify/email", "/api/pay/callback/[provider]", "/api/pay/simulate", "/api/pay/start", "/api/payments.csv", "/api/player-photo", "/api/player-photo/[id]", "/api/player-photo/pending",
   "/auth/callback", "/auth/signout", "/bookings", "/bookings/[id]", "/club/[slug]", "/club/[slug]/coaches",
   "/club/[slug]/info", "/club/[slug]/matches", "/coach", "/coaches", "/coaches/[id]", "/courts", "/delete-account",
   "/details", "/levels", "/login", "/matches/[id]", "/me", "/notifications", "/pay/[id]", "/pay/app-return",

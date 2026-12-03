@@ -37,11 +37,12 @@ const UNCERTAIN = "We couldn't confirm whether your game was posted. Check again
 
 /** The clubs read answers in turn with `answers` (the last one repeats). */
 function clubsServer(...answers: Answer[]) {
-  from.mockImplementation(() => {
+  from.mockImplementation((table: string) => {
     const chain: Record<string, unknown> = {};
     for (const m of ["select", "eq", "order", "in", "gte", "is"]) chain[m] = () => chain;
+    // the sports catalogue (its own read, #203/#205): empty, so the sports this version knows are used
     chain.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
-      Promise.resolve(answers.length > 1 ? answers.shift()! : answers[0]).then(res, rej);
+      Promise.resolve(table === "sports" ? { data: [], error: null } : answers.length > 1 ? answers.shift()! : answers[0]).then(res, rej);
     return chain;
   });
 }

@@ -31,3 +31,4 @@ races/deletion_lock_order.sh
 payments/platform_fault_owed.sh
 payments/m12_checks.sh
 races/photo_preapproval.sh
+apple/apple_tokens.sh

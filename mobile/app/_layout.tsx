@@ -12,6 +12,7 @@ import { makeQueryClient, wireAppLifecycle } from "../lib/query";
 import { trackPath } from "../lib/authRecovery";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { PendingReservationWatcher } from "../components/PendingReservation";
+import { SportsCatalogueLoader } from "../lib/sports";
 import { TestFaultBanner } from "../components/TestFaultBanner";
 import { ConnectionBlocked } from "../components/ConnectionBlocked";
 import { connectionBlocked } from "../lib/supabase";
@@ -115,6 +116,7 @@ function RootLayout() {
           <StatusBar style="dark" />
           <PathTracker />
           <PendingReservationWatcher />
+          <SportsCatalogueLoader />
           <Shell />
         </SessionProvider>
       </QueryClientProvider>

@@ -1,11 +1,13 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { BearerPlayer } from "@/lib/supabase/bearer";
-import { processDeletion, serviceDeps, dbCode, type AppleRevocationHook } from "@/lib/deletion/pipeline";
+import { processDeletion, serviceDeps, dbCode, type AppleRevocationHook, type AppleTokenHook } from "@/lib/deletion/pipeline";
 import { report } from "@/lib/report";
 import { AppleKeys, appleConfig, exchangeCode, revokeToken, verifyAppleIdToken, type AppleConfig } from "./revoke";
 import { REVOCATION_MARK, appleLinkState, appleSubsFromUser, closureFromRecords, type AppleDeletionDeps, type CloseOutcome } from "./deletion";
 import { intentSecret, verifyIntent } from "./intent";
+import { tokenVault, type Vault } from "./tokenVault";
+import { revokeForDeletion, type CaptureDeps, type RevokeDeps, type Rpc } from "./storedTokens";
 
 /**
  * E1 route wiring (draft): the real dependencies of closeAppleAccount, and of the deletion processing's older-app
@@ -101,6 +103,67 @@ export function appleRevocationHook(env: Record<string, string | undefined> = pr
     mark: async (id) => {
       const { data, error } = await admin.auth.admin.updateUserById(id, { app_metadata: { [REVOCATION_MARK]: "skipped" } });
       if (error || data?.user?.app_metadata?.[REVOCATION_MARK] !== "skipped") throw new Error("revocation_mark_not_confirmed");
+    },
+  };
+}
+
+// ---------------------------------------------------------------- 0112: stored tokens (off unless configured)
+
+/** Stored-token revocation needs the Sign in with Apple credentials AND the token key; neither is configured today. */
+export type AppleTokenSetup = { cfg: AppleConfig; vault: Vault };
+export function appleTokenSetup(env: Record<string, string | undefined> = process.env): AppleTokenSetup | null {
+  const cfg = appleConfig(env), vault = tokenVault(env);
+  return cfg && vault ? { cfg, vault } : null;
+}
+
+const adminRpc = (admin: ReturnType<typeof createAdminClient>): Rpc => (fn, args, signal) => {
+  const q = admin.rpc(fn, args);
+  return signal ? q.abortSignal(signal) : q;
+};
+
+export function appleTokenRevokeDeps(setup: AppleTokenSetup, admin = createAdminClient({ timeoutMs: 5_000 })): RevokeDeps {
+  return {
+    rpc: adminRpc(admin),
+    vault: setup.vault,
+    revoke: (token, signal) => revokeToken(setup.cfg, token, { signal }),
+    alert: (event, code) => report(event, "account", { code }),
+  };
+}
+
+/** POST /api/account/apple-token: the caller is the signed-in player (Bearer); everything else is read server-side. */
+export function appleCaptureDeps(setup: AppleTokenSetup, who: BearerPlayer, now: () => Date = () => new Date()): CaptureDeps {
+  const admin = createAdminClient({ timeoutMs: 5_000 });
+  return {
+    userId: who.userId,
+    vault: setup.vault,
+    rpc: adminRpc(admin),
+    exchange: (code, signal) => exchangeCode(setup.cfg, code, { signal }),
+    verify: (idToken) => verifyAppleIdToken(idToken, { clientId: setup.cfg.clientId, keys: appleKeys(), now: now() }),
+    linkedSubs: async () => {
+      const { data, error } = await admin.auth.admin.getUserById(who.userId);
+      return error || !data?.user ? null : appleSubsFromUser(data.user);
+    },
+  };
+}
+
+/** The deletion processing's stored-token step (pipeline hook, before D): only when configured. */
+export function appleTokenHook(env: Record<string, string | undefined> = process.env): AppleTokenHook | undefined {
+  const setup = appleTokenSetup(env);
+  if (!setup) return undefined;
+  const admin = createAdminClient({ timeoutMs: 5_000 });
+  const deps = appleTokenRevokeDeps(setup, admin);
+  return {
+    revoke: async (id, signal) => {
+      const { data, error } = await admin.auth.admin.getUserById(id);
+      const subs = error || !data?.user ? null : appleSubsFromUser(data.user);
+      const out = await revokeForDeletion(id, subs, deps, signal);
+      if (out !== "none" && !signal.aborted) {
+        // recorded on the sign-in so the older-app check does not alert "skipped" for it; a failed record only
+        // means that alert may still come (a duplicate, not a gap)
+        const m = await admin.auth.admin.updateUserById(id, { app_metadata: { [REVOCATION_MARK]: out === "revoked" ? "revoked" : "pending" } });
+        if (m.error) await report("appleRevocationMarkFailed", "account", { code: "stored" });
+      }
+      return out;
     },
   };
 }
