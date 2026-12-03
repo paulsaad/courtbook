@@ -30,6 +30,8 @@ jest.mock("../lib/appleAuth", () => ({
   saveAppleName: (...a: unknown[]) => mockSaveName(...(a as [])),
 }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "production" }));
+const mockCapture = jest.fn();
+jest.mock("../lib/appleTokenCapture", () => ({ captureAfterApple: (...a: unknown[]) => mockCapture(...a) }));
 
 import { Alert } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -102,5 +104,41 @@ describe("review of #192 (3 Dec): a notice left open while another account signs
     await act(async () => { buttons()[0].onPress?.(); buttons()[1].onPress?.(); });
     expect(mockSignOut).not.toHaveBeenCalled();
     expect(mockSaveName).not.toHaveBeenCalled();
+  });
+});
+
+describe("#202: Apple's one-time code goes to the server only for the account that keeps it", () => {
+  it("an existing account: sent for that account, after the sign-in, without holding the screen", async () => {
+    await appleSignIn({ ok: true, newAccount: false, userId: "u1", name: null, code: "c-1" });
+    await waitFor(() => expect(mockReplace).toHaveBeenCalled());
+    expect(mockCapture).toHaveBeenCalledWith("u1", "c-1");
+  });
+  it("a new account: nothing until Continue; Continue sends it for that account", async () => {
+    await appleSignIn({ ok: true, newAccount: true, userId: "u1", name: null, code: "c-2" });
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    expect(mockCapture).not.toHaveBeenCalled();
+    buttons()[1].onPress?.();
+    await waitFor(() => expect(mockReplace).toHaveBeenCalled());
+    expect(mockCapture).toHaveBeenCalledWith("u1", "c-2");
+  });
+  it("a new account, Sign out: never sent", async () => {
+    await appleSignIn({ ok: true, newAccount: true, userId: "u1", name: null, code: "c-3" });
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    buttons()[0].onPress?.();
+    await waitFor(() => expect(mockSignOut).toHaveBeenCalled());
+    expect(mockCapture).not.toHaveBeenCalled();
+  });
+  it("a stale Continue (another account signed in by then): never sent", async () => {
+    await appleSignIn({ ok: true, newAccount: true, userId: "u1", name: null, code: "c-4" });
+    await waitFor(() => expect(alert).toHaveBeenCalled());
+    mockStored.id = "u2";
+    buttons()[1].onPress?.();
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(mockCapture).not.toHaveBeenCalled();
+  });
+  it("a capture that throws never blocks the sign-in", async () => {
+    mockCapture.mockImplementationOnce(() => { throw new Error("boom"); });
+    await appleSignIn({ ok: true, newAccount: false, userId: "u1", name: null, code: "c-5" });
+    await waitFor(() => expect(mockReplace).toHaveBeenCalled());
   });
 });
