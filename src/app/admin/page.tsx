@@ -40,6 +40,7 @@ export default async function AdminHome() {
       <div className="flex gap-4">
         <Link href="/admin/payments" className="text-sm text-action underline">Payments</Link>
         <Link href="/admin/reports" className="text-sm text-action underline">Reports{openCount ? ` (${openCount} open)` : ""}</Link>
+        <Link href="/admin/sports" className="text-sm text-action underline">Sports</Link>
       </div>
     </main>
     </>
