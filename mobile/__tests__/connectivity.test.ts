@@ -1,4 +1,4 @@
-import { Connectivity, FOREGROUND_GRACE_MS, NetState, strictOnline } from "../lib/connectivity";
+import { Connectivity, FOREGROUND_GRACE_MS, NetState, REFRESH_DEADLINE_MS, strictOnline } from "../lib/connectivity";
 
 /**
  * iPhone 11, 3 Dec: "You're offline" flashed after returning from another app. NetInfo's own reachability request can
@@ -25,9 +25,18 @@ function setup(refreshAnswer: () => Promise<NetState | undefined> = async () => 
   const strict: boolean[] = [];
   c.subscribeShown((o) => shown.push(o));
   c.subscribeReachable((o) => strict.push(o));
+  // Fires due timers in time order, each at its own moment (a timer set by a timer is honoured in the same advance).
   const advance = async (ms: number) => {
-    t += ms;
-    for (const x of [...timers].filter((x) => x.at <= t)) { timers.splice(timers.indexOf(x), 1); x.fn(); }
+    const end = t + ms;
+    for (;;) {
+      await Promise.resolve(); await Promise.resolve();
+      const due = timers.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      timers.splice(timers.indexOf(due), 1);
+      t = Math.max(t, due.at);
+      due.fn();
+    }
+    t = end;
     await Promise.resolve(); await Promise.resolve();
   };
   return { c, shown, strict, refresh, advance, pending: () => timers.length, clock: { set: (v: number) => { t = v; }, get: () => t } };
@@ -92,7 +101,7 @@ describe("foreground recovery", () => {
   });
 
   it("the grace counts from becoming active: a report late in the window waits only for what is left", async () => {
-    const h = setup(async () => UNREACHABLE);
+    const h = setup(() => new Promise<NetState | undefined>(() => {}));   // no answer
     h.c.foreground();
     await h.advance(FOREGROUND_GRACE_MS - 1000);
     h.c.report(UNREACHABLE);
@@ -117,6 +126,86 @@ describe("foreground recovery", () => {
     expect(h.c.shownOnline()).toBe(true);
     expect(h.c.reachableNow()).toBe(true);
     expect(h.pending()).toBe(0);
+  });
+});
+
+describe("bounded (review of #211)", () => {
+  const deferred = () => {
+    let resolve!: (v: NetState | undefined) => void;
+    const p = new Promise<NetState | undefined>((r) => { resolve = r; });
+    return { p, resolve };
+  };
+
+  it("refresh never answers: the display still decides when the grace ends, not later", async () => {
+    const h = setup(() => new Promise<NetState | undefined>(() => {}));
+    h.c.foreground();
+    h.c.report(UNREACHABLE);
+    await h.advance(FOREGROUND_GRACE_MS - REFRESH_DEADLINE_MS);
+    expect(h.refresh).toHaveBeenCalledTimes(1);       // asked before the end, leaving time for an answer
+    await h.advance(REFRESH_DEADLINE_MS - 1);
+    expect(h.c.shownOnline()).toBe(true);
+    await h.advance(1);                               // exactly activeSince + FOREGROUND_GRACE_MS
+    expect(h.c.shownOnline()).toBe(false);
+    expect(h.pending()).toBe(0);
+  });
+
+  it("refresh throws synchronously: decided at once as unreachable", async () => {
+    const h = setup(() => { throw new Error("native module missing"); });
+    h.c.foreground();
+    h.c.report(UNREACHABLE);
+    await h.advance(FOREGROUND_GRACE_MS - REFRESH_DEADLINE_MS);
+    expect(h.c.shownOnline()).toBe(false);
+  });
+
+  it("reconnection while the refresh is pending: the older 'unreachable' answer cannot take the display offline", async () => {
+    const d = deferred();
+    const h = setup(() => d.p);
+    h.c.foreground();
+    h.c.report(UNREACHABLE);
+    await h.advance(FOREGROUND_GRACE_MS - REFRESH_DEADLINE_MS);
+    expect(h.refresh).toHaveBeenCalledTimes(1);
+    h.c.report(UP);                                   // newer notification: back
+    expect(h.c.shownOnline()).toBe(true);
+    d.resolve(UNREACHABLE);                           // the older answer arrives late
+    await h.advance(0);
+    await h.advance(REFRESH_DEADLINE_MS);
+    expect(h.c.shownOnline()).toBe(true);
+    expect(h.c.reachableNow()).toBe(true);            // the strict signal is not rewound either
+    expect(h.shown).toEqual([]);
+    expect(h.strict).toEqual([false, true]);
+  });
+
+  it("a lost connection while the refresh is pending: the older 'reachable' answer cannot bring the display back", async () => {
+    const d = deferred();
+    const h = setup(() => d.p);
+    h.c.foreground();
+    h.c.report(UNREACHABLE);
+    await h.advance(FOREGROUND_GRACE_MS - REFRESH_DEADLINE_MS);
+    h.c.report(NO_NETWORK);                           // newer notification: lost
+    expect(h.c.shownOnline()).toBe(false);
+    d.resolve(UP);                                    // the older answer says reachable
+    await h.advance(0);
+    expect(h.c.shownOnline()).toBe(false);
+    expect(h.c.reachableNow()).toBe(false);
+  });
+
+  it("a retired question cannot cancel or decide a later grace", async () => {
+    const first = deferred();
+    let calls = 0;
+    const h = setup(() => (++calls === 1 ? first.p : new Promise<NetState | undefined>(() => {})));
+    h.c.foreground();
+    h.c.report(UNREACHABLE);
+    await h.advance(FOREGROUND_GRACE_MS - REFRESH_DEADLINE_MS);
+    h.c.report(UP);                                   // retires the first question
+    await h.advance(10_000);
+    h.c.foreground();                                 // a new return to the app
+    h.c.report(UNREACHABLE);                          // a new grace starts its own wait
+    first.resolve(UNREACHABLE);                       // the first question answers now
+    await h.advance(0);
+    expect(h.c.shownOnline()).toBe(true);             // it did not decide the new grace
+    expect(h.pending()).toBe(1);                      // nor cancel its timer
+    await h.advance(FOREGROUND_GRACE_MS);
+    expect(h.c.shownOnline()).toBe(false);            // the new grace decides on its own deadline
   });
 });
 
