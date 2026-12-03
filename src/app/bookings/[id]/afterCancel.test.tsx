@@ -141,7 +141,7 @@ describe("online payment: 'Paid' only when the payment record says paid (as the 
     await page();
     expect(screen.queryByTestId("payment-line")).toBeNull();
     expect(screen.queryByText("Paid")).toBeNull();
-    expect(screen.getByText("Nothing was paid through CourtBook.")).toBeTruthy();
+    expect(screen.getByText(/^Nothing was paid through (CourtBook|MatchSlot)\.$/)).toBeTruthy();   // either side of #190
     expect(screen.getByText("Cancelled")).toBeTruthy();
   });
 });
