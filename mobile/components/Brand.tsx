@@ -16,7 +16,7 @@ export const LOGO_LIGHT = require("../assets/brand/logo-light.png");
 export const WEBSITE_LOGO_RATIO = 1000 / 260;
 
 /** Home header: the horizontal MatchSlot logo on its own dark tile, plus the staging marker in the staging app. */
-export function Brand({ width = 188 }: { width?: number }) {
+export function Brand({ width = 240 }: { width?: number }) {   // review 3 Dec: about 28% larger than the first 188
   return (
     <View style={styles.row}>
       <Image

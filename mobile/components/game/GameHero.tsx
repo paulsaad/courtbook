@@ -12,6 +12,12 @@ import { APP_NAME } from "../../lib/brand";
 /** Like the booking ticket: the time stays on one line and follows text size only this far (F7). */
 export const HERO_TIME_MAX_SCALE = 1.2;
 
+/** "18:00–19:30" → ["18:00", "– 19:30"]: the end keeps its dash and never breaks inside (no-break space). */
+export function heroTimeParts(time: string): string[] {
+  const [start, end] = time.split("–").map((x) => x.trim());
+  return end ? [start, `–\u00A0${end}`] : [start];
+}
+
 type Hero = Extract<DetailSection, { kind: "hero" }>;
 
 /**
@@ -36,9 +42,13 @@ export function GameHero({ hero }: { hero: Hero }) {
           <View style={styles.levels}><Text style={styles.levelsText}>{hero.levels ?? "All levels"}</Text></View>
         </View>
         <View style={styles.timeRow}>
-          <Text style={styles.time} maxFontSizeMultiplier={HERO_TIME_MAX_SCALE} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>
-            {hero.when.time.replace("–", " – ")}
-          </Text>
+          {/* Review 3 Dec: the whole start and end time are always shown. Start and end are separate pieces that wrap
+              onto two lines when one line is too narrow (small phones, large text); nothing is cut or shrunk. */}
+          <View style={styles.times} testID="game-hero-time">
+            {heroTimeParts(hero.when.time).map((part) => (
+              <Text key={part} style={styles.time} maxFontSizeMultiplier={HERO_TIME_MAX_SCALE}>{part}</Text>
+            ))}
+          </View>
           {hero.minutes ? <Text style={styles.minutes}>{`${hero.minutes} min`}</Text> : null}
         </View>
         <View style={styles.status} testID="game-status"><Text style={styles.statusText}>{hero.statusLabel}</Text></View>
@@ -70,7 +80,8 @@ const styles = StyleSheet.create({
   levels: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" },
   levelsText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: "uppercase", color: color.onDark },
   timeRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: space.md, marginTop: space.xs },
-  time: { flex: 1, fontFamily: font.score, fontSize: 38, lineHeight: 44, color: color.onDark },   // Inter is ~25% wider than the former narrow face (3 Dec)
+  times: { flex: 1, flexDirection: "row", flexWrap: "wrap", columnGap: 10 },
+  time: { fontFamily: font.score, fontSize: 38, lineHeight: 44, color: color.onDark },   // Inter is ~25% wider than the former narrow face (3 Dec)
   minutes: { fontFamily: font.scoreSemi, fontSize: 18, lineHeight: 26, color: color.onDarkMuted, textTransform: "uppercase" },
   status: { alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.sm, backgroundColor: "rgba(255,255,255,0.14)", borderWidth: 1, borderColor: "rgba(255,255,255,0.22)" },
   statusText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: "uppercase", color: color.onDark },

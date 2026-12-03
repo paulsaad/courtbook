@@ -157,3 +157,50 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def approved_comparison():
+    """The approved Android previews beside the adaptive icon as implemented (scale 0.536, 66 dp safe zone) and, for
+    the decision only, at 0.567 (the approved circle's proportion; outside the 66 dp guideline, inside the 72 dp
+    visible area). Same pixel size, same light ground; the artwork-to-mask ratio is measured on each."""
+    import exports as E
+    from measure_icon import measure
+    B = ROOT / "brand/approved/MatchSlot_Approved_Brand_Complete/04_Android"
+    def ours(scale, shape, size):
+        old = E.ADAPTIVE_SCALE
+        E.ADAPTIVE_SCALE = scale
+        try:
+            fg = E.adaptive_foreground()
+        finally:
+            E.ADAPTIVE_SCALE = old
+        full = Image.new("RGBA", fg.size, hexrgb("#003922") + (255,))
+        full.alpha_composite(fg)
+        n = full.width
+        v = full.crop((n // 6, n // 6, n - n // 6, n - n // 6)).resize((size, size), Image.LANCZOS)
+        v.putalpha(mask(shape, size))
+        g = Image.new("RGB", (size, size), (241, 242, 244))
+        g.paste(v, (0, 0), v)
+        return g
+    rows = []
+    for shape, ref in [("circle", "MatchSlot_Circle_Preview.png"), ("rounded square", "MatchSlot_Rounded_Square_Preview.png")]:
+        a = Image.open(B / ref).convert("RGB")
+        tiles = []
+        m = measure(a)
+        tiles.append(label(a, f"approved {shape}: artwork {m['w_ratio']:.0%} of width"))
+        for sc, name in [(549 / 1024, "implemented 0.536"), (0.567, "option 0.567")]:
+            o = ours(sc, shape, a.width)
+            m = measure(o)
+            tiles.append(label(o, f"{name}: {m['w_ratio']:.0%} of width"))
+        rows.append(row(tiles, f"Android {shape}: approved reference vs adaptive icon — PLATFORM SIMULATION"))
+    W = max(r.width for r in rows)
+    s = Image.new("RGB", (W, sum(r.height for r in rows)), (244, 244, 242))
+    y = 0
+    for r in rows:
+        s.paste(r, (0, y))
+        y += r.height
+    return s
+
+
+if __name__ == "__main__" and len(__import__("sys").argv) > 1 and __import__("sys").argv[1] == "--compare":
+    __import__("sys").path.insert(0, str(ROOT / "brand"))
+    approved_comparison().save(OUT / "android-vs-approved.png", optimize=True)
