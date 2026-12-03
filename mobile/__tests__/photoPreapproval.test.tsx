@@ -146,6 +146,27 @@ describe("Profile with pre-approval", () => {
     await act(async () => {});
     expect(screen.queryByTestId("photo-choose")).toBeNull();
   });
+  it("round 4: an earlier success is not trusted after a failed refresh — Add disappears", async () => {
+    server([row({ state: "approved", approved_version: 5 })]);
+    const client = qc();
+    await render(<QueryClientProvider client={client}><ProfilePhotoActions userId="A" pick={async () => null} cleanup={() => {}} /></QueryClientProvider>);
+    expect(await screen.findByTestId("photo-choose")).toBeTruthy();
+    mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo" ? { data: null, error: { code: "08006", message: "offline" } } : { data: null, error: null }));
+    await act(async () => { await client.refetchQueries({ queryKey: ["my-photo"] }); });
+    await waitFor(() => expect(screen.queryByTestId("photo-choose")).toBeNull());
+  });
+  it("round 4: the capability is read again just before sending; if moderation is gone, nothing is sent", async () => {
+    server([row({ state: "approved", approved_version: 5 })]);
+    const send = jest.fn(async () => ({ status: 200, body: { version: 9, state: "pending" } }));
+    const deps = () => ({ online: () => true, server: "https://s", session: async () => ({ userId: "A", token: "tok-A" }), send }) as UploadDeps;
+    const file = { uri: "file:///cache/x.jpg", type: "image/jpeg", size: 10, temp: [] };
+    await render(<QueryClientProvider client={qc()}><ProfilePhotoActions userId="A" pick={async () => file} deps={deps} cleanup={() => {}} /></QueryClientProvider>);
+    const b = await screen.findByTestId("photo-choose");
+    server("missing");                                             // the server loses pre-approval before the tap
+    await act(async () => { await (b.props.onClick ?? b.props.onPress)(); });
+    await waitFor(() => expect(screen.getByTestId("photo-problem").props.children).toBe(PHOTO_TEXT.uploadsUnavailable));
+    expect(send).not.toHaveBeenCalled();
+  });
   it("with pre-approval (0111), Add is offered", async () => {
     server([row({ state: "none" })]);
     await page();

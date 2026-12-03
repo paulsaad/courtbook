@@ -46,7 +46,8 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
   removeDeps?: () => RemoveDeps;
   cleanup?: (uris: readonly string[] | undefined) => void;
 }) {
-  const me = useMyPhoto(userId).data;
+  const mine = useMyPhoto(userId);
+  const me = mine.data;
   const changed = usePhotoChanged();
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
@@ -54,7 +55,9 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
   // Uploads only where every new photo is held for a moderator (0111, my_photo present). Before 0111 a photo would be
   // public at once, so Add/Change are off there; while the state is unknown (loading, error) they are off too.
   // Removing a photo stays possible everywhere.
-  const canUpload = me?.preapproval === true;
+  // Review of #194 (round 4): only on the latest read's own word. A failed refresh (even with an earlier success cached)
+  // turns uploads off, and the capability is read again, successfully, just before anything is sent (choose()).
+  const canUpload = mine.isSuccess && !mine.isError && me?.preapproval === true;
   // What the server says about my photo now (0111); a message from the last action takes its place until the next one.
   const status = me?.state === "pending" ? PHOTO_TEXT.pending : me?.state === "declined" ? PHOTO_TEXT.declined : null;
   // "Waiting for approval" said after an upload gives way to the server's state once that changes (approved, declined).
@@ -82,6 +85,14 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
       catch { if (live()) setSaid({ ok: false, text: PHOTO_TEXT.prepareFailed }); return; }
       if (!file || !live()) return;                                 // cancelled, or the account or screen changed: nothing sent
       setBusy("upload");
+      // Moderation must still be on at the server right now: a fresh, successful read, or nothing is sent.
+      const now = await mine.refetch();
+      if (!live()) return;
+      if (now.isError || now.data?.preapproval !== true) {
+        setBusy(null);
+        setSaid({ ok: false, text: PHOTO_TEXT.uploadsUnavailable });
+        return;
+      }
       const r = await uploadPhoto(file, (deps ?? liveUploadDeps)(), who, live);
       if (!live() || ("aborted" in r && r.aborted)) return;
       changed();                                                    // whatever happened, the server's version is read again
