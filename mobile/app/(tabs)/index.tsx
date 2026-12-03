@@ -170,7 +170,7 @@ const styles = StyleSheet.create({
   sportRow: { gap: 8, paddingHorizontal: space.lg, paddingBottom: space.lg },
   brandRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
   bell: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -space.sm },
-  badge: { position: "absolute", top: 4, right: 2, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: color.red },
+  badge: { position: "absolute", top: 4, right: 2, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: color.redInk },
   badgeText: { fontFamily: font.bold, fontSize: 12, lineHeight: 15, color: color.onDark },
   gameCard: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg, minHeight: 72, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
   gameIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },

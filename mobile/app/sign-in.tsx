@@ -1,3 +1,4 @@
+import { BrandLogo } from "../components/Brand";
 import { useEffect, useState } from "react";
 import { sendCodeError, verifyCodeError } from "@shared/authText";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -125,6 +126,7 @@ export default function SignIn() {
     // the code, password and button stay above the keyboard on Android's edge-to-edge window too (pilot QA, 30 Nov)
     <KeyboardAware>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" testID="sign-in-scroll">
+      <BrandLogo size={156} />
       <Text style={styles.heading}>Sign in</Text>
       {reason === "expired" && (
         <Text style={styles.notice}>Your session ended. Sign in again and you'll be back where you were.</Text>
@@ -279,7 +281,8 @@ const styles = StyleSheet.create({
   passwordBox: { marginTop: 4, padding: 14, gap: 10, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.card },
   passwordTitle: { fontSize: 16, fontWeight: "700", color: color.ink },
   scroll: { flex: 1, backgroundColor: color.ground },
-  page: { flexGrow: 1, padding: 20, gap: 14, justifyContent: "center" },
+  // review 3 Dec: content starts near the top (logo first) instead of floating in the middle with empty space above
+  page: { flexGrow: 1, padding: 20, paddingTop: 28, gap: 14, justifyContent: "flex-start" },
   heading: { fontSize: 28, fontWeight: "700", color: color.ink, marginBottom: 4 },
   notice: { fontSize: 15, color: color.warnInk, backgroundColor: color.warnSoft, borderRadius: radius.sm, padding: 12 },
   apple: { height: TOUCH + 4, width: "100%" },
