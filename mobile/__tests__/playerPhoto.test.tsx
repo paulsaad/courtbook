@@ -57,7 +57,7 @@ describe("uploading", () => {
   // Main's contract, docs/profile-photo/API.md (#189)
   it.each([
     [400, PHOTO_TEXT.noFile], [401, PHOTO_TEXT.signedOut], [403, PHOTO_TEXT.closed], [413, PHOTO_TEXT.tooLarge],
-    [415, PHOTO_TEXT.notImage], [429, PHOTO_TEXT.tooMany], [500, PHOTO_TEXT.failed], [502, PHOTO_TEXT.failed],
+    [415, PHOTO_TEXT.notImage], [429, PHOTO_TEXT.tooMany], [500, PHOTO_TEXT.failed], [502, PHOTO_TEXT.failed], [503, PHOTO_TEXT.paused],
   ])("the route answers %i → %s (sent once, never retried)", async (status, message) => {
     const d = deps({ send: jest.fn(async () => ({ status, body: null })) });
     await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message });
@@ -66,6 +66,14 @@ describe("uploading", () => {
   it.each([403, 429])("%i: the server's own sentence is shown (contract)", async (status) => {
     const d = deps({ send: jest.fn(async () => ({ status, body: { error: "Your account is suspended, so you cannot change your photo." } })) });
     await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: "Your account is suspended, so you cannot change your photo." });
+  });
+  it("503 uploads paused (0111 recovery switch): the fixed sentence, the current photo unchanged; not 'unconfirmed', not retried", async () => {
+    const d = deps({ send: jest.fn(async () => ({ status: 503, body: { error: "New photos are paused for now. Your current photo hasn't changed. Please try again later." } })) });
+    const r = await uploadPhoto(file, d, "me");
+    expect(r).toEqual({ ok: false, message: PHOTO_TEXT.paused });
+    expect(r).not.toHaveProperty("uncertain");
+    expect(PHOTO_TEXT.paused).toBe("New photos are paused for now. Your current photo hasn't changed. Please try again later.");
+    expect(d.send).toHaveBeenCalledTimes(1);
   });
   it("the unreadable-image text never mentions HEIC (the server accepts JPEG, PNG, WebP; the phone sends JPEG)", () => {
     expect(PHOTO_TEXT.notImage).toBe("That file is not a photo we can read. Try a JPEG, PNG or WebP.");

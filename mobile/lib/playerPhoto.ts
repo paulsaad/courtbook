@@ -48,6 +48,8 @@ export const PHOTO_TEXT = {
   unconfirmed: "We couldn't confirm whether your new photo was saved. Check your profile again in a moment.",
   prepareFailed: "That photo couldn't be prepared. Try another one.",
   tooMany: "You've changed your photo many times in the last hour. Try again later.",
+  // the route's 503 (uploads paused by the moderators' recovery switch, or not configured): nothing was stored
+  paused: "New photos are paused for now. Your current photo hasn't changed. Please try again later.",
   closed: "This account can't change its photo.",
   signedOut: "Sign in again, then try once more.",
   failed: "Your photo couldn't be saved. Your previous photo is unchanged. Try again.",
@@ -119,6 +121,7 @@ export async function uploadPhoto(file: Prepared, d: UploadDeps, forUser: string
   if (r.status === 413) return { ok: false, message: PHOTO_TEXT.tooLarge };
   if (r.status === 415) return { ok: false, message: PHOTO_TEXT.notImage };
   if (r.status === 429) return { ok: false, message: said ?? PHOTO_TEXT.tooMany };
+  if (r.status === 503) return { ok: false, message: PHOTO_TEXT.paused };    // refused before storing: not "unconfirmed", no retry
   return { ok: false, message: PHOTO_TEXT.failed };
 }
 
