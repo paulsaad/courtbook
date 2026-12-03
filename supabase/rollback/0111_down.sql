@@ -1,5 +1,14 @@
--- Undo 0111: back to 0101's behaviour (uploads public at once). Pending photos are dropped (never public); the
--- decisions log is dropped. Approved photos stay. Restores 0101's set_player_photo, remove_player_photo and closure.
+-- LOCAL-DEVELOPMENT UNDO of 0111. NOT A PRODUCTION OR STAGING ROLLBACK (review of 8284ac8, point 1).
+-- It returns to 0101's behaviour: a new photo is public at once (pre-approval silently becomes optional), pending
+-- photos are dropped and the moderation decision log is dropped. Mandatory pre-approval must never be switched off
+-- this way on a shared database. Recovery there is forward: docs/profile-photo/RECOVERY.md (pause uploads).
+-- It refuses unless the session says, in so many words, that this is local development:
+--   set matchslot.undo_0111 = 'local-development-drops-moderation';
+do $$ begin
+  if coalesce(current_setting('matchslot.undo_0111', true), '') <> 'local-development-drops-moderation' then
+    raise exception 'refused: 0111_down is a local-development undo only (it makes new photos public at once and drops moderation records). Use docs/profile-photo/RECOVERY.md';
+  end if;
+end $$;
 drop function if exists my_photo(), my_pending_photo(), photo_review_queue(), photo_review_image(uuid, int),
   approve_player_photo(uuid, int), decline_player_photo(uuid, int, text);
 drop table if exists player_photo_pending;

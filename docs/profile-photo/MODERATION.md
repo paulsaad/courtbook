@@ -12,8 +12,18 @@ Photos stay optional; waiting for approval restricts nothing else.
 ## The queue (website: Admin → Photos, `/admin/photos`)
 - Lists each pending photo: its version, when it was uploaded, and whether it replaces an approved photo. The
   player's name is not shown: it is not needed to judge the picture.
-- **Approve** publishes exactly the version on screen. **Decline** needs one reason:
-  `not_a_person`, `not_the_player`, `inappropriate`, `poor_quality`, `other`.
+- **What moderators judge: the picture, not the person.** MatchSlot does not verify identity, and the queue shows no evidence of it.
+  - Approve a clear, appropriate photo of one person.
+  - Never decline because you think it shows someone other than the player. Impersonation is handled through player reports.
+- **Approve** publishes exactly the version on screen, and only once that image has loaded on the moderator's screen (the button stays disabled until then; if it fails to load, the page says so).
+- **Decline** needs one reason, all about the picture:
+
+  | Code | Label |
+  |---|---|
+  | `not_a_portrait` | Not a photo of one person (object, animal, group, drawing, logo, screenshot or advert) |
+  | `inappropriate` | Inappropriate (nudity, violence, hate, offensive) |
+  | `poor_quality` | Too dark, blurred or small to see a face |
+  | `other` | Other |
 - If the player has replaced or removed the photo, or another moderator decided first, the action is refused
   (`stale_version`) and nothing changes. Reload to see the current photo.
 - A suspended or closing account is not listed, and its photo cannot be viewed, approved or declined (`account_closed`).
@@ -29,6 +39,13 @@ Photos stay optional; waiting for approval restricts nothing else.
 
 "Declined" belongs to one version (`declined_version`). A new upload, an approval or a removal clears it, so an old
 refusal is never shown against a newer picture or after the player removed theirs.
+
+## Release blocker (tracked)
+- **Public release requires the decision-log retention and anonymisation to be built**, once legal confirms the period. Tracked as issue #201.
+- Until then photos must not be released publicly, even with pre-approval working.
+
+## Recovery
+Forward only: pause uploads (`docs/profile-photo/RECOVERY.md`). `0111_down.sql` is a local-development undo and refuses elsewhere.
 
 ## Records, and how long they are kept (subject to legal review)
 | Record | Holds | Deleted |

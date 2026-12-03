@@ -26,6 +26,7 @@ Everything a client may do with photos. The database decides who may see what; t
 | 415 | `{ error }` | not a JPEG, PNG or WebP image | "That file is not a photo we can read. Try a JPEG, PNG or WebP." |
 | 429 | `{ error }` | more than 10 attempts in the hour | the error text as sent |
 | 500 | `{ error }` | server or database problem | try again; keep the old photo |
+| 503 | `{ error }` | 0111: new photos paused while moderation is unavailable | the error text as sent; keep the current photo |
 
 **What "refused token" does and does not guarantee.** The server asks Supabase Auth about every token (it does not trust
 the token's own claims). A malformed, forged or expired token is always refused. A token whose session was signed out
@@ -93,4 +94,8 @@ hold; 30 days after a hold is released) and are **not** deleted with the account
   `approve_player_photo(profile, version)`, `decline_player_photo(profile, version, reason)`. Errors:
   `forbidden` (not a moderator, or own photo), `version_required` (null player or version), `stale_version` (not the
   pending version: replaced, removed, decided, or never issued), `account_closed` (suspended or closing),
-  `reason_required`. Decisions are logged in `photo_decisions` (docs/profile-photo/MODERATION.md).
+  `reason_required`. Reason codes: `not_a_portrait`, `inappropriate`, `poor_quality`, `other` (the picture only; no
+  identity judgement). Decisions are logged in `photo_decisions` (docs/profile-photo/MODERATION.md).
+- **Uploads paused** (forward recovery, docs/profile-photo/RECOVERY.md): `POST` → **503** `{ error }` "New photos are
+  paused for now. Your current photo hasn't changed. Please try again later." Show the text as sent; keep the current
+  state (approved, pending or none) as it was.

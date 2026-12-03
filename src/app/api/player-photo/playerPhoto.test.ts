@@ -264,7 +264,7 @@ describe("POST /api/player-photo", () => {
     expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload"]);
     if (msg === "too_many_uploads") expect((await res.json()).error).toMatch(/many times in the last hour/);
   });
-  it.each([["account_closed", 403], ["suspended", 403], ["something else", 500]])("database refusal %s → %i", async (msg, status) => {
+  it.each([["account_closed", 403], ["suspended", 403], ["uploads_paused", 503], ["something else", 500]])("database refusal %s → %i", async (msg, status) => {
     serviceRpc = { set_player_photo: { error: { message: msg, code: "P0001" } } };
     const res = await upload.POST(form(new Blob([new Uint8Array(await jpegWithGps(300, 300))])));
     expect(res.status).toBe(status);
@@ -522,5 +522,14 @@ describe("GET /api/admin/photo-review/[profile]/[version] (0111)", () => {
   it("any other failure is an uncached 500", async () => {
     userRpc = { photo_review_image: { error: { message: "boom", code: "XX000" } } };
     expect((await get(OTHER, "41")).status).toBe(500);
+  });
+});
+
+describe("0111 forward recovery: uploads paused", () => {
+  it("503 with a plain message; the current photo is said to be unchanged", async () => {
+    serviceRpc = { set_player_photo: { error: { message: "uploads_paused" } } };
+    const res = await upload.POST(form(new Blob([await jpegWithGps(400, 400)], { type: "image/jpeg" })));
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe("New photos are paused for now. Your current photo hasn't changed. Please try again later.");
   });
 });

@@ -19,7 +19,9 @@
 -- Review of f73c463 (3 Dec): null versions refused outright; one account-state rule for every pending-photo reader;
 -- upload and approval serialise with account closure on the profile row; the "declined" status is per version.
 -- Idempotent: applying it twice changes nothing.
--- Undo: supabase/rollback/0111_down.sql (pending photos are dropped: they were never public).
+-- Recovery: forward only (docs/profile-photo/RECOVERY.md: pause uploads; approved photos and moderation records kept).
+-- supabase/rollback/0111_down.sql is a LOCAL-DEVELOPMENT undo only: it would make new photos public at once and drop
+-- pending photos and the decision log, so it refuses to run unless explicitly told it is local development.
 
 create table if not exists player_photo_pending (
   profile_id  uuid primary key references profiles (id) on delete cascade,
@@ -38,12 +40,17 @@ create table if not exists photo_decisions (
   profile_id   uuid not null,                                            -- no foreign key: the log outlives a deleted account
   version      int not null,
   decision     text not null check (decision in ('approved', 'declined')),
-  reason_code  text check (reason_code in ('not_a_person', 'inappropriate', 'not_the_player', 'poor_quality', 'other')),
+  reason_code  text check (reason_code in ('not_a_portrait', 'inappropriate', 'poor_quality', 'other')),
   moderator_id uuid not null,
   decided_at   timestamptz not null default now(),
   check ((decision = 'declined') = (reason_code is not null))
 );
 alter table photo_decisions enable row level security;
+-- Review of 8284ac8 (point 3): the reasons describe the PICTURE only. MatchSlot does not verify identity, so no reason
+-- may claim a photo shows someone other than the player (impersonation is handled through reports).
+alter table photo_decisions drop constraint if exists photo_decisions_reason_code_check;
+alter table photo_decisions add constraint photo_decisions_reason_code_check
+  check (reason_code in ('not_a_portrait', 'inappropriate', 'poor_quality', 'other'));
 revoke all on photo_decisions from public, anon, authenticated, service_role;
 create or replace function photo_decisions_append_only() returns trigger language plpgsql set search_path = public as $$
 begin raise exception 'photo_decisions is append-only'; end $$;
@@ -90,6 +97,9 @@ begin
   if not found then raise exception 'not_found'; end if;
   if deletion_requested(p_actor) then raise exception 'account_closed'; end if;
   if exists (select 1 from account_suspensions where profile_id = p_actor) then raise exception 'suspended'; end if;
+  -- Forward recovery (review of 8284ac8, point 1): while moderation is unavailable new uploads are paused, never let
+  -- through unreviewed. Approved photos, pending photos and decisions are untouched. docs/profile-photo/RECOVERY.md
+  if exists (select 1 from app_settings where key = 'photo_uploads_paused' and value = 'on') then raise exception 'uploads_paused'; end if;
   insert into player_photo_pending as pp (profile_id, image, width, height)
   values (p_actor, p_image, p_width, p_height)
   on conflict (profile_id) do update
@@ -203,7 +213,7 @@ declare v int;
 begin
   if not is_photo_moderator() or p_profile is not distinct from auth.uid() then raise exception 'forbidden'; end if;
   if p_profile is null or p_version is null then raise exception 'version_required'; end if;
-  if p_reason is null or p_reason not in ('not_a_person', 'inappropriate', 'not_the_player', 'poor_quality', 'other') then
+  if p_reason is null or p_reason not in ('not_a_portrait', 'inappropriate', 'poor_quality', 'other') then
     raise exception 'reason_required';
   end if;
   perform 1 from profiles where id = p_profile for key share;

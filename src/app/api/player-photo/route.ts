@@ -20,6 +20,8 @@ const REFUSALS: Record<string, { status: number; error: string }> = {
   suspended: { status: 403, error: "Your account is suspended, so you cannot change your photo." },
   // review requirement 3: the server-side limit (claim_photo_upload: 10 attempts an hour per account)
   too_many_uploads: { status: 429, error: "You've changed your photo many times in the last hour. Please try again later." },
+  // 0111 forward recovery: moderation unavailable, so new photos are paused; the current photo is unchanged
+  uploads_paused: { status: 503, error: "New photos are paused for now. Your current photo hasn't changed. Please try again later." },
 };
 
 const MAX_BODY = PHOTO.maxBody;

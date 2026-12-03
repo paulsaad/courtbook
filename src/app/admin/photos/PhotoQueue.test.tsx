@@ -24,7 +24,8 @@ describe("photo review queue (0111)", () => {
   });
   it("approve sends exactly the version on screen", async () => {
     rpc.mockResolvedValue({ data: true, error: null });
-    render(<PhotoQueue items={[item]} />);
+    const { container } = render(<PhotoQueue items={[item]} />);
+    fireEvent.load(container.querySelector("img")!);
     fireEvent.click(screen.getByText("Approve"));
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/Approved/));
     expect(rpc).toHaveBeenCalledWith("approve_player_photo", { p_profile: P, p_version: 41 });
@@ -42,7 +43,8 @@ describe("photo review queue (0111)", () => {
   });
   it("a stale version is explained, and nothing is shown as done", async () => {
     rpc.mockResolvedValue({ data: null, error: { message: "stale_version" } });
-    render(<PhotoQueue items={[item]} />);
+    const { container } = render(<PhotoQueue items={[item]} />);
+    fireEvent.load(container.querySelector("img")!);
     fireEvent.click(screen.getByText("Approve"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/changed since the page loaded/));
     expect(screen.queryByRole("status")).toBeNull();
@@ -54,6 +56,41 @@ describe("photo review queue (0111)", () => {
     expect(reviewErrorText('relation "player_photo_pending" does not exist')).toBe("Something went wrong. Refresh and try again.");
   });
   it("the reason codes are exactly the database's list", () => {
-    expect(DECLINE_REASONS.map((r) => r.code).sort()).toEqual(["inappropriate", "not_a_person", "not_the_player", "other", "poor_quality"]);
+    expect(DECLINE_REASONS.map((r) => r.code).sort()).toEqual(["inappropriate", "not_a_portrait", "other", "poor_quality"]);
+  });
+  it("no reason or instruction claims to judge who the photo shows (MatchSlot does not verify identity)", () => {
+    render(<PhotoQueue items={[item]} />);
+    const text = document.body.textContent ?? "";
+    for (const r of DECLINE_REASONS) expect(r.label).not.toMatch(/the player|someone else|celebrity|identity|impersonat/i);
+    expect(text).toMatch(/cannot\s+verify identity/);
+  });
+
+  // review of 8284ac8, point 2: never approve a picture the moderator could not see
+  it("Approve stays disabled until the exact pending image has loaded", () => {
+    const { container } = render(<PhotoQueue items={[item]} />);
+    const approve = screen.getByText("Approve") as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    fireEvent.click(approve);
+    expect(rpc).not.toHaveBeenCalled();
+    fireEvent.load(container.querySelector("img")!);
+    expect((screen.getByText("Approve") as HTMLButtonElement).disabled).toBe(false);
+  });
+  it("an image that fails to load keeps Approve disabled and says why", () => {
+    const { container } = render(<PhotoQueue items={[item]} />);
+    fireEvent.error(container.querySelector("img")!);
+    expect((screen.getByText("Approve") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("alert").textContent).toMatch(/could not be shown, so it cannot be approved/);
+    fireEvent.click(screen.getByText("Approve"));
+    expect(rpc).not.toHaveBeenCalled();
+  });
+  it("a new version resets the condition: its own image must load before Approve", () => {
+    const { container, rerender } = render(<PhotoQueue items={[item]} />);
+    fireEvent.load(container.querySelector("img")!);
+    expect((screen.getByText("Approve") as HTMLButtonElement).disabled).toBe(false);
+    rerender(<PhotoQueue items={[{ ...item, version: 42 }]} />);
+    expect(container.querySelector("img")!.getAttribute("src")).toBe(`/api/admin/photo-review/${P}/42`);
+    expect((screen.getByText("Approve") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.load(container.querySelector("img")!);
+    expect((screen.getByText("Approve") as HTMLButtonElement).disabled).toBe(false);
   });
 });

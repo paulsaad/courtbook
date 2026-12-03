@@ -7,12 +7,14 @@ import { createClient } from "@/lib/supabase/client";
 
 export type QueueItem = { profile_id: string; version: number; uploaded_at: string; has_approved: boolean };
 
-/** The reasons the database accepts (0111). The player is never told which one: it is for the moderation record. */
+/**
+ * The reasons the database accepts (0111). They describe the PICTURE only: MatchSlot does not verify identity, so no
+ * reason says a photo shows someone other than the player (review of 8284ac8). The player is never told which one.
+ */
 export const DECLINE_REASONS: { code: string; label: string }[] = [
-  { code: "not_a_person", label: "Not a photo of a person" },
-  { code: "not_the_player", label: "Not the player (someone else, a celebrity, a group)" },
+  { code: "not_a_portrait", label: "Not a photo of one person (object, animal, group, drawing, logo, screenshot or advert)" },
   { code: "inappropriate", label: "Inappropriate (nudity, violence, hate, offensive)" },
-  { code: "poor_quality", label: "Face not visible or too poor to recognise" },
+  { code: "poor_quality", label: "Too dark, blurred or small to see a face" },
   { code: "other", label: "Other" },
 ];
 
@@ -30,8 +32,10 @@ export default function PhotoQueue({ items }: { items: QueueItem[] }) {
   return (
     <>
       <p className="text-sm text-muted">
-        Approve only a clear photo of the player. Until you approve, other players keep seeing their previous photo, or
-        their initials. They are told the result, never the reason or who decided.
+        Approve a clear, appropriate photo of one person. You are judging the picture, not who it shows: MatchSlot cannot
+        verify identity, so do not decline because you think it is someone else (impersonation comes through reports).
+        Until you approve, other players keep seeing the previous photo or initials. The player is told the result, never
+        the reason or who decided.
       </p>
       <ul className="flex flex-col gap-3">
         {items.map((i) => <Item key={`${i.profile_id}:${i.version}`} item={i} />)}
@@ -46,6 +50,15 @@ function Item({ item }: { item: QueueItem }) {
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  // Approve only once THIS version's image has loaded (review of 8284ac8, point 2): a moderator must never publish a
+  // picture they could not see. Both facts are recorded WITH the version they belong to, so a new version starts
+  // unseen without any reset.
+  const [shown, setShown] = useState<number | null>(null);
+  const [failed, setFailed] = useState<number | null>(null);
+  const seen = shown === item.version && failed !== item.version;
+  const broken = failed === item.version;
+  // an image already loaded before React attached onLoad (server-rendered page, cached image)
+  const imgRef = (el: HTMLImageElement | null) => { if (el && el.complete && el.naturalWidth > 0 && shown !== item.version) setShown(item.version); };
 
   // two literal calls, so the stage-compatibility check reads their names and arguments
   async function decide(approve: boolean) {
@@ -63,8 +76,9 @@ function Item({ item }: { item: QueueItem }) {
   return (
     <li className="flex gap-4 rounded-2xl border border-grid bg-white p-4">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={`/api/admin/photo-review/${item.profile_id}/${item.version}`} alt="Photo waiting for review" width={128} height={128}
-        className="h-32 w-32 shrink-0 rounded-xl bg-grid object-cover" referrerPolicy="no-referrer" />
+      <img ref={imgRef} src={`/api/admin/photo-review/${item.profile_id}/${item.version}`} alt="Photo waiting for review" width={128} height={128}
+        className="h-32 w-32 shrink-0 rounded-xl bg-grid object-cover" referrerPolicy="no-referrer"
+        onLoad={() => setShown(item.version)} onError={() => setFailed(item.version)} />
       <div className="flex min-w-0 flex-1 flex-col gap-2 text-sm">
         <div className="text-muted">
           Uploaded {formatInTimeZone(new Date(item.uploaded_at), "Asia/Beirut", "d MMM, HH:mm")} ·{" "}
@@ -73,7 +87,7 @@ function Item({ item }: { item: QueueItem }) {
         {done ? <p role="status" className="font-medium">{done}</p> : (
           <>
             <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={busy} onClick={() => void decide(true)} className="rounded-xl bg-turf px-3 py-2 font-semibold text-white">Approve</button>
+              <button type="button" disabled={busy || !seen} onClick={() => void decide(true)} className="rounded-xl bg-turf px-3 py-2 font-semibold text-white">Approve</button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <label className="sr-only" htmlFor={`reason-${item.profile_id}`}>Reason for declining</label>
@@ -86,6 +100,7 @@ function Item({ item }: { item: QueueItem }) {
             </div>
           </>
         )}
+        {broken && !done && <p role="alert" className="text-cedar">The photo could not be shown, so it cannot be approved. Reload the page; if it still fails, the player may have replaced or removed it.</p>}
         {error && <p role="alert" className="text-cedar">{error}</p>}
       </div>
     </li>

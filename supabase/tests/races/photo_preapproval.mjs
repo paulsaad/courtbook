@@ -301,6 +301,37 @@ for (const mode of ["ab", "ba", "sim", "sim", "sim"]) {
       Number(left) === 0 && !ru.ok && /not_found/.test(ru.err) && !ra.ok && /stale_version/.test(ra.err), `left ${left} ${short(ru)} ${short(ra)}`);
 }
 
+// --- R: forward recovery and reasons (review of 8284ac8, points 1 and 3)
+{
+  const { O, Q } = await pair(); const v1 = await upload(O, 1); await asUser(MOD, "select approve_player_photo($1, $2)", [O, v1]);
+  const v2 = await upload(O, 2);
+  const logs0 = await one("select count(*)::int from photo_decisions");
+  await q("insert into app_settings (key, value) values ('photo_uploads_paused', 'on') on conflict (key) do update set value = 'on'");
+  const r = await asServer("select set_player_photo($1, $2::bytea, 192, 192)", [O, img(3)]);
+  rep("R1 paused: a new upload is refused (uploads_paused) and nothing is written", !r.ok && /uploads_paused/.test(r.err) && (await pend(O)) === v2, short(r));
+  rep("R2 paused: the approved photo is still shown; the pending one is kept and still reviewable; no record touched",
+      (await sees(Q, O)) === v1 && (await asUser(MOD, "select count(*)::int n from photo_review_queue() where profile_id = $1", [O])).rows[0].n === 1
+      && (await one("select count(*)::int from photo_decisions")) === logs0);
+  rep("R3 paused: a moderator can still approve what is waiting", (await asUser(MOD, "select approve_player_photo($1, $2)", [O, v2])).ok && (await sees(Q, O)) === v2);
+  // refused outright once 0103 (#170) removes the unused privilege; before it, row-level security (no policy) matches no row
+  const un = await asUser(O, "update app_settings set value = 'off' where key = 'photo_uploads_paused' returning key");
+  rep("R4 a player cannot switch the pause off (refused, or no row reachable); it stays on", (!un.ok || un.rows.length === 0)
+      && (await one("select value from app_settings where key = 'photo_uploads_paused'")) === "on", short(un));
+  await q("update app_settings set value = 'off' where key = 'photo_uploads_paused'");
+  rep("R5 resumed: uploads work again, and still wait for approval", typeof (await upload(O, 4)) === "number" && (await sees(Q, O)) === v2);
+  const v5 = await pend(O);
+  const old = await asUser(MOD, "select decline_player_photo($1, $2, 'not_the_player')", [O, v5]);
+  rep("R6 no reason judges identity: 'not_the_player' is not accepted", !old.ok && /reason_required/.test(old.err), short(old));
+  rep("R7 'not_a_portrait' is accepted and logged", (await asUser(MOD, "select decline_player_photo($1, $2, 'not_a_portrait')", [O, v5])).ok
+      && (await one("select reason_code from photo_decisions where profile_id = $1 order by id desc limit 1", [O])) === "not_a_portrait");
+  const c = new Client({ connectionString: DB }); await c.connect();
+  const undo = await c.query("begin").then(() => c.query(require("node:fs").readFileSync("supabase/rollback/0111_down.sql", "utf8"))).then(() => "ran", (e) => e.message);
+  await c.query("rollback").catch(() => {}); await c.end();
+  rep("R8 the local-development undo refuses on a database that has not said it is local development; nothing changed",
+      /refused: 0111_down is a local-development undo only/.test(undo) && (await one("select to_regclass('player_photo_pending') is not null")) === true
+      && (await one("select count(*)::int from photo_decisions")) > 0, undo.slice(0, 100));
+}
+
 const orphan = await one(`select count(*)::int from player_photos p where p.profile_id::text like '9e000000%'
   and not exists (select 1 from photo_decisions d where d.profile_id = p.profile_id and d.version = p.version and d.decision = 'approved')`);
 rep("G1 every published photo is a version a moderator approved", orphan === 0, `${orphan} published without approval`);
