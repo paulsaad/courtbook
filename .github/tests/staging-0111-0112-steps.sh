@@ -24,6 +24,8 @@ P11="apply 0111 photo pre-approval on staging"; P12="apply 0112 apple token stor
 
 psql -q -d postgres -c "drop database if exists $S" -c "create database $S" >/dev/null
 psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null || exit 2
+# the auth.users columns real Supabase has and the 0111 activation gate reads (the shim leaves them out)
+psql -q -d $S -v ON_ERROR_STOP=1 -c "alter table auth.users add column if not exists email_confirmed_at timestamptz, add column if not exists last_sign_in_at timestamptz, add column if not exists banned_until timestamptz" >/dev/null || exit 2
 psql -q -d $S -c "create schema staging_meta; create table staging_meta.applied (name text primary key, applied_at timestamptz not null default now(), sha text)" >/dev/null
 for f in $(ls supabase/migrations/*.sql | sort); do
   n=$(basename "$f"); [ "${n:0:4}" \< 0111 ] || continue
@@ -37,8 +39,9 @@ base=$(fp)
 echo "start: every migration before 0111 except payments, + seed (last applied: $(psql -At -d $S -c "select max(left(name,4)) from staging_meta.applied")); schema $base"
 
 # 1. read-only checks at the start
-out=$(ro preapproval_0111_preflight); [ $? != 0 ] && echo "$out" | grep -q "STOP   F5 activation gate"; ok "0111 preflight STOPs on the activation gate only (no photo moderator yet)" $?
-[ "$(echo "$out" | grep -c '^STOP')" = 1 ]; ok "  … and on nothing else" $?
+out=$(ro preapproval_0111_preflight); [ $? != 0 ] && echo "$out" | grep -q "STOP   F5 activation gate" && echo "$out" | grep -q "STOP   F6 held"
+ok "0111 preflight STOPs on the activation gate (no operational moderator) and the hold (uploads not paused)" $?
+[ "$(echo "$out" | grep -c '^STOP')" = 2 ]; ok "  … and on nothing else" $?
 out=$(ro preapproval_0111_postcheck); [ $? != 0 ]; ok "0111 postcheck fails before 0111" $?
 out=$(ro apple_0112_preflight); ok "0112 preflight passes before 0112" $?
 out=$(ro apple_0112_postcheck); [ $? != 0 ]; ok "0112 postcheck fails before 0112" $?
@@ -64,9 +67,28 @@ ok "0111 with 0112's phrase: refused, nothing applied" $?
 out=$(run_step "$APPLY" MIGRATIONS="0111" AUTHORIZE="$P11"); [ $? != 0 ] && echo "$out" | grep -q "0111 preflight failed: nothing was applied" && [ "$(fp)" = "$base" ]
 ok "0111 authorized but no photo moderator: the preflight refuses, nothing applied" $?
 
-# 4. with a moderator: a postcheck failure after the commit says 0111 IS APPLIED and names the forward recovery
+# 4. the activation gate counts OPERATIONAL moderators, not assignments
+gate() { out=$(ro preapproval_0111_preflight); rc=$?; echo "$out" | grep -q "^$1 *F5"; }
 psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into photo_moderators (profile_id, note) values ('$MOD', 'rehearsal')" >/dev/null
-out=$(ro preapproval_0111_preflight); ok "0111 preflight passes once a moderator exists" $?
+gate STOP; ok "assigned but not an admin: F5 STOPs (1 assigned, 0 operational)" $?
+psql -q -d $S -v ON_ERROR_STOP=1 -c "update profiles set roles = array_append(roles, 'admin') where id = '$MOD'" >/dev/null
+gate STOP; ok "an admin who has never signed in: F5 STOPs" $?
+psql -q -d $S -v ON_ERROR_STOP=1 -c "update auth.users set email_confirmed_at = now() - interval '30 days', last_sign_in_at = now() - interval '20 days' where id = '$MOD'" >/dev/null
+gate STOP; ok "last sign-in 20 days ago: F5 STOPs" $?
+psql -q -d $S -v ON_ERROR_STOP=1 -c "update auth.users set last_sign_in_at = now() - interval '1 hour', banned_until = now() + interval '1 day' where id = '$MOD'" >/dev/null
+gate STOP; ok "a banned account: F5 STOPs" $?
+psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into account_suspensions (profile_id, reason) values ('$MOD', 'rehearsal')" >/dev/null 2>&1 && susp=1 || susp=0
+psql -q -d $S -v ON_ERROR_STOP=1 -c "update auth.users set banned_until = null where id = '$MOD'" >/dev/null
+if [ $susp = 1 ]; then gate STOP; ok "a suspended account: F5 STOPs" $?; psql -q -d $S -c "delete from account_suspensions where profile_id = '$MOD'" >/dev/null; fi
+gate ok && echo "$out" | grep -q "1 assigned, 1 operational"; ok "an admin moderator, email confirmed, signed in an hour ago: F5 ok (1 assigned, 1 operational)" $?
+out=$(ro preapproval_0111_preflight); [ $? != 0 ] && echo "$out" | grep -q "STOP   F6 held" && [ "$(echo "$out" | grep -c '^STOP')" = 1 ]
+ok "with an operational moderator, only the hold still STOPs" $?
+out=$(run_step "$APPLY" MIGRATIONS="0111" AUTHORIZE="$P11"); [ $? != 0 ] && echo "$out" | grep -q "0111 preflight failed: nothing was applied" && [ "$(applied)" = - ]
+ok "0111 authorized, moderator operational, but uploads not paused: refused, nothing applied" $?
+psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/recovery/0111_pause_photo_uploads.sql >/dev/null
+out=$(ro preapproval_0111_preflight); ok "0111 preflight passes: operational moderator, uploads held" $?
+
+# 5. a postcheck failure after the commit says 0111 IS APPLIED and names the forward recovery
 s0=$(fp)
 F=$(mktemp /tmp/pc0111.XXXXXX.sql); chmod 644 "$F"; echo "select 'forced failure (rehearsal)', '', 'STOP'" > "$F"
 out=$(env MIGRATIONS="0111" AUTHORIZE="$P11" bash -e -c "$(step "$APPLY" | sed "s|supabase/live/preapproval_0111_postcheck.sql|$F|")" 2>&1); rc=$?; rm -f "$F"
@@ -75,11 +97,14 @@ ok "a postcheck failure after the commit: the job fails, says 0111 IS APPLIED (r
 [ $rc != 0 ] || echo "$out" | tail -10
 s11=$(fp); [ "$s11" != "$s0" ]; ok "0111 changed the schema" $?
 out=$(ro preapproval_0111_postcheck); ok "0111 postcheck passes" $?
+psql -q -d $S -c "update auth.users set last_sign_in_at = now() - interval '15 days' where id = '$MOD'" >/dev/null
+out=$(ro preapproval_0111_postcheck); [ $? != 0 ] && echo "$out" | grep -q "^STOP *P9"; ok "0111 postcheck STOPs when no moderator is operational any more (P9)" $?
+psql -q -d $S -c "update auth.users set last_sign_in_at = now() where id = '$MOD'" >/dev/null
 out=$(ro preapproval_0111_preflight); [ $? != 0 ]; ok "0111 preflight STOPs once 0111 is applied" $?
 out=$(run_step "$APPLY" MIGRATIONS="0111" AUTHORIZE="$P11"); [ $? != 0 ] && echo "$out" | grep -q "already applied" && [ "$(fp)" = "$s11" ]
 ok "0111 again refused" $?
 
-# 5. 0112: own phrase, preflight, applied, postcheck
+# 6. 0112: own phrase, preflight, applied, postcheck
 out=$(run_step "$APPLY" MIGRATIONS="0112" AUTHORIZE="$P11"); [ $? != 0 ] && echo "$out" | grep -q "needs its own authorization" && [ "$(fp)" = "$s11" ]
 ok "0112 with 0111's phrase: refused, nothing applied" $?
 out=$(run_step "$APPLY" MIGRATIONS="0112" AUTHORIZE="$P12"); rc=$?
@@ -93,7 +118,7 @@ out=$(ro apple_0112_postcheck); ok "0112 postcheck passes" $?
 out=$(ro apple_0112_preflight); [ $? != 0 ]; ok "0112 preflight STOPs once 0112 is applied" $?
 echo "$out" | grep -q "STOP   F2" ; ok "  … on F2 (already applied)" $?
 
-# 6. no undo from the workflow; their down files refuse without the local-development acknowledgement
+# 7. no undo from the workflow; their down files refuse without the local-development acknowledgement
 for m in 0111 0112; do
   out=$(run_step "$UNDO" CONFIRM=$REF MIGRATIONS=$m); [ $? != 0 ] && [ "$(fp)" = "$s12" ]; ok "the workflow cannot undo $m; nothing changed" $?
 done
@@ -102,7 +127,7 @@ for m in 0111 0112; do
   ok "${m}_down refuses on a shared database (no acknowledgement); nothing changed" $?
 done
 
-# 7. forward recovery: the pause scripts change one setting; the postchecks still pass and report it
+# 8. held, then activated, then paused again as forward recovery: one setting each time; the postchecks pass throughout
 IMG="'\\x52494646'::bytea || '\\x00000000'::bytea || '\\x57454250'::bytea || decode(repeat('00', 52), 'hex')"
 psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/recovery/0111_pause_photo_uploads.sql >/dev/null
 out=$(psql -X -d $S -c "select set_player_photo('$MOD', $IMG, 64, 64)" 2>&1); echo "$out" | grep -q uploads_paused; ok "0111 paused: a new upload is refused (uploads_paused)" $?
@@ -119,7 +144,7 @@ out=$(ro apple_0112_postcheck); [ $? = 0 ] && echo "$out" | grep -q "apple_token
 psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/recovery/0112_resume_capture.sql >/dev/null
 out=$(ro apple_0112_postcheck); echo "$out" | grep -q "apple_token_capture_paused = off\|apple_token_capture_paused = (absent)"; ok "0112 resumed" $?
 
-# 8. a revocation past its deadline makes the 0112 postcheck fail (P7: the retention sweep is not running)
+# 9. a revocation past its deadline makes the 0112 postcheck fail (P7: the retention sweep is not running)
 psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into apple_tokens (profile_id, apple_sub, ciphertext, nonce, key_id, revoke_after, revoke_deadline, next_attempt_at)
   values ('$MOD', 'overdue.sub', decode(repeat('00', 32), 'hex'), decode(repeat('00', 12), 'hex'), 'k1', now() - interval '80 hours', now() - interval '8 hours', now())" >/dev/null
 out=$(ro apple_0112_postcheck); [ $? != 0 ] && echo "$out" | grep -q "STOP   P7"; ok "an overdue revocation (sweep not running) fails the 0112 postcheck" $?

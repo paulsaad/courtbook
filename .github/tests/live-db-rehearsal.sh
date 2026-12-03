@@ -19,6 +19,7 @@ snap() { psql -At -F'|' -d $S -f "$ROOT/supabase/live/live_snapshot.sql" | grep 
 build() {  # <db> <last migration number to apply>
   psql -q -d postgres -c "drop database if exists $1" -c "create database $1" >/dev/null
   psql -q -d "$1" -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null || exit 2
+  psql -q -d "$1" -v ON_ERROR_STOP=1 -c "alter table auth.users add column if not exists email_confirmed_at timestamptz, add column if not exists last_sign_in_at timestamptz, add column if not exists banned_until timestamptz" >/dev/null || exit 2   # real Supabase's columns (0111 gate)
   for f in $(ls supabase/migrations/*.sql | sort); do
     n=$(basename "$f"); [ "${n:0:4}" \> "$2" ] && continue
     psql -q -d "$1" -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>&1 || { echo "setup failed: $n"; exit 2; }
@@ -30,7 +31,8 @@ build $S 0077
 # the photo moderator 0111 requires (configuration C8): an account made before the snapshot, so the rollout's data
 # comparison is unaffected; it is named a moderator just before 0111 (photo_moderators exists from 0101)
 MOD=5a0e0111-0000-4000-8000-000000000001
-psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into auth.users (id, email) values ('$MOD', 'moderator-rehearsal@courtbook.test')" >/dev/null || exit 2
+psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into auth.users (id, email, email_confirmed_at, last_sign_in_at) values ('$MOD', 'moderator-rehearsal@courtbook.test', now(), now())" >/dev/null || exit 2
+psql -q -d $S -v ON_ERROR_STOP=1 -c "update profiles set roles = array_append(roles, 'admin') where id = '$MOD'" >/dev/null || exit 2
 base=$(fp $S); snap_before=$(snap)
 echo "start: 0001–0077 + seed (like live), schema $base"
 
@@ -80,8 +82,11 @@ for st in $ALL; do
     out=$(run_step "$APPLY" "$ROOT" STEP=0111 AUTHORIZE="$(auth 0112)"); [ $? != 0 ] && [ "$(fp $S)" = "$here" ]
     ok "apply 0111 with 0112's phrase: refused, nothing applied" $?
     out=$(run_step "$APPLY" "$ROOT" STEP=0111 AUTHORIZE="$(auth 0111)"); [ $? != 0 ] && echo "$out" | grep -q "0111 preflight failed: nothing was applied" && [ "$(fp $S)" = "$here" ]
-    ok "apply 0111 with no photo moderator: the activation gate (preflight F5) refuses, nothing applied" $?
+    ok "apply 0111 with no operational photo moderator and nothing held: the preflight refuses, nothing applied" $?
     psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into photo_moderators (profile_id, note) values ('$MOD', 'rehearsal')" >/dev/null
+    out=$(run_step "$APPLY" "$ROOT" STEP=0111 AUTHORIZE="$(auth 0111)"); [ $? != 0 ] && echo "$out" | grep -q "0111 preflight failed: nothing was applied" && [ "$(fp $S)" = "$here" ]
+    ok "apply 0111 with an operational moderator but uploads not held: refused, nothing applied" $?
+    psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/recovery/0111_pause_photo_uploads.sql >/dev/null
   fi
   here=$(fp $S)
   for nx in $(later "$st"); do
