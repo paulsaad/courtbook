@@ -39,3 +39,21 @@ Suites:
 - "Report photo" in the app files the same report as the website.
 - Device: upload from the gallery; a co-player sees it; a stranger does not; block; report → the moderator sees the
   copy; delete the account → gone for the co-player.
+
+## Pre-approval (0111, #198)
+| Requirement | Evidence |
+|---|---|
+| **Private until approved** | A new photo is visible only to its owner and photo moderators; others keep the previous approved photo or initials | RACE S1, S1c, S2, S7; WEB pending route (own only) |
+| **Exact version** | Approval publishes the reviewed version with the same number; a null, older, another player's, zero, negative or never-issued version is refused and nothing is published or logged | RACE S5, S6, N1–N3, C1, G1; controls `noversion`, `nullcheck` |
+| **Rejection keeps the approved photo** | Declining a replacement leaves the approved photo in place | RACE S9, D4 |
+| **Removal and deletion** | Removal clears approved, pending and any refusal (also against an approval in progress); the data step clears everything; a completed deletion leaves no row and accepts nothing | RACE S13, S16, C2, C4b, D5, D6, X1; control `removeorder` |
+| **Account state** | Suspended or closing: not in the queue; image, approve and decline refused; the owner reads nothing; anonymous callers get permission denied; the tables are closed to every application role | RACE P1–P7, V1, V2; control `noactive` |
+| **Closure timing** | An upload or approval already past its check: the closure waits for it, the data step then removes it; a closure first: the upload is refused | RACE K1–K3; control `nolock` |
+| **Status per version** | "Declined" applies to one version, never to a newer picture or after removal | RACE D1–D6; WEB ProfilePhoto, loadMyPhoto |
+| **Notifications** | Fixed text, no image, reason or moderator | RACE S10 |
+| **Audit** | Every decision logged; UPDATE and DELETE refused; retention and anonymisation requirement documented | RACE S11, S12; MODERATION.md |
+
+Still to verify on staging once 0111 is applied there (needs Paul's approval): upload from the website and the app →
+"Waiting for approval"; a co-player still sees the old photo; a listed moderator approves → the co-player sees the new
+one; decline → the owner sees "wasn't approved", the co-player the old photo; a moderator page opened before the
+player replaced the photo → Approve says the photo has changed.
