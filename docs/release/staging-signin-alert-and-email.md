@@ -1,0 +1,145 @@
+# Staging: sign-in alert (Sentry N1) and MatchSlot sign-in emails (for review; NOT applied)
+
+Both are staging-only external configuration. **Neither is applied.** Each needs Paul's GO, then Paul does it in the
+dashboard, or Claude does it through Paul's browser while he watches. Nothing here changes the database, the code, or how sign-in works.
+
+---
+
+## Part 1: the staging sign-in alert (Sentry rule N1)
+
+**What it catches.** Sometimes the website asks Supabase to send a sign-in code and Supabase answers with a server error (5xx). That happens when the email provider refuses the message: an SMTP failure, or the Resend daily cap. The website then reports one event:
+- message `auth: sign-in code could not be sent`;
+- tags `area=auth`, `code`, `status`;
+- no address, no name.
+
+A rate limit (429) is not reported: it is the normal "wait before asking again". A bounce after Resend has accepted the message is not visible here either.
+
+**Before creating it (read only, 2 minutes)**
+1. Vercel → project **courtbook-staging** → Settings → Environment Variables. Confirm that a variable named `NEXT_PUBLIC_SENTRY_DSN` exists for Preview. Look at the name only; don't open the value. Without it, staging sends nothing and N1 can never fire. Tell me if it's missing.
+2. Supabase → project `pwznauyioqykdwodwpvx` → Authentication → Rate Limits. Note "emails sent per hour" (with custom SMTP Supabase uses its own default; tell me the number).
+3. Resend → Settings → Billing or Usage. Note the plan's daily email limit.
+
+**The exact rule**
+
+| Field | Value |
+|---|---|
+| Type | Issue alert ("Issues"), project **courtbook-web** |
+| Environment | **staging** |
+| When (trigger) | **A new event is captured** |
+| If (filter) | **The event's message value equals** `auth: sign-in code could not be sent` (exactly, no quotes) |
+| Then (action) | **Send a notification to** Member → Paul (email) |
+| Action interval | **30 minutes** |
+| Name | `N1 Sign-in code not sent (staging)` |
+
+**Step by step (Paul, after GO)**
+1. sentry.io → your organisation → **Alerts** (left menu) → **Create Alert**.
+2. Choose **Issues** (an issue alert, not a metric alert) → **Set Conditions**.
+3. **Project:** courtbook-web. **Environment:** staging.
+4. Under **WHEN**, pick "A new event is captured".
+5. Under **IF**, add the filter "The event's message value…". Choose **equals** and paste: `auth: sign-in code could not be sent`
+6. Under **THEN**, add "Send a notification to…", choose **Member**, then **Paul**.
+7. **Action interval:** 30 minutes.
+8. **Rule name:** `N1 Sign-in code not sent (staging)`. Then **Save Rule**.
+9. On the saved rule, click **Send Test Notification**. You should get one email, "… Test Issue", which proves delivery.
+   - Leave that test issue as it is. I resolve the test issue only with your permission, as on 30 Nov.
+
+If your Sentry shows a different screen (Sentry sometimes renames these menus), stop at step 2 and send me a screenshot.
+
+**Proof that the filter works (optional, with GO).** As on 30 Nov, send two synthetic events to courtbook-web's public ingest key, environment staging. Each carries only the fixed message, `area=auth`, `code=test`, `test=synthetic` and no user.
+- **Control:** message `auth: sign-in code could not be checked`. Expect no N1 email.
+- **Positive:** the N1 message. Expect one N1 email whose link carries the rule's id.
+
+No account, database or website is touched.
+
+**Undo:** Sentry → Alerts → the rule → Delete (or Disable).
+
+---
+
+## Part 2: the MatchSlot Staging sign-in emails (for review)
+
+**What changes.** Only the subject and the visible text and design of the two templates sign-in uses: Magic Link and Confirm signup.
+
+**What stays exactly the same**
+- **The authentication mechanism:** an email code (OTP). No link.
+- **Placeholders:** `{{ .Token }}` (the code) and `{{ .Email }}` only. There is no `ConfirmationURL`, `TokenHash`, `SiteURL` or `RedirectTo`, not even in a comment: Supabase fills those in anywhere.
+- **Expiry:** the text says **1 hour**. Supabase decides the real expiry (Email OTP Expiration). The sentence must match it, so check it first (step 1 below).
+- **Sender:** `noreply@mail.matchslot.app`, "MatchSlot Staging", as configured today.
+
+**Subjects**
+
+| Template | Subject |
+|---|---|
+| Magic Link | `Your MatchSlot Staging sign-in code` |
+| Confirm signup | `Welcome to MatchSlot Staging — your sign-in code` |
+
+**Previews** (rendered from the exact files, with a sample code and address): `docs/release/email/previews/`, phone and desktop.
+
+**Magic Link body** (`docs/release/email/staging-magic-link.html`):
+
+```html
+<!-- MatchSlot Staging sign-in email: code only. Never add a sign-in link variable here, not even in a comment: Supabase fills it in. -->
+<div style="margin:0;padding:24px 12px;background:#F7F8F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0F1512;">
+  <div style="max-width:440px;margin:0 auto;background:#FFFFFF;border:1px solid #DCE3DE;border-radius:16px;overflow:hidden;">
+    <div style="height:4px;background:#FF0000;"></div>
+    <div style="background:#063D30;padding:18px 24px;">
+      <span style="font-size:20px;font-weight:800;letter-spacing:0.5px;color:#FFFFFF;">MATCHSLOT STAGING</span>
+    </div>
+    <div style="padding:24px;">
+      <h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;color:#0F1512;">Your sign-in code</h1>
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#0F1512;">Type this code in MatchSlot Staging — in the app or on the website — to sign in to {{ .Email }}:</p>
+      <p style="margin:0 0 16px;padding:14px 0;text-align:center;font-size:32px;font-weight:800;letter-spacing:6px;color:#063D30;background:#E3EFE8;border-radius:12px;font-family:'SF Mono',Menlo,Consolas,monospace;">{{ .Token }}</p>
+      <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#4A5450;">The code expires in 1 hour and works once. Asked for a new one? Only the latest code works.</p>
+      <p style="margin:0;font-size:15px;line-height:1.5;color:#4A5450;">If you didn't ask for this code, ignore this email — nobody can sign in without it.</p>
+    </div>
+    <div style="padding:16px 24px;border-top:1px solid #DCE3DE;font-size:13px;line-height:1.5;color:#4A5450;">
+      MatchSlot Staging · test environment, not the real service · support@matchslot.app
+    </div>
+  </div>
+</div>
+```
+
+**Confirm signup body** (`docs/release/email/staging-confirm-signup.html`):
+
+```html
+<!-- MatchSlot Staging sign-up email: code only. Never add a sign-in link variable here, not even in a comment: Supabase fills it in. -->
+<div style="margin:0;padding:24px 12px;background:#F7F8F5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#0F1512;">
+  <div style="max-width:440px;margin:0 auto;background:#FFFFFF;border:1px solid #DCE3DE;border-radius:16px;overflow:hidden;">
+    <div style="height:4px;background:#FF0000;"></div>
+    <div style="background:#063D30;padding:18px 24px;">
+      <span style="font-size:20px;font-weight:800;letter-spacing:0.5px;color:#FFFFFF;">MATCHSLOT STAGING</span>
+    </div>
+    <div style="padding:24px;">
+      <h1 style="margin:0 0 12px;font-size:20px;line-height:1.3;color:#0F1512;">Welcome to MatchSlot Staging</h1>
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;color:#0F1512;">Type this code in MatchSlot Staging — in the app or on the website — to finish creating your account for {{ .Email }}:</p>
+      <p style="margin:0 0 16px;padding:14px 0;text-align:center;font-size:32px;font-weight:800;letter-spacing:6px;color:#063D30;background:#E3EFE8;border-radius:12px;font-family:'SF Mono',Menlo,Consolas,monospace;">{{ .Token }}</p>
+      <p style="margin:0 0 16px;font-size:15px;line-height:1.5;color:#4A5450;">The code expires in 1 hour and works once. Asked for a new one? Only the latest code works.</p>
+      <p style="margin:0;font-size:15px;line-height:1.5;color:#4A5450;">If you didn't ask for this code, ignore this email — nobody can sign in without it.</p>
+    </div>
+    <div style="padding:16px 24px;border-top:1px solid #DCE3DE;font-size:13px;line-height:1.5;color:#4A5450;">
+      MatchSlot Staging · test environment, not the real service · support@matchslot.app
+    </div>
+  </div>
+</div>
+```
+
+**Before installing (read only)**
+1. Supabase staging → Authentication → **Sign In / Providers → Email**. Note **Email OTP Expiration** (seconds) and **Email OTP Length**.
+   - If the expiration is not 3600, tell me and I change "1 hour" to match. Nothing is installed until then.
+2. Authentication → **Emails → Templates**. For Magic Link and Confirm signup, copy the current **subject and body** into a private note. This is the undo.
+3. Check which placeholders the current bodies use and tell me.
+   - Expected: `{{ .Token }}` and perhaps `{{ .Email }}`. That means the current mechanism is already a code.
+   - If either current body uses `{{ .ConfirmationURL }}` (a link), **stop**: installing these would change the mechanism, so it needs its own review.
+
+**Installing (after GO)**
+1. Templates → **Magic Link**: paste the subject, then the body (the source/HTML view), then **Save**.
+2. Templates → **Confirm signup**: the same.
+3. **Verify:**
+   - On `https://staging.matchslot.app/login`, ask for a code for a test address.
+   - The email arrives in the inbox (not spam), from "MatchSlot Staging", with the new subject and design.
+   - The code signs you in.
+   - In Gmail → Show original: `spf=pass dkim=pass dmarc=pass`.
+   - A brand-new test address gets the Confirm signup email, and its code works too.
+
+**Undo:** paste the saved subject and body back into each template.
+
+Production uses `production-*.html` (subjects without "Staging"). It is installed at R5 with its own review, not now.
