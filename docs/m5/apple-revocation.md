@@ -140,8 +140,8 @@ tokens when an account is deleted.
    - a new random `DELETION_INTENT_SECRET` (32+ bytes) for each environment.
 2. **Server settings** (Vercel), separate for staging and production:
    - `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_SIGNIN_KEY` (the .p8 contents) and `DELETION_INTENT_SECRET`;
-   - `APPLE_CLIENT_ID` = the app's bundle ID: `app.courtbook.mobile.staging` on staging, `app.courtbook.mobile` on
-     production. The staging identifier needs the Sign in with Apple capability too.
+   - `APPLE_CLIENT_ID` = the app's bundle ID: `app.matchslot.mobile.staging` on staging, `app.matchslot.mobile` on
+     production (the MatchSlot identifiers; `docs/m5/apple-sign-in.md` §1 is the reference). The staging identifier needs the Sign in with Apple capability too.
 3. **Configured check (read-only), after the deploy:** `POST /api/account/apple-delete` without a sign-in must answer
    **401** `not_authenticated`. 503 means still not configured; anything else, stop.
 4. **End-to-end on staging (RV-E1, separate approval),** with a disposable Apple ID on an iPhone, and the staging iOS
