@@ -6,7 +6,7 @@
 jest.mock("../lib/supabase", () => ({ supabase: { auth: { getSession: jest.fn() } }, supabaseOrigin: "https://x.supabase.co" }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
 jest.mock("../lib/appleDeletionNative", () => ({ DELETION_SERVER: { production: "https://live.example", staging: "https://staging.example" } }));
-import { captureAfterApple, captureAppleToken, type CaptureDeps } from "../lib/appleTokenCapture";
+import { CAPTURE_TIMEOUT_MS, captureAfterApple, captureAppleToken, type CaptureDeps } from "../lib/appleTokenCapture";
 import { connectApple, type LinkDeps } from "../lib/appleLink";
 
 const deps = (over: Partial<CaptureDeps> = {}): CaptureDeps & { post: jest.Mock } => ({
@@ -21,7 +21,7 @@ describe("captureAppleToken", () => {
     const d = deps();
     await expect(captureAppleToken(d, "u1", "code-1")).resolves.toBe("sent");
     expect(d.post).toHaveBeenCalledTimes(1);
-    expect(d.post).toHaveBeenCalledWith("https://staging.example/api/account/apple-token", "jwt-u1", { authorizationCode: "code-1" });
+    expect(d.post).toHaveBeenCalledWith("https://staging.example/api/account/apple-token", "jwt-u1", { authorizationCode: "code-1" }, expect.any(Object));
   });
   it("another account (or none) signed in by then: nothing is sent", async () => {
     for (const s of [{ userId: "u2", token: "jwt-u2" }, null]) {
@@ -41,6 +41,20 @@ describe("captureAppleToken", () => {
     await expect(captureAppleToken(deps({ session: async () => { throw new Error("x"); } }), "u1", "c")).resolves.toBe("skipped");
     await expect(captureAppleToken(deps({ post: jest.fn(async () => { throw new Error("network"); }) }), "u1", "c")).resolves.toBe("sent");
     expect(() => captureAfterApple("u1", "c", () => { throw new Error("deps"); })).not.toThrow();
+  });
+  it("bounded: a request that never answers is abandoned at the timeout (signal aborted), once, never retried", async () => {
+    let signal: AbortSignal | undefined;
+    const d = deps({ timeoutMs: 30, post: jest.fn((_u: string, _t: string, _b: unknown, s: AbortSignal) => { signal = s; return new Promise(() => {}); }) });
+    const t0 = Date.now();
+    await expect(captureAppleToken(d, "u1", "code-1")).resolves.toBe("sent");
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(signal?.aborted).toBe(true);
+    await new Promise((r) => setTimeout(r, 60));
+    expect(d.post).toHaveBeenCalledTimes(1);
+  });
+  it("the timeout is bounded by the route's own limit", () => {
+    expect(CAPTURE_TIMEOUT_MS).toBeGreaterThan(0);
+    expect(CAPTURE_TIMEOUT_MS).toBeLessThanOrEqual(20_000);
   });
   it("the code never reaches the console", async () => {
     const spies = (["log", "warn", "error", "info", "debug"] as const).map((m) => jest.spyOn(console, m).mockImplementation(() => {}));
