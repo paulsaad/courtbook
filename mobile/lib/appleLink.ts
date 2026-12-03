@@ -129,7 +129,8 @@ export function liveLinkDeps(
     link: async (c, a) => {
       const res = await f(`${server.origin}/auth/v1/token?grant_type=id_token`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", apikey: server.anonKey, Authorization: `Bearer ${a.token}` },
+        // the same request and headers supabase-js sends (API version 2024-01-01: errors carry a string `code`)
+        headers: { "Content-Type": "application/json", apikey: server.anonKey, Authorization: `Bearer ${a.token}`, "X-Supabase-Api-Version": "2024-01-01" },
         body: JSON.stringify({ provider: c.provider, id_token: c.token, nonce: c.nonce, link_identity: true }),
       });
       if (res.ok) {

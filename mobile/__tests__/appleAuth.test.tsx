@@ -278,6 +278,7 @@ describe("review of #192 (3 Dec, round 2): linking belongs to the account that s
     expect(url).toBe("https://db.example/auth/v1/token?grant_type=id_token");
     expect(init.headers.Authorization).toBe("Bearer jwt-u1");          // not the session current now (u2's)
     expect(init.headers.apikey).toBe("anon");
+    expect(init.headers["X-Supabase-Api-Version"]).toBe("2024-01-01");   // as supabase-js, so refusals carry a string code
     expect(JSON.parse(init.body as string)).toEqual({ provider: "apple", id_token: "tok", nonce: "raw", link_identity: true });
     expect(auth.refreshSession).not.toHaveBeenCalled();                 // u2's session is never touched for u1's link
   });
