@@ -11,6 +11,7 @@ The photo feature must not reach players before the privacy policy (M1/PR-4) and
 | Processing | Uploaded through our website. Our server decodes it and keeps only a new 256 × 256 WebP image (at most 64 KB). The original file is not stored. Location (GPS) and all other photo metadata are removed. |
 | Where it is kept | In CourtBook's database, with the rest of the account data (same provider and region as the other account data in the privacy policy) |
 | Who sees it | The player. The organiser and accepted players of a game the player shares with them, as long as that game is not cancelled, until 30 days after the game ended. Never someone the player blocked or who blocked them. Not shown while the account is suspended or closing. Not public, and not visible to other players in lists or search. |
+| Approval (0111) | Every new photo is seen by a photo moderator before anyone else. Until approved, others see the previous approved photo or initials. A declined photo is deleted at once. Each decision is recorded (player, version, approved or not, a reason code, moderator, time; no image) and the record is kept after the account is deleted, **pending legal review** (docs/profile-photo/MODERATION.md) **(Q: retention period and legal basis)** |
 | Admins | No access as admins. Only listed photo moderators see a reported player's photo, as kept with the report; each viewing is recorded. CourtBook staff with database access could technically read it, as with any account data **(Q: say so in the policy?)** |
 | Not done | No sharing with third parties; no advertising, analytics, profiling, face recognition or model training |
 | Removal by the player | "Remove" deletes it from the database immediately |
@@ -32,4 +33,6 @@ The photo feature must not reach players before the privacy policy (M1/PR-4) and
 
 ## Wording already in the product (for consistency)
 
-- Profile, under the photo: "Optional. Only you and the players in your games can see it."
+- Profile, under the photo: "Optional. New photos are checked by our team first. Only you and the players in your games can see your photo."
+- Waiting: "Waiting for approval. Other players see your current photo, or your initials, until then."
+- Declined: "Your new photo wasn't approved. You can choose another one."
