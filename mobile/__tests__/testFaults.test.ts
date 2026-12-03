@@ -68,7 +68,7 @@ describe("test faults", () => {
     await s.setUser("u1");
     setFault("answer-lost");
     const sel: Selection = { key: "k", mode: "at_desk", clubId: "club", clubName: "Club", timezone: "Asia/Beirut", courtId: "court", courtName: "Padel 1", date: "2026-11-15", start: "2026-11-15T14:30:00.000Z", minutes: 90, price: 45 };
-    await s.submit(sel);
+    await s.submit(sel, "u1");
     await s.check();
     await s.check();
     expect(s.mine()?.token).toBe("tok-1");

@@ -150,6 +150,9 @@ export class PendingReservations {
   /** After a reliable "not booked", the token is kept (in memory) for "try again" with the same selection. */
   private retry: { key: string; attempt: Attempt } | null = null;
 
+  /** Incremented on every account change; a submit started under one generation never completes under another. */
+  private generation = 0;
+
   constructor(private deps: Deps) {}
 
   getState = (): State => this.state;
@@ -168,6 +171,7 @@ export class PendingReservations {
    */
   setUser(userId: string | null): Promise<void> {
     if (userId === this.state.userId) return this.loading;
+    this.generation++;
     this.clearTimer();
     this.busy = false;
     this.retry = null;
@@ -195,10 +199,18 @@ export class PendingReservations {
     if (this.mine() && this.state.phase === "uncertain" && this.deps.isOnline()) void this.check();
   }
 
-  async submit(sel: Selection): Promise<SubmitResult> {
-    await this.loading; // never start before this account's stored attempt has been read
+  /**
+   * Reserves `sel` for `forUser`, the account that chose it on screen (review of #197, 3 Dec). The store never infers the
+   * owner from whoever is signed in after a wait: if another account (or none) is current once this account's stored
+   * attempt has been read, nothing is saved or sent.
+   */
+  async submit(sel: Selection, forUser: string): Promise<SubmitResult> {
+    // Never start before this account's stored attempt has been read. Any account change while waiting (even away
+    // and back to the same account) drops the tap: the player taps again on the screen as it now is.
+    const generation = this.generation;
+    await this.loading;
     const userId = this.state.userId;
-    if (!userId) return "signed-out";
+    if (generation !== this.generation || !userId || userId !== forUser || !this.state.loaded) return "signed-out";
     if (this.busy || this.mine()) return "blocked"; // one unresolved reservation at a time
     if (!this.deps.isOnline()) {
       this.set({ notice: { clubId: sel.clubId, message: MESSAGES.offline } });

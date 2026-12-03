@@ -80,7 +80,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     w.onReserve(async () => { onDiskWhenSent = w.disk.get(storageKey("u1")); return noAnswer(); });
     w.setOnline(true);
     w.onLookup(unreachable);
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     expect(onDiskWhenSent && JSON.parse(onDiskWhenSent).token).toBe("tok-1");
     s.dispose();
   });
@@ -90,7 +90,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     const first = w.store();
     await first.setUser("u1");
     w.onReserve(() => new Promise(() => {})); // never answers: the app dies here
-    void first.submit(sel());
+    void first.submit(sel(), "u1");
     await settle();
     first.dispose();
     w.db.bookings.set("tok-1", { id: "b1", status: "confirmed" }); // the request had reached the database
@@ -110,7 +110,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     await first.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(unreachable);
-    await first.submit(sel());
+    await first.submit(sel(), "u1");
     first.dispose();
     const lookupsBefore = w.lookups.length;
     w.setOnline(false);
@@ -136,7 +136,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(unreachable);
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     const lookupsBefore = w.lookups.length;
     w.onLookup(async () => { throw new Error("must not look up under another account"); });
     await s.setUser("u2");
@@ -146,7 +146,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     expect(w.lookups.length).toBe(lookupsBefore);
     // u2 may reserve; u1's attempt stays stored
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b-u2", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
-    expect(await s.submit(sel("other|18:00|60"))).toBe("sent");
+    expect(await s.submit(sel("other|18:00|60"), "u2")).toBe("sent");
     expect(w.disk.has(storageKey("u1"))).toBe(true);
     w.db.bookings.set("tok-1", { id: "b-u1", status: "confirmed" });
     w.onLookup(async (t) => (w.db.bookings.has(t) ? { kind: "found", bookingId: w.db.bookings.get(t)!.id, status: "confirmed" } : { kind: "absent" }));
@@ -165,9 +165,9 @@ describe("3 — nothing else can be reserved while it is unresolved", () => {
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(unreachable);
-    await s.submit(sel());
-    expect(await s.submit(sel("court|18:00|90"))).toBe("blocked");
-    expect(await s.submit(sel("k9|18:00|60", "club-2"))).toBe("blocked");
+    await s.submit(sel(), "u1");
+    expect(await s.submit(sel("court|18:00|90"), "u1")).toBe("blocked");
+    expect(await s.submit(sel("k9|18:00|60", "club-2"), "u1")).toBe("blocked");
     expect(w.reserveCalls).toHaveLength(1);
     s.dispose();
   });
@@ -177,9 +177,9 @@ describe("3 — nothing else can be reserved while it is unresolved", () => {
     const s = w.store();
     await s.setUser("u1");
     w.onReserve(() => new Promise(() => {}));
-    void s.submit(sel());
+    void s.submit(sel(), "u1");
     await settle();
-    expect(await s.submit(sel("k9|18:00|60", "club-2"))).toBe("blocked");
+    expect(await s.submit(sel("k9|18:00|60", "club-2"), "u1")).toBe("blocked");
     expect(w.reserveCalls).toHaveLength(1);
     s.dispose();
   });
@@ -192,7 +192,7 @@ describe("4 — checking again is safe", () => {
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(unreachable);
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     await Promise.all([s.check(), s.check(), s.check()]);
     expect(w.reserveCalls).toHaveLength(1);
     expect(new Set(w.lookups)).toEqual(new Set(["tok-1"]));
@@ -204,7 +204,7 @@ describe("4 — checking again is safe", () => {
     const s = w.store();
     await s.setUser("u1");
     w.onReserve(() => new Promise(() => {}));
-    void s.submit(sel());
+    void s.submit(sel(), "u1");
     await settle();
     await s.check();
     expect(w.lookups).toHaveLength(0);
@@ -217,12 +217,12 @@ describe("4 — checking again is safe", () => {
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(async () => ({ kind: "absent" }));
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     w.tick(QUIET_MS);
     await s.check();
     expect(s.getState().outcome).toMatchObject({ kind: "not-booked" });
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b2", paymentId: null, holdExpiresAt: null, already: true, confirmed: true } }));
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     expect(w.reserveCalls.map((a) => a.token)).toEqual(["tok-1", "tok-1"]);
     s.dispose();
   });
@@ -236,7 +236,7 @@ describe("5 — a timeout or a dropped connection never means 'nothing was reser
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(unreachable);
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     w.tick(10 * 60_000);
     await s.check();
     expect(s.getState().phase).toBe("uncertain");
@@ -258,7 +258,7 @@ describe("5 — a timeout or a dropped connection never means 'nothing was reser
     let calls = 0;
     // the abandoned request commits a few seconds after the phone gave up
     w.onLookup(async () => (++calls === 1 ? { kind: "absent" } : { kind: "found", bookingId: "late", status: "confirmed" }));
-    await s.submit(sel()); // looked up at once: absent
+    await s.submit(sel(), "u1"); // looked up at once: absent
     expect(s.getState().phase).toBe("uncertain");
     expect(s.getState().note).toBe(MESSAGES.settling);
     expect(s.getState().outcome).toBeNull();
@@ -273,7 +273,7 @@ describe("5 — a timeout or a dropped connection never means 'nothing was reser
     const first = w.store();
     await first.setUser("u1");
     w.onReserve(() => new Promise(() => {}));
-    void first.submit(sel());
+    void first.submit(sel(), "u1");
     await settle();
     first.dispose();
     w.onLookup(async () => ({ kind: "absent" }));
@@ -295,7 +295,7 @@ describe("6 — cleared only when the outcome is established", () => {
     const s = w.store();
     await s.setUser("u1");
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     expect(s.mine()).toBeNull();
     expect(w.disk.size).toBe(0);
     expect(s.getState().outcome).toMatchObject({ kind: "booked", bookingId: "b1", status: "confirmed" });
@@ -306,7 +306,7 @@ describe("6 — cleared only when the outcome is established", () => {
     const s = w.store();
     await s.setUser("u1");
     w.onReserve(async () => ({ kind: "refused", failure: { kind: "refused", message: "That slot was just taken." } as never }));
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     expect(s.mine()).toBeNull();
     expect(w.disk.size).toBe(0);
     expect(s.getState().outcome).toMatchObject({ kind: "not-booked", message: "That slot was just taken." });
@@ -318,13 +318,13 @@ describe("6 — cleared only when the outcome is established", () => {
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(async () => ({ kind: "absent" }));
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     expect(w.disk.size).toBe(1);
     w.tick(QUIET_MS);
     await s.check();
     expect(w.disk.size).toBe(0);
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b9", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
-    expect(await s.submit(sel("k9|18:00|60", "club-2"))).toBe("sent");
+    expect(await s.submit(sel("k9|18:00|60", "club-2"), "u1")).toBe("sent");
   });
 
   test("an unreadable stored attempt is discarded rather than crashing the app", async () => {
@@ -344,7 +344,7 @@ describe("review corrections (2026-11-14)", () => {
     await s.setUser("u1");
     w.failWrites(true);
     w.onReserve(async () => { throw new Error("must not send"); });
-    expect(await s.submit(sel())).toBe("not-saved");
+    expect(await s.submit(sel(), "u1")).toBe("not-saved");
     expect(w.reserveCalls).toHaveLength(0);
     expect(s.mine()).toBeNull();
     expect(s.getState().phase).toBe("idle");
@@ -352,7 +352,7 @@ describe("review corrections (2026-11-14)", () => {
     // storage works again → the same tap goes through normally
     w.failWrites(false);
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
-    expect(await s.submit(sel())).toBe("sent");
+    expect(await s.submit(sel(), "u1")).toBe("sent");
     expect(w.reserveCalls).toHaveLength(1);
   });
 
@@ -362,7 +362,7 @@ describe("review corrections (2026-11-14)", () => {
     await s.setUser("u1");
     w.onReserve(async () => ({ kind: "uncertain", failure: { kind: "auth", message: "Your session has ended. Sign in again to continue." } as never }));
     w.onLookup(unreachable);
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     await settle();
     expect(w.lookups).toHaveLength(0); // no lookup with a dead session: it could only fail
     expect(s.mine()?.token).toBe("tok-1");
@@ -386,7 +386,7 @@ describe("review corrections (2026-11-14)", () => {
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(async () => ({ kind: "unreachable", auth: true }));
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     w.tick(10 * 60_000);
     await s.check();
     expect(s.mine()?.token).toBe("tok-1");
@@ -411,7 +411,7 @@ describe("review of #197 (3 Dec): a reservation is sent only as the account that
     const s = w.store();
     await s.setUser("u1");
     w.onReserve(noAnswer);
-    await s.submit(sel());
+    await s.submit(sel(), "u1");
     expect(w.reserveAuth).toEqual(["jwt-u1"]);
   });
 
@@ -421,7 +421,7 @@ describe("review of #197 (3 Dec): a reservation is sent only as the account that
     await s.setUser("u1");
     const write = w.deps.storage.setItem;
     w.deps.storage.setItem = async (k, v) => { await write(k, v); w.sessionAs("u2"); };   // B signs in during the write
-    await expect(s.submit(sel())).resolves.toBe("signed-out");
+    await expect(s.submit(sel(), "u1")).resolves.toBe("signed-out");
     expect(w.reserveCalls).toEqual([]);
     expect(w.disk.get(storageKey("u1"))).toBeUndefined();
     expect(s.getState().pending).toBeNull();
@@ -433,7 +433,7 @@ describe("review of #197 (3 Dec): a reservation is sent only as the account that
     await s.setUser("u1");
     const write = w.deps.storage.setItem;
     w.deps.storage.setItem = async (k, v) => { await write(k, v); w.sessionAs(null); };
-    await expect(s.submit(sel())).resolves.toBe("signed-out");
+    await expect(s.submit(sel(), "u1")).resolves.toBe("signed-out");
     expect(w.reserveCalls).toEqual([]);
   });
 
@@ -443,9 +443,104 @@ describe("review of #197 (3 Dec): a reservation is sent only as the account that
     await s.setUser("u1");
     const write = w.deps.storage.setItem;
     w.deps.storage.setItem = async (k, v) => { await write(k, v); await s.setUser("u2"); };
-    await expect(s.submit(sel())).resolves.toBe("signed-out");
+    await expect(s.submit(sel(), "u1")).resolves.toBe("signed-out");
     expect(w.reserveCalls).toEqual([]);
     expect(s.getState().userId).toBe("u2");
     expect(s.getState().pending).toBeNull();
   });
 });
+
+describe("review of #197 (3 Dec, second round): the owner is the account that chose the selection, never inferred after a wait", () => {
+  // A slow phone storage: setUser's initial read is held until the test releases it.
+  function slowRead(w: ReturnType<typeof world>) {
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    const read = w.deps.storage.getItem;
+    w.deps.storage.getItem = async (k) => { await gate; return read(k); };
+    return () => release();
+  }
+
+  test("A taps Reserve while A's stored attempt is still being read, B signs in: nothing is saved or sent for anyone", async () => {
+    const w = world();
+    const s = w.store();
+    const release = slowRead(w);
+    void s.setUser("u1");                       // A's initial read outstanding
+    const r = s.submit(sel(), "u1");            // A taps Reserve
+    await settle();
+    void s.setUser("u2");                       // B signs in before the read finishes
+    release();
+    await expect(r).resolves.toBe("signed-out");
+    await settle();
+    expect(w.reserveCalls).toEqual([]);
+    expect(w.disk.has(storageKey("u2"))).toBe(false);
+    expect(w.disk.has(storageKey("u1"))).toBe(false);
+    expect(s.mine()).toBeNull();
+  });
+
+  test("B's own later Reserve works normally, sent with B's token", async () => {
+    const w = world();
+    const s = w.store();
+    const release = slowRead(w);
+    void s.setUser("u1");
+    const a = s.submit(sel(), "u1");
+    void s.setUser("u2");
+    release();
+    await a;
+    w.onReserve(async () => ({ kind: "uncertain", failure: { kind: "network", message: "x" } as never }));
+    await expect(s.submit(sel("court|18:00|60"), "u2")).resolves.toBe("sent");
+    expect(w.reserveAuth).toEqual(["jwt-u2"]);
+    expect(s.mine()?.userId).toBe("u2");
+  });
+
+  test("a stale caller naming another account than the signed-in one is refused, with the store idle", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u2");
+    await expect(s.submit(sel(), "u1")).resolves.toBe("signed-out");
+    expect(w.reserveCalls).toEqual([]);
+    expect(w.disk.size).toBe(0);
+  });
+
+  test("A → B → A while A's read is outstanding: the tap made before the switch is dropped, nothing is sent", async () => {
+    const w = world();
+    const s = w.store();
+    const release = slowRead(w);
+    void s.setUser("u1");
+    const r = s.submit(sel(), "u1");
+    void s.setUser("u2");
+    void s.setUser("u1");
+    release();
+    await expect(r).resolves.toBe("signed-out");
+    await settle();
+    expect(w.reserveCalls).toEqual([]);
+    expect(w.disk.has(storageKey("u1"))).toBe(false);
+    // A taps again on the screen as it now is: that goes out as A.
+    await expect(s.submit(sel(), "u1")).resolves.toBe("sent");
+    expect(w.reserveAuth).toEqual(["jwt-u1"]);
+  });
+
+  test("B's own unresolved attempt is read before B's Reserve goes out, even when A's read was still running at the tap", async () => {
+    const w = world();
+    // B left an unresolved attempt on this phone earlier.
+    const earlier = w.store();
+    await earlier.setUser("u2");
+    await earlier.submit(sel("court|10:00|60"), "u2");
+    expect(w.disk.has(storageKey("u2"))).toBe(true);
+    const gates: Record<string, () => void> = {};
+    const read = w.deps.storage.getItem;
+    w.deps.storage.getItem = async (k) => { await new Promise<void>((r) => { gates[k] = r; }); return read(k); };
+    const s = w.store();
+    void s.setUser("u1");
+    await settle();
+    void s.setUser("u2");                        // B signs in while A's read is outstanding
+    await settle();
+    const r = s.submit(sel(), "u2");             // B taps Reserve
+    gates[storageKey("u1")]();                   // A's (now stale) read finishes first
+    await settle();
+    expect(w.reserveCalls.length).toBe(1);       // only the earlier run's call: nothing new sent yet
+    gates[storageKey("u2")]();
+    await expect(r).resolves.toBe("blocked");    // one unresolved reservation at a time
+    expect(w.reserveCalls.length).toBe(1);
+  });
+});
+

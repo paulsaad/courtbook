@@ -63,11 +63,11 @@ it("locks while the request is out: a second tap sends nothing", async () => {
   let release!: (v: unknown) => void;
   rpc.mockReturnValueOnce(new Promise((r) => { release = r; }));
   const { view, onReserved } = await setup();
-  await act(async () => { void view.result.current.submit(sel()); });
+  await act(async () => { void view.result.current.submit(sel(), "u1"); });
   await flush();
   expect(view.result.current.locked).toBe(true);
   expect(view.result.current.pending?.key).toBe(sel().key);
-  await act(async () => { void view.result.current.submit(sel("other|17:00|60")); });
+  await act(async () => { void view.result.current.submit(sel("other|17:00|60"), "u1"); });
   expect(rpc).toHaveBeenCalledTimes(1);
   await act(async () => { release({ data: [{ booking_id: "b1", already: false }], error: null }); });
   await flush();
@@ -78,7 +78,7 @@ it("locks while the request is out: a second tap sends nothing", async () => {
 it("offline: sends nothing and says so", async () => {
   onlineManager.setOnline(false);
   const { view } = await setup();
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   expect(rpc).not.toHaveBeenCalled();
   expect(view.result.current.problem).toBe(MESSAGES.offline);
   expect(view.result.current.locked).toBe(false);
@@ -87,7 +87,7 @@ it("offline: sends nothing and says so", async () => {
 it("no answer, then back online: finds the booking by its token instead of assuming", async () => {
   rpc.mockImplementation(() => { onlineManager.setOnline(false); return lost(); });
   const { view, onReserved } = await setup();
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   await flush();
   expect(view.result.current.phase).toBe("uncertain");
   expect(view.result.current.locked).toBe(true); // still showing exactly what was sent
@@ -104,7 +104,7 @@ it("no answer, and later the database has no such booking: unlocks, and trying a
   rpc.mockImplementationOnce(lost).mockImplementationOnce(lost).mockImplementationOnce(lost);
   lookup({ data: null, error: null }); // too soon to believe
   const { view, onReserved } = await setup();
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   await flush();
   expect(view.result.current.phase).toBe("uncertain");
   expect(view.result.current.problem).toBe(MESSAGES.settling);
@@ -114,7 +114,7 @@ it("no answer, and later the database has no such booking: unlocks, and trying a
   expect(view.result.current.phase).toBe("idle");
   expect(view.result.current.problem).toBe(MESSAGES.absent);
   rpc.mockResolvedValueOnce({ data: [{ booking_id: "b8", already: false }], error: null });
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   await flush();
   expect(new Set(rpc.mock.calls.map((c) => c[1].p_token))).toEqual(new Set(["tok-1"]));
   expect(onReserved).toHaveBeenCalledWith("b8", "confirmed");
@@ -123,18 +123,18 @@ it("no answer, and later the database has no such booking: unlocks, and trying a
 it("a refusal is final, unlocks, and a different selection gets a new token", async () => {
   rpc.mockResolvedValueOnce({ data: null, error: { message: "slot_taken", code: "P0001" } });
   const { view } = await setup();
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   expect(view.result.current.phase).toBe("idle");
   expect(view.result.current.problem).toBe("That slot was just taken.");
   rpc.mockResolvedValueOnce({ data: [{ booking_id: "b2" }], error: null });
-  await act(async () => { await view.result.current.submit(sel("court|17:00|90")); });
+  await act(async () => { await view.result.current.submit(sel("court|17:00|90"), "u1"); });
   expect(rpc.mock.calls.map((c) => c[1].p_token)).toEqual(["tok-1", "tok-2"]);
 });
 
 it("another club's screen while one is unresolved: blocked, says why, sends nothing", async () => {
   rpc.mockImplementation(() => { onlineManager.setOnline(false); return lost(); });
   const first = await setup("club");
-  await act(async () => { await first.view.result.current.submit(sel()); });
+  await act(async () => { await first.view.result.current.submit(sel(), "u1"); });
   await flush();
   await act(async () => { await first.view.unmount(); });
   rpc.mockReset();
@@ -144,7 +144,7 @@ it("another club's screen while one is unresolved: blocked, says why, sends noth
   expect(other.view.result.current.blockedBy?.clubId).toBe("club");
   expect(other.view.result.current.locked).toBe(false);
   expect(other.view.result.current.problem).toBe(MESSAGES.blocked);
-  await act(async () => { await other.view.result.current.submit(sel("court2|18:00|60", "club-2")); });
+  await act(async () => { await other.view.result.current.submit(sel("court2|18:00|60", "club-2"), "u1"); });
   expect(rpc).not.toHaveBeenCalled();
 }, 15_000);
 
@@ -156,7 +156,7 @@ afterAll(() => reservations().dispose());
 it("review of #197: every reservation call carries u1's own token, not whichever session is stored", async () => {
   const { view } = await setup();
   rpc.mockImplementation(lost);
-  await act(async () => { await view.result.current.submit(sel()); });
+  await act(async () => { await view.result.current.submit(sel(), "u1"); });
   await flush();
   expect(mockHeaders.length).toBeGreaterThan(0);
   expect(new Set(mockHeaders)).toEqual(new Set(["Authorization: Bearer jwt-u1"]));

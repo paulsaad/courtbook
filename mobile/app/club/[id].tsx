@@ -195,9 +195,9 @@ export default function Club() {
       courtId: court.id, courtName: court.name, date, start: tile.start, minutes: dur, price: livePrice ?? null,
     };
   }
-  function submitNow() {
+  function submitNow(forUser: string) {
     const sel = selection();
-    if (sel) void res.submit(sel);
+    if (sel) void res.submit(sel, forUser);
   }
   // The selection as of the latest render, so a check that finishes later can see whether the player changed it.
   const latestKey = useRef(selKey);
@@ -230,7 +230,8 @@ export default function Club() {
       router.push({ pathname: "/my-details", params: { for: "booking" } });
       return;
     }
-    void res.submit(sel);
+    if (latestUser.current !== who) return; // another account by now: nothing is reserved
+    void res.submit(sel, who);
   }
   // Back from "Before you book": details saved → reserve the very selection the player chose (only if it is unchanged
   // and still on screen); closed without saving → nothing happens, and Reserve asks again next time.
@@ -239,7 +240,7 @@ export default function Club() {
     if (!resume) return;
     resumeKey.current = null;
     if (resume.userId !== meNow) return;   // signed out or another account: nothing is reserved; Reserve asks again
-    if (resume.key === selKey && myDetails.data && missingForBooking(myDetails.data).length === 0) submitNow();
+    if (resume.key === selKey && myDetails.data && missingForBooking(myDetails.data).length === 0) submitNow(resume.userId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selKey, myDetails.data, meNow]));
 

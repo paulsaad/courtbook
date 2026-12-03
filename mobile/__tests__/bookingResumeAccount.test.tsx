@@ -76,7 +76,7 @@ it("same account, details saved: the chosen selection is reserved on return", as
   await act(async () => { r.rerender(tree()); });
   await act(async () => { mockFocus.current?.(); });
   expect(mockRes.submit).toHaveBeenCalledTimes(1);
-  expect(mockRes.submit).toHaveBeenCalledWith(expect.objectContaining({ courtId: "k1" }));
+  expect(mockRes.submit).toHaveBeenCalledWith(expect.objectContaining({ courtId: "k1" }), "me");
 });
 
 it("another account signed in meanwhile: nothing is reserved on return", async () => {
