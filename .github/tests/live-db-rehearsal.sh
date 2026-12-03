@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rehearses .github/workflows/live-db.yml LOCALLY: runs the workflow's own step scripts (read from the YAML) against a
-# scratch database built like live (0001–0077 + the demo seed, no staging marker), through every rollout step to 0104.
+# scratch database built like live (0001–0077 + the demo seed, no staging marker), through every rollout step to 0112.
 # Never touches live or staging. Needs a local PostgreSQL reachable with the libpq variables:
 #   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=<local password> bash .github/tests/live-db-rehearsal.sh
 set -u
@@ -27,11 +27,15 @@ build() {  # <db> <last migration number to apply>
 }
 
 build $S 0077
+# the photo moderator 0111 requires (configuration C8): an account made before the snapshot, so the rollout's data
+# comparison is unaffected; it is named a moderator just before 0111 (photo_moderators exists from 0101)
+MOD=5a0e0111-0000-4000-8000-000000000001
+psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into auth.users (id, email) values ('$MOD', 'moderator-rehearsal@courtbook.test')" >/dev/null || exit 2
 base=$(fp $S); snap_before=$(snap)
 echo "start: 0001–0077 + seed (like live), schema $base"
 
 # 1. at 0077 every later step's preflight refuses; a read-only check changes nothing
-for st in 0085 rc-0086-0092 0093 0099 0100 0101 0102 0104; do
+for st in 0085 rc-0086-0092 0093 0099 0100 0101 0102 0104 0111 0112; do
   out=$(run_step "Preflight, read only (preflight)" "$ROOT" STEP=$st); [ $? != 0 ]; ok "preflight action for $st refuses at 0077 (previous step or own preflight)" $?
 done
 out=$(run_step "Preflight, read only (preflight)" "$ROOT" STEP=launch1-0078-0084); ok "preflight launch1-0078-0084 passes at 0077" $?
@@ -64,31 +68,47 @@ ok "a preflight STOP: nothing applied, schema unchanged" $?
 # 5. every step in order, each with its preflight and postcheck; before each, every LATER step is refused
 ALL=$(bash .github/scripts/live-steps.sh --list)
 later() { echo "$ALL" | tr ' ' '\n' | sed -n "/^$1\$/,\$p" | tail -n +2; }
+auth() { bash .github/scripts/live-steps.sh --authorize "$1"; }
 for st in $ALL; do
+  if [ "$st" = 0111 ]; then
+    # 0111's own authorization: missing, or the staging phrase, is refused before anything touches the database
+    here=$(fp $S)
+    out=$(run_step "$APPLY" "$ROOT" STEP=0111); [ $? != 0 ] && echo "$out" | grep -q "needs its own authorization" && [ "$(fp $S)" = "$here" ]
+    ok "apply 0111 without its phrase: refused, nothing applied" $?
+    out=$(run_step "$APPLY" "$ROOT" STEP=0111 AUTHORIZE="apply 0111 photo pre-approval on staging"); [ $? != 0 ] && echo "$out" | grep -q "needs its own authorization" && [ "$(fp $S)" = "$here" ]
+    ok "apply 0111 with the STAGING phrase: refused on live, nothing applied" $?
+    out=$(run_step "$APPLY" "$ROOT" STEP=0111 AUTHORIZE="$(auth 0112)"); [ $? != 0 ] && [ "$(fp $S)" = "$here" ]
+    ok "apply 0111 with 0112's phrase: refused, nothing applied" $?
+    out=$(run_step "$APPLY" "$ROOT" STEP=0111 AUTHORIZE="$(auth 0111)"); [ $? != 0 ] && echo "$out" | grep -q "0111 preflight failed: nothing was applied" && [ "$(fp $S)" = "$here" ]
+    ok "apply 0111 with no photo moderator: the activation gate (preflight F5) refuses, nothing applied" $?
+    psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into photo_moderators (profile_id, note) values ('$MOD', 'rehearsal')" >/dev/null
+  fi
   here=$(fp $S)
   for nx in $(later "$st"); do
-    out=$(run_step "$APPLY" "$ROOT" STEP=$nx); [ $? != 0 ] && echo "$out" | grep -q "nothing was applied" && [ "$(fp $S)" = "$here" ]
+    out=$(run_step "$APPLY" "$ROOT" STEP=$nx AUTHORIZE="$(auth $nx)"); [ $? != 0 ] && echo "$out" | grep -q "nothing was applied" && [ "$(fp $S)" = "$here" ]
     ok "before $st: apply $nx is refused, nothing applied" $?
   done
-  out=$(run_step "$APPLY" "$ROOT" STEP=$st); rc=$?
+  out=$(run_step "$APPLY" "$ROOT" STEP=$st AUTHORIZE="$(auth $st)"); rc=$?
   want=3; [ "$st" = launch1-0078-0084 ] && want=2     # previous step's postcheck (none for the first), preflight, postcheck
   [ $rc = 0 ] && echo "$out" | grep -q "committed; running the postcheck" && [ "$(echo "$out" | grep -c 'every required check ok')" = $want ]
   ok "apply $st: previous step in place, preflight ok, committed, postcheck ok" $?
   [ $rc = 0 ] || { echo "$out" | tail -25; break; }
   here=$(fp $S)
-  out=$(run_step "$APPLY" "$ROOT" STEP=$st); [ $? != 0 ] && echo "$out" | grep -q "nothing was applied" && [ "$(fp $S)" = "$here" ]
+  out=$(run_step "$APPLY" "$ROOT" STEP=$st AUTHORIZE="$(auth $st)"); [ $? != 0 ] && echo "$out" | grep -q "nothing was applied" && [ "$(fp $S)" = "$here" ]
   ok "apply $st again: refused, nothing applied" $?
 done
 
-# 6. the result is exactly the schema a straight 0001–0104 build gives; the data the rollout must not touch is unchanged
-build $R 0104
-[ "$(fp $S)" = "$(fp $R)" ]; ok "schema after the rollout = a straight 0001–0104 build ($(fp $S))" $?
+# 6. the result is exactly the schema a straight build of every step's migrations gives; the data the rollout must not
+# touch is unchanged
+LAST=$(echo "$ALL" | tr ' ' '\n' | tail -1)
+build $R "$LAST"
+[ "$(fp $S)" = "$(fp $R)" ]; ok "schema after the rollout = a straight build through $LAST ($(fp $S))" $?
 diff <(echo "$snap_before") <(snap) >/dev/null; ok "bookings, payments, accounts, clubs, courts and blocks unchanged" $?
 
 # 7. the read-only actions run at the end state and change nothing
 end=$(fp $S)
 for name in "State (read only) (check)" "Postcheck, read only (postcheck)" "Deletion retry worker, read only (worker_check)" "Demo-club switch, read only (demo_switch_check)"; do
-  out=$(run_step "$name" "$ROOT" STEP=0104); ok "$name runs at 0104" $?
+  out=$(run_step "$name" "$ROOT" STEP="$LAST"); ok "$name runs at $LAST" $?
 done
 [ "$(fp $S)" = "$end" ]; ok "the read-only actions changed nothing" $?
 
