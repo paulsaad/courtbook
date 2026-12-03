@@ -1,4 +1,5 @@
 import "server-only";
+import { noFeeTaken } from "@/lib/checkoutTerms";
 import { report } from "@/lib/report";
 import { PaymentStartRefused, type PaymentProvider } from "./provider";
 import { paymentCode, recordEvidence, verifyAndRecord } from "./attempts";
@@ -186,7 +187,6 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
  * `payment_status_unavailable` (not final): no state, no counts — never "nothing tried" or "nothing owed".
  */
 /** Why an attempt ended, when the provider itself said nothing was taken (or it was never sent): 0109. */
-const NO_CHARGE_REASONS = ["provider_failed", "provider_expired", "abandoned"];
 
 export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "provider"> & { userId: string }, input: { paymentId: unknown }): Promise<FlowResult> {
   const { paymentId } = input;
@@ -255,6 +255,6 @@ export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "p
     refundsDue,
     // 0109 (M1): "no fee was taken" may be said only when every attempt is known to have taken nothing: refused or
     // expired by the provider itself, or never sent to it. CourtBook's own timeout (unknown_timeout) is not that.
-    noFeeTaken: refundsDue === 0 && attempts.every((x) => (x.status === "failed" || x.status === "expired") && NO_CHARGE_REASONS.includes(x.end_reason ?? "")),
+    noFeeTaken: noFeeTaken(attempts, refundsDue),   // one definition: src/lib/checkoutTerms.ts
   });
 }

@@ -15,6 +15,7 @@ vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc: async () =
 let booking: Record<string, unknown> = {};
 let money: { data: unknown; error: unknown } = { data: [], error: null };
 let payStatus = "paid";
+let attempts: { status: string; end_reason: string | null }[] = [];
 const ok = (data: unknown) => ({ data, error: null });
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -22,7 +23,8 @@ vi.mock("@/lib/supabase/server", () => ({
     rpc: async (fn: string) => (fn === "my_booking_money" ? money : ok([])),
     from: (table: string) => {
       const answer = table === "bookings" ? ok(booking) : table === "sports" ? ok([{ code: "padel", name_en: "Padel" }])
-        : table === "payments" ? ok({ status: payStatus, total_usd: 1, kind: "fee_only" }) : ok(null);
+        : table === "payments" ? ok({ id: "p1", status: payStatus, total_usd: 1, kind: "fee_only" })
+        : table === "payment_attempts" ? ok(attempts) : ok(null);
       const b: Record<string, unknown> = {};
       for (const m of ["select", "eq", "in", "order"]) b[m] = () => b;
       b.single = async () => answer; b.maybeSingle = async () => answer;
@@ -40,7 +42,7 @@ const make = (status: string) => ({
   courts: { name: "Padel 1", sport: "padel" },
 });
 const page = async () => render(await BookingPage({ params: Promise.resolve({ id: "04692734-bb44-4d88-a171-fe1854f2c332" }), searchParams: Promise.resolve({}) }));
-beforeEach(() => { money = ok([]); payStatus = "paid"; });
+beforeEach(() => { money = ok([]); payStatus = "paid"; attempts = []; });
 afterEach(cleanup);
 const row = (currency: string, kept: number, owed: number, refunded: number) => ({ currency, kept, owed_back: owed, refunded });
 const text = (id: string) => screen.queryByTestId(id)?.textContent ?? null;
@@ -71,8 +73,10 @@ describe("confirmed booking with an extra charge owed back", () => {
 
 // the review's matrix: cancelled bookings, each payment state, with and without an additional charge
 describe.each([
-  ["pending", "Booking fee — not paid yet"],
-  ["expired", "Booking fee — not paid"],
+  ["pending", "Booking fee — not confirmed yet"],
+  // no attempt at all: nothing was ever sent to the provider, so "not charged" (0109 M1); with attempts: see below
+  ["expired", "Booking fee — not charged"],
+  ["failed", "Booking fee — not charged"],
   ["paid", "Booking fee — paid online"],
   ["refund_due", "Booking fee — refund due"],
   ["refunded", "Booking fee — refunded"],
@@ -93,6 +97,27 @@ describe.each([
     booking = make("cancelled"); payStatus = status; money = ok([row("USD", 0, 0, 1)]);
     await page();
     expect(text("refunds")).toContain("Refunded to you$1.00");
+  });
+});
+
+// review of bfdb39d: an expired or failed payment is "not charged" only with the attempts' evidence (0109 M1)
+describe.each(["failed", "expired"])("cancelled booking, payment %s", (status) => {
+  it("every attempt refused or expired by the provider: 'not charged'", async () => {
+    booking = make("cancelled"); payStatus = status; attempts = [{ status: "failed", end_reason: "provider_failed" }, { status: "expired", end_reason: "provider_expired" }];
+    await page();
+    expect(text("fee-line")).toBe("Booking fee — not charged$1.00");
+    expect(text("fee-note")).toBeNull();
+  });
+  it("CourtBook's own timeout: 'not confirmed', with the refund promise; never 'not charged'", async () => {
+    booking = make("cancelled"); payStatus = status; attempts = [{ status: "expired", end_reason: "unknown_timeout" }];
+    await page();
+    expect(text("fee-line")).toBe("Booking fee — not confirmed$1.00");
+    expect(text("fee-note")).toBe("If you were charged, the fee will be refunded.");
+  });
+  it("evidence of no charge but money owed back: 'not confirmed'", async () => {
+    booking = make("cancelled"); payStatus = status; attempts = [{ status: "failed", end_reason: "provider_failed" }]; money = ok([row("USD", 0, 1, 0)]);
+    await page();
+    expect(text("fee-line")).toBe("Booking fee — not confirmed$1.00");
   });
 });
 

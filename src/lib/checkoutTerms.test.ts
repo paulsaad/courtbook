@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { REFUND_DUE_NOTE, bookingFeeLine, feeOnlyCheckout, formatMoney, refundLines } from "./checkoutTerms";
+import { REFUND_DUE_NOTE, bookingFeeLine, feeOnlyCheckout, formatMoney, noFeeTaken, refundLines } from "./checkoutTerms";
 
 describe("feeOnlyCheckout (shared with the app)", () => {
   const t = feeOnlyCheckout({ price: 30, fee: 1, cutoffHours: 6, clubName: "Batroun Padel" });
@@ -40,6 +40,20 @@ describe("money per currency, never added; refund due vs refunded (review of ed4
     expect(bookingFeeLine("refund_due", 1).label).toBe("Booking fee — refund due");
     expect(bookingFeeLine("refunded", 1).label).toBe("Booking fee — refunded");
     for (const s of ["pending", "failed", "expired", null, undefined, "weird"]) expect(bookingFeeLine(s, 1).label).not.toMatch(/paid online|refund/);
+  });
+  it("failed or expired: 'not charged' only with the evidence; otherwise 'not confirmed' and the refund promise (review of bfdb39d)", () => {
+    for (const s of ["failed", "expired"]) {
+      expect(bookingFeeLine(s, 1)).toEqual({ label: "Booking fee — not confirmed", amount: "$1.00", note: "If you were charged, the fee will be refunded." });
+      expect(bookingFeeLine(s, 1, true)).toEqual({ label: "Booking fee — not charged", amount: "$1.00" });
+    }
+    expect(bookingFeeLine("pending", 1).label).toBe("Booking fee — not confirmed yet");
+  });
+  it("noFeeTaken: every attempt refused or expired by the provider, or never sent, and nothing owed back", () => {
+    expect(noFeeTaken([{ status: "failed", end_reason: "provider_failed" }, { status: "expired", end_reason: "provider_expired" }, { status: "expired", end_reason: "abandoned" }], 0)).toBe(true);
+    expect(noFeeTaken([{ status: "expired", end_reason: "unknown_timeout" }], 0)).toBe(false);   // CourtBook's own timeout
+    expect(noFeeTaken([{ status: "failed", end_reason: "provider_failed" }, { status: "succeeded", end_reason: null }], 0)).toBe(false);
+    expect(noFeeTaken([{ status: "failed", end_reason: "provider_failed" }], 1)).toBe(false);     // something owed back
+    expect(noFeeTaken([{ status: "expired", end_reason: null }], 0)).toBe(false);
   });
   it("no text says a refund is under way: 'refund due' is an obligation", () => {
     expect(REFUND_DUE_NOTE).toMatch(/shows as refunded once the refund has been completed/);

@@ -5,7 +5,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/server";
 import { allLoaded, loaded } from "@/lib/load";
 import { isMissingFunction } from "@/lib/missingFunction";
-import { REFUND_DUE_NOTE, bookingFeeLine, refundLines, type MoneyRow } from "@/lib/checkoutTerms";
+import { REFUND_DUE_NOTE, bookingFeeLine, noFeeTaken, refundLines, type MoneyRow } from "@/lib/checkoutTerms";
 import { isMalformedId } from "@/lib/ids";
 import { hhmm, nowMs } from "@/lib/time";
 import CancelButton from "./CancelButton";
@@ -33,7 +33,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   if (b.status === "pending") redirect(`/pay/${id}`);
 
   const [{ data: pay }, { data: bm }, { data: sportRows }] = allLoaded(await Promise.all([
-    supabase.from("payments").select("status, total_usd, kind").eq("booking_id", id).maybeSingle(),
+    supabase.from("payments").select("id, status, total_usd, kind").eq("booking_id", id).maybeSingle(),
     supabase.rpc("booking_match", { p_booking: id }),
     supabase.from("sports").select("code, name_en"),
   ]), "this booking");
@@ -55,7 +55,11 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         .map((r) => ({ currency: r.currency, kept: Number(r.kept), owedBack: Number(r.owed_back), refunded: Number(r.refunded) }))
     : [];
   const refunds = refundLines(moneyRows);
-  const feeLine = bookingFeeLine(pay?.status, Number(b.fee_usd ?? 0));
+  // a failed or expired fee payment says "not charged" only with the attempts' evidence (0109 M1, review of bfdb39d)
+  const uncertain = feeOnly && (pay?.status === "failed" || pay?.status === "expired");
+  const attemptsRes = uncertain ? await supabase.from("payment_attempts").select("status, end_reason").eq("payment_id", pay!.id) : null;
+  const attemptRows = attemptsRes ? ((loaded(attemptsRes, "this booking").data ?? []) as { status: string; end_reason: string | null }[]) : [];
+  const feeLine = bookingFeeLine(pay?.status, Number(b.fee_usd ?? 0), uncertain && noFeeTaken(attemptRows, moneyRows.reduce((n, r) => n + (r.owedBack > 0 ? 1 : 0), 0)));
   const court = b.courts as unknown as { name: string; sport: string };
   const tz = club.timezone;
   const day = formatInTimeZone(new Date(b.start_at), tz, "EEEE d MMMM");
@@ -93,6 +97,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
           <>
             {/* the fee as the payment record says it, never "paid" without the record (#147/#179) */}
             <div className="flex justify-between py-1" data-testid="fee-line"><span>{feeLine.label}</span><span>{feeLine.amount}</span></div>
+            {feeLine.note && <p className="text-xs text-muted" data-testid="fee-note">{feeLine.note}</p>}
             {/* H9, as at the desk: the court is paid at the club only while the booking is confirmed */}
             {b.status === "confirmed" && <div className="mt-2 flex justify-between border-t border-grid pt-3 font-semibold"><span>Pay at the club</span><span>${Number(b.price_usd ?? 0).toFixed(2)}</span></div>}
             {refunds.length > 0 && <div className="mt-2 border-t border-grid pt-3" data-testid="refunds">
