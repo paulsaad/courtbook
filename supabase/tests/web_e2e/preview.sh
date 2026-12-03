@@ -85,6 +85,8 @@ MATCH_ID=$($PSQL -At -d "$API_DB" -v ON_ERROR_STOP=1 -c "insert into matches (cl
   select id, 'padel', 'e2e00000-0000-4000-8000-000000000005', ((date '$DAY' + time '20:00') at time zone 'Asia/Beirut'), ((date '$DAY' + time '21:30') at time zone 'Asia/Beirut'), 3, 'open', 'open', 3, 5, 'Friendly doubles, all welcome'
   from clubs where slug = 'batroun' returning id" | head -1)
 $PSQL -q -d "$API_DB" -c "update profiles set roles = '{player,admin}', name = 'Olga Admin' where id = 'e2e00000-0000-4000-8000-000000000007'" >/dev/null
+# Olga is also the photo moderator (0101), so the admin home shows the backlog line and /admin/photos the queue (0111)
+$PSQL -q -d "$API_DB" -c "do \$\$ begin if to_regclass('public.photo_moderators') is not null then insert into photo_moderators (profile_id, note) values ('e2e00000-0000-4000-8000-000000000007', 'preview') on conflict do nothing; end if; end \$\$" >/dev/null
 [ -n "$BOOKING_ID" ] && [ -n "$MATCH_ID" ] || { echo "preview fixtures failed (booking=$BOOKING_ID match=$MATCH_ID)"; exit 2; }
 # with M12 (#199): two fee-online bookings, one with the fee kept and one cancelled by the club with the fee owed back
 $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 -f supabase/tests/web_e2e/preview_fees.sql >/dev/null || { echo "fee fixtures failed"; exit 2; }
