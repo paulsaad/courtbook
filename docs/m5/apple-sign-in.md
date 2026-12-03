@@ -2,6 +2,11 @@
 
 > **Identifiers (3 Dec):** MatchSlot — production `app.matchslot.mobile`, staging `app.matchslot.mobile.staging`, schemes `matchslot` / `matchslot-staging`. The single authoritative configuration checklist is the project doc "MatchSlot — configuration steps outside DNS"; this page keeps the audit and the device checks.
 
+> **Status (3 Dec):**
+> - The native work is in Aux's **#192** (head `e0e917c`, CI green, under review). It covers Connect Apple (A1), the new-account notice (A2), the credential-state check (A3), and tests (A4, 47 Apple tests, with controls). It also has two fixes from Aux's overnight pass: a late credential answer for one account can no longer sign out another, and a link with no answer re-reads the server instead of saying "not connected".
+> - Server-side revocation (E1) is built and **off** (503 until configured). It revokes only for deletions started on iOS, with a fresh Apple code.
+> - **Review finding (3 Dec):** deletion started on the website or Android cannot revoke today, and an admin alert alone is not an acceptable user-facing fallback. The proposed cross-platform design (stored, encrypted, identity-bound refresh token; manual "Stop Using" instruction whenever revocation is unconfirmed) is in the project doc "designs for review: photo pre-approval and Apple revocation" (3 Dec). Not implemented; no Apple credential configured.
+
 
 **Mandatory for the iOS launch (Paul, 2 Dec).**
 
