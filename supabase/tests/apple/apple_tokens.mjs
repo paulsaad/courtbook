@@ -207,6 +207,33 @@ let DUE;
   rep("U2 a token being revoked is not forgotten (the revocation still runs)", g.ok && g.rows[0].r === false && (await rows(Q)).length === 1, short(g));
 }
 
+// ---------- P: pausing capture (forward recovery) stops new tokens only ----------
+{
+  const Due = await person(); await store(Due, "sub.p1", 1); await closeAndRemove(Due);
+  const Live = await person(); await store(Live, "sub.p2", 1);
+  await q("insert into app_settings (key, value) values ('apple_token_capture_paused', 'on') on conflict (key) do update set value = 'on'");
+  const n = await person();
+  const r = await store(n, "sub.p3", 1);
+  rep("P1 paused: a new token is refused (capture_paused) and nothing is stored", !r.ok && /capture_paused/.test(r.err) && (await rows(n)).length === 0, short(r));
+  const rp = await store(Live, "sub.p2", 2);
+  rep("P2 paused: an existing token is not replaced either", !rp.ok && (await rows(Live))[0].ciphertext.at(-1) === 1, short(rp));
+  const c = await srv("select id from apple_token_claim($1, 5)", [Due]);
+  const res = c.rows?.[0] ? await srv("select apple_token_result($1, 'revoked') as r", [c.rows[0].id]) : { ok: false, err: "nothing claimed" };
+  rep("P3 paused: a due revocation still runs and is recorded", res.ok && res.rows[0].r === "deleted", short(res));
+  const X = await person(); await store(X, "sub.p4", 1).catch(() => null);   // refused while paused: set one up directly
+  await q("insert into apple_tokens (profile_id, apple_sub, ciphertext, nonce, key_id, revoke_after, revoke_deadline, next_attempt_at) values ($1, 'sub.p4', $2::bytea, $3::bytea, 'k1', now() - interval '73 hours', now() - interval '1 hour', now())", [X, blob(1), nonce]);
+  const e = await srv("select apple_token_expire() as n");
+  rep("P4 paused: the 72-hour expiry still deletes", e.ok && e.rows[0].n >= 1 && (await rows(X)).length === 0, short(e));
+  const b = await srv("select apple_token_begin_revocation($1) as n", [Live]);
+  rep("P5 paused: a deletion still makes the account's tokens due", b.ok && b.rows[0].n === 1, short(b));
+  await q("update app_settings set value = 'off' where key = 'apple_token_capture_paused'");
+  const ok = await store(n, "sub.p3", 1);
+  rep("P6 resumed: capture works again", ok.ok && ok.rows[0].r === "stored", short(ok));
+  const recov = (await import("node:fs")).readFileSync("supabase/recovery/0112_pause_capture.sql", "utf8");
+  rep("P7 the pause file changes the one setting only", /insert into app_settings \(key, value\) values \('apple_token_capture_paused', 'on'\)/.test(recov)
+      && !/apple_tokens|delete|drop|update apple/i.test(recov.replace(/apple_token_capture_paused/g, "").replace(/^--.*$/gm, "")));
+}
+
 await admin.end();
 console.log(`\nchecks: ${oks + fails}, failures: ${fails}`);
 process.exit(fails ? 1 : 0);

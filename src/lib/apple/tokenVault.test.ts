@@ -17,7 +17,9 @@ describe("0112 token vault (AES-256-GCM)", () => {
     const s = v.seal(new AppleToken(SECRET, "refresh_token"), P, SUB);
     expect(s.keyId).toBe("k1");
     expect(s.nonce.length).toBe(12);
-    const t = v.open(s, P, SUB)!;
+    const o = v.open(s, P, SUB);
+    if (!o.ok) throw new Error(o.reason);
+    const t = o.token;
     expect(t.reveal()).toBe(SECRET);
     expect(JSON.stringify({ t })).not.toContain(SECRET);
     expect(String(t)).toBe("[apple token]");
@@ -36,25 +38,35 @@ describe("0112 token vault (AES-256-GCM)", () => {
   it("bound to its row: another account or Apple id does not open it", () => {
     const v = tokenVault(env1)!;
     const s = v.seal(new AppleToken(SECRET, "refresh_token"), P, SUB);
-    expect(v.open(s, "9a000000-0000-4000-8000-000000000002", SUB)).toBeNull();
-    expect(v.open(s, P, "other.sub")).toBeNull();
+    expect(v.open(s, "9a000000-0000-4000-8000-000000000002", SUB)).toEqual({ ok: false, reason: "corrupt" });
+    expect(v.open(s, P, "other.sub")).toEqual({ ok: false, reason: "corrupt" });
   });
-  it("tampered bytes, a wrong nonce or a wrong key do not open", () => {
+  it("tampered bytes, a wrong nonce, a short row or different key material under the same id: corrupt (never opens)", () => {
     const v = tokenVault(env1)!;
     const s = v.seal(new AppleToken(SECRET, "refresh_token"), P, SUB);
     const bad = Buffer.from(s.ciphertext); bad[0] ^= 1;
-    expect(v.open({ ...s, ciphertext: bad }, P, SUB)).toBeNull();
-    expect(v.open({ ...s, nonce: randomBytes(12) }, P, SUB)).toBeNull();
-    expect(tokenVault({ APPLE_TOKEN_KEY: K2, APPLE_TOKEN_KEY_ID: "k1" })!.open(s, P, SUB)).toBeNull();
-    expect(v.open({ ...s, keyId: "k9" }, P, SUB)).toBeNull();
+    const corrupt = { ok: false, reason: "corrupt" };
+    expect(v.open({ ...s, ciphertext: bad }, P, SUB)).toEqual(corrupt);
+    expect(v.open({ ...s, nonce: randomBytes(12) }, P, SUB)).toEqual(corrupt);
+    expect(v.open({ ...s, nonce: randomBytes(8) }, P, SUB)).toEqual(corrupt);
+    expect(v.open({ ...s, ciphertext: s.ciphertext.subarray(0, 10) }, P, SUB)).toEqual(corrupt);
+    expect(tokenVault({ APPLE_TOKEN_KEY: K2, APPLE_TOKEN_KEY_ID: "k1" })!.open(s, P, SUB)).toEqual(corrupt);
+  });
+  it("a key id this server does not have: key_unavailable (recoverable by configuration), not corrupt", () => {
+    const s = tokenVault(env1)!.seal(new AppleToken(SECRET, "refresh_token"), P, SUB);
+    expect(tokenVault({ APPLE_TOKEN_KEY: K2, APPLE_TOKEN_KEY_ID: "k2" })!.open(s, P, SUB)).toEqual({ ok: false, reason: "key_unavailable" });
+    // restoring the key (as the previous one) makes the same row readable again
+    const restored = tokenVault({ APPLE_TOKEN_KEY: K2, APPLE_TOKEN_KEY_ID: "k2", APPLE_TOKEN_KEY_PREVIOUS: K1, APPLE_TOKEN_KEY_PREVIOUS_ID: "k1" })!;
+    expect(restored.open(s, P, SUB)).toMatchObject({ ok: true });
   });
   it("rotation: rows sealed with the previous key still open; new rows use the current one", () => {
     const old = tokenVault(env1)!.seal(new AppleToken(SECRET, "refresh_token"), P, SUB);
     const v = tokenVault({ APPLE_TOKEN_KEY: K2, APPLE_TOKEN_KEY_ID: "k2", APPLE_TOKEN_KEY_PREVIOUS: K1, APPLE_TOKEN_KEY_PREVIOUS_ID: "k1" })!;
-    expect(v.open(old, P, SUB)?.reveal()).toBe(SECRET);
+    const o = v.open(old, P, SUB);
+    expect(o.ok && o.token.reveal()).toBe(SECRET);
     expect(v.seal(new AppleToken(SECRET, "refresh_token"), P, SUB).keyId).toBe("k2");
     // after the previous key is removed, an old row is unreadable (the re-seal job must run first: docs)
-    expect(tokenVault({ APPLE_TOKEN_KEY: K2, APPLE_TOKEN_KEY_ID: "k2" })!.open(old, P, SUB)).toBeNull();
+    expect(tokenVault({ APPLE_TOKEN_KEY: K2, APPLE_TOKEN_KEY_ID: "k2" })!.open(old, P, SUB)).toEqual({ ok: false, reason: "key_unavailable" });
   });
   it("configuration problems are codes; any problem means off", () => {
     expect(vaultProblem({})).toBe("not_configured");

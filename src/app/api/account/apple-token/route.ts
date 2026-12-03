@@ -14,6 +14,7 @@ import { report } from "@/lib/report";
  * The answer never contains a token or a code. A failure here never affects the sign-in: the app ignores it.
  *
  * Answers: 200 { stored: true } · 200 { stored: false, reason } · 4xx/5xx { error }. Off: 503 not_configured.
+ * Paused by forward recovery (supabase/recovery/0112_pause_capture.sql): 503 capture_paused, not alerted.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 20;
@@ -30,7 +31,7 @@ export async function POST(request: Request) {
 
   const out = await captureToken(code, appleCaptureDeps(setup, who), AbortSignal.timeout(15_000)).catch(() => ({ ok: false, status: 500, code: "failed" }) as const);
   if (out.ok) return NextResponse.json(out.stored ? { stored: true } : { stored: false, reason: out.reason }, { headers });
-  if (out.status >= 500 || out.code === "wrong_apple_account" || out.code === "identity_rejected") {
+  if ((out.status >= 500 && out.code !== "capture_paused") || out.code === "wrong_apple_account" || out.code === "identity_rejected") {
     await report("appleTokenNotStored", "account", { code: out.code });
   }
   return NextResponse.json({ error: out.code }, { status: out.status, headers });

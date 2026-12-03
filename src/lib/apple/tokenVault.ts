@@ -18,7 +18,11 @@ import { AppleToken } from "./revoke";
  */
 export type Sealed = { ciphertext: Buffer; nonce: Buffer; keyId: string };
 type Key = { id: string; bytes: Buffer };
-export type Vault = { seal: (token: AppleToken, profileId: string, appleSub: string) => Sealed; open: (row: Sealed, profileId: string, appleSub: string) => AppleToken | null; keyId: string };
+/** Why a stored token could not be opened. key_unavailable: its key id is not among the configured keys (removed too
+ *  early, or a deployment without the previous key) — recoverable by configuration, so retried within the 72 hours.
+ *  corrupt: the key is there but the bytes do not open (tampered, truncated, copied onto another row) — never will. */
+export type Opened = { ok: true; token: AppleToken } | { ok: false; reason: "key_unavailable" | "corrupt" };
+export type Vault = { seal: (token: AppleToken, profileId: string, appleSub: string) => Sealed; open: (row: Sealed, profileId: string, appleSub: string) => Opened; keyId: string };
 
 const KEY_ID = /^[a-z0-9_-]{1,32}$/;
 
@@ -60,15 +64,16 @@ export function tokenVault(env: Record<string, string | undefined> = process.env
     },
     open(row, profileId, appleSub) {
       const key = keys.get(row.keyId);
-      if (!key || row.nonce.length !== 12 || row.ciphertext.length < 17) return null;
+      if (!key) return { ok: false, reason: "key_unavailable" };
+      if (row.nonce.length !== 12 || row.ciphertext.length < 17) return { ok: false, reason: "corrupt" };
       try {
         const d = createDecipheriv("aes-256-gcm", key, row.nonce);
         d.setAAD(aad(profileId, appleSub));
         d.setAuthTag(row.ciphertext.subarray(row.ciphertext.length - 16));
         const clear = Buffer.concat([d.update(row.ciphertext.subarray(0, row.ciphertext.length - 16)), d.final()]).toString("utf8");
-        return new AppleToken(clear, "refresh_token");
+        return { ok: true, token: new AppleToken(clear, "refresh_token") };
       } catch {
-        return null;    // tampered, wrong row, wrong key: unreadable (a code upstream, never the bytes)
+        return { ok: false, reason: "corrupt" };    // tampered, wrong row: unreadable (a code upstream, never the bytes)
       }
     },
   };

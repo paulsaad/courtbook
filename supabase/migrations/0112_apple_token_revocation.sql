@@ -21,7 +21,11 @@
 --   expired  past the deadline → deleted (the server alerts; the person was told how to remove the app themselves);
 --   unlinked apple_token_forget (an Apple identity removed from the account) → deleted.
 -- Deletion never waits for Apple: none of this blocks any deletion step.
--- Idempotent. Undo: supabase/rollback/0112_down.sql (refuses while a revocation is due: those tokens must be revoked).
+-- Pausing capture in a shared environment (forward recovery, never an undo): supabase/recovery/0112_pause_capture.sql
+-- sets app_settings.apple_token_capture_paused = 'on'; storing is refused, while due revocations, retries and the
+-- 72-hour expiry continue unchanged. Resume: 0112_resume_capture.sql.
+-- Idempotent. Undo: supabase/rollback/0112_down.sql, LOCAL DEVELOPMENT ONLY (an explicit acknowledgement, as 0111's;
+-- refuses while a revocation is due: those tokens must be revoked first).
 
 create table if not exists apple_tokens (
   id               uuid primary key default gen_random_uuid(),
@@ -54,6 +58,8 @@ begin
   perform 1 from profiles where id = p_profile for key share;                    -- serialises with closing (0086)
   if not found then raise exception 'not_found'; end if;
   if deletion_requested(p_profile) then raise exception 'account_closed'; end if;
+  -- forward recovery (supabase/recovery/0112_pause_capture.sql): new tokens refused; revocations and expiry carry on
+  if exists (select 1 from app_settings where key = 'apple_token_capture_paused' and value = 'on') then raise exception 'capture_paused'; end if;
   insert into apple_tokens (profile_id, apple_sub, ciphertext, nonce, key_id)
   values (p_profile, p_sub, p_ciphertext, p_nonce, p_key_id)
   on conflict (profile_id, apple_sub) do update

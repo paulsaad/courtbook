@@ -17,7 +17,7 @@ import { fromPgBytea, toPgBytea, type Vault } from "./tokenVault";
  */
 // Server only: every call below runs with the service key (createAdminClient, wired in routeDeps.ts).
 export type Rpc = (fn: string, args: Record<string, unknown>, signal?: AbortSignal) => PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>;
-export type TokenAlert = "appleRevokeFailed" | "appleRevocationExpired" | "appleTokenUnreadable" | "appleTokenNotStored";
+export type TokenAlert = "appleRevokeFailed" | "appleRevocationExpired" | "appleTokenUnreadable" | "appleTokenNotStored" | "appleTokenKeyUnavailable";
 
 // ---------------------------------------------------------------- capture
 
@@ -60,7 +60,10 @@ export async function captureToken(code: unknown, deps: CaptureDeps, signal?: Ab
   if (r.error) {
     const m = (r.error.message ?? "").trim();
     // a closing account: not stored; its revocation runs through deletion (the fresh-code path on iOS first)
-    return { ok: false, status: m === "account_closed" ? 409 : 500, code: m === "account_closed" ? "account_closed" : "store_failed" };
+    if (m === "account_closed") return { ok: false, status: 409, code: "account_closed" };
+    // capture paused by forward recovery (supabase/recovery/0112_pause_capture.sql): the app ignores it
+    if (m === "capture_paused") return { ok: false, status: 503, code: "capture_paused" };
+    return { ok: false, status: 500, code: "store_failed" };
   }
   if (r.data === "being_revoked") return { ok: true, stored: false, reason: "being_revoked" };
   return { ok: true, stored: true };
@@ -83,14 +86,19 @@ export async function revokeClaimed(rows: Row[], deps: RevokeDeps, signal?: Abor
   for (const row of rows) {
     if (signal?.aborted) break;
     const ct = fromPgBytea(row.ciphertext), nonce = fromPgBytea(row.nonce);
-    const token = ct && nonce ? deps.vault.open({ ciphertext: ct, nonce, keyId: row.key_id }, row.profile_id, row.apple_sub) : null;
+    const opened = ct && nonce ? deps.vault.open({ ciphertext: ct, nonce, keyId: row.key_id }, row.profile_id, row.apple_sub)
+      : { ok: false as const, reason: "corrupt" as const };
     let outcome: "revoked" | "invalid_token" | "retry", error: string | null = null;
-    if (!token) {
-      // unknown key id (removed too early), tampered or copied: can never be opened, so retrying is pointless
+    if (!opened.ok && opened.reason === "key_unavailable") {
+      // its key is not configured here: recoverable (restore the key), so kept and retried within the 72 hours
+      outcome = "retry"; error = "key_unavailable";
+      await deps.alert("appleTokenKeyUnavailable", row.key_id.replace(/[^a-z0-9_]/g, "_").slice(0, 24)).catch(() => undefined);
+    } else if (!opened.ok) {
+      // the key is there and the bytes do not open: tampered, truncated or copied. Never will: given up now
       outcome = "invalid_token";
-      await deps.alert("appleTokenUnreadable", row.key_id.replace(/[^a-z0-9_]/g, "_").slice(0, 24)).catch(() => undefined);
+      await deps.alert("appleTokenUnreadable", "corrupt").catch(() => undefined);
     } else {
-      const r = await deps.revoke(token, signal);
+      const r = await deps.revoke(opened.token, signal);
       if (r.ok) outcome = "revoked";
       else {
         outcome = "retry"; error = r.code;
@@ -129,13 +137,13 @@ export async function revokeForDeletion(subject: string, linkedSubs: string[] | 
   return t.revoked > 0 && linkedSubs !== null && all ? "revoked" : "pending";
 }
 
-/** The retry schedule: due tokens of any account, then the retention sweep. Counts only. */
-export async function revokeDue(deps: RevokeDeps, limit: number, signal?: AbortSignal): Promise<RevokeTally & { swept: number; ok: boolean }> {
+/** The retry schedule's revocation pass (only when Apple and the key are configured). Counts only. Expiry is NOT here:
+ *  it runs on its own, first, whatever the configuration (expireTokens). */
+export async function revokeDue(deps: RevokeDeps, limit: number, signal?: AbortSignal): Promise<RevokeTally & { ok: boolean }> {
   const c = await deps.rpc("apple_token_claim", { p_profile: null, p_limit: limit }, signal);
-  if (c.error) return { revoked: 0, retry: 0, expired: 0, unreadable: 0, subs: [], swept: 0, ok: false };
+  if (c.error) return { revoked: 0, retry: 0, expired: 0, unreadable: 0, subs: [], ok: false };
   const t = await revokeClaimed(Array.isArray(c.data) ? (c.data as Row[]) : [], deps, signal);
-  const e = await deps.rpc("apple_token_expire", {}, signal);
-  const swept = !e.error && typeof e.data === "number" ? e.data : 0;
-  if (swept > 0) await deps.alert("appleRevocationExpired", "sweep").catch(() => undefined);
-  return { ...t, subs: [], swept, ok: !e.error };
+  return { ...t, subs: [], ok: true };
 }
+
+// Retention (expiry) is in ./retention.ts: it needs neither Apple nor the key, so it never loads this module.

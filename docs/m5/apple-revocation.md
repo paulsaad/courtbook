@@ -194,9 +194,35 @@ The outcome is recorded on the sign-in (`apple_revocation`: revoked / pending) s
 "skipped" for it. On iPhone the fresh-code path (E1) still runs first; the stored token is revoked as well (harmless).
 
 **Retention (minimum).** A token is kept only while the account and its Apple link exist. Deleted: on revocation; when
-unreadable; 72 hours after deletion began (the last attempt, then the row; the sweep `apple_token_expire` catches any
+corrupt; 72 hours after deletion began (the last attempt, then the row; the sweep `apple_token_expire` catches any
 left, alerted `appleRevocationExpired`); on unlinking (`apple_token_forget`, for when an unlink feature exists: there
 is none today). Replaced by each newer Apple sign-in.
+
+**Retention never depends on Apple or the key (review of 5779e43).** The deletion retry run sweeps expired tokens
+FIRST, with the service key only (`src/lib/apple/retention.ts`, which loads no credential, key or Apple configuration),
+within its own 3-second budget, whether or not Sign in with Apple or `APPLE_TOKEN_KEY` is configured. Only then, and
+only when both are configured, it retries revocations within a separate 8-second budget. A slow or unavailable Apple
+cannot use up the run before the sweep; a sweep that fails or hangs makes the run fail (500, `apple_tokens`). Before
+0112 is applied there is nothing to sweep (missing function: not a failure).
+
+**Key unavailable versus corrupt.** `key_unavailable`: the row's key id is not among this server's keys (removed too
+early, or a deployment without the previous key). Recoverable by configuration, so the token is kept and retried
+within the 72 hours (alert `appleTokenKeyUnavailable`, the key id only); restoring the key as APPLE_TOKEN_KEY_PREVIOUS
+makes it readable again. `corrupt`: the key is present and the bytes do not open (tampered, truncated, copied onto
+another row, malformed). It never will, so it is given up at once (alert `appleTokenUnreadable`). Past the 72 hours
+both are deleted like any other token.
+
+**Recovery in a shared environment (forward only; never the undo).**
+- Pause new capture: `supabase/recovery/0112_pause_capture.sql` (Paul's approval; SQL editor or server key). It sets
+  one setting, `app_settings.apple_token_capture_paused = 'on'`. New and replacement tokens are refused
+  (`capture_paused`, the route answers 503, not alerted; the app ignores it and sign-in is unaffected). Stored tokens,
+  deletions making them due, revocations, retries and the 72-hour expiry all continue. Resume:
+  `supabase/recovery/0112_resume_capture.sql`.
+- Stop revocation calls to Apple (e.g. a credential problem): remove the Apple credentials from the environment. Due
+  tokens stay due and are still swept at 72 hours; the closing pages show the Stop Using text meanwhile.
+- Never remove `APPLE_TOKEN_KEY` while tokens use it: they become `key_unavailable` until restored, then expire.
+- `supabase/rollback/0112_down.sql` is LOCAL DEVELOPMENT ONLY: it refuses unless
+  `set matchslot.undo_0112 = 'local-development-drops-apple-tokens'` (as 0111), and refuses while any revocation is due.
 
 **When revocation is not confirmed** (website, Android, iPhone): the closing page shows the approved text
 "To finish, remove MatchSlot from your Apple ID: Settings → [your name] → Sign in with Apple → MatchSlot → Stop Using."
@@ -208,13 +234,28 @@ same line. The admin alert (`appleRevocationExpired`, `appleRevokeFailed`) stays
 **Existing accounts** have no stored token until their next Apple sign-in or connection on iOS; until then a deletion
 from the website or Android shows the Stop Using text (their revocation is unconfirmed).
 
-**Tests.** Database: `supabase/tests/apple/apple_tokens.sh` (56 checks: access G1–G8, storing S1–S10, the data step D,
-leases L, outcomes R, retention X, unlinking U; controls nolease, noexpiry, notrigger, grant each fail). Server:
+**Tests.** Database: `supabase/tests/apple/apple_tokens.sh` (63 checks: access G1–G8, storing S1–S10, the data step D,
+leases L, outcomes R, retention X, unlinking U, pause P1–P7; undo B0–B5; controls nolease, noexpiry, notrigger, grant
+each fail). Retry run: `retry/appleRetention.test.ts` (swept with Apple off; before any Apple work; a hanging Apple
+cannot stop it; a hanging or failing sweep fails the run; nothing before 0112). Server:
 `tokenVault.test.ts` (round trip, binding, tampering, rotation, configuration), `storedTokens.test.ts` (binding,
 refusals, outcomes, 72 h, abort; a console scrubber fails any test that prints a token or code),
 `appleTokenRoute.test.ts` (off, bearer only, the bearer's account, no secret in answers or reports),
 `pipeline.test.ts` (before D, never blocking), `monitoring.test.ts` (an event full of tokens, codes, ciphertext and the
 key leaves nothing), `DeleteAccount.test.tsx` (the fallback shown exactly when unconfirmed).
+
+**Staging device checklist (with Aux's #192 and the configuration checklist; needs Paul's approval to configure).**
+1. iPhone: sign in with Apple → the capture call answers 200 `{ stored: true }` (server log shows the route, never the
+   code); `apple_tokens` has one row for that account (count only: `select count(*) from apple_tokens where profile_id = …`).
+2. iPhone: connect Apple to an existing email account → stored for THAT account; with a different Apple ID → 403,
+   nothing stored, sign-in unaffected.
+3. Website: delete that account → closed page WITHOUT Stop Using (revoked); Settings → Sign in with Apple on the iPhone
+   no longer lists MatchSlot; the row is gone.
+4. Android: same with a second Apple-linked account (Apple sign-in done on the iPhone first) → same result.
+5. Apple unreachable (block appleid.apple.com on the server for the test, or credentials removed) → closed page WITH
+   Stop Using; the row stays due; restore → the retry run revokes it.
+6. Pause capture → a new Apple sign-in stores nothing, sign-in works; a deletion still revokes; resume.
+7. iPhone deletion in the app (fresh-code path, E1) still works first, unchanged.
 
 **For Aux (app).** After a successful Apple `signInWithIdToken` or `linkIdentity` on iOS: POST
 `{ authorizationCode }` to `/api/account/apple-token` with the session's bearer token; ignore any failure (never affects

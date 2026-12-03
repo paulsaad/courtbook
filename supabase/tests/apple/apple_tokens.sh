@@ -46,10 +46,15 @@ rc=$?
 fail=0
 chk() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
 due=$($PSQL -At -d $DB -c "select count(*) from apple_tokens where revoke_after is not null")
+ACK="set matchslot.undo_0112 = 'local-development-drops-apple-tokens'"
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/rollback/0112_down.sql >/dev/null 2>&1; r=$?
-[ "$due" -gt 0 ] && [ $r -ne 0 ]; chk "B1 undo refused while revocations are due ($due)" $?
+[ $r -ne 0 ] && [ -n "$($PSQL -At -d $DB -c "select to_regclass('public.apple_tokens')")" ]; chk "B0 undo refused without the local-development acknowledgement (as 0111)" $?
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -c "set matchslot.undo_0112 = 'yes'" -f supabase/rollback/0112_down.sql >/dev/null 2>&1; r=$?
+[ $r -ne 0 ]; chk "B0b nor with any other value" $?
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -c "$ACK" -f supabase/rollback/0112_down.sql >/dev/null 2>&1; r=$?
+[ "$due" -gt 0 ] && [ $r -ne 0 ]; chk "B1 undo refused while revocations are due ($due), even acknowledged" $?
 $PSQL -q -d $DB -c "delete from apple_tokens where revoke_after is not null" >/dev/null
-$PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/rollback/0112_down.sql >/dev/null 2>&1; chk "B2 undo succeeds once none are due" $?
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -c "$ACK" -f supabase/rollback/0112_down.sql >/dev/null 2>&1; chk "B2 acknowledged, undo succeeds once none are due" $?
 [ -z "$($PSQL -At -d $DB -c "select to_regclass('public.apple_tokens')")" ] && [ "$($PSQL -At -d $DB -c "select count(*) from pg_proc where proname like 'apple_token%'")" = 0 ]; chk "B3 nothing of 0112 is left" $?
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0112_apple_token_revocation.sql >/dev/null 2>&1; chk "B4 0112 applies again" $?
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0112_apple_token_revocation.sql >/dev/null 2>&1; chk "B5 and is idempotent" $?

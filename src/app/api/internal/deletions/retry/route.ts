@@ -4,6 +4,7 @@ import { bearerMatches } from "@/lib/deletion/request";
 import { report } from "@/lib/report";
 import { finishRetryCheckIn, startRetryCheckIn } from "@/lib/deletion/monitor";
 import { bounded } from "@/lib/bounded";
+import { expireTokens } from "@/lib/apple/retention";
 
 /**
  * M2 (0086), R1: continues closed accounts whose processing is due (app closures, and website runs that failed part
@@ -26,9 +27,10 @@ import { bounded } from "@/lib/bounded";
  * message with the reason as a code; no account id. R2 (the Sentry rule that emails it) is a proposal only.
  * Answers counts only.
  *
- * 0112 (off unless Sign in with Apple and APPLE_TOKEN_KEY are configured): then retries the Apple token revocations
- * that are due (accounts deleted from any platform), within APPLE_MS, and deletes any token past its 72 hours
- * (alerted). Their counts are under `apple`; a failure to read them is the problem "apple_tokens".
+ * 0112 retention, ALWAYS (whatever the Apple configuration or the key): deletes any stored Apple token past its 72 hours
+ * (alerted), first and within its own APPLE_EXPIRE_MS. Then, only if Sign in with Apple and APPLE_TOKEN_KEY are
+ * configured, retries the revocations that are due within APPLE_MS. Counts under `apple`; a failure of either is the
+ * problem "apple_tokens". Before 0112 is applied there is nothing to sweep (missing function: no problem).
  *
  * Status (review 24 Nov, PR #31): 200 only when the whole run succeeded. If a record failed, the alert check or an
  * alert's marking failed, or the heartbeat could not be recorded, it answers 500 with the same counts plus
@@ -42,6 +44,7 @@ export const maxDuration = 60;
 const BUDGET_MS = 40_000;   // stop starting new records after this; the rest are picked up next time
 const BATCH = 20;
 const ALERTS = 10;          // alerts per run (each waits up to 2 s for Sentry); the rest are raised next run
+const APPLE_EXPIRE_MS = 3_000;  // 0112 retention sweep: its own budget, before and independent of any call to Apple
 const APPLE_MS = 8_000;     // Apple token retries per run (each revocation call gives up after 8 s; leased, so a cut run is safe)
 const APPLE_BATCH = 10;
 
@@ -95,17 +98,25 @@ async function runAuthorised(): Promise<NextResponse> {
   const problems: Problem[] = [];
   if (counts.failed > 0) problems.push("records_failed");
 
-  // 0112: stored Apple tokens still to revoke (only when configured)
+  // 0112, retention FIRST and on its own (review of 5779e43): tokens past their 72 hours are deleted whatever the Apple
+  // configuration or the key, within their own short budget, before any call to Apple can use up the run.
   let apple: { revoked: number; retry: number; expired: number; swept: number } | undefined;
+  const sweep = await bounded(APPLE_EXPIRE_MS, (signal) => expireTokens(deps, (e, c) => report(e, "account", { code: c }), signal));
+  const swept = sweep.done ? sweep.value.swept : 0;
+  if (!sweep.done || !sweep.value.ok) problems.push("apple_tokens");
+  // then revocation, only when Sign in with Apple and the token key are configured, in its own budget
   const appleSetup = await import("@/lib/apple/routeDeps").then((m) => m.appleTokenSetup() ? m : null).catch(() => null);
   if (appleSetup) {
     const { revokeDue } = await import("@/lib/apple/storedTokens");
-    const deps = appleSetup.appleTokenRevokeDeps(appleSetup.appleTokenSetup()!);
-    const r = await bounded(APPLE_MS, (signal) => revokeDue(deps, APPLE_BATCH, signal));
-    if (r.done) apple = { revoked: r.value.revoked, retry: r.value.retry, expired: r.value.expired + r.value.swept, swept: r.value.swept };
-    // a cut-off run is not a problem (the rest stays leased and due); failing to read or sweep them is
+    const tokenDeps = appleSetup.appleTokenRevokeDeps(appleSetup.appleTokenSetup()!);
+    const r = await bounded(APPLE_MS, (signal) => revokeDue(tokenDeps, APPLE_BATCH, signal));
+    // a cut-off run is not a problem (the rest stays leased and due); failing to read them is
     if ((!r.done && r.reason === "error") || (r.done && !r.value.ok)) problems.push("apple_tokens");
+    apple = { revoked: r.done ? r.value.revoked : 0, retry: r.done ? r.value.retry : 0, expired: (r.done ? r.value.expired : 0) + swept, swept };
+  } else if (swept > 0) {
+    apple = { revoked: 0, retry: 0, expired: swept, swept };
   }
+
   const attention = await deps.rpc("deletions_needing_attention", {});
   if (attention.error || !Array.isArray(attention.data)) {
     problems.push("attention_check");

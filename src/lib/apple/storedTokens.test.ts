@@ -4,6 +4,7 @@ vi.mock("server-only", () => ({}));
 import { randomBytes } from "node:crypto";
 import { AppleToken, type RevokeResult } from "./revoke";
 import { tokenVault, toPgBytea } from "./tokenVault";
+import { expireTokens } from "./retention";
 import { captureToken, revokeClaimed, revokeDue, revokeForDeletion, type CaptureDeps, type RevokeDeps } from "./storedTokens";
 
 const vault = tokenVault({ APPLE_TOKEN_KEY: randomBytes(32).toString("base64"), APPLE_TOKEN_KEY_ID: "k1" })!;
@@ -103,6 +104,10 @@ describe("0112 capture: bound to the caller's own Apple identity, encrypted, nev
     const r = await captureToken(CODE, d);
     expect(r).toEqual({ ok: false, status: 500, code: "store_failed" });
   });
+  it("capture paused (forward recovery): 503 capture_paused, nothing stored, sign-in unaffected", async () => {
+    const d = captureDeps({ rpc: async () => ({ data: null, error: { message: "capture_paused", code: "P0001" } }) });
+    expect(await captureToken(CODE, d)).toEqual({ ok: false, status: 503, code: "capture_paused" });
+  });
   it("a token already being revoked is left as it is", async () => {
     const d = captureDeps({ rpc: async () => ({ data: "being_revoked", error: null }) });
     expect(await captureToken(CODE, d)).toEqual({ ok: true, stored: false, reason: "being_revoked" });
@@ -154,13 +159,27 @@ describe("0112 revocation of stored tokens", () => {
     expect(results).toEqual([{ id: "a", outcome: "retry", error: "revoke_failed" }]);
     expect(alerts).toEqual(["appleRevokeFailed:revoke_failed"]);
   });
-  it("a token that cannot be decrypted is given up at once and alerted (retrying cannot help)", async () => {
+  it("a key this server does not have: kept and retried (recoverable), alerted, never given up early", async () => {
     const r = row("a"); r.key_id = "k-old";
-    const bad = row("b"); bad.ciphertext = "\\x00";
     const { d, results, alerts, revoked } = revokeDeps(() => ({ ok: true }));
-    expect(await revokeClaimed([r, bad], d)).toMatchObject({ unreadable: 2 });
+    expect(await revokeClaimed([r], d)).toMatchObject({ retry: 1, unreadable: 0 });
+    expect(results).toEqual([{ id: "a", outcome: "retry", error: "key_unavailable" }]);
+    expect(alerts).toEqual(["appleTokenKeyUnavailable:k_old"]);
+    expect(revoked).toEqual([]);
+  });
+  it("…until the 72 hours end: then the database deletes it (expired), like any other retry", async () => {
+    const r = row("a"); r.key_id = "k-old";
+    const { d, alerts } = revokeDeps(() => ({ ok: true }), { apple_token_result: () => "expired" });
+    expect(await revokeClaimed([r], d)).toMatchObject({ expired: 1 });
+    expect(alerts).toEqual(["appleTokenKeyUnavailable:k_old", "appleRevocationExpired:deadline"]);
+  });
+  it("genuinely corrupt bytes under a key we have: given up at once (retrying cannot help), alerted", async () => {
+    const bad = row("b"); bad.ciphertext = "\\x00";
+    const tampered = row("c"); tampered.ciphertext = tampered.ciphertext.slice(0, -2) + (tampered.ciphertext.endsWith("00") ? "01" : "00");
+    const { d, results, alerts, revoked } = revokeDeps(() => ({ ok: true }));
+    expect(await revokeClaimed([bad, tampered], d)).toMatchObject({ unreadable: 2, retry: 0 });
     expect(results.map((x) => x.outcome)).toEqual(["invalid_token", "invalid_token"]);
-    expect(alerts).toEqual(["appleTokenUnreadable:k_old", "appleTokenUnreadable:k1"]);
+    expect(alerts).toEqual(["appleTokenUnreadable:corrupt", "appleTokenUnreadable:corrupt"]);
     expect(revoked).toEqual([]);
   });
   it("a row moved to another account (copied ciphertext) does not decrypt", async () => {
@@ -209,9 +228,32 @@ describe("0112 revocation of stored tokens", () => {
     const { d } = revokeDeps(() => ({ ok: true }));
     expect(await revokeForDeletion(ME, [SUB], d)).toBe("pending");
   });
-  it("schedule: due tokens of any account, then the 72-hour sweep (alerted when it deleted any)", async () => {
-    const { d, alerts } = revokeDeps(() => ({ ok: true }), { apple_token_claim: (a) => (a.p_profile === null ? [row("a")] : []), apple_token_expire: () => 2 });
-    expect(await revokeDue(d, 10)).toMatchObject({ revoked: 1, swept: 2, ok: true });
+  it("schedule: due tokens of any account are revoked; the revocation pass never sweeps (that is expireTokens)", async () => {
+    const expire = vi.fn(() => 2);
+    const { d } = revokeDeps(() => ({ ok: true }), { apple_token_claim: (a) => (a.p_profile === null ? [row("a")] : []), apple_token_expire: expire });
+    expect(await revokeDue(d, 10)).toMatchObject({ revoked: 1, ok: true });
+    expect(expire).not.toHaveBeenCalled();
+  });
+});
+
+describe("0112 retention sweep: independent of Apple and of the key", () => {
+  it("deletes what is past 72 hours with the database alone, and alerts", async () => {
+    const alerts: string[] = [];
+    const r = await expireTokens({ rpc: async (fn) => { expect(fn).toBe("apple_token_expire"); return { data: 3, error: null }; } }, async (e, c) => { alerts.push(`${e}:${c}`); });
+    expect(r).toEqual({ ok: true, swept: 3, present: true });
     expect(alerts).toEqual(["appleRevocationExpired:sweep"]);
+  });
+  it("nothing past its time: no alert", async () => {
+    const alert = vi.fn();
+    expect(await expireTokens({ rpc: async () => ({ data: 0, error: null }) }, alert)).toEqual({ ok: true, swept: 0, present: true });
+    expect(alert).not.toHaveBeenCalled();
+  });
+  it("before 0112 is applied (no function): nothing to do, not a failure", async () => {
+    expect(await expireTokens({ rpc: async () => ({ data: null, error: { code: "PGRST202", message: "Could not find the function" } }) }, vi.fn()))
+      .toEqual({ ok: true, swept: 0, present: false });
+  });
+  it("a database failure is reported as a failure (the run shows it)", async () => {
+    expect(await expireTokens({ rpc: async () => ({ data: null, error: { code: "57014", message: "canceling statement" } }) }, vi.fn()))
+      .toEqual({ ok: false, swept: 0, present: true });
   });
 });
