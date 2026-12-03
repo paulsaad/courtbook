@@ -129,7 +129,7 @@ function AdminBasics({ club, busy, run, hasChecklist }: { club: ClubRow; busy: b
           <b>At the desk</b>: players reserve and it is confirmed at once; nothing is paid through CourtBook, and the
           in-app payment flow is refused for this club. <b>In the app</b>: the slot is held while the player pays.
           <b>Court at the desk, booking fee online</b>: the club takes the court price at its desk; the player pays only
-          CourtBook&apos;s booking fee in the app (kept if the player cancels, refunded by CourtBook if the club cancels). A
+          MatchSlot&apos;s booking fee in the app (kept if the player cancels, refunded by MatchSlot if the club cancels). A
           real club can use it only once a payment provider is connected. Changing the mode releases any hold a player is
           part-way through paying for.
         </p>
