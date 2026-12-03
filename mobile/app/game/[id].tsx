@@ -5,10 +5,11 @@ import { Button } from "../../components/Button";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { GameDetailView, type DetailHandlers } from "../../components/game/GameDetailView";
+import { useMatchPhotoVersions } from "../../lib/playerPhoto";
 import { BookingPicker } from "../../components/game/BookingPicker";
 import { ManageSheet } from "../../components/game/ManageSheet";
 import { ReportSheet } from "../../components/game/SafetySheets";
-import { blockedNotice, reportContent, useBlockedPlayers } from "../../lib/safety";
+import { blockedNotice, reportContent, useBlockedPlayers, reportArgs, PHOTO_REPORT } from "../../lib/safety";
 import { useGamePeople } from "../../lib/games";
 import { useSession } from "../../lib/session";
 import { useGameScreen } from "../../lib/gameScreens";
@@ -45,12 +46,14 @@ export default function GameScreen() {
   const signedIn = session.status === "signed-in";
   const me = signedIn ? session.session.user.id : null;
   const screen = useGameScreen(id, { signedIn });
+  const photos = useMatchPhotoVersions(id, signedIn);
   // Opening a game marks its notices read (§5.7), as the website's Activity does.
   const activity = useActivity({ signedIn });
   useMarkRead(screen.load.kind === "ready" ? activity.data : undefined, id);
   const [picking, setPicking] = useState(false);
   const [managing, setManaging] = useState(false);
   const [reporting, setReporting] = useState(false);
+  const [photoOf, setPhotoOf] = useState<{ profile_id: string; name: string | null } | null>(null);
   const d = screen.detail;
   // M3-S: tell the blocker when someone they blocked is in this game (names are visible to members only)
   const blocked = useBlockedPlayers(screen.safety.available);
@@ -86,6 +89,7 @@ export default function GameScreen() {
   };
   const SCREEN_FEATURES = screen.features;
   if (SCREEN_FEATURES.report) handlers.onReport = () => setReporting(true);
+  if (SCREEN_FEATURES.report && signedIn) handlers.onReportPhoto = (p) => setPhotoOf(p);
   if (SCREEN_FEATURES.writes) {
     const v = screen.sections.find((s) => s.kind === "actions");
     handlers.busy = (key) => key.startsWith("decide:") ? screen.actions.busy({ kind: "decide", profileId: key.slice(7), accept: true })
@@ -117,7 +121,7 @@ export default function GameScreen() {
 
   return page(
     <>
-      <GameDetailView key={id} sections={screen.sections} me={me} pendingCount={d.i_organize ? d.pending ?? 0 : null} handlers={handlers} notice={notice}
+      <GameDetailView key={id} sections={screen.sections} me={me} pendingCount={d.i_organize ? d.pending ?? 0 : null} handlers={handlers} notice={notice} photos={photos.data}
                       refreshing={screen.refreshing} onRefresh={screen.refetch} />
       {SCREEN_FEATURES.writes && d.i_organize ? (
         <ManageSheet visible={managing} actions={organiserActions(d)} onClose={() => setManaging(false)}
@@ -131,7 +135,13 @@ export default function GameScreen() {
       ) : null}
       {SCREEN_FEATURES.report && !d.i_organize ? (
         <ReportSheet visible={reporting} what="game" onClose={() => setReporting(false)}
-                     onSend={async (reason, note) => (await reportContent("game", d.match_id, reason, note))?.message ?? null} />
+                     onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("game", d.match_id, a.reason, a.note))?.message ?? null; }} />
+      ) : null}
+      {SCREEN_FEATURES.report ? (
+        // B3: a co-player's picture, from the players list. The existing player report (no new moderation path): the
+        // server keeps a copy of that player's picture with every player report (0101).
+        <ReportSheet visible={!!photoOf} what={`${photoOf?.name ?? "this player"}'s photo`} reasons={[PHOTO_REPORT]} onClose={() => setPhotoOf(null)}
+                     onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("player", photoOf!.profile_id, a.reason, a.note))?.message ?? null; }} />
       ) : null}
       {SCREEN_FEATURES.writes && d.i_organize ? (
         <BookingPicker visible={picking} sport={d.sport} onClose={() => setPicking(false)}

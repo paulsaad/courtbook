@@ -1,0 +1,35 @@
+// The photo picker must not acquire photo-library, camera or microphone access (privacy policy; Google Play
+// photo and video permissions policy: occasional access goes through the system photo picker).
+import appJson from "../app.json";
+import { readFileSync } from "fs";
+import { join } from "path";
+
+const expo = (appJson as { expo: any }).expo;
+const MEDIA = [
+  "android.permission.CAMERA",
+  "android.permission.RECORD_AUDIO",
+  "android.permission.READ_MEDIA_IMAGES",
+  "android.permission.READ_MEDIA_VIDEO",
+  "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+  "android.permission.ACCESS_MEDIA_LOCATION",
+  "android.permission.READ_EXTERNAL_STORAGE",
+];
+
+describe("profile photo: no media, camera or microphone permission", () => {
+  it("Android blocks every media, camera and microphone permission and requests none", () => {
+    expect(expo.android.blockedPermissions).toEqual(expect.arrayContaining(MEDIA));
+    expect(expo.android.permissions ?? []).toEqual([]);
+  });
+
+  it("the picker plugin declares no photo, camera or microphone permission (no iOS usage text)", () => {
+    const plugin = expo.plugins.find((p: unknown) => Array.isArray(p) && p[0] === "expo-image-picker");
+    expect(plugin?.[1]).toEqual({ photosPermission: false, cameraPermission: false, microphonePermission: false });
+    expect(Object.keys(expo.ios?.infoPlist ?? {}).filter((k) => /UsageDescription$/.test(k))).toEqual([]);
+  });
+
+  it("the app opens only the system library picker, never the camera or a permission request", () => {
+    const src = readFileSync(join(__dirname, "../lib/photoPicker.ts"), "utf8");
+    expect(src).toMatch(/launchImageLibraryAsync/);
+    expect(src).not.toMatch(/launchCameraAsync|request\w*Permissions?Async|getMediaLibraryPermissions/);
+  });
+});
