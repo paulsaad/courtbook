@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""
+Platform SIMULATIONS of the native artwork (not screenshots from a device). Writes brand/previews/*.png.
+  - Android adaptive icon: foreground composited on the background colour (108 dp canvas), the 72 dp visible area,
+    then each launcher mask: circle, rounded square, squircle, teardrop; plus the 66 dp safe-zone overlay.
+  - iOS icon: the 1024 icon under the iOS corner mask (continuous-corner approximation).
+  - Splash: iOS (storyboard: image centred at imageWidth pt on the background colour) at three phone sizes;
+    Android 12+ (SplashScreen API: the image in a 288 dp box, visible inside a 192 dp circle) at three sizes.
+  - Staging vs production icons side by side.
+Run from the repository root: python3 brand/previews.py
+"""
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "brand/previews"
+A = ROOT / "mobile/assets"
+SS = 4  # supersampling for smooth mask edges
+
+
+def hexrgb(h):
+    h = h.lstrip("#")
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def font(size):
+    for f in ["/home/claude/b2-brand/mobile/assets/fonts/Inter_600SemiBold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]:
+        try:
+            return ImageFont.truetype(f, size)
+        except OSError:
+            pass
+    return ImageFont.load_default()
+
+
+def mask(shape, n):
+    m = Image.new("L", (n * SS, n * SS), 0)
+    d = ImageDraw.Draw(m)
+    N = n * SS
+    if shape == "circle":
+        d.ellipse((0, 0, N - 1, N - 1), fill=255)
+    elif shape == "rounded square":
+        d.rounded_rectangle((0, 0, N - 1, N - 1), radius=int(N * 0.18), fill=255)
+    elif shape == "squircle":
+        y, x = np.mgrid[0:N, 0:N]
+        u, v = (2 * x / (N - 1) - 1), (2 * y / (N - 1) - 1)
+        m = Image.fromarray(((np.abs(u) ** 5 + np.abs(v) ** 5) <= 1).astype(np.uint8) * 255, "L")
+    elif shape == "teardrop":
+        d.ellipse((0, 0, N - 1, N - 1), fill=255)
+        d.rectangle((N // 2, N // 2, N - 1, N - 1), fill=255)
+    elif shape == "ios":
+        d.rounded_rectangle((0, 0, N - 1, N - 1), radius=int(N * 0.2237), fill=255)
+    return m.resize((n, n), Image.LANCZOS)
+
+
+def label(im, text, pad=40, bg=(244, 244, 242)):
+    w, h = im.size
+    c = Image.new("RGB", (w, h + pad), bg)
+    c.paste(im, (0, 0), im if im.mode == "RGBA" else None)
+    ImageDraw.Draw(c).text((w // 2, h + pad // 2), text, fill=(20, 20, 20), font=font(18), anchor="mm")
+    return c
+
+
+def adaptive_full(fg_path, bg_hex):
+    fg = Image.open(fg_path).convert("RGBA")
+    full = Image.new("RGBA", fg.size, hexrgb(bg_hex) + (255,))
+    full.alpha_composite(fg)
+    return full
+
+
+def adaptive_previews(fg_path, bg_hex, name):
+    full = adaptive_full(fg_path, bg_hex)
+    n = full.width
+    vis = full.crop((n // 6, n // 6, n - n // 6, n - n // 6))      # 72 dp of 108: what any launcher may show
+    tiles = []
+    # the full 108 dp layer with the visible area and the 66 dp safe zone drawn on it
+    g = full.copy().convert("RGB")
+    d = ImageDraw.Draw(g)
+    d.rectangle((n // 6, n // 6, n - n // 6, n - n // 6), outline=(255, 214, 0), width=6)
+    r = n * 33 / 108
+    d.ellipse((n / 2 - r, n / 2 - r, n / 2 + r, n / 2 + r), outline=(0, 200, 255), width=6)
+    tiles.append(label(g.resize((300, 300), Image.LANCZOS), "layer: 72 dp (yellow), 66 dp safe (blue)"))
+    for shape in ["circle", "rounded square", "squircle", "teardrop"]:
+        v = vis.resize((300, 300), Image.LANCZOS)
+        v.putalpha(mask(shape, 300))
+        tiles.append(label(v, shape))
+    W = sum(t.width for t in tiles) + 20 * (len(tiles) + 1)
+    H = max(t.height for t in tiles) + 80
+    sheet = Image.new("RGB", (W, H), (244, 244, 242))
+    ImageDraw.Draw(sheet).text((20, 20), f"{name} — Android adaptive icon, PLATFORM SIMULATION (not a device screenshot)", fill=(0, 0, 0), font=font(20))
+    x = 20
+    for t in tiles:
+        sheet.paste(t, (x, 60))
+        x += t.width + 20
+    return sheet
+
+
+def ios_icon(path, title):
+    im = Image.open(path).convert("RGB").resize((300, 300), Image.LANCZOS).convert("RGBA")
+    im.putalpha(mask("ios", 300))
+    return label(im, title)
+
+
+def phone(w_pt, h_pt, bg_hex, img, img_w_pt, scale=1.5):
+    W, H = int(w_pt * scale), int(h_pt * scale)
+    c = Image.new("RGB", (W, H), hexrgb(bg_hex))
+    iw = int(img_w_pt * scale)
+    ih = int(img.height * iw / img.width)
+    c.paste(img.resize((iw, ih), Image.LANCZOS), ((W - iw) // 2, (H - ih) // 2))
+    return c
+
+
+def android_splash(w_dp, h_dp, bg_hex, img, scale=1.5):
+    W, H = int(w_dp * scale), int(h_dp * scale)
+    c = Image.new("RGB", (W, H), hexrgb(bg_hex))
+    box = int(288 * scale)
+    icon = img.resize((box, box), Image.LANCZOS).convert("RGBA")
+    circ = Image.new("L", (box, box), 0)
+    rr = box / 3
+    ImageDraw.Draw(circ).ellipse((box / 2 - rr, box / 2 - rr, box / 2 + rr, box / 2 + rr), fill=255)
+    icon.putalpha(circ)
+    c.paste(icon, ((W - box) // 2, (H - box) // 2), icon)
+    return c
+
+
+def row(tiles, title):
+    W = sum(t.width for t in tiles) + 20 * (len(tiles) + 1)
+    H = max(t.height for t in tiles) + 80
+    s = Image.new("RGB", (W, H), (244, 244, 242))
+    ImageDraw.Draw(s).text((20, 20), title, fill=(0, 0, 0), font=font(20))
+    x = 20
+    for t in tiles:
+        s.paste(t, (x, 60))
+        x += t.width + 20
+    return s
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    adaptive_previews(A / "android-icon-foreground.png", "#003922", "Live (MatchSlot)").save(OUT / "android-adaptive-live.png")
+    adaptive_previews(A / "staging/android-icon-foreground.png", "#1F2328", "Staging (approved STG, unchanged)").save(OUT / "android-adaptive-staging.png")
+    row([ios_icon(A / "icon.png", "iOS live: MatchSlot"), ios_icon(A / "staging/icon.png", "iOS staging: STG (unchanged)"),
+         label(Image.open(ROOT / "brand/exports/google-play-icon-512.png").resize((300, 300), Image.LANCZOS), "Google Play 512 (store masks it)")],
+        "iOS icon and store icon — PLATFORM SIMULATION (corner mask approximated)").save(OUT / "ios-and-play-icons.png")
+    ios_img = Image.open(A / "splash-matchslot.png").convert("RGB")
+    and_img = Image.open(A / "splash-matchslot-android.png").convert("RGB")
+    tiles = [label(phone(w, h, "#002A1A", ios_img, 300), f"iOS {w}×{h} pt") for (w, h) in [(375, 667), (393, 852), (430, 932)]]
+    tiles += [label(android_splash(w, h, "#002A1A", and_img), f"Android 12+ {w}×{h} dp") for (w, h) in [(360, 640), (360, 800), (412, 915)]]
+    row(tiles, "Splash screens — PLATFORM SIMULATION from the expo-splash-screen settings (not device captures)").save(OUT / "splash.png")
+    ref = Image.open(ROOT / "brand/approved/MatchSlot_Approved_Brand_Complete/05_Splash/MatchSlot_Splash.png").convert("RGB")
+    row([label(ref.resize((int(1080 * 0.4), int(2400 * 0.4)), Image.LANCZOS), "approved splash (reference)"),
+         label(phone(360, 800, "#002A1A", ios_img, 300, scale=1.2), "iOS implementation, 360×800"),
+         label(android_splash(360, 800, "#002A1A", and_img, scale=1.2), "Android 12+ implementation, 360×800")],
+        "Approved splash vs native implementations — PLATFORM SIMULATION").save(OUT / "splash-vs-approved.png")
+
+
+if __name__ == "__main__":
+    main()

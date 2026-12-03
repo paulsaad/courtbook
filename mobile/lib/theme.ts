@@ -9,18 +9,29 @@
  *           open player spots, badges). Never a status: errors, cancellations and "booked" have
  *           their own treatments, so red can never be read as "something went wrong".
  * STATUS: approved by Paul 2026-11-13 (refined round).
+ *
+ * MatchSlot branding (Paul, 3 Dec 2026; brand/approved/MatchSlot_Approved_Brand_Complete/10_Brand_Guidelines.txt): emerald and white, red as a
+ * controlled accent. The greens and the accent red now use the official values; the token names stay so no screen
+ * changes its meaning:
+ *   night  → dark emerald #002A19        cedar, cedarDeep → primary emerald #063D30 (white on it 12.2:1)
+ *   red    → signature red #FF0000, for marks, edges and large bold text only (4.0:1 on white, 3.5:1 on ground):
+ *            never small text and never a fill behind small text;
+ *   redInk → #CC0000, the signature red darkened for small text and badge fills (5.9:1 on white, white on it 5.9:1).
+ *            An accessibility variant of the signature red, not a new brand colour.
+ * Functional colours (danger, warnings, booked, ground) are unchanged so states stay readable.
  */
 export const color = {
-  night: "#062B1C", // hero surfaces, tickets
-  cedar: "#0F7A47", // primary actions, free slots, success
-  cedarDeep: "#0A5C36", // green text on light surfaces
-  cedarSoft: "#DCEFE3",
+  night: "#002A19", // hero surfaces, tickets (MatchSlot dark emerald)
+  cedar: "#063D30", // primary actions, free slots, success (MatchSlot primary emerald)
+  cedarDeep: "#063D30", // green text on light surfaces (10.7:1 on ground)
+  cedarSoft: "#DCEBE4", // emerald tint (cedarDeep on it 9.6:1)
   ground: "#F3EFE7", // page background (limestone)
   line: "#E2DCCF", // hairlines and borders
   card: "#FFFFFF",
   ink: "#0F1512",
   muted: "#4A5450", // 6.9:1 on ground, 7.9:1 on white
-  red: "#C8102E", // brand accent (5.1:1 on ground, 5.9:1 on white): text only at 14 pt bold or larger
+  red: "#FF0000", // MatchSlot signature red: marks, edges, large bold text only (see above)
+  redInk: "#CC0000", // signature red for small text and badge fills (5.9:1 on white; white on it 5.9:1)
   redOnDark: "#F2A0AC", // red for text on night surfaces (7.6:1)
   danger: "#B42318", // errors, always with words
   dangerSoft: "#FDECEA", // cancelled status chip fill (danger text on it 5.75:1)
@@ -45,10 +56,12 @@ export const font = {
   medium: "Inter_500Medium",
   semibold: "Inter_600SemiBold",
   bold: "Inter_700Bold",
-  display: "Archivo_700Bold",
-  displayHeavy: "Archivo_800ExtraBold",
-  score: "ArchivoNarrow_700Bold", // times, prices, counts: the scoreboard
-  scoreSemi: "ArchivoNarrow_600SemiBold",
+  // MatchSlot (3 Dec): Inter throughout — headings Bold, body Regular, buttons SemiBold, labels Medium. The token
+  // names below stay (35 call sites), all now Inter.
+  display: "Inter_700Bold",
+  displayHeavy: "Inter_700Bold",
+  score: "Inter_700Bold", // times, prices, counts
+  scoreSemi: "Inter_600SemiBold",
 } as const;
 
 /** Legacy size set used by M1 placeholder screens; new screens use components/Text variants. */
