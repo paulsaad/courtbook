@@ -201,3 +201,21 @@ describe("configuration", () => {
     expect(o.beforeBreadcrumb({ category: "console", message: P.email })).toBeNull();
   });
 });
+
+describe("#196 review: the Google sign-in diagnostic is a fixed message", () => {
+  it("both messages are on the safe list, so they pass the filter as written and nothing else does", () => {
+    const { SAFE_MESSAGES } = jest.requireActual("../lib/crash");
+    expect(SAFE_MESSAGES.has("Google sign-in: return without a code")).toBe(true);
+    expect(SAFE_MESSAGES.has("Google sign-in: return to another address")).toBe(true);
+  });
+});
+describe("#196 review: diagnostics reach Sentry only through the fixed messages", () => {
+  it("reportDiagnostic sends one of the two safe messages", () => {
+    const Sentry = jest.requireMock("@sentry/react-native");
+    const { reportDiagnostic } = jest.requireActual("../lib/crash");
+    reportDiagnostic("google_return_no_code");
+    reportDiagnostic("google_return_wrong_place");
+    expect(Sentry.captureMessage).toHaveBeenNthCalledWith(1, "Google sign-in: return without a code", "warning");
+    expect(Sentry.captureMessage).toHaveBeenNthCalledWith(2, "Google sign-in: return to another address", "warning");
+  });
+});

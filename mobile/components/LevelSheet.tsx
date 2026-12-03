@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useWindowInsets } from "../lib/insets";
 import { GROUP_LABEL, GUIDE, levelGroup } from "@shared/levels";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
@@ -14,7 +14,7 @@ import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme"
  * the choice and says so. Optional: a level is never needed to book a court.
  */
 export function LevelSheet({ sport, sportName, current, onClose }: { sport: string | null; sportName: string; current: number | null; onClose: () => void }) {
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();   // a Modal: its own window, over the bars
   const save = useSaveLevel();
   const [pick, setPick] = useState<number | null>(current);
   const [problem, setProblem] = useState<string | null>(null);

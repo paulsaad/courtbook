@@ -67,7 +67,21 @@ function who(d: GameDetail): string {
   return d.organizer_name?.trim() || "The organiser";
 }
 
-export function gameView(d: GameDetail): GameView {
+/**
+ * How a player stopped being in a game, from their own notices (A17 acceptance, 2 Dec). The database records a player
+ * the organiser removed exactly like a declined request (remove_player, 0072: status 'declined'), so the game alone
+ * cannot tell them apart; the notice the player received can ('player_removed' or 'join_declined', the newer one wins).
+ * Unknown (no such notice among the latest the app reads): a sentence true in both cases.
+ */
+export type OutHow = "removed" | "declined" | "unknown";
+
+export function outHow(notices: { kind: string; match_id: string | null; created_at: string }[] | undefined, matchId: string): OutHow {
+  const mine = (notices ?? []).filter((n) => n.match_id === matchId && (n.kind === "player_removed" || n.kind === "join_declined"))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return mine.length === 0 ? "unknown" : mine[0].kind === "player_removed" ? "removed" : "declined";
+}
+
+export function gameView(d: GameDetail, how: OutHow = "unknown"): GameView {
   const phase = phaseOf(d);
   const role = roleOf(d, phase);
   const org = who(d);
@@ -77,11 +91,15 @@ export function gameView(d: GameDetail): GameView {
   const isPrivate = d.status === "closed" && d.closed_reason === "organizer";
 
   const banners: Banner[] = [];
-  if (courtLost) banners.push({ kind: "court_lost", tone: "warn", text: `The court booking for this game was cancelled. Joining is paused until ${org === "The organiser" ? "the organiser" : org} decides.` });
+  // The organiser reads "until you decide", not their own name (A17 acceptance, 2 Dec).
+  if (courtLost) banners.push({ kind: "court_lost", tone: "warn", text: `The court booking for this game was cancelled. Joining is paused until ${role === "organiser" ? "you decide" : `${org === "The organiser" ? "the organiser" : org} decides`}.` });
   if (role === "pending") banners.push({ kind: "pending", tone: "warn", text: `Request sent — ${org} will accept or decline.` });
   if (role === "waiting") banners.push({ kind: "waiting", tone: "warn", text: `The game is full. You're on the waiting list — ${org} can still add you if a place opens.` });
   if (role === "accepted") banners.push({ kind: "accepted", tone: "ok", text: "You're in." });
-  if (role === "declined") banners.push({ kind: "declined", tone: "plain", text: `${org} didn't accept you for this game.` });
+  if (role === "declined") banners.push({ kind: "declined", tone: "plain", text:
+    how === "removed" ? "The organiser removed you from this game."
+    : how === "declined" ? `${org} didn't accept you for this game.`
+    : "You're not in this game. The organiser declined your request or removed you." });   // true for both (Main, #185)
 
   let primary: Primary | null = null;
   if (role === "organiser" && courtLost) primary = { kind: "resolve_court", label: "Choose what to do" };
