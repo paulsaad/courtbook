@@ -14,7 +14,7 @@ import { color, radius, TOUCH } from "../lib/theme";
 import { CODE_MAX, cleanCode, codeReady } from "../lib/otpCode";
 import { safeReturnPath } from "../lib/safeReturn";
 import { AUTH_RETURN_TEXT, readAuthReturn } from "../lib/authReturn";
-import { reportAuthReturn } from "../lib/crash";
+import { diagnose } from "../lib/diagnostics";
 import { AlertText } from "../components/Text";
 
 type Stage = "email" | "code";
@@ -106,8 +106,8 @@ export default function SignIn() {
     if (returned.kind !== "code") {
       setBusy(false);
       if (returned.kind === "refused") setError(AUTH_RETURN_TEXT.refused);
-      else if (returned.kind === "wrong_place") { setError(AUTH_RETURN_TEXT.failed); reportAuthReturn("wrong_place"); }
-      else { setError(AUTH_RETURN_TEXT.unfinished); reportAuthReturn("no_code"); }   // for support: see lib/crash.ts
+      else if (returned.kind === "wrong_place") { setError(AUTH_RETURN_TEXT.failed); diagnose("google_return_wrong_place"); }
+      else { setError(AUTH_RETURN_TEXT.unfinished); diagnose("google_return_no_code"); }   // for support: see lib/crash.ts
       return;
     }
     const authCode = returned.code;

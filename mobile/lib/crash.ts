@@ -1,5 +1,6 @@
 import * as Sentry from "@sentry/react-native";
 import type { Breadcrumb, ErrorEvent } from "@sentry/react-native";
+import { setDiagnosticReporter, type Diagnostic } from "./diagnostics";
 import * as Updates from "expo-updates";
 import * as Application from "expo-application";
 import { installedVariant } from "./appIdentity";
@@ -260,6 +261,7 @@ export function startCrashReporting(dsn = process.env.EXPO_PUBLIC_SENTRY_DSN) {
     },
     beforeBreadcrumb: (b) => scrubBreadcrumb(b),
   });
+  setDiagnosticReporter(reportDiagnostic);
   return true;
 }
 
@@ -278,8 +280,8 @@ function logForTests(event: unknown) {
  * message is what support sees (usually the return address missing from the auth server's allowed list). Nothing from
  * the returned address is sent.
  */
-export function reportAuthReturn(kind: "no_code" | "wrong_place") {
-  Sentry.captureMessage(kind === "no_code" ? "Google sign-in: return without a code" : "Google sign-in: return to another address", "warning");
+export function reportDiagnostic(d: Diagnostic) {
+  Sentry.captureMessage(d === "google_return_no_code" ? "Google sign-in: return without a code" : "Google sign-in: return to another address", "warning");
 }
 
 /** For the Test tools: a handled test error, so a report can be checked end to end. */

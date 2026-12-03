@@ -16,7 +16,7 @@ jest.mock("../lib/authRedirect", () => ({ AUTH_REDIRECT_URL: "matchslot-staging:
 jest.mock("../lib/appleAuth", () => ({ appleAvailable: async () => false, signInWithApple: jest.fn() }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
 const mockReport = jest.fn();
-jest.mock("../lib/crash", () => ({ reportAuthReturn: (...a: unknown[]) => mockReport(...a) }));
+jest.mock("../lib/diagnostics", () => ({ diagnose: (...a: unknown[]) => mockReport(...a) }));
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import SignIn from "../app/sign-in";
@@ -101,14 +101,14 @@ describe("review of #196 (3 Dec): no configuration advice on the player's screen
     await google(STAGING);
     expect(await screen.findByText(AUTH_RETURN_TEXT.unfinished)).toBeTruthy();
     expect(screen.queryByText(/Supabase|Redirect|auth-callback|matchslot-staging/i)).toBeNull();
-    expect(mockReport).toHaveBeenCalledWith("no_code");
+    expect(mockReport).toHaveBeenCalledWith("google_return_no_code");
     expect(mockExchange).not.toHaveBeenCalled();
   });
   it("another address: plain words and a diagnostic that carries no address or code", async () => {
     await google(`${LIVE}?code=${CODE}`);
     expect(await screen.findByText(AUTH_RETURN_TEXT.failed)).toBeTruthy();
     expect(mockReport).toHaveBeenCalledTimes(1);
-    expect(mockReport.mock.calls[0]).toEqual(["wrong_place"]);
+    expect(mockReport.mock.calls[0]).toEqual(["google_return_wrong_place"]);
   });
   it("refused by the person: no diagnostic (nothing is wrong)", async () => {
     await google(`${STAGING}?error=access_denied`);
