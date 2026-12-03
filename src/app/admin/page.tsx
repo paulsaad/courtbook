@@ -2,6 +2,9 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
+import { isMissingFunction } from "@/lib/missingFunction";
+import { nowMs } from "@/lib/time";
+import { backlogText, photoBacklog } from "@/lib/photoBacklog";
 import NewClubForm from "./NewClubForm";
 import WorkNav from "@/components/WorkNav";
 
@@ -15,6 +18,13 @@ export default async function AdminHome() {
   // open reports and feedback (0074); before 0074 the function is missing and no count is shown
   const { data: open } = loaded(await supabase.rpc("admin_reports", { p_status: "open" }), "the reports");
   const openCount = Array.isArray(open) ? open.length : null;
+  // 0111: the photo moderation backlog, for photo moderators only (counts; no player, no image). Before 0101/0111 the
+  // functions are missing and nothing is shown; any other failure stops the page (W1), never "nothing waiting".
+  const modRes = await supabase.rpc("is_photo_moderator");
+  const isMod = !(modRes.error && isMissingFunction(modRes.error)) && loaded(modRes, "the photo queue").data === true;
+  const queueRes = isMod ? await supabase.rpc("photo_review_queue") : null;
+  const backlog = queueRes && !(queueRes.error && isMissingFunction(queueRes.error))
+    ? photoBacklog((loaded(queueRes, "the photo queue").data ?? []) as { uploaded_at: string }[], nowMs()) : null;
   const { data: clubs } = loaded(await supabase.from("clubs").select("id, name, slug, active, service_fee_usd, courts(count)").order("name"), "the clubs");
 
   return (
@@ -22,6 +32,12 @@ export default async function AdminHome() {
     <WorkNav area="admin" active="clubs" />
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5">
       <Link href="/" className="text-sm text-muted">‹ Home</Link>
+      {backlog && (
+        <Link href="/admin/photos" data-testid="photo-backlog"
+          className={`rounded-2xl border px-4 py-3 text-sm ${backlog.late ? "border-danger/40 bg-red-50 text-danger" : backlog.count ? "border-grid bg-white" : "border-grid bg-white text-muted"}`}>
+          {backlogText(backlog)}{backlog.late ? " — over a day: please review" : ""} ›
+        </Link>
+      )}
       <h1 className="text-2xl font-semibold tracking-tight">Clubs</h1>
       <ul className="divide-y divide-grid rounded-2xl border border-grid bg-white">
         {(clubs ?? []).map((c) => (
