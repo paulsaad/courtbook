@@ -22,8 +22,8 @@
 //   7. reference sheets and previews from the brand package are not platform assets;
 //   8. platform rules: the app icon is a square PNG of at least 1024 px without an alpha channel (App Store), the
 //      Android adaptive foreground a square PNG of at least 432 px, the Android 12+ splash image square.
-// Live is pinned to the MatchSlot exports but stays "pending_acceptance" until Paul accepts the implementation
-// (previews in brand/previews); staging passes with exactly the approved STG files.
+// Live is pinned to the MatchSlot exports, approved by Paul on 3 Dec 2026 (final visual acceptance from brand/previews;
+// device checks retained); staging passes with exactly the approved STG files.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

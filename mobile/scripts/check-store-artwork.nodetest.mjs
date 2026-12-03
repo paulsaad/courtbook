@@ -22,13 +22,22 @@ const approve = (entry) => ({ ...entry, status: "approved", approvedBy: "Paul", 
 const infoOf = (p) => pngInfo(readFileSync(p));
 const B = "../brand/approved/MatchSlot_Approved_Brand_Complete/";
 
-test("live today: the MatchSlot exports, pinned byte for byte, fail only because the implementation is not yet accepted", () => {
+test("live: the MatchSlot exports, pinned byte for byte, approved by Paul on 3 Dec 2026 (final visual acceptance)", () => {
   const art = artworkOf(app);
   assert.deepEqual(art.map(([l]) => l), ["icon", "android.adaptiveIcon.foregroundImage", "android.adaptiveIcon.backgroundImage", "expo-splash-screen.image", "expo-splash-screen.android.image"]);
-  const p = problems("live", art, colorsOf(app), hashOf, approvals, infoOf);
-  assert.deepEqual(p, ["the live artwork is not approved (status: pending_acceptance)"]);
-  assert.equal(approvals.live.status, "pending_acceptance");
-  assert.equal(approvals.live.approvedBy, null);
+  assert.deepEqual(problems("live", art, colorsOf(app), hashOf, approvals, infoOf), []);
+  assert.equal(approvals.live.status, "approved");
+  assert.equal(approvals.live.approvedBy, "Paul");
+  assert.equal(approvals.live.approvedOn, "2026-12-03");
+  // the device checks are retained, not waived, by the approval
+  assert.match(approvals.live.approvalNote, /parallax\/clipping/);
+  assert.match(approvals.live.approvalNote, /physical-device acceptance/);
+});
+
+test("the approval covers exactly these files: any other icon or splash file fails even now", () => {
+  const art = artworkOf(app);
+  const otherHash = (p) => (p.endsWith("android-icon-foreground.png") ? "f".repeat(64) : hashOf(p));
+  assert.ok(problems("live", art, colorsOf(app), otherHash, approvals, infoOf).some((x) => x.includes("android-icon-foreground.png")));
 });
 
 test("once Paul accepts (status, approver, date), exactly these files and colours pass", () => {
@@ -44,9 +53,12 @@ test("the app icon is the approved iOS icon byte for byte; no placeholder name o
 });
 
 test("live artwork that merely differs from the placeholder is NOT approved (decision 25 Nov)", () => {
-  const p = problems("live", [["icon", "./assets/final.png"]], {}, () => "0".repeat(64), approvals);
+  const pending = { ...approvals, live: { ...approvals.live, status: "pending_acceptance", approvedBy: null, approvedOn: null } };
+  const p = problems("live", [["icon", "./assets/final.png"]], {}, () => "0".repeat(64), pending);
   assert.ok(p.includes("icon (./assets/final.png) is not in the approved artwork list"));
   assert.ok(p.includes("the live artwork is not approved (status: pending_acceptance)"));
+  // and with the live entry approved, an unlisted file is still refused
+  assert.ok(problems("live", [["icon", "./assets/final.png"]], {}, () => "0".repeat(64), approvals).includes("icon (./assets/final.png) is not in the approved artwork list"));
 });
 
 test("superseded artwork, the STG files in live, and brand reference sheets are refused even if listed as approved", () => {
