@@ -540,5 +540,17 @@
     "admin": false
    }
   ]
+ },
+ {
+  "file": "lib/apple/routeDeps.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "48329cdf1226989f"
+  ],
+  "wrappers": [],
+  "why": "0112 adminRpc: (fn, args, signal) => admin.rpc(fn, args), the service-role client; its deps.rpc(\"apple_token_…\", {...}) calls in lib/apple/storedTokens.ts are extracted directly (admin)",
+  "calls": []
  }
 ]
