@@ -51,6 +51,10 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
   const [busy, setBusy] = useState<"upload" | "remove" | null>(null);
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
   const has = !!me && (me.approved != null || me.pending != null);
+  // Uploads only where every new photo is held for a moderator (0111, my_photo present). Before 0111 a photo would be
+  // public at once, so Add/Change are off there; while the state is unknown (loading, error) they are off too.
+  // Removing a photo stays possible everywhere.
+  const canUpload = me?.preapproval === true;
   // What the server says about my photo now (0111); a message from the last action takes its place until the next one.
   const status = me?.state === "pending" ? PHOTO_TEXT.pending : me?.state === "declined" ? PHOTO_TEXT.declined : null;
   // "Waiting for approval" said after an upload gives way to the server's state once that changes (approved, declined).
@@ -67,7 +71,7 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
   const removeTemp = cleanup ?? deleteTemp;
 
   async function choose() {
-    if (running.current) return;
+    if (running.current || !canUpload) return;
     running.current = true;
     const who = userId;
     const live = begin();
@@ -116,9 +120,10 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
   return (
     <View style={styles.actions} testID="photo-actions">
       <View style={styles.row}>
-        <View style={{ flex: 1 }}><Button label={has ? PHOTO_TEXT.change : PHOTO_TEXT.add} variant="quiet" busy={busy === "upload"} disabled={!!busy} onPress={() => void choose()} testID="photo-choose" /></View>
+        {canUpload ? <View style={{ flex: 1 }}><Button label={has ? PHOTO_TEXT.change : PHOTO_TEXT.add} variant="quiet" busy={busy === "upload"} disabled={!!busy} onPress={() => void choose()} testID="photo-choose" /></View> : null}
         {has ? <View style={{ flex: 1 }}><Button label={PHOTO_TEXT.remove} variant="quiet" busy={busy === "remove"} disabled={!!busy} onPress={confirmRemove} testID="photo-remove" /></View> : null}
       </View>
+      {me && !me.preapproval ? <Text variant="caption" testID="photo-uploads-off">{PHOTO_TEXT.uploadsUnavailable}</Text> : null}
       <Text variant="caption">{me?.preapproval ? PHOTO_TEXT.whoChecked : PHOTO_TEXT.who}</Text>
       {said ? (said.ok
         ? <Text variant="secondary" accessibilityRole="alert" testID="photo-said">{said.text}</Text>

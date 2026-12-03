@@ -11,11 +11,11 @@ jest.mock("../lib/session", () => ({ useSession: () => (mockViewer.id ? { status
 jest.mock("expo-file-system", () => ({ Paths: { cache: { uri: "file:///cache/" } }, File: jest.fn() }));
 
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react-native";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { MyPhoto, ProfilePhotoActions } from "../components/ProfilePhoto";
 import {
-  fetchMyPhoto, PHOTO_REFRESH_MS, PHOTO_TEXT, uploadPhoto, useMatchPhotoVersions, useMyPendingImage, type UploadDeps,
+  fetchMyPhoto, PHOTO_AUTH_MAX_AGE_MS, PHOTO_REFRESH_MS, PHOTO_TEXT, uploadPhoto, useMatchPhotoVersions, useMyPendingImage, type UploadDeps,
 } from "../lib/playerPhoto";
 import { noticeTarget, kindIcon, usePhotoDecisionRefresh, type Notice } from "../lib/activity";
 import { afterBlockChange } from "../lib/safety";
@@ -131,12 +131,26 @@ describe("Profile with pre-approval", () => {
     expect(screen.queryByTestId("my-photo-image")).toBeNull();
     expect(screen.queryByTestId("photo-remove")).toBeNull();
   });
-  it("a server before 0111: the earlier text, never 'checked by our team'", async () => {
+  it("a server before 0111: NO uploads (a photo would be public unmoderated); remove still works; never 'checked by our team'", async () => {
     server("missing");
     await page();
     expect(await screen.findByTestId("photo-remove")).toBeTruthy();
-    expect(screen.getByText(PHOTO_TEXT.who)).toBeTruthy();
+    expect(screen.queryByTestId("photo-choose")).toBeNull();
+    expect(screen.getByTestId("photo-uploads-off").props.children).toBe(PHOTO_TEXT.uploadsUnavailable);
     expect(screen.queryByText(PHOTO_TEXT.whoChecked)).toBeNull();
+  });
+  it("while my photo's state is unknown (failed read), uploads are off too", async () => {
+    mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo" ? { data: null, error: { code: "08006", message: "offline" } } : { data: null, error: null }));
+    await page();
+    await waitFor(() => expect(called("my_photo")).toBe(true));
+    await act(async () => {});
+    expect(screen.queryByTestId("photo-choose")).toBeNull();
+  });
+  it("with pre-approval (0111), Add is offered", async () => {
+    server([row({ state: "none" })]);
+    await page();
+    expect(await screen.findByTestId("photo-choose")).toBeTruthy();
+    expect(screen.queryByTestId("photo-uploads-off")).toBeNull();
   });
   it("while a picture is waiting, the state is read again every minute (the decision shows without reopening)", async () => {
     jest.useFakeTimers();
@@ -215,6 +229,25 @@ describe("visibility in an open game or chat (review of #194, round 2)", () => {
       await act(async () => { await jest.advanceTimersByTimeAsync(PHOTO_REFRESH_MS + 10); });
       expect(result.current.data).toBeUndefined();
     } finally { jest.useRealTimers(); }
+  });
+  it("offline: the paused re-read keeps the answer only up to PHOTO_AUTH_MAX_AGE_MS, then initials; back online it is read again", async () => {
+    jest.useFakeTimers();
+    try {
+      versions([{ profile_id: "P", version: 3 }]);
+      const { result } = await renderHook(() => useMatchPhotoVersions("m1", true), { wrapper: wrap(qc()) });
+      await act(async () => { await jest.advanceTimersByTimeAsync(10); });
+      expect(result.current.data?.get("P")).toBe(3);
+      await act(async () => { onlineManager.setOnline(false); });
+      await act(async () => { await jest.advanceTimersByTimeAsync(PHOTO_REFRESH_MS + 10); });
+      expect(result.current.fetchStatus === "paused" || !result.current.isFetching).toBe(true);
+      expect(result.current.isError).toBe(false);                   // paused, not an error …
+      expect(result.current.data?.get("P")).toBe(3);                // … and still within the bound
+      await act(async () => { await jest.advanceTimersByTimeAsync(PHOTO_AUTH_MAX_AGE_MS); });
+      expect(result.current.data).toBeUndefined();                   // past the bound: initials
+      await act(async () => { onlineManager.setOnline(true); });
+      await act(async () => { await jest.advanceTimersByTimeAsync(PHOTO_REFRESH_MS + 10); });
+      expect(result.current.data?.get("P")).toBe(3);                 // a successful read restores it
+    } finally { onlineManager.setOnline(true); jest.useRealTimers(); }
   });
   it("blocking someone re-reads every game's photo visibility at once", () => {
     const client = qc();

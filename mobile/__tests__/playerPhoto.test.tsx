@@ -132,14 +132,14 @@ describe("reading", () => {
 });
 
 describe("Profile: add, change, remove", () => {
-  const mine = (v: number | null) => mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo_version" ? { data: v, error: null } : fn === "my_photo" ? { data: null, error: { code: "PGRST202" } } : { data: null, error: null }));
+  const mine = (v: number | null) => mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo_version" ? { data: v, error: null } : fn === "my_photo" ? { data: [{ state: v == null ? "none" : "approved", approved_version: v, pending_version: null, declined_version: null, declined_at: null }], error: null } : { data: null, error: null }));
 
   it("no photo: 'Add photo', and who can see it", async () => {
     mine(null);
     await render(wrap(<ProfilePhotoActions userId="me" pick={jest.fn()} deps={deps} />));
     expect(await screen.findByText(PHOTO_TEXT.add)).toBeTruthy();
     expect(screen.queryByText(PHOTO_TEXT.remove)).toBeNull();
-    expect(screen.getByText(PHOTO_TEXT.who)).toBeTruthy();
+    expect(screen.getByText(PHOTO_TEXT.whoChecked)).toBeTruthy();
   });
   it("the picker cancelled: nothing sent, nothing said", async () => {
     mine(null);
@@ -163,7 +163,7 @@ describe("Profile: add, change, remove", () => {
     await render(wrap(<ProfilePhotoActions userId="me" pick={async () => file} deps={() => d} />));
     await fireEvent.press(await screen.findByText(PHOTO_TEXT.change));
     expect(await screen.findByText(PHOTO_TEXT.unconfirmed)).toBeTruthy();
-    await waitFor(() => expect(mockRpc.mock.calls.filter((c) => c[0] === "my_photo_version").length).toBeGreaterThan(1));
+    await waitFor(() => expect(mockRpc.mock.calls.filter((c) => c[0] === "my_photo").length).toBeGreaterThan(1));   // the state is read again (0111 server)
     expect(d.send).toHaveBeenCalledTimes(1);
   });
   it("an answer that arrives after another account signed in says nothing to that account", async () => {
@@ -191,7 +191,7 @@ describe("Profile: add, change, remove", () => {
     await render(wrap(<ProfilePhotoActions userId="me" pick={async () => file} deps={deps} />));
     await fireEvent.press(await screen.findByTestId("photo-choose"));
     expect(await screen.findByText(PHOTO_TEXT.saved)).toBeTruthy();
-    await waitFor(() => expect(mockRpc.mock.calls.filter((c) => c[0] === "my_photo_version").length).toBeGreaterThan(1));
+    await waitFor(() => expect(mockRpc.mock.calls.filter((c) => c[0] === "my_photo").length).toBeGreaterThan(1));   // the state is read again (0111 server)
   });
   it("remove asks first; Cancel removes nothing; Remove removes my photo with my own token", async () => {
     mine(5);

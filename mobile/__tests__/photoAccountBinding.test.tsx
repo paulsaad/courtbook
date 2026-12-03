@@ -3,7 +3,7 @@
  * picker; B signs in; A's operation must not upload to B (nor remove B's photo). Each test checks the authorization
  * actually used (the token passed to the server) and whether a write was attempted, not only what the screen shows.
  */
-const mockRpc = jest.fn<Promise<{ data: unknown; error: unknown }>, [string, unknown?]>(async (fn: string) => (fn === "my_photo_version" ? { data: 5, error: null } : fn === "my_photo" ? { data: null, error: { code: "PGRST202" } } : { data: null, error: null }));
+const mockRpc = jest.fn<Promise<{ data: unknown; error: unknown }>, [string, unknown?]>(async (fn: string) => (fn === "my_photo_version" ? { data: 5, error: null } : fn === "my_photo" ? { data: [{ state: "approved", approved_version: 5, pending_version: null, declined_version: null, declined_at: null }], error: null } : { data: null, error: null }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mockRpc(...(a as [string])), auth: { getSession: jest.fn() } } }));
 jest.mock("../lib/appIdentity", () => ({ installedVariant: "staging" }));
 const mockViewer = { id: "A" as string | null };

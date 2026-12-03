@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isMissingFunction } from "./safety";
 import { onlineManager } from "@tanstack/react-query";
@@ -34,6 +35,8 @@ export const PHOTO_TEXT = {
   removeBody: "Players in your games will see your initials instead.",
   who: "Optional. Only you and the players in your games can see it.",   // the website's wording (#191), before pre-approval
   // pre-approval (0111, #198): the website's exact texts (PHOTO_TEXT in src/app/profile/ProfilePhoto.tsx)
+  // review of #194, round 3: never publish without moderation; a server without pre-approval (0111) takes no uploads
+  uploadsUnavailable: "Adding a photo isn't available yet.",
   whoChecked: "Optional. New photos are checked by our team first. Only you and the players in your games can see your photo.",
   pending: "Waiting for approval. Other players see your current photo, or your initials, until then.",
   declined: "Your new photo wasn't approved. You can choose another one.",
@@ -198,6 +201,12 @@ function useViewer(): string | null {
 
 /** How often an open game or chat re-reads who may be seen (a block, a removal from the game, the 30 days ending). */
 export const PHOTO_REFRESH_MS = 60_000;
+/**
+ * The longest a visibility answer is trusted without a successful re-read (review of #194, round 3). Offline, React
+ * Query pauses the re-read instead of failing it, so without this bound a cached answer could be shown for as long as
+ * the phone stays offline. Three missed refreshes; after that, initials until a read succeeds.
+ */
+export const PHOTO_AUTH_MAX_AGE_MS = 3 * PHOTO_REFRESH_MS;
 
 /**
  * Who in this game has a photo the signed-in player may see, and its version. Fails closed: signed out, not enabled
@@ -222,7 +231,16 @@ export function useMatchPhotoVersions(matchId: string | null | undefined, signed
       return new Map(((data ?? []) as { profile_id: string; version: number }[]).map((r) => [r.profile_id, r.version]));
     },
   });
-  return { ...q, data: enabled && !q.isError ? q.data : undefined };
+  // re-render when the answer reaches its age limit, even if nothing else changes (offline, paused)
+  const [, expire] = useState(0);
+  const age = Date.now() - q.dataUpdatedAt;
+  const fresh = q.dataUpdatedAt > 0 && age < PHOTO_AUTH_MAX_AGE_MS;
+  useEffect(() => {
+    if (!enabled || !fresh) return;
+    const t = setTimeout(() => expire((n) => n + 1), PHOTO_AUTH_MAX_AGE_MS - age + 1);
+    return () => clearTimeout(t);
+  }, [enabled, fresh, q.dataUpdatedAt, age]);
+  return { ...q, data: enabled && !q.isError && fresh ? q.data : undefined };
 }
 
 /**
