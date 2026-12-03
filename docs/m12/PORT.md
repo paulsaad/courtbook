@@ -97,6 +97,36 @@ Nothing has been applied anywhere, and the draft is not to be merged before inde
 - **Website:** vitest 1525 passed; tsc and lint clean; stage-compatibility gate 0110 vs 0102 passes, with all its controls caught.
 - **App:** tsc clean; jest **1169 passed, 15 failed in 3 suites.** These are the mobile integration items for Aux, below.
 
+## Review of `7b1b1e2` (3 Dec): what changed
+| Finding | Done | Evidence |
+|---|---|---|
+| 15 app failures; don't weaken tests | Aux's resolutions were taken **file by file**, not wholesale: his branch sits below #107/#152 and would have reverted the reviewed 0109 app rules. Taken: booking screen, two tests (his mocks; no assertion changed), the pay-screen inset fix. | jest 100 suites, **1213/1213**. `paymentStatus`, `a17CourtChoice`, `a17Layout` and `bookingPayLine` differ from integration only by two mocks and a comment. |
+| M12 `reserve.ts` authorises from the mutable session | **Aux** brings in #197 in full (initiating account, generation rule, explicit token), keeping M12's zero-fee confirmation. The dry merge conflicts in `app/club/[id].tsx` and auto-merges `lib/reserve.ts`. | Requested on #199 |
+| A confirmed booking must not hide a refund obligation | 0114 `my_booking_money` (the player's own booking only). The website shows "Extra payment — being refunded $X" next to the confirmed booking, then "refunded". A failed read stops the page. Shared text: `src/lib/checkoutTerms.ts`. | V1–V4; website owedBack tests (5) |
+| MatchSlot technical failure | **A lost response after a valid confirmed booking is not a failure:** the booking stands, Pay again starts nothing, the same success again changes nothing (T1). **A failure to provide the booked service is an admin's decision:** `admin_cancel_platform_fault` cancels (also after the booked time), owes the fee back (`platform_fault`; Model 1 the court too), records who, why and when (append-only), and tells the player in fixed words. | T1–T6 (16 checks, including races with the player's and the club's cancellation); control: T2, T2c and T3 fail |
+| Before checkout: court at the club, fee online, total, conditions | Pay page (website) shows all four from `checkoutTerms.ts`; the app takes the same file (`mobile/shared/checkoutTerms.ts`). | PayPanel and checkoutTerms tests |
+| Preflight/postcheck 0107–0110; staging step map; keep the guard | Seven steps' checks; `m12_checks.sh` walks them all. `STAGING-STEPS.md` is prepared, **not active**. The guard now also refuses 0114. | 39 checks in CI |
+
+## Combined candidate rehearsal (local scratch merge, not pushed)
+**Merged:** this branch + #170 (0103) + #190 (0104) + #198 (0111), so the chain is 0103, 0104, 0105–0110, 0111, 0114.
+
+| Check | Result |
+|---|---|
+| All 32 CI database suites | **pass**, after three fixes (below) |
+| Website vitest | **1588 passed** |
+| Stage-compatibility at 0114 | passes |
+| App tsc; shared copies | clean |
+
+**What it found (each fixed on its own branch):**
+1. #170's TRUNCATE control expected success. With M12's tables referencing `payments`, the player's TRUNCATE passes the privilege check and stops at the foreign key, which still proves the right. Control updated (#170 `b9c599a`).
+2. #190's T4b inserts into `blocks` as a player. With 0103 that is refused before the trigger. T4b now accepts either refusal; T4c checks the trigger's MatchSlot text (#190 `4a54113`).
+3. M12's role matrix expected "0 rows" for direct writes. With 0103 they are refused outright, which is stronger. Accepted (`22df778`).
+
+**Merge-order items for the real merges:**
+- `src/app/api/pay/simulate/route.ts`: #190 carries integration's **old** route (the real-provider branch). Its only change there is the brand name. When #190 and #199 meet, **take #199's logic** with the MatchSlot wording.
+- `CancelButton.tsx`: the same pattern; take #199's kept-fee wording, branded.
+- 0103 and 0104 both name 0102 as their only prerequisite, so they can go in either order. The combined workflow and live step map (0102 → 0103 → 0104) were rehearsed.
+
 ## Open
 1. **App (Aux):** 15 tests in 3 suites fail where M12's app changes meet #186 and #147:
    - `paymentStatus.test.tsx`: the booking screen's payment states;
