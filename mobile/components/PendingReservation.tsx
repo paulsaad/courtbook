@@ -1,7 +1,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
-import { onlineManager, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
+import { connectivity } from "../lib/connectivityLive";
 import { hhmm } from "@shared/time";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
@@ -26,7 +27,7 @@ export function PendingReservationWatcher() {
   useEffect(() => {
     if (session.status !== "loading") void store.setUser(userId);
   }, [session.status, userId, store]);
-  useEffect(() => onlineManager.subscribe((online) => { if (online) store.recheckIfWaiting(); }), [store]);
+  useEffect(() => connectivity.subscribeReachable((online) => { if (online) store.recheckIfWaiting(); }), [store]);
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => { if (s === "active") store.recheckIfWaiting(); });
     return () => sub.remove();

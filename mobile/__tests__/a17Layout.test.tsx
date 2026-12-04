@@ -67,6 +67,18 @@ describe("the root layout handles the phone's edges once (A17, 2 Dec)", () => {
     await act(async () => onlineManager.setOnline(true));                          // recovery: the bar goes, edges back
     expect(screen.queryByTestId("offline-banner")).toBeNull();
     expect(told()).toBe("32,48");
+    expect(mockStatusBar.at(-1)).toEqual({ style: "dark" });                        // dark icons again on the light screen
+  });
+  it("one place decides the status bar (iPhone 11, 3 Dec: dark icons on the dark offline bar)", () => {
+    // Two StatusBar elements (root: dark, bar: light) resolved by mount order. Exactly one may exist, in Shell.
+    const fs = require("fs") as typeof import("fs");
+    const path = require("path") as typeof import("path");
+    const files: string[] = [];
+    const walk = (d: string) => fs.readdirSync(d, { withFileTypes: true }).forEach((e) =>
+      e.isDirectory() ? walk(path.join(d, e.name)) : /\.tsx?$/.test(e.name) && files.push(path.join(d, e.name)));
+    ["app", "components"].forEach((d) => walk(path.join(__dirname, "..", d)));
+    const uses = files.flatMap((f) => (fs.readFileSync(f, "utf8").match(/<StatusBar\b/g) ?? []).map(() => path.relative(path.join(__dirname, ".."), f)));
+    expect(uses).toEqual([path.join("app", "_layout.tsx")]);
   });
   it("test mode (test builds only): the strip takes the bottom edge; screens stop above the strip", async () => {
     await render(shell());
