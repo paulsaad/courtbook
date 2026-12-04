@@ -44,7 +44,7 @@ Run one at a time, and wait for each run to finish before starting the next. The
 
 | # | action | migrations | confirm_ref | authorize (typed exactly) | Expected | Stop if |
 |---|---|---|---|---|---|---|
-| S1 | *(workflow "Database backup (verified)", source `staging`)* | — | — | — | success, with a verified line and a sha256. Record both | not verified |
+| S1 | *(workflow "Database backup (verified)", source `staging`; see "S1 exactly" below)* | — | — | — | `RESTORE VERIFIED`, `<n> checks compared, 0 different`, and "Rehearsal: … nothing kept". **No file and no sha256** for staging (corrected 4 Dec) | any difference, any `::error`, or not run from `ce3477a4` |
 | S2 | `check` | — | — | — | target `pwznauyioqykdwodwpvx`; `migrations applied: 97 0001_init.sql … 0102_chat_notices_without_text.sql`; not yet applied: **exactly** 0103, 0104, 0105, 0106, 0107, 0108, 0109, 0110, 0111, 0112, 0114 (11 files) | any other count, number or "out of order" |
 | S3 | `apply` | `0103` | `pwznauyioqykdwodwpvx` | *(empty)* | preflight every row ok (mode all); `applied 1 migration(s)`; postcheck ok; demo seed applied; with #229, the notice "10 migration(s) on this branch are still pending" | any `::error` |
 | S4 | `apply` | `0104` | same | *(empty)* | the same; 9 pending | any `::error` |
@@ -62,6 +62,34 @@ Run one at a time, and wait for each run to finish before starting the next. The
 | S16 | Main: reviewed PR setting `staging=0114` in `deployed-stages.txt` (website and app) | — | — | — | CI stage-compat runs against 0114 | — |
 
 **Without #229** (not expected: accepted in principle, 4 Dec), S3 and S4 would also run the branch's `api` check, and its P section would fail at those two stages: P8 and the later P checks, because `/api/pay/simulate` reads `payments.kind`, which only 0105 adds. The migration itself would still be applied and recorded. S5–S13 would run the full checks too. #229 removes that noise; it changes no migration.
+
+## S1 exactly (corrected 4 Dec)
+**What S1 is, and is not.**
+- **What it does:** `db-backup.yml` dumps staging read only (Supabase CLI, TLS verify-full), restores the dump into a throwaway local Supabase on the runner, and compares every row count, data hash (public tables, accounts, storage records), security setting and schema fingerprint. It then encrypts and decrypts the file with a throwaway key.
+- **What it never does:** **for staging it never keeps a file**; the workflow sets `KEEP=no` for staging by design. A kept, downloadable backup exists only for `live`.
+- **The free plan** has no automatic backups either. So S1 proves that staging, as it stands right before the migrations, can be dumped and restored exactly. **It is not a restore point.**
+- **Recovery for staging** stays forward only, as in "If a run stops": the pause scripts, and each migration's reviewed undo as a separate approval. That is acceptable because staging holds only test data: the demo club and test accounts.
+- **If a kept staging copy is wanted:** that needs a reviewed workflow change and a staging passphrase. It is not part of 0.6.0.
+
+**Run it:**
+1. GitHub → **Actions** → **Database backup (verified)** → **Run workflow**.
+2. **Use workflow from:** `int/pilot-26nov-staging` (frozen at `ce3477a4`). **source:** `staging`. Leave **keep_days** as it is; staging ignores it.
+3. Press **Run workflow**. If GitHub asks for approval of the `staging-backup` environment, approve it.
+4. **Expected** in the "Compare the restored copy" step (about 10–15 minutes):
+   - `source TLS (verify-full): … true`;
+   - `<n> tables counted; source Postgres 17`;
+   - `<m> checks compared, 0 different`;
+   - `RESTORE VERIFIED: every row count, data hash …, security setting and schema fingerprint matches`.
+
+   The last step says `Rehearsal: encryption and decryption checked with a throwaway key; nothing kept.` The run page shows commit `ce3477a`.
+5. **Record:** the run id and time, and the `<n>`/`<m>` lines. The last staging run was #17 (30 Nov): 79 tables, 141 checks, 0 different. Today's numbers may be slightly higher (0102 data, new test rows); **0 different** is what matters.
+6. **Stop if:**
+   - any step fails;
+   - any difference is reported;
+   - the run is refused because the branch is not allowed for `staging-backup`.
+
+   The earlier staging runs came from the `db-backup-staging` branch and `main`. If the branch is refused, tell Main. **Do not** push any branch to work around it.
+7. **When:** run S1 right before S2, in the same session, so the proven state is the state that S3 changes. If several hours pass before S3, repeat S1.
 
 ## What the workflow enforces (so a wrong input changes nothing)
 - **One number per run** for 0099 to 0114.
