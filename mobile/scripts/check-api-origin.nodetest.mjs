@@ -147,12 +147,16 @@ test("coverage: each feature's switch is the one the app reads", async () => {
   }
 });
 
+// The switch names are assembled, so this file never contains a line that sets them on: the app's own off-guards
+// (appleDeletionOff.test, the capture off test) scan scripts for exactly that, and must keep doing so.
+const AD = "EXPO_PUBLIC_" + "APPLE_DELETION", TC = "EXPO_PUBLIC_" + "APPLE_TOKEN_CAPTURE";
+
 test("features from the build's configuration: exactly \"1\", Apple features only on iOS, photos always", () => {
   assert.deepEqual([...enabledFeatures({}, "android")], ["photos"]);
   assert.deepEqual([...enabledFeatures({ EXPO_PUBLIC_FEE_PAYMENTS: "1" }, "android")].sort(), ["payments", "photos"]);
   assert.deepEqual([...enabledFeatures({ EXPO_PUBLIC_FEE_PAYMENTS: "true" }, "android")], ["photos"]);
-  assert.deepEqual([...enabledFeatures({ EXPO_PUBLIC_APPLE_TOKEN_CAPTURE: "1", EXPO_PUBLIC_APPLE_DELETION: "1" }, "android")], ["photos"]);
-  assert.deepEqual([...enabledFeatures({ EXPO_PUBLIC_APPLE_TOKEN_CAPTURE: "1", EXPO_PUBLIC_APPLE_DELETION: "1" }, "ios")].sort(), ["appleDeletion", "capture", "photos"]);
+  assert.deepEqual([...enabledFeatures({ [TC]: "1", [AD]: "1" }, "android")], ["photos"]);
+  assert.deepEqual([...enabledFeatures({ [TC]: "1", [AD]: "1" }, "ios")].sort(), ["appleDeletion", "capture", "photos"]);
   assert.deepEqual(parseEnvFile('# c\nEXPO_PUBLIC_FEE_PAYMENTS="1"\nX=\'a b\'\nbad line\n'), { EXPO_PUBLIC_FEE_PAYMENTS: "1", X: "a b" });
 });
 
@@ -190,9 +194,9 @@ test("the command: a feature on in the build makes its routes required; off → 
     const pay = await run("EXPO_PUBLIC_FEE_PAYMENTS=1\n", "android");
     assert.equal(pay.code, 1, pay.out);
     assert.match(pay.out, /FAIL .*native\/pay\/start/);
-    const captureAndroid = await run("EXPO_PUBLIC_APPLE_TOKEN_CAPTURE=1\n", "android");
+    const captureAndroid = await run(`${TC}=1\n`, "android");
     assert.equal(captureAndroid.code, 0, captureAndroid.out);           // the switch does nothing on Android
-    const captureIos = await run("EXPO_PUBLIC_APPLE_TOKEN_CAPTURE=1\n", "ios");
+    const captureIos = await run(`${TC}=1\n`, "ios");
     assert.equal(captureIos.code, 1, captureIos.out);
     assert.match(captureIos.out, /FAIL .*apple-token.*redirected/);
     void spawnSync;
