@@ -270,7 +270,7 @@ const styles = StyleSheet.create({
   previewLink: { minHeight: 48, justifyContent: "center", alignItems: "center" },
   activity: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 8 },
   activityText: { ...text.label, flex: 1, color: color.ink, fontSize: 16 },
-  badge: { minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.red },
+  badge: { minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.redInk },
   badgeText: { color: color.onDark, fontSize: 13, fontFamily: font.bold },
   previewText: { ...text.label, color: color.cedarDeep },
   stacked: { gap: 2 },
