@@ -96,7 +96,7 @@ Setting a variable does nothing until the next deployment, which is its own appr
 - set `CRON_SECRET` for Preview in `courtbook-staging`; schedules send it as `Authorization: Bearer`;
 - after D1, Vercel → courtbook-staging → **Schedules** → branch `staging-web` → `deletion-retry` → **Enable**.
 
-This follows Vercel's documentation; it has not yet been seen on this project); worker heartbeat under 1 hour; Sentry cron check-in on time; a run answers 200 without `apple_tokens` or other problems | D1 acceptance; enabling 0112 |
+This follows Vercel's documentation; it has not yet been seen on this project. **Paul, 4 Dec: G2 is verified on staging, not deferred.** Steps, checks and undo: `docs/release/staging-g2-deletion-worker.md`); worker heartbeat under 1 hour; Sentry cron check-in on time; a run answers 200 without `apple_tokens` or other problems | D1 acceptance; enabling 0112 |
 | G3 | Monitoring: Sentry receives the fixed-message test event from the deployment (`/api/monitoring/test`, approval) and the deletion alerts route to email (R2 rule) | D1 acceptance |
 | G4 | Sign-in email: a code arrives through the provider with `spf=pass dkim=pass dmarc=pass`; the redirect probe accepts only the intended return addresses | D2 |
 | G5 | Device checks on the staging builds: sign-in (email, Google, Apple S1–S9), deletion (RV-E1, RV-0112 1–7), photos (pre-approval and moderation), payments (M12 with the simulator), branding (A17 and iPhone) | R4, R5 |

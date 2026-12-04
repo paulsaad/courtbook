@@ -79,6 +79,20 @@ Steps:
 
 The script was tested here against a stand-in for Sentry: it builds valid envelopes and refuses a missing or non-sentry.io DSN. It was not sent to the real Sentry (no DSN here).
 
+**Run on 4 Dec (authorized by Paul).**
+- **How:** sent from the staging website's own page in the Claude desktop app's browser pane. The page's Sentry client supplied the public DSN (project 4512475885011024, ingest host `o4512435376160768.ingest.de.sentry.io`, environment staging), so the key was never copied anywhere. Same envelopes as the script.
+- **Untouched:** no Supabase or website endpoint was called, no sign-in or email code was triggered, and no issue was resolved.
+
+| Event | Sent (UTC) | Event id | Sentry answer | Expected | Observed |
+|---|---|---|---|---|---|
+| Negative 1: "auth: sign-in code could not be checked", env staging | 11:45:30 | `bf5c458c…` | 200 | no N1 email | **none** (inbox checked at 11:51, 6 min later) |
+| Negative 2: the N1 message, env `synthetic-negative` | 11:45:31 | `49e4e133…` | 200 | no N1 email | **none** |
+| Positive: the N1 message, env staging | 11:51:32 | `85f41f22…` | 200 | one N1 email | **one** email at 11:53:40 (2 min 8 s), "COURTBOOK-WEB-P - auth: sign-in code could not be sent", `alert_rule_id=1572511`, environment staging, tags `test=synthetic`, `code=test`, `area=auth` |
+
+**Result: N1 fires on its exact message in staging, and not on a different message or a different environment.**
+- Not tested (not authorized): the 30-minute throttle.
+- The synthetic issues are left unresolved for Paul.
+
 **Undo:** Sentry → Alerts → the rule → Delete (or Disable).
 
 ---
