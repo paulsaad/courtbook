@@ -113,8 +113,9 @@ test("coverage: every website API string in the app is a listed call, written wh
   const found = new Set();
   const listed = new Set((await presentCalls()).map((c) => `${c.caller} ${c.path}`));
   for (const { file, code } of await appSources()) {
-    for (const m of code.matchAll(/(["'`])((?:(?!\1)[^\\\n]|\\.)*?\/api(?:(?!\1)[^\\\n]|\\.)*?)\1/g)) {
+    for (const m of code.matchAll(/(["'`])((?:(?!\1)[^\\\n]|\\.)*?)\1/g)) {
       const raw = m[2];
+      if (!/\/api(?:\/|$)/.test(raw)) continue;   // "/api/…" or a bare "/api" (not "./apiOrigins")
       const path = raw.replace(/^\$\{[^}]+\}/, "");
       assert.ok(!/\$\{/.test(path), `${file}: an API path is built dynamically (${raw}); write it whole`);
       assert.match(path, /^\/api\/[a-z0-9/-]*[a-z0-9]$/, `${file}: "${raw}" is not a whole API path`);
