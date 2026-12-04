@@ -1,6 +1,13 @@
-# M12 payments on staging: the step map (PREPARED, NOT ACTIVE)
+# M12 payments on staging: the step map (wired in the workflow)
 
-**Status:** the staging workflow still refuses 0105–0110 and 0114, by name and when recorded (`staging-db.yml`). This map becomes active only with a separate PR that Paul approves. That PR replaces the refusal with the steps below and adds a step test like `staging-050-steps.sh`. Nothing here applies anything.
+**Status (3 Dec, evening):** this PR wires the map into `staging-db.yml`. Nothing is applied.
+- **Authorization:** each run takes exactly one of 0105–0110 or 0114, only with input `authorize` typed exactly `apply <number> payments on staging`. This is in addition to the `staging-db` environment approval.
+- **Order:** 0105 needs 0103 and 0104 recorded. Each later migration needs the previous one. 0114 needs 0110.
+- **Checks:** the read-only preflight (part 1) runs before applying and the postcheck (all rows) after the commit. A failed postcheck reports "IS APPLIED" and names the forward recovery.
+- **Read-only actions:** `m12_preflight` and `m12_postcheck`, with `migrations` set to the one number.
+- **Retired numbers:** 0094–0098 stay refused, by file, by name and when recorded.
+- **Live:** this map is staging only. The live workflow gets no payment step from this PR; the live steps are a separate draft PR (`docs/m12/LIVE-STEPS.md` there).
+- **Rehearsal:** `.github/tests/staging-m12-steps.sh`, run on a checkout that also has #170 and #190 (`cand/3dec-integration`). Nothing here applies anything.
 
 ## Preconditions (before step 1; all needed)
 - **Order:** 0103 (#170) and 0104 (#190) applied on staging, with their own approvals. 0111 (#198) may come before or after; it touches no payment object.
@@ -9,6 +16,14 @@
   - a backup, by the staging backup procedure;
   - the counts of `payments` by kind, provider and status;
   - booking counts by status.
+
+## Forward recovery
+After any step, the new objects stay dormant as long as every club stays at the desk (or simulated at the demo club) and no real provider is configured. Every preflight checks this. So the recovery from a problem is: leave clubs at the desk (the `demo_at_desk` action), and keep `NATIVE_PAYMENTS` and the provider unset. Any undo is a separate approval; the workflow never runs one:
+- `rollback/<n>_down.sql` exists for 0105–0108, 0110 and 0114, and each refuses once money exists;
+- 0109 has no undo.
+
+## Old clients
+The deployed staging website (`staging-web`, `3d17d7a`) and the app built from it are checked against every stage, 0105 … 0114, by the website and app stage-compatibility checks, with stage 0102 as the reference. Any regression stops the plan.
 
 ## Steps: one migration per run, in order
 Each step is: preflight (read only; every part-1 row must be ok), then apply in one transaction, then postcheck (read only; every row must be ok). A failed preflight means nothing is applied. A failed postcheck means stop and report: the migration is committed, and any undo needs a separate approval.
