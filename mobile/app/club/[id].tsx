@@ -413,7 +413,10 @@ export default function Club() {
                 <Text variant="secondary">{joinParts([sport ? sportLabel(sport) : null, shown.courtName, durationLabel(shown.minutes)].filter((x): x is string => !!x))}</Text>
               </View>
               <View style={{ alignItems: stackSummary ? "flex-start" : "flex-end" }}>
-                {shown.price !== null ? (
+                {shown.price !== null && !(shown.price > 0) && (atDesk || feeClub) ? (
+                  // paid at the club, a quoted 0 is a price the club has not set: never "$0" (website #235, Aux #199)
+                  <Text style={styles.total} testID="price-set-by-club">Set by the club</Text>
+                ) : shown.price !== null ? (
                   <Text style={styles.total} accessibilityLabel={`Total ${shown.price} dollars`}>{money(shown.price)}</Text>
                 ) : quote.isError ? (
                   <Text variant="caption" style={{ color: color.danger }}>Price unavailable</Text>
@@ -473,9 +476,9 @@ export const PANEL_MAX_SHARE = 0.55;
 export const SUMMARY_BESIDE_PRICE_MAX_SCALE = 1.3;
 
 function courtLabel(c: { id: string; name: string }, prices: Map<string, { price: number | null }> | undefined) {
-  const known = prices ? [...prices.values()].map((p) => p.price).filter((p): p is number => p !== null) : [];
+  const known = prices ? [...prices.values()].map((p) => p.price).filter((p): p is number => p !== null && p > 0) : [];
   const mine = prices?.get(c.id)?.price;
-  return known.length > 1 && new Set(known).size > 1 && mine != null ? `${c.name} · ${money(mine)}` : c.name;
+  return known.length > 1 && new Set(known).size > 1 && mine != null && mine > 0 ? `${c.name} · ${money(mine)}` : c.name;
 }
 
 function groupTiles<T extends { start: string }>(tiles: T[], tz: string) {
