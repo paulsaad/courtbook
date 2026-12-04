@@ -27,7 +27,10 @@
 **G2-0. Before D1, read only: does the secret already exist?** (revised 4 Dec) The deletion schedule was set up on `staging-web` in November (schedule kept Disabled; Sentry monitor `deletion-retry` created), and the old GitHub caller used "the same value as Vercel's `CRON_SECRET` (Preview, branch staging-web only)". So the variable may already exist; it must not be duplicated.
 - **a.** Vercel → courtbook-staging → Settings → **Environment Variables**: is there a `CRON_SECRET` scoped to **Preview**, branch **staging-web**? Read the name and scope only, never the value.
 - **b.** In PowerShell: `curl.exe -s -w " %{http_code}" https://staging.matchslot.app/api/internal/deletions/retry`. On today's deployment (3d17d7a) this answers `{"error":"unauthorized"} 401` if a secret of 32+ characters is set, or `{"error":"not_configured"} 503` if not. It never runs the worker without the secret.
-- **c.** Vercel → courtbook-staging → **Schedules** → branch **staging-web** → `deletion-retry`: it must show **Disabled / Inactive**. If it shows Enabled, **stop**: D1 would start the worker before G2-3b.
+- **c.** Vercel → project **courtbook-staging** → **Observability** (sidebar) → **Schedules**. Set the **Environment** filter to **Preview**, then choose branch **staging-web** (corrected 4 Dec: with the filter cleared, the page shows production, where this project has no schedule, hence "No schedules found"). Expected: `deletion-retry`, **Inactive**.
+  - **Enabled / Active:** stop. The worker is already running on today's site; report it before anything else.
+  - **Not listed for staging-web either:** no action needed. D1 then creates it **Inactive**, because Vercel creates a new static schedule on a Preview branch inactive, and a later deployment never changes an existing schedule's state. Note it in the record.
+  - **Cross-check (read only):** `m86_worker_check` (G2-3b i): its last worker run should be days old (or "no heartbeat"), not minutes, if no schedule is active.
 
 **G2-1. Before D1, only if G2-0 found no `CRON_SECRET`.** If (a) shows one and (b) answers 401, keep it and skip to G2-2. Otherwise: Vercel → project **courtbook-staging** → Settings → **Environment Variables** → Add.
 - Name `CRON_SECRET`; environment **Preview**, branch **staging-web** only.
@@ -55,7 +58,7 @@
 - **iv.** Run G2-4 straight after this check, so nothing new can arrive in between. If more than an hour passes, repeat (i) and (ii).
 - **Side effect to expect:** after a successful run, the heartbeat is fresh, so the staging app offers **one-step account deletion** for the next hour, as designed (R1). Once the schedule is enabled, it stays available.
 
-**G2-4. One manual run, with the schedule still inactive (only after G2-3b).** Vercel → courtbook-staging → **Schedules** → branch **staging-web** → `deletion-retry` → **Run Schedule**. Then open its history.
+**G2-4. One manual run, with the schedule still inactive (only after G2-3b).** Vercel → courtbook-staging → **Observability** → **Schedules** → Environment **Preview**, branch **staging-web** → `deletion-retry` → **Run Schedule**. Then open its history.
 - **200** with counts: the scheduler reached the route with the secret. Go to G2-5.
 - **401**: the request did not carry an accepted bearer, or Deployment Protection stopped it. **Stop; do not enable;** send the history entry to Main. Any remedy (for example a server-side protection bypass) is a separate decision. Nothing goes into the app.
 - **500**: the body lists `problems` codes. Send them to Main.
@@ -64,7 +67,7 @@
 **G2-5. Enable.** In the same place, open the menu next to **Run Schedule** → **Enable**. Choose plain **Enable**, not "Enable for 1 hour".
 
 **G2-6. Verify, read only.**
-- **a.** Vercel → Schedules → `deletion-retry` → history: the next scheduled run (minute 07, 22, 37 or 52 UTC) answered **200**.
+- **a.** Vercel → Observability → Schedules (Preview, staging-web) → `deletion-retry` → history: the next scheduled run (minute 07, 22, 37 or 52 UTC) answered **200**.
 - **b.** GitHub → Actions → **Staging database** → `m86_worker_check`, from `int/pilot-26nov-staging`, approved in `staging-db`. Expected: the last worker run is **under 1 hour** old, plus counts of open deletion records by status.
 - **c.** Sentry → **Crons** → `deletion-retry`: the latest check-in is **OK**, environment staging.
 - **d.** **One hour later:** steps a–c again. Four scheduled runs, all **200**.
@@ -77,7 +80,7 @@
 
 Main records G2 in `CONFIGURATION.md`.
 
-**Undo:** Vercel → Schedules → `deletion-retry` (branch staging-web) → **Disable**. It stops at once with no redeploy. The variable can stay.
+**Undo:** Vercel → Observability → Schedules (Preview, staging-web) → `deletion-retry` → **Disable**. It stops at once with no redeploy. The variable can stay.
 
 **Effects, and why they are safe on staging:**
 - the worker only processes **closed** test accounts;
