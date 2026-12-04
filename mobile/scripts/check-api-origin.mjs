@@ -18,7 +18,7 @@
  * authenticated staging acceptance tests (Main's staging scripts and the device checklist), which this does not
  * replace.
  *
- * Usage: node scripts/check-api-origin.mjs --app live|pilot|staging [--mode fail|warn] [--base https://…] [--payments on]
+ * Usage: node scripts/check-api-origin.mjs --app live|pilot|staging [--mode fail|warn] [--base https://…] [--payments on] [--capture on]
  *   live:    fail (default) on any problem.   staging: warn only (the staging host may be protected or redeploying).
  */
 import { readFileSync } from "node:fs";
@@ -30,6 +30,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 /** The routes the app calls, and what "ready" means for each when probed with an invalid token. */
 export const ROUTES = [
   { method: "POST", path: "/api/account/apple-delete", what: "account deletion with Sign in with Apple revocation",
+    notReady: { 503: "deployed but not configured (APPLE_* and DELETION_INTENT_SECRET are not set)" } },
+  { method: "POST", path: "/api/account/apple-delete/intent", what: "Apple deletion intent (first step of the same flow)",
     notReady: { 503: "deployed but not configured (APPLE_* and DELETION_INTENT_SECRET are not set)" } },
   { method: "POST", path: "/api/player-photo", what: "profile photo upload", notReady: {} },
   { method: "DELETE", path: "/api/player-photo", what: "profile photo removal", notReady: {} },
@@ -46,6 +48,15 @@ export const PAYMENT_ROUTES = [
     notReady: { 503: "deployed, but payments are off on this deployment (payments_not_configured)" } },
   { method: "POST", path: "/api/native/pay/status", what: "booking-fee payment status",
     notReady: { 503: "deployed, but payments are off on this deployment (payments_not_configured)" } },
+];
+
+/**
+ * Apple token capture (0112, #204). Off until Apple capture is activated (EXPO_PUBLIC_APPLE_TOKEN_CAPTURE=1 in the build
+ * and the server's APPLE_TOKEN_KEY). Probed for every build; a failure only with --capture on, otherwise information.
+ */
+export const CAPTURE_ROUTES = [
+  { method: "POST", path: "/api/account/apple-token", what: "Sign in with Apple token capture",
+    notReady: { 503: "deployed, but capture is off on this deployment (not_configured)" } },
 ];
 
 /** The website origin per app, read from the app's own source (the one place it is defined). */
@@ -107,11 +118,15 @@ async function main() {
   const payments = arg("--payments") === "on";
   const problems = await probe(origin);
   const payProblems = await probe(origin, fetch, TIMEOUT_MS, PAYMENT_ROUTES);
-  // payments: blocking only for a build that turns them on; otherwise information
-  const blocking = payments ? [...problems, ...payProblems] : problems;
+  const capture = arg("--capture") === "on";
+  const captureProblems = await probe(origin, fetch, TIMEOUT_MS, CAPTURE_ROUTES);
+  // payments and capture: blocking only for a build that turns them on; otherwise information
+  const blocking = [...problems, ...(payments ? payProblems : []), ...(capture ? captureProblems : [])];
   if (!payments) for (const p of payProblems) console.log(`info (payments off in this build): ${p}`);
+  if (!capture) for (const p of captureProblems) console.log(`info (Apple capture off in this build): ${p}`);
   if (!blocking.length) {
-    console.log(`PASS ${app}: ${ROUTES.length + (payments ? PAYMENT_ROUTES.length : 0)} API routes answer at ${origin} as the deployed API`);
+    const n = ROUTES.length + (payments ? PAYMENT_ROUTES.length : 0) + (capture ? CAPTURE_ROUTES.length : 0);
+    console.log(`PASS ${app}: ${n} API routes answer at ${origin} as the deployed API`);
     return;
   }
   for (const p of blocking) console.log(mode === "warn" ? `::warning::${p}` : `FAIL ${p}`);

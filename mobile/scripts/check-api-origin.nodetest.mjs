@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { judge, originsFromSource, PAYMENT_ROUTES, probe, ROUTES } from "./check-api-origin.mjs";
+import { CAPTURE_ROUTES, judge, originsFromSource, PAYMENT_ROUTES, probe, ROUTES } from "./check-api-origin.mjs";
 
 const json = (status, body) => ({ status, headers: { get: (h) => (h === "content-type" ? "application/json; charset=utf-8" : null) }, json: async () => body });
 const html = (status) => ({ status, headers: { get: (h) => (h === "content-type" ? "text/html" : null) }, json: async () => { throw new Error("html"); } });
@@ -63,4 +63,23 @@ test("payment API (M12): ready only when both routes refuse the invalid token wi
   for (const p of off) assert.match(p, /payments are off on this deployment/);
   const missing = await probe("https://matchslot.app", async () => html(404), 1000, PAYMENT_ROUTES);
   for (const p of missing) assert.match(p, /not deployed/);
+});
+
+test("every API path the app calls is probed (overnight 4 Dec: the intent and capture routes were missing)", async () => {
+  const { readFileSync, readdirSync, statSync } = await import("node:fs");
+  const { join, dirname } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const lib = join(dirname(fileURLToPath(import.meta.url)), "../lib");
+  const files = readdirSync(lib).filter((f) => /\.tsx?$/.test(f)).map((f) => join(lib, f)).filter((f) => statSync(f).isFile());
+  const called = new Set(files.flatMap((f) => [...readFileSync(f, "utf8").matchAll(/["'`](\/api\/[a-z0-9/-]+[a-z0-9])["'`/]/g)].map((m) => m[1])));
+  const probed = new Set([...ROUTES, ...PAYMENT_ROUTES, ...CAPTURE_ROUTES].map((r) => r.path));
+  for (const p of called) if (p !== "/api/native/pay") assert.ok(probed.has(p), `the app calls ${p} but the probe does not check it`);
+});
+
+test("capture route: 401 JSON is ready; 503 not_configured is 'capture off', reported", async () => {
+  const json = (status, body) => ({ status, headers: { get: (h) => (h === "content-type" ? "application/json" : null) }, json: async () => body });
+  assert.deepEqual(await probe("https://matchslot.app", async () => json(401, { error: "not_authenticated" }), 1000, CAPTURE_ROUTES), []);
+  const off = await probe("https://matchslot.app", async () => json(503, { error: "not_configured" }), 1000, CAPTURE_ROUTES);
+  assert.equal(off.length, 1);
+  assert.match(off[0], /capture is off/);
 });
