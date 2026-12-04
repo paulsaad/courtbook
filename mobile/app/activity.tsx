@@ -36,7 +36,7 @@ export default function Activity() {
       keyExtractor={(n) => n.id}
       contentContainerStyle={styles.list}
       ItemSeparatorComponent={() => <View style={styles.sep} />}
-      ListEmptyComponent={<Empty title="Nothing here yet" body="Join requests, messages and changes to your games show up here." action="Find a game" onAction={() => router.push("/games")} />}
+      ListEmptyComponent={<Empty title="Nothing here yet" body="Join requests, messages and changes to your games show up here." action="Find a game" onAction={() => router.navigate("/games")} />}
       renderItem={({ item }) => <ActivityRow n={item} unread={fresh.current.has(item.id)} />}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}
     />,

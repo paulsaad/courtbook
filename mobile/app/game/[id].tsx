@@ -75,7 +75,7 @@ export default function GameScreen() {
       return page(
         <View style={{ padding: space.lg }}>
           <Empty title="Game not available" body={NOT_AVAILABLE} />
-          <Button label="Find a game" variant="secondary" onPress={() => router.replace("/games")} />
+          <Button label="Find a game" variant="secondary" onPress={() => router.navigate("/games")} />
         </View>,
       );
     case "signed-out": return null;

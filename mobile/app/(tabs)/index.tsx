@@ -120,16 +120,23 @@ export default function Home() {
   const today = todayIn(BEIRUT);
   const slots = useDaySlots(today, null);
   const agenda = useAgenda(!!userId);
+  // Shared with the sections below (the same cached queries), so pull-to-refresh renews them too.
+  const games = useOpenGames(DEFAULT_FILTERS, { signedIn: !!userId });
+  const prefs = usePlayingPrefs(userId);
 
   const sports = [...new Set((slots.data ?? []).map((r) => r.court_sport))];
   const clubsToday = new Set((slots.data ?? []).map((r) => r.club_id)).size;
   const next = agenda.data ? splitAgenda(agenda.data.filter((r) => r.kind === "booking" && r.status === "confirmed")).upcoming[0] : undefined;
 
-  const refreshing = slots.isRefetching || agenda.isRefetching;
-  const refresh = () => { void slots.refetch(); if (userId) void agenda.refetch(); };
+  const refreshing = slots.isRefetching || agenda.isRefetching || games.isRefetching || prefs.isRefetching;
+  const refresh = () => {
+    void slots.refetch();
+    if (userId) { void agenda.refetch(); void games.refetch(); void prefs.refetch(); }
+  };
 
   return (
     <ScrollView
+      testID="home-scroll"
       style={styles.page}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + space.md }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={color.cedar} />}

@@ -48,7 +48,7 @@ export default function Bookings() {
         view === "booking" ? (
           <Empty title="No bookings yet" body="Courts you reserve show up here." action="Find a court" onAction={() => router.navigate("/courts")} />
         ) : (
-          <Empty title="No games yet" body="Games you organise or join show up here." action="Find a game" onAction={() => router.push("/games")} />
+          <Empty title="No games yet" body="Games you organise or join show up here." action="Find a game" onAction={() => router.navigate("/games")} />
         )
       ) : (
         <>

@@ -44,7 +44,7 @@ export function ClubGames({ clubId, signedIn, bottom }: { clubId: string; signed
                 refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}>
       <Text variant="caption">{`Open games and yours, the next ${CLUB_GAMES_DAYS} days`}</Text>
       {rows.length === 0 ? (
-        <Empty title="No games at this club yet" body="See games at every club on Find a game." action="Find a game" onAction={() => router.push("/games")} />
+        <Empty title="No games at this club yet" body="See games at every club on Find a game." action="Find a game" onAction={() => router.navigate("/games")} />
       ) : rows.map((r) => (
         <View key={r.match_id}>
           <GameCard row={asCardRow(r)} label={clubGameLabel(r)} onPress={() => router.push({ pathname: "/game/[id]", params: { id: r.match_id } })} />

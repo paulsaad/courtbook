@@ -1,4 +1,4 @@
-import { Image, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "./Text";
 import { color, font } from "../lib/theme";
 import { installedVariant as appVariant } from "../lib/appIdentity";
@@ -32,8 +32,11 @@ export function Emblem({ width, dark = false }: { width: number; dark?: boolean 
  * emerald) above the official slogan FIND • BOOK • PLAY (SemiBold capitals, red separators). Keep these proportions.
  */
 export function HomeBrand({ size = 120 }: { size?: number }) {
+  // Narrow screens and large text stack the name under the emblem; the emblem itself keeps its size (review, 4 Dec).
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale >= 1.3;
   return (
-    <View style={styles.homeRow} accessible accessibilityRole="header" accessibilityLabel={`${APP_NAME}. Find, book, play.`} testID="home-brand">
+    <View style={[styles.homeRow, stacked && styles.homeStacked]} accessible accessibilityRole="header" accessibilityLabel={`${APP_NAME}. Find, book, play.`} testID={stacked ? "home-brand-stacked" : "home-brand"}>
       <Emblem width={size} />
       <View style={{ flexShrink: 1, gap: 6 }}>
         <Text style={styles.name}>{APP_NAME}</Text>
@@ -88,6 +91,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
   logo: { borderRadius: 10, backgroundColor: color.night },
   homeRow: { flexDirection: "row", alignItems: "center", gap: 16 },
+  homeStacked: { flexDirection: "column", alignItems: "flex-start", gap: 10 },
   name: { fontFamily: font.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: color.cedar },
   sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 10 },
   slogan: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 2.9, marginRight: -2.9, color: color.cedar },
