@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { Modal, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Text, AlertText } from "./Text";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
@@ -54,8 +54,13 @@ function NameSheet({ userId, purpose, status, onRetry, onClose }: { userId: stri
   };
   return (
     <Modal visible animationType="slide" transparent onRequestClose={close}>
+      {/* The field opens the keyboard at once. A modal is its own window and the app draws edge to edge, so neither
+          Android nor iOS moves it for the keyboard: the sheet is lifted by padding and scrolls, so the field and Save
+          stay above the keyboard (same as SafetySheets, A17 28 Nov; overnight review 5 Dec). */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" testID="name-sheet-keyboard">
       <Pressable style={styles.scrim} onPress={close} accessibilityRole="button" accessibilityLabel="Close" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + space.lg }]} testID="name-sheet">
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="none">
         <View style={styles.head}>
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{ACTION[purpose].title}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
@@ -80,14 +85,17 @@ function NameSheet({ userId, purpose, status, onRetry, onClose }: { userId: stri
         <Text variant="caption" style={{ textAlign: "center" }}>{`After saving you return to this screen. ${ACTION[purpose].then}`}</Text>
         </>
         ) : null}
+        </ScrollView>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
-  sheet: { backgroundColor: color.ground, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.xl, gap: space.md },
+  sheet: { backgroundColor: color.ground, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, padding: space.xl, maxHeight: "90%" },
+  body: { gap: space.md },
   head: { flexDirection: "row", alignItems: "center", gap: space.md },
   close: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -space.sm },
   input: { borderWidth: 1, borderColor: color.cedar, backgroundColor: color.card, borderRadius: radius.md, paddingHorizontal: 16, minHeight: TOUCH + 4, fontFamily: font.regular, fontSize: 16, color: color.ink },

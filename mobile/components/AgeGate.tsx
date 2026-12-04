@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import { signOutThisDevice } from "../lib/signOut";
@@ -39,6 +39,9 @@ function AgeQuestion({ email }: { email: string | null }) {
 
   return (
     <View style={styles.cover} accessibilityViewIsModal testID="age-gate">
+      {/* Deletion from here asks for an email code or password: the cover is lifted by padding so the field and its
+          button stay above the keyboard (edge to edge, Android does not resize; overnight review 5 Dec). */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" testID="age-gate-keyboard">
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.top}>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.who} numberOfLines={1}>{email ?? "Signed in"}</Text>
@@ -81,6 +84,7 @@ function AgeQuestion({ email }: { email: string | null }) {
           </View>
         )}
       </ScrollView>
+      </KeyboardAvoidingView>
     </View>
   );
 }

@@ -65,3 +65,11 @@ it("switching accounts resets the screen: another account starts at the question
   expect(screen.getByText("c@example.com")).toBeTruthy();
   mockUser.id = "me";
 });
+
+it("deletion from the age screen sits inside a keyboard-avoiding view (its code and password fields stay above the keyboard)", async () => {
+  await render(<AgeGate />);
+  await fireEvent.press(screen.getByTestId("age-delete-account"));
+  const lift = screen.getByTestId("age-gate-keyboard");
+  const { within } = jest.requireActual("@testing-library/react-native");
+  expect(within(lift).getByTestId("delete-account")).toBeTruthy();
+});

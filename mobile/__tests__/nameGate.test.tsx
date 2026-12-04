@@ -78,3 +78,12 @@ it("profile read failed: the action does not go ahead; Try again re-reads", asyn
   await act(async () => { fireEvent.press(screen.getByTestId("name-sheet-retry")); });
   expect(mockState.refetch).toHaveBeenCalled();
 });
+
+it("the name sheet sits inside a keyboard-avoiding view: the field (focused at once) and Save stay above the keyboard", async () => {
+  await show("join");
+  await act(async () => { fireEvent.press(screen.getByText("Act")); });
+  const lift = screen.getByTestId("name-sheet-keyboard");
+  const { within } = jest.requireActual("@testing-library/react-native");
+  expect(within(lift).getByTestId("name-sheet-input")).toBeTruthy();
+  expect(within(lift).getByTestId("name-sheet-save")).toBeTruthy();
+});
