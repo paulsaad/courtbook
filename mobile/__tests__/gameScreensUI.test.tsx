@@ -250,7 +250,7 @@ describe("Club → Games and Bookings → Games open the game", () => {
     organizer_id: "o", organizer_name: "Rami", my_status: null, i_organize: false, booking_id: null, court_name: null,
   };
   it("a club game card says the player's part or the game's state, in words", () => {
-    expect(clubGameLabel({ ...club, i_organize: true })).toBe("Organiser");
+    expect(clubGameLabel({ ...club, i_organize: true })).toBe("You're organising");
     expect(clubGameLabel({ ...club, my_status: "accepted" })).toBe("Joined");
     expect(clubGameLabel({ ...club, my_status: "pending" })).toBe("Requested");
     expect(clubGameLabel(club)).toBe("Full");

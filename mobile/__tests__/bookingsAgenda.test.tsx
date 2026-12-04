@@ -35,7 +35,7 @@ beforeEach(() => {
 it("Upcoming, All: courts and games together, soonest first, with Requested for a pending request", async () => {
   await show();
   expect(screen.getByText("Confirmed")).toBeTruthy();
-  expect(screen.getByText("You're in")).toBeTruthy();
+  expect(screen.getByText("Joined")).toBeTruthy();
   expect(screen.getByText("Requested")).toBeTruthy();
   expect(screen.queryByText("Cancelled")).toBeNull();
   const labels = screen.getAllByRole("button").map((b) => b.props.accessibilityLabel).filter(Boolean);
@@ -47,7 +47,7 @@ it("filters: Courts shows only court bookings, Games only games", async () => {
   await show();
   await act(async () => { fireEvent.press(screen.getByTestId("filter-booking")); });
   expect(screen.getByText("Confirmed")).toBeTruthy();
-  expect(screen.queryByText("You're in")).toBeNull();
+  expect(screen.queryByText("Joined")).toBeNull();
   await act(async () => { fireEvent.press(screen.getByTestId("filter-match")); });
   expect(screen.queryByText("Confirmed")).toBeNull();
   expect(screen.getByText("Requested")).toBeTruthy();

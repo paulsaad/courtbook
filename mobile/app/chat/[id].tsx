@@ -9,6 +9,7 @@ import { Button } from "../../components/Button";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
+import { useNameGate } from "../../components/NameSheet";
 import { useOnline } from "../../lib/online";
 import { useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
@@ -37,6 +38,7 @@ export default function Chat() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const me = signedIn ? session.session.user.id : null;
+  const nameGate = useNameGate(me);
   const online = useOnline();
   const game = useGame(id, { signedIn });
   const d = game.data;
@@ -112,6 +114,7 @@ export default function Chat() {
   const send = async (rulesJustAccepted = false) => {
     const body = text.trim();
     if (!body || body.length > MESSAGE_MAX || !state.canSend) return;
+    if (!nameGate.check("chat")) return;   // a name before chatting; the typed message stays, nothing is sent
     // M3-S: the community rules, once, before the first message
     if (safety.available && !rulesJustAccepted && rules.data === false) { setRulesOpen(true); return; }
     setText(""); setProblem(null);
@@ -173,6 +176,7 @@ export default function Chat() {
 
   return page(
     <KeyboardAware>
+      {nameGate.sheet}
       {body ?? (
         <View style={{ flex: 1 }}>
           <FlatList

@@ -19,7 +19,7 @@ describe("rowStatus (display only)", () => {
     ["cancelled booking (past)", { ...base, ...past, status: "cancelled" }, "cancelled", "Cancelled"],
     ["finished confirmed booking", { ...base, ...past }, "past", "Completed"],
     ["no-show", { ...base, ...past, status: "no_show" }, "past", "No-show"],
-    ["game you are in", { ...base, kind: "match", status: "open", role: "accepted" }, "confirmed", "You're in"],
+    ["game you are in", { ...base, kind: "match", status: "open", role: "accepted" }, "confirmed", "Joined"],
     ["game you organise", { ...base, kind: "match", status: "closed", role: "organizer" }, "confirmed", "You're organising"],
     ["game request waiting", { ...base, kind: "match", status: "open", role: "pending" }, "waiting", "Requested"],
     ["cancelled game", { ...base, kind: "match", status: "cancelled", role: "accepted" }, "cancelled", "Cancelled"],

@@ -14,7 +14,7 @@ import type { ClubGameRow, OpenGameRow } from "../../lib/gameTypes";
  * the game's state (match_board also returns the player's own full, private and paused games).
  */
 export function clubGameLabel(r: ClubGameRow): string | undefined {
-  if (r.i_organize) return "Organiser";
+  if (r.i_organize) return "You're organising";   // agreed terms (Paul, 4 Dec)
   if (r.my_status === "accepted") return "Joined";
   if (r.my_status === "pending") return "Requested";
   if (r.status === "closed") return r.closed_reason === "full" ? "Full" : r.closed_reason === "no_court" ? "Court cancelled" : "Private";
