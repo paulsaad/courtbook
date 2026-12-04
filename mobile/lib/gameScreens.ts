@@ -1,6 +1,6 @@
 import { useOnline } from "./online";
 import { formatInTimeZone } from "date-fns-tz";
-import { boardCard, gameWhen, joinModeLabel, type When } from "./gameFormat";
+import { boardCard, gameWhen, joinModeLabel, NO_COURT, type When } from "./gameFormat";
 import { fitLabel, rangeLabel } from "@shared/levels";
 import { BEIRUT, localDate } from "./gameFilters";
 import { shiftDate } from "@shared/time";
@@ -11,6 +11,7 @@ import { useSafety } from "./safety";
 import { useActivity } from "./activity";
 import { GAME_WRITES_AVAILABLE, JOIN_LATER_TEXT, MANAGE_LATER_TEXT, useGameActions } from "./gameActions";
 import type { GameDetail, ParticipantRow } from "./gameTypes";
+import { APP_NAME } from "./brand";
 
 /**
  * Screen structure for Find a game and Game (docs/m3/04-ux-spec.md §4.3–4.4, 07-roadmap.md §7.2).
@@ -44,7 +45,7 @@ export type DetailSection =
 export type ResolveChoice = { kind: "link" | "without" | "cancel"; label: string; hint: string };
 export const RESOLVE_CHOICES: ResolveChoice[] = [
   { kind: "link", label: "Link another existing booking", hint: "Choose one of your confirmed bookings for this sport. No new court is booked." },
-  { kind: "without", label: "Proceed without a CourtBook reservation", hint: "The game goes ahead. It will show “No court booked through CourtBook”." },
+  { kind: "without", label: `Proceed without a ${APP_NAME} reservation`, hint: `The game goes ahead. It will show “${NO_COURT}”.` },
   { kind: "cancel", label: "Cancel this game", hint: "Everyone in the game and everyone waiting is told." },
 ];
 

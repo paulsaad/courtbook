@@ -4,10 +4,11 @@ import { fitLabel, rangeLabel } from "@shared/levels";
 import { BEIRUT, localDate } from "./gameFilters";
 import { sportName } from "./days";
 import type { JoinMode, OpenGameRow } from "./gameTypes";
+import { APP_NAME } from "./brand";
 
 /** Display text for games (docs/m3/04-ux-spec.md §4.3). Display only — never a decision. */
 
-export const NO_COURT = "No court booked through CourtBook"; // P1: wording must never imply a reservation
+export const NO_COURT = `No court booked through ${APP_NAME}`; // P1: wording must never imply a reservation
 
 export type When = { day: string; time: string; a11y: string };
 
