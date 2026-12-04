@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rehearses .github/workflows/live-db.yml LOCALLY: runs the workflow's own step scripts (read from the YAML) against a
-# scratch database built like live (0001–0077 + the demo seed, no staging marker), through every rollout step to 0112.
+# scratch database built like live (0001–0077 + the demo seed, no staging marker), through every rollout step to 0114
+# (the payment steps 0105–0110 and 0114 included: one migration each, with its own live phrase).
 # Never touches live or staging. Needs a local PostgreSQL reachable with the libpq variables:
 #   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=<local password> bash .github/tests/live-db-rehearsal.sh
 set -u
@@ -37,7 +38,7 @@ base=$(fp $S); snap_before=$(snap)
 echo "start: 0001–0077 + seed (like live), schema $base"
 
 # 1. at 0077 every later step's preflight refuses; a read-only check changes nothing
-for st in 0085 rc-0086-0092 0093 0099 0100 0101 0102 0104 0111 0112; do
+for st in 0085 rc-0086-0092 0093 0099 0100 0101 0102 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114; do
   out=$(run_step "Preflight, read only (preflight)" "$ROOT" STEP=$st); [ $? != 0 ]; ok "preflight action for $st refuses at 0077 (previous step or own preflight)" $?
 done
 out=$(run_step "Preflight, read only (preflight)" "$ROOT" STEP=launch1-0078-0084); ok "preflight launch1-0078-0084 passes at 0077" $?
@@ -72,6 +73,27 @@ ALL=$(bash .github/scripts/live-steps.sh --list)
 later() { echo "$ALL" | tr ' ' '\n' | sed -n "/^$1\$/,\$p" | tail -n +2; }
 auth() { bash .github/scripts/live-steps.sh --authorize "$1"; }
 for st in $ALL; do
+  if [ "$st" = 0105 ]; then
+    # payments (M12): each step needs its OWN live phrase; a staging phrase, another step's phrase or none is refused
+    # before anything touches the database, and a configured real provider stops the preflight (real payments stay off)
+    here=$(fp $S)
+    for bad in "" "apply 0105 payments on staging" "$(auth 0106)" "$(auth 0111)" "apply 0105 payments on live " "APPLY 0105 PAYMENTS ON LIVE"; do
+      out=$(run_step "$APPLY" "$ROOT" STEP=0105 AUTHORIZE="$bad"); [ $? != 0 ] && echo "$out" | grep -q "needs its own authorization" && [ "$(fp $S)" = "$here" ]
+      ok "apply 0105 with authorize '${bad:-(empty)}': refused, nothing applied" $?
+    done
+    psql -q -d postgres -c "alter database $S set app.payment_provider = 'rehearsal-real-provider'" >/dev/null
+    out=$(run_step "$APPLY" "$ROOT" STEP=0105 AUTHORIZE="$(auth 0105)"); [ $? != 0 ] && echo "$out" | grep -q "0105 preflight failed: nothing was applied" && [ "$(fp $S)" = "$here" ]
+    ok "apply 0105 with a real payment provider configured: the preflight refuses, nothing applied" $?
+    psql -q -d postgres -c "alter database $S reset app.payment_provider" >/dev/null
+  fi
+  if [ "$st" = 0106 ]; then
+    here=$(fp $S)
+    rm -rf "$TMP/co"; mkdir -p "$TMP/co"; cp -r .github supabase "$TMP/co/"
+    echo "select 1/0;  -- rehearsal: planted failure" >> "$TMP/co/supabase/migrations/0106_payment_reconciliation.sql"
+    out=$(run_step "$APPLY" "$TMP/co" STEP=0106 AUTHORIZE="$(auth 0106)"); rc=$?
+    [ $rc != 0 ] && echo "$out" | grep -q "rolled back as a whole: nothing was applied" && [ "$(fp $S)" = "$here" ]
+    ok "0106 failing at its last statement: rolled back as a whole, schema as after 0105" $?
+  fi
   if [ "$st" = 0111 ]; then
     # 0111's own authorization: missing, or the staging phrase, is refused before anything touches the database
     here=$(fp $S)

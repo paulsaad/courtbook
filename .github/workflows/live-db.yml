@@ -11,13 +11,15 @@ name: Live database (production)
 #   worker_check     read only: the deletion retry worker's heartbeat and open deletion records (counts only)
 #   demo_switch_check  read only: what the hide_demo_clubs switch currently does
 # What it never does: demo seed, smoke / cancel / api / browser tests, test accounts, the tester sign-in, switches,
-# undo / rollback, payment migrations (retired 0094–0098, now 0105–0110 and 0114), or anything on staging. Every check opens the session read only.
+# undo / rollback, the retired payment migrations 0094–0098, or anything on staging. Every check opens the session read only.
 #
 # Steps (input "step", only in this order; each preflight refuses any other state): launch1-0078-0084, 0085,
-# rc-0086-0092, 0093, 0099, 0100, 0101, 0102, 0103, 0104, 0111, 0112. The map is .github/scripts/live-steps.sh.
-# 0111 (photo pre-approval) and 0112 (Apple token storage) also need input "authorize" set to that step's own live
-# phrase (live-steps.sh --authorize <step>); the guard refuses anything else before Paul is asked to approve, and the
-# apply step checks it again. The staging phrases are different, so a staging approval never applies anything here.
+# rc-0086-0092, 0093, 0099, 0100, 0101, 0102, 0103, 0104, 0105, 0106, 0107, 0108, 0109, 0110, 0111, 0112, 0114.
+# The map is .github/scripts/live-steps.sh.
+# 0105–0110 and 0114 (payments, M12: schema only, real payments stay off; docs/m12/LIVE-STEPS.md), 0111 (photo
+# pre-approval) and 0112 (Apple token storage) also need input "authorize" set to that step's own live phrase
+# (live-steps.sh --authorize <step>); the guard refuses anything else before Paul is asked to approve, and the apply
+# step checks it again. The staging phrases are different, so a staging approval never applies anything here.
 #
 # Credentials (G1/G2, B9): LIVE_DB_URL exists only in the GitHub environment live-db (deployment branch main,
 # required reviewer Paul), and only for the rollout session: added before, deleted the same day. The guard job holds
@@ -40,14 +42,14 @@ on:
       step:
         description: "preflight, apply, postcheck: the rollout step (only in this order)"
         type: choice
-        options: [launch1-0078-0084, "0085", rc-0086-0092, "0093", "0099", "0100", "0101", "0102", "0103", "0104", "0111", "0112"]
+        options: [launch1-0078-0084, "0085", rc-0086-0092, "0093", "0099", "0100", "0101", "0102", "0103", "0104", "0105", "0106", "0107", "0108", "0109", "0110", "0111", "0112", "0114"]
         default: launch1-0078-0084
       confirm_ref:
         description: "every action: the live project ref, typed exactly (lgujfbwunokobjxlvpuf)"
         type: string
         default: ""
       authorize:
-        description: "apply 0111 or 0112 only: that step's own live authorization, typed exactly: 'apply 0111 photo pre-approval on live' or 'apply 0112 apple token storage on live'. Empty for every other step"
+        description: "apply 0105–0112 or 0114 only: that step's own live authorization, typed exactly: 'apply <number> payments on live' for 0105–0110 and 0114, 'apply 0111 photo pre-approval on live', 'apply 0112 apple token storage on live'. Empty for every other step"
         type: string
         default: ""
       backup_run_id:
@@ -93,7 +95,7 @@ jobs:
           if [ "$ACTION" = apply ]; then
             phrase=$(bash .github/scripts/live-steps.sh --authorize "$STEP") || { echo "::error::unknown step. Nothing done."; exit 1; }
             if [ "$phrase" = none ]; then
-              [ -z "$AUTHORIZE" ] || { echo "::error::authorize is only for 0111 and 0112; leave it empty for $STEP. Nothing done."; exit 1; }
+              [ -z "$AUTHORIZE" ] || { echo "::error::authorize is only for 0105–0112 and 0114; leave it empty for $STEP. Nothing done."; exit 1; }
             else
               [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$STEP needs its own authorization: authorize must be exactly '$phrase'. Nothing done."; exit 1; }
             fi

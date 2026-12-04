@@ -14,7 +14,9 @@ The workflow file is `.github/workflows/live-db.yml`. Its steps are listed in `.
 | `worker_check` | no | deletion retry heartbeat and open deletion records (counts) |
 | `demo_switch_check` | no | what `hide_demo_clubs` currently does |
 
-It never runs the demo seed, the smoke, cancel, api or browser suites, the tester sign-in, switches, undo scripts or payment migrations (0094–0098). It never touches staging.
+It never runs the demo seed, the smoke, cancel, api or browser suites, the tester sign-in, switches, undo scripts or the retired payment migrations (0094–0098). It never touches staging.
+
+The payment migrations 0105–0110 and 0114 are steps with their own typed phrases (`apply <n> payments on live`). They add schema only; real payments stay off. The map, checks and preconditions are in `docs/m12/LIVE-STEPS.md`.
 
 The order is proven from the schema itself, because live keeps no applied-migrations record:
 - each step needs the previous step's postcheck to pass;
