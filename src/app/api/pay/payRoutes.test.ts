@@ -138,6 +138,24 @@ describe("POST /api/pay/start", () => {
     expect([res.status, await res.json()]).toEqual([502, { error: "gateway_error", final: true, attemptsLeft: 1 }]);
     expect(serviceCalls()).toEqual(["abandon_payment_attempt"]);
   });
+  it("review of base -d (4 Dec): an unsafe payment page address after the provider created the payment is NOT a no-charge failure: the attempt stays unresolved (not abandoned, no address stored), not final, reported", async () => {
+    userRpc.start_payment_attempt = attempt();
+    provider.startAttempt = vi.fn(async () => ({ kind: "redirect" as const, url: "http://pay.whish.example/s/1", session: "S-x" }));
+    const res = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+    expect([res.status, await res.json()]).toEqual([502, { error: "payment_uncertain", final: false }]);   // the address is never handed over
+    expect(serviceCalls()).toEqual([]);                                 // neither abandoned nor opened: still 'starting', still swept
+    expect(reported).toEqual([["paymentProvider", "payment", { code: "unsafe_redirect" }]]);
+  });
+  it("review of base -d (4 Dec): gateway_error is answered only for a definite refusal, and only then says 'not charged'; payment_uncertain never says it", async () => {
+    const { ERRORS } = await import("@/lib/types");
+    const m = ERRORS;
+    expect(m.gateway_error).toMatch(/refused to start/);
+    expect(m.payment_uncertain).toMatch(/don't know yet whether you were charged/);
+    expect(m.payment_uncertain).not.toMatch(/not charged/);
+    const src = (await import("node:fs")).readFileSync("src/lib/payments/startFlow.ts", "utf8");
+    expect(src.match(/fail\("gateway_error"/g)?.length).toBe(1);
+    expect(src).toMatch(/instanceof PaymentStartRefused\) \{[\s\S]{0,400}fail\("gateway_error"/);
+  });
   it("a provider TIMEOUT is not a failure: the attempt is left unresolved for the provider's status, the browser keeps its key", async () => {
     userRpc.start_payment_attempt = attempt();
     provider.startAttempt = vi.fn(async () => { throw new Error("The operation was aborted due to timeout"); });
@@ -161,8 +179,10 @@ describe("POST /api/pay/start", () => {
   it("an http payment page is never handed to the player", async () => {
     userRpc.start_payment_attempt = attempt();
     provider.startAttempt = vi.fn(async () => ({ kind: "redirect", url: "http://pay.whish.example/s/1", session: "S" }));
-    expect((await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }))).status).toBe(502);
-    expect(serviceCalls()).toEqual(["abandon_payment_attempt"]);
+    const res = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+    expect(res.status).toBe(502);
+    expect(JSON.stringify(await res.json())).not.toContain("http://");
+    expect(serviceCalls()).toEqual([]);   // review of base -d (4 Dec): not abandoned; left unresolved and settled by asking the provider
   });
   it("the same tap again: the stored payment page, and the provider is NOT asked a second time", async () => {
     userRpc.start_payment_attempt = attempt({ status: "open", session_url: "https://pay.whish.example/s/1", already: true });

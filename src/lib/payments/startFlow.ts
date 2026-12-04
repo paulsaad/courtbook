@@ -137,6 +137,8 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
     });
   } catch (e) {
     if (e instanceof PaymentStartRefused) {
+      // The ONLY path to gateway_error (review of base -d, 4 Dec): the provider answered and definitely refused to
+      // create the payment (provider.ts contract), so no payment exists to be charged.
       await abandon("provider refused to start");
       return fail("gateway_error", 502, { attemptsLeft: 3 - attempt.attempt_no });
     }
@@ -157,7 +159,14 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
     return ok({ attempt: attempt.attempt_id, outcome: r.outcome });
   }
 
-  if (!isSafeRedirect(started.url)) { await abandon("unsafe payment page url"); return fail("gateway_error", 502); }
+  if (!isSafeRedirect(started.url)) {
+    // Review of base -d (4 Dec): the provider HAS created a payment here; only its page address is unusable. That is not
+    // evidence that nothing will be charged, so the attempt is NOT abandoned: it stays 'starting' (no address stored,
+    // never shown) and is settled like a start timeout: the sweeper, the callback, Check payment and the next tap
+    // ask the provider. The player is told the outcome is not known yet (not final: the client keeps its key).
+    await report("paymentProvider", "payment", { code: "unsafe_redirect" });
+    return fail("payment_uncertain", 502);
+  }
   const { error: openError } = await admin.rpc("open_payment_attempt", { p_attempt: attempt.attempt_id, p_session_url: started.url, p_provider_session: started.session });
   if (openError) {
     // the page exists at the provider but is not stored: the attempt stays 'starting' and is settled by asking
