@@ -4,7 +4,8 @@
 
 **Status:**
 - **Temporary disable: done** (Paul, 4 Dec, evening). `deletion-retry` is **Disabled** on Preview / `staging-web`. No other configuration was changed.
-- **Everything after G2-D:** prepared only. D1 is **not authorized** until the 4 Dec safety checks are accepted. G2-3 onwards need D1.
+- **Safety checks: accepted** (Paul, 4 Dec). This covers the historical deletion audit, `m86_worker_check` and `apple_0112_postcheck`. All four deletion records are reconciled.
+- **Everything after G2-D:** prepared only. D1 is prepared for Paul's final approval and is **not yet authorized**. G2-3 onwards need D1.
 
 **Revision (4 Dec, evening).** The earlier text assumed the schedule had never run. That was wrong. See "History" below. The order is now:
 
@@ -39,13 +40,13 @@
 | `46740847` | **done** | 29 Nov 13:27:27 | 29 Nov 13:28:17 | app | 1 / none / no |
 | `689d9e32` | **done** | 29 Nov 13:32:39 | 29 Nov 13:43:17 | app | 1 / none / no |
 
+**All four records are reconciled** (Paul, 4 Dec).
+
 **Reconciliation:**
 - **The cancelled records:** both are approved tests on the known test account `46740847`, withdrawn with "Keep my account".
 - **Done, `46740847`: reconciled.** It is the known test account.
   - It was deleted from the app on 29 Nov, after PR #123, the deletion keyboard fix. That fix was merged at 12:30:05 and went out as OTA `53a7ac18` (Mobile update #58, 12:30–12:58).
-- **Done, `689d9e32`: consistent with the account re-creation and deletion testing that afternoon. Its identity is NOT yet confirmed** (Paul).
-  - This must be confirmed before G2-3b passes.
-  - If it can't be confirmed, Paul decides whether to accept it as unexplained or to stop G2.
+- **Done, `689d9e32`: reconciled.** Paul confirmed explicitly (4 Dec) that it was his own Samsung A17 test on 29 Nov, as was `46740847`'s deletion.
 - **Both were processed by the scheduled worker, not inline.**
   - The app closes an account through the database only; it does not call the website (`mobile/lib/accountClosing.ts` at `53a7ac18`).
   - In the trial, Vercel fired every run 6 min 14 s after its slot, and Sentry checked in about 3 s later.
@@ -122,7 +123,7 @@ order by requested_at;
 - **iv.** The SQL audit and the per-record query. Expected:
   - exactly the four rows above: 2 cancelled, done `46740847` and `689d9e32`, and nothing newer;
   - users and profiles at 10, or a change Paul can account for. D1-3's throwaway accounts are removed after the run.
-- **Stop** if any of i–iv differs and Paul can't account for it, or if `689d9e32` is neither confirmed nor accepted by Paul. Send Main counts and statuses only.
+- **Stop** if any of i–iv differs and Paul can't account for it. Send Main counts and statuses only.
 - **Then G2-4 at once.** If more than an hour passes, repeat ii–iv.
 
 **G2-4. One manual run on the new code, schedule still inactive.** Same page → `deletion-retry` → **Run Schedule**. Open its history.
@@ -145,7 +146,7 @@ order by requested_at;
 - the G2-4 result and the Vercel run times;
 - the `m86_worker_check` and `apple_0112_postcheck` outputs;
 - the Sentry check-in;
-- the reconciliation, including `689d9e32`'s confirmation or Paul's acceptance.
+- the reconciliation (accepted 4 Dec: all four records are Paul's own tests).
 
 Main records G2 in `CONFIGURATION.md`.
 

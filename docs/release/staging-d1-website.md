@@ -1,12 +1,13 @@
-# D1: the 0.6.0 staging website, exact procedure (prepared 4 Dec, NOT authorized)
+# D1: the 0.6.0 staging website, exact procedure (prepared 4 Dec for final approval; NOT yet authorized)
 
-**Status:** prepared only, **not authorized**. Nothing is deployed and no variable is changed. Each step is Paul's approval.
+**Status:** prepared for Paul's final approval, **not yet authorized**. Nothing is deployed and no variable is changed. Each step is Paul's approval.
 
 **Preconditions:**
 - S16 is done (`int/pilot-26nov-staging` @ `3ff4db20`).
 - G2-0 is done.
 - **G2-D is done (4 Dec):** the `deletion-retry` schedule is Disabled.
-- **The 4 Dec safety checks are accepted.** `46740847` is reconciled; `689d9e32`'s identity is still to be confirmed (`staging-g2-deletion-worker.md`).
+- **The 4 Dec safety checks are accepted** (Paul): the deletion audit with all four records reconciled, `m86_worker_check` and `apple_0112_postcheck` (`staging-g2-deletion-worker.md`).
+- **Remaining condition:** D1-0b shows no schedule execution after the disable.
 
 A static schedule keeps its disabled state across deployments, so D1 does not run the new worker code on its own.
 
@@ -22,6 +23,8 @@ A static schedule keeps its disabled state across deployments, so D1 does not ru
 The old website `3d17d7a` was checked against the database at every stage up to 0114: no missing object, no refused call. So the rollback is safe at 0114.
 
 ## D1-0. Before D1, read only: the Vercel variables (names and scopes, never values)
+**Done 4 Dec (Paul): as required.** `NATIVE_PAYMENTS`, `APPLE_TOKEN_KEY`, `CANONICAL_ORIGIN` and `OLD_HOSTS` are absent; `CRON_SECRET` is present (Preview, `staging-web`). Repeat only if any variable has changed since.
+
 Vercel → courtbook-staging → Settings → **Environment Variables**. List each name with its environments and branch. What the 0.6.0 code needs on **Preview / staging-web**:
 
 | Variable | Must be | Why |
@@ -41,11 +44,23 @@ Anything else unexpected (another Supabase project, a live key): **stop and repo
 ## D1-0b. Before D1, read only: the schedule is disabled (Paul)
 Vercel → courtbook-staging → Observability → Schedules → Environment **Preview**, branch **staging-web**:
 - `deletion-retry` shows **Inactive**;
-- its history has no run after the G2-D time.
+- its history (newest first) shows **no execution after the disable time**. The last run is the one before the disable, at minute 13, 28, 43 or 58 (slot + 6 min);
+- the Activity log (courtbook-staging → **Activity**) shows the disable event. Its time is recorded in G2.
 
-Active: stop; D1 does not go ahead.
+Read the history at least 20 minutes after the disable, so that at least one slot has passed.
+
+**Cross-check (optional, read only):** `m86_worker_check`. Its last run must match the last execution in the history, and the heartbeat must be older than the disable.
+
+Active, or any execution after the disable: stop; D1 does not go ahead.
 
 ## D1-1. Re-check, right before the push (Main, read only)
+Last verified 4 Dec, evening:
+- `staging-web` is `3d17d7a0`;
+- `int/pilot-26nov-staging` is `3ff4db20`, with 13 of 13 checks green;
+- `cand/staging-web-060` is `b70db2f3`. Its tree `3f356c8a` equals the build head's, its parents are `3d17d7a`/`3ff4db20`, it is a fast-forward, and `vercel.json` is identical;
+- `cand/staging-web-060-rollback` is `3dce4f76`. Its tree `88ea61b4` equals today's site.
+
+Repeat right before the push:
 `git ls-remote origin refs/heads/staging-web refs/heads/int/pilot-26nov-staging refs/heads/cand/staging-web-060 refs/heads/cand/staging-web-060-rollback` → `3d17d7a0…`, `3ff4db20…`, `b70db2f3…`, `3dce4f76…`. Any difference: stop. And the newest Vercel status on a recent push is not "Deployment rate limited".
 
 ## D1-2. Deploy (only with Paul's D1 approval)
