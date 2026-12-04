@@ -6,10 +6,10 @@ const json = (status, body) => ({ status, headers: { get: (h) => (h === "content
 const html = (status) => ({ status, headers: { get: (h) => (h === "content-type" ? "text/html" : null) }, json: async () => { throw new Error("html"); } });
 const redirect = (status, to) => ({ status, headers: { get: (h) => (h === "location" ? to : null) }, json: async () => null });
 
-test("the live app's API origin is matchslot.app; staging keeps its stable website", () => {
+test("the API origins: live matchslot.app, staging staging.matchslot.app (4 Dec), read from lib/apiOrigins.ts", () => {
   const o = originsFromSource();
   assert.equal(o.live, "https://matchslot.app");
-  assert.match(o.staging, /^https:\/\/.+\.vercel\.app$/);
+  assert.equal(o.staging, "https://staging.matchslot.app");
 });
 
 test("ready: every route refuses the invalid token with the API's 401 JSON", async () => {
