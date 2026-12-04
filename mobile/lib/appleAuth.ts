@@ -19,7 +19,7 @@ import { supabase } from "./supabase";
  * are ordinary addresses to the app: nothing filters or rewrites them.
  */
 export type AppleResult =
-  | { ok: true; newAccount: boolean; userId: string; name: string | null }
+  | { ok: true; newAccount: boolean; userId: string; name: string | null; code: string | null }
   | { ok: false; cancelled: boolean; message?: string };
 
 export async function appleAvailable(): Promise<boolean> {
@@ -28,7 +28,7 @@ export async function appleAvailable(): Promise<boolean> {
 }
 
 export type AppleCredential =
-  | { kind: "ok"; token: string; rawNonce: string; name: string | null }
+  | { kind: "ok"; token: string; rawNonce: string; name: string | null; code: string | null }
   | { kind: "cancelled" }
   | { kind: "unavailable" }
   | { kind: "no_token" };
@@ -50,7 +50,8 @@ export async function appleCredential(withScopes: boolean): Promise<AppleCredent
   }
   if (!credential.identityToken) return { kind: "no_token" };
   const name = [credential.fullName?.givenName, credential.fullName?.familyName].filter(Boolean).join(" ").trim();
-  return { kind: "ok", token: credential.identityToken, rawNonce, name: name || null };
+  // Apple's one-time authorization code (minutes; single use): only for lib/appleTokenCapture.ts, never stored or logged
+  return { kind: "ok", token: credential.identityToken, rawNonce, name: name || null, code: credential.authorizationCode ?? null };
 }
 
 /** A sign-in that created this account a moment ago, with Apple as its only way in (A2). */
@@ -77,7 +78,7 @@ export async function signInWithApple(): Promise<AppleResult> {
   // A new account writes nothing until the person has read the notice and chosen to continue (A2): the screen calls
   // saveAppleName then. An existing account gets the name now, if Apple sent one and the profile has none.
   if (!newAccount && c.name) await saveAppleName(data.user.id, c.name);
-  return { ok: true, newAccount, userId: data.user.id, name: c.name };
+  return { ok: true, newAccount, userId: data.user.id, name: c.name, code: c.code };
 }
 
 /** Best effort, and only when the profile is still unnamed: never overwrite a name the person set. */

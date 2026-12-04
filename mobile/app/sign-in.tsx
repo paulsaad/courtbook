@@ -17,6 +17,7 @@ import { safeReturnPath } from "../lib/safeReturn";
 import { AUTH_RETURN_TEXT, readAuthReturn } from "../lib/authReturn";
 import { diagnose } from "../lib/diagnostics";
 import { AlertText } from "../components/Text";
+import { captureAfterApple } from "../lib/appleTokenCapture";
 
 type Stage = "email" | "code";
 
@@ -57,9 +58,13 @@ export default function SignIn() {
         // Both choices are for the account the notice was shown for: if another account is signed in by the time the
         // person taps (review of #192, 3 Dec), the stale notice signs nobody out and writes nothing.
         { text: NEW_APPLE_ACCOUNT.signOut, style: "cancel", onPress: () => { void forNewAccount(result.userId, () => signOutThisDevice(supabase.auth)); } },
-        { text: NEW_APPLE_ACCOUNT.continue, onPress: () => { void forNewAccount(result.userId, () => saveAppleName(result.userId, result.name).finally(finish)); } },
+        // #202: the Apple code goes to the server only once the person keeps the new account (Continue), never on Sign out
+        { text: NEW_APPLE_ACCOUNT.continue, onPress: () => { void forNewAccount(result.userId, () => { try { captureAfterApple(result.userId, result.code); } catch { /* never blocks */ } return saveAppleName(result.userId, result.name).finally(finish); }); } },
       ], { cancelable: false });
-    } else if (result.ok) finish();
+    } else if (result.ok) {
+      finish();
+      try { captureAfterApple(result.userId, result.code); } catch { /* #202: fire and forget; never blocks the sign-in */ }
+    }
     else if (!result.cancelled) setError(result.message ?? "Apple sign-in failed. Use your email instead.");
   }
 
