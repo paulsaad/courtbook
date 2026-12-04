@@ -18,7 +18,9 @@
 | 27 Nov | Trial evaluation: 288 of 288 runs, 0 failures. Decision T2: **left enabled**. It then ran through S3–S14 on the old site's code (`3d17d7a`). That code is compatible with every stage up to 0114. |
 | 4 Dec | G2-0 (Paul): schedule **Active**. Main's G2 had wrongly assumed it was inactive. D1 alone would have put the 0.6.0 worker code into scheduled runs with no pre-run check. |
 | 4 Dec | Safety checks (Paul), see the table below. |
-| 4 Dec, evening (exact time to be added from the Vercel activity log) | **G2-D: disabled** by Paul (temporary, approved). Configuration and history are kept; nothing else changed. |
+| 4 Dec, evening | **G2-D: disabled** by Paul (temporary, approved). Configuration and history are kept; nothing else changed. The Activity log's disable time was not recovered. |
+| 4 Dec, verified by Paul | Still **Disabled**. Latest execution: **18:37:34 as displayed in Vercel** (dashboard local time). No execution after the disable, over more than 20 minutes; no next run scheduled; error rate 0%. |
+| 4 Dec 18:03 UTC | **D1**: `staging-web` fast-forwarded `3d17d7a` → `b70db2f3`, with Paul's approval. The schedule stays Disabled until G2. |
 
 **Safety checks, 4 Dec (Paul):**
 

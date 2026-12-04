@@ -1,6 +1,6 @@
 # D1: the 0.6.0 staging website, exact procedure (prepared 4 Dec for final approval; NOT yet authorized)
 
-**Status:** prepared for Paul's final approval, **not yet authorized**. Nothing is deployed and no variable is changed. Each step is Paul's approval.
+**Status: D1 approved by Paul (4 Dec) and deployed.** `staging-web` was fast-forwarded `3d17d7a` → `b70db2f3` at 18:03 UTC. Vercel `courtbook-staging` reported "Deployment has completed" at 18:04:53 UTC. D1-3 (`deployed_accept` run #295, 47393900147) and D1-4 (Aux) were pending at the time of writing. The `deletion-retry` schedule stays Disabled until G2.
 
 **Preconditions:**
 - S16 is done (`int/pilot-26nov-staging` @ `3ff4db20`).
@@ -52,6 +52,8 @@ Read the history at least 20 minutes after the disable, so that at least one slo
 **Cross-check (optional, read only):** `m86_worker_check`. Its last run must match the last execution in the history, and the heartbeat must be older than the disable.
 
 Active, or any execution after the disable: stop; D1 does not go ahead.
+
+**Done 4 Dec (Paul):** Disabled; latest execution 18:37:34 as displayed in Vercel; no execution after the disable for more than 20 minutes; no next run scheduled; error rate 0%. The Activity log's disable timestamp was not recovered.
 
 ## D1-1. Re-check, right before the push (Main, read only)
 Last verified 4 Dec, evening:
