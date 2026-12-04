@@ -20,7 +20,7 @@ import { GameCard } from "../components/game/GameCard";
 import { detailSections, SCREEN_FEATURES, type DetailOptions } from "../lib/gameScreens";
 import { GAME_WRITES_AVAILABLE, JOIN_LATER_TEXT, MANAGE_LATER_TEXT } from "../lib/gameActions";
 import { NO_COURT } from "../lib/gameFormat";
-import FindAGame from "../app/games/index";
+import FindAGame from "../components/game/FindAGameScreen";
 import type { GameDetail, OpenGameRow, ParticipantRow } from "../lib/gameTypes";
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
