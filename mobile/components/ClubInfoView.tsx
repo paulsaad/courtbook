@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
   wrap: { paddingHorizontal: space.lg, paddingTop: space.lg, gap: space.xl },
 
   // Hero (§4B)
-  hero: { backgroundColor: color.night, borderRadius: 20, overflow: "hidden", borderTopWidth: 3.5, borderTopColor: color.red, padding: space.xl, gap: space.md },
+  hero: { backgroundColor: color.night, borderRadius: 20, overflow: "hidden", padding: space.xl, gap: space.md },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   pill: { backgroundColor: "rgba(255,255,255,0.12)", borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
   pillText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.8, textTransform: "uppercase", color: color.onDark },

@@ -77,7 +77,7 @@ export function GameHero({ hero }: { hero: Hero }) {
 
 const styles = StyleSheet.create({
   card: { backgroundColor: color.night, borderRadius: radius.lg, overflow: "hidden" },
-  edge: { height: 4, backgroundColor: color.red },
+  edge: { position: "absolute", left: 0, right: 0, bottom: 0, height: 4, backgroundColor: color.red },   // the brand rule under the dark band (standards v1)
   body: { padding: space.xl, gap: space.sm },
   topRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs },
   eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },

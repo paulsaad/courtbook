@@ -233,7 +233,7 @@ describe("Find a game board: filters ask the database, cards navigate", () => {
     mockSession.current = { status: "signed-out" };
     const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
     await render(wrap(<QueryClientProvider client={qc}><FindAGame /></QueryClientProvider>));
-    expect(screen.getByText("Sign in to find a game")).toBeTruthy();
+    expect(screen.getByText("Sign in to see games")).toBeTruthy();
     expect(rpc).not.toHaveBeenCalled();
   });
 });
@@ -279,14 +279,14 @@ describe("Activity (read-only)", () => {
     mockPush.mockReset();
     await render(<ActivityRow n={n} now={NOW} />);
     const row = screen.getByTestId("notice-n1");
-    expect(row.props.accessibilityLabel).toBe("Unread. Adam wants to join your match, 5 min ago");
+    expect(row.props.accessibilityLabel).toBe("Unread. Adam wants to join your game, 5 min ago");
     await fireEvent.press(row);
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/game/[id]", params: { id: "g1" } });
   });
   it("a notice without a game is not a button", async () => {
     await render(<ActivityRow n={{ ...n, match_id: null, read_at: "2026-11-19T09:56:00Z" }} now={NOW} />);
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByTestId("notice-n1").props.accessibilityLabel).toBe("Adam wants to join your match, 5 min ago");
+    expect(screen.getByTestId("notice-n1").props.accessibilityLabel).toBe("Adam wants to join your game, 5 min ago");
   });
   it("badge, unread count, icons and times", () => {
     expect([badgeText(0), badgeText(7), badgeText(120)]).toEqual([null, "7", "99+"]);

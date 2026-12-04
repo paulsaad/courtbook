@@ -17,3 +17,11 @@ it("nothing when the notice has no game, the game is not in the agenda, or the i
   expect(noticeGameLine({ match_id: "g2" }, agenda, NOW)).toBeNull();
   expect(noticeGameLine({ match_id: "g1" }, undefined, NOW)).toBeNull();
 });
+
+import { noticeText } from "../lib/activity";
+it("notices say game, not match, and never touch a typed name", () => {
+  expect(noticeText({ kind: "join_request", body: "Rami wants to join your match" })).toBe("Rami wants to join your game");
+  expect(noticeText({ kind: "match_cancelled", body: "Match cancelled by the organizer" })).toBe("Game cancelled by the organizer");
+  expect(noticeText({ kind: "player_joined", body: "Matchy joined your match" })).toBe("Matchy joined your game");
+  expect(noticeText({ kind: "join_declined", body: "The organizer could not take you for this match" })).toBe("The organizer could not take you for this game");
+});

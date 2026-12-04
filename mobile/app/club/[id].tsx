@@ -53,7 +53,7 @@ export default function Club() {
   const stackSummary = fontScale > SUMMARY_BESIDE_PRICE_MAX_SCALE;
   const info = useClubInfo(p.id ?? null);
   // The club's whole booking window (today plus booking_window_days); 14 days ahead until its details are read.
-  const windowDays = info.data?.club.booking_window_days ?? 14;
+  const windowDays = info.data?.club?.booking_window_days ?? 14;   // club can be null (unknown or hidden club)
   const days = useMemo(() => bookingDays(BEIRUT, windowDays + 1), [windowDays]);
   const [date, setDate] = useState(p.date ?? days[0].key);
   const sport = p.sport ?? null;

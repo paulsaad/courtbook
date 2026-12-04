@@ -89,7 +89,9 @@ export const PLATFORM_CANCEL_TEXTS = [
 ] as const;
 export const PLATFORM_CANCEL_TEXT = PLATFORM_CANCEL_TEXTS[1];
 export function noticeText(n: Pick<Notice, "kind" | "body">): string {
-  if (n.kind !== "booking_cancelled_platform") return n.body;
+  // The database's sentences say "match"; the app and the website say "game" (design standards v1, §8). Only the fixed
+  // phrases are reworded, never a name a person typed.
+  if (n.kind !== "booking_cancelled_platform") return n.body.replace(/\b(your|this) match\b/g, "$1 game").replace(/^Match cancelled\b/, "Game cancelled");
   return (PLATFORM_CANCEL_TEXTS as readonly string[]).includes(n.body) ? n.body : PLATFORM_CANCEL_TEXT;
 }
 
