@@ -13,6 +13,9 @@ const ROW = {
 };
 let row: unknown = ROW;
 let readError: { message: string } | null = null;
+// When set, reads wait on this gate and answer with the row for the id they were asked about (stale-answer tests).
+let gate: Promise<void> | null = null;
+const rows: Record<string, unknown> = {};
 let answer: { data: unknown; error: { message: string } | null } = { data: { cancelled_now: true, refund_owed: true }, error: null };
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/lib/supabase/client", () => ({
@@ -21,8 +24,12 @@ vi.mock("@/lib/supabase/client", () => ({
     from: (t: string) => {
       const b: Record<string, unknown> = {};
       b.select = (cols: string) => { calls.push([`read:${t}`, cols]); return b; };
-      b.eq = (c: string, v: unknown) => { calls.push([`eq:${c}`, v]); return b; };
-      b.maybeSingle = async () => ({ data: readError ? null : row, error: readError });
+      let asked: unknown;
+      b.eq = (c: string, v: unknown) => { calls.push([`eq:${c}`, v]); asked = v; return b; };
+      b.maybeSingle = async () => {
+        if (gate) { await gate; return { data: rows[asked as string] ?? null, error: null }; }
+        return { data: readError ? null : row, error: readError };
+      };
       return b;
     },
   }),
@@ -38,7 +45,7 @@ async function checkBooking() { await act(async () => { fireEvent.click(screen.g
 
 describe("PlatformFault (admin, 0114)", () => {
   beforeEach(() => {
-    calls.length = 0; refresh.mockClear(); row = ROW; readError = null;
+    calls.length = 0; refresh.mockClear(); row = ROW; readError = null; gate = null;
     answer = { data: { cancelled_now: true, refund_owed: true }, error: null };
   });
   afterEach(cleanup);
@@ -89,6 +96,47 @@ describe("PlatformFault (admin, 0114)", () => {
     await checkBooking();
     fireEvent.change(screen.getByLabelText("Booking id or link"), { target: { value: ID2 } });
     expect(screen.queryByTestId("fault-summary")).toBeNull();
+    expect(screen.getByRole("button", { name: "Record as our fault…" })).toHaveProperty("disabled", true);
+  });
+
+  it("the reference cannot be edited while its check is pending", async () => {
+    let open!: () => void; gate = new Promise((r) => { open = r; }); rows[ID] = ROW;
+    render(<PlatformFault />);
+    fill(ID, "Our outage");
+    fireEvent.click(screen.getByRole("button", { name: "Check booking" }));
+    expect(screen.getByRole("button", { name: "Checking…" })).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("Booking id or link")).toHaveProperty("disabled", true);
+    await act(async () => { open(); await gate; });
+    expect(screen.getByLabelText("Booking id or link")).toHaveProperty("disabled", false);
+    expect(screen.getByTestId("fault-summary").textContent).toContain(ID);
+  });
+
+  it("an answer for a reference edited meanwhile is dropped: the new reference can be checked and only it is recorded", async () => {
+    let open!: () => void; gate = new Promise((r) => { open = r; });
+    rows[ID] = ROW; rows[ID2] = { ...ROW, id: ID2, courts: { name: "Court 5" } };
+    render(<PlatformFault />);
+    fill(ID, "Our outage");
+    fireEvent.click(screen.getByRole("button", { name: "Check booking" }));
+    // An edit that still lands (pasted, or a field enabled by assistive tech) while the first read is in flight.
+    fireEvent.change(screen.getByLabelText("Booking id or link"), { target: { value: ID2 } });
+    await act(async () => { open(); await gate; });
+    expect(screen.queryByTestId("fault-summary")).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByRole("button", { name: "Record as our fault…" })).toHaveProperty("disabled", true);
+    await checkBooking(); // the Check button is back for the new reference
+    expect(screen.getByTestId("fault-summary").textContent).toContain("Court 5");
+    fireEvent.click(screen.getByRole("button", { name: "Record as our fault…" }));
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Yes, record it" })); });
+    expect(rpcCalls()).toEqual([["admin_platform_fault", { p_booking: ID2, p_note: "Our outage" }]]);
+  });
+
+  it("a read that answers with a different booking than asked is refused", async () => {
+    gate = Promise.resolve(); rows[ID] = { ...ROW, id: ID2 };
+    render(<PlatformFault />);
+    fill(ID, "Our outage");
+    await checkBooking();
+    expect(screen.queryByTestId("fault-summary")).toBeNull();
+    expect(screen.getByRole("status").textContent).toMatch(/Couldn't load this booking/);
     expect(screen.getByRole("button", { name: "Record as our fault…" })).toHaveProperty("disabled", true);
   });
 
