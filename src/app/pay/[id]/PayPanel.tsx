@@ -67,7 +67,7 @@ export default function PayPanel(p: Props) {
     try {
       res = await fetch("/api/pay/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ paymentId: p.paymentId, requestKey: key }) });
     } catch {
-      setBusy(false); setError("No connection. Tap Pay again: you will not be charged twice."); return;
+      setBusy(false); setError("No connection, so we couldn't tell whether the payment started. When you're back online, tap Pay again: it checks this same payment first."); return;
     }
     const json = (await res.json().catch(() => ({}))) as { outcome?: string; error?: string; redirect?: string; state?: string; final?: boolean };
     if (json.redirect) { window.location.href = json.redirect; return; }

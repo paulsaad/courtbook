@@ -102,7 +102,7 @@ export default function Booking() {
 
   const statusLine =
     b.status === "cancelled" ? "Cancelled" : b.status === "no_show" ? "Marked as a no-show"
-      : b.status === "pending" ? "Waiting for payment" : b.status === "expired" ? "Not booked — the hold expired" : null;
+      : b.status === "pending" ? "Waiting for payment" : b.status === "expired" ? "Not booked because the hold expired" : null;
   const payRead: PaymentRead = pay.isPending && pay.fetchStatus === "paused" ? "offline" : pay.isPending ? "loading"
     : pay.isError && !pay.data ? "failed" : pay.isError ? "stale" : "ready";
   const refunds = pay.data

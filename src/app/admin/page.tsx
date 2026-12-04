@@ -45,7 +45,7 @@ export default async function AdminHome() {
             <Link href={`/admin/clubs/${c.slug}`} className="flex items-center justify-between px-4 py-3">
               <div>
                 <div className="font-medium">{c.name}</div>
-                <div className="text-sm text-muted">{(c.courts as unknown as { count: number }[])[0]?.count ?? 0} courts · fee ${Number(c.service_fee_usd).toFixed(2)}{c.active ? "" : " · inactive"}</div>
+                <div className="text-sm text-muted">{((n) => `${n} ${n === 1 ? "court" : "courts"}`)((c.courts as unknown as { count: number }[])[0]?.count ?? 0)} · fee ${Number(c.service_fee_usd).toFixed(2)}{c.active ? "" : " · inactive"}</div>
               </div>
               <span className="text-muted">›</span>
             </Link>

@@ -24,7 +24,7 @@ describe("booking page: payment line (website, as the app)", () => {
     expect(bookingStatusLine("confirmed")).toBeNull();
     expect(bookingStatusLine("cancelled")).toBe("Cancelled");
     expect(bookingStatusLine("no_show")).toBe("Marked as a no-show");
-    expect(bookingStatusLine("expired")).toBe("Not booked — the hold expired");
+    expect(bookingStatusLine("expired")).toBe("Not booked because the hold expired");
     expect(bookingStatusLine("pending")).toBe("Waiting for payment");
     expect(bookingStatusLine("something_new")).toBe("Check this booking");
   });
@@ -33,7 +33,7 @@ describe("booking page: payment line (website, as the app)", () => {
       .map((f) => readFileSync(f, "utf8")).join("\n");
     const words = ["No payment on record", "Refund due", "Refunded in full", "Waiting for payment", "not confirmed yet",
       "Payment failed", "Payment not confirmed", "Payment window expired", "The time to pay ran out", "Payment status unknown",
-      "Cancelled", "Marked as a no-show", "Not booked — the hold expired", "Check this booking"];
+      "Cancelled", "Marked as a no-show", "Not booked because the hold expired", "Check this booking"];
     for (const w of words) expect(app.includes(w), w).toBe(true);
   });
   it("the booking page uses these, and no longer writes 'Paid' itself", () => {

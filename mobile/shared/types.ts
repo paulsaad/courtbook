@@ -127,7 +127,7 @@ export const ERRORS: Record<string, string> = {
   hold_expired: "The time to pay has run out. Pick the slot again if it is still free.",
   attempts_exhausted: "No more payment tries for this hold. Pick the slot again if it is still free.",
   payment_in_progress: "Your payment is already under way. If you paid, it will show here shortly; otherwise tap Pay again in a moment.",
-  payment_uncertain: "The payment provider didn't answer in time. You may have been charged: tap Pay again to check. You won't be charged twice.",
+  payment_uncertain: "The payment provider didn't answer in time, so we don't know yet whether you were charged. Check this booking's payment status before paying again.",
   attempt_in_progress: "Your payment is already under way. Tap Pay again in a moment.",
   payments_not_configured: "Online payment isn't available at the moment. Try again later or book at the club's desk.",
   gateway_error: "The payment provider didn't respond. You were not charged. Try again.",

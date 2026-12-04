@@ -1595,7 +1595,7 @@ function AllCourtsWeek({ club, courts, days, times, data, failed = false, cellHr
                 const n = free[di][i];
                 return (
                   <Link key={d + t} {...cellProps(d, t)} href={cellHref(d, t)} data-free={n} data-past={past ? "true" : undefined}
-                        aria-label={`${n} of ${total} courts free, ${dayLabels[di]}, ${t}`}
+                        aria-label={`${n} of ${total} ${total === 1 ? "court" : "courts"} free, ${dayLabels[di]}, ${t}`}
                         style={place}
                         className={`relative flex items-center justify-center border-b border-l border-grid/60 text-[13px] tabular-nums focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf ${past ? `${PAST_BG} text-muted` : tone(n)}`}>
                     {n === 0 ? "Full" : `${n} free`}

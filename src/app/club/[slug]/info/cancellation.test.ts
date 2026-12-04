@@ -11,4 +11,10 @@ describe("club Info cancellation line (W1)", () => {
     for (const mode of ["simulated", "whish", null])
       expect(cancellationLine(mode, 12)).toEqual({ label: "Free cancellation", text: "until 12 h before; no refund after" });
   });
+  it("visual review 4 Dec: at a fee-online club only the court is free to cancel; the booking fee is not refunded", () => {
+    const l = cancellationLine("fee_online", 6);
+    expect(l.label).toBe("Cancellation");
+    expect(l.text).toBe("The court is free to cancel until 6 h before. The MatchSlot booking fee is not refunded if you cancel.");
+    expect(l.text).not.toMatch(/^Free/);
+  });
 });

@@ -91,8 +91,9 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         <TicketRow label="Court" value={court.name} />
         {bookingStatusLine(b.status)
           ? <TicketRow label="Status" value={bookingStatusLine(b.status)!} danger={b.status === "cancelled" || b.status === "expired"} />
-          : <TicketRow label="Cancellation" value={freeCancel ? `Free until ${formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm")}` : "Inside the cutoff"}
-              note={freeCancel ? `${club.cancel_cutoff_hours} hours before you play` : `Less than ${club.cancel_cutoff_hours} h before start`} />}
+          // visual review 4 Dec: with a booking fee paid online, the free cancellation is the COURT's; the fee is kept
+          : <TicketRow label={feeOnly ? "Court cancellation" : "Cancellation"} value={freeCancel ? `Free until ${formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm")}` : "Inside the cutoff"}
+              note={`${freeCancel ? `${club.cancel_cutoff_hours} hours before you play` : `Less than ${club.cancel_cutoff_hours} h before start`}${feeOnly && pay?.status === "paid" ? ". The MatchSlot booking fee is not refunded if you cancel." : ""}`} />}
 
       <div className="py-3 text-sm" data-testid="payment-box">
         <div className="flex justify-between py-1"><span>Court</span><span>${Number(b.price_usd ?? 0).toFixed(2)}</span></div>

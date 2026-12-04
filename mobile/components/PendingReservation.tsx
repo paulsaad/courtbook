@@ -62,7 +62,7 @@ export function foundTitle(status: string): { title: string; ok: boolean } {
   switch (status) {
     case "confirmed": return { title: "Your booking went through", ok: true };
     case "cancelled": return { title: "Booking made, then cancelled", ok: false };
-    case "expired": return { title: "Not booked — the hold expired", ok: false };
+    case "expired": return { title: "Not booked because the hold expired", ok: false };
     case "pending": return { title: "Court held — waiting for payment", ok: false };
     case "no_show": return { title: "Marked as a no-show", ok: false };
     default: return { title: "Check this booking", ok: false };
