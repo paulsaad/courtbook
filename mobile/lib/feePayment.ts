@@ -1,5 +1,6 @@
 import { BUNDLE_ID, variantFromAppId, type Variant } from "./variant";
 import { NOT_CONFIRMED_NOTE } from "@shared/checkoutTerms";
+import { APP_NAME } from "./brand";
 
 /**
  * Paying the CourtBook booking fee in the app (M12.4, Model 2: the court is paid at the club, only the fee online).
@@ -172,7 +173,7 @@ export function keepKeyAfterStatus(s: PaymentStatus): boolean {
 
 // ------------------------------------------------------------------ what the payment screen shows
 
-export const FEE_TERMS = "The CourtBook booking fee is not refunded if you cancel. It is refunded if the club cancels or your booking cannot be confirmed.";
+export const FEE_TERMS = `The ${APP_NAME} booking fee is not refunded if you cancel. It is refunded if the club cancels or your booking cannot be confirmed.`;
 export const TEST_MODE_NOTE = "Test mode: this is a demo club. No real money is taken.";
 
 export type Primary = "pay" | "continue" | "check" | "view-booking" | "none";
@@ -212,7 +213,7 @@ const RETRY_FINAL: Record<string, string> = {
 /** One message for an answer to "Pay" that did not open a page. */
 export function startProblem(a: StartAnswer, online: boolean): string | null {
   if (a.kind === "unknown") return online
-    ? "We couldn't reach CourtBook to confirm the payment started. Nothing will be tried again on its own — tap Check payment."
+    ? `We couldn't reach ${APP_NAME} to confirm the payment started. Nothing will be tried again on its own — tap Check payment.`
     : "You're offline. Nothing was sent. Reconnect, then tap Check payment.";
   if (a.kind === "auth") return "Your sign-in expired. Sign in again; your hold and any payment are kept.";
   if (a.kind === "refused") {
