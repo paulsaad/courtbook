@@ -32,9 +32,9 @@ describe("G: the feature is off unless a build turns it on, and each app talks o
   it("round 5 (3 Dec): MatchSlot origins by installed identifier; CourtBook installs keep theirs; environments never cross", () => {
     expect(PAYMENT_SERVER_BY_APP["app.matchslot.mobile"]).toEqual({ variant: "production", server: "https://matchslot.app" });
     expect(PAYMENT_SERVER_BY_APP["app.courtbook.mobile"]).toEqual({ variant: "production", server: "https://courtbook-three.vercel.app" });
-    // staging stays on the current staging website until staging.matchslot.app serves the payment API
-    expect(PAYMENT_SERVER_BY_APP["app.matchslot.mobile.staging"].variant).toBe("staging");
-    expect(PAYMENT_SERVER_BY_APP["app.matchslot.mobile.staging"].server).not.toBe("https://matchslot.app");
+    // 4 Dec: staging.matchslot.app serves the API without Vercel's login page; both staging installs use it
+    expect(PAYMENT_SERVER_BY_APP["app.matchslot.mobile.staging"]).toEqual({ variant: "staging", server: "https://staging.matchslot.app" });
+    expect(PAYMENT_SERVER_BY_APP["app.courtbook.mobile.staging"]).toEqual({ variant: "staging", server: "https://staging.matchslot.app" });
     for (const [id, e] of Object.entries(PAYMENT_SERVER_BY_APP)) {
       expect([id, e.server.startsWith("https://")]).toEqual([id, true]);
       if (e.variant === "staging") for (const live of Object.values(PAYMENT_SERVER_BY_APP).filter((x) => x.variant === "production")) expect(e.server).not.toBe(live.server);

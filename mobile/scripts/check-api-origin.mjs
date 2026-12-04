@@ -92,10 +92,10 @@ export const ROUTES = ALL_ROUTES.filter((r) => r.feature === "photos" || r.featu
 export const PAYMENT_ROUTES = ALL_ROUTES.filter((r) => r.feature === "payments");
 export const CAPTURE_ROUTES = ALL_ROUTES.filter((r) => r.feature === "capture");
 
-/** The website origin per app, read from the app's own source (the one place it is defined). */
-export function originsFromSource(src = readFileSync(join(here, "../lib/appleDeletionNative.ts"), "utf8")) {
-  const block = src.match(/DELETION_SERVER[^=]*=\s*\{([\s\S]*?)\};/);
-  if (!block) throw new Error("DELETION_SERVER not found in lib/appleDeletionNative.ts");
+/** The website origin per app, read from the app's own source (lib/apiOrigins.ts, the one place it is defined). */
+export function originsFromSource(src = readFileSync(join(here, "../lib/apiOrigins.ts"), "utf8")) {
+  const block = src.match(/API_ORIGIN[^=]*=\s*\{([\s\S]*?)\};/);
+  if (!block) throw new Error("API_ORIGIN not found in lib/apiOrigins.ts");
   const get = (k) => block[1].match(new RegExp(`${k}:\\s*"([^"]+)"`))?.[1];
   return { live: get("production"), staging: get("staging") };
 }
