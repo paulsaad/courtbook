@@ -197,6 +197,22 @@ jobs:
           if ls supabase/migrations | grep -qE '^009[4-8]_'; then echo "::error::a payment migration (0094–0098) is on this branch: nothing was applied."; exit 1; fi
           if echo "$MIGRATIONS" | tr ', ' '\n\n' | grep -qE '^009[4-8]$'; then echo "::error::0094–0098 (payments) are never applied here: nothing was applied."; exit 1; fi
           if grep -qE '^009[4-8]_' /tmp/applied.txt; then echo "::error::a retired payment migration (0094–0098) is recorded as applied on this database: stop and report. Nothing was applied."; exit 1; fi
+          # The one agreed rollout order for every reviewed step from 0099 (review of #207/#210, 4 Dec): a step is applied
+          # only when EVERY earlier step in this list is recorded and NO later one is. No step can be skipped, and none
+          # can run after a later one. Each step block below calls order_check after its own authorization and ordering
+          # checks and before its preflight, so those keep their messages; this is the single order they all agree with.
+          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114"
+          order_check() {  # <number>
+            local num=$1 o before=yes missing= later=
+            for o in $ORDER; do
+              if [ "$o" = "$num" ]; then before=no; continue; fi
+              if [ $before = yes ]; then grep -q "^${o}_" /tmp/applied.txt || missing="$missing $o"
+              else grep -q "^${o}_" /tmp/applied.txt && later="$later $o"; fi
+            done
+            [ -z "$missing" ] || { echo "::error::$num cannot be applied yet: the agreed order ($ORDER) needs$missing first. Nothing was applied."; exit 1; }
+            [ -z "$later" ] || { echo "::error::$num is out of order: a later step ($later) is already recorded on this database. Stop and report. Nothing was applied."; exit 1; }
+            return 0
+          }
           # M12 payments (0105–0110, then 0114): docs/m12/STAGING-STEPS.md. One per run, only with that migration's OWN
           # authorization phrase ('apply <number> payments on staging'; the staging-db approval alone is not enough), in
           # order (0105 after 0103 and 0104; each later one after the previous; 0114 after 0110), and only if its read-only
@@ -223,6 +239,7 @@ jobs:
               grep -qE "$need" /tmp/applied.txt || { echo "::error::$migm12 needs ${need:1:4} applied first (order: 0103 and 0104, then 0105 … 0110, then 0114). Nothing was applied."; exit 1; }
             done
             prem12=supabase/live/m12_${n}_${migm12}_preflight.sql; postm12=supabase/live/m12_${n}_${migm12}_postcheck.sql
+            order_check "$migm12"
             echo "$migm12: authorized; running the preflight before applying"
             bash .github/scripts/run-check.sh "$DB" "$prem12" part1 \
               || { echo "::error::$migm12 preflight failed: nothing was applied."; exit 1; }
@@ -244,6 +261,7 @@ jobs:
               0104) need='^0102_'; pre050=supabase/live/rebrand_0104_preflight.sql; post050=supabase/live/rebrand_0104_postcheck.sql ;;
             esac
             grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig050 needs the previous step applied first (order: 0093, 0099, 0100, 0101, 0102, then 0103 and 0104, which are independent of each other). Nothing was applied."; exit 1; }
+            order_check "$mig050"
             echo "$mig050: running the preflight before applying"
             bash .github/scripts/run-check.sh "$DB" "$pre050" "$mode050" \
               || { echo "::error::$mig050 preflight failed: nothing was applied."; exit 1; }
@@ -266,6 +284,7 @@ jobs:
             esac
             [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$mig0111 needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
             grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig0111 needs ${need:1:4} applied first. Nothing was applied."; exit 1; }
+            order_check "$mig0111"
             echo "$mig0111: authorized; running the preflight before applying"
             bash .github/scripts/run-check.sh "$DB" "$pre0111" status \
               || { echo "::error::$mig0111 preflight failed: nothing was applied."; exit 1; }

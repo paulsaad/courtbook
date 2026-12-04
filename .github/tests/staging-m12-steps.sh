@@ -91,6 +91,15 @@ ok "a real payment provider configured: the 0105 preflight refuses, nothing appl
 # 5. the seven steps in order, each authorized, preflight, applied, postcheck, recorded; each again refused
 want=""
 for m in 0105 0106 0107 0108 0109 0110 0114; do
+  if [ $m = 0114 ]; then
+    # the agreed rollout order (4 Dec): 0114 comes after 0111 and 0112. Before them it is refused; then both are applied
+    # by their own steps (0111 held), and 0114 follows.
+    out=$(run_step "$APPLY" MIGRATIONS="0114" AUTHORIZE="$(phrase 0114)"); [ $? != 0 ] && echo "$out" | grep -q "needs 0111 0112 first"
+    ok "0114 after 0110 but before 0111 and 0112: refused by the agreed order" $?
+    psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/recovery/0111_pause_photo_uploads.sql >/dev/null
+    out=$(run_step "$APPLY" MIGRATIONS="0111" AUTHORIZE="apply 0111 photo pre-approval on staging"); ok "  0111 applied by its own step (held)" $?
+    out=$(run_step "$APPLY" MIGRATIONS="0112" AUTHORIZE="apply 0112 apple token storage on staging"); ok "  0112 applied by its own step" $?
+  fi
   here=$(fp)
   out=$(run_step "$APPLY" MIGRATIONS="$m" AUTHORIZE="$(phrase $m)"); rc=$?
   want="${want:+$want }$m"

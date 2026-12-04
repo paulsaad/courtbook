@@ -11,7 +11,7 @@ cd "$(dirname "$0")/../.."
 S=courtbook_wfadv; FAILS=0
 export DB="postgresql:///$S" REF=localrehearsal GITHUB_SHA=0000000rehearsal
 ok() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; FAILS=$((FAILS+1)); fi; }
-grep -q 'apply <number> payments on staging' .github/workflows/staging-db.yml && grep -q 'outcome could not be determined (the database did not answer)' .github/workflows/staging-db.yml \
+grep -q 'apply <number> payments on staging' .github/workflows/staging-db.yml && grep -q 'outcome could not be determined' .github/workflows/staging-db.yml \
   || { echo "needs #210 and #212 (run on cand/4dec-integration)"; exit 2; }
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"; psql -q -d postgres -c "drop database if exists $S" >/dev/null 2>&1' EXIT
 REAL=$(command -v psql)
@@ -101,8 +101,21 @@ P -c "update clubs set payment_mode = 'at_desk' where id = '$nd'" >/dev/null
 
 # 8. the rest of the sequence still goes through, in order
 for m in 0108 0109 0110; do out=$(run $m "$(ph $m)"); ok "apply $m" $?; done
-out=$(run 0114 "$(ph 0114)"); ok "apply 0114 (0111 and 0112 not required by it)" $?
-[ "$(applied)" = "0103 0104 0105 0106 0107 0108 0109 0110 0114" ]; ok "recorded exactly: 0103 0104 0105 … 0110 0114" $?
+# the agreed rollout order (review of #207/#210, 4 Dec): 0114 only after 0111 and 0112; 0112 only after 0111
+s110=$(fp); out=$(run 0114 "$(ph 0114)"); rc=$?
+[ $rc != 0 ] && echo "$out" | grep -q "needs 0111 0112 first" && [ "$(fp)" = "$s110" ]; ok "0114 before 0111 and 0112: refused by the agreed order, nothing applied" $?
+out=$(run 0112 "apply 0112 apple token storage on staging"); rc=$?
+[ $rc != 0 ] && echo "$out" | grep -q "needs 0111 first" && [ "$(fp)" = "$s110" ]; ok "0112 before 0111: refused by the agreed order, nothing applied" $?
+# a later step recorded on the database (as if applied out of band): the earlier one is refused as out of order
+P -c "insert into staging_meta.applied (name) values ('0112_planted_rehearsal.sql')" >/dev/null
+out=$(run 0111 "apply 0111 photo pre-approval on staging"); rc=$?
+P -c "delete from staging_meta.applied where name = '0112_planted_rehearsal.sql'" >/dev/null
+[ $rc != 0 ] && echo "$out" | grep -q "out of order: a later step ( 0112) is already recorded" && [ "$(fp)" = "$s110" ]; ok "a later step already recorded: the earlier one is refused as out of order" $?
+P -f supabase/recovery/0111_pause_photo_uploads.sql >/dev/null
+out=$(run 0111 "apply 0111 photo pre-approval on staging"); ok "apply 0111 (held)" $?
+out=$(run 0112 "apply 0112 apple token storage on staging"); ok "apply 0112" $?
+out=$(run 0114 "$(ph 0114)"); ok "apply 0114, last" $?
+[ "$(applied)" = "0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114" ]; ok "recorded exactly, in the agreed order: 0103 0104 0105 … 0110 0111 0112 0114" $?
 
 echo; [ $FAILS = 0 ] && echo "STAGING MIGRATION ADVERSARIAL REHEARSAL: PASS" || echo "STAGING MIGRATION ADVERSARIAL REHEARSAL: $FAILS FAILED"
 exit $((FAILS > 0))
