@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { noticeText } from "@/lib/noticeText";
 import { useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
@@ -51,7 +52,7 @@ export default function ActivityList({ initial }: { initial: Note[] }) {
           <li key={n.id} className="flex items-start">
             <Link href={n.match_id ? `/matches/${n.match_id}` : "/"} className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3 ${n.read_at ? "" : "bg-turf-soft/40"}`}>
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cedar" style={{ opacity: n.read_at ? 0 : 1 }} aria-hidden="true" />
-              <span className="min-w-0 flex-1">{!n.read_at && <span className="sr-only">New: </span>}<span data-body className={`block text-[15px] ${n.read_at ? "" : "font-semibold"}`}>{n.body}</span><span className="block text-xs text-muted">{formatInTimeZone(new Date(n.created_at), "Asia/Beirut", "EEE d MMM HH:mm")}</span></span>
+              <span className="min-w-0 flex-1">{!n.read_at && <span className="sr-only">New: </span>}<span data-body className={`block text-[15px] ${n.read_at ? "" : "font-semibold"}`}>{noticeText(n)}</span><span className="block text-xs text-muted">{formatInTimeZone(new Date(n.created_at), "Asia/Beirut", "EEE d MMM HH:mm")}</span></span>
             </Link>
             <button onClick={() => remove(n.id)} aria-label="Delete this item" className="px-4 py-4 text-muted">✕</button>
           </li>

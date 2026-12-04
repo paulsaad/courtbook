@@ -78,3 +78,18 @@ describe("joining a game asks for the name at that moment", () => {
     expect(screen.getByRole("button", { name: "Join" })).toBeTruthy();
   });
 });
+
+describe("chat asks for the name too (a member whose profile has no name)", () => {
+  Element.prototype.scrollIntoView = vi.fn();
+  it("no name: no message box; a link to the name step that returns to this game", async () => {
+    const { default: MatchChat } = await import("@/app/matches/[id]/MatchChat");
+    render(<MatchChat matchId="m1" meId="new" tz="Asia/Beirut" initial={[]} finished={false} hidden={false} hasName={false} />);
+    expect(screen.queryByLabelText("Message")).toBeNull();
+    expect(screen.getByText("Add your name to chat").getAttribute("href")).toBe("/profile?next=%2Fmatches%2Fm1");
+  });
+  it("with a name: the message box as before", async () => {
+    const { default: MatchChat } = await import("@/app/matches/[id]/MatchChat");
+    render(<MatchChat matchId="m1" meId="new" tz="Asia/Beirut" initial={[]} finished={false} hidden={false} hasName />);
+    expect(screen.getByLabelText("Message")).toBeTruthy();
+  });
+});

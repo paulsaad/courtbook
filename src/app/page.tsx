@@ -8,6 +8,7 @@ import InstallHint from "@/components/InstallHint";
 import HomeClient from "@/components/HomeClient";
 import type { OpenMatch } from "@/components/Discover";
 import { agendaPill, type AgendaRow } from "@/lib/agenda";
+import { gameTitle } from "@/lib/noticeText";
 import { nextHeading } from "@/lib/labels";
 
 const TZ = "Asia/Beirut";
@@ -38,7 +39,7 @@ export default async function Home() {
   const next = nx && (() => {
     const tz = nx.timezone ?? TZ;
     const when = `${formatInTimeZone(new Date(nx.start_at), tz, "EEE d MMM")} · ${formatInTimeZone(new Date(nx.start_at), tz, "HH:mm")}${nx.end_at ? `–${formatInTimeZone(new Date(nx.end_at), tz, "HH:mm")}` : ""}`;
-    const [status, pillCls] = agendaPill(nx);   // the app's words (Aux, 4 Dec): Confirmed, Joined, Requested, Your game
+    const [status, pillCls] = agendaPill(nx);   // the app's words (Aux, 4 Dec): Confirmed, You're organising, Joined, Requested
     return (
       <Link href={nx.kind === "booking" ? `/bookings/${nx.id}` : `/matches/${nx.id}`} data-testid="home-next"
         className="card flex flex-col gap-2 p-4 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf lg:gap-3 lg:p-7">
@@ -47,7 +48,7 @@ export default async function Home() {
           <span className={`rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${pillCls}`}>{status}</span>
         </div>
         <div className="text-[19px] font-bold lg:text-[28px]">{when}</div>
-        <div className="text-[14px] text-muted lg:text-[16px]">{nx.title ?? (nx.kind === "booking" ? "Court" : "Game")} · {nx.club_name}</div>
+        <div className="text-[14px] text-muted lg:text-[16px]">{(nx.kind === "booking" ? nx.title : gameTitle(nx.title)) ?? (nx.kind === "booking" ? "Court" : "Game")} · {nx.club_name}</div>
       </Link>
     );
   })();

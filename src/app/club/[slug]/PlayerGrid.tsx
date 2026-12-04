@@ -199,35 +199,43 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
     holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn, busy });
 
   const courtHead = (c: Court, extra = "") => (
-    <div key={c.id} className={`px-1 text-center text-sm ${extra}`}><div className="font-medium leading-tight">{c.name}</div><div className="text-xs text-muted">{sportLabel(c.sport, sportNames[c.sport])}</div></div>
+    <div key={c.id} className={`px-1 text-center ${extra}`}><div className="text-[14px] font-semibold leading-tight">{c.name}</div><div className="text-[12px] text-muted">{sportLabel(c.sport, sportNames[c.sport])}</div></div>
   );
 
   return (
     <>
       {/* date strip */}
-      <div ref={stripRef} className="mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
+      <div ref={stripRef} className="mt-4 flex gap-2 overflow-x-auto px-4 pb-2 pt-1 lg:px-0">
         {days.map((d) => {
           const on = d === date;
           return (
-            <button key={d} data-on={on} onClick={() => changeDate(d)} className={`flex w-12 shrink-0 flex-col items-center rounded-2xl border py-2 ${on ? "border-turf bg-turf text-white shadow-[inset_0_-3px_0_#ff0000]" : "border-grid bg-white"}`}>
-              <span className={`text-[11px] uppercase ${on ? "opacity-80" : "text-muted"}`}>{d === today ? "Today" : formatInTimeZone(dayOf(d), club.timezone, "EEE")}</span>
-              <span className="text-lg font-semibold leading-tight">{formatInTimeZone(dayOf(d), club.timezone, "d")}</span>
-              <span className={`text-[10px] ${on ? "opacity-80" : "text-muted"}`}>{formatInTimeZone(dayOf(d), club.timezone, "MMM")}</span>
+            <button key={d} data-on={on} aria-pressed={on} onClick={() => changeDate(d)} className={`flex w-[52px] shrink-0 flex-col items-center rounded-xl py-2 ${on ? "bg-turf text-white shadow-[inset_0_-3px_0_#ff0000]" : "bg-white text-ink shadow-[var(--shadow-card)]"}`}>
+              <span className={`text-[11px] font-semibold uppercase ${on ? "text-[#b9d6c7]" : "text-muted"}`}>{d === today ? "Today" : formatInTimeZone(dayOf(d), club.timezone, "EEE")}</span>
+              <span className="text-[18px] font-bold leading-tight">{formatInTimeZone(dayOf(d), club.timezone, "d")}</span>
+              <span className={`text-[10px] font-medium uppercase ${on ? "text-[#b9d6c7]" : "text-muted"}`}>{formatInTimeZone(dayOf(d), club.timezone, "MMM")}</span>
             </button>
           );
         })}
       </div>
 
       {sports.length > 1 && (
-        <div className="mt-2 flex gap-2 overflow-x-auto px-4">
+        <div className="mt-2 flex gap-2 overflow-x-auto px-4 lg:px-0">
           <button onClick={() => { setSport(null); setPick(null); }} className={chip(!sport)}>All</button>
           {sports.map((sp) => <button key={sp} onClick={() => { setSport(sp); setPick(null); }} className={chip(sport === sp)}>{sportLabel(sp, sportNames[sp])}</button>)}
         </div>
       )}
 
-      <p className="px-4 pt-2 text-xs text-muted">Book {fmtDur(club.min_booking_minutes)} to {fmtDur(club.max_booking_minutes)} · tap a free slot{courts.length > 2 && <span className="lg:hidden"> · swipe sideways for all {courts.length} courts</span>}{loading ? " · loading…" : ""}</p>
-      {failed && <p className="mx-4 mt-2 flex items-center justify-between rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">Could not load availability. <button onClick={() => setTick((n) => n + 1)} className="font-medium underline">Retry</button></p>}
-      {notice && <p className="mx-4 mt-2 rounded-xl bg-sand-soft px-3 py-2 text-sm">{notice}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-3 lg:px-0">
+        <p className="text-[13px] text-muted">Book {fmtDur(club.min_booking_minutes)} to {fmtDur(club.max_booking_minutes)} · tap a free time{courts.length > 2 && <span className="lg:hidden"> · swipe sideways for all {courts.length} courts</span>}{loading ? " · loading…" : ""}</p>
+        {/* the legend says in words what each colour means */}
+        <p className="flex items-center gap-3 text-[12px] text-muted" aria-hidden="true">
+          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[4px] border border-[#cfe3d8] bg-[#f3f8f5]" />Free</span>
+          <span className="flex items-center gap-1.5"><span className="hatch h-3 w-3 rounded-[4px] bg-slate-soft" />Booked</span>
+          <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-[4px] bg-turf" />Your choice</span>
+        </p>
+      </div>
+      {failed && <p className="mx-4 mt-2 flex items-center justify-between rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger lg:mx-0">Could not load availability. <button onClick={() => setTick((n) => n + 1)} className="font-medium underline">Retry</button></p>}
+      {notice && <p className="mx-4 mt-2 rounded-xl bg-sand-soft px-3.5 py-2.5 text-sm lg:mx-0">{notice}</p>}
 
       {hold && (
         <Link href={`/pay/${hold.booking_id}`} className="mx-4 mt-2 flex items-center justify-between rounded-xl bg-turf px-4 py-3 text-sm text-white">
@@ -245,16 +253,16 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
           </div>
         </div>
       </div>
-      <div className={`flex-1 overflow-x-auto pb-28 pl-0 pr-2 lg:pl-2 lg:pt-2 ${known ? "" : "opacity-60"}`} onScroll={(e) => { if (namesRef.current) namesRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
+      <div className={`card mx-2 mt-2 flex-1 overflow-x-auto pb-4 pl-0 pr-2 pt-1 mb-28 lg:mx-0 lg:pl-2 lg:pt-3 ${known ? "" : "opacity-60"}`} onScroll={(e) => { if (namesRef.current) namesRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
         <div className="flex min-w-max">
           {/* time axis: pinned on the left while the courts scroll sideways */}
-          <div className="sticky left-0 z-[8] w-[3.75rem] shrink-0 bg-paper lg:mt-9 lg:w-12" style={{ height: times.length * ROW_PX }}>
-            {times.map((t, i) => i % labelEvery === 0 && <div key={t} className="absolute right-1.5 -translate-y-1/2 whitespace-nowrap text-xs text-muted lg:right-2" style={{ top: i * ROW_PX }}>{t}</div>)}
+          <div className="sticky left-0 z-[8] w-[3.75rem] shrink-0 bg-white lg:mt-11 lg:w-14" style={{ height: times.length * ROW_PX }}>
+            {times.map((t, i) => i % labelEvery === 0 && <div key={t} className="absolute right-2 -translate-y-1/2 whitespace-nowrap text-[12px] font-medium tabular-nums text-muted" style={{ top: i * ROW_PX }}>{t}</div>)}
           </div>
           <div className="grid flex-1 gap-x-1.5" style={{ gridTemplateColumns: `repeat(${courts.length}, minmax(6.5rem, 1fr))` }}>
-            {courts.map((c) => courtHead(c, "h-9 max-lg:sr-only"))}
+            {courts.map((c) => courtHead(c, "h-11 max-lg:sr-only"))}
             {courts.map((c) => (
-              <div key={c.id} className="relative rounded-lg border border-grid bg-white" style={{ height: times.length * ROW_PX }}>
+              <div key={c.id} className="relative overflow-hidden rounded-xl border border-[#e3e8e4] bg-[#f3f8f5]" style={{ height: times.length * ROW_PX }}>
                 {times.map((t, i) => {
                   const taken = isTaken(c.id, t);
                   const past = isPast(t);
@@ -274,9 +282,9 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
                     <button key={t} disabled={!bookable} aria-label={`${c.name}, ${t}, ${state}`} aria-pressed={bookable ? selected : undefined}
                       onClick={() => { setPick({ courtId: c.id, time: t }); setSlots(Math.min(startSlots, freeRun(c.id, t))); setQuote({ state: "loading" }); setError(null); setNotice(null); }}
                       className={`absolute inset-x-0 border-t text-xs first:border-t-0 ${i % labelEvery === 0 ? "border-grid" : "border-dashed border-grid/50"} ${
-                        selected ? "bg-turf text-white" : taken ? "hatch bg-slate-soft text-muted" : past ? "bg-paper text-muted/60" : bookable ? "active:bg-turf-soft" : "text-muted/60"}`}
+                        selected ? "bg-turf font-semibold text-white" : taken ? "hatch bg-slate-soft text-muted" : past ? "bg-[#eef0ed] text-muted/60" : bookable ? "hover:bg-turf-soft active:bg-turf-soft focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-turf" : "bg-white text-muted/60"}`}
                       style={{ top: i * ROW_PX, height: ROW_PX }}>
-                      {taken && i % labelEvery === 0 ? "Booked" : ""}
+                      {taken && i % labelEvery === 0 ? "Booked" : selected && t === pick?.time ? `${t}–${endLabel(t, slots)}` : ""}
                     </button>
                   );
                 })}
@@ -287,30 +295,34 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
       </div>
 
       {pick && (
-        <div ref={dialogRef} role="dialog" aria-modal="false" aria-label="Book this time" className="sheet-enter fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg rounded-t-2xl border-t border-grid bg-white px-5 pb-8 pt-4 shadow-2xl lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-[420px] lg:rounded-2xl lg:border">
-          {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-lg font-semibold">{allCourts.find((c) => c.id === pick.courtId)?.name} · {pick.time}–{endLabel(pick.time, slots)}</h2>
-            <button disabled={busy} onClick={() => setPick(null)} className="text-sm text-muted disabled:opacity-50">Close</button>
+        <div ref={dialogRef} role="dialog" aria-modal="false" aria-label="Book this time" className="sheet-enter fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg rounded-t-[22px] bg-white px-5 pb-8 pt-3 shadow-[0_-12px_40px_rgba(0,42,25,0.16)] lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-[420px] lg:rounded-[20px] lg:pt-5">
+          <span aria-hidden="true" className="mx-auto mb-3 block h-1 w-10 rounded-full bg-[#d5d9d6] lg:hidden" />
+          {error && <p role="alert" className="mb-3 rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{error}</p>}
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">Your booking</p>
+              <h2 className="mt-1 text-[20px] font-bold tabular-nums">{pick.time}–{endLabel(pick.time, slots)} · {allCourts.find((c) => c.id === pick.courtId)?.name}</h2>
+            </div>
+            <button disabled={busy} onClick={() => setPick(null)} className="min-h-11 px-1 text-sm font-semibold text-muted disabled:opacity-50">Close</button>
           </div>
-          <p className="text-sm text-muted">{date === today ? "Today" : formatInTimeZone(dayOf(date), club.timezone, "EEEE d MMMM")}</p>
+          <p className="text-[14px] text-muted">{date === today ? "Today" : formatInTimeZone(dayOf(date), club.timezone, "EEEE d MMMM")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {lengths.map((m) => m / club.slot_minutes).filter((n) => n <= maxSlotsHere).map((n) => (
-              <button key={n} onClick={() => { setSlots(n); setQuote({ state: "loading" }); }} className={`rounded-xl border px-3 py-2 text-sm ${slots === n ? "border-turf bg-turf text-white" : "border-grid"}`}>{fmtDur(n * club.slot_minutes)}</button>
+              <button key={n} onClick={() => { setSlots(n); setQuote({ state: "loading" }); }} aria-pressed={slots === n} className={`chip ${slots === n ? "chip-on" : ""}`}>{fmtDur(n * club.slot_minutes)}</button>
             ))}
           </div>
           {quote.state === "error" ? (
-            <p className="mt-4 flex items-center justify-between rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{quote.message}{quote.message.startsWith("Could") && <button onClick={() => { setQuote({ state: "loading" }); setQuoteTick((n) => n + 1); }} className="font-medium underline">Retry</button>}</p>
+            <p className="mt-4 flex items-center justify-between rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{quote.message}{quote.message.startsWith("Could") && <button onClick={() => { setQuote({ state: "loading" }); setQuoteTick((n) => n + 1); }} className="font-medium underline">Retry</button>}</p>
           ) : (
-            <div className="mt-4 flex items-center justify-between text-sm">
+            <div className="mt-4 flex items-center justify-between border-t border-grid pt-3 text-[15px]">
               <span className="text-muted">{panel.priceLine}</span>
-              <span className="text-lg font-semibold">{panel.total}</span>
+              <span className="text-[20px] font-bold">{panel.total}</span>
             </div>
           )}
-          <button disabled={busy || quote.state !== "ok" || !known || slots < minSlots || slots > maxSlotsHere} onClick={reserve} className="mt-3 w-full rounded-xl bg-action py-3.5 font-medium text-white disabled:opacity-50">
+          <button disabled={busy || quote.state !== "ok" || !known || slots < minSlots || slots > maxSlotsHere} onClick={reserve} className="btn btn-primary mt-3 disabled:opacity-50">
             {panel.button}
           </button>
-          <p className="mt-2 text-center text-xs text-muted">{panel.footnote}</p>
+          <p className="mt-2 text-center text-[13px] text-muted">{panel.footnote}</p>
         </div>
       )}
     </>

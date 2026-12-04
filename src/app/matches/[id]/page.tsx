@@ -52,7 +52,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-24">
-      <div className="flex justify-between text-sm"><Link href="/play" className="text-muted">‹ Find a game</Link><Link href={`/club/${m.club_slug}/matches`} className="font-semibold text-turf">Games at {m.club_name} ›</Link></div>
+      <div className="flex justify-between text-sm"><Link href="/play" className="text-muted">‹ Find a game</Link><Link href={`/club/${m.club_slug}/matches`} className="font-semibold text-turf">Club games ›</Link></div>
       <NoticesRead marked={marked.join(",")} />
       <h1 className="sr-only">Game</h1>
       <GameHero m={m} tz={tz} sportName={(sportRow as { name_en?: string } | null)?.name_en} />
@@ -72,7 +72,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         )}
       </section>
       <MatchActions m={m} participants={participants} hasName={!!(me as { name?: string | null } | null)?.name} />
-      {member && m.status !== "cancelled" && <MatchChat matchId={id} meId={user.id} tz={tz} finished={finished} hidden={!!hidden} initial={(msgs ?? []) as { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean }[]} />}
+      {member && m.status !== "cancelled" && <MatchChat matchId={id} meId={user.id} tz={tz} finished={finished} hidden={!!hidden} hasName={!!(me as { name?: string | null } | null)?.name} initial={(msgs ?? []) as { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean }[]} />}
     </main>
   );
 }

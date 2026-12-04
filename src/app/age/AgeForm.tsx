@@ -59,7 +59,9 @@ export default function AgeForm({ next, email = null }: { next: string; email?: 
             <button type="button" onClick={() => setUnder(true)} disabled={busy} className="btn btn-secondary">No, I am under 18</button>
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}
             {signedInAs}
-            <LegalLinks className="justify-center" />
+            {/* as the app (#234): an account that has not answered can still delete itself; the question is unchanged */}
+            <Link href="/profile#account" className="self-center text-[14px] font-semibold text-danger">Delete my account</Link>
+            <LegalLinks current="/delete-account" className="justify-center" />
           </div>
         )}
       </section>

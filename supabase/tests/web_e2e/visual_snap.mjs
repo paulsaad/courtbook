@@ -42,6 +42,10 @@ const PAGES = [
   ["profile-new", "Profile, new account (no name)", "fresh", "/profile", null, true],
   ["name-step", "Name step (asked at Join or Post)", "fresh", `/profile?next=${encodeURIComponent(`/matches/${ids.match}`)}`, null, true],
   ["courts", "Courts", "player", "/courts", null, true],
+  ["club-slot", "Booking 1: choose a time", "player", "/club/batroun", "slot", true],
+  ["details", "Booking 2: details (first booking)", "fresh", "/details?next=%2Fclub%2Fbatroun", null, true],
+  ["booked", "Booking 3: confirmed", "joe", "/club/batroun", "reserve", true],
+  ["cancel", "Booking 4: cancel", "player", `/bookings/${ids.booking}`, "cancel", true],
   ["club", "Club", "player", "/club/batroun", null, true],
   ["play", "Find a game", "player", "/play", null, true],
   ["game", "Game", "player", `/matches/${ids.match}`, null, true],
@@ -50,7 +54,7 @@ const PAGES = [
   ["notifications", "Notifications", "player", "/notifications", null, true],
   ["coaches", "Coaches", "player", "/coaches", null, true],
 ];
-const WHO = { player: ids.player, fresh: "e2e00000-0000-4000-8000-000000000003" };
+const WHO = { player: ids.player, fresh: "e2e00000-0000-4000-8000-000000000003", joe: "e2e00000-0000-4000-8000-000000000006" };
 const linkTarget = new Map();   // "who|path" -> key, for links between captured pages
 for (const [key, , who, p, action] of PAGES) if (!action) linkTarget.set(`${who ?? ""}|${p}`, key);
 
@@ -65,6 +69,23 @@ async function act(page, action) {
   if (action === "code") { await page.fill('input[type="email"]', "player@example.com"); await page.evaluate(() => {}); }
   if (action === "under18") await page.getByText("No, I am under 18").click();
   if (action === "menu") await page.locator('header button[aria-haspopup="menu"]').click();
+  if (action === "slot" || action === "reserve") {
+    // a free evening time when there is one (the grid scrolls to it), otherwise the first free time
+    const free = page.locator('button[aria-label$=", free"]');
+    const evening = page.locator('button[aria-label*=", 19:00, free"], button[aria-label*=", 20:00, free"]');
+    await ((await evening.count()) ? evening.first() : free.first()).click();
+    await page.getByRole("dialog", { name: "Book this time" }).waitFor();
+  }
+  if (action === "reserve") {
+    await page.getByRole("dialog", { name: "Book this time" }).getByRole("button", { name: /^Reserve/ }).click();
+    await page.waitForURL(/\/bookings\//, { timeout: 20000 }).catch(async (e) => {
+      await page.screenshot({ path: path.join(OUT, "reserve-failed.png") });
+      console.error("reserve did not open the booking:", (await page.getByRole("dialog").allInnerTexts()).join(" | ").slice(0, 400));
+      throw e;
+    });
+    await page.waitForLoadState("networkidle");
+  }
+  if (action === "cancel") await page.getByRole("button", { name: "Cancel booking" }).click();
   await page.waitForTimeout(300);
 }
 

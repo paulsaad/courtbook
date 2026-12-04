@@ -94,4 +94,15 @@ $PSQL -q -d "$API_DB" -c "do \$\$ begin if to_regclass('public.photo_moderators'
 $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 -f supabase/tests/web_e2e/preview_fees.sql >/dev/null || { echo "fee fixtures failed"; exit 2; }
 FEES=$($PSQL -At -d "$API_DB" -c "select count(*) from bookings where id in ('e2e0f000-0000-4000-8000-000000000001', 'e2e0f000-0000-4000-8000-000000000002')")
 export PREVIEW_IDS="{\"fees\":$([ "$FEES" = 2 ] && echo true || echo false),\"booking\":\"$BOOKING_ID\",\"match\":\"$MATCH_ID\",\"day\":\"$DAY\",\"player\":\"e2e00000-0000-4000-8000-000000000005\",\"staff\":\"e2e00000-0000-4000-8000-000000000001\",\"admin\":\"e2e00000-0000-4000-8000-000000000007\"}"
+# visual review fixtures (local scratch only): Joe has joined Omar's game and the two have chatted, yesterday and today
+$PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 <<SQL >/dev/null || { echo "chat fixtures failed"; exit 2; }
+set session_replication_role = replica;
+insert into match_players (match_id, profile_id, status) values ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'accepted') on conflict do nothing;
+insert into match_messages (match_id, profile_id, body, created_at) values
+  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000005', 'Court is booked for 20:00. Who has balls?', now() - interval '1 day 2 hours'),
+  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'I can bring a new can.', now() - interval '1 day 1 hour 50 minutes'),
+  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'Is it doubles or singles?', now() - interval '1 day 1 hour 49 minutes'),
+  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000005', 'Doubles. One more player and we are full.', now() - interval '40 minutes'),
+  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'See you at the desk at 19:50.', now() - interval '12 minutes');
+SQL
 node supabase/tests/web_e2e/visual_snap.mjs
