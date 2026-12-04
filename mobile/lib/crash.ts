@@ -94,6 +94,8 @@ export const API_SEGMENTS = new Set([
   "set_player_level",
   // coaches in the app (30 Nov)
   "coach_availability", "coach_card", "coaches_directory",
+  // profile pictures in the app (B3, 2 Dec): names of database functions only, never an image or a player
+  "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "player_photo", "remove_player_photo",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app)$/;
 

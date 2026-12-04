@@ -56,6 +56,22 @@ export const REPORT_REASONS: { key: ReportReason; label: string }[] = [
   { key: "other", label: "Something else" },
 ];
 export const REPORT_NOTE_MAX = 500;
+
+/**
+ * B3: reporting a player can name their profile picture. The server copies the reported player's photo into every
+ * player report as evidence (0101), so this needs no new reason in the database: it is sent as "inappropriate" with
+ * the note starting "Profile photo." so the moderator knows what to look at.
+ */
+export type ReportChoice = ReportReason | "photo";
+export const PHOTO_REPORT = { key: "photo" as const, label: "Inappropriate profile photo" };
+export const PLAYER_REPORT_REASONS: { key: ReportChoice; label: string }[] = [
+  ...REPORT_REASONS.slice(0, 3), PHOTO_REPORT, ...REPORT_REASONS.slice(3),
+];
+export function reportArgs(choice: ReportChoice, note: string): { reason: ReportReason; note: string } {
+  if (choice !== "photo") return { reason: choice, note };
+  const n = note.trim();
+  return { reason: "inappropriate", note: `Profile photo.${n ? ` ${n}` : ""}`.slice(0, REPORT_NOTE_MAX) };
+}
 export const REPORT_THANKS = "Thanks for reporting this. We review every report and act when our community rules are broken.";
 export const REPORT_BLOCK_OFFER = "You can also block this player now.";
 export const REPORT_DANGER = "If anyone is in danger, contact the police or emergency services now.";
@@ -128,9 +144,10 @@ export function useBlockedPlayers(enabled: boolean) {
   });
 }
 
-/** After a block or unblock: my list, and every board and game (blocked organisers' games are hidden). */
+/** After a block or unblock: my list, every board and game (blocked organisers' games are hidden), and photo visibility. */
 export function afterBlockChange(qc: ReturnType<typeof useQueryClient>) {
-  for (const k of [blockedKey, ["games"], ["club-games"], ["game"]]) void qc.invalidateQueries({ queryKey: k });
+  // photo-versions: a blocked player's photo is gone from every open game and chat at once (review of #194, 3 Dec)
+  for (const k of [blockedKey, ["games"], ["club-games"], ["game"], ["photo-versions"]]) void qc.invalidateQueries({ queryKey: k });
 }
 
 /**
