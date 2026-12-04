@@ -45,6 +45,12 @@ Derived files:
   mobile/assets/brand/website-logo.png      copy of 06_Website/MatchSlot_Website_A.png (Home header, on its own dark tile)
   mobile/assets/brand/logo-light.png        09_Transparent/MatchSlot_Emerald_B.png (Transparent B, light surfaces) resized
                                             1254 → 512 with its alpha (sign-in screen, shown at most 160 dp)
+  brand/exports/emblem-on-light.png         the standalone emblem of 09_Transparent/MatchSlot_Emerald_B.png (emerald clock
+                                            ring, for light surfaces): crop of its own pixels above the lettering, at
+                                            native scale (canonical, shared with the website)
+  brand/exports/emblem-on-dark.png          the same from 09_Transparent/MatchSlot_White_A.png (white ring, dark surfaces)
+  mobile/assets/brand/emblem-on-light.png   emblem-on-light resized to 512 px on its longest side (Home header, 120 dp)
+  mobile/assets/brand/emblem-on-dark.png    emblem-on-dark resized the same (dark bands, 128 dp)
 """
 import hashlib
 import io
@@ -72,6 +78,8 @@ MATTE_TAPER = 40             # px over which the artwork's own light and shadow 
 EDGE_BAND = 24               # softening (px) of the background layer's margins beyond the visible 72 dp
 SPLASH_MARGIN = 48           # px of the splash's own background kept around the composition (iOS crop)
 SPLASH_THRESHOLD = 30        # summed RGB difference from the background that counts as composition
+EMBLEM_ALPHA = 8             # alpha above which a transparent master's pixel is part of the emblem (its edge fringe below)
+EMBLEM_APP_PX = 512          # longest side of the app copies (shown at most 128 dp: 384 px at 3x)
 
 
 def hexrgb(h):
@@ -217,7 +225,31 @@ def outputs():
         # in-app branding (components/Brand.tsx)
         "mobile/assets/brand/website-logo.png": (SRC / "06_Website/MatchSlot_Website_A.png").read_bytes(),
         "mobile/assets/brand/logo-light.png": png(Image.open(SRC / "09_Transparent/MatchSlot_Emerald_B.png").convert("RGBA").resize((512, 512), Image.LANCZOS)),
+        # the canonical standalone emblem pair, shared by the website and the apps (Paul, 4 Dec)
+        "brand/exports/emblem-on-light.png": png(emblem("MatchSlot_Emerald_B.png")),
+        "brand/exports/emblem-on-dark.png": png(emblem("MatchSlot_White_A.png")),
+        "mobile/assets/brand/emblem-on-light.png": png(app_size(emblem("MatchSlot_Emerald_B.png"))),
+        "mobile/assets/brand/emblem-on-dark.png": png(app_size(emblem("MatchSlot_White_A.png"))),
     }
+
+
+def emblem(name):
+    """The standalone emblem of a transparent master (09_Transparent): crop of the master's own pixels above the
+    wordmark, cut at the first fully transparent row band below the emblem, then trimmed to the emblem's visible
+    pixels (alpha > EMBLEM_ALPHA). Nothing is resized, recoloured or retouched."""
+    m = Image.open(SRC / "09_Transparent" / name).convert("RGBA")
+    assert m.size == (1254, 1254)
+    a = np.asarray(m)[:, :, 3]
+    rows = (a > EMBLEM_ALPHA).sum(axis=1)
+    cut = next(y for y in range(800, 1100) if rows[y] == 0)          # the empty band between emblem and lettering
+    ys, xs = np.nonzero(a[:cut] > EMBLEM_ALPHA)
+    return m.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+
+
+def app_size(im, longest=EMBLEM_APP_PX):
+    w, h = im.size
+    k = longest / max(w, h)
+    return im.resize((round(w * k), round(h * k)), Image.LANCZOS)
 
 
 def same_pixels(a, b):
