@@ -151,7 +151,8 @@ export function refundRows(read: "loading" | "failed" | "ready", r: BookingMoney
  * as the booking page does (review of #234, 5 Dec), never from the club's current payment mode, which may have changed
  * since the booking was made:
  *  - no payment record (read successfully): the court is paid at the club ("at_club");
- *  - a fee_only record: the court is paid at the club and the MatchSlot booking fee was taken online ("fee_only");
+ *  - a fee_only record with the booking's own fee above $0: the court is paid at the club and the MatchSlot booking fee was
+ *    taken online ("fee_only"); with a $0 fee nothing was kept, so it reads as "at_club" (as on the website, #235);
  *  - any other record: paid in the app ("online");
  *  - the payment records could not be read: "unknown", and the line makes no payment claim.
  */
@@ -165,18 +166,18 @@ export function useCourtTerms(ids: string[]) {
     enabled: ids.length > 0,
     staleTime: 60_000,
     queryFn: async (): Promise<Record<string, CourtTerms>> => {
-      const { data, error } = await supabase.from("bookings").select("id, price_usd, clubs(cancel_cutoff_hours)").in("id", ids);
+      const { data, error } = await supabase.from("bookings").select("id, price_usd, fee_usd, clubs(cancel_cutoff_hours)").in("id", ids);
       if (error) throw error;
       // the payment records, read on their own: a failed read leaves every line without a payment claim. "*" as usePayment
       // does: `kind` exists only from 0105 on; missing = "court_and_fee" (paid in the app).
       const pays = await supabase.from("payments").select("*").in("booking_id", ids);
       const kinds = pays.error ? null : new Map(((pays.data ?? []) as Record<string, unknown>[]).map((p) => [String(p.booking_id), typeof p.kind === "string" ? p.kind : "court_and_fee"]));
       const out: Record<string, CourtTerms> = {};
-      for (const r of (data ?? []) as unknown as { id: string; price_usd: number | string | null; clubs: { cancel_cutoff_hours: number } | null }[]) {
+      for (const r of (data ?? []) as unknown as { id: string; price_usd: number | string | null; fee_usd: number | string | null; clubs: { cancel_cutoff_hours: number } | null }[]) {
         if (!r.clubs) continue;
         const price = r.price_usd == null || r.price_usd === "" ? null : Number(r.price_usd);
         const kind = kinds?.get(r.id);
-        const pay: CourtPay = !kinds ? "unknown" : kind === undefined ? "at_club" : kind === "fee_only" ? "fee_only" : "online";
+        const pay: CourtPay = !kinds ? "unknown" : kind === undefined ? "at_club" : kind === "fee_only" ? (Number(r.fee_usd ?? 0) > 0 ? "fee_only" : "at_club") : "online";
         out[r.id] = { price: price != null && Number.isFinite(price) ? price : null, cutoffHours: r.clubs.cancel_cutoff_hours, pay };
       }
       return out;
