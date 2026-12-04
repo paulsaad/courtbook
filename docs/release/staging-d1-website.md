@@ -1,6 +1,14 @@
 # D1: the 0.6.0 staging website, exact procedure (prepared 4 Dec, NOT authorized)
 
-**Status:** prepared only. Nothing is deployed and no variable is changed. Each step is Paul's approval. D1 follows S16 (done: `int/pilot-26nov-staging` @ `3ff4db20`) and G2-0/G2-1 (`staging-g2-deletion-worker.md`).
+**Status:** prepared only, **not authorized**. Nothing is deployed and no variable is changed. Each step is Paul's approval.
+
+**Preconditions:**
+- S16 is done (`int/pilot-26nov-staging` @ `3ff4db20`).
+- G2-0 is done.
+- **G2-D is done:** the `deletion-retry` schedule is disabled.
+- **The 4 Dec safety checks are accepted**, including the reconciliation of the two `done` deletion records (`staging-g2-deletion-worker.md`).
+
+A static schedule keeps its disabled state across deployments, so D1 does not run the new worker code on its own.
 
 ## What gets deployed
 | | Value |
@@ -9,7 +17,7 @@
 | **D1 commit** (branch `cand/staging-web-060`) | `b70db2f3ce0aff12fb3ab001c578dd22fe68ca7e`: tree `3f356c8a…` (= the build head), parents `3d17d7a` (today's `staging-web`) and `3ff4db20`. It **fast-forwards** `staging-web` |
 | **Rollback commit** (branch `cand/staging-web-060-rollback`) | `3dce4f767987843cbe8689c1ad17319ec4b1fae2`: tree `88ea61b4…` (= `3d17d7a`'s, today's website), parent the D1 commit. Also a fast-forward |
 | Project | Vercel `courtbook-staging` builds only `staging-web` (every push to other branches shows "Canceled by Ignored Build Step"). Served at `https://staging.matchslot.app` |
-| Unchanged | `vercel.json` (the `deletion-retry` schedule declaration) is byte-identical to `3d17d7a`'s |
+| Unchanged | `vercel.json` (the `deletion-retry` schedule declaration) is byte-identical to `3d17d7a`'s. The deployment keeps the schedule's state (Inactive after G2-D) |
 
 The old website `3d17d7a` was checked against the database at every stage up to 0114: no missing object, no refused call. So the rollback is safe at 0114.
 
@@ -30,6 +38,13 @@ Vercel → courtbook-staging → Settings → **Environment Variables**. List ea
 
 Anything else unexpected (another Supabase project, a live key): **stop and report** before D1.
 
+## D1-0b. Before D1, read only: the schedule is disabled (Paul)
+Vercel → courtbook-staging → Observability → Schedules → Environment **Preview**, branch **staging-web**:
+- `deletion-retry` shows **Inactive**;
+- its history has no run after the G2-D time.
+
+Active: stop; D1 does not go ahead.
+
 ## D1-1. Re-check, right before the push (Main, read only)
 `git ls-remote origin refs/heads/staging-web refs/heads/int/pilot-26nov-staging refs/heads/cand/staging-web-060 refs/heads/cand/staging-web-060-rollback` → `3d17d7a0…`, `3ff4db20…`, `b70db2f3…`, `3dce4f76…`. Any difference: stop. And the newest Vercel status on a recent push is not "Deployment rate limited".
 
@@ -49,8 +64,11 @@ Actions → **Staging database** → Run workflow, from `int/pilot-26nov-staging
 ## D1-5. Quick look (Paul, phone or browser)
 Open `https://staging.matchslot.app`: MatchSlot branding; sign in by e-mail code works; the demo club and its courts show; a profile-photo upload is refused (paused).
 
+## D1-6. Right after D1, read only (Paul)
+Schedules (Preview, `staging-web`): `deletion-retry` still **Inactive**, with no new run. Active or a new run: disable it at once (G2-D) and report.
+
 ## Rollback (website only; Paul's approval)
 `git push origin 3dce4f767987843cbe8689c1ad17319ec4b1fae2:refs/heads/staging-web` (fast-forward). The database is never rolled back here.
 
 ## After D1 (each separately approved)
-G2-3 onwards (the deletion worker, with its pre-run check G2-3b), then the native builds and device acceptance (Aux's procedures).
+G2-3 onwards (the deletion worker): the probe, then G2-3b (repeat the pending-deletion checks against the 4 Dec baseline), one run on the new code, then re-enable. Then the native builds and device acceptance (Aux's procedures).
