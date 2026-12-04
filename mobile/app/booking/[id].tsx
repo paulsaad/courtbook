@@ -23,6 +23,7 @@ import { feeCancelNote, feeLine } from "../../lib/feePayment";
 import { color, font, radius, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { APP_NAME } from "../../lib/brand";
+import { bookingCancelRow } from "../../lib/cancellationText";
 
 /**
  * One of the player's bookings: the confirmation right after reserving (?new=1) and the detail
@@ -84,6 +85,8 @@ export default function Booking() {
   const isNew = p.new === "1" && b.status === "confirmed";
   const price = Number(b.price_usd ?? 0);
   const fee = Number(b.fee_usd ?? 0);
+  // 4 Dec visual review: at a fee_online booking with a fee, "Free until" is the court's; the MatchSlot fee is kept (D1)
+  const cancelRow = bookingCancelRow(feeOnly && fee > 0, freeCancel, b.club.cancel_cutoff_hours);
 
   function confirmCancel() {
     const msg = deskLike
@@ -156,9 +159,9 @@ export default function Booking() {
         )}
         {refunds.map((r) => <TicketRow key={`${r.label}·${r.value}`} label={r.label} value={r.value} note={r.note} />)}
         <TicketRow
-          label={statusLine ? "Status" : "Cancellation"}
+          label={statusLine ? "Status" : cancelRow.label}
           value={statusLine ?? (freeCancel ? `Free until ${formatInTimeZone(cutoffAt, tz, "EEE HH:mm")}` : "Inside the cutoff")}
-          note={statusLine ? undefined : freeCancel ? `${b.club.cancel_cutoff_hours} hours before you play` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club`}
+          note={statusLine ? undefined : cancelRow.note}
           tone={b.status === "cancelled" || b.status === "expired" ? "danger" : undefined}
           last
         />

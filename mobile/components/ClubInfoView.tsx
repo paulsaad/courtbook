@@ -15,6 +15,7 @@ import { color, font, radius, space } from "../lib/theme";
 import { haptic } from "../lib/haptics";
 import { fade } from "../lib/motion";
 import { useSportName } from "../lib/sportNames";
+import { cancellationText } from "../lib/cancellationText";
 
 /**
  * The club's Info tab, built to the approved design "CourtBook — Club Info (Definitive Master)"
@@ -52,6 +53,7 @@ export function ClubInfoView({ query, onBook }: {
   const { has, hasNot } = facilityGroups(club);
   const notAvailable = notAvailableSentence(hasNot);
   const fees = feeSummary(club.payment_mode, club.service_fee_usd);
+  const cancelText = cancellationText(club.payment_mode, club.service_fee_usd, club.cancel_cutoff_hours);
   const cards = rateCards(rules, courts);
   const place = [club.address, club.town?.name_en].filter(Boolean);
 
@@ -101,7 +103,7 @@ export function ClubInfoView({ query, onBook }: {
         <View style={stackStats ? styles.statRuleH : styles.statRule} />
         <Stat value={lengthRange(club.min_booking_minutes, club.max_booking_minutes)} label="Play window" narrow={narrow} stacked={stackStats} />
         <View style={stackStats ? styles.statRuleH : styles.statRule} />
-        <Stat value={`${club.cancel_cutoff_hours} h before`} label="Free cancellation" narrow={narrow} stacked={stackStats} />
+        <Stat value={`${club.cancel_cutoff_hours} h before`} label={cancelText.stat} narrow={narrow} stacked={stackStats} />
       </View>
 
       {photos.length > 0 && (
@@ -218,7 +220,7 @@ export function ClubInfoView({ query, onBook }: {
         <View style={[styles.card, styles.rulesCard]} key={`${width}-${fontScale}`}>
           <Rule stacked={stackRules} label="Book ahead" value={`Up to ${club.booking_window_days} days`} />
           <Rule stacked={stackRules} label="Booking length" value={`${infoDuration(club.min_booking_minutes)} to ${infoDuration(club.max_booking_minutes)}, ${club.slot_minutes}-min steps`} />
-          <Rule stacked={stackRules} label="Free cancellation" value={`Until ${club.cancel_cutoff_hours} h before; no refund after`} />
+          <Rule stacked={stackRules} label={cancelText.label} value={cancelText.value} />
           <Rule stacked={stackRules} label="Booking fee" value={fees.fee} />
           {fees.payment && <Rule stacked={stackRules} strong label="Payment" value={fees.payment} />}
         </View>
