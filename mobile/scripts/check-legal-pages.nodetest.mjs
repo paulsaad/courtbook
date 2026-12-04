@@ -50,8 +50,8 @@ test("reads WEBSITE_URL and every page from the app's own mobile/lib/legal.ts", 
 
 test("the website's real titles are the ones expected (src/app pages)", () => {
   const src = (f) => readFileSync(new URL(`../../src/app/${f}/page.tsx`, import.meta.url), "utf8");
-  assert.match(src("privacy"), /title: "Privacy policy — MatchSlot"/);
-  assert.match(src("terms"), /title: "Terms of use — MatchSlot"/);
+  assert.match(src("privacy"), /title: "Privacy policy · MatchSlot"/);
+  assert.match(src("terms"), /title: "Terms of use · MatchSlot"/);
   assert.match(src("delete-account"), /title: "Delete your MatchSlot account"/);
 });
 
