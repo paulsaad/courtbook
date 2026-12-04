@@ -14,8 +14,8 @@
 
 | # | Step | Who | Reference | Prerequisites | Approval | Expected | Stop if | Recovery |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Final source review | ChatGPT, Paul | PRs #199, #190, #170, #203, #207, #208, #209, #210, #212, #214, #215 at their heads in the handover. #188 and #206 are docs | — | TR per PR | accepted heads | a finding | fix → re-review |
-| 2 | Merge into integration, in order: #170 → #190 → #203 → #199 → #214 → #209 → #210 → #207 → #212 → #208 → #215. Then Aux's app PRs, in Aux's order. Each merge takes the published candidate resolution | Main (Aux for app PRs) | candidate merge commits | 1 | MA per PR | the integration tree equals the candidate's (`git diff` empty) | the tree differs | revert the merge commit |
+| 1 | Final source review | ChatGPT, Paul | PRs #199, #190, #170, #203, #207, #208, #209, #210, #212, #214 at their heads in the latest response (#215 dropped 4 Dec: not needed after the Vercel exception). #188 and #206 are docs | — | TR per PR | accepted heads | a finding | fix → re-review |
+| 2 | Merge into integration, in order: #170 → #190 → #203 → #199 → #214 → #209 → #210 → #207 → #212 → #208. Then Aux's app PRs, in Aux's order. Each merge takes the published candidate resolution (`cand/4dec-integration-b`) | Main (Aux for app PRs) | candidate merge commits | 1 | MA per PR | the integration tree equals the candidate's (`git diff` empty) | the tree differs | revert the merge commit |
 | 3 | Staging backup (verified) | Paul | "Database backup (verified)", source staging | 2 | Paul | kept line + sha256 | not verified | — |
 | 4 | Read-only preflights: `check` (pending list = exactly 0103 0104 0105…0110 0111 0112 0114), then `privileges_0103_preflight` | Paul runs, Main reads | `staging-db.yml` | 3 | none (read only) | every row ok; the pending list exact | any other number pending | stop, report |
 | 5 | `apply 0103`, then `apply 0104` | Paul | staging-db `apply` | 4 | MG each | preflight, applied, postcheck, recorded | preflight STOP; "IS APPLIED but postcheck failed" | forward only; report; 0103/0104 undo is a separate approval |
@@ -24,10 +24,10 @@
 | 8 | `apply 0112` (`apply 0112 apple token storage on staging`) | Paul | #207 | 5 | MG | ok; dormant | — | pause capture |
 | 9 | `apply 0114` (`apply 0114 payments on staging`) | Paul | #210 | 6 | MG | ok | — | — |
 | 10 | Record `staging=0114` in `deployed-stages.txt` (reviewed PR) | Main | database-checks | 5–9 | MA | CI stage-compat runs against 0114 | — | — |
-| 11 | Configuration for the deployment: C7 staging variables, `PAYMENT_APP_SCHEME=matchslot-staging`, **no** `APPLE_TOKEN_KEY`, **no** `NATIVE_PAYMENTS`; C6b email templates; the native API access change (`native-api-access.md` §4, including `CRON_SECRET`) | Paul | #188 docs | 2 | Paul per item | — | — | each has its undo |
+| 11 | Configuration for the deployment: C7 staging variables, `PAYMENT_APP_SCHEME=matchslot-staging`, **no** `APPLE_TOKEN_KEY`, **no** `NATIVE_PAYMENTS`; C6b email templates; the native API access: **done 4 Dec** (Deployment Protection Exception, `native-api-access.md` §2); nothing more | Paul | #188 docs | 2 | Paul per item | — | — | each has its undo |
 | 12 | **D1:** `staging-web` set to the merged integration head; Vercel builds it | Paul | release procedure | 9, 10, 11 | DP | Vercel built that sha | build fails | keep the previous deployment (instant rollback in Vercel) |
 | 13 | Deployed-site verification: `deployed_accept` with `expected_sha`; `curl` checks (`native-api-access.md` §4); monitoring test event; sign-in email received (G4) | Paul runs, Main reads | staging-db `deployed_accept` | 12 | none beyond the run | PASS | any FAIL | Vercel rollback; report |
-| 14 | Native API reachability: `check-api-origin.mjs https://staging.matchslot.app` | Aux | Aux's script | 13 | — | pass | 302 / login page | step 11's native API change |
+| 14 | Native API reachability: `check-api-origin.mjs https://staging.matchslot.app` | Aux | Aux's script | 13 | — | pass | 302 / login page | check the exception is still in place (`native-api-access.md` §2) |
 | 15 | App origin switch to `staging.matchslot.app` (reviewed app PR); app DB-compat at 0114 | Aux | Aux PR | 14 | TR + MA | — | — | — |
 | 16 | Android staging APK | Aux; Paul approves | `mobile-build.yml` (staging) | 15 | BU | build OK; DB stage check passes | DB stage check refuses | — |
 | 17 | iOS staging ad hoc build. The isolated build `558291ec` stays as it is | Aux; Paul signs | `mobile-build.yml` | 15 | BU | the same | — | — |

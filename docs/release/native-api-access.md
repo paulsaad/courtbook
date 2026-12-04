@@ -1,51 +1,39 @@
 # Native API access on staging: the Vercel login wall, the safe configuration, endpoint expectations (4 Dec)
 
-Nothing here is applied. Vercel settings are Paul's, after approval.
+**Resolved 4 Dec by Paul** with a Deployment Protection Exception (§2). The production-branch plan and PR #215 are not needed.
 
-## 1. Cause (Aux's finding, explained)
+## 1. Cause (Aux's finding)
+- The apps call the website's API routes, for example `/api/native/pay/*`, `/api/player-photo/*` and `/api/account/*`.
+- Aux's build check (run 47199974444) found every native route on the generated address answering **302 → vercel.com/sso-api**.
+- Vercel's Standard Protection protects every domain except production domains. `staging.matchslot.app` was a **Preview** domain of `courtbook-staging` (branch `staging-web`), so it was protected too.
+- A browser signed in to Vercel passes the wall; the app has no Vercel session.
 
-The apps call the website's API routes, for example `/api/native/pay/*`, `/api/player-photo/*` and `/api/account/*`.
+**Never the fix:**
+- a protection-bypass secret in the app: anyone who unpacks the app would hold it;
+- turning protection off for the whole project: every preview build would be exposed.
 
-**What we know**
-- Aux's build check (run 47199974444) found that every native route at `courtbook-staging-git-staging-web-paul-bc50.vercel.app` answers **302 → vercel.com/sso-api**.
-- Vercel documents that Standard Protection, the recommended setting, protects all domains except production domains. ([deployment protection](https://vercel.com/docs/deployment-protection.md))
-- `staging.matchslot.app` is attached to the `staging-web` branch of `courtbook-staging` as a **Preview** domain (configuration record, 3 Dec).
+## 2. The fix applied (Paul, 4 Dec)
 
-**What follows (an inference, to be confirmed by the check in §4)**
-- Because `staging.matchslot.app` is a preview domain, Standard Protection covers it too, so the custom domain alone does not open the API to the apps.
-- A browser where Paul is signed in to Vercel passes the wall, which would explain why the site "loads" for him. The app has no Vercel session.
+**Change:** Vercel → `courtbook-staging` → Settings → Deployment Protection → **Deployment Protection Exceptions**: `staging.matchslot.app` added.
 
-**Not a fix**
-- A protection-bypass secret in the app. It is forbidden: anyone who unpacks the app would hold the secret.
-- Turning protection off for the whole project. That exposes every preview build.
+**Verified by Paul (anonymous, PowerShell, 4 Dec):**
+- `staging.matchslot.app`: **HTTP 200**;
+- the generated `courtbook-staging-git-staging-web-…vercel.app` address: **HTTP 302**, still protected.
 
-## 2. Proposed configuration (one setting, in the staging project only)
+**Not changed:** production branch, environment variables, cron, deployments. The live project `courtbook` is untouched.
 
-Make `staging-web` the **production branch of the separate `courtbook-staging` project**.
-
-**Effect**
-- `staging.matchslot.app` becomes that project's production domain, which Standard Protection leaves public.
-- Every generated `*.vercel.app` URL and every preview stays protected.
-- The live project `courtbook` is not touched: its production branch stays `main`.
-
-**Prerequisites, all in code: PR #215 (draft)**
-- A production deployment of `staging-web` is tagged **staging** in monitoring, never production.
-- The monitoring test page still needs the staging database.
-- The site stays noindex: `seo.indexable` requires `SITE_URL=https://matchslot.app`.
-
-**Side effects to plan for**
-- **Environment variables.** `courtbook-staging` variables scoped to *Preview* must also be scoped to *Production*: the staging Supabase URL and keys, `SITE_URL=https://staging.matchslot.app`, Sentry, and later the C7 variables. Values are staging values; that project never holds live ones.
-- **Vercel Cron.** Cron jobs run on production deployments, so the `vercel.json` schedule `deletion-retry` (every 15 minutes) starts running on staging.
-  - Set `CRON_SECRET` there first. Without it, every run is refused and the worker never runs.
-  - This is wanted: gate G2 needs the worker, and the 0112 retention sweep runs with it.
-- **Public reachability.** The staging website becomes reachable by anyone who knows the address, like production will be. Data protection doesn't rely on the Vercel wall:
+**Consequences:**
+- **Staging stays a Preview deployment.** Monitoring already tags `preview` + `staging-web` as environment **staging** (`src/lib/monitoring.ts`), so #215 is dropped from the candidate (corrected base `cand/4dec-integration-b`).
+- **Anyone with the address can reach the staging website and API**, as production will be. Data protection never relied on the Vercel wall:
   - the database enforces it (row security, `auth.uid()`);
   - the API enforces it (bearer token checked with Supabase Auth, §3);
-  - the only data on staging is test data.
-
-**Alternatives considered**
-- Deployment Protection Exceptions for `staging.matchslot.app`: Vercel designs these for preview domains. Its plan availability on the Hobby team is not confirmed here.
-- Moving the API to a separate host: no gain.
+  - staging holds test data only.
+- **The `deletion-retry` schedule does not run on staging yet.**
+  - `vercel.json` uses Vercel Schedules, which can run on Preview branches, but each static schedule starts **inactive** there.
+  - For gate G2 (the deletion worker heartbeat, and the 0112 retention sweep that runs with it), Paul enables it for branch `staging-web` after D1, with `CRON_SECRET` set for Preview. Steps are in `CONFIGURATION.md` G2.
+  - This follows Vercel's documentation; it has not been seen on this project yet.
+- **Every Preview deployment that is assigned `staging.matchslot.app` is public.** Only the `staging-web` branch is assigned that domain, and it receives only reviewed `[no-deploy]` candidate pushes (D1).
+- **The exception is a project setting with no record in the repository.** Undo: remove the domain from Deployment Protection Exceptions. The wall then returns for the apps.
 
 ## 3. Expected behaviour per endpoint (from the code and its tests; verified on the deployment only by §4)
 
@@ -70,42 +58,18 @@ How requests are authenticated:
 
 The tests behind this table are `nativeRoutes.test.ts`, `deletionRoutes.test.ts`, `playerPhoto.test.ts`, `storedTokens.test.ts` and the database suites (photo, apple, M12 role matrix).
 
-## 4. Paul's steps (after approval), with verification
+## 4. Verification
 
-**Read only, first (no configuration change):** from Terminal on any computer, in the repository folder:
+**Done (Paul, 4 Dec; not to be repeated):** custom domain 200, generated address 302.
+
+`docs/release/staging-domain-check.sh` stays in the repository as the read-only check for any later change. It sends anonymous GETs only and prints a reading key.
+
+**After D1 (the new candidate deployed on `staging-web`), with the deployment's own routes:**
 ```
-bash docs/release/staging-domain-check.sh
+node mobile/scripts/check-api-origin.mjs https://staging.matchslot.app   # Aux's probe (#217): every native route answers as §3, none behind the wall
 ```
-- It sends only anonymous GET requests (no sign-in, cookie, token or body) to `staging.matchslot.app` and to the generated `*.vercel.app` address.
-- It prints: DNS; then, per address, the status of `/`, `/api/health` and a non-existent photo id; where any redirect goes (host and path only); and Vercel's error code. A certificate problem shows as "NO ANSWER".
-- Paste the whole output back; it holds nothing private. The script ends with the reading key:
-  - `302` to `vercel.com/sso-api` (or `401`) on the custom domain confirms §1, so the change below is the fix;
-  - `200` on `/api/health` with `404` on the photo id means the domain is already public, so the fix is the app's origin, not this change;
-  - no DNS answer, NO ANSWER or `DEPLOYMENT_NOT_FOUND` means the domain is not serving: stop.
-- The deployed staging site (3d17d7a) has no `/api/native/pay/*` routes yet. The check therefore uses `/api/health` and the photo route, which it has.
+- The payment routes answer 503 `payments_not_configured` while `NATIVE_PAYMENTS` is off.
+- The Apple routes answer 503 `not_configured` until the C7 Apple variables are set.
+- After that, a staging Sentry event shows environment **staging**.
 
-**No configuration change is made until this result is reviewed.**
-
-**The change (approval needed)**
-1. Vercel → project **courtbook-staging** → Settings → Environment Variables. For each staging variable now scoped to Preview, add **Production** to its environments. Values stay as they are; don't open them.
-2. Add `CRON_SECRET` for Production. Paul generates a random value of 32 characters or more and enters it only there.
-3. Settings → **Git** → Production Branch: `staging-web` → Save.
-4. Settings → **Domains**: `staging.matchslot.app` → assign to **Production**. Leave `courtbook-staging-git-staging-web…` as it is.
-5. Deployments → redeploy `staging-web` (or push its next approved commit, D1).
-6. Settings → **Deployment Protection**: confirm *Vercel Authentication* with **Standard Protection**. Do **not** pick "All Deployments", and do **not** add a bypass.
-
-**Verification**
-```
-curl -s https://staging.matchslot.app/api/health                    # 200 JSON
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://staging.matchslot.app/api/native/pay/status \
-  -H 'content-type: application/json' -d '{"paymentId":"00000000-0000-4000-8000-000000000000"}'
-                                                                     # 503 today (payments off); 401 once enabled
-curl -s -o /dev/null -w '%{http_code}\n' https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/api/health
-                                                                     # 302/401: generated URLs still protected
-node mobile/scripts/check-api-origin.mjs https://staging.matchslot.app   # Aux's probe; must pass before the app switches origin
-```
-Then Sentry: a staging event shows environment **staging**.
-
-**Undo:** set the production branch back to the previous value, and re-assign the domain to Preview.
-
-**App side (Aux):** switch the staging API origin to `https://staging.matchslot.app` only after D1 is serving there and the probe passes. It is a separate reviewed PR, with no secret in the app.
+**App side (Aux, #220):** switch the staging API origin to `https://staging.matchslot.app` only after D1 is serving there and the probe passes. It is a separate reviewed PR, with no secret in the app.
