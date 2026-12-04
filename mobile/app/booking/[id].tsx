@@ -207,7 +207,7 @@ export default function Booking() {
           {atDesk && !freeCancel && b.club_id && <ClubContactAction clubId={b.club_id} clubName={b.club.name} />}
           <Button
             label={cancel.phase === "sending" ? "Cancelling…" : "Cancel booking"}
-            variant="quiet"
+            variant="danger"   // a destructive action (review, 4 Dec); it still asks first
             busy={cancel.phase === "sending" || cancel.phase === "checking"}
             onPress={confirmCancel}
           />

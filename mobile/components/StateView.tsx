@@ -1,6 +1,16 @@
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { Button } from "./Button";
+import { Icon, type IconName } from "./Icon";
 import { color, space, text, MAX_FONT_SCALE } from "../lib/theme";
+
+/** The state's mark: a line icon in a soft circle, as the rest of the app (review, 4 Dec: states looked too basic). */
+function Mark({ name, tone }: { name: IconName; tone: "calm" | "warn" }) {
+  return (
+    <View style={[styles.mark, { backgroundColor: tone === "warn" ? color.dangerSoft : color.cedarSoft }]} accessible={false} importantForAccessibility="no">
+      <Icon name={name} size={28} color={tone === "warn" ? color.danger : color.cedarDeep} />
+    </View>
+  );
+}
 import { classify } from "../lib/errors";
 import { useAnnounce } from "../lib/announce";
 
@@ -8,7 +18,8 @@ import { useAnnounce } from "../lib/announce";
 export function Loading({ label = "Loading" }: { label?: string }) {
   return (
     <View style={styles.wrap} accessibilityLabel={label}>
-      <ActivityIndicator color={color.cedar} />
+      <ActivityIndicator color={color.cedar} size="large" />
+      <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{label}…</Text>
     </View>
   );
 }
@@ -16,6 +27,7 @@ export function Loading({ label = "Loading" }: { label?: string }) {
 export function Empty({ title, body, action, onAction }: { title: string; body?: string; action?: string; onAction?: () => void }) {
   return (
     <View style={styles.wrap}>
+      <Mark name={/offline/i.test(title) ? "offline" : "info"} tone="calm" />
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title}>{title}</Text>
       {body ? <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{body}</Text> : null}
       {action && onAction ? <Button label={action} onPress={onAction} /> : null}
@@ -29,6 +41,7 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
   useAnnounce(f.message.startsWith(title) ? f.message : `${title}. ${f.message}`);   // read out when it replaces a screen (lib/announce.ts)
   return (
     <View style={styles.wrap} accessibilityRole="alert">
+      <Mark name={f.kind === "network" ? "offline" : "alert"} tone={f.kind === "network" ? "calm" : "warn"} />
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title}>{title}</Text>
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{f.message}</Text>
       {onRetry && f.kind !== "auth" ? <Button label="Try again" variant="secondary" onPress={onRetry} /> : null}
@@ -37,7 +50,8 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
 }
 
 const styles = StyleSheet.create({
-  wrap: { padding: space.xxl, gap: space.md, alignItems: "stretch", justifyContent: "center" },
+  wrap: { padding: space.xxl, paddingTop: space.xxxl, gap: space.md, alignItems: "stretch", justifyContent: "center" },
+  mark: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: space.xs },
   title: { ...text.heading, color: color.ink, textAlign: "center" },
   body: { ...text.body, color: color.muted, textAlign: "center" },
 });

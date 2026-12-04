@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
   // larger than expected must show in full rather than be cut off at the perforation.
   band: { backgroundColor: color.night, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 },
   bandTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  date: { flexShrink: 1, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.8, color: color.redOnDark },
+  date: { flexShrink: 1, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.8, color: color.onDarkMuted },   // red only in the agreed roles (standards v1),
   sport: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 28, paddingVertical: 3, paddingHorizontal: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.10)" },
   sportText: { fontFamily: font.bold, fontSize: 13, color: color.onDark },
   perforation: { height: 2, justifyContent: "center" },
