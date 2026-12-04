@@ -4,6 +4,7 @@ import { setDiagnosticReporter, type Diagnostic } from "./diagnostics";
 import * as Updates from "expo-updates";
 import * as Application from "expo-application";
 import { installedVariant } from "./appIdentity";
+import { variantFromAppId } from "./variant";
 import { ERRORS } from "@shared/types";
 import { GAME_ERRORS } from "./gameErrors";
 
@@ -97,7 +98,7 @@ export const API_SEGMENTS = new Set([
   // profile pictures in the app (B3, 2 Dec): names of database functions only, never an image or a player
   "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "player_photo", "remove_player_photo",
 ]);
-const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app)$/;
+const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 
 /** A URL or path as a template: known host or "[host]", no query or fragment, unknown segments as ":id". */
 export function safeUrl(v: unknown): string | undefined {
@@ -134,7 +135,7 @@ const FIELDS: Record<string, Record<string, (v: unknown) => boolean>> = {
     simulator: (v) => typeof v === "boolean",
   },
   app: {
-    app_identifier: (v) => v === "app.courtbook.mobile" || v === "app.courtbook.mobile.staging",
+    app_identifier: (v) => variantFromAppId(String(v)) !== null,   // MatchSlot, and the CourtBook installs until R6
     app_version: (v) => typeof v === "string" && VERSION.test(v),
     app_build: (v) => typeof v === "string" && /^\d{1,9}$/.test(v),
   },

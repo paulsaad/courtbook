@@ -1,7 +1,7 @@
 # M5 crash privacy: a real native crash (Sentry.nativeCrash) after breadcrumbs carrying synthetic
 # personal data. The native SDK builds this report itself (the app's beforeSend does not run) and
 # sends it on the next launch, so the app is started again and left running long enough to send it.
-appId: app.courtbook.mobile.staging
+appId: app.matchslot.mobile.staging
 ---
 - launchApp
 - runFlow: _dismiss-anr.yaml

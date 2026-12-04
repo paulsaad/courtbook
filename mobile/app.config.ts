@@ -1,7 +1,7 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
-// Temporary internal staging identifier ("STG" on charcoal; scripts/staging-artwork.py). Not CourtBook branding:
-// the final name, logo and icon come from a separate branding decision. Live builds keep the assets named in
+// Temporary internal staging identifier ("STG" on charcoal; scripts/staging-artwork.py). Not MatchSlot branding:
+// the official MatchSlot icon and splash replace these when supplied (B2). Live builds keep the assets named in
 // app.json. Which exact files may ship is pinned in assets/artwork-approvals.json (check-store-artwork.mjs).
 const STAGING_ASSETS = {
   icon: "./assets/staging/icon.png",
@@ -35,13 +35,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (process.env.APP_VARIANT !== "staging") return base;
   return {
     ...base,
-    name: "CourtBook Staging",
-    scheme: "courtbook-staging",
+    name: "MatchSlot Staging",
+    scheme: "matchslot-staging",
     icon: STAGING_ASSETS.icon,
-    ios: { ...base.ios, bundleIdentifier: "app.courtbook.mobile.staging" },
+    ios: { ...base.ios, bundleIdentifier: "app.matchslot.mobile.staging" },
     android: {
       ...base.android,
-      package: "app.courtbook.mobile.staging",
+      package: "app.matchslot.mobile.staging",
       adaptiveIcon: { ...STAGING_ASSETS.adaptiveIcon },
     },
     plugins: stagingSplash(base.plugins),
