@@ -44,6 +44,21 @@ const SHOTS = [
   ["11-staff-calendar", "staff", `/staff/batroun?date=${ids.day}`, ["desktop", "mobile"]],
   ["12-admin-home", "admin", "/admin", ["desktop", "mobile"]],
   ["13-admin-deletions", "admin", "/admin/deletions", ["desktop"]],
+  // the full acceptance set (overnight 4 Dec): every remaining major screen, mobile and desktop where it matters
+  ["15-bookings-list", "player", "/bookings", ["mobile", "desktop"]],
+  ["16-notifications", "player", "/notifications", ["mobile"]],
+  ["17-club-info", null, "/club/batroun/info", ["mobile"]],
+  ["18-support", null, "/support", ["mobile", "desktop"]],
+  ["19-privacy", null, "/privacy", ["mobile"]],
+  ["20-terms", null, "/terms", ["mobile"]],
+  ["21-delete-account-page", null, "/delete-account", ["mobile"]],
+  ["22-staff-club-settings", "staff", "/staff/batroun/settings", ["desktop", "mobile"]],
+  ["23-staff-payments", "staff", "/staff/batroun/payments", ["desktop"]],
+  ["24-admin-sports", "admin", "/admin/sports", ["desktop", "mobile"]],
+  ["25-admin-photos", "admin", "/admin/photos", ["desktop", "mobile"]],
+  ["26-admin-payments", "admin", "/admin/payments", ["desktop", "mobile"]],
+  ["27-admin-reports", "admin", "/admin/reports", ["desktop"]],
+  ["28-admin-club", "admin", "/admin/clubs/batroun", ["desktop"]],
 ];
 const WHO = { player: ids.player, staff: ids.staff, admin: ids.admin };
 
