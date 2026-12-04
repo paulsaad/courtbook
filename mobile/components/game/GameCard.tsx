@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
   eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   tick: { width: 2, height: 14, borderRadius: 1, backgroundColor: color.red },
   eyebrow: { flexShrink: 1 },
-  time: { fontFamily: font.score, fontSize: 30, lineHeight: 34, color: color.ink },
+  time: { fontFamily: font.score, fontSize: 26, lineHeight: 30, color: color.ink },   // Inter is ~25% wider than the former narrow face (3 Dec)
   mode: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: "#EEEAE1", borderWidth: 1, borderColor: color.line },
   modeOpen: { backgroundColor: color.cedarSoft, borderColor: "#BFDFCB" },
   modeText: { fontFamily: font.semibold, fontSize: 13, lineHeight: 17, color: color.muted },
