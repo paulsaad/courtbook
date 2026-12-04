@@ -1,11 +1,11 @@
 -- 0111 (photo pre-approval): READ-ONLY preflight, run before supabase/migrations/0111_photo_preapproval.sql.
 -- Every line must end in OK. Any STOP: do not apply; report it. Changes nothing (selects only).
 --   psql "$DB" -X -At -F'|' -f supabase/live/preapproval_0111_preflight.sql
--- 0111 is active the moment it commits: from then on every new upload waits for a moderator (set_player_photo writes
--- to player_photo_pending). So the activation gate is part of the preflight: at least one OPERATIONAL photo moderator
--- (F5: the database's evidence that one can sign in and passes the moderator check). The interface evidence, that
--- this moderator has opened /admin/photos on this environment, is operational check O1 (docs/release/gates-0111-0112.md).
--- F6: 0111 is applied HELD (uploads paused): schema migration and operational activation are separate steps.
+-- This is the SCHEMA-ONLY migration check. 0111 is applied HELD (F6: uploads paused), so no upload can reach the
+-- pending queue it creates; a human moderator is therefore NOT a prerequisite of the migration (review, 4 Dec).
+-- F5 reports the operational moderators for information only. Activating uploads is a separate gate with its own
+-- checks (docs/release/gates-0111-0112.md, activation), decided separately (the 4 Dec photo redesign retires manual
+-- pre-approval altogether).
 -- Recovery after it is applied is forward only (supabase/recovery/0111_pause_photo_uploads.sql); its undo is local
 -- development only.
 select 'F1 0101 is applied (approved photos, moderators, the version sequence, the upload function)',
@@ -38,7 +38,7 @@ select 'F4 the account-deletion status values 0111''s closure trigger reads exis
   case when exists (select 1 from pg_constraint c where c.conrelid = 'public.account_deletions'::regclass and c.contype = 'c'
                      and pg_get_constraintdef(c.oid) like '%data_removed%' and pg_get_constraintdef(c.oid) like '%done%') then 'OK' else 'STOP' end
 union all
-select 'F5 activation gate: at least one OPERATIONAL photo moderator: assigned, and passing everything is_photo_moderator() checks (admin, not suspended, not closing), with a usable sign-in (email confirmed, not banned) used in the last 14 days (docs/release/gates-0111-0112.md)',
+select 'F5 (information, not a gate) operational photo moderators: assigned, and passing is_photo_moderator() (admin, not suspended, not closing) with a usable sign-in (email confirmed, not banned, signed in within 14 days)',
   (select count(*) from photo_moderators)::text || ' assigned, ' || (select count(*) from photo_moderators m join profiles p on p.id = m.profile_id join auth.users u on u.id = m.profile_id
        where 'admin' = any(p.roles)
          and not exists (select 1 from account_suspensions s where s.profile_id = m.profile_id)
@@ -46,13 +46,7 @@ select 'F5 activation gate: at least one OPERATIONAL photo moderator: assigned, 
          and (to_jsonb(u) ->> 'email_confirmed_at') is not null
          and coalesce((to_jsonb(u) ->> 'banned_until')::timestamptz, '-infinity'::timestamptz) < now()
          and (to_jsonb(u) ->> 'last_sign_in_at')::timestamptz > now() - interval '14 days')::text || ' operational',
-  case when (select count(*) from photo_moderators m join profiles p on p.id = m.profile_id join auth.users u on u.id = m.profile_id
-       where 'admin' = any(p.roles)
-         and not exists (select 1 from account_suspensions s where s.profile_id = m.profile_id)
-         and not deletion_requested(m.profile_id)
-         and (to_jsonb(u) ->> 'email_confirmed_at') is not null
-         and coalesce((to_jsonb(u) ->> 'banned_until')::timestamptz, '-infinity'::timestamptz) < now()
-         and (to_jsonb(u) ->> 'last_sign_in_at')::timestamptz > now() - interval '14 days') >= 1 then 'OK' else 'STOP' end
+  'OK'
 union all
 select 'F6 held: photo_uploads_paused = on before 0111 (supabase/recovery/0111_pause_photo_uploads.sql), so 0111 is applied as schema only and photos are activated separately, after the moderator has used /admin/photos on this environment (O1)',
   coalesce((select value from app_settings where key = 'photo_uploads_paused'), '(absent)'),

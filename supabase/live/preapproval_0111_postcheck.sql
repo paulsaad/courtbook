@@ -55,21 +55,9 @@ select 'P8 the closed-account lock-out covers the three new tables',
      and tgrelid in (to_regclass('public.player_photo_pending'), to_regclass('public.photo_decisions'), to_regclass('public.player_photo_declined'))) = 3
        then 'OK' else 'STOP' end
 union all
-select 'P9 activation gate: at least one OPERATIONAL photo moderator: assigned, and passing everything is_photo_moderator() checks (admin, not suspended, not closing), with a usable sign-in (email confirmed, not banned) used in the last 14 days (docs/release/gates-0111-0112.md)',
-  (select count(*) from photo_moderators)::text || ' assigned, ' || (select count(*) from photo_moderators m join profiles p on p.id = m.profile_id join auth.users u on u.id = m.profile_id
-       where 'admin' = any(p.roles)
-         and not exists (select 1 from account_suspensions s where s.profile_id = m.profile_id)
-         and not deletion_requested(m.profile_id)
-         and (to_jsonb(u) ->> 'email_confirmed_at') is not null
-         and coalesce((to_jsonb(u) ->> 'banned_until')::timestamptz, '-infinity'::timestamptz) < now()
-         and (to_jsonb(u) ->> 'last_sign_in_at')::timestamptz > now() - interval '14 days')::text || ' operational',
-  case when (select count(*) from photo_moderators m join profiles p on p.id = m.profile_id join auth.users u on u.id = m.profile_id
-       where 'admin' = any(p.roles)
-         and not exists (select 1 from account_suspensions s where s.profile_id = m.profile_id)
-         and not deletion_requested(m.profile_id)
-         and (to_jsonb(u) ->> 'email_confirmed_at') is not null
-         and coalesce((to_jsonb(u) ->> 'banned_until')::timestamptz, '-infinity'::timestamptz) < now()
-         and (to_jsonb(u) ->> 'last_sign_in_at')::timestamptz > now() - interval '14 days') >= 1 then 'OK' else 'STOP' end
+select 'P9 still held: photo_uploads_paused = on (0111 is schema only; activating uploads is a separate gate)',
+  coalesce((select value from app_settings where key = 'photo_uploads_paused'), '(absent)'),
+  case when (select value from app_settings where key = 'photo_uploads_paused') = 'on' then 'OK' else 'STOP' end
 union all
 select 'P10 (information) approved, pending, decisions; uploads paused setting',
   (select count(*) from player_photos)::text || ' approved, '

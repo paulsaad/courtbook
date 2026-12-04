@@ -39,9 +39,9 @@ base=$(fp)
 echo "start: every migration before 0111 except payments, + seed (last applied: $(psql -At -d $S -c "select max(left(name,4)) from staging_meta.applied")); schema $base"
 
 # 1. read-only checks at the start
-out=$(ro preapproval_0111_preflight); [ $? != 0 ] && echo "$out" | grep -q "STOP   F5 activation gate" && echo "$out" | grep -q "STOP   F6 held"
-ok "0111 preflight STOPs on the activation gate (no operational moderator) and the hold (uploads not paused)" $?
-[ "$(echo "$out" | grep -c '^STOP')" = 2 ]; ok "  … and on nothing else" $?
+out=$(ro preapproval_0111_preflight); [ $? != 0 ] && echo "$out" | grep -q "STOP   F6 held" && echo "$out" | grep -qE "^ok +F5 \(information"
+ok "0111 preflight STOPs on the hold (uploads not paused); F5 (moderators) is information only, never a STOP" $?
+[ "$(echo "$out" | grep -c '^STOP')" = 1 ]; ok "  … and on nothing else" $?
 out=$(ro preapproval_0111_postcheck); [ $? != 0 ]; ok "0111 postcheck fails before 0111" $?
 out=$(ro apple_0112_preflight); ok "0112 preflight passes before 0112" $?
 out=$(ro apple_0112_postcheck); [ $? != 0 ]; ok "0112 postcheck fails before 0112" $?
@@ -65,28 +65,22 @@ ok "0111 with the LIVE phrase: refused on staging, nothing applied" $?
 out=$(run_step "$APPLY" MIGRATIONS="0111" AUTHORIZE="$P12"); [ $? != 0 ] && [ "$(fp)" = "$base" ]
 ok "0111 with 0112's phrase: refused, nothing applied" $?
 out=$(run_step "$APPLY" MIGRATIONS="0111" AUTHORIZE="$P11"); [ $? != 0 ] && echo "$out" | grep -q "0111 preflight failed: nothing was applied" && [ "$(fp)" = "$base" ]
-ok "0111 authorized but no photo moderator: the preflight refuses, nothing applied" $?
+ok "0111 authorized but uploads not held: the preflight refuses, nothing applied" $?
 
-# 4. the activation gate counts OPERATIONAL moderators, not assignments
-gate() { out=$(ro preapproval_0111_preflight); rc=$?; echo "$out" | grep -q "^$1 *F5"; }
+# 4. review 4 Dec: a human moderator is NOT a prerequisite of the schema-only migration. F5 only reports; the hold is
+#    the gate. (Activation readiness is a separate gate: docs/release/gates-0111-0112.md.)
+f5() { out=$(ro preapproval_0111_preflight); echo "$out" | grep -E "^ok +F5 \(information" | grep -q "$1"; }
+f5 "0 assigned, 0 operational"; ok "no moderator at all: F5 is OK (information), counts 0 assigned, 0 operational" $?
 psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into photo_moderators (profile_id, note) values ('$MOD', 'rehearsal')" >/dev/null
-gate STOP; ok "assigned but not an admin: F5 STOPs (1 assigned, 0 operational)" $?
+f5 "1 assigned, 0 operational"; ok "assigned but not an admin: F5 still OK, counts 1 assigned, 0 operational" $?
 psql -q -d $S -v ON_ERROR_STOP=1 -c "update profiles set roles = array_append(roles, 'admin') where id = '$MOD'" >/dev/null
-gate STOP; ok "an admin who has never signed in: F5 STOPs" $?
-psql -q -d $S -v ON_ERROR_STOP=1 -c "update auth.users set email_confirmed_at = now() - interval '30 days', last_sign_in_at = now() - interval '20 days' where id = '$MOD'" >/dev/null
-gate STOP; ok "last sign-in 20 days ago: F5 STOPs" $?
-psql -q -d $S -v ON_ERROR_STOP=1 -c "update auth.users set last_sign_in_at = now() - interval '1 hour', banned_until = now() + interval '1 day' where id = '$MOD'" >/dev/null
-gate STOP; ok "a banned account: F5 STOPs" $?
-psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into account_suspensions (profile_id, reason) values ('$MOD', 'rehearsal')" >/dev/null 2>&1 && susp=1 || susp=0
-psql -q -d $S -v ON_ERROR_STOP=1 -c "update auth.users set banned_until = null where id = '$MOD'" >/dev/null
-if [ $susp = 1 ]; then gate STOP; ok "a suspended account: F5 STOPs" $?; psql -q -d $S -c "delete from account_suspensions where profile_id = '$MOD'" >/dev/null; fi
-gate ok && echo "$out" | grep -q "1 assigned, 1 operational"; ok "an admin moderator, email confirmed, signed in an hour ago: F5 ok (1 assigned, 1 operational)" $?
-out=$(ro preapproval_0111_preflight); [ $? != 0 ] && echo "$out" | grep -q "STOP   F6 held" && [ "$(echo "$out" | grep -c '^STOP')" = 1 ]
-ok "with an operational moderator, only the hold still STOPs" $?
+psql -q -d $S -v ON_ERROR_STOP=1 -c "update auth.users set email_confirmed_at = now(), last_sign_in_at = now() - interval '1 hour' where id = '$MOD'" >/dev/null
+f5 "1 assigned, 1 operational"; ok "an operational admin moderator: F5 counts 1 operational (still information)" $?
+psql -q -d $S -v ON_ERROR_STOP=1 -c "delete from photo_moderators where profile_id = '$MOD'" >/dev/null
 out=$(run_step "$APPLY" MIGRATIONS="0111" AUTHORIZE="$P11"); [ $? != 0 ] && echo "$out" | grep -q "0111 preflight failed: nothing was applied" && [ "$(applied)" = - ]
-ok "0111 authorized, moderator operational, but uploads not paused: refused, nothing applied" $?
+ok "0111 authorized, no moderator, uploads not paused: refused by the hold, nothing applied" $?
 psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/recovery/0111_pause_photo_uploads.sql >/dev/null
-out=$(ro preapproval_0111_preflight); ok "0111 preflight passes: operational moderator, uploads held" $?
+out=$(ro preapproval_0111_preflight); ok "0111 preflight passes with uploads held and NO moderator (schema only)" $?
 
 # 5. a postcheck failure after the commit says 0111 IS APPLIED and names the forward recovery
 s0=$(fp)
@@ -97,9 +91,9 @@ ok "a postcheck failure after the commit: the job fails, says 0111 IS APPLIED (r
 [ $rc != 0 ] || echo "$out" | tail -10
 s11=$(fp); [ "$s11" != "$s0" ]; ok "0111 changed the schema" $?
 out=$(ro preapproval_0111_postcheck); ok "0111 postcheck passes" $?
-psql -q -d $S -c "update auth.users set last_sign_in_at = now() - interval '15 days' where id = '$MOD'" >/dev/null
-out=$(ro preapproval_0111_postcheck); [ $? != 0 ] && echo "$out" | grep -q "^STOP *P9"; ok "0111 postcheck STOPs when no moderator is operational any more (P9)" $?
-psql -q -d $S -c "update auth.users set last_sign_in_at = now() where id = '$MOD'" >/dev/null
+psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/recovery/0111_resume_photo_uploads.sql >/dev/null
+out=$(ro preapproval_0111_postcheck); [ $? != 0 ] && echo "$out" | grep -q "^STOP *P9"; ok "0111 postcheck STOPs once uploads are no longer held (P9); no moderator is checked" $?
+psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/recovery/0111_pause_photo_uploads.sql >/dev/null
 out=$(ro preapproval_0111_preflight); [ $? != 0 ]; ok "0111 preflight STOPs once 0111 is applied" $?
 out=$(run_step "$APPLY" MIGRATIONS="0111" AUTHORIZE="$P11"); [ $? != 0 ] && echo "$out" | grep -q "already applied" && [ "$(fp)" = "$s11" ]
 ok "0111 again refused" $?

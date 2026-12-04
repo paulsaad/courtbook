@@ -250,8 +250,8 @@ jobs:
           fi
           # 0111 (photo pre-approval) and 0112 (Apple token storage): migrations M4 and M5 of docs/release/CONFIGURATION.md.
           # Each on its own, only with its OWN authorization phrase (the staging-db approval alone is not enough), only
-          # after what it builds on, and only if its read-only preflight passes (0111's includes the activation gate: an
-          # operational photo moderator, and the hold: uploads paused, so 0111 lands as schema only). The postcheck runs right after the commit. Recovery is forward only (pause
+          # after what it builds on, and only if its read-only preflight passes (0111's includes the hold: uploads paused, so
+          # 0111 lands as schema only; moderators are reported for information, never required: review 4 Dec). The postcheck runs right after the commit. Recovery is forward only (pause
           # scripts in supabase/recovery); their undo files are local development only and this workflow never runs them.
           # Production has its own phrases in live-db.yml: a staging phrase never applies anything on live.
           pre0111=; post0111=; mig0111=
