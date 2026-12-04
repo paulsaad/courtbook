@@ -1,3 +1,4 @@
+import { GoogleMark } from "../components/GoogleMark";
 import { BrandLogo } from "../components/Brand";
 import { useEffect, useState } from "react";
 import { sendCodeError, verifyCodeError } from "@shared/authText";
@@ -147,7 +148,7 @@ export default function SignIn() {
     // the code, password and button stay above the keyboard on Android's edge-to-edge window too (pilot QA, 30 Nov)
     <KeyboardAware>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" testID="sign-in-scroll">
-      <BrandLogo size={156} />
+      <BrandLogo size={176} />
       <Text style={styles.heading}>Sign in</Text>
       {reason === "expired" && (
         <Text style={styles.notice}>Your session ended. Sign in again and you'll be back where you were.</Text>
@@ -163,7 +164,8 @@ export default function SignIn() {
         />
       )}
 
-      <Pressable accessibilityRole="button" style={[styles.secondary, busy && styles.disabled]} onPress={google} disabled={busy}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" style={[styles.secondary, styles.google, busy && styles.disabled]} onPress={google} disabled={busy}>
+        <GoogleMark />
         <Text style={styles.secondaryText}>Continue with Google</Text>
       </Pressable>
 
@@ -297,6 +299,7 @@ function PasswordSignIn({ mode, onDone }: { mode: Exclude<PasswordSignInMode, "o
 }
 
 const styles = StyleSheet.create({
+  google: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
   staging: { marginTop: 12, padding: 14, gap: 10, borderRadius: radius.md, borderWidth: 1, borderColor: color.warnInk, backgroundColor: color.warnSoft },
   stagingTitle: { fontSize: 14, fontWeight: "700", color: color.warnInk },
   passwordBox: { marginTop: 4, padding: 14, gap: 10, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.card },

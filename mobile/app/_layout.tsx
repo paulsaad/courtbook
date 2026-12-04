@@ -20,6 +20,7 @@ import { connectionBlocked } from "../lib/supabase";
 import { startCrashReporting, wrapRoot } from "../lib/crash";
 import { color, font } from "../lib/theme";
 import { AgeGate } from "../components/AgeGate";
+import { WelcomeStep } from "../components/WelcomeStep";
 import { useOnline } from "../lib/online";
 import { currentFault, subscribeFault } from "../lib/testFaults";
 import { WindowInsetsContext, screenInsets } from "../lib/insets";
@@ -92,6 +93,7 @@ export function Shell() {
               <Stack.Screen name="my-details" options={{ title: "Your details" }} />
               <Stack.Screen name="e2e-games" options={{ title: "" }} />
             </Stack>
+            <WelcomeStep />
             <AgeGate />
           </View>
         </SafeAreaInsetsContext.Provider>

@@ -60,6 +60,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="bookings" options={{ ...tab("Bookings", "calendar"), headerShown: false, href: signedOut ? null : undefined }} />
       <Tabs.Screen name="profile" options={{
         ...tab(signedOut ? "Sign in" : "Profile", "person"),
+        headerShown: false,
         tabBarBadge: badge ?? undefined,
         tabBarBadgeStyle: { backgroundColor: color.redInk, color: color.onDark, fontFamily: font.bold, fontSize: 11 },
         tabBarAccessibilityLabel: badge ? `Profile, ${badge} unread` : undefined,
