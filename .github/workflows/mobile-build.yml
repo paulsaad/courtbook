@@ -171,20 +171,9 @@ jobs:
           APP: ${{ inputs.app }}
           PLATFORM: ${{ inputs.platform }}
         run: |
+          set -euo pipefail
           d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
-          eas env:pull "$EAS_ENV" --path "$d/app.env" --non-interactive >/dev/null \
-            || { echo "::error::Could not read the EAS environment '$EAS_ENV' to know which features this build turns on."; exit 1; }
-          # env:pull leaves out variables with "secret" visibility. A feature switch hidden that way would read as off,
-          # so any switch NAME that EAS has (project or account scope) must also be readable here, or the step stops.
-          for scope in project account; do
-            NO_COLOR=1 eas env:list "$EAS_ENV" --scope "$scope" --format short | sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' >> "$d/names" \
-              || { echo "::error::Could not list the $scope variables of '$EAS_ENV'."; exit 1; }
-          done
-          for flag in EXPO_PUBLIC_FEE_PAYMENTS EXPO_PUBLIC_APPLE_DELETION EXPO_PUBLIC_APPLE_TOKEN_CAPTURE; do
-            if grep -qx "$flag" "$d/names" && ! grep -qE "^$flag=" "$d/app.env"; then
-              echo "::error::$flag exists in '$EAS_ENV' but cannot be read (secret visibility?). Make it plain text or sensitive."; exit 1
-            fi
-          done
+          bash ../.github/scripts/eas-build-env.sh "$EAS_ENV" "$d/app.env"
           node scripts/check-api-origin.mjs --app "$APP" --env-file "$d/app.env" --profile "$PROFILE" --platform "$PLATFORM"
 
       # Decisions 25 Nov: a build ships only the exact icon and splash files Paul approved, pinned by sha256 in
