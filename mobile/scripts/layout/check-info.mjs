@@ -52,6 +52,8 @@ const cases = [
   { name: "real club, iPhone 15", w: 393, h: 852, club: real, gallery, expect: ["Rates vary by court and time. Exact price is shown when booking."], absent: ["Example prices", "Demo club", "pending venue verification"] },
   { name: "full, iPhone SE", w: 375, h: 667, club: full, gallery, expect: ["About", "Facilities", "Hourly rates"] },
   { name: "full, iPhone SE text 140%", w: 375, h: 667, zoom: 1.4, club: full, gallery, expect: ["About", "Booking rules"] },
+  { name: "full, iPhone 15 text 160%", w: 393, h: 852, zoom: 1.6, club: full, gallery, expect: ["Open daily", "Play window"] },
+  { name: "full, 360 pt", w: 360, h: 760, club: full, gallery, expect: ["Open daily", "Play window"] },
   { name: "full, 320 pt", w: 320, h: 640, club: full, gallery, expect: ["See free times", "Directions", "Hourly rates", "Booking rules"] },
   { name: "sparse, iPhone 15", w: 393, h: 852, club: sparse, gallery: [], expect: ["Courts & surfaces", "Hourly rates", "Booking rules"], absent: ["About", "Facilities", "Directions"] },
 ];
@@ -93,9 +95,9 @@ for (const c of cases) {
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.right > w + 1 && getComputedStyle(el).overflowX !== "scroll" && !el.closest('[aria-label="Photos"]');
   }).length, c.w);
-  // The hero buttons' labels must show whole, never "See free ti…".
+  // The hero buttons' labels and the quick stats must show whole, never "See free ti…" or "08:00–2…".
   const cut = await page.evaluate(() => [...document.querySelectorAll("div")].filter((el) =>
-    el.childElementCount === 0 && ["See free times", "Directions"].includes(el.textContent) &&
+    el.childElementCount === 0 && (["See free times", "Directions", "Open daily", "Play window"].includes(el.textContent) || /^\d\d:\d\d–\d\d:\d\d$|^\d+(–\d+)? h$|^\d+ h before$/.test(el.textContent)) &&
     (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)).map((el) => el.textContent));
   if (cut.length) missing.push(`cut off: ${cut.join(", ")}`);
   // Booking rules: short values beside their label; long ones under it, left-aligned (Paul, 2026-11-16).
