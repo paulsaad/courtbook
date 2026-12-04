@@ -15,6 +15,7 @@ import { useDialog } from "@/components/useDialog";
 import { bookingDurations } from "@/lib/durations";
 import { defaultLength, sportsInOrder, sportLabel } from "@/lib/labels";
 import { bookingPanelText } from "@/lib/fees";
+import { panelText } from "@/lib/courtPrice";
 import { UNREADABLE, detailsPath, missingBeforeBooking } from "@/lib/playerDetails";
 
 export type Occ = { id?: string | null; court_id: string; start_at: string; end_at: string; status?: string; mine?: boolean; kind: "booking" | "block" };
@@ -195,7 +196,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
   const fmtDur = (m: number) => (m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60}`);
   const dayOf = (d: string) => clubLocalToUtc(d, "12:00", club.timezone);
   // what the panel says comes from the club's payment mode (W1: a desk club has no fee, no hold, nothing paid in the app)
-  const panel = bookingPanelText({ mode: club.payment_mode ?? null, courtUsd: quote.state === "ok" ? quote.value : null, serviceFeeUsd: club.service_fee_usd,
+  const panel = panelText({ mode: club.payment_mode ?? null, courtUsd: quote.state === "ok" ? quote.value : null, serviceFeeUsd: club.service_fee_usd,
     holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn, busy });
 
   const courtHead = (c: Court, extra = "") => (

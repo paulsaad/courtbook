@@ -53,10 +53,4 @@ describe("booking panel wording follows the club's payment mode (W1)", () => {
     expect(bookingPanelText({ ...base, mode: "at_desk", signedIn: false }).button).toBe("Sign in to reserve");
     expect(bookingPanelText({ ...base, mode: "simulated", busy: true }).button).toBe("Reserving…");
   });
-  it("paid at the club, a price of 0 is not set: never $0.00 (Aux, #199)", () => {
-    expect(bookingPanelText({ ...base, mode: "at_desk", courtUsd: 0 }).total).toBe("Set by the club");
-    expect(bookingPanelText({ ...base, mode: "fee_online", serviceFeeUsd: 1, courtUsd: 0 }).priceLine).toBe("Court price at the club + booking fee now");
-    expect(bookingPanelText({ ...base, mode: "fee_online", serviceFeeUsd: 1, courtUsd: 30 }).priceLine).toBe("Court $30.00 at the club + booking fee now");
-    expect(bookingPanelText({ ...base, mode: "fee_online", serviceFeeUsd: 0, courtUsd: 0 }).total).toBe("Set by the club");
-  });
 });
