@@ -24,9 +24,9 @@ export const courtAmount = (v: number | string | null | undefined) => {
 
 /**
  * The website's booking panel words: `bookingPanelText` (lib/fees.ts, shared with the app and kept equal to its copy by
- * check:shared) with one website rule on top until the app adopts it: paid at the club, a quoted price of 0 is a price
- * the club has not set, so it reads "Set by the club", never "$0.00" (Aux, #199). Loading ("…") and online amounts
- * are unchanged.
+ * check:shared) with one website rule on top: paid at the club, a quoted price of 0 is a price the club has not set, so it
+ * reads "Set by the club", never "$0.00" (Aux, #199). The app has the same rule in its own panel (#234 8454eea0), so the
+ * shared file stays unchanged and needs no new copies. Loading ("…") and online amounts are unchanged.
  */
 export function panelText(i: Parameters<typeof bookingPanelText>[0]): PanelText {
   const t = bookingPanelText(i);
