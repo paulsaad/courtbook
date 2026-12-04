@@ -8,7 +8,7 @@ import { NAME_MAX, PHONE_HELP, PHONE_PRIVACY, checkDetails, detailsPatch, savePr
 const input = "h-[52px] rounded-[14px] border border-[#c9cfcb] bg-white px-4 text-base font-normal outline-none focus:border-turf focus-visible:outline-2 focus-visible:outline-turf aria-[invalid=true]:border-danger";
 
 /** The details step before a first court booking: only the missing fields; Save goes back to the same selection. */
-export default function DetailsForm({ userId, ask, next }: { userId: string; ask: Field[]; next: string }) {
+export default function DetailsForm({ userId, ask, next, email = null }: { userId: string; ask: Field[]; next: string; email?: string | null }) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -58,6 +58,11 @@ export default function DetailsForm({ userId, ask, next }: { userId: string; ask
         {problem && <p role="alert" className="rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{problem}</p>}
         <button type="submit" disabled={busy} className="btn btn-primary">{busy ? "Saving…" : "Save and continue"}</button>
         <button type="button" onClick={() => router.replace(next)} className="btn btn-secondary">Not now</button>
+      </form>
+      {/* Sign out stays reachable during the first-booking setup (review of 7d00dac), as on the name step and 18+ */}
+      <form action="/auth/signout" method="post" className="text-center text-[14px] text-muted">
+        {email ? <>Signed in as <span className="font-medium text-ink">{email}</span> · </> : null}Not you?{" "}
+        <button className="min-h-11 font-semibold text-cedar">Sign out</button>
       </form>
     </main>
   );

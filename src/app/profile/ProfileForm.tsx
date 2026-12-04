@@ -93,27 +93,34 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
     // button, not a warning); Account settings is a section of Profile (decision B, #account); destructive actions last.
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[880px] flex-col gap-5 p-5 pt-8 lg:gap-6 lg:py-12">
       <h1 className="text-[28px] font-bold tracking-[-0.02em] lg:text-[36px]">Profile</h1>
-      <section className="card flex flex-col gap-4 p-5 lg:gap-5 lg:p-7" aria-label="Your account">
-        <div className="flex flex-wrap items-center gap-4">
+      {/* the account card: photo column, then who is signed in and the two account actions (review of 7d00dac) */}
+      <section className="card grid gap-5 p-5 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-center lg:gap-8 lg:p-8" aria-label="Your account">
+        <div className="mx-auto w-full max-w-[240px] lg:mx-0">
           {photo ? <ProfilePhoto userId={photo.userId} initials={initials} approved={photo.approved} pending={photo.pending} declined={photo.declined} /> : (
-          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-turf text-[22px] font-semibold text-white lg:h-20 lg:w-20 lg:text-[26px]" aria-hidden="true">{initials}</span>
+          <span className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-turf text-[32px] font-semibold text-white lg:h-28 lg:w-28" aria-hidden="true">{initials}</span>
           )}
-          <div className="min-w-0 flex-1">
-            <div className="text-[20px] font-bold leading-tight lg:text-[24px]">{initial.name || "Your profile"}</div>
-            <div className="mt-1 text-[13px] text-muted">Signed in as</div>
-            <div className="break-all text-[14px] text-ink">{manage.email}{initial.phone ? ` · ${initial.phone}` : ""}</div>
-          </div>
         </div>
-        <div className="flex gap-3 lg:max-w-[420px]">
-          {/* H8: the label may wrap at large text */}
-          <button onClick={() => setEditing(true)} className="btn btn-secondary chip-wrap flex-1 py-3 text-[15px]">Edit profile</button>
-          <form action="/auth/signout" method="post" className="flex-1"><button className="btn btn-signout py-3 text-[15px]">Sign out</button></form>
+        <div className="flex min-w-0 flex-col gap-4 text-center lg:text-left">
+          <div className="min-w-0">
+            <div className="text-[22px] font-bold leading-tight lg:text-[28px]">{initial.name || "Your profile"}</div>
+            <div className="mt-2 text-[13px] font-semibold uppercase tracking-[0.08em] text-muted">Signed in as</div>
+            <div className="mt-0.5 break-words text-[15px] text-ink">{manage.email}</div>
+            {initial.phone && <div className="text-[15px] text-muted">{initial.phone}</div>}
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row lg:max-w-[440px]">
+            {/* H8: the label may wrap at large text */}
+            <button onClick={() => setEditing(true)} className="btn btn-secondary chip-wrap flex-1 py-3 text-[15px]">Edit profile</button>
+            <form action="/auth/signout" method="post" className="flex-1"><button className="btn btn-signout py-3 text-[15px]">Sign out</button></form>
+          </div>
         </div>
       </section>
       {!initial.name && (
-        <section className="flex flex-col gap-3 rounded-[16px] bg-turf-soft p-4 lg:flex-row lg:items-center lg:justify-between lg:p-5" aria-label="Your name">
-          <p className="text-[15px] text-turf">Optional for now. Players see your name when you join or post a game, so we&apos;ll ask then.</p>
-          <button onClick={() => setEditing(true)} className="btn btn-primary shrink-0 py-3 text-[15px] lg:w-auto lg:px-6">Add your name</button>
+        <section className="flex flex-col gap-3 rounded-[16px] bg-turf-soft p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-6 lg:rounded-[20px] lg:px-7" aria-label="Your name">
+          <div className="min-w-0 sm:flex-1">
+            <p className="text-[16px] font-semibold text-turf">Add your name when you&apos;re ready</p>
+            <p className="mt-1 text-[14px] text-turf/90">Optional for now. Players see your name when you join or post a game, so we&apos;ll ask then.</p>
+          </div>
+          <button onClick={() => setEditing(true)} className="btn btn-primary w-full shrink-0 py-3 text-[15px] sm:w-auto sm:px-6">Add your name</button>
         </section>
       )}
       <section className="flex flex-col gap-2.5">

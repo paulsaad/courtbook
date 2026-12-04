@@ -32,7 +32,8 @@
 html { background: var(--color-paper); color: var(--color-ink); }
 body { font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; overflow-x: clip; }
 
-/* shared surfaces */
+/* shared surfaces: in the components layer, so a utility on the element (w-auto, py-3, border-turf) wins over them */
+@layer components {
 .card { background: var(--color-card); border: 1px solid transparent; border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
 @media (max-width: 1023.98px) { .card { border-radius: 16px; } }
 .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--color-card); color: var(--color-ink); border: 1px solid var(--color-grid); white-space: nowrap; flex-shrink: 0; }
@@ -47,6 +48,7 @@ body { font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webki
 .btn-signout { background: #fff; color: var(--color-cedar); border: 1px solid var(--color-cedar); }
 .btn-danger { background: #fff; color: var(--color-danger); border: 1px solid var(--color-danger); }
 .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--color-muted); text-transform: uppercase; }   /* #8a918e was 3.2:1 on white (WCAG AA needs 4.5) */
+}
 h1, h2, h3 { letter-spacing: -0.02em; }
 
 .hatch {

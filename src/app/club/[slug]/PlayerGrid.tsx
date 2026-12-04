@@ -253,7 +253,9 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
           </div>
         </div>
       </div>
-      <div className={`card mx-2 mt-2 flex-1 overflow-x-auto pb-4 pl-0 pr-2 pt-1 mb-28 lg:mx-0 lg:pl-2 lg:pt-3 ${known ? "" : "opacity-60"}`} onScroll={(e) => { if (namesRef.current) namesRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
+      {/* desktop: the grid uses the width, and the booking summary sits beside it (review of 7d00dac) */}
+      <div className="lg:mt-3 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-6">
+      <div className={`card mx-2 mt-2 flex-1 overflow-x-auto pb-4 pl-0 pr-2 pt-1 mb-28 lg:mx-0 lg:mb-10 lg:mt-0 lg:pl-2 lg:pt-3 ${known ? "" : "opacity-60"}`} onScroll={(e) => { if (namesRef.current) namesRef.current.scrollLeft = e.currentTarget.scrollLeft; }}>
         <div className="flex min-w-max">
           {/* time axis: pinned on the left while the courts scroll sideways */}
           <div className="sticky left-0 z-[8] w-[3.75rem] shrink-0 bg-white lg:mt-11 lg:w-14" style={{ height: times.length * ROW_PX }}>
@@ -294,8 +296,8 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
         </div>
       </div>
 
-      {pick && (
-        <div ref={dialogRef} role="dialog" aria-modal="false" aria-label="Book this time" className="sheet-enter fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg rounded-t-[22px] bg-white px-5 pb-8 pt-3 shadow-[0_-12px_40px_rgba(0,42,25,0.16)] lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-[420px] lg:rounded-[20px] lg:pt-5">
+      {pick ? (
+        <div ref={dialogRef} role="dialog" aria-modal="false" aria-label="Book this time" className="sheet-enter fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg rounded-t-[22px] bg-white px-5 pb-8 pt-3 shadow-[0_-12px_40px_rgba(0,42,25,0.16)] lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-32 lg:z-0 lg:mx-0 lg:max-w-none lg:rounded-[20px] lg:px-6 lg:pb-6 lg:pt-6 lg:shadow-[var(--shadow-card)]">
           <span aria-hidden="true" className="mx-auto mb-3 block h-1 w-10 rounded-full bg-[#d5d9d6] lg:hidden" />
           {error && <p role="alert" className="mb-3 rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{error}</p>}
           <div className="flex items-start justify-between gap-3">
@@ -324,7 +326,15 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
           </button>
           <p className="mt-2 text-center text-[13px] text-muted">{panel.footnote}</p>
         </div>
+      ) : (
+        <aside className="card hidden p-6 lg:sticky lg:top-32 lg:block" aria-label="Your booking">
+          <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">Your booking</p>
+          <p className="mt-2 text-[18px] font-bold">Choose a time</p>
+          <p className="mt-1 text-[14px] text-muted">Tap a free time on any court. You can then choose how long to play and see the price before you reserve.</p>
+          <p className="mt-4 border-t border-grid pt-3 text-[13px] text-muted">{bookingPanelText({ mode: club.payment_mode ?? null, courtUsd: null, serviceFeeUsd: club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn, busy: false }).footnote}</p>
+        </aside>
       )}
+      </div>
     </>
   );
 }

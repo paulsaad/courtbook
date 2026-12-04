@@ -42,6 +42,8 @@ const PAGES = [
   ["profile-new", "Profile, new account (no name)", "fresh", "/profile", null, true],
   ["name-step", "Name step (asked at Join or Post)", "fresh", `/profile?next=${encodeURIComponent(`/matches/${ids.match}`)}`, null, true],
   ["courts", "Courts", "player", "/courts", null, true],
+  ["home-scrolled", "Fixed navigation: Home scrolled", "player", "/", "scroll", true],
+  ["club-scrolled", "Fixed navigation: club grid scrolled", "player", "/club/batroun", "scroll", true],
   ["club-slot", "Booking 1: choose a time", "player", "/club/batroun", "slot", true],
   ["details", "Booking 2: details (first booking)", "fresh", "/details?next=%2Fclub%2Fbatroun", null, true],
   ["booked", "Booking 3: confirmed", "joe", "/club/batroun", "reserve", true],
@@ -86,6 +88,7 @@ async function act(page, action) {
     await page.waitForLoadState("networkidle");
   }
   if (action === "cancel") await page.getByRole("button", { name: "Cancel booking" }).click();
+  if (action === "scroll") { await page.evaluate(() => window.scrollTo(0, 1100)); await page.waitForTimeout(400); }
   await page.waitForTimeout(300);
 }
 
@@ -112,7 +115,8 @@ try {
       await page.waitForTimeout(500);
       if (action === "code") { await page.fill('input[type="email"]', "player@example.com"); await page.getByText("Email me a sign-in code").click(); await page.waitForTimeout(600); }
       else if (action) await act(page, action);
-      await page.screenshot({ path: path.join(SHOTS, `${key}-${vp}.png`), fullPage: true });
+      // a scrolled view is the viewport itself: it shows what stays fixed (the bars) over the moved content
+      await page.screenshot({ path: path.join(SHOTS, `${key}-${vp}.png`), fullPage: action !== "scroll" });
       if (vp === "desktop") {
         for (const [u, body] of got) { const n = localName(u); assets.set(new URL(u).pathname + new URL(u).search, n); fs.writeFileSync(path.join(SITE, n), body); }
         // the rendered page: no scripts; captured links point at captured pages

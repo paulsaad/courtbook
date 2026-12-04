@@ -24,7 +24,7 @@ export default function ClubHeader({ club, tab, signedIn = false }: { club: Club
   // Website visual design v1: the club's dark-emerald band with the red brand rule, tabs underlined in red when active.
   return (
     <header className="relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen border-b-[3px] border-signature bg-night text-white">
-      <div className="mx-auto max-w-5xl px-5 pt-4 lg:px-10 lg:pt-8">
+      <div className="mx-auto max-w-[1200px] px-5 pt-4 lg:px-10 lg:pt-8">
         <Link href="/courts" className="text-sm font-medium text-[#b9d6c7]">‹ Courts</Link>
         <div className="mt-2 flex items-start justify-between gap-3">
           <h1 className="text-[26px] font-bold leading-tight tracking-[-0.02em] lg:text-[36px]">{club.name}</h1>

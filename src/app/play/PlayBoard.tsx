@@ -1,4 +1,5 @@
 "use client";
+import { spotsLabel } from "@/lib/spots";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -73,7 +74,7 @@ export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Go
             <Link key={m.match_id} href={`/matches/${m.match_id}`} className="block rounded-2xl border border-grid bg-white p-4 active:bg-paper">
               <div className="flex items-baseline justify-between">
                 <span className="font-medium">{formatInTimeZone(new Date(m.start_at), TZ, "EEE d MMM · HH:mm")}</span>
-                <span className="rounded-full bg-turf-soft px-2 py-0.5 text-xs text-turf">{m.i_joined ? "you're in" : `${spots} spot${spots === 1 ? "" : "s"} left`}</span>
+                {(() => { const l = spotsLabel(spots, m.i_joined); return <span className={`flex shrink-0 items-center gap-1.5 text-[12px] font-semibold ${l.urgent ? "text-cedar" : m.i_joined ? "text-turf" : "text-muted"}`}>{l.urgent && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-signature" />}{l.text}</span>; })()}
               </div>
               <div className="mt-1 text-sm">{sportName(m.sport)} · {rangeLabel(m.level_min, m.level_max, m.level_legacy)} · {m.club_name}{m.town ? ` · ${m.town}` : ""}</div>
               {!m.i_joined && m.level_min != null && (() => { const f = fitLabel(m.my_level, m.level_min, m.level_max); return <div className={`text-xs ${f.tone === "ok" ? "text-turf" : f.tone === "warn" ? "text-sand" : "text-muted"}`}>{f.text}</div>; })()}

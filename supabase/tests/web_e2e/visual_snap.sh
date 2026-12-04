@@ -104,5 +104,29 @@ insert into match_messages (match_id, profile_id, body, created_at) values
   ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'Is it doubles or singles?', now() - interval '1 day 1 hour 49 minutes'),
   ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000005', 'Doubles. One more player and we are full.', now() - interval '40 minutes'),
   ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'See you at the desk at 19:50.', now() - interval '12 minutes');
+-- populated Games, Coaches and Notifications for the visual review (made-up people, local only)
+with c as (select id from clubs where slug = 'batroun'), d as (select (now() at time zone 'Asia/Beirut')::date as t)
+insert into matches (club_id, sport, organizer_id, start_at, end_at, players_needed, status, join_mode, level_min, level_max, note)
+select c.id, x.sport, x.org::uuid, ((d.t + x.dd) + x.tm) at time zone 'Asia/Beirut', ((d.t + x.dd) + x.tm + x.len) at time zone 'Asia/Beirut', x.need, 'open', x.mode, x.lmin, x.lmax, x.note
+from c, d, (values
+  ('padel', 'e2e00000-0000-4000-8000-000000000007', 1, time '19:00', interval '90 minutes', 4, 'open', 3, 4, 'Friendly doubles after work'),
+  ('tennis', 'e2e00000-0000-4000-8000-000000000008', 2, time '18:00', interval '60 minutes', 2, 'approval', 4, 5, 'Singles, steady rallies'),
+  ('padel', 'e2e00000-0000-4000-8000-000000000008', 3, time '20:30', interval '90 minutes', 4, 'open', 2, 3, 'Relaxed game, all welcome'),
+  ('padel', 'e2e00000-0000-4000-8000-000000000007', 5, time '17:00', interval '90 minutes', 4, 'approval', 4, 5, null)
+) as x(sport, org, dd, tm, len, need, mode, lmin, lmax, note);
+insert into match_players (match_id, profile_id, status)
+select m.id, m.organizer_id, 'accepted' from matches m where m.organizer_id in ('e2e00000-0000-4000-8000-000000000007', 'e2e00000-0000-4000-8000-000000000008') on conflict do nothing;
+insert into match_players (match_id, profile_id, status)
+select m.id, 'e2e00000-0000-4000-8000-000000000006', 'accepted' from matches m where m.organizer_id = 'e2e00000-0000-4000-8000-000000000007' and m.note = 'Friendly doubles after work' on conflict do nothing;
+insert into coaches (profile_id, sports, price_usd, bio, whatsapp, active) values
+  ('e2e00000-0000-4000-8000-000000000007', '{padel}', 35, 'Padel coach for beginners and improvers. Technique, positioning and match play.', '+96170000007', true),
+  ('e2e00000-0000-4000-8000-000000000008', '{tennis,padel}', 40, 'Former club champion. Private and small-group lessons in English, French and Arabic.', '+96170000008', true)
+on conflict do nothing;
+insert into coach_clubs (coach_id, club_id, status) select k.id, c.id, 'approved' from coaches k, clubs c where c.slug = 'batroun' and k.profile_id in ('e2e00000-0000-4000-8000-000000000007', 'e2e00000-0000-4000-8000-000000000008') on conflict do nothing;
+insert into notifications (profile_id, kind, match_id, actor_id, body, created_at, read_at) values
+  ('e2e00000-0000-4000-8000-000000000005', 'match_message', '$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'New message from Joe Joiner', now() - interval '12 minutes', null),
+  ('e2e00000-0000-4000-8000-000000000005', 'join_request', '$MATCH_ID', 'e2e00000-0000-4000-8000-000000000008', 'Jad Joiner asked to join your match', now() - interval '35 minutes', null),
+  ('e2e00000-0000-4000-8000-000000000005', 'player_joined', '$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'Joe Joiner joined your match', now() - interval '1 day 2 hours', now() - interval '1 day'),
+  ('e2e00000-0000-4000-8000-000000000005', 'match_cancelled', null, 'e2e00000-0000-4000-8000-000000000007', 'Match cancelled by the organizer', now() - interval '2 days', now() - interval '2 days');
 SQL
 node supabase/tests/web_e2e/visual_snap.mjs
