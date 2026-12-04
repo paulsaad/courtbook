@@ -1,5 +1,7 @@
 # Profile photos: the retention decision for Paul, and the pilot moderation procedure (4 Dec)
 
+**Update 4 Dec:** Paul set the direction: rejected images removed immediately (built), and 90 days for decision records (proposed). The draft policy, privacy text and build design are in `RETENTION-POLICY.md`. R1 below is superseded by it; R2–R5 stay open as listed there.
+
 **Not decided and not activated.** This lays out the choice. The facts come from `MODERATION.md` and the migrations 0101 and 0111.
 
 ## What is stored today, and for how long (built)
