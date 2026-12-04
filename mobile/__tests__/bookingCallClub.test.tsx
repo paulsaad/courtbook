@@ -43,7 +43,7 @@ async function show(b: unknown) {
 describe("booking screen: a way to tell the club (PR-9b)", () => {
   it("pay at the club, inside the cutoff: the notice says to tell the club, and the contact action is there", async () => {
     await show(booking(2));
-    expect(screen.getByText(/please tell the club\.$/)).toBeTruthy();
+    expect(screen.getByText(/Please tell the club\.$/)).toBeTruthy();
     expect(screen.getByText("contact-action:c1")).toBeTruthy();
   });
   it("still free to cancel: no contact action", async () => {
@@ -53,7 +53,7 @@ describe("booking screen: a way to tell the club (PR-9b)", () => {
   it("a booking paid in the app (its payment record), inside the cutoff (no 'tell the club' notice): no contact action", async () => {
     mockPayment.current = { isPending: false, isSuccess: true, isError: false, data: { id: "p1", status: "paid", total_usd: 31, kind: "court_and_fee", provider: "simulated" } };
     await show(booking(2, "simulated"));
-    expect(screen.queryByText(/please tell the club\.$/)).toBeNull();
+    expect(screen.queryByText(/Please tell the club\.$/)).toBeNull();
     expect(screen.queryByText(/^contact-action:/)).toBeNull();
   });
   it("the booking's club id did not load: no action (never a guessed club)", async () => {

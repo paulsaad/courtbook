@@ -81,7 +81,7 @@ export default function Home() {
             <Text style={styles.bookTitle}>Book a court</Text>
             <Text style={styles.bookSub}>
               {slots.isSuccess
-                ? clubsToday > 0 ? `Free times today at ${clubsToday} ${clubsToday === 1 ? "club" : "clubs"}` : "Nothing free today — see the coming days"
+                ? clubsToday > 0 ? `Free times today at ${clubsToday} ${clubsToday === 1 ? "club" : "clubs"}` : "Nothing free today. See the coming days."
                 : "Free times, today and this week"}
             </Text>
           </View>

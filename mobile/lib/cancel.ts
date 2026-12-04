@@ -10,7 +10,7 @@ export const CANCEL_MESSAGES = {
   offline: "You're offline, so nothing was sent. Your booking is unchanged.",
   uncertain: "We couldn't confirm the cancellation yet. We'll check your booking as soon as you're back online.",
   checking: "Checking your booking…",
-  stillActive: "Your booking is still active — it was not cancelled. You can try again.",
+  stillActive: "Your booking is still active. It was not cancelled. You can try again.",
 } as const;
 
 /**

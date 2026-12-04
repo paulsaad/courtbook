@@ -226,7 +226,7 @@ export function ClubCard({ club, date, sport, cover, userId = null, km = null }:
           <Text variant="secondary">
             {[dist?.text, club.town, courts].filter(Boolean).join(" · ")}
           </Text>
-          {club.isDemo && <Text style={styles.demo}>Demo club — not a real venue</Text>}
+          {club.isDemo && <Text style={styles.demo}>Demo club, not a real venue</Text>}
         </View>
       </Pressable>
       {userId ? <FavouriteHeart clubId={club.id} clubName={club.name} userId={userId} /> : null}

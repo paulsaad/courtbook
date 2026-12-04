@@ -91,12 +91,12 @@ describe("gameView — every state × every role", () => {
 
 describe("gameView — wording from the approved journeys (J2)", () => {
   it("pending", () => {
-    expect(gameView(g({ my_status: "pending" })).banners).toEqual([{ kind: "pending", tone: "warn", text: "Request sent — Rami will accept or decline." }]);
+    expect(gameView(g({ my_status: "pending" })).banners).toEqual([{ kind: "pending", tone: "warn", text: "Request sent. Rami will accept or decline." }]);
   });
   it("waiting list on a full game, with Withdraw", () => {
     const v = gameView(g({ ...STATES.full, my_status: "pending" }));
     expect(v.role).toBe("waiting");
-    expect(v.banners[0].text).toBe("The game is full. You're on the waiting list — Rami can still add you if a place opens.");
+    expect(v.banners[0].text).toBe("The game is full. You're on the waiting list. Rami can still add you if a place opens.");
     expect(v.secondary).toContain("withdraw");
   });
   it("accepted / declined", () => {
@@ -131,7 +131,7 @@ describe("gameView — wording from the approved journeys (J2)", () => {
     expect(gameView(g({ ...STATES.court_lost, organizer_name: null })).banners[0].text).toBe(
       "The court booking for this game was cancelled. Joining is paused until the organiser decides."
     );
-    expect(gameView(g({ my_status: "pending", organizer_name: " " })).banners[0].text).toBe("Request sent — The organiser will accept or decline.");
+    expect(gameView(g({ my_status: "pending", organizer_name: " " })).banners[0].text).toBe("Request sent. The organiser will accept or decline.");
   });
   it("approval games ask; open games join", () => {
     expect(gameView(g({ join_mode: "approval" })).primary).toEqual({ kind: "ask", label: "Ask to join" });

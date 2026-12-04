@@ -81,7 +81,7 @@ export function saveProblem(error: unknown): string {
   // No answer: the save may have reached the server, so don't say "Not saved". Saving again is the player's choice (never
   // automatic) and harmless: it writes the same values. Same sentence on the website (src/lib/playerDetails.ts), 2 Dec.
   if (/network|fetch|timeout|abort|offline/i.test(msg)) return "We couldn't confirm it was saved. Check your connection and save again.";
-  return "Not saved. Something went wrong — try again.";
+  return "Not saved. Something went wrong. Try again.";
 }
 
 function remember(qc: QueryClient, userId: string, patch: Partial<MyProfile>) {

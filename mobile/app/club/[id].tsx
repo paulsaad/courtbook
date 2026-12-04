@@ -311,7 +311,7 @@ export default function Club() {
               {[town, sport ? sportLabel(sport) : null, cutoff !== null ? `Free cancellation up to ${cutoff} h before` : null].filter(Boolean).join(" · ")}
             </Text>
           )}
-          {isDemo && <Text style={styles.demo}>Demo club — not a real venue</Text>}
+          {isDemo && <Text style={styles.demo}>Demo club, not a real venue</Text>}
         </View>
         <View style={styles.pickers}>
           <DateStrip days={days} selected={date} disabled={locked} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setCourtId(null); setNotice(null); }} />
@@ -435,7 +435,7 @@ export default function Club() {
             ) : feeClub ? (
               <Text variant="caption">{feeOnlineNote(money(fee), clubPay.data?.holdMinutes)}</Text>
             ) : mode.isSuccess ? (
-              <Text variant="caption">This club takes payment in the app. That arrives in the next update — reserve it on the website for now.</Text>
+              <Text variant="caption">This club takes payment in the app. That arrives in the next update. Reserve it on the website for now.</Text>
             ) : null}
           </ScrollView>
           <Button
