@@ -77,7 +77,7 @@ export function rowStatus(r: AgendaRow, now = Date.now()): { tone: RowTone; labe
   if (ended) return { tone: "past", label: "Played" };
   if (r.role === "organizer") return { tone: "confirmed", label: "You're organising" };
   if (r.role === "accepted") return { tone: "confirmed", label: "You're in" };
-  if (r.role === "pending") return { tone: "waiting", label: "Waiting for the organiser" };
+  if (r.role === "pending") return { tone: "waiting", label: "Requested" };   // the website's word (design standards v1)
   return UNKNOWN;
 }
 

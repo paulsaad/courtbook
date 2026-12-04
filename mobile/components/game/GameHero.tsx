@@ -41,7 +41,7 @@ export function GameHero({ hero }: { hero: Hero }) {
       <View style={styles.body}>
         <View style={styles.topRow}>
           <View style={styles.eyebrowRow}>
-            <SportMark sport={hero.sport} size={16} color={color.redOnDark} />
+            <SportMark sport={hero.sport} size={16} color={color.onDarkMuted} />
             <Text style={styles.eyebrow}>{`${sportLabel(hero.sport)} · ${hero.dateLine}`}</Text>
           </View>
           <View style={styles.levels}><Text style={styles.levelsText}>{hero.levels ?? "All levels"}</Text></View>
@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
   body: { padding: space.xl, gap: space.sm },
   topRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs },
   eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
-  eyebrow: { flexShrink: 1, fontFamily: font.bold, fontSize: 13, lineHeight: 17, letterSpacing: 0.8, textTransform: "uppercase", color: color.redOnDark },
+  eyebrow: { flexShrink: 1, fontFamily: font.bold, fontSize: 13, lineHeight: 17, letterSpacing: 0.8, textTransform: "uppercase", color: color.onDarkMuted },
   levels: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, backgroundColor: "rgba(255,255,255,0.10)", borderWidth: 1, borderColor: "rgba(255,255,255,0.18)" },
   levelsText: { fontFamily: font.bold, fontSize: 12, lineHeight: 16, letterSpacing: 0.6, textTransform: "uppercase", color: color.onDark },
   timeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", columnGap: space.md, rowGap: space.xs, marginTop: space.xs },

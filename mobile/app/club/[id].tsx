@@ -51,14 +51,16 @@ export default function Club() {
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // F5: above this text scale the price goes under the booking details instead of beside them.
   const stackSummary = fontScale > SUMMARY_BESIDE_PRICE_MAX_SCALE;
-  const days = useMemo(() => bookingDays(BEIRUT), []);
+  const info = useClubInfo(p.id ?? null);
+  // The club's whole booking window (today plus booking_window_days); 14 days ahead until its details are read.
+  const windowDays = info.data?.club.booking_window_days ?? 14;
+  const days = useMemo(() => bookingDays(BEIRUT, windowDays + 1), [windowDays]);
   const [date, setDate] = useState(p.date ?? days[0].key);
   const sport = p.sport ?? null;
   const q = useDaySlots(date, sport);
   const club = useMemo(() => clubsFromSlots(q.data ?? []).find((c) => c.id === p.id), [q.data, p.id]);
   // Book | Info | Games. The club's details are read on their own, so they show even on a day with nothing free.
   const [tab, setTab] = useState<"book" | "info" | "games">(p.tab === "info" ? "info" : p.tab === "games" ? "games" : "book");
-  const info = useClubInfo(p.id ?? null);
   const infoClub = info.data?.club;
   const durations = club ? durationOptions(club) : [];
   const [minutes, setMinutes] = useState<number | null>(null);
@@ -314,7 +316,7 @@ export default function Club() {
           {isDemo && <Text style={styles.demo}>Demo club, not a real venue</Text>}
         </View>
         <View style={styles.pickers}>
-          <DateStrip days={days} selected={date} disabled={locked} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setCourtId(null); setNotice(null); }} />
+          <DateStrip days={days} selected={date} disabled={locked} more windowNote={`Book up to ${windowDays} days ahead`} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setCourtId(null); setNotice(null); }} />
           {durations.length > 0 && (
             <View style={styles.durRow}>
               <Text variant="secondary">Play for</Text>

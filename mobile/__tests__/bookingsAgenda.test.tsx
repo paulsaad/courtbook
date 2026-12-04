@@ -1,0 +1,69 @@
+/**
+ * Bookings, option A (approved 4 Dec): one chronological agenda, Upcoming / Past and cancelled, All / Courts / Games,
+ * grouped by week, with the website's statuses (Confirmed, You're in, Requested, Cancelled).
+ */
+const mockRows: unknown[] = [];
+jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/bookings" }));
+jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
+jest.mock("../components/PendingReservation", () => ({ PendingReservationBanner: () => null }));
+jest.mock("../lib/bookings", () => ({ ...jest.requireActual("../lib/bookings"),
+  useAgenda: () => ({ data: mockRows, isPending: false, isError: false, isRefetching: false, fetchStatus: "idle", refetch: jest.fn() }) }));
+
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import Bookings, { weekGroups } from "../app/(tabs)/bookings";
+import type { AgendaRow } from "../lib/bookings";
+
+const H = 3600e3, D = 24 * H;
+const at = (ms: number) => new Date(ms).toISOString();
+const now = Date.now();
+const row = (o: Partial<AgendaRow>): AgendaRow => ({ kind: "booking", id: "b", start_at: at(now + 2 * H), end_at: at(now + 3 * H), club_name: "Batroun Padel & Tennis Club",
+  club_slug: "b", timezone: "Asia/Beirut", title: "Padel 1", status: "confirmed", role: null, ...o });
+const show = () => render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><Bookings /></SafeAreaProvider>);
+
+beforeEach(() => {
+  mockRows.length = 0;
+  mockRows.push(
+    row({ id: "b1" }),
+    row({ kind: "match", id: "g1", title: "Padel", status: "open", role: "accepted", start_at: at(now + 4 * H), end_at: at(now + 5 * H) }),
+    row({ kind: "match", id: "g2", title: "Tennis", status: "open", role: "pending", start_at: at(now + 9 * D), end_at: at(now + 9 * D + H) }),
+    row({ id: "b2", status: "cancelled", start_at: at(now - 3 * D), end_at: at(now - 3 * D + H) }),
+  );
+});
+
+it("Upcoming, All: courts and games together, soonest first, with Requested for a pending request", async () => {
+  await show();
+  expect(screen.getByText("Confirmed")).toBeTruthy();
+  expect(screen.getByText("You're in")).toBeTruthy();
+  expect(screen.getByText("Requested")).toBeTruthy();
+  expect(screen.queryByText("Cancelled")).toBeNull();
+  const labels = screen.getAllByRole("button").map((b) => b.props.accessibilityLabel).filter(Boolean);
+  expect(labels.findIndex((l: string) => l.includes("Confirmed"))).toBeLessThan(labels.findIndex((l: string) => l.includes("Requested")));
+  expect(screen.getByText("Book another court")).toBeTruthy();
+});
+
+it("filters: Courts shows only court bookings, Games only games", async () => {
+  await show();
+  await act(async () => { fireEvent.press(screen.getByTestId("filter-booking")); });
+  expect(screen.getByText("Confirmed")).toBeTruthy();
+  expect(screen.queryByText("You're in")).toBeNull();
+  await act(async () => { fireEvent.press(screen.getByTestId("filter-match")); });
+  expect(screen.queryByText("Confirmed")).toBeNull();
+  expect(screen.getByText("Requested")).toBeTruthy();
+});
+
+it("Past and cancelled: the cancelled booking, most recent first", async () => {
+  await show();
+  await act(async () => { fireEvent.press(screen.getByText("Past and cancelled")); });
+  expect(screen.getByText("Cancelled")).toBeTruthy();
+  expect(screen.getByText("Most recent first")).toBeTruthy();
+  expect(screen.queryByText("Confirmed")).toBeNull();
+});
+
+it("weekGroups: this week, next week, later (Monday first, Beirut)", () => {
+  const monday = Date.parse("2026-12-07T08:00:00Z");   // a Monday
+  const r = (d: number) => row({ id: String(d), start_at: at(monday + d * D) });
+  const g = weekGroups([r(0), r(6), r(7), r(13), r(14)], monday);
+  expect(g.map((x) => [x.title, x.rows.length])).toEqual([["This week", 2], ["Next week", 2], ["Later", 1]]);
+});

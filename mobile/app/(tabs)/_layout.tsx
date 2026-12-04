@@ -55,9 +55,9 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ ...tab("Home", "home"), headerShown: false }} />
-      <Tabs.Screen name="courts" options={tab("Courts", "court")} />
+      <Tabs.Screen name="courts" options={{ ...tab("Courts", "court"), headerShown: false }} />
       <Tabs.Screen name="games" options={tab("Games", "players")} />
-      <Tabs.Screen name="bookings" options={{ ...tab("Bookings", "calendar"), href: signedOut ? null : undefined }} />
+      <Tabs.Screen name="bookings" options={{ ...tab("Bookings", "calendar"), headerShown: false, href: signedOut ? null : undefined }} />
       <Tabs.Screen name="profile" options={{
         ...tab(signedOut ? "Sign in" : "Profile", "person"),
         tabBarBadge: badge ?? undefined,

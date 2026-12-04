@@ -35,10 +35,11 @@ export function Chip({ label, selected = false, onPress, icon, style, tone = "fi
 
 const styles = StyleSheet.create({
   chip: { minHeight: TOUCH - 4, paddingHorizontal: 16, borderRadius: 999, flexDirection: "row", alignItems: "center", gap: 6 },
-  on: { backgroundColor: color.ink },
-  off: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
-  text: { fontFamily: font.semibold, fontSize: 15, color: color.ink },
-  textOn: { color: color.onDark },
-  sportOn: { backgroundColor: color.card, borderWidth: 2, borderColor: color.red },
-  sportTextOn: { fontFamily: font.bold, color: color.ink },
+  // One selected style everywhere (design standards v1): emerald fill, white text. Red is never a chip border.
+  on: { backgroundColor: color.cedar, borderWidth: 1, borderColor: color.cedar },
+  off: { backgroundColor: color.card, borderWidth: 1, borderColor: "#D5D9D6" },
+  text: { fontFamily: font.medium, fontSize: 15, color: color.ink },
+  textOn: { fontFamily: font.semibold, color: color.onDark },
+  sportOn: { backgroundColor: color.cedar, borderWidth: 1, borderColor: color.cedar },
+  sportTextOn: { color: color.onDark },
 });

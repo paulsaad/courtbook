@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
   bar: { backgroundColor: color.card, borderTopWidth: 1, borderTopColor: color.line, paddingHorizontal: space.lg, paddingTop: space.md, gap: space.xs },
   barRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md },
   barSpots: { flexShrink: 0 },
-  barSpotsText: { fontFamily: font.score, fontSize: 22, lineHeight: 26, color: color.red, textTransform: "uppercase" },
+  barSpotsText: { fontFamily: font.score, fontSize: 22, lineHeight: 26, color: color.ink, textTransform: "uppercase" },
   notice: { flex: 1, minWidth: 200, flexDirection: "row", alignItems: "flex-start", gap: space.sm, paddingVertical: space.sm },
   secondaryRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg },
   secondary: { minHeight: TOUCH, justifyContent: "center", paddingHorizontal: space.sm },
