@@ -96,7 +96,7 @@ describe("A2: a new account is told, and nothing is written until the person con
   it("a new Apple-only account: newAccount, and the name waits for Continue", async () => {
     mockSignInAsync.mockResolvedValue({ identityToken: "tok", fullName: { givenName: "Rana" } });
     idToken.mockResolvedValue({ data: { user: user({ created_at: now }) }, error: null } as never);
-    await expect(signInWithApple()).resolves.toEqual({ ok: true, newAccount: true, userId: "u1", name: "Rana" });
+    await expect(signInWithApple()).resolves.toEqual({ ok: true, newAccount: true, userId: "u1", name: "Rana", code: null });
     expect(mockUpdate.update).not.toHaveBeenCalled();
     await saveAppleName("u1", "Rana");                              // Continue
     expect(mockUpdate.update).toHaveBeenCalledWith({ name: "Rana" });
