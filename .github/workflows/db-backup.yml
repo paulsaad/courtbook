@@ -42,6 +42,10 @@ on:
         description: "How many days GitHub keeps the encrypted file (download it to your own storage too)"
         type: number
         default: 30
+      keep_staging:
+        description: "staging only: KEEP the encrypted, restore-verified backup as a run artifact (needs STAGING_BACKUP_PASSPHRASE, at least 32 characters, in the staging-backup environment). Off: a rehearsal that keeps nothing"
+        type: boolean
+        default: false
 
 concurrency:
   group: db-backup-${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && 'live' || 'staging' }}
@@ -55,6 +59,9 @@ jobs:
     environment: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && 'live-backup' || 'staging-backup' }}
     env:
       SOURCE: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && 'live' || 'staging' }}
+      # staging only, started by hand with keep_staging ticked (4 Dec): keep the backup, encrypted with the staging
+      # passphrase. A push, a live run or an unticked run never keeps a staging backup.
+      KEEP_STAGING: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && 'yes' || 'no' }}
       LIVE_REF: lgujfbwunokobjxlvpuf
       STAGING_REF: pwznauyioqykdwodwpvx
     steps:
@@ -66,7 +73,13 @@ jobs:
           STAGING_DB_URL: ${{ secrets.STAGING_DB_URL }}
           # only checked for presence on a live run; a staging rehearsal never receives it
           PASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}
+          # only checked for presence on a kept staging run; never given to a live run, a push or an unticked run
+          SPASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && secrets.STAGING_BACKUP_PASSPHRASE || '' }}
         run: |
+          if [ "$KEEP_STAGING" = yes ]; then
+            [ "$SOURCE" = staging ] || { echo "::error::keep_staging applies to staging only. Nothing done."; exit 1; }
+            [ ${#SPASS} -ge 32 ] || { echo "::error::keep_staging needs STAGING_BACKUP_PASSPHRASE (at least 32 characters) in the staging-backup environment. Nothing done."; exit 1; }
+          fi
           if [ "$SOURCE" = live ]; then
             [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$GITHUB_REF_NAME" = main ] || { echo "::error::A live backup runs only when started by hand on main."; exit 1; }
             url="$LIVE_DB_URL"
@@ -197,10 +210,16 @@ jobs:
         env:
           # the passphrase reaches this step only for a live backup: a staging rehearsal never receives it
           PASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}
+          # the staging passphrase reaches this step only for a kept staging backup (keep_staging ticked by hand)
+          SPASS: ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && secrets.STAGING_BACKUP_PASSPHRASE || '' }}
         run: |
           if [ "$SOURCE" = live ]; then
             [ -n "$PASS" ] || { echo "::error::BACKUP_PASSPHRASE is not set: a live backup is never kept unencrypted."; exit 1; }
             KEEP=yes
+          elif [ "$KEEP_STAGING" = yes ]; then
+            # a kept staging backup: the staging passphrase only (never the live one, never a throwaway key)
+            [ ${#SPASS} -ge 32 ] || { echo "::error::STAGING_BACKUP_PASSPHRASE is missing or shorter than 32 characters: a staging backup is never kept with a weak or throwaway key."; exit 1; }
+            PASS=$SPASS; KEEP=yes
           else
             # staging rehearsal: never kept, whatever secrets exist; encryption and the check below run with a
             # throwaway key that is discarded with the file
@@ -228,8 +247,8 @@ jobs:
           fi
 
       - uses: actions/upload-artifact@v4
-        # only a live backup is ever kept (a staging rehearsal sets KEEP=no unconditionally)
-        if: env.KEEP == 'yes' && env.SOURCE == 'live'
+        # kept: a live backup, or a staging backup started by hand with keep_staging (both encrypted, restore-verified)
+        if: env.KEEP == 'yes' && (env.SOURCE == 'live' || env.KEEP_STAGING == 'yes')
         with:
           name: ${{ env.NAME }}
           path: /tmp/${{ env.NAME }}.tar.gpg
