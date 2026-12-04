@@ -91,7 +91,7 @@ try {
   // ---- P3 details at the first Reserve ---------------------------------------------------------------------------
   await page.goto(club, settled);
   sheet = await chooseFree(page, pick.l);
-  await sheet.getByRole("button", { name: "Reserve — you pay at the club" }).click();
+  await sheet.getByRole("button", { name: "Reserve: you pay at the club" }).click();
   await page.waitForURL((u) => u.pathname === "/details", { timeout: 15000 }).catch(() => {});
   check(new URL(page.url()).pathname === "/details", "P3a the first Reserve asks for a name and contact phone", page.url());
   check(q(`select count(*) from bookings where player_id = '${NEW}'`) === "0", "P3b nothing is booked yet");
@@ -113,7 +113,7 @@ try {
     `P3d back on the club page with ${pick.court} at ${pick.t} still selected`);
 
   // ---- P4 book ---------------------------------------------------------------------------------------------------
-  await sheet.getByRole("button", { name: "Reserve — you pay at the club" }).click();
+  await sheet.getByRole("button", { name: "Reserve: you pay at the club" }).click();
   await page.waitForURL((u) => /^\/bookings\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 15000 }).catch(() => {});
   const id = /^\/bookings\/([0-9a-f-]{36})$/.exec(new URL(page.url()).pathname)?.[1];
   check(!!id, "P4a Reserve opens the new booking's page", page.url());
