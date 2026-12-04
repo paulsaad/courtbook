@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import { signOutThisDevice } from "../lib/signOut";
@@ -8,6 +8,7 @@ import { useAgeState, useConfirmAge } from "../lib/age";
 import { color, font, space, text, MAX_FONT_SCALE } from "../lib/theme";
 import { AlertText } from "./Text";
 import { APP_NAME } from "../lib/brand";
+import { DeleteAccount } from "./DeleteAccount";
 
 /**
  * Full-screen question over the whole app for a signed-in person who has not confirmed they are 18 or over (0080).
@@ -21,17 +22,26 @@ export function AgeGate() {
   const [under, setUnder] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   if (session.status !== "signed-in" || state !== "needed") return null;
 
   return (
     <View style={styles.cover} accessibilityViewIsModal testID="age-gate">
       <View style={styles.box}>
-        {under ? (
+        {deleting ? (
+          // Account deletion stays reachable before the age question is answered (review, 4 Dec): the same flow as
+          // Profile → Delete account. The age question itself is unchanged.
+          <ScrollView contentContainerStyle={{ gap: space.md }} keyboardShouldPersistTaps="handled" testID="age-delete">
+            <DeleteAccount />
+            <Button label="Back" variant="quiet" onPress={() => setDeleting(false)} testID="age-delete-back" />
+          </ScrollView>
+        ) : under ? (
           <>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title} accessibilityRole="header">{APP_NAME} is for ages 18 and over</Text>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>You can&apos;t book courts, join games or chat on {APP_NAME}.</Text>
             <Button label="Sign out" variant="secondary" onPress={() => void signOutThisDevice(supabase.auth)} testID="age-signout" />
             <Button label="I answered by mistake" variant="quiet" onPress={() => setUnder(false)} testID="age-back" />
+            <Button label="Delete my account" variant="quiet" onPress={() => setDeleting(true)} testID="age-delete-account" />
           </>
         ) : (
           <>
@@ -45,6 +55,7 @@ export function AgeGate() {
               setBusy(false); setProblem(p);
             }} />
             <Button label="No, I am under 18" variant="secondary" disabled={busy} onPress={() => setUnder(true)} testID="age-no" />
+            <Button label="Delete my account" variant="quiet" disabled={busy} onPress={() => setDeleting(true)} testID="age-delete-account" />
             {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{problem}</AlertText> : null}
           </>
         )}

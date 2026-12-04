@@ -21,9 +21,13 @@ import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme"
  */
 export function WelcomeStep() {
   const session = useSession();
-  const signedIn = session.status === "signed-in";
-  const userId = signedIn ? session.session.user.id : null;
-  const email = signedIn ? session.session.user.email ?? null : null;
+  if (session.status !== "signed-in") return null;
+  // Keyed by the account: a typed name, chosen sports or an error never carry over to another account (review, 4 Dec).
+  return <WelcomeForm key={session.session.user.id} userId={session.session.user.id} email={session.session.user.email ?? null} />;
+}
+
+function WelcomeForm({ userId, email }: { userId: string; email: string | null }) {
+  const signedIn = true;
   const age = useAgeState(signedIn);
   const profile = useMyProfile(userId);
   const { done, finish } = useWelcomeDone(userId);
@@ -33,7 +37,7 @@ export function WelcomeStep() {
   const [picked, setPicked] = useState<string[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
 
-  if (!signedIn || age !== "confirmed" || done !== false || !profile.data || profile.data.name) return null;
+  if (age !== "confirmed" || done !== false || !profile.data || profile.data.name) return null;
 
   const saveAndContinue = async () => {
     setProblem(null);

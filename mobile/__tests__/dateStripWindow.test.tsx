@@ -31,3 +31,19 @@ it("the selected day is emerald, never black or red", async () => {
   expect(style.backgroundColor).toBe(color.cedar);
   expect(screen.queryByTestId("more-dates")).toBeNull();
 });
+
+import { byMonth } from "../components/DateStrip";
+it("More dates comes first, before the days, so it is visible without scrolling", async () => {
+  await wrap(<DateStrip days={days} selected={days[0].key} onSelect={() => {}} more windowNote="Book up to 14 days ahead" />);
+  const order = screen.getAllByRole(/tab|button/).map((e) => e.props.testID);
+  expect(order[0]).toBe("more-dates");
+});
+it("the sheet names each month and scrolls (a window crossing into January)", async () => {
+  const dec = Array.from({ length: 15 }, (_, i) => { const d = new Date(Date.UTC(2026, 11, 25 + i, 12)); const key = d.toISOString().slice(0, 10); return { key, weekday: "x", day: String(d.getUTCDate()), a11y: key }; });
+  expect(byMonth(dec).map((m) => [m.title, m.days.length])).toEqual([["December 2026", 7], ["January 2027", 8]]);
+  await wrap(<DateStrip days={dec} selected={dec[0].key} onSelect={() => {}} more />);
+  await act(async () => { fireEvent.press(screen.getByTestId("more-dates")); });
+  expect(screen.getByTestId("month-December 2026")).toBeTruthy();
+  expect(screen.getByTestId("month-January 2027")).toBeTruthy();
+  expect(screen.getByTestId("date-sheet-scroll")).toBeTruthy();
+});
