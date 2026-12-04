@@ -72,12 +72,19 @@ The tests behind this table are `nativeRoutes.test.ts`, `deletionRoutes.test.ts`
 
 ## 4. Paul's steps (after approval), with verification
 
-**Read only, now (no approval needed):** from any computer, in a private window or with curl:
+**Read only, first (no configuration change):** from Terminal on any computer, in the repository folder:
 ```
-curl -sI https://staging.matchslot.app/api/health
+bash docs/release/staging-domain-check.sh
 ```
-- `HTTP/2 302` with `location: https://vercel.com/sso-api…` confirms §1.
-- `HTTP/2 200` means the domain is already public. Then tell me: the login wall is elsewhere (the `vercel.app` address in the app's configuration).
+- It sends only anonymous GET requests (no sign-in, cookie, token or body) to `staging.matchslot.app` and to the generated `*.vercel.app` address.
+- It prints: DNS; then, per address, the status of `/`, `/api/health` and a non-existent photo id; where any redirect goes (host and path only); and Vercel's error code. A certificate problem shows as "NO ANSWER".
+- Paste the whole output back; it holds nothing private. The script ends with the reading key:
+  - `302` to `vercel.com/sso-api` (or `401`) on the custom domain confirms §1, so the change below is the fix;
+  - `200` on `/api/health` with `404` on the photo id means the domain is already public, so the fix is the app's origin, not this change;
+  - no DNS answer, NO ANSWER or `DEPLOYMENT_NOT_FOUND` means the domain is not serving: stop.
+- The deployed staging site (3d17d7a) has no `/api/native/pay/*` routes yet. The check therefore uses `/api/health` and the photo route, which it has.
+
+**No configuration change is made until this result is reviewed.**
 
 **The change (approval needed)**
 1. Vercel → project **courtbook-staging** → Settings → Environment Variables. For each staging variable now scoped to Preview, add **Production** to its environments. Values stay as they are; don't open them.
