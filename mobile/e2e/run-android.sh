@@ -5,7 +5,7 @@
 set -uo pipefail
 OUT=e2e/out; mkdir -p "$OUT/shots/sizes"
 APK=e2e/app-release.apk
-APP=app.courtbook.mobile.staging
+APP=app.matchslot.mobile.staging
 export PATH="$PATH:$HOME/.maestro/bin"
 envs=(-e "E2E_EMAIL=$E2E_EMAIL" -e "E2E_PASSWORD=$E2E_PASSWORD" -e "E2E_CLUB=$E2E_CLUB" -e "E2E_DATE=$E2E_DATE")
 status=0
@@ -31,7 +31,7 @@ if [ "${SUITE:-full}" = "m3-screens" ]; then
     done
     if [ "$4" = 1.0 ]; then
       for route in "e2e-games?view=board" "e2e-games?view=detail&state=A&id=e2e-g" "e2e-games?view=detail&state=D&id=e2e-g" "e2e-games?view=detail&state=E&id=e2e-g"; do
-        adb shell am start -W -a android.intent.action.VIEW -d "courtbook-staging://${route}" "$APP" >/dev/null; sleep 5
+        adb shell am start -W -a android.intent.action.VIEW -d "matchslot-staging://${route}" "$APP" >/dev/null; sleep 5
         adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null
         python3 e2e/a11y_audit.py "$OUT/ui.xml" "$3:/${route}" "$2" | tee -a "$OUT/a11y.txt" || status=1
       done
@@ -238,7 +238,7 @@ for cfg in "${cfgs[@]}"; do
   # 3. TalkBack audit of each screen at this size, normal text.
   [ $BOOKING_TEXT = 1 ] && continue
   for route in "" "courts" "bookings" "profile" "club/${E2E_CLUB}?date=${E2E_DATE}" "sign-in"; do
-    adb shell am start -W -a android.intent.action.VIEW -d "courtbook-staging://${route}" "$APP" >/dev/null
+    adb shell am start -W -a android.intent.action.VIEW -d "matchslot-staging://${route}" "$APP" >/dev/null
     sleep 4
     adb shell uiautomator dump /sdcard/ui.xml >/dev/null && adb pull /sdcard/ui.xml "$OUT/ui.xml" >/dev/null
     python3 e2e/a11y_audit.py "$OUT/ui.xml" "${name}:/${route%%\?*}" "$dpi" | tee -a "$OUT/a11y.txt" || status=1

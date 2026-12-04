@@ -71,10 +71,10 @@ describe("Post a game: a game is not a court booking (A17, 28 Nov)", () => {
     fakePost(jest.fn());
     await show(<PostGame />);
     const notice = await screen.findByTestId("post-no-court");
-    expect(notice).toHaveTextContent(/No court booked through CourtBook/);
+    expect(notice).toHaveTextContent(/No court booked through MatchSlot/);
     expect(notice).toHaveTextContent(/doesn't reserve a court/);
     await chooseTime();
-    expect(screen.getByTestId("post-review")).toHaveTextContent(/It will show “No court booked through CourtBook”/);
+    expect(screen.getByTestId("post-review")).toHaveTextContent(/It will show “No court booked through MatchSlot”/);
   });
   it("from a booking: no such notice; the review says the booking is linked", async () => {
     fakePost(jest.fn());

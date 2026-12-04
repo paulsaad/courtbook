@@ -1,7 +1,7 @@
 # M3 screenshots: the Game screen in one state (STATE) over the Stitch sample data (test build only).
-appId: app.courtbook.mobile.staging
+appId: app.matchslot.mobile.staging
 ---
-- openLink: "courtbook-staging://e2e-games?view=detail&state=${STATE}&id=e2e-g"
+- openLink: "matchslot-staging://e2e-games?view=detail&state=${STATE}&id=e2e-g"
 # The screen, not the hero: in state E at large text the organiser strip and court banner come
 # first (Stitch 30) and the hero starts below the first screen.
 - extendedWaitUntil: { visible: { id: "game-detail" }, timeout: 30000 }

@@ -15,7 +15,7 @@ import { revokeAllSessions } from "../shared/signOutAll";
  * the live one.
  */
 export const DELETION_SERVER: Record<Variant, string> = {
-  production: "https://courtbook-three.vercel.app",
+  production: "https://matchslot.app",
   staging: "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app",
 };
 

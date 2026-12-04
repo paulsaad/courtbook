@@ -10,6 +10,7 @@ import { useSession } from "../lib/session";
 import { currentBuild } from "../lib/buildInfo";
 import { afterBlockChange, blockPlayer, CONTACT_EMAIL, feedbackContext, reportContent, sendFeedback, useRecentPlayers, useSafety, type FeedbackKind, type RecentPlayer, PLAYER_REPORT_REASONS, reportArgs } from "../lib/safety";
 import { color, radius, space, TOUCH } from "../lib/theme";
+import { APP_NAME } from "../lib/brand";
 
 /**
  * Profile → Help & Feedback. An app problem or a suggestion goes to the CourtBook team only
@@ -42,7 +43,7 @@ export default function Help() {
       {signedIn && safety.available ? (
         <View style={styles.card}>
           <Row icon="info" title="Report an app problem" sub="Something didn't work as it should" onPress={() => setKind("app_problem")} testID="help-problem" />
-          <Row icon="send" title="Suggest an improvement" sub="An idea for CourtBook" onPress={() => setKind("suggestion")} testID="help-suggest" />
+          <Row icon="send" title="Suggest an improvement" sub={`An idea for ${APP_NAME}`} onPress={() => setKind("suggestion")} testID="help-suggest" />
           <Row icon="person" title="Report player behaviour" sub="Someone from one of your games" onPress={() => setPicking(true)} testID="help-report-player" last />
         </View>
       ) : null}

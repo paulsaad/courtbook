@@ -3,6 +3,7 @@ import Svg, { Path, Rect } from "react-native-svg";
 import { Text } from "./Text";
 import { color, font } from "../lib/theme";
 import { installedVariant as appVariant } from "../lib/appIdentity";
+import { APP_NAME } from "../lib/brand";
 
 /**
  * The CourtBook mark: the green cedar on a white tile edged in red top and bottom — a quiet nod to
@@ -30,8 +31,10 @@ export function Cedar({ size = 26, tone = color.cedar }: { size?: number; tone?:
 
 export function Wordmark({ size = 21, onDark = false }: { size?: number; onDark?: boolean }) {
   return (
-    <Text accessibilityRole="header" accessibilityLabel="CourtBook" style={[styles.word, { fontSize: size, lineHeight: size * 1.15, color: onDark ? color.onDark : color.ink }]}>
-      Court<Text style={[styles.word, { fontSize: size, color: onDark ? color.redOnDark : color.red }]}>Book</Text>
+    // Placeholder until the official MatchSlot wordmark is supplied (Paul, 2 Dec): the name in the existing type, one colour.
+    // Not final artwork, and not a new design.
+    <Text accessibilityRole="header" accessibilityLabel={APP_NAME} style={[styles.word, { fontSize: size, lineHeight: size * 1.15, color: onDark ? color.onDark : color.ink }]}>
+      {APP_NAME}
     </Text>
   );
 }

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { normalizePhone } from "@shared/phone";
 import { supabase } from "./supabase";
 import { gameKeys } from "./games";
+import { APP_NAME } from "./brand";
 
 /**
  * The player's own details: name and contact phone (needed before the first court booking, so the club knows who is
@@ -70,7 +71,7 @@ export function detailsPatch(v: { name?: string; phone?: string; sports?: string
 /** A contact phone is unique across accounts (profiles_phone_key, 0001): a number already on another account is refused,
  *  and trying again can never work, so the player is told to use another number. Same rule and words as the website
  *  (src/lib/playerDetails.ts, #173; Main's coordination note on #172, 2 Dec). */
-export const PHONE_IN_USE = "This phone number is already on another CourtBook account. Enter a different number.";
+export const PHONE_IN_USE = `This phone number is already on another ${APP_NAME} account. Enter a different number.`;
 
 export function saveProblem(error: unknown): string {
   const e = (error ?? {}) as { message?: unknown; code?: unknown; details?: unknown };
