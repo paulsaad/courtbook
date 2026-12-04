@@ -50,10 +50,14 @@ Mirror #210 inside `live-steps.sh` and `live-db.yml`:
 5. **D3: the production website.** Requires 4 completely. Then the same verification as staging step 13, against `matchslot.app`.
 6. **The old-address move** (`CANONICAL_ORIGIN`, `OLD_HOSTS`): only after G7.
 7. **Production app builds** (Android, iOS) from the same head.
-8. **Store submissions:** G9, including the support page live and support replies verified.
-9. **Activation**, each its own approval:
+8. **Apple capture and deletion on production (before the iOS submission).** Sign in with Apple stays in the iOS release scope (decided 4 Dec), and Apple requires apps that offer it to revoke tokens when an account is deleted. So, each with its own approval:
+   - G2 on production;
+   - `APPLE_TOKEN_KEY` and the Apple variables;
+   - the production iOS build with capture and deletion on;
+   - acceptance with dedicated test Apple IDs (RV-E1, RV-0112 1–7) beforehand on staging.
+9. **Store submissions:** G9, including the support page live and support replies verified. iOS only after step 8; Android does not wait for it.
+10. **Activation**, each its own approval:
    - photo uploads (O1/O2 on production);
-   - Apple capture (after G2 and the Apple decisions);
    - fee payments: real payments **only** after G8 (provider, merchant, legal).
 
 ## Stop conditions
