@@ -151,18 +151,20 @@ export function refundRows(read: "loading" | "failed" | "ready", r: BookingMoney
  * as the booking page does (review of #234, 5 Dec), never from the club's current payment mode, which may have changed
  * since the booking was made:
  *  - no payment record (read successfully): the court is paid at the club ("at_club");
- *  - a fee_only record with the booking's own fee above $0: the court is paid at the club and the MatchSlot booking fee was
- *    taken online ("fee_only"); with a $0 fee nothing was kept, so it reads as "at_club" (as on the website, #235);
+ *  - a fee_only record with the booking's own fee above $0 and status "paid": the court is paid at the club and the
+ *    MatchSlot booking fee was taken online ("fee_only"). A record existing is not proof of payment: any other status
+ *    (pending, failed, expired, refund_due, refunded, or one added later) says nothing about the fee ("fee_unsettled":
+ *    the court is still paid at the club). With a $0 fee nothing was kept, so it reads as "at_club" (as on the website);
  *  - any other record: paid in the app ("online");
  *  - the payment records could not be read: "unknown", and the line makes no payment claim.
  */
-export type CourtPay = "at_club" | "fee_only" | "online" | "unknown";
+export type CourtPay = "at_club" | "fee_only" | "fee_unsettled" | "online" | "unknown";
 export type CourtTerms = { price: number | null; cutoffHours: number; pay: CourtPay };
 
 export function useCourtTerms(ids: string[]) {
   const key = [...ids].sort().join(",");
   return useQuery({
-    queryKey: ["court-terms", key],
+    queryKey: ["my-agenda", "court-terms", key], // under my-agenda: every agenda refresh (payment, cancel, reserve) refreshes these too
     enabled: ids.length > 0,
     staleTime: 60_000,
     queryFn: async (): Promise<Record<string, CourtTerms>> => {
@@ -171,13 +173,16 @@ export function useCourtTerms(ids: string[]) {
       // the payment records, read on their own: a failed read leaves every line without a payment claim. "*" as usePayment
       // does: `kind` exists only from 0105 on; missing = "court_and_fee" (paid in the app).
       const pays = await supabase.from("payments").select("*").in("booking_id", ids);
-      const kinds = pays.error ? null : new Map(((pays.data ?? []) as Record<string, unknown>[]).map((p) => [String(p.booking_id), typeof p.kind === "string" ? p.kind : "court_and_fee"]));
+      const kinds = pays.error ? null : new Map(((pays.data ?? []) as Record<string, unknown>[]).map((p) =>
+        [String(p.booking_id), { kind: typeof p.kind === "string" ? p.kind : "court_and_fee", paid: p.status === "paid" }]));
       const out: Record<string, CourtTerms> = {};
       for (const r of (data ?? []) as unknown as { id: string; price_usd: number | string | null; fee_usd: number | string | null; clubs: { cancel_cutoff_hours: number } | null }[]) {
         if (!r.clubs) continue;
         const price = r.price_usd == null || r.price_usd === "" ? null : Number(r.price_usd);
-        const kind = kinds?.get(r.id);
-        const pay: CourtPay = !kinds ? "unknown" : kind === undefined ? "at_club" : kind === "fee_only" ? (Number(r.fee_usd ?? 0) > 0 ? "fee_only" : "at_club") : "online";
+        const rec = kinds?.get(r.id);
+        const pay: CourtPay = !kinds ? "unknown" : rec === undefined ? "at_club"
+          : rec.kind === "fee_only" ? (!(Number(r.fee_usd ?? 0) > 0) ? "at_club" : rec.paid ? "fee_only" : "fee_unsettled")
+          : "online";
         out[r.id] = { price: price != null && Number.isFinite(price) ? price : null, cutoffHours: r.clubs.cancel_cutoff_hours, pay };
       }
       return out;
@@ -190,22 +195,24 @@ const money = (n: number) => `$${n % 1 === 0 ? n : n.toFixed(2)}`;
 /**
  * The agenda line of an upcoming court booking (same wording as the website):
  *  - at_club: "Pay $30 at the club · free cancellation until Fri 14:00" ("Pay at the club" without a known price, never $0);
- *  - fee_only: "Pay $30 at the club · court free to cancel until Fri 14:00 · booking fee not refundable";
+ *  - fee_only: "Pay $30 at the club · court free to cancel until Fri 14:00 · booking fee not refunded if you cancel"
+ *    (the fee IS refunded if the club cancels, so the words name the player's own cancellation);
+ *  - fee_unsettled: "Pay $30 at the club · court free to cancel until Fri 14:00" (no claim about the fee);
  *  - online: "Free cancellation until Fri 14:00" (the booking page has the payment record);
  *  - unknown: "Court free to cancel until Fri 14:00", with no claim about paying or refunds.
  */
 export function courtLine(r: Pick<AgendaRow, "start_at" | "timezone">, t: CourtTerms | undefined, now: number): string | null {
   if (!t) return null;
-  const atClub = t.pay === "at_club" || t.pay === "fee_only";
+  const atClub = t.pay === "at_club" || t.pay === "fee_only" || t.pay === "fee_unsettled";
   const pay = atClub ? (t.price != null && t.price > 0 ? `Pay ${money(t.price)} at the club` : "Pay at the club") : null;
   const cutoff = new Date(new Date(r.start_at).getTime() - t.cutoffHours * 3600_000);
   const until = formatInTimeZone(cutoff, r.timezone, "EEE HH:mm");
   const open = cutoff.getTime() > now;
-  const courtOnly = t.pay === "fee_only" || t.pay === "unknown";
+  const courtOnly = t.pay === "fee_only" || t.pay === "fee_unsettled" || t.pay === "unknown";
   const cancel = courtOnly
     ? (open ? `court free to cancel until ${until}` : "inside the court's cancellation cutoff")
     : (open ? `free cancellation until ${until}` : "inside the cancellation cutoff");
-  const parts = [pay, cancel, t.pay === "fee_only" ? "booking fee not refundable" : null].filter(Boolean) as string[];
+  const parts = [pay, cancel, t.pay === "fee_only" ? "booking fee not refunded if you cancel" : null].filter(Boolean) as string[];
   const line = parts.join(" · ");
   return line.charAt(0).toUpperCase() + line.slice(1);
 }

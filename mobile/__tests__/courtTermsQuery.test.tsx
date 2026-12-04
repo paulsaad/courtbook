@@ -11,6 +11,9 @@ const table = (result: { data: unknown; error: unknown }, seen: string[]) => ({
   select: (cols: string) => { seen.push(cols); return { in: async () => result }; },
 });
 
+const clients = new Map<unknown, QueryClient>();
+const qcOf = (h: unknown) => clients.get(h)!;
+
 async function run(payments: { data: unknown; error: unknown }) {
   const seen: string[] = [];
   mockFrom.mockImplementation((t: string) => t === "bookings"
@@ -23,11 +26,13 @@ async function run(payments: { data: unknown; error: unknown }) {
     : table(payments, seen));
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
-  return { seen, hook: await renderHook(() => useCourtTerms(["a", "f", "o", "z"]), { wrapper }) };
+  const hook = await renderHook(() => useCourtTerms(["a", "f", "o", "z"]), { wrapper });
+  clients.set(hook, qc);
+  return { seen, hook };
 }
 
 it("no record = at the club; fee_only = fee online; another record (or one without kind, pre-0105) = paid in the app; club mode is not read", async () => {
-  const { seen, hook } = await run({ data: [{ booking_id: "f", kind: "fee_only" }, { booking_id: "o" }, { booking_id: "z", kind: "fee_only" }], error: null });
+  const { seen, hook } = await run({ data: [{ booking_id: "f", kind: "fee_only", status: "paid" }, { booking_id: "o" }, { booking_id: "z", kind: "fee_only", status: "paid" }], error: null });
   await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
   expect(hook.result.current.data).toEqual({
     a: { price: 30, cutoffHours: 6, pay: "at_club" },
@@ -36,6 +41,22 @@ it("no record = at the club; fee_only = fee online; another record (or one witho
     z: { price: 20, cutoffHours: 6, pay: "at_club" }, // fee_only with a $0 fee: nothing kept
   });
   expect(seen.join(" ")).not.toMatch(/payment_mode/);
+});
+
+it("a fee_only record is not proof of payment: pending, failed, expired, refund_due, refunded or an unknown status make no fee claim", async () => {
+  for (const status of ["pending", "failed", "expired", "refund_due", "refunded", "something_new", undefined]) {
+    const { hook } = await run({ data: [{ booking_id: "f", kind: "fee_only", status }], error: null });
+    await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+    expect(hook.result.current.data?.f.pay).toBe("fee_unsettled");
+  }
+});
+
+it("the terms live under the agenda key, so every agenda refresh (payment, cancel, reserve) refreshes them", async () => {
+  const { hook } = await run({ data: [], error: null });
+  await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+  mockFrom.mockClear();
+  await qcOf(hook).invalidateQueries({ queryKey: ["my-agenda"] });
+  await waitFor(() => expect(mockFrom).toHaveBeenCalledWith("payments"));
 });
 
 it("payments read fails: every line is 'unknown' (no payment claim)", async () => {

@@ -83,10 +83,11 @@ it("courtLine: payment words come from the booking's own record (never the club'
   expect(courtLine(r, t({ price: 22.5 }), now)).toBe("Pay $22.50 at the club · free cancellation until Thu 12:00");
   expect(courtLine(r, t({ price: null }), now)).toBe("Pay at the club · free cancellation until Thu 12:00");
   expect(courtLine(r, t({ price: 0 }), now)).toBe("Pay at the club · free cancellation until Thu 12:00");
-  expect(courtLine(r, t({ pay: "fee_only" }), now)).toBe("Pay $30 at the club · court free to cancel until Thu 12:00 · booking fee not refundable");
+  expect(courtLine(r, t({ pay: "fee_only" }), now)).toBe("Pay $30 at the club · court free to cancel until Thu 12:00 · booking fee not refunded if you cancel");
+  expect(courtLine(r, t({ pay: "fee_unsettled" }), now)).toBe("Pay $30 at the club · court free to cancel until Thu 12:00");
   expect(courtLine(r, t({ pay: "online" }), now)).toBe("Free cancellation until Thu 12:00");
   expect(courtLine(r, t({ pay: "unknown" }), now)).toBe("Court free to cancel until Thu 12:00");
   expect(courtLine(r, t({ cutoffHours: 48 }), now)).toBe("Pay $30 at the club · inside the cancellation cutoff");
-  expect(courtLine(r, t({ cutoffHours: 48, pay: "fee_only" }), now)).toBe("Pay $30 at the club · inside the court's cancellation cutoff · booking fee not refundable");
+  expect(courtLine(r, t({ cutoffHours: 48, pay: "fee_only" }), now)).toBe("Pay $30 at the club · inside the court's cancellation cutoff · booking fee not refunded if you cancel");
   expect(courtLine(r, undefined, now)).toBeNull();
 });
