@@ -27,7 +27,7 @@ export function Pending({ kind, children }: { kind: PendingKind; children: React
 export function LegalStatusNotice() {
   return LEGAL_STATUS === "draft" ? (
     <aside role="note" aria-label="Draft notice" className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-sm">
-      <p className="font-bold">Draft for review — not yet in force.</p>
+      <p className="font-bold">Draft for review, not yet in force.</p>
       <p className="mt-1">
         This page describes what MatchSlot does today. Highlighted items are not final: they wait for a decision, a legal
         review, or approval of proposed wording.

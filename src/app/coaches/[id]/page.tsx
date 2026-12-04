@@ -33,7 +33,7 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
   const { data: me } = loaded(await supabase.from("profiles").select("name").eq("id", user.id).single(), "this coach");
   const e164 = card.whatsapp ? normalizePhone(card.whatsapp) : null;
   const waNum = e164 ? waNumber(e164) : null;
-  const waText = encodeURIComponent(`Hi ${card.name ?? ""}, I found you on MatchSlot${club ? ` (${club.name})` : ""}. I'd like to book a session. — ${me?.name ?? ""}`);
+  const waText = encodeURIComponent(`Hi ${card.name ?? ""}, I found you on MatchSlot${club ? ` (${club.name})` : ""}. I'd like to book a session.${me?.name ? ` Thanks, ${me.name}` : ""}`);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-28">
@@ -57,7 +57,7 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
                 <li key={d} className="flex items-start justify-between gap-3 py-2">
                   <span className="w-20 shrink-0 text-muted">{formatInTimeZone(new Date(`${d}T12:00:00Z`), "UTC", "EEE d MMM")}</span>
                   <span className="flex flex-1 flex-wrap justify-end gap-1">
-                    {w.length === 0 ? <span className="text-muted/60">—</span> : w.map((x, i) => <span key={i} className="rounded-md bg-turf-soft px-2 py-0.5 text-turf">{x.start_time.slice(0, 5)}–{x.end_time.slice(0, 5)}</span>)}
+                    {w.length === 0 ? <span className="text-muted/60">None</span> : w.map((x, i) => <span key={i} className="rounded-md bg-turf-soft px-2 py-0.5 text-turf">{x.start_time.slice(0, 5)}–{x.end_time.slice(0, 5)}</span>)}
                   </span>
                 </li>
               );

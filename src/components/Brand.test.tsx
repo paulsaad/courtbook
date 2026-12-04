@@ -26,7 +26,7 @@ describe("MatchSlot brand on the website (approved package)", () => {
     const { container } = render(<><Wordmark size={20} /><BrandBanner /><Emblem /></>);
     const imgs = [...container.querySelectorAll("img")];
     expect(imgs.map((i) => i.getAttribute("src"))).toEqual(["/brand/matchslot-emblem.png", "/brand/matchslot-wordmark.png", "/brand/matchslot-website-a.png", "/brand/matchslot-emblem.png"]);
-    expect(imgs.map((i) => i.getAttribute("alt"))).toEqual(["", "MatchSlot", "MatchSlot — Find, Book, Play", ""]);
+    expect(imgs.map((i) => i.getAttribute("alt"))).toEqual(["", "MatchSlot", "MatchSlot: Find, Book, Play", ""]);
     expect(container.querySelector(".bg-night")).toBeTruthy();
     expect(container.textContent).toBe("");
   });
@@ -34,7 +34,7 @@ describe("MatchSlot brand on the website (approved package)", () => {
     const { container } = render(<BrandLogoLight />);
     const img = container.querySelector("img")!;
     expect(img.getAttribute("src")).toBe("/brand/matchslot-emerald-b.png");
-    expect(img.getAttribute("alt")).toBe("MatchSlot — Find, Book, Play");
+    expect(img.getAttribute("alt")).toBe("MatchSlot: Find, Book, Play");
   });
   it("palette: the app's values, the agreed off-white background, emerald theme colour", () => {
     const css = readFileSync("src/app/globals.css", "utf8");

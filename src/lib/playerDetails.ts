@@ -68,7 +68,7 @@ export function saveProblem(error: unknown): string {
   // No answer: the save may have reached the server, so don't say "Not saved". Saving again is the player's choice (never
   // automatic) and harmless: it writes the same values. Same sentence in the app (mobile/lib/myProfile.ts), 2 Dec.
   if (/network|fetch|timeout|abort|offline/i.test(msg)) return "We couldn't confirm it was saved. Check your connection and save again.";
-  return "Not saved. Something went wrong — try again.";
+  return "Not saved. Something went wrong. Try again.";
 }
 
 /** The details step, returning to `next` (a path on this site, e.g. the club page with the selection). */

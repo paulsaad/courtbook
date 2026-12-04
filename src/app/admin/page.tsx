@@ -35,7 +35,7 @@ export default async function AdminHome() {
       {backlog && (
         <Link href="/admin/photos" data-testid="photo-backlog"
           className={`rounded-2xl border px-4 py-3 text-sm ${backlog.late ? "border-danger/40 bg-red-50 text-danger" : backlog.count ? "border-grid bg-white" : "border-grid bg-white text-muted"}`}>
-          {backlogText(backlog)}{backlog.late ? " — over a day: please review" : ""} ›
+          {backlogText(backlog)}{backlog.late ? ". Over a day: please review" : ""} ›
         </Link>
       )}
       <h1 className="text-2xl font-semibold tracking-tight">Clubs</h1>
@@ -45,7 +45,7 @@ export default async function AdminHome() {
             <Link href={`/admin/clubs/${c.slug}`} className="flex items-center justify-between px-4 py-3">
               <div>
                 <div className="font-medium">{c.name}</div>
-                <div className="text-sm text-muted">{(c.courts as unknown as { count: number }[])[0]?.count ?? 0} courts · fee ${Number(c.service_fee_usd).toFixed(2)}{c.active ? "" : " · inactive"}</div>
+                <div className="text-sm text-muted">{((n) => `${n} ${n === 1 ? "court" : "courts"}`)((c.courts as unknown as { count: number }[])[0]?.count ?? 0)} · fee ${Number(c.service_fee_usd).toFixed(2)}{c.active ? "" : " · inactive"}</div>
               </div>
               <span className="text-muted">›</span>
             </Link>

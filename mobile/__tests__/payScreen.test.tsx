@@ -89,7 +89,7 @@ it("a held court: the fee to pay, the court price paid at the club, the approved
   // review of #199 (3 Dec): the shared checkout terms — court at the club, fee now, total, and every condition before Pay
   const t = feeOnlyCheckout({ price: 25, fee: 1, cutoffHours: 6, clubName: "Batroun Padel & Tennis Club" });
   for (const l of [...t.lines, t.total]) { expect(screen.getByText(l.label)).toBeTruthy(); expect(screen.getByText(l.amount)).toBeTruthy(); }
-  expect(screen.getByText("Court — pay Batroun Padel & Tennis Club at the club")).toBeTruthy();
+  expect(screen.getByText("Court: pay Batroun Padel & Tennis Club at the club")).toBeTruthy();
   expect(screen.getByText("$26.00")).toBeTruthy();
   const conds = screen.getByTestId("pay-conditions");
   for (const c of t.conditions) expect(within(conds).getByText(c)).toBeTruthy();

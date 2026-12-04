@@ -36,7 +36,7 @@ export default function ClubReadiness({ clubId, active, rows, isAdmin }: { clubI
         {rows.map((r) => (
           <li key={r.item} className="flex gap-2">
             <span aria-hidden className={r.ok ? "text-turf" : "text-danger"}>{r.ok ? "✓" : "✗"}</span>
-            <span><span className="sr-only">{r.ok ? "Done: " : "Missing: "}</span>{LABEL[r.item] ?? r.item}{r.detail ? <span className="text-muted"> — {r.detail}</span> : null}</span>
+            <span><span className="sr-only">{r.ok ? "Done: " : "Missing: "}</span>{LABEL[r.item] ?? r.item}{r.detail ? <span className="text-muted">: {r.detail}</span> : null}</span>
           </li>
         ))}
       </ul>

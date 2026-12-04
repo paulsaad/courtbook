@@ -104,7 +104,7 @@ export default function LoginForm() {
         <form onSubmit={send} className="flex flex-col gap-3">
           <input type="email" aria-label="Email" required autoComplete="email" inputMode="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className={input} />
           <button type="submit" disabled={state === "sending"} className={primary}>{state === "sending" ? "Sending…" : "Send sign-in email"}</button>
-          <p className="text-center text-xs text-muted">No password. We email you a code. Once per phone — you stay signed in.</p>
+          <p className="text-center text-xs text-muted">No password. We email you a code. Once per phone: you stay signed in.</p>
         </form>
       )}
       <LegalLinks className="justify-center" />

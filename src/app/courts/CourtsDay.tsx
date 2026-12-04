@@ -196,11 +196,11 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
     const want = Date.parse(resume.at);
     const t = setTimeout(() => {
       setResumed(true);
-      if (rows === null) { setNotice("Could not check that slot — pick a time below."); return; }
+      if (rows === null) { setNotice("Could not check that slot. Pick a time below."); return; }
       const r = rows.find((x) => x.court_id === resume.court && Date.parse(x.start_at) === want);
       const c = clubs.find((x) => x.club.id === r?.club_id);
       if (r && c) setSheet({ club: c.club, at: r.start_at, courts: c.times.get(r.start_at) ?? [], courtId: r.court_id, minutes: resume.dur });
-      else setNotice("That slot is no longer free — pick another time.");
+      else setNotice("That slot is no longer free. Pick another time.");
     }, 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps

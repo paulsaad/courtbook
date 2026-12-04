@@ -214,17 +214,17 @@ function Location({ f, setF, areas, town, busy, save }: { f: Settings; setF: Set
       <h2 className="font-medium">Location</h2>
       <label className="flex flex-col gap-1 text-sm">Governorate
         <select className={input} value={gov} onChange={(e) => pickGov(e.target.value)}>
-          <option value="">—</option>{areas.map((g) => <option key={g.code} value={g.code}>{g.name_en}</option>)}
+          <option value="">Not set</option>{areas.map((g) => <option key={g.code} value={g.code}>{g.name_en}</option>)}
         </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">District
         <select className={input} value={district} disabled={!gov} onChange={(e) => pickDistrict(e.target.value)}>
-          <option value="">—</option>{districts.map((d) => <option key={d.code} value={d.code}>{d.name_en}</option>)}
+          <option value="">Not set</option>{districts.map((d) => <option key={d.code} value={d.code}>{d.name_en}</option>)}
         </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">Town
         <select className={input} value={f.town ?? ""} disabled={!district} onFocus={() => { if (district && towns.length <= 1) loadTowns(district); }} onChange={(e) => setF({ ...f, town: e.target.value || null })}>
-          <option value="">—</option>{towns.map((t) => <option key={t.id} value={t.id}>{t.name_en}</option>)}
+          <option value="">Not set</option>{towns.map((t) => <option key={t.id} value={t.id}>{t.name_en}</option>)}
         </select>
       </label>
       {district && (
@@ -416,7 +416,7 @@ function Staff({ clubId, staff, busy, run }: { clubId: string; staff: StaffRow[]
       <ul className="divide-y divide-grid">
         {staff.map((s) => (
           <li key={s.profile_id} className="flex items-center justify-between py-2 text-sm">
-            <div>{s.name ?? "—"} <span className="text-muted">· {s.email}</span></div>
+            <div>{s.name ?? "No name"} <span className="text-muted">· {s.email}</span></div>
             <button disabled={busy} onClick={() => run(() => createClient().rpc("remove_club_staff", { p_club: clubId, p_profile: s.profile_id }))} className={`${textBtn} text-danger`}>Remove</button>
           </li>
         ))}
