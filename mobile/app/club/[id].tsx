@@ -308,7 +308,7 @@ export default function Club() {
         <View style={styles.head}>
           {(town || cutoff !== null) && (
             <Text variant="secondary">
-              {[town, sport ? sportLabel(sport) : null, cutoff !== null ? `Free cancellation up to ${cutoff} h before` : null].filter(Boolean).join(" · ")}
+              {[town, sport ? sportLabel(sport) : null, cutoff !== null ? (feeClub && fee > 0 ? `Court free to cancel up to ${cutoff} h before` : `Free cancellation up to ${cutoff} h before`) : null].filter(Boolean).join(" · ")}
             </Text>
           )}
           {isDemo && <Text style={styles.demo}>Demo club, not a real venue</Text>}
