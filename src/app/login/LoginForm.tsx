@@ -72,7 +72,7 @@ export default function LoginForm() {
   return (
     // Website visual design v1 (approved 4 Dec): split screen on desktop (the full approved logo on dark emerald, the
     // form on the page ground); on a phone the logo band sits above the form. One identity: the logo alone, no name beside it.
-    <main className="flex min-h-screen flex-col lg:grid lg:grid-cols-2">
+    <main className="flex min-h-screen flex-col lg:-mt-16 lg:grid lg:grid-cols-2">
       <section className="flex flex-col items-center justify-center gap-5 border-b-[3px] border-signature bg-night px-6 pb-7 pt-10 text-center text-white lg:border-b-0 lg:px-14 lg:py-16">
         <FullLogo size={420} tone="dark" className="w-[196px] lg:w-[420px]" />
         <p className="hidden max-w-[400px] text-[17px] leading-relaxed text-[#b9d6c7] lg:block">Discover courts, find players and connect with coaches across Lebanon.</p>

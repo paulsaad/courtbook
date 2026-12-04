@@ -37,7 +37,7 @@ export default function AgeForm({ next, email = null }: { next: string; email?: 
   );
 
   return (
-    <main className="flex min-h-screen flex-col lg:grid lg:grid-cols-2">
+    <main className="flex min-h-screen flex-col lg:-mt-16 lg:grid lg:grid-cols-2">
       <section className="flex flex-col items-center justify-center gap-5 border-b-[3px] border-signature bg-night px-6 pb-7 pt-10 text-center text-white lg:border-b-0 lg:px-14 lg:py-16">
         <FullLogo size={420} tone="dark" className="w-[200px] lg:w-[400px]" />
         <p className="hidden text-[13px] text-[#b9d6c7] lg:mt-12 lg:block">For players aged 18 and over</p>
@@ -50,7 +50,7 @@ export default function AgeForm({ next, email = null }: { next: string; email?: 
             <form action="/auth/signout" method="post"><button className="btn btn-signout">Sign out</button></form>
             <button type="button" onClick={() => setUnder(false)} className="min-h-11 text-[15px] font-semibold text-turf">I answered by mistake</button>
             <Link href="/profile#delete-account" className="flex min-h-11 items-center justify-center text-[15px] font-semibold text-danger">Delete my account</Link>
-            <LegalLinks className="justify-center" />
+            <LegalLinks current="/delete-account" className="justify-center" />
           </div>
         ) : (
           <div className="mx-auto flex w-full max-w-[420px] flex-col gap-4">

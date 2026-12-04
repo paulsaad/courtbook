@@ -103,10 +103,7 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
 
       <div className={`${container} flex flex-col gap-5 py-5 lg:gap-12 lg:py-12`}>
         {notice}
-        <div className="-mx-5 lg:mx-0"><SavedAreaChips prefs={playing.prefs} govs={areas} current={areaFromPrefs(prefs)} onPick={pickArea} /></div>
-        {playing.prefs && !playing.prefs.asked && (
-          <AreasQuestion govs={areas} onSave={async (a) => { const n = await playing.saveAreas(a); if (n.areas[0]) pickArea(n.areas[0]); }} onDismiss={playing.dismissQuestion} />
-        )}
+        <div className="-mx-5 empty:hidden lg:mx-0"><SavedAreaChips prefs={playing.prefs} govs={areas} current={areaFromPrefs(prefs)} onPick={pickArea} /></div>
 
         <div className="flex flex-col gap-3 lg:grid lg:grid-cols-3 lg:gap-6" data-testid="home-actions">
           <Link href="/courts" data-testid="home-book-a-court"
@@ -131,6 +128,10 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn, ne
         </div>
 
         {next && <div className="lg:hidden">{next}</div>}
+
+        {playing.prefs && !playing.prefs.asked && (
+          <AreasQuestion govs={areas} onSave={async (a) => { const n = await playing.saveAreas(a); if (n.areas[0]) pickArea(n.areas[0]); }} onDismiss={playing.dismissQuestion} />
+        )}
 
         {signedIn && (
           <section className="flex flex-col gap-3 lg:gap-5">

@@ -83,18 +83,18 @@ export default function ProfileForm({ initial, next, firstTime, sports, manage, 
     // button, not a warning); Account settings is a section of Profile (decision B, #account); destructive actions last.
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[880px] flex-col gap-5 p-5 pt-8 lg:gap-6 lg:py-12">
       <h1 className="text-[28px] font-bold tracking-[-0.02em] lg:text-[36px]">Profile</h1>
-      <section className="card flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:gap-6 lg:p-7" aria-label="Your account">
-        <div className="flex items-center gap-4 lg:flex-1">
+      <section className="card flex flex-col gap-4 p-5 lg:gap-5 lg:p-7" aria-label="Your account">
+        <div className="flex flex-wrap items-center gap-4">
           {photo ? <ProfilePhoto userId={photo.userId} initials={initials} approved={photo.approved} pending={photo.pending} declined={photo.declined} /> : (
           <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-turf text-[22px] font-semibold text-white lg:h-20 lg:w-20 lg:text-[26px]" aria-hidden="true">{initials}</span>
           )}
-          <div className="min-w-0">
-            <div className="truncate text-[20px] font-bold lg:text-[24px]">{initial.name || "Your profile"}</div>
-            <div className="text-[13px] text-muted">Signed in as</div>
-            <div className="truncate text-[14px] text-ink">{manage.email}{initial.phone ? ` · ${initial.phone}` : ""}</div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[20px] font-bold leading-tight lg:text-[24px]">{initial.name || "Your profile"}</div>
+            <div className="mt-1 text-[13px] text-muted">Signed in as</div>
+            <div className="break-all text-[14px] text-ink">{manage.email}{initial.phone ? ` · ${initial.phone}` : ""}</div>
           </div>
         </div>
-        <div className="flex gap-3 lg:w-[300px]">
+        <div className="flex gap-3 lg:max-w-[420px]">
           {/* H8: the label may wrap at large text */}
           <button onClick={() => setEditing(true)} className="btn btn-secondary chip-wrap flex-1 py-3 text-[15px]">Edit profile</button>
           <form action="/auth/signout" method="post" className="flex-1"><button className="btn btn-signout py-3 text-[15px]">Sign out</button></form>

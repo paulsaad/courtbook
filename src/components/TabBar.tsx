@@ -9,9 +9,9 @@ import { IconBell, IconCalendar, IconChevronDown, IconCourt, IconHome, IconUser,
 import { BarLockup } from "./Brand";
 import { initialsOf } from "@/lib/initials";
 
-const HIDDEN = ["/login", "/auth", "/staff", "/admin", "/pay", "/coach"];
+const HIDDEN = ["/login", "/auth", "/age", "/staff", "/admin", "/pay", "/coach"];
 /** Desktop (≥ 1024 px): staff and admin pages have their own bar (WorkNav); sign-in and payment stay focused. */
-const DESKTOP_HIDDEN = ["/login", "/auth", "/staff", "/admin", "/pay"];
+const DESKTOP_HIDDEN = ["/login", "/auth", "/age", "/staff", "/admin", "/pay"];   // sign-in and the 18+ step stay focused
 const under = (path: string, list: string[]) => list.some((h) => path === h || path.startsWith(h + "/"));
 
 /** Phone tabs (decision A, Paul 4 Dec): five when signed in; signed out, the last tab is Sign in. Profile always
