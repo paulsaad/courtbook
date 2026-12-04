@@ -100,7 +100,7 @@ describe("Post a game", () => {
     const rpc = jest.fn(async (..._a: unknown[]) => ({ data: "g-new", error: null }));
     fakePost(rpc);
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking — choose a time"));
+    await fireEvent.press(screen.getByText("No booking, choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByText(label));
     expect(screen.getByTestId("post-review").props.children.join("")).toContain("Batroun Padel & Tennis Club");
@@ -136,7 +136,7 @@ describe("Post a game", () => {
     const rpc = jest.fn(() => new Promise((r) => { resolve = r; }));
     fakePost(rpc);
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking — choose a time"));
+    await fireEvent.press(screen.getByText("No booking, choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByTestId("post-submit"));
     await fireEvent.press(screen.getByTestId("post-submit")); // the first call is still waiting for its answer
@@ -148,7 +148,7 @@ describe("Post a game", () => {
   it("a refusal is shown and nothing opens", async () => {
     fakePost(jest.fn(async () => ({ data: null, error: { message: "too_many_games", code: "P0001" } })));
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking — choose a time"));
+    await fireEvent.press(screen.getByText("No booking, choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByTestId("post-submit"));
     expect(await screen.findByText("You already have 10 open games. Close one to post another.")).toBeTruthy();
@@ -161,7 +161,7 @@ describe("Post a game", () => {
       .mockImplementationOnce(async () => ({ data: "g-1", error: null }));
     fakePost(rpc, async () => { throw new TypeError("Network request failed"); });
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking — choose a time"));
+    await fireEvent.press(screen.getByText("No booking, choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByTestId("post-submit"));
     expect(await screen.findByText("We couldn't confirm whether your game was posted. Check again before posting.")).toBeTruthy();
@@ -175,7 +175,7 @@ describe("Post a game", () => {
   it("Post stays off until the time is chosen", async () => {
     fakePost(jest.fn());
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking — choose a time"));
+    await fireEvent.press(screen.getByText("No booking, choose a time"));
     expect(screen.getByTestId("post-submit").props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByText("Choose a sport.")).toBeTruthy();
   });

@@ -155,7 +155,7 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
           <View onLayout={(e) => { resolveY.current = e.nativeEvent.layout.y; }}>
             <GameSection title="What you can do" testID="resolve">
               <Text variant="body">
-                {`The court booking${resolve.club ? ` at ${resolve.club}` : ""} was cancelled. Choose how the game goes on — your players are told. Nothing books a new court for you.`}
+                {`The court booking${resolve.club ? ` at ${resolve.club}` : ""} was cancelled. Choose how the game goes on. Your players are told. Nothing books a new court for you.`}
               </Text>
               {resolve.choices.map((c) => <ChoiceRow key={c.kind} c={c} onPress={resolve.enabled && handlers.onChoose ? () => handlers.onChoose!(c.kind) : undefined} />)}
             </GameSection>

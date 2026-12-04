@@ -108,7 +108,7 @@ export const OFFLINE_BODY = "Connect to the internet to see coaches. They load a
 export function whatsappLink(card: Pick<CoachCard, "name" | "whatsapp">, clubName: string | null, myName: string | null): string | null {
   const e164 = card.whatsapp ? normalizePhone(card.whatsapp) : null;
   if (!e164) return null;
-  const signature = myName?.trim() ? ` — ${myName.trim()}` : "";   // no name on the profile: no dangling "—"
+  const signature = myName?.trim() ? `\n${myName.trim()}` : "";   // no name on the profile: no signature line
   const greeting = card.name?.trim() ? `Hi ${card.name.trim()}` : "Hi";
   const text = `${greeting}, I found you on ${APP_NAME}${clubName ? ` (${clubName})` : ""}. I'd like to book a session.${signature}`;
   return `https://wa.me/${waNumber(e164)}?text=${encodeURIComponent(text)}`;

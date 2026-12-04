@@ -76,7 +76,7 @@ function fakePost(rpc: jest.Mock) {
   });
 }
 async function chooseTime() {
-  await fireEvent.press(screen.getByText("No booking — choose a time"));
+  await fireEvent.press(screen.getByText("No booking, choose a time"));
   await fireEvent.press(screen.getByText("Padel"));
   await fireEvent.press(screen.getByTestId("club-c1"));
   await fireEvent.press(screen.getByLabelText(bookingDays("Asia/Beirut", 2)[1].a11y));
@@ -118,6 +118,6 @@ it("a first load that fails is still an error page with Try again, and Try again
   expect(await screen.findByText("Try again")).toBeTruthy();
   expect(screen.queryByTestId("post-submit")).toBeNull();
   await fireEvent.press(screen.getByText("Try again"));
-  expect(await screen.findByText("No booking — choose a time")).toBeTruthy();
+  expect(await screen.findByText("No booking, choose a time")).toBeTruthy();
   expect(screen.queryByText("Try again")).toBeNull();
 });

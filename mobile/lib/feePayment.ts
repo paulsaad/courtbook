@@ -196,10 +196,10 @@ export const UNEXPECTED_REFUSAL = "The payment couldn't be started. Tap Check pa
  * While a payment's outcome is unknown. No promise that a second charge is impossible: the system detects and
  * refunds duplicate charges (reconciliation), so the player is told not to pay again and what happens if they were.
  */
-export const CHECKING_MESSAGE = "We don't know yet whether this payment went through. Don't pay again — check again in a moment. If you were charged more than once, the extra payment will be refunded.";
+export const CHECKING_MESSAGE = "We don't know yet whether this payment went through. Don't pay again. Check again in a moment. If you were charged more than once, the extra payment will be refunded.";
 
 const RETRY_FINAL: Record<string, string> = {
-  hold_expired: "Your 10-minute hold has ended, so this booking can no longer be paid. The court is free for others again — you can reserve it again if it is still free.",
+  hold_expired: "Your 10-minute hold has ended, so this booking can no longer be paid. The court is free for others again. You can reserve it again if it is still free.",
   attempts_exhausted: "Three payment attempts were used for this hold. Release it and reserve again to try once more.",
   not_payable: "This booking can't be paid any more.",
   wrong_payment_mode: "This club no longer takes the fee in the app. Open the booking for details.",
@@ -213,11 +213,11 @@ const RETRY_FINAL: Record<string, string> = {
 /** One message for an answer to "Pay" that did not open a page. */
 export function startProblem(a: StartAnswer, online: boolean): string | null {
   if (a.kind === "unknown") return online
-    ? `We couldn't reach ${APP_NAME} to confirm the payment started. Nothing will be tried again on its own — tap Check payment.`
+    ? `We couldn't reach ${APP_NAME} to confirm the payment started. Nothing will be tried again on its own. Tap Check payment.`
     : "You're offline. Nothing was sent. Reconnect, then tap Check payment.";
   if (a.kind === "auth") return "Your sign-in expired. Sign in again; your hold and any payment are kept.";
   if (a.kind === "refused") {
-    if (a.error === "payment_uncertain") return "The payment provider didn't answer in time. You may or may not have been charged — tap Check payment. Don't pay again.";
+    if (a.error === "payment_uncertain") return "The payment provider didn't answer in time. You may or may not have been charged. Tap Check payment. Don't pay again.";
     if (a.error === "payment_in_progress") return "A payment for this booking is already in progress. Tap Check payment.";
     // an unexpected refusal is not evidence that nothing was charged: the server's status is
     return RETRY_FINAL[a.error] ?? UNEXPECTED_REFUSAL;
@@ -263,7 +263,7 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
       return { ...base, title: "Hold ended", message: s.noFeeTaken ? HOLD_ENDED_NO_FEE : HOLD_ENDED_UNCERTAIN,
         primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
     case "refund_due":
-      return { ...base, title: "Booking not confirmed — refund due",
+      return { ...base, title: "Booking not confirmed, refund due",
         message: "Your payment arrived after the booking could no longer be confirmed. The booking fee is due back to you; it shows as refunded once the refund has been completed.", primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
     case "cancelled":
       return { ...base, title: "Booking cancelled", message: null, primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "bad" };

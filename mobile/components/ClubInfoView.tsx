@@ -71,7 +71,7 @@ export function ClubInfoView({ query, onBook }: {
         {club.is_demo && (
           <View style={styles.demo}>
             <Icon name="info" size={14} color={color.warnInk} strokeWidth={2} />
-            <Text style={styles.demoText}>Demo club — not a real venue</Text>
+            <Text style={styles.demoText}>Demo club, not a real venue</Text>
           </View>
         )}
         <Text style={styles.heroName} accessibilityRole="header">{club.name}</Text>

@@ -15,7 +15,7 @@ export function TestFaultBanner() {
   if (fault === "off") return null;
   return (
     <View pointerEvents="none" style={[styles.bar, { paddingBottom: insets.bottom + 2 }]} accessibilityRole="alert" testID="test-fault-strip">
-      <Text style={styles.text}>Test mode: {FAULT_LABEL[fault].toLowerCase()} — Profile → Test tools to turn off</Text>
+      <Text style={styles.text}>Test mode: {FAULT_LABEL[fault].toLowerCase()}. Turn it off in Profile → Test tools.</Text>
     </View>
   );
 }
