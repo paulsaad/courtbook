@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { sendCodeError, verifyCodeError } from "@shared/authText";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { KeyboardAware } from "../components/KeyboardAware";
 import { router, useLocalSearchParams } from "expo-router";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as WebBrowser from "expo-web-browser";
 import { supabase } from "../lib/supabase";
 import { AUTH_REDIRECT_URL } from "../lib/authRedirect";
-import { appleAvailable, signInWithApple } from "../lib/appleAuth";
+import { appleAvailable, NEW_APPLE_ACCOUNT, saveAppleName, signInWithApple } from "../lib/appleAuth";
+import { signOutThisDevice } from "../lib/signOut";
 import { installedVariant } from "../lib/appIdentity";
 import { PASSWORD_HELP, PASSWORD_LINK, passwordErrorText, passwordReady, passwordSignInMode, type PasswordSignInMode } from "../lib/passwordSignIn";
 import { color, radius, TOUCH } from "../lib/theme";
@@ -24,6 +25,12 @@ type Stage = "email" | "code";
  * that expired) and closes back onto it. `returnTo` is only used when there is nothing underneath,
  * e.g. the app was opened straight onto this screen.
  */
+/** Runs `act` only while `userId` is still the account signed in on this phone. */
+async function forNewAccount(userId: string, act: () => PromiseLike<unknown>): Promise<void> {
+  const now = (await supabase.auth.getSession()).data.session?.user.id;
+  if (now === userId) await act();
+}
+
 export default function SignIn() {
   // E7: password sign-in in both apps (staging test accounts; the live store-reviewer account). lib/passwordSignIn.ts
   const passwordMode = passwordSignInMode(installedVariant);
@@ -43,7 +50,16 @@ export default function SignIn() {
     setError(null);
     const result = await signInWithApple();
     setBusy(false);
-    if (result.ok) finish();
+    if (result.ok && result.newAccount) {
+      // A2 (#187): a new account was just made for this Apple ID (with Hide My Email it can't be matched to an existing
+      // one). Nothing is written to it until the person chooses: Sign out leaves it empty; Continue keeps it.
+      Alert.alert(NEW_APPLE_ACCOUNT.title, NEW_APPLE_ACCOUNT.body, [
+        // Both choices are for the account the notice was shown for: if another account is signed in by the time the
+        // person taps (review of #192, 3 Dec), the stale notice signs nobody out and writes nothing.
+        { text: NEW_APPLE_ACCOUNT.signOut, style: "cancel", onPress: () => { void forNewAccount(result.userId, () => signOutThisDevice(supabase.auth)); } },
+        { text: NEW_APPLE_ACCOUNT.continue, onPress: () => { void forNewAccount(result.userId, () => saveAppleName(result.userId, result.name).finally(finish)); } },
+      ], { cancelable: false });
+    } else if (result.ok) finish();
     else if (!result.cancelled) setError(result.message ?? "Apple sign-in failed. Use your email instead.");
   }
 
