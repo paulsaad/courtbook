@@ -8,12 +8,28 @@
 
 ## Before S1 (prerequisites, each already its own approval)
 
-1. **Accepted final candidate.** Aux's `app/cand-060-staging` head, as posted on #199 with its tree, includes #219, #212 and #207, and #229 if it is accepted.
-2. **Merged.** The candidate is merged into `int/pilot-26nov-staging` (the branch the `staging-db` environment allows), and `git diff <final head> int/pilot-26nov-staging` is empty. Every run below is started **from `int/pilot-26nov-staging`**.
-3. **The website is not deployed yet.** `staging-web` stays at `3d17d7a` until D1, which comes after S15.
-   - Checked 4 Dec: the deployed website 3d17d7a and the iOS test build 558291ec were run through `website-stage-compat` and `mobile-stage-compat` at every stage from 0103 to 0114, with 0102 as the reference. Result: 0 missing, 0 regressions, 0 refusals and 0 changes at all 11 stages for both.
-   - So the site and app already installed keep working while S3–S14 run.
-   - Any other installed staging app build needs the same check, by its commit.
+1. **Accepted final candidate.** Aux's `app/cand-060-staging` head, as posted on #199 with its commit and tree, includes:
+   - #219, #212 and #207;
+   - #229 (with its fail-closed correction, 4ff12a8e);
+   - #226.
+2. **S0, the tree gate (ChatGPT, 4 Dec): no migration run before this is recorded.** After the approved merge into `int/pilot-26nov-staging` (the branch the `staging-db` environment allows):
+   - **Main and Aux each post on #199:** the final candidate's commit and tree, and the `int/pilot-26nov-staging` head and **its** tree, from `git fetch origin && git rev-parse <candidate>^{tree} origin/int/pilot-26nov-staging^{tree}`. The two trees must be **identical**. A merge commit may have its own commit id, but never its own tree.
+   - **Paul compares in S2:** the run page shows the commit it ran from (Actions → the run → its commit, next to the branch name). It must be the posted `int` head. If `int` moved after S0, stop and redo S0.
+   - **Every later run starts from the same `int` head.** No push to `int` happens during S1–S16.
+3. **Installed staging site and apps stay compatible at every stage (ChatGPT, 4 Dec).** `staging-web` stays at `3d17d7a` until D1, which comes after S15. Each item below was run through the stage-compatibility checkers at every stage from 0103 to 0114, with 0102 as the reference. Every one shows **0** missing, 0 regressions, 0 refusals and 0 changes at all 11 stages:
+
+   | What may be running | Commits checked |
+   |---|---|
+   | Website (deployed) | 3d17d7a |
+   | iOS test build | 558291ec |
+   | Android staging builds, runtime 0.5.0, embedded code | 632896f1 (build #15, 2 Dec), b44473a9 (#14, 1 Dec), 658d1532 (#12, 29 Nov) |
+   | **Effective OTA code**, staging channel, runtime 0.5.0 (the only two updates published for it) | 472cee2c (update #59, 29 Nov), 53a7ac18 (#58, 29 Nov) |
+   | Android staging build, runtime 0.4.0 (no OTA published for 0.4.0) | d20e7994 (#11, 26 Nov) |
+
+   - An installed 0.5.0 app runs either its embedded code or one of those two updates, so **every possible effective code is covered**. This holds whichever one expo-updates chooses.
+   - **Not covered:** runtime 0.3.0 builds (a281e549) and their staging updates (latest ed68d213). The checker cannot read that older code (its `crash.ts` has no `API_SEGMENTS` list), and 0.3.0 is not supported for this release.
+   - **Gate, Paul, before S3:** on the Android phone, open Settings → Apps → the staging app → App info. The version must be **0.5.0** (or 0.4.0). If it is 0.3.0 or older, uninstall it before S3 (it gets no further testing), or tell Main.
+   - Don't install anything new and don't publish anything OTA during S1–S16 (the OTA freeze stays).
 4. **Time window for S14.** S14 runs the full checks. `smoke` S4 needs 11:00–21:30 Beirut, and `cancel` L needs 08:00–20:00 Beirut. Start S14 between **11:00 and 19:00 Beirut (09:00–17:00 UTC)**.
 
 ## How to start each run
@@ -45,7 +61,7 @@ Run one at a time, and wait for each run to finish before starting the next. The
 | S15 | `check` | — | — | — | `migrations applied: 108 0001_init.sql … 0114_m12_platform_fault_and_owed_back.sql`; not yet applied: none | anything pending |
 | S16 | Main: reviewed PR setting `staging=0114` in `deployed-stages.txt` (website and app) | — | — | — | CI stage-compat runs against 0114 | — |
 
-**Without #229**, S3 and S4 would also run the branch's `api` check, and its P section would fail at those two stages: P8 and the later P checks, because `/api/pay/simulate` reads `payments.kind`, which only 0105 adds. The migration itself would still be applied and recorded. S5–S13 would run the full checks too. #229 removes that noise; it changes no migration.
+**Without #229** (not expected: accepted in principle, 4 Dec), S3 and S4 would also run the branch's `api` check, and its P section would fail at those two stages: P8 and the later P checks, because `/api/pay/simulate` reads `payments.kind`, which only 0105 adds. The migration itself would still be applied and recorded. S5–S13 would run the full checks too. #229 removes that noise; it changes no migration.
 
 ## What the workflow enforces (so a wrong input changes nothing)
 - **One number per run** for 0099 to 0114.

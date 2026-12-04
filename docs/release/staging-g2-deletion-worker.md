@@ -21,7 +21,7 @@
   - a run goes to the **current deployment** of the branch;
   - **Run Schedule** works on an inactive schedule and does not change its state.
 - **Not documented, not yet observed here:** whether a schedule's request to a Preview deployment passes Vercel Deployment Protection. G2-4 tests exactly this before anything is enabled.
-- **Only one caller.** The old GitHub workflow "Deletion retries (staging)" (`deletion-retry.yml`, targeting the former `vercel.app` address) is **disabled** (state `disabled_manually`, read 4 Dec; last run 24 Nov). It stays disabled. Do not enable it alongside the schedule.
+- **Only one caller (gate, ChatGPT 4 Dec).** The old GitHub workflow "Deletion retries (staging)" (`deletion-retry.yml`, targeting the former `vercel.app` address) is **disabled** (state `disabled_manually`, read 4 Dec; last run 24 Nov). It stays disabled; G2 never enables it. Before G2-4, check GitHub → Actions → "Deletion retries (staging)": it shows **This workflow was disabled manually**.
 
 ## Steps
 **G2-1. Before D1, set the secret.** Vercel → project **courtbook-staging** → Settings → **Environment Variables** → Add.
@@ -40,7 +40,17 @@
 - `{"error":"not_configured"} 503`: the deployment has no secret. Stop. Redo G2-1, then a new deployment (separate approval).
 - An HTML page or a 302: the protection exception for `staging.matchslot.app` is missing. Stop and report.
 
-**G2-4. One manual run, with the schedule still inactive.** Vercel → courtbook-staging → **Schedules** → branch **staging-web** → `deletion-retry` → **Run Schedule**. Then open its history.
+**G2-3b. Before the first worker run: nothing unexpected is waiting (ChatGPT, 4 Dec).** G2-4 is the first real run. The worker really processes deletions: it promotes old-app requests whose 24 hours have passed, continues closures that are due, and sweeps Apple tokens. So first, read only:
+- **i.** GitHub → Actions → **Staging database** → `m86_worker_check` (from `int/pilot-26nov-staging`, approved in `staging-db`). Expected:
+  - the open-records table (every status except done and cancelled) has **no rows**;
+  - `needing_attention` is **0**.
+  The heartbeat line may say "no heartbeat recorded yet" or show an old time.
+- **ii.** Same workflow → `apple_0112_postcheck`. Expected: P8 `0 held, 0 due, 0 retried`; P7 `0 overdue`.
+- **iii.** If (i) shows any row, open `https://staging.matchslot.app/admin/deletions` as an admin. Each listed account must be a test account you expect to be deleted. **If any is not, or you are not sure: stop.** Do not run G2-4; send Main the statuses and counts from (i), never names or emails.
+- **iv.** Run G2-4 straight after this check, so nothing new can arrive in between. If more than an hour passes, repeat (i) and (ii).
+- **Side effect to expect:** after a successful run, the heartbeat is fresh, so the staging app offers **one-step account deletion** for the next hour, as designed (R1). Once the schedule is enabled, it stays available.
+
+**G2-4. One manual run, with the schedule still inactive (only after G2-3b).** Vercel → courtbook-staging → **Schedules** → branch **staging-web** → `deletion-retry` → **Run Schedule**. Then open its history.
 - **200** with counts: the scheduler reached the route with the secret. Go to G2-5.
 - **401**: the request did not carry an accepted bearer, or Deployment Protection stopped it. **Stop; do not enable;** send the history entry to Main. Any remedy (for example a server-side protection bypass) is a separate decision. Nothing goes into the app.
 - **500**: the body lists `problems` codes. Send them to Main.
