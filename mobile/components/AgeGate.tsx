@@ -7,6 +7,7 @@ import { useSession } from "../lib/session";
 import { useAgeState, useConfirmAge } from "../lib/age";
 import { color, font, space, text, MAX_FONT_SCALE } from "../lib/theme";
 import { AlertText } from "./Text";
+import { APP_NAME } from "../lib/brand";
 
 /**
  * Full-screen question over the whole app for a signed-in person who has not confirmed they are 18 or over (0080).
@@ -27,8 +28,8 @@ export function AgeGate() {
       <View style={styles.box}>
         {under ? (
           <>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title} accessibilityRole="header">CourtBook is for ages 18 and over</Text>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>You can&apos;t book courts, join games or chat on CourtBook.</Text>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title} accessibilityRole="header">{APP_NAME} is for ages 18 and over</Text>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>You can&apos;t book courts, join games or chat on {APP_NAME}.</Text>
             <Button label="Sign out" variant="secondary" onPress={() => void signOutThisDevice(supabase.auth)} testID="age-signout" />
             <Button label="I answered by mistake" variant="quiet" onPress={() => setUnder(false)} testID="age-back" />
           </>
@@ -36,7 +37,7 @@ export function AgeGate() {
           <>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title} accessibilityRole="header">Are you 18 or over?</Text>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>
-              CourtBook is for people aged 18 and over. We ask once and keep only your answer and when you gave it — no date of birth.
+              {APP_NAME} is for people aged 18 and over. We ask once and keep only your answer and when you gave it, never your date of birth.
             </Text>
             <Button label="Yes, I am 18 or over" busy={busy} testID="age-yes" onPress={async () => {
               setBusy(true); setProblem(null);

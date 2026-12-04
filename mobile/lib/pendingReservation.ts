@@ -1,4 +1,4 @@
-import { onlineManager } from "@tanstack/react-query";
+import { connectivity } from "./connectivityLive";
 import { ChunkedSecureStore } from "./secureStorage";
 import { recoverFromAuthFailure } from "./authRecovery";
 import { supabase } from "./supabase";
@@ -53,10 +53,10 @@ export const MESSAGES = {
   offline: "You're offline, so nothing was sent. Reserve again when you're back online.",
   uncertain: "We couldn't confirm your booking yet. We'll check as soon as you're back online.",
   checking: "Checking whether your booking went through…",
-  settling: "No booking found yet. Making sure — we'll check again in a few seconds.",
-  absent: "Your booking didn't go through — nothing was reserved. You can try again.",
+  settling: "No booking found yet. Making sure. We'll check again in a few seconds.",
+  absent: "Your booking didn't go through. Nothing was reserved. You can try again.",
   blocked: "Your earlier booking isn't confirmed yet. Nothing else can be reserved until we know.",
-  notSaved: "Your phone couldn't save this reservation safely, so nothing was sent. Try again — if it keeps happening, restart the app.",
+  notSaved: "Your phone couldn't save this reservation safely, so nothing was sent. Try again. If it keeps happening, restart the app.",
   signIn: "Your sign-in expired before we could confirm this booking. Sign in again and we'll check it straight away.",
 } as const;
 
@@ -466,7 +466,7 @@ export const realDeps: Deps = {
   session: realSession,
   lookup: (token, owner) => ownerBoundLookup(realSession, (t, auth) => withLookupFault((x) => findByToken(x, auth), t))(token, owner),
   newAttempt,
-  isOnline: () => onlineManager.isOnline(),
+  isOnline: () => connectivity.reachableNow(), // strict: never waits for the display's foreground grace
   now: () => Date.now(),
   onAuthLost: () => { void recoverFromAuthFailure(); },
 };

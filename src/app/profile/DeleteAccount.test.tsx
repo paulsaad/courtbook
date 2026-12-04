@@ -36,7 +36,7 @@ describe("website Delete my account (0086)", () => {
   it("one confirmation with the D5 text, two choices, no 'cancel later' promise", async () => {
     await openConfirm();
     expect(screen.getByRole("alertdialog")).toBeTruthy();
-    expect(screen.getByText("Delete your CourtBook account?")).toBeTruthy();
+    expect(screen.getByText("Delete your MatchSlot account?")).toBeTruthy();
     expect(screen.getByText(CONFIRM_TEXT)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Keep my account" })).toBeTruthy();
@@ -75,7 +75,7 @@ describe("website Delete my account (0086)", () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "staff_role" }), { status: 409 }));
     await openConfirm();
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/staff at a club.*Contact CourtBook support/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/staff at a club.*Contact MatchSlot support/);
     expect(signOut).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
   });

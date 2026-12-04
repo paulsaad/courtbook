@@ -22,7 +22,7 @@ export const REPORT_DANGER = "If anyone is in danger, contact the police or emer
 
 export const BLOCKED_PATH = "/profile/blocked";
 /** The app's sentence; its "You can unblock them in Profile" is shown with a link to the website's page (SafetyConfirm). */
-export const BLOCK_EXPLAINED = "You won't see their messages or games, and they can't join yours. They aren't told.";
+export const BLOCK_EXPLAINED = "You won't see their messages or games, and they can't join yours. They aren't told. Games you're already in together don't change.";
 export const UNBLOCK_EXPLAINED = "You'll see their messages and games again, and they can ask to join yours. They aren't told.";
 
 /**
@@ -36,11 +36,11 @@ const SAFETY_ERRORS: Record<string, string> = {
   bad_reason: "Choose a reason for the report.",
   note_too_long: `Keep the note under ${REPORT_NOTE_MAX} characters.`,
   not_found: "This message or player isn't available any more.",
-  account_suspended: "Your account is suspended. Contact courtbook.contact@gmail.com.",
+  account_suspended: "Your account is suspended. Contact support@matchslot.app.",
 };
 const REASONS = Object.keys(SAFETY_ERRORS).sort((a, b) => b.length - a.length);
 
-export const SAFETY_OFFLINE = "Couldn't reach CourtBook. Check your connection and try again.";
+export const SAFETY_OFFLINE = "Couldn't reach MatchSlot. Check your connection and try again.";
 export const SAFETY_UNAVAILABLE = "Reporting and blocking aren't available yet. Try again later.";
 export const SAFETY_UNKNOWN = "Something went wrong. Try again.";
 

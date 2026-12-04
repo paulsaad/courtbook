@@ -58,7 +58,7 @@ describe("Near me (website)", () => {
     mount();
     await screen.findByText("Tripoli Club");
     fireEvent.click(screen.getByRole("button", { name: "Near me" }));
-    expect(await screen.findByText(/Location is off for CourtBook in this browser\. Choose an area instead/)).toBeTruthy();
+    expect(await screen.findByText(/Location is off for MatchSlot in this browser\. Choose an area instead/)).toBeTruthy();
     expect(localStorage.getItem("cb_near")).toBeNull();
   });
   it("club locations fail to load: never says nearest first, keeps the list, offers a retry that sorts", async () => {

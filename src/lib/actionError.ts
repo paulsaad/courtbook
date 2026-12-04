@@ -8,7 +8,7 @@ import { friendlyError } from "@/lib/types";
  * refresh with no connection replaces the page with the browser's offline page. It now says what happened;
  * everything else is the shared wording, unchanged.
  */
-export const ACTION_OFFLINE = "Couldn't reach CourtBook. Check your connection and try again.";
+export const ACTION_OFFLINE = "Couldn't reach MatchSlot. Check your connection and try again.";
 
 export const isNetworkFailure = (message: string | undefined) => /failed to fetch|load failed|networkerror|network request failed/i.test(message ?? "");
 /** The request may have reached the server but no usable answer came back: a failed fetch, a connection dropped while the

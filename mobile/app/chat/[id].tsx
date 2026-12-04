@@ -18,8 +18,10 @@ import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
 } from "../../lib/chat";
-import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety } from "../../lib/safety";
+import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety, reportArgs } from "../../lib/safety";
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
+import { Avatar } from "../../components/Avatar";
+import { useMatchPhotoVersions } from "../../lib/playerPhoto";
 import { useQueryClient } from "@tanstack/react-query";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
@@ -40,6 +42,8 @@ export default function Chat() {
   const d = game.data;
   const member = !!d && (d.i_organize || d.my_status === "accepted");
   const chat = useChat(id ?? "", CHAT_AVAILABLE && signedIn && member);
+  // B3: pictures only for members, and only those the database lets this player see
+  const photos = useMatchPhotoVersions(id, signedIn && member);
   const actions = useChatActions(id ?? "", me, null);
   const gameActions = useGameActions(id ?? "", { available: CHAT_AVAILABLE });
   const activity = useActivity({ signedIn });
@@ -188,7 +192,7 @@ export default function Chat() {
             scrollEventThrottle={100}
             renderItem={({ item }) => item.kind === "day"
               ? <Text variant="caption" style={styles.day} accessibilityRole="header">{item.label}</Text>
-              : <Bubble r={item} mine={item.m.profile_id === me} tz={msgTz} onLong={onLong} longAction={longAction(item.m)} onRetry={(mid) => void actions.retry(mid)} />}
+              : <Bubble r={item} mine={item.m.profile_id === me} photo={photos.data?.get(item.m.profile_id)} tz={msgTz} onLong={onLong} longAction={longAction(item.m)} onRetry={(mid) => void actions.retry(mid)} />}
             testID="chat-list"
           />
           {unseen > 0 ? (
@@ -237,7 +241,7 @@ export default function Chat() {
       </View>
       {safety.available ? (
         <ReportSheet visible={!!reporting} what="message" onClose={() => setReporting(null)}
-                     onSend={async (reason, note) => (await reportContent("message", reporting!.id, reason, note))?.message ?? null}
+                     onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("message", reporting!.id, a.reason, a.note))?.message ?? null; }}
                      onBlock={reporting ? () => block(reporting) : undefined} />
       ) : null}
       {/* always there: the server may ask for the rules (0074) before this app knows it has them */}
@@ -247,18 +251,23 @@ export default function Chat() {
   );
 }
 
-function Bubble({ r, mine, tz, onLong, longAction, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; tz: string; onLong: (m: ChatMessage) => void; longAction: { name: string; label: string } | null; onRetry: (id: string) => void }) {
+function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; photo?: number; tz: string; onLong: (m: ChatMessage) => void; longAction: { name: string; label: string } | null; onRetry: (id: string) => void }) {
   const { m } = r;
   const who = mine ? "You" : m.name ?? "Player";
   const time = hhmm(m.created_at, tz);
   // "failed" is only ever a send with no answer (a refused send is discarded): it may have arrived, and tapping resends
   // the same id, which the database counts as sent (lib/chat.ts). So not "Not sent" (review of #159, 2 Dec).
-  const status = m.local === "sending" ? "Sending…" : m.local === "failed" ? "Couldn't confirm it was sent — tap to retry" : null;
+  const status = m.local === "sending" ? "Sending…" : m.local === "failed" ? "Couldn't confirm it was sent. Tap to retry." : null;
   const shown = m.deleted ? "Message deleted" : m.blocked ? "Message from a player you blocked" : m.body;
   const spoken = `${who}, ${time}: ${shown}${status ? `. ${status}` : ""}`;
   return (
     <View style={[styles.msgWrap, mine ? styles.right : styles.left, r.first && { marginTop: space.sm }]}>
-      {!mine && r.first ? <Text variant="caption" style={styles.name}>{who}</Text> : null}
+      {!mine && r.first ? (
+        <View style={styles.nameRow}>
+          <Avatar id={m.profile_id} name={m.name} version={m.blocked ? null : photo} size={24} />
+          <Text variant="caption" style={styles.name}>{who}</Text>
+        </View>
+      ) : null}
       <Pressable
         accessibilityLabel={spoken}
         // A failed message is a button (tap to resend). Delete, report and block — long press only for touch — are also
@@ -291,6 +300,7 @@ const styles = StyleSheet.create({
   msgWrap: { maxWidth: "82%", gap: 2, marginTop: 2 },
   left: { alignSelf: "flex-start" },
   right: { alignSelf: "flex-end", alignItems: "flex-end" },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   name: { color: color.ink, fontFamily: font.semibold },
   // At least 44 × 64: a one-word message is as easy to press and hold as a long one (A17 acceptance, 2 Dec).
   bubble: { paddingHorizontal: space.md, paddingVertical: space.sm + 2, borderRadius: radius.lg, minHeight: TOUCH - 4, minWidth: 64, justifyContent: "center" },

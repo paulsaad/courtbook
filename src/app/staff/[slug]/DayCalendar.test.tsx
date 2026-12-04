@@ -227,14 +227,14 @@ describe("how the desk settles each booking (review 24 Nov: from the verified pa
   };
   const app = (id: string, name: string, extra: Partial<Booking>): Booking => ({ ...booking(id, name), source: "app", fee_usd: 1, ...extra });
   it("a desk walk-in: take payment at the desk", async () => {
-    expect(await open(booking("w1", "Walk In"))).toMatch(/take payment at the desk, not through CourtBook/);
+    expect(await open(booking("w1", "Walk In"))).toMatch(/take payment at the desk, not through MatchSlot/);
   });
-  it("an app booking at a desk-payment club (no CourtBook payment): take payment at the desk, never 'paid in the app'", async () => {
+  it("an app booking at a desk-payment club (no MatchSlot payment): take payment at the desk, never 'paid in the app'", async () => {
     const text = await open(app("d1", "Desk Player", { fee_usd: 0, payments: null }));
     expect(text).toMatch(/take payment at the desk/);
     expect(text).not.toMatch(/paid in the app/);
   });
-  it("paid through CourtBook: paid in the app, with the fee", async () => {
+  it("paid through MatchSlot: paid in the app, with the fee", async () => {
     expect(await open(app("p1", "App Player", { payments: { status: "paid" } }))).toMatch(/\+ \$1\.00 fee · paid in the app/);
   });
   it("a fee but NO payment read (missing or failed): 'payment status not loaded', never 'paid in the app'", async () => {
@@ -242,7 +242,7 @@ describe("how the desk settles each booking (review 24 Nov: from the verified pa
     expect(text).toMatch(/payment status not loaded/);
     expect(text).not.toMatch(/paid in the app/);
   });
-  for (const [st, words] of [["refund_due", /being refunded, not collected/], ["refunded", /being refunded, not collected/], ["failed", /not paid — take payment at the desk/], ["expired", /not paid — take payment at the desk/]] as const) {
+  for (const [st, words] of [["refund_due", /being refunded, not collected/], ["refunded", /being refunded, not collected/], ["failed", /not paid: take payment at the desk/], ["expired", /not paid: take payment at the desk/]] as const) {
     it(`payment ${st}: not shown as paid`, async () => {
       const text = await open(app(`s-${st}`, `Player ${st}`, { payments: { status: st } }));
       expect(text).toMatch(words);
@@ -1706,7 +1706,7 @@ describe("Phase I-2c: List, colour key and Print the day (desktop)", () => {
       ["12:00–13:00", "Padel 1", "Sami Paying", "Being paid", "☐"],
       ["18:00–19:00", "Padel 1", "Rami Haddad", "Desk", "☐"],
     ]);
-    expect(sheet.textContent).toMatch(/^Batroun — Monday 12 January 2099/);
+    expect(sheet.textContent).toMatch(/^Batroun: Monday 12 January 2099/);
     expect(sheet.textContent).not.toMatch(/\+961|70 123|987 654|\d{3} \d{3}/);
   });
 

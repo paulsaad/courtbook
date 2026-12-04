@@ -74,7 +74,7 @@ export default function MatchActions({ m, participants }: { m: MatchRow; partici
             <div className="text-sm">Who is it for<div className="mt-1"><LevelRange value={f.range} onChange={(r) => setF({ ...f, range: r })} /></div></div>
             <div className="text-sm">Who can join<div className="mt-1 flex gap-2"><button type="button" onClick={() => setF({ ...f, joinMode: "open" })} className={chip(f.joinMode === "open")}>Anyone</button><button type="button" onClick={() => setF({ ...f, joinMode: "approval" })} className={chip(f.joinMode === "approval")}>I approve</button></div></div>
             <textarea className={input} rows={2} maxLength={300} placeholder="Note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
-            <p className="text-xs text-muted">Time and club can&apos;t be changed — cancel and post a new match for that.</p>
+            <p className="text-xs text-muted">Time and club can&apos;t be changed. Cancel and post a new match for that.</p>
             <div className="flex gap-2"><button disabled={busy} onClick={save} className={`${primary} flex-1`}>Save</button><button onClick={() => setEditing(false)} className={`${secondary} px-5`}>Cancel</button></div>
           </section>
         ) : (
@@ -83,7 +83,7 @@ export default function MatchActions({ m, participants }: { m: MatchRow; partici
       )}
       {m.i_organize ? (!manage ? null : m.status === "open" ? (
           <>
-            <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "closed" })} className={primary}>Make it private — I have my players</button>
+            <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "closed" })} className={primary}>Make it private: I have my players</button>
             <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "cancelled" })} className="py-2 text-sm text-danger">Cancel the match</button>
           </>
         ) : m.status === "closed" ? (
@@ -93,7 +93,7 @@ export default function MatchActions({ m, participants }: { m: MatchRow; partici
             ) : m.closed_reason === "full" ? (
               <>
                 <p className="text-sm text-muted">Full, so it is off the match board. Want one more player? Edit it above and add a spot.</p>
-                <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "closed" })} className={secondary}>Make it private — keep it off the board</button>
+                <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "closed" })} className={secondary}>Make it private: keep it off the board</button>
               </>
             ) : (
               <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "open" })} className={secondary}>Open it to players again</button>
@@ -102,19 +102,19 @@ export default function MatchActions({ m, participants }: { m: MatchRow; partici
           </>
         ) : <p className="text-sm text-muted">Cancelled.</p>
       ) : m.status === "cancelled" ? (
-        <p className="text-sm text-muted">The organizer cancelled this match.</p>
+        <p className="text-sm text-muted">The organiser cancelled this match.</p>
       ) : m.my_status === "accepted" ? (
         <button disabled={busy} onClick={() => run("leave_match", { p_match: m.match_id })} className={secondary}>Leave</button>
       ) : m.my_status === "pending" ? (
         <>
-          <p className="rounded-xl bg-paper p-3 text-center text-sm">Request sent — waiting for the organizer.</p>
+          <p className="rounded-xl bg-paper p-3 text-center text-sm">Request sent. Waiting for the organiser.</p>
           <button disabled={busy} onClick={() => run("leave_match", { p_match: m.match_id })} className="py-2 text-sm text-muted">Withdraw request</button>
         </>
       ) : m.my_status === "declined" ? (
-        <p className="text-sm text-muted">The organizer could not take you this time.</p>
+        <p className="text-sm text-muted">You&apos;re not in this game.</p>
       ) : m.status === "open" ? (
         <button disabled={busy} onClick={() => run("join_match", { p_match: m.match_id })} className={primary}>{m.join_mode === "approval" ? "Ask to join" : "Join"}</button>
-      ) : <p className="text-sm text-muted">{m.closed_reason === "no_court" ? "The court booking for this match was cancelled. Joining is paused until the organizer decides." : m.joined >= m.players_needed ? "This match is full." : "The organizer is not taking more players."}</p>}
+      ) : <p className="text-sm text-muted">{m.closed_reason === "no_court" ? "The court booking for this match was cancelled. Joining is paused until the organiser decides." : m.joined >= m.players_needed ? "This match is full." : "The organizer is not taking more players."}</p>}
     </div>
   );
 }

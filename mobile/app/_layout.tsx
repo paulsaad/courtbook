@@ -13,6 +13,7 @@ import { trackPath } from "../lib/authRecovery";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { PendingReservationWatcher } from "../components/PendingReservation";
 import { SportsCatalogueLoader } from "../lib/sports";
+import { AppleCredentialWatcher } from "../components/AppleCredentialWatcher";
 import { TestFaultBanner } from "../components/TestFaultBanner";
 import { ConnectionBlocked } from "../components/ConnectionBlocked";
 import { connectionBlocked } from "../lib/supabase";
@@ -26,7 +27,7 @@ import { WindowInsetsContext, screenInsets } from "../lib/insets";
 startCrashReporting();
 wireAppLifecycle();
 
-// A link straight to a screen (courtbook://club/…, courtbook://booking/…, from WhatsApp or a
+// A link straight to a screen (matchslot://club/…, matchslot://booking/…, from WhatsApp or a
 // notification) opens it on top of the tabs, so Back goes to Home instead of leaving the app.
 export const unstable_settings = { initialRouteName: "(tabs)" };
 // Keep the splash screen up until the typefaces are ready, so no screen flashes in system fonts.
@@ -51,6 +52,9 @@ export function Shell() {
   const inner = screenInsets(window, { offline: !online, testStrip });
   return (
     <View style={{ flex: 1, backgroundColor: color.ground }}>
+      {/* One place decides the status bar (iPhone 11, 3 Dec: dark icons were barely visible on the dark offline bar).
+          The root and the bar each had their own StatusBar, so which style won depended on which one mounted last. */}
+      <StatusBar style={online ? "dark" : "light"} />
       <OfflineBanner />
       <WindowInsetsContext.Provider value={window}>
         <SafeAreaInsetsContext.Provider value={inner}>
@@ -71,6 +75,8 @@ export function Shell() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }} />
               <Stack.Screen name="sign-in" options={{ title: "Sign in", presentation: "modal" }} />
               <Stack.Screen name="booking/[id]" options={{ title: "Booking" }} />
+              <Stack.Screen name="pay/[id]" options={{ title: "Booking fee" }} />
+              <Stack.Screen name="payment-return" options={{ title: "", headerShown: false }} />
               <Stack.Screen name="design-preview" options={{ title: "Component preview" }} />
               <Stack.Screen name="club/[id]" options={{ title: "" }} />
               <Stack.Screen name="games/index" options={{ title: "" }} />
@@ -111,10 +117,10 @@ function RootLayout() {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <SessionProvider>
-          <StatusBar style="dark" />
           <PathTracker />
           <PendingReservationWatcher />
           <SportsCatalogueLoader />
+          <AppleCredentialWatcher />
           <Shell />
         </SessionProvider>
       </QueryClientProvider>

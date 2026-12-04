@@ -139,7 +139,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          BUNDLE=$( [ "${{ inputs.app }}" = staging ] && echo app.courtbook.mobile.staging || echo app.courtbook.mobile )
+          BUNDLE=$( [ "${{ inputs.app }}" = staging ] && echo app.matchslot.mobile.staging || echo app.matchslot.mobile )
           node ../.github/scripts/eas-credentials-check.mjs "$BUNDLE" "${{ inputs.platform }}" "${{ inputs.app }}"
 
       - name: Type-check
@@ -158,11 +158,28 @@ jobs:
       - name: Legal pages the app links to are final and public (only if the app links to them)
         run: node scripts/check-legal-pages.mjs --gate --mode "$([ "${{ inputs.app }}" = staging ] && echo warn || echo fail)"
 
+      # The website APIs the app calls must answer at its origin as the deployed API (present, refusing an invalid token
+      # with its 401 JSON). Read-only: the probe's token is invalid, so nothing is changed. Review of #217 (4 Dec): the
+      # routes REQUIRED are those of every feature this build turns on, read from the build's own configuration (the
+      # EAS environment it builds with, the profile's env from eas.json, the platform), so a feature switched on cannot
+      # skip its check; a required route that is not ready fails the step, staging included (Vercel protection on
+      # staging.matchslot.app is resolved). Features that are off are reported for information. The pulled file holds
+      # the environment's values: it is read by the probe for the three switch names only, never printed, and deleted.
+      - name: The website APIs the app calls answer at its origin (every feature on in this build)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP: ${{ inputs.app }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          bash ../.github/scripts/eas-build-env.sh "$EAS_ENV" "$d/app.env"
+          node scripts/check-api-origin.mjs --app "$APP" --env-file "$d/app.env" --profile "$PROFILE" --platform "$PLATFORM"
+
       # Decisions 25 Nov: a build ships only the exact icon and splash files Paul approved, pinned by sha256 in
       # mobile/assets/artwork-approvals.json (never the Expo template; staging only from assets/staging/). The folder
-      # or "differs from the placeholder" proves nothing. Live stops here: not_approved (final artwork waits for the
-      # branding decision; passing this check is not branding approval by itself). Staging "STG": artwork approved
-      # 25 Nov 2026 (approval of the artwork only; every build still needs its own go).
+      # or "differs from the placeholder" proves nothing. Live: the MatchSlot exports, approved 3 Dec 2026 (artwork only;
+      # the device checks stay). Staging "STG": artwork approved 25 Nov 2026. Every build still needs its own go.
       - name: Icon and splash are exactly the approved artwork for this app
         # the pilot app is the live app (same name, package and artwork); only its build type and channel differ
         run: node scripts/check-store-artwork.mjs --app "$([ "${{ inputs.app }}" = staging ] && echo staging || echo live)"

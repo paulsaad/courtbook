@@ -9,3 +9,14 @@ describe("sports catalogue refusals", () => {
     expect(friendlyError("sport_inactive")).not.toBe(friendlyError("\u0000unrecognised"));
   });
 });
+
+describe("declined or removed, and British English (#185)", () => {
+  it("join_declined is true for a declined request and for a removed player, and blames no one wrongly", async () => {
+    const { friendlyError } = await import("@/lib/types");
+    expect(friendlyError("join_declined")).toBe("You can't join this game: the organiser declined your request or removed you.");
+  });
+  it("no player-facing error says 'organizer'", async () => {
+    const { friendlyError } = await import("@/lib/types");
+    for (const code of ["join_declined", "court_lost"]) expect(friendlyError(code)).not.toMatch(/organizer/);
+  });
+});

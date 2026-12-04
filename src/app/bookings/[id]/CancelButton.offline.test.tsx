@@ -31,7 +31,7 @@ describe("cancel with no connection (W5)", () => {
   it.each(["Failed to fetch", "Load failed", "NetworkError when attempting to fetch resource."])("%s: says the connection failed; nothing reloaded", async (message) => {
     answers = [{ data: null, error: { message } }];
     await confirmCancel();
-    await waitFor(() => expect(screen.getByText("Couldn't reach CourtBook. Check your connection and try again.")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Couldn't reach MatchSlot. Check your connection and try again.")).toBeTruthy());
     expect(screen.queryByText(/Something went wrong/)).toBeNull();
     expect(router.replace).not.toHaveBeenCalled();
     expect(router.refresh).not.toHaveBeenCalled();
@@ -52,6 +52,6 @@ describe("cancel with no connection (W5)", () => {
     answers = [{ data: null, error: { message: "not_confirmed" } }];
     await confirmCancel();
     await waitFor(() => expect(screen.getByText("This booking is no longer active.")).toBeTruthy());
-    expect(screen.queryByText(/Couldn't reach CourtBook/)).toBeNull();
+    expect(screen.queryByText(/Couldn't reach MatchSlot/)).toBeNull();
   });
 });

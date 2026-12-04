@@ -70,7 +70,7 @@ export default function ClubVenue({ club }: { club: VenueRow }) {
       <h2 className="font-medium">Venue information</h2>
       <p className="mt-1 text-xs text-muted">
         What players see on your club page before they book. Leave a facility on <em>Not confirmed</em>
-        {" "}if you are not sure — it is left out rather than shown as a no.
+        {" "}if you are not sure. It is left out rather than shown as a no.
       </p>
 
       {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
@@ -81,7 +81,7 @@ export default function ClubVenue({ club }: { club: VenueRow }) {
           About this club
           <textarea className={`${field} min-h-24`} maxLength={600} value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Two or three lines about the club — the courts, the atmosphere, who plays here." />
+            placeholder="Two or three lines about the club: the courts, the atmosphere, who plays here." />
           <span className="text-right text-xs text-muted">{description.length}/600</span>
         </label>
 
@@ -89,7 +89,7 @@ export default function ClubVenue({ club }: { club: VenueRow }) {
           Address
           <input className={`${field} min-h-11 sm:min-h-0`} maxLength={200} value={address}
             onChange={(e) => setAddress(e.target.value)}
-            placeholder="Street, building, town — what someone would read out to a driver." />
+            placeholder="Street, building, town: what someone would read out to a driver." />
         </label>
 
         <label className="flex flex-col gap-1 text-sm">

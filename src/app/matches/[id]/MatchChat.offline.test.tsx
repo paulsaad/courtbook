@@ -39,7 +39,7 @@ describe("chat Send with no connection (H3, Session B's handover)", () => {
     render(<MatchChat {...props} initial={[]} />);
     fireEvent.change(screen.getByPlaceholderText("Message"), { target: { value: "on my way" } });
     fireEvent.click(screen.getByText("Send"));
-    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't reach CourtBook. Check your connection and try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't reach MatchSlot. Check your connection and try again.");
     expect(screen.queryByText(/Refresh/)).toBeNull();
     expect((screen.getByPlaceholderText("Message") as HTMLInputElement).value).toBe("on my way");
   });

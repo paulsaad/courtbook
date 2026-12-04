@@ -1,7 +1,7 @@
 # M3 actions 1/5 — Emma asks to join an approval game with no court booked (confirm, then waiting).
-appId: app.courtbook.mobile.staging
+appId: app.matchslot.mobile.staging
 ---
-- openLink: "courtbook-staging://game/${GA}"
+- openLink: "matchslot-staging://game/${GA}"
 - extendedWaitUntil: { visible: { id: "game-detail" }, timeout: 30000 }
 - extendedWaitUntil: { visible: "Ask to join", timeout: 20000 }
 - takeScreenshot: shots/m3act/1-game-A-before

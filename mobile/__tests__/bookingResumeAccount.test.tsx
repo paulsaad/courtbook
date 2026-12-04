@@ -29,6 +29,7 @@ jest.mock("../lib/reservation", () => ({
 jest.mock("../components/game/ClubGames", () => ({ ClubGames: () => null }));
 
 const mockCourts = { list: [["k1", "Padel 1"], ["k2", "Padel 2"], ["k3", "Tennis 1"], ["k4", "Tennis 2"], ["k5", "Tennis 3"]] as [string, string][], tick: 0, free: {} as Record<string, number> };
+const mockHold: { current: unknown } = { current: null };
 jest.mock("../lib/queries", () => {
   const actual = jest.requireActual("../lib/queries");
   return {
@@ -43,6 +44,9 @@ jest.mock("../lib/queries", () => {
       })),
     }),
     useClubMode: () => ({ data: "at_desk", isPending: false, isSuccess: true }),
+    // M12 club screen reads the mode through useClubPayment and checks for an active hold (same shape as a17CourtChoice)
+    useClubPayment: () => ({ data: { mode: "at_desk", fee: null, holdMinutes: 10 }, isPending: false, isSuccess: true }),
+    useActiveHold: () => ({ data: mockHold.current, isPending: false, isSuccess: true }),
     useTilePrices: () => ({ data: undefined }),
     useQuote: () => ({ isSuccess: true, isError: false, data: 20 }),
   };
@@ -56,7 +60,7 @@ import Club from "../app/club/[id]";
 const tree = () => <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><Club /></SafeAreaProvider>;
 
 beforeEach(() => {
-  jest.clearAllMocks(); mockWho.id = "me"; mockDetails.missing = ["phone"]; mockRes.submit = jest.fn();
+  jest.clearAllMocks(); mockWho.id = "me"; mockDetails.missing = ["phone"]; mockRes.submit = jest.fn(); mockHold.current = null;
   mockProfile.data = { name: "Rana", phone: null, sports: [] }; mockProfile.refetch = jest.fn();
 });
 
@@ -121,4 +125,13 @@ describe("review of #197 (3 Dec): the details are being re-read when the account
     expect(mockRes.submit).not.toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalledWith({ pathname: "/my-details", params: { for: "booking" } });
   });
+});
+
+it("M12 + #197 (3 Dec): a court held for its fee meanwhile: nothing is reserved on return, even for the same account", async () => {
+  const r = await toDetails();
+  mockDetails.missing = [];
+  mockHold.current = { booking_id: "b-held", expires_at: new Date(Date.now() + 600_000).toISOString() };
+  await act(async () => { r.rerender(tree()); });
+  await act(async () => { mockFocus.current?.(); });
+  expect(mockRes.submit).not.toHaveBeenCalled();
 });

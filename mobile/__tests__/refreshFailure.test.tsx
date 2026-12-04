@@ -82,13 +82,14 @@ describe("Booking page", () => {
     from.mockImplementation((table: string) => {
       const chain: Record<string, unknown> = {};
       chain.select = () => chain; chain.eq = () => chain;
+      // the booking's own payment record (read for every booking since round 7): none — a pay-at-the-club booking;
       // the sports catalogue (#205): its own read, empty
       chain.order = async () => ({ data: [], error: null });
-      chain.maybeSingle = async () => answers.length > 1 ? answers.shift()! : answers[0];
+      chain.maybeSingle = async () => table === "payments" ? { data: null, error: null } : answers.length > 1 ? answers.shift()! : answers[0];
       return chain;
     });
   }
-  const bookingReads = () => from.mock.calls.filter(([t]) => t !== "sports").length;
+  const bookingReads = () => from.mock.calls.filter(([t]) => t === "bookings").length;
 
   it("a refresh that fails keeps the booking on screen and says it couldn't refresh", async () => {
     mockParams.current = { id: "b1" };

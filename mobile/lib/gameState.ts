@@ -1,5 +1,6 @@
 import { NO_COURT, spots } from "./gameFormat";
 import type { GameDetail } from "./gameTypes";
+import { APP_NAME } from "./brand";
 
 /**
  * Presentation of one game (docs/m3/03-journeys.md §3.0 GR-1…GR-12 and J2; 04-ux-spec.md §4.4).
@@ -93,8 +94,8 @@ export function gameView(d: GameDetail, how: OutHow = "unknown"): GameView {
   const banners: Banner[] = [];
   // The organiser reads "until you decide", not their own name (A17 acceptance, 2 Dec).
   if (courtLost) banners.push({ kind: "court_lost", tone: "warn", text: `The court booking for this game was cancelled. Joining is paused until ${role === "organiser" ? "you decide" : `${org === "The organiser" ? "the organiser" : org} decides`}.` });
-  if (role === "pending") banners.push({ kind: "pending", tone: "warn", text: `Request sent — ${org} will accept or decline.` });
-  if (role === "waiting") banners.push({ kind: "waiting", tone: "warn", text: `The game is full. You're on the waiting list — ${org} can still add you if a place opens.` });
+  if (role === "pending") banners.push({ kind: "pending", tone: "warn", text: `Request sent. ${org} will accept or decline.` });
+  if (role === "waiting") banners.push({ kind: "waiting", tone: "warn", text: `The game is full. You're on the waiting list. ${org} can still add you if a place opens.` });
   if (role === "accepted") banners.push({ kind: "accepted", tone: "ok", text: "You're in." });
   if (role === "declined") banners.push({ kind: "declined", tone: "plain", text:
     how === "removed" ? "The organiser removed you from this game."
@@ -115,7 +116,7 @@ export function gameView(d: GameDetail, how: OutHow = "unknown"): GameView {
 
   const joinConfirm: string[] = [];
   if (primary?.kind === "join" || primary?.kind === "ask") {
-    if (!d.has_court) joinConfirm.push(`No court is booked through CourtBook for this game. ${org} says they are arranging the court. ${primary.kind === "ask" ? "Ask to join" : "Join"} anyway?`);
+    if (!d.has_court) joinConfirm.push(`No court is booked through ${APP_NAME} for this game. ${org} says they are arranging the court. ${primary.kind === "ask" ? "Ask to join" : "Join"} anyway?`);
     const outside = d.my_level != null && d.level_min != null && d.level_max != null && (d.my_level < d.level_min || d.my_level > d.level_max);
     if (outside) joinConfirm.push(`This game is for levels ${d.level_min}–${d.level_max}. You're ${d.my_level}. ${primary.kind === "ask" ? "Ask to join" : "Join"} anyway?`);
   }

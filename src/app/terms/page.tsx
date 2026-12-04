@@ -9,7 +9,7 @@ import { LEGAL_STATUS } from "@/lib/legal";
  * The community rules are the ones players accept before their first chat message (src/lib/types.ts), shown verbatim.
  */
 export const metadata = {
-  title: "Terms of use — CourtBook",
+  title: "Terms of use · MatchSlot",
   robots: LEGAL_STATUS === "draft" ? { index: false, follow: false } : undefined,
 };
 
@@ -19,32 +19,32 @@ export default function TermsPage() {
       path="/terms"
       title="Terms of use"
       intro={<p>
-        These terms apply when you use the CourtBook website or app. CourtBook is run by{" "}
-        <Pending kind="decision">[operator: name of the company that runs CourtBook]</Pending>, of{" "}
-        <Pending kind="decision">[postal address]</Pending>. <Pending kind="legal">By creating an account or using CourtBook,
+        These terms apply when you use the MatchSlot website or app. MatchSlot is run by{" "}
+        <Pending kind="decision">[operator: name of the company that runs MatchSlot]</Pending>, of{" "}
+        <Pending kind="decision">[postal address]</Pending>. <Pending kind="legal">By creating an account or using MatchSlot,
         you agree to these terms.</Pending> How we handle your information is in the{" "}
         <Link href="/privacy" className="font-semibold text-turf">privacy policy</Link>.
       </p>}
     >
-      <Section id="what" title="What CourtBook is">
-        <p>CourtBook lets you book courts at sports clubs, find other players and organise games, and lets clubs run their
+      <Section id="what" title="What MatchSlot is">
+        <p>MatchSlot lets you book courts at sports clubs, find other players and organise games, and lets clubs run their
           calendar. <b>The courts and everything that happens at a club are the club’s.</b> A booking is an arrangement
           between you and the club. Lessons are arranged directly with the coach, using the contact the coach shows.</p>
-        <p>CourtBook is available in Lebanon.</p>
+        <p>MatchSlot is available in Lebanon.</p>
       </Section>
 
       <Section id="account" title="Your account">
         <ul className="list-disc space-y-1 pl-5">
           <li>You must be 18 or over. We ask before you book, join a game or chat.</li>
           <li>Use your own name and true details. You are responsible for what is done with your account.</li>
-          <li>You can delete your account at any time — see{" "}
+          <li>You can delete your account at any time: see{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.</li>
         </ul>
       </Section>
 
       <Section id="bookings" title="Bookings and cancellation">
         <ul className="list-disc space-y-1 pl-5">
-          <li>A booking is confirmed when CourtBook shows it as confirmed. A court cannot be booked twice for the same time.</li>
+          <li>A booking is confirmed when MatchSlot shows it as confirmed. A court cannot be booked twice for the same time.</li>
           <li>Each club sets its opening hours, how far ahead you can book, how short or long a booking can be, how many
             upcoming bookings you can hold there, and how long before the start you can cancel free of charge (shown with
             the booking).</li>
@@ -56,7 +56,7 @@ export default function TermsPage() {
       </Section>
 
       <Section id="paying" title="Paying">
-        <p>Today you pay the club at its desk, as you would for a booking made by phone. Nothing is paid through CourtBook.</p>
+        <p>Today you pay the club at its desk, as you would for a booking made by phone. Nothing is paid through MatchSlot.</p>
         <p><Pending kind="decision">Payment in the app, the booking fee and the refund rules for in-app payments will be
           added here before payment in the app starts.</Pending></p>
       </Section>
@@ -75,14 +75,14 @@ export default function TermsPage() {
       </Section>
 
       <Section id="responsibility" title="Our responsibility">
-        <p><Pending kind="legal">We try to keep CourtBook working and accurate, but cannot promise it is always available or
+        <p><Pending kind="legal">We try to keep MatchSlot working and accurate, but cannot promise it is always available or
           free of errors. We are not responsible for a club’s decisions, a club calendar being wrong, a game that does not
           take place, an injury, or anything lost or damaged at a club. Nothing in these terms removes a responsibility
           that the law does not allow us to remove.</Pending></p>
       </Section>
 
       <Section id="ending" title="Ending your use">
-        <p>You can stop using CourtBook and delete your account at any time. We can suspend or close an account that
+        <p>You can stop using MatchSlot and delete your account at any time. We can suspend or close an account that
           breaks these terms.</p>
       </Section>
 

@@ -14,6 +14,7 @@ import type { MyPhoto } from "@/lib/playerPhoto/myPhoto";
 import type { Governorate } from "@/lib/geo";
 import { LegalLinks } from "@/components/legal";
 import { PHONE_HELP, PHONE_PRIVACY, checkDetails, detailsPatch, saveProblem } from "@/lib/playerDetails";
+import { sportLabel } from "@/lib/labels";
 
 type Initial = { name: string; phone: string; level: string; sports: string[]; email_notifications: boolean };
 const LEVELS = [["beginner", "Beginner"], ["intermediate", "Intermediate"], ["advanced", "Advanced"]] as const;
@@ -30,7 +31,7 @@ export default function ProfileForm({ initial, next, firstTime, sports, manage, 
   const [sheet, setSheet] = useState<string | null>(null);          // sport being rated
   const [onboard, setOnboard] = useState<string[] | null>(null);   // first sign-in: sports still to rate
   const legacyName = (v: string) => LEVELS.find(([k]) => k === v)?.[1] ?? null;
-  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
+  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();

@@ -38,7 +38,7 @@ export function LevelSheet({ sport, sportName, current, onClose }: { sport: stri
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{sportName} level</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
-        <Text variant="secondary" style={styles.lead}>Choose what you can do consistently in a game. Optional — it helps other players find a game that suits you.</Text>
+        <Text variant="secondary" style={styles.lead}>Choose what you can do consistently in a game. Optional. It helps other players find a game that suits you.</Text>
         <ScrollView contentContainerStyle={styles.list} accessibilityRole="radiogroup">
           {rows.map(({ level, text }) => {
             const on = pick === level;

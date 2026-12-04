@@ -15,7 +15,7 @@
 | Removing one's own photo, account deletion | Work as before |
 | Players | Cannot change the setting (tested: R4) |
 
-- **Resume:** `supabase/recovery/0111_resume_photo_uploads.sql`. Every new photo still waits for a moderator.
+- **Resume:** not part of any release step. Uploads stay paused until automated screening (#222) is implemented and accepted (review of base -d, 4 Dec). `supabase/recovery/0111_resume_photo_uploads.sql` remains only as the local-development inverse of the pause.
 - **If a bad photo was approved:** a photo moderator hides it from the report (0101, unchanged). The record of the approval stays.
 
 ## What is NOT a recovery

@@ -89,6 +89,12 @@ describe("normalizeUrl: any URL made safe", () => {
     expect(normalizeUrl("https://fonts.googleapis.com/css2?family=Inter")).toBe(`https://fonts.googleapis.com/${REDACTED}`);
     expect(normalizeUrl("https://jana.example.com/x")).toBe(REDACTED);
     expect(normalizeUrl("https://courtbook-three.vercel.app.jana.example/x")).toBe(REDACTED);
+    // MatchSlot hosts (rebrand): the site, www and staging are ours; look-alikes are not
+    expect(normalizeUrl("https://matchslot.app/play")).toBe("https://matchslot.app/play");
+    expect(normalizeUrl("https://staging.matchslot.app/play")).toBe("https://staging.matchslot.app/play");
+    expect(normalizeUrl("https://matchslot.app.jana.example/x")).toBe(REDACTED);
+    expect(normalizeUrl("https://jana.matchslot.app/x")).toBe(REDACTED);
+    expect(normalizeUrl("https://notmatchslot.app/x")).toBe(REDACTED);
     expect(normalizeUrl("chrome-extension://abc/x.js")).toBe(REDACTED);
     expect(normalizeUrl("//jana.example.com/x")).toBe(REDACTED);
     expect(normalizeUrl("jana")).toBe(REDACTED);

@@ -36,7 +36,7 @@ describe("Courts booking sheet: reserving with no connection", () => {
     bookAnswers = [{ data: null, error: { message: "TypeError: NetworkError when attempting to fetch resource." } }];
     const button = await reserveButton();
     fireEvent.click(button);
-    expect(await screen.findByText("Couldn't reach CourtBook. Check your connection and try again.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't reach MatchSlot. Check your connection and try again.")).toBeTruthy();
     expect(router.refresh).not.toHaveBeenCalled();
     fireEvent.click(button);
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/bookings/b1?new=1"));

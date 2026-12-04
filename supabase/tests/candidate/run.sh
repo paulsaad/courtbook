@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
+# HISTORICAL (0.5.0, 27 Nov): kept for its record. It assumes the pre-M12 set (section E applies the retired 0094–0098)
+# and does not apply to M12 candidates. Current candidates use supabase/tests/ci-suites.txt and release_set.sh (4 Dec).
 # Full 0.5.0 candidate (player photos included, Paul 27 Nov), staging app variant (LOCAL ONLY: scratch databases, never
 # staging or live). Migrations: 0001–0093, 0099 (F1), 0100 (sports catalogue), 0101 (player photos), 0102 (chat notices
-# without text, #140). M12 (0094–0098)
-# is not here.
+# without text, #140), 0103 (table-privilege hardening, #72). M12 (0094–0098) is not here.
 #   PSQL="sudo -u postgres psql" PG_MODULE=/tmp/pgdeps/node_modules bash supabase/tests/candidate/run.sh
 # 0  release set (exact migration list, no payment migration)
 # A  F1 on the full schema: tests.sql, postcheck, race harness
@@ -10,7 +11,7 @@
 #    f1_rollout.mjs (rolls 0099 back, then the website-first rollout through real PostgREST)
 # C  rollback 0101, 0100, then 0099 = a plain 0001–0093 build
 # D  F1's own suite (run.sh with mutants) and activation package; the sports and photo suites and their rollbacks
-# E  M12 later, out of order: 0001–0093, 0099, 0100, 0101, 0102, then 0094–0098 = the numeric order (needs M12_DIR)
+# E  M12 later, out of order: 0001–0093, 0099–0103, then 0094–0098 = 0094–0098 before 0099–0103 (needs M12_DIR)
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}
@@ -96,15 +97,17 @@ o=$(bash supabase/tests/sports/sports_catalogue_rollback.sh 2>&1); rc=$?; n=$(ec
 o=$(bash supabase/tests/photo/player_photos.sh 2>&1); rc=$?; n=$(echo "$o" | grep -c "^ok"); { [ $rc != 0 ] || [ $n = 0 ] || echo "$o" | grep -q "^FAIL\|BUILD"; } && { line "D photo player_photos.sh" FAIL; echo "$o" | grep "^FAIL\|BUILD" | head; } || line "D photo player_photos.sh ($n ok)" PASS
 o=$(CONTROL=1 bash supabase/tests/photo/player_photos.sh 2>&1); n=$(echo "$o" | grep -c "^FAIL")
 [ "$n" -ge 15 ] && echo "$o" | grep -q "^FAIL V2" && echo "$o" | grep -q "^FAIL P4" && line "D photo control (rule weakened: $n privacy cases fail, as they must)" PASS || line "D photo control (only $n failed)" FAIL
+o=$(bash supabase/tests/privileges/table_privileges.sh 2>&1); rc=$?; n=$(echo "$o" | grep -c "^ok"); { [ $rc != 0 ] || [ $n = 0 ] || echo "$o" | grep -q "^FAIL\|BUILD"; } && { line "D privileges table_privileges.sh" FAIL; echo "$o" | grep -A2 "^FAIL\|BUILD" | head; } || line "D privileges table_privileges.sh 0103 ($n ok)" PASS
+o=$(bash supabase/tests/privileges/live_checks.sh 2>&1); rc=$?; n=$(echo "$o" | grep -c "^ok"); { [ $rc != 0 ] || [ $n = 0 ] || echo "$o" | grep -q "^FAIL\|BUILD"; } && { line "D privileges live_checks.sh" FAIL; echo "$o" | grep -A2 "^FAIL\|BUILD" | head; } || line "D privileges live_checks.sh 0103 preflight/postcheck/rollback ($n ok)" PASS
 o=$(bash supabase/tests/photo/player_photos_rollback.sh 2>&1); rc=$?; n=$(echo "$o" | grep -c "^ok"); { [ $rc != 0 ] || [ $n = 0 ] || echo "$o" | grep -q "^FAIL\|BUILD"; } && { line "D photo rollback" FAIL; echo "$o" | grep -A3 "^FAIL\|BUILD" | head; } || line "D photo rollback ($n ok)" PASS
 
 echo "== E. M12 later, out of order"
 if [ -n "$M12_DIR" ] && ls "$M12_DIR"/009[4-8]_*.sql >/dev/null 2>&1; then
   M=$(ls "$M12_DIR"/009[4-8]_*.sql | sort | tr '\n' ' ')
   N=courtbook_cand_num; O=courtbook_cand_ooo
-  build $N '$NF < "0094"' $M supabase/migrations/0099_*.sql supabase/migrations/0100_*.sql supabase/migrations/0101_*.sql supabase/migrations/0102_*.sql && build $O '1' $M
+  build $N '$NF < "0094"' $M supabase/migrations/0099_*.sql supabase/migrations/0100_*.sql supabase/migrations/0101_*.sql supabase/migrations/0102_*.sql supabase/migrations/0103_*.sql && build $O '1' $M
   d=$(diff <(fp $N) <(fp $O))
-  [ -z "$d" ] && line "E1 0099–0102, then M12 = M12, then 0099–0102 ($(fp $N | wc -l) items)" PASS || { line "E1 order" FAIL; echo "$d" | head; }
+  [ -z "$d" ] && line "E1 0099–0103, then M12 = M12, then 0099–0103 ($(fp $N | wc -l) items)" PASS || { line "E1 order" FAIL; echo "$d" | head; }
   $PSQL -q -d postgres -c "drop database if exists $N" -c "drop database if exists $O" >/dev/null 2>&1
 else echo "E1 skipped (M12_DIR not given)"; fi
 

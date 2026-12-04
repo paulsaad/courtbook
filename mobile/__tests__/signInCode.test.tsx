@@ -89,7 +89,7 @@ describe("sign-in screen, failures say what happened (Mission 3A)", () => {
     await toCodeStep();
     await fireEvent.changeText(screen.getByTestId("code"), "87654321");
     await fireEvent.press(screen.getByTestId("verify"));
-    expect(await screen.findByText("Couldn't reach CourtBook. Check your connection and try again.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't reach MatchSlot. Check your connection and try again.")).toBeTruthy();
     expect(screen.queryByText(/wrong or expired/)).toBeNull();
     expect(screen.getByTestId("code")).toBeTruthy();   // still on the code step, code kept
   });

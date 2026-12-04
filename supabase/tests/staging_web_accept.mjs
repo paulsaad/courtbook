@@ -215,7 +215,7 @@ try {
     record("G5", "the answer is stored (web, with time)", sql(`select (age_confirmed_at is not null and age_confirmed_via = 'web')::text from profiles where id='${P.id}'`) === "true"); }
   { await go(Q.page, "/courts"); await hasText(Q.page, "Are you 18 or over?");
     await click(Q.page, "No, I am under 18");
-    record("G6", "after No: told CourtBook is for 18+, with sign out", await hasText(Q.page, "CourtBook is for ages 18 and over"));
+    record("G6", "after No: told the site is for 18+, with sign out", (await hasText(Q.page, "MatchSlot is for ages 18 and over", 5000)) || (await hasText(Q.page, "CourtBook is for ages 18 and over", 1000)));   // before and after the rebrand (#190)
     const end = await go(Q.page, "/courts"); record("G7", "an account that said No is still sent to the question", end.startsWith("/age"), end);
     record("G8", "nothing stored for No", sql(`select (age_confirmed_at is null)::text from profiles where id='${Q.id}'`) === "true");
     const r = await Q.api.from("profiles").update({ age_confirmed_at: new Date().toISOString(), age_confirmed_via: "web" }).eq("id", Q.id).select("id");

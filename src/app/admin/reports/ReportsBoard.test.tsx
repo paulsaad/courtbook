@@ -209,7 +209,7 @@ describe("Reports (admin), 0082 moderation readiness", () => {
     render(<ReportsBoard status="open" reports={[report()]} unavailable={false} failed={false} state={st()} />);
     fireEvent.click(screen.getByRole("button", { name: "History (2)" }));
     await waitFor(() => expect(screen.getByText(/Suspended/)).toBeTruthy());
-    expect(screen.getByText(/— abuse/)).toBeTruthy();
+    expect(screen.getByText(/: abuse/)).toBeTruthy();
   });
   it("before 0082 (no state) the new controls are not shown", () => {
     render(<ReportsBoard status="actioned" reports={[report({ status: "actioned" })]} unavailable={false} failed={false} />);

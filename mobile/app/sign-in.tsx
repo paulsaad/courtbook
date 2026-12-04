@@ -1,13 +1,15 @@
+import { BrandLogo } from "../components/Brand";
 import { useEffect, useState } from "react";
 import { sendCodeError, verifyCodeError } from "@shared/authText";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { KeyboardAware } from "../components/KeyboardAware";
 import { router, useLocalSearchParams } from "expo-router";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as WebBrowser from "expo-web-browser";
 import { supabase } from "../lib/supabase";
 import { AUTH_REDIRECT_URL } from "../lib/authRedirect";
-import { appleAvailable, signInWithApple } from "../lib/appleAuth";
+import { appleAvailable, NEW_APPLE_ACCOUNT, saveAppleName, signInWithApple } from "../lib/appleAuth";
+import { signOutThisDevice } from "../lib/signOut";
 import { installedVariant } from "../lib/appIdentity";
 import { PASSWORD_HELP, PASSWORD_LINK, passwordErrorText, passwordReady, passwordSignInMode, type PasswordSignInMode } from "../lib/passwordSignIn";
 import { color, radius, TOUCH } from "../lib/theme";
@@ -16,6 +18,7 @@ import { safeReturnPath } from "../lib/safeReturn";
 import { AUTH_RETURN_TEXT, readAuthReturn } from "../lib/authReturn";
 import { diagnose } from "../lib/diagnostics";
 import { AlertText } from "../components/Text";
+import { captureAfterApple } from "../lib/appleTokenCapture";
 
 type Stage = "email" | "code";
 
@@ -24,6 +27,12 @@ type Stage = "email" | "code";
  * that expired) and closes back onto it. `returnTo` is only used when there is nothing underneath,
  * e.g. the app was opened straight onto this screen.
  */
+/** Runs `act` only while `userId` is still the account signed in on this phone. */
+async function forNewAccount(userId: string, act: () => PromiseLike<unknown>): Promise<void> {
+  const now = (await supabase.auth.getSession()).data.session?.user.id;
+  if (now === userId) await act();
+}
+
 export default function SignIn() {
   // E7: password sign-in in both apps (staging test accounts; the live store-reviewer account). lib/passwordSignIn.ts
   const passwordMode = passwordSignInMode(installedVariant);
@@ -43,7 +52,20 @@ export default function SignIn() {
     setError(null);
     const result = await signInWithApple();
     setBusy(false);
-    if (result.ok) finish();
+    if (result.ok && result.newAccount) {
+      // A2 (#187): a new account was just made for this Apple ID (with Hide My Email it can't be matched to an existing
+      // one). Nothing is written to it until the person chooses: Sign out leaves it empty; Continue keeps it.
+      Alert.alert(NEW_APPLE_ACCOUNT.title, NEW_APPLE_ACCOUNT.body, [
+        // Both choices are for the account the notice was shown for: if another account is signed in by the time the
+        // person taps (review of #192, 3 Dec), the stale notice signs nobody out and writes nothing.
+        { text: NEW_APPLE_ACCOUNT.signOut, style: "cancel", onPress: () => { void forNewAccount(result.userId, () => signOutThisDevice(supabase.auth)); } },
+        // #202: the Apple code goes to the server only once the person keeps the new account (Continue), never on Sign out
+        { text: NEW_APPLE_ACCOUNT.continue, onPress: () => { void forNewAccount(result.userId, () => { try { captureAfterApple(result.userId, result.code); } catch { /* never blocks */ } return saveAppleName(result.userId, result.name).finally(finish); }); } },
+      ], { cancelable: false });
+    } else if (result.ok) {
+      finish();
+      try { captureAfterApple(result.userId, result.code); } catch { /* #202: fire and forget; never blocks the sign-in */ }
+    }
     else if (!result.cancelled) setError(result.message ?? "Apple sign-in failed. Use your email instead.");
   }
 
@@ -125,6 +147,7 @@ export default function SignIn() {
     // the code, password and button stay above the keyboard on Android's edge-to-edge window too (pilot QA, 30 Nov)
     <KeyboardAware>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" testID="sign-in-scroll">
+      <BrandLogo size={156} />
       <Text style={styles.heading}>Sign in</Text>
       {reason === "expired" && (
         <Text style={styles.notice}>Your session ended. Sign in again and you'll be back where you were.</Text>
@@ -279,7 +302,8 @@ const styles = StyleSheet.create({
   passwordBox: { marginTop: 4, padding: 14, gap: 10, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.card },
   passwordTitle: { fontSize: 16, fontWeight: "700", color: color.ink },
   scroll: { flex: 1, backgroundColor: color.ground },
-  page: { flexGrow: 1, padding: 20, gap: 14, justifyContent: "center" },
+  // review 3 Dec: content starts near the top (logo first) instead of floating in the middle with empty space above
+  page: { flexGrow: 1, padding: 20, paddingTop: 28, gap: 14, justifyContent: "flex-start" },
   heading: { fontSize: 28, fontWeight: "700", color: color.ink, marginBottom: 4 },
   notice: { fontSize: 15, color: color.warnInk, backgroundColor: color.warnSoft, borderRadius: radius.sm, padding: 12 },
   apple: { height: TOUCH + 4, width: "100%" },

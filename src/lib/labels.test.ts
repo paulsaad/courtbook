@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeLabel, codeList, defaultLength, nextHeading, sportsInOrder } from "./labels";
+import { codeLabel, codeList, defaultLength, nextHeading, sportLabel, sportList, sportsInOrder } from "./labels";
 
 describe("codes shown as words on player screens", () => {
   it("sports and levels get a capital first letter", () => {
@@ -47,5 +47,22 @@ describe("sport lists: alphabetical, \"Other\" always last (Paul, 29 Nov)", () =
   it("sorts a row without a name by its code's label; empty stays empty", () => {
     expect(sportsInOrder([{ code: "table_tennis" }, { code: "badminton", name_en: "Badminton" }]).map((r) => r.code)).toEqual(["badminton", "table_tennis"]);
     expect(sportsInOrder(null)).toEqual([]);
+  });
+});
+
+describe("sportLabel / sportList (F15: catalogue names everywhere, never a bare code)", () => {
+  it("the catalogue's name when known: an admin's rename shows", () => {
+    expect(sportLabel("padel", "Padel tennis")).toBe("Padel tennis");
+    expect(sportLabel("beach_volleyball", "Beach volleyball")).toBe("Beach volleyball");
+  });
+  it("a sport missing from the list (deactivated, or loaded active-only) still reads properly", () => {
+    expect(sportLabel("table_tennis", undefined)).toBe("Table tennis");
+    expect(sportLabel("beach_volleyball", null)).toBe("Beach volleyball");
+    expect(sportLabel("padel", "  ")).toBe("Padel");
+    expect(sportLabel("other")).toBe("Other");
+  });
+  it("lists use the names, falling back per sport", () => {
+    expect(sportList(["padel", "table_tennis"], new Map([["padel", "Padel"]]))).toBe("Padel, Table tennis");
+    expect(sportList(null)).toBe("");
   });
 });
