@@ -102,7 +102,8 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
         {!((atDesk || feeOnly) && knownPrice(b.price_usd) === null) && <div className="flex justify-between py-1" data-testid="court-line"><span>Court</span><span>${Number(b.price_usd ?? 0).toFixed(2)}</span></div>}
         {atDesk ? (
           // H9: only a confirmed booking is paid at the club; a cancelled one (or a no-show) has nothing to settle here
-          b.status === "confirmed" && <div className="mt-2 flex justify-between border-t border-grid pt-3 font-semibold"><span>Pay at the club</span><span>{courtAmount(b.price_usd)}</span></div>
+          // with no price there is no Court row above, so no divider either
+          b.status === "confirmed" && <div className={`flex justify-between font-semibold ${knownPrice(b.price_usd) === null ? "py-1" : "mt-2 border-t border-grid pt-3"}`}><span>Pay at the club</span><span>{courtAmount(b.price_usd)}</span></div>
         ) : feeOnly ? (
           <>
             {/* the fee as the payment record says it, never "paid" without the record (#147/#179) */}
