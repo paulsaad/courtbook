@@ -403,9 +403,21 @@ jobs:
         id: complete
         if: inputs.action == 'apply' && steps.apply.outcome == 'success'
         run: |
-          psql "$DB" -At -c "select name from staging_meta.applied" > /tmp/applied-after.txt
-          left=$(bash .github/scripts/staging-plan.sh pending supabase/migrations /tmp/applied-after.txt | grep -cE '^[0-9]{4}_' || true)
-          if [ "$left" = 0 ]; then
+          # Fail closed (review of #229, 4 Dec): the planner must finish successfully and every line it prints must be
+          # either its "nothing pending" line or a migration file name. Anything else (an error, an empty or unreadable
+          # answer) stops here: the checks do not run, and the step fails so the run is red with the "ARE applied" note.
+          psql "$DB" -X -v ON_ERROR_STOP=1 -At -c "select name from staging_meta.applied" > /tmp/applied-after.txt \
+            || { echo "::error::could not read staging_meta.applied after the apply: the post-apply checks were not run."; exit 1; }
+          if ! plan_out=$(bash .github/scripts/staging-plan.sh pending supabase/migrations /tmp/applied-after.txt 2>&1); then
+            echo "::error::the migration planner failed after the apply, so it is not known whether the database is complete: the post-apply checks were not run."; exit 1
+          fi
+          none=$(printf '%s\n' "$plan_out" | grep -c '^(none: every migration on this branch is applied' || true)
+          left=$(printf '%s\n' "$plan_out" | grep -cE '^[0-9]{4}_[A-Za-z0-9_]+\.sql( |$)' || true)
+          other=$(printf '%s\n' "$plan_out" | grep -vcE '^(\(none: every migration on this branch is applied.*|[0-9]{4}_[A-Za-z0-9_]+\.sql( .*)?)$' || true)
+          if [ "$other" != 0 ] || { [ "$none" = 1 ] && [ "$left" != 0 ]; } || { [ "$none" = 0 ] && [ "$left" = 0 ]; } || [ "$none" -gt 1 ]; then
+            echo "::error::the migration planner's answer is not readable, so it is not known whether the database is complete: the post-apply checks were not run."; exit 1
+          fi
+          if [ "$none" = 1 ]; then
             echo "complete=true" >> "$GITHUB_OUTPUT"; echo "nothing on this branch is pending: the post-apply checks run now"
           else
             echo "complete=false" >> "$GITHUB_OUTPUT"
