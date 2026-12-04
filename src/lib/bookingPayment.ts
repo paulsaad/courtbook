@@ -31,7 +31,7 @@ export function bookingStatusLine(status: string): string | null {
     case "cancelled": return "Cancelled";
     case "no_show": return "Marked as a no-show";
     case "pending": return "Waiting for payment";
-    case "expired": return "Not booked — the hold expired";
+    case "expired": return "Not booked because the hold expired";
     default: return "Check this booking";
   }
 }
