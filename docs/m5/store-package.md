@@ -1,5 +1,10 @@
 # M5 — App Store and Google Play readiness package (CourtBook)
 
+> **MatchSlot (3 Dec):** product identity, privacy answers and policy checks changed with the rebrand and the
+> release features (photos, Apple revocation, M12). The changes and open decisions are in
+> `docs/m5/wp9-store-legal-review.md`. The photo rows of §2 and §3 arrive with #194 (with the app's manifest and its
+> test). Identity rows (name, bundle, URLs, contact) are rewritten once Paul decides I1, I4 and I5 there.
+
 Branch `m5-store-readiness`, 23 Nov 2026. Draft for review. Nothing submitted, no account changed, nothing published.
 Requirements were checked against Apple's and Google's current pages on 23 Nov 2026 (sources at the end).
 Every answer below was checked against the code (evidence: `docs/m5/privacy-evidence.md`).

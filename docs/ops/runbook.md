@@ -81,6 +81,32 @@ No test bookings on live.
 A short note in the CourtBook project: what happened, who was affected and for how long, the cause, the fix, and what
 prevents it next time. Mark the Sentry issue *resolved* (A2 tells you if it comes back).
 
+## 7. Routine checks during the pilot (WP8, 3 Dec)
+
+- **Daily, photo moderation (once 0111 is applied):** a photo moderator opens `/admin/photos` and approves or declines
+  what is waiting (criteria: `docs/profile-photo/MODERATION.md`). Nothing alerts on waiting photos yet; this check is
+  the signal. If no moderator can look for a while, pause new uploads (`supabase/recovery/0111_pause_photo_uploads.sql`,
+  Paul's approval): approved photos stay, pending ones wait.
+- **Daily, sign-in email:** the email provider's dashboard shows deliveries and no refusals (daily cap).
+- **Weekly, deletions:** `/admin/deletions` has nothing "needs attention".
+- **Platform-fault fee refund (only once 0114 is applied and fee payments are live):** when MatchSlot itself caused a
+  booking to fail or be cancelled, an admin records it, with a second person checking the booking first. The function
+  accepts only a signed-in admin (the SQL editor alone is refused as `forbidden`), so in the Supabase SQL editor run it
+  as that admin, in one transaction (the admin's own user id, recorded as the decider):
+
+  ```sql
+  begin;
+  select set_config('request.jwt.claims', json_build_object('sub', '<admin user id>', 'role', 'authenticated')::text, true),
+         set_config('request.jwt.claim.sub', '<admin user id>', true);
+  set local role authenticated;
+  select admin_platform_fault('<booking id>', '<short reason>');
+  commit;
+  ```
+
+  (Checked locally on 0114: without the two settings the answer is `forbidden`; with them, an unknown booking answers
+  `not_found`.) It never reopens a booking; it marks the fee refund as due (or answers `nothing_to_refund`, `already_decided`, …),
+  and the refund is then completed on the admin payments page with the provider's reference.
+
 ## Accounts involved (names only)
 
 Sentry org `courtbook`, project `courtbook-web` (website) · Vercel project `courtbook` · Supabase live project
