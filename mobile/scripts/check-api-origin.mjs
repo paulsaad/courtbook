@@ -18,8 +18,12 @@
  * authenticated staging acceptance tests (Main's staging scripts and the device checklist), which this does not
  * replace.
  *
- * Usage: node scripts/check-api-origin.mjs --app live|pilot|staging [--mode fail|warn] [--base https://…] [--payments on]
- *   live:    fail (default) on any problem.   staging: warn only (the staging host may be protected or redeploying).
+ * Usage: node scripts/check-api-origin.mjs --app live|pilot|staging [--base https://…] [--mode fail|warn]
+ *          [--env-file <eas env:pull file> --profile <eas.json profile> --platform ios|android]
+ *          [--payments on] [--capture on] [--apple-deletion on]
+ *   The routes of every feature on in the build are required (fail, the default, for every app since 4 Dec);
+ *   routes of features that are off are reported for information. The build workflow passes the build's own
+ *   environment, profile and platform, so a feature switched on cannot skip its readiness check.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -27,26 +31,66 @@ import { dirname, join } from "node:path";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** The routes the app calls, and what "ready" means for each when probed with an invalid token. */
-export const ROUTES = [
-  { method: "POST", path: "/api/account/apple-delete", what: "account deletion with Sign in with Apple revocation",
+/**
+ * Every website API route the app calls, the feature that makes the app call it, and what "ready" means when probed
+ * with an invalid token. A route is REQUIRED for a build when its feature is on in that build (FEATURES below); a
+ * required route that is not ready fails the build step. A route whose feature is off is still probed and reported
+ * for information, since the installed app never calls it.
+ */
+export const ALL_ROUTES = [
+  { feature: "photos", method: "POST", path: "/api/player-photo", what: "profile photo upload", notReady: {} },
+  { feature: "photos", method: "DELETE", path: "/api/player-photo", what: "profile photo removal", notReady: {} },
+  { feature: "appleDeletion", method: "POST", path: "/api/account/apple-delete/intent", what: "Apple deletion intent (first step)",
     notReady: { 503: "deployed but not configured (APPLE_* and DELETION_INTENT_SECRET are not set)" } },
-  { method: "POST", path: "/api/player-photo", what: "profile photo upload", notReady: {} },
-  { method: "DELETE", path: "/api/player-photo", what: "profile photo removal", notReady: {} },
+  { feature: "appleDeletion", method: "POST", path: "/api/account/apple-delete", what: "account deletion with Sign in with Apple revocation",
+    notReady: { 503: "deployed but not configured (APPLE_* and DELETION_INTENT_SECRET are not set)" } },
+  { feature: "payments", method: "POST", path: "/api/native/pay/start", what: "booking-fee payment start",
+    notReady: { 503: "deployed, but payments are off on this deployment (payments_not_configured)" } },
+  { feature: "payments", method: "POST", path: "/api/native/pay/status", what: "booking-fee payment status",
+    notReady: { 503: "deployed, but payments are off on this deployment (payments_not_configured)" } },
+  { feature: "capture", method: "POST", path: "/api/account/apple-token", what: "Sign in with Apple token capture",
+    notReady: { 503: "deployed, but capture is off on this deployment (not_configured)" } },
 ];
 
 /**
- * The booking-fee payment API (M12, #199). Same origin as above for MatchSlot builds (lib/feePayment.ts
- * PAYMENT_SERVER_BY_APP: live → https://matchslot.app). A deployment with payments off answers 503
- * payments_not_configured before judging the token. Probed for every build; a failure only with --payments on (a
- * build that turns payments on), otherwise reported for information, so a payments-off build is never blocked by it.
+ * When each feature is on in a build. The switches are the ones the app reads (lib/payments.ts, lib/appleDeletion.ts,
+ * lib/appleTokenCapture.ts): exactly "1", and Apple features only on iOS. Photos have no switch: every build with
+ * #194 calls the photo routes (uploads may be paused by the server, which still answers).
  */
-export const PAYMENT_ROUTES = [
-  { method: "POST", path: "/api/native/pay/start", what: "booking-fee payment start",
-    notReady: { 503: "deployed, but payments are off on this deployment (payments_not_configured)" } },
-  { method: "POST", path: "/api/native/pay/status", what: "booking-fee payment status",
-    notReady: { 503: "deployed, but payments are off on this deployment (payments_not_configured)" } },
-];
+export const FEATURES = {
+  photos: { always: true },
+  appleDeletion: { flag: "EXPO_PUBLIC_APPLE_DELETION", platforms: ["ios"] },
+  payments: { flag: "EXPO_PUBLIC_FEE_PAYMENTS" },
+  capture: { flag: "EXPO_PUBLIC_APPLE_TOKEN_CAPTURE", platforms: ["ios"] },
+};
+
+/** The features on for a build: its environment (EAS environment merged with the profile's env) and platform. */
+export function enabledFeatures(env, platform) {
+  const on = new Set();
+  for (const [name, f] of Object.entries(FEATURES)) {
+    if (f.platforms && platform && !f.platforms.includes(platform)) continue;
+    if (f.always || env[f.flag] === "1") on.add(name);
+  }
+  return on;
+}
+
+/** KEY=value lines (as eas env:pull writes them); quotes removed; nothing else interpreted. */
+export function parseEnvFile(text) {
+  const env = {};
+  for (const line of text.split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/);
+    if (!m) continue;
+    let v = m[2].trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) v = v.slice(1, -1);
+    env[m[1]] = v;
+  }
+  return env;
+}
+
+/** Kept for the tests and for manual runs: the routes of one feature. */
+export const ROUTES = ALL_ROUTES.filter((r) => r.feature === "photos" || r.feature === "appleDeletion");
+export const PAYMENT_ROUTES = ALL_ROUTES.filter((r) => r.feature === "payments");
+export const CAPTURE_ROUTES = ALL_ROUTES.filter((r) => r.feature === "capture");
 
 /** The website origin per app, read from the app's own source (the one place it is defined). */
 export function originsFromSource(src = readFileSync(join(here, "../lib/appleDeletionNative.ts"), "utf8")) {
@@ -100,21 +144,41 @@ export async function probe(origin, fetchImpl = fetch, timeoutMs = TIMEOUT_MS, r
 async function main() {
   const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; };
   const app = arg("--app") ?? "live";
-  const mode = arg("--mode") ?? (app === "staging" ? "warn" : "fail");
+  const mode = arg("--mode") ?? "fail";   // 4 Dec: staging is reachable; a required route that is not ready fails the step
   // pilot = the live database and website, distributed through Google Play closed testing
   const origin = arg("--base") ?? originsFromSource()[app === "pilot" ? "live" : app];
   if (!origin) { console.error(`No origin for app "${app}"`); process.exit(1); }
-  const payments = arg("--payments") === "on";
-  const problems = await probe(origin);
-  const payProblems = await probe(origin, fetch, TIMEOUT_MS, PAYMENT_ROUTES);
-  // payments: blocking only for a build that turns them on; otherwise information
-  const blocking = payments ? [...problems, ...payProblems] : problems;
-  if (!payments) for (const p of payProblems) console.log(`info (payments off in this build): ${p}`);
-  if (!blocking.length) {
-    console.log(`PASS ${app}: ${ROUTES.length + (payments ? PAYMENT_ROUTES.length : 0)} API routes answer at ${origin} as the deployed API`);
+  // The build's effective configuration: the EAS environment it builds with (--env-file, as `eas env:pull` writes it)
+  // and the build profile's own env from eas.json (--profile), which EAS applies on top. Manual runs may name features.
+  let env = {};
+  const envFile = arg("--env-file");
+  if (envFile) env = { ...env, ...parseEnvFile(readFileSync(envFile, "utf8")) };
+  const profile = arg("--profile");
+  if (profile) {
+    const eas = JSON.parse(readFileSync(join(here, "../eas.json"), "utf8"));
+    if (!eas.build?.[profile]) { console.error(`No build profile "${profile}" in eas.json`); process.exit(1); }
+    env = { ...env, ...(eas.build[profile].env ?? {}) };
+  }
+  const platform = arg("--platform");
+  if (platform && platform !== "ios" && platform !== "android") { console.error(`--platform must be ios or android`); process.exit(1); }
+  if ((envFile || profile) && !platform) { console.error("--platform is required with --env-file or --profile"); process.exit(1); }
+  const on = enabledFeatures(env, platform);
+  for (const [flagArg, name] of [["--payments", "payments"], ["--capture", "capture"], ["--apple-deletion", "appleDeletion"]]) {
+    if (arg(flagArg) === "on") on.add(name);
+  }
+  console.log(`Features on in this build: ${[...on].sort().join(", ") || "none"} (${platform ?? "any platform"})`);
+  const problems = [];
+  for (const route of ALL_ROUTES) {
+    const [p] = await probe(origin, fetch, TIMEOUT_MS, [route]);
+    if (!p) continue;
+    if (on.has(route.feature)) problems.push(p);
+    else console.log(`info (${route.feature} off in this build): ${p}`);
+  }
+  if (!problems.length) {
+    console.log(`PASS ${app}: every route of the features on (${ALL_ROUTES.filter((r) => on.has(r.feature)).length}) answers at ${origin} as the deployed API`);
     return;
   }
-  for (const p of blocking) console.log(mode === "warn" ? `::warning::${p}` : `FAIL ${p}`);
+  for (const p of problems) console.log(mode === "warn" ? `::warning::${p}` : `FAIL ${p}`);
   if (mode !== "warn") process.exit(1);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();
