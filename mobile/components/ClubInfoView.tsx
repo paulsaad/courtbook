@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { feeSummary } from "@shared/fees";
 import { Text } from "./Text";
@@ -16,6 +16,7 @@ import { haptic } from "../lib/haptics";
 import { fade } from "../lib/motion";
 import { useSportName } from "../lib/sportNames";
 import { cancellationText } from "../lib/cancellationText";
+import { QUICK_STATS, quickStatsFitRow } from "../lib/quickStats";
 
 /**
  * The club's Info tab, built to the approved design "CourtBook — Club Info (Definitive Master)"
@@ -40,8 +41,6 @@ export function ClubInfoView({ query, onBook }: {
   // quick-stat figures step down. Large text stacks the booking rules (label above value).
   const narrow = width < 340;
   const stackRules = narrow || fontScale >= 1.3;
-  // At large text three columns can't hold "Free cancellation" without cutting it: one row per stat.
-  const stackStats = fontScale >= 1.3;
   // Two buttons side by side only fit their labels at normal text sizes ("Directio-ns" otherwise).
   const stackActions = narrow || fontScale >= 1.3;
 
@@ -54,6 +53,16 @@ export function ClubInfoView({ query, onBook }: {
   const notAvailable = notAvailableSentence(hasNot);
   const fees = feeSummary(club.payment_mode, club.service_fee_usd);
   const cancelText = cancellationText(club.payment_mode, club.service_fee_usd, club.cancel_cutoff_hours);
+  // Quick stats: three columns only when every figure and label fits without being cut (lib/quickStats.ts);
+  // otherwise one row per stat, as large text always did. Replaces the fixed fontScale >= 1.3 switch.
+  const hoursValue = `${club.open_time.slice(0, 5)}–${club.close_time.slice(0, 5)}`;
+  const playValue = lengthRange(club.min_booking_minutes, club.max_booking_minutes);
+  const cancelValue = `${club.cancel_cutoff_hours} h before`;
+  const stackStats = !quickStatsFitRow([
+    { value: hoursValue, label: "Open daily", flex: 1.3 },
+    { value: playValue, label: "Play window", flex: 1 },
+    { value: cancelValue, label: cancelText.stat, flex: 1 },
+  ], width, fontScale, narrow, Platform.OS === "web" ? 1 : QUICK_STATS.minScale); // a browser never shrinks text
   const cards = rateCards(rules, courts);
   const place = [club.address, club.town?.name_en].filter(Boolean);
 
@@ -99,11 +108,11 @@ export function ClubInfoView({ query, onBook }: {
 
       {/* Quick stats: the three numbers players ask about first. */}
       <View style={[styles.stats, stackStats && styles.statsStacked]}>
-        <Stat value={`${club.open_time.slice(0, 5)}–${club.close_time.slice(0, 5)}`} label="Open daily" narrow={narrow} stacked={stackStats} wide />
+        <Stat value={hoursValue} label="Open daily" narrow={narrow} stacked={stackStats} wide />
         <View style={stackStats ? styles.statRuleH : styles.statRule} />
-        <Stat value={lengthRange(club.min_booking_minutes, club.max_booking_minutes)} label="Play window" narrow={narrow} stacked={stackStats} />
+        <Stat value={playValue} label="Play window" narrow={narrow} stacked={stackStats} />
         <View style={stackStats ? styles.statRuleH : styles.statRule} />
-        <Stat value={`${club.cancel_cutoff_hours} h before`} label={cancelText.stat} narrow={narrow} stacked={stackStats} />
+        <Stat value={cancelValue} label={cancelText.stat} narrow={narrow} stacked={stackStats} />
       </View>
 
       {photos.length > 0 && (
@@ -241,7 +250,7 @@ function Stat({ value, label, narrow, stacked, wide = false }: { value: string; 
   }
   return (
     <View style={[styles.stat, wide && { flex: 1.3 }]} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text style={[styles.statValue, narrow && styles.statValueNarrow]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{value}</Text>
+      <Text style={[styles.statValue, narrow && styles.statValueNarrow]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={QUICK_STATS.minScale}>{value}</Text>
       <Text style={styles.statLabel} numberOfLines={2}>{label}</Text>
     </View>
   );
