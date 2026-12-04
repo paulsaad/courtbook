@@ -5,7 +5,7 @@
 #   preflight: <check file> <run-check.sh mode>
 #   postcheck: <check file> <run-check.sh mode>
 #   requires:  <check file> <mode> | none   (the PREVIOUS step's postcheck: it must pass before this step is applied)
-#   authorize: <phrase> | none              (0111, 0112: the run's 'authorize' input must be exactly this phrase)
+#   authorize: <phrase> | none              (0105–0112, 0114: the run's 'authorize' input must be exactly this phrase)
 # Live keeps no record of applied migrations (staging has staging_meta.applied), so the order is proven from the
 # schema itself: the previous step's postcheck passes (it is in place) and this step's preflight passes (this step is
 # not). Some preflights alone do not pin the previous step (0100's checks only what 0100 itself changes).
@@ -13,18 +13,25 @@
 # 0104 (MatchSlot player texts) is text only; its undo is supabase/rollback/0104_down.sql.
 # 0103 (table-privilege hardening) removes table rights only; its rollback supabase/rollback/0103_down.sql re-grants them
 # exactly (separately approved). Its checks use the item|ok|detail format (run-check mode all).
-# Payment infrastructure (retired 0094–0098, now 0105–0110 and 0114) is not a step and never will be one here.
+# The retired payment numbers 0094–0098 are not steps and never will be (live-db.yml refuses a branch carrying one).
+# Payments (M12) are 0105–0110, after 0104, and 0114, after 0112: one migration per step, each with its own live phrase
+# 'apply <n> payments on live' and the same read-only checks as staging (supabase/live/m12_*: the preflight's part 1,
+# which also proves real payments are off; the postcheck, all rows). They add the payment schema only: every club stays
+# at the desk (or simulated, demo clubs only) and no real provider is configured. Recovery is forward only: the objects
+# stay dormant while no club takes fees online; an undo (supabase/rollback/<n>_down.sql where one exists; 0109 has none)
+# needs its own approval and is never run here. Docs: docs/m12/LIVE-STEPS.md.
 # 0111 (photo pre-approval) and 0112 (Apple token storage) each need their own typed authorization, distinct from the
 # staging phrases, so an approval given for staging never applies them to live. Their recovery is forward only
 # (supabase/recovery pause scripts, separately approved); their undo files are local development only.
 #   live-steps.sh <step>      live-steps.sh --list      live-steps.sh --authorize <step>   (no file needed)
 set -euo pipefail
-STEPS="launch1-0078-0084 0085 rc-0086-0092 0093 0099 0100 0101 0102 0103 0104 0111 0112"
+STEPS="launch1-0078-0084 0085 rc-0086-0092 0093 0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114"
 [ "${1:-}" = --list ] && { echo "$STEPS"; exit 0; }
 authorize_for() {
   case "$1" in
     0111) echo "apply 0111 photo pre-approval on live" ;;
     0112) echo "apply 0112 apple token storage on live" ;;
+    0105|0106|0107|0108|0109|0110|0114) echo "apply $1 payments on live" ;;
     *)    echo none ;;
   esac
 }
@@ -58,6 +65,11 @@ case "$step" in
                      pre="supabase/live/preapproval_0111_preflight.sql status"; post="supabase/live/preapproval_0111_postcheck.sql status" ;;
   0112)              nums="0112"
                      pre="supabase/live/apple_0112_preflight.sql status"; post="supabase/live/apple_0112_postcheck.sql status" ;;
+  0105|0106|0107|0108|0109|0110|0114)
+                     # the M12 check files are numbered by part: 0105 → m12_1, … 0110 → m12_6, 0114 → m12_7
+                     case $step in 0105) k=1 ;; 0106) k=2 ;; 0107) k=3 ;; 0108) k=4 ;; 0109) k=5 ;; 0110) k=6 ;; 0114) k=7 ;; esac
+                     nums="$step"
+                     pre="supabase/live/m12_${k}_${step}_preflight.sql part1"; post="supabase/live/m12_${k}_${step}_postcheck.sql all" ;;
   *) echo "::error::unknown step '$step' (steps: $STEPS)"; exit 1 ;;
 esac
 # the previous step's postcheck, from the order in STEPS
