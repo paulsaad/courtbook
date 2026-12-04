@@ -1,3 +1,4 @@
+import { formatInTimeZone } from "date-fns-tz";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { REFUND_DUE_NOTE, refundLines, type MoneyRow } from "@shared/checkoutTerms";
@@ -142,4 +143,36 @@ export function refundRows(read: "loading" | "failed" | "ready", r: BookingMoney
   if (read === "failed") return [REFUND_CHECK_FAILED];
   if (read === "loading" || !r || r.kind === "unavailable") return [];
   return refundLines(r.rows).map((l) => ({ label: l.label, value: l.amount, note: l.label === "Refund due to you" ? REFUND_DUE_NOTE : undefined }));
+}
+
+
+/** A court booking's own club terms, for its line on the agenda (the website's courtLine, design standards v1). */
+export type CourtTerms = { price: number; atDesk: boolean; cutoffHours: number };
+
+export function useCourtTerms(ids: string[]) {
+  const key = [...ids].sort().join(",");
+  return useQuery({
+    queryKey: ["court-terms", key],
+    enabled: ids.length > 0,
+    staleTime: 60_000,
+    queryFn: async (): Promise<Record<string, CourtTerms>> => {
+      const { data, error } = await supabase.from("bookings").select("id, price_usd, clubs(payment_mode, cancel_cutoff_hours)").in("id", ids);
+      if (error) throw error;
+      const out: Record<string, CourtTerms> = {};
+      for (const r of (data ?? []) as unknown as { id: string; price_usd: number | string | null; clubs: { payment_mode: string; cancel_cutoff_hours: number } | null }[]) {
+        if (r.clubs) out[r.id] = { price: Number(r.price_usd ?? 0), atDesk: r.clubs.payment_mode === "at_desk", cutoffHours: r.clubs.cancel_cutoff_hours };
+      }
+      return out;
+    },
+  });
+}
+
+/** "Pay $30 at the club · free cancellation until Fri 14:00", word for word as the website (src/app/me/BookingsTabs.tsx).
+ *  How to pay is said only for desk clubs; other modes say nothing here (the booking page has the payment record). */
+export function courtLine(r: Pick<AgendaRow, "start_at" | "timezone">, t: CourtTerms | undefined, now: number): string | null {
+  if (!t) return null;
+  const pay = t.atDesk ? `Pay $${t.price % 1 === 0 ? t.price : t.price.toFixed(2)} at the club` : null;
+  const cutoff = new Date(new Date(r.start_at).getTime() - t.cutoffHours * 3600_000);
+  const cancel = cutoff.getTime() > now ? `free cancellation until ${formatInTimeZone(cutoff, r.timezone, "EEE HH:mm")}` : "inside the cancellation cutoff";
+  return pay ? `${pay} · ${cancel}` : cancel.charAt(0).toUpperCase() + cancel.slice(1);
 }

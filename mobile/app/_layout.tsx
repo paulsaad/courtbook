@@ -74,7 +74,7 @@ export function Shell() {
               }}
             >
               <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }} />
-              <Stack.Screen name="sign-in" options={{ title: "Sign in", presentation: "modal" }} />
+              <Stack.Screen name="sign-in" options={{ title: "", presentation: "modal" }} />   {/* the page's own heading says Sign in (review, 4 Dec) */}
               <Stack.Screen name="booking/[id]" options={{ title: "Booking" }} />
               <Stack.Screen name="pay/[id]" options={{ title: "Booking fee" }} />
               <Stack.Screen name="payment-return" options={{ title: "", headerShown: false }} />

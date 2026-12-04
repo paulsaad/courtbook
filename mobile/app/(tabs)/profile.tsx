@@ -279,7 +279,8 @@ const styles = StyleSheet.create({
   accountButton: { flexGrow: 1, flexBasis: 130, minHeight: 48, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
   accountPrimary: { backgroundColor: color.card },
   accountPrimaryText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
-  accountQuiet: { borderWidth: 1, borderColor: "rgba(255,255,255,0.45)" },
+  // Sign out: the agreed red outline (Paul, 4 Dec), white words on the dark card (the outline is a graphic; the words stay 15:1).
+  accountQuiet: { borderWidth: 1.5, borderColor: color.red },
   accountQuietText: { fontFamily: font.semibold, fontSize: 16, color: color.onDark },
   initials: { fontFamily: font.display, fontSize: 20, color: color.onDark },
   name: { fontFamily: font.display, fontSize: 22, lineHeight: 27, color: color.onDark },

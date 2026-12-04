@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { useSession } from "../../lib/session";
-import { rowStatus, splitAgenda, useAgenda, type AgendaRow, type RowTone } from "../../lib/bookings";
+import { courtLine, rowStatus, splitAgenda, useAgenda, useCourtTerms, type AgendaRow, type RowTone } from "../../lib/bookings";
 import { Text } from "../../components/Text";
 import { Chip } from "../../components/Chip";
 import { Button } from "../../components/Button";
@@ -42,6 +42,9 @@ export default function Bookings() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const q = useAgenda(signedIn);
+  // Upcoming court bookings carry their club's terms (price, how to pay, free cancellation), as on the website.
+  const courtIds = (q.data ? splitAgenda(q.data).upcoming : []).filter((r) => r.kind === "booking").map((r) => r.id);
+  const terms = useCourtTerms(courtIds);
   const [view, setView] = useState<View_>("upcoming");
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -57,6 +60,7 @@ export default function Bookings() {
 
   const { upcoming, past } = splitAgenda(q.data.filter((r) => filter === "all" || r.kind === filter));
   const shown = view === "upcoming" ? upcoming : past;
+  const now = Date.now();
   const what = filter === "booking" ? "court bookings" : filter === "match" ? "games" : "bookings or games";
 
   return (
@@ -87,7 +91,7 @@ export default function Bookings() {
           {weekGroups(shown).map((g) => (
             <View key={g.title} style={styles.group}>
               <Text variant="eyebrow">{g.title}</Text>
-              {g.rows.map((r) => <Row key={`${r.kind}-${r.id}`} r={r} />)}
+              {g.rows.map((r) => <Row key={`${r.kind}-${r.id}`} r={r} line={r.kind === "booking" ? courtLine(r, terms.data?.[r.id], now) : null} />)}
             </View>
           ))}
           <Button label="Book another court" variant="secondary" onPress={() => router.navigate("/courts")} />
@@ -103,7 +107,7 @@ export default function Bookings() {
 }
 
 /** One agenda card: a date block, what it is (COURT · Padel 1 or GAME), the time, the club, and the status in words. */
-export function Row({ r, past = false, now }: { r: AgendaRow; past?: boolean; now?: number }) {
+export function Row({ r, past = false, now, line = null }: { r: AgendaRow; past?: boolean; now?: number; line?: string | null }) {
   const tz = r.timezone;
   const start = new Date(r.start_at);
   const date = formatInTimeZone(start, tz, "EEE d MMM");
@@ -112,7 +116,7 @@ export function Row({ r, past = false, now }: { r: AgendaRow; past?: boolean; no
   const tone = TONE[status.tone];
   const what = r.kind === "match" ? "Game" : ["Court", r.title].filter(Boolean).join(" · ");
   const place = r.kind === "match" && r.title ? `${r.club_name} · ${r.title}` : r.club_name;
-  const label = [date, time, what, place, status.label].filter(Boolean).join(", ");
+  const label = [date, time, what, place, line, status.label].filter(Boolean).join(", ");
   return (
     <Pressable
       accessibilityRole="button"
@@ -133,6 +137,7 @@ export function Row({ r, past = false, now }: { r: AgendaRow; past?: boolean; no
         {/* No line limits: times and club names wrap in full at the largest text sizes (F2). */}
         <Text style={styles.time}>{time}</Text>
         <Text variant="secondary">{place}</Text>
+        {line ? <Text style={styles.terms} testID="row-terms">{line}</Text> : null}
       </View>
       <View testID="row-status" style={[styles.chip, { backgroundColor: tone.fill }]}>
         <Text style={[styles.chipText, { color: tone.text }]}>{status.label}</Text>
@@ -169,6 +174,7 @@ const styles = StyleSheet.create({
   blockMon: { fontFamily: font.medium, fontSize: 11 },
   overline: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.9, color: color.muted },
   time: { fontFamily: font.score, fontSize: 17, color: color.ink },
+  terms: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: color.cedarDeep, marginTop: 2 },
   chip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, maxWidth: "40%" },
   chipText: { fontFamily: font.semibold, fontSize: 12, textAlign: "center" },
 });

@@ -8,7 +8,8 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn()
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
 jest.mock("../components/PendingReservation", () => ({ PendingReservationBanner: () => null }));
 jest.mock("../lib/bookings", () => ({ ...jest.requireActual("../lib/bookings"),
-  useAgenda: () => ({ data: mockRows, isPending: false, isError: false, isRefetching: false, fetchStatus: "idle", refetch: jest.fn() }) }));
+  useAgenda: () => ({ data: mockRows, isPending: false, isError: false, isRefetching: false, fetchStatus: "idle", refetch: jest.fn() }),
+  useCourtTerms: () => ({ data: { b1: { price: 30, atDesk: true, cutoffHours: 0.5 } } }) }));
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -66,4 +67,20 @@ it("weekGroups: this week, next week, later (Monday first, Beirut)", () => {
   const r = (d: number) => row({ id: String(d), start_at: at(monday + d * D) });
   const g = weekGroups([r(0), r(6), r(7), r(13), r(14)], monday);
   expect(g.map((x) => [x.title, x.rows.length])).toEqual([["This week", 2], ["Next week", 2], ["Later", 1]]);
+});
+
+
+import { courtLine } from "../lib/bookings";
+it("upcoming court cards carry the club's terms, word for word as the website", async () => {
+  await show();
+  expect(screen.getByTestId("row-terms").props.children).toMatch(/^Pay \$30 at the club · free cancellation until /);
+});
+it("courtLine: desk clubs say how to pay; other clubs only the cancellation; past the cutoff says so", () => {
+  const r = { start_at: "2026-12-10T16:00:00Z", timezone: "Asia/Beirut" };
+  const now = Date.parse("2026-12-09T10:00:00Z");
+  expect(courtLine(r, { price: 30, atDesk: true, cutoffHours: 6 }, now)).toBe("Pay $30 at the club · free cancellation until Thu 12:00");
+  expect(courtLine(r, { price: 22.5, atDesk: true, cutoffHours: 6 }, now)).toBe("Pay $22.50 at the club · free cancellation until Thu 12:00");
+  expect(courtLine(r, { price: 30, atDesk: false, cutoffHours: 6 }, now)).toBe("Free cancellation until Thu 12:00");
+  expect(courtLine(r, { price: 30, atDesk: true, cutoffHours: 48 }, now)).toBe("Pay $30 at the club · inside the cancellation cutoff");
+  expect(courtLine(r, undefined, now)).toBeNull();
 });

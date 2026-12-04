@@ -6,7 +6,8 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 
 const mockSignOut = jest.fn(async (_o?: unknown) => ({ error: null }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(async () => ({ data: null, error: null })), auth: { signOut: (o?: unknown) => mockSignOut(o), getUser: jest.fn(async () => ({ data: { user: null } })) } } }));
-jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
+const mockUser = { id: "me" };
+jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: mockUser.id, email: `${mockUser.id}@example.com` } } }) }));
 jest.mock("../lib/age", () => ({ useAgeState: () => "needed", useConfirmAge: () => async () => null }));
 
 import { AgeGate } from "../components/AgeGate";
@@ -30,4 +31,37 @@ it("a new account that has not answered the age question can still reach account
   await fireEvent.press(screen.getByTestId("age-no"));
   await fireEvent.press(screen.getByTestId("age-delete-account"));
   expect(screen.getByTestId("delete-account")).toBeTruthy();
+});
+
+
+it("Sign out is on the screen before answering, and signs out this phone only", async () => {
+  mockSignOut.mockClear();
+  await render(<AgeGate />);
+  await fireEvent.press(screen.getByTestId("age-signout-top"));
+  expect(mockSignOut).toHaveBeenCalledWith({ scope: "local" });
+});
+
+it("no adults-only wording: the question stays, the platform is not described as adults-only", async () => {
+  await render(<AgeGate />);
+  expect(screen.getByText("Are you 18 or over?")).toBeTruthy();
+  expect(screen.queryByText(/is for (people aged|ages) 18/)).toBeNull();
+  await fireEvent.press(screen.getByTestId("age-no"));
+  expect(screen.queryByText(/is for (people aged|ages) 18/)).toBeNull();
+});
+
+it("switching accounts resets the screen: another account starts at the question", async () => {
+  mockUser.id = "a";
+  const r = await render(<AgeGate />);
+  await fireEvent.press(screen.getByTestId("age-no"));
+  expect(screen.getByTestId("age-back")).toBeTruthy();
+  mockUser.id = "b";
+  await r.rerender(<AgeGate />);
+  expect(screen.getByTestId("age-yes")).toBeTruthy();
+  expect(screen.queryByTestId("age-back")).toBeNull();
+  await fireEvent.press(screen.getByTestId("age-delete-account"));
+  mockUser.id = "c";
+  await r.rerender(<AgeGate />);
+  expect(screen.queryByTestId("age-delete")).toBeNull();
+  expect(screen.getByText("c@example.com")).toBeTruthy();
+  mockUser.id = "me";
 });

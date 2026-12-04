@@ -1,4 +1,4 @@
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Modal, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Text, AlertText } from "./Text";
 import { Button } from "./Button";
@@ -18,22 +18,31 @@ const ACTION: Record<NamePurpose, { title: string; then: string }> = {
  * The name rule (decision D/F, website and app): a name is the only thing needed before joining, posting or chatting.
  * Browsing never asks. `check(purpose)` returns true when the action may go ahead; otherwise it opens this sheet and
  * returns false. Saving the name closes the sheet and returns to the screen: the action is NOT performed for the player
- * (Paul, 4 Dec), who taps it again. A profile still loading never blocks (the server decides).
+ * (Paul, 4 Dec), who taps it again. The server does not enforce the name, so an action never goes ahead while the
+ * profile is unknown: still loading, the sheet says it is checking; a failed read says so with Try again (review, 4 Dec).
  */
 export function useNameGate(userId: string | null): { check: (p: NamePurpose) => boolean; sheet: ReactNode } {
   const profile = useMyProfile(userId);
   const [purpose, setPurpose] = useState<NamePurpose | null>(null);
-  const missing = !!profile.data && !profile.data.name?.trim();
+  const known = !!profile.data;
+  const hasName = known && !!profile.data!.name?.trim();
   const check = useCallback((p: NamePurpose) => {
-    if (!missing) return true;
-    setPurpose(p);
+    if (hasName) return true;
+    setPurpose(p);   // no name, or not known yet: never go ahead
     return false;
-  }, [missing]);
-  const sheet = purpose && userId ? <NameSheet key={userId} userId={userId} purpose={purpose} onClose={() => setPurpose(null)} /> : null;
+  }, [hasName]);
+  // Once the name turns out to be there (a late read), the sheet closes; the player taps the action again.
+  useEffect(() => { if (hasName) setPurpose(null); }, [hasName]);
+  const status: SheetStatus = known ? "ask" : profile.isError ? "failed" : "checking";
+  const sheet = purpose && userId && !hasName
+    ? <NameSheet key={userId} userId={userId} purpose={purpose} status={status} onRetry={() => void profile.refetch()} onClose={() => setPurpose(null)} />
+    : null;
   return { check, sheet };
 }
 
-function NameSheet({ userId, purpose, onClose }: { userId: string; purpose: NamePurpose; onClose: () => void }) {
+type SheetStatus = "ask" | "checking" | "failed";
+
+function NameSheet({ userId, purpose, status, onRetry, onClose }: { userId: string; purpose: NamePurpose; status: SheetStatus; onRetry: () => void; onClose: () => void }) {
   const insets = useWindowInsets();
   const save = useSaveDetails(userId);
   const [name, setName] = useState("");
@@ -51,6 +60,17 @@ function NameSheet({ userId, purpose, onClose }: { userId: string; purpose: Name
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{ACTION[purpose].title}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
+        {status === "checking" ? (
+          <Text variant="secondary" accessibilityLiveRegion="polite" testID="name-sheet-checking">Checking your profile…</Text>
+        ) : status === "failed" ? (
+          <>
+            <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={{ color: color.danger }} accessibilityRole="alert" testID="name-sheet-failed">Couldn&apos;t check your profile. Check your connection and try again.</AlertText>
+            <Button label="Try again" onPress={onRetry} testID="name-sheet-retry" />
+            <Button label="Not now" variant="quiet" onPress={onClose} testID="name-sheet-cancel" />
+          </>
+        ) : null}
+        {status === "ask" ? (
+        <>
         <Text variant="secondary">Other players see your name when you join, post or chat. That&apos;s all we need: no level or photo.</Text>
         <TextInput value={name} onChangeText={setName} placeholder="First name or nickname" placeholderTextColor={color.booked} maxLength={60}
                    style={styles.input} accessibilityLabel="Your name" autoComplete="name" textContentType="name" autoFocus testID="name-sheet-input" />
@@ -58,6 +78,8 @@ function NameSheet({ userId, purpose, onClose }: { userId: string; purpose: Name
         <Button label="Save name" busy={save.isPending} disabled={!name.trim()} onPress={() => void submit()} testID="name-sheet-save" />
         <Button label="Not now" variant="quiet" disabled={save.isPending} onPress={close} testID="name-sheet-cancel" />
         <Text variant="caption" style={{ textAlign: "center" }}>{`After saving you return to this screen. ${ACTION[purpose].then}`}</Text>
+        </>
+        ) : null}
       </View>
     </Modal>
   );

@@ -3,7 +3,7 @@ import { color, font, radius, TOUCH, MAX_FONT_SCALE } from "../lib/theme";
 
 type Props = Omit<PressableProps, "children" | "style"> & {
   label: string;
-  variant?: "primary" | "secondary" | "quiet" | "dark";
+  variant?: "primary" | "secondary" | "quiet" | "dark" | "danger" | "dangerSolid";
   busy?: boolean;
 };
 
@@ -27,9 +27,9 @@ export function Button({ label, variant = "primary", busy = false, disabled, onP
       {...rest}
     >
       {busy ? (
-        <ActivityIndicator color={variant === "primary" || variant === "dark" ? color.onDark : color.ink} />
+        <ActivityIndicator color={variant === "primary" || variant === "dark" || variant === "dangerSolid" ? color.onDark : variant === "danger" ? color.danger : color.ink} />
       ) : (
-        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.text, off ? styles.textDisabled : variant === "primary" || variant === "dark" ? styles.textOnPrimary : styles.textPlain]}>
+        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.text, off ? styles.textDisabled : variant === "primary" || variant === "dark" || variant === "dangerSolid" ? styles.textOnPrimary : variant === "danger" ? styles.textDanger : styles.textPlain]}>
           {label}
         </Text>
       )}
@@ -43,11 +43,15 @@ const styles = StyleSheet.create({
   secondary: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
   quiet: { backgroundColor: "transparent" },
   dark: { backgroundColor: color.night },
+  // Destructive actions (as the website's btn-danger): an outlined button in the error red; the final confirmation solid.
+  danger: { backgroundColor: color.card, borderWidth: 1.5, borderColor: color.danger },
+  dangerSolid: { backgroundColor: color.danger },
   inactive: { opacity: 0.5 },
   disabled: { backgroundColor: color.line },
   pressed: { opacity: 0.85 },
   text: { fontFamily: font.semibold, fontSize: 17 },   // buttons: Inter SemiBold (brand)
   textOnPrimary: { color: color.onDark },
   textPlain: { color: color.ink },
+  textDanger: { color: color.danger },
   textDisabled: { color: color.muted },
 });

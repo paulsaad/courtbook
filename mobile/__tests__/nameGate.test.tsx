@@ -2,9 +2,10 @@
  * The name rule before joining, posting or chatting (decision D/F; Paul, 4 Dec): without a name the action opens the
  * name sheet instead; saving returns to the screen and does NOT perform the action; with a name, nothing is asked.
  */
-const mockState = { name: null as string | null, saved: [] as unknown[] };
+const mockState = { name: null as string | null, saved: [] as unknown[], read: "ok" as "ok" | "loading" | "failed", refetch: jest.fn() };
 jest.mock("../lib/myProfile", () => ({
-  useMyProfile: () => ({ data: { name: mockState.name, phone: null, sports: [] } }),
+  useMyProfile: () => mockState.read === "ok" ? { data: { name: mockState.name, phone: null, sports: [] }, isError: false, refetch: mockState.refetch }
+    : { data: undefined, isError: mockState.read === "failed", refetch: mockState.refetch },
   useSaveDetails: () => ({ isPending: false, mutateAsync: async (p: { name: string }) => { mockState.saved.push(p); mockState.name = p.name; return p; } }),
   saveProblem: () => "Couldn't save",
 }));
@@ -24,7 +25,7 @@ function Screen({ purpose }: { purpose: NamePurpose }) {
   );
 }
 const show = (p: NamePurpose) => render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><Screen purpose={p} /></SafeAreaProvider>);
-beforeEach(() => { mockState.name = null; mockState.saved = []; action.mockClear(); });
+beforeEach(() => { mockState.name = null; mockState.saved = []; mockState.read = "ok"; mockState.refetch.mockClear(); action.mockClear(); });
 
 it.each([["join", "Add your name to join"], ["post", "Add your name to post a game"], ["chat", "Add your name to chat"]] as const)(
   "%s without a name: the sheet opens and the action is not performed", async (p, title) => {
@@ -58,4 +59,22 @@ it("Not now closes the sheet without saving", async () => {
   await act(async () => { fireEvent.press(screen.getByTestId("name-sheet-cancel")); });
   expect(screen.queryByTestId("name-sheet")).toBeNull();
   expect(mockState.saved).toEqual([]);
+});
+
+it("profile still loading: the action does not go ahead; the sheet says it is checking", async () => {
+  mockState.read = "loading"; mockState.name = "Paul";
+  await show("join");
+  await act(async () => { fireEvent.press(screen.getByText("Act")); });
+  expect(action).not.toHaveBeenCalled();
+  expect(screen.getByTestId("name-sheet-checking")).toBeTruthy();
+});
+
+it("profile read failed: the action does not go ahead; Try again re-reads", async () => {
+  mockState.read = "failed";
+  await show("chat");
+  await act(async () => { fireEvent.press(screen.getByText("Act")); });
+  expect(action).not.toHaveBeenCalled();
+  expect(screen.getByTestId("name-sheet-failed")).toBeTruthy();
+  await act(async () => { fireEvent.press(screen.getByTestId("name-sheet-retry")); });
+  expect(mockState.refetch).toHaveBeenCalled();
 });
