@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { onlineManager } from "@tanstack/react-query";
+import { connectivity } from "./connectivityLive";
 import { supabase } from "./supabase";
 import { classify } from "./errors";
 import { limited } from "./reserve";
@@ -42,7 +42,7 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
 
   const submit = useCallback(async () => {
     if (phaseRef.current !== "idle") return;
-    if (!onlineManager.isOnline()) {
+    if (!connectivity.reachableNow()) {
       setProblem(CANCEL_MESSAGES.offline);
       return;
     }
@@ -71,11 +71,11 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
     }
     setProblem(CANCEL_MESSAGES.uncertain);
     go("uncertain");
-    if (onlineManager.isOnline()) void check();
+    if (connectivity.reachableNow()) void check();
   }, [bookingId, check]);
 
   useEffect(
-    () => onlineManager.subscribe((online) => {
+    () => connectivity.subscribeReachable((online) => {
       if (online && phaseRef.current === "uncertain") void check();
     }),
     [check],
