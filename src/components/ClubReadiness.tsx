@@ -36,7 +36,7 @@ export default function ClubReadiness({ clubId, active, rows, isAdmin }: { clubI
         {rows.map((r) => (
           <li key={r.item} className="flex gap-2">
             <span aria-hidden className={r.ok ? "text-turf" : "text-danger"}>{r.ok ? "✓" : "✗"}</span>
-            <span><span className="sr-only">{r.ok ? "Done: " : "Missing: "}</span>{LABEL[r.item] ?? r.item}{r.detail ? <span className="text-muted">: {r.detail}</span> : null}</span>
+            <span><span className="sr-only">{r.ok ? "Done: " : "Missing: "}</span>{LABEL[r.item] ?? r.item}{r.detail ? <span className="text-muted"> — {r.detail}</span> : null}</span>
           </li>
         ))}
       </ul>
@@ -46,7 +46,7 @@ export default function ClubReadiness({ clubId, active, rows, isAdmin }: { clubI
           ? <button disabled={busy} onClick={() => setVisible(false)} className="rounded-xl border border-grid px-4 py-2.5 font-medium disabled:opacity-50">Hide from players</button>
           : <button disabled={busy || !ready} onClick={() => setVisible(true)} className="rounded-xl bg-action px-4 py-2.5 font-medium text-white disabled:opacity-50">{ready ? "Publish to players" : "Publish (finish the checklist first)"}</button>
       ) : (
-        !active && <p className="text-sm text-muted">When everything is ticked, MatchSlot publishes the club.</p>
+        !active && <p className="text-sm text-muted">When everything is ticked, CourtBook publishes the club.</p>
       )}
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
     </section>

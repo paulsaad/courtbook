@@ -4,11 +4,10 @@ import { fitLabel, rangeLabel } from "@shared/levels";
 import { BEIRUT, localDate } from "./gameFilters";
 import { sportName } from "./days";
 import type { JoinMode, OpenGameRow } from "./gameTypes";
-import { APP_NAME } from "./brand";
 
 /** Display text for games (docs/m3/04-ux-spec.md §4.3). Display only — never a decision. */
 
-export const NO_COURT = `No court booked through ${APP_NAME}`; // P1: wording must never imply a reservation
+export const NO_COURT = "No court booked through CourtBook"; // P1: wording must never imply a reservation
 
 export type When = { day: string; time: string; a11y: string };
 
@@ -40,7 +39,7 @@ export function courtLabel(courtName: string | null, hasCourt: boolean): string 
 }
 
 /** Everything a board card shows, in reading order, plus one accessibility sentence. */
-export function boardCard(row: OpenGameRow, now: Date = new Date(), tz: string = BEIRUT, name: (code: string) => string = sportName) {
+export function boardCard(row: OpenGameRow, now: Date = new Date(), tz: string = BEIRUT) {
   const when = gameWhen(row.start_at, row.end_at, tz, now);
   const s = spots(row.players_needed, row.joined);
   const court = courtLabel(row.court_name, row.booking_id != null);
@@ -49,7 +48,7 @@ export function boardCard(row: OpenGameRow, now: Date = new Date(), tz: string =
   const join = joinModeLabel(row.join_mode);
   const place = row.town ? `${row.club_name}, ${row.town}` : row.club_name;
   const a11y = [
-    name(row.sport), when.a11y, place, court, level, fit.text,
+    sportName(row.sport), when.a11y, place, court, level, fit.text,
     `${s.filled} of ${s.capacity} players`, s.text, row.join_mode === "approval" ? "asks to join" : "join straight away",
   ].join(", ");
   return { when, spots: s, court, level, fit, join, place, organiser: row.organizer_name, note: row.note, joined: row.i_joined, a11y };

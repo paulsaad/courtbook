@@ -1,7 +1,7 @@
 # Post a game 1/4 — from Find a game: padel at the demo club, two days ahead at 18:00, Ask to join, a note.
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
-- openLink: "matchslot-staging://games"
+- openLink: "courtbook-staging://games"
 - extendedWaitUntil: { visible: { id: "post-a-game" }, timeout: 30000 }
 - tapOn: { id: "post-a-game" }
 - extendedWaitUntil: { visible: { id: "post-game" }, timeout: 30000 }

@@ -18,8 +18,6 @@ import { revokeAllSessions } from "@/lib/signOutAll";
  *      cleared whatever the answer. Unconfirmed: reported; the ban in step B stops the other devices from renewing.
  *   5. The rest (B–E) runs now with the service key; if any step fails it is recorded and continues later (retry route
  *      or the admin page). The answer is the same either way: the account is closed. It never says "deleted".
- *   6. 0112: `appleRevoked` is true only when this run confirmed that every Apple identity's stored token was revoked;
- *      otherwise the page shows an Apple-linked person how to remove MatchSlot from their Apple ID themselves.
  */
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
@@ -60,13 +58,11 @@ export async function POST(request: Request) {
     try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the ban (B) and the database lock-out still apply */ }
   }
 
-  let appleRevoked = false;
   try {
     const out = await processDeletion(user.id, await serviceDeps());
     if (out.result === "failed") await report("deletionStepFailed", "account", { code: out.code });
-    appleRevoked = out.result === "done" && out.apple === "revoked";
   } catch {
     await report("deletionStepFailed", "account", { code: "exception" });
   }
-  return NextResponse.json({ closed: true, appleRevoked });
+  return NextResponse.json({ closed: true });
 }

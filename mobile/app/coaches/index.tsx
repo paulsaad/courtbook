@@ -9,7 +9,6 @@ import { useSession } from "../../lib/session";
 import { nameOf, useSports } from "../../lib/sports";
 import { OFFLINE_BODY, coachesAt, priceLine, sportsLine, useCoaches, type CoachRow } from "../../lib/coaches";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
-import { APP_NAME } from "../../lib/brand";
 
 /**
  * Coaches (M4): every coach a club has approved, with sports, club and hourly price, as on the website's /coaches.
@@ -42,7 +41,7 @@ export default function Coaches() {
       keyExtractor={(c) => `${c.coach_id}-${c.club_id}`}
       contentContainerStyle={styles.list}
       ItemSeparatorComponent={() => <View style={styles.sep} />}
-      ListEmptyComponent={<Empty title="No coaches listed yet" body={club ? `This club has no coaches listed in ${APP_NAME} yet.` : `Clubs list their coaches here as they join ${APP_NAME}.`} />}
+      ListEmptyComponent={<Empty title="No coaches listed yet" body={club ? "This club has no coaches listed in CourtBook yet." : "Clubs list their coaches here as they join CourtBook."} />}
       renderItem={({ item }) => <CoachListRow c={item} sportsText={sportsLine(item.sports, (s) => nameOf(s, sports))} />}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}
       testID="coaches-list"

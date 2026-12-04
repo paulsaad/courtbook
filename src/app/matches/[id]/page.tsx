@@ -9,10 +9,8 @@ import MatchActions from "./MatchActions";
 import MatchChat from "./MatchChat";
 import NoticesRead from "./NoticesRead";
 import { markGameNoticesRead } from "@/lib/noticeRead";
-import { type MatchRow } from "@/components/MatchBoard";
-import { GameHero } from "@/components/GameHero";
+import { MatchCard, type MatchRow } from "@/components/MatchBoard";
 import Avatar from "@/components/Avatar";
-import PhotoReport from "./PhotoReport";
 import { photoUrl } from "@/lib/playerPhoto/shared";
 
 export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
@@ -32,11 +30,10 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   // finished means the match has ended, not merely started (same rule as hide_match)
   const endsAt = m.end_at ? new Date(m.end_at).getTime() : new Date(m.start_at).getTime() + 3 * 60 * 60 * 1000;
   const finished = endsAt < nowMs();
-  const [{ data: people }, { data: msgs }, { data: hidden }, { data: sportRow }] = allLoaded(await Promise.all([
+  const [{ data: people }, { data: msgs }, { data: hidden }] = allLoaded(await Promise.all([
     supabase.rpc("match_participants", { p_match: id }),
     member ? supabase.rpc("match_messages_list", { p_match: id, p_after: null }) : Promise.resolve({ data: [] }),
       supabase.rpc("match_is_hidden", { p_match: id }),
-    supabase.from("sports").select("name_en").eq("code", m.sport).maybeSingle(),   // the catalogue's name, even if since deactivated
   ]), "this game");
   // H11: opening this game marks only this game's own unread notices read (never every notice)
   const marked = await markGameNoticesRead(supabase as never, user.id, id);
@@ -52,21 +49,20 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-24">
       <div className="flex justify-between text-sm"><Link href="/play" className="text-muted">‹ Find a game</Link><Link href={`/club/${m.club_slug}/matches`} className="text-action">{m.club_name} board ›</Link></div>
       <NoticesRead marked={marked.join(",")} />
-      <h1 className="sr-only">Game</h1>
-      <GameHero m={m} tz={tz} sportName={(sportRow as { name_en?: string } | null)?.name_en} />
+      <MatchCard m={m} tz={tz} />
       <section className="rounded-2xl border border-grid bg-white p-4">
         <h2 className="mb-2 font-medium">Players {m.joined + 1}/{m.players_needed + 1}</h2>
         {accepted.length > 0 ? (
           <ul className="divide-y divide-grid text-sm">
-            {accepted.map((p) => <li key={p.profile_id} className="flex items-center justify-between gap-2 py-2"><span className="flex items-center gap-2">{avatars && <Avatar name={p.name} src={photoOf.get(p.profile_id) ?? null} size={28} />}{p.name ?? "Player"}{p.is_organizer ? " · organizer" : ""}{avatars && p.profile_id !== user.id && photoOf.has(p.profile_id) && <PhotoReport profileId={p.profile_id} name={p.name} />}</span><span className="text-muted">
+            {accepted.map((p) => <li key={p.profile_id} className="flex items-center justify-between gap-2 py-2"><span className="flex items-center gap-2">{avatars && <Avatar name={p.name} src={photoOf.get(p.profile_id) ?? null} size={28} />}{p.name ?? "Player"}{p.is_organizer ? " · organizer" : ""}</span><span className="text-muted">
               {p.level != null ? `Level ${p.level}`
                 : p.profile_id === user.id
-                  ? <Link href="/profile" className="text-action underline">Level not set: set yours</Link>
+                  ? <Link href="/profile" className="text-action underline">Level not set — set yours</Link>
                   : "Level not set"}
             </span></li>)}
           </ul>
         ) : (
-          <p className="text-sm text-muted">{m.join_mode === "approval" ? "Ask to join; the organiser approves." : "Join to see who's playing."}</p>
+          <p className="text-sm text-muted">{m.join_mode === "approval" ? "Ask to join; the organizer approves." : "Join to see who's playing."}</p>
         )}
       </section>
       <MatchActions m={m} participants={participants} />

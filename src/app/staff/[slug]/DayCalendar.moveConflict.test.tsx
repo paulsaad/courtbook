@@ -201,7 +201,7 @@ describe("F1 review follow-ups (N3, N4, N5)", () => {
     view();
     db.moveAnswers = [{ data: null, error: { message: "age_not_confirmed", code: "P0001" } }];
     await mayaMovesToPadel3();
-    await waitFor(() => expect(sheetText()).toContain("MatchSlot is for people aged 18 and over."));
+    await waitFor(() => expect(sheetText()).toContain("CourtBook is for people aged 18 and over."));
     expect(page()).not.toMatch(/on another screen/);
   });
 });

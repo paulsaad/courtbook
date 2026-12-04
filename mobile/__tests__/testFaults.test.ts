@@ -59,7 +59,6 @@ describe("test faults", () => {
       reserve: (x) => withReserveFault(async (y) => { sent.push(y.token); db.set(y.token, db.get(y.token) ?? `b-${db.size + 1}`); return { kind: "reserved", value: { bookingId: db.get(y.token)!, paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }; }, x),
       lookup: (t) => withLookupFault(async (u) => (db.has(u) ? { kind: "found", bookingId: db.get(u)!, status: "confirmed" } : { kind: "absent" }), t),
       newAttempt: (x) => ({ ...x, token: "tok-1" }),
-      session: async () => ({ userId: "u1", token: "jwt-u1" }),
       isOnline: () => true,
       now: () => 0,
       onAuthLost: () => {},
@@ -68,7 +67,7 @@ describe("test faults", () => {
     await s.setUser("u1");
     setFault("answer-lost");
     const sel: Selection = { key: "k", mode: "at_desk", clubId: "club", clubName: "Club", timezone: "Asia/Beirut", courtId: "court", courtName: "Padel 1", date: "2026-11-15", start: "2026-11-15T14:30:00.000Z", minutes: 90, price: 45 };
-    await s.submit(sel, "u1");
+    await s.submit(sel);
     await s.check();
     await s.check();
     expect(s.mine()?.token).toBe("tok-1");

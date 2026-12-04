@@ -1,6 +1,6 @@
 # One screenshot of each main screen, for the current display size and text size (SUFFIX).
 # Screenshots are the point here; a step that can't be reached is skipped, not a failure.
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
 - launchApp
 - runFlow: _dismiss-anr.yaml
@@ -9,7 +9,7 @@ appId: app.matchslot.mobile.staging
 - tapOn: "Courts"
 - extendedWaitUntil: { visible: "All sports", timeout: 20000, optional: true }
 - takeScreenshot: shots/sizes/courts-${SUFFIX}
-- openLink: "matchslot-staging://club/${E2E_CLUB}?date=${E2E_DATE}"
+- openLink: "courtbook-staging://club/${E2E_CLUB}?date=${E2E_DATE}"
 - extendedWaitUntil: { visible: { id: "time-.*" }, timeout: 30000, optional: true }
 - takeScreenshot: shots/sizes/club-book-${SUFFIX}
 # On a narrow phone with large text the times start below the fold; without this scroll the tap

@@ -1,12 +1,8 @@
-import { APP_NAME, STAGING_APP_NAME } from "./brand";
-
 /**
  * Which app this is, and which database it may talk to.
  *
- * Two apps are built from this code: MatchSlot (app.matchslot.mobile), which uses the live
- * database, and MatchSlot Staging (app.matchslot.mobile.staging), which uses the staging database.
- * Until the CourtBook test installs are retired (R6), their identifiers (app.courtbook.mobile and
- * .staging) are still recognised, each with its own database, so an update reaching them keeps working.
+ * Two apps are built from this code: CourtBook (app.courtbook.mobile), which uses the live
+ * database, and CourtBook Staging (app.courtbook.mobile.staging), which uses the staging database.
  * The app's identity comes from its installed bundle ID — native, fixed at build time, the one
  * thing an over-the-air update cannot change. The database comes from EXPO_PUBLIC_SUPABASE_URL,
  * which is set when the JavaScript is bundled. If the two disagree (for example, a staging update
@@ -22,19 +18,14 @@ export const PROJECT_REF = {
 export type Variant = keyof typeof PROJECT_REF;
 
 export const BUNDLE_ID: Record<Variant, string> = {
-  production: "app.matchslot.mobile",
-  staging: "app.matchslot.mobile.staging",
-};
-/** The CourtBook test installs (A17, iPhone), recognised until R6 removes them. Same database rule. */
-export const LEGACY_BUNDLE_ID: Record<Variant, string> = {
   production: "app.courtbook.mobile",
   staging: "app.courtbook.mobile.staging",
 };
 
 export function variantFromAppId(appId: string | null | undefined): Variant | null {
   if (!appId) return null;
-  if (appId === BUNDLE_ID.staging || appId === LEGACY_BUNDLE_ID.staging) return "staging";
-  if (appId === BUNDLE_ID.production || appId === LEGACY_BUNDLE_ID.production) return "production";
+  if (appId === BUNDLE_ID.staging) return "staging";
+  if (appId === BUNDLE_ID.production) return "production";
   return null;
 }
 
@@ -55,14 +46,14 @@ export type ConnectionCheck =
 export function checkConnection(appId: string | null | undefined, url: string): ConnectionCheck {
   if (!appId) return { ok: true, variant: null };
   const variant = variantFromAppId(appId);
-  if (!variant) return { ok: false, message: `This app (${appId}) is not a known ${APP_NAME} build, so it will not connect to any database.` };
+  if (!variant) return { ok: false, message: `This app (${appId}) is not a known CourtBook build, so it will not connect to any database.` };
   const ref = refFromUrl(url);
   if (ref !== PROJECT_REF[variant]) {
     const other = (Object.keys(PROJECT_REF) as Variant[]).find((v) => PROJECT_REF[v] === ref);
     const target = other ? `the ${other === "production" ? "live" : "staging"} database` : `an unknown database (${url})`;
     return {
       ok: false,
-      message: `This is the ${variant === "staging" ? STAGING_APP_NAME : APP_NAME} app, but it was set up to use ${target}. ` +
+      message: `This is the ${variant === "staging" ? "CourtBook Staging" : "CourtBook"} app, but it was set up to use ${target}. ` +
         "It will not connect. Install the latest update for this app, or tell the developer.",
     };
   }

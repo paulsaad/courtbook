@@ -58,7 +58,7 @@ export function detailsPatch(v: { name?: string; phone?: string }, ask: Field[])
 /** A failed save in words. A closed account (0086) cannot change its profile; anything else is the connection or the server. */
 /** A contact phone is unique across accounts (profiles_phone_key): a number already on another account is refused by the
  *  database, and trying again can never work, so the player is told to use another number. */
-export const PHONE_IN_USE = "This phone number is already on another MatchSlot account. Enter a different number.";
+export const PHONE_IN_USE = "This phone number is already on another CourtBook account. Enter a different number.";
 
 export function saveProblem(error: unknown): string {
   const e = (error ?? {}) as { message?: unknown; code?: unknown; details?: unknown };
@@ -68,7 +68,7 @@ export function saveProblem(error: unknown): string {
   // No answer: the save may have reached the server, so don't say "Not saved". Saving again is the player's choice (never
   // automatic) and harmless: it writes the same values. Same sentence in the app (mobile/lib/myProfile.ts), 2 Dec.
   if (/network|fetch|timeout|abort|offline/i.test(msg)) return "We couldn't confirm it was saved. Check your connection and save again.";
-  return "Not saved. Something went wrong. Try again.";
+  return "Not saved. Something went wrong — try again.";
 }
 
 /** The details step, returning to `next` (a path on this site, e.g. the club page with the selection). */

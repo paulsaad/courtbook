@@ -201,7 +201,7 @@ function ReportCard({ r, blocks, st, photos = false }: { r: Report; blocks?: num
       {history && (
         <ol className="mt-2 flex flex-col gap-1 rounded-lg bg-paper p-2" aria-label="Moderation history">
           {history.length === 0 && <li className="text-muted">Nothing recorded.</li>}
-          {history.map((h, i) => <li key={i}><span className="text-xs text-muted">{when(h.at)} {h.admin_name ?? "Admin"}: </span>{ACTIONS[h.action] ?? h.action}{h.note && <span className="text-muted">: {h.note}</span>}</li>)}
+          {history.map((h, i) => <li key={i}><span className="text-xs text-muted">{when(h.at)} {h.admin_name ?? "Admin"}: </span>{ACTIONS[h.action] ?? h.action}{h.note && <span className="text-muted"> — {h.note}</span>}</li>)}
         </ol>
       )}
       {suspending && (

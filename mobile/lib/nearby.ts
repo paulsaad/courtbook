@@ -15,7 +15,6 @@
 
 // Distances and the club point check are shared with the website (src/lib/places.ts → @shared/places).
 import { clubPoint, coarsen, distanceLabel, haversineKm, sortByDistance, type LatLng } from "@shared/places";
-import { APP_NAME } from "./brand";
 export { clubPoint, coarsen, distanceLabel, haversineKm, sortByDistance };
 export type { LatLng };
 
@@ -86,7 +85,7 @@ export function locationNote(s: LocationState): string | null {
     case "denied":
       return s.canAskAgain
         ? "Location is off. Choose an area instead, or tap Near me to try again."
-        : `Location is turned off for ${APP_NAME} in your phone's Settings. Choose an area instead.`;
+        : "Location is turned off for CourtBook in your phone's Settings. Choose an area instead.";
     case "unavailable":
       return s.reason === "services_off"
         ? "Location services are off on this phone. Choose an area instead."

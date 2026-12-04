@@ -6,7 +6,7 @@ import { Icon } from "../components/Icon";
 import { Empty, ErrorState, Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
-import { noticeTarget, noticeText, kindIcon, relativeTime, useActivity, useMarkRead, type Notice } from "../lib/activity";
+import { kindIcon, relativeTime, useActivity, useMarkRead, type Notice } from "../lib/activity";
 import { color, font, radius, space, TOUCH } from "../lib/theme";
 
 /**
@@ -50,17 +50,16 @@ export function ActivityRow({ n, now, unread = !n.read_at }: { n: Notice; now?: 
       <View style={[styles.dot, { opacity: unread ? 1 : 0 }]} />
       <View style={styles.icon}><Icon name={kindIcon(n.kind)} size={20} color={color.cedarDeep} /></View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.body, unread && styles.bodyUnread]}>{noticeText(n)}</Text>
+        <Text style={[styles.body, unread && styles.bodyUnread]}>{n.body}</Text>
         <Text variant="caption">{when}</Text>
       </View>
-      {noticeTarget(n) ? <Icon name="chevronRight" size={20} color={color.muted} /> : null}
+      {n.match_id ? <Icon name="chevronRight" size={20} color={color.muted} /> : null}
     </>
   );
-  const label = `${unread ? "Unread. " : ""}${noticeText(n)}, ${when}`;
-  const target = noticeTarget(n);
-  return target ? (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={target.hint}
-               onPress={() => (target.pathname === "/bookings" ? router.push("/bookings") : router.push({ pathname: target.pathname, params: target.params }))}
+  const label = `${unread ? "Unread. " : ""}${n.body}, ${when}`;
+  return n.match_id ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint="Opens the game"
+               onPress={() => router.push({ pathname: "/game/[id]", params: { id: n.match_id! } })}
                style={({ pressed }) => [styles.row, unread && styles.rowUnread, pressed && { opacity: 0.85 }]} testID={`notice-${n.id}`}>
       {inner}
     </Pressable>

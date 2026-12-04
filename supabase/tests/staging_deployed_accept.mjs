@@ -355,7 +355,7 @@ try {
   await pp.getByLabel("Name").fill("zz dep new player");
   await pp.getByLabel("Contact phone").fill(deskPhone);
   await pp.getByRole("button", { name: "Save and continue" }).click();
-  const inUse = await pp.getByText(/^This phone number is already on another (?:MatchSlot|CourtBook) account\. Enter a different number\.$/).waitFor({ timeout: 15000 }).then(() => true, () => false);
+  const inUse = await pp.getByText("This phone number is already on another CourtBook account. Enter a different number.").waitFor({ timeout: 15000 }).then(() => true, () => false);
   recordGap("phone_in_use", "P3e", "a phone already on another account is refused with its reason", inUse);
   record("P3f", "and nothing is saved", sql(`select coalesce(phone, '-') from profiles where id = '${fresh.id}'`) === "-");
   await pp.getByLabel("Contact phone").fill(ownPhone);

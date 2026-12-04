@@ -1,10 +1,10 @@
 # Offline at the moment of reserving: the times say they are from before, the Reserve button says
 # why and cannot be pressed, and nothing is sent. Back online, both return to normal by themselves.
 # (That the store itself sends nothing offline is proven by the unit tests over the real reserve().)
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
 - runFlow: _sign-in.yaml
-- openLink: "matchslot-staging://club/${E2E_CLUB}?date=${E2E_DATE}"
+- openLink: "courtbook-staging://club/${E2E_CLUB}?date=${E2E_DATE}"
 - extendedWaitUntil: { visible: { id: "time-1[0-9]:00" }, timeout: 30000 }
 - tapOn: { id: "time-1[0-9]:00", index: 0 }
 - extendedWaitUntil: { visible: { id: "reserve-button", text: "Reserve court", enabled: true }, timeout: 20000 }

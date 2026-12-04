@@ -11,20 +11,6 @@ export function codeLabel(code: string | null | undefined): string {
 }
 
 /**
- * A sport's name on any screen: the catalogue's English name when known (so an admin's rename shows everywhere), else
- * the code's own words ("table_tennis" → "Table tennis"). Never the bare code, so a deactivated sport — missing from
- * active-only lists — still reads properly on existing bookings, games, courts and levels.
- */
-export function sportLabel(code: string | null | undefined, name?: string | null): string {
-  return name?.trim() || codeLabel(code);
-}
-
-/** "padel, tennis" with the catalogue's names → "Padel, Tennis". */
-export function sportList(codes: readonly string[] | null | undefined, names?: ReadonlyMap<string, string> | null): string {
-  return (codes ?? []).map((c) => sportLabel(c, names?.get(c))).join(", ");
-}
-
-/**
  * A sport list in display order: alphabetical by name, with "Other" always last (Paul, 29 Nov: it read oddly between
  * Football and Padel). Rows without a name sort by their code's label. Returns a new array.
  */

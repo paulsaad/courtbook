@@ -1,25 +1,21 @@
 @import "tailwindcss";
 
-/* MatchSlot palette (approved package, 3 Dec: 10_Brand_Guidelines; the same values as the app's mobile/lib/theme.ts):
-   emerald and white, red as a controlled accent. Token names are unchanged so no screen changes its meaning.
-   Page background: the MatchSlot off-white #F7F8F5 (Paul, 3 Dec), shared with the app. */
+/* Phase 7 palette: white base, cedar green working colour, red as a signature accent only. */
 @theme {
-  --color-paper: #f7f8f5;
+  --color-paper: #f6f6f4;
   --color-card: #ffffff;
-  --color-ink: #0f1512;
-  --color-muted: #4a5450;       /* 7.4:1 on paper, 7.9:1 on white */
+  --color-ink: #121614;
+  --color-muted: #6b7270;
   --color-grid: #e6e8e5;
-  --color-turf: #063d30;        /* primary emerald: buttons, free slots, success (white on it 12.2:1) */
-  --color-turf-deep: #002a19;   /* dark emerald */
-  --color-turf-soft: #dcebe4;   /* emerald tint (turf on it 9.6:1) */
-  --color-night: #002a19;       /* dark emerald: the brand images' own background */
-  --color-cedar: #cc0000;       /* accent red for small text and badges (signature red darkened: 5.9:1 on white) */
+  --color-turf: #0f7a47;        /* primary: buttons, free slots, success */
+  --color-turf-deep: #0a5c36;
+  --color-turf-soft: #e3f3ea;
+  --color-cedar: #c8102e;       /* accent only: brand mark, badges, favourites, selected day, open spots */
   --color-cedar-soft: #fbe7ea;
-  --color-signature: #ff0000;   /* signature red: marks, edges and large bold text only, never small text */
   --color-sand: #8a6a1f;
   --color-sand-soft: #f4efe3;
   --color-slate-soft: #e9ebe8;
-  --color-action: #063d30;
+  --color-action: #0f7a47;
   --color-danger: #b42318;      /* errors: always with wording, never bare colour */
   --color-draft: #b45309;       /* staff calendar: a chosen time not saved yet (dashed amber, "Not saved") */
   --color-draft-soft: #fef3c7;

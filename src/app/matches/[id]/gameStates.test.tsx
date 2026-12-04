@@ -63,7 +63,7 @@ describe("H16: deleting your own message fails", () => {
     await screen.findByText("bringing balls");
     rpcAnswers.delete_match_message = [{ data: null, error: { message: "TypeError: Failed to fetch" } }];
     fireEvent.click(screen.getByText("Delete"));
-    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't reach MatchSlot. Check your connection and try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't reach CourtBook. Check your connection and try again.");
     expect(screen.getByText("bringing balls")).toBeTruthy();
     expect(screen.getByText("see you at 7")).toBeTruthy();
   });

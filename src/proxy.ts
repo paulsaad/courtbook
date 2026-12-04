@@ -1,6 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { oldHostRedirect } from "@/lib/hostRedirect";
 
 /**
  * Keeps the signed-in session fresh (website completion W1, audit B1) — Supabase's documented Next.js setup.
@@ -11,15 +10,9 @@ import { oldHostRedirect } from "@/lib/hostRedirect";
  * (request cookies) and sent to the browser (response cookies), with the no-cache headers Supabase supplies so a
  * response carrying a session is never cached for someone else.
  *
- * It decides nothing else: no access checks. Pages and the database keep every check they have. The one redirect is
- * the rebrand's: page visits on an old address move to MatchSlot's, only when configured (lib/hostRedirect.ts).
+ * It decides nothing: no redirects, no access checks. Pages and the database keep every check they have.
  */
 export async function proxy(request: NextRequest) {
-  const moved = oldHostRedirect(
-    { method: request.method, host: request.headers.get("host"), pathname: request.nextUrl.pathname, search: request.nextUrl.search },
-    { CANONICAL_ORIGIN: process.env.CANONICAL_ORIGIN, OLD_HOSTS: process.env.OLD_HOSTS },
-  );
-  if (moved) return NextResponse.redirect(moved, 308);
   let response = NextResponse.next({ request });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,

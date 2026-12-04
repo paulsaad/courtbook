@@ -2,9 +2,8 @@
 """Which staging-db.yml steps each action runs (Paul, 29 Nov: one approval per migration).
 
 Evaluates every step's `if:` for each action, the way GitHub would before any step fails, and pins:
-  - apply runs the migration step, then api, smoke and cancel, in that file order, ONLY when nothing on the branch is
-    still pending afterwards (4 Dec: the branch's checks expect the whole branch); after an intermediate step they are
-    skipped; and the "After apply, a check failed" note only when the apply step itself succeeded;
+  - apply runs the migration step, then api, smoke and cancel, in that file order, and the
+    "After apply, a check failed" note only when the apply step itself succeeded;
   - verify runs api, smoke and cancel and never the migration, undo, tester or any account change;
   - smoke, cancel and api alone are unchanged;
   - nothing changes the database's schema outside apply and the two undo actions;
@@ -21,14 +20,13 @@ STEPS = W["jobs"]["staging"]["steps"]
 ACTIONS = W[True]["workflow_dispatch"]["inputs"]["action"]["options"] if True in W else W["on"]["workflow_dispatch"]["inputs"]["action"]["options"]
 
 
-def runs(step, action, apply_ok=True, failed=False, complete=True):
+def runs(step, action, apply_ok=True, failed=False):
     cond = step.get("if")
     if cond is None:
         return not failed
     c = str(cond)
     c = c.replace("inputs.action", repr(action))
     c = c.replace("steps.apply.outcome == 'success'", repr(apply_ok))
-    c = c.replace("steps.complete.outputs.complete == 'true'", repr(apply_ok and complete))
     explicit = bool(re.search(r"\b(always|failure|success|cancelled)\(\)", c))
     c = c.replace("always()", "True").replace("failure()", repr(failed)).replace("success()", repr(not failed))
     c = c.replace("cancelled()", "False").replace("&&", " and ").replace("||", " or ").replace("!", " not ")
@@ -72,11 +70,6 @@ check("apply, migration step failed: no checks run after it, and no 'already app
       not {API, SMOKE, CANCEL, NOTE} & set(names("apply", apply_ok=False, failed=True)))
 check("apply, a check after it failed: the 'already applied' note runs", NOTE in names("apply", apply_ok=True, failed=True))
 check("apply, everything passed: no failure note", NOTE not in a)
-ai = names("apply", complete=False)
-check("apply of an intermediate step (branch migrations still pending): the migration runs, api, smoke and cancel do not",
-      APPLY in ai and not {API, SMOKE, CANCEL, "Build this branch's web app against staging (api)"} & set(ai))
-check("apply: the completeness step runs after the migration step", "Is the database now complete for this branch (apply)" in a
-      and a.index(APPLY) < a.index("Is the database now complete for this branch (apply)") < a.index(API))
 v = names("verify")
 check("verify: api, smoke and cancel", all(x in v for x in (API, SMOKE, CANCEL)))
 check("verify: never a migration, an undo, or an account or demo change", not set(v) & (WRITERS | ACCOUNT_OR_DATA))

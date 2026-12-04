@@ -71,9 +71,6 @@ export const configNote = note;
 /** The project origin (https://<ref>.supabase.co), for public storage addresses. */
 export const supabaseOrigin = url;
 
-/** The public anon key (not a secret: it ships in every app), for the few auth requests made with an explicit token. */
-export const supabaseAnonKey = anonKey;
-
 /** The project host, for error messages. Not a secret — the anon key is, and is never shown. */
 export const supabaseHost = url.replace(/^https?:\/\//, "");
 
@@ -85,7 +82,7 @@ export const supabase = createClient(url, anonKey, {
     // There is no browser URL to read a session out of on a device.
     detectSessionInUrl: false,
     // The OAuth round trip leaves the app for a browser and comes back through
-    // the matchslot:// scheme, so the code is exchanged explicitly on return.
+    // the courtbook:// scheme, so the code is exchanged explicitly on return.
     flowType: "pkce",
   },
 });

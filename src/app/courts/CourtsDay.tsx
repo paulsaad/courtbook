@@ -15,7 +15,6 @@ import { clubPoint, coarsen, distanceLabel, sortByDistance, type LatLng, type Pl
 import { IconSearch } from "@/components/Icons";
 import BookSheet, { type SheetClub } from "./BookSheet";
 import { placeLine } from "@/app/club/[slug]/ClubHeader";
-import { sportLabel } from "@/lib/labels";
 
 export type DaySlot = {
   club_id: string; club_name: string; slug: string; town: string | null; district: string | null; price_from: number | null; sports: string[];
@@ -64,7 +63,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [showAll, setShowAll] = useState<Record<string, boolean>>({});
   const stripRef = useRef<HTMLDivElement>(null);
-  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
+  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
   const playing = usePlaying(signedIn);
   const [fromAccount, setFromAccount] = useState(false);
   const [near, setNear] = useState<Near>({ status: "off", origin: null });
@@ -196,11 +195,11 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
     const want = Date.parse(resume.at);
     const t = setTimeout(() => {
       setResumed(true);
-      if (rows === null) { setNotice("Could not check that slot. Pick a time below."); return; }
+      if (rows === null) { setNotice("Could not check that slot — pick a time below."); return; }
       const r = rows.find((x) => x.court_id === resume.court && Date.parse(x.start_at) === want);
       const c = clubs.find((x) => x.club.id === r?.club_id);
       if (r && c) setSheet({ club: c.club, at: r.start_at, courts: c.times.get(r.start_at) ?? [], courtId: r.court_id, minutes: resume.dur });
-      else setNotice("That slot is no longer free. Pick another time.");
+      else setNotice("That slot is no longer free — pick another time.");
     }, 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -222,7 +221,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
       </div>
       {(near.status === "denied" || near.status === "unavailable") && (
         <p className="mx-5 mt-2 rounded-xl bg-sand-soft px-3 py-2 text-sm">
-          {near.status === "denied" ? "Location is off for MatchSlot in this browser. Choose an area instead, or allow location and tap Near me again." : "Couldn't find your location. Choose an area instead."}
+          {near.status === "denied" ? "Location is off for CourtBook in this browser. Choose an area instead, or allow location and tap Near me again." : "Couldn't find your location. Choose an area instead."}
         </p>
       )}
       <div className="pt-2"><SavedAreaChips prefs={playing.prefs} govs={areas} current={areaFromPrefs(prefs)} none={nearOn} onPick={pickArea} /></div>

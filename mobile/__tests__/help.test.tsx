@@ -30,7 +30,7 @@ async function show(has0074: boolean) {
 describe("Profile → Help & Feedback", () => {
   it("before 0074: the contact address only", async () => {
     await show(false);
-    expect(await screen.findByText("support@matchslot.app")).toBeTruthy();
+    expect(await screen.findByText("courtbook.contact@gmail.com")).toBeTruthy();
     expect(screen.queryByText("Report an app problem")).toBeNull();
   });
 
@@ -39,7 +39,7 @@ describe("Profile → Help & Feedback", () => {
     await fireEvent.press(await screen.findByTestId("help-problem"));
     await fireEvent.changeText(screen.getByTestId("feedback-text"), "  The map stays blank  ");
     await fireEvent.press(screen.getByTestId("feedback-send"));
-    expect(await screen.findByText("Thanks. Only the MatchSlot team sees this.")).toBeTruthy();
+    expect(await screen.findByText("Thanks. Only the CourtBook team sees this.")).toBeTruthy();
     expect(calls.find((c) => c.fn === "send_feedback")?.args).toEqual({ p_kind: "app_problem", p_text: "The map stays blank", p_context: expect.stringMatching(/0\.3\.0 \(build 12\) · update 01a1f89e$/) });
   });
 
@@ -48,7 +48,7 @@ describe("Profile → Help & Feedback", () => {
     await fireEvent.press(await screen.findByTestId("help-suggest"));
     await fireEvent.changeText(screen.getByTestId("feedback-text"), "Show the weather");
     await fireEvent.press(screen.getByTestId("feedback-send"));
-    await screen.findByText("Thanks. Only the MatchSlot team sees this.");
+    await screen.findByText("Thanks. Only the CourtBook team sees this.");
     expect(calls.find((c) => c.fn === "send_feedback")?.args).toMatchObject({ p_kind: "suggestion", p_text: "Show the weather" });
   });
 

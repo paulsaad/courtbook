@@ -1,12 +1,12 @@
 # Continues from large-text-unresolved.yaml, the same way as flow 02: test tool off, go Home, press
 # "Check now" if the app has not already looked again on its own, recover the same booking, look at
 # its ticket at this text size, cancel it.
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
-- openLink: "matchslot-staging://profile"
+- openLink: "courtbook-staging://profile"
 - scrollUntilVisible: { element: "Off" }
 - tapOn: "Off"
-- openLink: "matchslot-staging://"
+- openLink: "courtbook-staging://"
 - runFlow:
     when:
       visible: "Check now"

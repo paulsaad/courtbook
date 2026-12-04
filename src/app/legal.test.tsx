@@ -46,7 +46,7 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
       const { container } = render(p.el());
       const marks = container.querySelectorAll("mark[data-pending]");
       if (LEGAL_STATUS === "draft") {
-        expect(container.querySelector('aside[aria-label="Draft notice"]')?.textContent).toMatch(/Draft for review, not yet in force/);
+        expect(container.querySelector('aside[aria-label="Draft notice"]')?.textContent).toMatch(/Draft for review — not yet in force/);
         expect(marks.length).toBeGreaterThan(0);
         for (const m of marks) expect(["decision", "legal", "proposed"]).toContain(m.getAttribute("data-pending"));
         expect(p.meta.robots).toEqual({ index: false, follow: false });
@@ -61,10 +61,8 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
     it(`${p.name}: no time limit outside a marked item unless the code implements it (no invented commitments)`, () => {
       const { container } = render(p.el());
       const periods = unmarkedText(container).match(/\b\d+\s*(?:hours?|days?|weeks?|months?|years?)\b/gi) ?? [];
-      // 180 days: report text and moderation notes (0082, enforce_report_retention). 30 days: how long a profile photo
-      // stays visible to the players of a shared game after it (0101 can_see_player_photo; photo suite V1–V3, exact
-      // boundary). Nothing else is implemented.
-      for (const x of periods) expect(["180 days", "30 days"]).toContain(x);
+      // 180 days: report text and moderation notes (0082, enforce_report_retention). Nothing else is implemented.
+      for (const x of periods) expect(["180 days"]).toContain(x);
     });
 
     it(`${p.name}: no accessibility violations (axe-core)`, async () => {
@@ -173,22 +171,10 @@ describe("M5 privacy policy: what it says is absent stays absent in the code", (
     }
   });
 
-  it("“The app does not ask for access to your contacts, camera or microphone”: no such library and no such permission", () => {
-    expect(deps.filter((d) => /contacts|media-library|camera|audio|av$|expo-av|microphone/i.test(d))).toEqual([]);
+  it("“The app does not ask for … contacts, photos, camera or microphone”: no such library and no such permission", () => {
+    expect(deps.filter((d) => /contacts|image-picker|media-library|camera|audio|av$|expo-av|microphone/i.test(d))).toEqual([]);
     expect(appJson.android?.permissions ?? []).toEqual([]);
     expect(Object.keys(appJson.ios?.infoPlist ?? {}).filter((k) => /UsageDescription$/.test(k))).toEqual([]);
-  });
-
-  it("“you choose one picture in your phone’s own photo picker; the app does not read the rest of your photo library”", () => {
-    // #194 (profile photos) adds expo-image-picker for the system picker only: every permission it could ask for is off
-    if (!deps.includes("expo-image-picker")) return;
-    const plugin = (appJson.plugins ?? []).find((p: unknown) => Array.isArray(p) && p[0] === "expo-image-picker") as [string, Record<string, unknown>] | undefined;
-    expect(plugin?.[1]).toMatchObject({ photosPermission: false, cameraPermission: false, microphonePermission: false });
-    expect(appJson.android?.blockedPermissions).toEqual(expect.arrayContaining([
-      "android.permission.CAMERA", "android.permission.RECORD_AUDIO", "android.permission.READ_EXTERNAL_STORAGE",
-      "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_MEDIA_VIDEO", "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
-    ]));
-    expect(Object.keys(appJson.ios?.infoPlist ?? {}).filter((k) => /Photo|Camera|Microphone/.test(k))).toEqual([]);
   });
 
   it("“no advertising or analytics trackers”: none among the website's or the app's libraries", () => {

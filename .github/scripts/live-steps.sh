@@ -5,33 +5,15 @@
 #   preflight: <check file> <run-check.sh mode>
 #   postcheck: <check file> <run-check.sh mode>
 #   requires:  <check file> <mode> | none   (the PREVIOUS step's postcheck: it must pass before this step is applied)
-#   authorize: <phrase> | none              (0111, 0112: the run's 'authorize' input must be exactly this phrase)
 # Live keeps no record of applied migrations (staging has staging_meta.applied), so the order is proven from the
 # schema itself: the previous step's postcheck passes (it is in place) and this step's preflight passes (this step is
 # not). Some preflights alone do not pin the previous step (0100's checks only what 0100 itself changes).
 # 0102 (chat notices without text) has no undo: its recovery is supabase/rollback/0102_recovery.sql, separately approved.
-# 0104 (MatchSlot player texts) is text only; its undo is supabase/rollback/0104_down.sql.
-# 0103 (table-privilege hardening) removes table rights only; its rollback supabase/rollback/0103_down.sql re-grants them
-# exactly (separately approved). Its checks use the item|ok|detail format (run-check mode all).
-# Payment infrastructure (retired 0094–0098, now 0105–0110 and 0114) is not a step and never will be one here.
-# 0111 (photo pre-approval) and 0112 (Apple token storage) each need their own typed authorization, distinct from the
-# staging phrases, so an approval given for staging never applies them to live. Their recovery is forward only
-# (supabase/recovery pause scripts, separately approved); their undo files are local development only.
-#   live-steps.sh <step>      live-steps.sh --list      live-steps.sh --authorize <step>   (no file needed)
+# Payment infrastructure (0094–0098) is not a step and never will be one here.
+#   live-steps.sh <step>      live-steps.sh --list
 set -euo pipefail
-STEPS="launch1-0078-0084 0085 rc-0086-0092 0093 0099 0100 0101 0102 0103 0104 0111 0112"
+STEPS="launch1-0078-0084 0085 rc-0086-0092 0093 0099 0100 0101 0102"
 [ "${1:-}" = --list ] && { echo "$STEPS"; exit 0; }
-authorize_for() {
-  case "$1" in
-    0111) echo "apply 0111 photo pre-approval on live" ;;
-    0112) echo "apply 0112 apple token storage on live" ;;
-    *)    echo none ;;
-  esac
-}
-if [ "${1:-}" = --authorize ]; then
-  case " $STEPS " in *" ${2:-} "*) authorize_for "$2"; exit 0 ;; esac
-  echo "::error::unknown step '${2:-}' (steps: $STEPS)"; exit 1
-fi
 step="${1:?usage: live-steps.sh <step>|--list}"
 case "$step" in
   launch1-0078-0084) nums="0078 0079 0080 0081 0082 0083 0084"
@@ -50,14 +32,6 @@ case "$step" in
                      pre="supabase/live/photos_0101_preflight.sql status";  post="supabase/live/photos_0101_postcheck.sql status" ;;
   0102)              nums="0102"
                      pre="supabase/live/chat_0102_preflight.sql status";    post="supabase/live/chat_0102_postcheck.sql status" ;;
-  0103)              nums="0103"
-                     pre="supabase/live/privileges_0103_preflight.sql all"; post="supabase/live/privileges_0103_postcheck.sql all" ;;
-  0104)              nums="0104"
-                     pre="supabase/live/rebrand_0104_preflight.sql status"; post="supabase/live/rebrand_0104_postcheck.sql status" ;;
-  0111)              nums="0111"
-                     pre="supabase/live/preapproval_0111_preflight.sql status"; post="supabase/live/preapproval_0111_postcheck.sql status" ;;
-  0112)              nums="0112"
-                     pre="supabase/live/apple_0112_preflight.sql status"; post="supabase/live/apple_0112_postcheck.sql status" ;;
   *) echo "::error::unknown step '$step' (steps: $STEPS)"; exit 1 ;;
 esac
 # the previous step's postcheck, from the order in STEPS
@@ -76,4 +50,3 @@ echo "migrations:$files"
 echo "preflight: $pre"
 echo "postcheck: $post"
 echo "requires: $prev"
-echo "authorize: $(authorize_for "$step")"

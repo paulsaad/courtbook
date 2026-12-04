@@ -41,10 +41,7 @@ check() { if echo "$2" | tr "\n" " " | sed "s/ $//" | grep -Eq "$3"; then echo "
 as() { echo "set local role authenticated; set local request.jwt.claim.sub = '$1';"; }
 svc() { echo "set local role service_role; set local request.jwt.claim.sub = '';"; }
 IMG="decode('52494646' || '00000000' || '57454250' || repeat('00', 60), 'hex')"
-put() { echo "$(svc) do \$p\$ begin perform set_player_photo('$1', $IMG, 192, 192); end \$p\$; reset role; $(approve_now $1)"; }
-# 0111: an upload is pending until a moderator approves it; this suite tests 0101's rules on APPROVED photos, so its
-# fixture publishes the pending row exactly as approve_player_photo does (same version). 0111's own rules: preapproval.sh
-approve_now() { echo "insert into player_photos (profile_id, image, width, height, version) select profile_id, image, width, height, version from player_photo_pending where profile_id = '$1' on conflict (profile_id) do update set image = excluded.image, width = excluded.width, height = excluded.height, version = excluded.version, updated_at = now(); delete from player_photo_pending where profile_id = '$1';"; }
+put() { echo "$(svc) do \$p\$ begin perform set_player_photo('$1', $IMG, 192, 192); end \$p\$; reset role;"; }
 fresh() { echo "set local role authenticated; set local request.jwt.claim.sub = '$1'; select set_config('request.jwt.claims', json_build_object('sub', '$1', 'role', 'authenticated', 'amr', json_build_array(json_build_object('method', 'otp', 'timestamp', extract(epoch from now())::bigint)))::text, true) is null;"; }
 seen() { echo "$(as $1) select count(*) from player_photo('$2');"; }
 

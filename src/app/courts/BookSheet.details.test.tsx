@@ -22,7 +22,7 @@ beforeEach(() => { rpcs = []; nav.push.mockReset(); });
 afterEach(cleanup);
 async function reserve() {
   render(<BookSheet club={club} date="2026-12-01" at="2026-12-01T08:00:00Z" courts={[{ id: "k1", name: "Court 1", free: 120 }]} initialCourtId="k1" initialMinutes={60} signedIn onClose={() => {}} />);
-  const b = await screen.findByRole("button", { name: /Reserve: you pay at the club/ });
+  const b = await screen.findByRole("button", { name: /Reserve — you pay at the club/ });
   await waitFor(() => expect((b as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(b);
 }

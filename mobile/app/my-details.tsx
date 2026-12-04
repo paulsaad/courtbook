@@ -7,11 +7,10 @@ import { Button } from "../components/Button";
 import { Chip } from "../components/Chip";
 import { SportMark } from "../components/SportMark";
 import { useSports } from "../lib/sports";
-import { useSportName } from "../lib/sportNames";
 import { KeyboardAware } from "../components/KeyboardAware";
 import { Empty, ErrorState, Loading } from "../components/StateView";
 import { useSession } from "../lib/session";
-
+import { sportName } from "../lib/days";
 import {
   checkDetails, detailsPatch, missingForBooking, NAME_MAX, PHONE_HELP, PHONE_PRIVACY, saveProblem, useMyProfile, useSaveDetails, type Field,
 } from "../lib/myProfile";
@@ -25,7 +24,6 @@ import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme"
  * Browsing never needs this. The phone is the player's own answer: not checked, not assumed to be WhatsApp.
  */
 export default function MyDetails() {
-  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const p = useLocalSearchParams<{ for?: string }>();
   const forBooking = p.for === "booking";
   const session = useSession();
@@ -114,7 +112,7 @@ export default function MyDetails() {
               {/* the catalogue's active sports, alphabetical (#66 review SF2), plus any the player already has that has since
                   been deactivated, so it can still be removed (the database keeps it on save, refuses adding it) */}
               {[...catalogue.map((c) => c.code), ...sports.filter((s) => !catalogue.some((c) => c.code === s))].map((s) => (
-                <Chip key={s} tone="sport" label={catalogue.find((c) => c.code === s)?.name ?? sportLabel(s)} selected={sports.includes(s)} onPress={() => toggle(s)} icon={<SportMark sport={s} size={20} />} />
+                <Chip key={s} tone="sport" label={catalogue.find((c) => c.code === s)?.name ?? sportName(s)} selected={sports.includes(s)} onPress={() => toggle(s)} icon={<SportMark sport={s} size={20} />} />
               ))}
             </View>
             <Text variant="caption">Set a level for each sport in Profile. Neither is needed to book a court.</Text>

@@ -1,5 +1,5 @@
 # Signed out → browse → sign in (staging test account) → reserve → confirmation → cancel.
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
 - clearState
 - launchApp
@@ -10,7 +10,7 @@ appId: app.matchslot.mobile.staging
 - tapOn: "Courts"
 - extendedWaitUntil: { visible: "All sports", timeout: 30000 }
 - takeScreenshot: shots/02-courts
-- openLink: "matchslot-staging://club/${E2E_CLUB}?date=${E2E_DATE}"
+- openLink: "courtbook-staging://club/${E2E_CLUB}?date=${E2E_DATE}"
 - extendedWaitUntil: { visible: { id: "time-1[0-9]:00" }, timeout: 30000 }
 - tapOn: { id: "time-1[0-9]:00", index: 0 }
 - extendedWaitUntil: { visible: "Sign in to reserve", timeout: 20000 }

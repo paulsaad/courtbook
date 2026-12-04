@@ -10,18 +10,16 @@ import DeleteAccount from "./DeleteAccount";
 import SignOutEverywhere from "./SignOutEverywhere";
 import PlayingAreasSection from "./PlayingAreasSection";
 import ProfilePhoto from "./ProfilePhoto";
-import type { MyPhoto } from "@/lib/playerPhoto/myPhoto";
 import type { Governorate } from "@/lib/geo";
 import { LegalLinks } from "@/components/legal";
 import { PHONE_HELP, PHONE_PRIVACY, checkDetails, detailsPatch, saveProblem } from "@/lib/playerDetails";
-import { sportLabel } from "@/lib/labels";
 
 type Initial = { name: string; phone: string; level: string; sports: string[]; email_notifications: boolean };
 const LEVELS = [["beginner", "Beginner"], ["intermediate", "Intermediate"], ["advanced", "Advanced"]] as const;
 
 type Manage = { staffHref: string | null; isAdmin: boolean; isCoach: boolean; email: string };
 
-export default function ProfileForm({ initial, next, firstTime, sports, manage, levels: initialLevels, areas = [], photo }: { initial: Initial; next: string; firstTime: boolean; sports: { code: string; name_en: string }[]; manage: Manage; levels: Record<string, number>; areas?: Governorate[]; photo?: { userId: string } & MyPhoto }) {
+export default function ProfileForm({ initial, next, firstTime, sports, manage, levels: initialLevels, areas = [], photo }: { initial: Initial; next: string; firstTime: boolean; sports: { code: string; name_en: string }[]; manage: Manage; levels: Record<string, number>; areas?: Governorate[]; photo?: { userId: string; version: number | null } }) {
   const router = useRouter();
   const [f, setF] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -31,7 +29,7 @@ export default function ProfileForm({ initial, next, firstTime, sports, manage, 
   const [sheet, setSheet] = useState<string | null>(null);          // sport being rated
   const [onboard, setOnboard] = useState<string[] | null>(null);   // first sign-in: sports still to rate
   const legacyName = (v: string) => LEVELS.find(([k]) => k === v)?.[1] ?? null;
-  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
+  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -81,7 +79,7 @@ export default function ProfileForm({ initial, next, firstTime, sports, manage, 
   if (!editing) return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pt-12">
       <div className="flex flex-col items-center gap-2">
-        {photo ? <ProfilePhoto userId={photo.userId} initials={initials} approved={photo.approved} pending={photo.pending} declined={photo.declined} /> : (
+        {photo ? <ProfilePhoto userId={photo.userId} initials={initials} version={photo.version} /> : (
         <span className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-white bg-turf text-[40px] font-extrabold text-white shadow-[0_0_0_1px_#e6e8e5]" aria-hidden="true">{initials}</span>
         )}
         <div className="text-2xl font-extrabold tracking-tight">{initial.name}</div>

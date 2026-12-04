@@ -3,13 +3,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import DeleteAccountInfo from "./page";
-import { oldHostRedirect } from "@/lib/hostRedirect";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => <a href={href} {...p}>{children}</a> }));
 afterEach(cleanup);
 
 describe("public account-deletion page (M2)", () => {
-  it("does not promise a confirmation email (none is sent until the MatchSlot sender exists)", () => {
+  it("does not promise a confirmation email (none is sent until the CourtBook sender exists)", () => {
     const { container } = render(<DeleteAccountInfo />);
     expect(container.textContent).not.toMatch(/email you|we will email|confirmation email/i);
   });
@@ -21,7 +20,7 @@ describe("public account-deletion page (M2)", () => {
   it("explains both ways to ask and what is kept", () => {
     const { container } = render(<DeleteAccountInfo />);
     expect(container.textContent).toMatch(/Delete my account/);
-    expect(container.textContent).toMatch(/support@matchslot\.app/);
+    expect(container.textContent).toMatch(/courtbook\.contact@gmail\.com/);
     expect(container.textContent).toMatch(/Kept without your name/);
   });
 });
@@ -44,7 +43,7 @@ describe("deletion page: same draft/final behaviour as /privacy and /terms", () 
     const { default: Page, metadata } = await pageIn("draft");
     const { container } = render(<Page />);
     const notice = container.querySelector('aside[aria-label="Draft notice"]');
-    expect(notice?.textContent).toMatch(/Draft for review, not yet in force\./);
+    expect(notice?.textContent).toMatch(/Draft for review — not yet in force\./);
     expect(notice?.textContent).toMatch(/Highlighted items are not final/);
     expect(container.querySelector("h1")?.nextElementSibling).toBe(notice);
     expect(container.querySelectorAll('mark[data-pending="legal"]').length).toBeGreaterThan(0);
@@ -70,13 +69,6 @@ describe("deletion page: same draft/final behaviour as /privacy and /terms", () 
     for (const f of ["src/app/delete-account/page.tsx", "src/components/legal.tsx", "src/lib/legal.ts"]) {
       expect(readFileSync(f, "utf8")).not.toMatch(/supabase|getUser|cookies\(|headers\(|redirect\(|"use client"|useEffect|fetch\(/);
     }
-    // the proxy's only redirect is the rebrand's old-address move (lib/hostRedirect.ts): never on the site's own address
-    const proxy = readFileSync("src/proxy.ts", "utf8");
-    expect(proxy.match(/NextResponse\.(?:redirect|rewrite)|\bredirect\(/g)).toEqual(["NextResponse.redirect"]);
-    expect(proxy).toMatch(/if \(moved\) return NextResponse\.redirect\(moved, 308\);/);
-    const env = { CANONICAL_ORIGIN: "https://matchslot.app", OLD_HOSTS: "courtbook-three.vercel.app" };
-    for (const host of ["matchslot.app", "staging.matchslot.app"]) {
-      expect(oldHostRedirect({ method: "GET", host, pathname: "/delete-account", search: "" }, env)).toBeNull();
-    }
+    expect(readFileSync("src/proxy.ts", "utf8")).not.toMatch(/NextResponse\.(?:redirect|rewrite)|\bredirect\(/);
   });
 });

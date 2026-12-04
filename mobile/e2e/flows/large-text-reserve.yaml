@@ -1,6 +1,6 @@
 # Continues from large-text-panel.yaml (same screen): press Reserve at the largest text, see the
 # booking made, then cancel it so the run leaves staging as it found it.
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
 - tapOn: { id: "reserve-button" }
 - extendedWaitUntil: { visible: "Court booked", timeout: 60000 }

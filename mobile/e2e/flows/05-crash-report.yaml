@@ -1,6 +1,6 @@
 # Sends one handled test report to Sentry from the staging app (environment "staging"). Checked in
 # Sentry's dashboard; the app must keep working afterwards.
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
 - launchApp
 - runFlow: _dismiss-anr.yaml

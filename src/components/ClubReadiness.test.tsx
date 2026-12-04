@@ -24,7 +24,7 @@ describe("club readiness checklist (M8)", () => {
   it("staff see the checklist but no publish control", () => {
     render(<ClubReadiness clubId="c" active={false} rows={rows([])} isAdmin={false} />);
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByText(/MatchSlot publishes the club/)).toBeTruthy();
+    expect(screen.getByText(/CourtBook publishes the club/)).toBeTruthy();
   });
   it("a visible club that became incomplete is flagged, and can be hidden", () => {
     render(<ClubReadiness clubId="c" active rows={rows(["courts"])} isAdmin />);

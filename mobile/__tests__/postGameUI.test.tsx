@@ -71,10 +71,10 @@ describe("Post a game: a game is not a court booking (A17, 28 Nov)", () => {
     fakePost(jest.fn());
     await show(<PostGame />);
     const notice = await screen.findByTestId("post-no-court");
-    expect(notice).toHaveTextContent(/No court booked through MatchSlot/);
+    expect(notice).toHaveTextContent(/No court booked through CourtBook/);
     expect(notice).toHaveTextContent(/doesn't reserve a court/);
     await chooseTime();
-    expect(screen.getByTestId("post-review")).toHaveTextContent(/It will show “No court booked through MatchSlot”/);
+    expect(screen.getByTestId("post-review")).toHaveTextContent(/It will show “No court booked through CourtBook”/);
   });
   it("from a booking: no such notice; the review says the booking is linked", async () => {
     fakePost(jest.fn());
@@ -100,7 +100,7 @@ describe("Post a game", () => {
     const rpc = jest.fn(async (..._a: unknown[]) => ({ data: "g-new", error: null }));
     fakePost(rpc);
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking, choose a time"));
+    await fireEvent.press(screen.getByText("No booking — choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByText(label));
     expect(screen.getByTestId("post-review").props.children.join("")).toContain("Batroun Padel & Tennis Club");
@@ -136,7 +136,7 @@ describe("Post a game", () => {
     const rpc = jest.fn(() => new Promise((r) => { resolve = r; }));
     fakePost(rpc);
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking, choose a time"));
+    await fireEvent.press(screen.getByText("No booking — choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByTestId("post-submit"));
     await fireEvent.press(screen.getByTestId("post-submit")); // the first call is still waiting for its answer
@@ -148,7 +148,7 @@ describe("Post a game", () => {
   it("a refusal is shown and nothing opens", async () => {
     fakePost(jest.fn(async () => ({ data: null, error: { message: "too_many_games", code: "P0001" } })));
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking, choose a time"));
+    await fireEvent.press(screen.getByText("No booking — choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByTestId("post-submit"));
     expect(await screen.findByText("You already have 10 open games. Close one to post another.")).toBeTruthy();
@@ -161,7 +161,7 @@ describe("Post a game", () => {
       .mockImplementationOnce(async () => ({ data: "g-1", error: null }));
     fakePost(rpc, async () => { throw new TypeError("Network request failed"); });
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking, choose a time"));
+    await fireEvent.press(screen.getByText("No booking — choose a time"));
     await chooseTime();
     await fireEvent.press(screen.getByTestId("post-submit"));
     expect(await screen.findByText("We couldn't confirm whether your game was posted. Check again before posting.")).toBeTruthy();
@@ -175,7 +175,7 @@ describe("Post a game", () => {
   it("Post stays off until the time is chosen", async () => {
     fakePost(jest.fn());
     await show(<PostGame />);
-    await fireEvent.press(screen.getByText("No booking, choose a time"));
+    await fireEvent.press(screen.getByText("No booking — choose a time"));
     expect(screen.getByTestId("post-submit").props.accessibilityState).toMatchObject({ disabled: true });
     expect(screen.getByText("Choose a sport.")).toBeTruthy();
   });
@@ -238,7 +238,7 @@ describe("Post a game: sports offered (#66 review SF3)", () => {
   it("offers only the clubs' sports that are active in the catalogue", async () => {
     fakePost(jest.fn());
     const qc = client();
-    qc.setQueryData(sportsKey, { choices: [{ code: "padel", name: "Padel" }], names: new Map([["padel", "Padel"], ["tennis", "Tennis"]]) }, { updatedAt: Date.now() + 864e5 });   // tennis deactivated
+    qc.setQueryData(sportsKey, [{ code: "padel", name: "Padel" }], { updatedAt: Date.now() + 864e5 });   // tennis deactivated
     await show(<PostGame />, qc);
     expect(await screen.findByTestId("sport-padel")).toBeTruthy();
     expect(screen.queryByTestId("sport-tennis")).toBeNull();

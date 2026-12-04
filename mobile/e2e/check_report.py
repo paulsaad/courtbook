@@ -40,7 +40,7 @@ for k, e in enumerate(events, 1):
     ev = json.loads(raw)
     problems = []
     if ev.get("environment") != "staging": problems.append(f"environment is {ev.get('environment')!r}")
-    if not str(ev.get("release", "")).startswith("app.matchslot.mobile.staging@0.3.0+"): problems.append(f"release {ev.get('release')!r}")
+    if not str(ev.get("release", "")).startswith("app.courtbook.mobile.staging@0.3.0+"): problems.append(f"release {ev.get('release')!r}")
     if not ev.get("dist"): problems.append("no dist (build)")
     if not (ev.get("tags") or {}).get("update_id"): problems.append("no update_id tag")
     if set(ev) - TOP: problems.append(f"fields outside the allowlist: {sorted(set(ev) - TOP)}")

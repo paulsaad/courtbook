@@ -9,7 +9,6 @@ import { EMPTY, readPrefs, writePrefs, type Prefs } from "@/lib/prefs";
 import AreaPicker from "./AreaPicker";
 import { rangeLabel } from "@/lib/levels";
 import { placeLine } from "@/app/club/[slug]/ClubHeader";
-import { sportLabel } from "@/lib/labels";
 
 export type ClubCard = {
   club_id: string; name: string; slug: string; town: string | null; district: string | null; governorate: string | null;
@@ -35,7 +34,7 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
   const [tick, setTick] = useState(0); // bumped by Retry
   // sport chips come from the area/search result *without* the sport filter, so other sports stay reachable
   const [facets, setFacets] = useState<string[]>([...new Set(initialClubs.flatMap((c) => c.sports))]);
-  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
+  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
 
   // restore remembered filters after hydration (deferred so server and first client render match)
   useEffect(() => { const t = setTimeout(() => { setPrefs(readPrefs()); setLoaded(true); }, 0); return () => clearTimeout(t); }, []);
@@ -126,7 +125,7 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
               {c.next_free_at ? (
                 <Link href={`/club/${c.slug}?at=${encodeURIComponent(c.next_free_at)}&court=${c.next_free_court_id ?? ""}`} className="rounded-full bg-turf-soft px-3 py-1 font-medium text-turf">Today {formatInTimeZone(new Date(c.next_free_at), TZ, "HH:mm")} · {c.next_free_court} ›</Link>
               ) : (
-                <span className="text-muted">Full today. See other days</span>
+                <span className="text-muted">Full today — see other days</span>
               )}
               <Link href={`/club/${c.slug}/coaches`} className="text-action">Coaches</Link>
             </div>

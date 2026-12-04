@@ -91,7 +91,7 @@ try {
   // ---- P3 details at the first Reserve ---------------------------------------------------------------------------
   await page.goto(club, settled);
   sheet = await chooseFree(page, pick.l);
-  await sheet.getByRole("button", { name: "Reserve: you pay at the club" }).click();
+  await sheet.getByRole("button", { name: "Reserve — you pay at the club" }).click();
   await page.waitForURL((u) => u.pathname === "/details", { timeout: 15000 }).catch(() => {});
   check(new URL(page.url()).pathname === "/details", "P3a the first Reserve asks for a name and contact phone", page.url());
   check(q(`select count(*) from bookings where player_id = '${NEW}'`) === "0", "P3b nothing is booked yet");
@@ -99,7 +99,7 @@ try {
   await page.getByLabel("Name").fill("Nadia Test");
   await page.getByLabel("Contact phone").fill("70 000 002");
   await page.getByRole("button", { name: "Save and continue" }).click();
-  const inUse = page.getByText("This phone number is already on another MatchSlot account. Enter a different number.");
+  const inUse = page.getByText("This phone number is already on another CourtBook account. Enter a different number.");
   check(await inUse.waitFor({ timeout: 10000 }).then(() => true, () => false) && new URL(page.url()).pathname === "/details",
     "P3e a phone already on another account is refused with a clear reason, and the player stays on the form");
   check(q(`select coalesce(phone, '-') from profiles where id = '${NEW}'`) === "-", "P3f nothing was saved");
@@ -113,7 +113,7 @@ try {
     `P3d back on the club page with ${pick.court} at ${pick.t} still selected`);
 
   // ---- P4 book ---------------------------------------------------------------------------------------------------
-  await sheet.getByRole("button", { name: "Reserve: you pay at the club" }).click();
+  await sheet.getByRole("button", { name: "Reserve — you pay at the club" }).click();
   await page.waitForURL((u) => /^\/bookings\/[0-9a-f-]{36}$/.test(u.pathname), { timeout: 15000 }).catch(() => {});
   const id = /^\/bookings\/([0-9a-f-]{36})$/.exec(new URL(page.url()).pathname)?.[1];
   check(!!id, "P4a Reserve opens the new booking's page", page.url());

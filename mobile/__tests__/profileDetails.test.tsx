@@ -77,7 +77,7 @@ describe("Profile: details", () => {
   it("no phone yet: says it is needed to book, and offers to add it", async () => {
     mockDb.row = { name: "Rana", phone: null, sports: [] };
     await show();
-    expect(await screen.findByText("Not added yet. Needed to book a court.")).toBeTruthy();
+    expect(await screen.findByText("Not added yet — needed to book a court")).toBeTruthy();
     expect(screen.getByText("Add your details")).toBeTruthy();
   });
 });
@@ -116,7 +116,7 @@ describe("Profile: sports and levels (optional)", () => {
   it("no sports yet: explains it is optional and offers to add them", async () => {
     mockDb.row = { name: "Rana", phone: "+96170123456", sports: [] };
     await show();
-    expect(await screen.findByText(/Optional. It helps you find games/)).toBeTruthy();
+    expect(await screen.findByText(/Optional — it helps you find games/)).toBeTruthy();
     await fireEvent.press(screen.getByText("Add sports"));
     expect(mockPush).toHaveBeenCalledWith("/my-details");
   });

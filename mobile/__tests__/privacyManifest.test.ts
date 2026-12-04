@@ -20,7 +20,6 @@ const KEY: Record<string, string> = {
   "Contact Info → Phone Number": "PhoneNumber",
   "User Content → Emails or Text Messages": "EmailsOrTextMessages",
   "User Content → Other User Content": "OtherUserContent",
-  "User Content → Photos or Videos": "PhotosorVideos",
   "User Content → Customer Support": "CustomerSupport",
   "Identifiers → User ID": "UserID",
   "Identifiers → Device ID": "DeviceID",
@@ -52,7 +51,7 @@ const declared = new Map<string, boolean>(
 
 it("declares exactly the data types §2 says are collected, with the same 'linked to the user'", () => {
   const want = section2();
-  expect(want.size).toBe(13);   // 13 since B3 (2 Dec): Photos or Videos, for the optional profile picture
+  expect(want.size).toBe(12);
   expect(Object.fromEntries(declared)).toEqual(Object.fromEntries(want));
 });
 
@@ -77,10 +76,4 @@ it("the required-reason API declarations are unchanged", () => {
       `${t.NSPrivacyAccessedAPIType.replace("NSPrivacyAccessedAPICategory", "")}:${t.NSPrivacyAccessedAPITypeReasons.join(",")}`)
     .sort();
   expect(got).toEqual(["DiskSpace:E174.1", "FileTimestamp:C617.1", "SystemBootTime:35F9.1", "UserDefaults:CA92.1"]);
-});
-
-it("B3: the optional profile picture is declared as Photos or Videos, linked to the user, not tracking", () => {
-  expect(declared.get("PhotosorVideos")).toBe(true);
-  expect(doc).toMatch(/User Content → Photos or Videos \| Yes \(optional\) \| Yes \| App Functionality \| optional profile picture/);
-  expect(doc).toMatch(/Photos and videos → Photos \| Yes \| \*\*Yes\*\* \(only if you add a profile picture\)/);
 });

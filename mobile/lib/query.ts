@@ -1,6 +1,5 @@
 import { AppState, Platform } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
-import { connectivity } from "./connectivityLive";
 import { focusManager, MutationCache, onlineManager, QueryCache, QueryClient } from "@tanstack/react-query";
 import { classify } from "./errors";
 import { recoverFromAuthFailure } from "./authRecovery";
@@ -47,16 +46,13 @@ export function wireAppLifecycle() {
 
   // "Window focus" on a phone is the app coming back to the foreground.
   AppState.addEventListener("change", (status) => {
-    if (status === "active") connectivity.foreground();
     if (Platform.OS !== "web") focusManager.setFocused(status === "active");
   });
 
-  // Every NetInfo report goes to lib/connectivity.ts. Queries pause while it *shows* offline and resume (and refetch)
-  // when the connection returns; the reservation and cancellation safeguards read its strict signal instead.
-  NetInfo.addEventListener((state) => connectivity.report(state));
-  onlineManager.setEventListener((setOnline) => {
-    setOnline(connectivity.shownOnline());
-    return connectivity.subscribeShown(setOnline);
-  });
+  // Queries pause while offline and resume (and refetch) when the connection returns.
+  onlineManager.setEventListener((setOnline) =>
+    NetInfo.addEventListener((state) => {
+      setOnline(state.isConnected !== false && state.isInternetReachable !== false);
+    })
+  );
 }
-

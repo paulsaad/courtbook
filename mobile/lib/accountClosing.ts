@@ -18,9 +18,8 @@ import {
 // the texts the screens and tests use, from the one shared rule (review 29 Nov)
 export { NO_OWN_SESSION, OTHER_ACCOUNT_RESTORED, OTHER_ACCOUNT_SIGNED_OUT, OTHER_ACCOUNT_UNCONFIRMED } from "./sameAccount";
 import { passwordErrorText } from "./passwordSignIn";
-import { APP_NAME } from "./brand";
 
-export const CONFIRM_TITLE = `Delete your ${APP_NAME} account?`;
+export const CONFIRM_TITLE = "Delete your CourtBook account?";
 export const CONFIRM_TEXT =
   "You'll be signed out straight away and can't undo this. Your upcoming bookings and the games you organise are " +
   "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
@@ -33,12 +32,12 @@ export const CLOSED_TEXT =
   "such as past bookings and payments, are kept without your name.";
 
 export const CLOSE_MESSAGES: Record<string, string> = {
-  staff_role: `You are staff at a club, so this account can't be deleted here. Contact ${APP_NAME} support.`,
-  admin_role: `Admin accounts can't be deleted here. Contact ${APP_NAME} support.`,
+  staff_role: "You are staff at a club, so this account can't be deleted here. Contact CourtBook support.",
+  admin_role: "Admin accounts can't be deleted here. Contact CourtBook support.",
 };
 export const CLOSE_FAILED = "That didn't work, and nothing was changed. Please try again.";
 /** Review 23 Nov: the app closes only while automatic processing runs (the website processes on the spot). */
-export const PROCESSING_PAUSED = `Deleting your account from the app is paused for a moment, and nothing was changed. Please try again later, or delete it on the ${APP_NAME} website: Profile → Delete my account.`;
+export const PROCESSING_PAUSED = "Deleting your account from the app is paused for a moment, and nothing was changed. Please try again later, or delete it on the CourtBook website: Profile → Delete my account.";
 /** Review 23 Nov: closing needs a recent sign-in; a stale session gets an email code first, then the same confirmation. */
 export const REAUTH_TEXT = "For your security, enter the sign-in code we've just emailed to";
 /** Same wording as the website (src/lib/deletion/copy.ts legacyRequestText). */
@@ -92,12 +91,12 @@ type Otp = {
   verifyOtp: (a: { email: string; token: string; type: "email" }) => PromiseLike<{ data?: { user?: { id: string } | null } | null; error: unknown }>;
 };
 /** Emails a sign-in code to the account's own address (never creates an account). Returns the address, or a message. */
-export const REAUTH_UNREACHABLE = `We couldn't reach ${APP_NAME} just now. Check your connection and try again.`;
+export const REAUTH_UNREACHABLE = "We couldn't reach CourtBook just now. Check your connection and try again.";
 export async function sendReauthCode(otp: Otp): Promise<{ email: string } | { message: string; email?: string }> {
   // review 30 Nov: getUser can reject (network); then no address is known and nothing is sent, the person retries
   let email: string | null | undefined;
   try { email = (await otp.getUser()).data.user?.email; } catch { return { message: REAUTH_UNREACHABLE }; }
-  if (!email) return { message: `We couldn't send you a sign-in code. Contact ${APP_NAME} support to delete your account.` };
+  if (!email) return { message: "We couldn't send you a sign-in code. Contact CourtBook support to delete your account." };
   let error: unknown = null;
   try { ({ error } = await otp.signInWithOtp({ email, options: { shouldCreateUser: false } })); } catch { error = true; }
   // E7: the address comes back even when sending failed (or was rate-limited), so the screen can still offer the

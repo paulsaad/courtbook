@@ -21,28 +21,16 @@ import { CONFIRM_TITLE, CONFIRM_TEXT, REAUTH_TEXT, legacyRequestText } from "@/l
  */
 type State = { status: string; requested_at?: string; closed?: boolean } | null;
 const MESSAGES: Record<string, string> = {
-  staff_role: "You are staff at a club, so this account can't be deleted here. Contact MatchSlot support.",
-  admin_role: "Admin accounts can't be deleted here. Contact MatchSlot support.",
+  staff_role: "You are staff at a club, so this account can't be deleted here. Contact CourtBook support.",
+  admin_role: "Admin accounts can't be deleted here. Contact CourtBook support.",
   not_authenticated: "Your session has ended. Sign in again, then try again.",
 };
 const GENERIC = "That did not work, and nothing was changed. Please try again.";
 
-/**
- * 0112: an account that used Sign in with Apple is shown how to remove MatchSlot from the Apple ID unless the server
- * confirmed the revocation (`appleRevoked`). Unknown (an error, or an already-closed account) counts as unconfirmed.
- */
-async function usedApple(supabase: ReturnType<typeof createClient>): Promise<boolean> {
-  try {
-    const { data } = await supabase.auth.getUser();
-    return (data.user?.identities ?? []).some((i) => i.provider === "apple");
-  } catch { return false; }
-}
-
-async function leave(supabase: ReturnType<typeof createClient>, appleRevoked = false) {
-  const apple = !appleRevoked && (await usedApple(supabase));
+async function leave(supabase: ReturnType<typeof createClient>) {
   try { await supabase.auth.signOut({ scope: "local" }); } catch { /* the server already signed this session out */ }
   // a full page load, not router.push: nothing the browser held for this person survives into the next page
-  window.location.assign(apple ? "/account-closed?apple=1" : "/account-closed");
+  window.location.assign("/account-closed"); // eslint-disable-line @next/next/no-location-assign-relative-destination
 }
 
 export default function DeleteAccount() {
@@ -68,7 +56,7 @@ export default function DeleteAccount() {
   async function sendCode(): Promise<boolean> {
     const { data } = await supabase.auth.getUser();
     const email = data.user?.email;
-    if (!email) { setError("We couldn't send you a sign-in code. Contact MatchSlot support to delete your account."); return false; }
+    if (!email) { setError("We couldn't send you a sign-in code. Contact CourtBook support to delete your account."); return false; }
     const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
     if (error) { setError("We couldn't send the code just now. Please try again in a minute."); return false; }
     setCodeFor(email); setCode("");
@@ -81,11 +69,7 @@ export default function DeleteAccount() {
     try {
       res = await fetch("/api/account/close", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ confirm: true }) });
     } catch { /* offline: unknown whether it reached us; the check below decides */ }
-    if (res?.ok) {
-      const body = (await res.json().catch(() => ({}))) as { appleRevoked?: unknown };
-      await leave(supabase, body.appleRevoked === true);
-      return;
-    }
+    if (res?.ok) { await leave(supabase); return; }
     const errCode = res ? ((await res.json().catch(() => ({}))) as { error?: string }).error : undefined;
     if (errCode === "reauth_required") { await sendCode(); setBusy(false); return; }
     if (!res || res.status >= 500) {
@@ -143,7 +127,7 @@ export default function DeleteAccount() {
         </div>
       ) : (
         <>
-          <p className="text-sm text-muted">Permanently delete your MatchSlot account. <Link href="/delete-account" className="font-semibold text-turf">What is deleted</Link></p>
+          <p className="text-sm text-muted">Permanently delete your CourtBook account. <Link href="/delete-account" className="font-semibold text-turf">What is deleted</Link></p>
           <button type="button" onClick={() => setConfirming(true)} className="py-1 text-left text-[15px] font-semibold text-cedar">Delete my account…</button>
         </>
       )}

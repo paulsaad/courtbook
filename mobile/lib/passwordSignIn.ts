@@ -1,5 +1,4 @@
 import type { Variant } from "./variant";
-import { APP_NAME } from "./brand";
 
 /**
  * E7 (store review): signing in with an email and a password.
@@ -35,7 +34,7 @@ export function passwordSignInMode(variant: Variant | null): PasswordSignInMode 
 
 export const PASSWORD_LINK = "Sign in with a password";
 export const PASSWORD_HELP =
-  `For accounts that ${APP_NAME} has given a password, such as app reviewers. Players sign in with an email code, Google or Apple.`;
+  "For accounts that CourtBook has given a password, such as app reviewers. Players sign in with an email code, Google or Apple.";
 
 /** The button is enabled only for something that can be an email address and a non-empty password. */
 export function passwordReady(email: string, password: string): boolean {

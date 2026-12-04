@@ -4,7 +4,6 @@ import { cleanup, render, within } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import SupportPage, { metadata } from "./page";
 import { CONTACT_EMAIL, LEGAL_LINKS } from "@/lib/legal";
-import { oldHostRedirect } from "@/lib/hostRedirect";
 
 vi.mock("next/link", () => ({ default: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => <a href={href} {...p}>{children}</a> }));
 afterEach(cleanup);
@@ -39,19 +38,12 @@ describe("public support page (App Store Support URL)", () => {
   });
 
   it("is public and indexable: reads no session, cookie or database", () => {
-    expect(metadata.title).toBe("Support · MatchSlot");
+    expect(metadata.title).toBe("Support — CourtBook");
     expect("robots" in metadata).toBe(false);
     for (const f of ["src/app/support/page.tsx", "src/components/legal.tsx", "src/lib/legal.ts"]) {
       expect(readFileSync(f, "utf8")).not.toMatch(/supabase|getUser|cookies\(|headers\(|redirect\(|"use client"|useEffect|fetch\(/);
     }
-    // the proxy's only redirect is the rebrand's old-address move (lib/hostRedirect.ts): never on the site's own address
-    const proxy = readFileSync("src/proxy.ts", "utf8");
-    expect(proxy.match(/NextResponse\.(?:redirect|rewrite)|\bredirect\(/g)).toEqual(["NextResponse.redirect"]);
-    expect(proxy).toMatch(/if \(moved\) return NextResponse\.redirect\(moved, 308\);/);
-    const env = { CANONICAL_ORIGIN: "https://matchslot.app", OLD_HOSTS: "courtbook-three.vercel.app" };
-    for (const host of ["matchslot.app", "staging.matchslot.app"]) {
-      expect(oldHostRedirect({ method: "GET", host, pathname: "/support", search: "" }, env)).toBeNull();
-    }
+    expect(readFileSync("src/proxy.ts", "utf8")).not.toMatch(/NextResponse\.(?:redirect|rewrite)|\bredirect\(/);
   });
 
   it("no accessibility violations (axe-core)", async () => {

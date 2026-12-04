@@ -51,7 +51,7 @@ afterEach(cleanup);
 
 const show = () => render(<BookSheet club={club} date="2026-12-01" at={AT} courts={COURTS} initialCourtId="k1" initialMinutes={60} signedIn onClose={() => {}} />);
 async function reserveButton() {
-  const b = await screen.findByRole("button", { name: /Reserve: you pay at the club/ });
+  const b = await screen.findByRole("button", { name: /Reserve — you pay at the club/ });
   await waitFor(() => expect((b as HTMLButtonElement).disabled).toBe(false));
   return b;
 }

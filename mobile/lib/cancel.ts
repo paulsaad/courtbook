@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { connectivity } from "./connectivityLive";
+import { onlineManager } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { classify } from "./errors";
 import { limited } from "./reserve";
@@ -10,7 +10,7 @@ export const CANCEL_MESSAGES = {
   offline: "You're offline, so nothing was sent. Your booking is unchanged.",
   uncertain: "We couldn't confirm the cancellation yet. We'll check your booking as soon as you're back online.",
   checking: "Checking your booking…",
-  stillActive: "Your booking is still active. It was not cancelled. You can try again.",
+  stillActive: "Your booking is still active — it was not cancelled. You can try again.",
 } as const;
 
 /**
@@ -42,7 +42,7 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
 
   const submit = useCallback(async () => {
     if (phaseRef.current !== "idle") return;
-    if (!connectivity.reachableNow()) {
+    if (!onlineManager.isOnline()) {
       setProblem(CANCEL_MESSAGES.offline);
       return;
     }
@@ -71,11 +71,11 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
     }
     setProblem(CANCEL_MESSAGES.uncertain);
     go("uncertain");
-    if (connectivity.reachableNow()) void check();
+    if (onlineManager.isOnline()) void check();
   }, [bookingId, check]);
 
   useEffect(
-    () => connectivity.subscribeReachable((online) => {
+    () => onlineManager.subscribe((online) => {
       if (online && phaseRef.current === "uncertain") void check();
     }),
     [check],

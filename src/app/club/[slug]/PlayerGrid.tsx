@@ -13,7 +13,7 @@ import { BOOKING_OFFLINE, newToken, reserve as reserveSlot } from "@/lib/reserve
 import { selectionKey, tokenFor } from "@/lib/selection";
 import { useDialog } from "@/components/useDialog";
 import { bookingDurations } from "@/lib/durations";
-import { defaultLength, sportsInOrder, sportLabel } from "@/lib/labels";
+import { defaultLength, sportsInOrder } from "@/lib/labels";
 import { bookingPanelText } from "@/lib/fees";
 import { UNREADABLE, detailsPath, missingBeforeBooking } from "@/lib/playerDetails";
 
@@ -124,7 +124,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
     const run = freeRun(preselect.courtId, preselect.time);
     const ok = !isTaken(preselect.courtId, preselect.time) && !isPast(preselect.time) && run >= minSlots;
     const t = setTimeout(() => {
-      if (!ok) { setPick(null); setNotice("That slot was taken in the meantime. Pick another one."); return; }
+      if (!ok) { setPick(null); setNotice("That slot was taken in the meantime — pick another one."); return; }
       setSlots((n) => Math.min(n, run));
     }, 0);
     return () => clearTimeout(t);
@@ -139,7 +139,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
     createClient().rpc("quote_price", { p_court: pick.courtId, p_start: start.toISOString(), p_end: end.toISOString() })
       .then(({ data, error }) => {
         if (cancelled) return;
-        if (error) setQuote({ state: "error", message: error.message.includes("no_price_rule") ? "No price is set for this time yet. The club has to add a price rule." : "Could not load the price." });
+        if (error) setQuote({ state: "error", message: error.message.includes("no_price_rule") ? "No price is set for this time yet — the club has to add a price rule." : "Could not load the price." });
         else if (data == null || Number.isNaN(Number(data))) setQuote({ state: "error", message: "Could not load the price." });
         else setQuote({ state: "ok", value: Number(data) });
       });
@@ -199,7 +199,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
     holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn, busy });
 
   const courtHead = (c: Court, extra = "") => (
-    <div key={c.id} className={`px-1 text-center text-sm ${extra}`}><div className="font-medium leading-tight">{c.name}</div><div className="text-xs text-muted">{sportLabel(c.sport, sportNames[c.sport])}</div></div>
+    <div key={c.id} className={`px-1 text-center text-sm ${extra}`}><div className="font-medium leading-tight">{c.name}</div><div className="text-xs text-muted">{sportNames[c.sport] ?? c.sport}</div></div>
   );
 
   return (
@@ -221,7 +221,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
       {sports.length > 1 && (
         <div className="mt-2 flex gap-2 overflow-x-auto px-4">
           <button onClick={() => { setSport(null); setPick(null); }} className={chip(!sport)}>All</button>
-          {sports.map((sp) => <button key={sp} onClick={() => { setSport(sp); setPick(null); }} className={chip(sport === sp)}>{sportLabel(sp, sportNames[sp])}</button>)}
+          {sports.map((sp) => <button key={sp} onClick={() => { setSport(sp); setPick(null); }} className={chip(sport === sp)}>{sportNames[sp] ?? sp}</button>)}
         </div>
       )}
 

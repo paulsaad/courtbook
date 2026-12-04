@@ -1,5 +1,5 @@
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useWindowInsets } from "../../lib/insets";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Governorate } from "@shared/geo";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
@@ -26,7 +26,7 @@ export function AreaSheet({ visible, areas, governorate, district, onChoose, onC
   visible: boolean; areas: Governorate[] | undefined; governorate: string | null; district: string | null;
   onChoose: (governorate: string | null, district: string | null) => void; onClose: () => void;
 }) {
-  const insets = useWindowInsets();   // a Modal: its own window, over the bars
+  const insets = useSafeAreaInsets();
   const Row = ({ label, selected, indent = false, onPress }: { label: string; selected: boolean; indent?: boolean; onPress: () => void }) => (
     <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
                style={({ pressed }) => [styles.row, indent && styles.indent, pressed && { backgroundColor: "#F7F4ED" }]}>

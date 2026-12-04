@@ -131,7 +131,7 @@ describe("court booking cancelled (E, GR-9)", () => {
     await show(lost);
     for (const k of ["link", "without", "cancel"]) expect(screen.getByTestId(`choice-${k}`)).toBeTruthy();
     expect(screen.getByText("Link another existing booking")).toBeTruthy();
-    expect(screen.getByText("Proceed without a MatchSlot reservation")).toBeTruthy();
+    expect(screen.getByText("Proceed without a CourtBook reservation")).toBeTruthy();
     expect(screen.getByText("Cancel this game")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Link another existing booking" })).toBeNull();
     expect(screen.getByText(/Nothing books a new court/)).toBeTruthy();
@@ -139,7 +139,7 @@ describe("court booking cancelled (E, GR-9)", () => {
   it("with writes on, each choice is a button that names its choice", async () => {
     const onChoose = jest.fn();
     await show(lost, [], ON, { onChoose });
-    await fireEvent.press(screen.getByRole("button", { name: "Proceed without a MatchSlot reservation" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Proceed without a CourtBook reservation" }));
     expect(onChoose).toHaveBeenCalledWith("without");
   });
   it("a player (not the organiser) sees the pause but no choices", async () => {
@@ -161,9 +161,9 @@ describe("status presentation (words, not colour)", () => {
     await show(g(o), PEOPLE);
     expect(screen.getByTestId("game-status")).toHaveTextContent(label);
   });
-  it("a game with a court booked through MatchSlot says so; one without says the exact P1 wording", async () => {
+  it("a game with a court booked through CourtBook says so; one without says the exact P1 wording", async () => {
     await show(g({}));
-    expect(screen.getByTestId("game-court")).toHaveTextContent("Court 2 · Booked through MatchSlot");
+    expect(screen.getByTestId("game-court")).toHaveTextContent("Court 2 · Booked through CourtBook");
     await show(g({ has_court: false, court_name: null }));
     expect(screen.getByTestId("game-court")).toHaveTextContent(NO_COURT);
   });
@@ -190,7 +190,7 @@ describe("Find a game card", () => {
     await fireEvent.press(card);
     expect(onPress).toHaveBeenCalledTimes(1);
   });
-  it("a game without a booking says “No court booked through MatchSlot”, plainly", async () => {
+  it("a game without a booking says “No court booked through CourtBook”, plainly", async () => {
     await render(wrap(<GameCard row={{ ...row, booking_id: null, court_name: null }} onPress={jest.fn()} now={NOW} />));
     expect(screen.getByTestId("no-court")).toHaveTextContent(NO_COURT);
   });

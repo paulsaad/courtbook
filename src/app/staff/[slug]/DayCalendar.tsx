@@ -18,7 +18,6 @@ import { isNetworkFailure } from "@/lib/actionError";
 import { DESK_UNCONFIRMED, DESK_UNREACHABLE, deskStateShown, landed, type Reader } from "./landed";
 import { changedElsewhere, describeChange, type Current } from "./changed";
 import { moveBooking } from "./moveBooking";
-import { sportLabel } from "@/lib/labels";
 
 type Props = { club: Club; courts: Court[]; bookings: Booking[]; blocks: Block[]; date: string; view: StaffView; sport: string | null; court: string | null; loadFailed?: boolean; sportNames: Record<string, string>;
   /** the address named a view or sport (then it is used as is, and remembered on desktop) */
@@ -713,7 +712,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   const courtHead = (c: Court, extra = "") => (
     <div key={c.id} className={`px-1 text-center text-sm lg:sticky lg:top-0 lg:z-10 ${draftOn(c.id, date) ? "rounded-t-lg bg-draft-soft lg:bg-draft-soft" : "lg:bg-paper"} ${extra}`}>
       <div className={`font-medium leading-tight lg:text-[15px] ${draftOn(c.id, date) ? "text-draft" : ""}`}>{c.name}</div>
-      <div className="text-xs text-muted">{sportLabel(c.sport, sportNames[c.sport])}</div>
+      <div className="text-xs text-muted">{sportNames[c.sport] ?? c.sport}</div>
     </div>
   );
 
@@ -730,7 +729,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
           {view === "week" ? (
             <div className="leading-tight">
               <div className="text-2xl font-semibold tracking-tight">Week of {formatInTimeZone(clubLocalToUtc(wkStart, "12:00", club.timezone), club.timezone, "d MMM")}</div>
-              <div className="text-sm text-muted">{weekAll ? `All ${sport ? `${sportLabel(sport, sportNames[sport])} ` : ""}courts` : weekCourt?.name ?? "No courts"}</div>
+              <div className="text-sm text-muted">{weekAll ? `All ${sport ? `${sportNames[sport] ?? sport} ` : ""}courts` : weekCourt?.name ?? "No courts"}</div>
             </div>
           ) : (
             <div className="flex items-end gap-3">
@@ -790,7 +789,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
           <div className="flex gap-1.5 overflow-x-auto px-4 pb-3">
             <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All sports</Link>
             {sports.map((sp) => (
-              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
+              <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{sportNames[sp] ?? sp}</Link>
             ))}
           </div>
         )}
@@ -1093,7 +1092,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         </div>
       )}
       {isDesktop && (view === "grid" || view === "list") && typeof document !== "undefined" && createPortal(
-        <PrintDay club={club} title={`${dayName} ${dayNum} ${monthName}`} sport={sport ? sportLabel(sport, sportNames[sport]) : null}
+        <PrintDay club={club} title={`${dayName} ${dayNum} ${monthName}`} sport={sport ? sportNames[sport] ?? sport : null}
           rows={listRows} courtName={courtName} bookings={shownBookings.length} blocks={shownBlocks.length} />,
         document.body,
       )}
@@ -1147,7 +1146,7 @@ function PrintDay({ club, title, sport, rows, courtName, bookings, blocks }: {
   const range = (a: string, b: string) => `${hhmm(a, club.timezone)}–${hhmm(b, club.timezone)}`;
   return (
     <div id="print-day" data-testid="print-day" aria-hidden="true" className="hidden text-black print:block">
-      <h1 className="text-xl font-semibold">{club.name}: {title}</h1>
+      <h1 className="text-xl font-semibold">{club.name} — {title}</h1>
       <p className="mb-3 text-sm">{sport ? `${sport} courts · ` : ""}{dayCount(bookings, blocks)} · printed {formatInTimeZone(new Date(), club.timezone, "d MMM HH:mm")}</p>
       <table className="w-full border-collapse text-sm">
         <thead>
@@ -1595,7 +1594,7 @@ function AllCourtsWeek({ club, courts, days, times, data, failed = false, cellHr
                 const n = free[di][i];
                 return (
                   <Link key={d + t} {...cellProps(d, t)} href={cellHref(d, t)} data-free={n} data-past={past ? "true" : undefined}
-                        aria-label={`${n} of ${total} ${total === 1 ? "court" : "courts"} free, ${dayLabels[di]}, ${t}`}
+                        aria-label={`${n} of ${total} courts free, ${dayLabels[di]}, ${t}`}
                         style={place}
                         className={`relative flex items-center justify-center border-b border-l border-grid/60 text-[13px] tabular-nums focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf ${past ? `${PAST_BG} text-muted` : tone(n)}`}>
                     {n === 0 ? "Full" : `${n} free`}
@@ -1654,7 +1653,7 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
         ) : (
           <>
             <div className="text-lg font-bold">{free.length} of {mine.length} court{mine.length === 1 ? "" : "s"} free right now</div>
-            <p className="mt-0.5 text-xs text-muted">Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>
+            <p className="mt-0.5 text-xs text-muted">Right this minute — a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {mine.map((f) => (
                 <span key={f.court_id} className={`rounded-full border px-3 py-1 text-xs ${f.busy ? "border-grid bg-paper text-muted" : "border-turf bg-turf-soft text-turf"}`}>
@@ -1899,7 +1898,6 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
             ${Number(b.price_usd).toFixed(2)}
             <span className="text-muted">
               {(settlement(b) === "awaiting" || settlement(b) === "paid_in_app") && ` + $${Number(b.fee_usd ?? 0).toFixed(2)} fee`}
-              {(settlement(b) === "fee_awaiting" || settlement(b) === "fee_paid") && ` (+ $${Number(b.fee_usd ?? 0).toFixed(2)} MatchSlot fee online)`}
               {` · ${SETTLEMENT_TEXT[settlement(b)]}`}
             </span>
           </p>
@@ -1947,12 +1945,6 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
 
       {mode === "cancel" && (
         <>
-          {settlement(b) === "fee_paid" && (
-            <label className="flex items-start gap-3 rounded-xl bg-paper p-3 text-sm">
-              <input type="checkbox" checked={clubCaused} onChange={(e) => setClubCaused(e.target.checked)} className="mt-1 h-4 w-4" />
-              <span>The club is cancelling (rain, maintenance, court closed, our mistake): MatchSlot refunds the player&apos;s ${Number(b.fee_usd ?? 0).toFixed(2)} booking fee. Leave unticked if the player asked to cancel: the fee is then kept.</span>
-            </label>
-          )}
           {b.source === "app" && b.credit_tx_id && (
             <label className="flex items-start gap-3 rounded-xl bg-paper p-3 text-sm">
               <input type="checkbox" checked={clubCaused} onChange={(e) => setClubCaused(e.target.checked)} className="mt-1 h-4 w-4" />

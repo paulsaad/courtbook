@@ -10,12 +10,10 @@ import {
   clubPhotos, clubSports, courtDetail, facilityGroups, infoDuration, lengthRange, mapsUrl, notAvailableSentence,
   rateCards, ratesNote, type ClubInfo,
 } from "../lib/clubInfo";
-
+import { sportName } from "../lib/days";
 import { color, font, radius, space } from "../lib/theme";
 import { haptic } from "../lib/haptics";
 import { fade } from "../lib/motion";
-import { useSportName } from "../lib/sportNames";
-import { cancellationText } from "../lib/cancellationText";
 
 /**
  * The club's Info tab, built to the approved design "CourtBook — Club Info (Definitive Master)"
@@ -28,7 +26,6 @@ export function ClubInfoView({ query, onBook }: {
   query: { data?: ClubInfo; isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown; fetchStatus?: string };
   onBook: () => void;
 }) {
-  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const { width, fontScale } = useWindowDimensions();
   // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
   if (query.isPending && query.fetchStatus === "paused") return <Empty title="You're offline" body="Connect to the internet to see the club's details." />;
@@ -53,7 +50,6 @@ export function ClubInfoView({ query, onBook }: {
   const { has, hasNot } = facilityGroups(club);
   const notAvailable = notAvailableSentence(hasNot);
   const fees = feeSummary(club.payment_mode, club.service_fee_usd);
-  const cancelText = cancellationText(club.payment_mode, club.service_fee_usd, club.cancel_cutoff_hours);
   const cards = rateCards(rules, courts);
   const place = [club.address, club.town?.name_en].filter(Boolean);
 
@@ -66,14 +62,14 @@ export function ClubInfoView({ query, onBook }: {
         {sports.length > 0 && (
           <View style={styles.pills}>
             {sports.map((s) => (
-              <View key={s} style={styles.pill}><Text style={styles.pillText}>{sportLabel(s)}</Text></View>
+              <View key={s} style={styles.pill}><Text style={styles.pillText}>{sportName(s)}</Text></View>
             ))}
           </View>
         )}
         {club.is_demo && (
           <View style={styles.demo}>
             <Icon name="info" size={14} color={color.warnInk} strokeWidth={2} />
-            <Text style={styles.demoText}>Demo club, not a real venue</Text>
+            <Text style={styles.demoText}>Demo club — not a real venue</Text>
           </View>
         )}
         <Text style={styles.heroName} accessibilityRole="header">{club.name}</Text>
@@ -103,7 +99,7 @@ export function ClubInfoView({ query, onBook }: {
         <View style={stackStats ? styles.statRuleH : styles.statRule} />
         <Stat value={lengthRange(club.min_booking_minutes, club.max_booking_minutes)} label="Play window" narrow={narrow} stacked={stackStats} />
         <View style={stackStats ? styles.statRuleH : styles.statRule} />
-        <Stat value={`${club.cancel_cutoff_hours} h before`} label={cancelText.stat} narrow={narrow} stacked={stackStats} />
+        <Stat value={`${club.cancel_cutoff_hours} h before`} label="Free cancellation" narrow={narrow} stacked={stackStats} />
       </View>
 
       {photos.length > 0 && (
@@ -204,11 +200,11 @@ export function ClubInfoView({ query, onBook }: {
         <Section title="Courts & surfaces" aside={`${courts.length} ${courts.length === 1 ? "court" : "courts"}`}>
           <View style={[styles.card, styles.courtsCard]}>
             {courts.map((c, i) => (
-              <View key={c.id} style={styles.courtRow} accessible accessibilityLabel={`${c.name}, ${courtDetail(c, sportLabel)}`}>
+              <View key={c.id} style={styles.courtRow} accessible accessibilityLabel={`${c.name}, ${courtDetail(c)}`}>
                 <View style={styles.courtMark}><SportMark sport={c.sport} size={22} /></View>
                 <View style={[styles.courtText, i > 0 && styles.courtDivider]}>
                   <Text style={styles.courtName}>{c.name}</Text>
-                  <Text style={styles.courtDetail}>{courtDetail(c, sportLabel)}</Text>
+                  <Text style={styles.courtDetail}>{courtDetail(c)}</Text>
                 </View>
               </View>
             ))}
@@ -220,7 +216,7 @@ export function ClubInfoView({ query, onBook }: {
         <View style={[styles.card, styles.rulesCard]} key={`${width}-${fontScale}`}>
           <Rule stacked={stackRules} label="Book ahead" value={`Up to ${club.booking_window_days} days`} />
           <Rule stacked={stackRules} label="Booking length" value={`${infoDuration(club.min_booking_minutes)} to ${infoDuration(club.max_booking_minutes)}, ${club.slot_minutes}-min steps`} />
-          <Rule stacked={stackRules} label={cancelText.label} value={cancelText.value} />
+          <Rule stacked={stackRules} label="Free cancellation" value={`Until ${club.cancel_cutoff_hours} h before; no refund after`} />
           <Rule stacked={stackRules} label="Booking fee" value={fees.fee} />
           {fees.payment && <Rule stacked={stackRules} strong label="Payment" value={fees.payment} />}
         </View>

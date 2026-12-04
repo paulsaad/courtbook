@@ -99,7 +99,7 @@ function DesktopBar({ path, signedIn, unread }: { path: string; signedIn: boolea
     <header className="fixed inset-x-0 top-0 z-20 hidden h-16 border-b border-grid bg-white/95 backdrop-blur lg:block">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-30 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:shadow">Skip to content</a>
       <nav aria-label="Main" className="mx-auto flex h-16 max-w-[1200px] items-center gap-1 px-6">
-        <Link href="/" aria-label="MatchSlot home" className="mr-6 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><Wordmark size={22} /></Link>
+        <Link href="/" aria-label="CourtBook home" className="mr-6 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><Wordmark size={22} /></Link>
         {DESKTOP_LINKS.filter((l) => signedIn || !l.signedIn).map(({ href, label, match }) => {
           const on = match(path);
           return (

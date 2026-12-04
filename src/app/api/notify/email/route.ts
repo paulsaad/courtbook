@@ -39,7 +39,7 @@ export async function POST(request: Request) {
   for (const n of list) {
     try {
       const { subject, text } = emailFor(n, site);
-      await transport.sendMail({ from: `MatchSlot <${smtpUser}>`, to: n.email, subject, text });
+      await transport.sendMail({ from: `CourtBook <${smtpUser}>`, to: n.email, subject, text });
       done.push(n.id);
     } catch {
       // left unmarked: the next call retries it

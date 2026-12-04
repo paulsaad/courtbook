@@ -54,7 +54,7 @@ describe("club page: reserving with no connection", () => {
   it("says so, keeps the page and the selection, and does not refresh", async () => {
     bookAnswers = [{ data: null, error: { message: "TypeError: Failed to fetch", code: "" } }];
     fireEvent.click(await reserveButton());
-    expect(await screen.findByText("Couldn't reach MatchSlot. Check your connection and try again.")).toBeTruthy();
+    expect(await screen.findByText("Couldn't reach CourtBook. Check your connection and try again.")).toBeTruthy();
     expect(router.refresh).not.toHaveBeenCalled();
     expect(router.push).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog").textContent).toContain("10:00–11:00");
@@ -64,7 +64,7 @@ describe("club page: reserving with no connection", () => {
     bookAnswers = [{ data: null, error: { message: "Load failed" } }];
     const button = await reserveButton();
     fireEvent.click(button);
-    await screen.findByText(/Couldn't reach MatchSlot/);
+    await screen.findByText(/Couldn't reach CourtBook/);
     fireEvent.click(button);
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/bookings/b1?new=1"));
     expect(bookCalls).toHaveLength(2);

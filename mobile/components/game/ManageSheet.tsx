@@ -1,5 +1,5 @@
 import { Modal, Pressable, StyleSheet, View } from "react-native";
-import { useWindowInsets } from "../../lib/insets";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
@@ -16,7 +16,7 @@ const LABEL: Partial<Record<OrganiserAction["kind"], string>> = {
  * Shown only when game writes are switched on.
  */
 export function ManageSheet({ visible, actions, onPick, onClose }: { visible: boolean; actions: OrganiserAction[]; onPick: (k: OrganiserAction["kind"]) => void; onClose: () => void }) {
-  const insets = useWindowInsets();   // a Modal: its own window, over the bars
+  const insets = useSafeAreaInsets();
   const rows = actions.filter((a) => LABEL[a.kind]);
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>

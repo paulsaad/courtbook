@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
@@ -12,19 +13,16 @@ import { useSession } from "../../lib/session";
 import { useOnline } from "../../lib/online";
 import { useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
-
+import { sportName } from "../../lib/days";
 import { useActivity, useMarkRead } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
 } from "../../lib/chat";
-import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety, reportArgs } from "../../lib/safety";
+import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety } from "../../lib/safety";
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
-import { Avatar } from "../../components/Avatar";
-import { useMatchPhotoVersions } from "../../lib/playerPhoto";
 import { useQueryClient } from "@tanstack/react-query";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
-import { useSportName } from "../../lib/sportNames";
 
 /**
  * Game chat (docs/m3/04-ux-spec.md §4.5, J8). For the organiser and accepted players; everything it
@@ -32,18 +30,16 @@ import { useSportName } from "../../lib/sportNames";
  * messages while reading older ones show a "New messages" pill instead of moving the list.
  */
 export default function Chat() {
-  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const { id } = useLocalSearchParams<{ id: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const me = signedIn ? session.session.user.id : null;
   const online = useOnline();
+  const insets = useSafeAreaInsets();
   const game = useGame(id, { signedIn });
   const d = game.data;
   const member = !!d && (d.i_organize || d.my_status === "accepted");
   const chat = useChat(id ?? "", CHAT_AVAILABLE && signedIn && member);
-  // B3: pictures only for members, and only those the database lets this player see
-  const photos = useMatchPhotoVersions(id, signedIn && member);
   const actions = useChatActions(id ?? "", me, null);
   const gameActions = useGameActions(id ?? "", { available: CHAT_AVAILABLE });
   const activity = useActivity({ signedIn });
@@ -75,7 +71,7 @@ export default function Chat() {
   }, [messages, me]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const w = d ? gameWhen(d.start_at, d.end_at, tz) : null;
-  const title = d && w ? `${sportLabel(d.sport)} · ${w.day.split(" ")[0]} ${w.time.split("–")[0]}` : "Chat";
+  const title = d && w ? `${sportName(d.sport)} · ${w.day.split(" ")[0]} ${w.time.split("–")[0]}` : "Chat";
   const page = (body: React.ReactNode) => (
     <View style={styles.page}>
       <Stack.Screen options={{
@@ -104,9 +100,7 @@ export default function Chat() {
   // Only a first load that failed is an error page: a game refresh that fails (the game is re-read every few seconds)
   // keeps the messages and what the player is typing on screen (React Query keeps the data), as #144 does for bookings.
   if (game.isError && !game.data) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
-  // Reached from an old notice, or after being removed: no access, and a way to the game (A17 acceptance, 2 Dec).
-  if (!d || !member) return page(<Empty title="Chat is for the players in this game" body={d ? "You're no longer in this game." : "This game is no longer available."}
-    action={d ? "Open the game" : undefined} onAction={d ? () => router.replace({ pathname: "/game/[id]", params: { id: id! } }) : undefined} />);
+  if (!d || !member) return page(<Empty title="Chat is for the players in this game" body="You're no longer in this game." />);
 
   const state = composerState({ member, cancelled: d.status === "cancelled", finished: d.finished }, online);
   const send = async (rulesJustAccepted = false) => {
@@ -192,7 +186,7 @@ export default function Chat() {
             scrollEventThrottle={100}
             renderItem={({ item }) => item.kind === "day"
               ? <Text variant="caption" style={styles.day} accessibilityRole="header">{item.label}</Text>
-              : <Bubble r={item} mine={item.m.profile_id === me} photo={photos.data?.get(item.m.profile_id)} tz={msgTz} onLong={onLong} longAction={longAction(item.m)} onRetry={(mid) => void actions.retry(mid)} />}
+              : <Bubble r={item} mine={item.m.profile_id === me} tz={msgTz} onLong={onLong} longAction={longAction(item.m)} onRetry={(mid) => void actions.retry(mid)} />}
             testID="chat-list"
           />
           {unseen > 0 ? (
@@ -203,7 +197,7 @@ export default function Chat() {
           ) : null}
         </View>
       )}
-      <View style={[styles.composer, { paddingBottom: space.sm }]}>
+      <View style={[styles.composer, { paddingBottom: insets.bottom + space.sm }]}>
         {problem ? <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite" testID="chat-problem">{problem}</Text> : null}
         {state.canSend ? (
           <View style={styles.inputRow}>
@@ -241,7 +235,7 @@ export default function Chat() {
       </View>
       {safety.available ? (
         <ReportSheet visible={!!reporting} what="message" onClose={() => setReporting(null)}
-                     onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("message", reporting!.id, a.reason, a.note))?.message ?? null; }}
+                     onSend={async (reason, note) => (await reportContent("message", reporting!.id, reason, note))?.message ?? null}
                      onBlock={reporting ? () => block(reporting) : undefined} />
       ) : null}
       {/* always there: the server may ask for the rules (0074) before this app knows it has them */}
@@ -251,36 +245,28 @@ export default function Chat() {
   );
 }
 
-function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; photo?: number; tz: string; onLong: (m: ChatMessage) => void; longAction: { name: string; label: string } | null; onRetry: (id: string) => void }) {
+function Bubble({ r, mine, tz, onLong, longAction, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; tz: string; onLong: (m: ChatMessage) => void; longAction: { name: string; label: string } | null; onRetry: (id: string) => void }) {
   const { m } = r;
   const who = mine ? "You" : m.name ?? "Player";
   const time = hhmm(m.created_at, tz);
   // "failed" is only ever a send with no answer (a refused send is discarded): it may have arrived, and tapping resends
   // the same id, which the database counts as sent (lib/chat.ts). So not "Not sent" (review of #159, 2 Dec).
-  const status = m.local === "sending" ? "Sending…" : m.local === "failed" ? "Couldn't confirm it was sent. Tap to retry." : null;
+  const status = m.local === "sending" ? "Sending…" : m.local === "failed" ? "Couldn't confirm it was sent — tap to retry" : null;
   const shown = m.deleted ? "Message deleted" : m.blocked ? "Message from a player you blocked" : m.body;
   const spoken = `${who}, ${time}: ${shown}${status ? `. ${status}` : ""}`;
   return (
     <View style={[styles.msgWrap, mine ? styles.right : styles.left, r.first && { marginTop: space.sm }]}>
-      {!mine && r.first ? (
-        <View style={styles.nameRow}>
-          <Avatar id={m.profile_id} name={m.name} version={m.blocked ? null : photo} size={24} />
-          <Text variant="caption" style={styles.name}>{who}</Text>
-        </View>
-      ) : null}
+      {!mine && r.first ? <Text variant="caption" style={styles.name}>{who}</Text> : null}
       <Pressable
         accessibilityLabel={spoken}
         // A failed message is a button (tap to resend). Delete, report and block — long press only for touch — are also
         // custom named actions, so TalkBack and VoiceOver users reach them from the actions menu (release pass, 1 Dec).
-        accessibilityRole={m.local === "failed" || longAction ? "button" : undefined}
-        accessibilityHint={m.local === "failed" ? "Sends it again" : longAction ? `Opens: ${longAction.label}` : undefined}
+        accessibilityRole={m.local === "failed" ? "button" : undefined}
+        accessibilityHint={m.local === "failed" ? "Sends it again" : longAction ? `Action available: ${longAction.label}` : undefined}
         accessibilityActions={longAction ? [longAction] : undefined}
         onAccessibilityAction={(e) => { if (longAction && e.nativeEvent.actionName === longAction.name) onLong(m); }}
         onLongPress={() => onLong(m)}
-        // A tap opens the same choices as a long press (report or block, or delete for your own message), which some
-        // players found hard to hold on a short incoming message (A17 acceptance, 2 Dec). Nothing happens without a
-        // second, explicit choice: delete and block each ask first. A failed message's tap still sends it again.
-        onPress={m.local === "failed" ? () => onRetry(m.id) : longAction ? () => onLong(m) : undefined}
+        onPress={m.local === "failed" ? () => onRetry(m.id) : undefined}
         delayLongPress={350}
         style={[styles.bubble, mine ? styles.mine : styles.theirs, m.local === "failed" && styles.failed]}
         testID={`msg-${m.id}`}
@@ -300,17 +286,13 @@ const styles = StyleSheet.create({
   msgWrap: { maxWidth: "82%", gap: 2, marginTop: 2 },
   left: { alignSelf: "flex-start" },
   right: { alignSelf: "flex-end", alignItems: "flex-end" },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   name: { color: color.ink, fontFamily: font.semibold },
-  // At least 44 × 64: a one-word message is as easy to press and hold as a long one (A17 acceptance, 2 Dec).
-  bubble: { paddingHorizontal: space.md, paddingVertical: space.sm + 2, borderRadius: radius.lg, minHeight: TOUCH - 4, minWidth: 64, justifyContent: "center" },
+  bubble: { paddingHorizontal: space.md, paddingVertical: space.sm + 2, borderRadius: radius.lg },
   mine: { backgroundColor: color.cedarSoft },
   theirs: { backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
   failed: { borderWidth: 1, borderColor: color.danger },
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },
-  // Not italic: no italic face is loaded, and Android's faked slant draws wider than the text was measured, so the
-  // last word wrapped out of sight ("Message deleted" showed "Message"; A17 acceptance, 2 Dec). Muted and upright.
-  deleted: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: color.muted },
+  deleted: { fontFamily: font.regular, fontStyle: "italic", fontSize: 15, lineHeight: 20, color: color.muted },
   pill: {
     position: "absolute", bottom: space.md, alignSelf: "center", backgroundColor: color.card, borderRadius: radius.pill,
     borderWidth: 1, borderColor: color.line, paddingHorizontal: space.lg, minHeight: 40, justifyContent: "center",

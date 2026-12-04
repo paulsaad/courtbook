@@ -7,11 +7,7 @@
  * marked item is left.
  */
 export const LEGAL_STATUS: "draft" | "final" = "draft";
-/**
- * The support address on every page and message. support@matchslot.app forwards to the team's inbox (Namecheap
- * forwarding, DNS step E1); deploy this only after E1 is verified, or players would write to an address that bounces.
- */
-export const CONTACT_EMAIL = "support@matchslot.app";
+export const CONTACT_EMAIL = "courtbook.contact@gmail.com";
 /** The date shown as "Last updated" once final; null while draft. */
 export const LEGAL_UPDATED: string | null = null;
 

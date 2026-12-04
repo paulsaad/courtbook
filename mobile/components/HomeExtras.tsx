@@ -21,7 +21,7 @@ export function AreasQuestionCard({ userId }: { userId: string }) {
   return (
     <View style={styles.card} testID="areas-question">
       <Text variant="heading" accessibilityRole="header">Where do you usually play?</Text>
-      <Text variant="secondary">Save the areas and towns you play in, such as Beirut in the week and Batroun at the weekend, and they&apos;re one tap away on every device.</Text>
+      <Text variant="secondary">Save the areas and towns you play in — Beirut in the week, Batroun at the weekend — and they&apos;re one tap away on every device.</Text>
       <View style={styles.row}>
         <View style={{ flex: 1 }}><Button label="Choose my areas" onPress={() => router.push("/areas")} testID="areas-question-choose" /></View>
         <View style={{ flex: 1 }}><Button label="Not now" variant="secondary" disabled={dismiss.isPending} onPress={() => dismiss.mutate()} testID="areas-question-dismiss" /></View>

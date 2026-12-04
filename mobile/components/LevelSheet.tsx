@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useWindowInsets } from "../lib/insets";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GROUP_LABEL, GUIDE, levelGroup } from "@shared/levels";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
@@ -14,7 +14,7 @@ import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme"
  * the choice and says so. Optional: a level is never needed to book a court.
  */
 export function LevelSheet({ sport, sportName, current, onClose }: { sport: string | null; sportName: string; current: number | null; onClose: () => void }) {
-  const insets = useWindowInsets();   // a Modal: its own window, over the bars
+  const insets = useSafeAreaInsets();
   const save = useSaveLevel();
   const [pick, setPick] = useState<number | null>(current);
   const [problem, setProblem] = useState<string | null>(null);
@@ -38,7 +38,7 @@ export function LevelSheet({ sport, sportName, current, onClose }: { sport: stri
           <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>{sportName} level</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={close} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
-        <Text variant="secondary" style={styles.lead}>Choose what you can do consistently in a game. Optional. It helps other players find a game that suits you.</Text>
+        <Text variant="secondary" style={styles.lead}>Choose what you can do consistently in a game. Optional — it helps other players find a game that suits you.</Text>
         <ScrollView contentContainerStyle={styles.list} accessibilityRole="radiogroup">
           {rows.map(({ level, text }) => {
             const on = pick === level;

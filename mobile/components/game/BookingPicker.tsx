@@ -1,13 +1,12 @@
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { useWindowInsets } from "../../lib/insets";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { Text } from "../Text";
 import { Icon } from "../Icon";
 import { useAgenda } from "../../lib/bookings";
-
+import { sportName } from "../../lib/days";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
-import { useSportName } from "../../lib/sportNames";
 
 /**
  * GR-9 "Link another existing booking": the organiser's own upcoming confirmed bookings (my_agenda,
@@ -16,8 +15,7 @@ import { useSportName } from "../../lib/sportNames";
  * Shown only when game writes are switched on.
  */
 export function BookingPicker({ visible, sport, onPick, onClose }: { visible: boolean; sport: string; onPick: (bookingId: string) => void; onClose: () => void }) {
-  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
-  const insets = useWindowInsets();   // a Modal: its own window, over the bars
+  const insets = useSafeAreaInsets();
   const agenda = useAgenda(visible);
   const now = Date.now();
   const rows = (agenda.data ?? []).filter((r) => r.kind === "booking" && r.status === "confirmed" && new Date(r.start_at).getTime() > now);
@@ -29,7 +27,7 @@ export function BookingPicker({ visible, sport, onPick, onClose }: { visible: bo
           <Text variant="heading" accessibilityRole="header">Link a booking</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} style={styles.close}><Icon name="close" size={22} /></Pressable>
         </View>
-        <Text variant="secondary" style={styles.intro}>{`Your upcoming ${sportLabel(sport).toLowerCase()} bookings. The game moves to the booking's time and court.`}</Text>
+        <Text variant="secondary" style={styles.intro}>{`Your upcoming ${sportName(sport).toLowerCase()} bookings. The game moves to the booking's time and court.`}</Text>
         <ScrollView>
           {rows.map((r) => (
             <Pressable key={r.id} accessibilityRole="button" onPress={() => onPick(r.id)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: "#F7F4ED" }]}>

@@ -37,12 +37,11 @@ const UNCERTAIN = "We couldn't confirm whether your game was posted. Check again
 
 /** The clubs read answers in turn with `answers` (the last one repeats). */
 function clubsServer(...answers: Answer[]) {
-  from.mockImplementation((table: string) => {
+  from.mockImplementation(() => {
     const chain: Record<string, unknown> = {};
     for (const m of ["select", "eq", "order", "in", "gte", "is"]) chain[m] = () => chain;
-    // the sports catalogue (its own read, #203/#205): empty, so the sports this version knows are used
     chain.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) =>
-      Promise.resolve(table === "sports" ? { data: [], error: null } : answers.length > 1 ? answers.shift()! : answers[0]).then(res, rej);
+      Promise.resolve(answers.length > 1 ? answers.shift()! : answers[0]).then(res, rej);
     return chain;
   });
 }
@@ -76,7 +75,7 @@ function fakePost(rpc: jest.Mock) {
   });
 }
 async function chooseTime() {
-  await fireEvent.press(screen.getByText("No booking, choose a time"));
+  await fireEvent.press(screen.getByText("No booking — choose a time"));
   await fireEvent.press(screen.getByText("Padel"));
   await fireEvent.press(screen.getByTestId("club-c1"));
   await fireEvent.press(screen.getByLabelText(bookingDays("Asia/Beirut", 2)[1].a11y));
@@ -118,6 +117,6 @@ it("a first load that fails is still an error page with Try again, and Try again
   expect(await screen.findByText("Try again")).toBeTruthy();
   expect(screen.queryByTestId("post-submit")).toBeNull();
   await fireEvent.press(screen.getByText("Try again"));
-  expect(await screen.findByText("No booking, choose a time")).toBeTruthy();
+  expect(await screen.findByText("No booking — choose a time")).toBeTruthy();
   expect(screen.queryByText("Try again")).toBeNull();
 });

@@ -66,7 +66,7 @@ describe("Blocked players page", () => {
     render(<BlockedList initial={[{ profile_id: "sami", name: "Sami" }]} />);
     fireEvent.click(screen.getByText("Unblock"));
     fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Unblock"));
-    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't reach MatchSlot. Check your connection and try again.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Couldn't reach CourtBook. Check your connection and try again.");
     expect(screen.getAllByText("Sami").length).toBe(1);
     expect(screen.queryByText("You unblocked Sami.")).toBeNull();
   });

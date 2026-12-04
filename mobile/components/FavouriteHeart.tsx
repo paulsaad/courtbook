@@ -25,8 +25,7 @@ export function FavouriteHeart({ clubId, clubName, userId }: { clubId: string; c
         setBusy(true);
         const r = await toggle(clubId, !favourite);
         setBusy(false);
-        // no answer: the change may have been saved (the list is re-read), so the title must not say "not saved" (A17, 2 Dec)
-        if (!r.ok && "failure" in r) Alert.alert(r.failure.kind === "network" ? "Not confirmed" : "Favourite not saved", r.failure.message);
+        if (!r.ok && "failure" in r) Alert.alert("Favourite not saved", r.failure.message);
       }}
       style={styles.heart} testID={`heart-${clubId}`}>
       <Icon name={v.pressed ? "heartFilled" : "heart"} size={24} color={v.pressed ? color.cedar : color.muted} />

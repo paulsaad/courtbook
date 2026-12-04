@@ -89,7 +89,6 @@ collected data. Change a row here and in `app.json` together, and App Store Conn
 | Contact Info → Phone Number | Yes (optional) | Yes | App Functionality | optional, for the club about a booking |
 | User Content → Emails or Text Messages | Yes | Yes | App Functionality | game chat (in-app messages between a game's players; Apple counts non-SMS messages here). Decided 1 Dec |
 | User Content → Other User Content | Yes | Yes | App Functionality | game notes, reports (with a copy of the reported content) |
-| User Content → Photos or Videos | Yes (optional) | Yes | App Functionality | optional profile picture (0101, B3), seen only by the player and their co-players in a game (until 30 days after it), never public; copied into a report as evidence. Picked from the system photo picker; no camera, no library access |
 | User Content → Customer Support | Yes | Yes | App Functionality | "Report an app problem / Suggest an improvement" (`send_feedback`) |
 | Identifiers → User ID | Yes | Yes | App Functionality | account ID |
 | Identifiers → Device ID | **Yes** (declared, decided 23 Nov) | No | App Functionality | native crash reports carry a random installation ID (§9 E2). No native filter is planned for it |
@@ -97,7 +96,7 @@ collected data. Change a row here and in `app.json` together, and App Store Conn
 | Diagnostics → Crash Data | Yes | No | App Functionality | Sentry error reports: no account, name, email or IP; error text withheld. Native crashes also carry an installation ID and device details (§9 E2) |
 | Other Data → Other Data Types | Yes | Yes | App Functionality | 18+ answer, sports and playing level, community-rules acceptance |
 | Location → Coarse Location | **Yes, for now** | No | App Functionality | Sentry derives country and city for app error reports. Remove this row only after the prepared Sentry change is applied **and verified** (§9 E2b). **Near me (M14, #20) does not add to this row:** the approximate position is used only on the phone to sort clubs and is never sent, and Apple does not count data processed only on the device as collected |
-| Health, Financial (payment) info, Sensitive info, Contacts, Browsing/Search history, Usage data, Performance data, Audio, Precise location | No | — | — | none collected |
+| Health, Financial (payment) info, Sensitive info, Contacts, Browsing/Search history, Usage data, Performance data, Audio/Photos, Precise location | No | — | — | none collected |
 
 Notes:
 - **App Functionality** includes "minimize app crashes" in Apple's definitions; there is no analytics use.
@@ -128,13 +127,12 @@ Notes:
 | Personal info → Other info (18+ answer, sports, level) | Yes | No | App functionality |
 | Financial info → Purchase history | Yes | No | App functionality |
 | Messages → Other in-app messages | Yes | **Yes** (only if you chat) | App functionality |
-| Photos and videos → Photos | Yes | **Yes** (only if you add a profile picture) | App functionality |
 | App activity → Other user-generated content (game notes, reports, feedback) | Yes | **Yes** | App functionality |
 | App info and performance → Crash logs | Yes | No | Analytics (to fix problems) |
 | App info and performance → Diagnostics | Yes | No | Analytics |
 | Device or other IDs | **Yes** (declared; §9 E2) | No | Analytics |
 | Location → Approximate location | **Yes, for now** (§9 E2b; derived by Sentry for error reports) | No | Analytics |
-| Precise location, Financial (payment info), Health, Videos, Audio, Files, Calendar, Contacts, Web browsing, Installed apps, Search history | No | — | — |
+| Precise location, Financial (payment info), Health, Photos/videos, Audio, Files, Calendar, Contacts, Web browsing, Installed apps, Search history | No | — | — |
 
 ## 4. Age rating and target audience
 

@@ -15,5 +15,5 @@ it("says Full, in the neutral colour, when no place is open", async () => {
 
 it("names the brand for screen readers", async () => {
   await render(<Brand />);
-  expect(screen.getByLabelText("MatchSlot")).toBeTruthy();
+  expect(screen.getByLabelText("CourtBook")).toBeTruthy();
 });

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Text } from "../../components/Text";
 import { KeyboardAware } from "../../components/KeyboardAware";
@@ -11,7 +12,7 @@ import { SignInPrompt } from "../../components/SignInPrompt";
 import { ChoiceRow, Field, JoinModeField, LevelRangeField, NoteField, Stepper } from "../../components/game/GameFields";
 import { useSession } from "../../lib/session";
 import { useOnline } from "../../lib/online";
-import { bookingDays } from "../../lib/days";
+import { bookingDays, sportName } from "../../lib/days";
 import { durationLabel } from "../../lib/courts";
 import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
 import {
@@ -21,7 +22,6 @@ import {
 import { newMessageId as newKey } from "../../lib/chat";
 import { color, radius, space } from "../../lib/theme";
 import { useSports } from "../../lib/sports";
-import { useSportName } from "../../lib/sportNames";
 import { NO_COURT } from "../../lib/gameFormat";
 
 const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed");
@@ -33,7 +33,7 @@ const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed"
  * checks — it never posts twice (lib/postGame.ts).
  */
 export default function PostGame() {
-  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
+  const insets = useSafeAreaInsets();   // A17: the last controls must clear Android's navigation bar (edge to edge)
   const params = useLocalSearchParams<{ booking?: string; club?: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
@@ -121,13 +121,13 @@ export default function PostGame() {
 
   return page(
     <KeyboardAware>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="post-game">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: space.xxxl * 2 + insets.bottom }]} keyboardShouldPersistTaps="handled" testID="post-game">
         {usable.length > 0 || booking ? (
           <Field label="Court" hint={booking ? "Club, sport and time come from your booking." : null}>
-            <ChoiceRow title="No booking, choose a time" detail="Arrange the court yourself" selected={!d.bookingId}
+            <ChoiceRow title="No booking — choose a time" detail="Arrange the court yourself" selected={!d.bookingId}
                        onPress={() => set({ bookingId: null, playersNeeded: d.bookingId ? 3 : d.playersNeeded })} testID="booking-none" />
             {(booking && !usable.includes(booking) ? [booking, ...usable] : usable).map((b) => (
-              <ChoiceRow key={b.id} title={`${sportLabel(b.sport)} · your booking`} detail={bookingLine(b)} selected={d.bookingId === b.id}
+              <ChoiceRow key={b.id} title={`${sportName(b.sport)} · your booking`} detail={bookingLine(b)} selected={d.bookingId === b.id}
                          onPress={() => set({ bookingId: b.id, sport: b.sport, playersNeeded: d.bookingId ? d.playersNeeded : 1 })} testID={`booking-${b.id}`} />
             ))}
           </Field>
@@ -143,7 +143,7 @@ export default function PostGame() {
             </View>
             <Field label="Sport">
               <View style={styles.wrap}>
-                {sports.map((s) => <Chip key={s} tone="sport" testID={`sport-${s}`} label={sportLabel(s)} selected={d.sport === s} onPress={() => set({ sport: s, clubId: clubs.data!.find((c) => c.id === d.clubId)?.sports.includes(s) ? d.clubId : null })} />)}
+                {sports.map((s) => <Chip key={s} tone="sport" testID={`sport-${s}`} label={sportName(s)} selected={d.sport === s} onPress={() => set({ sport: s, clubId: clubs.data!.find((c) => c.id === d.clubId)?.sports.includes(s) ? d.clubId : null })} />)}
               </View>
             </Field>
             {d.sport ? (

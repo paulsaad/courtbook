@@ -1,11 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { REFUND_DUE_NOTE, refundLines, type MoneyRow } from "@shared/checkoutTerms";
-import { isMissingFunction } from "./safety";
 
 export type BookingDetail = {
   id: string; club_id: string; status: string; start_at: string; end_at: string; price_usd: number | null; fee_usd: number | null;
-  hold_expires_at?: string | null;
   club: { name: string; slug: string; timezone: string; cancel_cutoff_hours: number; location_url: string | null; payment_mode: string | null; lat?: number | string | null; lng?: number | string | null };
   court: { name: string; sport: string } | null;
 };
@@ -18,7 +15,7 @@ export function useBooking(id: string | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("bookings")
-        .select("id, club_id, status, start_at, end_at, hold_expires_at, price_usd, fee_usd, clubs(name, slug, timezone, cancel_cutoff_hours, location_url, payment_mode, lat, lng), courts!bookings_court_id_fkey(name, sport)")
+        .select("id, club_id, status, start_at, end_at, price_usd, fee_usd, clubs(name, slug, timezone, cancel_cutoff_hours, location_url, payment_mode, lat, lng), courts!bookings_court_id_fkey(name, sport)")
         .eq("id", id!)
         .maybeSingle();
       if (error) throw error;
@@ -89,57 +86,14 @@ export function splitAgenda(rows: AgendaRow[], now = Date.now()) {
 }
 
 /** The payment behind a booking at a club that takes payment in the app (none for pay-at-the-club). */
-/** The player's own payment row for a booking. kind: 'fee_only' (Model 2: only the CourtBook fee online, M12.1) or
- *  'court_and_fee' (Model 1 demo clubs). provider 'simulated' means no real money. */
-export type BookingPayment = { id: string; status: string; total_usd: number | null; kind: "fee_only" | "court_and_fee" | string; provider: string };
 export function usePayment(bookingId: string | undefined) {
   return useQuery({
     queryKey: ["payment", bookingId],
     enabled: !!bookingId,
     queryFn: async () => {
-      // "*", not a column list: `kind` exists only from 0105 on, and naming it would break this screen against a database
-      // without it (Model 1 demo bookings). Missing → "court_and_fee", the only kind before 0105.
-      const { data, error } = await supabase.from("payments").select("*").eq("booking_id", bookingId!).maybeSingle();
+      const { data, error } = await supabase.from("payments").select("status, total_usd").eq("booking_id", bookingId!).maybeSingle();
       if (error) throw error;
-      if (!data) return null;
-      const r = data as Record<string, unknown>;
-      return { id: String(r.id), status: String(r.status), total_usd: r.total_usd == null ? null : Number(r.total_usd),
-        kind: typeof r.kind === "string" ? r.kind : "court_and_fee", provider: String(r.provider ?? "") } as BookingPayment;
+      return data as { status: string; total_usd: number | null } | null;
     },
   });
-}
-
-/**
- * Money owed back and refunded on the player's own booking (my_booking_money, 0114): one row per currency
- * {currency, kept, owed_back, refunded}; no rows = nothing on record. Amounts in different currencies are never added
- * and never assumed to be USD. The function missing (a database before 0114) → "unavailable" (nothing is shown); any
- * other failure is an error, so the screen says it couldn't check — never "nothing owed".
- */
-export type BookingMoneyRead = { kind: "unavailable" } | { kind: "ok"; rows: MoneyRow[] };
-type MoneyRpc = (args: { p_booking: string }) => PromiseLike<{ data: unknown; error: unknown }>;
-export async function fetchBookingMoney(bookingId: string, rpc: MoneyRpc = (args) => supabase.rpc("my_booking_money", { p_booking: args.p_booking })): Promise<BookingMoneyRead> {
-  const { data, error } = await rpc({ p_booking: bookingId });
-  if (error) { if (isMissingFunction(error)) return { kind: "unavailable" }; throw error; }
-  const list = (Array.isArray(data) ? data : data ? [data] : []) as Record<string, unknown>[];
-  const rows: MoneyRow[] = [];
-  for (const r of list) {
-    const currency = typeof r.currency === "string" && r.currency.trim() ? r.currency.trim() : null;
-    const kept = Number(r.kept ?? 0), owedBack = Number(r.owed_back ?? 0), refunded = Number(r.refunded ?? 0);
-    // a row without its currency, or with an amount that isn't a number, can't be shown truthfully: an error, not zero
-    if (!currency || ![kept, owedBack, refunded].every(Number.isFinite)) throw new Error("my_booking_money: unreadable row");
-    rows.push({ currency, kept, owedBack, refunded });
-  }
-  return { kind: "ok", rows };
-}
-export function useBookingMoney(bookingId: string | undefined) {
-  return useQuery({ queryKey: ["booking-money", bookingId], enabled: !!bookingId, queryFn: () => fetchBookingMoney(bookingId!) });
-}
-
-export const REFUND_CHECK_FAILED = { label: "Refunds", value: "Couldn't check", note: "We couldn't check for a refund due on this booking. Open it again to check." };
-/** The refund rows shown on a booking, whatever its status: one per currency and kind (due / refunded); "couldn't
- *  check" when the read failed; nothing while loading or before 0114. */
-export function refundRows(read: "loading" | "failed" | "ready", r: BookingMoneyRead | undefined): { label: string; value: string; note?: string }[] {
-  if (read === "failed") return [REFUND_CHECK_FAILED];
-  if (read === "loading" || !r || r.kind === "unavailable") return [];
-  return refundLines(r.rows).map((l) => ({ label: l.label, value: l.amount, note: l.label === "Refund due to you" ? REFUND_DUE_NOTE : undefined }));
 }

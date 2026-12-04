@@ -5,7 +5,7 @@ import { sendCodeError, verifyCodeError } from "@/lib/authText";
 import { useRouter, useSearchParams } from "next/navigation";
 import { safeNextPath } from "@/lib/safeNext";
 import { createClient } from "@/lib/supabase/client";
-import { BrandLogoLight } from "@/components/Brand";
+import { Cedar } from "@/components/Brand";
 import { reportAuthError } from "@/lib/report";
 import { LegalLinks } from "@/components/legal";
 
@@ -69,11 +69,8 @@ export default function LoginForm() {
   const primary = "rounded-xl bg-action px-4 py-3.5 text-base font-medium text-white disabled:opacity-50";
 
   return (
-    // As the app's sign-in (review 3 Dec): the logo first, content from near the top rather than floating mid-screen on
-    // a phone; centred again on tall desktop windows
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-start gap-5 p-6 pt-8 md:justify-center">
-      <BrandLogoLight size={156} />
-      <h1 className="text-center text-2xl font-extrabold tracking-tight">Sign in to MatchSlot</h1>
+    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center gap-5 p-6">
+      <div className="flex items-center gap-2"><Cedar size={26} /><h1 className="text-2xl font-extrabold tracking-tight">Sign in to CourtBook</h1></div>
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
       {state !== "sent" && (
         <>
@@ -104,7 +101,7 @@ export default function LoginForm() {
         <form onSubmit={send} className="flex flex-col gap-3">
           <input type="email" aria-label="Email" required autoComplete="email" inputMode="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className={input} />
           <button type="submit" disabled={state === "sending"} className={primary}>{state === "sending" ? "Sending…" : "Send sign-in email"}</button>
-          <p className="text-center text-xs text-muted">No password. We email you a code. Once per phone: you stay signed in.</p>
+          <p className="text-center text-xs text-muted">No password. We email you a code. Once per phone — you stay signed in.</p>
         </form>
       )}
       <LegalLinks className="justify-center" />

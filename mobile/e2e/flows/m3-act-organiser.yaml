@@ -1,7 +1,7 @@
 # M3 actions 4/5 — Emma organises game B (her court booking): declines one request, accepts the other.
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
-- openLink: "matchslot-staging://game/${GB}"
+- openLink: "courtbook-staging://game/${GB}"
 - extendedWaitUntil: { visible: { id: "game-detail" }, timeout: 30000 }
 - extendedWaitUntil: { visible: "(?i)requests \\(2\\)", timeout: 20000 }
 - scrollUntilVisible: { element: "Decline", direction: DOWN }

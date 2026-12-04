@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Local pilot build, 26 Nov: a signed-in player who reached /login?next=/me saw "Sign in to MatchSlot" again.
+ * Local pilot build, 26 Nov: a signed-in player who reached /login?next=/me saw "Sign in to CourtBook" again.
  * They now go straight on to the safe `next`; signed-out visitors get the form as before.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";

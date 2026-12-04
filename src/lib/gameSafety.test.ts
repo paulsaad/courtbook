@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  blockedRows, blockPlayer, PHOTO_REPORT_NOTE, photoReportNote, REPORT_NOTE_MAX, reportPlayerPhoto, REPORT_REASONS, reportMessage, SAFETY_OFFLINE, SAFETY_UNAVAILABLE, SAFETY_UNKNOWN, safetyError, unblockPlayer,
+  blockedRows, blockPlayer, REPORT_NOTE_MAX, REPORT_REASONS, reportMessage, SAFETY_OFFLINE, SAFETY_UNAVAILABLE, SAFETY_UNKNOWN, safetyError, unblockPlayer,
 } from "./gameSafety";
 
 const ok = () => vi.fn(async () => ({ data: null, error: null }));
@@ -53,21 +53,5 @@ describe("website report and block: same rules as the app", () => {
     const rows = blockedRows([{ profile_id: "p-2", name: "Sami", created_at: "2026-11-20", phone: "+96170000000", email: "s@example.com" }]);
     expect(rows).toEqual([{ profile_id: "p-2", name: "Sami" }]);
     expect(blockedRows(null)).toEqual([]);
-  });
-});
-
-describe("reporting a profile photo (MatchSlot launch requirement)", () => {
-  it("is a player report for 'inappropriate', which keeps a copy of the photo (0101); the note says what was reported", async () => {
-    const rpc = vi.fn(async () => ({ data: null, error: null }));
-    expect(await reportPlayerPhoto(rpc, "p-9", "  nudity  ")).toBeNull();
-    expect(rpc).toHaveBeenCalledWith("report_content", { p_kind: "player", p_target: "p-9", p_reason: "inappropriate", p_note: "Profile photo: nudity" });
-  });
-  it("an empty note still names the photo; a long one is cut to the database's limit", () => {
-    expect(photoReportNote("   ")).toBe(PHOTO_REPORT_NOTE);
-    expect(photoReportNote("x".repeat(REPORT_NOTE_MAX + 10))).toHaveLength(REPORT_NOTE_MAX);
-  });
-  it("refusals use the same sentences as other reports", async () => {
-    const rpc = vi.fn(async () => ({ data: null, error: { message: "bad_target" } }));
-    expect(await reportPlayerPhoto(rpc, "me", "")).toBe("You can't report or block yourself.");
   });
 });

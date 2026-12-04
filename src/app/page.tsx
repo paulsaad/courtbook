@@ -6,7 +6,7 @@ import { loadRefDataChecked as loadRefData } from "@/lib/refData";
 import { nowMs } from "@/lib/time";
 import InstallHint from "@/components/InstallHint";
 import HomeClient from "@/components/HomeClient";
-import { BrandBanner, Emblem } from "@/components/Brand";
+import { Cedar } from "@/components/Brand";
 import { IconBell } from "@/components/Icons";
 import type { OpenMatch } from "@/components/Discover";
 import type { AgendaRow } from "@/lib/agenda";
@@ -22,8 +22,8 @@ export default async function Home() {
   if (!user) {
     return (
       <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl flex-col gap-4 p-5 pt-12">
-        <header className="flex items-center justify-between gap-3">
-          <h1 className="min-w-0 flex-1"><BrandBanner /></h1>
+        <header className="flex items-center justify-between">
+          <h1 className="flex items-center gap-2 text-[30px] font-extrabold tracking-tight"><Cedar size={24} />CourtBook</h1>
           {/* phones and tablets only: from 1024 px the top bar has the Sign in button */}
           <Link href="/login" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full bg-turf px-5 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf lg:hidden">Sign in</Link>
         </header>
@@ -49,7 +49,7 @@ export default async function Home() {
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl flex-col gap-3.5 p-5 pt-10">
       <header className="flex items-center justify-between">
-        <h1 className="flex items-center gap-2 text-[28px] font-extrabold tracking-tight"><Emblem size={32} />{firstName ? `Hello ${firstName}` : "MatchSlot"}</h1>
+        <h1 className="flex items-center gap-2 text-[28px] font-extrabold tracking-tight"><Cedar size={24} />{firstName ? `Hello ${firstName}` : "CourtBook"}</h1>
         {/* phones and tablets only: from 1024 px the top bar has the notification bell */}
         <Link href="/notifications" aria-label="Activity" className="relative flex h-11 w-11 items-center justify-center rounded-full border border-grid bg-white lg:hidden">
           <IconBell size={24} />

@@ -3,7 +3,6 @@ import { supabase } from "./supabase";
 import type { Failure } from "./errors";
 import { gameFailure } from "./gameErrors";
 import { GAME_WRITES_AVAILABLE } from "./gameActions";
-import { APP_NAME, SUPPORT_EMAIL } from "./brand";
 
 /**
  * Report, block, community rules and Help & Feedback (docs/m3/05-architecture.md §5.6; UX §4.6).
@@ -57,22 +56,6 @@ export const REPORT_REASONS: { key: ReportReason; label: string }[] = [
   { key: "other", label: "Something else" },
 ];
 export const REPORT_NOTE_MAX = 500;
-
-/**
- * B3: reporting a player can name their profile picture. The server copies the reported player's photo into every
- * player report as evidence (0101), so this needs no new reason in the database: it is sent as "inappropriate" with
- * the note starting "Profile photo." so the moderator knows what to look at.
- */
-export type ReportChoice = ReportReason | "photo";
-export const PHOTO_REPORT = { key: "photo" as const, label: "Inappropriate profile photo" };
-export const PLAYER_REPORT_REASONS: { key: ReportChoice; label: string }[] = [
-  ...REPORT_REASONS.slice(0, 3), PHOTO_REPORT, ...REPORT_REASONS.slice(3),
-];
-export function reportArgs(choice: ReportChoice, note: string): { reason: ReportReason; note: string } {
-  if (choice !== "photo") return { reason: choice, note };
-  const n = note.trim();
-  return { reason: "inappropriate", note: `Profile photo.${n ? ` ${n}` : ""}`.slice(0, REPORT_NOTE_MAX) };
-}
 export const REPORT_THANKS = "Thanks for reporting this. We review every report and act when our community rules are broken.";
 export const REPORT_BLOCK_OFFER = "You can also block this player now.";
 export const REPORT_DANGER = "If anyone is in danger, contact the police or emergency services now.";
@@ -145,10 +128,9 @@ export function useBlockedPlayers(enabled: boolean) {
   });
 }
 
-/** After a block or unblock: my list, every board and game (blocked organisers' games are hidden), and photo visibility. */
+/** After a block or unblock: my list, and every board and game (blocked organisers' games are hidden). */
 export function afterBlockChange(qc: ReturnType<typeof useQueryClient>) {
-  // photo-versions: a blocked player's photo is gone from every open game and chat at once (review of #194, 3 Dec)
-  for (const k of [blockedKey, ["games"], ["club-games"], ["game"], ["photo-versions"]]) void qc.invalidateQueries({ queryKey: k });
+  for (const k of [blockedKey, ["games"], ["club-games"], ["game"]]) void qc.invalidateQueries({ queryKey: k });
 }
 
 /**
@@ -176,10 +158,10 @@ export type FeedbackKind = "app_problem" | "suggestion";
 export const FEEDBACK_MAX = 1000;
 export const FEEDBACK_TEXT: Record<FeedbackKind, { title: string; prompt: string }> = {
   app_problem: { title: "Report an app problem", prompt: "What happened? What did you tap, and what did you expect?" },
-  suggestion: { title: "Suggest an improvement", prompt: `What would make ${APP_NAME} better for you?` },
+  suggestion: { title: "Suggest an improvement", prompt: "What would make CourtBook better for you?" },
 };
-export const FEEDBACK_THANKS = `Thanks. Only the ${APP_NAME} team sees this.`;
-export const CONTACT_EMAIL = SUPPORT_EMAIL;
+export const FEEDBACK_THANKS = "Thanks. Only the CourtBook team sees this.";
+export const CONTACT_EMAIL = "courtbook.contact@gmail.com";
 
 /** What the team needs to look into a problem: platform, version and update. Nothing about the person. */
 export function feedbackContext(os: string, build: { label: string; value: string }[]): string {
@@ -211,7 +193,7 @@ export function useRecentPlayers(enabled: boolean) {
 }
 
 export const SUSPENDED_TITLE = "Account suspended";
-export const SUSPENDED_TEXT = `You can't post, join or message for now. Contact ${SUPPORT_EMAIL}.`;
+export const SUSPENDED_TEXT = "You can't post, join or message for now. Contact courtbook.contact@gmail.com.";
 
 /** Argument names as on the draft (checked by the unit tests against the SQL file). */
 export const SAFETY_RPC_ARGS = {

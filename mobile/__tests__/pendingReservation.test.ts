@@ -3,7 +3,7 @@ jest.mock("../lib/secureStorage", () => ({ ChunkedSecureStore: {} }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "unused" }));
 import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
 import { CALL_TIMEOUT_MS } from "../lib/reserve";
-import { MESSAGES, PendingReservations, ownerBoundLookup, QUIET_MS, RECHECK_MS, SEND_WINDOW_MS, SERVER_STATEMENT_TIMEOUT_MS, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
+import { MESSAGES, PendingReservations, QUIET_MS, RECHECK_MS, SEND_WINDOW_MS, SERVER_STATEMENT_TIMEOUT_MS, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
 
 /**
  * The unresolved-reservation store on its own, with a fake phone storage, a fake database and a
@@ -18,13 +18,9 @@ function world() {
   let online = true;
   let n = 0;
   const reserveCalls: Attempt[] = [];
-  const reserveAuth: string[] = [];          // the token each reservation was sent with
-  let latest: PendingReservations | null = null;
-  let sessionOverride: { id: string | null } | null = null;   // the phone's stored session, when a test switches it
   let authLost = 0;
   let failWrites = false;
   const lookups: string[] = [];
-  const lookupAuth: string[] = [];          // the token each recovery read was sent with
   let nextReserve: (a: Attempt) => Promise<ReserveResult> = async () => ({ kind: "uncertain", failure: { kind: "network", message: "x" } as never });
   let nextLookup: (t: string) => Promise<Lookup> = async (t) => {
     const b = db.bookings.get(t);
@@ -36,30 +32,18 @@ function world() {
       setItem: async (k, v) => { if (failWrites) throw new Error("keychain unavailable"); disk.set(k, v); },
       removeItem: async (k) => { disk.delete(k); },
     },
-    reserve: (a, auth) => { reserveCalls.push(a); reserveAuth.push(auth.token); return nextReserve(a); },
-    // the stored session follows the store's signed-in account (as the app's session does), unless a test switches it
-    session: async () => {
-      const id = sessionOverride ? sessionOverride.id : latest?.getState().userId ?? null;
-      return id ? { userId: id, token: `jwt-${id}` } : null;
-    },
-    // as the real ownerBoundLookup: only when the stored session is the owner's (checked without an extra await)
-    lookup: (t, owner) => {
-      const id = sessionOverride ? sessionOverride.id : latest?.getState().userId ?? null;
-      if (id !== owner) return Promise.resolve({ kind: "not-asked" as const });
-      lookups.push(t); lookupAuth.push(`jwt-${id}`); return nextLookup(t);
-    },
+    reserve: (a) => { reserveCalls.push(a); return nextReserve(a); },
+    lookup: (t) => { lookups.push(t); return nextLookup(t); },
     newAttempt: (a) => ({ ...a, token: `tok-${++n}` }),
     isOnline: () => online,
     now: () => clock,
     onAuthLost: () => { authLost++; },
   };
   return {
-    disk, db, deps, reserveCalls, lookups, lookupAuth,
+    disk, db, deps, reserveCalls, lookups,
     authLost: () => authLost,
     failWrites: (v: boolean) => { failWrites = v; },
-    store: () => (latest = new PendingReservations(deps)),
-    reserveAuth,
-    sessionAs: (id: string | null) => { sessionOverride = { id }; },
+    store: () => new PendingReservations(deps),
     tick: (ms: number) => { clock += ms; },
     setOnline: (v: boolean) => { online = v; },
     onReserve: (f: typeof nextReserve) => { nextReserve = f; },
@@ -86,7 +70,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     w.onReserve(async () => { onDiskWhenSent = w.disk.get(storageKey("u1")); return noAnswer(); });
     w.setOnline(true);
     w.onLookup(unreachable);
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     expect(onDiskWhenSent && JSON.parse(onDiskWhenSent).token).toBe("tok-1");
     s.dispose();
   });
@@ -96,7 +80,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     const first = w.store();
     await first.setUser("u1");
     w.onReserve(() => new Promise(() => {})); // never answers: the app dies here
-    void first.submit(sel(), "u1");
+    void first.submit(sel());
     await settle();
     first.dispose();
     w.db.bookings.set("tok-1", { id: "b1", status: "confirmed" }); // the request had reached the database
@@ -116,7 +100,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     await first.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(unreachable);
-    await first.submit(sel(), "u1");
+    await first.submit(sel());
     first.dispose();
     const lookupsBefore = w.lookups.length;
     w.setOnline(false);
@@ -142,7 +126,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(unreachable);
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     const lookupsBefore = w.lookups.length;
     w.onLookup(async () => { throw new Error("must not look up under another account"); });
     await s.setUser("u2");
@@ -152,7 +136,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     expect(w.lookups.length).toBe(lookupsBefore);
     // u2 may reserve; u1's attempt stays stored
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b-u2", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
-    expect(await s.submit(sel("other|18:00|60"), "u2")).toBe("sent");
+    expect(await s.submit(sel("other|18:00|60"))).toBe("sent");
     expect(w.disk.has(storageKey("u1"))).toBe(true);
     w.db.bookings.set("tok-1", { id: "b-u1", status: "confirmed" });
     w.onLookup(async (t) => (w.db.bookings.has(t) ? { kind: "found", bookingId: w.db.bookings.get(t)!.id, status: "confirmed" } : { kind: "absent" }));
@@ -171,9 +155,9 @@ describe("3 — nothing else can be reserved while it is unresolved", () => {
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(unreachable);
-    await s.submit(sel(), "u1");
-    expect(await s.submit(sel("court|18:00|90"), "u1")).toBe("blocked");
-    expect(await s.submit(sel("k9|18:00|60", "club-2"), "u1")).toBe("blocked");
+    await s.submit(sel());
+    expect(await s.submit(sel("court|18:00|90"))).toBe("blocked");
+    expect(await s.submit(sel("k9|18:00|60", "club-2"))).toBe("blocked");
     expect(w.reserveCalls).toHaveLength(1);
     s.dispose();
   });
@@ -183,9 +167,9 @@ describe("3 — nothing else can be reserved while it is unresolved", () => {
     const s = w.store();
     await s.setUser("u1");
     w.onReserve(() => new Promise(() => {}));
-    void s.submit(sel(), "u1");
+    void s.submit(sel());
     await settle();
-    expect(await s.submit(sel("k9|18:00|60", "club-2"), "u1")).toBe("blocked");
+    expect(await s.submit(sel("k9|18:00|60", "club-2"))).toBe("blocked");
     expect(w.reserveCalls).toHaveLength(1);
     s.dispose();
   });
@@ -198,7 +182,7 @@ describe("4 — checking again is safe", () => {
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(unreachable);
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     await Promise.all([s.check(), s.check(), s.check()]);
     expect(w.reserveCalls).toHaveLength(1);
     expect(new Set(w.lookups)).toEqual(new Set(["tok-1"]));
@@ -210,7 +194,7 @@ describe("4 — checking again is safe", () => {
     const s = w.store();
     await s.setUser("u1");
     w.onReserve(() => new Promise(() => {}));
-    void s.submit(sel(), "u1");
+    void s.submit(sel());
     await settle();
     await s.check();
     expect(w.lookups).toHaveLength(0);
@@ -223,12 +207,12 @@ describe("4 — checking again is safe", () => {
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(async () => ({ kind: "absent" }));
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     w.tick(QUIET_MS);
     await s.check();
     expect(s.getState().outcome).toMatchObject({ kind: "not-booked" });
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b2", paymentId: null, holdExpiresAt: null, already: true, confirmed: true } }));
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     expect(w.reserveCalls.map((a) => a.token)).toEqual(["tok-1", "tok-1"]);
     s.dispose();
   });
@@ -242,7 +226,7 @@ describe("5 — a timeout or a dropped connection never means 'nothing was reser
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(unreachable);
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     w.tick(10 * 60_000);
     await s.check();
     expect(s.getState().phase).toBe("uncertain");
@@ -264,7 +248,7 @@ describe("5 — a timeout or a dropped connection never means 'nothing was reser
     let calls = 0;
     // the abandoned request commits a few seconds after the phone gave up
     w.onLookup(async () => (++calls === 1 ? { kind: "absent" } : { kind: "found", bookingId: "late", status: "confirmed" }));
-    await s.submit(sel(), "u1"); // looked up at once: absent
+    await s.submit(sel()); // looked up at once: absent
     expect(s.getState().phase).toBe("uncertain");
     expect(s.getState().note).toBe(MESSAGES.settling);
     expect(s.getState().outcome).toBeNull();
@@ -279,7 +263,7 @@ describe("5 — a timeout or a dropped connection never means 'nothing was reser
     const first = w.store();
     await first.setUser("u1");
     w.onReserve(() => new Promise(() => {}));
-    void first.submit(sel(), "u1");
+    void first.submit(sel());
     await settle();
     first.dispose();
     w.onLookup(async () => ({ kind: "absent" }));
@@ -301,7 +285,7 @@ describe("6 — cleared only when the outcome is established", () => {
     const s = w.store();
     await s.setUser("u1");
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     expect(s.mine()).toBeNull();
     expect(w.disk.size).toBe(0);
     expect(s.getState().outcome).toMatchObject({ kind: "booked", bookingId: "b1", status: "confirmed" });
@@ -312,7 +296,7 @@ describe("6 — cleared only when the outcome is established", () => {
     const s = w.store();
     await s.setUser("u1");
     w.onReserve(async () => ({ kind: "refused", failure: { kind: "refused", message: "That slot was just taken." } as never }));
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     expect(s.mine()).toBeNull();
     expect(w.disk.size).toBe(0);
     expect(s.getState().outcome).toMatchObject({ kind: "not-booked", message: "That slot was just taken." });
@@ -324,13 +308,13 @@ describe("6 — cleared only when the outcome is established", () => {
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(async () => ({ kind: "absent" }));
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     expect(w.disk.size).toBe(1);
     w.tick(QUIET_MS);
     await s.check();
     expect(w.disk.size).toBe(0);
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b9", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
-    expect(await s.submit(sel("k9|18:00|60", "club-2"), "u1")).toBe("sent");
+    expect(await s.submit(sel("k9|18:00|60", "club-2"))).toBe("sent");
   });
 
   test("an unreadable stored attempt is discarded rather than crashing the app", async () => {
@@ -350,7 +334,7 @@ describe("review corrections (2026-11-14)", () => {
     await s.setUser("u1");
     w.failWrites(true);
     w.onReserve(async () => { throw new Error("must not send"); });
-    expect(await s.submit(sel(), "u1")).toBe("not-saved");
+    expect(await s.submit(sel())).toBe("not-saved");
     expect(w.reserveCalls).toHaveLength(0);
     expect(s.mine()).toBeNull();
     expect(s.getState().phase).toBe("idle");
@@ -358,7 +342,7 @@ describe("review corrections (2026-11-14)", () => {
     // storage works again → the same tap goes through normally
     w.failWrites(false);
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
-    expect(await s.submit(sel(), "u1")).toBe("sent");
+    expect(await s.submit(sel())).toBe("sent");
     expect(w.reserveCalls).toHaveLength(1);
   });
 
@@ -368,7 +352,7 @@ describe("review corrections (2026-11-14)", () => {
     await s.setUser("u1");
     w.onReserve(async () => ({ kind: "uncertain", failure: { kind: "auth", message: "Your session has ended. Sign in again to continue." } as never }));
     w.onLookup(unreachable);
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     await settle();
     expect(w.lookups).toHaveLength(0); // no lookup with a dead session: it could only fail
     expect(s.mine()?.token).toBe("tok-1");
@@ -392,7 +376,7 @@ describe("review corrections (2026-11-14)", () => {
     await s.setUser("u1");
     w.onReserve(noAnswer);
     w.onLookup(async () => ({ kind: "unreachable", auth: true }));
-    await s.submit(sel(), "u1");
+    await s.submit(sel());
     w.tick(10 * 60_000);
     await s.check();
     expect(s.mine()?.token).toBe("tok-1");
@@ -408,391 +392,5 @@ describe("review corrections (2026-11-14)", () => {
     expect(SERVER_STATEMENT_TIMEOUT_MS).toBe(8_000); // live: authenticated statement_timeout=8s
     expect(QUIET_MS).toBeGreaterThanOrEqual(SERVER_STATEMENT_TIMEOUT_MS * 3);
     expect(CALL_TIMEOUT_MS).toBeGreaterThan(SERVER_STATEMENT_TIMEOUT_MS);
-  });
-});
-
-describe("review of #197 (3 Dec): a reservation is sent only as the account that chose it", () => {
-  test("sent with that account's own token", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    w.onReserve(noAnswer);
-    await s.submit(sel(), "u1");
-    expect(w.reserveAuth).toEqual(["jwt-u1"]);
-  });
-
-  test("another account is signed in by the time the attempt is written: nothing is sent; the unsent attempt is withdrawn", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    const write = w.deps.storage.setItem;
-    w.deps.storage.setItem = async (k, v) => { await write(k, v); w.sessionAs("u2"); };   // B signs in during the write
-    await expect(s.submit(sel(), "u1")).resolves.toBe("signed-out");
-    expect(w.reserveCalls).toEqual([]);
-    expect(w.disk.get(storageKey("u1"))).toBeUndefined();
-    expect(s.getState().pending).toBeNull();
-  });
-
-  test("signed out during the write: nothing is sent", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    const write = w.deps.storage.setItem;
-    w.deps.storage.setItem = async (k, v) => { await write(k, v); w.sessionAs(null); };
-    await expect(s.submit(sel(), "u1")).resolves.toBe("signed-out");
-    expect(w.reserveCalls).toEqual([]);
-  });
-
-  test("the store moved to another account during the write: nothing is sent, and that account's state is untouched", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    const write = w.deps.storage.setItem;
-    w.deps.storage.setItem = async (k, v) => { await write(k, v); await s.setUser("u2"); };
-    await expect(s.submit(sel(), "u1")).resolves.toBe("signed-out");
-    expect(w.reserveCalls).toEqual([]);
-    expect(s.getState().userId).toBe("u2");
-    expect(s.getState().pending).toBeNull();
-  });
-});
-
-describe("review of #197 (3 Dec, second round): the owner is the account that chose the selection, never inferred after a wait", () => {
-  // A slow phone storage: setUser's initial read is held until the test releases it.
-  function slowRead(w: ReturnType<typeof world>) {
-    let release: () => void = () => {};
-    const gate = new Promise<void>((r) => { release = r; });
-    const read = w.deps.storage.getItem;
-    w.deps.storage.getItem = async (k) => { await gate; return read(k); };
-    return () => release();
-  }
-
-  test("A taps Reserve while A's stored attempt is still being read, B signs in: nothing is saved or sent for anyone", async () => {
-    const w = world();
-    const s = w.store();
-    const release = slowRead(w);
-    void s.setUser("u1");                       // A's initial read outstanding
-    const r = s.submit(sel(), "u1");            // A taps Reserve
-    await settle();
-    void s.setUser("u2");                       // B signs in before the read finishes
-    release();
-    await expect(r).resolves.toBe("signed-out");
-    await settle();
-    expect(w.reserveCalls).toEqual([]);
-    expect(w.disk.has(storageKey("u2"))).toBe(false);
-    expect(w.disk.has(storageKey("u1"))).toBe(false);
-    expect(s.mine()).toBeNull();
-  });
-
-  test("B's own later Reserve works normally, sent with B's token", async () => {
-    const w = world();
-    const s = w.store();
-    const release = slowRead(w);
-    void s.setUser("u1");
-    const a = s.submit(sel(), "u1");
-    void s.setUser("u2");
-    release();
-    await a;
-    w.onReserve(async () => ({ kind: "uncertain", failure: { kind: "network", message: "x" } as never }));
-    await expect(s.submit(sel("court|18:00|60"), "u2")).resolves.toBe("sent");
-    expect(w.reserveAuth).toEqual(["jwt-u2"]);
-    expect(s.mine()?.userId).toBe("u2");
-  });
-
-  test("a stale caller naming another account than the signed-in one is refused, with the store idle", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u2");
-    await expect(s.submit(sel(), "u1")).resolves.toBe("signed-out");
-    expect(w.reserveCalls).toEqual([]);
-    expect(w.disk.size).toBe(0);
-  });
-
-  test("A → B → A while A's read is outstanding: the tap made before the switch is dropped, nothing is sent", async () => {
-    const w = world();
-    const s = w.store();
-    const release = slowRead(w);
-    void s.setUser("u1");
-    const r = s.submit(sel(), "u1");
-    void s.setUser("u2");
-    void s.setUser("u1");
-    release();
-    await expect(r).resolves.toBe("signed-out");
-    await settle();
-    expect(w.reserveCalls).toEqual([]);
-    expect(w.disk.has(storageKey("u1"))).toBe(false);
-    // A taps again on the screen as it now is: that goes out as A.
-    await expect(s.submit(sel(), "u1")).resolves.toBe("sent");
-    expect(w.reserveAuth).toEqual(["jwt-u1"]);
-  });
-
-  test("B's own unresolved attempt is read before B's Reserve goes out, even when A's read was still running at the tap", async () => {
-    const w = world();
-    // B left an unresolved attempt on this phone earlier.
-    const earlier = w.store();
-    await earlier.setUser("u2");
-    await earlier.submit(sel("court|10:00|60"), "u2");
-    expect(w.disk.has(storageKey("u2"))).toBe(true);
-    const gates: Record<string, () => void> = {};
-    const read = w.deps.storage.getItem;
-    w.deps.storage.getItem = async (k) => { await new Promise<void>((r) => { gates[k] = r; }); return read(k); };
-    const s = w.store();
-    void s.setUser("u1");
-    await settle();
-    void s.setUser("u2");                        // B signs in while A's read is outstanding
-    await settle();
-    const r = s.submit(sel(), "u2");             // B taps Reserve
-    gates[storageKey("u1")]();                   // A's (now stale) read finishes first
-    await settle();
-    expect(w.reserveCalls.length).toBe(1);       // only the earlier run's call: nothing new sent yet
-    gates[storageKey("u2")]();
-    await expect(r).resolves.toBe("blocked");    // one unresolved reservation at a time
-    expect(w.reserveCalls.length).toBe(1);
-  });
-});
-
-
-describe("review of #197 (round 3): one ownership invariant across every asynchronous boundary", () => {
-  /** A reserve call the test answers when it wants. */
-  function heldReserve(w: ReturnType<typeof world>) {
-    const answers: ((r: ReserveResult) => void)[] = [];
-    w.onReserve(() => new Promise<ReserveResult>((r) => { answers.push(r); }));
-    return (r: ReserveResult) => answers.shift()!(r);
-  }
-  const noAnswerAuth: ReserveResult = { kind: "uncertain", failure: { kind: "auth", message: "x" } as never };
-  const refused: ReserveResult = { kind: "refused", failure: { kind: "slot_taken", message: "That time was just taken." } as never };
-  const reserved: ReserveResult = { kind: "reserved", value: { bookingId: "bk-1", confirmed: true } } as never;
-  const stored = (w: ReturnType<typeof world>, u: string) => { const raw = w.disk.get(storageKey(u)); return raw ? JSON.parse(raw) : null; };
-
-  test("A's send has no answer and its session is refused after B signed in: B is not signed out, B's state untouched, A's attempt kept with the later quiet time", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    const answer = heldReserve(w);
-    const a = s.submit(sel(), "u1");
-    await settle();
-    const before = stored(w, "u1").quietAfter;
-    await s.setUser("u2");
-    w.tick(5_000);
-    answer(noAnswerAuth);
-    await a;
-    await settle();
-    expect(w.authLost()).toBe(0);                                  // B is never signed out for A's attempt
-    expect(s.getState()).toMatchObject({ userId: "u2", pending: null, phase: "idle", note: null });
-    expect(stored(w, "u1").token).toBe("tok-1");                   // kept for its owner
-    expect(before).toBe(1_000_000 + SEND_WINDOW_MS + QUIET_MS);
-    expect(stored(w, "u1").quietAfter).toBe(1_005_000 + QUIET_MS);  // updated from the moment the send ended
-  });
-
-  test("A's late answer never unlocks B's own send in flight (busy belongs to B's generation)", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    const answer = heldReserve(w);
-    const a = s.submit(sel(), "u1");
-    await settle();
-    await s.setUser("u2");
-    const b = s.submit(sel("k2|18:00|60"), "u2");                  // B sends: held too
-    await settle();
-    answer(refused);                                               // A's answer arrives first
-    await a;
-    await settle();
-    expect(await s.submit(sel("k3|19:00|60"), "u2")).toBe("blocked");   // B's send still holds the slot
-    expect(s.getState().phase).toBe("sending");
-    answer(noAnswer() as never);
-    await b;
-  });
-
-  test("A→B→A: the first epoch's late answer never overwrites or removes the newer attempt of the same account", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    const answer = heldReserve(w);
-    const old = s.submit(sel(), "u1");                             // tok-1, held
-    await settle();
-    await s.setUser("u2");
-    // the database had in fact booked tok-1; back on A, the stored tok-1 is looked up and settled
-    w.db.bookings.set("tok-1", { id: "bk-1", status: "confirmed" });
-    await s.setUser("u1");
-    await settle();
-    expect(s.getState().outcome).toMatchObject({ kind: "booked", bookingId: "bk-1" });
-    expect(stored(w, "u1")).toBeNull();
-    // A reserves again: tok-2, held
-    const fresh = s.submit(sel("k2|18:00|60"), "u1");
-    await settle();
-    expect(stored(w, "u1").token).toBe("tok-2");
-    answer(noAnswer() as never);                                   // the FIRST epoch's tok-1 send finally ends, no answer
-    await old;
-    await settle();
-    expect(stored(w, "u1").token).toBe("tok-2");                   // not overwritten by tok-1
-    expect(s.getState().pending?.token).toBe("tok-2");             // the current epoch's state untouched
-    expect(s.getState().phase).toBe("sending");
-    answer(reserved);
-    await fresh;
-  });
-
-  test("A→B→A: the first epoch's 'reserved' and 'refused' remove only their own stored attempt", async () => {
-    for (const late of [reserved, refused]) {
-      const w = world();
-      const s = w.store();
-      await s.setUser("u1");
-      const answer = heldReserve(w);
-      const old = s.submit(sel(), "u1");
-      await settle();
-      await s.setUser("u2");
-      w.db.bookings.set("tok-1", { id: "bk-1", status: "confirmed" });
-      await s.setUser("u1");
-      await settle();
-      w.onReserve(async () => noAnswer());
-      await s.submit(sel("k2|18:00|60"), "u1");                    // tok-2 stays unresolved
-      expect(stored(w, "u1").token).toBe("tok-2");
-      answer(late);
-      await old;
-      await settle();
-      expect(stored(w, "u1").token).toBe("tok-2");
-      expect(s.mine()?.token).toBe("tok-2");
-    }
-  });
-
-  test("an earlier epoch's late answer never frees the slot held by the current account's lookup (no second lookup)", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    const answer = heldReserve(w);
-    const a = s.submit(sel(), "u1");
-    await settle();
-    // B has an unresolved attempt of its own, and its lookup is in flight
-    w.disk.set(storageKey("u2"), JSON.stringify({ v: 1, userId: "u2", sel: sel("b|1|60"), token: "tok-b", mode: "at_desk", clubId: "club", courtId: "court", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T15:30:00.000Z", quietAfter: 0 }));
-    w.onLookup(() => new Promise<Lookup>(() => {}));
-    await s.setUser("u2");
-    await settle();
-    expect(w.lookups).toEqual(["tok-b"]);
-    answer(refused);                                               // A's send ends now
-    await a;
-    await settle();
-    await s.check();                                               // must not start a second, concurrent lookup
-    expect(w.lookups).toEqual(["tok-b"]);
-  });
-
-  test("a lookup that answers after the account changed is not applied, and the record stays for its owner", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    w.onReserve(async () => noAnswer());
-    await s.submit(sel(), "u1");
-    let answerLookup: (l: Lookup) => void = () => {};
-    w.onLookup(() => new Promise<Lookup>((r) => { answerLookup = r; }));
-    w.tick(QUIET_MS + 1);
-    const c = s.check();
-    await settle();
-    await s.setUser("u2");
-    answerLookup({ kind: "absent" });
-    await c;
-    await settle();
-    expect(s.getState()).toMatchObject({ userId: "u2", outcome: null, pending: null });
-    expect(stored(w, "u1").token).toBe("tok-1");
-    expect(w.authLost()).toBe(0);
-  });
-
-  test("a lookup refused for the session after a switch signs nobody out", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    w.onReserve(async () => noAnswer());
-    await s.submit(sel(), "u1");
-    let answerLookup: (l: Lookup) => void = () => {};
-    w.onLookup(() => new Promise<Lookup>((r) => { answerLookup = r; }));
-    const c = s.check();
-    await settle();
-    await s.setUser("u2");
-    answerLookup({ kind: "unreachable", auth: true } as Lookup);
-    await c;
-    expect(w.authLost()).toBe(0);
-  });
-
-  test("A→B→A while A's first read is slow: the stale read never overwrites the newer epoch's state", async () => {
-    const w = world();
-    let release: () => void = () => {};
-    const read = w.deps.storage.getItem;
-    let calls = 0;
-    // the first read takes its value now and answers late (a slow keychain)
-    w.deps.storage.getItem = async (k) => { const v = await read(k); if (++calls === 1) await new Promise<void>((r) => { release = r; }); return v; };
-    w.disk.set(storageKey("u1"), JSON.stringify({ v: 1, userId: "u1", sel: sel(), token: "old", mode: "at_desk", clubId: "club", courtId: "court", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T16:00:00.000Z", quietAfter: 0 }));
-    const s = w.store();
-    void s.setUser("u1");                  // read #1 held
-    await settle();
-    void s.setUser("u2");
-    void s.setUser("u1");                  // read #2 queued behind #1 (one account's storage is serialised)
-    w.disk.delete(storageKey("u1"));       // meanwhile the record is gone (e.g. settled elsewhere)
-    release();
-    await settle();
-    expect(s.getState().pending).toBeNull();   // #1's stale "old" is not applied …
-    expect(s.getState().outcome).toBeNull();   // … nor settled as "not booked" for the current epoch
-    expect(w.lookups).not.toContain("old");
-    expect(s.getState().loaded).toBe(true);
-  });
-
-  test("a timer scheduled in one epoch never looks up in the next", async () => {
-    jest.useFakeTimers();
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    w.onReserve(async () => noAnswer());
-    await s.submit(sel(), "u1");
-    w.setOnline(true);
-    await s.check();                                               // absent too early → timer
-    const lookupsBefore = w.lookups.length;
-    await s.setUser("u2");
-    await jest.advanceTimersByTimeAsync(QUIET_MS * 2);
-    expect(w.lookups.length).toBe(lookupsBefore);
-  });
-});
-
-describe("review of #197 (round 4): recovery reads are the owner's own", () => {
-  test("ownerBoundLookup (the real dependency): reads only with the owner's session and token", async () => {
-    const find = jest.fn(async () => ({ kind: "absent" as const }));
-    const as = (id: string | null) => async () => (id ? { userId: id, token: `jwt-${id}` } : null);
-    await expect(ownerBoundLookup(as("u1"), find)("tok", "u1")).resolves.toEqual({ kind: "absent" });
-    expect(find).toHaveBeenCalledWith("tok", { userId: "u1", token: "jwt-u1" });
-    find.mockClear();
-    await expect(ownerBoundLookup(as("u2"), find)("tok", "u1")).resolves.toEqual({ kind: "not-asked" });
-    await expect(ownerBoundLookup(as(null), find)("tok", "u1")).resolves.toEqual({ kind: "not-asked" });
-    await expect(ownerBoundLookup(async () => { throw new Error("keychain"); }, find)("tok", "u1")).resolves.toEqual({ kind: "not-asked" });
-    expect(find).not.toHaveBeenCalled();
-  });
-  test("the lookup goes with the owner's token", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    await s.submit(sel(), "u1");
-    await s.check();
-    expect(w.lookupAuth.every((t) => t === "jwt-u1")).toBe(true);
-    expect(w.lookupAuth.length).toBeGreaterThan(0);
-  });
-  test("another session stored (store not yet told): nothing is read, never 'not booked', still unresolved and kept", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    await s.submit(sel(), "u1");                        // no answer: unresolved
-    const before = w.lookups.length;
-    w.sessionAs("u2");                                  // the phone's session is already another account's
-    w.tick(QUIET_MS * 3);                               // long past the quiet time: an "absent" would settle it
-    await s.check();
-    expect(w.lookups.length).toBe(before);              // nothing read with the wrong session
-    expect(s.getState().outcome).toBeNull();
-    expect(s.getState().phase).toBe("uncertain");
-    expect(s.mine()?.token).toBe("tok-1");
-    expect(w.disk.has(storageKey("u1"))).toBe(true);
-  });
-  test("signed out at the session (none stored): nothing is read either", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    await s.submit(sel(), "u1");
-    const before = w.lookups.length;
-    w.sessionAs(null);
-    w.tick(QUIET_MS * 3);
-    await s.check();
-    expect(w.lookups.length).toBe(before);
-    expect(s.getState().outcome).toBeNull();
   });
 });

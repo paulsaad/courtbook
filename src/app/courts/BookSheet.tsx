@@ -8,15 +8,15 @@ import { createClient } from "@/lib/supabase/client";
 import { explainBookingError } from "@/lib/report";
 import { BOOKING_OFFLINE, newToken, reserve as reserveSlot } from "@/lib/reserve";
 import { selectionKey, tokenFor } from "@/lib/selection";
-import { reserveText } from "@/lib/fees";
 import { useDialog } from "@/components/useDialog";
+import { DEMO_NOTE } from "@/lib/fees";
 import { UNREADABLE, detailsPath, missingBeforeBooking } from "@/lib/playerDetails";
 
 export type SheetClub = { id: string; name: string; slug: string; slot_minutes: number; min_minutes: number; max_minutes: number; service_fee_usd: number; hold_minutes: number; cancel_cutoff_hours: number; timezone: string };
 
 /** How this club settles money. club_day_slots does not carry it, so the sheet asks when it opens;
  *  until the answer arrives, Reserve waits rather than guessing which flow to use. */
-type Mode = "simulated" | "at_desk" | "fee_online" | null;
+type Mode = "simulated" | "at_desk" | null;
 type Quote = { state: "loading" } | { state: "ok"; value: number } | { state: "error"; message: string };
 
 /** Booking panel: court, duration, price, Reserve. Nothing is held until Reserve (hold_slot). */
@@ -49,7 +49,7 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
     createClient().rpc("quote_price", { p_court: court.id, p_start: start.toISOString(), p_end: end.toISOString() }).then(({ data, error }) => {
       if (cancelled) return;
       const q: Quote = error
-        ? { state: "error", message: error.message.includes("no_price_rule") ? "No price is set for this time yet. The club has to add a price rule." : "Could not load the price." }
+        ? { state: "error", message: error.message.includes("no_price_rule") ? "No price is set for this time yet — the club has to add a price rule." : "Could not load the price." }
         : { state: "ok", value: Number(data) };
       setQuote({ key: qKey, q });
     });
@@ -110,7 +110,7 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
     }
   }
 
-  const text = reserveText(mode, club.service_fee_usd, current.state === "ok" ? current.value : null, club.hold_minutes, club.cancel_cutoff_hours);
+  const atDesk = mode === "at_desk";
   const pill = (on: boolean) => `flex-1 rounded-2xl px-3 py-3 text-center text-[15px] ${on ? "bg-ink font-bold text-white" : "border border-grid bg-white font-semibold"}`;
   return (
     <div className="fixed inset-0 z-30 flex items-end bg-ink/45 lg:items-center lg:justify-center lg:p-6" onClick={() => { if (!busy) onClose(); }}>
@@ -132,15 +132,17 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
           <p className="mt-3 flex items-center justify-between rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{current.message}{current.message.startsWith("Could") && <button onClick={() => setRetry((n) => n + 1)} className="font-semibold underline">Retry</button>}</p>
         ) : (
           <div className="mt-3 flex items-center justify-between">
-            <span className="text-sm text-muted">{text.label}</span>
-            <span className="text-2xl font-extrabold tracking-tight">{text.amount}</span>
+            <span className="text-sm text-muted">{atDesk ? "Pay at the club" : `Court ${current.state === "ok" ? `$${current.value.toFixed(2)}` : "…"} + booking fee $${club.service_fee_usd.toFixed(2)}`}</span>
+            <span className="text-2xl font-extrabold tracking-tight">{atDesk ? (current.state === "ok" ? `$${current.value.toFixed(2)}` : "…") : total !== null ? `$${total.toFixed(2)}` : "…"}</span>
           </div>
         )}
         <button disabled={busy || total === null || !valid || mode === null} onClick={reserve} className="btn btn-primary mt-4">
-          {busy ? "Reserving…" : !signedIn ? "Sign in to reserve" : text.button}
+          {busy ? "Reserving…" : !signedIn ? "Sign in to reserve" : atDesk ? "Reserve — you pay at the club" : `Reserve and pay${total !== null ? ` $${total.toFixed(2)}` : ""}`}
         </button>
         <p className="mt-2 text-center text-xs text-muted">
-          {text.note}
+          {atDesk
+            ? `Confirmed straight away · nothing is paid through the app · free cancellation until ${club.cancel_cutoff_hours} h before`
+            : `${mode === "simulated" ? `${DEMO_NOTE} · ` : ""}Slot held ${club.hold_minutes} minutes while you pay · free cancellation until ${club.cancel_cutoff_hours} h before`}
         </p>
       </section>
     </div>

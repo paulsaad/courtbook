@@ -1,4 +1,3 @@
-import { APP_NAME } from "./brand";
 /**
  * Words for the booking panel that must never break inside a unit (F5, 18 Nov: at large text on a
  * 360 dp phone "08:00–09:30" broke as "08:00–09:3 / 0" and "1 h 30" as "1 h / 30"). Lines may break
@@ -21,11 +20,4 @@ export function timeRange(start: string, end: string): string {
 /** Parts joined by " · ", each kept whole; a line can break only after a dot. */
 export function joinParts(parts: string[]): string {
   return parts.map(unit).join(`${NBSP}· `);
-}
-
-/** The line under the slot at a club where only CourtBook's booking fee is paid in the app (Model 2). The hold length is
- *  the club's own (clubs.hold_minutes, the same value hold_slot uses and the website shows); unknown → no number. */
-export function feeOnlineNote(fee: string, holdMinutes: number | null | undefined): string {
-  const held = holdMinutes ? `The court is held for ${holdMinutes} ${holdMinutes === 1 ? "minute" : "minutes"} while you pay` : "The court is held for a few minutes while you pay";
-  return `Court price paid at the club. ${APP_NAME} booking fee ${fee}, paid online to confirm. ${held}. The fee is not refunded if you cancel; it is refunded if the club cancels or your booking cannot be confirmed.`;
 }

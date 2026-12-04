@@ -6,7 +6,6 @@
 export const PHOTO = {
   size: 256,                       // stored square, in pixels
   maxInput: 4 * 1024 * 1024,       // the upload, before re-encoding (the browser shrinks first: playerPhoto/shrink.ts)
-  maxBody: 4 * 1024 * 1024 + 64 * 1024,   // the whole multipart request, read before parsing; under Vercel's 4.5 MB ceiling
   maxOutput: 64 * 1024,            // the stored WebP; the table refuses anything larger
 } as const;
 

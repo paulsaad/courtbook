@@ -20,10 +20,10 @@ export type Progress = {
   next_attempt_at: string | null; leased: boolean; alerted: boolean;
 };
 const STATUS: Record<string, string> = {
-  closing: "Closed: sign-in not yet blocked",
-  closed: "Closed: sign-in blocked; data not yet removed",
-  data_removed: "Data removed: sign-in account still to delete",
-  held: "Held: closed and blocked; waiting for review",
+  closing: "Closed — sign-in not yet blocked",
+  closed: "Closed — sign-in blocked; data not yet removed",
+  data_removed: "Data removed — sign-in account still to delete",
+  held: "Held — closed and blocked; waiting for review",
   requested: "Old request (before one-step closing)",
 };
 const HELD: Record<string, string> = {
@@ -32,8 +32,8 @@ const HELD: Record<string, string> = {
   suspended: "Suspended account: waiting for the legal review (D3).",
 };
 const REFUSALS: Record<string, string> = {
-  admin_role: "Has the admin role. Remove it first.",
-  staff_role: "Club staff. The club removes the staff role first.",
+  admin_role: "Has the admin role — remove it first.",
+  staff_role: "Club staff — the club removes the staff role first.",
   legal_hold: "A report about this player is on legal hold.",
   coach_has_bookings: "Coach with coach bookings.",
 };
@@ -45,7 +45,7 @@ const OUTCOMES: Record<string, string> = { done: "Finished.", held: "Held: cance
 /** The retry worker's last clean run (0086 admin_deletion_worker). The app offers one-step deletion only while
  *  `active` (a run in the last hour); the website processes inline either way. */
 export type Worker = { last_run_at: string | null; active: boolean };
-const when = (t: string | null) => (t ? formatInTimeZone(new Date(t), "Asia/Beirut", "d MMM HH:mm") : "not yet");
+const when = (t: string | null) => (t ? formatInTimeZone(new Date(t), "Asia/Beirut", "d MMM HH:mm") : "—");
 
 export function WorkerStatus({ worker }: { worker: Worker | null }) {
   if (!worker) return null;

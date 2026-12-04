@@ -8,7 +8,7 @@
  */
 export type PendingNotice = { id: string; email: string; name: string | null; body: string; kind: string; match_id: string | null };
 
-export const CHAT_EMAIL_SUBJECT = "MatchSlot: New message in your game";
+export const CHAT_EMAIL_SUBJECT = "CourtBook: New message in your game";
 export const CHAT_EMAIL_LINE = "There is a new message in one of your games. Open the game to read it.";
 
 const FOOTER = 'To stop these emails, turn off "Email me about my matches" in your profile.';
@@ -18,5 +18,5 @@ export function emailFor(n: PendingNotice, site: string): { subject: string; tex
   if (n.kind === "match_message") {
     return { subject: CHAT_EMAIL_SUBJECT, text: `${CHAT_EMAIL_LINE}\n\nOpen: ${link}\n\n${FOOTER}` };
   }
-  return { subject: `MatchSlot: ${n.body.slice(0, 60)}`, text: `${n.body}\n\nOpen: ${link}\n\n${FOOTER}` };
+  return { subject: `CourtBook: ${n.body.slice(0, 60)}`, text: `${n.body}\n\nOpen: ${link}\n\n${FOOTER}` };
 }

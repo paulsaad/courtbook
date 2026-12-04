@@ -102,6 +102,6 @@ const styles = StyleSheet.create({
   tile: { minHeight: 72, borderRadius: radius.md, paddingHorizontal: 11, paddingVertical: 9, justifyContent: "space-between", overflow: "hidden", flex: 1 },
   pressed: { opacity: 0.85 },
   top: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  time: { fontFamily: font.score, fontSize: 22, lineHeight: 26, flexShrink: 1 },   // Inter is ~25% wider than the former narrow face (3 Dec)
+  time: { fontFamily: font.score, fontSize: 26, lineHeight: 28, flexShrink: 1 },
   label: { fontFamily: font.semibold, fontSize: 13, lineHeight: 17 },
 });

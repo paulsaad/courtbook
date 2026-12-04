@@ -125,7 +125,7 @@ describe("enableNearby (the player tapped Near me)", () => {
     const { p, calls } = provider({ perm: "denied", canAskAgain: false });
     const s = await enableNearby(p, now);
     expect(calls.request).toBe(0);
-    expect(locationNote(s)).toBe("Location is turned off for MatchSlot in your phone's Settings. Choose an area instead.");
+    expect(locationNote(s)).toBe("Location is turned off for CourtBook in your phone's Settings. Choose an area instead.");
   });
   it("location services off → unavailable, no fix attempted", async () => {
     const { p, calls } = provider({ perm: "granted", services: false });

@@ -6,7 +6,7 @@ import { signOutAllDevices, signOutThisDevice } from "../../lib/signOut";
 import { SIGN_OUT_ALL } from "@shared/signOutText";
 import { useSession } from "../../lib/session";
 import { currentBuild } from "../../lib/buildInfo";
-import { useProfileName } from "../../lib/profile";
+import { initials, useProfileName } from "../../lib/profile";
 import { missingForBooking, useMyProfile } from "../../lib/myProfile";
 import { useMyLevels } from "../../lib/games";
 import { levelLabel } from "@shared/levels";
@@ -26,13 +26,9 @@ import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
-import { ConnectApple } from "../../components/ConnectApple";
 import { KeyboardAware } from "../../components/KeyboardAware";
-import { MyPhoto, ProfilePhotoActions } from "../../components/ProfilePhoto";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
-import { useSportName } from "../../lib/sportNames";
-import { STAGING_APP_NAME } from "../../lib/brand";
 
 /**
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
@@ -55,11 +51,10 @@ function ActivityLink() {
 }
 
 export default function Profile() {
-  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const session = useSession();
   const [busy, setBusy] = useState(false);
   const build = [
-    ...(appVariant === "staging" ? [{ label: "App", value: `${STAGING_APP_NAME} (test database)` }] : []),
+    ...(appVariant === "staging" ? [{ label: "App", value: "CourtBook Staging (test database)" }] : []),
     ...currentBuild(),
   ];
   const fault = useSyncExternalStore(subscribeFault, currentFault);
@@ -119,24 +114,24 @@ export default function Profile() {
       ) : (
         <View style={styles.card}>
           <View style={styles.who}>
-            <MyPhoto userId={session.session.user.id} name={shownName ?? email} style={styles.avatar} />
+            <View style={styles.avatar} accessible={false}>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.initials}>{initials(shownName ?? email)}</Text>
+            </View>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.name} numberOfLines={2}>{shownName ?? "Signed in"}</Text>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} selectable numberOfLines={1}>{email ?? "your account"}</Text>
             </View>
           </View>
-          <ProfilePhotoActions key={session.session.user.id} userId={session.session.user.id} />
           <View style={styles.detailRows} testID="profile-details">
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Contact phone</Text>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={details.data?.phone ? styles.value : styles.missing} selectable>
-              {details.isError && !details.data ? "Couldn't load" : details.data ? details.data.phone ?? "Not added yet. Needed to book a court." : "…"}
+              {details.isError && !details.data ? "Couldn't load" : details.data ? details.data.phone ?? "Not added yet — needed to book a court" : "…"}
             </Text>
             {missing.includes("name") && details.data ? (
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.missing}>Add your name. Clubs see it on your bookings.</Text>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.missing}>Add your name — clubs see it on your bookings.</Text>
             ) : null}
           </View>
           <Button label={missing.length ? "Add your details" : "Edit your details"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-edit-details" />
-          <ConnectApple key={session.session.user.id} user={session.session.user} />
           <Button label="Sign out" variant="secondary" busy={busy} onPress={signOut} />
           <Button label={SIGN_OUT_ALL.button} variant="quiet" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
           {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
@@ -149,16 +144,16 @@ export default function Profile() {
             {details.data && details.data.sports.length > 0 ? (
               <View style={styles.levelChips}>
                 {details.data.sports.map((sp) => (
-                  <Chip key={sp} label={`${sportLabel(sp)} · ${levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : "Set your level"}`}
+                  <Chip key={sp} label={`${sportName(sp)} · ${levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : "Set your level"}`}
                         onPress={() => setLevelFor(sp)} testID={`level-chip-${sp}`} />
                 ))}
               </View>
             ) : (
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Add the sports you play, then a level for each. Optional. It helps you find games that suit you.</Text>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Add the sports you play, then a level for each. Optional — it helps you find games that suit you.</Text>
             )}
             <Button label={details.data?.sports.length ? "Change sports" : "Add sports"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-sports" />
           </View>
-          <LevelSheet sport={levelFor} sportName={levelFor ? sportLabel(levelFor) : ""} current={levelFor ? levels.data?.[levelFor] ?? null : null} onClose={() => setLevelFor(null)} />
+          <LevelSheet sport={levelFor} sportName={levelFor ? sportName(levelFor) : ""} current={levelFor ? levels.data?.[levelFor] ?? null : null} onClose={() => setLevelFor(null)} />
         </>
       ) : null}
       {session.status === "signed-in" ? <ActivityLink /> : null}
@@ -270,7 +265,7 @@ const styles = StyleSheet.create({
   previewLink: { minHeight: 48, justifyContent: "center", alignItems: "center" },
   activity: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 8 },
   activityText: { ...text.label, flex: 1, color: color.ink, fontSize: 16 },
-  badge: { minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.redInk },
+  badge: { minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.red },
   badgeText: { color: color.onDark, fontSize: 13, fontFamily: font.bold },
   previewText: { ...text.label, color: color.cedarDeep },
   stacked: { gap: 2 },

@@ -117,7 +117,7 @@ describe("before the first court booking", () => {
     await wrap(<MyDetails />);
     await fireEvent.changeText(await screen.findByTestId("details-phone"), "3 123 456");
     await fireEvent.press(screen.getByTestId("details-save"));
-    expect(await screen.findByText("This phone number is already on another MatchSlot account. Enter a different number.")).toBeTruthy();
+    expect(await screen.findByText("This phone number is already on another CourtBook account. Enter a different number.")).toBeTruthy();
     expect(screen.queryByText(/try again/)).toBeNull();
     expect(mockBack).not.toHaveBeenCalled();
   });
@@ -127,7 +127,7 @@ describe("before the first court booking", () => {
     await wrap(<MyDetails />);
     await fireEvent.changeText(await screen.findByTestId("details-phone"), "70 123 456");
     await fireEvent.press(screen.getByTestId("details-save"));
-    expect(await screen.findByText("Not saved. Something went wrong. Try again.")).toBeTruthy();
+    expect(await screen.findByText("Not saved. Something went wrong — try again.")).toBeTruthy();
   });
 
   it("a closed account cannot change its details (0086), and is told so", async () => {
@@ -157,7 +157,7 @@ describe("editing later, from Profile", () => {
   it("sport chips come from the catalogue, alphabetical; a player's own deactivated sport stays removable (#66 review SF2)", async () => {
     mockDb.row = { name: "Rana", phone: "+96170123456", sports: ["squash"] };
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: Infinity } } });
-    qc.setQueryData(sportsKey, { choices: [{ code: "cricket", name: "Cricket" }, { code: "padel", name: "Padel" }, { code: "table_tennis", name: "Table tennis" }], names: new Map([["cricket", "Cricket"], ["padel", "Padel"], ["table_tennis", "Table tennis"]]) }, { updatedAt: Date.now() + 864e5 });
+    qc.setQueryData(sportsKey, [{ code: "cricket", name: "Cricket" }, { code: "padel", name: "Padel" }, { code: "table_tennis", name: "Table tennis" }], { updatedAt: Date.now() + 864e5 });
     await render(
       <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
         <QueryClientProvider client={qc}><MyDetails /></QueryClientProvider>

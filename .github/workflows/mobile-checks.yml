@@ -37,16 +37,6 @@ jobs:
         run: node --test scripts/check-legal-pages.nodetest.mjs
       - name: Store artwork gate, its own tests (no network)
         run: node --test scripts/check-store-artwork.nodetest.mjs
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.13" }
-      # The app's MatchSlot artwork is exactly what brand/exports.py makes from the approved originals (no hand edits).
-      - name: MatchSlot artwork exports are reproducible from the approved originals
-        working-directory: .
-        run: |
-          python3 -m pip install --quiet --disable-pip-version-check pillow==12.3.0 numpy==2.5.3 scipy==1.18.1
-          python3 brand/exports.py --check
-      - name: API readiness check rules (no network)
-        run: node --test scripts/check-api-origin.nodetest.mjs
       # The exact release bundling step an EAS build runs, on mobile/ alone. This is the check that
       # would have caught the 0.2.0 iOS build failure before a build was spent on it.
       - name: Release bundling, as EAS runs it (iOS and Android, mobile/ only)

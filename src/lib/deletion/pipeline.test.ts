@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { APPLE_CHECK_MS, APPLE_TOKEN_MS, processDeletion, dbCode, type DeletionDeps, type RpcResult } from "./pipeline";
+import { APPLE_CHECK_MS, processDeletion, dbCode, type DeletionDeps, type RpcResult } from "./pipeline";
 
 /**
  * A small model of 0086's server functions (claim lease + token, record_deletion_step, the data step, finish) and of
@@ -394,59 +394,6 @@ describe("E1: an Apple-linked account closed without revocation (older app) is n
     reset("held", "legal_hold");
     const { h, log } = hook({ apple: true, marked: false });
     expect(await processDeletion(S, { ...deps, appleRevocation: h })).toEqual({ result: "held", reason: "legal_hold" });
-    expect(log).toEqual([]);
-  });
-});
-
-describe("0112: stored Apple tokens are revoked before D, never blocking it", () => {
-  type Out = "revoked" | "pending" | "none";
-  function tokens(behaviour: Out | "throw" | "hang") {
-    const log: string[] = [];
-    const h = {
-      revoke: async (_id: string, signal: AbortSignal): Promise<Out> => {
-        log.push(`revoke@${calls.length}(user=${authUser.exists})`);
-        if (behaviour === "throw") throw new Error("database down");
-        if (behaviour === "hang") { await new Promise<never>(() => {}); }
-        void signal;
-        return behaviour as Out;
-      },
-    };
-    return { h, log };
-  }
-  beforeEach(() => reset());
-  it("runs after the data step and before the sign-in is deleted; the outcome is reported", async () => {
-    for (const o of ["revoked", "pending", "none"] as Out[]) {
-      reset();
-      const { h, log } = tokens(o);
-      expect(await processDeletion(S, { ...deps, appleTokens: h })).toEqual({ result: "done", apple: o });
-      expect(log).toEqual([`revoke@${calls.indexOf("delete_user")}(user=true)`]);
-      expect(calls.indexOf("delete_account_data")).toBeLessThan(calls.indexOf("delete_user"));
-    }
-  });
-  it("runs before the older-app check (which then sees the recorded outcome)", async () => {
-    const order: string[] = [];
-    const t = { revoke: async () => { order.push("tokens"); return "revoked" as const; } };
-    const a = { state: async () => { order.push("check"); return { apple: true, marked: true }; }, alert: async () => {}, mark: async () => {} };
-    await processDeletion(S, { ...deps, appleTokens: t, appleRevocation: a });
-    expect(order).toEqual(["tokens", "check"]);
-  });
-  it("a failure counts as pending; the deletion completes", async () => {
-    expect(await processDeletion(S, { ...deps, appleTokens: tokens("throw").h })).toEqual({ result: "done", apple: "pending" });
-    expect(authUser.exists).toBe(false);
-  });
-  it("hanging: D goes ahead at the limit (pending), not waiting for Apple", async () => {
-    vi.useFakeTimers();
-    try {
-      const run = processDeletion(S, { ...deps, appleTokens: tokens("hang").h });
-      await vi.advanceTimersByTimeAsync(APPLE_TOKEN_MS);
-      expect(await run).toEqual({ result: "done", apple: "pending" });
-      expect(authUser.exists).toBe(false);
-    } finally { vi.useRealTimers(); }
-  });
-  it("held accounts never reach it", async () => {
-    reset("held", "legal_hold");
-    const { h, log } = tokens("revoked");
-    expect(await processDeletion(S, { ...deps, appleTokens: h })).toEqual({ result: "held", reason: "legal_hold" });
     expect(log).toEqual([]);
   });
 });

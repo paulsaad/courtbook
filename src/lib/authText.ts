@@ -6,7 +6,7 @@
 export type AuthErrorLike = { name?: string; status?: number; code?: string; message?: string } | null | undefined;
 
 export const AUTH_TEXT = {
-  offline: "Couldn't reach MatchSlot. Check your connection and try again.",
+  offline: "Couldn't reach CourtBook. Check your connection and try again.",
   rate: "Too many requests. Wait a minute and try again.",
   badEmail: "That email address doesn't look right. Check it and try again.",
   sendFailed: "We couldn't send the code just now. Try again in a minute.",

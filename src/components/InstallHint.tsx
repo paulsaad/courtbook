@@ -49,7 +49,7 @@ export default function InstallHint() {
     <div className="flex items-center gap-3 rounded-2xl border border-grid bg-white px-4 py-3 text-sm">
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-turf text-white" aria-hidden="true">↓</span>
       <div className="flex-1">
-        <div className="font-medium">Add MatchSlot to your home screen</div>
+        <div className="font-medium">Add CourtBook to your home screen</div>
         <div className="text-xs text-muted">{ios ? "Tap Share, then “Add to Home Screen”." : "Opens full-screen, like an app."}</div>
       </div>
       {!ios && prompt && <button onClick={install} className="rounded-xl bg-action px-3 py-2 text-white">Install</button>}

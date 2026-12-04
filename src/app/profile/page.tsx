@@ -5,7 +5,6 @@ import { allLoaded } from "@/lib/load";
 import { sportsInOrder } from "@/lib/labels";
 import ProfileForm from "./ProfileForm";
 import { loadRefDataChecked as loadRefData } from "@/lib/refData";
-import { loadMyPhoto } from "@/lib/playerPhoto/myPhoto";
 
 export default async function ProfilePage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
@@ -20,10 +19,9 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
     supabase.rpc("my_levels"),
   ]), "your profile");
   const ref = await loadRefData(supabase);
-  // Optional, and outside allLoaded on purpose: until the photo schema is applied these calls fail, and the profile
-  // must still load exactly as before (initials, no photo controls). my_photo (0111, pre-approval) gives the state;
-  // before 0111 only the approved version exists (my_photo_version, 0101).
-  const photo = await loadMyPhoto(supabase);
+  // Optional, and outside allLoaded on purpose: until the photo schema is applied this call fails, and the profile
+  // must still load exactly as before (initials, no photo controls).
+  const { data: photoVersion, error: photoError } = await supabase.rpc("my_photo_version");
   const levels = Object.fromEntries(((lv ?? []) as { sport: string; level: number }[]).map((r) => [r.sport, r.level]));
   const isAdmin = p?.roles?.includes("admin") ?? false;
   const safeNext = safeNextPath(next);
@@ -35,7 +33,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       sports={sportsInOrder(sports)}
       levels={levels}
       areas={ref.areas}
-      photo={photo ? { userId: user.id, ...photo } : undefined}
+      photo={photoError ? undefined : { userId: user.id, version: (photoVersion as number | null) ?? null }}
       manage={{ staffHref: isAdmin || (staffCount ?? 0) > 0 ? "/staff" : null, isAdmin, isCoach: (coachCount ?? 0) > 0, email: user.email ?? user.phone ?? "" }}
     />
   );

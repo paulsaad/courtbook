@@ -2,7 +2,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { allLoaded } from "@/lib/load";
-import { sportLabel } from "@/lib/labels";
 
 type Row = { coach_id: string; name: string | null; sports: string[]; levels: string[]; price_usd: number; whatsapp: string | null; club_id: string; club_name: string; club_slug: string; town: string | null };
 
@@ -26,7 +25,7 @@ export default async function CoachesPage() {
               <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sand-soft text-sm font-extrabold text-sand" aria-hidden="true">{(c.name ?? "C").slice(0, 1).toUpperCase()}</span>
               <div className="min-w-0 flex-1">
                 <div className="break-words text-base font-bold">{c.name ?? "Coach"}</div>
-                <div className="break-words text-sm text-muted">{c.sports.map((s) => sportLabel(s, names.get(s))).join(", ")} · {c.club_name}{c.town ? ` · ${c.town}` : ""}</div>
+                <div className="break-words text-sm text-muted">{c.sports.map((s) => names.get(s) ?? s).join(", ")} · {c.club_name}{c.town ? ` · ${c.town}` : ""}</div>
               </div>
               <span className="font-bold">${Number(c.price_usd).toFixed(0)}<span className="text-sm font-normal text-muted">/h</span></span>
             </Link>

@@ -7,7 +7,7 @@ import ClubHeader from "../ClubHeader";
 import { FACILITIES } from "@/components/facilities";
 import { feeSummary } from "@/lib/fees";
 import { cancellationLine } from "./cancellation";
-import { sportLabel } from "@/lib/labels";
+import { codeLabel } from "@/lib/labels";
 
 const fmtDur = (m: number) => (m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60} min`);
 
@@ -19,14 +19,12 @@ export default async function ClubInfo({ params }: { params: Promise<{ slug: str
     .select("id, name, slug, open_time, close_time, location_url, town_id, slot_minutes, min_booking_minutes, max_booking_minutes, cancel_cutoff_hours, hold_minutes, booking_window_days, service_fee_usd, payment_mode, lat, lng, description, arrival_notes, address, has_parking, has_changing_rooms, has_showers, has_equipment_rental, has_cafe, has_floodlights, has_drinking_water, is_demo")
     .eq("slug", slug).eq("active", true).single(), "this club");
   if (!club) notFound();
-  const [head, { data: courts }, { data: rules }, { data: sportRows }] = allLoaded(await Promise.all([
+  const [head, { data: courts }, { data: rules }] = allLoaded(await Promise.all([
     loadClubHead(supabase, club),
     supabase.from("courts").select("name, sport, surface").eq("club_id", club.id).eq("active", true).order("sort"),
     supabase.from("price_rules").select("start_time, end_time, price_usd, label, court_id").eq("club_id", club.id).order("start_time"),
-    supabase.from("sports").select("code, name_en"),
   ]), "this club");
   // 0081: the club's phone and email; read on their own so this page keeps working before the columns exist
-  const sportNames = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((x) => [x.code, x.name_en]));
   const contactRes = await supabase.from("clubs").select("contact_phone, contact_email").eq("id", club.id).single();
   const contact = contactRes.error && /contact_(phone|email)|42703/.test(`${contactRes.error.code} ${contactRes.error.message}`)
     ? null : (loaded(contactRes, "this club").data as { contact_phone: string | null; contact_email: string | null } | null);
@@ -93,7 +91,7 @@ export default async function ClubInfo({ params }: { params: Promise<{ slug: str
         </section>
         <section className="rounded-2xl border border-grid bg-white px-4 py-2">
           <h2 className="pt-2 font-medium">Courts</h2>
-          {(courts ?? []).map((c) => <div key={c.name} className={row}><span>{c.name}</span><span className="text-muted">{sportLabel(c.sport, sportNames.get(c.sport))}{c.surface ? ` · ${c.surface}` : ""}</span></div>)}
+          {(courts ?? []).map((c) => <div key={c.name} className={row}><span>{c.name}</span><span className="text-muted">{codeLabel(c.sport)}{c.surface ? ` · ${c.surface}` : ""}</span></div>)}
         </section>
         <section className="rounded-2xl border border-grid bg-white px-4 py-2">
           <h2 className="pt-2 font-medium">Prices per hour</h2>

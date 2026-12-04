@@ -27,9 +27,9 @@ export function Pending({ kind, children }: { kind: PendingKind; children: React
 export function LegalStatusNotice() {
   return LEGAL_STATUS === "draft" ? (
     <aside role="note" aria-label="Draft notice" className="rounded-xl border-2 border-amber-300 bg-amber-50 p-4 text-sm">
-      <p className="font-bold">Draft for review, not yet in force.</p>
+      <p className="font-bold">Draft for review — not yet in force.</p>
       <p className="mt-1">
-        This page describes what MatchSlot does today. Highlighted items are not final: they wait for a decision, a legal
+        This page describes what CourtBook does today. Highlighted items are not final: they wait for a decision, a legal
         review, or approval of proposed wording.
       </p>
     </aside>
@@ -41,7 +41,7 @@ export function LegalStatusNotice() {
 export function LegalPage({ path, title, intro, children }: { path: string; title: string; intro: React.ReactNode; children: React.ReactNode }) {
   return (
     <main id="main" className="mx-auto flex min-h-screen max-w-md flex-col gap-5 p-5 pt-12 md:max-w-2xl lg:max-w-[720px]">
-      <Link href="/" className="text-sm text-muted">‹ MatchSlot</Link>
+      <Link href="/" className="text-sm text-muted">‹ CourtBook</Link>
       <h1 className="text-[28px] font-extrabold tracking-tight">{title}</h1>
       <LegalStatusNotice />
       <div className="text-[15px]">{intro}</div>

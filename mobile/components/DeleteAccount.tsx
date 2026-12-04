@@ -14,7 +14,6 @@ import {
 import { nativeAppleDeletionDeps } from "../lib/appleDeletionNative";
 import { verifyCodeSameAccount } from "../lib/sameAccount";
 import { AlertText } from "./Text";
-import { APP_NAME } from "../lib/brand";
 
 /**
  * Profile → Delete account (M2, 0086; Apple and Google require deletion inside the app). One confirmation; the account
@@ -160,7 +159,7 @@ export function DeleteAccount() {
         </>
       ) : (
         <>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Permanently delete your {APP_NAME} account and your personal data.</Text>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Permanently delete your CourtBook account and your personal data.</Text>
           <Button label="Delete my account…" variant="quiet" busy={busy} onPress={ask} testID="delete-account-request" />
         </>
       )}

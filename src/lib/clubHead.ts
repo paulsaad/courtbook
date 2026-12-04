@@ -1,7 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClubHead } from "@/app/club/[slug]/ClubHeader";
 import { allLoaded } from "./load";
-import { sportLabel } from "@/lib/labels";
 
 /** Header data for the club pages: town, sports (from active courts), price band. */
 export async function loadClubHead(supabase: SupabaseClient, club: { id: string; name: string; slug: string; open_time: string; close_time: string; location_url: string | null; town_id: string | null; is_demo?: boolean | null; lat?: number | string | null; lng?: number | string | null }): Promise<ClubHead> {
@@ -19,7 +18,7 @@ export async function loadClubHead(supabase: SupabaseClient, club: { id: string;
     id: club.id, lat: club.lat ?? null, lng: club.lng ?? null,
     name: club.name, slug: club.slug, open_time: club.open_time, close_time: club.close_time, location_url: club.location_url,
     town: t?.name_en ?? null, district: t?.districts?.name_en ?? null,
-    sports: ((sports ?? []) as string[]).map((c) => sportLabel(c, names.get(c))),
+    sports: ((sports ?? []) as string[]).map((c) => names.get(c) ?? c),
     priceMin: prices.length ? Math.min(...prices) : null, priceMax: prices.length ? Math.max(...prices) : null,
     is_demo: club.is_demo ?? false,
   };

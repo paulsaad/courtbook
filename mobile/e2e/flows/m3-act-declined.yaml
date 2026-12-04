@@ -1,7 +1,7 @@
 # M3 actions 2/5 — after the organiser declines (helper, through the API), Emma's screen says so.
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
-- openLink: "matchslot-staging://game/${GA}"
+- openLink: "courtbook-staging://game/${GA}"
 - extendedWaitUntil: { visible: { id: "game-detail" }, timeout: 30000 }
 - runFlow: _m3-refresh.yaml
 - extendedWaitUntil: { visible: ".*didn.t accept you for this game.*", timeout: 30000 }

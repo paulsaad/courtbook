@@ -1,16 +1,16 @@
 {
   "expo": {
-    "name": "MatchSlot",
+    "name": "CourtBook",
     "slug": "courtbook",
     "owner": "paulsaad",
-    "version": "0.6.0",
+    "version": "0.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "scheme": "matchslot",
+    "scheme": "courtbook",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "app.matchslot.mobile",
+      "bundleIdentifier": "app.courtbook.mobile",
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -53,14 +53,6 @@
           },
           {
             "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypeOtherUserContent",
-            "NSPrivacyCollectedDataTypeLinked": true,
-            "NSPrivacyCollectedDataTypeTracking": false,
-            "NSPrivacyCollectedDataTypePurposes": [
-              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
-            ]
-          },
-          {
-            "NSPrivacyCollectedDataType": "NSPrivacyCollectedDataTypePhotosorVideos",
             "NSPrivacyCollectedDataTypeLinked": true,
             "NSPrivacyCollectedDataTypeTracking": false,
             "NSPrivacyCollectedDataTypePurposes": [
@@ -153,11 +145,12 @@
       }
     },
     "android": {
-      "package": "app.matchslot.mobile",
+      "package": "app.courtbook.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#003922",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-adaptive-background.png"
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "blockedPermissions": [
@@ -165,13 +158,7 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.ACCESS_FINE_LOCATION",
-        "android.permission.ACCESS_BACKGROUND_LOCATION",
-        "android.permission.CAMERA",
-        "android.permission.RECORD_AUDIO",
-        "android.permission.READ_MEDIA_IMAGES",
-        "android.permission.READ_MEDIA_VIDEO",
-        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
-        "android.permission.ACCESS_MEDIA_LOCATION"
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
       ]
     },
     "web": {
@@ -188,7 +175,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "MatchSlot uses your approximate location only while you use the app, to show the nearest clubs. Your location stays on your phone.",
+          "locationWhenInUsePermission": "CourtBook uses your approximate location only while you use the app, to show the nearest clubs. Your location stays on your phone.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false,
@@ -202,13 +189,9 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#002A1A",
-          "image": "./assets/splash-matchslot.png",
-          "imageWidth": 300,
-          "android": {
-            "image": "./assets/splash-matchslot-android.png",
-            "imageWidth": 288
-          }
+          "backgroundColor": "#FFFFFF",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160
         }
       ],
       "expo-apple-authentication",
@@ -217,14 +200,6 @@
         {
           "organization": "courtbook",
           "project": "react-native"
-        }
-      ],
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": false,
-          "cameraPermission": false,
-          "microphonePermission": false
         }
       ]
     ],

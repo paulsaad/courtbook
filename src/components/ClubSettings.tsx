@@ -11,7 +11,6 @@ import type { ClubMedia } from "@/lib/media";
 import { friendlyError } from "@/lib/types";
 import { clubPoint, linkWithoutPoint, pointFromMapLink } from "@/lib/places";
 import type { Governorate, Sport, Town, TownWithArea } from "@/lib/geo";
-import { sportLabel } from "@/lib/labels";
 
 type ClubRow = {
   id: string; name: string; slug: string; active: boolean; timezone: string; location_url: string | null;
@@ -117,28 +116,22 @@ function AdminBasics({ club, busy, run, hasChecklist }: { club: ClubRow; busy: b
     <section className={section}>
       <h2 className="font-medium">Club (admin)</h2>
       <label className="flex flex-col gap-1 text-sm">Name<input className={input} value={name} onChange={(e) => setName(e.target.value)} /></label>
-      <label className="flex flex-col gap-1 text-sm">MatchSlot fee per booking ($)<input className={input} inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></label>
+      <label className="flex flex-col gap-1 text-sm">CourtBook fee per booking ($)<input className={input} inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></label>
       {/* with the checklist (0081), visibility is set by Publish / Hide at the top of the page */}
       {!hasChecklist && <label className="flex min-h-11 items-center gap-2 text-sm sm:min-h-0"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Visible to players</label>}
-      <button disabled={busy} onClick={() => run(() => !/^\d{1,4}(\.\d{1,2})?$/.test(fee.trim())
-        ? Promise.resolve({ error: { message: "bad_fee" } })   // whole cents only (the database also refuses finer values: 0107)
-        : createClient().from("clubs").update(hasChecklist ? { name: name.trim(), service_fee_usd: Number(fee) } : { name: name.trim(), service_fee_usd: Number(fee), active }).eq("id", club.id))} className={primary}>Save</button>
+      <button disabled={busy} onClick={() => run(() => createClient().from("clubs").update(hasChecklist ? { name: name.trim(), service_fee_usd: Number(fee) } : { name: name.trim(), service_fee_usd: Number(fee), active }).eq("id", club.id))} className={primary}>Save</button>
 
       <div className="mt-2 border-t border-grid pt-3">
         <h3 className="text-sm font-medium">How this club takes money</h3>
         <p className="mt-1 text-xs text-muted">
-          <b>At the desk</b>: players reserve and it is confirmed at once; nothing is paid through MatchSlot, and the
+          <b>At the desk</b>: players reserve and it is confirmed at once; nothing is paid through CourtBook, and the
           in-app payment flow is refused for this club. <b>In the app</b>: the slot is held while the player pays.
-          <b>Court at the desk, booking fee online</b>: the club takes the court price at its desk; the player pays only
-          MatchSlot&apos;s booking fee in the app (kept if the player cancels, refunded by MatchSlot if the club cancels). A
-          real club can use it only once a payment provider is connected. Changing the mode releases any hold a player is
-          part-way through paying for.
+          Switching to at-the-desk releases any hold a player is part-way through paying for.
         </p>
         <label className="mt-2 flex flex-col gap-1 text-sm">Payment
           <select className={input} value={mode} onChange={(e) => setMode(e.target.value)}>
             <option value="simulated">In the app (simulated until a real provider is connected)</option>
             <option value="at_desk">At the club&apos;s desk</option>
-            <option value="fee_online">Court at the desk, booking fee online</option>
           </select>
         </label>
         <label className="mt-2 flex flex-col gap-1 text-sm">Most bookings one player may hold at once
@@ -214,17 +207,17 @@ function Location({ f, setF, areas, town, busy, save }: { f: Settings; setF: Set
       <h2 className="font-medium">Location</h2>
       <label className="flex flex-col gap-1 text-sm">Governorate
         <select className={input} value={gov} onChange={(e) => pickGov(e.target.value)}>
-          <option value="">Not set</option>{areas.map((g) => <option key={g.code} value={g.code}>{g.name_en}</option>)}
+          <option value="">—</option>{areas.map((g) => <option key={g.code} value={g.code}>{g.name_en}</option>)}
         </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">District
         <select className={input} value={district} disabled={!gov} onChange={(e) => pickDistrict(e.target.value)}>
-          <option value="">Not set</option>{districts.map((d) => <option key={d.code} value={d.code}>{d.name_en}</option>)}
+          <option value="">—</option>{districts.map((d) => <option key={d.code} value={d.code}>{d.name_en}</option>)}
         </select>
       </label>
       <label className="flex flex-col gap-1 text-sm">Town
         <select className={input} value={f.town ?? ""} disabled={!district} onFocus={() => { if (district && towns.length <= 1) loadTowns(district); }} onChange={(e) => setF({ ...f, town: e.target.value || null })}>
-          <option value="">Not set</option>{towns.map((t) => <option key={t.id} value={t.id}>{t.name_en}</option>)}
+          <option value="">—</option>{towns.map((t) => <option key={t.id} value={t.id}>{t.name_en}</option>)}
         </select>
       </label>
       {district && (
@@ -267,7 +260,7 @@ function Courts({ clubId, courts, sports, busy, run }: { clubId: string; courts:
   const [name, setName] = useState("");
   const [confirmOff, setConfirmOff] = useState<string | null>(null);
   const [sport, setSport] = useState(sports[0]?.code ?? "other");
-  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
+  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
   const [surface, setSurface] = useState("");
   return (
     <section className={section}>
@@ -416,7 +409,7 @@ function Staff({ clubId, staff, busy, run }: { clubId: string; staff: StaffRow[]
       <ul className="divide-y divide-grid">
         {staff.map((s) => (
           <li key={s.profile_id} className="flex items-center justify-between py-2 text-sm">
-            <div>{s.name ?? "No name"} <span className="text-muted">· {s.email}</span></div>
+            <div>{s.name ?? "—"} <span className="text-muted">· {s.email}</span></div>
             <button disabled={busy} onClick={() => run(() => createClient().rpc("remove_club_staff", { p_club: clubId, p_profile: s.profile_id }))} className={`${textBtn} text-danger`}>Remove</button>
           </li>
         ))}

@@ -1,5 +1,5 @@
 # Post a game 3/4 — the organiser opens the chat and sends a message.
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
 - extendedWaitUntil: { visible: { id: "game-primary" }, timeout: 30000 }
 - tapOn: { id: "game-primary" }

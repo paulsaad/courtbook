@@ -148,9 +148,8 @@ describe("F7 booking confirmation ticket", () => {
     expect(TICKET_TIME_MAX_SCALE).toBeLessThanOrEqual(1.2);
     // still the largest text on the ticket, so it stays prominent
     const f = StyleSheet.flatten(t.props.style);
-    // Inter (MatchSlot, 3 Dec) is ~25% wider than the former narrow face: 50/54 keeps the old width
-    expect(f.fontSize).toBe(50);
-    expect(f.lineHeight).toBe(54);
+    expect(f.fontSize).toBe(60);
+    expect(f.lineHeight).toBe(64);
   });
 
   it("screen readers get the full date and times", async () => {

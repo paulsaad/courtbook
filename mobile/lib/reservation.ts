@@ -36,8 +36,7 @@ export function useReservation({ clubId, onReserved }: { clubId: string | null; 
   const notice = s.notice?.clubId === clubId ? s.notice.message : null;
   const problem = here ? s.note : mine ? MESSAGES.blocked : ended ?? notice;
 
-  /** `forUser`: the account that chose `sel`; nothing is reserved for any other. */
-  const submit = useCallback((sel: Selection, forUser: string): Promise<SubmitResult> => store.submit(sel, forUser), [store]);
+  const submit = useCallback((sel: Selection): Promise<SubmitResult> => store.submit(sel), [store]);
   const check = useCallback(() => store.check(), [store]);
 
   return {

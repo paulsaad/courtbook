@@ -15,11 +15,9 @@ export type PaymentRow = { payment_id: string; status: string; player_name: stri
 const usd = (n: number | string) => `$${Number(n).toFixed(2)}`;
 const tz = "Asia/Beirut";
 
-export default function PaymentsDashboard({ month, summary, refunds, rows, clubId, backHref, title, basePath, balances, isAdmin, actions }: {
+export default function PaymentsDashboard({ month, summary, refunds, rows, clubId, backHref, title, basePath, balances, isAdmin }: {
   month: string; summary: Summary[]; refunds: RefundRow[]; rows: PaymentRow[] | null; clubId: string | null; backHref: string; title: string; basePath: string;
   balances: Balance[]; isAdmin: boolean;
-  /** Shown under the page title, above the month summary (admin: fees to refund, a problem on our side). */
-  actions?: React.ReactNode;
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -50,7 +48,6 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
         </div>
       </div>
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
-      {actions}
 
       <section className="rounded-2xl border border-grid bg-white p-4">
         <h2 className="mb-3 font-medium">Month summary</h2>
@@ -61,7 +58,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
         )}
         <div className="-mx-4 overflow-x-auto px-4">
         <table className="w-full min-w-max text-sm">
-          <thead className="text-left text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap pl-4 text-right">Paid bookings</th><th className="whitespace-nowrap pl-4 text-right">Collected</th><th className="whitespace-nowrap pl-4 text-right">MatchSlot fees</th><th className="whitespace-nowrap pl-4 text-right">Club share</th></tr></thead>
+          <thead className="text-left text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap pl-4 text-right">Paid bookings</th><th className="whitespace-nowrap pl-4 text-right">Collected</th><th className="whitespace-nowrap pl-4 text-right">CourtBook fees</th><th className="whitespace-nowrap pl-4 text-right">Club share</th></tr></thead>
           <tbody>
             {summary.map((s) => (
               <tr key={s.club_id} className="border-t border-grid">
@@ -75,7 +72,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
           </tbody>
         </table>
         </div>
-        <p className="mt-2 text-xs text-muted">Money actually collected this month; refunded bookings and simulated payments excluded. Club share is before payouts. See balances below.</p>
+        <p className="mt-2 text-xs text-muted">Money actually collected this month; refunded bookings and simulated payments excluded. Club share is before payouts — see balances below.</p>
       </section>
 
       <section className="rounded-2xl border border-grid bg-white p-4">
@@ -100,7 +97,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
         </div>
         {balances.some((b) => Number(b.simulated_share ?? 0) > 0) && (
           <p className="mt-3 rounded-lg bg-slate-soft px-3 py-2 text-xs text-muted">
-            An outstanding balance means MatchSlot is holding this club&apos;s money. Simulated bookings are excluded, so a club that has only test bookings is owed nothing.
+            An outstanding balance means CourtBook is holding this club&apos;s money. Simulated bookings are excluded, so a club that has only test bookings is owed nothing.
           </p>
         )}
         {isAdmin && clubId && <PayoutForm clubId={clubId} />}
@@ -135,7 +132,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
                 <li key={p.payment_id} className="flex items-center justify-between gap-3 py-2">
                   <div>
                     <div>{p.player_name ?? "player"} · {p.court_name} · {formatInTimeZone(new Date(p.start_at), tz, "EEE d MMM HH:mm")}</div>
-                    <div className="text-xs text-muted">{usd(p.amount_usd)} + {usd(p.fee_usd)} fee · {p.provider_ref ?? "no reference"}</div>
+                    <div className="text-xs text-muted">{usd(p.amount_usd)} + {usd(p.fee_usd)} fee · {p.provider_ref ?? "—"}</div>
                   </div>
                   <span className={`rounded-full px-2 py-0.5 text-xs ${p.status === "paid" ? "bg-turf-soft text-turf" : p.status === "refund_due" ? "bg-red-50 text-danger" : "bg-slate-soft text-muted"}`}>{p.status.replace("_", " ")}</span>
                 </li>

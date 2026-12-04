@@ -39,7 +39,7 @@ export default function LevelSheet({ sport, sportName, current, legacy, onClose,
             <button disabled={busy} onClick={onClose} className="text-sm text-muted disabled:opacity-50">Close</button>
           </div>
           <p className="mt-1 text-sm text-muted">
-            {legacy && current == null ? <>You chose <b className="text-ink">{legacy}</b> before. Now pick your number. </> : null}
+            {legacy && current == null ? <>You chose <b className="text-ink">{legacy}</b> before — now pick your number. </> : null}
             Choose what you can do consistently in a game. <Link href={`/levels#${sport}`} className="font-semibold text-turf">Help me choose</Link>
           </p>
           {error && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}

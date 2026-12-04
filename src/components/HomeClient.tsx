@@ -11,10 +11,9 @@ import { AreasQuestion, SavedAreaChips } from "./SavedAreas";
 import FavouriteClubsRow from "./FavouriteClubsRow";
 import { areaFromPrefs, prefsFromArea, usePlaying } from "@/lib/playing";
 import type { PlayingArea } from "@/lib/places";
-import { IconChevron, IconPin, IconRacket, IconSearch, IconUsers } from "./Icons";
+import { IconCourt, IconPin, IconRacket, IconSearch, IconUsers } from "./Icons";
 import type { OpenMatch } from "./Discover";
 import { fitLabel, rangeLabel } from "@/lib/levels";
-import { sportLabel } from "@/lib/labels";
 
 const TZ = "Asia/Beirut";
 
@@ -29,7 +28,7 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn }: 
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [q, setQ] = useState("");
-  const sportName = (code: string) => sportLabel(code, sports.find((s) => s.code === code)?.name_en);
+  const sportName = (code: string) => sports.find((s) => s.code === code)?.name_en ?? code;
   const playing = usePlaying(signedIn);
   // the account's last area wins over this browser's, once, when it arrives (the player may have moved device)
   const [fromAccount, setFromAccount] = useState(false);
@@ -61,10 +60,8 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn }: 
   };
   const pickArea = (a: PlayingArea | null) => update({ ...prefs, ...prefsFromArea(a) });
 
-  // The app's approved home hierarchy (mobile/app/(tabs)/index.tsx): Book a court is the one dominant card (dark
-  // emerald, red top edge); Find a game and Find a coach are secondary white cards with an emerald icon.
-  const secondary = "flex min-h-[72px] items-center gap-3 rounded-[18px] border border-grid bg-white p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf";
-  const iconDot = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-turf-soft";
+  const action = "flex flex-col items-center gap-2 text-[13px] font-bold text-ink";
+  const circle = "flex h-[68px] w-[68px] items-center justify-center rounded-full";
 
   return (
     <div className="flex flex-col gap-4">
@@ -85,25 +82,10 @@ export default function HomeClient({ areas, sports, initialMatches, signedIn }: 
         <input name="q" enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search clubs or towns" className="min-w-0 flex-1 bg-transparent text-base outline-none" />
       </form>
 
-      <div className="flex flex-col gap-3" data-testid="home-actions">
-        <Link href="/courts" data-testid="home-book-a-court"
-          className="flex min-h-[72px] items-center gap-3 overflow-hidden rounded-[18px] border-t-4 border-signature bg-night px-4 py-4 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="text-[26px] font-bold leading-[30px]">Book a court</span>
-            <span className="text-[15px] text-[#cfe6d8]">Free times, today and this week</span>
-          </span>
-          <IconChevron size={22} className="shrink-0 text-white" />
-        </Link>
-        <Link href="/play" className={secondary} data-testid="home-find-a-game">
-          <span className={iconDot}><IconUsers size={24} className="text-turf" /></span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span className="text-[22px] font-bold leading-7 text-ink">Find a game</span><span className="text-sm text-muted">Games that need players</span></span>
-          <IconChevron size={22} className="shrink-0 text-muted" />
-        </Link>
-        <Link href="/coaches" className={secondary} data-testid="home-coaches">
-          <span className={iconDot}><IconRacket size={24} className="text-turf" /></span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span className="text-[22px] font-bold leading-7 text-ink">Find a coach</span><span className="text-sm text-muted">Coaches at the clubs, with their prices</span></span>
-          <IconChevron size={22} className="shrink-0 text-muted" />
-        </Link>
+      <div className="grid grid-cols-3 gap-3">
+        <Link href="/courts" className={action}><span className={`${circle} bg-turf-soft`}><IconCourt size={30} className="text-turf" /></span>Book a court</Link>
+        <Link href="/play" className={action}><span className={`${circle} bg-cedar-soft`}><IconUsers size={30} className="text-cedar" /></span>Find a game</Link>
+        <Link href="/coaches" className={action}><span className={`${circle} bg-sand-soft`}><IconRacket size={30} className="text-sand" /></span>Coaches</Link>
       </div>
 
       <FavouriteClubsRow signedIn={signedIn} />

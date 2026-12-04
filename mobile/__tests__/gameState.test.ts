@@ -1,4 +1,4 @@
-import { gameView, NOT_AVAILABLE, organiserActions, outHow, phaseOf, roleOf, type Phase, type Role } from "../lib/gameState";
+import { gameView, NOT_AVAILABLE, organiserActions, phaseOf, roleOf, type Phase, type Role } from "../lib/gameState";
 import { NO_COURT } from "../lib/gameFormat";
 import type { GameDetail } from "../lib/gameTypes";
 
@@ -91,37 +91,22 @@ describe("gameView — every state × every role", () => {
 
 describe("gameView — wording from the approved journeys (J2)", () => {
   it("pending", () => {
-    expect(gameView(g({ my_status: "pending" })).banners).toEqual([{ kind: "pending", tone: "warn", text: "Request sent. Rami will accept or decline." }]);
+    expect(gameView(g({ my_status: "pending" })).banners).toEqual([{ kind: "pending", tone: "warn", text: "Request sent — Rami will accept or decline." }]);
   });
   it("waiting list on a full game, with Withdraw", () => {
     const v = gameView(g({ ...STATES.full, my_status: "pending" }));
     expect(v.role).toBe("waiting");
-    expect(v.banners[0].text).toBe("The game is full. You're on the waiting list. Rami can still add you if a place opens.");
+    expect(v.banners[0].text).toBe("The game is full. You're on the waiting list — Rami can still add you if a place opens.");
     expect(v.secondary).toContain("withdraw");
   });
   it("accepted / declined", () => {
     expect(gameView(g({ my_status: "accepted" })).banners[0]).toEqual({ kind: "accepted", tone: "ok", text: "You're in." });
-    expect(gameView(g({ my_status: "declined" }), "declined").banners[0].text).toBe("Rami didn't accept you for this game.");
+    expect(gameView(g({ my_status: "declined" })).banners[0].text).toBe("Rami didn't accept you for this game.");
     expect(gameView(g({ my_status: "declined" })).primary).toBeNull();
-  });
-  // A17, 2 Dec: remove_player stores 'declined' too; the player's own notice tells which it was (#185)
-  it("removed vs declined: the newest notice decides; without one, a sentence true for both", () => {
-    expect(gameView(g({ my_status: "declined" }), "removed").banners[0].text).toBe("The organiser removed you from this game.");
-    expect(gameView(g({ my_status: "declined" }), "declined").banners[0].text).toBe("Rami didn't accept you for this game.");
-    expect(gameView(g({ my_status: "declined" })).banners[0].text).toBe("You're not in this game. The organiser declined your request or removed you.");
-    const n = (kind: string, match_id: string | null, created_at: string) => ({ kind, match_id, created_at });
-    expect(outHow([n("join_accepted", "m1", "2026-12-02T10:00:00Z"), n("player_removed", "m1", "2026-12-02T11:00:00Z")], "m1")).toBe("removed");
-    expect(outHow([n("join_declined", "m1", "2026-12-02T10:00:00Z")], "m1")).toBe("declined");
-    expect(outHow([n("player_removed", "m2", "2026-12-02T10:00:00Z")], "m1")).toBe("unknown");       // another game's notice
-    expect(outHow([n("match_message", "m1", "2026-12-02T10:00:00Z")], "m1")).toBe("unknown");
-    expect(outHow(undefined, "m1")).toBe("unknown");
-    expect(outHow([n("join_declined", "m1", "2026-12-01T10:00:00Z"), n("player_removed", "m1", "2026-12-02T10:00:00Z")], "m1")).toBe("removed");   // newer wins
   });
   it("court booking cancelled: warning first, organiser gets 'Choose what to do', joiners get nothing to press", () => {
     const org = gameView(g({ ...STATES.court_lost, ...ROLES.organiser }));
-    // the organiser reads "until you decide", not their own name (A17, 2 Dec); others still read the organiser's name
-    expect(org.banners[0]).toEqual({ kind: "court_lost", tone: "warn", text: "The court booking for this game was cancelled. Joining is paused until you decide." });
-    expect(gameView(g({ ...STATES.court_lost, my_status: "accepted" })).banners[0].text).toBe("The court booking for this game was cancelled. Joining is paused until Rami decides.");
+    expect(org.banners[0]).toEqual({ kind: "court_lost", tone: "warn", text: "The court booking for this game was cancelled. Joining is paused until Rami decides." });
     expect(org.primary).toEqual({ kind: "resolve_court", label: "Choose what to do" });
     expect(org.statusLabel).toBe("Court cancelled");
     expect(gameView(g({ ...STATES.court_lost, my_status: "pending" })).banners.map((b) => b.kind)).toEqual(["court_lost", "pending"]);
@@ -131,7 +116,7 @@ describe("gameView — wording from the approved journeys (J2)", () => {
     expect(gameView(g({ ...STATES.court_lost, organizer_name: null })).banners[0].text).toBe(
       "The court booking for this game was cancelled. Joining is paused until the organiser decides."
     );
-    expect(gameView(g({ my_status: "pending", organizer_name: " " })).banners[0].text).toBe("Request sent. The organiser will accept or decline.");
+    expect(gameView(g({ my_status: "pending", organizer_name: " " })).banners[0].text).toBe("Request sent — The organiser will accept or decline.");
   });
   it("approval games ask; open games join", () => {
     expect(gameView(g({ join_mode: "approval" })).primary).toEqual({ kind: "ask", label: "Ask to join" });
@@ -140,10 +125,10 @@ describe("gameView — wording from the approved journeys (J2)", () => {
 });
 
 describe("gameView — join confirmations", () => {
-  it("P1: a game with no MatchSlot court always asks first, in plain words", () => {
+  it("P1: a game with no CourtBook court always asks first, in plain words", () => {
     const v = gameView(g({ has_court: false, court_name: null }));
     expect(v.courtText).toBe(NO_COURT);
-    expect(v.joinConfirm).toEqual(["No court is booked through MatchSlot for this game. Rami says they are arranging the court. Join anyway?"]);
+    expect(v.joinConfirm).toEqual(["No court is booked through CourtBook for this game. Rami says they are arranging the court. Join anyway?"]);
   });
   it("level outside the range asks first; inside, or level unset, does not", () => {
     expect(gameView(g({ my_level: 8, join_mode: "approval" })).joinConfirm).toEqual(["This game is for levels 4–6. You're 8. Ask to join anyway?"]);

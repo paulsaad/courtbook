@@ -44,7 +44,7 @@ describe("club page booking panel and the club's payment mode (W1)", () => {
     const text = await panel("at_desk");
     expect(text).toContain("Pay at the club");
     expect(text).toContain("$20.00");
-    expect(text).toContain("Reserve: you pay at the club");
+    expect(text).toContain("Reserve — you pay at the club");
     expect(text).toContain("nothing is paid through the app");
     expect(text).not.toMatch(/booking fee|\$21\.00|Reserve and pay|while you pay|Demo club/);
   });

@@ -8,42 +8,16 @@ import { useEffect, useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { hhmm } from "@/lib/time";
-import { feeOnlyCheckout } from "@/lib/checkoutTerms";
 
 type Props = {
   bookingId: string; paymentId: string; status: string;
   clubName: string; clubSlug: string; timezone: string; courtName: string;
-  /** the club's cancellation cutoff, said before paying (review of #199) */
-  cutoffHours?: number;
   startAt: string; endAt: string; holdExpiresAt: string | null;
   price: number; fee: number; total: number;
-  /** fee_online club (M12.1): only the booking fee is paid here; the court is paid at the club */
-  feeOnly?: boolean; simulated?: boolean;
-  lastAttempt?: { status: string; outcome: string | null; endReason?: string | null } | null; attemptsLeft?: number;
 };
-
-/** Attempt states after which this tap is over. Any other ("starting", "open" — even without a usable payment page —
- *  or one this page does not know) keeps the request key, so the next tap asks about the same attempt. */
-const FINISHED = new Set(["succeeded", "failed", "expired"]);
-
-/** What the latest fee attempt came to, in the player's words (null: nothing worth saying). */
-export function attemptNotice(a: Props["lastAttempt"], left: number): string | null {
-  if (!a) return null;
-  const again = left > 0 ? ` You can try again (${left} ${left === 1 ? "try" : "tries"} left).` : " No tries left for this hold: pick the slot again if it is still free.";
-  // 0109 (M1 review S3): "did not go through" only when the provider itself said so, or it was never sent to it;
-  // CourtBook's own timeout (unknown_timeout, or no reason recorded) may still turn out to have taken the money
-  if ((a.status === "failed" || a.status === "expired") && ["provider_failed", "provider_expired", "abandoned"].includes(a.endReason ?? ""))
-    return `That payment did not go through.${again}`;
-  if (a.status === "failed" || a.status === "expired") return `We couldn't confirm that payment. If you were charged, the fee will be refunded.${again}`;
-  if (a.status === "starting" || a.status === "open") return "Waiting for the payment provider to confirm. If you paid, this page will update. Reload it in a moment.";
-  if (a.status === "succeeded" && a.outcome && a.outcome !== "confirmed") return `We received a payment we could not use for this booking. It will be refunded in full.${again}`;
-  return null;
-}
 
 export default function PayPanel(p: Props) {
   const router = useRouter();
-  // one key per tap: a retry of the same tap (lost answer) reuses it and gets the same attempt, never a second charge
-  const [requestKey, setRequestKey] = useState<string | null>(null);
   const [left, setLeft] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -59,34 +33,11 @@ export default function PayPanel(p: Props) {
 
   const expired = p.status !== "pending" || left === 0;
 
-  async function payFee() {
-    setBusy(true); setError(null);
-    const key = requestKey ?? crypto.randomUUID();
-    setRequestKey(key);
-    let res: Response;
-    try {
-      res = await fetch("/api/pay/start", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ paymentId: p.paymentId, requestKey: key }) });
-    } catch {
-      setBusy(false); setError("No connection, so we couldn't tell whether the payment started. When you're back online, tap Pay again: it checks this same payment first."); return;
-    }
-    const json = (await res.json().catch(() => ({}))) as { outcome?: string; error?: string; redirect?: string; state?: string; final?: boolean };
-    if (json.redirect) { window.location.href = json.redirect; return; }
-    if (json.outcome === "confirmed" || json.outcome === "already_recorded") { router.replace(`/bookings/${p.bookingId}?new=1`); return; }
-    // The key is forgotten only once this tap's outcome is known: a finished attempt (outcome / state) or a refusal the
-    // server marks final. "In progress", "uncertain" or an unreadable answer keep it, so the next tap asks about the
-    // SAME attempt instead of starting another (review of PR #34).
-    if (json.outcome || FINISHED.has(json.state ?? "") || json.final === true) setRequestKey(null);
-    setBusy(false);
-    if (!res.ok) { setError(friendlyError(json.error ?? "Payment failed.")); router.refresh(); return; }
-    router.refresh();                                      // shows what happened to this attempt (attemptNotice)
-  }
-
   async function pay() {
-    if (p.feeOnly) return payFee();
     setBusy(true); setError(null);
     const res = await fetch("/api/pay/simulate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ paymentId: p.paymentId }) });
-    const json = (await res.json()) as { outcome?: string; error?: string; redirect?: string };
-    if (!res.ok) { setBusy(false); setError(friendlyError(json.error ?? "Payment failed.")); return; }
+    const json = (await res.json()) as { outcome?: string; error?: string; detail?: string; redirect?: string };
+    if (!res.ok) { setBusy(false); setError(`${friendlyError(json.error ?? "Payment failed.")}${json.detail ? ` (${json.detail})` : ""}`); return; }
     if (json.redirect) { window.location.href = json.redirect; return; }
     if (json.outcome === "confirmed" || json.outcome === "already_paid") { router.replace(`/bookings/${p.bookingId}?new=1`); return; }
     setBusy(false);
@@ -95,9 +46,7 @@ export default function PayPanel(p: Props) {
 
   async function giveUp() {
     setBusy(true);
-    const { data } = await createClient().rpc("release_hold", { p_booking: p.bookingId });
-    // 0109 (M2): the payment confirmed the booking first: the court is booked, never answered as released
-    if (data === "already_confirmed") { router.replace(`/bookings/${p.bookingId}?new=1`); return; }
+    await createClient().rpc("release_hold", { p_booking: p.bookingId });
     router.replace(`/club/${p.clubSlug}`);
   }
 
@@ -111,25 +60,11 @@ export default function PayPanel(p: Props) {
         <p className="mt-1 text-muted">{p.courtName} · {day}, {hhmm(p.startAt, p.timezone)}–{hhmm(p.endAt, p.timezone)}</p>
       </div>
 
-      {p.feeOnly ? (
-        // review of #199: before paying, the court price at the club, the fee online, the total, and the conditions
-        // (src/lib/checkoutTerms.ts, the same words as the app)
-        (() => { const t = feeOnlyCheckout({ price: p.price, fee: p.fee, cutoffHours: p.cutoffHours ?? 0, clubName: p.clubName }); return (
-        <div className="rounded-2xl border border-grid bg-white p-4 text-sm" data-testid="checkout-terms">
-          {t.lines.map((l) => <div key={l.label} className="flex justify-between py-1"><span>{l.label}</span><span>{l.amount}</span></div>)}
-          <div className="mt-2 flex justify-between border-t border-grid pt-3 text-base font-semibold"><span>{t.total.label}</span><span>{t.total.amount}</span></div>
-          <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-muted">{t.conditions.map((c) => <li key={c}>{c}</li>)}</ul>
-        </div>); })()
-      ) : (
       <div className="rounded-2xl border border-grid bg-white p-4 text-sm">
         <div className="flex justify-between py-1"><span>Court</span><span>${p.price.toFixed(2)}</span></div>
         <div className="flex justify-between py-1"><span>Booking fee</span><span>${p.fee.toFixed(2)}</span></div>
         <div className="mt-2 flex justify-between border-t border-grid pt-3 text-base font-semibold"><span>Total</span><span>${p.total.toFixed(2)}</span></div>
       </div>
-      )}
-      {p.feeOnly && !error && attemptNotice(p.lastAttempt ?? null, p.attemptsLeft ?? 0) && (
-        <p className="rounded-lg bg-paper px-3 py-2 text-sm">{attemptNotice(p.lastAttempt ?? null, p.attemptsLeft ?? 0)}</p>
-      )}
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
 
@@ -140,11 +75,11 @@ export default function PayPanel(p: Props) {
         </>
       ) : (
         <>
-          <button disabled={busy || (p.feeOnly && (p.attemptsLeft ?? 0) <= 0)} onClick={pay} className="rounded-xl bg-action py-3.5 text-base font-medium text-white disabled:opacity-50">
-            {busy ? "Paying…" : p.feeOnly ? `Pay the $${p.fee.toFixed(2)} booking fee` : `Pay $${p.total.toFixed(2)}`}
+          <button disabled={busy} onClick={pay} className="rounded-xl bg-action py-3.5 text-base font-medium text-white disabled:opacity-50">
+            {busy ? "Paying…" : `Pay $${p.total.toFixed(2)}`}
           </button>
           <p className="text-center text-xs text-muted">
-            {p.feeOnly && !p.simulated ? "" : "Test mode: no money is taken. "}Slot held for {left !== null ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "…"}.
+            Test mode: no money is taken. Slot held for {left !== null ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : "…"}.
           </p>
           <button disabled={busy} onClick={giveUp} className="rounded-xl border border-grid bg-white py-3 text-base">Cancel and release the slot</button>
         </>

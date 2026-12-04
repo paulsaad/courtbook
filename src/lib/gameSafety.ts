@@ -22,7 +22,7 @@ export const REPORT_DANGER = "If anyone is in danger, contact the police or emer
 
 export const BLOCKED_PATH = "/profile/blocked";
 /** The app's sentence; its "You can unblock them in Profile" is shown with a link to the website's page (SafetyConfirm). */
-export const BLOCK_EXPLAINED = "You won't see their messages or games, and they can't join yours. They aren't told. Games you're already in together don't change.";
+export const BLOCK_EXPLAINED = "You won't see their messages or games, and they can't join yours. They aren't told.";
 export const UNBLOCK_EXPLAINED = "You'll see their messages and games again, and they can ask to join yours. They aren't told.";
 
 /**
@@ -36,11 +36,11 @@ const SAFETY_ERRORS: Record<string, string> = {
   bad_reason: "Choose a reason for the report.",
   note_too_long: `Keep the note under ${REPORT_NOTE_MAX} characters.`,
   not_found: "This message or player isn't available any more.",
-  account_suspended: "Your account is suspended. Contact support@matchslot.app.",
+  account_suspended: "Your account is suspended. Contact courtbook.contact@gmail.com.",
 };
 const REASONS = Object.keys(SAFETY_ERRORS).sort((a, b) => b.length - a.length);
 
-export const SAFETY_OFFLINE = "Couldn't reach MatchSlot. Check your connection and try again.";
+export const SAFETY_OFFLINE = "Couldn't reach CourtBook. Check your connection and try again.";
 export const SAFETY_UNAVAILABLE = "Reporting and blocking aren't available yet. Try again later.";
 export const SAFETY_UNKNOWN = "Something went wrong. Try again.";
 
@@ -64,24 +64,6 @@ export async function reportMessage(rpc: Rpc, messageId: string, reason: ReportR
   const n = note.trim().slice(0, REPORT_NOTE_MAX);
   try {
     const { error } = await rpc("report_content", { p_kind: "message", p_target: messageId, p_reason: reason, p_note: n === "" ? null : n });
-    return error ? safetyError(error) : null;
-  } catch (e) { return safetyError(e); }
-}
-
-/**
- * Report a player's profile photo (MatchSlot launch requirement: reporting inappropriate images). It is a player
- * report (report_content 'player', reason 'inappropriate'), which 0101 already answers by keeping a copy of the
- * photo with the report for the photo moderators; no new database reason. The note starts with "Profile photo" so a
- * moderator sees at once what was reported; the player's own words follow it.
- */
-export const PHOTO_REPORT_NOTE = "Profile photo";
-export function photoReportNote(note: string): string {
-  const n = note.trim();
-  return (n === "" ? PHOTO_REPORT_NOTE : `${PHOTO_REPORT_NOTE}: ${n}`).slice(0, REPORT_NOTE_MAX);
-}
-export async function reportPlayerPhoto(rpc: Rpc, profileId: string, note: string): Promise<string | null> {
-  try {
-    const { error } = await rpc("report_content", { p_kind: "player", p_target: profileId, p_reason: "inappropriate", p_note: photoReportNote(note) });
     return error ? safetyError(error) : null;
   } catch (e) { return safetyError(e); }
 }

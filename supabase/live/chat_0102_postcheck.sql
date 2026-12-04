@@ -41,10 +41,10 @@ select 'P6 no client role can read reports (the moderation evidence stays admin-
   case when not has_table_privilege('anon', 'public.reports', 'select') and not has_table_privilege('authenticated', 'public.reports', 'select')
        then 'OK' else 'STOP' end
 union all
-select 'P7 push text is unchanged (0072: it never carried chat text; 0104 changes only the product name in it)',
+select 'P7 push text is unchanged (0072: it never carried chat text)',
   coalesce((select md5(prosrc) from pg_proc where proname = 'push_text' and pronamespace = 'public'::regnamespace), 'missing'),
   case when (select md5(prosrc) from pg_proc where proname = 'push_text' and pronamespace = 'public'::regnamespace)
-            in ('543ce74f419fe2385f21512f90ecdab0', 'ccc0c381b0d160d33d794571f7a75bf7') then 'OK' else 'STOP' end
+            = '543ce74f419fe2385f21512f90ecdab0' then 'OK' else 'STOP' end
 union all
 select 'P8 clients cannot set the mark: row security on, no insert policy, update only read_at; the mark defaults to false',
   'row security ' || (select relrowsecurity::text from pg_class where oid = 'public.notifications'::regclass)

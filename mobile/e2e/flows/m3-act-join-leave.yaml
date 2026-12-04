@@ -1,7 +1,7 @@
 # M3 actions 3/5 — Emma joins an open game (confirm: no court), then leaves it.
-appId: app.matchslot.mobile.staging
+appId: app.courtbook.mobile.staging
 ---
-- openLink: "matchslot-staging://game/${GO}"
+- openLink: "courtbook-staging://game/${GO}"
 - extendedWaitUntil: { visible: { id: "game-detail" }, timeout: 30000 }
 - extendedWaitUntil: { visible: "Join", timeout: 20000 }
 - tapOn: { id: "game-primary" }
