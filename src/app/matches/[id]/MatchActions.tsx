@@ -7,10 +7,11 @@ import { createClient } from "@/lib/supabase/client";
 import PlayersNeeded from "@/components/PlayersNeeded";
 import { actionError, isNetworkFailure } from "@/lib/actionError";
 import type { MatchRow } from "@/components/MatchBoard";
+import NameFirst from "@/components/NameFirst";
 
 type Participant = { profile_id: string; name: string | null; level: number | null; level_legacy: string | null; is_organizer: boolean; status: string };
 
-export default function MatchActions({ m, participants }: { m: MatchRow; participants: Participant[] }) {
+export default function MatchActions({ m, participants, hasName = true }: { m: MatchRow; participants: Participant[]; hasName?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,7 +114,9 @@ export default function MatchActions({ m, participants }: { m: MatchRow; partici
       ) : m.my_status === "declined" ? (
         <p className="text-sm text-muted">You&apos;re not in this game.</p>
       ) : m.status === "open" ? (
-        <button disabled={busy} onClick={() => run("join_match", { p_match: m.match_id })} className={primary}>{m.join_mode === "approval" ? "Ask to join" : "Join"}</button>
+        hasName
+          ? <button disabled={busy} onClick={() => run("join_match", { p_match: m.match_id })} className={primary}>{m.join_mode === "approval" ? "Ask to join" : "Join"}</button>
+          : <NameFirst next={`/matches/${m.match_id}`} action={m.join_mode === "approval" ? "ask to join" : "join"} />
       ) : <p className="text-sm text-muted">{m.closed_reason === "no_court" ? "The court booking for this match was cancelled. Joining is paused until the organiser decides." : m.joined >= m.players_needed ? "This match is full." : "The organizer is not taking more players."}</p>}
     </div>
   );

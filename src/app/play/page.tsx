@@ -10,7 +10,7 @@ export default async function PlayPage() {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login?next=/play");
-  const gate = await playerGatePath(supabase, user.id, "/play", "the games board");
+  const gate = await playerGatePath(supabase, user.id, "/play", "the games board", { requireName: false });   // browsing games needs no name (4 Dec)
   if (gate) redirect(gate);
   const [ref, { data: matches }, { data: clubs }] = allLoaded(await Promise.all([
     loadRefData(supabase),

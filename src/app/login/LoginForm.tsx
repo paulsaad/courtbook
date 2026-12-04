@@ -76,7 +76,6 @@ export default function LoginForm() {
       <section className="flex flex-col items-center justify-center gap-5 border-b-[3px] border-signature bg-night px-6 pb-7 pt-10 text-center text-white lg:border-b-0 lg:px-14 lg:py-16">
         <FullLogo size={420} tone="dark" className="w-[196px] lg:w-[420px]" />
         <p className="hidden max-w-[400px] text-[17px] leading-relaxed text-[#b9d6c7] lg:block">Discover courts, find players and connect with coaches across Lebanon.</p>
-        <p className="hidden text-[13px] text-[#b9d6c7] lg:mt-12 lg:block">For players aged 18 and over</p>
       </section>
       <section className="flex flex-1 flex-col px-6 py-7 lg:justify-center lg:px-14">
         <div className="mx-auto flex w-full max-w-[400px] flex-col gap-5">

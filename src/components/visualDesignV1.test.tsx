@@ -52,7 +52,7 @@ describe("18+ and under 18 (corrected retention wording)", () => {
     fireEvent.click(screen.getByText("No, I am under 18"));
     expect(screen.getByText(/We did not record this answer\. The account you signed in with \(your email address\) stays until you delete it\./)).toBeTruthy();
     expect(screen.queryByText(/Nothing about you was saved/)).toBeNull();
-    expect(screen.getByText("Delete my account").getAttribute("href")).toBe("/profile#delete-account");
+    expect(screen.getByText("Delete my account").getAttribute("href")).toBe("/profile#account");
     expect(screen.getByText("Sign out").className).toMatch(/btn-signout/);
     expect(screen.getByRole("navigation", { name: "Legal" })).toBeTruthy();
   });

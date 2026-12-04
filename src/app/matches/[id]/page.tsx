@@ -20,7 +20,8 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect(`/login?next=/matches/${id}`);
-  const gate = await playerGatePath(supabase, user.id, `/matches/${id}`, "this game");
+  // approved onboarding (4 Dec): viewing a game needs no name; joining does (MatchActions asks for it then)
+  const gate = await playerGatePath(supabase, user.id, `/matches/${id}`, "this game", { requireName: false });
   if (gate) redirect(gate);
   const found = await loadMatch(supabase, id);
   if (!found) notFound();
@@ -32,11 +33,12 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   // finished means the match has ended, not merely started (same rule as hide_match)
   const endsAt = m.end_at ? new Date(m.end_at).getTime() : new Date(m.start_at).getTime() + 3 * 60 * 60 * 1000;
   const finished = endsAt < nowMs();
-  const [{ data: people }, { data: msgs }, { data: hidden }, { data: sportRow }] = allLoaded(await Promise.all([
+  const [{ data: people }, { data: msgs }, { data: hidden }, { data: sportRow }, { data: me }] = allLoaded(await Promise.all([
     supabase.rpc("match_participants", { p_match: id }),
     member ? supabase.rpc("match_messages_list", { p_match: id, p_after: null }) : Promise.resolve({ data: [] }),
       supabase.rpc("match_is_hidden", { p_match: id }),
     supabase.from("sports").select("name_en").eq("code", m.sport).maybeSingle(),   // the catalogue's name, even if since deactivated
+    supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(),
   ]), "this game");
   // H11: opening this game marks only this game's own unread notices read (never every notice)
   const marked = await markGameNoticesRead(supabase as never, user.id, id);
@@ -69,7 +71,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
           <p className="text-sm text-muted">{m.join_mode === "approval" ? "Ask to join; the organiser approves." : "Join to see who's playing."}</p>
         )}
       </section>
-      <MatchActions m={m} participants={participants} />
+      <MatchActions m={m} participants={participants} hasName={!!(me as { name?: string | null } | null)?.name} />
       {member && m.status !== "cancelled" && <MatchChat matchId={id} meId={user.id} tz={tz} finished={finished} hidden={!!hidden} initial={(msgs ?? []) as { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean }[]} />}
     </main>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { nameStepHref } from "./NameFirst";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
@@ -39,7 +40,7 @@ export function MatchCard({ m, tz, sportName }: { m: MatchRow; tz: string; sport
   );
 }
 
-export default function MatchBoard({ club, rows, myBookings, sports, sportNames }: { club: ClubX; rows: MatchRow[]; myBookings: MyBooking[]; sports: { code: string; name_en: string }[]; sportNames?: Record<string, string> }) {
+export default function MatchBoard({ club, rows, myBookings, sports, sportNames, hasName = true }: { club: ClubX; rows: MatchRow[]; myBookings: MyBooking[]; sports: { code: string; name_en: string }[]; sportNames?: Record<string, string>; hasName?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,7 +72,9 @@ export default function MatchBoard({ club, rows, myBookings, sports, sportNames 
     <>
       <div className="flex items-baseline justify-between">
         <h1 className="text-2xl font-semibold tracking-tight">Find players</h1>
-        <button onClick={() => setOpen(!open)} className="rounded-xl bg-action px-4 py-2 text-sm font-medium text-white">{open ? "Close" : "Post a match"}</button>
+        {hasName
+          ? <button onClick={() => setOpen(!open)} className="rounded-[14px] bg-turf px-4 py-2.5 text-sm font-semibold text-white">{open ? "Close" : "Post a match"}</button>
+          : <Link href={nameStepHref(`/club/${club.slug}/matches`)} className="rounded-[14px] bg-turf px-4 py-2.5 text-sm font-semibold text-white">Add your name to post</Link>}
       </div>
 
       {open && (

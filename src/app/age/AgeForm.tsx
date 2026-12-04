@@ -40,22 +40,21 @@ export default function AgeForm({ next, email = null }: { next: string; email?: 
     <main className="flex min-h-screen flex-col lg:-mt-16 lg:grid lg:grid-cols-2">
       <section className="flex flex-col items-center justify-center gap-5 border-b-[3px] border-signature bg-night px-6 pb-7 pt-10 text-center text-white lg:border-b-0 lg:px-14 lg:py-16">
         <FullLogo size={420} tone="dark" className="w-[200px] lg:w-[400px]" />
-        <p className="hidden text-[13px] text-[#b9d6c7] lg:mt-12 lg:block">For players aged 18 and over</p>
       </section>
       <section className="flex flex-1 flex-col px-6 py-7 lg:justify-center lg:px-14">
         {under ? (
           <div className="mx-auto flex w-full max-w-[420px] flex-col gap-4">
-            <h1 className="text-[26px] font-bold tracking-[-0.02em] lg:text-[30px]">MatchSlot is for adults</h1>
-            <p className="text-[15px] leading-relaxed text-muted lg:text-[16px]">You can&apos;t book courts, join games or chat on MatchSlot. We did not record this answer. The account you signed in with (your email address) stays until you delete it.</p>
+            <h1 className="text-[26px] font-bold tracking-[-0.02em] lg:text-[30px]">Accounts are for ages 18 and over</h1>
+            <p className="text-[15px] leading-relaxed text-muted lg:text-[16px]">You can&apos;t book courts, join games or chat with this account. We did not record this answer. The account you signed in with (your email address) stays until you delete it.</p>
             <form action="/auth/signout" method="post"><button className="btn btn-signout">Sign out</button></form>
             <button type="button" onClick={() => setUnder(false)} className="min-h-11 text-[15px] font-semibold text-turf">I answered by mistake</button>
-            <Link href="/profile#delete-account" className="flex min-h-11 items-center justify-center text-[15px] font-semibold text-danger">Delete my account</Link>
+            <Link href="/profile#account" className="flex min-h-11 items-center justify-center text-[15px] font-semibold text-danger">Delete my account</Link>
             <LegalLinks current="/delete-account" className="justify-center" />
           </div>
         ) : (
           <div className="mx-auto flex w-full max-w-[420px] flex-col gap-4">
             <h1 className="text-[26px] font-bold tracking-[-0.02em] lg:text-[30px]">Are you 18 or over?</h1>
-            <p className="text-[15px] leading-relaxed text-muted lg:text-[16px]">MatchSlot is for people aged 18 and over. We ask once and keep only your answer and when you gave it, not your date of birth.</p>
+            <p className="text-[15px] leading-relaxed text-muted lg:text-[16px]">To book courts, join games and chat, you need to be 18 or over. We ask once and keep only your answer and when you gave it, not your date of birth.</p>
             <button type="button" onClick={confirm} disabled={busy} className="btn btn-primary">{busy ? "Saving…" : "Yes, I am 18 or over"}</button>
             <button type="button" onClick={() => setUnder(true)} disabled={busy} className="btn btn-secondary">No, I am under 18</button>
             {error && <p role="alert" className="text-sm text-danger">{error}</p>}

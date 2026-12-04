@@ -50,28 +50,41 @@ function inTopSlot(bar: React.ReactElement) {
   return slot ? createPortal(bar, slot) : bar;
 }
 
+type Account = { id: string; email: string; name: string | null };
+
 export default function TabBar() {
   const path = usePathname();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [unread, setUnread] = useState(0);
-  const [account, setAccount] = useState<{ email: string; name: string | null } | null>(null);
+  const [account, setAccount] = useState<Account | null>(null);
+  // Review of #235 (4 Dec): who the bar is showing, and which read is the latest. When the signed-in identity changes
+  // (sign-out and another sign-in in the same tab), the name, email and unread count are reset at once; a read that
+  // answers late, from an earlier load or an earlier identity, never overwrites the current account.
+  const shownFor = useRef<string | null>(null);
+  const latest = useRef(0);
   useEffect(() => {
     const supabase = createClient();
     let alive = true;
-    const load = () => supabase.auth.getUser().then(async ({ data: { user } }) => {
-      if (!alive) return;
-      setSignedIn(!!user);
-      if (!user) return;
-      setAccount((a) => a ?? { email: user.email ?? "", name: null });
-      const [{ count }, me] = await Promise.all([
-        supabase.from("notifications").select("*", { count: "exact", head: true }).eq("profile_id", user.id).is("read_at", null),
-        // the account menu's name and initials; a failed read keeps the email alone (never blocks the bar)
-        (async () => { try { return await supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(); } catch { return null; } })(),
-      ]);
-      if (alive && typeof count === "number") setUnread(count);
-      const name = (me as { data?: { name?: string | null } | null } | null)?.data?.name ?? null;
-      if (alive && name) setAccount({ email: user.email ?? "", name });
-    }, () => {});
+    const load = () => {
+      const n = ++latest.current;
+      const current = () => alive && n === latest.current;
+      return supabase.auth.getUser().then(async ({ data: { user } }) => {
+        if (!current()) return;
+        setSignedIn(!!user);
+        const id = user?.id ?? null;
+        if (id !== shownFor.current) { shownFor.current = id; setUnread(0); setAccount(user ? { id: user.id, email: user.email ?? "", name: null } : null); }
+        if (!user) return;
+        const [countRes, me] = await Promise.all([
+          supabase.from("notifications").select("*", { count: "exact", head: true }).eq("profile_id", user.id).is("read_at", null),
+          // the account menu's name and initials; a failed read keeps what is shown for THIS account (never blocks the bar)
+          (async () => { try { return await supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(); } catch { return null; } })(),
+        ]);
+        if (!current() || shownFor.current !== user.id) return;
+        if (typeof countRes?.count === "number") setUnread(countRes.count);
+        const read = me as { data?: { name?: string | null } | null; error?: unknown } | null;
+        if (read && !read.error && read.data !== undefined) setAccount({ id: user.id, email: user.email ?? "", name: read.data?.name ?? null });
+      }, () => {});
+    };
     void load();
     // H18: the count is also read again when the page is shown again (notices read or received on another device)
     // and when a game page has just marked its notices read (H11; a #91 refresh keeps the same path). One head-only
@@ -109,7 +122,7 @@ export default function TabBar() {
   );
 }
 
-function DesktopBar({ path, signedIn, unread, account }: { path: string; signedIn: boolean; unread: number; account: { email: string; name: string | null } | null }) {
+function DesktopBar({ path, signedIn, unread, account }: { path: string; signedIn: boolean; unread: number; account: Account | null }) {
   return (
     <>
     {/* the layout leaves 64 px for a top bar (staff and admin keep theirs); the player bar is 96 high: 32 more here */}
@@ -138,7 +151,7 @@ function DesktopBar({ path, signedIn, unread, account }: { path: string; signedI
                 <IconBell size={22} />
                 {unread > 0 && <span aria-hidden="true" className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[11px] font-bold leading-[18px] text-white ring-2 ring-white">{unread}</span>}
               </Link>
-              <AccountMenu account={account} />
+              <AccountMenu key={account?.id ?? "none"} account={account} />
             </>
           ) : (
             <Link href="/login" className="rounded-[14px] bg-turf px-5 py-3 text-[15px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">Sign in</Link>
@@ -153,7 +166,7 @@ function DesktopBar({ path, signedIn, unread, account }: { path: string; signedI
 /** The account menu (decision B): who is signed in, My profile, Account settings (a section of Profile), Sign out.
  *  A real menu button: Esc and a click outside close it; focus returns to the button. Sign out posts to
  *  /auth/signout, which ends this browser's session and lands on Home (decision E). */
-function AccountMenu({ account }: { account: { email: string; name: string | null } | null }) {
+function AccountMenu({ account }: { account: Account | null }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
