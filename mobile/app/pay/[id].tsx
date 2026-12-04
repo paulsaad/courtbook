@@ -20,6 +20,7 @@ import { recoverFromAuthFailure } from "../../lib/authRecovery";
 import { FEE_PAYMENTS_ON, payController, releaseHoldFor } from "../../lib/payments";
 import { RELEASE_TOO_LATE, TEST_MODE_NOTE, payView, releaseOutcome, startProblem, type PaymentStatus } from "../../lib/feePayment";
 import { color, font, radius, space } from "../../lib/theme";
+import { APP_NAME } from "../../lib/brand";
 
 /**
  * Paying the CourtBook booking fee for a held court (M12.4, fee_online clubs). The court price is paid at the club;
@@ -75,7 +76,7 @@ export default function Pay() {
     } else if (r.kind === "offline") {
       if (!quiet) setProblem("You're offline. Reconnect, then tap Check payment.");
     } else if (r.kind === "unknown") {
-      if (!quiet) setProblem("We couldn't reach CourtBook. Your payment is safe — check again in a moment.");
+      if (!quiet) setProblem(`We couldn't reach ${APP_NAME}. Your payment is safe — check again in a moment.`);
     }
   }, [ctl, userId, paymentId, queryClient, p.id]);
 
@@ -120,7 +121,7 @@ export default function Pay() {
     return (
       <Empty
         title={b.status === "confirmed" ? "Court booked" : "Finish this booking on the website"}
-        body={b.status === "confirmed" ? "This booking is confirmed." : "This booking's payment isn't handled in the app yet. Open CourtBook on the website to finish it."}
+        body={b.status === "confirmed" ? "This booking is confirmed." : `This booking's payment isn't handled in the app yet. Open ${APP_NAME} on the website to finish it.`}
         action="See booking"
         onAction={() => router.replace({ pathname: "/booking/[id]", params: { id: b.id } })}
       />
