@@ -125,8 +125,8 @@ describe("online payment: 'Paid' only when the payment record says paid (as the 
     expect(screen.getByText("Refund due")).toBeTruthy();
   });
   it.each([
-    ["expired", { status: "expired", total_usd: 31 }, "PaymentPayment window expired", "Not booked — the hold expired"],
-    ["expired", { status: "failed", total_usd: 31 }, "PaymentPayment failed", "Not booked — the hold expired"],
+    ["expired", { status: "expired", total_usd: 31 }, "PaymentPayment window expired", "Not booked because the hold expired"],
+    ["expired", { status: "failed", total_usd: 31 }, "PaymentPayment failed", "Not booked because the hold expired"],
   ] as const)("%s booking, payment %j: never 'Paid'", async (status, p, want, named) => {
     booking = make(status); payment = p;
     await page();
