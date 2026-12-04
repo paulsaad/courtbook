@@ -5,7 +5,8 @@
 **Status:**
 - **Temporary disable: done** (Paul, 4 Dec, evening). `deletion-retry` is **Disabled** on Preview / `staging-web`. No other configuration was changed.
 - **Safety checks: accepted** (Paul, 4 Dec). This covers the historical deletion audit, `m86_worker_check` and `apple_0112_postcheck`. All four deletion records are reconciled.
-- **Everything after G2-D:** prepared only. D1 is prepared for Paul's final approval and is **not yet authorized**. G2-3 onwards need D1.
+- **D1: done** (Paul's approval). `staging-web` = b70db2f3 since 4 Dec 18:03 UTC; `deployed_accept` (#295) passed. The schedule stayed Disabled through D1.
+- **Next: G2-3 to G2-7.** Prepared, **each step needs Paul's approval**. #233 (4 Dec, late) changed only app files, so the website and this worker are unaffected.
 
 **Revision (4 Dec, evening).** The earlier text assumed the schedule had never run. That was wrong. See "History" below. The order is now:
 
@@ -122,7 +123,7 @@ order by requested_at;
   - `needing_attention` **0**;
   - the heartbeat is old: the time of the last run before G2-D.
 - **iii.** Same workflow → `apple_0112_postcheck`: 8 of 8; P8 `0 held, 0 due, 0 retried`; P7 `0 overdue`.
-- **iv.** The SQL audit and the per-record query. Expected:
+- **iv.** The SQL audit and the per-record query. Expected (D1-3's `deployed_accept` removes its own throwaway accounts and deletion records at clean-up, so the baseline holds):
   - exactly the four rows above: 2 cancelled, done `46740847` and `689d9e32`, and nothing newer;
   - users and profiles at 10, or a change Paul can account for. D1-3's throwaway accounts are removed after the run.
 - **Stop** if any of i–iv differs and Paul can't account for it. Send Main counts and statuses only.
