@@ -2,7 +2,7 @@
 
 **Decision (Paul, 4 Dec):** G2 is verified on staging; it is not deferred to production.
 
-**Status:** prepared only. No variable is set, no schedule is enabled, nothing is deployed. Each step is Paul's, in order, and each is its own approval. G2-1 comes **before D1**, because a Vercel variable takes effect from the next deployment. G2-3 onwards need D1, because the route must run the candidate's code against a database at 0114 (S15 of `staging-migration-sequence.md`).
+**Status:** prepared only. No variable is set, no schedule is enabled, nothing is deployed. Each step is Paul's, in order, and each is its own approval. G2-0 and G2-1 come **before D1**, because a Vercel variable takes effect from the next deployment. G2-3 onwards need D1, because the route must run the candidate's code against a database at 0114 (S15 of `staging-migration-sequence.md`).
 
 ## What it is (from the code and Vercel's documentation)
 - **The route:** `GET /api/internal/deletions/retry` (`src/app/api/internal/deletions/retry/route.ts`). Each run:
@@ -24,7 +24,12 @@
 - **Only one caller (gate, ChatGPT 4 Dec).** The old GitHub workflow "Deletion retries (staging)" (`deletion-retry.yml`, targeting the former `vercel.app` address) is **disabled** (state `disabled_manually`, read 4 Dec; last run 24 Nov). It stays disabled; G2 never enables it. Before G2-4, check GitHub → Actions → "Deletion retries (staging)": it shows **This workflow was disabled manually**.
 
 ## Steps
-**G2-1. Before D1, set the secret.** Vercel → project **courtbook-staging** → Settings → **Environment Variables** → Add.
+**G2-0. Before D1, read only: does the secret already exist?** (revised 4 Dec) The deletion schedule was set up on `staging-web` in November (schedule kept Disabled; Sentry monitor `deletion-retry` created), and the old GitHub caller used "the same value as Vercel's `CRON_SECRET` (Preview, branch staging-web only)". So the variable may already exist; it must not be duplicated.
+- **a.** Vercel → courtbook-staging → Settings → **Environment Variables**: is there a `CRON_SECRET` scoped to **Preview**, branch **staging-web**? Read the name and scope only, never the value.
+- **b.** In PowerShell: `curl.exe -s -w " %{http_code}" https://staging.matchslot.app/api/internal/deletions/retry`. On today's deployment (3d17d7a) this answers `{"error":"unauthorized"} 401` if a secret of 32+ characters is set, or `{"error":"not_configured"} 503` if not. It never runs the worker without the secret.
+- **c.** Vercel → courtbook-staging → **Schedules** → branch **staging-web** → `deletion-retry`: it must show **Disabled / Inactive**. If it shows Enabled, **stop**: D1 would start the worker before G2-3b.
+
+**G2-1. Before D1, only if G2-0 found no `CRON_SECRET`.** If (a) shows one and (b) answers 401, keep it and skip to G2-2. Otherwise: Vercel → project **courtbook-staging** → Settings → **Environment Variables** → Add.
 - Name `CRON_SECRET`; environment **Preview**, branch **staging-web** only.
 - Value: 64 random hexadecimal characters. In PowerShell (any version):
   `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | % { $_.ToString('x2') })`

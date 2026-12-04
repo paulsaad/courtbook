@@ -1,0 +1,56 @@
+# D1: the 0.6.0 staging website, exact procedure (prepared 4 Dec, NOT authorized)
+
+**Status:** prepared only. Nothing is deployed and no variable is changed. Each step is Paul's approval. D1 follows S16 (done: `int/pilot-26nov-staging` @ `3ff4db20`) and G2-0/G2-1 (`staging-g2-deletion-worker.md`).
+
+## What gets deployed
+| | Value |
+|---|---|
+| Build head (accepted candidate + `staging=0114`) | `int/pilot-26nov-staging` @ `3ff4db2017ccf6459b45e51472396a15566cac14`, tree `3f356c8a9a5b9f2234f250b9ab2a9d9f2b69e56c` |
+| **D1 commit** (branch `cand/staging-web-060`) | `b70db2f3ce0aff12fb3ab001c578dd22fe68ca7e`: tree `3f356c8a…` (= the build head), parents `3d17d7a` (today's `staging-web`) and `3ff4db20`. It **fast-forwards** `staging-web` |
+| **Rollback commit** (branch `cand/staging-web-060-rollback`) | `3dce4f767987843cbe8689c1ad17319ec4b1fae2`: tree `88ea61b4…` (= `3d17d7a`'s, today's website), parent the D1 commit. Also a fast-forward |
+| Project | Vercel `courtbook-staging` builds only `staging-web` (every push to other branches shows "Canceled by Ignored Build Step"). Served at `https://staging.matchslot.app` |
+| Unchanged | `vercel.json` (the `deletion-retry` schedule declaration) is byte-identical to `3d17d7a`'s |
+
+The old website `3d17d7a` was checked against the database at every stage up to 0114: no missing object, no refused call. So the rollback is safe at 0114.
+
+## D1-0. Before D1, read only: the Vercel variables (names and scopes, never values)
+Vercel → courtbook-staging → Settings → **Environment Variables**. List each name with its environments and branch. What the 0.6.0 code needs on **Preview / staging-web**:
+
+| Variable | Must be | Why |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | present, **staging** (`pwznauyioqykdwodwpvx`) | as today |
+| `NEXT_PUBLIC_SENTRY_DSN` | present | as today |
+| `CRON_SECRET` | present, Preview + `staging-web` only (G2-0/G2-1) | the deletion route |
+| **`NATIVE_PAYMENTS`** | **absent** (or anything but `1`) | app payment routes stay off (503 `payments_not_configured`). If a November test left `NATIVE_PAYMENTS=1`, **stop**: removing it is a configuration change for Paul's approval before D1 |
+| `PAYMENT_PROVIDER` | absent, or ignored | 0.6.0 no longer reads it (real payments stay off) |
+| **`APPLE_TOKEN_KEY`**, `APPLE_TOKEN_KEY_ID` | **absent** | Apple token capture stays off |
+| `CANONICAL_ORIGIN`, `OLD_HOSTS` | absent | the old-host redirect stays off on staging |
+| `SITE_URL` | `https://staging.matchslot.app` (C7) or absent | only the (inactive) notification e-mail links and indexing use it; staging is never indexed |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | absent on Preview | alert e-mails stay off on previews |
+
+Anything else unexpected (another Supabase project, a live key): **stop and report** before D1.
+
+## D1-1. Re-check, right before the push (Main, read only)
+`git ls-remote origin refs/heads/staging-web refs/heads/int/pilot-26nov-staging refs/heads/cand/staging-web-060 refs/heads/cand/staging-web-060-rollback` → `3d17d7a0…`, `3ff4db20…`, `b70db2f3…`, `3dce4f76…`. Any difference: stop. And the newest Vercel status on a recent push is not "Deployment rate limited".
+
+## D1-2. Deploy (only with Paul's D1 approval)
+`git push origin b70db2f3ce0aff12fb3ab001c578dd22fe68ca7e:refs/heads/staging-web` (a plain push: fast-forward only, **never `--force`**).
+- Pass: accepted; Vercel `courtbook-staging` status on `b70db2f3`: "Deployment has completed" (a few minutes).
+- Rejected (not a fast-forward) or build failed: stop. The old site keeps serving and works at 0114.
+
+## D1-3. Deployed-site acceptance (read-mostly; throwaway accounts, removed after)
+Actions → **Staging database** → Run workflow, from `int/pilot-26nov-staging`: action `deployed_accept`, `confirm_ref` `pwznauyioqykdwodwpvx`, `expected_sha` `b70db2f3ce0aff12fb3ab001c578dd22fe68ca7e`, **`known_gaps` empty**. Approve `staging-db`.
+- Pass: the read-only preflight (deployed SHA, Vercel built it, the new build is served, `/api/health`), then every check ok, cleanup ok.
+- Preflight fail: 0 writes; stop. A website fault: rollback (below) with Paul's approval.
+
+## D1-4. Native API reachability (read only; Aux)
+`node mobile/scripts/check-api-origin.mjs --app staging --base https://staging.matchslot.app --mode fail`: every route answers **401 JSON**, never 302 or HTML. Payment routes may answer 503 `payments_not_configured` (expected: payments off), Apple routes 503 `not_configured`; both are reported, not hidden.
+
+## D1-5. Quick look (Paul, phone or browser)
+Open `https://staging.matchslot.app`: MatchSlot branding; sign in by e-mail code works; the demo club and its courts show; a profile-photo upload is refused (paused).
+
+## Rollback (website only; Paul's approval)
+`git push origin 3dce4f767987843cbe8689c1ad17319ec4b1fae2:refs/heads/staging-web` (fast-forward). The database is never rolled back here.
+
+## After D1 (each separately approved)
+G2-3 onwards (the deletion worker, with its pre-run check G2-3b), then the native builds and device acceptance (Aux's procedures).
