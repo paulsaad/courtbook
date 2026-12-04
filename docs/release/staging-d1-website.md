@@ -5,8 +5,8 @@
 **Preconditions:**
 - S16 is done (`int/pilot-26nov-staging` @ `3ff4db20`).
 - G2-0 is done.
-- **G2-D is done:** the `deletion-retry` schedule is disabled.
-- **The 4 Dec safety checks are accepted**, including the reconciliation of the two `done` deletion records (`staging-g2-deletion-worker.md`).
+- **G2-D is done (4 Dec):** the `deletion-retry` schedule is Disabled.
+- **The 4 Dec safety checks are accepted.** `46740847` is reconciled; `689d9e32`'s identity is still to be confirmed (`staging-g2-deletion-worker.md`).
 
 A static schedule keeps its disabled state across deployments, so D1 does not run the new worker code on its own.
 

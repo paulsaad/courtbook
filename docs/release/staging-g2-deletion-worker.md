@@ -3,7 +3,7 @@
 **Decision (Paul, 4 Dec):** G2 is verified on staging; it is not deferred to production.
 
 **Status:**
-- **Temporary disable: approved** (Paul, 4 Dec, evening). Step G2-D below; Paul performs it.
+- **Temporary disable: done** (Paul, 4 Dec, evening). `deletion-retry` is **Disabled** on Preview / `staging-web`. No other configuration was changed.
 - **Everything after G2-D:** prepared only. D1 is **not authorized** until the 4 Dec safety checks are accepted. G2-3 onwards need D1.
 
 **Revision (4 Dec, evening).** The earlier text assumed the schedule had never run. That was wrong. See "History" below. The order is now:
@@ -17,7 +17,7 @@
 | 27 Nov | Trial evaluation: 288 of 288 runs, 0 failures. Decision T2: **left enabled**. It then ran through S3–S14 on the old site's code (`3d17d7a`). That code is compatible with every stage up to 0114. |
 | 4 Dec | G2-0 (Paul): schedule **Active**. Main's G2 had wrongly assumed it was inactive. D1 alone would have put the 0.6.0 worker code into scheduled runs with no pre-run check. |
 | 4 Dec | Safety checks (Paul), see the table below. |
-| 4 Dec, time to record | **G2-D: disabled** by Paul (temporary, approved). Configuration and history are kept. |
+| 4 Dec, evening (exact time to be added from the Vercel activity log) | **G2-D: disabled** by Paul (temporary, approved). Configuration and history are kept; nothing else changed. |
 
 **Safety checks, 4 Dec (Paul):**
 
@@ -30,19 +30,34 @@
 
 **This is the G2-3b baseline:** 10 users, 10 profiles, 2 cancelled, 2 done, nothing open.
 
-**Reconciliation:**
-- **The 2 `cancelled` records match approved tests:**
-  - 23 Nov, 21:16–21:20 Beirut, account `46740847`: request withdrawn with "Keep my account".
-  - 24 Nov, step 2, 13:09–13:10 Beirut (11:10 UTC), the same account: withdrawn.
-- **The 2 `done` records do not match a recorded approved test.** No project record, workflow run or report records an app or website deletion that completed on staging. The 27 Nov baseline had none.
-  - **Strongest lead (circumstantial).** PR #123, "Profile keyboard (account deletion)", was merged on 29 Nov at 12:30:05. Its over-the-air update `53a7ac18` was published by Mobile update #58, 12:30–12:58. The latest `done` activity is 13:43, 45 minutes later. This suggests a deletion test of that fix on the A17.
-  - **Ruled out:**
-    - Staging-database runs on 29 Nov: #258 `api` (12:01), #259 read only (12:56), #260 apply (13:33–13:34), #261 smoke (14:09). None runs a deletion.
-    - `web_accept` deletes its own deletion records at clean-up.
-    - `auth_checks` deletes through the admin API and creates no deletion record.
-  - **Needed:** the per-record query and Paul's recognition, below. Until then, the two `done` records are **unexplained**.
+**Per-record audit (Paul, 4 Dec, read only).** There are 4 records:
 
-**Per-record query (read only; no names or emails).** Supabase staging → SQL Editor:
+| Account | Status | Requested (UTC) | Finished (UTC) | Via | Attempts / error / admin |
+|---|---|---|---|---|---|
+| `46740847` | cancelled | 23 Nov, about 19:16 | withdrawn about 19:20 | app | n/a |
+| `46740847` | cancelled | 24 Nov, about 11:09 | withdrawn 11:10 | app | n/a |
+| `46740847` | **done** | 29 Nov 13:27:27 | 29 Nov 13:28:17 | app | 1 / none / no |
+| `689d9e32` | **done** | 29 Nov 13:32:39 | 29 Nov 13:43:17 | app | 1 / none / no |
+
+**Reconciliation:**
+- **The cancelled records:** both are approved tests on the known test account `46740847`, withdrawn with "Keep my account".
+- **Done, `46740847`: reconciled.** It is the known test account.
+  - It was deleted from the app on 29 Nov, after PR #123, the deletion keyboard fix. That fix was merged at 12:30:05 and went out as OTA `53a7ac18` (Mobile update #58, 12:30–12:58).
+- **Done, `689d9e32`: consistent with the account re-creation and deletion testing that afternoon. Its identity is NOT yet confirmed** (Paul).
+  - This must be confirmed before G2-3b passes.
+  - If it can't be confirmed, Paul decides whether to accept it as unexplained or to stop G2.
+- **Both were processed by the scheduled worker, not inline.**
+  - The app closes an account through the database only; it does not call the website (`mobile/lib/accountClosing.ts` at `53a7ac18`).
+  - In the trial, Vercel fired every run 6 min 14 s after its slot, and Sentry checked in about 3 s later.
+  - 13:28:17 is slot 13:22's run (13:28:14 + 3 s); 13:43:17 is slot 13:37's run.
+  - Each finished in one attempt with no error and no admin.
+  - **This is the first evidence that the scheduled worker completes real app deletions end to end**, on the old code (`3d17d7a` line).
+- **Ruled out as the source:**
+  - staging-db runs on 29 Nov: #258 `api`, #259 read only, #260 apply (ended 13:34), #261 smoke (14:09);
+  - `web_accept`, which deletes its own deletion records at clean-up;
+  - `auth_checks`, which creates no deletion record.
+
+**Per-record query (read only; no names or emails).** Supabase staging → SQL Editor. Used again at G2-3b iv:
 ```sql
 select left(subject_id::text, 8) as account, requested_via, status,
        requested_at, closing_at, banned_at, data_removed_at, done_at,
@@ -50,7 +65,6 @@ select left(subject_id::text, 8) as account, requested_via, status,
 from account_deletions
 order by requested_at;
 ```
-For each `done` row, Paul answers **mine / known tester / unknown** from his own testing, never with the e-mail address. Any **unknown** stops G2.
 
 ## What it is (from the code and Vercel's documentation)
 - **The route:** `GET /api/internal/deletions/retry` (`src/app/api/internal/deletions/retry/route.ts`). Each run:
@@ -79,7 +93,7 @@ For each `done` row, Paul answers **mine / known tester / unknown** from his own
 
 **G2-1. Not needed.** The secret exists. Keep it; never duplicate it.
 
-**G2-D. Disable temporarily (approved, Paul).** Vercel → project **courtbook-staging** → **Observability** → **Schedules** → Environment **Preview**, branch **staging-web** → `deletion-retry` → the menu (⋯) next to **Run Schedule** → **Disable**.
+**G2-D. Disable temporarily: DONE 4 Dec (Paul).** Vercel → project **courtbook-staging** → **Observability** → **Schedules** → Environment **Preview**, branch **staging-web** → `deletion-retry` → the menu (⋯) next to **Run Schedule** → **Disable**.
 - **Not** "Enable for …", **not** Delete, and no change to `vercel.json` or `CRON_SECRET`. The configuration and the run history stay.
 - **Check:** the status shows **Inactive**. Record the time. If the activity log is visible, it shows the disable.
 - **Check, about 20 minutes later:** the history shows no run after the disable time. The next slots are minutes 07, 22, 37 and 52.
@@ -106,9 +120,9 @@ For each `done` row, Paul answers **mine / known tester / unknown** from his own
   - the heartbeat is old: the time of the last run before G2-D.
 - **iii.** Same workflow → `apple_0112_postcheck`: 8 of 8; P8 `0 held, 0 due, 0 retried`; P7 `0 overdue`.
 - **iv.** The SQL audit and the per-record query. Expected:
-  - exactly the baseline: 2 cancelled, 2 done, none newer;
+  - exactly the four rows above: 2 cancelled, done `46740847` and `689d9e32`, and nothing newer;
   - users and profiles at 10, or a change Paul can account for. D1-3's throwaway accounts are removed after the run.
-- **Stop** if any of i–iv differs and Paul can't account for it, or if the two `done` records are not yet reconciled. Send Main counts and statuses only.
+- **Stop** if any of i–iv differs and Paul can't account for it, or if `689d9e32` is neither confirmed nor accepted by Paul. Send Main counts and statuses only.
 - **Then G2-4 at once.** If more than an hour passes, repeat ii–iv.
 
 **G2-4. One manual run on the new code, schedule still inactive.** Same page → `deletion-retry` → **Run Schedule**. Open its history.
@@ -131,7 +145,7 @@ For each `done` row, Paul answers **mine / known tester / unknown** from his own
 - the G2-4 result and the Vercel run times;
 - the `m86_worker_check` and `apple_0112_postcheck` outputs;
 - the Sentry check-in;
-- the reconciliation of the two `done` records.
+- the reconciliation, including `689d9e32`'s confirmation or Paul's acceptance.
 
 Main records G2 in `CONFIGURATION.md`.
 
