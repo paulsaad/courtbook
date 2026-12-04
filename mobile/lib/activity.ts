@@ -1,3 +1,4 @@
+import { gameWhen } from "./gameFormat";
 import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { formatInTimeZone } from "date-fns-tz";
@@ -141,4 +142,18 @@ export function useMarkRead(rows: Notice[] | undefined, matchId?: string) {
     list.forEach((id) => sent.current.add(id));
     void markRead(qc, list);
   }, [key, qc]);
+}
+
+
+/**
+ * The game a notice is about, in one line ("Padel · Today 20:00 · Tripoli Sports Centre"), from the player's own agenda
+ * (my_agenda: games they organise, joined or asked to join). Never the message text, which notices do not carry (0102).
+ * Null when the notice has no game or the game is not in the agenda (nothing is fetched for it).
+ */
+export function noticeGameLine(n: Pick<Notice, "match_id">, agenda: { kind: string; id: string; start_at: string; title: string | null; club_name: string; timezone: string }[] | undefined, now: Date = new Date()): string | null {
+  if (!n.match_id || !agenda) return null;
+  const g = agenda.find((r) => r.kind === "match" && r.id === n.match_id);
+  if (!g) return null;
+  const when = gameWhen(g.start_at, null, g.timezone, now);
+  return [g.title, `${when.day} ${when.time}`, g.club_name].filter(Boolean).join(" · ");
 }
