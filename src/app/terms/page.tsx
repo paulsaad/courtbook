@@ -9,7 +9,7 @@ import { LEGAL_STATUS } from "@/lib/legal";
  * The community rules are the ones players accept before their first chat message (src/lib/types.ts), shown verbatim.
  */
 export const metadata = {
-  title: "Terms of use — MatchSlot",
+  title: "Terms of use · MatchSlot",
   robots: LEGAL_STATUS === "draft" ? { index: false, follow: false } : undefined,
 };
 
@@ -37,7 +37,7 @@ export default function TermsPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>You must be 18 or over. We ask before you book, join a game or chat.</li>
           <li>Use your own name and true details. You are responsible for what is done with your account.</li>
-          <li>You can delete your account at any time — see{" "}
+          <li>You can delete your account at any time: see{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.</li>
         </ul>
       </Section>

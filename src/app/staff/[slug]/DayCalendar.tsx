@@ -1147,7 +1147,7 @@ function PrintDay({ club, title, sport, rows, courtName, bookings, blocks }: {
   const range = (a: string, b: string) => `${hhmm(a, club.timezone)}–${hhmm(b, club.timezone)}`;
   return (
     <div id="print-day" data-testid="print-day" aria-hidden="true" className="hidden text-black print:block">
-      <h1 className="text-xl font-semibold">{club.name} — {title}</h1>
+      <h1 className="text-xl font-semibold">{club.name}: {title}</h1>
       <p className="mb-3 text-sm">{sport ? `${sport} courts · ` : ""}{dayCount(bookings, blocks)} · printed {formatInTimeZone(new Date(), club.timezone, "d MMM HH:mm")}</p>
       <table className="w-full border-collapse text-sm">
         <thead>
@@ -1654,7 +1654,7 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
         ) : (
           <>
             <div className="text-lg font-bold">{free.length} of {mine.length} court{mine.length === 1 ? "" : "s"} free right now</div>
-            <p className="mt-0.5 text-xs text-muted">Right this minute — a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>
+            <p className="mt-0.5 text-xs text-muted">Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {mine.map((f) => (
                 <span key={f.court_id} className={`rounded-full border px-3 py-1 text-xs ${f.busy ? "border-grid bg-paper text-muted" : "border-turf bg-turf-soft text-turf"}`}>

@@ -44,7 +44,7 @@ describe("deletion page: same draft/final behaviour as /privacy and /terms", () 
     const { default: Page, metadata } = await pageIn("draft");
     const { container } = render(<Page />);
     const notice = container.querySelector('aside[aria-label="Draft notice"]');
-    expect(notice?.textContent).toMatch(/Draft for review — not yet in force\./);
+    expect(notice?.textContent).toMatch(/Draft for review, not yet in force\./);
     expect(notice?.textContent).toMatch(/Highlighted items are not final/);
     expect(container.querySelector("h1")?.nextElementSibling).toBe(notice);
     expect(container.querySelectorAll('mark[data-pending="legal"]').length).toBeGreaterThan(0);

@@ -15,7 +15,7 @@ afterEach(cleanup);
 describe("cancellation notice: a way to tell the club (PR-9b)", () => {
   it("pay at the club, inside the cutoff, a callable club phone: Call club dials it", () => {
     render(<CancelButton {...base} freeCancel={false} nothingPaid clubPhone="+9616123456" />);
-    expect(screen.getByText(/please tell the club\.$/)).toBeTruthy();
+    expect(screen.getByText(/Please tell the club\.$/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "Call club" }).getAttribute("href")).toBe("tel:+9616123456");
     expect(screen.queryByRole("link", { name: "Club info" })).toBeNull();
   });
@@ -30,7 +30,7 @@ describe("cancellation notice: a way to tell the club (PR-9b)", () => {
   });
   it("paid in the app, inside the cutoff (the notice does not ask to tell the club): neither", () => {
     render(<CancelButton {...base} freeCancel={false} clubPhone="+9616123456" />);
-    expect(screen.queryByText(/please tell the club/)).toBeNull();
+    expect(screen.queryByText(/please tell the club/i)).toBeNull();
     expect(screen.queryByRole("link", { name: /Call club|Club info/ })).toBeNull();
   });
 });

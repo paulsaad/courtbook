@@ -73,18 +73,18 @@ export const SETTLEMENT_TEXT: Record<Settlement, string> = {
   paid_in_app: "paid in the app",
   at_desk: "take payment at the desk, not through MatchSlot",
   refund_owed: "payment being refunded, not collected",
-  not_paid: "not paid — take payment at the desk",
-  unknown: "payment status not loaded — check Payments before taking money",
+  not_paid: "not paid: take payment at the desk",
+  unknown: "payment status not loaded: check Payments before taking money",
   fee_awaiting: "court due at the desk · player still paying the MatchSlot booking fee",
   fee_paid: "court due at the desk · MatchSlot booking fee paid online",
-  fee_refund: "MatchSlot is refunding its booking fee — nothing for the desk to do",
+  fee_refund: "MatchSlot is refunding its booking fee: nothing for the desk to do",
 };
 
 export type Block = { id: string; court_id: string; start_at: string; end_at: string; reason: string | null };
 
 /** Database error names → what the desk sees */
 export const ERRORS: Record<string, string> = {
-  exceeds_balance: "That is more than this club is owed. Check the balance above — money that was never collected does not count.",
+  exceeds_balance: "That is more than this club is owed. Check the balance above. Money that was never collected does not count.",
   never_collected: "This payment was never collected, so there is nothing to refund.",
   not_refund_due: "That payment is not awaiting a refund.",
   bad_amount: "Enter an amount greater than zero.",
@@ -100,7 +100,7 @@ export const ERRORS: Record<string, string> = {
   not_on_grid: "Start time must be on the slot grid.",
   bad_duration: "Duration must be whole slots, within what the club allows.",
   name_required: "Enter a name for the booking.",
-  wrong_payment_mode: "This club takes payment at its desk — reserve without paying.",
+  wrong_payment_mode: "This club takes payment at its desk. Reserve without paying.",
   too_many_upcoming: "You already have the most bookings this club allows at once. Cancel one, or come back after your next game.",
   token_required: "Could not reserve. Try again.",
   court_not_found: "That court is not available at this club.",
@@ -127,7 +127,7 @@ export const ERRORS: Record<string, string> = {
   hold_expired: "The time to pay has run out. Pick the slot again if it is still free.",
   attempts_exhausted: "No more payment tries for this hold. Pick the slot again if it is still free.",
   payment_in_progress: "Your payment is already under way. If you paid, it will show here shortly; otherwise tap Pay again in a moment.",
-  payment_uncertain: "The payment provider didn't answer in time. You may have been charged: tap Pay again to check — you won't be charged twice.",
+  payment_uncertain: "The payment provider didn't answer in time. You may have been charged: tap Pay again to check. You won't be charged twice.",
   attempt_in_progress: "Your payment is already under way. Tap Pay again in a moment.",
   payments_not_configured: "Online payment isn't available at the moment. Try again later or book at the club's desk.",
   gateway_error: "The payment provider didn't respond. You were not charged. Try again.",
@@ -190,7 +190,7 @@ export const ERRORS: Record<string, string> = {
   bad_town: "That town does not exist.",
   too_long: "That booking is longer than the club allows.",
   club_not_found: "This club is not available.",
-  not_found: "Payment not found — the hold may have expired. Go back and pick the slot again.",
+  not_found: "Payment not found. The hold may have expired. Go back and pick the slot again.",
   below_accepted: "You already have more accepted players than that.",
   bad_level: "Level must be between 1 and 10.",
   // sports catalogue (review 66-4): a sport an admin has switched off, or a code the catalogue does not know

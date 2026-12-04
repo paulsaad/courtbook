@@ -49,7 +49,7 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
     createClient().rpc("quote_price", { p_court: court.id, p_start: start.toISOString(), p_end: end.toISOString() }).then(({ data, error }) => {
       if (cancelled) return;
       const q: Quote = error
-        ? { state: "error", message: error.message.includes("no_price_rule") ? "No price is set for this time yet — the club has to add a price rule." : "Could not load the price." }
+        ? { state: "error", message: error.message.includes("no_price_rule") ? "No price is set for this time yet. The club has to add a price rule." : "Could not load the price." }
         : { state: "ok", value: Number(data) };
       setQuote({ key: qKey, q });
     });

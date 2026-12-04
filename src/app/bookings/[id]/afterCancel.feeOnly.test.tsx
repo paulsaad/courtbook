@@ -58,14 +58,14 @@ describe("H9 on the M12 line: fee paid online, court at the club", () => {
   it("confirmed: fee paid online, court paid at the club when you arrive (unchanged)", async () => {
     booking = make("confirmed"); payment = { kind: "fee_only", status: "paid", total_usd: 1 };
     await page();
-    expect(screen.getByText("Booking fee — paid online")).toBeTruthy();   // the record says paid (review of #199: from the record only)
+    expect(screen.getByText("Booking fee: paid online")).toBeTruthy();   // the record says paid (review of #199: from the record only)
     expect(screen.getByText("Pay at the club")).toBeTruthy();
     expect(screen.getByText(/paid to Batroun Padel & Tennis Club when you arrive/)).toBeTruthy();
   });
   it("cancelled by the player (fee kept): no pay-at-club line, no 'when you arrive'", async () => {
     booking = make("cancelled"); payment = { kind: "fee_only", status: "paid", total_usd: 1 };
     await page();
-    expect(screen.getByText("Booking fee — paid online")).toBeTruthy();   // the record says paid (review of #199: from the record only)
+    expect(screen.getByText("Booking fee: paid online")).toBeTruthy();   // the record says paid (review of #199: from the record only)
     expect(screen.queryByText("Pay at the club")).toBeNull();
     expect(screen.queryByText(/when you arrive/)).toBeNull();
   });
@@ -73,13 +73,13 @@ describe("H9 on the M12 line: fee paid online, court at the club", () => {
     booking = make("cancelled"); payment = { kind: "fee_only", status: "refund_due", total_usd: 1 };
     await page();
     // "refund due": an obligation; "being refunded" would claim the refund was started (review of #199)
-    expect(screen.getByText("Booking fee — refund due")).toBeTruthy();
+    expect(screen.getByText("Booking fee: refund due")).toBeTruthy();
     expect(screen.queryByText(/being refunded|paid online/)).toBeNull();
     expect(screen.queryByText("Pay at the club")).toBeNull();
   });
   it("refund completed: 'refunded', only now", async () => {
     booking = make("cancelled"); payment = { kind: "fee_only", status: "refunded", total_usd: 1 };
     await page();
-    expect(screen.getByText("Booking fee — refunded")).toBeTruthy();
+    expect(screen.getByText("Booking fee: refunded")).toBeTruthy();
   });
 });

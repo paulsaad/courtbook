@@ -35,7 +35,7 @@ export function attemptNotice(a: Props["lastAttempt"], left: number): string | n
   if ((a.status === "failed" || a.status === "expired") && ["provider_failed", "provider_expired", "abandoned"].includes(a.endReason ?? ""))
     return `That payment did not go through.${again}`;
   if (a.status === "failed" || a.status === "expired") return `We couldn't confirm that payment. If you were charged, the fee will be refunded.${again}`;
-  if (a.status === "starting" || a.status === "open") return "Waiting for the payment provider to confirm. If you paid, this page will update — reload it in a moment.";
+  if (a.status === "starting" || a.status === "open") return "Waiting for the payment provider to confirm. If you paid, this page will update. Reload it in a moment.";
   if (a.status === "succeeded" && a.outcome && a.outcome !== "confirmed") return `We received a payment we could not use for this booking. It will be refunded in full.${again}`;
   return null;
 }

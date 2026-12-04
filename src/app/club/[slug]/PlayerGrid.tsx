@@ -124,7 +124,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
     const run = freeRun(preselect.courtId, preselect.time);
     const ok = !isTaken(preselect.courtId, preselect.time) && !isPast(preselect.time) && run >= minSlots;
     const t = setTimeout(() => {
-      if (!ok) { setPick(null); setNotice("That slot was taken in the meantime — pick another one."); return; }
+      if (!ok) { setPick(null); setNotice("That slot was taken in the meantime. Pick another one."); return; }
       setSlots((n) => Math.min(n, run));
     }, 0);
     return () => clearTimeout(t);
@@ -139,7 +139,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
     createClient().rpc("quote_price", { p_court: pick.courtId, p_start: start.toISOString(), p_end: end.toISOString() })
       .then(({ data, error }) => {
         if (cancelled) return;
-        if (error) setQuote({ state: "error", message: error.message.includes("no_price_rule") ? "No price is set for this time yet — the club has to add a price rule." : "Could not load the price." });
+        if (error) setQuote({ state: "error", message: error.message.includes("no_price_rule") ? "No price is set for this time yet. The club has to add a price rule." : "Could not load the price." });
         else if (data == null || Number.isNaN(Number(data))) setQuote({ state: "error", message: "Could not load the price." });
         else setQuote({ state: "ok", value: Number(data) });
       });

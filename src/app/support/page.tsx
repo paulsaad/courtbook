@@ -2,7 +2,7 @@ import Link from "next/link";
 import { LegalLinks } from "@/components/legal";
 import { CONTACT_EMAIL } from "@/lib/legal";
 
-export const metadata = { title: "Support — MatchSlot" };
+export const metadata = { title: "Support · MatchSlot" };
 
 /**
  * The public support page (the App Store "Support URL"; docs/m5/store-package.md, E5). Works without signing in.

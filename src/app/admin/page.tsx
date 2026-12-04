@@ -35,7 +35,7 @@ export default async function AdminHome() {
       {backlog && (
         <Link href="/admin/photos" data-testid="photo-backlog"
           className={`rounded-2xl border px-4 py-3 text-sm ${backlog.late ? "border-danger/40 bg-red-50 text-danger" : backlog.count ? "border-grid bg-white" : "border-grid bg-white text-muted"}`}>
-          {backlogText(backlog)}{backlog.late ? " — over a day: please review" : ""} ›
+          {backlogText(backlog)}{backlog.late ? ". Over a day: please review" : ""} ›
         </Link>
       )}
       <h1 className="text-2xl font-semibold tracking-tight">Clubs</h1>

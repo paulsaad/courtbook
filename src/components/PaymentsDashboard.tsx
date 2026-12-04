@@ -75,7 +75,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
           </tbody>
         </table>
         </div>
-        <p className="mt-2 text-xs text-muted">Money actually collected this month; refunded bookings and simulated payments excluded. Club share is before payouts — see balances below.</p>
+        <p className="mt-2 text-xs text-muted">Money actually collected this month; refunded bookings and simulated payments excluded. Club share is before payouts. See balances below.</p>
       </section>
 
       <section className="rounded-2xl border border-grid bg-white p-4">
@@ -135,7 +135,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
                 <li key={p.payment_id} className="flex items-center justify-between gap-3 py-2">
                   <div>
                     <div>{p.player_name ?? "player"} · {p.court_name} · {formatInTimeZone(new Date(p.start_at), tz, "EEE d MMM HH:mm")}</div>
-                    <div className="text-xs text-muted">{usd(p.amount_usd)} + {usd(p.fee_usd)} fee · {p.provider_ref ?? "—"}</div>
+                    <div className="text-xs text-muted">{usd(p.amount_usd)} + {usd(p.fee_usd)} fee · {p.provider_ref ?? "no reference"}</div>
                   </div>
                   <span className={`rounded-full px-2 py-0.5 text-xs ${p.status === "paid" ? "bg-turf-soft text-turf" : p.status === "refund_due" ? "bg-red-50 text-danger" : "bg-slate-soft text-muted"}`}>{p.status.replace("_", " ")}</span>
                 </li>

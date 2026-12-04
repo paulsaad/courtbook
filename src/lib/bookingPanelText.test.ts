@@ -9,7 +9,7 @@ describe("booking panel wording follows the club's payment mode (W1)", () => {
     expect(t).toEqual({
       priceLine: "Pay at the club",
       total: "$30.00",
-      button: "Reserve — you pay at the club",
+      button: "Reserve: you pay at the club",
       footnote: "Confirmed straight away · nothing is paid through the app · free cancellation until 6 h before",
     });
     expect(JSON.stringify(t)).not.toMatch(/fee \$|\$31|while you pay|Reserve and pay/);

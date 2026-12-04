@@ -44,7 +44,7 @@ describe("what a player is told they will pay", () => {
 describe("fee_online (M12.1): court at the club, CourtBook's fee online", () => {
   it("says the fee is paid online and kept on cancellation, and that the court is paid at the club", () => {
     const s = feeSummary("fee_online", 1);
-    expect(s.fee).toBe("$1.00 per booking, paid online — not refunded if you cancel");
+    expect(s.fee).toBe("$1.00 per booking, paid online, not refunded if you cancel");
     expect(s.payment).toContain("court at the club");
   });
   it("a $0 fee is the pay-at-the-desk path: nothing online is promised", () => {
