@@ -59,7 +59,7 @@ try {
   // ---- G1 post -----------------------------------------------------------------------------------------------------
   const org = await as(ORG);
   await org.goto(`${WEB}/club/batroun/matches`, settled);
-  await clickUntil(org, org.getByRole("button", { name: "Post a match" }), () => true, "open the form");
+  await clickUntil(org, org.getByRole("button", { name: "Post a game" }), () => true, "open the form");
   const form = org.locator("form");
   await form.waitFor();
   await form.getByRole("button", { name: "Padel" }).click();
@@ -124,7 +124,7 @@ try {
   check(seat() !== "accepted", `G6a the player leaves (${seat()})`);
   await org.bringToFront(); current = org;
   await org.goto(`${WEB}/matches/${M}`, settled);
-  const manage = org.getByRole("button", { name: "Manage match ▾" });
+  const manage = org.getByRole("button", { name: "Manage game ▾" });
   if (await manage.count()) await manage.click();
   org.once("dialog", (d) => d.accept());   // a browser confirm, if the page asks one
   await clickUntil(org, org.getByRole("button", { name: "Cancel the match" }).first(), () => q(`select status from matches where id = '${M}'`) === "cancelled", "cancel the match");

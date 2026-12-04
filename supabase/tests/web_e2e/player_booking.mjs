@@ -131,7 +131,7 @@ try {
   if (id) {
     await page.goto(`${WEB}/bookings/${id}`, settled);
     await page.getByRole("button", { name: "Cancel booking" }).click();
-    await page.getByRole("button", { name: "Yes, cancel" }).click();
+    await page.getByRole("button", { name: "Yes, cancel booking" }).click();
     for (let i = 0; i < 20 && q(`select status from bookings where id = '${id}'`) !== "cancelled"; i++) await page.waitForTimeout(250);
     check(q(`select status from bookings where id = '${id}'`) === "cancelled", "P6 the player cancels it from the booking page");
   }

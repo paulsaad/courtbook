@@ -66,7 +66,7 @@ export default function MatchActions({ m, participants, hasName = true }: { m: M
         </section>
       )}
       {m.i_organize && m.status !== "cancelled" && (
-        <button onClick={() => { setManage(!manage); setEditing(false); }} className={secondary}>{manage ? "Hide match settings ▴" : "Manage match ▾"}</button>
+        <button onClick={() => { setManage(!manage); setEditing(false); }} className={secondary}>{manage ? "Hide game settings ▴" : "Manage game ▾"}</button>
       )}
       {m.i_organize && m.status !== "cancelled" && manage && (
         editing ? (          <section className="flex flex-col gap-3 rounded-2xl border border-grid bg-white p-4">
@@ -90,7 +90,7 @@ export default function MatchActions({ m, participants, hasName = true }: { m: M
         ) : m.status === "closed" ? (
           <>
             {m.closed_reason === "no_court" ? (
-              <p className="text-sm text-muted">The court booking for this match was cancelled, so joining is paused. Your players stay in the match.</p>
+              <p className="text-sm text-muted">The court booking for this game was cancelled, so joining is paused. Your players stay in the game.</p>
             ) : m.closed_reason === "full" ? (
               <>
                 <p className="text-sm text-muted">Full, so it is off the match board. Want one more player? Edit it above and add a spot.</p>
@@ -103,7 +103,7 @@ export default function MatchActions({ m, participants, hasName = true }: { m: M
           </>
         ) : <p className="text-sm text-muted">Cancelled.</p>
       ) : m.status === "cancelled" ? (
-        <p className="text-sm text-muted">The organiser cancelled this match.</p>
+        <p className="text-sm text-muted">The organiser cancelled this game.</p>
       ) : m.my_status === "accepted" ? (
         <button disabled={busy} onClick={() => run("leave_match", { p_match: m.match_id })} className={secondary}>Leave</button>
       ) : m.my_status === "pending" ? (
@@ -117,7 +117,7 @@ export default function MatchActions({ m, participants, hasName = true }: { m: M
         hasName
           ? <button disabled={busy} onClick={() => run("join_match", { p_match: m.match_id })} className={primary}>{m.join_mode === "approval" ? "Ask to join" : "Join"}</button>
           : <NameFirst next={`/matches/${m.match_id}`} action={m.join_mode === "approval" ? "ask to join" : "join"} />
-      ) : <p className="text-sm text-muted">{m.closed_reason === "no_court" ? "The court booking for this match was cancelled. Joining is paused until the organiser decides." : m.joined >= m.players_needed ? "This match is full." : "The organizer is not taking more players."}</p>}
+      ) : <p className="text-sm text-muted">{m.closed_reason === "no_court" ? "The court booking for this game was cancelled. Joining is paused until the organiser decides." : m.joined >= m.players_needed ? "This game is full." : "The organiser is not taking more players."}</p>}
     </div>
   );
 }

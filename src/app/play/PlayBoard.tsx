@@ -66,7 +66,7 @@ export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Go
             Couldn&apos;t load the games for these filters.{" "}
             <button type="button" onClick={() => setAttempt((n) => n + 1)} className="min-h-11 font-semibold underline">Try again</button>
           </p>
-        ) : rows.length === 0 && <p className="rounded-2xl border border-dashed border-grid p-6 text-center text-sm text-muted">No open matches here. Widen the area or day, or post one below.</p>}
+        ) : rows.length === 0 && <p className="card p-6 text-center text-sm text-muted">No open games here. Widen the area or day, or post one below.</p>}
         {!failed && rows.map((m) => {
           const spots = m.players_needed - m.joined;
           return (
