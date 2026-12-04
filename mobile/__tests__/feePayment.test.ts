@@ -1,3 +1,4 @@
+import { BUNDLE_ID } from "../lib/variant";
 import { NOT_CONFIRMED_NOTE as SHARED_NOT_CONFIRMED } from "@shared/checkoutTerms";
 import { variantFromAppId } from "../lib/variant";
 import { CHECKING_MESSAGE, NOT_CONFIRMED_NOTE, UNEXPECTED_REFUSAL } from "../lib/feePayment";
@@ -17,14 +18,14 @@ const status = (over: Partial<PaymentStatus> = {}): PaymentStatus => ({
 
 describe("G: the feature is off unless a build turns it on, and each app talks only to its own server", () => {
   it("off without EXPO_PUBLIC_FEE_PAYMENTS=1 exactly", () => {
-    for (const f of [undefined, "", "0", "true", "yes", " 1", "1 "]) expect(paymentConfig("app.courtbook.mobile", f, undefined)).toEqual({ enabled: false, reason: "off" });
+    for (const f of [undefined, "", "0", "true", "yes", " 1", "1 "]) expect(paymentConfig(BUNDLE_ID.production, f, undefined)).toEqual({ enabled: false, reason: "off" });
   });
   it("the staging app → the staging server only; the live app → the live server only; unknown apps → off", () => {
-    expect(paymentConfig("app.courtbook.mobile.staging", "1", undefined)).toEqual({ enabled: true, server: PAYMENT_SERVER.staging, variant: "staging" });
-    expect(paymentConfig("app.courtbook.mobile", "1", undefined)).toEqual({ enabled: true, server: PAYMENT_SERVER.production, variant: "production" });
+    expect(paymentConfig(BUNDLE_ID.staging, "1", undefined)).toEqual({ enabled: true, server: PAYMENT_SERVER.staging, variant: "staging" });
+    expect(paymentConfig(BUNDLE_ID.production, "1", undefined)).toEqual({ enabled: true, server: PAYMENT_SERVER.production, variant: "production" });
     expect(paymentConfig("com.example.fake", "1", undefined)).toEqual({ enabled: false, reason: "unknown-app" });
     // a development server given to a native build is ignored: it can never redirect an installed app
-    expect(paymentConfig("app.courtbook.mobile", "1", "http://localhost:3000")).toMatchObject({ server: PAYMENT_SERVER.production });
+    expect(paymentConfig(BUNDLE_ID.production, "1", "http://localhost:3000")).toMatchObject({ server: PAYMENT_SERVER.production });
     expect(PAYMENT_SERVER.staging).not.toEqual(PAYMENT_SERVER.production);
     for (const s of Object.values(PAYMENT_SERVER)) expect(s).toMatch(/^https:\/\/[a-z0-9.-]+$/);
   });
@@ -390,7 +391,7 @@ describe("B1: what the payment screen says", () => {
       expect(payView(status({ state: s }), o).title).not.toMatch(/booked/i);
   });
   it("the cancellation wording is exactly the approved sentence", () => {
-    expect(FEE_TERMS).toBe("The CourtBook booking fee is not refunded if you cancel. It is refunded if the club cancels or your booking cannot be confirmed.");
+    expect(FEE_TERMS).toBe("The MatchSlot booking fee is not refunded if you cancel. It is refunded if the club cancels or your booking cannot be confirmed.");
   });
   it("an unknown start outcome tells the player not to pay again, and says nothing will be retried", () => {
     expect(startProblem({ kind: "refused", error: "payment_uncertain", final: false }, true)).toMatch(/Don't pay again/);

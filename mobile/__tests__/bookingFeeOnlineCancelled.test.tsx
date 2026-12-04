@@ -72,6 +72,6 @@ describe("M12 booking screen: a fee_online booking after cancellation (#99 resol
     mockPay.current = { isSuccess: true, isError: false, data: null };
     await show(feeOnline("cancelled"));
     expect(screen.queryByText(/at the club/)).toBeNull();
-    expect(screen.getByText("Nothing was paid through CourtBook")).toBeTruthy();
+    expect(screen.getByText("Nothing was paid through MatchSlot")).toBeTruthy();
   });
 });
