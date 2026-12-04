@@ -1,5 +1,4 @@
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatInTimeZone } from "date-fns-tz";
@@ -11,16 +10,20 @@ import { Ticket, TicketRow } from "../../components/Ticket";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
-import { cancellation, useBooking, usePayment } from "../../lib/bookings";
+import { cancellation, refundRows, useBooking, useBookingMoney, usePayment } from "../../lib/bookings";
 import { directionsUrl } from "@shared/places";
 import { money } from "../../lib/queries";
 import { paymentRow, type PaymentRead } from "../../lib/paymentStatus";
 import { durationLabel } from "../../lib/courts";
-import { sportName } from "../../lib/days";
+
 import { useCancellation } from "../../lib/cancel";
 import { ClubContactAction } from "../../components/ClubContactAction";
 import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
+import { feeCancelNote, feeLine } from "../../lib/feePayment";
 import { color, font, radius, space } from "../../lib/theme";
+import { useSportName } from "../../lib/sportNames";
+import { APP_NAME } from "../../lib/brand";
+import { bookingCancelRow } from "../../lib/cancellationText";
 
 /**
  * One of the player's bookings: the confirmation right after reserving (?new=1) and the detail
@@ -29,14 +32,28 @@ import { color, font, radius, space } from "../../lib/theme";
  * cancelling goes through cancel_booking, which decides any refund. Wording matches the website.
  */
 export default function Booking() {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const p = useLocalSearchParams<{ id: string; new?: string }>();
   const session = useSession();
-  const insets = useSafeAreaInsets();
   const signedIn = session.status === "signed-in";
   const q = useBooking(signedIn ? p.id : undefined);
   const b = q.data;
-  const atDesk = b?.club.payment_mode === "at_desk";
-  const pay = usePayment(signedIn && b && !atDesk ? b.id : undefined);
+  // What this booking says about money comes from ITS OWN payment record, never from the club's current payment mode
+  // (review of #199, round 7, as the website): a club that later moves from fee_online to at_desk does not hide a paid
+  // fee or a refund still owed on an earlier booking. No payment record (read successfully) = paid at the club.
+  const pay = usePayment(signedIn && b ? b.id : undefined);
+  const atDesk = pay.isSuccess && !pay.data;
+  // M12.1/M12.4 Model 2: the court is paid at the club and only the booking fee online ('fee_only'). A fee_online
+  // booking with a $0 fee has no payment row at all and is shown like a desk booking. Model 1 (court and fee online,
+  // demo clubs) is unchanged.
+  const feeOnly = pay.data?.kind === "fee_only";
+  const deskLike = atDesk;
+  // The payment record not read yet (loading, offline, failed): no claim about refunds either way
+  const payUnknown = !pay.isSuccess;
+  // 0114: any booking with a payment record says what is due back to the player and what has been refunded, one line
+  // per currency, whatever the booking's status (a cancelled booking can still have money owed back), and alongside a
+  // confirmed booking, never instead of it.
+  const moneyQ = useBookingMoney(signedIn && b && pay.data ? b.id : undefined);
   const queryClient = useQueryClient();
   const cancel = useCancellation({
     bookingId: p.id,
@@ -67,10 +84,16 @@ export default function Booking() {
   const cutoffLabel = formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm");
   const isNew = p.new === "1" && b.status === "confirmed";
   const price = Number(b.price_usd ?? 0);
+  const fee = Number(b.fee_usd ?? 0);
+  // 4 Dec visual review: at a fee_online booking with a fee, "Free until" is the court's; the MatchSlot fee is kept (D1)
+  const cancelRow = bookingCancelRow(feeOnly && fee > 0, freeCancel, b.club.cancel_cutoff_hours, pay.data?.status === "paid");
 
   function confirmCancel() {
-    const msg = atDesk
-      ? freeCancel ? "Nothing was paid through CourtBook, so there is nothing to refund." : "This is inside the cutoff — the club is expecting you, so let them know."
+    const msg = deskLike
+      ? freeCancel ? `Nothing was paid through ${APP_NAME}, so there is nothing to refund.` : "This is inside the cutoff. The club is expecting you, so let them know."
+      : feeOnly
+        ? `${freeCancel ? `The court was never paid through ${APP_NAME}.` : "This is inside the cutoff. The club is expecting you, so let them know."} ${feeCancelNote(pay.data?.status, fee)}`
+      : payUnknown ? "We couldn't check this booking's payment. Whatever applies is decided when you cancel and shown on the booking."
       : freeCancel ? "You will be refunded in full." : "This is inside the cutoff: the payment is not refunded.";
     Alert.alert("Cancel this booking?", msg, [
       { text: "Keep it", style: "cancel" },
@@ -83,14 +106,17 @@ export default function Booking() {
 
   const statusLine =
     b.status === "cancelled" ? "Cancelled" : b.status === "no_show" ? "Marked as a no-show"
-      : b.status === "pending" ? "Waiting for payment" : b.status === "expired" ? "Not booked — the hold expired" : null;
+      : b.status === "pending" ? "Waiting for payment" : b.status === "expired" ? "Not booked because the hold expired" : null;
   const payRead: PaymentRead = pay.isPending && pay.fetchStatus === "paused" ? "offline" : pay.isPending ? "loading"
     : pay.isError && !pay.data ? "failed" : pay.isError ? "stale" : "ready";
+  const refunds = pay.data
+    ? refundRows(moneyQ.isError || (moneyQ.isPending && moneyQ.fetchStatus === "paused") ? "failed" : moneyQ.isPending ? "loading" : "ready", moneyQ.data)
+    : [];
   const { retry: payRetry, ...paid } = paymentRow(payRead, pay.data, { court: price, fee: Number(b.fee_usd ?? 0) }, clock(pay.dataUpdatedAt));
 
   return (
     // The last line must clear the phone's navigation bar (Android draws the app behind it).
-    <ScrollView style={styles.page} contentContainerStyle={[styles.content, { paddingBottom: 48 + insets.bottom }]}>
+    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: isNew ? "" : "Booking", headerBackVisible: !isNew, gestureEnabled: !isNew }} />
       {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {isNew && (
@@ -98,7 +124,10 @@ export default function Booking() {
           <View style={styles.tick}><Icon name="check" size={28} color={color.onDark} strokeWidth={2.6} /></View>
           <Text variant="title">Court booked</Text>
           <Text variant="secondary">
-            {atDesk ? `Reservation confirmed. Pay ${money(price)} at the club.` : paid.label === "Paid" ? "Booked and paid." : "Booked."}
+            {/* #147: "paid" only when the payment says so; M12 Model 2: the fee is online, the court at the club */}
+            {deskLike ? `Reservation confirmed. Pay ${money(price)} at the club.`
+              : feeOnly ? `${pay.data?.status === "paid" ? "Booking fee paid." : "Reservation confirmed."} Pay ${money(price)} at the club.`
+              : paid.label === "Paid" ? "Booked and paid." : "Booked."}
           </Text>
         </View>
       )}
@@ -107,24 +136,32 @@ export default function Booking() {
         date={formatInTimeZone(new Date(b.start_at), tz, "EEEE d MMMM")}
         start={hhmm(b.start_at, tz)}
         end={hhmm(b.end_at, tz)}
-        sport={b.court ? { key: b.court.sport, label: sportName(b.court.sport) } : undefined}
+        sport={b.court ? { key: b.court.sport, label: sportLabel(b.court.sport) } : undefined}
       >
         <TicketRow label="Club" value={b.club.name} />
         <TicketRow label="Court" value={[b.court?.name, durationLabel(minutes)].filter(Boolean).join(" · ")} />
-        {atDesk ? (
+        {deskLike ? (
           // N5 (as the website's H9, #93): only a confirmed booking is paid at the club; a cancelled, no-show or expired
           // one has nothing to settle there
           b.status === "confirmed"
             ? <TicketRow label="Payment" value={`${money(price)} at the club`} note="Nothing was charged in the app" />
-            : <TicketRow label="Payment" value="Nothing was paid through CourtBook" />
+            : <TicketRow label="Payment" value={`Nothing was paid through ${APP_NAME}`} />
+        ) : feeOnly ? (
+          <>
+            {/* N5, as at the desk: the court is paid at the club only while the booking is confirmed */}
+            {b.status === "confirmed" && <TicketRow label="Court price" value={money(price)} note="Pay at the club" />}
+            <TicketRow label={`${APP_NAME} fee`} value={feeLine(pay.data?.status, fee).value} note={feeLine(pay.data?.status, fee).note} />
+          </>
         ) : (
-          // "Paid" only when the payment says so (lib/paymentStatus; before M12 in-app payments)
+          // Model 1, and any payment not read yet: "Paid" only when the payment says so; loading, offline, a failed or
+          // stale read are each said as such (lib/paymentStatus, #147)
           <TicketRow {...paid} />
         )}
+        {refunds.map((r) => <TicketRow key={`${r.label}·${r.value}`} label={r.label} value={r.value} note={r.note} />)}
         <TicketRow
-          label={statusLine ? "Status" : "Cancellation"}
+          label={statusLine ? "Status" : cancelRow.label}
           value={statusLine ?? (freeCancel ? `Free until ${formatInTimeZone(cutoffAt, tz, "EEE HH:mm")}` : "Inside the cutoff")}
-          note={statusLine ? undefined : freeCancel ? `${b.club.cancel_cutoff_hours} hours before you play` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club`}
+          note={statusLine ? undefined : cancelRow.note}
           tone={b.status === "cancelled" || b.status === "expired" ? "danger" : undefined}
           last
         />
@@ -139,6 +176,9 @@ export default function Booking() {
       )}
 
       <View style={styles.actions}>
+        {feeOnly && b.status === "pending" && (
+          <Button label="Pay booking fee" testID="booking-pay" onPress={() => router.push({ pathname: "/pay/[id]", params: { id: b.id } })} />
+        )}
         {isNew && <Button label="See it in Bookings" onPress={() => router.dismissTo("/bookings")} />}
         {upcoming && directions && (
           <Button label="Directions" variant="secondary" onPress={() => void Linking.openURL(directions)} />
@@ -156,8 +196,11 @@ export default function Booking() {
       {upcoming && cancel.phase !== "uncertain" && (
         <View style={styles.cancelBox}>
           <Text variant="caption" style={{ textAlign: "center" }}>
-            {atDesk
-              ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through CourtBook.` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club.`
+            {deskLike
+              ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`
+              : feeOnly
+                ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
+              : payUnknown ? `Free cancellation ends ${cutoffLabel}. We couldn't check this booking's payment.`
               : freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start: no refund.`}
           </Text>
           {/* PR-9b: the notice asks the player to tell the club, so give them the way to */}

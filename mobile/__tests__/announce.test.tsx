@@ -80,7 +80,7 @@ describe("views that come and go", () => {
     onlineManager.setOnline(true);
     await render(<SafeAreaProvider initialMetrics={metrics}><OfflineBanner /></SafeAreaProvider>);
     for (const online of [false, true, false]) await act(async () => onlineManager.setOnline(online));
-    expect(said()).toEqual(["You're offline. Showing what was last loaded.", "You're offline. Showing what was last loaded."]);
+    expect(said()).toEqual(["You're offline. What you see may be out of date.", "You're offline. What you see may be out of date."]);
     onlineManager.setOnline(true);
   });
   it("a page that failed to load is read out, without saying its title twice", async () => {
@@ -108,8 +108,8 @@ describe("views that come and go", () => {
   it.each([
     ["confirmed", "Your booking went through", true],
     ["cancelled", "Booking made, then cancelled", false],
-    ["expired", "Not booked — the hold expired", false],
-    ["pending", "Court held — waiting for payment", false],
+    ["expired", "Not booked because the hold expired", false],
+    ["pending", "Court held, waiting for payment", false],
     ["something_new", "Check this booking", false],
   ] as const)("a found booking that is %s: \"%s\", seen and heard", async (status, title, ok) => {
     expect(foundTitle(status)).toEqual({ title, ok });

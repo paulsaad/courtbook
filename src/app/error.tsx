@@ -16,7 +16,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
     <main className="mx-auto flex max-w-md flex-col gap-4 p-6 pt-16 text-center md:max-w-2xl lg:max-w-[720px]">
       <h1 className="text-xl font-semibold">Couldn&apos;t load this page</h1>
       <p className="text-muted">
-        CourtBook could not read this page just now, so nothing is shown rather than something that may be wrong.
+        MatchSlot could not read this page just now, so nothing is shown rather than something that may be wrong.
         Check your connection and try again.
       </p>
       <button type="button" onClick={() => startTransition(() => { router.refresh(); reset(); })}

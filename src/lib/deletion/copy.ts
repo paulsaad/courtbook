@@ -3,7 +3,7 @@
  * retried later, or — held accounts — waits for a review). The app has its own copy (mobile/components/DeleteAccount.tsx);
  * keep the two in step.
  */
-export const CONFIRM_TITLE = "Delete your CourtBook account?";
+export const CONFIRM_TITLE = "Delete your MatchSlot account?";
 export const CONFIRM_TEXT =
   "You'll be signed out straight away and can't undo this. Your upcoming bookings and the games you organise are " +
   "cancelled under the club's usual rules, and players in your games are told. Your name, phone number, email sign-in, " +
@@ -14,6 +14,13 @@ export const CLOSED_TITLE = "Your account is closed.";
 export const CLOSED_TEXT =
   "We're processing the deletion of your data. You've been signed out. Records a club or the law needs us to keep, " +
   "such as past bookings and payments, are kept without your name.";
+
+/**
+ * 0112 (approved wording, 3 Dec): shown whenever an account that used Sign in with Apple was closed and the
+ * revocation of MatchSlot's access to that Apple ID is not confirmed (website, Android and iPhone alike).
+ */
+export const APPLE_STOP_USING =
+  "To finish, remove MatchSlot from your Apple ID: Settings → [your name] → Sign in with Apple → MatchSlot → Stop Using.";
 
 /** Review 23 Nov: closing needs a recent sign-in; a stale session gets an email code first (then the same confirmation). */
 export const REAUTH_TEXT = "For your security, enter the sign-in code we've just emailed to";

@@ -1,8 +1,10 @@
 import * as Sentry from "@sentry/react-native";
 import type { Breadcrumb, ErrorEvent } from "@sentry/react-native";
+import { setDiagnosticReporter, type Diagnostic } from "./diagnostics";
 import * as Updates from "expo-updates";
 import * as Application from "expo-application";
 import { installedVariant } from "./appIdentity";
+import { variantFromAppId } from "./variant";
 import { ERRORS } from "@shared/types";
 import { GAME_ERRORS } from "./gameErrors";
 
@@ -37,6 +39,8 @@ import { GAME_ERRORS } from "./gameErrors";
 export const SAFE_MESSAGES = new Set<string>([
   "CourtBook test report (staging)", "CourtBook test report (production)", "CourtBook test report (development)",
   "CourtBook privacy probe",
+  // Google sign-in came back unusable (#196): which case only, never the address, a code or anything about the person
+  "Google sign-in: return without a code", "Google sign-in: return to another address",
 ]);
 /** Platform messages with no personal content (connection failures). */
 const NETWORK_MESSAGES = new Set(["Network request failed", "Network request timed out", "Aborted", "The operation was aborted.", "Load failed"]);
@@ -66,6 +70,8 @@ export function safeText(v: unknown): string {
 export const ROUTE_SEGMENTS = new Set([
   "activity", "areas", "booking", "bookings", "chat", "club", "coaches", "courts", "design-preview", "e2e-games", "edit", "game", "games",
   "help", "match", "my-details", "post", "profile", "sign-in",
+  // M12.4
+  "pay", "payment-return",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -80,15 +86,19 @@ export const API_SEGMENTS = new Set([
   "accept_community_rules", "areas", "block_player", "book_at_desk", "booking_match", "cancel_account_deletion",
   "cancel_booking", "club_day_slots", "confirm_age", "delete_match_message", "hold_slot", "mark_notifications_read",
   "match_board", "match_detail", "match_messages_list", "match_participants", "my_account_deletion",
-  "my_account_status", "my_age_status", "my_agenda", "my_blocked_players", "my_levels", "my_recent_players",
+  "my_account_status", "my_age_status", "my_agenda", "my_booking_money", "my_blocked_players", "my_levels", "my_recent_players",
   "my_rules_accepted", "open_matches", "post_match", "quote_price", "report_content", "request_account_deletion",
   "send_feedback", "unblock_player",
+  // M12.4: the hold the player is paying for, and the CourtBook server's app payment endpoints (paths only)
+  "my_active_hold", "release_hold", "api", "native", "pay", "start", "status",
   // player profile completion and levels in the app (26 Nov)
   "set_player_level",
   // coaches in the app (30 Nov)
   "coach_availability", "coach_card", "coaches_directory",
+  // profile pictures in the app (B3, 2 Dec): names of database functions only, never an image or a player
+  "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "player_photo", "remove_player_photo",
 ]);
-const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app)$/;
+const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 
 /** A URL or path as a template: known host or "[host]", no query or fragment, unknown segments as ":id". */
 export function safeUrl(v: unknown): string | undefined {
@@ -125,7 +135,7 @@ const FIELDS: Record<string, Record<string, (v: unknown) => boolean>> = {
     simulator: (v) => typeof v === "boolean",
   },
   app: {
-    app_identifier: (v) => v === "app.courtbook.mobile" || v === "app.courtbook.mobile.staging",
+    app_identifier: (v) => variantFromAppId(String(v)) !== null,   // MatchSlot, and the CourtBook installs until R6
     app_version: (v) => typeof v === "string" && VERSION.test(v),
     app_build: (v) => typeof v === "string" && /^\d{1,9}$/.test(v),
   },
@@ -258,6 +268,7 @@ export function startCrashReporting(dsn = process.env.EXPO_PUBLIC_SENTRY_DSN) {
     },
     beforeBreadcrumb: (b) => scrubBreadcrumb(b),
   });
+  setDiagnosticReporter(reportDiagnostic);
   return true;
 }
 
@@ -269,6 +280,15 @@ function logForTests(event: unknown) {
   const json = JSON.stringify(event);
   const n = Math.ceil(json.length / 3000);
   for (let i = 0; i < n; i++) console.log(`SENTRY_EVENT ${i + 1}/${n} ${json.slice(i * 3000, (i + 1) * 3000)}`);
+}
+
+/**
+ * Google sign-in came back without a usable code (#196 review, 3 Dec). The player is told in plain words; this fixed
+ * message is what support sees (usually the return address missing from the auth server's allowed list). Nothing from
+ * the returned address is sent.
+ */
+export function reportDiagnostic(d: Diagnostic) {
+  Sentry.captureMessage(d === "google_return_no_code" ? "Google sign-in: return without a code" : "Google sign-in: return to another address", "warning");
 }
 
 /** For the Test tools: a handled test error, so a report can be checked end to end. */

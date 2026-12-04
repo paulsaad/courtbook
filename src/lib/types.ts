@@ -34,14 +34,14 @@ export type Booking = {
   contact_phone?: string | null;
   /** staff only: the booking's CourtBook payment, if any. None for desk walk-ins and for app bookings at a club
    *  that takes payment at its desk (book_at_desk) — the desk collects those. */
-  payments?: { status: string } | { status: string }[] | null;   // one-to-one (unique booking_id): an object or null
+  payments?: { status: string; kind?: string } | { status: string; kind?: string }[] | null;   // one-to-one (unique booking_id): an object or null
 };
 
 /** What the staff calendar reads for each booking. The payment is read separately (paymentsByBooking), so a
  *  failed payment read never hides the bookings themselves. */
 export const STAFF_BOOKING_COLUMNS = "id, court_id, player_id, guest_name, guest_phone, start_at, end_at, status, source, credit_tx_id, price_usd, fee_usd, hold_expires_at";
 
-export type Settlement = "awaiting" | "paid_in_app" | "at_desk" | "refund_owed" | "not_paid" | "unknown";
+export type Settlement = "awaiting" | "paid_in_app" | "at_desk" | "refund_owed" | "not_paid" | "unknown" | "fee_awaiting" | "fee_paid" | "fee_refund";
 /**
  * How the desk settles a booking, from the booking's verified CourtBook payment record only (review 24 Nov: never
  * inferred from the service fee).
@@ -54,6 +54,13 @@ export function settlement(b: Pick<Booking, "status" | "source" | "payments">): 
   const list = Array.isArray(b.payments) ? b.payments : b.payments ? [b.payments] : [];
   if (list.length === 0) return b.status === "pending" ? "unknown" : "at_desk";   // a hold always has a payment row
   const st = list[0].status;
+  // M12.1: at a fee_online club only CourtBook's booking fee goes through the app; the court is ALWAYS taken at the desk
+  if (list[0].kind === "fee_only") {
+    if (st === "paid") return "fee_paid";
+    if (st === "pending") return "fee_awaiting";
+    if (st === "refund_due" || st === "refunded") return "fee_refund";
+    return "not_paid";
+  }
   if (st === "paid") return "paid_in_app";
   if (st === "pending") return "awaiting";
   if (st === "refund_due" || st === "refunded") return "refund_owed";
@@ -64,17 +71,20 @@ export function settlement(b: Pick<Booking, "status" | "source" | "payments">): 
 export const SETTLEMENT_TEXT: Record<Settlement, string> = {
   awaiting: "awaiting payment in the app",
   paid_in_app: "paid in the app",
-  at_desk: "take payment at the desk, not through CourtBook",
+  at_desk: "take payment at the desk, not through MatchSlot",
   refund_owed: "payment being refunded, not collected",
-  not_paid: "not paid — take payment at the desk",
-  unknown: "payment status not loaded — check Payments before taking money",
+  not_paid: "not paid: take payment at the desk",
+  unknown: "payment status not loaded: check Payments before taking money",
+  fee_awaiting: "court due at the desk · player still paying the MatchSlot booking fee",
+  fee_paid: "court due at the desk · MatchSlot booking fee paid online",
+  fee_refund: "MatchSlot is refunding its booking fee: nothing for the desk to do",
 };
 
 export type Block = { id: string; court_id: string; start_at: string; end_at: string; reason: string | null };
 
 /** Database error names → what the desk sees */
 export const ERRORS: Record<string, string> = {
-  exceeds_balance: "That is more than this club is owed. Check the balance above — money that was never collected does not count.",
+  exceeds_balance: "That is more than this club is owed. Check the balance above. Money that was never collected does not count.",
   never_collected: "This payment was never collected, so there is nothing to refund.",
   not_refund_due: "That payment is not awaiting a refund.",
   bad_amount: "Enter an amount greater than zero.",
@@ -90,7 +100,7 @@ export const ERRORS: Record<string, string> = {
   not_on_grid: "Start time must be on the slot grid.",
   bad_duration: "Duration must be whole slots, within what the club allows.",
   name_required: "Enter a name for the booking.",
-  wrong_payment_mode: "This club takes payment at its desk — reserve without paying.",
+  wrong_payment_mode: "This club takes payment at its desk. Reserve without paying.",
   too_many_upcoming: "You already have the most bookings this club allows at once. Cancel one, or come back after your next game.",
   token_required: "Could not reserve. Try again.",
   court_not_found: "That court is not available at this club.",
@@ -113,21 +123,39 @@ export const ERRORS: Record<string, string> = {
   court_has_bookings: "This court still has upcoming bookings. Move or cancel them first, then deactivate it.",
   prices_incomplete: "Players would see times with no price. Add a price for those times first (Prices → Add), then change the hours or the price.",
   not_payable: "This booking is no longer waiting for payment.",
+  // M12.1 fee payments (0105)
+  hold_expired: "The time to pay has run out. Pick the slot again if it is still free.",
+  attempts_exhausted: "No more payment tries for this hold. Pick the slot again if it is still free.",
+  payment_in_progress: "Your payment is already under way. If you paid, it will show here shortly; otherwise tap Pay again in a moment.",
+  payment_uncertain: "The payment provider didn't answer in time, so we don't know yet whether you were charged. Check this booking's payment status before paying again.",
+  attempt_in_progress: "Your payment is already under way. Tap Pay again in a moment.",
+  payments_not_configured: "Online payment isn't available at the moment. Try again later or book at the club's desk.",
+  gateway_error: "The payment provider didn't respond. You were not charged. Try again.",
+  payment_start_failed: "Payment couldn't start. Try again.",
+  payment_record_failed: "We couldn't confirm the payment yet. Reload the page in a moment.",
+  use_payment_attempts: "Reload the page and pay again.",
+  courtbook_fee_refund: "This is MatchSlot's booking fee: MatchSlot refunds it. Nothing to do at the desk.",
+  refund_amount_mismatch: "Enter exactly the amount that was charged.",
+  reference_required: "Enter the provider's refund reference.",
+  already_refunded: "This refund was already recorded with another reference.",
+  refund_reference_used: "That refund reference is already recorded for another charge.",
+  bad_payment_mode: "Choose a payment mode from the list.",
+  bad_fee: "Enter the fee in dollars with at most two decimals (for example 1 or 0.50).",
   not_pending: "Only a pending request can be approved.",
   match_full: "This match just filled up.",
   match_closed: "This match is no longer open.",
   organizer_cannot_join: "You organise this match.",
   booking_not_found: "Pick one of your own upcoming bookings.",
   not_pending_join: "That request is no longer pending.",
-  join_declined: "The organizer declined your request for this match.",
+  join_declined: "You can't join this game: the organiser declined your request or removed you.",
   sport_mismatch: "That booking is for a different sport.",
   booking_already_posted: "A match is already posted for that booking.",
   // M3-S (chat and player safety) refusals
   blocked: "You can't join this match.",
-  account_suspended: "Your account is suspended. Contact courtbook.contact@gmail.com.",
+  account_suspended: "Your account is suspended. Contact support@matchslot.app.",
   rules_not_accepted: "Please accept the community rules first.",
-  age_not_confirmed: "CourtBook is for people aged 18 and over. Please confirm your age first: reload the page and you will be asked.",
-  under_18: "CourtBook is only for people aged 18 and over.",
+  age_not_confirmed: "MatchSlot is for people aged 18 and over. Please confirm your age first: reload the page and you will be asked.",
+  under_18: "MatchSlot is only for people aged 18 and over.",
   club_not_ready: "This club isn't ready for players yet. Finish the checklist at the top of this page, then publish.",
   bad_contact: "Check the phone number (digits, spaces, +, - and brackets) and the email address.",
   already_handled: "This report was already handled. Reopen it first; the earlier decision stays on record.",
@@ -147,7 +175,7 @@ export const ERRORS: Record<string, string> = {
   text_required: "Write a few words first.",
   // M3-H (game hardening) refusals
   court_not_lost: "Something went wrong. Refresh and try again.",
-  court_lost: "The court booking for this match was cancelled. Joining is paused until the organizer decides.",
+  court_lost: "The court booking for this match was cancelled. Joining is paused until the organiser decides.",
   match_cancelled: "This match was cancelled.",
   match_over: "This match has already been played.",
   match_started: "This match has already started.",
@@ -162,7 +190,7 @@ export const ERRORS: Record<string, string> = {
   bad_town: "That town does not exist.",
   too_long: "That booking is longer than the club allows.",
   club_not_found: "This club is not available.",
-  not_found: "Payment not found — the hold may have expired. Go back and pick the slot again.",
+  not_found: "Payment not found. The hold may have expired. Go back and pick the slot again.",
   below_accepted: "You already have more accepted players than that.",
   bad_level: "Level must be between 1 and 10.",
   // sports catalogue (review 66-4): a sport an admin has switched off, or a code the catalogue does not know
@@ -188,8 +216,10 @@ export const ERRORS: Record<string, string> = {
   booking_changed_elsewhere: "This booking was changed on another screen, so your move was not saved.",
   bad_players_needed: "Choose between 1 and 30 players.",
   bad_range: "The end must be after the start.",
-  // 0077: the database's own sentence for an outdated page, shown as written
-  "CourtBook has been updated": "CourtBook has been updated. Reload the page, then block the time again.",
+  // 0077 / 0104: the database's own sentence for an outdated page, shown with today's name. Before 0104 the database
+  // still says "CourtBook has been updated" (staging and live until the rebrand migration): both are understood.
+  "MatchSlot has been updated": "MatchSlot has been updated. Reload the page, then block the time again.",
+  "CourtBook has been updated": "MatchSlot has been updated. Reload the page, then block the time again.",
 };
 
 // Longest first, so a code that contains another wins (`rules_not_accepted` over `not_accepted`,
@@ -219,9 +249,9 @@ export function blockErrorText(message: string | undefined, club: Pick<Club, "op
 /** Community rules, accepted once before a player's first chat message. Wording approved by Paul (20 Nov, revised). */
 export const COMMUNITY_RULES_TITLE = "Community rules";
 export const COMMUNITY_RULES = [
-  "Keep it about sports. CourtBook is for finding players, booking courts and organising games.",
+  "Keep it about sports. MatchSlot is for finding players, booking courts and organising games.",
   "Respect others. Harassment, threats, insults and hate speech are not allowed.",
   "Respect personal boundaries. Don't make unwanted romantic or sexual advances toward other players.",
-  "No advertising or solicitation. Do not use CourtBook to sell products, promote services, recruit people or ask for money.",
-  "Respect privacy. Only use another player's contact information to arrange a game. If someone breaks these rules, report it. CourtBook may remove messages or suspend accounts.",
+  "No advertising or solicitation. Do not use MatchSlot to sell products, promote services, recruit people or ask for money.",
+  "Respect privacy. Only use another player's contact information to arrange a game. If someone breaks these rules, report it. MatchSlot may remove messages or suspend accounts.",
 ];

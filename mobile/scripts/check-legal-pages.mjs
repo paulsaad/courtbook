@@ -21,8 +21,11 @@ import { fileURLToPath } from "node:url";
 import { dirname, join, relative } from "node:path";
 import { readdirSync, statSync } from "node:fs";
 
-/** Each page the app links to, and the words its <title> must contain. */
-export const EXPECTED_TITLE = { privacy: "Privacy policy", terms: "Terms of use", "delete-account": "Delete your CourtBook account" };
+/**
+ * Each page the app links to, and the words its <title> must contain (any one of a list). The deletion page is named
+ * after the product: MatchSlot since the rebrand; CourtBook is still accepted while CourtBook builds are released.
+ */
+export const EXPECTED_TITLE = { privacy: "Privacy policy", terms: "Terms of use", "delete-account": ["Delete your MatchSlot account", "Delete your CourtBook account"] };
 
 /** WEBSITE_URL and the page paths, read from the app's own source so the check follows any change there. */
 export function readAppLinks(source) {
@@ -64,7 +67,7 @@ export function pageProblems({ url, finalUrl, status, headers, html, key }) {
   const title = html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim() ?? "";
   const want = EXPECTED_TITLE[key];
   if (!want) p.push(`no expected title known for "${key}" (add it to EXPECTED_TITLE)`);
-  else if (!title.includes(want)) p.push(`title is "${title.slice(0, 60)}", expected "${want}"`);
+  else if (![].concat(want).some((w) => title.includes(w))) p.push(`title is "${title.slice(0, 60)}", expected "${[].concat(want).join('" or "')}"`);
   if (/data-pending=/.test(html)) p.push(`${(html.match(/data-pending=/g) ?? []).length} marked unfinished item(s) (data-pending)`);
   if (/Draft notice|Draft for review/i.test(html)) p.push("draft notice shown");
   if (!/Last updated:/.test(html)) p.push('no "Last updated" date');

@@ -1,0 +1,19 @@
+/**
+ * Over-the-air updates reach every installed build with the same runtime version, and the runtime version is the app
+ * version (policy "appVersion"). The integrated MatchSlot build (3 Dec) adds native code that the installed 0.5.0
+ * staging builds do not have (expo-image-picker, -manipulator and -file-system for photos, #194) and changes the app's
+ * identity (#193), so it is 0.6.0. An update made for it can then never reach a 0.5.0 build (the A17's CourtBook
+ * Staging, the iPhone's Apple test build), and a 0.5.0 update can never reach it.
+ */
+import appJson from "../app.json";
+import pkg from "../package.json";
+
+describe("runtime version", () => {
+  it("follows the app version", () => {
+    expect((appJson.expo as { runtimeVersion?: unknown }).runtimeVersion).toEqual({ policy: "appVersion" });
+  });
+  it("is 0.6.0, separate from the installed 0.5.0 builds, and package.json agrees", () => {
+    expect(appJson.expo.version).toBe("0.6.0");
+    expect(pkg.version).toBe(appJson.expo.version);
+  });
+});

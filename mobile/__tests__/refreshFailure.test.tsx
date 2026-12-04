@@ -79,13 +79,17 @@ describe("Booking page", () => {
   });
   /** The booking read answers in turn with these. */
   function reads(...answers: { data: unknown; error: unknown }[]) {
-    from.mockImplementation(() => {
+    from.mockImplementation((table: string) => {
       const chain: Record<string, unknown> = {};
       chain.select = () => chain; chain.eq = () => chain;
-      chain.maybeSingle = async () => answers.length > 1 ? answers.shift()! : answers[0];
+      // the booking's own payment record (read for every booking since round 7): none — a pay-at-the-club booking;
+      // the sports catalogue (#205): its own read, empty
+      chain.order = async () => ({ data: [], error: null });
+      chain.maybeSingle = async () => table === "payments" ? { data: null, error: null } : answers.length > 1 ? answers.shift()! : answers[0];
       return chain;
     });
   }
+  const bookingReads = () => from.mock.calls.filter(([t]) => t === "bookings").length;
 
   it("a refresh that fails keeps the booking on screen and says it couldn't refresh", async () => {
     mockParams.current = { id: "b1" };
@@ -111,7 +115,7 @@ describe("Booking page", () => {
 
     fireEvent.press(screen.getByText("Cancel booking"));
     expect(await screen.findByText(CANCEL_MESSAGES.uncertain)).toBeTruthy();
-    await waitFor(() => expect(from).toHaveBeenCalledTimes(2));               // the check re-read the booking, and failed
+    await waitFor(() => expect(bookingReads()).toBe(2));                      // the check re-read the booking, and failed
     expect(await screen.findByText("Check now")).toBeTruthy();                // the check ended: unknown, ask again
     await waitFor(() => expect(qcState()).toBe("error"));                     // the read failed in the cache…
     await flushQueryNotifications();                                          // …and React Query has told the screen

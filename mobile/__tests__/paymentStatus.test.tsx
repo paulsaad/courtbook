@@ -27,7 +27,7 @@ describe("paymentRow", () => {
   const pay = (status: string, total_usd: number | null = 31) => ({ status, total_usd });
   it("says Paid only for a paid payment (and paid-then-refunding ones)", () => {
     expect(paymentRow("ready", pay("paid"), AMOUNTS)).toEqual({ label: "Paid", value: "$31", note: "Court $30 + fee $1" });
-    expect(paymentRow("ready", pay("refund_due"), AMOUNTS)).toMatchObject({ label: "Paid", note: "Refund on its way" });
+    expect(paymentRow("ready", pay("refund_due"), AMOUNTS)).toMatchObject({ label: "Paid", note: "Refund due" });
     expect(paymentRow("ready", pay("refunded"), AMOUNTS)).toMatchObject({ label: "Refunded", value: "$31" });
   });
   it("pending, failed, expired: not paid", () => {
@@ -55,7 +55,7 @@ describe("paymentRow", () => {
   it("stale: the earlier status and its explanation kept, the warning added, Try again; never a status it didn't have", () => {
     const w = "couldn't refresh · as of 14:05";
     expect(paymentRow("stale", pay("paid"), AMOUNTS, "14:05")).toEqual({ label: "Paid", value: "$31", note: `Court $30 + fee $1 · ${w}`, retry: true });
-    expect(paymentRow("stale", pay("refund_due"), AMOUNTS, "14:05")).toEqual({ label: "Paid", value: "$31", note: `Refund on its way · ${w}`, retry: true });
+    expect(paymentRow("stale", pay("refund_due"), AMOUNTS, "14:05")).toEqual({ label: "Paid", value: "$31", note: `Refund due · ${w}`, retry: true });
     expect(paymentRow("stale", pay("pending"), AMOUNTS, "14:05")).toEqual({ label: "Payment", value: "Waiting for payment", note: `$31 · not confirmed yet · ${w}`, retry: true });
     expect(paymentRow("stale", pay("failed"), AMOUNTS, "14:05")).toMatchObject({ note: `Payment not confirmed · ${w}`, tone: "danger", retry: true });
     expect(paymentRow("stale", null, AMOUNTS, "14:05")).toEqual({ label: "Payment", value: "No payment on record", note: w, retry: true });
@@ -112,7 +112,7 @@ describe("booking page at a club that takes payment in the app", () => {
     expect(await screen.findByText("The time to pay ran out")).toBeTruthy();
     expect(screen.getByText("PAYMENT WINDOW EXPIRED")).toBeTruthy();         // red badge, as a cancelled status
     expect(screen.queryByText(/charged|not paid/i)).toBeNull();
-    expect(screen.getByText("NOT BOOKED — THE HOLD EXPIRED")).toBeTruthy();   // status badge, in red
+    expect(screen.getByText("NOT BOOKED BECAUSE THE HOLD EXPIRED")).toBeTruthy();   // status badge, in red
     expect(screen.queryByText("Paid")).toBeNull();
     expect(screen.queryByText("Inside the cutoff")).toBeNull();
     expect(screen.queryByText("Cancel booking")).toBeNull();
@@ -121,7 +121,7 @@ describe("booking page at a club that takes payment in the app", () => {
   it("refund due: paid, refund on its way", async () => {
     server(booking("cancelled"), ok({ status: "refund_due", total_usd: 31 }));
     await show();
-    expect(await screen.findByText("Refund on its way")).toBeTruthy();
+    expect(await screen.findByText("Refund due")).toBeTruthy();
     expect(screen.getByText("Paid")).toBeTruthy();
   });
 
@@ -150,7 +150,7 @@ describe("booking page at a club that takes payment in the app", () => {
     expect(await screen.findByText(/^Court \$30 \+ fee \$1 · couldn't refresh · as of \d\d:\d\d$/)).toBeTruthy();
     expect(screen.getByText("Paid")).toBeTruthy();
     fireEvent.press(screen.getByTestId("payment-retry"));
-    expect(await screen.findByText("Refund on its way")).toBeTruthy();
+    expect(await screen.findByText("Refund due")).toBeTruthy();
     expect(screen.queryByText(/couldn't refresh/)).toBeNull();
     expect(screen.queryByTestId("payment-retry")).toBeNull();
   });
@@ -188,20 +188,22 @@ describe("booking page at a club that takes payment in the app", () => {
     expect(screen.queryByText("Can't check while offline")).toBeNull();
   });
 
-  it("no payment recorded: says so, never Paid", async () => {
+  it("no payment record (an in-app club): as the website, the booking is paid at the club; never Paid", async () => {
+    // round 7: the booking's own payment record decides, not the club's current mode (website: atDesk = !pay)
     server(booking(), ok(null));
     await show();
-    expect(await screen.findByText("No payment on record")).toBeTruthy();
-    expect(screen.queryByText(/charged|not paid/i)).toBeNull();
+    expect(await screen.findByText("$30 at the club")).toBeTruthy();
+    expect(screen.getByText("Nothing was charged in the app")).toBeTruthy();
     expect(screen.queryByText("Paid")).toBeNull();
+    expect(from).toHaveBeenCalledWith("payments");
   });
 
-  it("pay at the club is unchanged", async () => {
+  it("pay at the club: the booking's own payment record is still read, and with none it is paid at the club", async () => {
     server({ ...booking(), clubs: { ...booking().clubs, payment_mode: "at_desk" } }, ok(null));
     await show();
     expect(await screen.findByText("$30 at the club")).toBeTruthy();
     expect(screen.getByText("Nothing was charged in the app")).toBeTruthy();
-    expect(from).not.toHaveBeenCalledWith("payments");
+    expect(from).toHaveBeenCalledWith("payments");
   });
 });
 

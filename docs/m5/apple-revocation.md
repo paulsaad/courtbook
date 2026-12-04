@@ -150,3 +150,114 @@ tokens when an account is deleted.
 
 Only after step 5: the activation PR sets `EXPO_PUBLIC_APPLE_DELETION=1` for the iOS store build and removes the
 guard test. Then the store build.
+
+## 0112: revocation from every platform (stored tokens) — draft, OFF
+
+Design approved in principle 3 Dec ("designs for review: photo pre-approval and Apple revocation from every
+platform"), subject to independent security review. Separate draft PR. Nothing is configured; nothing is applied to
+any shared database. Off until Sign in with Apple (APPLE_*) AND APPLE_TOKEN_KEY are set, which needs Paul's approval.
+
+**Why.** E1 revokes only when the account is deleted in the iPhone app (a fresh Apple code). An account deleted from
+the website, from Android or by support otherwise keeps MatchSlot in the person's Apple ID. Apple requires the
+authorization to be revoked whatever the platform. So the server keeps the Apple refresh token, encrypted, from the
+next Apple sign-in or connection on iOS, and revokes it when the account is deleted from anywhere.
+
+**Capture (iOS).** After `signInWithIdToken` or `linkIdentity` with Apple, the app posts the fresh `authorizationCode` to
+`POST /api/account/apple-token` (Bearer). The server exchanges the code, verifies the id token (signature, issuer,
+audience = our client id, expiry) and stores the refresh token ONLY if the token's `sub` is an Apple identity already
+linked to the caller's account (read with the service key from Auth; the body never names an account). Otherwise it
+stores nothing (403 `wrong_apple_account`) and does NOT revoke: revoking ends that Apple ID's whole authorization of
+MatchSlot, which for a mismatched Apple ID may be another account's working sign-in. A closing account is refused by
+the database (`account_closed`). Only a refresh token is kept (an access token expires within the hour).
+
+**Storage.** `apple_tokens(profile_id, apple_sub, ciphertext, nonce, key_id, …)`: row security on, no grant to any
+application role (not even the service key reads the table: only its server functions, which refuse any call carrying
+a user identity). AES-256-GCM in the server (`src/lib/apple/tokenVault.ts`), 12-byte random nonce per seal, additional
+data `profile_id:apple_sub` (a ciphertext copied onto another row does not open). No foreign key: the row outlives the
+account by at most 72 hours so the revocation can still be retried. `last_error` accepts only a short code (a token or
+header text cannot be written into it).
+
+**Keys.** `APPLE_TOKEN_KEY` = 32 random bytes, base64 (`openssl rand -base64 32`), with `APPLE_TOKEN_KEY_ID` (e.g. `k1`).
+Vercel *sensitive* environment variables (write-only in the dashboard), Production and Preview separately, different
+values. Never in the database, the repository, chat, logs or screenshots. Losing the key makes stored tokens unreadable:
+they are given up with an alert (`appleTokenUnreadable`) and the person sees the Stop Using instructions. Rotation:
+1. set the new pair as APPLE_TOKEN_KEY / _ID and move the old one to APPLE_TOKEN_KEY_PREVIOUS / _PREVIOUS_ID; deploy;
+2. new tokens use the new key; old rows still open (and are replaced at the next Apple sign-in on iOS);
+3. re-seal job (to write when first needed: claim each row, open with the previous key, seal with the current one, store)
+   or simply wait: rows are revoked or replaced; then remove the previous pair. Never remove it while a row uses it.
+
+**Deletion from any platform.** In the deletion processing, after the data step and before the sign-in is removed
+(`APPLE_TOKEN_MS` = 8 s at most; never blocks): every stored token of the account becomes due (the data step's trigger
+does this too, so no path can skip it), then decrypt → revoke → record. Revoked or unreadable: the row is deleted at
+once. Apple unavailable or refusing: retried by the deletion retry schedule with backoff (2, 4, 8 … minutes, at most 6 h).
+The outcome is recorded on the sign-in (`apple_revocation`: revoked / pending) so the older-app check does not alert
+"skipped" for it. On iPhone the fresh-code path (E1) still runs first; the stored token is revoked as well (harmless).
+
+**Retention (minimum).** A token is kept only while the account and its Apple link exist. Deleted: on revocation; when
+corrupt; 72 hours after deletion began (the last attempt, then the row; the sweep `apple_token_expire` catches any
+left, alerted `appleRevocationExpired`); on unlinking (`apple_token_forget`, for when an unlink feature exists: there
+is none today). Replaced by each newer Apple sign-in.
+
+**Retention never depends on Apple or the key (review of 5779e43).** The deletion retry run sweeps expired tokens
+FIRST, with the service key only (`src/lib/apple/retention.ts`, which loads no credential, key or Apple configuration),
+within its own 3-second budget, whether or not Sign in with Apple or `APPLE_TOKEN_KEY` is configured. Only then, and
+only when both are configured, it retries revocations within a separate 8-second budget. A slow or unavailable Apple
+cannot use up the run before the sweep; a sweep that fails or hangs makes the run fail (500, `apple_tokens`). Before
+0112 is applied there is nothing to sweep (missing function: not a failure).
+
+**Key unavailable versus corrupt.** `key_unavailable`: the row's key id is not among this server's keys (removed too
+early, or a deployment without the previous key). Recoverable by configuration, so the token is kept and retried
+within the 72 hours (alert `appleTokenKeyUnavailable`, the key id only); restoring the key as APPLE_TOKEN_KEY_PREVIOUS
+makes it readable again. `corrupt`: the key is present and the bytes do not open (tampered, truncated, copied onto
+another row, malformed). It never will, so it is given up at once (alert `appleTokenUnreadable`). Past the 72 hours
+both are deleted like any other token.
+
+**Recovery in a shared environment (forward only; never the undo).**
+- Pause new capture: `supabase/recovery/0112_pause_capture.sql` (Paul's approval; SQL editor or server key). It sets
+  one setting, `app_settings.apple_token_capture_paused = 'on'`. New and replacement tokens are refused
+  (`capture_paused`, the route answers 503, not alerted; the app ignores it and sign-in is unaffected). Stored tokens,
+  deletions making them due, revocations, retries and the 72-hour expiry all continue. Resume:
+  `supabase/recovery/0112_resume_capture.sql`.
+- Stop revocation calls to Apple (e.g. a credential problem): remove the Apple credentials from the environment. Due
+  tokens stay due and are still swept at 72 hours; the closing pages show the Stop Using text meanwhile.
+- Never remove `APPLE_TOKEN_KEY` while tokens use it: they become `key_unavailable` until restored, then expire.
+- `supabase/rollback/0112_down.sql` is LOCAL DEVELOPMENT ONLY: it refuses unless
+  `set matchslot.undo_0112 = 'local-development-drops-apple-tokens'` (as 0111), and refuses while any revocation is due.
+
+**When revocation is not confirmed** (website, Android, iPhone): the closing page shows the approved text
+"To finish, remove MatchSlot from your Apple ID: Settings → [your name] → Sign in with Apple → MatchSlot → Stop Using."
+Website: `/api/account/close` answers `appleRevoked` (true only when this run revoked every linked Apple identity);
+the page adds `?apple=1` for an Apple-linked account otherwise, including when the answer is unknown. The app (Aux)
+shows the same text in the same cases. There is no deletion confirmation email today; if one is added it carries the
+same line. The admin alert (`appleRevocationExpired`, `appleRevokeFailed`) stays.
+
+**Existing accounts** have no stored token until their next Apple sign-in or connection on iOS; until then a deletion
+from the website or Android shows the Stop Using text (their revocation is unconfirmed).
+
+**Tests.** Database: `supabase/tests/apple/apple_tokens.sh` (63 checks: access G1–G8, storing S1–S10, the data step D,
+leases L, outcomes R, retention X, unlinking U, pause P1–P7; undo B0–B5; controls nolease, noexpiry, notrigger, grant
+each fail). Retry run: `retry/appleRetention.test.ts` (swept with Apple off; before any Apple work; a hanging Apple
+cannot stop it; a hanging or failing sweep fails the run; nothing before 0112). Server:
+`tokenVault.test.ts` (round trip, binding, tampering, rotation, configuration), `storedTokens.test.ts` (binding,
+refusals, outcomes, 72 h, abort; a console scrubber fails any test that prints a token or code),
+`appleTokenRoute.test.ts` (off, bearer only, the bearer's account, no secret in answers or reports),
+`pipeline.test.ts` (before D, never blocking), `monitoring.test.ts` (an event full of tokens, codes, ciphertext and the
+key leaves nothing), `DeleteAccount.test.tsx` (the fallback shown exactly when unconfirmed).
+
+**Staging device checklist (with Aux's #192 and the configuration checklist; needs Paul's approval to configure).**
+1. iPhone: sign in with Apple → the capture call answers 200 `{ stored: true }` (server log shows the route, never the
+   code); `apple_tokens` has one row for that account (count only: `select count(*) from apple_tokens where profile_id = …`).
+2. iPhone: connect Apple to an existing email account → stored for THAT account; with a different Apple ID → 403,
+   nothing stored, sign-in unaffected.
+3. Website: delete that account → closed page WITHOUT Stop Using (revoked); Settings → Sign in with Apple on the iPhone
+   no longer lists MatchSlot; the row is gone.
+4. Android: same with a second Apple-linked account (Apple sign-in done on the iPhone first) → same result.
+5. Apple unreachable (block appleid.apple.com on the server for the test, or credentials removed) → closed page WITH
+   Stop Using; the row stays due; restore → the retry run revokes it.
+6. Pause capture → a new Apple sign-in stores nothing, sign-in works; a deletion still revokes; resume.
+7. iPhone deletion in the app (fresh-code path, E1) still works first, unchanged.
+
+**For Aux (app).** After a successful Apple `signInWithIdToken` or `linkIdentity` on iOS: POST
+`{ authorizationCode }` to `/api/account/apple-token` with the session's bearer token; ignore any failure (never affects
+sign-in; never log the code). After closing: if the account had an Apple identity and the close answer did not confirm
+revocation (`revocation: "revoked"` from apple-delete), show `APPLE_STOP_USING`.

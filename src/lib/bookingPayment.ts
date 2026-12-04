@@ -15,7 +15,7 @@ export function paymentLine(payment: { status: string; total_usd: number | strin
   const total = usd(Number(payment.total_usd ?? amounts.court + amounts.fee));
   switch (payment.status) {
     case "paid": return { label: "Paid", value: total };
-    case "refund_due": return { label: "Paid", value: total, note: "Refund on its way" };
+    case "refund_due": return { label: "Paid", value: total, note: "Refund due" };   // an obligation, not a refund started (review of #199)
     case "refunded": return { label: "Refunded", value: total, note: "Refunded in full" };
     case "pending": return { label: "Payment", value: "Waiting for payment", note: `${total} · not confirmed yet` };
     case "failed": return { label: "Payment", value: "Payment failed", note: "Payment not confirmed", danger: true };
@@ -31,7 +31,7 @@ export function bookingStatusLine(status: string): string | null {
     case "cancelled": return "Cancelled";
     case "no_show": return "Marked as a no-show";
     case "pending": return "Waiting for payment";
-    case "expired": return "Not booked — the hold expired";
+    case "expired": return "Not booked because the hold expired";
     default: return "Check this booking";
   }
 }

@@ -1,15 +1,17 @@
 import { useOnline } from "./online";
 import { formatInTimeZone } from "date-fns-tz";
-import { boardCard, gameWhen, joinModeLabel, type When } from "./gameFormat";
+import { boardCard, gameWhen, joinModeLabel, NO_COURT, type When } from "./gameFormat";
 import { fitLabel, rangeLabel } from "@shared/levels";
 import { BEIRUT, localDate } from "./gameFilters";
 import { shiftDate } from "@shared/time";
 import type { GameFilters } from "./gameFilters";
-import { gameView, organiserActions, type Banner, type GameView, type OrganiserAction, type Primary, type Secondary } from "./gameState";
+import { gameView, organiserActions, outHow, type OutHow, type Banner, type GameView, type OrganiserAction, type Primary, type Secondary } from "./gameState";
 import { loadView, splitPeople, useGame, useGamePeople, useOpenGames, type LoadView } from "./games";
 import { useSafety } from "./safety";
+import { useActivity } from "./activity";
 import { GAME_WRITES_AVAILABLE, JOIN_LATER_TEXT, MANAGE_LATER_TEXT, useGameActions } from "./gameActions";
 import type { GameDetail, ParticipantRow } from "./gameTypes";
+import { APP_NAME } from "./brand";
 
 /**
  * Screen structure for Find a game and Game (docs/m3/04-ux-spec.md §4.3–4.4, 07-roadmap.md §7.2).
@@ -43,7 +45,7 @@ export type DetailSection =
 export type ResolveChoice = { kind: "link" | "without" | "cancel"; label: string; hint: string };
 export const RESOLVE_CHOICES: ResolveChoice[] = [
   { kind: "link", label: "Link another existing booking", hint: "Choose one of your confirmed bookings for this sport. No new court is booked." },
-  { kind: "without", label: "Proceed without a CourtBook reservation", hint: "The game goes ahead. It will show “No court booked through CourtBook”." },
+  { kind: "without", label: `Proceed without a ${APP_NAME} reservation`, hint: `The game goes ahead. It will show “${NO_COURT}”.` },
   { kind: "cancel", label: "Cancel this game", hint: "Everyone in the game and everyone waiting is told." },
 ];
 
@@ -72,6 +74,8 @@ export type DetailOptions = {
   /** Report a game (M3-S, stage 4). */
   report: boolean;
   now?: Date;
+  /** Removed or declined, from the player's notices (gameState.outHow). */
+  how?: OutHow;
 };
 
 const SECONDARY_NEEDS_WRITES = new Set<Secondary>(["withdraw", "leave", "manage", "hide"]);
@@ -83,7 +87,7 @@ const SECONDARY_NEEDS_WRITES = new Set<Secondary>(["withdraw", "leave", "manage"
  * players; for anyone else it is empty and only counts are shown.
  */
 export function detailSections(d: GameDetail, people: ParticipantRow[] | undefined, o: DetailOptions): DetailSection[] {
-  const v = gameView(d);
+  const v = gameView(d, o.how);
   const tz = d.club_timezone ?? undefined;
   const organiser = d.organizer_name?.trim() || null;
   const out: DetailSection[] = [
@@ -137,7 +141,10 @@ export function useGameScreen(id: string | undefined, { signedIn }: { signedIn: 
     signedIn, online, hasData: q.data !== undefined, dataIsNull: q.data === null,
     isPending: q.isPending, fetchStatus: q.fetchStatus, error: q.error,
   });
-  const sections = load.kind === "ready" && detail ? detailSections(detail, people.data, features) : null;
+  // only matters to a player who is out of the game: their own notices say whether they were removed or declined
+  const notices = useActivity({ signedIn: signedIn && detail?.my_status === "declined" });
+  const how = detail && id ? outHow(notices.data, id) : "unknown";
+  const sections = load.kind === "ready" && detail ? detailSections(detail, people.data, { ...features, how }) : null;
   const refetch = () => { void q.refetch(); if (namesVisible) void people.refetch(); };
   return { load, detail, sections, actions, features, safety, refetch, refreshing: q.isRefetching || people.isRefetching };
 }

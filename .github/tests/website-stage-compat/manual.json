@@ -513,5 +513,77 @@
   "wrappers": [],
   "why": "rpc: (fn, args) => admin.rpc(fn, args), the service-role client; its deps.rpc(\"fn\", {...}) calls in this file are extracted directly",
   "calls": []
+ },
+ {
+  "file": "app/matches/[id]/PhotoReport.tsx",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "c2f46f66fb604aae"
+  ],
+  "via": "lib/gameSafety.ts",
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "reportPlayerPhoto((fn, args) => rpc): the call is written in lib/gameSafety.ts (report_content 'player', 'inappropriate', note)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "report_content",
+    "keys": [
+     "p_kind",
+     "p_target",
+     "p_reason",
+     "p_note"
+    ],
+    "admin": false
+   }
+  ]
+ },
+ {
+  "file": "lib/payments/attempts.ts",
+  "kind": "rpc",
+  "name": "record_attempt_result",
+  "sites": 1,
+  "fingerprints": [
+   "d2beb2dac7bc678b"
+  ],
+  "why": "record(admin, args): args = {p_attempt, p_result} or {p_attempt, p_result, p_provider_ref, p_amount, p_currency} (recordFromStatus, recordEvidence); called with the server key only (M12 port, 3 Dec)",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "record_attempt_result",
+    "keys": [
+     "p_attempt",
+     "p_result"
+    ],
+    "admin": true
+   },
+   {
+    "kind": "rpc",
+    "fn": "record_attempt_result",
+    "keys": [
+     "p_attempt",
+     "p_result",
+     "p_provider_ref",
+     "p_amount",
+     "p_currency"
+    ],
+    "admin": true
+   }
+  ]
+ },
+ {
+  "file": "lib/apple/routeDeps.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "48329cdf1226989f"
+  ],
+  "wrappers": [],
+  "why": "0112 adminRpc: (fn, args, signal) => admin.rpc(fn, args), the service-role client; its deps.rpc(\"apple_token_…\", {...}) calls in lib/apple/storedTokens.ts are extracted directly (admin)",
+  "calls": []
  }
 ]

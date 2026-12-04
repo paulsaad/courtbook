@@ -9,6 +9,7 @@ import { Icon } from "../../components/Icon";
 import { DateStrip } from "../../components/DateStrip";
 import { SportMark } from "../../components/SportMark";
 import { useSports } from "../../lib/sports";
+import { useSportName } from "../../lib/sportNames";
 import { CourtLines } from "../../components/CourtLines";
 import { Image } from "expo-image";
 import { useClubCovers } from "../../lib/clubInfo";
@@ -17,7 +18,7 @@ import { Freshness } from "../../components/Freshness";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { clubsFromSlots, type ClubDay } from "../../lib/courts";
 import { BEIRUT, useDaySlots } from "../../lib/queries";
-import { bookingDays, sportName } from "../../lib/days";
+import { bookingDays } from "../../lib/days";
 import { FavouriteHeart } from "../../components/FavouriteHeart";
 import { useSession } from "../../lib/session";
 import { usePlayingPrefs, useRememberArea } from "../../lib/playing";
@@ -189,6 +190,7 @@ export default function Courts() {
 export const PRICE_BESIDE_NAME_MAX_SCALE = 1.3;
 
 export function ClubCard({ club, date, sport, cover, userId = null, km = null }: { club: ClubDay; date: string; sport: string | null; cover: string | null; userId?: string | null; km?: number | null }) {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const dist = km != null ? distanceLabel(km) : null;
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale > PRICE_BESIDE_NAME_MAX_SCALE;
@@ -199,7 +201,7 @@ export function ClubCard({ club, date, sport, cover, userId = null, km = null }:
   // honest as "from" when no sport is chosen; with a sport, the exact prices are on the club screen.
   const from = sport ? null : club.priceFrom;
   // Only courts with at least one free start that day come back, so this counts free courts.
-  const courts = `${club.courtCount} ${sport ? `${sportName(sport).toLowerCase()} ` : ""}${club.courtCount === 1 ? "court" : "courts"} free`;
+  const courts = `${club.courtCount} ${sport ? `${sportLabel(sport).toLowerCase()} ` : ""}${club.courtCount === 1 ? "court" : "courts"} free`;
   const more = club.starts.length - shown.length;
   return (
     <View style={styles.card}>
@@ -224,7 +226,7 @@ export function ClubCard({ club, date, sport, cover, userId = null, km = null }:
           <Text variant="secondary">
             {[dist?.text, club.town, courts].filter(Boolean).join(" · ")}
           </Text>
-          {club.isDemo && <Text style={styles.demo}>Demo club — not a real venue</Text>}
+          {club.isDemo && <Text style={styles.demo}>Demo club, not a real venue</Text>}
         </View>
       </Pressable>
       {userId ? <FavouriteHeart clubId={club.id} clubName={club.name} userId={userId} /> : null}

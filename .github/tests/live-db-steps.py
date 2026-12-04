@@ -110,14 +110,45 @@ for st in steps:
 apply_run = str(next(s["run"] for s in JOBS["live"]["steps"] if s.get("name") == APPLY))
 check("apply runs the previous step's postcheck, then the preflight, then the migrations",
       apply_run.index("$req") < apply_run.index('"$pre"') < apply_run.index("psql \"$DB\" -X -v ON_ERROR_STOP=1 -q -1"))
-want = [f"{n:04d}" for n in list(range(78, 94)) + [99, 100, 101, 102]]
-check("the steps apply 0078–0093 and 0099–0102, each exactly once, in number order", applied == want)
-check("0102 (chat notices without text) is the last step, with its own read-only preflight and postcheck",
-      steps[-1] == "0102" and "preflight: supabase/live/chat_0102_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0102").stdout
+check("apply checks the step's own phrase again before anything else touches the database",
+      apply_run.index('[ "$AUTHORIZE" = "$phrase" ]') < apply_run.index('if [ "$req" != none ]'))
+want = [f"{n:04d}" for n in list(range(78, 94)) + [99, 100, 101, 102, 103, 104, 111, 112]]
+check("the steps apply 0078–0093, 0099–0104, 0111 and 0112, each exactly once, in number order", applied == want)
+check("0103 (table-privilege hardening) comes right before 0104, with its own read-only preflight and postcheck, and an exact rollback",
+      steps[-4] == "0103" and "preflight: supabase/live/privileges_0103_preflight.sql all" in sh("bash", ".github/scripts/live-steps.sh", "0103").stdout
+      and "postcheck: supabase/live/privileges_0103_postcheck.sql all" in sh("bash", ".github/scripts/live-steps.sh", "0103").stdout
+      and pathlib.Path("supabase/rollback/0103_down.sql").is_file())
+check("0102 (chat notices without text) comes right before 0103, with its own read-only preflight and postcheck",
+      steps[-5] == "0102" and "preflight: supabase/live/chat_0102_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0102").stdout
       and "postcheck: supabase/live/chat_0102_postcheck.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0102").stdout)
+check("0111 and 0112 are the last steps, each with its own read-only preflight and postcheck",
+      steps[-2:] == ["0111", "0112"]
+      and "preflight: supabase/live/preapproval_0111_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0111").stdout
+      and "postcheck: supabase/live/preapproval_0111_postcheck.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0111").stdout
+      and "preflight: supabase/live/apple_0112_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0112").stdout
+      and "postcheck: supabase/live/apple_0112_postcheck.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0112").stdout)
+auth = {st: sh("bash", ".github/scripts/live-steps.sh", "--authorize", st).stdout.strip() for st in steps}
+check("0111 and 0112 need their own live phrase; every other step needs none",
+      auth["0111"] == "apply 0111 photo pre-approval on live" and auth["0112"] == "apply 0112 apple token storage on live"
+      and all(v == "none" for k, v in auth.items() if k not in ("0111", "0112")))
+check("each step's plan states the same phrase (authorize: line)",
+      all(f"authorize: {auth[st]}" in sh("bash", ".github/scripts/live-steps.sh", st).stdout for st in steps))
+staging_text = open(".github/workflows/staging-db.yml").read()
+check("the staging phrases differ from the live ones (a staging approval never applies anything on live)",
+      "apply 0111 photo pre-approval on staging" in staging_text and "apply 0112 apple token storage on staging" in staging_text
+      and auth["0111"] not in staging_text and auth["0112"] not in staging_text)
+guard_run = "\n".join(str(s.get("run", "")) for s in JOBS["live-guard"]["steps"])
+check("the guard (no secret, before Paul's approval) refuses a wrong or missing phrase, and a phrase on any other step",
+      "live-steps.sh --authorize" in guard_run and '[ "$AUTHORIZE" = "$phrase" ]' in guard_run and '[ -z "$AUTHORIZE" ]' in guard_run)
+check("0111 and 0112: no undo or recovery script is ever run by this workflow",
+      "0111_down" not in text and "0112_down" not in text and "recovery/" not in text)
 check("0102 has no down migration (its undo would restore the chat-text trigger); only a recovery file",
       not pathlib.Path("supabase/rollback/0102_down.sql").exists() and pathlib.Path("supabase/rollback/0102_recovery.sql").is_file()
       and "left(new.body" not in pathlib.Path("supabase/rollback/0102_recovery.sql").read_text())
+check("0104 (MatchSlot player texts) comes right before 0111, with its own read-only preflight and postcheck and a text-only undo",
+      steps[-3] == "0104" and "preflight: supabase/live/rebrand_0104_preflight.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0104").stdout
+      and "postcheck: supabase/live/rebrand_0104_postcheck.sql status" in sh("bash", ".github/scripts/live-steps.sh", "0104").stdout
+      and pathlib.Path("supabase/rollback/0104_down.sql").is_file())
 check("no step applies a payment migration (0094–0098)", not [n for n in applied if "0094" <= n <= "0098"])
 check("an unknown step (0094) is refused", sh("bash", ".github/scripts/live-steps.sh", "0094").returncode != 0)
 check("the live launch-1 checks are exactly the generated ones", sh("python3", ".github/scripts/make-live-checks.py", "--check").returncode == 0)

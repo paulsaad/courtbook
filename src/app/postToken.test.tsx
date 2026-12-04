@@ -20,7 +20,7 @@ vi.mock("@/lib/supabase/client", () => ({
 import OpenToPlayers from "./bookings/[id]/OpenToPlayers";
 import MatchBoard from "@/components/MatchBoard";
 
-const OFFLINE = "Couldn't reach CourtBook. Check your connection and try again.";
+const OFFLINE = "Couldn't reach MatchSlot. Check your connection and try again.";
 const club = { id: "c1", name: "Club", slug: "c", timezone: "Asia/Beirut", open_time: "08:00", close_time: "23:00", slot_minutes: 30 };
 beforeEach(() => { args.length = 0; answers = []; router.push.mockReset(); router.refresh.mockReset(); });
 afterEach(cleanup);

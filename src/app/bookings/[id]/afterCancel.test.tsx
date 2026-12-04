@@ -56,7 +56,7 @@ describe("H14: cancel retried after a lost answer", () => {
   it("the refusal 'no longer active' refreshes the page, so it shows the booking as cancelled", async () => {
     answers = [{ data: null, error: { message: "Failed to fetch" } }, { data: null, error: { message: "not_confirmed", code: "P0001" } }];
     await confirmCancel();
-    await screen.findByText(/Couldn't reach CourtBook/);
+    await screen.findByText(/Couldn't reach MatchSlot/);
     expect(router.refresh).not.toHaveBeenCalled();   // a dropped connection reloads nothing (W5)
     fireEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
@@ -95,7 +95,7 @@ describe("H9: what a pay-at-desk booking says about paying", () => {
     expect(screen.getByText(status === "cancelled" ? "Cancelled" : "Marked as a no-show")).toBeTruthy();
     expect(screen.queryByText("Pay at the club")).toBeNull();
     expect(screen.queryByText(/Settle with/)).toBeNull();
-    expect(screen.getByText("Nothing was paid through CourtBook.")).toBeTruthy();
+    expect(screen.getByText("Nothing was paid through MatchSlot.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull();
   });
 });
@@ -122,18 +122,27 @@ describe("online payment: 'Paid' only when the payment record says paid (as the 
     booking = make("cancelled"); payment = { status: "refund_due", total_usd: 31 };
     await page();
     expect(line()).toBe("Paid$31.00");
-    expect(screen.getByText("Refund on its way")).toBeTruthy();
+    expect(screen.getByText("Refund due")).toBeTruthy();
   });
   it.each([
-    ["expired", { status: "expired", total_usd: 31 }, "PaymentPayment window expired", "Not booked — the hold expired"],
-    ["expired", { status: "failed", total_usd: 31 }, "PaymentPayment failed", "Not booked — the hold expired"],
-    ["cancelled", null, "PaymentNo payment on record", "Cancelled"],
+    ["expired", { status: "expired", total_usd: 31 }, "PaymentPayment window expired", "Not booked because the hold expired"],
+    ["expired", { status: "failed", total_usd: 31 }, "PaymentPayment failed", "Not booked because the hold expired"],
   ] as const)("%s booking, payment %j: never 'Paid'", async (status, p, want, named) => {
     booking = make(status); payment = p;
     await page();
     expect(line()).toBe(want);
     expect(screen.queryByText("Paid")).toBeNull();
     expect(screen.getByText(named)).toBeTruthy();
+  });
+  // M12 (port, 3 Dec): with no payment record, what was paid through CourtBook decides the wording (M12's reviewed
+  // rule): nothing was, so the court is settled at the club. #179's guarantee is unchanged: never "Paid".
+  it("cancelled booking, no payment record: nothing was paid through us; never 'Paid'", async () => {
+    booking = make("cancelled"); payment = null;
+    await page();
+    expect(screen.queryByTestId("payment-line")).toBeNull();
+    expect(screen.queryByText("Paid")).toBeNull();
+    expect(screen.getByText(/^Nothing was paid through (CourtBook|MatchSlot)\.$/)).toBeTruthy();   // either side of #190
+    expect(screen.getByText("Cancelled")).toBeTruthy();
   });
 });
 

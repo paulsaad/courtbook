@@ -30,6 +30,11 @@ export const SAFE_MESSAGES = {
   mediaPublishUnknown: "media: publish state unknown",
   mediaRemoveUnknown: "media: removal state unknown",
   paymentLookup: "payment: lookup failed",
+  paymentStart: "payment: attempt could not start",
+  paymentRecord: "payment: provider result could not be recorded",
+  paymentProvider: "payment: provider unavailable",
+  paymentReconcile: "payment: reconciliation run needs attention",
+  paymentConflict: "payment: provider records conflict with a recorded charge",
   accountCloseFailed: "account: closing failed",
   deletionStepFailed: "account: deletion step failed",
   deletionNeedsAttention: "account: deletion needs attention",
@@ -38,6 +43,10 @@ export const SAFE_MESSAGES = {
   appleIdentityRejected: "account: Apple identity rejected",
   appleCloseResultUnknown: "account: closing result unknown",
   appleRevocationMarkFailed: "account: Apple revocation outcome not recorded",
+  appleRevocationExpired: "account: Apple token revocation gave up after 72 hours",
+  appleTokenUnreadable: "account: stored Apple token could not be decrypted",
+  appleTokenNotStored: "account: Apple token not stored",
+  appleTokenKeyUnavailable: "account: Apple token key not configured on this server",
   testServer: "CourtBook monitoring test (server)",
   testBrowser: "CourtBook monitoring test (browser)",
 } as const;
@@ -75,11 +84,17 @@ export function safeText(text: unknown, exceptionType?: string): string {
 
 /** Every page and route of the website (src/app). Kept in step with the folders by monitoring.routes.test.ts. */
 export const ROUTES = [
-  "/", "/account-closed", "/admin", "/admin/clubs/[slug]", "/admin/deletions", "/admin/monitoring", "/admin/payments", "/admin/reports", "/age",
-  "/api/account/close", "/api/account/apple-delete", "/api/account/apple-delete/intent", "/api/admin/delete-account", "/api/admin/photo-evidence/[id]", "/api/club-media", "/api/internal/deletions/retry", "/api/health", "/api/monitoring/test", "/api/notify/email", "/api/pay/simulate", "/api/payments.csv", "/api/player-photo", "/api/player-photo/[id]",
+  "/", "/account-closed", "/admin", "/admin/clubs/[slug]", "/admin/deletions", "/admin/monitoring",
+  "/admin/payments", "/admin/photos", "/admin/reports", "/admin/sports", "/age", "/api/account/apple-delete",
+  "/api/account/apple-delete/intent", "/api/account/apple-token", "/api/account/close", "/api/admin/delete-account",
+  "/api/admin/photo-evidence/[id]", "/api/admin/photo-review/[profile]/[version]", "/api/club-media", "/api/health",
+  "/api/internal/deletions/retry", "/api/internal/payments/sweep", "/api/monitoring/test", "/api/native/pay/start",
+  "/api/native/pay/status", "/api/notify/email", "/api/pay/callback/[provider]", "/api/pay/simulate",
+  "/api/pay/start", "/api/payments.csv", "/api/player-photo", "/api/player-photo/[id]", "/api/player-photo/pending",
   "/auth/callback", "/auth/signout", "/bookings", "/bookings/[id]", "/club/[slug]", "/club/[slug]/coaches",
-  "/club/[slug]/info", "/club/[slug]/matches", "/coach", "/coaches", "/coaches/[id]", "/courts", "/delete-account", "/details", "/levels", "/login",
-  "/matches/[id]", "/me", "/notifications", "/pay/[id]", "/play", "/privacy", "/profile", "/profile/blocked", "/staff", "/staff/[slug]",
+  "/club/[slug]/info", "/club/[slug]/matches", "/coach", "/coaches", "/coaches/[id]", "/courts", "/delete-account",
+  "/details", "/levels", "/login", "/matches/[id]", "/me", "/notifications", "/pay/[id]", "/pay/app-return",
+  "/pay/return", "/play", "/privacy", "/profile", "/profile/blocked", "/staff", "/staff/[slug]",
   "/staff/[slug]/payments", "/staff/[slug]/settings", "/support", "/terms",
   // files served by the app itself
   "/favicon.ico", "/icon.png", "/manifest.webmanifest",
@@ -107,7 +122,7 @@ export function routeTemplate(path: string): string {
 }
 
 /** Hosts whose name may be sent: our own deployments, local development and Supabase. */
-const OUR_HOST = /^(?:courtbook[a-z0-9-]{0,60}\.vercel\.app|localhost(?::\d{1,5})?|127\.0\.0\.1(?::\d{1,5})?)$/;
+const OUR_HOST = /^(?:courtbook[a-z0-9-]{0,60}\.vercel\.app|(?:www\.|staging\.)?matchslot\.app|localhost(?::\d{1,5})?|127\.0\.0\.1(?::\d{1,5})?)$/;
 const SUPABASE_HOST = /^[a-z0-9]{20}\.supabase\.co$/;
 const KNOWN_HOST = /^(?:[a-z0-9-]{1,63}\.)*(?:googleapis\.com|gstatic\.com|google\.com|sentry\.io)$/;
 const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;

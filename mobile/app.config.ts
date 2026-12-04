@@ -1,8 +1,9 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
-// Temporary internal staging identifier ("STG" on charcoal; scripts/staging-artwork.py). Not CourtBook branding:
-// the final name, logo and icon come from a separate branding decision. Live builds keep the assets named in
-// app.json. Which exact files may ship is pinned in assets/artwork-approvals.json (check-store-artwork.mjs).
+// Internal staging identifier ("STG" on charcoal; scripts/staging-artwork.py), approved by Paul 25 Nov: it keeps the
+// staging app impossible to confuse with MatchSlot on the home screen. Live builds use the official MatchSlot artwork
+// named in app.json (brand/exports.py). Which exact files may ship is pinned in assets/artwork-approvals.json
+// (check-store-artwork.mjs).
 const STAGING_ASSETS = {
   icon: "./assets/staging/icon.png",
   adaptiveIcon: {
@@ -13,6 +14,7 @@ const STAGING_ASSETS = {
   },
   splashImage: "./assets/staging/splash-icon.png",
   splashBackground: "#1F2328",
+  splashWidth: 160,   // as approved (25 Nov); the live splash is wider
 } as const;
 
 type PluginEntry = NonNullable<ExpoConfig["plugins"]>[number];
@@ -21,9 +23,11 @@ function stagingSplash(plugins: ExpoConfig["plugins"]): ExpoConfig["plugins"] {
   return (plugins ?? []).map((p: PluginEntry): PluginEntry => {
     if (!Array.isArray(p) || p[0] !== "expo-splash-screen") return p;
     const opts = (p[1] ?? {}) as Record<string, unknown>;
+    // every platform override goes too: staging never shows a live splash image (the Android one is set separately)
+    const { android: _a, ios: _i, dark: _d, ...rest } = opts;
     return [
       "expo-splash-screen",
-      { ...opts, image: STAGING_ASSETS.splashImage, backgroundColor: STAGING_ASSETS.splashBackground },
+      { ...rest, image: STAGING_ASSETS.splashImage, backgroundColor: STAGING_ASSETS.splashBackground, imageWidth: STAGING_ASSETS.splashWidth },
     ];
   });
 }
@@ -35,13 +39,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   if (process.env.APP_VARIANT !== "staging") return base;
   return {
     ...base,
-    name: "CourtBook Staging",
-    scheme: "courtbook-staging",
+    name: "MatchSlot Staging",
+    scheme: "matchslot-staging",
     icon: STAGING_ASSETS.icon,
-    ios: { ...base.ios, bundleIdentifier: "app.courtbook.mobile.staging" },
+    ios: { ...base.ios, bundleIdentifier: "app.matchslot.mobile.staging" },
     android: {
       ...base.android,
-      package: "app.courtbook.mobile.staging",
+      package: "app.matchslot.mobile.staging",
       adaptiveIcon: { ...STAGING_ASSETS.adaptiveIcon },
     },
     plugins: stagingSplash(base.plugins),

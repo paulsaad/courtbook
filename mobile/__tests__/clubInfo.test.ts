@@ -47,7 +47,7 @@ describe("club info", () => {
 
   test("pay-at-the-club clubs promise no fee (shared with the website)", () => {
     expect(feeSummary("at_desk", 1)).toEqual({ fee: "None", payment: "Pay the court at the club when you arrive." });
-    expect(feeSummary("simulated", "1.00").payment).toBe("Demo payment — no real money is charged.");
+    expect(feeSummary("simulated", "1.00").payment).toBe("Demo payment: no real money is charged.");
   });
 });
 

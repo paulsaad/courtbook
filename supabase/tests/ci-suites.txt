@@ -4,4 +4,34 @@ run.sh
 races/idempotency_limits.sh
 races/booking_races.sh
 races/closed_account_booking.sh
+races/game_court_cancel_race.sh
 staff_day/realistic_day.sh
+web_accept_finish.sh
+rebrand/matchslot_texts.sh
+photo/player_photos.sh
+photo/player_photos_rollback.sh
+races/photo_races.sh
+chat_access/removed_blocked.sh
+# M12 payments (port onto integration, 3 Dec; migrations 0105–0110). The local API scripts (supabase/tests/api: journey,
+# native, security, gateway2) need PostgREST and stay local evidence.
+races/booking_races_fee.sh
+payments/fee_online.sh
+payments/fee_whole_cents.sh
+payments/fees_callbacks.sh
+payments/m12_m1_m3.sh
+payments/optional.sh
+payments/reconciliation.sh
+payments/court_price_never_online.sh
+payments/rollback_0105.sh
+payments/rollback_0106.sh
+races/adversarial_m12.sh
+races/payment_gaps_m12.sh
+races/role_matrix_m12.sh
+races/stress_m12.sh
+races/deletion_lock_order.sh
+payments/platform_fault_owed.sh
+payments/m12_checks.sh
+races/photo_preapproval.sh
+privileges/table_privileges.sh
+privileges/live_checks.sh
+apple/apple_tokens.sh

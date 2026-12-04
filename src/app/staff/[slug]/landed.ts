@@ -43,6 +43,6 @@ export const landed = {
 /** No answer, and no matching result found yet: uncertain, never "not saved" (Paul's review of #98, correction B). */
 export const DESK_UNCONFIRMED = "Couldn't confirm whether this was saved. Check the calendar before trying again.";
 /** No answer, and the calendar could not be checked either. */
-export const DESK_UNREACHABLE = "Couldn't reach CourtBook. Your action may have been saved. Check the calendar when the connection returns before trying again.";
+export const DESK_UNREACHABLE = "Couldn't reach MatchSlot. Your action may have been saved. Check the calendar when the connection returns before trying again.";
 /** A matching result is in the calendar, but it cannot be attributed to this request (correction A): say what is there. */
 export const deskStateShown = (what: string) => `Couldn't confirm this request, but the calendar now shows ${what}. Check it before doing anything else.`;

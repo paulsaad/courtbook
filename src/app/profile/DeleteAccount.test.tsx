@@ -2,14 +2,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { CONFIRM_TEXT, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
+import { APPLE_STOP_USING, CONFIRM_TEXT, CLOSED_TEXT, CLOSED_TITLE } from "@/lib/deletion/copy";
 
 let state: unknown = null;
 let stateError: unknown = null;
 const signOut = vi.fn(async () => ({ error: null }));
 const signInWithOtp = vi.fn(async () => ({ error: null }));
 const verifyOtp = vi.fn(async () => ({ error: null as unknown }));
-const getUser = vi.fn(async () => ({ data: { user: { email: "player@example.com" } } }));
+let identities: { provider: string }[] = [];
+const getUser = vi.fn(async () => ({ data: { user: { email: "player@example.com", identities } } }));
 const rpc = vi.fn(async (fn: string) => (fn === "my_account_deletion" ? { data: state, error: stateError } : { data: null, error: null }));
 vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc, auth: { signOut, signInWithOtp, verifyOtp, getUser } }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...p }: { href: string; children: React.ReactNode }) => <a href={href} {...p}>{children}</a> }));
@@ -19,7 +20,7 @@ const AccountClosed = (await import("../account-closed/page")).default;
 const assign = vi.fn();
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
-  state = null; stateError = null; signOut.mockClear(); rpc.mockClear(); assign.mockClear(); signInWithOtp.mockClear(); verifyOtp.mockClear();
+  state = null; stateError = null; identities = []; signOut.mockClear(); rpc.mockClear(); assign.mockClear(); signInWithOtp.mockClear(); verifyOtp.mockClear();
   Object.defineProperty(window, "location", { value: { assign }, writable: true });
   fetchMock = vi.fn(async () => new Response(JSON.stringify({ closed: true }), { status: 200 }));
   vi.stubGlobal("fetch", fetchMock);
@@ -35,7 +36,7 @@ describe("website Delete my account (0086)", () => {
   it("one confirmation with the D5 text, two choices, no 'cancel later' promise", async () => {
     await openConfirm();
     expect(screen.getByRole("alertdialog")).toBeTruthy();
-    expect(screen.getByText("Delete your CourtBook account?")).toBeTruthy();
+    expect(screen.getByText("Delete your MatchSlot account?")).toBeTruthy();
     expect(screen.getByText(CONFIRM_TEXT)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Delete my account" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Keep my account" })).toBeTruthy();
@@ -74,7 +75,7 @@ describe("website Delete my account (0086)", () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ error: "staff_role" }), { status: 409 }));
     await openConfirm();
     fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
-    expect((await screen.findByRole("alert")).textContent).toMatch(/staff at a club.*Contact CourtBook support/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/staff at a club.*Contact MatchSlot support/);
     expect(signOut).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
   });
@@ -134,6 +135,43 @@ describe("recent sign-in (review 23 Nov)", () => {
   });
 });
 
+describe("0112: Sign in with Apple fallback after closing", () => {
+  const close = async () => {
+    await openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    return assign.mock.calls[0][0] as string;
+  };
+  it("an Apple-linked account whose revocation is not confirmed is sent to the Stop Using instructions", async () => {
+    identities = [{ provider: "email" }, { provider: "apple" }];
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ closed: true, appleRevoked: false }), { status: 200 }));
+    expect(await close()).toBe("/account-closed?apple=1");
+  });
+  it("an older server that does not say (no appleRevoked) counts as unconfirmed", async () => {
+    identities = [{ provider: "apple" }];
+    expect(await close()).toBe("/account-closed?apple=1");
+  });
+  it("a confirmed revocation needs no instructions", async () => {
+    identities = [{ provider: "apple" }];
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ closed: true, appleRevoked: true }), { status: 200 }));
+    expect(await close()).toBe("/account-closed");
+  });
+  it("an account without Apple never sees them", async () => {
+    identities = [{ provider: "email" }];
+    expect(await close()).toBe("/account-closed");
+  });
+  it("a close that errored but did commit (unknown revocation) shows them to an Apple-linked account", async () => {
+    identities = [{ provider: "apple" }];
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ error: "failed" }), { status: 500 }));
+    rpc.mockImplementation(async (fn: string) => (fn === "my_account_deletion" ? { data: state, error: null } : { data: null, error: null }));
+    await openConfirm();
+    state = { status: "closed", closed: true };
+    fireEvent.click(screen.getByRole("button", { name: "Delete my account" }));
+    await waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(assign.mock.calls[0][0]).toBe("/account-closed?apple=1");
+  });
+});
+
 describe("a request made in an older app (review 23 Nov)", () => {
   it("is shown with Keep my account, which cancels it", async () => {
     state = { status: "requested", requested_at: "2026-11-23T10:00:00Z", closed: false };
@@ -146,11 +184,20 @@ describe("a request made in an older app (review 23 Nov)", () => {
 });
 
 describe("the closed page (D5)", () => {
-  it("says closed and processing; never that the data is deleted", () => {
-    const { container } = render(<AccountClosed />);
+  it("says closed and processing; never that the data is deleted", async () => {
+    const { container } = render(await AccountClosed({ searchParams: Promise.resolve({}) }));
     expect(container.textContent).toContain(CLOSED_TITLE);
     expect(container.textContent).toContain(CLOSED_TEXT);
     expect(container.textContent).not.toMatch(/has been deleted|have been deleted|is deleted|was deleted|permanently deleted|erased/i);
+  });
+  it("0112: without the Apple flag, no Apple instructions", async () => {
+    const { container } = render(await AccountClosed({ searchParams: Promise.resolve({}) }));
+    expect(container.textContent).not.toContain("Stop Using");
+  });
+  it("0112: with it, the approved Stop Using instructions", async () => {
+    const { container } = render(await AccountClosed({ searchParams: Promise.resolve({ apple: "1" }) }));
+    expect(container.textContent).toContain(APPLE_STOP_USING);
+    expect(APPLE_STOP_USING).toBe("To finish, remove MatchSlot from your Apple ID: Settings → [your name] → Sign in with Apple → MatchSlot → Stop Using.");
   });
   it("no screen claims erasure is complete", () => {
     for (const f of ["src/lib/deletion/copy.ts", "src/app/profile/DeleteAccount.tsx", "src/app/account-closed/page.tsx", "mobile/components/DeleteAccount.tsx"]) {

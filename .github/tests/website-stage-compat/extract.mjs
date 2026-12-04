@@ -143,7 +143,10 @@ for (const f of files) {
         const fn = str(node.arguments[0]);
         const k = node.arguments[1] ? objKeys(node.arguments[1]) : { keys: [], unresolved: null };
         const unres = fn === null ? `function name not literal: ${node.getText().slice(0, 80)}` : k.unresolved;
-        calls.push({ file: rel, line, admin, kind: "rpc", fn, keys: k.keys, unresolved: unres, ...(unres ? fingerprint(sf, node, [...node.arguments]) : {}) });
+        // M12 port (3 Dec): a library that is handed the server client calls it as `admin.rpc(...)` (lib/payments): that
+        // call runs with the server key even though the file never creates the client itself
+        const viaAdmin = admin || (ts.isIdentifier(recv) && recv.text === "admin");
+        calls.push({ file: rel, line, admin: viaAdmin, kind: "rpc", fn, keys: k.keys, unresolved: unres, ...(unres ? fingerprint(sf, node, [...node.arguments]) : {}) });
       }
     }
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && wrappers.has(node.expression.text) && str(node.arguments[0])) {

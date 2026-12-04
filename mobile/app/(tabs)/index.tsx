@@ -17,9 +17,10 @@ import { useSession } from "../../lib/session";
 import { firstName, useProfileName } from "../../lib/profile";
 import { splitAgenda, useAgenda } from "../../lib/bookings";
 import { BEIRUT, useDaySlots } from "../../lib/queries";
-import { sportName } from "../../lib/days";
+
 import { badgeText, unreadCount, useActivity } from "../../lib/activity";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
+import { useSportName } from "../../lib/sportNames";
 
 /**
  * Home (approved design 1R): book a court first, then the player's next booking. Everything shown is
@@ -41,6 +42,7 @@ function ActivityBell() {
 }
 
 export default function Home() {
+  const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const session = useSession();
   const insets = useSafeAreaInsets(); // no header on Home: the brand row is the top of the screen
   const userId = session.status === "signed-in" ? session.session.user.id : null;
@@ -79,7 +81,7 @@ export default function Home() {
             <Text style={styles.bookTitle}>Book a court</Text>
             <Text style={styles.bookSub}>
               {slots.isSuccess
-                ? clubsToday > 0 ? `Free times today at ${clubsToday} ${clubsToday === 1 ? "club" : "clubs"}` : "Nothing free today — see the coming days"
+                ? clubsToday > 0 ? `Free times today at ${clubsToday} ${clubsToday === 1 ? "club" : "clubs"}` : "Nothing free today. See the coming days."
                 : "Free times, today and this week"}
             </Text>
           </View>
@@ -88,7 +90,7 @@ export default function Home() {
         {sports.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sportRow}>
             {sports.map((s) => (
-              <Chip key={s} label={sportName(s)} tone="sport"
+              <Chip key={s} label={sportLabel(s)} tone="sport"
                     icon={<SportMark sport={s} size={16} />}
                     onPress={() => router.navigate({ pathname: "/courts", params: { sport: s } })} />
             ))}
@@ -170,7 +172,7 @@ const styles = StyleSheet.create({
   sportRow: { gap: 8, paddingHorizontal: space.lg, paddingBottom: space.lg },
   brandRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.md },
   bell: { width: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center", marginRight: -space.sm },
-  badge: { position: "absolute", top: 4, right: 2, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: color.red },
+  badge: { position: "absolute", top: 4, right: 2, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: color.redInk },
   badgeText: { fontFamily: font.bold, fontSize: 12, lineHeight: 15, color: color.onDark },
   gameCard: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg, minHeight: 72, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
   gameIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },

@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Linking, ScrollView, StyleSheet, View } from "react-native";
 import { Stack, useLocalSearchParams } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Text } from "../../components/Text";
 import { Chip } from "../../components/Chip";
 import { Button } from "../../components/Button";
@@ -29,7 +28,6 @@ export default function Coach() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const userId = signedIn ? session.session.user.id : null;
-  const insets = useSafeAreaInsets();
   const sports = useSports();
   const q = useCoach(id, { signedIn });
   const me = useProfileName(userId);
@@ -61,7 +59,7 @@ export default function Coach() {
   const sportsText = sportsLine(card.sports, (s) => nameOf(s, sports));
   return page(name,
     <View style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 120 + insets.bottom }]} testID="coach-page">
+      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 120 }]} testID="coach-page">
         <View style={styles.head}>
           <Text variant="title" accessibilityRole="header" style={{ flexShrink: 1 }}>{name}</Text>
           <Text style={styles.price}>{priceLine(card.price_usd)}</Text>
@@ -85,7 +83,7 @@ export default function Coach() {
                   <View key={d.day} style={styles.dayRow} accessible accessibilityLabel={`${shortDate(d.day)}: ${d.times.length ? d.times.join(", ") : "no times"}`}>
                     <Text variant="secondary" style={styles.day}>{shortDate(d.day)}</Text>
                     <View style={styles.times}>
-                      {d.times.length === 0 ? <Text variant="secondary">—</Text>
+                      {d.times.length === 0 ? <Text variant="secondary">No times</Text>
                         : d.times.map((t) => <View key={t} style={styles.time}><Text style={styles.timeText}>{t}</Text></View>)}
                     </View>
                   </View>
@@ -94,7 +92,7 @@ export default function Coach() {
           </View>
         ) : null}
       </ScrollView>
-      <View style={[styles.footer, { paddingBottom: space.md + insets.bottom }]}>
+      <View style={[styles.footer, { paddingBottom: space.md }]}>
         {openFailed ? <Text variant="secondary" style={styles.noNumber} accessibilityRole="alert" testID="coach-whatsapp-failed">{OPEN_FAILED}</Text> : null}
         {link ? <Button label="Message on WhatsApp" busy={nameLoading} onPress={() => void contact()} testID="coach-whatsapp" />
           : <Text variant="secondary" style={styles.noNumber} testID="coach-no-number">{NO_NUMBER}</Text>}

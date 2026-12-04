@@ -32,6 +32,6 @@ describe("Courts page booking sheet: demo wording", () => {
   it("at the desk: no demo note", async () => {
     const t = await sheet("at_desk");
     expect(t).not.toContain("Demo club");
-    expect(t).toContain("Reserve — you pay at the club");
+    expect(t).toContain("Reserve: you pay at the club");
   });
 });

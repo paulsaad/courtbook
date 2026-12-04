@@ -19,7 +19,7 @@ const note = (id: string, body: string, read = false): Note => ({ id, kind: "mat
 const initial = [note("a", "First"), note("b", "Second"), note("c", "Third", true)];
 const shown = () => screen.queryAllByRole("listitem").map((li) => li.querySelector("a .text-sm")?.textContent).filter(Boolean);
 const del = (body: string) => fireEvent.click(within(screen.getByText(body).closest("li")!).getByRole("button", { name: "Delete this item" }));
-const OFFLINE = "Couldn't reach CourtBook. Check your connection and try again.";
+const OFFLINE = "Couldn't reach MatchSlot. Check your connection and try again.";
 
 beforeEach(() => { answers = []; calls.length = 0; });
 afterEach(cleanup);
