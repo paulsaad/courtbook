@@ -1,6 +1,7 @@
 /**
- * Club Info quick stats on screen (Paul, 4 Dec). Three columns only when the figures fit (≥ 80 %, never
- * "…"); otherwise one row per stat with nothing limited to one line. Normal and enlarged text sizes.
+ * Club Info quick stats on screen (Paul, 4 Dec): opening hours, play window and cancellation are never cut.
+ * No figure or label is limited to one line or shrunk; text wraps naturally. Large text or a narrow screen
+ * puts one stat per row. Normal and enlarged text sizes.
  */
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null }, useFocusEffect: jest.fn() }));
@@ -21,31 +22,32 @@ const club = {
 } as unknown as ClubInfo["club"];
 const data = (over: Partial<ClubInfo["club"]> = {}): ClubInfo => ({ club: { ...club, ...over }, courts: [], rules: [], gallery: [], contact: null });
 const show = async (d: ClubInfo) => render(<ClubInfoView query={{ data: d, isPending: false, isError: false, error: null, refetch: () => {} }} onBook={() => {}} />);
-const figure = (text: string) => screen.getByText(text).props;
+const STATS = ["08:00–23:00", "1–2 h", "6 h before", "Open daily", "Play window"];
+const whole = (t: string) => {
+  const p = screen.getByText(t).props;
+  expect(p.numberOfLines).toBeUndefined();
+  expect(p.adjustsFontSizeToFit).toBeUndefined();
+};
 
-describe("quick stats never cut a figure", () => {
+describe("quick stats are never cut", () => {
   afterEach(() => { dims.width = 393; dims.fontScale = 1; });
 
-  test("iPhone 15, normal text: the approved three-column row, figures shrink at most to 80 %", async () => {
-    await show(data());
-    for (const t of ["08:00–23:00", "1–2 h", "6 h before"]) {
-      expect(figure(t).numberOfLines).toBe(1);
-      expect(figure(t).minimumFontScale).toBe(0.8);
-    }
-  });
-
-  test.each([[393, 1.2], [393, 1.3], [384, 1.6], [360, 1]])("%d pt at ×%d text: one row per stat, figures free to wrap", async (w, scale) => {
+  test.each([[393, 1], [375, 1], [393, 1.1], [393, 1.2]])("%d pt at ×%d text: three columns, every figure and label whole", async (w, scale) => {
     dims.width = w; dims.fontScale = scale;
     await show(data());
-    for (const t of ["08:00–23:00", "1–2 h", "6 h before"]) {
-      expect(figure(t).numberOfLines).toBeUndefined();
-      expect(figure(t).adjustsFontSizeToFit).toBeUndefined();
-    }
+    STATS.forEach(whole);
     expect(screen.getByLabelText("Open daily: 08:00–23:00")).toBeTruthy();
   });
 
-  test("a 48 h cancellation rule at normal text: one row per stat", async () => {
+  test.each([[393, 1.3], [384, 1.6], [320, 1]])("%d pt at ×%d text: one stat per row, every figure and label whole", async (w, scale) => {
+    dims.width = w; dims.fontScale = scale;
+    await show(data());
+    STATS.forEach(whole);
+    expect(screen.getByLabelText("Play window: 1–2 h")).toBeTruthy();
+  });
+
+  test("a 48 h cancellation rule: the figure is whole", async () => {
     await show(data({ cancel_cutoff_hours: 48 }));
-    expect(figure("48 h before").numberOfLines).toBeUndefined();
+    whole("48 h before");
   });
 });

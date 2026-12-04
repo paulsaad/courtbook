@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Image } from "expo-image";
 import { feeSummary } from "@shared/fees";
 import { Text } from "./Text";
@@ -16,7 +16,6 @@ import { haptic } from "../lib/haptics";
 import { fade } from "../lib/motion";
 import { useSportName } from "../lib/sportNames";
 import { cancellationText } from "../lib/cancellationText";
-import { QUICK_STATS, quickStatsFitRow } from "../lib/quickStats";
 
 /**
  * The club's Info tab, built to the approved design "CourtBook — Club Info (Definitive Master)"
@@ -37,10 +36,13 @@ export function ClubInfoView({ query, onBook }: {
   if (query.isError && !query.data) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
   if (!query.data) return <Empty title="Club not found" body="It may no longer take bookings." />;
 
-  // Handoff §5: below 340 pt the margins tighten, the hero buttons and rate cards stack, and the
-  // quick-stat figures step down. Large text stacks the booking rules (label above value).
+  // Handoff §5: below 340 pt the margins tighten and the hero buttons, rate cards and quick stats stack.
+  // Large text stacks the booking rules (label above value).
   const narrow = width < 340;
   const stackRules = narrow || fontScale >= 1.3;
+  // Quick stats never cut a figure: in three columns the text wraps naturally; large text or a narrow
+  // screen puts one stat per row, like the booking rules below.
+  const stackStats = narrow || fontScale >= 1.3;
   // Two buttons side by side only fit their labels at normal text sizes ("Directio-ns" otherwise).
   const stackActions = narrow || fontScale >= 1.3;
 
@@ -53,16 +55,6 @@ export function ClubInfoView({ query, onBook }: {
   const notAvailable = notAvailableSentence(hasNot);
   const fees = feeSummary(club.payment_mode, club.service_fee_usd);
   const cancelText = cancellationText(club.payment_mode, club.service_fee_usd, club.cancel_cutoff_hours);
-  // Quick stats: three columns only when every figure and label fits without being cut (lib/quickStats.ts);
-  // otherwise one row per stat, as large text always did. Replaces the fixed fontScale >= 1.3 switch.
-  const hoursValue = `${club.open_time.slice(0, 5)}–${club.close_time.slice(0, 5)}`;
-  const playValue = lengthRange(club.min_booking_minutes, club.max_booking_minutes);
-  const cancelValue = `${club.cancel_cutoff_hours} h before`;
-  const stackStats = !quickStatsFitRow([
-    { value: hoursValue, label: "Open daily", flex: 1.3 },
-    { value: playValue, label: "Play window", flex: 1 },
-    { value: cancelValue, label: cancelText.stat, flex: 1 },
-  ], width, fontScale, narrow, Platform.OS === "web" ? 1 : QUICK_STATS.minScale); // a browser never shrinks text
   const cards = rateCards(rules, courts);
   const place = [club.address, club.town?.name_en].filter(Boolean);
 
@@ -108,11 +100,11 @@ export function ClubInfoView({ query, onBook }: {
 
       {/* Quick stats: the three numbers players ask about first. */}
       <View style={[styles.stats, stackStats && styles.statsStacked]}>
-        <Stat value={hoursValue} label="Open daily" narrow={narrow} stacked={stackStats} wide />
+        <Stat value={`${club.open_time.slice(0, 5)}–${club.close_time.slice(0, 5)}`} label="Open daily" stacked={stackStats} wide />
         <View style={stackStats ? styles.statRuleH : styles.statRule} />
-        <Stat value={playValue} label="Play window" narrow={narrow} stacked={stackStats} />
+        <Stat value={lengthRange(club.min_booking_minutes, club.max_booking_minutes)} label="Play window" stacked={stackStats} />
         <View style={stackStats ? styles.statRuleH : styles.statRule} />
-        <Stat value={cancelValue} label={cancelText.stat} narrow={narrow} stacked={stackStats} />
+        <Stat value={`${club.cancel_cutoff_hours} h before`} label={cancelText.stat} stacked={stackStats} />
       </View>
 
       {photos.length > 0 && (
@@ -238,8 +230,8 @@ export function ClubInfoView({ query, onBook }: {
   );
 }
 
-/** `wide`: the opening hours ("08:00–23:00") get a little more room, so they never shrink or cut off. */
-function Stat({ value, label, narrow, stacked, wide = false }: { value: string; label: string; narrow: boolean; stacked: boolean; wide?: boolean }) {
+/** `wide`: the opening hours ("08:00–23:00") get a little more room. No text is ever limited to one line or shrunk. */
+function Stat({ value, label, stacked, wide = false }: { value: string; label: string; stacked: boolean; wide?: boolean }) {
   if (stacked) {
     return (
       <View style={styles.statRow} accessible accessibilityLabel={`${label}: ${value}`}>
@@ -250,8 +242,8 @@ function Stat({ value, label, narrow, stacked, wide = false }: { value: string; 
   }
   return (
     <View style={[styles.stat, wide && { flex: 1.3 }]} accessible accessibilityLabel={`${label}: ${value}`}>
-      <Text style={[styles.statValue, narrow && styles.statValueNarrow]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={QUICK_STATS.minScale}>{value}</Text>
-      <Text style={styles.statLabel} numberOfLines={2}>{label}</Text>
+      <Text style={[styles.statValue, styles.statValueCol]}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
@@ -321,7 +313,7 @@ const styles = StyleSheet.create({
   stats: { flexDirection: "row", backgroundColor: color.card, borderRadius: 16, borderWidth: HAIRLINE, borderColor: color.line, paddingVertical: space.lg, paddingHorizontal: space.sm },
   stat: { flex: 1, alignItems: "center", gap: 2, paddingHorizontal: 4 },
   statValue: { fontFamily: font.score, fontSize: 22, lineHeight: 26, color: color.ink },
-  statValueNarrow: { fontSize: 18, lineHeight: 22 },
+  statValueCol: { fontSize: 18, lineHeight: 22, textAlign: "center" },
   statLabel: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.muted, textAlign: "center" },
   statRule: { width: HAIRLINE, backgroundColor: color.line, marginVertical: 2 },
   statsStacked: { flexDirection: "column", paddingHorizontal: space.lg, paddingVertical: space.sm },
