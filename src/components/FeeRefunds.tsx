@@ -40,7 +40,7 @@ export default function FeeRefunds({ rows }: { rows: FeeRefundRow[] }) {
 
   return (
     <section className="rounded-2xl border border-grid bg-white p-4">
-      <h2 className="mb-1 font-medium">CourtBook booking fees to refund {rows.length > 0 && <span className="text-danger">({rows.length})</span>}</h2>
+      <h2 className="mb-1 font-medium">MatchSlot booking fees to refund {rows.length > 0 && <span className="text-danger">({rows.length})</span>}</h2>
       <p className="mb-2 text-xs text-muted">Refund the player in the provider&apos;s portal first, then record the provider&apos;s refund reference here. Clubs never see or handle these.</p>
       {error && <p className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
       {rows.length === 0 ? <p className="text-sm text-muted">None.</p> : (

@@ -75,9 +75,9 @@ export const SETTLEMENT_TEXT: Record<Settlement, string> = {
   refund_owed: "payment being refunded, not collected",
   not_paid: "not paid — take payment at the desk",
   unknown: "payment status not loaded — check Payments before taking money",
-  fee_awaiting: "court due at the desk · player still paying the CourtBook booking fee",
-  fee_paid: "court due at the desk · CourtBook booking fee paid online",
-  fee_refund: "CourtBook is refunding its booking fee — nothing for the desk to do",
+  fee_awaiting: "court due at the desk · player still paying the MatchSlot booking fee",
+  fee_paid: "court due at the desk · MatchSlot booking fee paid online",
+  fee_refund: "MatchSlot is refunding its booking fee — nothing for the desk to do",
 };
 
 export type Block = { id: string; court_id: string; start_at: string; end_at: string; reason: string | null };
@@ -134,7 +134,7 @@ export const ERRORS: Record<string, string> = {
   payment_start_failed: "Payment couldn't start. Try again.",
   payment_record_failed: "We couldn't confirm the payment yet. Reload the page in a moment.",
   use_payment_attempts: "Reload the page and pay again.",
-  courtbook_fee_refund: "This is CourtBook's booking fee: CourtBook refunds it. Nothing to do at the desk.",
+  courtbook_fee_refund: "This is MatchSlot's booking fee: MatchSlot refunds it. Nothing to do at the desk.",
   refund_amount_mismatch: "Enter exactly the amount that was charged.",
   reference_required: "Enter the provider's refund reference.",
   already_refunded: "This refund was already recorded with another reference.",

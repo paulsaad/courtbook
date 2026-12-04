@@ -49,7 +49,7 @@ describe("settlement() for a fee-only payment (M12.1): the court is always taken
     const { SETTLEMENT_TEXT } = await import("./types");
     for (const st of ["paid", "pending", "refund_due", "refunded"]) expect(s(st)).not.toBe("paid_in_app");
     for (const st of ["paid", "pending"]) expect(SETTLEMENT_TEXT[s(st)]).toMatch(/court due at the desk/);
-    expect(SETTLEMENT_TEXT[s("refund_due")]).toMatch(/CourtBook is refunding .* nothing for the desk/);
+    expect(SETTLEMENT_TEXT[s("refund_due")]).toMatch(/MatchSlot is refunding .* nothing for the desk/);
   });
   it("the read keeps the kind", async () => {
     const reader = { from: () => ({ select: () => ({ in: async () => ({ data: [{ booking_id: "a", status: "paid", kind: "fee_only" }], error: null }) }) }) };

@@ -5,10 +5,12 @@ import { appReturnUrl } from "./urls";
 import { nativePaymentsEnabled } from "./native";
 
 describe("the app's way back from the payment page (M12.4)", () => {
-  it("only the two CourtBook app schemes, and the link carries nothing", () => {
+  it("only the app's own schemes (MatchSlot, and CourtBook until R6), and the link carries nothing", () => {
+    expect(appReturnLink({ PAYMENT_APP_SCHEME: "matchslot" })).toBe("matchslot://payment-return");
+    expect(appReturnLink({ PAYMENT_APP_SCHEME: "matchslot-staging" })).toBe("matchslot-staging://payment-return");
     expect(appReturnLink({ PAYMENT_APP_SCHEME: "courtbook" })).toBe("courtbook://payment-return");
     expect(appReturnLink({ PAYMENT_APP_SCHEME: "courtbook-staging" })).toBe("courtbook-staging://payment-return");
-    for (const v of [undefined, "", "javascript", "https", "intent", "courtbook://x", "CourtBook", "courtbook-staging2", " courtbook"])
+    for (const v of [undefined, "", "javascript", "https", "intent", "courtbook://x", "CourtBook", "courtbook-staging2", " courtbook", "MatchSlot", "matchslot-staging2", "matchslot://x", "matchslot "])
       expect(appReturnLink({ PAYMENT_APP_SCHEME: v })).toBeNull();
   });
   it("the return URL given to the provider carries no attempt, payment or token", () => {
