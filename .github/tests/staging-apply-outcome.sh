@@ -5,7 +5,7 @@
 #   Cases: a SQL error (rolled back); the connection lost AFTER the commit (applied, the job did not get the answer);
 #   the database unreachable afterwards (undetermined); the connection lost while the server is STILL finishing the
 #   transaction (review of #212, 4 Dec: waited for, then applied, never "rolled back"); a run refused before its first
-#   statement (rolled back: nothing ran). A fake psql in front of the real one simulates the failures. Also checks that
+#   statement (undetermined: without a transaction id an absent session is not proof, review of base -d, 4 Dec). A fake psql in front of the real one simulates the failures. Also checks that
 #   every postcheck runs before the demo seed.
 set -u
 cd "$(dirname "$0")/../.."
@@ -82,12 +82,14 @@ out=$(run 0101); rc=$?; nofake; sleep 7
   && ! echo "$out" | grep -q "rolled back" && [ "$(applied)" = "0093 0099 0100 0101" ]
 ok "connection lost mid-commit: the job waits for the transaction, then reports IS APPLIED (never 'rolled back')" $?
 
-# 5. psql fails before the transaction starts: no transaction id; nothing is running under the run's name; not
-#    recorded: rolled back (nothing ran), with the evidence printed
+# 5. psql fails before the transaction starts: no transaction id; nothing is visible under the run's name; not
+#    recorded. Session identification through the Supabase pooler is not demonstrated, so this is reported as
+#    UNDETERMINED, never "rolled back" (review of base -d, 4 Dec), with the evidence printed
 fake refused
 out=$(run 0102); rc=$?; nofake
-[ $rc != 0 ] && echo "$out" | grep -q "0102_.*failed; it was rolled back" && echo "$out" | grep -q "id not received" && [ "$(applied)" = "0093 0099 0100 0101" ]
-ok "refused before the first statement: no id, no session, not recorded: reported rolled back (and it is)" $?
+[ $rc != 0 ] && echo "$out" | grep -q "0102_.*outcome could not be determined (status 'ended', record '0')" && ! echo "$out" | grep -q "rolled back" \
+  && echo "$out" | grep -q "id not received" && [ "$(applied)" = "0093 0099 0100 0101" ]
+ok "refused before the first statement: no id, not recorded: reported UNDETERMINED (never 'rolled back' without the database's word)" $?
 
 # 6. every postcheck in the apply step runs before the demo seed (review of #212)
 python3 - "$TMP/co" <<'PY'

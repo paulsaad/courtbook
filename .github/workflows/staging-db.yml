@@ -217,6 +217,10 @@ jobs:
           # longer 'in progress' (up to 2 minutes), and only then is staging_meta.applied read. Without a transaction id
           # (the failure came before the first statement answered), the run's own session (its application_name) is
           # waited for in pg_stat_activity first. Never "rolled back" while the transaction might still commit.
+          # "Rolled back" is reported ONLY on the database's own word (txid_status 'aborted'). Without a transaction id,
+          # an absent session is not proof (review of base -d, 4 Dec: session identification through the Supabase session
+          # pooler is not demonstrated), so an unrecorded run without an id is "undetermined"; a record in
+          # staging_meta.applied is written in the migration's own transaction, so it alone proves the commit.
           settle() {  # <migration name> <psql log> <application_name>
             local name=$1 log=$2 app=$3 txid st seen i
             txid=$(sed -n 's/^staging-apply-txid \([0-9][0-9]*\)$/\1/p' "$log" | head -1)
@@ -231,7 +235,7 @@ jobs:
             echo "$name: transaction ${txid:-(id not received)}, status ${st}; recorded in staging_meta.applied: ${seen}"
             case "$st:$seen" in
               committed:1|ended:1) echo "::error::$name IS APPLIED (committed and recorded in staging_meta.applied), although this job did not receive the confirmation. Nothing after it was applied. Stop and report; do not re-run it." ;;
-              aborted:0|ended:0)   echo "::error::$name failed; it was rolled back (not recorded in staging_meta.applied) and nothing after it was applied." ;;
+              aborted:0)           echo "::error::$name failed; it was rolled back (not recorded in staging_meta.applied) and nothing after it was applied." ;;
               *) echo "::error::$name: the outcome could not be determined (status '$st', record '$seen'). Nothing after it was applied. Stop: run 'check' and report; do not re-run the step." ;;
             esac
           }
