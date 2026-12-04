@@ -75,7 +75,7 @@ Run one at a time, and wait for each run to finish before starting the next. The
 1. GitHub → **Actions** → **Database backup (verified)** → **Run workflow**.
 2. **Use workflow from:** `int/pilot-26nov-staging` (frozen at `ce3477a4`). **source:** `staging`. Leave **keep_days** as it is; staging ignores it.
 3. Press **Run workflow**. If GitHub asks for approval of the `staging-backup` environment, approve it.
-4. **Expected** in the "Compare the restored copy" step (about 10–15 minutes):
+4. **Expected** in the "Compare the restored copy" step (the whole run took 6 minutes on 30 Nov):
    - `source TLS (verify-full): … true`;
    - `<n> tables counted; source Postgres 17`;
    - `<m> checks compared, 0 different`;
