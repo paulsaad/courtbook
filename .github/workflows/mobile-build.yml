@@ -158,12 +158,34 @@ jobs:
       - name: Legal pages the app links to are final and public (only if the app links to them)
         run: node scripts/check-legal-pages.mjs --gate --mode "$([ "${{ inputs.app }}" = staging ] && echo warn || echo fail)"
 
-      # Review of #193 (3 Dec): the live app sends account deletion and profile photos to https://matchslot.app. Before a
-      # live build, each of those routes must answer there as the deployed API (present, refusing an invalid token with
-      # its 401 JSON, not configured = not ready). Read-only: the probe's token is invalid, so nothing is changed.
-      # Staging: a warning only. The legal-page check above does not cover any of this.
-      - name: The website APIs the app calls answer at its origin
-        run: node scripts/check-api-origin.mjs --app "${{ inputs.app }}"
+      # The website APIs the app calls must answer at its origin as the deployed API (present, refusing an invalid token
+      # with its 401 JSON). Read-only: the probe's token is invalid, so nothing is changed. Review of #217 (4 Dec): the
+      # routes REQUIRED are those of every feature this build turns on, read from the build's own configuration (the
+      # EAS environment it builds with, the profile's env from eas.json, the platform), so a feature switched on cannot
+      # skip its check; a required route that is not ready fails the step, staging included (Vercel protection on
+      # staging.matchslot.app is resolved). Features that are off are reported for information. The pulled file holds
+      # the environment's values: it is read by the probe for the three switch names only, never printed, and deleted.
+      - name: The website APIs the app calls answer at its origin (every feature on in this build)
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          APP: ${{ inputs.app }}
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          eas env:pull "$EAS_ENV" --path "$d/app.env" --non-interactive >/dev/null \
+            || { echo "::error::Could not read the EAS environment '$EAS_ENV' to know which features this build turns on."; exit 1; }
+          # env:pull leaves out variables with "secret" visibility. A feature switch hidden that way would read as off,
+          # so any switch NAME that EAS has (project or account scope) must also be readable here, or the step stops.
+          for scope in project account; do
+            NO_COLOR=1 eas env:list "$EAS_ENV" --scope "$scope" --format short | sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' >> "$d/names" \
+              || { echo "::error::Could not list the $scope variables of '$EAS_ENV'."; exit 1; }
+          done
+          for flag in EXPO_PUBLIC_FEE_PAYMENTS EXPO_PUBLIC_APPLE_DELETION EXPO_PUBLIC_APPLE_TOKEN_CAPTURE; do
+            if grep -qx "$flag" "$d/names" && ! grep -qE "^$flag=" "$d/app.env"; then
+              echo "::error::$flag exists in '$EAS_ENV' but cannot be read (secret visibility?). Make it plain text or sensitive."; exit 1
+            fi
+          done
+          node scripts/check-api-origin.mjs --app "$APP" --env-file "$d/app.env" --profile "$PROFILE" --platform "$PLATFORM"
 
       # Decisions 25 Nov: a build ships only the exact icon and splash files Paul approved, pinned by sha256 in
       # mobile/assets/artwork-approvals.json (never the Expo template; staging only from assets/staging/). The folder
