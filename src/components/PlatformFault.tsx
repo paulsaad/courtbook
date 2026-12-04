@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { BOOKING_ORIGINS, NOTE_MAX, type FaultBooking, bookingRef, eligible, faultError, faultResult, feeText, noteOk, statusText } from "@/lib/platformFault";
@@ -36,18 +36,26 @@ export default function PlatformFault() {
   const [message, setMessage] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
   const [booking, setBooking] = useState<FaultBooking | null>(null);
   const [checking, setChecking] = useState(false);
+  // Each check gets a number; only the latest one may change the page. An answer for a reference the admin has since
+  // edited is dropped, so a stale booking can never stand in for the one now typed.
+  const latestCheck = useRef(0);
   const origins = typeof window === "undefined" ? [...BOOKING_ORIGINS] : [...BOOKING_ORIGINS, window.location.origin];
   const id = bookingRef(ref, origins);
-  const ready = !!booking && booking.id === id && eligible(booking.status) && noteOk(note);
+  const shown = booking && booking.id === id ? booking : null;
+  const ready = !!shown && eligible(shown.status) && noteOk(note);
 
   // Read only: what the admin is about to decide on. Nothing can be recorded without it.
   async function check() {
     if (!id) return;
+    const n = ++latestCheck.current;
+    const asked = id;
     setChecking(true); setMessage(null); setBooking(null);
     let res: { data: unknown; error: { message?: string } | null };
-    try { res = await createClient().from("bookings").select(SUMMARY).eq("id", id).maybeSingle(); }
+    try { res = await createClient().from("bookings").select(SUMMARY).eq("id", asked).maybeSingle(); }
     catch { res = { data: null, error: { message: "network" } }; }
+    if (n !== latestCheck.current) return; // the reference changed meanwhile: this answer is not about it
     setChecking(false);
+    if (res.data && (res.data as FaultBooking).id !== asked) { setMessage({ text: "Couldn't load this booking. Nothing was changed; try again.", tone: "error" }); return; }
     if (res.error) { setMessage({ text: "Couldn't load this booking. Nothing was changed; try again.", tone: "error" }); return; }
     if (!res.data) { setMessage({ text: "No booking has that reference.", tone: "error" }); return; }
     setBooking(res.data as FaultBooking);
@@ -79,20 +87,20 @@ export default function PlatformFault() {
       </p>
       {message && <p className={`mb-2 rounded-lg px-3 py-2 text-sm ${message.tone === "ok" ? "bg-turf-soft text-turf" : "bg-red-50 text-danger"}`} role="status">{message.text}</p>}
       <div className="flex flex-col gap-2 text-sm">
-        <input aria-label="Booking id or link" placeholder="Booking id or link (…/bookings/…)" value={ref} disabled={busy || confirming}
-          onChange={(e) => { setRef(e.target.value); setMessage(null); setBooking(null); setConfirming(false); }} className="rounded-lg border border-grid px-3 py-1.5" />
+        <input aria-label="Booking id or link" placeholder="Booking id or link (…/bookings/…)" value={ref} disabled={busy || confirming || checking}
+          onChange={(e) => { latestCheck.current++; setChecking(false); setRef(e.target.value); setMessage(null); setBooking(null); setConfirming(false); }} className="rounded-lg border border-grid px-3 py-1.5" />
         {ref.trim() && !id && <p className="text-xs text-danger">Paste the booking&apos;s id, or its link on a MatchSlot address (…/bookings/…).</p>}
-        {id && !booking && <button disabled={checking || busy} onClick={check} className="self-start rounded-lg border border-grid px-3 py-1.5 disabled:opacity-50">{checking ? "Checking…" : "Check booking"}</button>}
-        {booking && booking.id === id && <Summary b={booking} />}
-        {booking && booking.id === id && !eligible(booking.status) && <p className="text-xs text-danger">Only a confirmed or cancelled booking can be recorded as our fault.</p>}
+        {id && !shown && <button disabled={checking || busy} onClick={check} className="self-start rounded-lg border border-grid px-3 py-1.5 disabled:opacity-50">{checking ? "Checking…" : "Check booking"}</button>}
+        {shown && <Summary b={shown} />}
+        {shown && !eligible(shown.status) && <p className="text-xs text-danger">Only a confirmed or cancelled booking can be recorded as our fault.</p>}
         <textarea aria-label="Reason" placeholder="What went wrong on our side (kept with the record)" value={note} maxLength={NOTE_MAX} rows={2} disabled={busy || confirming}
           onChange={(e) => { setNote(e.target.value); setMessage(null); }} className="rounded-lg border border-grid px-3 py-1.5" />
         {!confirming ? (
           <button disabled={!ready || busy} onClick={() => setConfirming(true)} className="self-start rounded-lg border border-grid px-3 py-1.5 disabled:opacity-50">Record as our fault…</button>
         ) : (
           <div className="flex flex-col gap-2 rounded-lg bg-paper p-3">
-            {booking && <Summary b={booking} />}
-            <p>{booking?.status === "confirmed" ? "This booking will be cancelled now" : "This booking is already cancelled"}; any MatchSlot fee kept for it becomes owed back to the player, and the player is notified. This can&apos;t be undone here. Continue?</p>
+            {shown && <Summary b={shown} />}
+            <p>{shown?.status === "confirmed" ? "This booking will be cancelled now" : "This booking is already cancelled"}; any MatchSlot fee kept for it becomes owed back to the player, and the player is notified. This can&apos;t be undone here. Continue?</p>
             <div className="flex gap-3">
               <button disabled={busy} onClick={record} className="rounded-lg bg-danger px-3 py-1.5 text-white disabled:opacity-50">{busy ? "Recording…" : "Yes, record it"}</button>
               <button disabled={busy} onClick={() => setConfirming(false)} className="text-muted">Cancel</button>
