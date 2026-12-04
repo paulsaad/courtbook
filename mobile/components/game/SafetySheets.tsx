@@ -5,9 +5,7 @@ import { Text } from "../Text";
 import { Icon } from "../Icon";
 import { Button } from "../Button";
 import { ChoiceRow } from "./GameFields";
-import {
-  COMMUNITY_RULES, COMMUNITY_RULES_TITLE, FEEDBACK_MAX, FEEDBACK_TEXT, FEEDBACK_THANKS, type FeedbackKind, REPORT_BLOCK_OFFER, REPORT_DANGER, REPORT_NOTE_MAX, REPORT_REASONS, REPORT_THANKS, type ReportReason,
-} from "../../lib/safety";
+import { COMMUNITY_RULES, COMMUNITY_RULES_TITLE, FEEDBACK_MAX, FEEDBACK_TEXT, FEEDBACK_THANKS, type FeedbackKind, REPORT_BLOCK_OFFER, REPORT_DANGER, REPORT_NOTE_MAX, REPORT_REASONS, REPORT_THANKS, type ReportReason, type ReportChoice } from "../../lib/safety";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 
 // "already in together": blocking changes no game you share now; an organiser can still remove the player (A17, 2 Dec)
@@ -47,11 +45,13 @@ function Sheet({ visible, title, onClose, children }: { visible: boolean; title:
  * the emergency line for "Threat or danger", and — for a message or a player — the offer to block.
  * No response time is promised.
  */
-export function ReportSheet({ visible, what, onSend, onBlock, onClose }: {
-  visible: boolean; what: string; onSend: (reason: ReportReason, note: string) => Promise<string | null>;
+export function ReportSheet({ visible, what, onSend, onBlock, onClose, reasons = REPORT_REASONS }: {
+  visible: boolean; what: string; onSend: (reason: ReportChoice, note: string) => Promise<string | null>;
+  /** B3: a player report also offers "Inappropriate profile photo" (PLAYER_REPORT_REASONS) */
+  reasons?: { key: ReportChoice; label: string }[];
   onBlock?: () => void; onClose: () => void;
 }) {
-  const [reason, setReason] = useState<ReportReason | null>(null);
+  const [reason, setReason] = useState<ReportChoice | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -75,7 +75,7 @@ export function ReportSheet({ visible, what, onSend, onBlock, onClose }: {
         </>
       ) : (
         <>
-          {REPORT_REASONS.map((r) => <ChoiceRow key={r.key} title={r.label} selected={reason === r.key} onPress={() => setReason(r.key)} testID={`reason-${r.key}`} />)}
+          {reasons.map((r) => <ChoiceRow key={r.key} title={r.label} selected={reason === r.key} onPress={() => setReason(r.key)} testID={`reason-${r.key}`} />)}
           <TextInput
             value={note} onChangeText={(t) => setNote(t.slice(0, REPORT_NOTE_MAX))} placeholder="Anything else we should know (optional)"
             placeholderTextColor={color.booked} multiline maxLength={REPORT_NOTE_MAX} maxFontSizeMultiplier={MAX_FONT_SCALE}
