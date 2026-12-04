@@ -38,14 +38,14 @@ export function HomeBrand({ size = 120 }: { size?: number }) {
   return (
     <View style={[styles.homeRow, stacked && styles.homeStacked]} accessible accessibilityRole="header" accessibilityLabel={`${APP_NAME}. Find, book, play.`} testID={stacked ? "home-brand-stacked" : "home-brand"}>
       <Emblem width={size} />
-      <View style={{ flexShrink: 1, gap: 6 }}>
-        <Text style={styles.name}>{APP_NAME}</Text>
+      <View style={[{ flexShrink: 1, gap: 6 }, stacked && styles.homeStackedText]}>
+        <Text style={[styles.name, stacked && { textAlign: "center" }]}>{APP_NAME}</Text>
         {/* the slogan's separators are red marks (graphics), not red text */}
-        <View style={styles.sloganRow} accessible={false}>
+        <View style={[styles.sloganRow, stacked && { justifyContent: "center" }]} accessible={false}>
           <Text style={styles.slogan}>FIND</Text><View style={styles.dot} /><Text style={styles.slogan}>BOOK</Text><View style={styles.dot} /><Text style={styles.slogan}>PLAY</Text>
         </View>
         {appVariant === "staging" && (
-          <View style={[styles.staging, { alignSelf: "flex-start" }]} accessibilityLabel="Staging app, test database"><Text style={styles.stagingText}>STAGING</Text></View>
+          <View style={[styles.staging, { alignSelf: stacked ? "center" : "flex-start" }]} accessibilityLabel="Staging app, test database"><Text style={styles.stagingText}>STAGING</Text></View>
         )}
       </View>
     </View>
@@ -91,7 +91,9 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
   logo: { borderRadius: 10, backgroundColor: color.night },
   homeRow: { flexDirection: "row", alignItems: "center", gap: 16 },
-  homeStacked: { flexDirection: "column", alignItems: "flex-start", gap: 10 },
+  // Stacked (narrow or large text, review 4 Dec): emblem, name and slogan centred on one vertical axis, evenly spaced.
+  homeStacked: { flexDirection: "column", alignItems: "center", alignSelf: "stretch", gap: 12 },
+  homeStackedText: { alignItems: "center" },
   name: { fontFamily: font.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: color.cedar },
   sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 10 },
   slogan: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 2.9, marginRight: -2.9, color: color.cedar },

@@ -34,7 +34,7 @@ afterEach(() => { dims.width = 393; dims.fontScale = 1; Object.values(mockRefetc
 describe("Home branding", () => {
   it("393 pt, normal text: emblem 120 beside MatchSlot and the slogan", async () => {
     await show();
-    expect(screen.getByTestId("home-brand")).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByTestId("home-brand").props.style).flexDirection).toBe("row");
     expect(emblemWidth()).toBe(120);
     expect(screen.getByText("MatchSlot")).toBeTruthy();
     expect(["FIND", "BOOK", "PLAY"].every((w) => screen.getByText(w))).toBe(true);
@@ -43,7 +43,8 @@ describe("Home branding", () => {
   it.each([[320, 1], [393, 1.3], [393, 1.6]])("%d pt at ×%d text: stacked, the emblem still 120", async (w, s) => {
     dims.width = w; dims.fontScale = s;
     await show();
-    expect(screen.getByTestId("home-brand-stacked")).toBeTruthy();
+    const stacked = screen.getByTestId("home-brand-stacked");
+    expect(StyleSheet.flatten(stacked.props.style).alignItems).toBe("center");   // emblem, name and slogan on one centred axis
     expect(emblemWidth()).toBe(120);
   });
 });

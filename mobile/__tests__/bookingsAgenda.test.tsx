@@ -9,7 +9,7 @@ jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", s
 jest.mock("../components/PendingReservation", () => ({ PendingReservationBanner: () => null }));
 jest.mock("../lib/bookings", () => ({ ...jest.requireActual("../lib/bookings"),
   useAgenda: () => ({ data: mockRows, isPending: false, isError: false, isRefetching: false, fetchStatus: "idle", refetch: jest.fn() }),
-  useCourtTerms: () => ({ data: { b1: { price: 30, atDesk: true, cutoffHours: 0.5 } } }) }));
+  useCourtTerms: () => ({ data: { b1: { price: 30, mode: "at_desk", feeUsd: 0, cutoffHours: 0.5 } } }) }));
 
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -75,12 +75,18 @@ it("upcoming court cards carry the club's terms, word for word as the website", 
   await show();
   expect(screen.getByTestId("row-terms").props.children).toMatch(/^Pay \$30 at the club · free cancellation until /);
 });
-it("courtLine: desk clubs say how to pay; other clubs only the cancellation; past the cutoff says so", () => {
+it("courtLine: how to pay, the court's cancellation, and a non-refundable booking fee kept apart; never $0", () => {
   const r = { start_at: "2026-12-10T16:00:00Z", timezone: "Asia/Beirut" };
   const now = Date.parse("2026-12-09T10:00:00Z");
-  expect(courtLine(r, { price: 30, atDesk: true, cutoffHours: 6 }, now)).toBe("Pay $30 at the club · free cancellation until Thu 12:00");
-  expect(courtLine(r, { price: 22.5, atDesk: true, cutoffHours: 6 }, now)).toBe("Pay $22.50 at the club · free cancellation until Thu 12:00");
-  expect(courtLine(r, { price: 30, atDesk: false, cutoffHours: 6 }, now)).toBe("Free cancellation until Thu 12:00");
-  expect(courtLine(r, { price: 30, atDesk: true, cutoffHours: 48 }, now)).toBe("Pay $30 at the club · inside the cancellation cutoff");
+  const t = (o: object) => ({ price: 30, mode: "at_desk", feeUsd: 0, cutoffHours: 6, ...o });
+  expect(courtLine(r, t({}), now)).toBe("Pay $30 at the club · free cancellation until Thu 12:00");
+  expect(courtLine(r, t({ price: 22.5 }), now)).toBe("Pay $22.50 at the club · free cancellation until Thu 12:00");
+  expect(courtLine(r, t({ price: null }), now)).toBe("Pay at the club · free cancellation until Thu 12:00");
+  expect(courtLine(r, t({ price: 0 }), now)).toBe("Pay at the club · free cancellation until Thu 12:00");
+  expect(courtLine(r, t({ mode: "fee_online", feeUsd: 1 }), now)).toBe("Pay $30 at the club · court free to cancel until Thu 12:00 · booking fee not refundable");
+  expect(courtLine(r, t({ mode: "fee_online", feeUsd: 0 }), now)).toBe("Pay $30 at the club · free cancellation until Thu 12:00");
+  expect(courtLine(r, t({ mode: "simulated" }), now)).toBe("Free cancellation until Thu 12:00");
+  expect(courtLine(r, t({ cutoffHours: 48 }), now)).toBe("Pay $30 at the club · inside the cancellation cutoff");
+  expect(courtLine(r, t({ cutoffHours: 48, mode: "fee_online", feeUsd: 1 }), now)).toBe("Pay $30 at the club · inside the court's cancellation cutoff · booking fee not refundable");
   expect(courtLine(r, undefined, now)).toBeNull();
 });

@@ -146,8 +146,8 @@ export function refundRows(read: "loading" | "failed" | "ready", r: BookingMoney
 }
 
 
-/** A court booking's own club terms, for its line on the agenda (the website's courtLine, design standards v1). */
-export type CourtTerms = { price: number; atDesk: boolean; cutoffHours: number };
+/** A court booking's own club terms, for its line on the agenda (shared wording with the website, design standards v1). */
+export type CourtTerms = { price: number | null; mode: string | null; feeUsd: number; cutoffHours: number };
 
 export function useCourtTerms(ids: string[]) {
   const key = [...ids].sort().join(",");
@@ -156,23 +156,41 @@ export function useCourtTerms(ids: string[]) {
     enabled: ids.length > 0,
     staleTime: 60_000,
     queryFn: async (): Promise<Record<string, CourtTerms>> => {
-      const { data, error } = await supabase.from("bookings").select("id, price_usd, clubs(payment_mode, cancel_cutoff_hours)").in("id", ids);
+      const { data, error } = await supabase.from("bookings").select("id, price_usd, fee_usd, clubs(payment_mode, cancel_cutoff_hours)").in("id", ids);
       if (error) throw error;
       const out: Record<string, CourtTerms> = {};
-      for (const r of (data ?? []) as unknown as { id: string; price_usd: number | string | null; clubs: { payment_mode: string; cancel_cutoff_hours: number } | null }[]) {
-        if (r.clubs) out[r.id] = { price: Number(r.price_usd ?? 0), atDesk: r.clubs.payment_mode === "at_desk", cutoffHours: r.clubs.cancel_cutoff_hours };
+      for (const r of (data ?? []) as unknown as { id: string; price_usd: number | string | null; fee_usd: number | string | null; clubs: { payment_mode: string | null; cancel_cutoff_hours: number } | null }[]) {
+        if (!r.clubs) continue;
+        const price = r.price_usd == null || r.price_usd === "" ? null : Number(r.price_usd);
+        out[r.id] = { price: price != null && Number.isFinite(price) ? price : null, mode: r.clubs.payment_mode, feeUsd: Number(r.fee_usd ?? 0) || 0, cutoffHours: r.clubs.cancel_cutoff_hours };
       }
       return out;
     },
   });
 }
 
-/** "Pay $30 at the club · free cancellation until Fri 14:00", word for word as the website (src/app/me/BookingsTabs.tsx).
- *  How to pay is said only for desk clubs; other modes say nothing here (the booking page has the payment record). */
+const money = (n: number) => `$${n % 1 === 0 ? n : n.toFixed(2)}`;
+
+/**
+ * The agenda line of an upcoming court booking (review, 4 Dec; same wording as the website):
+ *  - the court is paid at the club (at_desk, fee_online): "Pay $30 at the club", or "Pay at the club" when the price is
+ *    unknown (never "$0");
+ *  - the court's free cancellation is not a refund promise: where a MatchSlot booking fee was paid online (fee_online with a
+ *    fee), the line says the court is free to cancel and the booking fee is not refundable;
+ *  - other modes (paid in the app): the cancellation only; the booking page has the payment record.
+ */
 export function courtLine(r: Pick<AgendaRow, "start_at" | "timezone">, t: CourtTerms | undefined, now: number): string | null {
   if (!t) return null;
-  const pay = t.atDesk ? `Pay $${t.price % 1 === 0 ? t.price : t.price.toFixed(2)} at the club` : null;
+  const atClub = t.mode === "at_desk" || t.mode === "fee_online";
+  const feeKept = t.mode === "fee_online" && t.feeUsd > 0;
+  const pay = atClub ? (t.price != null && t.price > 0 ? `Pay ${money(t.price)} at the club` : "Pay at the club") : null;
   const cutoff = new Date(new Date(r.start_at).getTime() - t.cutoffHours * 3600_000);
-  const cancel = cutoff.getTime() > now ? `free cancellation until ${formatInTimeZone(cutoff, r.timezone, "EEE HH:mm")}` : "inside the cancellation cutoff";
-  return pay ? `${pay} · ${cancel}` : cancel.charAt(0).toUpperCase() + cancel.slice(1);
+  const until = formatInTimeZone(cutoff, r.timezone, "EEE HH:mm");
+  const open = cutoff.getTime() > now;
+  const cancel = feeKept
+    ? (open ? `court free to cancel until ${until}` : "inside the court's cancellation cutoff")
+    : (open ? `free cancellation until ${until}` : "inside the cancellation cutoff");
+  const parts = [pay, cancel, feeKept ? "booking fee not refundable" : null].filter(Boolean) as string[];
+  const line = parts.join(" · ");
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }

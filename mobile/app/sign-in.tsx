@@ -5,6 +5,7 @@ import { sendCodeError, verifyCodeError } from "@shared/authText";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { KeyboardAware } from "../components/KeyboardAware";
 import { router, useLocalSearchParams } from "expo-router";
+import { LEGAL_PAGES, openLegalPage } from "../lib/legal";
 import * as AppleAuthentication from "expo-apple-authentication";
 import * as WebBrowser from "expo-web-browser";
 import { supabase } from "../lib/supabase";
@@ -237,6 +238,22 @@ export default function SignIn() {
 
       {busy && <ActivityIndicator style={styles.spinner} />}
       {error !== null && <AlertText style={styles.error} accessibilityRole="alert">{error}</AlertText>}
+
+      {/* Discreet legal and help links (review, 4 Dec), the website's labels and pages (src/lib/legal.ts). Linking here
+          arms check-legal-pages --gate: live builds stay blocked until the pages are final (staging builds warn). */}
+      <View style={styles.legal} testID="sign-in-legal">
+        <Pressable accessibilityRole="link" onPress={() => void openLegalPage(LEGAL.terms)} hitSlop={8} testID="sign-in-terms">
+          <Text style={styles.legalText}>Terms of use</Text>
+        </Pressable>
+        <Text style={styles.legalDot} accessible={false}>·</Text>
+        <Pressable accessibilityRole="link" onPress={() => void openLegalPage(LEGAL.privacy)} hitSlop={8} testID="sign-in-privacy">
+          <Text style={styles.legalText}>Privacy policy</Text>
+        </Pressable>
+        <Text style={styles.legalDot} accessible={false}>·</Text>
+        <Pressable accessibilityRole="link" onPress={() => router.push("/help")} hitSlop={8} testID="sign-in-help">
+          <Text style={styles.legalText}>Help</Text>
+        </Pressable>
+      </View>
     </ScrollView>
     </KeyboardAware>
   );
@@ -298,7 +315,12 @@ function PasswordSignIn({ mode, onDone }: { mode: Exclude<PasswordSignInMode, "o
   );
 }
 
+const LEGAL = Object.fromEntries(LEGAL_PAGES.map((p) => [p.key, p.url])) as Record<(typeof LEGAL_PAGES)[number]["key"], string>;
+
 const styles = StyleSheet.create({
+  legal: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", columnGap: 10, rowGap: 4, marginTop: 28 },
+  legalText: { fontSize: 13, lineHeight: 20, color: color.muted, textDecorationLine: "underline" },
+  legalDot: { fontSize: 13, color: color.muted },
   google: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
   staging: { marginTop: 12, padding: 14, gap: 10, borderRadius: radius.md, borderWidth: 1, borderColor: color.warnInk, backgroundColor: color.warnSoft },
   stagingTitle: { fontSize: 14, fontWeight: "700", color: color.warnInk },

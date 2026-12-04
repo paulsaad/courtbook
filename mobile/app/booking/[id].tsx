@@ -84,6 +84,9 @@ export default function Booking() {
   const cutoffLabel = formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm");
   const isNew = p.new === "1" && b.status === "confirmed";
   const price = Number(b.price_usd ?? 0);
+  // A missing price is never shown as "$0" (review, 4 Dec): the words say to pay at the club without an amount.
+  const priceKnown = b.price_usd != null && Number.isFinite(price) && price > 0;
+  const payAtClub = priceKnown ? `Pay ${money(price)} at the club.` : "Pay at the club.";
   const fee = Number(b.fee_usd ?? 0);
   // 4 Dec visual review: at a fee_online booking with a fee, "Free until" is the court's; the MatchSlot fee is kept (D1)
   const cancelRow = bookingCancelRow(feeOnly && fee > 0, freeCancel, b.club.cancel_cutoff_hours, pay.data?.status === "paid");
@@ -125,8 +128,8 @@ export default function Booking() {
           <Text variant="title">Court booked</Text>
           <Text variant="secondary">
             {/* #147: "paid" only when the payment says so; M12 Model 2: the fee is online, the court at the club */}
-            {deskLike ? `Reservation confirmed. Pay ${money(price)} at the club.`
-              : feeOnly ? `${pay.data?.status === "paid" ? "Booking fee paid." : "Reservation confirmed."} Pay ${money(price)} at the club.`
+            {deskLike ? `Reservation confirmed. ${payAtClub}`
+              : feeOnly ? `${pay.data?.status === "paid" ? "Booking fee paid." : "Reservation confirmed."} ${payAtClub}`
               : paid.label === "Paid" ? "Booked and paid." : "Booked."}
           </Text>
         </View>
@@ -144,12 +147,12 @@ export default function Booking() {
           // N5 (as the website's H9, #93): only a confirmed booking is paid at the club; a cancelled, no-show or expired
           // one has nothing to settle there
           b.status === "confirmed"
-            ? <TicketRow label="Payment" value={`${money(price)} at the club`} note="Nothing was charged in the app" />
+            ? <TicketRow label="Payment" value={priceKnown ? `${money(price)} at the club` : "At the club"} note="Nothing was charged in the app" />
             : <TicketRow label="Payment" value={`Nothing was paid through ${APP_NAME}`} />
         ) : feeOnly ? (
           <>
             {/* N5, as at the desk: the court is paid at the club only while the booking is confirmed */}
-            {b.status === "confirmed" && <TicketRow label="Court price" value={money(price)} note="Pay at the club" />}
+            {b.status === "confirmed" && <TicketRow label="Court price" value={priceKnown ? money(price) : "Set by the club"} note="Pay at the club" />}
             <TicketRow label={`${APP_NAME} fee`} value={feeLine(pay.data?.status, fee).value} note={feeLine(pay.data?.status, fee).note} />
           </>
         ) : (
