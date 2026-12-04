@@ -22,7 +22,7 @@ export type OpenMatch = {
 };
 
 const TZ = "Asia/Beirut";
-const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
+const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
 
 export default function Discover({ areas, sports, initialClubs, initialMatches, signedIn, initialError }: { areas: Governorate[]; sports: Sport[]; initialClubs: ClubCard[]; initialMatches: OpenMatch[]; signedIn: boolean; initialError?: boolean }) {
   const [prefs, setPrefs] = useState<Prefs>(EMPTY);

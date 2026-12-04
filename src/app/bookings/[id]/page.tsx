@@ -81,7 +81,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5">
-      <Link href="/me" className="text-sm text-muted">‹ My MatchSlot</Link>
+      <Link href="/me" className="text-sm font-medium text-muted">‹ Bookings</Link>
       {isNew && b.status === "confirmed" && <p className="self-start rounded-full bg-turf-soft px-3 py-1 text-sm font-medium text-turf">{atDesk || feeOnly ? `Reservation confirmed · Pay $${Number(b.price_usd ?? 0).toFixed(2)} at the club` : "Booked"}</p>}
       <h1 className="sr-only">{club.name}, {court.name}</h1>
       {/* The app's booking ticket (review 3 Dec): date and time on the emerald band; club, court, status and cancellation
@@ -131,8 +131,8 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
 
       {upcoming && (
         <>
-          <a href={`https://wa.me/?text=${waText}`} target="_blank" rel="noreferrer" className="rounded-xl bg-[#25D366] py-3.5 text-center font-semibold text-ink">Share on WhatsApp</a>
-          {directions && <a href={directions} target="_blank" rel="noreferrer" className="rounded-xl border border-grid bg-white py-3.5 text-center">Directions</a>}
+          <a href={`https://wa.me/?text=${waText}`} target="_blank" rel="noreferrer" className="btn btn-secondary">Share on WhatsApp</a>
+          {directions && <a href={directions} target="_blank" rel="noreferrer" className="btn btn-secondary">Directions</a>}
           <CancelButton bookingId={b.id} freeCancel={freeCancel} cutoffHours={club.cancel_cutoff_hours} cutoffLabel={`${formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm")}`} nothingPaid={atDesk}
             keptFee={feeOnly ? Number(b.fee_usd ?? 0) : undefined} clubPhone={clubPhone} clubInfoHref={`/club/${club.slug}/info`} />
         </>

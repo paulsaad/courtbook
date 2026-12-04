@@ -40,7 +40,7 @@ export default function MatchActions({ m, participants, hasName = true }: { m: M
   const [editing, setEditing] = useState(false);
   const [manage, setManage] = useState(false);
   const [f, setF] = useState({ needed: m.players_needed, range: [m.level_min, m.level_max] as [number | null, number | null], note: m.note ?? "", joinMode: m.join_mode });
-  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
+  const chip = (on: boolean) => `rounded-full border px-3 py-1.5 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
   const input = "rounded-xl border border-grid bg-white px-3 py-2 text-base outline-none focus:border-action";
   const save = async () => {
     if (await run("update_match", { p_match: m.match_id, p_players_needed: f.needed, p_level_min: f.range[0], p_level_max: f.range[1], p_note: f.note, p_join_mode: f.joinMode })) setEditing(false);

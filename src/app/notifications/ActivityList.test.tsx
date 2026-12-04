@@ -17,7 +17,7 @@ import ActivityList, { type Note } from "./ActivityList";
 
 const note = (id: string, body: string, read = false): Note => ({ id, kind: "match_message", match_id: "m1", body, created_at: "2026-11-26T10:00:00Z", read_at: read ? "2026-11-26T10:01:00Z" : null });
 const initial = [note("a", "First"), note("b", "Second"), note("c", "Third", true)];
-const shown = () => screen.queryAllByRole("listitem").map((li) => li.querySelector("a .text-sm")?.textContent).filter(Boolean);
+const shown = () => screen.queryAllByRole("listitem").map((li) => li.querySelector("a [data-body]")?.textContent).filter(Boolean);
 const del = (body: string) => fireEvent.click(within(screen.getByText(body).closest("li")!).getByRole("button", { name: "Delete this item" }));
 const OFFLINE = "Couldn't reach MatchSlot. Check your connection and try again.";
 
@@ -57,7 +57,7 @@ describe("Activity", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Clear all" })[0]);
     await waitFor(() => expect(shown()).toEqual([]));
-    expect(screen.getByText(/Nothing here/)).toBeTruthy();
+    expect(screen.getByText(/No notifications yet/)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

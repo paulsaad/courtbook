@@ -49,7 +49,7 @@ afterEach(cleanup);
 async function confirmCancel() {
   render(<CancelButton bookingId="b1" cutoffHours={6} cutoffLabel="Fri 28 Nov 12:00" clubInfoHref="/club/x/info" freeCancel nothingPaid />);
   fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
-  fireEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
 }
 
 describe("H14: cancel retried after a lost answer", () => {
@@ -58,7 +58,7 @@ describe("H14: cancel retried after a lost answer", () => {
     await confirmCancel();
     await screen.findByText(/Couldn't reach MatchSlot/);
     expect(router.refresh).not.toHaveBeenCalled();   // a dropped connection reloads nothing (W5)
-    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
     expect(screen.getByText("This booking is no longer active.")).toBeTruthy();
     expect(router.replace).not.toHaveBeenCalled();
@@ -66,7 +66,7 @@ describe("H14: cancel retried after a lost answer", () => {
   it("another refusal does not refresh", async () => {
     answers = [{ data: null, error: { message: "not_your_booking", code: "P0001" } }];
     await confirmCancel();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Yes, cancel" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Yes, cancel booking" })).toBeTruthy());
     await new Promise((r) => setTimeout(r, 0));
     expect(router.refresh).not.toHaveBeenCalled();
   });

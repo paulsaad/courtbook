@@ -13,16 +13,16 @@ const base = { bookingId: "b1", cutoffHours: 6, cutoffLabel: "Fri 28 Nov 12:00",
 afterEach(cleanup);
 
 describe("cancellation notice: a way to tell the club (PR-9b)", () => {
-  it("pay at the club, inside the cutoff, a callable club phone: Call club dials it", () => {
+  it("pay at the club, inside the cutoff, a callable club phone: Call the club dials it", () => {
     render(<CancelButton {...base} freeCancel={false} nothingPaid clubPhone="+9616123456" />);
     expect(screen.getByText(/Please tell the club\.$/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Call club" }).getAttribute("href")).toBe("tel:+9616123456");
+    expect(screen.getByRole("link", { name: "Call the club" }).getAttribute("href")).toBe("tel:+9616123456");
     expect(screen.queryByRole("link", { name: "Club info" })).toBeNull();
   });
   it("no callable phone: a link to the club's Info page", () => {
     render(<CancelButton {...base} freeCancel={false} nothingPaid clubPhone={null} />);
     expect(screen.getByRole("link", { name: "Club info" }).getAttribute("href")).toBe("/club/test/info");
-    expect(screen.queryByRole("link", { name: "Call club" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Call the club" })).toBeNull();
   });
   it("still free to cancel: neither", () => {
     render(<CancelButton {...base} freeCancel nothingPaid clubPhone="+9616123456" />);

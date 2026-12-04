@@ -70,7 +70,7 @@ describe("Post a match form", () => {
   it("date and time fields have names", () => {
     const club = { id: "c1", name: "Club", slug: "c", timezone: "Asia/Beirut", open_time: "08:00", close_time: "23:00", slot_minutes: 30 };
     render(<MatchBoard club={club} rows={[]} myBookings={[]} sports={[{ code: "padel", name_en: "Padel" }]} />);
-    fireEvent.click(screen.getByText("Post a match"));
+    fireEvent.click(screen.getByText("Post a game"));
     expect((screen.getByLabelText("Date") as HTMLInputElement).type).toBe("date");
     expect((screen.getByLabelText("Start time") as HTMLInputElement).type).toBe("time");
   });

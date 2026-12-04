@@ -58,9 +58,9 @@ describe("name step (asked for an activity)", () => {
     expect(db.updates).toEqual([{ name: "Rana" }]);
     expect(db.rpcs).toEqual([]);   // no join_match or anything else on their behalf
   });
-  it("Not now goes back to the activity with nothing saved", () => {
+  it("Skip for now goes back to the activity with nothing saved", () => {
     newAccount(true, "/club/batroun/matches");
-    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Skip for now" }));
     expect(nav.replace).toHaveBeenCalledWith("/club/batroun/matches");
     expect(db.updates).toEqual([]);
   });

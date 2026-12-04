@@ -168,7 +168,7 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
         </label>
         {error && <p role="alert" className="rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{error}</p>}
         <button type="submit" disabled={busy} className="btn btn-primary">{busy ? "Saving…" : "Continue"}</button>
-        <button type="button" onClick={() => { router.replace(next); }} className="btn btn-secondary">Not now</button>
+        <button type="button" onClick={() => { router.replace(next); }} className="btn btn-secondary">Skip for now</button>
       </form>
       <form action="/auth/signout" method="post" className="text-center text-[14px] text-muted">
         Signed in as <span className="font-medium text-ink">{manage.email}</span> · Not you?{" "}

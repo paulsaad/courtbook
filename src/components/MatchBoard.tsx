@@ -23,7 +23,7 @@ type ClubX = { id: string; name: string; slug: string; timezone: string; open_ti
 type MyBooking = { id: string; start_at: string; end_at: string; courts: { name: string } | null };
 
 const input = "rounded-xl border border-grid bg-white px-3 py-2.5 text-base outline-none focus:border-action";
-const chip = (on: boolean) => `rounded-xl border px-3 py-2 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
+const chip = (on: boolean) => `rounded-xl border px-3 py-2 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
 
 export function MatchCard({ m, tz, sportName }: { m: MatchRow; tz: string; sportName?: string | null }) {
   const spots = m.players_needed - m.joined;
@@ -71,9 +71,9 @@ export default function MatchBoard({ club, rows, myBookings, sports, sportNames,
   return (
     <>
       <div className="flex items-baseline justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Find players</h1>
+        <h1 className="text-[24px] font-bold tracking-[-0.02em]">Games here</h1>
         {hasName
-          ? <button onClick={() => setOpen(!open)} className="rounded-[14px] bg-turf px-4 py-2.5 text-sm font-semibold text-white">{open ? "Close" : "Post a match"}</button>
+          ? <button onClick={() => setOpen(!open)} className="rounded-[14px] bg-turf px-4 py-2.5 text-sm font-semibold text-white">{open ? "Close" : "Post a game"}</button>
           : <Link href={nameStepHref(`/club/${club.slug}/matches`)} className="rounded-[14px] bg-turf px-4 py-2.5 text-sm font-semibold text-white">Add your name to post</Link>}
       </div>
 

@@ -77,7 +77,7 @@ export function HomeLockup() {
       <EmblemMark height={100} tone="dark" className="-my-1" />
       <span className="flex flex-col gap-[9px]">
         <span className="text-[30px] font-bold leading-none tracking-[-0.02em]">MatchSlot</span>
-        <Slogan className="text-[12px] leading-none tracking-[0.22em]" />
+        <Slogan className="text-[12px] leading-none tracking-[0.24em]" />
       </span>
     </span>
   );

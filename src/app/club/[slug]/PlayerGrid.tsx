@@ -22,7 +22,7 @@ type ClubX = Club & { booking_window_days: number; service_fee_usd: number; loca
 type Hold = { booking_id: string; court_name: string; start_at: string; end_at: string; hold_expires_at: string } | null;
 type Preselect = { date: string; time: string; courtId: string; minutes: number | null } | null;
 
-const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
+const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
 
 export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: initialOcc, occError, date: initialDate, hold, preselect, sportNames }: {
   signedIn: boolean; club: ClubX; courts: Court[]; occ: Occ[]; occError: boolean; date: string; hold: Hold; preselect: Preselect; sportNames: Record<string, string>;
@@ -209,7 +209,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
         {days.map((d) => {
           const on = d === date;
           return (
-            <button key={d} data-on={on} onClick={() => changeDate(d)} className={`flex w-12 shrink-0 flex-col items-center rounded-2xl border py-2 ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>
+            <button key={d} data-on={on} onClick={() => changeDate(d)} className={`flex w-12 shrink-0 flex-col items-center rounded-2xl border py-2 ${on ? "border-turf bg-turf text-white shadow-[inset_0_-3px_0_#ff0000]" : "border-grid bg-white"}`}>
               <span className={`text-[11px] uppercase ${on ? "opacity-80" : "text-muted"}`}>{d === today ? "Today" : formatInTimeZone(dayOf(d), club.timezone, "EEE")}</span>
               <span className="text-lg font-semibold leading-tight">{formatInTimeZone(dayOf(d), club.timezone, "d")}</span>
               <span className={`text-[10px] ${on ? "opacity-80" : "text-muted"}`}>{formatInTimeZone(dayOf(d), club.timezone, "MMM")}</span>
@@ -296,7 +296,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
           <p className="text-sm text-muted">{date === today ? "Today" : formatInTimeZone(dayOf(date), club.timezone, "EEEE d MMMM")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {lengths.map((m) => m / club.slot_minutes).filter((n) => n <= maxSlotsHere).map((n) => (
-              <button key={n} onClick={() => { setSlots(n); setQuote({ state: "loading" }); }} className={`rounded-xl border px-3 py-2 text-sm ${slots === n ? "border-ink bg-ink text-white" : "border-grid"}`}>{fmtDur(n * club.slot_minutes)}</button>
+              <button key={n} onClick={() => { setSlots(n); setQuote({ state: "loading" }); }} className={`rounded-xl border px-3 py-2 text-sm ${slots === n ? "border-turf bg-turf text-white" : "border-grid"}`}>{fmtDur(n * club.slot_minutes)}</button>
             ))}
           </div>
           {quote.state === "error" ? (

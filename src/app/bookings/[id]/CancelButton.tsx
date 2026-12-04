@@ -39,7 +39,7 @@ export default function CancelButton({ bookingId, freeCancel, cutoffHours, cutof
   if (!confirm) {
     return (
       <div className="mt-2 flex flex-col gap-1">
-        <button onClick={() => setConfirm(true)} className="rounded-xl border border-danger/40 py-3.5 text-danger">Cancel booking</button>
+        <button onClick={() => setConfirm(true)} className="btn btn-danger">Cancel booking</button>
         <p className="text-center text-xs text-muted">
           {keptFee !== undefined
             ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${cutoffHours} h before start. Please tell the club.`} The $${keptFee.toFixed(2)} booking fee is not refunded.`
@@ -48,16 +48,16 @@ export default function CancelButton({ bookingId, freeCancel, cutoffHours, cutof
             : (freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${cutoffHours} h before start: no refund.`)}
         </p>
         {nothingPaid && !freeCancel && (clubPhone ? (
-          <a href={`tel:${clubPhone}`} className="rounded-xl border border-grid bg-white py-3 text-center">Call club</a>
+          <a href={`tel:${clubPhone}`} className="btn btn-secondary">Call the club</a>
         ) : clubInfoHref ? (
-          <Link href={clubInfoHref} className="rounded-xl border border-grid bg-white py-3 text-center">Club info</Link>
+          <Link href={clubInfoHref} className="btn btn-secondary">Club info</Link>
         ) : null)}
       </div>
     );
   }
   return (
-    <div className="mt-2 flex flex-col gap-2 rounded-2xl bg-paper p-4">
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
+    <div className="card mt-2 flex flex-col gap-3 p-4" role="alertdialog" aria-label="Cancel this booking?">
+      {error && <p className="rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{error}</p>}
       <p className="text-sm">
         {keptFee !== undefined
           ? `The $${keptFee.toFixed(2)} booking fee is not refunded when you cancel; the court was never paid through MatchSlot.${freeCancel ? "" : " This is inside the cutoff. The club is expecting you, so let them know."}`
@@ -65,8 +65,8 @@ export default function CancelButton({ bookingId, freeCancel, cutoffHours, cutof
           ? (freeCancel ? "Nothing was paid through MatchSlot, so there is nothing to refund." : "This is inside the cutoff. The club is expecting you, so let them know.")
           : (freeCancel ? "You will be refunded in full." : "This is inside the cutoff: the payment is not refunded.")} Cancel this booking?
       </p>
-      <button disabled={busy} onClick={cancel} className="rounded-xl bg-danger py-3 font-medium text-white disabled:opacity-50">{busy ? "Cancelling…" : "Yes, cancel"}</button>
-      <button disabled={busy} onClick={() => setConfirm(false)} className="py-1 text-sm text-muted">Keep it</button>
+      <button disabled={busy} onClick={cancel} className="btn btn-danger disabled:opacity-50">{busy ? "Cancelling…" : "Yes, cancel booking"}</button>
+      <button disabled={busy} onClick={() => setConfirm(false)} className="btn btn-primary">Keep booking</button>
     </div>
   );
 }

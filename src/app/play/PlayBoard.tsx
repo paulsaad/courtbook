@@ -13,7 +13,7 @@ import { playWindowEnd } from "@/lib/playWindow";
 import { sportLabel } from "@/lib/labels";
 
 const TZ = "Asia/Beirut";
-const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
+const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
 
 export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Governorate[]; sports: Sport[]; initial: OpenMatch[]; clubs: { id: string; name: string; slug: string }[] }) {
   const [prefs, setPrefs] = useState<Prefs>(EMPTY);
@@ -45,9 +45,9 @@ export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Go
   const update = (p: Prefs) => { setPrefs(p); writePrefs(p); };
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl flex-col gap-4 p-5">
+    <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl flex-col gap-4 p-5 pt-8 lg:py-12">
       <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">Find a game</h1>
+        <h1 className="text-[28px] font-bold tracking-[-0.02em] lg:text-[36px]">Find a game</h1>
         <AreaPicker areas={areas} value={{ gov: prefs.gov, district: prefs.district }} onChange={(a) => update({ ...prefs, gov: a.gov, district: a.district })} />
       </header>
       <div className="-mx-5 flex gap-2 overflow-x-auto px-5">
@@ -83,11 +83,11 @@ export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Go
         })}
       </section>
 
-      <section className="rounded-2xl border border-grid bg-white p-4">
-        <h2 className="font-medium">Post a match</h2>
-        <p className="mt-1 text-sm text-muted">Pick the club you&apos;ll play at:</p>
+      <section className="card p-4 lg:p-6">
+        <h2 className="text-[18px] font-bold">Post a game</h2>
+        <p className="mt-1 text-sm text-muted">Pick the club you&apos;ll play at. You can choose who joins: anyone, or players you approve.</p>
         <ul className="mt-2 flex flex-wrap gap-2">
-          {clubs.map((c) => <li key={c.id}><Link href={`/club/${c.slug}/matches`} className="rounded-full border border-grid px-3 py-1.5 text-sm">{c.name}</Link></li>)}
+          {clubs.map((c) => <li key={c.id}><Link href={`/club/${c.slug}/matches`} className="chip">{c.name}</Link></li>)}
         </ul>
       </section>
     </main>
