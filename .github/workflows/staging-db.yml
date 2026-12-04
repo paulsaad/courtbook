@@ -211,28 +211,50 @@ jobs:
             bash .github/scripts/run-check.sh "$DB" "$pre050" status \
               || { echo "::error::$mig050 preflight failed: nothing was applied."; exit 1; }
           fi
+          # Settles a migration whose psql run FAILED (review of #212, 4 Dec). The run's first statement prints its
+          # transaction id, so the database itself says whether that transaction committed, aborted, or is STILL RUNNING
+          # (a client-side disconnect can leave the server finishing the COMMIT): txid_status is polled until it is no
+          # longer 'in progress' (up to 2 minutes), and only then is staging_meta.applied read. Without a transaction id
+          # (the failure came before the first statement answered), the run's own session (its application_name) is
+          # waited for in pg_stat_activity first. Never "rolled back" while the transaction might still commit.
+          settle() {  # <migration name> <psql log> <application_name>
+            local name=$1 log=$2 app=$3 txid st seen i
+            txid=$(sed -n 's/^staging-apply-txid \([0-9][0-9]*\)$/\1/p' "$log" | head -1)
+            for i in $(seq 1 24); do
+              if [ -n "$txid" ]; then st=$(psql "$DB" -X -At -c "select coalesce(txid_status($txid), 'unknown')" 2>/dev/null) || st=unavailable
+              else st=$(psql "$DB" -X -At -c "select case when exists (select 1 from pg_stat_activity where application_name = '$app' and pid <> pg_backend_pid()) then 'in progress' else 'ended' end" 2>/dev/null) || st=unavailable
+              fi
+              [ "$st" = "in progress" ] || break
+              echo "$name: the transaction is still running on the server; waiting (${i}/24)"; sleep 5
+            done
+            seen=$(psql "$DB" -X -At -c "select count(*) from staging_meta.applied where name = '$name'" 2>/dev/null) || seen=unknown
+            echo "$name: transaction ${txid:-(id not received)}, status ${st}; recorded in staging_meta.applied: ${seen}"
+            case "$st:$seen" in
+              committed:1|ended:1) echo "::error::$name IS APPLIED (committed and recorded in staging_meta.applied), although this job did not receive the confirmation. Nothing after it was applied. Stop and report; do not re-run it." ;;
+              aborted:0|ended:0)   echo "::error::$name failed; it was rolled back (not recorded in staging_meta.applied) and nothing after it was applied." ;;
+              *) echo "::error::$name: the outcome could not be determined (status '$st', record '$seen'). Nothing after it was applied. Stop: run 'check' and report; do not re-run the step." ;;
+            esac
+          }
           n=0
           for name in $plan; do
             f=supabase/migrations/$name
             echo "applying $name"
-            # each file in its own transaction, recorded in the same one (0040 must run alone: it does)
-            { cat "$f"; echo; echo "insert into staging_meta.applied (name, sha) values ('$name', '${GITHUB_SHA::7}');"; } \
-              | psql "$DB" -v ON_ERROR_STOP=1 -q -1 \
-              || {
-                # psql failed: a SQL error (rolled back) or a lost connection, possibly AFTER the commit. The record is written
-                # in the same transaction as the migration, so the database itself settles it: never infer "rolled back".
-                seen=$(psql "$DB" -X -At -c "select count(*) from staging_meta.applied where name = '$name'" 2>/dev/null) || seen=unknown
-                case "$seen" in
-                  1) echo "::error::$name IS APPLIED (committed and recorded in staging_meta.applied), although this job did not receive the confirmation. Nothing after it was applied. Stop and report; do not re-run it." ;;
-                  0) echo "::error::$name failed; it was rolled back (not recorded in staging_meta.applied) and nothing after it was applied." ;;
-                  *) echo "::error::$name: the outcome could not be determined (the database did not answer). Nothing after it was applied. Stop: run 'check' and report; do not re-run the step." ;;
-                esac
-                exit 1; }
+            # each file in its own transaction, recorded in the same one (0040 must run alone: it does). The first statement
+            # prints the transaction id; the session is named, so a failure can be settled by the database (settle above).
+            app="staging-apply-${GITHUB_RUN_ID:-local}-${name:0:4}"
+            log=$(mktemp)
+            if { printf '%s\n' 'select txid_current() as staging_apply_txid \gset' '\echo staging-apply-txid :staging_apply_txid'
+                 cat "$f"; echo; echo "insert into staging_meta.applied (name, sha) values ('$name', '${GITHUB_SHA::7}');"; } \
+               | PGAPPNAME="$app" psql "$DB" -v ON_ERROR_STOP=1 -q -1 > "$log" 2>&1; then
+              grep -v '^staging-apply-txid ' "$log" || true
+            else
+              grep -v '^staging-apply-txid ' "$log" || true
+              settle "$name" "$log" "$app"
+              exit 1
+            fi
             n=$((n+1))
           done
           echo "applied $n migration(s)"
-          psql "$DB" -v ON_ERROR_STOP=1 -q -f supabase/seed.sql
-          echo "demo seed applied (idempotent)"
           # all seven launch-1 migrations now applied: the postcheck runs here and fails the job if any row is not ok
           if [ "$(psql "$DB" -At -c "select count(*) from staging_meta.applied where name ~ '^00(7[89]|8[0-4])_'")" = 7 ] \
              && echo "$plan" | grep -qE '^00(7[89]|8[0-4])_'; then
@@ -260,6 +282,10 @@ jobs:
             bash .github/scripts/run-check.sh "$DB" "$post050" status \
               || { echo "::error::$mig050 IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. $undo."; exit 1; }
           fi
+          # The demo seed runs LAST (review of #212, 4 Dec): every postcheck above checks the database exactly as the
+          # migration left it, before any seed data is written. Keep every postcheck above this line.
+          psql "$DB" -v ON_ERROR_STOP=1 -q -f supabase/seed.sql
+          echo "demo seed applied (idempotent)"
 
       - name: API credentials are staging's (api)
         if: inputs.action == 'api' || inputs.action == 'verify' || inputs.action == 'apply' || inputs.action == 'web_accept' || inputs.action == 'auth_checks' || inputs.action == 'deployed_accept'
