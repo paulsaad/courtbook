@@ -82,10 +82,8 @@ for st in $ALL; do
     out=$(run_step "$APPLY" "$ROOT" STEP=0111 AUTHORIZE="$(auth 0112)"); [ $? != 0 ] && [ "$(fp $S)" = "$here" ]
     ok "apply 0111 with 0112's phrase: refused, nothing applied" $?
     out=$(run_step "$APPLY" "$ROOT" STEP=0111 AUTHORIZE="$(auth 0111)"); [ $? != 0 ] && echo "$out" | grep -q "0111 preflight failed: nothing was applied" && [ "$(fp $S)" = "$here" ]
-    ok "apply 0111 with no operational photo moderator and nothing held: the preflight refuses, nothing applied" $?
-    psql -q -d $S -v ON_ERROR_STOP=1 -c "insert into photo_moderators (profile_id, note) values ('$MOD', 'rehearsal')" >/dev/null
-    out=$(run_step "$APPLY" "$ROOT" STEP=0111 AUTHORIZE="$(auth 0111)"); [ $? != 0 ] && echo "$out" | grep -q "0111 preflight failed: nothing was applied" && [ "$(fp $S)" = "$here" ]
-    ok "apply 0111 with an operational moderator but uploads not held: refused, nothing applied" $?
+    ok "apply 0111 with uploads not held: the preflight refuses, nothing applied" $?
+    # review 4 Dec: no moderator is needed for the schema-only migration; it is applied held, with no moderator named
     psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/recovery/0111_pause_photo_uploads.sql >/dev/null
   fi
   here=$(fp $S)
