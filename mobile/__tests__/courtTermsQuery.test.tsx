@@ -25,8 +25,8 @@ async function run(payments: { data: unknown; error: unknown }) {
   return { seen, hook: await renderHook(() => useCourtTerms(["a", "f", "o"]), { wrapper }) };
 }
 
-it("no record = at the club; fee_only = fee online; another record = paid in the app; club mode is not read", async () => {
-  const { seen, hook } = await run({ data: [{ booking_id: "f", kind: "fee_only" }, { booking_id: "o", kind: "court_online" }], error: null });
+it("no record = at the club; fee_only = fee online; another record (or one without kind, pre-0105) = paid in the app; club mode is not read", async () => {
+  const { seen, hook } = await run({ data: [{ booking_id: "f", kind: "fee_only" }, { booking_id: "o" }], error: null });
   await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
   expect(hook.result.current.data).toEqual({
     a: { price: 30, cutoffHours: 6, pay: "at_club" },

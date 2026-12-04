@@ -167,9 +167,10 @@ export function useCourtTerms(ids: string[]) {
     queryFn: async (): Promise<Record<string, CourtTerms>> => {
       const { data, error } = await supabase.from("bookings").select("id, price_usd, clubs(cancel_cutoff_hours)").in("id", ids);
       if (error) throw error;
-      // the payment records, read on their own: a failed read leaves every line without a payment claim
-      const pays = await supabase.from("payments").select("booking_id, kind").in("booking_id", ids);
-      const kinds = pays.error ? null : new Map(((pays.data ?? []) as { booking_id: string; kind: string | null }[]).map((p) => [p.booking_id, p.kind ?? ""]));
+      // the payment records, read on their own: a failed read leaves every line without a payment claim. "*" as usePayment
+      // does: `kind` exists only from 0105 on; missing = "court_and_fee" (paid in the app).
+      const pays = await supabase.from("payments").select("*").in("booking_id", ids);
+      const kinds = pays.error ? null : new Map(((pays.data ?? []) as Record<string, unknown>[]).map((p) => [String(p.booking_id), typeof p.kind === "string" ? p.kind : "court_and_fee"]));
       const out: Record<string, CourtTerms> = {};
       for (const r of (data ?? []) as unknown as { id: string; price_usd: number | string | null; clubs: { cancel_cutoff_hours: number } | null }[]) {
         if (!r.clubs) continue;
