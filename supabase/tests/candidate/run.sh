@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# HISTORICAL (0.5.0, 27 Nov): kept for its record. It assumes the pre-M12 set (section E applies the retired 0094–0098)
+# and does not apply to M12 candidates. Current candidates use supabase/tests/ci-suites.txt and release_set.sh (4 Dec).
 # Full 0.5.0 candidate (player photos included, Paul 27 Nov), staging app variant (LOCAL ONLY: scratch databases, never
 # staging or live). Migrations: 0001–0093, 0099 (F1), 0100 (sports catalogue), 0101 (player photos), 0102 (chat notices
 # without text, #140), 0103 (table-privilege hardening, #72). M12 (0094–0098) is not here.
