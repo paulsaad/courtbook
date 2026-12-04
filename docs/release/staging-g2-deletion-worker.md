@@ -1,8 +1,8 @@
-# G2 on staging: the deletion-retry worker, prepared for its first operational verification (4 Dec)
+# G2 on staging: the deletion-retry worker, exact procedure (4 Dec, revised for the release approval)
 
 **Decision (Paul, 4 Dec):** G2 is verified on staging; it is not deferred to production.
 
-**Status:** prepared only. No variable is set, no schedule is enabled, nothing is deployed. Each step below is Paul's, in order. The first three need the D1 deployment, because the route must run the candidate's code with 0112 applied.
+**Status:** prepared only. No variable is set, no schedule is enabled, nothing is deployed. Each step is Paul's, in order, and each is its own approval. G2-1 comes **before D1**, because a Vercel variable takes effect from the next deployment. G2-3 onwards need D1, because the route must run the candidate's code against a database at 0114 (S15 of `staging-migration-sequence.md`).
 
 ## What it is (from the code and Vercel's documentation)
 - **The route:** `GET /api/internal/deletions/retry` (`src/app/api/internal/deletions/retry/route.ts`). Each run:
@@ -11,37 +11,61 @@
   - raises one alert per record that needs a person;
   - records the worker heartbeat (the app offers one-step closing only while it is under an hour old);
   - runs the 0112 Apple-token retention sweep.
-  It answers counts only.
-- **The caller** is the Vercel **Schedule** `deletion-retry` in `vercel.json` (every 15 minutes), with `Authorization: Bearer <CRON_SECRET>`.
-  - Without `CRON_SECRET`, or with one under 32 characters, the route answers **503** and does nothing.
-  - With a wrong or no bearer, it answers **401**.
-- **On a Preview branch** (staging stays Preview after the 4 Dec protection exception), Vercel creates a static schedule **inactive**, so it must be enabled for branch `staging-web`. Once enabled it stays enabled across later deployments (Vercel Schedules documentation; **not yet observed on this project**).
-- **Hobby plan:** at most once every 15 minutes, within a 15-minute window.
-- **Monitoring:** a run that passed the bearer check sends Sentry cron check-ins for the `deletion-retry` monitor (in progress, then ok or error). A stopped schedule shows as missed.
 
-## Steps (Paul; each its own approval)
-1. **Before D1, set the secret:** Vercel → project **courtbook-staging** → Settings → **Environment Variables** → Add.
-   - Name `CRON_SECRET`; environment **Preview**, branch **staging-web** only.
-   - Value: 64 random hexadecimal characters from the system's secure generator. In PowerShell (any version), run:
-     `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | % { $_.ToString('x2') })`
-     Then copy the result into the field. **Don't paste it anywhere else,** and never into chat.
-   - Save. It takes effect from the next deployment, so it must be set before D1.
-2. **D1** (the staging deployment of the approved candidate), as in the staging execution plan.
-3. **Enable the schedule:** Vercel → courtbook-staging → **Schedules** → choose branch **staging-web** → `deletion-retry` → **Enable**. Then press **Run Schedule** once to start straight away.
-4. **Verify** (read only):
-   - **a.** Vercel → Schedules → `deletion-retry` → history: the run answered **200**. (A **500** lists `problems` codes: send them to Main. A **503** means `CRON_SECRET` is missing: redo step 1 and redeploy.)
-   - **b.** GitHub → Actions → **staging-db** → `m86_worker_check` (read only): the last worker run is **under 1 hour** old, with counts of open deletion records by status.
-   - **c.** Sentry → **Crons** → `deletion-retry`: the latest check-in is **OK**, environment staging.
-   - **d.** **Negative:** in PowerShell, run
-     `curl.exe -s -o NUL -w "%{http_code}" https://staging.matchslot.app/api/internal/deletions/retry`
-     Expected **401**: the route refuses a caller without the secret. **503** would mean the secret isn't set.
-   - **e.** **One hour later:** steps a–c again, with **4 runs**, all 200.
-5. **Record G2:** time, run ids, the `m86_worker_check` output. Main reads it and records G2 in `CONFIGURATION.md`.
+  It answers counts only.
+  - Without `CRON_SECRET`, or with one under 32 characters, it answers **503** `{"error":"not_configured"}` and does nothing.
+  - With a wrong or missing bearer, it answers **401** `{"error":"unauthorized"}`.
+- **The caller** is the Vercel **Schedule** `deletion-retry` in `vercel.json`: `GET`, at `7,22,37,52 * * * *` (UTC, every 15 minutes). Vercel's documentation says:
+  - for a path target, Vercel sends `CRON_SECRET` in the `Authorization` header of every request;
+  - new static schedules on Preview branches start **inactive**;
+  - a run goes to the **current deployment** of the branch;
+  - **Run Schedule** works on an inactive schedule and does not change its state.
+- **Not documented, not yet observed here:** whether a schedule's request to a Preview deployment passes Vercel Deployment Protection. G2-4 tests exactly this before anything is enabled.
+- **Only one caller.** The old GitHub workflow "Deletion retries (staging)" (`deletion-retry.yml`, targeting the former `vercel.app` address) is **disabled** (state `disabled_manually`, read 4 Dec; last run 24 Nov). It stays disabled. Do not enable it alongside the schedule.
+
+## Steps
+**G2-1. Before D1, set the secret.** Vercel → project **courtbook-staging** → Settings → **Environment Variables** → Add.
+- Name `CRON_SECRET`; environment **Preview**, branch **staging-web** only.
+- Value: 64 random hexadecimal characters. In PowerShell (any version):
+  `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | % { $_.ToString('x2') })`
+  - Copy the output into the field: one line, no spaces.
+  - **Don't paste it anywhere else,** never into chat, GitHub or a document.
+- Save.
+
+**G2-2. D1** (separate approval; staging execution plan step 12).
+
+**G2-3. Negative check, read only, before the schedule runs.** In PowerShell:
+`curl.exe -s -w " %{http_code}" https://staging.matchslot.app/api/internal/deletions/retry`
+- **Expected:** `{"error":"unauthorized"} 401`. The route is live and the secret is set.
+- `{"error":"not_configured"} 503`: the deployment has no secret. Stop. Redo G2-1, then a new deployment (separate approval).
+- An HTML page or a 302: the protection exception for `staging.matchslot.app` is missing. Stop and report.
+
+**G2-4. One manual run, with the schedule still inactive.** Vercel → courtbook-staging → **Schedules** → branch **staging-web** → `deletion-retry` → **Run Schedule**. Then open its history.
+- **200** with counts: the scheduler reached the route with the secret. Go to G2-5.
+- **401**: the request did not carry an accepted bearer, or Deployment Protection stopped it. **Stop; do not enable;** send the history entry to Main. Any remedy (for example a server-side protection bypass) is a separate decision. Nothing goes into the app.
+- **500**: the body lists `problems` codes. Send them to Main.
+- **503**: same as in G2-3.
+
+**G2-5. Enable.** In the same place, open the menu next to **Run Schedule** → **Enable**. Choose plain **Enable**, not "Enable for 1 hour".
+
+**G2-6. Verify, read only.**
+- **a.** Vercel → Schedules → `deletion-retry` → history: the next scheduled run (minute 07, 22, 37 or 52 UTC) answered **200**.
+- **b.** GitHub → Actions → **Staging database** → `m86_worker_check`, from `int/pilot-26nov-staging`, approved in `staging-db`. Expected: the last worker run is **under 1 hour** old, plus counts of open deletion records by status.
+- **c.** Sentry → **Crons** → `deletion-retry`: the latest check-in is **OK**, environment staging.
+- **d.** **One hour later:** steps a–c again. Four scheduled runs, all **200**.
+- **e.** `apple_0112_postcheck` (read only): P7 shows `0 overdue`.
+
+**G2-7. Record G2:**
+- the time and the Vercel run times;
+- the `m86_worker_check` output;
+- the Sentry check-in.
+
+Main records G2 in `CONFIGURATION.md`.
 
 **Undo:** Vercel → Schedules → `deletion-retry` (branch staging-web) → **Disable**. It stops at once with no redeploy. The variable can stay.
 
 **Effects, and why they are safe on staging:**
 - the worker only processes **closed** test accounts;
-- before 0112 is applied the Apple sweep finds nothing;
+- the Apple sweep finds nothing while no token is stored (capture stays off);
 - without the Apple variables, revocation is skipped;
 - alerts are fixed text with no account id.

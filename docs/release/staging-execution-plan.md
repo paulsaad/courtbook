@@ -1,6 +1,10 @@
 # Staging release: the exact execution sequence (4 Dec)
 
-**Source:** `cand/4dec-integration` (see the morning handover for commit and tree). Nothing here is authorized. Each row needs its own approval.
+**Source:** the single final candidate, Aux's `app/cand-060-staging` head as posted on #199. Nothing here is authorized. Each row needs its own approval.
+
+**Exact runs:**
+- for steps 3–10: `staging-migration-sequence.md` (S1–S16, the inputs typed exactly, expected results and stop messages);
+- for G2 (steps 11 and 21): `staging-g2-deletion-worker.md` (G2-1 to G2-7).
 
 **Approvals are separate:**
 - **TR**: technical review (ChatGPT/Paul);
