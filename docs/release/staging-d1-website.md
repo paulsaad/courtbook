@@ -89,3 +89,5 @@ Schedules (Preview, `staging-web`): `deletion-retry` still **Inactive**, with no
 
 ## After D1 (each separately approved)
 G2-3 onwards (the deletion worker): the probe, then G2-3b (repeat the pending-deletion checks against the 4 Dec baseline), one run on the new code, then re-enable. Then the native builds and device acceptance (Aux's procedures).
+
+**After D1 (4 Dec, late):** #233 was squash-merged into `int/pilot-26nov-staging` (Paul's authorization; app files only). The native build head is now 574867e9 (tree 240be151), and the candidate is 08b60190 (tree 1f2ad704). D1's website (b70db2f3, tree 3f356c8a) is unaffected: the change touches no website file, and staging-web is not redeployed.
