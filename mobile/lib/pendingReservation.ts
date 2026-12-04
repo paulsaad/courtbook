@@ -1,4 +1,4 @@
-import { onlineManager } from "@tanstack/react-query";
+import { connectivity } from "./connectivityLive";
 import { ChunkedSecureStore } from "./secureStorage";
 import { recoverFromAuthFailure } from "./authRecovery";
 import { supabase } from "./supabase";
@@ -466,7 +466,7 @@ export const realDeps: Deps = {
   session: realSession,
   lookup: (token, owner) => ownerBoundLookup(realSession, (t, auth) => withLookupFault((x) => findByToken(x, auth), t))(token, owner),
   newAttempt,
-  isOnline: () => onlineManager.isOnline(),
+  isOnline: () => connectivity.reachableNow(), // strict: never waits for the display's foreground grace
   now: () => Date.now(),
   onAuthLost: () => { void recoverFromAuthFailure(); },
 };
