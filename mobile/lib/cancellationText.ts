@@ -19,7 +19,7 @@ export function cancellationText(mode: string | null | undefined, serviceFeeUsd:
   if (feeKeptOnCancel(mode, serviceFeeUsd))
     return {
       label: "Court cancellation",
-      value: `Free until ${cutoffHours} h before. The ${APP_NAME} fee is not refunded if you cancel`,
+      value: `The court is free to cancel until ${cutoffHours} h before. The ${APP_NAME} booking fee is not refunded if you cancel`,
       stat: "Free court cancellation",
       head: `Court free to cancel up to ${cutoffHours} h before`,
     };
@@ -38,9 +38,10 @@ export function cancellationText(mode: string | null | undefined, serviceFeeUsd:
   };
 }
 
-/** The booking screen's cancellation row label and note for a confirmed booking (the value stays "Free until <time>"). */
-export function bookingCancelRow(feeKept: boolean, freeCancel: boolean, cutoffHours: number): { label: string; note: string } {
+/** The booking screen's cancellation row label and note for a confirmed booking (the value stays "Free until <time>"),
+ *  as the website's ticket (#223): "Court cancellation" whenever the fee is kept on cancel; the fee sentence once it is paid. */
+export function bookingCancelRow(feeKept: boolean, freeCancel: boolean, cutoffHours: number, feePaid = false): { label: string; note: string } {
   const label = feeKept ? "Court cancellation" : "Cancellation";
-  if (!freeCancel) return { label, note: `Less than ${cutoffHours} h before start. Please tell the club` };
-  return { label, note: feeKept ? `${cutoffHours} hours before you play. The ${APP_NAME} fee is not refunded if you cancel` : `${cutoffHours} hours before you play` };
+  const base = freeCancel ? `${cutoffHours} hours before you play` : `Less than ${cutoffHours} h before start. Please tell the club`;
+  return { label, note: feeKept && feePaid ? `${base}. The ${APP_NAME} booking fee is not refunded if you cancel` : base };
 }
