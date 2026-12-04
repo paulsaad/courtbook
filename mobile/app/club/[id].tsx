@@ -29,7 +29,7 @@ import { reserveButton } from "../../lib/reserveButton";
 import { useOnline } from "../../lib/online";
 import { haptic } from "../../lib/haptics";
 import { missingForBooking, useMyProfile } from "../../lib/myProfile";
-import { bookingDays, shortDate } from "../../lib/days";
+import { bookingDays, dateLeftWindow, shortDate, useToday } from "../../lib/days";
 import { color, font, radius, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { APP_NAME } from "../../lib/brand";
@@ -54,7 +54,8 @@ export default function Club() {
   const info = useClubInfo(p.id ?? null);
   // The club's whole booking window (today plus booking_window_days); 14 days ahead until its details are read.
   const windowDays = info.data?.club?.booking_window_days ?? 14;   // club can be null (unknown or hidden club)
-  const days = useMemo(() => bookingDays(BEIRUT, windowDays + 1), [windowDays]);
+  const today = useToday(BEIRUT);
+  const days = useMemo(() => bookingDays(BEIRUT, windowDays + 1), [windowDays, today]);
   const [date, setDate] = useState(p.date ?? days[0].key);
   const sport = p.sport ?? null;
   const q = useDaySlots(date, sport);
@@ -117,6 +118,14 @@ export default function Club() {
   });
   // While a reservation is in flight or unconfirmed, nothing the player sent can change.
   const locked = res.locked;
+  // A selected date that has left the window (the day passed while the app was open or in the background, a link's
+  // old date, or the club shortened its window) goes back to today; never while a reservation is out. The server
+  // refuses such a booking anyway (slot_in_past / beyond_booking_window); this keeps the screen from offering it.
+  const windowKnown = info.data?.club?.booking_window_days != null;
+  useEffect(() => {
+    if (locked || !dateLeftWindow(date, days, windowKnown)) return;
+    setDate(days[0].key); setStart(null); setCourtId(null);
+  }, [days, date, locked, windowKnown]);
 
   // A selection that is no longer free after a refresh is dropped, and the player is told — but
   // never while a reservation is out: the slot may have gone to this very player.
