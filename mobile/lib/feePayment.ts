@@ -1,6 +1,7 @@
 import { BUNDLE_ID, variantFromAppId, type Variant } from "./variant";
 import { NOT_CONFIRMED_NOTE } from "@shared/checkoutTerms";
 import { APP_NAME } from "./brand";
+import { API_ORIGIN } from "./apiOrigins";
 
 /**
  * Paying the CourtBook booking fee in the app (M12.4, Model 2: the court is paid at the club, only the fee online).
@@ -21,17 +22,16 @@ import { APP_NAME } from "./brand";
  * a live one; nothing here is read from configuration, so a mistaken variable can switch the feature off but can never
  * point an app at the other environment's server.
  *
- * MatchSlot (review 3 Dec, round 5): the live app → https://matchslot.app. The staging app stays on the current staging
- * website until https://staging.matchslot.app serves /api/native/pay/* (then it is one line here, with Main). The
- * CourtBook test installs keep their own servers during the transition (until R6). A MatchSlot identifier is accepted
+ * MatchSlot (review 3 Dec, round 5; origin 4 Dec): both MatchSlot apps use lib/apiOrigins.ts — live
+ * https://matchslot.app, staging https://staging.matchslot.app (served without Vercel's login page). The CourtBook
+ * live test install keeps its own server during the transition (until R6); the CourtBook staging install uses the
+ * same staging origin, since its old Vercel alias stays protected. A MatchSlot identifier is accepted
  * only where this build's variant rules know it (lib/variant.ts), so before the rebrand those apps stay off.
  * Every build with payments on probes its server first (scripts/check-api-origin.mjs, payment routes).
- *
- * The staging website is behind Vercel Authentication — see docs/m12/m12-4-native-payments.md ("staging access").
  */
-const STAGING_WEBSITE = "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app";
+const STAGING_WEBSITE = API_ORIGIN.staging;
 export const PAYMENT_SERVER_BY_APP: Readonly<Record<string, { variant: Variant; server: string }>> = {
-  "app.matchslot.mobile": { variant: "production", server: "https://matchslot.app" },
+  "app.matchslot.mobile": { variant: "production", server: API_ORIGIN.production },
   "app.matchslot.mobile.staging": { variant: "staging", server: STAGING_WEBSITE },
   "app.courtbook.mobile": { variant: "production", server: "https://courtbook-three.vercel.app" },
   "app.courtbook.mobile.staging": { variant: "staging", server: STAGING_WEBSITE },

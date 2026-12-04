@@ -7,6 +7,7 @@ import { installedVariant } from "./appIdentity";
 import type { Variant } from "./variant";
 import type { AppleDeletionDeps, Session } from "./appleDeletion";
 import { revokeAllSessions } from "../shared/signOutAll";
+import { API_ORIGIN } from "./apiOrigins";
 
 /**
  * E1 (draft, OFF): the real dependencies of lib/appleDeletion.ts. Used only when EXPO_PUBLIC_APPLE_DELETION=1 on iOS
@@ -14,10 +15,7 @@ import { revokeAllSessions } from "../shared/signOutAll";
  * configuration), like the payment server: the staging app talks only to the staging website, the live app only to
  * the live one.
  */
-export const DELETION_SERVER: Record<Variant, string> = {
-  production: "https://matchslot.app",
-  staging: "https://courtbook-staging-git-staging-web-paul-bc50.vercel.app",
-};
+export const DELETION_SERVER: Readonly<Record<Variant, string>> = API_ORIGIN;   // lib/apiOrigins.ts, the one place
 
 const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
 
