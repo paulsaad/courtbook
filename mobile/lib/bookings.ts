@@ -84,8 +84,10 @@ export function rowStatus(r: AgendaRow, now = Date.now()): { tone: RowTone; labe
 
 export function splitAgenda(rows: AgendaRow[], now = Date.now()) {
   const end = (r: AgendaRow) => Date.parse(r.end_at ?? r.start_at);
-  const upcoming = rows.filter((r) => end(r) > now && r.status !== "cancelled").sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
-  const past = rows.filter((r) => !(end(r) > now && r.status !== "cancelled")).sort((a, b) => Date.parse(b.start_at) - Date.parse(a.start_at));
+  // a no-show is over even while its slot is still running (same rule as the website's /me, #235)
+  const live = (r: AgendaRow) => end(r) > now && r.status !== "cancelled" && r.status !== "no_show";
+  const upcoming = rows.filter(live).sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at));
+  const past = rows.filter((r) => !live(r)).sort((a, b) => Date.parse(b.start_at) - Date.parse(a.start_at));
   return { upcoming, past };
 }
 
