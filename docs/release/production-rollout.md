@@ -23,10 +23,10 @@
 | 0099, 0100, 0101, 0102 | yes | planned since 0.5.0 |
 | 0103 | yes (#170) | |
 | 0104 | yes (#190) | text only |
-| **0105–0110, 0114 (payments)** | **missing**: `live-steps.sh` says payments are "not a step and never will be one here" | **proposal below** |
+| **0105–0110, 0114 (payments)** | **draft #218** (4 Dec; not executed): steps 0105–0110 after 0104 and 0114 after 0112, phrase `apply <n> payments on live`, rehearsed locally | review #218 |
 | 0111, 0112 | yes (#207), with their own live phrases | 0111 lands held, like staging |
 
-### Proposal: live payment steps (for review; not written as code tonight)
+### Live payment steps (proposal of 4 Dec night, now draft PR #218; not executed)
 Mirror #210 inside `live-steps.sh` and `live-db.yml`:
 - **Steps** `0105`, `0106`, `0107`, `0108`, `0109`, `0110` after `0104`, then `0114` after `0112`. One migration per step, so each needs the previous step's postcheck.
 - **Phrase** per step: `apply <n> payments on live`. The guard job refuses a wrong phrase before approval, and the apply step checks it again, as for 0111.
@@ -44,7 +44,7 @@ Mirror #210 inside `live-steps.sh` and `live-db.yml`:
    - live Apple provider client `app.matchslot.mobile`;
    - C7 production variables. No `APPLE_TOKEN_KEY` and no `NATIVE_PAYMENTS` at first.
 3. **Live backup** (verified, same day).
-4. **Live migrations, one approved run each:** 0099 → 0100 → 0101 → 0102 → 0103 → 0104 → [0105 … 0110, after the proposal is merged] → 0111 (with C8 and the hold) → 0112 → 0114.
+4. **Live migrations, one approved run each:** 0099 → 0100 → 0101 → 0102 → 0103 → 0104 → [0105 … 0110, after #218 is reviewed and merged] → 0111 (with C8 and the hold) → 0112 → 0114.
    - Before each: its preflight, run on its own.
    - After each: its postcheck. Record `live=<n>`.
 5. **D3: the production website.** Requires 4 completely. Then the same verification as staging step 13, against `matchslot.app`.
