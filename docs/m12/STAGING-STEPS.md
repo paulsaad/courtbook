@@ -2,7 +2,7 @@
 
 **Status (3 Dec, evening):** this PR wires the map into `staging-db.yml`. Nothing is applied.
 - **Authorization:** each run takes exactly one of 0105–0110 or 0114, only with input `authorize` typed exactly `apply <number> payments on staging`. This is in addition to the `staging-db` environment approval.
-- **Order:** 0105 needs 0103 and 0104 recorded. Each later migration needs the previous one. 0114 needs 0110.
+- **Order (enforced, 4 Dec):** the one agreed rollout order is 0103, 0104, 0105 … 0110, 0111, 0112, 0114. The workflow's `order_check` refuses a step unless every earlier one is recorded and no later one is. So 0114 comes after 0111 and 0112.
 - **Checks:** the read-only preflight (part 1) runs before applying and the postcheck (all rows) after the commit. A failed postcheck reports "IS APPLIED" and names the forward recovery.
 - **Read-only actions:** `m12_preflight` and `m12_postcheck`, with `migrations` set to the one number.
 - **Retired numbers:** 0094–0098 stay refused, by file, by name and when recorded.
@@ -10,7 +10,7 @@
 - **Rehearsal:** `.github/tests/staging-m12-steps.sh`, run on a checkout that also has #170 and #190 (`cand/3dec-integration`). Nothing here applies anything.
 
 ## Preconditions (before step 1; all needed)
-- **Order:** 0103 (#170) and 0104 (#190) applied on staging, with their own approvals. 0111 (#198) may come before or after; it touches no payment object.
+- **Order:** 0103 (#170) and 0104 (#190) applied on staging, with their own approvals. 0111 and 0112 come after 0110 and before 0114 (the enforced order).
 - **Real payments stay off:** no non-demo club in `fee_online`, and no `app.payment_provider` other than `simulated`. Every preflight checks this.
 - **Records first:**
   - a backup, by the staging backup procedure;

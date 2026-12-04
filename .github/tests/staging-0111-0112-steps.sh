@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Rehearses the staging-db.yml gates for 0111 (photo pre-approval) and 0112 (Apple token storage) LOCALLY: the
-# workflow's own step scripts against a scratch database at every migration before 0111 (payments 0105–0110 excluded:
+# workflow's own step scripts against a scratch database at every migration before 0111 (since the 4 Dec rollout
+# order, payments 0105–0110 included, as on staging at step 7; formerly excluded:
 # the workflow refuses them) + the demo seed, where staging will be when M4 is due. Never touches staging.
 #   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=<local password> bash .github/tests/staging-0111-0112-steps.sh
 #   (or, as the postgres user: sudo -u postgres env PATH=$PATH bash .github/tests/staging-0111-0112-steps.sh)
@@ -29,7 +30,6 @@ psql -q -d $S -v ON_ERROR_STOP=1 -c "alter table auth.users add column if not ex
 psql -q -d $S -c "create schema staging_meta; create table staging_meta.applied (name text primary key, applied_at timestamptz not null default now(), sha text)" >/dev/null
 for f in $(ls supabase/migrations/*.sql | sort); do
   n=$(basename "$f"); [ "${n:0:4}" \< 0111 ] || continue
-  case ${n:0:4} in 0105|0106|0107|0108|0109|0110) continue ;; esac
   { cat "$f"; echo; echo "insert into staging_meta.applied (name) values ('$n');"; } | psql -q -d $S -v ON_ERROR_STOP=1 -1 >/dev/null 2>&1 || { echo "setup failed: $n"; exit 2; }
 done
 psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/seed.sql >/dev/null || exit 2
