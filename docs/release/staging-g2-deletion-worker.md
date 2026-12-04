@@ -6,7 +6,19 @@
 - **Temporary disable: done** (Paul, 4 Dec, evening). `deletion-retry` is **Disabled** on Preview / `staging-web`. No other configuration was changed.
 - **Safety checks: accepted** (Paul, 4 Dec). This covers the historical deletion audit, `m86_worker_check` and `apple_0112_postcheck`. All four deletion records are reconciled.
 - **D1: done** (Paul's approval). `staging-web` = b70db2f3 since 4 Dec 18:03 UTC; `deployed_accept` (#295) passed. The schedule stayed Disabled through D1.
-- **Next: G2-3 to G2-7.** Prepared, **each step needs Paul's approval**. #233 (4 Dec, late) changed only app files, so the website and this worker are unaffected.
+- **Next: G2-3 to G2-7, in four separately approved parts (Paul, 5 Dec):**
+
+  | Part | Steps | What it does | Approval |
+  |---|---|---|---|
+  | A | G2-3, G2-3b | read-only verification | "G2 Part A authorized" |
+  | B | G2-4 | one manual run (Run Schedule); the schedule stays Inactive | "G2 Part B authorized" |
+  | C | G2-5 | enable the schedule (plain Enable) | "G2 Part C authorized: enable deletion-retry on staging" |
+  | D | G2-6, G2-7 | read-only verification after enabling, then the record | "G2 Part D authorized" |
+
+- **Code identity (checked 5 Dec, read only).**
+  - The accepted staging deployment `staging-web` = b70db2f3 and the 0.6.0 build head `int/pilot-26nov-staging` = 574867e9 (tree 240be151) differ in three app files only (#233).
+  - `src/`, `vercel.json` and `supabase/` are identical (`git diff --quiet origin/staging-web origin/int/pilot-26nov-staging -- src vercel.json supabase`).
+  - So the worker G2 verifies is the worker in 574867e9. No website redeployment is needed.
 
 **Revision (4 Dec, evening).** The earlier text assumed the schedule had never run. That was wrong. See "History" below. The order is now:
 
