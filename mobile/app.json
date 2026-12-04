@@ -155,10 +155,9 @@
     "android": {
       "package": "app.matchslot.mobile",
       "adaptiveIcon": {
-        "backgroundColor": "#FFFFFF",
+        "backgroundColor": "#003922",
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "backgroundImage": "./assets/android-adaptive-background.png"
       },
       "predictiveBackGestureEnabled": false,
       "blockedPermissions": [
@@ -203,9 +202,13 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FFFFFF",
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 160
+          "backgroundColor": "#002A1A",
+          "image": "./assets/splash-matchslot.png",
+          "imageWidth": 300,
+          "android": {
+            "image": "./assets/splash-matchslot-android.png",
+            "imageWidth": 288
+          }
         }
       ],
       "expo-apple-authentication",

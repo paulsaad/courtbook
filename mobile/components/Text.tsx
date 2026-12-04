@@ -13,7 +13,7 @@ export const variants = {
   body: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },
   strong: { fontFamily: font.semibold, fontSize: 16, lineHeight: 22, color: color.ink },
   secondary: { fontFamily: font.regular, fontSize: 15, lineHeight: 20, color: color.muted },
-  label: { fontFamily: font.semibold, fontSize: 15, lineHeight: 20, color: color.ink },
+  label: { fontFamily: font.medium, fontSize: 15, lineHeight: 20, color: color.ink },   // labels: Inter Medium (brand)
   caption: { fontFamily: font.regular, fontSize: 13, lineHeight: 17, color: color.muted },
   eyebrow: { fontFamily: font.bold, fontSize: 14, lineHeight: 18, letterSpacing: 0.8, textTransform: "uppercase", color: color.muted },
   score: { fontFamily: font.score, fontSize: 32, lineHeight: 34, color: color.ink },

@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
   bottomRow: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 4 },
   times: { flex: 1, minWidth: 0 },
   mark: { width: 64, height: 52, flexShrink: 0 },
-  start: { fontFamily: font.score, fontSize: 60, lineHeight: 64, color: color.onDark },
+  start: { fontFamily: font.score, fontSize: 50, lineHeight: 54, color: color.onDark },   // Inter is ~25% wider than the former narrow face (3 Dec)
   end: { fontFamily: font.scoreSemi, fontSize: 26, lineHeight: 30, color: color.onDarkMuted },
   body: { paddingHorizontal: 20, paddingVertical: 4 },
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12, paddingVertical: 12 },
