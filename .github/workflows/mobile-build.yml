@@ -139,7 +139,7 @@ jobs:
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: |
-          BUNDLE=$( [ "${{ inputs.app }}" = staging ] && echo app.courtbook.mobile.staging || echo app.courtbook.mobile )
+          BUNDLE=$( [ "${{ inputs.app }}" = staging ] && echo app.matchslot.mobile.staging || echo app.matchslot.mobile )
           node ../.github/scripts/eas-credentials-check.mjs "$BUNDLE" "${{ inputs.platform }}" "${{ inputs.app }}"
 
       - name: Type-check
@@ -157,6 +157,13 @@ jobs:
       # Staging: a warning only.
       - name: Legal pages the app links to are final and public (only if the app links to them)
         run: node scripts/check-legal-pages.mjs --gate --mode "$([ "${{ inputs.app }}" = staging ] && echo warn || echo fail)"
+
+      # Review of #193 (3 Dec): the live app sends account deletion and profile photos to https://matchslot.app. Before a
+      # live build, each of those routes must answer there as the deployed API (present, refusing an invalid token with
+      # its 401 JSON, not configured = not ready). Read-only: the probe's token is invalid, so nothing is changed.
+      # Staging: a warning only. The legal-page check above does not cover any of this.
+      - name: The website APIs the app calls answer at its origin
+        run: node scripts/check-api-origin.mjs --app "${{ inputs.app }}"
 
       # Decisions 25 Nov: a build ships only the exact icon and splash files Paul approved, pinned by sha256 in
       # mobile/assets/artwork-approvals.json (never the Expo template; staging only from assets/staging/). The folder

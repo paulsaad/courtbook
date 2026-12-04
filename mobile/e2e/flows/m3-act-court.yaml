@@ -1,7 +1,7 @@
 # M3 actions 5/5 — the court booking under game B was cancelled: Emma sees it and goes ahead without one.
-appId: app.courtbook.mobile.staging
+appId: app.matchslot.mobile.staging
 ---
-- openLink: "courtbook-staging://game/${GB}"
+- openLink: "matchslot-staging://game/${GB}"
 - extendedWaitUntil: { visible: { id: "game-detail" }, timeout: 30000 }
 - scrollUntilVisible: { element: { id: "organiser-strip" }, direction: UP }
 - runFlow: _m3-refresh.yaml

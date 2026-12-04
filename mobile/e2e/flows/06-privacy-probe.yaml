@@ -1,7 +1,7 @@
 # M5 crash privacy: the test build sends a report carrying synthetic personal data in every channel
 # (lib/crash.ts sendPrivacyProbe). check_report.py --probe checks what left the phone; what Sentry
 # received is checked there (docs/m5/crash-privacy.md). The app must keep working afterwards.
-appId: app.courtbook.mobile.staging
+appId: app.matchslot.mobile.staging
 ---
 - launchApp
 - runFlow: _dismiss-anr.yaml

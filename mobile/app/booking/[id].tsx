@@ -22,6 +22,7 @@ import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
 import { feeCancelNote, feeLine } from "../../lib/feePayment";
 import { color, font, radius, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
+import { APP_NAME } from "../../lib/brand";
 
 /**
  * One of the player's bookings: the confirmation right after reserving (?new=1) and the detail
@@ -86,9 +87,9 @@ export default function Booking() {
 
   function confirmCancel() {
     const msg = deskLike
-      ? freeCancel ? "Nothing was paid through CourtBook, so there is nothing to refund." : "This is inside the cutoff — the club is expecting you, so let them know."
+      ? freeCancel ? `Nothing was paid through ${APP_NAME}, so there is nothing to refund.` : "This is inside the cutoff — the club is expecting you, so let them know."
       : feeOnly
-        ? `${freeCancel ? "The court was never paid through CourtBook." : "This is inside the cutoff — the club is expecting you, so let them know."} ${feeCancelNote(pay.data?.status, fee)}`
+        ? `${freeCancel ? `The court was never paid through ${APP_NAME}.` : "This is inside the cutoff — the club is expecting you, so let them know."} ${feeCancelNote(pay.data?.status, fee)}`
       : payUnknown ? "We couldn't check this booking's payment. Whatever applies is decided when you cancel and shown on the booking."
       : freeCancel ? "You will be refunded in full." : "This is inside the cutoff: the payment is not refunded.";
     Alert.alert("Cancel this booking?", msg, [
@@ -141,12 +142,12 @@ export default function Booking() {
           // one has nothing to settle there
           b.status === "confirmed"
             ? <TicketRow label="Payment" value={`${money(price)} at the club`} note="Nothing was charged in the app" />
-            : <TicketRow label="Payment" value="Nothing was paid through CourtBook" />
+            : <TicketRow label="Payment" value={`Nothing was paid through ${APP_NAME}`} />
         ) : feeOnly ? (
           <>
             {/* N5, as at the desk: the court is paid at the club only while the booking is confirmed */}
             {b.status === "confirmed" && <TicketRow label="Court price" value={money(price)} note="Pay at the club" />}
-            <TicketRow label="CourtBook fee" value={feeLine(pay.data?.status, fee).value} note={feeLine(pay.data?.status, fee).note} />
+            <TicketRow label={`${APP_NAME} fee`} value={feeLine(pay.data?.status, fee).value} note={feeLine(pay.data?.status, fee).note} />
           </>
         ) : (
           // Model 1, and any payment not read yet: "Paid" only when the payment says so; loading, offline, a failed or
@@ -193,7 +194,7 @@ export default function Booking() {
         <View style={styles.cancelBox}>
           <Text variant="caption" style={{ textAlign: "center" }}>
             {deskLike
-              ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through CourtBook.` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club.`
+              ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club.`
               : feeOnly
                 ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
               : payUnknown ? `Free cancellation ends ${cutoffLabel}. We couldn't check this booking's payment.`

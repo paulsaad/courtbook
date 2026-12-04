@@ -1,11 +1,11 @@
 # Fresh app, signed in to the run's staging test account, on Home.
-appId: app.courtbook.mobile.staging
+appId: app.matchslot.mobile.staging
 ---
 - clearState
 - launchApp
 - runFlow: _dismiss-anr.yaml
 - extendedWaitUntil: { visible: "Book a court in Lebanon", timeout: 120000 }
-- openLink: "courtbook-staging://sign-in"
+- openLink: "matchslot-staging://sign-in"
 - scrollUntilVisible: { element: { id: "staging-email" } }
 - tapOn: { id: "staging-email" }
 - inputText: "${E2E_EMAIL}"
