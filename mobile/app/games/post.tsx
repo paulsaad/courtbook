@@ -124,7 +124,7 @@ export default function PostGame() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="post-game">
         {usable.length > 0 || booking ? (
           <Field label="Court" hint={booking ? "Club, sport and time come from your booking." : null}>
-            <ChoiceRow title="No booking — choose a time" detail="Arrange the court yourself" selected={!d.bookingId}
+            <ChoiceRow title="No booking, choose a time" detail="Arrange the court yourself" selected={!d.bookingId}
                        onPress={() => set({ bookingId: null, playersNeeded: d.bookingId ? 3 : d.playersNeeded })} testID="booking-none" />
             {(booking && !usable.includes(booking) ? [booking, ...usable] : usable).map((b) => (
               <ChoiceRow key={b.id} title={`${sportLabel(b.sport)} · your booking`} detail={bookingLine(b)} selected={d.bookingId === b.id}

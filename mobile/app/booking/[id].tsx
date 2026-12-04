@@ -87,9 +87,9 @@ export default function Booking() {
 
   function confirmCancel() {
     const msg = deskLike
-      ? freeCancel ? `Nothing was paid through ${APP_NAME}, so there is nothing to refund.` : "This is inside the cutoff — the club is expecting you, so let them know."
+      ? freeCancel ? `Nothing was paid through ${APP_NAME}, so there is nothing to refund.` : "This is inside the cutoff. The club is expecting you, so let them know."
       : feeOnly
-        ? `${freeCancel ? `The court was never paid through ${APP_NAME}.` : "This is inside the cutoff — the club is expecting you, so let them know."} ${feeCancelNote(pay.data?.status, fee)}`
+        ? `${freeCancel ? `The court was never paid through ${APP_NAME}.` : "This is inside the cutoff. The club is expecting you, so let them know."} ${feeCancelNote(pay.data?.status, fee)}`
       : payUnknown ? "We couldn't check this booking's payment. Whatever applies is decided when you cancel and shown on the booking."
       : freeCancel ? "You will be refunded in full." : "This is inside the cutoff: the payment is not refunded.";
     Alert.alert("Cancel this booking?", msg, [
@@ -103,7 +103,7 @@ export default function Booking() {
 
   const statusLine =
     b.status === "cancelled" ? "Cancelled" : b.status === "no_show" ? "Marked as a no-show"
-      : b.status === "pending" ? "Waiting for payment" : b.status === "expired" ? "Not booked — the hold expired" : null;
+      : b.status === "pending" ? "Waiting for payment" : b.status === "expired" ? "Not booked because the hold expired" : null;
   const payRead: PaymentRead = pay.isPending && pay.fetchStatus === "paused" ? "offline" : pay.isPending ? "loading"
     : pay.isError && !pay.data ? "failed" : pay.isError ? "stale" : "ready";
   const refunds = pay.data
@@ -158,7 +158,7 @@ export default function Booking() {
         <TicketRow
           label={statusLine ? "Status" : "Cancellation"}
           value={statusLine ?? (freeCancel ? `Free until ${formatInTimeZone(cutoffAt, tz, "EEE HH:mm")}` : "Inside the cutoff")}
-          note={statusLine ? undefined : freeCancel ? `${b.club.cancel_cutoff_hours} hours before you play` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club`}
+          note={statusLine ? undefined : freeCancel ? `${b.club.cancel_cutoff_hours} hours before you play` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club`}
           tone={b.status === "cancelled" || b.status === "expired" ? "danger" : undefined}
           last
         />
@@ -194,9 +194,9 @@ export default function Booking() {
         <View style={styles.cancelBox}>
           <Text variant="caption" style={{ textAlign: "center" }}>
             {deskLike
-              ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club.`
+              ? freeCancel ? `Free to cancel before ${cutoffLabel}. Nothing was paid through ${APP_NAME}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`
               : feeOnly
-                ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start — please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
+                ? `${freeCancel ? `Free to cancel the court before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start. Please tell the club.`} ${feeCancelNote(pay.data?.status, fee)}`
               : payUnknown ? `Free cancellation ends ${cutoffLabel}. We couldn't check this booking's payment.`
               : freeCancel ? `Full refund if you cancel before ${cutoffLabel}.` : `Less than ${b.club.cancel_cutoff_hours} h before start: no refund.`}
           </Text>

@@ -127,7 +127,7 @@ describe("before the first court booking", () => {
     await wrap(<MyDetails />);
     await fireEvent.changeText(await screen.findByTestId("details-phone"), "70 123 456");
     await fireEvent.press(screen.getByTestId("details-save"));
-    expect(await screen.findByText("Not saved. Something went wrong — try again.")).toBeTruthy();
+    expect(await screen.findByText("Not saved. Something went wrong. Try again.")).toBeTruthy();
   });
 
   it("a closed account cannot change its details (0086), and is told so", async () => {

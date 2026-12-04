@@ -129,10 +129,10 @@ export default function Profile() {
           <View style={styles.detailRows} testID="profile-details">
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Contact phone</Text>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={details.data?.phone ? styles.value : styles.missing} selectable>
-              {details.isError && !details.data ? "Couldn't load" : details.data ? details.data.phone ?? "Not added yet — needed to book a court" : "…"}
+              {details.isError && !details.data ? "Couldn't load" : details.data ? details.data.phone ?? "Not added yet. Needed to book a court." : "…"}
             </Text>
             {missing.includes("name") && details.data ? (
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.missing}>Add your name — clubs see it on your bookings.</Text>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.missing}>Add your name. Clubs see it on your bookings.</Text>
             ) : null}
           </View>
           <Button label={missing.length ? "Add your details" : "Edit your details"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-edit-details" />
@@ -154,7 +154,7 @@ export default function Profile() {
                 ))}
               </View>
             ) : (
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Add the sports you play, then a level for each. Optional — it helps you find games that suit you.</Text>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Add the sports you play, then a level for each. Optional. It helps you find games that suit you.</Text>
             )}
             <Button label={details.data?.sports.length ? "Change sports" : "Add sports"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-sports" />
           </View>

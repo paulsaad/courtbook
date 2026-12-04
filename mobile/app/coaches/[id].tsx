@@ -83,7 +83,7 @@ export default function Coach() {
                   <View key={d.day} style={styles.dayRow} accessible accessibilityLabel={`${shortDate(d.day)}: ${d.times.length ? d.times.join(", ") : "no times"}`}>
                     <Text variant="secondary" style={styles.day}>{shortDate(d.day)}</Text>
                     <View style={styles.times}>
-                      {d.times.length === 0 ? <Text variant="secondary">—</Text>
+                      {d.times.length === 0 ? <Text variant="secondary">No times</Text>
                         : d.times.map((t) => <View key={t} style={styles.time}><Text style={styles.timeText}>{t}</Text></View>)}
                     </View>
                   </View>
