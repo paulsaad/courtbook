@@ -9,7 +9,7 @@ describe("cancellation wording: the court's free cancellation and the MatchSlot 
     const t = cancellationText("fee_online", "1.00", 6);
     expect(t).toEqual({
       label: "Court cancellation",
-      value: "Free until 6 h before. The MatchSlot fee is not refunded if you cancel",
+      value: "The court is free to cancel until 6 h before. The MatchSlot booking fee is not refunded if you cancel",
       stat: "Free court cancellation",
       head: "Court free to cancel up to 6 h before",
     });
@@ -25,10 +25,11 @@ describe("cancellation wording: the court's free cancellation and the MatchSlot 
   test.each(["simulated", "whish", null])("%s (paid online in full): the existing rule is unchanged", (mode) => {
     expect(cancellationText(mode, 1, 6)).toEqual({ label: "Free cancellation", value: "Until 6 h before; no refund after", stat: "Free cancellation", head: "Free cancellation up to 6 h before" });
   });
-  test("the booking screen's row: court and fee told apart only when the fee is kept", () => {
-    expect(bookingCancelRow(true, true, 6)).toEqual({ label: "Court cancellation", note: "6 hours before you play. The MatchSlot fee is not refunded if you cancel" });
-    expect(bookingCancelRow(false, true, 6)).toEqual({ label: "Cancellation", note: "6 hours before you play" });
-    expect(bookingCancelRow(true, false, 6)).toEqual({ label: "Court cancellation", note: "Less than 6 h before start. Please tell the club" });
+  test("the booking screen's row, as the website's ticket: court and fee told apart; the fee sentence once paid", () => {
+    expect(bookingCancelRow(true, true, 6, true)).toEqual({ label: "Court cancellation", note: "6 hours before you play. The MatchSlot booking fee is not refunded if you cancel" });
+    expect(bookingCancelRow(true, true, 6, false)).toEqual({ label: "Court cancellation", note: "6 hours before you play" });
+    expect(bookingCancelRow(false, true, 6, true)).toEqual({ label: "Cancellation", note: "6 hours before you play" });
+    expect(bookingCancelRow(true, false, 6, true)).toEqual({ label: "Court cancellation", note: "Less than 6 h before start. Please tell the club. The MatchSlot booking fee is not refunded if you cancel" });
     expect(bookingCancelRow(false, false, 6)).toEqual({ label: "Cancellation", note: "Less than 6 h before start. Please tell the club" });
   });
   test("no em dash in any of it", () => {

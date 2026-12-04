@@ -52,7 +52,7 @@ describe("M12 booking screen: a fee_online booking after cancellation (#99 resol
     // 4 Dec visual review: "Free until" is the court's; the MatchSlot fee is said to be kept
     expect(screen.getByText("Court cancellation")).toBeTruthy();
     expect(screen.queryByText("Cancellation")).toBeNull();
-    expect(screen.getByText("6 hours before you play. The MatchSlot fee is not refunded if you cancel")).toBeTruthy();
+    expect(screen.getByText("6 hours before you play. The MatchSlot booking fee is not refunded if you cancel")).toBeTruthy();
   });
   it("confirmed at the desk: the plain cancellation row, no fee mentioned", async () => {
     mockPay.current = { isSuccess: true, isError: false, data: null };

@@ -86,7 +86,7 @@ export default function Booking() {
   const price = Number(b.price_usd ?? 0);
   const fee = Number(b.fee_usd ?? 0);
   // 4 Dec visual review: at a fee_online booking with a fee, "Free until" is the court's; the MatchSlot fee is kept (D1)
-  const cancelRow = bookingCancelRow(feeOnly && fee > 0, freeCancel, b.club.cancel_cutoff_hours);
+  const cancelRow = bookingCancelRow(feeOnly && fee > 0, freeCancel, b.club.cancel_cutoff_hours, pay.data?.status === "paid");
 
   function confirmCancel() {
     const msg = deskLike
