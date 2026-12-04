@@ -37,7 +37,7 @@ export function AgeGate() {
           <>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.title} accessibilityRole="header">Are you 18 or over?</Text>
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>
-              {APP_NAME} is for people aged 18 and over. We ask once and keep only your answer and when you gave it — no date of birth.
+              {APP_NAME} is for people aged 18 and over. We ask once and keep only your answer and when you gave it, never your date of birth.
             </Text>
             <Button label="Yes, I am 18 or over" busy={busy} testID="age-yes" onPress={async () => {
               setBusy(true); setProblem(null);

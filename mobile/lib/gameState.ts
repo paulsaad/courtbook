@@ -94,8 +94,8 @@ export function gameView(d: GameDetail, how: OutHow = "unknown"): GameView {
   const banners: Banner[] = [];
   // The organiser reads "until you decide", not their own name (A17 acceptance, 2 Dec).
   if (courtLost) banners.push({ kind: "court_lost", tone: "warn", text: `The court booking for this game was cancelled. Joining is paused until ${role === "organiser" ? "you decide" : `${org === "The organiser" ? "the organiser" : org} decides`}.` });
-  if (role === "pending") banners.push({ kind: "pending", tone: "warn", text: `Request sent — ${org} will accept or decline.` });
-  if (role === "waiting") banners.push({ kind: "waiting", tone: "warn", text: `The game is full. You're on the waiting list — ${org} can still add you if a place opens.` });
+  if (role === "pending") banners.push({ kind: "pending", tone: "warn", text: `Request sent. ${org} will accept or decline.` });
+  if (role === "waiting") banners.push({ kind: "waiting", tone: "warn", text: `The game is full. You're on the waiting list. ${org} can still add you if a place opens.` });
   if (role === "accepted") banners.push({ kind: "accepted", tone: "ok", text: "You're in." });
   if (role === "declined") banners.push({ kind: "declined", tone: "plain", text:
     how === "removed" ? "The organiser removed you from this game."

@@ -272,9 +272,9 @@ describe("chat accessibility: actions that touch reaches by long press (release 
     await show(game, []);
     await fireEvent.changeText(await screen.findByLabelText("Message the group"), "Running late");
     await fireEvent.press(screen.getByTestId("chat-send"));
-    expect(await screen.findByText("Couldn't confirm it was sent — tap to retry")).toBeTruthy();
+    expect(await screen.findByText("Couldn't confirm it was sent. Tap to retry.")).toBeTruthy();
     expect(screen.queryByText(/Not sent/)).toBeNull();   // no answer: it may have arrived (2 Dec)
-    const bubble = screen.getByLabelText(/^You, .*: Running late\. Couldn't confirm it was sent — tap to retry$/);
+    const bubble = screen.getByLabelText(/^You, .*: Running late\. Couldn't confirm it was sent. Tap to retry.$/);
     expect(bubble.props.accessibilityRole).toBe("button");
     expect(bubble.props.accessibilityHint).toBe("Sends it again");
     expect(action(bubble)).toBeUndefined();

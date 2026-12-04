@@ -108,8 +108,8 @@ describe("views that come and go", () => {
   it.each([
     ["confirmed", "Your booking went through", true],
     ["cancelled", "Booking made, then cancelled", false],
-    ["expired", "Not booked — the hold expired", false],
-    ["pending", "Court held — waiting for payment", false],
+    ["expired", "Not booked because the hold expired", false],
+    ["pending", "Court held, waiting for payment", false],
     ["something_new", "Check this booking", false],
   ] as const)("a found booking that is %s: \"%s\", seen and heard", async (status, title, ok) => {
     expect(foundTitle(status)).toEqual({ title, ok });

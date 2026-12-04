@@ -76,7 +76,7 @@ export default function Pay() {
     } else if (r.kind === "offline") {
       if (!quiet) setProblem("You're offline. Reconnect, then tap Check payment.");
     } else if (r.kind === "unknown") {
-      if (!quiet) setProblem(`We couldn't reach ${APP_NAME}. Your payment is safe — check again in a moment.`);
+      if (!quiet) setProblem(`We couldn't reach ${APP_NAME}. Your payment is safe. Check again in a moment.`);
     }
   }, [ctl, userId, paymentId, queryClient, p.id]);
 
@@ -151,7 +151,7 @@ export default function Pay() {
     if (latestUser.current !== who || r.kind === "account-changed") return;   // nothing sent, nothing shown
     if (r.kind === "busy") { setBusy(null); return; }
     if (r.kind === "offline") { setBusy(null); setProblem("You're offline, so nothing was sent. Reconnect and try again."); return; }
-    if (r.kind === "not-saved") { setBusy(null); setProblem("Your phone couldn't save this payment safely, so nothing was sent. Try again — if it keeps happening, restart the app."); return; }
+    if (r.kind === "not-saved") { setBusy(null); setProblem("Your phone couldn't save this payment safely, so nothing was sent. Try again. If it keeps happening, restart the app."); return; }
     if (r.kind === "redirect") {
       // The page is the provider's, opened in the system browser (Custom Tab). Whatever happens there — paid, closed,
       // the app killed — the answer comes from the server afterwards, not from how the page was left.
@@ -159,7 +159,7 @@ export default function Pay() {
         await WebBrowser.openAuthSessionAsync(r.url, Linking.createURL("payment-return"));
       } catch {
         if (latestUser.current !== who) return;
-        setProblem("The payment page couldn't be opened. Nothing was charged by opening it — tap Check payment.");
+        setProblem("The payment page couldn't be opened. Nothing was charged by opening it. Tap Check payment.");
       }
       if (latestUser.current !== who) return;                          // back from the page as another account
       setBusy(null);
