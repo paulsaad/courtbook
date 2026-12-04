@@ -115,6 +115,9 @@ try {
       await page.waitForTimeout(500);
       if (action === "code") { await page.fill('input[type="email"]', "player@example.com"); await page.getByText("Email me a sign-in code").click(); await page.waitForTimeout(600); }
       else if (action) await act(page, action);
+      // a full-page desktop capture starts from the top, so the fixed bar is drawn where a person sees it (an action such
+      // as choosing a time can scroll the window, and a full-page capture draws fixed parts at the current scroll offset)
+      if (action !== "scroll" && vp === "desktop") { await page.evaluate(() => window.scrollTo(0, 0)); await page.mouse.move(1, 1); await page.waitForTimeout(300); }
       // a scrolled view is the viewport itself: it shows what stays fixed (the bars) over the moved content
       await page.screenshot({ path: path.join(SHOTS, `${key}-${vp}.png`), fullPage: action !== "scroll" });
       if (vp === "desktop") {
