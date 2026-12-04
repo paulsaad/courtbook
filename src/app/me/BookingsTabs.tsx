@@ -6,17 +6,39 @@ import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@/lib/time";
 import { agendaPill, type AgendaRow } from "@/lib/agenda";
 import { gameTitle } from "@/lib/noticeText";
+import { knownPrice, usdShort } from "@/lib/courtPrice";
 
-export type CourtTerms = { price: number; atDesk: boolean; cutoffHours: number };
+/** The court's terms: `price` and `fee` are the booking's own (bookings.price_usd, fee_usd); `paid` is what its payment
+ *  record says was paid through MatchSlot (none: no payment row, everything at the club; fee_only: only the booking
+ *  fee; online: the booking was paid in the app); `cutoffHours` is the club's. */
+export type CourtTerms = { price: number | null; fee: number; paid: "none" | "fee_only" | "online"; cutoffHours: number };
 
 function Pill({ r }: { r: AgendaRow }) { const [label, cls] = agendaPill(r); return <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${cls}`}>{label}</span>; }
 
-/** "Pay $30 at the club · free cancellation until Fri 14:00", from the booking's own club rules. */
+/**
+ * The court line of an upcoming booking, the same rules and words as the app (Aux, #199, 4 Dec, late):
+ * - nothing paid through MatchSlot (a desk club, or fee-online with a $0 fee): "Pay $30 at the club · free cancellation
+ *   until Fri 14:00"; no price (or 0): "Pay at the club · …", never "$0";
+ * - the booking fee paid online (fee_only, fee above 0): the court's cancellation kept apart from the non-refundable fee:
+ *   "Pay $30 at the club · court free to cancel until Fri 14:00 · booking fee not refundable";
+ * - paid in the app: "Free cancellation until Fri 14:00";
+ * Taken from the booking's own payment record, as the booking page, so a club that changed its mode since does not
+ * change what this booking says.
+ * - past the cutoff: "… · inside the cancellation cutoff" (with a fee: "inside the court's cancellation cutoff · booking
+ *   fee not refundable").
+ */
 export function courtLine(r: AgendaRow, t: CourtTerms | undefined, now: number): string | null {
   if (!t) return null;
-  const pay = t.atDesk ? `Pay $${t.price % 1 === 0 ? t.price : t.price.toFixed(2)} at the club` : null;
+  const atClub = t.paid !== "online";
+  const feeKept = t.paid === "fee_only" && t.fee > 0;
+  const price = knownPrice(t.price);
+  const pay = atClub ? (price === null ? "Pay at the club" : `Pay ${usdShort(price)} at the club`) : null;
   const cutoff = new Date(new Date(r.start_at).getTime() - t.cutoffHours * 3600_000);
-  const cancel = cutoff.getTime() > now ? `free cancellation until ${formatInTimeZone(cutoff, r.timezone, "EEE HH:mm")}` : "inside the cancellation cutoff";
+  const until = formatInTimeZone(cutoff, r.timezone, "EEE HH:mm");
+  const open = cutoff.getTime() > now;
+  const cancel = feeKept
+    ? `${open ? `court free to cancel until ${until}` : "inside the court's cancellation cutoff"} · booking fee not refundable`
+    : open ? `free cancellation until ${until}` : "inside the cancellation cutoff";
   return pay ? `${pay} · ${cancel}` : cancel.charAt(0).toUpperCase() + cancel.slice(1);
 }
 

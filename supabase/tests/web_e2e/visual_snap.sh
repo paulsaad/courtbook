@@ -104,6 +104,13 @@ insert into match_messages (match_id, profile_id, body, created_at) values
   ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'Is it doubles or singles?', now() - interval '1 day 1 hour 49 minutes'),
   ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000005', 'Doubles. One more player and we are full.', now() - interval '40 minutes'),
   ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'See you at the desk at 19:50.', now() - interval '12 minutes');
+-- a booking the club made at its desk for Omar with no price on it (four days ahead): the Bookings row and the booking
+-- page must say "Pay at the club" and "Set by the club", never "$0" (Aux, #199)
+insert into bookings (club_id, court_id, player_id, status, source, start_at, end_at, price_usd, fee_usd, created_by)
+select c.id, k.id, 'e2e00000-0000-4000-8000-000000000005', 'confirmed', 'staff',
+       (((now() at time zone 'Asia/Beirut')::date + 4) + time '19:00') at time zone 'Asia/Beirut',
+       (((now() at time zone 'Asia/Beirut')::date + 4) + time '20:00') at time zone 'Asia/Beirut', null, 0, 'e2e00000-0000-4000-8000-000000000001'
+from clubs c join courts k on k.club_id = c.id where c.slug = 'batroun' and k.name = 'Padel 3';
 -- populated Games, Coaches and Notifications for the visual review (made-up people, local only)
 with c as (select id from clubs where slug = 'batroun'), d as (select (now() at time zone 'Asia/Beirut')::date as t)
 insert into matches (club_id, sport, organizer_id, start_at, end_at, players_needed, status, join_mode, level_min, level_max, note)
@@ -129,4 +136,7 @@ insert into notifications (profile_id, kind, match_id, actor_id, body, created_a
   ('e2e00000-0000-4000-8000-000000000005', 'player_joined', '$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'Joe Joiner joined your match', now() - interval '1 day 2 hours', now() - interval '1 day'),
   ('e2e00000-0000-4000-8000-000000000005', 'match_cancelled', null, 'e2e00000-0000-4000-8000-000000000007', 'Match cancelled by the organizer', now() - interval '2 days', now() - interval '2 days');
 SQL
+NOPRICE=$($PSQL -At -d "$API_DB" -c "select id from bookings where player_id = 'e2e00000-0000-4000-8000-000000000005' and price_usd is null and source = 'staff' limit 1")
+[ -n "$NOPRICE" ] || { echo "no-price fixture failed"; exit 2; }
+export PREVIEW_IDS="${PREVIEW_IDS%\}},\"noprice\":\"$NOPRICE\"}"
 node supabase/tests/web_e2e/visual_snap.mjs

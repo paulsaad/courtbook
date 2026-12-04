@@ -9,8 +9,9 @@ export type { AgendaRow } from "@/lib/agenda";
 
 /**
  * Bookings: one chronological agenda (Paul, 4 Dec: option A, as the app). Upcoming / Past and cancelled, filters All /
- * Courts / Games. Court rows carry the real terms of THEIR club: how to pay (only "Pay at the club" for desk clubs; other
- * modes say nothing here, the booking page has the payment record) and the cancellation deadline from the club's cutoff.
+ * Courts / Games. Court rows carry the real terms of THEIR booking and club: the price paid at the club (desk and fee-online clubs;
+ * never "$0"), the cancellation deadline from the club's cutoff, and a non-refundable booking fee kept apart from the
+ * court's free cancellation (courtLine, the same rules as the app).
  */
 export default async function MyCourtBook() {
   const supabase = await createClient();
@@ -26,9 +27,15 @@ export default async function MyCourtBook() {
   const courtIds = upcoming.filter((r) => r.kind === "booking").map((r) => r.id);
   const terms: Record<string, CourtTerms> = {};
   if (courtIds.length) {
-    const [{ data: b }] = allLoaded([await supabase.from("bookings").select("id, price_usd, clubs(payment_mode, cancel_cutoff_hours)").in("id", courtIds)], "your bookings");
-    for (const r of (b ?? []) as unknown as { id: string; price_usd: number | string | null; clubs: { payment_mode: string; cancel_cutoff_hours: number } | null }[]) {
-      if (r.clubs) terms[r.id] = { price: Number(r.price_usd ?? 0), atDesk: r.clubs.payment_mode === "at_desk", cutoffHours: r.clubs.cancel_cutoff_hours };
+    // what was paid through MatchSlot decides the words, as on the booking page, not the club's mode today (it may have
+    // changed since): no payment row, everything at the club; fee_only, court at the club and the fee kept; else online
+    const [{ data: b }, { data: p }] = allLoaded(await Promise.all([
+      supabase.from("bookings").select("id, price_usd, fee_usd, clubs(cancel_cutoff_hours)").in("id", courtIds),
+      supabase.from("payments").select("booking_id, kind").in("booking_id", courtIds),
+    ]), "your bookings");
+    const paid = new Map(((p ?? []) as { booking_id: string; kind: string | null }[]).map((x) => [x.booking_id, x.kind === "fee_only" ? "fee_only" as const : "online" as const]));
+    for (const r of (b ?? []) as unknown as { id: string; price_usd: number | string | null; fee_usd: number | string | null; clubs: { cancel_cutoff_hours: number } | null }[]) {
+      if (r.clubs) terms[r.id] = { price: r.price_usd === null ? null : Number(r.price_usd), fee: Number(r.fee_usd ?? 0), paid: paid.get(r.id) ?? "none", cutoffHours: r.clubs.cancel_cutoff_hours };
     }
   }
   return <BookingsTabs upcoming={upcoming} past={past} terms={terms} now={now} />;

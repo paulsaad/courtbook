@@ -10,6 +10,8 @@
  * second component and then disagrees with the first.
  */
 
+import { knownPrice } from "./courtPrice";
+
 export type PaymentMode = "simulated" | "at_desk" | "fee_online";
 
 export type FeeSummary = {
@@ -60,19 +62,21 @@ export function bookingPanelText(i: {
 }): PanelText {
   const money = (v: number) => `$${v.toFixed(2)}`;
   const court = i.courtUsd === null ? "…" : money(i.courtUsd);
+  // paid at the club, a price of 0 is a price the club has not set: never "$0.00" (Aux, #199); still loading stays "…"
+  const atClub = i.courtUsd === null ? "…" : knownPrice(i.courtUsd) === null ? "Set by the club" : money(i.courtUsd);
   const fee = Number(i.serviceFeeUsd);
   const action = (ready: string) => (i.busy ? "Reserving…" : !i.signedIn ? "Sign in to reserve" : ready);
   if (i.mode === "at_desk" || (i.mode === "fee_online" && !(fee > 0))) {
     return {
       priceLine: "Pay at the club",
-      total: court,
+      total: atClub,
       button: action("Reserve: you pay at the club"),
       footnote: `Confirmed straight away · nothing is paid through the app · free cancellation until ${i.cutoffHours} h before`,
     };
   }
   if (i.mode === "fee_online") {
     return {
-      priceLine: `Court ${court} at the club + booking fee now`,
+      priceLine: atClub === "Set by the club" ? "Court price at the club + booking fee now" : `Court ${atClub} at the club + booking fee now`,
       total: money(fee),
       button: action(`Reserve and pay the ${money(fee)} booking fee`),
       footnote: `Slot held ${i.holdMinutes} minutes while you pay the booking fee · it is not refunded if you cancel`,

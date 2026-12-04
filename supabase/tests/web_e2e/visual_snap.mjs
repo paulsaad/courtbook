@@ -53,6 +53,8 @@ const PAGES = [
   ["game", "Game", "player", `/matches/${ids.match}`, null, true],
   ["bookings", "Bookings", "player", "/me", null, true],
   ["booking", "Booking", "player", `/bookings/${ids.booking}`, null, true],
+  ["booking-noprice", "Booking made at the club, no price", "player", `/bookings/${ids.noprice}`, null, true],
+  ["booking-fee", "Booking with a booking fee paid online", "player", "/bookings/e2e0f000-0000-4000-8000-000000000001", null, true],
   ["notifications", "Notifications", "player", "/notifications", null, true],
   ["coaches", "Coaches", "player", "/coaches", null, true],
 ];
