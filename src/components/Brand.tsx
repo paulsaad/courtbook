@@ -28,11 +28,11 @@ export function Wordmark({ size = 24 }: { size?: number }) {
 
 export function BrandBanner({ className = "" }: { className?: string }) {
   return (
-    <Image src="/brand/matchslot-website-a.png" width={1000} height={260} priority alt="MatchSlot — Find, Book, Play"
+    <Image src="/brand/matchslot-website-a.png" width={1000} height={260} priority alt="MatchSlot: Find, Book, Play"
       className={`h-auto w-full max-w-[420px] rounded-2xl ${className}`} />
   );
 }
 
 export function BrandLogoLight({ size = 156 }: { size?: number }) {
-  return <Image src="/brand/matchslot-emerald-b.png" width={size} height={size} priority alt="MatchSlot — Find, Book, Play" className="self-center" />;
+  return <Image src="/brand/matchslot-emerald-b.png" width={size} height={size} priority alt="MatchSlot: Find, Book, Play" className="self-center" />;
 }

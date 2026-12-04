@@ -46,7 +46,7 @@ describe("M5 legal pages: public, structured, honest about what is not final", (
       const { container } = render(p.el());
       const marks = container.querySelectorAll("mark[data-pending]");
       if (LEGAL_STATUS === "draft") {
-        expect(container.querySelector('aside[aria-label="Draft notice"]')?.textContent).toMatch(/Draft for review — not yet in force/);
+        expect(container.querySelector('aside[aria-label="Draft notice"]')?.textContent).toMatch(/Draft for review, not yet in force/);
         expect(marks.length).toBeGreaterThan(0);
         for (const m of marks) expect(["decision", "legal", "proposed"]).toContain(m.getAttribute("data-pending"));
         expect(p.meta.robots).toEqual({ index: false, follow: false });

@@ -81,7 +81,7 @@ export default function MatchBoard({ club, rows, myBookings, sports, sportNames 
           {myBookings.length > 0 && (
             <label className="flex flex-col gap-1 text-sm">Link one of your bookings (optional)
               <select className={input} value={f.bookingId} onChange={(e) => setF({ ...f, bookingId: e.target.value })}>
-                <option value="">No booking yet — just a time</option>
+                <option value="">No booking yet, just a time</option>
                 {myBookings.map((b) => <option key={b.id} value={b.id}>{formatInTimeZone(new Date(b.start_at), club.timezone, "EEE d MMM HH:mm")}–{hhmm(b.end_at, club.timezone)} · {b.courts?.name}</option>)}
               </select>
             </label>

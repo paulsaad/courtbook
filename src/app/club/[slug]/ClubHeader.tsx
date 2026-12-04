@@ -33,7 +33,7 @@ export default function ClubHeader({ club, tab, signedIn = false }: { club: Club
           pixels once a listing scales it down, so it cannot be what carries this. */}
       {club.is_demo && (
         <p className="mt-1 inline-block rounded-full bg-sand-soft px-3 py-1 text-xs font-semibold text-sand">
-          Fictional demo club — this venue does not exist
+          Fictional demo club: this venue does not exist
         </p>
       )}
       <p className="text-sm text-muted">

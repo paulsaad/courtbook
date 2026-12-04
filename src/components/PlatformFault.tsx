@@ -12,8 +12,8 @@ function Summary({ b }: { b: FaultBooking }) {
   const tz = b.clubs?.timezone ?? "Asia/Beirut";
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-grid p-3" data-testid="fault-summary">
-      <dt className="text-muted">Club</dt><dd>{b.clubs?.name ?? "—"}</dd>
-      <dt className="text-muted">Court</dt><dd>{b.courts?.name ?? "—"}</dd>
+      <dt className="text-muted">Club</dt><dd>{b.clubs?.name ?? "Unknown"}</dd>
+      <dt className="text-muted">Court</dt><dd>{b.courts?.name ?? "Unknown"}</dd>
       <dt className="text-muted">When</dt><dd>{formatInTimeZone(new Date(b.start_at), tz, "EEE d MMM yyyy, HH:mm")}–{formatInTimeZone(new Date(b.end_at), tz, "HH:mm")}</dd>
       <dt className="text-muted">Status</dt><dd>{statusText(b.status)}</dd>
       <dt className="text-muted">MatchSlot fee</dt><dd>{feeText(b)}</dd>

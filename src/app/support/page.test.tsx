@@ -39,7 +39,7 @@ describe("public support page (App Store Support URL)", () => {
   });
 
   it("is public and indexable: reads no session, cookie or database", () => {
-    expect(metadata.title).toBe("Support — MatchSlot");
+    expect(metadata.title).toBe("Support · MatchSlot");
     expect("robots" in metadata).toBe(false);
     for (const f of ["src/app/support/page.tsx", "src/components/legal.tsx", "src/lib/legal.ts"]) {
       expect(readFileSync(f, "utf8")).not.toMatch(/supabase|getUser|cookies\(|headers\(|redirect\(|"use client"|useEffect|fetch\(/);

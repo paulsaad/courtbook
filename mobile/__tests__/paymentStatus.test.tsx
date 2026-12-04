@@ -112,7 +112,7 @@ describe("booking page at a club that takes payment in the app", () => {
     expect(await screen.findByText("The time to pay ran out")).toBeTruthy();
     expect(screen.getByText("PAYMENT WINDOW EXPIRED")).toBeTruthy();         // red badge, as a cancelled status
     expect(screen.queryByText(/charged|not paid/i)).toBeNull();
-    expect(screen.getByText("NOT BOOKED — THE HOLD EXPIRED")).toBeTruthy();   // status badge, in red
+    expect(screen.getByText("NOT BOOKED BECAUSE THE HOLD EXPIRED")).toBeTruthy();   // status badge, in red
     expect(screen.queryByText("Paid")).toBeNull();
     expect(screen.queryByText("Inside the cutoff")).toBeNull();
     expect(screen.queryByText("Cancel booking")).toBeNull();

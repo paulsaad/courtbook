@@ -21,8 +21,8 @@ export type CheckoutTerms = {
 export function feeOnlyCheckout(o: { price: number; fee: number; cutoffHours: number; clubName: string }): CheckoutTerms {
   return {
     lines: [
-      { label: `Court — pay ${o.clubName} at the club`, amount: usd(o.price) },
-      { label: "Booking fee — pay online now", amount: usd(o.fee) },
+      { label: `Court: pay ${o.clubName} at the club`, amount: usd(o.price) },
+      { label: "Booking fee: pay online now", amount: usd(o.fee) },
     ],
     total: { label: "Total for this booking", amount: usd(o.price + o.fee) },
     conditions: [
@@ -57,14 +57,14 @@ export const NOT_CONFIRMED_NOTE = "If you were charged, the fee will be refunded
 export function bookingFeeLine(paymentStatus: string | null | undefined, fee: number, feeNotTaken = false): { label: string; amount: string; note?: string } {
   const amount = usd(fee);
   switch (paymentStatus) {
-    case "paid": return { label: "Booking fee — paid online", amount };
-    case "refund_due": return { label: "Booking fee — refund due", amount };
-    case "refunded": return { label: "Booking fee — refunded", amount };
-    case "pending": return { label: "Booking fee — not confirmed yet", amount };
+    case "paid": return { label: "Booking fee: paid online", amount };
+    case "refund_due": return { label: "Booking fee: refund due", amount };
+    case "refunded": return { label: "Booking fee: refunded", amount };
+    case "pending": return { label: "Booking fee: not confirmed yet", amount };
     case "failed": case "expired":
       // verified non-payment, or an uncertain outcome: never the first without the evidence (review of bfdb39d)
-      return feeNotTaken ? { label: "Booking fee — not charged", amount } : { label: "Booking fee — not confirmed", amount, note: NOT_CONFIRMED_NOTE };
-    default: return { label: "Booking fee — status unknown", amount };
+      return feeNotTaken ? { label: "Booking fee: not charged", amount } : { label: "Booking fee: not confirmed", amount, note: NOT_CONFIRMED_NOTE };
+    default: return { label: "Booking fee: status unknown", amount };
   }
 }
 

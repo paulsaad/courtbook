@@ -35,8 +35,8 @@ export default function AgeForm({ next }: { next: string }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-4 p-5 pt-12">
       <h1 className="text-2xl font-extrabold tracking-tight">Are you 18 or over?</h1>
-      <p className="text-[15px]">MatchSlot is for people aged 18 and over. We ask once and keep only your answer and when you gave it —
-        no date of birth.</p>
+      <p className="text-[15px]">MatchSlot is for people aged 18 and over. We ask once and keep only your answer and when you gave it,
+        not your date of birth.</p>
       <button type="button" onClick={confirm} disabled={busy} className="btn btn-primary">{busy ? "Saving…" : "Yes, I am 18 or over"}</button>
       <button type="button" onClick={() => setUnder(true)} disabled={busy} className="btn btn-secondary">No, I am under 18</button>
       {error && <p role="alert" className="text-sm text-cedar">{error}</p>}

@@ -51,7 +51,7 @@ describe("confirmed booking with an extra charge owed back", () => {
   it("shows the booking AND the refund due; never 'being refunded'", async () => {
     booking = make("confirmed"); money = ok([row("USD", 1, 1, 0)]);
     await page();
-    expect(text("fee-line")).toBe("Booking fee — paid online$1.00");
+    expect(text("fee-line")).toBe("Booking fee: paid online$1.00");
     expect(text("refunds")).toContain("Refund due to you$1.00");
     expect(screen.getByText("Pay at the club")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/being refunded|on its way/);
@@ -73,13 +73,13 @@ describe("confirmed booking with an extra charge owed back", () => {
 
 // the review's matrix: cancelled bookings, each payment state, with and without an additional charge
 describe.each([
-  ["pending", "Booking fee — not confirmed yet"],
+  ["pending", "Booking fee: not confirmed yet"],
   // no attempt at all: nothing was ever sent to the provider, so "not charged" (0109 M1); with attempts: see below
-  ["expired", "Booking fee — not charged"],
-  ["failed", "Booking fee — not charged"],
-  ["paid", "Booking fee — paid online"],
-  ["refund_due", "Booking fee — refund due"],
-  ["refunded", "Booking fee — refunded"],
+  ["expired", "Booking fee: not charged"],
+  ["failed", "Booking fee: not charged"],
+  ["paid", "Booking fee: paid online"],
+  ["refund_due", "Booking fee: refund due"],
+  ["refunded", "Booking fee: refunded"],
 ])("cancelled booking, payment %s", (status, feeText) => {
   it("the fee line follows the payment record; the court is not 'pay at the club'", async () => {
     booking = make("cancelled"); payStatus = status; money = ok([]);
@@ -105,19 +105,19 @@ describe.each(["failed", "expired"])("cancelled booking, payment %s", (status) =
   it("every attempt refused or expired by the provider: 'not charged'", async () => {
     booking = make("cancelled"); payStatus = status; attempts = [{ status: "failed", end_reason: "provider_failed" }, { status: "expired", end_reason: "provider_expired" }];
     await page();
-    expect(text("fee-line")).toBe("Booking fee — not charged$1.00");
+    expect(text("fee-line")).toBe("Booking fee: not charged$1.00");
     expect(text("fee-note")).toBeNull();
   });
   it("CourtBook's own timeout: 'not confirmed', with the refund promise; never 'not charged'", async () => {
     booking = make("cancelled"); payStatus = status; attempts = [{ status: "expired", end_reason: "unknown_timeout" }];
     await page();
-    expect(text("fee-line")).toBe("Booking fee — not confirmed$1.00");
+    expect(text("fee-line")).toBe("Booking fee: not confirmed$1.00");
     expect(text("fee-note")).toBe("If you were charged, the fee will be refunded.");
   });
   it("evidence of no charge but money owed back: 'not confirmed'", async () => {
     booking = make("cancelled"); payStatus = status; attempts = [{ status: "failed", end_reason: "provider_failed" }]; money = ok([row("USD", 0, 1, 0)]);
     await page();
-    expect(text("fee-line")).toBe("Booking fee — not confirmed$1.00");
+    expect(text("fee-line")).toBe("Booking fee: not confirmed$1.00");
   });
 });
 

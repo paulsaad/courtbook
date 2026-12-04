@@ -126,7 +126,7 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
               {c.next_free_at ? (
                 <Link href={`/club/${c.slug}?at=${encodeURIComponent(c.next_free_at)}&court=${c.next_free_court_id ?? ""}`} className="rounded-full bg-turf-soft px-3 py-1 font-medium text-turf">Today {formatInTimeZone(new Date(c.next_free_at), TZ, "HH:mm")} · {c.next_free_court} ›</Link>
               ) : (
-                <span className="text-muted">Full today — see other days</span>
+                <span className="text-muted">Full today. See other days</span>
               )}
               <Link href={`/club/${c.slug}/coaches`} className="text-action">Coaches</Link>
             </div>

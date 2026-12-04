@@ -29,12 +29,12 @@ export function feeSummary(mode: PaymentMode | string | null, serviceFeeUsd: num
   // Simulated is the testing provider: a payment row is written and a fee recorded, but nothing is
   // collected — `payments.collected` stays false and the staff dashboard reports it as test money.
   // Saying "paid online" here would contradict that on the one page a player reads before booking.
-  if (mode === "simulated") return { fee: amount, payment: "Demo payment — no real money is charged." };
+  if (mode === "simulated") return { fee: amount, payment: "Demo payment: no real money is charged." };
   // M12.1: the court is paid at the club; only CourtBook's booking fee is paid online, and it is kept if the player
   // cancels (decision D1). A $0 fee is the pay-at-the-desk path: nothing online at all.
   if (mode === "fee_online") {
     if (!(fee > 0)) return { fee: "None", payment: "Pay the court at the club when you arrive." };
-    return { fee: `${amount}, paid online — not refunded if you cancel`, payment: "Pay the court at the club when you arrive. The booking fee is paid online when you reserve." };
+    return { fee: `${amount}, paid online, not refunded if you cancel`, payment: "Pay the court at the club when you arrive. The booking fee is paid online when you reserve." };
   }
   // Anything else is a live gateway. Keep the online wording for that, and for a mode nobody has
   // taught this function about: overstating a cost is safer than promising free and then charging.
@@ -66,7 +66,7 @@ export function bookingPanelText(i: {
     return {
       priceLine: "Pay at the club",
       total: court,
-      button: action("Reserve — you pay at the club"),
+      button: action("Reserve: you pay at the club"),
       footnote: `Confirmed straight away · nothing is paid through the app · free cancellation until ${i.cutoffHours} h before`,
     };
   }

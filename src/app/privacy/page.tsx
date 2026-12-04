@@ -9,7 +9,7 @@ import { CONTACT_EMAIL, LEGAL_STATUS } from "@/lib/legal";
  * Marked items (Pending) are not final. Do not add a commitment here without the evidence or a decision behind it.
  */
 export const metadata = {
-  title: "Privacy policy — MatchSlot",
+  title: "Privacy policy · MatchSlot",
   robots: LEGAL_STATUS === "draft" ? { index: false, follow: false } : undefined,
 };
 
@@ -182,7 +182,7 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>Change your name, phone number, sports and level in your profile at any time.</li>
           <li>Delete your own chat messages, block players, and remove finished games from your list.</li>
-          <li>Delete your account in the app or on the website (Profile → Delete my account), or by email — see{" "}
+          <li>Delete your account in the app or on the website (Profile → Delete my account), or by email: see{" "}
             <Link href="/delete-account" className="font-semibold text-turf">Delete your account</Link>.</li>
           <li>Ask us at {CONTACT_EMAIL} for a copy of your information or to correct it.{" "}
             <Pending kind="legal">The rights that apply under Lebanese law and how quickly we answer.</Pending></li>
