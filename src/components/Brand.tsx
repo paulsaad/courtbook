@@ -36,3 +36,56 @@ export function BrandBanner({ className = "" }: { className?: string }) {
 export function BrandLogoLight({ size = 156 }: { size?: number }) {
   return <Image src="/brand/matchslot-emerald-b.png" width={size} height={size} priority alt="MatchSlot: Find, Book, Play" className="self-center" />;
 }
+
+/**
+ * Website visual design v1 (approved 4 Dec; standards v1.2). The CANONICAL standalone emblem, shared with the app:
+ * the emblem region of the approved transparent logos, cut above the slogan with no pixel changed (verified in
+ * Brand.test.tsx): `matchslot-emblem-light.png` from 09_Transparent/MatchSlot_Emerald_B (light grounds) and
+ * `matchslot-emblem-dark.png` from 09_Transparent/MatchSlot_White_A (dark grounds). Never an app icon, tile, rounded
+ * square or outline inside the interface; never stretched (the width follows the original 1069 × 906 / 1068 × 906).
+ * The full approved logo (emblem, lettering and slogan as drawn) is for branding screens only: sign-in, 18+, under 18.
+ */
+const EMBLEM = { light: { src: "/brand/matchslot-emblem-light.png", w: 1069 }, dark: { src: "/brand/matchslot-emblem-dark.png", w: 1068 } } as const;
+const EMBLEM_H = 906;
+
+export function EmblemMark({ height, tone, className = "" }: { height: number; tone: "light" | "dark"; className?: string }) {
+  const e = EMBLEM[tone];
+  const width = Math.round((height * e.w) / EMBLEM_H);
+  return <Image src={e.src} width={width} height={height} alt="" aria-hidden="true" priority className={`block shrink-0 ${className}`} style={{ width, height }} />;
+}
+
+/** FIND • BOOK • PLAY: capitals, red separators (signature red: a graphic, not text). Read as words. */
+export function Slogan({ className = "" }: { className?: string }) {
+  const dot = <span aria-hidden="true" className="text-signature" style={{ fontSize: "1.5em", lineHeight: 0, verticalAlign: "-0.12em" }}>•</span>;
+  return <span aria-label="Find, book, play" className={`whitespace-nowrap font-semibold uppercase ${className}`}><span aria-hidden="true">FIND {dot} BOOK {dot} PLAY</span></span>;
+}
+
+/** The desktop top bar's identity: emblem 78 high and MatchSlot at 28, one identity per screen. */
+export function BarLockup() {
+  return (
+    <span className="flex items-center gap-3.5 text-turf">
+      <EmblemMark height={78} tone="light" />
+      <span className="text-[28px] font-bold leading-none tracking-[-0.02em]">MatchSlot</span>
+    </span>
+  );
+}
+
+/** The phone Home header (on dark emerald): emblem 100 high, MatchSlot at 30, the slogan beneath (the chosen variant). */
+export function HomeLockup() {
+  return (
+    <span className="flex items-center gap-3.5 text-white">
+      <EmblemMark height={100} tone="dark" className="-my-1" />
+      <span className="flex flex-col gap-[9px]">
+        <span className="text-[30px] font-bold leading-none tracking-[-0.02em]">MatchSlot</span>
+        <Slogan className="text-[12px] leading-none tracking-[0.22em]" />
+      </span>
+    </span>
+  );
+}
+
+/** The full approved logo for branding screens: White A on dark emerald, Emerald B on light. */
+export function FullLogo({ size, tone, className }: { size: number; tone: "light" | "dark"; className?: string }) {
+  const src = tone === "dark" ? "/brand/matchslot-white-a.png" : "/brand/matchslot-emerald-b.png";
+  // with a className the caller sets the (responsive) width; the height follows the square artwork
+  return <Image src={src} width={size} height={size} priority alt="MatchSlot: Find, Book, Play" className={`block ${className ?? ""}`} style={className ? { height: "auto" } : { width: size, height: size }} />;
+}

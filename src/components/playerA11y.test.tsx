@@ -46,7 +46,7 @@ describe("phone tab bar", () => {
     const { container } = render(<TabBar />);
     await waitFor(() => expect(container.querySelector("nav.fixed.bottom-0")).toBeTruthy());
     const links = [...container.querySelectorAll("nav.fixed.bottom-0 a")];
-    expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([null, "page", null, null]);
+    expect(links.map((a) => a.getAttribute("aria-current"))).toEqual([null, "page", null, null, null]);   // five tabs (decision A, 4 Dec)
     expect(container.querySelector("nav.fixed.bottom-0")!.getAttribute("aria-label")).toBe("Main");
   });
 

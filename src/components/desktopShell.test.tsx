@@ -42,26 +42,30 @@ describe("player navigation", () => {
     await waitFor(() => expect(container.querySelector("nav.fixed.bottom-0")).toBeTruthy());
     const bottom = container.querySelector("nav.fixed.bottom-0")!;
     expect(bottom.className).toContain("lg:hidden");
-    expect([...bottom.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Home", "Courts", "Bookings", "Profile"]);
+    expect([...bottom.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Home", "Courts", "Games", "Bookings", "Profile"]);   // decision A (4 Dec)
     const top = container.querySelector("header")!;
     expect(top.className).toMatch(/(^| )hidden( |$)/);
     expect(top.className).toContain("lg:block");
     const labels = [...top.querySelectorAll("nav a")].map((a) => a.getAttribute("aria-label") ?? a.textContent);
-    expect(labels).toEqual(["MatchSlot home", "Home", "Courts", "Find a game", "Bookings", "Profile", "Notifications"]);
+    expect(labels).toEqual(["MatchSlot home", "Home", "Courts", "Find a game", "Bookings", "Notifications"]);
+    // Profile, Account settings and Sign out are in the account menu (decision B)
+    expect(top.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-label")).toBe("Account");
   });
 
   it("the unread count shows on the desktop bell and on the phone Profile tab", async () => {
     nav.unread = 3;
     const { container } = render(<TabBar />);
     await waitFor(() => expect(screen.getByLabelText("Notifications, 3 unread")).toBeTruthy());
-    expect(container.querySelector('nav.fixed.bottom-0 a[href="/notifications"]')).toBeTruthy();
+    // Profile always opens Profile (decision A); the count is its badge
+    expect(container.querySelector('nav.fixed.bottom-0 a[href="/profile"]')!.getAttribute("aria-label")).toBe("Profile, 3 unread notifications");
+    expect(container.querySelector('nav.fixed.bottom-0 a[href="/notifications"]')).toBeNull();
   });
 
-  it("signed out: no phone tab bar (as before); the desktop bar offers only visitor pages and Sign in", async () => {
+  it("signed out: four phone tabs, the last is Sign in (decision A); the desktop bar offers only visitor pages and Sign in", async () => {
     nav.user = null;
     const { container } = render(<TabBar />);
     await waitFor(() => expect(container.querySelector("header")).toBeTruthy());
-    expect(container.querySelector("nav.fixed.bottom-0")).toBeNull();
+    expect([...container.querySelectorAll("nav.fixed.bottom-0 a")].map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Home", "/"], ["Courts", "/courts"], ["Games", "/play"], ["Sign in", "/login"]]);
     const hrefs = [...container.querySelectorAll("header a")].map((a) => a.getAttribute("href"));
     expect(hrefs).toEqual(["#main", "/", "/", "/courts", "/play", "/login"]);
   });
@@ -184,7 +188,7 @@ describe("page containers: phones keep max-w-md; tablet and desktop widen", () =
     expect(narrow.length).toBeGreaterThan(15);
     for (const { p, c } of narrow) {
       expect(c, p).toMatch(/ md:max-w-2xl/);
-      expect(c, p).toMatch(/ lg:max-w-(\[720px\]|3xl)/);
+      expect(c, p).toMatch(/ lg:max-w-(\[720px\]|\[880px\]|3xl)/);
     }
   });
 });
@@ -214,17 +218,17 @@ describe("a sheet cannot be dismissed while saving (level sheet)", () => {
   });
 });
 
-describe("Home header: one Sign in and one bell per screen size (staging/production review, 21 Nov)", () => {
-  const src = readFileSync("src/app/page.tsx", "utf8");
+describe("Home header: one identity, one Sign in and one bell per screen size (visual design v1, 4 Dec)", () => {
+  const src = readFileSync("src/app/page.tsx", "utf8") + readFileSync("src/components/HomeClient.tsx", "utf8");
   const top = readFileSync("src/components/TabBar.tsx", "utf8");
-  it("signed out: the Sign in beside the heading is for phones and tablets; the desktop top bar has its own", () => {
-    expect(src).toMatch(/<Link href="\/login" className="[^"]*\blg:hidden\b[^"]*">Sign in<\/Link>/);
-    expect(src).toMatch(/<Link href="\/login" className="[^"]*focus-visible:outline-2[^"]*">Sign in<\/Link>/);   // keyboard focus visible
-    expect(src).toMatch(/<Link href="\/login" className="[^"]*\bmin-h-11\b[^"]*">Sign in<\/Link>/);          // 44 px tap target
-    expect(top).toMatch(/hidden h-16 [^"]*lg:block/);                                        // the top bar exists only from 1024 px
+  it("the phone Home header has the lockup (emblem, MatchSlot, slogan) only below 1024 px; the desktop bar has its own", () => {
+    expect(src).toMatch(/<div className="lg:hidden"><HomeLockup \/><\/div>/);
+    expect(top).toMatch(/hidden h-24 [^"]*lg:block/);                                        // the top bar exists only from 1024 px
+    expect(top).toMatch(/<BarLockup \/>/);
+  });
+  it("Sign in is the phone tab bar's last tab when signed out and the desktop bar's button; not repeated on Home", () => {
+    expect(src).not.toMatch(/href="\/login"/);
     expect(top).toMatch(/<Link href="\/login"[^>]*>Sign in<\/Link>/);
   });
-  it("signed in: the bell beside the greeting is for phones and tablets", () => {
-    expect(src).toMatch(/<Link href="\/notifications" aria-label="Activity" className="[^"]*\blg:hidden\b[^"]*">/);
-  });
 });
+
