@@ -353,3 +353,37 @@ describe("Activity marks notices read (mark_notifications_read, own rows)", () =
     expect(screen.getByTestId("notice-n3").props.accessibilityLabel).not.toMatch(/^Unread\./);
   });
 });
+
+// P4 (device test, 5 Dec): no Organiser card repeating the players list; a lower, shorter action bar.
+describe("Game: the organiser is not repeated, and the action bar is compact", () => {
+  const flat = (st: unknown) => jest.requireActual("react-native").StyleSheet.flatten(st);
+  it("a member: the organiser is named once (in Players, with Host); the note stays, under its own heading", async () => {
+    await show(g({ my_status: "accepted" }), PEOPLE);
+    expect(screen.queryByTestId("organiser")).toBeNull();
+    expect(screen.getAllByText("Rami")).toHaveLength(1);
+    expect(screen.getByText("Host")).toBeTruthy();
+    expect(screen.getByTestId("organiser-note")).toBeTruthy();
+    expect(screen.getByText("“Friendly doubles, bring balls”")).toBeTruthy();
+  });
+  it("a member, no note: nothing about the organiser beyond the Players row", async () => {
+    await show(g({ my_status: "accepted", note: null }), PEOPLE);
+    expect(screen.queryByTestId("organiser")).toBeNull();
+    expect(screen.queryByTestId("organiser-note")).toBeNull();
+  });
+  it("a non-member (no names): the Organiser card stays, with the name and the note", async () => {
+    await show(g({}), []);
+    expect(screen.getByTestId("organiser")).toBeTruthy();
+    expect(screen.getByText("Rami")).toBeTruthy();
+    expect(screen.getByText("“Friendly doubles, bring balls”")).toBeTruthy();
+  });
+  it("with Leave game under Chat: at most 8 pt above and none below the links (their 48 pt targets give the room)", async () => {
+    await show(g({ my_status: "accepted" }), PEOPLE, ON, { onPrimary: jest.fn(), onSecondary: jest.fn() });
+    const bar = flat(screen.getByTestId("action-bar").props.style);
+    expect(bar.paddingTop).toBeLessThanOrEqual(8);
+    expect(bar.paddingBottom).toBe(0);
+    expect(bar.gap ?? 0).toBe(0);
+    let n = screen.getByText("Leave game").parent;
+    while (n && !flat(n.props.style)?.minHeight) n = n.parent;
+    expect(flat(n?.props.style).minHeight).toBeGreaterThanOrEqual(48);
+  });
+});
