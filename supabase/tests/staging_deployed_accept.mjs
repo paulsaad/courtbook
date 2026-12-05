@@ -396,7 +396,7 @@ try {
   const note = `zz dep ${STAMP}`;
   const o = await context({ width: 1280, height: 900 }, org);
   await o.page.goto(`${WEB}/club/batroun/matches`, settled);
-  for (let i = 0; i < 4 && !(await o.page.locator("form").count()); i++) { await o.page.getByRole("button", { name: "Post a match" }).click(); await o.page.waitForTimeout(500); }
+  for (let i = 0; i < 4 && !(await o.page.locator("form").count()); i++) { await o.page.getByRole("button", { name: /^Post a (game|match)$/ }).click(); await o.page.waitForTimeout(500); }
   const form = o.page.locator("form");
   await form.getByRole("button", { name: "Padel" }).click();
   await form.getByLabel("Date").fill(gday);
@@ -439,7 +439,7 @@ try {
   record("G7", "the player leaves", seat() !== "accepted");
   await j.ctx.close();
   await o.page.goto(`${WEB}/matches/${M}`, settled);
-  const manage = o.page.getByRole("button", { name: "Manage match ▾" });
+  const manage = o.page.getByRole("button", { name: /^Manage (game|match) ▾$/ });
   if (await manage.count()) await manage.click();
   o.page.once("dialog", (d) => d.accept());
   await clickUntil(o.page, o.page.getByRole("button", { name: /^Cancel the (game|match)$/ }).first(), () => sql(`select status from matches where id = '${M}'`) === "cancelled");
