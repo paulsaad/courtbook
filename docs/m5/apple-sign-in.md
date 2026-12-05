@@ -57,6 +57,10 @@ introduced stored tokens supersedes E1's decision E1-a ("no long-lived refresh t
    - for 0112: `APPLE_TOKEN_KEY` (32 random bytes, base64: `openssl rand -base64 32`) with `APPLE_TOKEN_KEY_ID=k1`.
 
    Then a redeploy (approval): the routes answer 401 without a session, not 503.
+   **The 401 check does not verify `APPLE_CLIENT_ID`:** the route refuses an unsigned request before it reads any Apple
+   token. A wrong value (for example the old `app.courtbook.mobile.staging`) still answers 401, then refuses every real
+   confirmation as the wrong audience. So Paul also reads the value back in Vercel (it is the public bundle ID, not a
+   secret): exactly `app.matchslot.mobile.staging` on staging, `app.matchslot.mobile` on production.
 6. **Staging iOS build** (approval), then the device checks (§4).
 7. **Production, at the live rollout, each separately approved:** the same with production values
    (`APPLE_CLIENT_ID=app.matchslot.mobile`, a **different** `APPLE_TOKEN_KEY`), manual linking on live, 0112 on live,

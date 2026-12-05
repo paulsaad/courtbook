@@ -143,7 +143,8 @@ tokens when an account is deleted.
    - `APPLE_CLIENT_ID` = the app's bundle ID: `app.matchslot.mobile.staging` on staging, `app.matchslot.mobile` on
      production (the MatchSlot identifiers; `docs/m5/apple-sign-in.md` §1 is the reference). The staging identifier needs the Sign in with Apple capability too.
 3. **Configured check (read-only), after the deploy:** `POST /api/account/apple-delete` without a sign-in must answer
-   **401** `not_authenticated`. 503 means still not configured; anything else, stop.
+   **401** `not_authenticated`. 503 means still not configured; anything else, stop. This does not check `APPLE_CLIENT_ID`
+   (the route refuses before reading any Apple token): read that value back in Vercel as well (see apple-sign-in.md § 3, step 5).
 4. **End-to-end on staging (RV-E1, separate approval),** with a disposable Apple ID on an iPhone, and the staging iOS
    build or update made with `EXPO_PUBLIC_APPLE_DELETION=1`:
    - (a) sign in with Apple, then Profile → Delete my account → confirm with Apple. Expect "closed". On the iPhone,
