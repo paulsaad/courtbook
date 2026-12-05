@@ -146,3 +146,36 @@ it("a report sheet left open across an account switch closes, and opens again em
   expect((await screen.findByLabelText("Note for the report")).props.value).toBe("");
   alert.mockRestore();
 });
+
+// 5 Dec review: generation safeguards, not only the account id. In the app, SessionProvider bumps the cache generation
+// at every change of signed-in person (sign-out included); these tests do the same at each switch.
+import { nextCacheGeneration } from "../lib/cacheGeneration";
+describe("late answers across A to B to A, and A out and back in", () => {
+  const pendingInsert = () => {
+    let answer!: (r: { error: unknown }) => void;
+    (supabase.from as jest.Mock).mockReturnValue({ insert: jest.fn(() => new Promise((r) => { answer = r; })) });
+    return (r: { error: unknown }) => answer(r);
+  };
+  it("A to B to A: the first A session's late refusal does not overwrite what A has typed since", async () => {
+    const answer = pendingInsert();
+    const s = await show();
+    await fireEvent.changeText(await screen.findByLabelText("Message the group"), "old words");
+    await fireEvent.press(screen.getByTestId("chat-send"));
+    mockUser.id = "someone-else"; nextCacheGeneration(); await s.rerender();
+    mockUser.id = "me"; nextCacheGeneration(); await s.rerender();
+    await fireEvent.changeText(screen.getByLabelText("Message the group"), "new words");
+    await act(async () => { answer({ error: { code: "42501", message: "new row violates row-level security policy" } }); });
+    expect(screen.getByLabelText("Message the group").props.value).toBe("new words");
+    expect(screen.queryByText("You're no longer in this game.")).toBeNull();
+  });
+  it("A signs out and back in while sending: the old session's late 'session ended' starts no recovery", async () => {
+    const answer = pendingInsert();
+    const s = await show();
+    await fireEvent.changeText(await screen.findByLabelText("Message the group"), "old words");
+    await fireEvent.press(screen.getByTestId("chat-send"));
+    nextCacheGeneration(); nextCacheGeneration(); await s.rerender();   // out, then the same account in again
+    await act(async () => { answer({ error: { message: "JWT expired", status: 401 } }); });
+    expect(mockRecover).not.toHaveBeenCalled();
+    expect(screen.queryByText("Sending…")).toBeNull();
+  });
+});

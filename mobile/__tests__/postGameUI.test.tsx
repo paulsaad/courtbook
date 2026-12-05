@@ -17,7 +17,7 @@ jest.mock("../lib/authRecovery", () => ({ recoverFromAuthFailure: () => mockReco
 jest.mock("../lib/postGame", () => ({ ...jest.requireActual("../lib/postGame"), usePostGame: jest.fn(), POST_TOKEN_AVAILABLE: true }));
 
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
@@ -257,5 +257,27 @@ describe("Post a game: sports offered (#66 review SF3)", () => {
     await show(<PostGame />, qc);
     expect(await screen.findByTestId("sport-padel")).toBeTruthy();
     expect(screen.queryByTestId("sport-tennis")).toBeNull();
+  });
+});
+
+// 5 Dec review: an answer that arrives after another account signed in (cache generation moved on) neither navigates
+// the new account to the old account's game nor signs the new session out.
+import { nextCacheGeneration } from "../lib/cacheGeneration";
+describe("late answers after an account change", () => {
+  it.each([
+    ["posted", { data: "g-old", error: null }, "navigate"],
+    ["session ended", { data: null, error: { message: "JWT expired", status: 401 } }, "recover"],
+  ] as [string, unknown, string][])("%s, answered after the switch: nothing happens on this screen", async (_what, answer) => {
+    mockParams.current = { booking: "b1" };
+    let release!: () => void;
+    const rpc = jest.fn(() => new Promise<unknown>((r) => { release = () => r(answer); }));
+    fakePost(rpc as never);
+    await show(<PostGame />);
+    await fireEvent.press(screen.getByTestId("post-submit"));
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+    nextCacheGeneration();                               // another account signed in
+    await act(async () => { release(); });
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockRecover).not.toHaveBeenCalled();
   });
 });

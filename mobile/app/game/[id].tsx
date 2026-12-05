@@ -20,6 +20,7 @@ import { NOT_AVAILABLE, organiserActions } from "../../lib/gameState";
 import { color, space } from "../../lib/theme";
 import { NO_COURT } from "../../lib/gameFormat";
 import { recoverFromAuthFailure } from "../../lib/authRecovery";
+import { cacheGeneration } from "../../lib/cacheGeneration";
 
 /** Asks each sentence in turn (GR-10: no court, level outside the range); resolves true only if all are accepted. */
 function confirmAll(sentences: string[], okLabel: string): Promise<boolean> {
@@ -91,7 +92,9 @@ export default function GameScreen() {
   if (!d || !screen.sections) return null;
 
   // ---- actions: only built when the switch is on (M3-H approved and applied) ----
-  const run = async (a: GameAction) => report(await screen.actions.run(a));
+  // 5 Dec review: an answer that arrives after the account changed (cache generation) tells this screen nothing:
+  // no alert about another account's game, and no sign-out of the new session
+  const run = async (a: GameAction) => { const gen = cacheGeneration(); const o = await screen.actions.run(a); if (gen === cacheGeneration()) report(o, gen); };
   const handlers: DetailHandlers = {
     onOpenClub: d.club_id && d.status !== "cancelled" ? () => router.push({ pathname: "/club/[id]", params: { id: d.club_id!, name: d.club_name ?? "", tab: "info" } }) : undefined,
   };
@@ -162,8 +165,8 @@ export default function GameScreen() {
 }
 
 /** What the person is told after an action. "Done" needs no message: the refreshed game shows it. */
-function report(o: ActionOutcome) {
+function report(o: ActionOutcome, gen: number) {
   if (o.kind === "refused") Alert.alert("Not done", o.failure.message);
   if (o.kind === "uncertain") Alert.alert("Couldn't confirm", "The connection dropped. Check the game before trying again.");
-  if (o.kind === "signed-out") void recoverFromAuthFailure();   // sign out here, then sign in over this game
+  if (o.kind === "signed-out") void recoverFromAuthFailure(gen);   // sign out here, then sign in over this game
 }

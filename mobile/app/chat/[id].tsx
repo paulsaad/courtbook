@@ -27,6 +27,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { recoverFromAuthFailure } from "../../lib/authRecovery";
+import { cacheGeneration } from "../../lib/cacheGeneration";
 
 /**
  * Game chat (docs/m3/04-ux-spec.md §4.5, J8). For the organiser and accepted players; everything it
@@ -129,11 +130,12 @@ export default function Chat() {
     // M3-S: the community rules, once, before the first message
     if (safety.available && !rulesJustAccepted && rules.data === false) { setRulesOpen(true); return; }
     setText(""); setProblem(null);
+    // P5 (5 Dec): the account changed while this was in flight (A to B, A out and in, A to B to A): the cache generation
+    // moved on. The composer now belongs to that session: the old send's words, errors and sign-out stay out of it.
+    const gen = cacheGeneration();
     const who = draftOwner.current;
     const { id: mid, out } = await actions.send(body);
-    // P5 (5 Dec): another account signed in over this screen while this was in flight. Its composer is its own: the
-    // old account's words and errors are not put back there (they could be sent as the new account). The bubble goes.
-    if (draftOwner.current !== who) { if (out.kind !== "sent") actions.discard(mid); return; }
+    if (gen !== cacheGeneration() || draftOwner.current !== who) { if (out.kind !== "sent") actions.discard(mid); return; }
     if (out.kind === "failed" && !out.retry) {
       // refused (too fast, game cancelled, no longer in it): the message was not saved
       actions.discard(mid);
@@ -146,7 +148,7 @@ export default function Chat() {
       // drop the bubble that would say "Sending" forever, and sign in again over this chat (as every read does).
       actions.discard(mid);
       setText(body);
-      void recoverFromAuthFailure();
+      void recoverFromAuthFailure(gen);
     }
   };
   const block = (m: ChatMessage) => confirmBlock(m.name, async () => {
@@ -176,15 +178,17 @@ export default function Chat() {
     if (m.deleted) return;
     Alert.alert("Delete this message?", "Players will see “Message deleted”.", [
       { text: "Keep", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: async () => { const f = await actions.remove(m.id); if (f) setProblem(f.message); } },
+      { text: "Delete", style: "destructive", onPress: async () => { const gen = cacheGeneration(); const f = await actions.remove(m.id); if (f && gen === cacheGeneration()) setProblem(f.message); } },
     ]);
   };
   const deleteConversation = () => Alert.alert("Delete this conversation?", "It's removed for you only. The other players keep it.", [
     { text: "Keep", style: "cancel" },
     { text: "Delete", style: "destructive", onPress: async () => {
+      const gen = cacheGeneration();
       const out = await gameActions.run({ kind: "hide", hidden: true });
+      if (gen !== cacheGeneration()) return;   // another account now: no navigation or message from the old request
       if (out.kind === "done") router.back();
-      else if (out.kind === "signed-out") void recoverFromAuthFailure();
+      else if (out.kind === "signed-out") void recoverFromAuthFailure(gen);
       else setProblem(out.failure.message);
     } },
   ]);
