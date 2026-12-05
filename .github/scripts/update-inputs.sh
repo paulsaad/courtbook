@@ -24,6 +24,7 @@ case "$action" in
     [ "${#ids[@]}" -le 2 ] || fail "At most two approved builds (one per platform); ${#ids[@]} given."
     echo "Inputs: $action for $platform against ${ids[*]}" ;;
   rollback-to-previous)
+    [ "$platform" != all ] || fail "rollback-to-previous brings back one platform's group: run it once with platform=ios and the iOS group, once with platform=android and the Android group."
     [[ "$group" =~ $uuid ]] || fail "rollback-to-previous needs 'group': the update group ID to bring back (from a run summary)."
     echo "Inputs: rollback-to-previous to group $group ($platform)" ;;
   rollback-to-built-in)

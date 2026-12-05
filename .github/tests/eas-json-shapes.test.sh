@@ -17,7 +17,7 @@ wf="$root/.github/workflows/mobile-update.yml"
 pass=0; fail=0
 check() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "ok   $1"; else fail=$((fail+1)); echo "FAIL $1"; echo "  got:  $2"; echo "  want: $3"; fi; }
 # the single-quoted jq program on the workflow line that contains $1
-filter() { grep -F -- "$1" "$wf" | head -1 | sed -E "s/^[^']*jq -r '//; s/' [^']*\$//"; }
+filter() { grep -F -- "$1" "${2:-$wf}" | head -1 | sed -E "s/^[^']*jq -r '//; s/' [^']*\$//"; }
 
 G=6a1f0000-0000-0000-0000-0000000000aa
 pub='[{"id":"u-ios","createdAt":"2026-12-06T10:00:00.000Z","group":"'$G'","branch":"staging","message":"0.7.0 corrective OTA 1 [rel@33863e8]","runtimeVersion":"0.7.0","platform":"ios","isRollBackToEmbedded":false,"gitCommitHash":"33863e84"}]'
@@ -25,7 +25,8 @@ F=$(filter '/tmp/update-$p.json >> "$GITHUB_STEP_SUMMARY"')
 check "publish summary (eas update --json)" "$(printf '%s' "$pub" | jq -r "$F")" "- ios: update u-ios · group $G · runtime 0.7.0"
 
 view='[{"id":"u-ios","group":"'$G'","branch":"staging","message":"m","runtimeVersion":"0.7.0","platform":"ios","assetMapUrl":null},{"id":"u-and","group":"'$G'","branch":"staging","message":"m","runtimeVersion":"0.7.0","platform":"android"}]'
-F=$(filter 'branches=$(jq -r')
+# the rollback's group check moved to its own script (review 5 Dec: one platform per group; own test too)
+F=$(filter 'branches=$(jq -r' "$root/.github/scripts/rollback-group-check.sh")
 check "rollback-to-previous: the group's branch (update:view --json)" "$(printf '%s' "$view" | jq -r "$F")" "staging"
 mixed='[{"id":"a","group":"'$G'","branch":"preview","platform":"ios"},{"id":"b","group":"'$G'","branch":"staging","platform":"android"}]'
 check "rollback-to-previous: a group on two branches is not 'staging'" "$(printf '%s' "$mixed" | jq -r "$F")" "preview,staging"

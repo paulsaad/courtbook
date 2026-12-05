@@ -20,9 +20,11 @@ t 1 publish all "$A,$I,$G" ""            # more than one per platform
 t 1 publish all "latest,$I" ""
 t 1 publish all "7B9371A8-D4F4-47ED-B85D-C1796A299FE9,$I" ""
 t 1 publish all "$A,$I" "$G"             # a group with a publish is a mistake
-t 0 rollback-to-previous all "" "$G"
-t 1 rollback-to-previous all "" ""
-t 1 rollback-to-previous all "" "not-a-group"
+t 1 rollback-to-previous all "" "$G"      # review 5 Dec: one group per platform (OTA 1 has two)
+t 0 rollback-to-previous ios "" "8d25bfab-b4ed-4582-a583-11534ed5e70d"
+t 0 rollback-to-previous android "" "de1cd94c-51c9-4aba-b963-65796f654ffc"
+t 1 rollback-to-previous ios "" ""
+t 1 rollback-to-previous android "" "not-a-group"
 t 0 rollback-to-built-in all "" ""
 t 1 rollback-to-built-in all "" "$G"
 t 1 publish web "$A,$I" ""
