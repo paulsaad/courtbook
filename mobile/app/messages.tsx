@@ -77,7 +77,7 @@ export function ConversationRow({ c }: { c: Conversation }) {
       <View style={styles.icon}><Icon name="chat" size={20} color={color.cedarDeep} /></View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.title, c.unread && styles.titleUnread]} numberOfLines={1}>{c.title}</Text>
-        <Text variant="secondary" numberOfLines={1}>{`${c.when} · ${c.club}`}</Text>
+        <Text variant="secondary" numberOfLines={2}>{`${c.when} · ${c.club}`}</Text>
         {c.unread ? <Text variant="caption" style={styles.newText} testID={`conversation-new-${c.id}`}>New messages</Text>
           : status ? <Text variant="caption">{status}</Text> : null}
       </View>
