@@ -1,6 +1,6 @@
 # Activity notifications: backend contract (5 Dec; for Aux's Activity bell)
 
-Source of truth: the `notifications` table. One row = one notice to one account. Verified by
+Source of truth: the `notifications` table. Migration **0115** (`supabase/migrations/0115_booking_notices.sql`) adds booking notices, `booking_id`, `mark_notices_read_for`, `unread_notice_count` and the failure log. One row = one notice to one account. Verified by
 `supabase/tests/notifications/contract.sh` (41 checks; existing game notices plus the draft booking notices).
 
 ## 1. Reading
@@ -8,7 +8,7 @@ Source of truth: the `notifications` table. One row = one notice to one account.
 | Need | Call | Notes |
 |---|---|---|
 | The list | `from("notifications").select("id, kind, match_id, booking_id, body, created_at, read_at").order("created_at", { ascending: false }).limit(50)` | RLS: own rows only. `booking_id` exists only with the draft below |
-| **The unread count (the red badge)** | `from("notifications").select("id", { count: "exact", head: true }).is("read_at", null)` | **Use this, not the newest 50.** Counting unread rows inside the loaded 50 under-counts once there are more than 50 notices (today's `unreadCount(rows)` in `mobile/lib/activity.ts`). The website already uses the server count |
+| **The unread count (the red badge)** | `rpc("unread_notice_count")` (0115): every unread notice of the signed-in player | **Use this, not the newest 50** (`unreadCount(rows)` under-counts past 50). Before 0115 is applied the call answers PGRST202: fall back to `from("notifications").select("id", { count: "exact", head: true }).is("read_at", null)` (same number, RLS own rows). The website uses the head count |
 | Refresh | on focus, on pull-to-refresh, and every 60 s while the app is open (as now) | no realtime channel is needed for the pilot |
 
 ## 2. Kinds, recipients and where they open
@@ -25,9 +25,9 @@ Source of truth: the `notifications` table. One row = one notice to one account.
 | `booking_moved` / `booking_unlinked` / `court_resolved` | game's organiser and players (booking linked to a game) | game | yes |
 | `booking_cancelled_platform` | the player | bookings (booking id not stored) | yes |
 | `photo_approved` / `photo_declined` | the player | profile | yes (retired with #222) |
-| **`booking_cancelled`** | the booking's player, when **the club** cancels it | booking `booking_id` | **draft** |
-| **`booking_changed`** | the booking's player, when **the club** moves it | booking | **draft** |
-| **`booking_confirmed`** | the player, when the **server** confirms a pending booking (a fee payment's result) | booking | **draft** |
+| **`booking_cancelled`** | the booking's player, when **the club** cancels it | booking `booking_id` | **0115** |
+| **`booking_changed`** | the booking's player, when **the club** moves it | booking | **0115** |
+| **`booking_confirmed`** | the player, when the **server** confirms a pending booking (a fee payment's result) | booking | **0115** |
 
 Rules for the app: a notice with `match_id` and kind `match_message` opens the chat; any other notice with `match_id`
 opens the game; a notice with `booking_id` opens that booking (or the bookings list if the app has no booking screen);
@@ -38,11 +38,11 @@ photo kinds open the profile; anything else is shown but not a link. The destina
 
 | When | Call |
 |---|---|
-| The player opens a game or its chat | `rpc("mark_notices_read_for", { p_match: id })` (draft). Marks **all** that game's unread notices of this player, including ones not loaded on this device |
-| The player opens a booking | `rpc("mark_notices_read_for", { p_booking: id })` (draft) |
+| The player opens a game or its chat | `rpc("mark_notices_read_for", { p_match: id })` (0115). Marks **all** that game's unread notices of this player, including ones not loaded on this device |
+| The player opens a booking | `rpc("mark_notices_read_for", { p_booking: id })` (0115) |
 | The player opens Activity, or taps one notice | `rpc("mark_notifications_read", { p_ids: [...] })` (existing; own unread rows only; `null` = all) |
 
-Read state lives on the server, so another device shows it after its next refresh. Until the draft is applied, keep
+Read state lives on the server, so another device shows it after its next refresh. Until 0115 is applied (PGRST202), keep
 the website's current method (select this game's unread ids, then `mark_notifications_read`).
 
 ## 4. Guarantees (tested)
@@ -55,7 +55,8 @@ the website's current method (select this game's unread ids, then `mark_notifica
   second chat message while unread adds nothing; asking to join or accepting twice adds nothing.
 - Texts carry no message content, no phone or email, and no other person's details beyond the name already shown
   in the game.
-- A failure while writing a booking notice never undoes the booking change (it is skipped with a warning).
+- A failure while writing a booking notice never undoes the booking change: the whole notice logic runs inside one handler, and the failure is recorded in `notice_failures` (where, kind, SQLSTATE; no personal data). `supabase/live/notices_health.sql` (staging-db `notices_health`) STOPs on any failure in 24 hours.
+- **When to refresh the badge:** on screen focus, on return to the foreground, every 60 s, after marking read, and after the player's own actions that create notices for others (no change to their own count).
 
 ## 5. Operating-system push notifications: NOT built
 
@@ -74,3 +75,8 @@ accurate unread count is the deliverable; push is a separate decision.**
 
 ## 6. Email notices
 `/api/notify/email` and `claim_notifications_to_email` exist; no schedule calls them, so no notification email is sent.
+
+## 7. Compatibility
+- **Existing notices:** unchanged; `booking_id` is null on them.
+- **Installed 0.7.0 apps (before the OTA):** booking notices appear in Activity with their text and the plain bell icon. They are not links there, because the old app links only notices with a game. Nothing errors: the app selects named columns, so the new column is ignored.
+- **Aux's corrective candidate 2 (#265):** compatible as is. With the OTA, the bell reads `unread_notice_count`, with the fallback above, and booking notices open Bookings.

@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # Notification contract (docs/notifications/CONTRACT.md): every notice the app's Activity shows, who gets it, where it
-# opens, how it is deduplicated, who can read or change it. Runs the existing game notices as they are, and the draft
-# booking notices (supabase/drafts/notifications_bookings.sql) on a scratch copy of courtbook_test. LOCAL ONLY.
+# opens, how it is deduplicated, who can read or change it, and that a notice failure never undoes a booking change.
+# On a scratch copy of courtbook_test (which run.sh builds with 0115). LOCAL ONLY.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/notifications/contract.sh
-#   WITHOUT_DRAFT=1 ...   negative control: the same checks without the draft (the booking checks must fail)
+#   WITHOUT_DRAFT=1 ...   negative control: 0115 undone first (supabase/rollback/0115_down.sql); the booking checks must fail
 set -u
 cd "$(dirname "$0")/../../.."
-PSQL=${PSQL:-psql}; T=courtbook_notify_contract; DRAFT=supabase/drafts/notifications_bookings.sql
+PSQL=${PSQL:-psql}; T=courtbook_notify_contract; DOWN=supabase/rollback/0115_down.sql
 $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null 2>&1 \
   || { echo "could not make the scratch copy (run run.sh first)"; exit 2; }
 trap '$PSQL -q -d postgres -c "drop database if exists courtbook_notify_contract" >/dev/null 2>&1' EXIT
-[ -n "${WITHOUT_DRAFT:-}" ] || $PSQL -q -d $T -X -v ON_ERROR_STOP=1 -f $DRAFT >/dev/null 2>&1 || { echo "the draft does not apply"; exit 2; }
+$PSQL -q -d $T -X -c "select 1 from pg_proc where proname = 'notify_booking_player'" -At | grep -q 1 || { echo "0115 is not in courtbook_test (run run.sh on this branch)"; exit 2; }
+[ -z "${WITHOUT_DRAFT:-}" ] || $PSQL -q -d $T -X -v ON_ERROR_STOP=1 -1 -f $DOWN >/dev/null 2>&1 || { echo "the undo does not apply"; exit 2; }
 
 P1=11111111-1111-1111-1111-111111111111; P2=22222222-2222-2222-2222-222222222222; P3=55555555-5555-4555-8555-555555555555
 STAFF=66666666-cccc-4ccc-8ccc-666666666666; ADMIN=33333333-3333-3333-3333-333333333333
@@ -138,6 +139,31 @@ if [ -z "${WITHOUT_DRAFT:-}" ]; then
 fi
 c1=$(as $P1 "select count(*) from notifications where read_at is null"); c2=$(q "select count(*) from notifications where profile_id = '$P1' and read_at is null")
 expect "M5 the unread count a player reads equals the server's" "$c1" "$c2"
+
+echo "== the authoritative unread count (all notices, not the newest 50)"
+if [ -z "${WITHOUT_DRAFT:-}" ]; then
+  q "insert into notifications (profile_id, kind, body) select '$P1', 'player_joined', 'filler ' || g from generate_series(1, 60) g" >/dev/null
+  expect "U1 unread_notice_count counts every unread notice (more than 50)" "$(as $P1 "select unread_notice_count()")" "$(q "select count(*) from notifications where profile_id = '$P1' and read_at is null")"
+  expect "U1b and it is over 60 here" "$(as $P1 "select unread_notice_count() > 60")" "t"
+  expect "U2 another player's count is their own" "$(as $P2 "select unread_notice_count()")" "$(q "select count(*) from notifications where profile_id = '$P2' and read_at is null")"
+  has "U3 signed out: refused" "$($PSQL -d $T -X -q -At -c "set role anon" -c "select unread_notice_count()" 2>&1)" "permission denied"
+  q "delete from notifications where body like 'filler %'" >/dev/null
+
+  echo "== a notice failure never undoes the booking change, and leaves evidence"
+  B=$(book $P1 $TEN1 11 10:00 11:00)
+  q "alter table notifications add constraint test_block_cancel_notice check (kind <> 'booking_cancelled') not valid" >/dev/null
+  r=$(as $STAFF "select cancel_booking('$B', false)")
+  expect "F1 the club's cancellation stands although the notice could not be written" "$(q "select status from bookings where id = '$B'")" "cancelled"
+  expect "F1b no notice was written" "$(q "select count(*) from notifications where booking_id = '$B'")" "0"
+  expect "F2 the failure is recorded (where, kind, SQLSTATE; no personal data)" "$(q "select source || '/' || kind || '/' || sqlstate from notice_failures order by id desc limit 1")" "notify_booking_player/booking_cancelled/23514"
+  has "F3 the health check reports it (STOP)" "$($PSQL -d $T -X -At -F'|' -f supabase/live/notices_health.sql 2>&1)" "H1.*STOP"
+  q "alter table notifications drop constraint test_block_cancel_notice" >/dev/null
+  B=$(book $P1 $TEN1 12 10:00 11:00)
+  q "update clubs set timezone = 'Not/A_Zone' where id = '$CLUB'" >/dev/null 2>&1 && {
+    as $STAFF "select cancel_booking('$B', false)" >/dev/null
+    expect "F4 a failure in the club lookup (outside the old handler) is caught too" "$(q "select status from bookings where id = '$B'")|$(q "select count(*) > 0 from notice_failures where sqlstate <> '23514'")" "cancelled|t"
+    q "update clubs set timezone = 'Asia/Beirut' where id = '$CLUB'" >/dev/null; }
+fi
 
 echo "== isolation and who may write"
 expect "R1 another player sees none of my notices" "$(as $P2 "select count(*) from notifications where profile_id = '$P1'")" "0"

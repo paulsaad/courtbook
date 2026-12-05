@@ -15,4 +15,8 @@ here first; a reserved number that is later abandoned stays retired.
 | 0112 | Apple revocation credentials (`0112_apple_token_revocation.sql`, draft PR) | in review; applied nowhere |
 | 0113 | admin sports catalogue (only if a migration proves necessary) | reserved |
 | 0114 | M12 follow-up: MatchSlot fault refund, money owed back visible to the player (#199; after 0110) | reserved |
-| 0115+ | next claim | free |
+| 0115 | booking notices, read-by-destination, unread count, notice failure log (#258) | draft PR; applied nowhere |
+| 0116 | coach reports and report escalation (#267) | draft PR; applied nowhere |
+| 0117 | automatic photo screening (#254) | draft PR; applied nowhere |
+| 0118 | refunds owed back too long in the reconciliation health (#266) | draft PR; applied nowhere |
+| 0119+ | next claim | free |

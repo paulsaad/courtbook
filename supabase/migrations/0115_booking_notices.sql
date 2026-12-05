@@ -1,5 +1,6 @@
--- DRAFT (5 Dec, device testing): booking notices and read-by-destination. NOT A MIGRATION; applied nowhere.
--- Becomes a numbered migration after 0114 once approved. Contract: docs/notifications/CONTRACT.md.
+-- 0115 (5 Dec, device testing): booking notices, read-by-destination, the server unread count, and a failure log.
+-- Re-runnable (run.sh re-applies every migration from 0041). Contract: docs/notifications/CONTRACT.md.
+-- Checks: supabase/live/notices_0115_preflight.sql and _postcheck.sql. Undo: supabase/rollback/0115_down.sql.
 --
 -- Confirmed gaps it closes (all games notices already exist and are unchanged):
 --   N1  a player whose OWN booking the club cancels gets no notice (cancel_booking as staff writes none; only bookings
@@ -16,6 +17,31 @@ alter table notifications add column if not exists booking_id uuid references bo
 create index if not exists notifications_booking_idx on notifications (profile_id, booking_id) where booking_id is not null;
 grant select (booking_id) on notifications to authenticated;   -- 0103 grants columns one by one
 
+-- N6 (review 5 Dec): a notice that cannot be written must never undo the booking change, and must leave evidence. The
+-- failure is recorded here (no personal data: where, which kind, the SQLSTATE) and reported by the read-only check
+-- supabase/live/notices_health.sql (staging-db action notices_health). Kept 90 days.
+create table if not exists notice_failures (
+  id       bigint generated always as identity primary key,
+  at       timestamptz not null default now(),
+  source   text not null,
+  kind     text,
+  sqlstate text not null
+);
+alter table notice_failures enable row level security;   -- no policy: service role and the check only
+revoke all on notice_failures from public, anon, authenticated;
+
+create or replace function record_notice_failure(p_source text, p_kind text, p_state text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    insert into notice_failures (source, kind, sqlstate) values (p_source, p_kind, coalesce(p_state, 'XXXXX'));
+    delete from notice_failures where at < now() - interval '90 days';
+  exception when others then
+    raise warning 'notice failure could not be recorded: %', sqlstate;   -- the booking change still stands
+  end;
+end $$;
+revoke all on function record_notice_failure(text, text, text) from public, anon, authenticated, service_role;
+
 -- One notice per booking event, to the booking's player, only when someone else changed it.
 --   * the player's own action (cancel, release) notifies nobody;
 --   * a booking linked to a game is left to sync_match_with_booking (its organiser and players get the game notice);
@@ -29,26 +55,27 @@ language plpgsql security definer set search_path = public as $$
 declare
   k text; msg text; club text; tz text; at text;
 begin
-  if new.player_id is null or auth.uid() is not distinct from new.player_id then return null; end if;
-  if exists (select 1 from matches where booking_id = new.id and status <> 'cancelled') then return null; end if;
-  if exists (select 1 from account_deletions d where d.subject_id = new.player_id and d.status not in ('done', 'cancelled')) then return null; end if;
-
-  if old.status = 'confirmed' and new.status = 'cancelled' then k := 'booking_cancelled';
-  elsif old.status = 'confirmed' and new.status = 'confirmed'
-        and (new.start_at <> old.start_at or new.end_at <> old.end_at or new.court_id is distinct from old.court_id) then k := 'booking_changed';
-  elsif old.status = 'pending' and new.status = 'confirmed' then k := 'booking_confirmed';
-  else return null;
-  end if;
-
-  select c.name, coalesce(c.timezone, 'Asia/Beirut') into club, tz from clubs c where c.id = new.club_id;
-  at := to_char(new.start_at at time zone tz, 'Dy DD Mon, HH24:MI');
-  msg := case k
-    when 'booking_cancelled' then coalesce(club, 'The club') || ' cancelled your booking for ' || at || '.'
-    when 'booking_changed'   then coalesce(club, 'The club') || ' changed your booking: it is now ' || at || '.'
-    else 'Your booking at ' || coalesce(club, 'the club') || ' for ' || at || ' is confirmed.' end;
-
-  -- a notice must never undo the booking change itself: any failure here is reported and skipped
+  -- EVERYTHING runs inside one handler (review 5 Dec: the checks and the club lookup were outside it): whatever fails
+  -- here is recorded in notice_failures and skipped; the booking change itself always stands.
   begin
+    if new.player_id is null or auth.uid() is not distinct from new.player_id then return null; end if;
+    if exists (select 1 from matches where booking_id = new.id and status <> 'cancelled') then return null; end if;
+    if exists (select 1 from account_deletions d where d.subject_id = new.player_id and d.status not in ('done', 'cancelled')) then return null; end if;
+
+    if old.status = 'confirmed' and new.status = 'cancelled' then k := 'booking_cancelled';
+    elsif old.status = 'confirmed' and new.status = 'confirmed'
+          and (new.start_at <> old.start_at or new.end_at <> old.end_at or new.court_id is distinct from old.court_id) then k := 'booking_changed';
+    elsif old.status = 'pending' and new.status = 'confirmed' then k := 'booking_confirmed';
+    else return null;
+    end if;
+
+    select c.name, coalesce(c.timezone, 'Asia/Beirut') into club, tz from clubs c where c.id = new.club_id;
+    at := to_char(new.start_at at time zone coalesce(tz, 'Asia/Beirut'), 'Dy DD Mon, HH24:MI');
+    msg := case k
+      when 'booking_cancelled' then coalesce(club, 'The club') || ' cancelled your booking for ' || at || '.'
+      when 'booking_changed'   then coalesce(club, 'The club') || ' changed your booking: it is now ' || at || '.'
+      else 'Your booking at ' || coalesce(club, 'the club') || ' for ' || at || ' is confirmed.' end;
+
     update notifications set body = msg, created_at = now()
      where profile_id = new.player_id and booking_id = new.id and kind = k and read_at is null;
     if not found then
@@ -56,7 +83,7 @@ begin
       values (new.player_id, k, null, new.id, auth.uid(), msg);
     end if;
   exception when others then
-    raise warning 'booking notice skipped: %', sqlstate;
+    perform record_notice_failure('notify_booking_player', k, sqlstate);
   end;
   return null;
 end $$;
@@ -72,7 +99,11 @@ create trigger bookings_notice_player after update of status, start_at, end_at, 
 create or replace function platform_fault_notice_only() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  delete from notifications where booking_id = new.booking_id and kind = 'booking_cancelled' and created_at = now();
+  begin
+    delete from notifications where booking_id = new.booking_id and kind = 'booking_cancelled' and created_at = now();
+  exception when others then
+    perform record_notice_failure('platform_fault_notice_only', 'booking_cancelled', sqlstate);
+  end;
   return null;
 end $$;
 revoke all on function platform_fault_notice_only() from public, anon, authenticated;
@@ -112,3 +143,12 @@ begin
   body := coalesce(b.club, 'Your club') || ', ' || to_char(b.start_at at time zone b.tz, 'Dy HH24:MI') || '.';
 end $$;
 revoke all on function push_text_booking(uuid) from public, anon, authenticated;
+
+-- N7 (review 5 Dec): the authoritative unread count for the signed-in player, over ALL notices (not the newest 50 a
+-- device has loaded). The Home bell and the website badge read this.
+create or replace function unread_notice_count() returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from notifications where profile_id = auth.uid() and read_at is null;
+$$;
+revoke all on function unread_notice_count() from public, anon;
+grant execute on function unread_notice_count() to authenticated;
