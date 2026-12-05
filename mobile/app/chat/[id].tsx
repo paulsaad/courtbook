@@ -63,6 +63,9 @@ export default function Chat() {
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(0);
   const [reporting, setReporting] = useState<ChatMessage | null>(null);
+  // P5 (5 Dec): the report sheet belongs to the account that opened it (closed, and started again, on a switch)
+  const [reportFor, setReportFor] = useState(me);
+  if (reportFor !== me) { setReportFor(me); setReporting(null); }
   const [rulesOpen, setRulesOpen] = useState(false);
   const safety = useSafety(signedIn);
   const rules = useRulesAccepted(safety.available && member);
@@ -126,7 +129,11 @@ export default function Chat() {
     // M3-S: the community rules, once, before the first message
     if (safety.available && !rulesJustAccepted && rules.data === false) { setRulesOpen(true); return; }
     setText(""); setProblem(null);
+    const who = draftOwner.current;
     const { id: mid, out } = await actions.send(body);
+    // P5 (5 Dec): another account signed in over this screen while this was in flight. Its composer is its own: the
+    // old account's words and errors are not put back there (they could be sent as the new account). The bubble goes.
+    if (draftOwner.current !== who) { if (out.kind !== "sent") actions.discard(mid); return; }
     if (out.kind === "failed" && !out.retry) {
       // refused (too fast, game cancelled, no longer in it): the message was not saved
       actions.discard(mid);
@@ -259,7 +266,7 @@ export default function Chat() {
         ) : null}
       </View>
       {safety.available ? (
-        <ReportSheet visible={!!reporting} what="message" onClose={() => setReporting(null)}
+        <ReportSheet key={`report-message-${me}`} visible={!!reporting} what="message" onClose={() => setReporting(null)}
                      onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("message", reporting!.id, a.reason, a.note))?.message ?? null; }}
                      onBlock={reporting ? () => block(reporting) : undefined} />
       ) : null}

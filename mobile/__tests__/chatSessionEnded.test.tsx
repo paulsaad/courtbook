@@ -17,7 +17,7 @@ jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", s
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/gameActions", () => ({ ...jest.requireActual("../lib/gameActions"), GAME_WRITES_AVAILABLE: true }));
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
@@ -76,4 +76,73 @@ it("the same account signs in again: its words are still there; another account 
   mockUser.id = "someone-else";
   await s.rerender();
   await waitFor(() => expect(screen.getByLabelText("Message the group").props.value).toBe(""));
+});
+
+// P5 (5 Dec): an answer that arrives after another account has signed in over the screen must not put the first
+// account's words (or its error) into the new account's composer, where they could be sent as the new account.
+it("a late refusal after an account switch: the new account's composer stays empty, no message from the old send", async () => {
+  let answer!: (r: { error: unknown }) => void;
+  (supabase.from as jest.Mock).mockReturnValue({ insert: jest.fn(() => new Promise((r) => { answer = r; })) });
+  const s = await show();
+  await fireEvent.changeText(await screen.findByLabelText("Message the group"), "the old account's words");
+  await fireEvent.press(screen.getByTestId("chat-send"));
+  await waitFor(() => expect(answer).toBeDefined());
+  mockUser.id = "someone-else";
+  await s.rerender();
+  await act(async () => { answer({ error: { code: "42501", message: "new row violates row-level security policy" } }); });
+  expect(screen.getByLabelText("Message the group").props.value).toBe("");
+  expect(screen.queryByText("You're no longer in this game.")).toBeNull();
+  expect(screen.queryByText("the old account's words")).toBeNull();
+});
+
+it("a late session-ended answer after an account switch: nothing goes back into the new account's composer", async () => {
+  let answer!: (r: { error: unknown }) => void;
+  (supabase.from as jest.Mock).mockReturnValue({ insert: jest.fn(() => new Promise((r) => { answer = r; })) });
+  const s = await show();
+  await fireEvent.changeText(await screen.findByLabelText("Message the group"), "the old account's words");
+  await fireEvent.press(screen.getByTestId("chat-send"));
+  await waitFor(() => expect(answer).toBeDefined());
+  mockUser.id = "someone-else";
+  await s.rerender();
+  await act(async () => { answer({ error: { message: "JWT expired", status: 401 } }); });
+  expect(screen.getByLabelText("Message the group").props.value).toBe("");
+});
+
+// P5 (5 Dec): a report started by one account (its chosen message and typed note) is closed when another account signs
+// in over the chat, and starts empty if opened again: the new account can never send the old account's report.
+it("a report sheet left open across an account switch closes, and opens again empty", async () => {
+  const { Alert } = jest.requireActual("react-native") as typeof import("react-native");
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+  const q = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+  q.setQueryData(gameKeys.detail("m1"), game, { updatedAt: Date.now() + 864e5 });
+  q.setQueryData(["activity"], [], { updatedAt: Date.now() + 864e5 });
+  (supabase.rpc as jest.Mock).mockImplementation(async (fn: string) => {
+    if (fn === "match_messages_list") return { data: [{ id: "a", profile_id: "nour", name: "Nour", body: "hello", created_at: "2026-11-20T10:00:00Z", deleted: false }], error: null };
+    if (fn === "match_detail") return { data: [game], error: null };
+    if (fn === "my_account_status") return { data: "active", error: null };
+    if (fn === "my_rules_accepted") return { data: true, error: null };
+    return { data: null, error: null };
+  });
+  const tree = () => <SafeAreaProvider initialMetrics={metrics}><QueryClientProvider client={q}><Chat /></QueryClientProvider></SafeAreaProvider>;
+  const r = await render(tree());
+  type Btn = { text: string; onPress?: () => void };
+  await waitFor(async () => {
+    await fireEvent(screen.getByTestId("msg-a"), "longPress");
+    expect(alert).toHaveBeenCalled();
+  });
+  const report = (alert.mock.calls.at(-1)![2] as Btn[]).find((b) => b.text === "Report message")!;
+  await act(async () => { report.onPress!(); });
+  await fireEvent.changeText(await screen.findByLabelText("Note for the report"), "the old account's note");
+  mockUser.id = "someone-else";
+  await r.rerender(tree());
+  await waitFor(() => expect(screen.queryByLabelText("Note for the report")).toBeNull());
+  alert.mockClear();
+  await waitFor(async () => {
+    await fireEvent(screen.getByTestId("msg-a"), "longPress");
+    expect(alert).toHaveBeenCalled();
+  });
+  const again = (alert.mock.calls.at(-1)![2] as Btn[]).find((b) => b.text === "Report message")!;
+  await act(async () => { again.onPress!(); });
+  expect((await screen.findByLabelText("Note for the report")).props.value).toBe("");
+  alert.mockRestore();
 });
