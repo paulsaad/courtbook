@@ -197,14 +197,14 @@ export async function markRead(qc: QueryClient, ids: string[], rpc = (fn: string
  */
 export async function markGameRead(qc: QueryClient, matchId: string, deps: {
   unreadIds: (matchId: string) => Promise<string[]>;
-  rpc: (fn: string, args: object) => PromiseLike<{ error: unknown }>;
+  rpc?: (fn: string, args: object) => PromiseLike<{ error: unknown }>;   // tests only; the app uses markRead's own
   generation: () => number;
 } = liveMarkDeps()) {
   const gen = deps.generation();
   let ids: string[];
   try { ids = await deps.unreadIds(matchId); } catch { return; }       // best effort: the next visit tries again
   if (ids.length === 0 || gen !== deps.generation()) return;
-  await markRead(qc, ids, (fn, args) => deps.rpc(fn, args) as never);
+  await (deps.rpc ? markRead(qc, ids, deps.rpc as never) : markRead(qc, ids));
 }
 function liveMarkDeps() {
   return {
@@ -213,7 +213,6 @@ function liveMarkDeps() {
       if (error) throw error;
       return ((data ?? []) as { id: string }[]).map((r) => r.id);
     },
-    rpc: (fn: string, args: object) => supabase.rpc(fn, args),
     generation: () => cacheGeneration(),
   };
 }
