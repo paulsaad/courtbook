@@ -243,6 +243,36 @@ expect "I3 the legacy chat-notice call clears that game's chat notices only; the
 expect "I4 another player's call marks none of mine" "$(q "update notifications set read_at = null where profile_id = '$P1' and kind = 'match_message'" >/dev/null; as $P2 "select mark_messages_read('$MM')")|$(q "select count(*) from notifications where profile_id = '$P1' and kind = 'match_message' and read_at is null")" "0|1"
 has "I2 visitors cannot call it" "$($PSQL -d $T -X -q -At -c "set role anon" -c "select * from unread_notice_counts()" 2>&1)" "permission denied"
 
+echo "== interrupted runs, worker downtime, failing admin alerts (overnight review 3.3)"
+B=$(book $P1 $TEN1 25 10:00 11:00); queued_cancel $B
+r=$(svc "set statement_timeout = 1; select delivered from deliver_pending_notices(100)")
+has "W1 a run cut off mid-way (timeout) fails as a whole" "$r" "canceling statement due to statement timeout"
+expect "W1b nothing half-done: the notice is still pending, no attempt counted, nothing written" "$(q "select status || '/' || attempts from notice_outbox where booking_id = '$B'")|$(notices $B)" "pending/0|0"
+expect "W1c the next run delivers it once" "$(deliver)|$(notices $B)" "1/0/0/0|1"
+B=$(book $P1 $TEN1 26 10:00 11:00); queued_cancel $B
+q "update notice_outbox set created_at = now() - interval '2 days', next_attempt_at = now() - interval '2 days' where booking_id = '$B'" >/dev/null
+expect "W2 after two days of worker downtime: delivered on the first run back, never escalated for the wait itself" "$(deliver)|$(q "select status || '/' || (escalated_at is null) from notice_outbox where booking_id = '$B'")" "1/0/0/0|delivered/true"
+q "insert into notice_outbox (source, profile_id, kind, match_id, body, attempts, escalated_at) values ('notice', '$P2', 'player_joined', null, 'x', 10, now())" >/dev/null
+q "update notifications set read_at = now() where kind = 'notice_delivery_failed'" >/dev/null
+q "alter table notifications add constraint test_block_alert check (kind <> 'notice_delivery_failed') not valid" >/dev/null
+before=$(q "select count(*) from notice_outbox")
+for _ in 1 2 3; do svc "select 1 from deliver_pending_notices(0)" >/dev/null; done
+expect "W3 an admin alert that keeps failing creates no queued notice (no loop) and stays owed" "$(q "select count(*) from notice_outbox")|$(stats | cut -d/ -f2)" "$before|1"
+expect "W3b nothing is recorded as a lost notice (the alert is only owed; health H6 shows it)" "$(q "select count(*) from notice_failures where source = 'notice_alert_admins' and at > now() - interval '1 minute'")" "0"
+q "alter table notifications drop constraint test_block_alert" >/dev/null
+svc "select 1 from deliver_pending_notices(0)" >/dev/null
+expect "W3c once alerts can be written again, the alert goes out" "$(stats | cut -d/ -f2)" "0"
+q "update notice_outbox set status = 'resolved', resolution = 'other', done_at = now() where source = 'notice' and profile_id = '$P2' and kind = 'player_joined' and status = 'pending'" >/dev/null
+
+echo "== privilege audit of every 0119/0121 function (overnight review 3.4)"
+FUNCS="'put_notice','put_booking_notice','booking_notice_text','notify','notify_waiting','sync_match_with_booking','notify_booking_player','platform_fault_notice_only','notice_outbox_try','notice_alert_admins','deliver_pending_notices','escalated_notices','retry_notice_now','resolve_notice','deliver_my_notices','unread_notice_count','unread_notice_counts','mark_messages_read','assign_message_seq','conversation_since','conversation_unread','unread_conversation_count','my_conversations','conversation_messages','mark_conversation_read','mark_notices_read_v','notice_outbox_on_closing'"
+expect "PV1 every one is SECURITY DEFINER with a pinned search_path" "$(q "select string_agg(proname, ',') from pg_proc where pronamespace = 'public'::regnamespace and proname in ($FUNCS) and not (prosecdef and coalesce(array_to_string(proconfig, ','), '') like '%search_path=public%')")" ""
+expect "PV2 no visitor (anon) may execute any of them" "$(q "select string_agg(proname, ',') from pg_proc where pronamespace = 'public'::regnamespace and proname in ($FUNCS) and has_function_privilege('anon', oid, 'execute')")" ""
+expect "PV3 signed-in players may execute only the player calls" "$(q "select string_agg(proname, ',' order by proname) from pg_proc where pronamespace = 'public'::regnamespace and proname in ($FUNCS) and has_function_privilege('authenticated', oid, 'execute')")" "conversation_messages,escalated_notices,mark_conversation_read,mark_messages_read,mark_notices_read_v,my_conversations,resolve_notice,retry_notice_now,sync_match_with_booking,unread_conversation_count,unread_notice_count,unread_notice_counts"
+has "PV3b the admin calls check is_admin() themselves (a player is refused, tested V1/V4)" "$(q "select string_agg(proname, ',') from pg_proc where proname in ('escalated_notices','retry_notice_now','resolve_notice') and prosrc like '%is_admin()%'")" "escalated_notices"
+has "PV3c sync_match_with_booking is a trigger function: calling it directly is refused" "$(as $P1 "select sync_match_with_booking()")" "trigger functions can only be called as triggers"
+expect "PV4 no client may write the queue directly (players cannot create queued events)" "$(as $P1 "insert into notice_outbox (source, profile_id, kind, body) values ('notice', '$P2', 'x', 'y')" | grep -c "permission denied")" "1"
+
 echo "== lost only if the queue itself fails, and then recorded"
 B=$(book $P1 $TEN1 18 10:00 11:00)
 q "alter table notice_outbox add constraint test_block_queue check (kind <> 'booking_cancelled') not valid" >/dev/null
