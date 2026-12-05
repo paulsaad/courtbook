@@ -58,6 +58,10 @@ export default function GameScreen() {
   const [managing, setManaging] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [photoOf, setPhotoOf] = useState<{ profile_id: string; name: string | null } | null>(null);
+  // P5 (5 Dec): every sheet opened here belongs to the account that opened it. Another account signing in over the
+  // screen closes them, and the report sheets start again (key) so a note typed by one account is never sent by another.
+  const [sheetsFor, setSheetsFor] = useState(me);
+  if (sheetsFor !== me) { setSheetsFor(me); setPicking(false); setManaging(false); setReporting(false); setPhotoOf(null); }
   const d = screen.detail;
   // M3-S: tell the blocker when someone they blocked is in this game (names are visible to members only)
   const blocked = useBlockedPlayers(screen.safety.available);
@@ -140,13 +144,13 @@ export default function GameScreen() {
                      }} />
       ) : null}
       {SCREEN_FEATURES.report && !d.i_organize ? (
-        <ReportSheet visible={reporting} what="game" onClose={() => setReporting(false)}
+        <ReportSheet key={`report-game-${me}`} visible={reporting} what="game" onClose={() => setReporting(false)}
                      onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("game", d.match_id, a.reason, a.note))?.message ?? null; }} />
       ) : null}
       {SCREEN_FEATURES.report ? (
         // B3: a co-player's picture, from the players list. The existing player report (no new moderation path): the
         // server keeps a copy of that player's picture with every player report (0101).
-        <ReportSheet visible={!!photoOf} what={`${photoOf?.name ?? "this player"}'s photo`} reasons={[PHOTO_REPORT]} onClose={() => setPhotoOf(null)}
+        <ReportSheet key={`report-photo-${me}`} visible={!!photoOf} what={`${photoOf?.name ?? "this player"}'s photo`} reasons={[PHOTO_REPORT]} onClose={() => setPhotoOf(null)}
                      onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("player", photoOf!.profile_id, a.reason, a.note))?.message ?? null; }} />
       ) : null}
       {SCREEN_FEATURES.writes && d.i_organize ? (
