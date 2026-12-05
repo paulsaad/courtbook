@@ -122,6 +122,8 @@ jobs:
           STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           LIVE_CRASH_REPORTING: ${{ vars.LIVE_CRASH_REPORTING }}   # live/pilot crash reporting: only "on" turns it on
+          # check: compare EAS with what it should hold, change nothing (review 5 Dec); publish/rollbacks: apply as before
+          EAS_APP_ENV_MODE: ${{ inputs.action == 'check' && 'verify' || 'apply' }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: bash ../.github/scripts/eas-app-env.sh "${{ inputs.app }}"
 
