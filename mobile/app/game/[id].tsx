@@ -53,7 +53,8 @@ export default function GameScreen() {
   const photos = useMatchPhotoVersions(id, signedIn);
   // Opening a game marks its notices read (§5.7), as the website's Activity does.
   // every unread notice of this game, on the server (not only the newest 50 loaded here), and the bell's count after
-  useMarkGameRead(id, screen.load.kind === "ready", signedIn);
+  // only while this screen is visible, and only after reading the game again (review 5 Dec)
+  useMarkGameRead(id, { ok: screen.load.kind === "ready" && screen.readOk, at: screen.readAt, refresh: screen.confirmRead }, signedIn);
   const nameGate = useNameGate(me);   // a name before joining (decision D/F); never performs the join itself
   const [picking, setPicking] = useState(false);
   const [managing, setManaging] = useState(false);
