@@ -114,7 +114,8 @@ export function detailSections(d: GameDetail, people: ParticipantRow[] | undefin
     : v.role === "pending" || v.role === "waiting" ? "Names show once you're in the game."
     : "Only players in the game see who is playing.";
   out.push({ kind: "players", spots: v.spots, names: v.showsNames ? players : null, organiser, paused: v.courtLost, privacyNote });
-  if (v.role === "organiser" && requests.length) out.push({ kind: "requests", rows: requests });
+  // a cancelled game has no requests left to decide (5 Dec)
+  if (v.role === "organiser" && requests.length && v.phase !== "cancelled") out.push({ kind: "requests", rows: requests });
   out.push({ kind: "details", level: rangeLabel(d.level_min, d.level_max, d.level_legacy), joinMode: joinModeLabel(d.join_mode), note: d.note, organiser, fit: fitLabel(d.my_level, d.level_min, d.level_max) });
   if (v.role === "organiser" && v.courtLost) out.push({ kind: "resolve", club: d.club_name, choices: RESOLVE_CHOICES, enabled: o.writes });
   if (v.role === "organiser" && o.writes && v.secondary.includes("manage")) out.push({ kind: "manage", actions: organiserActions(d) });
