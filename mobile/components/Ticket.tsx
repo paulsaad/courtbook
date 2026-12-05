@@ -6,7 +6,7 @@ import { SportMark } from "./SportMark";
 import { color, font, radius } from "../lib/theme";
 
 /**
- * A booking, drawn as a ticket: a dark band (with the red brand rule under it) with the date and the time set like a
+ * A booking, drawn as a ticket: a dark band with the date and the time set like a
  * scoreboard, a thin continuous red line, then the details on white. The details are passed in as rows so the
  * payment and cancellation wording always comes from the booking itself, never from this component.
  *
@@ -46,9 +46,8 @@ export function Ticket({ date, start, end, sport, children }: { date: string; st
           </View>
         </View>
       </View>
-      <View style={styles.edge} />
-      {/* A thin continuous red line between the band and the details (Paul, Android test 5 Dec: no notches, no
-          perforation). The brand rule above it is unchanged. */}
+      {/* Exactly one thin continuous red line, edge to edge, between the band and the details (Paul, device tests 5 Dec:
+          no notches, no perforation, no doubled red rule; it replaces the 4 px brand rule that sat under the band). */}
       <View style={styles.separator} accessible={false} testID="ticket-separator" />
       <View style={styles.body}>{children}</View>
     </View>
@@ -72,7 +71,6 @@ export function TicketRow({ label, value, note, last = false, tone }: { label: s
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.xl, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, overflow: "hidden" },
-  edge: { height: 4, backgroundColor: color.red },   // the brand rule under the dark band (standards v1)
   // No overflow clipping: nothing floats in the band any more, and a text the phone measures a little
   // larger than expected must show in full rather than be cut off at the perforation.
   band: { backgroundColor: color.night, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 },
@@ -80,7 +78,7 @@ const styles = StyleSheet.create({
   date: { flexShrink: 1, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.8, color: color.onDarkMuted },   // red only in the agreed roles (standards v1),
   sport: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 28, paddingVertical: 3, paddingHorizontal: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.10)" },
   sportText: { fontFamily: font.bold, fontSize: 13, color: color.onDark },
-  separator: { marginHorizontal: 16, marginTop: 2, height: StyleSheet.hairlineWidth * 2, backgroundColor: color.red },
+  separator: { height: 2, backgroundColor: color.red },
   bottomRow: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 4 },
   times: { flex: 1, minWidth: 0 },
   mark: { width: 64, height: 52, flexShrink: 0 },

@@ -1,6 +1,6 @@
 /**
  * Booking confirmation ticket (Paul, Android test 5 Dec): between the band and the details, a thin continuous red line;
- * no white semicircle cut-outs and no perforated (dashed) separator. Everything else is unchanged (brand rule, times).
+ * no white semicircle cut-outs and no perforated (dashed) separator. Exactly one red line: the 4 px brand rule under the band is gone (doubled red, device test 5 Dec).
  */
 import { render, screen } from "@testing-library/react-native";
 import { Text } from "react-native";
@@ -27,6 +27,11 @@ it("a thin continuous red separator, no dashes, no round cut-outs; the times and
   const styles = allStyles(screen.toJSON() as never);
   expect(styles.some((st) => st.borderStyle === "dashed" || st.borderStyle === "dotted")).toBe(false);
   expect(styles.some((st) => st.position === "absolute" && st.borderRadius === 10)).toBe(false);   // the old notches
+  // Exactly one red element (device test 5 Dec: the 4 px brand rule plus the thin line read as a doubled red rule),
+  // and it runs edge to edge.
+  const red = styles.filter((st) => st.backgroundColor === color.red || st.borderColor === color.red || st.borderTopColor === color.red || st.borderBottomColor === color.red);
+  expect(red).toHaveLength(1);
+  expect(sep.marginHorizontal ?? 0).toBe(0);
   expect(screen.getByTestId("ticket-start")).toBeTruthy();
   expect(screen.getByTestId("ticket-end")).toBeTruthy();
   expect(screen.getByText("Court 1")).toBeTruthy();
