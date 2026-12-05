@@ -36,6 +36,7 @@ export type DetailHandlers = {
 };
 
 const BANNER_TITLE: Partial<Record<Banner["kind"], string>> = {
+  cancelled: "Game cancelled",
   court_lost: "Court booking cancelled",
   pending: "Request sent",
   waiting: "On the waiting list",
@@ -111,7 +112,7 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
         ) : null}
 
         {notice ? <GameBanner tone="plain" title="Blocked player" text={notice} testID="blocked-notice" /> : null}
-        <GameSection title="Players" note={`${players.spots.filled} of ${players.spots.capacity} places filled`} testID="players">
+        <GameSection title="Players" note={hero.phase === "cancelled" ? `${players.spots.filled} of ${players.spots.capacity} players` : `${players.spots.filled} of ${players.spots.capacity} places filled`} testID="players">
           <SlotDots filled={players.spots.filled} capacity={players.spots.capacity} size={22} paused={players.paused}
                     text={players.paused ? "Joining paused" : players.spots.text} />
           {players.names ? (
@@ -148,7 +149,8 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
 
         <View style={styles.detailsCard} testID="details">
           <DetailRow label="Levels" value={details.level.replace(/^Levels /, "")} />
-          <DetailRow label="How to join" value={details.joinMode} />
+          {/* a cancelled game takes no one: "How to join" would read like an offer (5 Dec) */}
+          {hero.phase !== "cancelled" ? <DetailRow label="How to join" value={details.joinMode} /> : null}
           <View style={[styles.detailRow, !handlers.onOpenClub && styles.lastRow]}>
             <Text variant="secondary">Your level</Text>
             <FitPill text={details.fit.text} tone={details.fit.tone} />

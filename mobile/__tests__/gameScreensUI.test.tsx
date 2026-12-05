@@ -387,3 +387,72 @@ describe("Game: the organiser is not repeated, and the action bar is compact", (
     expect(flat(n?.props.style).minHeight).toBeGreaterThanOrEqual(48);
   });
 });
+
+// Device test, 5 Dec: after the organiser cancelled, an accepted player's Game screen still said "You're in" and showed
+// free places beside a "Cancelled" status. Cancellation now takes precedence, for every role. The court-cancelled state
+// (game still on, joining paused) is separate and checked for every role too.
+describe("a cancelled game, for each role", () => {
+  const CANCELLED = { status: "cancelled" as const, joined: 1, players_needed: 3 };
+  const roles = [
+    ["organiser", { i_organize: true, my_status: null, pending: 1 }, "You cancelled this game. It won't take place. Your players were told."],
+    ["accepted player", { my_status: "accepted" as const }, "The organiser cancelled this game. It won't take place."],
+    ["pending applicant", { my_status: "pending" as const }, "The organiser cancelled this game. It won't take place."],
+    ["outsider", { my_status: null }, "The organiser cancelled this game. It won't take place."],
+  ] as const;
+  it.each(roles)("%s: one cancelled notice; no You're in, request banner, free places or join/approval actions", async (_r, o, sentence) => {
+    const people = o.i_organize || o.my_status === "accepted" ? PEOPLE : [];
+    await show(g({ ...CANCELLED, ...o }), people, ON, { onPrimary: jest.fn(), onSecondary: jest.fn(), onDecide: jest.fn() });
+    expect(screen.getByTestId("banner-cancelled")).toHaveTextContent(`Game cancelled${sentence}`);
+    expect(screen.getAllByTestId(/^banner-/)).toHaveLength(1);
+    expect(screen.getByTestId("game-status")).toHaveTextContent("Cancelled");
+    for (const id of ["banner-accepted", "banner-pending", "banner-waiting", "banner-court_lost"]) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.queryByText("You're in.")).toBeNull();
+    expect(screen.queryByText(/spots? left/)).toBeNull();
+    expect(screen.queryByText(/places filled/)).toBeNull();
+    for (const t of ["Join", "Ask to join", "Withdraw request", "Leave game", "Manage game", "Accept", "Decline", "Choose what to do"]) expect(screen.queryByText(t)).toBeNull();
+  });
+  it("accepted player: the history stays (players list), chat stays readable, and Hide from my games is offered", async () => {
+    await show(g({ ...CANCELLED, my_status: "accepted" }), PEOPLE, ON, { onPrimary: jest.fn(), onSecondary: jest.fn() });
+    expect(screen.getByTestId("player-names")).toBeTruthy();
+    expect(screen.getByText("2 of 4 players")).toBeTruthy();
+    expect(screen.getByText("Chat")).toBeTruthy();
+    expect(screen.getByText("Hide from my games")).toBeTruthy();
+  });
+  it("organiser: chat and Hide from my games; no Manage, no requests to decide", async () => {
+    await show(g({ ...CANCELLED, i_organize: true, my_status: null, pending: 1 }), PEOPLE, ON, { onPrimary: jest.fn(), onSecondary: jest.fn(), onDecide: jest.fn() });
+    expect(screen.getByText("Chat")).toBeTruthy();
+    expect(screen.getByText("Hide from my games")).toBeTruthy();
+    expect(screen.queryByTestId("requests")).toBeNull();
+  });
+});
+
+describe("court booking cancelled, game still on (joining paused), for each role", () => {
+  const LOST = { court_lost: true, status: "open" as const, joined: 1, players_needed: 3 };
+  it("organiser: the paused notice for them and 'Choose what to do'; no Cancelled status", async () => {
+    await show(g({ ...LOST, i_organize: true, my_status: null, pending: 0 }), PEOPLE, ON, { onPrimary: jest.fn(), onSecondary: jest.fn() });
+    expect(screen.getByTestId("banner-court_lost")).toHaveTextContent(/Joining is paused until you decide\./);
+    expect(screen.getByText("Choose what to do")).toBeTruthy();
+    expect(screen.queryByTestId("banner-cancelled")).toBeNull();
+  });
+  it("accepted player: still in (You're in), told joining is paused, can chat and leave", async () => {
+    await show(g({ ...LOST, my_status: "accepted" }), PEOPLE, ON, { onPrimary: jest.fn(), onSecondary: jest.fn() });
+    expect(screen.getByTestId("banner-court_lost")).toBeTruthy();
+    expect(screen.getByTestId("banner-accepted")).toBeTruthy();
+    expect(screen.getByText("Chat")).toBeTruthy();
+    expect(screen.getByText("Leave game")).toBeTruthy();
+    expect(screen.queryByTestId("banner-cancelled")).toBeNull();
+  });
+  it("pending applicant: told joining is paused; can withdraw; no join action", async () => {
+    await show(g({ ...LOST, my_status: "pending" }), [], ON, { onPrimary: jest.fn(), onSecondary: jest.fn() });
+    expect(screen.getByTestId("banner-court_lost")).toBeTruthy();
+    expect(screen.getByText("Withdraw request")).toBeTruthy();
+    expect(screen.queryByTestId("game-primary")).toBeNull();   // no Join / Ask to join action ("How to join" stays a detail)
+  });
+  it("outsider: told joining is paused; no Join or Ask to join; no free places advertised", async () => {
+    await show(g({ ...LOST, my_status: null }), [], ON, { onPrimary: jest.fn(), onSecondary: jest.fn() });
+    expect(screen.getByTestId("banner-court_lost")).toBeTruthy();
+    expect(screen.queryByTestId("game-primary")).toBeNull();
+    expect(screen.queryByText(/spots? left/)).toBeNull();
+    expect(screen.getByText("Joining paused")).toBeTruthy();
+  });
+});
