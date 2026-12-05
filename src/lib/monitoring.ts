@@ -99,7 +99,7 @@ export const ROUTES = [
   "/api/pay/start", "/api/payments.csv", "/api/player-photo", "/api/player-photo/[id]", "/api/player-photo/pending",
   "/auth/callback", "/auth/signout", "/bookings", "/bookings/[id]", "/club/[slug]", "/club/[slug]/coaches",
   "/club/[slug]/info", "/club/[slug]/matches", "/coach", "/coaches", "/coaches/[id]", "/courts", "/delete-account",
-  "/details", "/levels", "/login", "/matches/[id]", "/me", "/notifications", "/pay/[id]", "/pay/app-return",
+  "/details", "/levels", "/login", "/matches/[id]", "/me", "/messages", "/notifications", "/pay/[id]", "/pay/app-return",
   "/pay/return", "/play", "/privacy", "/profile", "/profile/blocked", "/staff", "/staff/[slug]",
   "/staff/[slug]/payments", "/staff/[slug]/settings", "/support", "/terms",
   // files served by the app itself

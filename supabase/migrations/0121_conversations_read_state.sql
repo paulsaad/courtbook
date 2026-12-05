@@ -114,14 +114,15 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function conversation_unread(uuid, uuid, timestamptz) from public, anon, authenticated;
 
--- The authoritative count for Messages: unread conversations the caller may access.
+-- The authoritative count for Messages: unread conversations the caller may access. A cancelled game's chat is closed
+-- (no new message can be written, and the game page shows no chat), so it leaves the inbox and the count.
 create or replace function unread_conversation_count() returns int
 language sql stable security definer set search_path = public as $$
   select count(*)::int from (
     select m.id, case when m.organizer_id = auth.uid() then '-infinity'::timestamptz else coalesce(mp.decided_at, mp.joined_at) end as since
       from matches m
       left join match_players mp on mp.match_id = m.id and mp.profile_id = auth.uid() and mp.status = 'accepted'
-     where auth.uid() is not null and (m.organizer_id = auth.uid() or mp.profile_id is not null)
+     where auth.uid() is not null and (m.organizer_id = auth.uid() or mp.profile_id is not null) and m.status <> 'cancelled'
        and not exists (select 1 from match_hidden h where h.match_id = m.id and h.profile_id = auth.uid())
   ) a where conversation_unread(a.id, auth.uid(), a.since);
 $$;
@@ -140,7 +141,7 @@ language sql stable security definer set search_path = public as $$
            case when m.organizer_id = auth.uid() then '-infinity'::timestamptz else coalesce(mp.decided_at, mp.joined_at) end as since
       from matches m
       left join match_players mp on mp.match_id = m.id and mp.profile_id = auth.uid() and mp.status = 'accepted'
-     where auth.uid() is not null and (m.organizer_id = auth.uid() or mp.profile_id is not null)
+     where auth.uid() is not null and (m.organizer_id = auth.uid() or mp.profile_id is not null) and m.status <> 'cancelled'
        and not exists (select 1 from match_hidden h where h.match_id = m.id and h.profile_id = auth.uid())
   ), act as (
     select a.*, (select max(x.created_at) from match_messages x
@@ -159,8 +160,9 @@ revoke all on function my_conversations(int, timestamptz, uuid) from public, ano
 grant execute on function my_conversations(int, timestamptz, uuid) to authenticated;
 
 -- A conversation's messages with their sequence numbers (what a client may later mark read up to). Same visibility as
--- match_messages_list (members; not hidden; deleted and blocked messages blanked). Newer than p_after_seq, or older
--- than p_before_seq (history pages); at most 200 per call.
+-- match_messages_list (members; not hidden; deleted and blocked messages blanked). With p_after_seq: the messages
+-- after it (oldest first). Without: the newest page, or the page just before p_before_seq (history). At most 200;
+-- always returned in sequence order.
 create or replace function conversation_messages(p_match uuid, p_after_seq bigint default null, p_before_seq bigint default null, p_limit int default 100)
 returns table (id uuid, seq bigint, profile_id uuid, name text, body text, created_at timestamptz, deleted boolean, blocked boolean)
 language sql stable security definer set search_path = public as $$
@@ -173,7 +175,8 @@ language sql stable security definer set search_path = public as $$
      where x.match_id = p_match and is_match_member(p_match)
        and not exists (select 1 from match_hidden h where h.match_id = p_match and h.profile_id = auth.uid())
        and (p_after_seq is null or x.seq > p_after_seq) and (p_before_seq is null or x.seq < p_before_seq)
-     order by case when p_before_seq is not null then -x.seq else x.seq end
+     -- newer than p_after_seq: the oldest of those first; otherwise the NEWEST page (before p_before_seq if given)
+     order by case when p_after_seq is not null then x.seq else -x.seq end
      limit greatest(1, least(coalesce(p_limit, 100), 200))
   ) page order by seq;
 $$;

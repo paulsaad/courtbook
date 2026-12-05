@@ -125,9 +125,10 @@ export default function TabBar() {
   );
 }
 
-/** The Bell (every notice except chat messages) and Messages (chat messages), each with its own red count. */
+/** The Bell (every notice except chat) and Messages (unread CONVERSATIONS, 0121), each with its own red count. Both
+ *  always show; a count only above zero. */
 export function NoticeIcons({ path, counts }: { path: string; counts: NoticeCounts }) {
-  const onMessages = path.startsWith("/notifications") && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("show") === "messages";
+  const onMessages = path.startsWith("/messages");
   const item = (href: string, label: string, n: number, on: boolean, icon: React.ReactNode) => (
     <Link href={href} aria-label={n > 0 ? `${label}, ${n} unread` : label}
       className={`relative grid h-11 w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-turf ${on ? "text-turf" : "text-ink"}`}>
@@ -137,8 +138,8 @@ export function NoticeIcons({ path, counts }: { path: string; counts: NoticeCoun
   );
   return (
     <>
-      {item("/notifications", "Notifications", counts.notices, path.startsWith("/notifications") && !onMessages, <IconBell size={22} />)}
-      {item("/notifications?show=messages", "Messages", counts.messages, onMessages, <IconChat size={22} />)}
+      {item("/notifications", "Notifications", counts.notices, path.startsWith("/notifications"), <IconBell size={22} />)}
+      {item("/messages", "Messages", counts.messages, onMessages, <IconChat size={22} />)}
     </>
   );
 }

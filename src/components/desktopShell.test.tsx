@@ -56,7 +56,7 @@ describe("player navigation", () => {
     nav.unread = 3; nav.messages = 2;
     const { container } = render(<TabBar />);
     await waitFor(() => expect(container.querySelector('header a[aria-label="Notifications, 3 unread"]')).toBeTruthy());
-    expect(container.querySelector('header a[aria-label="Messages, 2 unread"]')!.getAttribute("href")).toBe("/notifications?show=messages");
+    expect(container.querySelector('header a[aria-label="Messages, 2 unread"]')!.getAttribute("href")).toBe("/messages");
     const home = container.querySelector('[data-testid="home-indicators"]')!;
     expect(home.className).toContain("lg:hidden");
     expect([...home.querySelectorAll("a")].map((a) => a.getAttribute("aria-label"))).toEqual(["Notifications, 3 unread", "Messages, 2 unread"]);

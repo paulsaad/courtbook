@@ -15,6 +15,7 @@ vi.mock("@/lib/supabase/client", () => ({
       events.push({ op: fn, arg });
       const queued = rpcAnswers[fn]?.shift();
       if (queued) return queued;
+      if (fn === "conversation_messages") return { data: null, error: { code: "PGRST202", message: "not found" } };   // before 0121: the old list (tested in chatRead.test)
       return { data: fn === "match_messages_list" ? null : "2026-11-20T10:00:00Z", error: null };
     },
     from: () => {
@@ -125,7 +126,7 @@ describe("web chat: report and block", () => {
     expect(await screen.findByText(/You blocked Sami\. You won't see their messages\./)).toBeTruthy();
     expect(screen.queryByRole("alertdialog")).toBeNull();
     expect(events[0]).toEqual({ op: "block_player", arg: { p_profile: "sami" } });
-    expect(ops()).toEqual(["block_player", "match_messages_list"]);
+    expect(ops()).toEqual(["block_player", "conversation_messages", "match_messages_list"]);
     expect(screen.queryByText("rude words")).toBeNull();
     expect(screen.getByText(/Message from a player you blocked/)).toBeTruthy();
   });
@@ -203,5 +204,46 @@ describe("web chat on a 360 px phone", () => {
   it("the message box may shrink, so Send stays on screen (it was 260 px wide and pushed the page sideways)", () => {
     render(<MatchChat {...props} initial={[]} />);
     expect(screen.getByRole("textbox", { name: "Message" }).className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "flex-1"]));
+  });
+});
+
+describe("0121 read-through: the conversation is read only when its end is SEEN, up to what was shown", () => {
+  let observed: ((v: boolean) => void) | null = null;
+  beforeEach(() => {
+    observed = null;
+    (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
+      cb: (e: { isIntersecting: boolean }[]) => void;
+      constructor(cb: (e: { isIntersecting: boolean }[]) => void) { this.cb = cb; observed = (v) => this.cb([{ isIntersecting: v }]); }
+      observe() {} disconnect() {}
+    };
+  });
+  const numbered = [{ id: "m1", seq: 4, profile_id: "sami", name: "Sami", body: "hi", created_at: "2026-12-06T10:00:00Z" }, { id: "m2", seq: 6, profile_id: "sami", name: "Sami", body: "7pm?", created_at: "2026-12-06T10:01:00Z" }];
+  const marks = () => events.filter((e) => e.op === "mark_conversation_read").map((e) => e.arg);
+  it("opening the game (end of the chat not on screen) marks nothing", async () => {
+    render(<MatchChat matchId="G" meId="rana" tz="Asia/Beirut" initial={numbered} finished={false} hidden={false} />);
+    await act(async () => { observed?.(false); });
+    expect(marks()).toEqual([]);
+  });
+  it("the end on screen: marked up to the highest number shown (6), once", async () => {
+    rpcAnswers.mark_conversation_read = [{ data: [{ read_seq: 6, unread: false }], error: null }];
+    render(<MatchChat matchId="G" meId="rana" tz="Asia/Beirut" initial={numbered} finished={false} hidden={false} />);
+    await act(async () => { observed?.(true); });
+    await waitFor(() => expect(marks()).toEqual([{ p_match: "G", p_upto_seq: 6 }]));
+    await act(async () => { observed?.(false); observed?.(true); });
+    expect(marks()).toHaveLength(1);
+  });
+  it("a failed mark is tried again the next time the end is seen", async () => {
+    rpcAnswers.mark_conversation_read = [{ data: null, error: { message: "Failed to fetch" } }, { data: [{ read_seq: 6, unread: false }], error: null }];
+    render(<MatchChat matchId="G" meId="rana" tz="Asia/Beirut" initial={numbered} finished={false} hidden={false} />);
+    await act(async () => { observed?.(true); });
+    await waitFor(() => expect(marks()).toHaveLength(1));
+    await act(async () => { observed?.(false); });
+    await act(async () => { observed?.(true); });
+    await waitFor(() => expect(marks()).toHaveLength(2));
+  });
+  it("a thread without numbers (before 0121) is never marked here", async () => {
+    render(<MatchChat matchId="G" meId="rana" tz="Asia/Beirut" initial={numbered.map(({ seq: _s, ...m }) => m)} finished={false} hidden={false} />);
+    await act(async () => { observed?.(true); });
+    expect(marks()).toEqual([]);
   });
 });

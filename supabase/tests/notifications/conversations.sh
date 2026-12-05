@@ -113,6 +113,8 @@ q "insert into match_hidden (profile_id, match_id) values ('$P1', '$G')" >/dev/n
 expect "A6 a game I hid is left out of the list and the count" "$(as $P1 "select count(*) from my_conversations(100) where match_id = '$G'")" "0"
 q "delete from match_hidden where profile_id = '$P1'" >/dev/null
 has "A7 a failed request (no such game) changes nothing; the retry works" "$(as $P1 "select * from mark_conversation_read(gen_random_uuid(), 5)" | head -1)|$(as $P1 "select unread from mark_conversation_read('$G', (select max(seq) from match_messages where match_id = '$G'))")" "no_access.*|f$"
+C=$(game); member $C $P2; say $C $P2 "then it was cancelled" >/dev/null
+expect "A7b a cancelled game's chat is closed: it leaves the inbox and the count" "$(as $P1 "select count(*) from my_conversations(100) where match_id = '$C'")|$(q "update matches set status = 'cancelled' where id = '$C'" >/dev/null; as $P1 "select count(*) from my_conversations(100) where match_id = '$C'")" "1|0"
 N=$(game); say $N $P1 "before you joined" >/dev/null; q "insert into match_players (match_id, profile_id, status, joined_at) values ('$N', '$P2', 'accepted', now() + interval '1 second')" >/dev/null
 expect "A8 a player who joins later: earlier messages are history, not unread" "$(as $P2 "select unread from my_conversations(100) where match_id = '$N'")" "f"
 has "A9 clients cannot read the cursors or the heads directly" "$(as $P1 "select count(*) from conversation_reads")|$(as $P1 "select count(*) from conversation_heads")" "permission denied.*permission denied"
@@ -127,7 +129,7 @@ while :; do
   [ -z "$rows" ] && break; pages=$((pages + 1)); all="$all"$'\n'"$rows"
   last=$(echo "$rows" | tail -1); mid=${last%% *}; at=${last#* }; [ $pages -gt 20 ] && break
 done
-total=$(as $P1 "select count(*) from matches m where m.organizer_id = '$P1' and not exists (select 1 from match_hidden h where h.match_id = m.id and h.profile_id = '$P1')")
+total=$(as $P1 "select count(*) from matches m where m.organizer_id = '$P1' and m.status <> 'cancelled' and not exists (select 1 from match_hidden h where h.match_id = m.id and h.profile_id = '$P1')")
 got=$(echo "$all" | grep -cE '^[0-9a-f-]{36} ')
 expect "P1 pages of 7 reach every conversation exactly once" "$got|$(echo "$all" | grep -E '^[0-9a-f-]{36} ' | cut -d' ' -f1 | sort -u | wc -l)" "$total|$total"
 expect "P2 the same order twice (ties broken by game id)" "$(as $P1 "select string_agg(match_id::text, ',') from my_conversations(100)")" "$(as $P1 "select string_agg(match_id::text, ',') from my_conversations(100)")"

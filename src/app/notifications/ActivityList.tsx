@@ -7,7 +7,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { BOOKING_OFFLINE as OFFLINE, isNetworkFailure } from "@/lib/reserve";
 
-export type Note = { id: string; kind: string; match_id: string | null; booking_id?: string | null; body: string; created_at: string; read_at: string | null };
+export type Note = { id: string; kind: string; match_id: string | null; booking_id?: string | null; body: string; created_at: string; read_at: string | null; rev?: number };
 
 /** Where a notice opens: its game; else its booking (0115 booking notices: cancelled, changed, confirmed by the club or
  *  the server); else Home. The booking page re-checks that the booking is the reader's own. */
