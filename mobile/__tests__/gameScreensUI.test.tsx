@@ -400,7 +400,7 @@ describe("a cancelled game, for each role", () => {
     ["outsider", { my_status: null }, "The organiser cancelled this game. It won't take place."],
   ] as const;
   it.each(roles)("%s: one cancelled notice; no You're in, request banner, free places or join/approval actions", async (_r, o, sentence) => {
-    const people = o.i_organize || o.my_status === "accepted" ? PEOPLE : [];
+    const people = ("i_organize" in o && o.i_organize) || o.my_status === "accepted" ? PEOPLE : [];
     await show(g({ ...CANCELLED, ...o }), people, ON, { onPrimary: jest.fn(), onSecondary: jest.fn(), onDecide: jest.fn() });
     expect(screen.getByTestId("banner-cancelled")).toHaveTextContent(`Game cancelled${sentence}`);
     expect(screen.getAllByTestId(/^banner-/)).toHaveLength(1);
