@@ -51,7 +51,7 @@ Mirror #210 inside `live-steps.sh` and `live-db.yml`:
 6. **The old-address move** (`CANONICAL_ORIGIN`, `OLD_HOSTS`): only after G7.
 7. **Production app builds** (Android, iOS) from the same head.
 8. **Apple capture and deletion on production (before the iOS submission).** Sign in with Apple stays in the iOS release scope (decided 4 Dec), and Apple requires apps that offer it to revoke tokens when an account is deleted. So, each with its own approval:
-   - G2 on production;
+   - G2 on production, with the 5 Dec lessons: plain Enable, permanence proved by `vercel schedules inspect` (no `activeUntil`), `live-db` → `worker_check` with `worker_expected` = `active` (#252), and the Sentry alert delivery tested (R3 in `staging-g2-deletion-worker.md`);
    - `APPLE_TOKEN_KEY` and the Apple variables;
    - the production iOS build with capture and deletion on;
    - acceptance with dedicated test Apple IDs (RV-E1, RV-0112 1–7) beforehand on staging.
