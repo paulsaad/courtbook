@@ -123,11 +123,11 @@ describe("Profile: sports and levels (optional)", () => {
   });
   it("Change sports is an outlined button (a border), not bare text", async () => {
     await show();
-    const button = await screen.findByTestId("profile-sports");
+    await screen.findByText("Change sports");   // the label settles once the details have loaded
+    const button = screen.getByTestId("profile-sports");
     const { StyleSheet } = jest.requireActual("react-native") as typeof import("react-native");
     const style = StyleSheet.flatten(typeof button.props.style === "function" ? button.props.style({ pressed: false }) : button.props.style);
     expect(style.borderWidth).toBeGreaterThan(0);
-    expect(screen.getByText("Change sports")).toBeTruthy();
   });
   it("no sports yet: explains it is optional and offers to add them", async () => {
     mockDb.row = { name: "Rana", phone: "+96170123456", sports: [] };
