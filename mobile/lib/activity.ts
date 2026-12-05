@@ -211,17 +211,23 @@ export function relativeTime(iso: string, now: Date = new Date(), tz = "Asia/Bei
 }
 
 /**
- * Marks these notices read on the server, then in the cached list so the badges clear at once.
- * Best effort: a failure changes nothing on screen and the next visit tries again.
+ * Marks these notices read on the server, then in the cached list so the badges clear at once. True only when the
+ * server accepted it; false (nothing changed on screen) when it refused or could not be reached, so the caller can try
+ * again. The cache is touched only if the account is still the same (cache generation): never another account's.
  */
-export async function markRead(qc: QueryClient, ids: string[], rpc = (fn: string, args: object) => supabase.rpc(fn, args)) {
-  if (ids.length === 0) return;
-  const { error } = await rpc("mark_notifications_read", { p_ids: ids });
-  if (error) return;
+export async function markRead(qc: QueryClient, ids: string[], rpc = (fn: string, args: object) => supabase.rpc(fn, args),
+                               generation: () => number = () => cacheGeneration()): Promise<boolean> {
+  if (ids.length === 0) return true;
+  const gen = generation();
+  let error: unknown = null;
+  try { ({ error } = await rpc("mark_notifications_read", { p_ids: ids })); } catch (e) { error = e ?? "failed"; }
+  if (error) return false;
+  if (gen !== generation()) return true;   // done on the server; this phone's cache now belongs to another account
   const now = new Date().toISOString();
   qc.setQueryData<Notice[]>(activityKey, (rows) => rows?.map((r) => (ids.includes(r.id) && !r.read_at ? { ...r, read_at: now } : r)));
   void qc.invalidateQueries({ queryKey: unreadKey });        // the bell's count is the server's, read again
   void qc.invalidateQueries({ queryKey: unreadChatsKey });   // and the Messages count
+  return true;
 }
 
 /**
@@ -280,8 +286,8 @@ export async function markGameRead(qc: QueryClient, matchId: string, deps: MarkD
   } catch { return "failed"; }
   if (gen !== deps.generation()) return "switched";
   if (!visible()) return "hidden";
-  await (deps.rpc ? markRead(qc, ids, deps.rpc as never) : markRead(qc, ids));
-  return "marked";
+  const ok = await (deps.rpc ? markRead(qc, ids, deps.rpc as never, deps.generation) : markRead(qc, ids, undefined, deps.generation));
+  return ok ? "marked" : "failed";   // review 5 Dec: a refused or lost mark is reported, and tried again (useMarkGameRead)
 }
 function liveMarkDeps(): MarkDeps {
   return {
@@ -347,6 +353,7 @@ export type ReadProof = { ok: boolean; at: number; through?: string | null; refr
  * On a game or chat screen: mark the game's notices read while the screen is visible, after a read made during this
  * visit, and again whenever this scope's count changes or a newer message is shown (a new message read once seen).
  */
+export const MARK_RETRY_MS = [2_000, 8_000, 30_000];
 export function useMarkGameRead(matchId: string | undefined, proof: ReadProof, signedIn: boolean, scope: ReadScope = "game", me: string | null = null) {
   const qc = useQueryClient();
   const visible = useScreenVisible();
@@ -356,14 +363,36 @@ export function useMarkGameRead(matchId: string | undefined, proof: ReadProof, s
   const refresh = useRef(proof.refresh);
   refresh.current = proof.refresh;
   const through = scope === "chat" ? proof.through ?? null : null;
+  // one mark at a time per screen; a trigger during one runs again after it (never dropped); a failed mark is tried
+  // again after 2 s, 8 s and 30 s while the screen stays visible (review 5 Dec)
+  const running = useRef(false);
+  const again = useRef(false);
+  const failures = useRef(0);
+  const [tick, setTick] = useState(0);
+  const mounted = useRef(true);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; clearTimeout(timer.current); }; }, []);
+  // a new visit (or another game) starts with a clean slate; leaving stops any retry
+  useEffect(() => { failures.current = 0; clearTimeout(timer.current); }, [matchId, visible.since]);
   useEffect(() => {
     if (!matchId || !signedIn || !visible.on || !proof.ok) return;
     if (scope === "chat" && !fresh) return;
+    if (running.current) { again.current = true; return; }
+    running.current = true;
     void markGameRead(qc, matchId, undefined, scope, {
       through, me, stillVisible: visible.isOn, refresh: scope === "game" ? () => (refresh.current ? refresh.current() : Promise.resolve(false)) : undefined,
+    }).then((outcome) => {
+      running.current = false;
+      if (!mounted.current) return;
+      if (outcome === "failed" && failures.current < MARK_RETRY_MS.length) {
+        const wait = MARK_RETRY_MS[failures.current++];
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => { if (mounted.current && visible.isOn()) setTick((n) => n + 1); }, wait);
+      } else if (outcome !== "failed") failures.current = 0;
+      if (again.current) { again.current = false; setTick((n) => n + 1); }
     });
     // `at` itself is not a dependency for the game scope: its own refresh would start it again
-  }, [matchId, signedIn, visible.on, visible.isOn, proof.ok, fresh, through, scope, me, bell, chats, qc]);
+  }, [matchId, signedIn, visible.on, visible.isOn, proof.ok, fresh, through, scope, me, bell, chats, qc, tick]);
 }
 
 /** Unread ids among `rows` (optionally only one game's), each marked once per screen visit. */
@@ -376,7 +405,8 @@ export function useMarkRead(rows: Notice[] | undefined, matchId?: string) {
     if (!key) return;
     const list = key.split(",");
     list.forEach((id) => sent.current.add(id));
-    void markRead(qc, list);
+    // a failed mark is not "sent": the next change of the list tries those ids again
+    void markRead(qc, list).then((ok) => { if (!ok) list.forEach((id) => sent.current.delete(id)); });
   }, [key, qc]);
 }
 
