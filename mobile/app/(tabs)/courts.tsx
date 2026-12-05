@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { usePullRefresh } from "../../lib/pullRefresh";
 import { PendingReservationBanner } from "../../components/PendingReservation";
 import { router, useLocalSearchParams } from "expo-router";
 import { hhmm } from "@shared/time";
@@ -76,6 +77,7 @@ export default function Courts() {
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
   const q = useDaySlots(date, sport, browseArea, search);
+  const pull = usePullRefresh(() => q.refetch());   // spinner for a pull only (lib/pullRefresh.ts)
   const clubs = useMemo(() => clubsFromSlots(q.data ?? []), [q.data]);
   const free = clubs.filter((c) => c.starts.length > 0);
   // Near me: nearest first by straight-line distance; clubs without a map point keep their order after the others
@@ -94,7 +96,7 @@ export default function Courts() {
       // with the search keyboard open, the first tap on a club opens it (not just closes the keyboard)
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}
+      refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
     >
       <View style={{ paddingHorizontal: 20 }}><ScreenTitle title="Courts" /></View>
       <PendingReservationBanner style={{ marginHorizontal: 16, marginTop: 12 }} />
