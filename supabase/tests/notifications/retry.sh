@@ -237,6 +237,10 @@ echo "== the two indicators: Bell (every notice except chat messages) and Messag
 q "update notifications set read_at = now() where profile_id = '$P1'" >/dev/null
 q "insert into notifications (profile_id, kind, body) values ('$P1', 'booking_changed', 'x'), ('$P1', 'join_request', 'y'), ('$P1', 'match_message', 'z')" >/dev/null
 expect "I1 unread_notice_counts splits them; the total count is unchanged" "$(as $P1 "select notices || '/' || messages from unread_notice_counts()")|$(as $P1 "select unread_notice_count()")" "2/1|3"
+MM=$(q "select id from matches limit 1")
+q "update notifications set read_at = null, match_id = '$MM' where profile_id = '$P1' and kind in ('join_request', 'match_message')" >/dev/null
+expect "I3 opening a game's chat clears its Messages only; the Bell keeps the game's other notice" "$(as $P1 "select mark_messages_read('$MM')")|$(as $P1 "select notices || '/' || messages from unread_notice_counts()")" "1|2/0"
+expect "I4 another player's call marks none of mine" "$(q "update notifications set read_at = null where profile_id = '$P1' and kind = 'match_message'" >/dev/null; as $P2 "select mark_messages_read('$MM')")|$(as $P1 "select messages from unread_notice_counts()")" "0|1"
 has "I2 visitors cannot call it" "$($PSQL -d $T -X -q -At -c "set role anon" -c "select * from unread_notice_counts()" 2>&1)" "permission denied"
 
 echo "== lost only if the queue itself fails, and then recorded"

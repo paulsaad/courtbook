@@ -458,3 +458,19 @@ begin
 end $$;
 revoke all on function unread_notice_counts() from public, anon;
 grant execute on function unread_notice_counts() to authenticated;
+
+-- With two indicators, opening a game's CHAT clears that game's Messages only; opening the game itself still clears all
+-- of that game's notices (0115 mark_notices_read_for). A separate name, not a new argument: PostgREST would find two
+-- candidates for { p_match } and refuse the call.
+create or replace function mark_messages_read(p_match uuid) returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  update notifications set read_at = now()
+   where profile_id = auth.uid() and read_at is null and match_id = p_match and kind = 'match_message';
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function mark_messages_read(uuid) from public, anon;
+grant execute on function mark_messages_read(uuid) to authenticated;

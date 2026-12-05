@@ -153,6 +153,7 @@ end $function$
 
 
 drop function if exists put_notice(uuid, text, uuid, uuid, text, boolean);
+drop function if exists mark_messages_read(uuid);
 drop function if exists unread_notice_counts();
 drop function if exists deliver_my_notices();
 drop function if exists resolve_notice(bigint, text);
