@@ -1,107 +1,217 @@
-# G2 on staging: the deletion-retry worker, exact procedure (revised 5 Dec, afternoon: reopened)
+# G2 on staging: the deletion-retry worker, exact procedure (revised 5–6 Dec, overnight: R0 results, R1–R3 executable)
 
-## G2 status, 5 Dec 2026 (afternoon): REOPENED (Paul)
+## G2 status, 6 Dec 2026 (overnight): OPEN
 
-**G2 is not accepted.** The closure below (G2-7, earlier on 5 Dec) was wrong, and Main's evidence for it was insufficient.
+**G2 is not accepted.** Account-deletion device tests stay paused until it is. No schedule change has been made since the stop at 5 Dec ~13:22 UTC, and none is made overnight.
 
-**What was found after D3 (Paul):**
-- `deletion-retry` (Preview, `staging-web`) shows **Disabled**. The last heartbeat is **13:07:45 UTC**.
-- The 13:22 slot shows **Unavailable**. Per Vercel's CLI documentation, `unavailable` means Vercel has no recorded function request for that run. It is consistent with a run that was planned and then not delivered; it is not proof of a cause.
-- The schedule became inactive **before** D3, so D3 did not cause it (a static schedule keeps its state across deployments).
-- `m86_worker_check` #304 was **green** with a heartbeat 146 minutes old. The check only reported; it never failed. Fixed in #252 (below).
+**R0 so far (Paul, 5 Dec evening):**
 
-**Why the closure was wrong (Main's error):**
-- Four 200 runs in one hour cannot tell a plain Enable from **Enable for 1 Hour**. Both look the same for that hour.
-- The check used for G2-6b could not fail on a stale heartbeat.
-- Main stated that the Sentry alert would report a stop. That was never verified: no delivered notification for a missed check-in has been observed.
+| R0 item | Result |
+|---|---|
+| d. `m86_worker_check`, `disabled`, run #307 from `rel/g2-worker-check` at **4da77895** ([run](https://github.com/paulsaad/courtbook/actions/runs/47573203888)) | **PASS (expected disabled)**: last run 520.5 min ago, gate closed, 0 needing attention |
+| b. Schedules page (Preview, `staging-web`) | **Disabled**; last success ~13:07 UTC |
+| c. Sentry Crons `deletion-retry` | missed check-ins recorded |
+| e. Probe | **401** (route live, secret set) |
+| a. Activity history | **not obtained**: the dashboard navigation did not reach it. Replaced below by the CLI (R0-a2); do not repeat the dashboard route |
+| c'. Sentry email | **not tested**: replaced by the controlled test in R3-b |
 
-**Most likely cause: a timed enable. Not proven.**
-- Vercel's dashboard offers **Enable**, **Enable for 1 Hour**, **6 Hours** and **24 Hours** in the same menu. A timed enable sets `activeUntil`. When that time passes, the schedule becomes inactive on its own. `activeUntil` exists **only while the window is open**, so it cannot be read afterwards.
-- The pattern fits a 1-hour window opened after 12:07 and before 12:22: runs at 12:22, 12:37, 12:52 and 13:07, then nothing.
-- **Absence of evidence is not conclusive in either direction.** Vercel records `schedule-enabled` and `schedule-disabled` team events only when a person or integration makes the change. An expiry is neither, so the absence of a `schedule-disabled` event does not prove a timed enable. Its presence would point to a manual or integration disable.
-- The 4 Dec disable time could not be recovered from the Activity Log either. So the log may be incomplete for this project; treat it as supporting evidence only.
+**What is known about the cause.**
+- **No deployment to `staging-web` between 11:08 and the D3 push after 13:26.** The branch went from `f0cf203a` (D2, committed 11:08:43) straight to `8e696abf` (D3, committed 13:26:28). So no deployment created, re-created or changed the schedule before the 13:22 slot. A re-created Preview schedule would start inactive; that cause is ruled out for this stop.
+- **The code cannot change the schedule.** The repository has no `@vercel/schedules` SDK call; `vercel.json` only declares the static schedule. (SDK changes made by deployed code are the one kind Vercel does not log.)
+- **Remaining explanations**, and the evidence that tells them apart:
 
-**Current effect (staging only, safe):** the heartbeat is over 1 hour old, so the staging app refuses one-step deletion (`processing_unavailable`) by design. Website deletions still run inline. Nothing is deleted by the worker. No account-deletion test may run until G2 is accepted again.
+| Hypothesis | Predicts in R0-a2 (Activity) | Predicts in R0-a3 (executions) |
+|---|---|---|
+| H1. A timed enable expired (dashboard **Enable for 1 Hour**, or CLI or SDK with an end time) | a `schedule-enabled` event at time T, with T between the 12:07 and 12:22 slots; no `schedule-disabled` event | runs at 12:22, 12:37, 12:52 and 13:07; nothing after T + 1 h |
+| H2. A person or integration disabled it | a `schedule-disabled` event between 13:07:45 and ~13:37, with an actor | the last run before that event; nothing after it |
+| H3. Unexplained (no matching event) | neither of the above | as observed |
 
-### Recovery: R0 to R3, each separately authorized
+- H1 fits everything seen so far, but **is not assumed**. If R0-a2 shows H2, record who. If it shows H3, record it as unexplained. In every case, R2-3 proves the new enable is permanent, so G2 does not depend on the cause.
+- **Why the 13:22 slot can show `unavailable`:** Vercel's CLI documentation says a run is `unavailable` when Vercel has no recorded function request. That fits a slot that was planned and then not delivered (for example, if a window closed between 13:07 and 13:22). It is not proof of a cause.
 
-**Shortest reliable route (about 45 minutes in one sitting, 6 Dec plan):**
-1. R0 (read only, ~15 min) → 2. R1 plain Enable (1 min) → 3. **at once** the CLI `inspect` (R2-3): no `activeUntil`
-   proves permanence immediately; no 24-hour wait → 4. wait for the next slot, then `m86_worker_check` with `active`
-   (R2-1) → 5. R3 (b) test notification, and (c) read from R0. G2 can close the same day if all pass.
-   Without the CLI, step 3 becomes the 24 h 15 min check (R2-4).
+### Tomorrow, in one sitting (about 1 h 45 min; each step separately authorized)
 
-**Heartbeat threshold: 35 minutes, kept (5 Dec review).** The schedule runs every 15 minutes. Vercel picks each run's
-start inside a jitter window (up to 15 minutes on Hobby, 1 to 15 on Pro); observed delays were 6 min 14 s (trial) and
-43 s (5 Dec). With a per-run start anywhere in a 15-minute window, two healthy consecutive runs can be almost 30
-minutes apart, so a 30-minute limit can fail a healthy worker. 35 minutes detects a stop after two missed slots and
-5 minutes of margin. The cost is at most 5 minutes later detection; the app's deletion gate itself allows 60 minutes.
-The limit is a parameter (`max_minutes`) if Vercel's plan or jitter changes.
-
-**Deployments (#252, 4da7789):** `deployed_accept` now requires `worker_expected` and fails before any browser check
-if the worker disagrees (the D3 acceptance would have failed), and its preflight D1c checks that the deployment's
-retry route answers an unsigned call with 401 (route live, secret set). A static schedule keeps its state across
-deployments (Vercel), so a deployment cannot switch it off; what a deployment can break is the route or its secret,
-which D1c and the first scheduled run after it (`m86_worker_check` with `active`, 20 or more minutes after the
-deployment) cover.
-
-#### R0, ready to run now (read only; nothing is changed)
-| # | Where | Do | Record |
+| # | Step | Changes anything? | Pass |
 |---|---|---|---|
-| a | vercel.com → your team → **Activity** | filter or scroll to 5 Dec, 12:00–13:30 UTC; open any `deletion-retry` entry | each event's type, time, who; whether `schedule-enabled` shows an end time |
-| b | project **courtbook-staging** → Observability → Schedules → Environment **Preview**, branch **staging-web** → `deletion-retry` | read only; do not open the ⋯ menu | state, next run, last five runs and outcomes |
-| c | sentry.io → **Crons** → `deletion-retry` (environment staging) | read only | missed check-ins since 13:22; the issue (title, first seen); any notification in its activity; your inbox: any Sentry email since 13:30 |
-| d | GitHub → Actions → **Staging database** → Run workflow, branch **ops/worker-check-expectation**, action `m86_worker_check`, worker_expected **disabled** | approve in `staging-db` | expect `WORKER CHECK PASS (expected disabled): last run … min ago` |
-| e | PowerShell: `curl.exe -s -w " %{http_code}" https://staging.matchslot.app/api/internal/deletions/retry` | | `{"error":"unauthorized"} 401` |
+| 1 | R0-a2/a3/a4: Vercel CLI reads | No | files saved; events recorded |
+| 2 | R0-f: `m86_worker_check` `disabled`, from `rel/g2-worker-check` | No | PASS; open-records table empty |
+| 3 | **R1: plain enable** (CLI or dashboard) | **Yes (schedule)** | n/a |
+| 4 | R2-3: `schedules inspect` | No | `"state": "active"`, **no `activeUntil`** |
+| 5 | Wait for the next slot (≤ 30 min), then R2-1: executions + `m86_worker_check` `active` | No | a 200 run; PASS |
+| 6 | R3-d: Sentry check-in OK, issue resolved | No | resolved |
+| 7 | R3-a/b: alert configuration; **Send Test Notification** | No (test only; do not save) | email arrives |
+| 8 | ≥ 60 min after step 5: R2-5 | No | 4 consecutive 200 runs; PASS again |
+| 9 | G2 accepted: Main records it; the branch rule stays until #252 is merged (section "Removing the environment rule") | No | n/a |
 
-**R0. Read only (no change; Paul).**
-- **a. Vercel Activity Log** (team → Activity). Look for `deletion-retry` events on 5 Dec between 12:00 and 13:30 UTC:
-  - a `schedule-enabled` event: open it and note whether it shows an end time or duration;
-  - any `schedule-disabled` event, and by whom.
-  - Record what is there and what is not. Neither result alone decides the cause (see above).
-- **b. Schedule page** (Observability → Schedules → Preview, `staging-web` → `deletion-retry`): state, next run, the last five runs with their outcomes. Expected now: Disabled, no next run, last 200 at 13:07.
-- **c. Sentry** → Crons → `deletion-retry`, environment staging:
-  - missed check-ins from the 13:22 slot onward (each is marked about 20 minutes after its slot: `checkinMargin` 20);
-  - whether an issue was opened for the monitor, and when;
-  - whether any notification was sent: the issue's activity, and the inbox of the address the alert should reach. Record the time of any email, or that none arrived.
-- **d. `staging-db` → `m86_worker_check`** from #252's branch `ops/worker-check-expectation`, with `worker_expected` = **disabled**. Expected: PASS (last run more than 35 minutes ago). This also shows the new check working on the real database.
-  If GitHub refuses that branch for the `staging-db` environment, run it from `int/pilot-26nov-staging` instead (the old check: it cannot fail, so read the heartbeat age yourself), and tell Main.
-- **e. Probe** (PowerShell): `curl.exe -s -w " %{http_code}" https://staging.matchslot.app/api/internal/deletions/retry` → `{"error":"unauthorized"} 401`.
-- **Stop** if b shows Active, or d fails: something else is running the worker. Report to Main.
+### Setup on Paul's computer (once; changes nothing on Vercel)
 
-**R1. Plain Enable (Paul; needs "G2 R1 authorized").**
-- Same page → the menu next to **Run Schedule** → **Enable**. Not **Enable for 1 Hour**, **6 Hours** or **24 Hours**.
-- Immediately after: the page must show **Active** with a next run and **no end time or countdown**. If any end time is shown, Disable at once and report.
-- No Run Schedule is needed: the code is unchanged since Part B.
+PowerShell. This needs Node.js (already used for earlier steps). The folder is a throwaway one.
 
-**R2. Permanence verification (read only).** The schedule counts as permanently active only when **(1) and (2)** hold, plus **either (3) or (4)**. One hour of 200 runs is never enough on its own.
-1. **First slot after R1** answers **200**, and `m86_worker_check` with `worker_expected` = **active** passes (heartbeat at most 35 minutes old, gate open, nothing needing attention).
-2. **Activity Log:** a `schedule-enabled` event at the R1 time. If it shows an end time, R1 failed. If it shows none, that supports a plain Enable but does not prove it alone.
-3. **Definitive, any time after R1 (preferred; read only; Paul's computer):** the Vercel CLI reports the state with no end time. In PowerShell, in an empty folder:
-   ```
-   npx vercel@latest login
-   npx vercel@latest link --project courtbook-staging
-   npx vercel@latest schedules inspect deletion-retry --git-branch staging-web --json
-   ```
-   - Pass: `"state": "active"` and **no `activeUntil` field**.
-   - Fail: an `activeUntil` value. That is a timed enable: report it; do not disable unless Paul decides to.
-   - `link` writes a `.vercel` folder only in that empty folder. Nothing on Vercel changes. Do not run `enable`, `disable` or `invoke`.
-4. **Survives past every timed window:** the worker check with `worker_expected` = **active** passes **more than 24 hours and 15 minutes after R1** (beyond the longest timed option, 24 hours). Also check runs past 1 hour and past 6 hours where convenient. Use this if the CLI cannot be used. It rules out the dashboard's timed options (1, 6 and 24 hours) only; the CLI and SDK can set any end time, which only (3) excludes.
-- **Then G2-6e:** `apple_0112_postcheck` P7 `0 overdue`.
+```
+mkdir $env:TEMP\g2 -Force; cd $env:TEMP\g2
+npx vercel@latest login
+npx vercel@latest link --project courtbook-staging
+```
 
-**R3. Sentry alert delivery (read only unless a rule must be created).**
-- **a. Configuration, read only:** Sentry → Alerts. Find the rule that covers the `deletion-retry` monitor's issues (missed or failed check-ins) for environment staging, and record its conditions, action (email to whom) and action interval. If **no rule covers it**, stop: missed check-ins create issues but notify nobody. Main then prepares a rule for Paul's approval (creating it is a configuration change).
-- **b. Delivery path:** in that rule's edit page, **Send Test Notification**. Confirm the email arrives and record its time. This sends a test only and changes nothing; leave the page without saving.
-- **c. End to end:** the real outage since 13:22 is the end-to-end test. Pass if R0-c shows an issue for the missed check-ins **and** a notification for it reached the inbox. If the issue exists but no email arrived while the rule exists, delivery is broken: report it.
-- **d. Recovery:** after R1, the first OK check-in resolves the issue (`recoveryThreshold` 1). Record that it resolved.
-- What R3 does not cover: an alert for "deletion needs attention" records is a separate rule (R2 proposal, `docs/ops/m2-deletion-alert-proposal.md`).
+- `login` opens the browser. Sign in as yourself. The token stays on your computer; never paste it anywhere.
+- `link` asks which scope: choose the one that owns **courtbook-staging**. It writes a `.vercel` folder in this folder only.
+- From here on, run **only** the commands written below. In particular, no `enable` without the R1 authorization, and never `disable`, `invoke`, `--for` or `--until` unless a step says so.
 
-**G2 is accepted again only when:** R0 recorded; R1 done; R2 (1), (2) and (3) or (4) pass; R3 shows a delivered notification path (b) and either an end-to-end notification (c) or Paul's explicit acceptance without it. Main then records the result here and in `CONFIGURATION.md`.
+### R0, completion (read only)
 
-### The worker check from #252 (pending merge)
+**R0-a2. Activity events for the schedule (replaces the dashboard route).** The CLI reads the same Activity Log as the dashboard, with exact times.
+
+```
+npx vercel@latest activity --type schedule-created,schedule-updated,schedule-deleted,schedule-enabled,schedule-disabled,schedule-invoked --since 2026-12-03T00:00:00Z --limit 100 --json > activity-project.json
+npx vercel@latest activity --all --type schedule-created,schedule-updated,schedule-deleted,schedule-enabled,schedule-disabled,schedule-invoked --since 2026-12-03T00:00:00Z --limit 100 --json > activity-team.json
+(Get-Content activity-team.json | ConvertFrom-Json).events | Select-Object type, createdAt, text | Format-Table -AutoSize -Wrap
+```
+
+- The first command reads the linked project's events; the second reads the whole scope, in case schedule events are not tagged with the project.
+- **Record** every event on 4 and 5 Dec: type, time (UTC), and the text. Does any `schedule-enabled` event mention an end time or duration? Is there any `schedule-disabled` event between 13:00 and 13:40 on 5 Dec, and by whom?
+- **Send Main** the table, with email addresses removed. If a column is empty, open the file and copy that event's time field instead.
+- **Expected events:** the 4 Dec disable (G2-D), the 5 Dec manual run (G2-4), the 5 Dec enable (G2-5). If even the 4 Dec disable is missing, note it: the log is then incomplete for this project and can only support a conclusion, not decide it.
+- **If `activity` refuses** (for example, permissions), record the message and continue. G2 does not depend on it.
+
+**R0-a3. What Vercel did at each slot on 5 Dec.**
+
+```
+npx vercel@latest schedules executions list deletion-retry --git-branch staging-web --since 2026-12-05T11:30:00Z --until 2026-12-05T14:30:00Z --sort asc --limit 100 --json > executions-5dec.json
+npx vercel@latest schedules executions list deletion-retry --git-branch staging-web --since 2026-12-05T11:30:00Z --until 2026-12-05T14:30:00Z --sort asc --limit 100
+```
+
+- **Record** each run's time and outcome. Expected: 200 runs from the slot after the enable through 13:07, then the 13:22 slot `unavailable` or absent, and nothing after.
+
+**R0-a4. The schedule as it is now.**
+
+```
+npx vercel@latest schedules inspect deletion-retry --git-branch staging-web --json > inspect-before.json
+type inspect-before.json
+```
+
+- Expected: `"state": "inactive"` (or the CLI's equivalent wording), no `activeUntil`.
+- **Stop** if it shows `active`: something else enabled it. Report to Main; do not continue.
+
+**R0-f. Right before R1 (read only).** GitHub → Actions → **Staging database** → Run workflow:
+- **Use workflow from:** `rel/g2-worker-check`; **action** `m86_worker_check`; **worker_expected** `disabled`.
+- Approve **staging-db**. Check that the run shows commit **4da77895**.
+- **Pass:** `WORKER CHECK PASS (expected disabled)`, `needing_attention` 0, and **no rows** in the open-records table.
+- **Stop** if there are open records you cannot account for. Enabling the worker would process them: decide first.
+- Valid for one hour. If R1 happens later, run it again.
+
+### R1. Plain enable (Paul; needs "G2 R1 authorized")
+
+Use **one** of these two ways. The CLI is preferred: it has no timed option to pick by mistake.
+
+- **CLI (preferred):**
+  ```
+  npx vercel@latest schedules enable deletion-retry --git-branch staging-web
+  ```
+  Vercel's documentation: enabling **without** `--for` or `--until` keeps the schedule active indefinitely and clears any end time.
+- **Dashboard:** project **courtbook-staging** → **Observability** → **Schedules** → Environment **Preview**, branch **staging-web** → `deletion-retry` → the menu next to **Run Schedule** → **Enable**. Not **Enable for 1 Hour**, **6 Hours** or **24 Hours**.
+
+Record the time (UTC). Do not use **Run Schedule** / `invoke`: the next slot is the test.
+
+### R2. Verify, read only
+
+**R2-3. Permanence, at once after R1 (decisive).**
+
+```
+npx vercel@latest schedules inspect deletion-retry --git-branch staging-web --json > inspect-after.json
+type inspect-after.json
+```
+
+- **Pass:** `"state": "active"` and **no `activeUntil` field**.
+- **If there is an `activeUntil`:** run the R1 CLI command once more (same authorization; it clears the end time), then inspect again. If it is still there, **stop** and report.
+- This proves the state now. It cannot prove that nobody changes it later; R2-5 and the Activity Log cover that.
+
+**R2-1. The first slot after R1.** Slots are at minutes 07, 22, 37 and 52 UTC. Vercel may start a run up to 15 minutes after its slot. So wait until **35 minutes after the first slot that follows R1**, then:
+
+```
+npx vercel@latest schedules executions list deletion-retry --git-branch staging-web --since 1h
+```
+
+- **Pass:** one run since R1, outcome success (200).
+- Then `m86_worker_check` from `rel/g2-worker-check` with **worker_expected `active`**.
+  - **Pass:** `WORKER CHECK PASS (expected active)`: heartbeat at most **35 minutes** old (threshold unchanged), gate open, `needing_attention` 0.
+
+**R2-2. Activity record of R1.** Re-run the R0-a2 command. **Pass:** a `schedule-enabled` event at the R1 time, with no end time.
+
+**R2-5. Consecutive runs, 60 minutes or more after R2-1.**
+- Re-run the executions command with `--since 2h`. **Pass:** every slot since R1 has a successful run, **at least four in a row**, no `unavailable`, no error.
+- Run `m86_worker_check` `active` again. **Pass** again. Two passes about an hour apart show the heartbeat keeps moving.
+- Then `apple_0112_postcheck`: P7 `0 overdue` (G2-6e).
+
+**Expected answer of each run (unchanged code, D3 website):** 200 with counts only, all zero, because nothing is waiting: `{"done":0,"held":0,"skipped":0,"failed":0,"lease_lost":0,"remaining":0,"alerts":0,…}`. Vercel's execution list shows the status, not the body. The worker check is how the database confirms it.
+
+### R3. Sentry: recovery and alert delivery
+
+**R3-d. Recovery (read only), after R2-1.** Sentry → **Crons** (or **Monitors**) → `deletion-retry`, environment **staging**:
+- the latest check-in is **OK**, at the R2-1 run time;
+- the missed-check-in issue opened after 13:22 on 5 Dec is **resolved** (`recoveryThreshold` 1). Record the time.
+
+**R3-a. Which alert would notify (read only).** Sentry → **Monitors** → **Alerts** (older layout: **Alerts**). Find the alert whose source includes the `deletion-retry` monitor or the whole project, and whose environment includes `staging` (or all environments). Record:
+- its **triggers**. It must fire on **"a new issue is created"** *and* on **"the issue changes state from resolved to unresolved"**. The monitor's issue was resolved after the 4 Dec outage, so the 5 Dec stop may have come back as the same issue reopening rather than a new issue. An alert with only the first trigger would have stayed silent. This may explain why no email was seen;
+- its **action**: email to whom;
+- its **throttle** (action interval).
+- **If no alert covers the monitor,** or the reopening trigger is missing: stop R3. Missed check-ins then create issues and notify nobody. Main prepares the exact change for approval; changing the alert is a configuration change, not part of R3.
+
+**R3-b. Controlled email test.** In that alert's edit page, on its If/Then block → **Send Test Notification**.
+- **Pass:** the email arrives at the address in the action. Record the time; check the spam folder too.
+- **Leave the page without saving.** The test changes nothing.
+- If nothing arrives within 10 minutes, check your Sentry **personal notification settings**: issue alerts by email must be on. Record what you found. Do not change anything else.
+
+**R3-c. End to end (record only).** Did any email arrive for the 5 Dec issue? Yes: the whole path is shown. No, with R3-a showing only the "new issue" trigger: explained. No, with both triggers present: delivery is broken; report.
+
+**What R3 does not cover:** the "deletion needs attention" alert (a separate rule; `docs/ops/m2-deletion-alert-proposal.md`), and the new notice-delivery alerts (0119; separate).
+
+### Stop conditions and recovery
+
+| Seen | Do |
+|---|---|
+| R0-a4 or R0-f shows the worker active before R1 | Stop. Something else runs it. Report |
+| R0-f open records you cannot account for | Stop before R1 |
+| `activeUntil` after the second plain enable | Stop. Report |
+| First run 401 | Secret mismatch: no work is done and no heartbeat is written. Stop; leave the schedule as it is; report the run |
+| First run 503 | No `CRON_SECRET` on the deployment. Stop; report |
+| Run 500 | Read the `problems` codes in the run's response if Vercel shows them; send them. Two 500s in a row: **Disable** (below) and report |
+| `unavailable` for a slot after R1 | Stop; report the time. Run the R2-3 inspect again |
+| `m86_worker_check` `active` fails | Send the log lines (counts only). Do not start deletion tests |
+| Any `done` above 0 when R0-f showed no open records | **Disable** at once; report |
+
+**Disable (undo, at any time):** the CLI `npx vercel@latest schedules disable deletion-retry --git-branch staging-web`, or the dashboard menu → **Disable**. It stops at once, with no redeploy. Nothing is lost: due records wait, and **Retry now** on `/admin/deletions` still works. Effect while disabled: after an hour the staging app refuses one-step deletion (`processing_unavailable`), by design.
+
+### G2 is accepted again only when
+- R0-a2/a3/a4 and R0-f recorded;
+- R1 done;
+- **R2-3 passes** (active, no `activeUntil`), and R2-1 and R2-5 pass;
+- R3-d shows recovery, and R3-b shows a delivered test email. R3-a must show an alert that covers both a new issue and a reopened one, or Paul explicitly accepts the gap until it is fixed.
+
+Main then records the result here and in `CONFIGURATION.md`, with the cause classified as H1, H2 or H3 from R0-a2/a3.
+
+### Removing the environment rule for `rel/g2-worker-check`
+
+**Why it exists:** `staging-db` allows only named branches. `rel/g2-worker-check` (4da77895, byte-identical to #252's reviewed head) was added on 5 Dec, so the new worker check could run before #252 is merged. Main never pushes to that branch.
+
+**When to remove it:** after G2 is accepted **and** after #252's check is available from a branch `staging-db` already allows (that is, #252 merged into `int/pilot-26nov-staging`, separately authorized). Removing it earlier leaves only the old check, which cannot fail on a stale heartbeat.
+
+**How (Paul; a settings change):**
+1. GitHub → **Settings** → **Environments** → **staging-db** → **Deployment branches and tags**.
+2. Find the rule **`rel/g2-worker-check`** (type Branch) → the menu or delete icon on its row → **Delete** / **Remove**. Confirm.
+3. Change nothing else: keep the required reviewers and every other rule.
+
+**Check, read only:**
+- Run the workflow from `rel/g2-worker-check` once (`m86_worker_check`, `disabled` or `active`). **Pass:** GitHub refuses it before any step ("not allowed to deploy to staging-db due to environment protection rules"). No approval is requested and nothing runs.
+- Run it from `int/pilot-26nov-staging` with `active`. **Pass:** it runs, shows the new check's wording (`WORKER CHECK PASS (expected active)`), and passes.
+
+**Afterwards:** the branch itself can stay (harmless without the rule) or be deleted by Paul. Main does not delete it.
+
+### The worker check (#252; available now from `rel/g2-worker-check`)
 - `m86_worker_check` needs `worker_expected`: **active** fails on no heartbeat, a heartbeat older than 35 minutes, one in the future, a closed gate or deletions needing attention; **disabled** fails if the worker ran in the last 35 minutes; **unset** (the default) always fails.
-- A green **active** run proves a recent run only. It cannot show whether the schedule will keep running; R2 (3) or (4) does.
-- Until #252 is merged, dispatch the workflow **from #252's branch** (the workflow file and the check are read from the chosen branch). It is read only either way.
+- A green **active** run proves a recent run only. It cannot show whether the schedule will keep running; R2-3 does.
+
+### Earlier R0–R3 text (5 Dec afternoon)
+Superseded by the sections above; the earlier text is in the history of this file (commit d60c1f58). The heartbeat threshold reasoning (35 minutes: two 15-minute slots with up to 15 minutes of jitter each, plus 5 minutes of margin) and the deployment safeguard (#252: `deployed_accept` requires `worker_expected`; D1c probes the route for 401) are unchanged.
 
 ## Superseded record (G2-7), 5 Dec 2026, earlier: "CLOSED and accepted". Withdrawn: see above
 
