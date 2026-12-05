@@ -75,6 +75,18 @@ describe("uploading", () => {
     expect(PHOTO_TEXT.paused).toBe("New photos are paused for now. Your current photo hasn't changed. Please try again later.");
     expect(d.send).toHaveBeenCalledTimes(1);
   });
+  it.each([422, 409])("%i (automatic screening, #222): the server's neutral sentence, never 'couldn't be saved… Try again'; sent once", async (status) => {
+    const said = status === 422 ? "This photo can't be used. Choose another one." : "Your photo was removed while this one was being checked. Please upload it again.";
+    const d = deps({ send: jest.fn(async () => ({ status, body: { error: said } })) });
+    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: said });
+    expect(d.send).toHaveBeenCalledTimes(1);
+  });
+  it.each([422, 409])("%i with no sentence: the neutral fallback, not the retry message", async (status) => {
+    const d = deps({ send: jest.fn(async () => ({ status, body: null })) });
+    const r = await uploadPhoto(file, d, "me");
+    expect(r).toEqual({ ok: false, message: "This photo can't be used. Your previous photo is unchanged. You can choose another one." });
+    expect(r).not.toHaveProperty("uncertain");
+  });
   it("the unreadable-image text never mentions HEIC (the server accepts JPEG, PNG, WebP; the phone sends JPEG)", () => {
     expect(PHOTO_TEXT.notImage).toBe("That file is not a photo we can read. Try a JPEG, PNG or WebP.");
   });
