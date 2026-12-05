@@ -3,7 +3,7 @@ select 'Q1 reports accept coach', coalesce((select pg_get_constraintdef(oid) fro
   case when (select pg_get_constraintdef(oid) from pg_constraint where conname = 'reports_target_kind_check') like '%coach%' then 'OK' else 'STOP' end
 union all
 select 'Q2 both notice triggers are attached and enabled',
-  coalesce((select string_agg(tgname || ':' || tgenabled, ',' order by tgname) from pg_trigger where tgrelid = 'public.reports'::regclass and tgname in ('reports_coach_notice', 'reports_coach_escalated')), 'missing'),
+  coalesce((select string_agg(tgname || ':' || tgenabled::text, ',' order by tgname) from pg_trigger where tgrelid = 'public.reports'::regclass and tgname in ('reports_coach_notice', 'reports_coach_escalated')), 'missing'),
   case when (select count(*) from pg_trigger where tgrelid = 'public.reports'::regclass and tgname in ('reports_coach_notice', 'reports_coach_escalated') and tgenabled = 'O') = 2 then 'OK' else 'STOP' end
 union all
 select 'Q3 report_content: players may call it, signed-out visitors may not; the triggers are not callable',
