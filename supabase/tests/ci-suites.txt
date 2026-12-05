@@ -37,3 +37,4 @@ privileges/live_checks.sh
 apple/apple_tokens.sh
 m86/worker_check.sh
 notifications/contract.sh
+safety/coach_reports.sh
