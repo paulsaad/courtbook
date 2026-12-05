@@ -161,7 +161,8 @@ export default function Profile() {
           <View style={styles.card} testID="profile-levels">
             {details.data && details.data.sports.length > 0 ? (
               <View style={styles.levelChips}>
-                {details.data.sports.map((sp) => (
+                {/* P3: alphabetical by the catalogue's display name, like every other sport list */}
+                {[...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), "en", { sensitivity: "base" })).map((sp) => (
                   <Chip key={sp} label={`${sportLabel(sp)} · ${levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : "Set your level"}`}
                         onPress={() => setLevelFor(sp)} testID={`level-chip-${sp}`} />
                 ))}
@@ -169,7 +170,8 @@ export default function Profile() {
             ) : (
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Add the sports you play, then a level for each. Optional. It helps you find games that suit you.</Text>
             )}
-            <Button label={details.data?.sports.length ? "Change sports" : "Add sports"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-sports" />
+            {/* P3 (device test, 5 Dec): an outlined button, not plain text, so it reads as something to tap */}
+            <Button label={details.data?.sports.length ? "Change sports" : "Add sports"} variant="secondary" onPress={() => router.push("/my-details")} testID="profile-sports" />
           </View>
           <LevelSheet sport={levelFor} sportName={levelFor ? sportLabel(levelFor) : ""} current={levelFor ? levels.data?.[levelFor] ?? null : null} onClose={() => setLevelFor(null)} />
         </>

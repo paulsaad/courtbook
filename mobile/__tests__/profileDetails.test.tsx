@@ -113,6 +113,22 @@ describe("Profile: sports and levels (optional)", () => {
     expect(await screen.findByText("We couldn't confirm it was saved. Check your connection and save again.")).toBeTruthy();
     expect(screen.getByText("Tennis · Set your level")).toBeTruthy();
   });
+  // P3 (device test, 5 Dec): alphabetical, like every sport list; the Add/Change sports control is an outlined button.
+  it("chips are alphabetical by display name, whatever order the profile stores them in", async () => {
+    mockDb.row = { name: "Rana", phone: "+96170123456", sports: ["tennis", "padel", "badminton"] };
+    await show();
+    await screen.findByTestId("level-chip-tennis");
+    const order = screen.getAllByTestId(/^level-chip-/).map((c) => c.props.testID);
+    expect(order).toEqual(["level-chip-badminton", "level-chip-padel", "level-chip-tennis"]);
+  });
+  it("Change sports is an outlined button (a border), not bare text", async () => {
+    await show();
+    const button = await screen.findByTestId("profile-sports");
+    const { StyleSheet } = jest.requireActual("react-native") as typeof import("react-native");
+    const style = StyleSheet.flatten(typeof button.props.style === "function" ? button.props.style({ pressed: false }) : button.props.style);
+    expect(style.borderWidth).toBeGreaterThan(0);
+    expect(screen.getByText("Change sports")).toBeTruthy();
+  });
   it("no sports yet: explains it is optional and offers to add them", async () => {
     mockDb.row = { name: "Rana", phone: "+96170123456", sports: [] };
     await show();
