@@ -38,3 +38,5 @@ apple/apple_tokens.sh
 m86/worker_check.sh
 notifications/contract.sh
 safety/coach_reports.sh
+photo/screening_cap.sh
+photo/screening_publish.sh

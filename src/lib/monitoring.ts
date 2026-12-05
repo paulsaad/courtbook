@@ -47,6 +47,9 @@ export const SAFE_MESSAGES = {
   appleTokenUnreadable: "account: stored Apple token could not be decrypted",
   appleTokenNotStored: "account: Apple token not stored",
   appleTokenKeyUnavailable: "account: Apple token key not configured on this server",
+  photoScreeningUnavailable: "photo: screening unavailable",
+  photoScreeningUnreadable: "photo: screening unreadable",
+  photoScreeningCapReached: "photo: daily screening cap reached",
   testServer: "CourtBook monitoring test (server)",
   testBrowser: "CourtBook monitoring test (browser)",
 } as const;
