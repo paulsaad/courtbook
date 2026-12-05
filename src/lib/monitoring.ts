@@ -50,6 +50,9 @@ export const SAFE_MESSAGES = {
   photoScreeningUnavailable: "photo: screening unavailable",
   photoScreeningUnreadable: "photo: screening unreadable",
   photoScreeningCapReached: "photo: daily screening cap reached",
+  noticeRetryFailed: "booking: notice retry run failed",
+  noticeDeliveryFailed: "booking: notice not delivered after every attempt",
+  noticesWaiting: "booking: notices waiting more than 30 minutes",
   testServer: "CourtBook monitoring test (server)",
   testBrowser: "CourtBook monitoring test (browser)",
 } as const;

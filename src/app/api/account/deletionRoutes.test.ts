@@ -14,6 +14,8 @@ let serviceRpc: Record<string, (args: Record<string, unknown>) => { data?: unkno
 let signOut: ReturnType<typeof vi.fn>;
 let logout: ReturnType<typeof vi.fn>;   // auth.admin.signOut(jwt, "global"): the confirmed revocation (follow-up 27 Nov)
 const reported: Array<[string, string, unknown]> = [];
+// 0119 not applied: the notice retry finds no function (the default; the 0119 tests below set their own answer)
+const BEFORE_0119 = { error: { code: "PGRST202", message: "not found" } };
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -28,7 +30,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    rpc: async (fn: string, args: Record<string, unknown>) => { calls.push({ client: "service", fn, args }); return { data: null, error: null, ...(serviceRpc[fn]?.(args) ?? {}) }; },
+    rpc: async (fn: string, args: Record<string, unknown>) => { calls.push({ client: "service", fn, args }); return { data: null, error: null, ...(serviceRpc[fn]?.(args) ?? (fn === "deliver_pending_notices" ? BEFORE_0119 : {})) }; },
     auth: { admin: {
       updateUserById: async (id: string, attrs: unknown) => { calls.push({ client: "service", fn: "auth.ban", args: { id, attrs } }); return { error: null }; },
       deleteUser: async (id: string) => { calls.push({ client: "service", fn: "auth.delete", args: { id } }); return { error: null }; },
@@ -352,6 +354,43 @@ describe("GET|POST /api/internal/deletions/retry", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body).toEqual({ done: 0, held: 1, skipped: 1, failed: 0, lease_lost: 1, remaining: 0, alerts: 0, promoted: 0 });
+  });
+  describe("0119 booking notice retry inside the scheduled run", () => {
+    const RUN = { delivered: 2, superseded: 1, dropped: 0, retrying: 1, failed: 0, waiting: 1, oldest_waiting_minutes: 3 };
+    it("before 0119: answer and heartbeat unchanged (no notices key), nothing reported", async () => {
+      process.env.CRON_SECRET = SECRET;
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      expect(Object.keys(await res.json())).not.toContain("notices");
+      expect(reported).toEqual([]);
+    });
+    it("delivers after the deletion work: counts in the answer and the heartbeat, status unchanged", async () => {
+      process.env.CRON_SECRET = SECRET;
+      serviceRpc.deliver_pending_notices = () => ({ data: [RUN] });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.notices).toEqual(RUN);
+      expect(calls.find((c) => c.fn === "deliver_pending_notices")?.args).toEqual({ p_limit: 100 });
+      expect(calls.findIndex((c) => c.fn === "deliver_pending_notices")).toBeGreaterThan(calls.findIndex((c) => c.fn === "deletions_needing_attention"));
+      expect(calls.find((c) => c.fn === "record_deletion_worker_run")?.args).toEqual({ p_counts: body });
+      expect(reported).toEqual([]);
+    });
+    it("a failing retry is reported by code and never fails the deletion run (G2 status unchanged)", async () => {
+      process.env.CRON_SECRET = SECRET;
+      serviceRpc.deliver_pending_notices = () => ({ error: { code: "57014", message: "Jana Probe" } });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      expect((await res.json()).notices).toBe("failed");
+      expect(reported).toEqual([["noticeRetryFailed", "booking", { code: "57014" }]]);
+    });
+    it("notices that failed every attempt, or waited over 30 minutes, are reported; the run still answers 200", async () => {
+      process.env.CRON_SECRET = SECRET;
+      serviceRpc.deliver_pending_notices = () => ({ data: [{ ...RUN, failed: 1, oldest_waiting_minutes: 45 }] });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      expect(reported).toEqual([["noticeDeliveryFailed", "booking", { code: "attempts_exhausted" }], ["noticesWaiting", "booking", { code: "over_30_min" }]]);
+    });
   });
   it("a failing run records no heartbeat (so the app's one-step closing pauses)", async () => {
     process.env.CRON_SECRET = SECRET;

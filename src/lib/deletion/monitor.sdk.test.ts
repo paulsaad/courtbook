@@ -23,7 +23,7 @@ type Rpc = (args: Record<string, unknown>) => { data?: unknown; error?: { messag
 let rpc: Record<string, Rpc>;
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    rpc: async (fn: string, args: Record<string, unknown>) => ({ data: null, error: null, ...(rpc[fn]?.(args) ?? {}) }),
+    rpc: async (fn: string, args: Record<string, unknown>) => ({ data: null, error: null, ...(rpc[fn]?.(args) ?? (fn === "deliver_pending_notices" ? { error: { code: "PGRST202" } } : {})) }),   // 0119 not applied unless a test says so
     auth: { admin: { updateUserById: async () => ({ error: null }), deleteUser: async () => ({ error: null }) } },
   }),
 }));

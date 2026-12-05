@@ -7,7 +7,15 @@ import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { BOOKING_OFFLINE as OFFLINE, isNetworkFailure } from "@/lib/reserve";
 
-export type Note = { id: string; kind: string; match_id: string | null; body: string; created_at: string; read_at: string | null };
+export type Note = { id: string; kind: string; match_id: string | null; booking_id?: string | null; body: string; created_at: string; read_at: string | null };
+
+/** Where a notice opens: its game; else its booking (0115 booking notices: cancelled, changed, confirmed by the club or
+ *  the server); else Home. The booking page re-checks that the booking is the reader's own. */
+export function noticeHref(n: Pick<Note, "match_id" | "booking_id">): string {
+  if (n.match_id) return `/matches/${n.match_id}`;
+  if (n.booking_id) return `/bookings/${n.booking_id}`;
+  return "/";
+}
 
 /** Activity with per-item delete and "Clear all". Only your own items — nobody else's activity is touched. */
 export default function ActivityList({ initial }: { initial: Note[] }) {
@@ -50,7 +58,7 @@ export default function ActivityList({ initial }: { initial: Note[] }) {
         {rows.length === 0 && <li className="p-6 text-center text-sm text-muted">No notifications yet. Join requests, messages and game changes appear here. <Link href="/play" className="font-semibold text-turf">Find a game</Link></li>}
         {rows.map((n) => (
           <li key={n.id} className="flex items-start">
-            <Link href={n.match_id ? `/matches/${n.match_id}` : "/"} className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3 ${n.read_at ? "" : "bg-turf-soft/40"}`}>
+            <Link href={noticeHref(n)} className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3 ${n.read_at ? "" : "bg-turf-soft/40"}`}>
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cedar" style={{ opacity: n.read_at ? 0 : 1 }} aria-hidden="true" />
               <span className="min-w-0 flex-1">{!n.read_at && <span className="sr-only">New: </span>}<span data-body className={`block text-[15px] ${n.read_at ? "" : "font-semibold"}`}>{noticeText(n)}</span><span className="block text-xs text-muted">{formatInTimeZone(new Date(n.created_at), "Asia/Beirut", "EEE d MMM HH:mm")}</span></span>
             </Link>

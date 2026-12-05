@@ -32,6 +32,11 @@ at() { echo "(date_trunc('day', now() at time zone 'Asia/Beirut') + interval '$1
 book() { as "$1" "select (book_at_desk('$2', $(at "$3" "$4"), $(at "$3" "$5"), gen_random_uuid())).booking_id" | tail -1; }
 notices() { q "select count(*) from notifications where profile_id = '$1' and kind = '$2'${3:+ and $3}"; }
 
+# Evidence of a notice that could not be written at once: before 0119 it is recorded as lost (notice_failures); with
+# 0119 it is queued for delivery (notice_outbox, retry.sh covers the delivery). Same format either way.
+Q119=$(q "select to_regclass('public.notice_outbox') is not null")
+last_failure() { if [ "$Q119" = t ]; then q "select 'notify_booking_player/' || kind || '/' || last_sqlstate from notice_outbox order by id desc limit 1"; else q "select source || '/' || kind || '/' || sqlstate from notice_failures order by id desc limit 1"; fi; }
+other_failure() { if [ "$Q119" = t ]; then q "select count(*) > 0 from notice_outbox where last_sqlstate <> '23514'"; else q "select count(*) > 0 from notice_failures where sqlstate <> '23514'"; fi; }
 status=0; n=0
 ok() { n=$((n + 1)); echo "ok   $1"; }
 bad() { n=$((n + 1)); echo "FAIL $1${2:+: $2}"; status=1; }
@@ -159,13 +164,14 @@ if [ -z "${WITHOUT_DRAFT:-}" ]; then
   r=$(as $STAFF "select cancel_booking('$B', false)")
   expect "F1 the club's cancellation stands although the notice could not be written" "$(q "select status from bookings where id = '$B'")" "cancelled"
   expect "F1b no notice was written" "$(q "select count(*) from notifications where booking_id = '$B'")" "0"
-  expect "F2 the failure is recorded (where, kind, SQLSTATE; no personal data)" "$(q "select source || '/' || kind || '/' || sqlstate from notice_failures order by id desc limit 1")" "notify_booking_player/booking_cancelled/23514"
-  has "F3 the health check reports it (STOP)" "$($PSQL -d $T -X -At -F'|' -f supabase/live/notices_health.sql 2>&1)" "H1.*STOP"
+  expect "F2 the failure is recorded (where, kind, SQLSTATE; no personal data)" "$(last_failure)" "notify_booking_player/booking_cancelled/23514"
+  if [ "$Q119" = t ]; then has "F3 the health check shows it queued (0119)" "$($PSQL -d $T -X -At -F'|' -f supabase/live/notices_health.sql 2>&1)" "H5.*pending"
+  else has "F3 the health check reports it (STOP)" "$($PSQL -d $T -X -At -F'|' -f supabase/live/notices_health.sql 2>&1)" "H1.*STOP"; fi
   q "alter table notifications drop constraint test_block_cancel_notice" >/dev/null
   B=$(book $P1 $TEN1 12 10:00 11:00)
   q "update clubs set timezone = 'Not/A_Zone' where id = '$CLUB'" >/dev/null 2>&1 && {
     as $STAFF "select cancel_booking('$B', false)" >/dev/null
-    expect "F4 a failure in the club lookup (outside the old handler) is caught too" "$(q "select status from bookings where id = '$B'")|$(q "select count(*) > 0 from notice_failures where sqlstate <> '23514'")" "cancelled|t"
+    expect "F4 a failure in the club lookup (outside the old handler) is caught too" "$(q "select status from bookings where id = '$B'")|$(other_failure)" "cancelled|t"
     q "update clubs set timezone = 'Asia/Beirut' where id = '$CLUB'" >/dev/null; }
 
   echo "== lock order: the notice never waits for a busy profile (races/stress_m12 X10 deadlock, 5 Dec)"
@@ -177,7 +183,7 @@ if [ -z "${WITHOUT_DRAFT:-}" ]; then
   t0=$(date +%s); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '5s'" -c "select cancel_booking('$B', false)" 2>&1); t1=$(date +%s)
   kill $HOLDER 2>/dev/null; wait $HOLDER 2>/dev/null
   expect "L1 the club's cancellation does not wait for the busy player row and stands" "$(q "select status from bookings where id = '$B'")|$([ $((t1 - t0)) -lt 4 ] && echo fast || echo "waited $((t1 - t0))s: $r")" "cancelled|fast"
-  expect "L1b that notice was skipped and recorded as a lock conflict (55P03)" "$(q "select count(*) from notifications where booking_id = '$B'")|$(q "select source || '/' || kind || '/' || sqlstate from notice_failures order by id desc limit 1")" "0|notify_booking_player/booking_cancelled/55P03"
+  expect "L1b that notice was not written now; recorded (0115) or queued (0119) as a lock conflict (55P03)" "$(q "select count(*) from notifications where booking_id = '$B'")|$(last_failure)" "0|notify_booking_player/booking_cancelled/55P03"
   B=$(book $P1 $TEN1 14 10:00 11:00)
   hold $STAFF
   t0=$(date +%s); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '5s'" -c "select cancel_booking('$B', false)" 2>&1); t1=$(date +%s)

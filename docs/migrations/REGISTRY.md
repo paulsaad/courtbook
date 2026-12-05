@@ -19,4 +19,6 @@ here first; a reserved number that is later abandoned stays retired.
 | 0116 | coach reports and report escalation (#267) | draft PR; applied nowhere |
 | 0117 | automatic photo screening (#254) | draft PR; applied nowhere |
 | 0118 | refunds owed back too long in the reconciliation health (#266) | draft PR; applied nowhere |
-| 0119+ | next claim | free |
+| 0119 | booking notice delivery retry: queue, automatic retry, monitoring (`notify/delivery-retry`, follow-up to #268) | draft PR; applied nowhere |
+| 0120 | notifications published for Supabase Realtime (activation; same PR) | draft PR; applied nowhere |
+| 0121+ | next claim | free (the workflow rehearsals plant 0199 as an unreviewed number) |
