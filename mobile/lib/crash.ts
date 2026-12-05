@@ -69,7 +69,7 @@ export function safeText(v: unknown): string {
  */
 export const ROUTE_SEGMENTS = new Set([
   "activity", "areas", "booking", "bookings", "chat", "club", "coaches", "courts", "design-preview", "e2e-games", "edit", "game", "games",
-  "help", "match", "my-details", "post", "profile", "sign-in",
+  "help", "match", "messages", "my-details", "post", "profile", "sign-in",
   // M12.4
   "pay", "payment-return",
 ]);
@@ -96,7 +96,9 @@ export const API_SEGMENTS = new Set([
   // coaches in the app (30 Nov)
   "coach_availability", "coach_card", "coaches_directory",
   // profile pictures in the app (B3, 2 Dec): names of database functions only, never an image or a player
-  "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "player_photo", "remove_player_photo",
+  "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "accept_photo_rules", "unread_notice_count", "mark_notices_read_for", "my_coach_id", "player_photo", "remove_player_photo",
+  // notification read state and the Messages inbox (Main's contract, #199, 5 Dec night)
+  "unread_notice_counts", "mark_chat_read", "mark_notices_seen", "my_conversations",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 

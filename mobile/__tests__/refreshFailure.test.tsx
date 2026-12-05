@@ -9,7 +9,7 @@
 jest.setTimeout(20_000);
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 const mockParams = { current: {} as Record<string, string> };
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/", useLocalSearchParams: () => mockParams.current }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/", useLocalSearchParams: () => mockParams.current , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
 
 import type { ReactNode } from "react";
@@ -131,7 +131,7 @@ describe("Booking page", () => {
     expect(screen.getByTestId("status-badge")).toBeTruthy();
     expect(screen.queryByText(CANCEL_MESSAGES.uncertain)).toBeNull();
     expect(screen.queryByText("Check now")).toBeNull();
-    expect(rpc).toHaveBeenCalledTimes(1);                                     // cancel_booking was sent once, never again
+    expect(rpc.mock.calls.filter((c) => c[0] === "cancel_booking")).toHaveLength(1);   // cancel_booking was sent once, never again
   });
 
   it("a first load that fails is still an error with Try again, not 'Booking not found'", async () => {

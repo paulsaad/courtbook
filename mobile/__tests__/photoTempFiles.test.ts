@@ -7,7 +7,7 @@ jest.mock("expo-file-system", () => ({
   Paths: { cache: { uri: "file:///data/app/cache/" } },
   File: jest.fn().mockImplementation((uri: string) => ({ exists: !uri.includes("gone"), delete: () => { mockDeleted.push(uri); } })),
 }));
-jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn(), UIImagePickerPreferredAssetRepresentationMode: { Current: "current" } }));
 jest.mock("expo-image-manipulator", () => ({ ImageManipulator: { manipulate: jest.fn() }, SaveFormat: { JPEG: "jpeg" } }));
 jest.mock("../lib/supabase", () => ({ supabase: {} }));
 
@@ -28,10 +28,11 @@ it("a file already gone, or nothing to delete: no error", () => {
 });
 it("both temporary files are listed for deletion; a failed preparation deletes the picker's copy at once", async () => {
   jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({ canceled: false, assets: [{ uri: "file:///data/app/cache/ImagePicker/a.jpg", width: 3000, height: 2000 }] } as never);
-  const ctx = { resize: jest.fn(), renderAsync: jest.fn(async () => ({ saveAsync: async () => ({ uri: "file:///data/app/cache/manip/b.jpg" }) })) };
+  const ctx = { crop: jest.fn(), resize: jest.fn(), renderAsync: jest.fn(async () => ({ saveAsync: async () => ({ uri: "file:///data/app/cache/manip/b.jpg" }) })) };
   jest.mocked(ImageManipulator.manipulate).mockReturnValue(ctx as never);
   await expect(pickSquarePhoto()).resolves.toMatchObject({ uri: "file:///data/app/cache/manip/b.jpg", temp: ["file:///data/app/cache/ImagePicker/a.jpg", "file:///data/app/cache/manip/b.jpg"] });
-  expect(ctx.resize).toHaveBeenCalledWith({ width: 1024 });
+  expect(ctx.crop).toHaveBeenCalledWith({ originX: 500, originY: 0, width: 2000, height: 2000 });   // centre square (5 Dec)
+  expect(ctx.resize).toHaveBeenCalledWith({ width: 1024, height: 1024 });
   ctx.renderAsync.mockRejectedValueOnce(new Error("decode failed"));
   await expect(pickSquarePhoto()).rejects.toThrow("decode failed");
   expect(mockDeleted).toEqual(["file:///data/app/cache/ImagePicker/a.jpg"]);

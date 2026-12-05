@@ -4,6 +4,8 @@ import { ChunkedSecureStore } from "./secureStorage";
 import { createClient } from "@supabase/supabase-js";
 import * as Application from "expo-application";
 import { checkConnection, type Variant } from "./variant";
+import { connectivity } from "./connectivityLive";
+import { observedFetch } from "./reachability";
 
 // These two reads must stay exactly this shape — a static dotted property of
 // process.env. Expo only inlines that form at build time; destructuring, or
@@ -78,6 +80,8 @@ export const supabaseAnonKey = anonKey;
 export const supabaseHost = url.replace(/^https?:\/\//, "");
 
 export const supabase = createClient(url, anonKey, {
+  // every answer from our server is evidence it is reachable (lib/connectivity.ts serverAnswered; iPhone 11, 5 Dec)
+  global: { fetch: observedFetch((...a) => fetch(...a), () => connectivity.serverAnswered(), () => connectivity.serverFailed()) },
   auth: {
     storage: ChunkedSecureStore,
     autoRefreshToken: true,

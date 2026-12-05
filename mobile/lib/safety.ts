@@ -5,6 +5,7 @@ import { gameFailure } from "./gameErrors";
 import { GAME_WRITES_AVAILABLE } from "./gameActions";
 import { APP_NAME, SUPPORT_EMAIL } from "./brand";
 import { cacheGeneration } from "./cacheGeneration";
+import { recoverFromAuthFailure } from "./authRecovery";
 
 /**
  * Report, block, community rules and Help & Feedback (docs/m3/05-architecture.md §5.6; UX §4.6).
@@ -46,7 +47,7 @@ export function useSafety(signedIn: boolean): SafetyState {
   return q.data ?? SAFETY_OFF;
 }
 
-export type ReportKind = "message" | "player" | "game";
+export type ReportKind = "message" | "player" | "game" | "coach";   // coach: 0116 (#267)
 export type ReportReason = "spam" | "abuse" | "inappropriate" | "danger" | "other";
 
 /** UX §4.6, in order. */
@@ -87,20 +88,30 @@ export { COMMUNITY_RULES, COMMUNITY_RULES_TITLE } from "@shared/types";
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 const defaultRpc: Rpc = (fn, args) => supabase.rpc(fn, args);
 
+/**
+ * A safety write's failure. If the session has ended (revoked elsewhere, account closed), nothing was saved: sign out on
+ * this phone and sign in over the same screen, as every read does (lib/query.ts). The message is still returned.
+ */
+function writeFailure(error: unknown): Failure {
+  const f = gameFailure(error);
+  if (f.kind === "auth") void recoverFromAuthFailure();
+  return f;
+}
+
 export async function reportContent(kind: ReportKind, target: string, reason: ReportReason, note: string, rpc: Rpc = defaultRpc): Promise<Failure | null> {
   const n = note.trim();
   const { error } = await rpc("report_content", { p_kind: kind, p_target: target, p_reason: reason, p_note: n === "" ? null : n.slice(0, REPORT_NOTE_MAX) });
-  return error ? gameFailure(error) : null;
+  return error ? writeFailure(error) : null;
 }
 
 export async function blockPlayer(profileId: string, rpc: Rpc = defaultRpc): Promise<Failure | null> {
   const { error } = await rpc("block_player", { p_profile: profileId });
-  return error ? gameFailure(error) : null;
+  return error ? writeFailure(error) : null;
 }
 
 export async function unblockPlayer(profileId: string, rpc: Rpc = defaultRpc): Promise<Failure | null> {
   const { error } = await rpc("unblock_player", { p_profile: profileId });
-  return error ? gameFailure(error) : null;
+  return error ? writeFailure(error) : null;
 }
 
 export const rulesKey = ["rules-accepted"] as const;
@@ -124,7 +135,7 @@ export function useAcceptRules() {
   return async (): Promise<Failure | null> => {
     const gen = cacheGeneration();
     const { error } = await supabase.rpc("accept_community_rules");
-    if (error) return gameFailure(error);
+    if (error) return writeFailure(error);
     if (gen === cacheGeneration()) qc.setQueryData(rulesKey, true); // not into another account's cache after a switch
     return null;
   };
@@ -194,7 +205,7 @@ export async function sendFeedback(kind: FeedbackKind, text: string, context: st
   const body = text.trim();
   if (!body) return { kind: "refused", message: "Write a few words first.", reason: "text_required" };
   const { error } = await rpc("send_feedback", { p_kind: kind, p_text: body.slice(0, FEEDBACK_MAX), p_context: context });
-  return error ? gameFailure(error) : null;
+  return error ? writeFailure(error) : null;
 }
 
 export type RecentPlayer = { profile_id: string; name: string | null; last_game: string };

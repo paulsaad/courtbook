@@ -27,12 +27,23 @@ if [ -n "$known" ]; then
     case "$a" in --*) case " $known " in *" ${a%%=*} "*) ;; *) echo "Nonexistent flag: $a" >&2; exit 2 ;; esac ;; esac
   done
 fi
+# Like the real service, what a run sets is there afterwards and what it deletes is gone ($EAS_SET: "env NAME=value"
+# lines; review 5 Dec: crash-reporting-env.sh confirms its result by listing again).
+SETF="${EAS_SET:-/dev/null}"
 case "$1" in
+  env:set)
+    n=$(echo "$@" | sed -nE 's/.*--name ([^ ]+).*/\1/p'); v=$(echo "$@" | sed -nE 's/.*--value ([^ ]+).*/\1/p')
+    grep -v "^$2 $n=" "$SETF" > "$SETF.t" 2>/dev/null; echo "$2 $n=$v" >> "$SETF.t"; mv "$SETF.t" "$SETF" ;;
+  env:delete)
+    n=$(echo "$@" | sed -nE 's/.*--variable-name ([^ ]+).*/\1/p')
+    grep -q "^$2 $n=" "$SETF" 2>/dev/null || exit 1
+    grep -v "^$2 $n=" "$SETF" > "$SETF.t"; mv "$SETF.t" "$SETF" ;;
   env:pull)
     [ -n "${PULL_FAILS:-}" ] && { echo "network error" >&2; exit 1; }
     [ -n "${PULL_NOWRITE:-}" ] && exit 0
     envname=$2; out=$(echo "$@" | sed -nE 's/.*--path ([^ ]+).*/\1/p')
     var="URL_$envname"; { echo "# Environment: $envname"; echo "EXPO_PUBLIC_SUPABASE_URL=${!var:-}"; } > "$out"
+    sed -nE "s/^$envname (.*)/\1/p" "$SETF" 2>/dev/null | grep -v '^EXPO_PUBLIC_SUPABASE_URL=' >> "$out" || true
     printf '%s\n' "${EXTRA_VARS:-}" | while read -r scope vis kv; do
       [ -n "${kv:-}" ] || continue
       if [ "$vis" = secret ]; then echo "# ${kv%%=*}=***** (secret)" >> "$out"; else echo "$kv" >> "$out"; fi
@@ -43,6 +54,7 @@ case "$1" in
     [ -n "${LIST_NOHEADER:-}" ] || printf '\033[1mEnvironment: %s\033[0m\n' "$envname"
     [ -n "${LIST_EXTRA_LINE:-}" ] && printf '%s\n' "$LIST_EXTRA_LINE"
     var="URL_$envname"; [ "$want" = project ] && [ -n "${!var:-}" ] && printf '\033[1mEXPO_PUBLIC_SUPABASE_URL\033[22m=%s\n' "${!var}"
+    [ "$want" = project ] && sed -nE "s/^$envname (.*)/\1/p" "$SETF" 2>/dev/null | grep -v '^EXPO_PUBLIC_SUPABASE_URL=' | sed -E 's/^([^=]+)=.*/\x1b[1m\1\x1b[22m=*****/' || true
     printf '%s\n' "${EXTRA_VARS:-}" | while read -r scope vis kv; do
       [ -n "${kv:-}" ] && [ "$scope" = "$want" ] || continue
       if [ "$vis" = plaintext ]; then printf '\033[1m%s\033[22m=%s\n' "${kv%%=*}" "${kv#*=}"; else printf '\033[1m%s\033[22m=***** (%s)\n' "${kv%%=*}" "$vis"; fi
@@ -55,10 +67,10 @@ LIVE=https://lgujfbwunokobjxlvpuf.supabase.co; STG=https://pwznauyioqykdwodwpvx.
 pass=0; fail=0
 check() { if [ "$2" = "$3" ]; then pass=$((pass+1)); echo "ok   $1"; else fail=$((fail+1)); echo "FAIL $1  [got: $2 | want: $3]"; fi; }
 run() {   # app, URL for production/preview/development → exit code; GITHUB_ENV, log and pull file kept
-  : > "$work/ghenv"; : > "$work/log"
-  ( cd "$work" && PATH="$work/bin:$PATH" EAS_LOG="$work/log" GITHUB_ENV="$work/ghenv" URL_production="$2" URL_preview="$3" URL_development="$4" \
+  : > "$work/ghenv"; : > "$work/log"; cp "$work/preset" "$work/set" 2>/dev/null || : > "$work/set"
+  ( cd "$work" && PATH="$work/bin:$PATH" EAS_LOG="$work/log" EAS_SET="$work/set" GITHUB_ENV="$work/ghenv" URL_production="$2" URL_preview="$3" URL_development="$4" \
     STAGING_SUPABASE_URL="${STAGING_URL_OVERRIDE:-$STG}" STAGING_ANON_KEY=k SENTRY_DSN=https://dsn.example/1 \
-    env ${RUN_APP_VARIANT:+APP_VARIANT=$RUN_APP_VARIANT} ${RUN_E2E_BUILD:+E2E_BUILD=$RUN_E2E_BUILD} ${RUN_APPLE:+EXPO_PUBLIC_APPLE_DELETION=$RUN_APPLE} bash "$here/eas-app-env.sh" "$1" >/dev/null 2>&1 ); echo $?
+    env ${RUN_MODE:+EAS_APP_ENV_MODE=$RUN_MODE} ${RUN_APP_VARIANT:+APP_VARIANT=$RUN_APP_VARIANT} ${RUN_E2E_BUILD:+E2E_BUILD=$RUN_E2E_BUILD} ${RUN_APPLE:+EXPO_PUBLIC_APPLE_DELETION=$RUN_APPLE} bash "$here/eas-app-env.sh" "$1" >/dev/null 2>&1 ); echo $?
 }
 rc=$(run pilot "$LIVE" "" ""); check "pilot: accepted with the live database" "$rc" 0
 check "pilot: EAS environment production, channel pilot, profile pilot" "$(tr '\n' ' ' < "$work/ghenv")" "EAS_ENV=production CHANNEL=pilot PROFILE=pilot "
@@ -70,6 +82,23 @@ rc=$(run live "" "$LIVE" ""); check "live: unchanged (preview environment, live 
 check "live: crash reporting removed" "$(grep -c 'env:delete preview --variable-name EXPO_PUBLIC_SENTRY_DSN' "$work/log")" "1"
 rc=$(run staging "" "" "$STG"); check "staging: unchanged (development environment, staging database, crash reporting on)" "$rc/$(tr '\n' ' ' < "$work/ghenv")/$(grep -c 'EXPO_PUBLIC_SENTRY_DSN --value' "$work/log")" "0/EAS_ENV=development CHANNEL=staging PROFILE=staging APP_VARIANT=staging /1"
 rc=$(run store "$LIVE" "$LIVE" ""); check "an unknown app is refused" "$rc" 1
+# review 5 Dec: the update workflow's "check" runs in verify mode: it compares, it never writes to EAS
+mutations_v() { grep -cE '^eas env:(set|delete|create|update|push)' "$work/log"; }
+printf 'development EXPO_PUBLIC_SUPABASE_ANON_KEY=k\ndevelopment APP_VARIANT=staging\ndevelopment EXPO_PUBLIC_SENTRY_DSN=https://dsn.example/1\n' > "$work/preset"
+rc=$(RUN_MODE=verify run staging "" "" "$STG"); check "verify, staging already right: accepted, EAS not changed" "$rc/$(mutations_v)/$(tr '\n' ' ' < "$work/ghenv")" "0/0/EAS_ENV=development CHANNEL=staging PROFILE=staging APP_VARIANT=staging "
+printf 'development EXPO_PUBLIC_SUPABASE_ANON_KEY=old\ndevelopment APP_VARIANT=staging\ndevelopment EXPO_PUBLIC_SENTRY_DSN=https://dsn.example/1\n' > "$work/preset"
+rc=$(RUN_MODE=verify run staging "" "" "$STG"); check "verify, staging anon key differs from the secret: refused, EAS not changed" "$rc/$(mutations_v)" "1/0"
+printf 'development EXPO_PUBLIC_SUPABASE_ANON_KEY=k\ndevelopment EXPO_PUBLIC_SENTRY_DSN=https://dsn.example/1\n' > "$work/preset"
+rc=$(RUN_MODE=verify run staging "" "" "$STG"); check "verify, staging without APP_VARIANT: refused, EAS not changed" "$rc/$(mutations_v)" "1/0"
+printf 'development EXPO_PUBLIC_SUPABASE_ANON_KEY=k\ndevelopment APP_VARIANT=staging\n' > "$work/preset"
+rc=$(RUN_MODE=verify run staging "" "" "$STG"); check "verify, staging crash reporting missing: refused, EAS not changed" "$rc/$(mutations_v)" "1/0"
+: > "$work/preset"
+rc=$(RUN_MODE=verify run live "" "$LIVE" ""); check "verify, live (crash reporting off): accepted, EAS not changed" "$rc/$(mutations_v)" "0/0"
+printf 'preview EXPO_PUBLIC_SENTRY_DSN=https://dsn.example/1\n' > "$work/preset"
+rc=$(RUN_MODE=verify run live "" "$LIVE" ""); check "verify, live with a left-over crash DSN: refused, not removed by a check" "$rc/$(mutations_v)" "1/0"
+rm -f "$work/preset"
+rc=$(RUN_MODE=apply-ish run live "" "$LIVE" ""); check "an unknown mode is refused before anything" "$rc/$(mutations_v)" "1/0"
+
 # review 30 Nov: every check happens before EAS is changed; names are found whatever their visibility or scope
 mutations() { grep -cE '^eas env:(set|delete|create|update|push)' "$work/log"; }
 rc=$(EXTRA_VARS="project secret EXPO_PUBLIC_APPLE_DELETION=1" run pilot "$LIVE" "" ""); check "pilot: Apple switch as a SECRET (absent from env:pull) is still refused, EAS unchanged" "$rc/$(mutations)" "1/0"

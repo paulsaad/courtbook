@@ -273,3 +273,97 @@ describe("successful reconnection", () => {
     expect(b).not.toHaveBeenCalled();
   });
 });
+
+// iPhone 11, 5 Dec: the iOS probe (a request to a third party every 60 s) failing once while the app was in use took the
+// whole app offline although our server was answering. Our server's answers now count as evidence.
+import { SERVER_EVIDENCE_MS } from "../lib/connectivity";
+import { observedFetch, reachabilityConfig } from "../lib/reachability";
+
+describe("our server's answers are evidence of reachability (iPhone 11, 5 Dec)", () => {
+  it("the probe says unreachable right after our server answered: asked again, not shown; the safeguards saw it at once", async () => {
+    const h = setup(async () => UP);
+    h.c.foreground();
+    await h.advance(FOREGROUND_GRACE_MS);          // well into use: the resume grace is over
+    h.c.serverAnswered();
+    h.c.report(UNREACHABLE);
+    expect(h.c.shownOnline()).toBe(true);          // before: offline at once
+    expect(h.strict).toEqual([false]);             // the reservation safeguards are not delayed
+    await h.advance(SERVER_EVIDENCE_MS);
+    expect(h.refresh).toHaveBeenCalledTimes(1);    // asked again
+    expect(h.shown).toEqual([]);                   // the answer was "reachable": never shown offline
+  });
+  it("a genuine outage is still shown: unreachable when asked again, at the latest when the evidence window ends", async () => {
+    const h = setup(async () => UNREACHABLE);
+    h.c.foreground();
+    await h.advance(FOREGROUND_GRACE_MS);
+    h.c.serverAnswered();
+    h.c.report(UNREACHABLE);
+    await h.advance(SERVER_EVIDENCE_MS);
+    expect(h.c.shownOnline()).toBe(false);
+    expect(h.shown).toEqual([false]);
+  });
+  it("no answer from our server recently: an unreachable probe in use is shown at once, as before", async () => {
+    const h = setup();
+    h.c.foreground();
+    h.c.serverAnswered();
+    await h.advance(SERVER_EVIDENCE_MS + FOREGROUND_GRACE_MS);
+    h.c.report(UNREACHABLE);
+    expect(h.c.shownOnline()).toBe(false);
+  });
+  it("offline shown from the probe, then our server answers: back online at once (genuine recovery)", async () => {
+    const h = setup();
+    h.c.foreground();
+    await h.advance(FOREGROUND_GRACE_MS);
+    h.c.report(UNREACHABLE);
+    expect(h.c.shownOnline()).toBe(false);
+    h.c.serverAnswered();
+    expect(h.c.shownOnline()).toBe(true);
+    expect(h.shown).toEqual([false, true]);
+  });
+  it("a lost connection (isConnected false) is never overruled by an earlier answer", async () => {
+    const h = setup();
+    h.c.serverAnswered();
+    h.c.report(NO_NETWORK);
+    expect(h.c.shownOnline()).toBe(false);
+    h.c.serverAnswered();                           // e.g. a response that was already on its way
+    expect(h.c.shownOnline()).toBe(false);
+  });
+});
+
+describe("the probe and the client's fetch (lib/reachability.ts)", () => {
+  it("the probe asks our own server, with the public key, and any HTTP answer is reachable", async () => {
+    const c = reachabilityConfig("https://abc.supabase.co", "anon");
+    expect(c.reachabilityUrl).toBe("https://abc.supabase.co/auth/v1/health");
+    expect(c.reachabilityUrl).not.toMatch(/google/);
+    expect(c.reachabilityHeaders).toEqual({ apikey: "anon" });
+    for (const status of [200, 204, 401, 404, 503]) await expect(c.reachabilityTest({ status })).resolves.toBe(true);
+  });
+  it("every HTTP answer (even 500) reports evidence; a failed request reports nothing and still fails", async () => {
+    const answered = jest.fn();
+    const ok = observedFetch(jest.fn(async () => ({ status: 500 }) as Response) as unknown as typeof fetch, answered);
+    await expect(ok("https://x")).resolves.toEqual({ status: 500 });
+    expect(answered).toHaveBeenCalledTimes(1);
+    const down = observedFetch(jest.fn(async () => { throw new TypeError("Network request failed"); }) as unknown as typeof fetch, answered);
+    await expect(down("https://x")).rejects.toThrow("Network request failed");
+    expect(answered).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the test-build connection log (privacy-safe)", () => {
+  it("records reports, what was shown and recoveries; counts answers and failures; nothing else; bounded", async () => {
+    const { LOG_SIZE } = jest.requireActual("../lib/connectivity");
+    const h = setup();
+    h.c.foreground();
+    await h.advance(FOREGROUND_GRACE_MS);
+    h.c.report(UNREACHABLE);
+    h.c.serverFailed();
+    h.c.serverAnswered();
+    const d = h.c.diagnostics();
+    expect(d.events.map((e) => e.ev)).toEqual(["foreground", "report", "shown", "server-failed", "server-recovered", "shown"]);
+    expect(d.serverAnswers).toBe(1);
+    expect(d.serverFailures).toBe(1);
+    for (const e of d.events) expect(Object.keys(e).every((k) => ["at", "ev", "connected", "reachable", "online"].includes(k))).toBe(true);
+    for (let i = 0; i < LOG_SIZE + 10; i++) h.c.serverFailed();
+    expect(h.c.diagnostics().events).toHaveLength(LOG_SIZE);
+  });
+});
