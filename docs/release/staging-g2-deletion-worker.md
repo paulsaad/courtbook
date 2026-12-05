@@ -25,6 +25,35 @@
 
 ### Recovery: R0 to R3, each separately authorized
 
+**Shortest reliable route (about 45 minutes in one sitting, 6 Dec plan):**
+1. R0 (read only, ~15 min) → 2. R1 plain Enable (1 min) → 3. **at once** the CLI `inspect` (R2-3): no `activeUntil`
+   proves permanence immediately; no 24-hour wait → 4. wait for the next slot, then `m86_worker_check` with `active`
+   (R2-1) → 5. R3 (b) test notification, and (c) read from R0. G2 can close the same day if all pass.
+   Without the CLI, step 3 becomes the 24 h 15 min check (R2-4).
+
+**Heartbeat threshold: 35 minutes, kept (5 Dec review).** The schedule runs every 15 minutes. Vercel picks each run's
+start inside a jitter window (up to 15 minutes on Hobby, 1 to 15 on Pro); observed delays were 6 min 14 s (trial) and
+43 s (5 Dec). With a per-run start anywhere in a 15-minute window, two healthy consecutive runs can be almost 30
+minutes apart, so a 30-minute limit can fail a healthy worker. 35 minutes detects a stop after two missed slots and
+5 minutes of margin. The cost is at most 5 minutes later detection; the app's deletion gate itself allows 60 minutes.
+The limit is a parameter (`max_minutes`) if Vercel's plan or jitter changes.
+
+**Deployments (#252, 4da7789):** `deployed_accept` now requires `worker_expected` and fails before any browser check
+if the worker disagrees (the D3 acceptance would have failed), and its preflight D1c checks that the deployment's
+retry route answers an unsigned call with 401 (route live, secret set). A static schedule keeps its state across
+deployments (Vercel), so a deployment cannot switch it off; what a deployment can break is the route or its secret,
+which D1c and the first scheduled run after it (`m86_worker_check` with `active`, 20 or more minutes after the
+deployment) cover.
+
+#### R0, ready to run now (read only; nothing is changed)
+| # | Where | Do | Record |
+|---|---|---|---|
+| a | vercel.com → your team → **Activity** | filter or scroll to 5 Dec, 12:00–13:30 UTC; open any `deletion-retry` entry | each event's type, time, who; whether `schedule-enabled` shows an end time |
+| b | project **courtbook-staging** → Observability → Schedules → Environment **Preview**, branch **staging-web** → `deletion-retry` | read only; do not open the ⋯ menu | state, next run, last five runs and outcomes |
+| c | sentry.io → **Crons** → `deletion-retry` (environment staging) | read only | missed check-ins since 13:22; the issue (title, first seen); any notification in its activity; your inbox: any Sentry email since 13:30 |
+| d | GitHub → Actions → **Staging database** → Run workflow, branch **ops/worker-check-expectation**, action `m86_worker_check`, worker_expected **disabled** | approve in `staging-db` | expect `WORKER CHECK PASS (expected disabled): last run … min ago` |
+| e | PowerShell: `curl.exe -s -w " %{http_code}" https://staging.matchslot.app/api/internal/deletions/retry` | | `{"error":"unauthorized"} 401` |
+
 **R0. Read only (no change; Paul).**
 - **a. Vercel Activity Log** (team → Activity). Look for `deletion-retry` events on 5 Dec between 12:00 and 13:30 UTC:
   - a `schedule-enabled` event: open it and note whether it shows an end time or duration;
