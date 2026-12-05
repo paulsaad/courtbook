@@ -31,7 +31,8 @@ function Sheet({ coachId, name, onClose }: { coachId: string; name: string | nul
   async function send() {
     if (busy || !reason) return;
     setBusy(true); setProblem(null);
-    const p = await reportCoach((fn, args) => createClient().rpc(fn, args), coachId, reason, note);
+    // the call is written out here (not passed through), so CI's stage check reads its function and keys directly
+    const p = await reportCoach((_fn, a) => createClient().rpc("report_content", { p_kind: a.p_kind, p_target: a.p_target, p_reason: a.p_reason, p_note: a.p_note }), coachId, reason, note);
     setBusy(false);
     if (p) setProblem(p); else setSent(true);
   }
