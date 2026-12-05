@@ -7,7 +7,7 @@
 -- What changes (and only this):
 --   1. rules acceptance, recorded once (profiles.photo_rules_accepted_at; accept_photo_rules(); photo_rules_accepted());
 --   2. a per-player REMOVAL EPOCH, bumped under the per-player photo lock by every removal (the player's own, an admin
---      hide, the account's closing and data steps);
+--      hide); a closing account is refused by publication itself (deletion_requested), as before 0117;
 --   3. claim_photo_screening(actor): the refusals, the rules, the per-account limit (claim_photo_upload, unchanged) and a
 --      TICKET (the current epoch). Nothing is screened without one;
 --   4. the global daily screening cap (take_photo_screening_unit), taken right before the call to the provider;
@@ -108,20 +108,11 @@ begin
   return true;
 end $$;
 
--- Closing: any request to close bumps the epoch at once (a publication in flight is refused); the data step removes
--- the photo as before.
-create or replace function player_photo_on_closure() returns trigger
-language plpgsql security definer set search_path = public as $$
-begin
-  if tg_op = 'INSERT' or old.status is distinct from new.status then perform photo_epoch_bump(new.subject_id); end if;
-  if new.status in ('data_removed', 'done') and (tg_op = 'INSERT' or old.status is distinct from new.status) then
-    delete from player_photo_pending where profile_id = new.subject_id;
-    delete from player_photos where profile_id = new.subject_id;
-    delete from player_photo_uploads where profile_id = new.subject_id;
-    delete from player_photo_declined where profile_id = new.subject_id;
-  end if;
-  return null;
-end $$;
+-- Closing: player_photo_on_closure is NOT changed (integration finding, 5 Dec: bumping the epoch inside the closure
+-- added a lock and a write to the account-closing path, which the closure and deletion race suites showed changes their
+-- locking; and a subject without a profile row cannot have an epoch row). It is not needed: publish_player_photo refuses
+-- a closing account itself (deletion_requested) under the profile key-share lock that every closing path conflicts
+-- with, and the data step still removes the photo, exactly as before 0117.
 
 -- ---------------------------------------------------------------- 3. the claim and its ticket
 -- Before the image is even decoded. Order: account refusals, the pause, the rules, then the per-account limit
