@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Notification contract (docs/notifications/CONTRACT.md): every notice the app's Activity shows, who gets it, where it
+# opens, how it is deduplicated, who can read or change it. Runs the existing game notices as they are, and the draft
+# booking notices (supabase/drafts/notifications_bookings.sql) on a scratch copy of courtbook_test. LOCAL ONLY.
+#   PSQL="sudo -u postgres psql" bash supabase/tests/notifications/contract.sh
+#   WITHOUT_DRAFT=1 ...   negative control: the same checks without the draft (the booking checks must fail)
+set -u
+cd "$(dirname "$0")/../../.."
+PSQL=${PSQL:-psql}; T=courtbook_notify_contract; DRAFT=supabase/drafts/notifications_bookings.sql
+$PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null 2>&1 \
+  || { echo "could not make the scratch copy (run run.sh first)"; exit 2; }
+trap '$PSQL -q -d postgres -c "drop database if exists courtbook_notify_contract" >/dev/null 2>&1' EXIT
+[ -n "${WITHOUT_DRAFT:-}" ] || $PSQL -q -d $T -X -v ON_ERROR_STOP=1 -f $DRAFT >/dev/null 2>&1 || { echo "the draft does not apply"; exit 2; }
+
+P1=11111111-1111-1111-1111-111111111111; P2=22222222-2222-2222-2222-222222222222; P3=55555555-5555-4555-8555-555555555555
+STAFF=66666666-cccc-4ccc-8ccc-666666666666; ADMIN=33333333-3333-3333-3333-333333333333
+CLUB=2e5608c6-988e-4070-be9c-c69d9c8d72ba; TEN1=98cb79dc-47bd-4712-a8e9-8e846be3df61; TEN2=bcb222e7-52d3-4762-b47a-42c65139263a
+
+q()  { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
+as() { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "set role authenticated; set request.jwt.claim.sub = '$1'" -c "$2" 2>&1; }
+svc() { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "set role service_role; set request.jwt.claim.sub = ''" -c "$1" 2>&1; }
+at() { echo "(date_trunc('day', now() at time zone 'Asia/Beirut') + interval '$1 days' + time '$2') at time zone 'Asia/Beirut'"; }
+book() { as "$1" "select (book_at_desk('$2', $(at "$3" "$4"), $(at "$3" "$5"), gen_random_uuid())).booking_id" | tail -1; }
+notices() { q "select count(*) from notifications where profile_id = '$1' and kind = '$2'${3:+ and $3}"; }
+
+status=0; n=0
+ok() { n=$((n + 1)); echo "ok   $1"; }
+bad() { n=$((n + 1)); echo "FAIL $1${2:+: $2}"; status=1; }
+expect() { [ "$2" = "$3" ] && ok "$1" || bad "$1" "wanted [$3], got [$2]"; }
+has() { echo "$2" | grep -q -- "$3" && ok "$1" || bad "$1" "wanted '$3' in [$2]"; }
+
+# fixtures: adults with a name and phone, so they can book and play
+q "update profiles set name = coalesce(name, 'Player ' || left(id::text, 4)), phone = coalesce(phone, '+9617' || right(replace(id::text, '-', ''), 7)),
+     age_confirmed_at = coalesce(age_confirmed_at, now()), age_confirmed_via = coalesce(age_confirmed_via, 'web')
+   where id in ('$P1', '$P2', '$P3')" >/dev/null 2>&1 || q "update profiles set name = coalesce(name, 'Player ' || left(id::text, 4)) where id in ('$P1', '$P2', '$P3')" >/dev/null
+
+for s in "update clubs set max_upcoming_bookings = 20, booking_window_days = 30 where id = '$CLUB'" "update matches set status = 'cancelled'" "update bookings set status = 'cancelled', cancelled_at = now() where status in ('confirmed', 'pending') and start_at > now()" "delete from blocks where end_at > now()" "delete from notifications"; do
+  r=$(q "$s") || { echo "setup failed: $s: $r"; exit 2; }
+done
+
+echo "== bookings: the player's own actions notify nobody"
+B=$(book $P1 $TEN1 3 10:00 11:00)
+[ -n "$B" ] && echo "$B" | grep -qE '^[0-9a-f-]{36}$' || { echo "could not book as P1: $B"; exit 2; }
+expect "B1 booking it notifies nobody" "$(q "select count(*) from notifications where booking_id is not distinct from null and created_at = now()" >/dev/null; notices $P1 booking_confirmed)" "0"
+as $P1 "select cancel_booking('$B', false)" >/dev/null
+expect "B2 cancelling my own booking notifies nobody" "$(q "select count(*) from notifications where profile_id = '$P1'")" "0"
+
+echo "== bookings: the club acts on the player's booking"
+B=$(book $P1 $TEN1 3 12:00 13:00)
+as $STAFF "select cancel_booking('$B', false)" >/dev/null
+expect "B3x the club cancels it: the player has a notice at all (the 5 Dec gap)" "$(q "select count(*) from notifications where profile_id = '$P1'")" "1"
+expect "B3 the club cancels it: one notice to the player" "$(notices $P1 booking_cancelled "booking_id = '$B'")" "1"
+r=$(q "select coalesce(match_id::text, 'none') || '|' || coalesce(actor_id::text, '') || '|' || body from notifications where profile_id = '$P1' and booking_id = '$B'")
+has "B3b it opens the booking (booking_id), not a game, actor = the desk" "$r" "^none|$STAFF|"
+has "B3c it names the club and the time, nothing about anyone else" "$r" "cancelled your booking for .*, 12:00\.$"
+expect "B3d nobody else is told" "$(q "select count(*) from notifications where booking_id = '$B' and profile_id <> '$P1'")" "0"
+B=$(book $P1 $TEN1 4 12:00 13:00)
+as $STAFF "select cancel_booking('$B', true)" >/dev/null
+expect "B4 a club-caused cancellation: one notice" "$(notices $P1 booking_cancelled "booking_id = '$B'")" "1"
+
+B=$(book $P1 $TEN1 5 10:00 11:00)
+mv() { as $STAFF "select move_booking_priced('$B', '$1', $(at "${4:-5}" "$2"), $(at "${4:-5}" "$3"), quote_price('$1', $(at "${4:-5}" "$2"), $(at "${4:-5}" "$3")),
+         (select court_id from bookings where id = '$B'), (select start_at from bookings where id = '$B'), (select end_at from bookings where id = '$B'))"; }
+mv $TEN1 14:00 15:00 >/dev/null
+expect "B5 the club moves it: one notice" "$(notices $P1 booking_changed "booking_id = '$B'")" "1"
+mv $TEN2 16:00 17:00 >/dev/null
+expect "B5b moved again before it was read: still one notice" "$(notices $P1 booking_changed "booking_id = '$B'")" "1"
+has "B5c it shows the latest time" "$(q "select body from notifications where profile_id = '$P1' and booking_id = '$B'")" "16:00\.$"
+q "update notifications set read_at = now() where booking_id = '$B'" >/dev/null
+r=$(mv $TEN1 14:00 15:00); echo "$r" | grep -q ERROR && echo "move failed: $r"
+expect "B5d after it was read, the next change is a new notice" "$(notices $P1 booking_changed "booking_id = '$B'")" "2"
+
+q "insert into bookings (id, club_id, court_id, player_id, start_at, end_at, status, source, price_usd)
+   values ('aaaaaaaa-0000-4000-8000-000000000001', '$CLUB', '$TEN2', '$P1', $(at 6 10:00), $(at 6 11:00), 'pending', 'app', 20)" >/dev/null
+svc "update bookings set status = 'confirmed' where id = 'aaaaaaaa-0000-4000-8000-000000000001'" >/dev/null
+expect "B6 confirmed later by the server (a payment result): one notice" "$(notices $P1 booking_confirmed "booking_id = 'aaaaaaaa-0000-4000-8000-000000000001'")" "1"
+
+B=$(book $P1 $TEN1 7 10:00 11:00)
+as $ADMIN "select admin_platform_fault('$B', 'test fault')" >/dev/null
+expect "B7 a platform fault: only its own notice" "$(q "select string_agg(kind, ',') from notifications where profile_id = '$P1' and created_at > now() - interval '1 minute' and (booking_id = '$B' or kind = 'booking_cancelled_platform')")" "booking_cancelled_platform"
+
+echo "== bookings linked to a game: the game's notices, not a second one"
+B=$(book $P1 $TEN1 8 10:00 11:00)
+M=$(as $P1 "select post_match('$CLUB', 'tennis', $(at 8 10:00), $(at 8 11:00), 1, 7, 1, null, '$B', 'approval', gen_random_uuid())" | tail -1)
+mv $TEN2 12:00 13:00 8 >/dev/null
+expect "L1 the club moves a game's booking: booking_moved only" "$(q "select string_agg(kind, ',' order by kind) from notifications where profile_id = '$P1' and (match_id = '$M' or booking_id = '$B')")" "booking_moved"
+as $STAFF "select cancel_booking('$B', false)" >/dev/null
+expect "L2 the club cancels it: booking_unlinked, no booking_cancelled" "$(q "select string_agg(kind, ',' order by kind) from notifications where profile_id = '$P1' and (match_id = '$M' or booking_id = '$B')")" "booking_moved,booking_unlinked"
+
+echo "== an account being closed gets nothing"
+B=$(book $P2 $TEN1 9 10:00 11:00)
+q "insert into account_deletions (subject_id, requested_via, status, closing_at) values ('$P2', 'app', 'closing', now())" >/dev/null
+as $STAFF "select cancel_booking('$B', false)" >/dev/null
+expect "D1 no notice to a closing account" "$(notices $P2 booking_cancelled)" "0"
+q "delete from account_deletions where subject_id = '$P2'" >/dev/null
+
+echo "== games (existing notices, unchanged by the draft)"
+M=$(as $P1 "select post_match('$CLUB', 'tennis', $(at 10 18:00), $(at 10 19:30), 1, 7, 2, null, null, 'approval', gen_random_uuid())" | tail -1)
+as $P2 "select join_match('$M')" >/dev/null
+expect "G1 a join request: one notice to the organiser, opening the game" "$(notices $P1 join_request "match_id = '$M'")" "1"
+r=$(as $P2 "select join_match('$M')"); expect "G1b asking again adds no second request" "$(notices $P1 join_request "match_id = '$M'")" "1"
+as $P1 "select decide_join('$M', '$P2', true)" >/dev/null
+expect "G2 accepted: one notice to the player" "$(notices $P2 join_accepted "match_id = '$M'")" "1"
+as $P1 "select decide_join('$M', '$P2', true)" >/dev/null 2>&1
+expect "G2b accepting again adds nothing" "$(notices $P2 join_accepted "match_id = '$M'")" "1"
+as $P3 "select join_match('$M')" >/dev/null
+as $P1 "select decide_join('$M', '$P3', false)" >/dev/null
+expect "G3 declined: one notice to that player" "$(notices $P3 join_declined "match_id = '$M'")" "1"
+
+msg() { as "$1" "insert into match_messages (match_id, profile_id, body) values ('$M', '$1', '$2')" ; }
+r=$(msg $P2 "secret plan 7pm")
+if echo "$r" | grep -q "rules"; then q "update profiles set chat_rules_accepted_at = now() where id in ('$P1', '$P2')" >/dev/null 2>&1; r=$(msg $P2 "secret plan 7pm"); fi
+expect "C1 a chat message: one notice to the organiser" "$(notices $P1 match_message "match_id = '$M'")" "1"
+expect "C1b it never carries the message text" "$(q "select count(*) from notifications where body like '%secret plan%'")" "0"
+has "C1c it opens the chat (kind match_message + match_id)" "$(q "select kind || '|' || match_id from notifications where profile_id = '$P1' and kind = 'match_message'")" "match_message|$M"
+msg $P2 "second" >/dev/null
+expect "C2 a second message while unread: still one notice" "$(notices $P1 match_message "match_id = '$M'")" "1"
+
+echo "== read state, by destination (the same on every device)"
+if [ -z "${WITHOUT_DRAFT:-}" ]; then
+  q "update notifications set read_at = null where profile_id = '$P1' and match_id = '$M'" >/dev/null
+  before=$(notices $P1 "%" "read_at is null and match_id = '$M'" ); before=$(q "select count(*) from notifications where profile_id = '$P1' and match_id = '$M' and read_at is null")
+  r=$(as $P1 "select mark_notices_read_for('$M', null)")
+  expect "M1 opening the game marks all its notices read (request and chat)" "$r|$(q "select count(*) from notifications where profile_id = '$P1' and match_id = '$M' and read_at is null")" "$before|0"
+  expect "M1b other games and bookings stay unread" "$(q "select count(*) > 0 from notifications where profile_id = '$P1' and read_at is null")" "t"
+  BB=$(q "select booking_id from notifications where profile_id = '$P1' and booking_id is not null order by created_at limit 1")
+  q "update notifications set read_at = null where booking_id = '$BB'" >/dev/null
+  r=$(as $P1 "select mark_notices_read_for(null, '$BB')"); expect "M2 opening a booking marks its notices read" "$(q "select count(*) from notifications where booking_id = '$BB' and read_at is null")" "0"
+  has "M3 one destination exactly" "$(as $P1 "select mark_notices_read_for(null, null)")" "one_destination"
+  has "M3b not both" "$(as $P1 "select mark_notices_read_for('$M', '$BB')")" "one_destination"
+  q "update notifications set read_at = null where profile_id = '$P1'" >/dev/null
+  expect "M4 another player marking my game marks none of mine" "$(as $P2 "select mark_notices_read_for('$M', null)" >/dev/null; q "select count(*) from notifications where profile_id = '$P1' and read_at is not null")" "0"
+fi
+c1=$(as $P1 "select count(*) from notifications where read_at is null"); c2=$(q "select count(*) from notifications where profile_id = '$P1' and read_at is null")
+expect "M5 the unread count a player reads equals the server's" "$c1" "$c2"
+
+echo "== isolation and who may write"
+expect "R1 another player sees none of my notices" "$(as $P2 "select count(*) from notifications where profile_id = '$P1'")" "0"
+expect "R2 another player cannot mark mine read" "$(as $P2 "update notifications set read_at = now() where profile_id = '$P1' returning 1" | grep -c 1)" "0"
+has "R3 a player cannot create a notice" "$(as $P1 "insert into notifications (profile_id, kind, body) values ('$P2', 'join_accepted', 'fake')")" "permission denied"
+has "R4 a player cannot rewrite a notice's text" "$(as $P1 "update notifications set body = 'x' where profile_id = '$P1'")" "permission denied"
+has "R5 a signed-out visitor reads nothing" "$($PSQL -d $T -X -q -At -c "set role anon" -c "select count(*) from notifications" 2>&1)" "permission denied\|^0$"
+if [ -z "${WITHOUT_DRAFT:-}" ]; then
+  has "R6 mark_notices_read_for needs a signed-in player" "$($PSQL -d $T -X -q -At -c "set role anon" -c "select mark_notices_read_for('$M', null)" 2>&1)" "permission denied"
+  has "R7 a player cannot call the trigger functions" "$(as $P1 "select notify_booking_player()")" "permission denied\|trigger functions can only"
+  r=$(q "select t.title || ' / ' || t.body from notifications n, push_text_booking(n.id) t where n.profile_id = '$P1' and n.kind = 'booking_cancelled' limit 1")
+  has "P1 the push text for a booking notice names the club and time only" "$r" "^Booking cancelled / .*, [A-Z][a-z][a-z] [0-9][0-9]:[0-9][0-9]\.$"
+  expect "P1b push_text_booking is server only" "$(as $P1 "select (push_text_booking(id)).title from notifications limit 1" | grep -c "permission denied")" "1"
+fi
+
+[ $status -eq 0 ] && echo "PASSED $n of $n" || echo "FAILED (see above)"
+exit $status
