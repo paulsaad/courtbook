@@ -53,7 +53,7 @@ revoke all on function record_notice_failure(text, text, text) from public, anon
 create or replace function notify_booking_player() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
-  k text; msg text; club text; tz text; at text;
+  k text; msg text; club text; tz text; at text; actor uuid;
 begin
   -- EVERYTHING runs inside one handler (review 5 Dec: the checks and the club lookup were outside it): whatever fails
   -- here is recorded in notice_failures and skipped; the booking change itself always stands.
@@ -69,6 +69,20 @@ begin
     else return null;
     end if;
 
+    -- Lock order (integration finding, 5 Dec: races/stress_m12 X10 deadlocked). The notice's foreign keys take KEY SHARE
+    -- on the player's (and the actor's) profile row, while this transaction already holds court and booking locks. A
+    -- booking function of the same player holds that profile FOR UPDATE and then waits for a court: waiting here closes
+    -- the cycle. So the profile locks are taken WITHOUT waiting: if the player's row is busy at this instant, the notice
+    -- is skipped and recorded (55P03 in notice_failures), never a deadlock and never a refused booking change. A busy
+    -- actor row only drops the actor from the notice.
+    perform 1 from profiles where id = new.player_id for key share nowait;
+    actor := auth.uid();
+    if actor is not null then
+      begin
+        perform 1 from profiles where id = actor for key share nowait;
+      exception when lock_not_available then actor := null;
+      end;
+    end if;
     select c.name, coalesce(c.timezone, 'Asia/Beirut') into club, tz from clubs c where c.id = new.club_id;
     at := to_char(new.start_at at time zone coalesce(tz, 'Asia/Beirut'), 'Dy DD Mon, HH24:MI');
     msg := case k
@@ -80,7 +94,7 @@ begin
      where profile_id = new.player_id and booking_id = new.id and kind = k and read_at is null;
     if not found then
       insert into notifications (profile_id, kind, match_id, booking_id, actor_id, body)
-      values (new.player_id, k, null, new.id, auth.uid(), msg);
+      values (new.player_id, k, null, new.id, actor, msg);
     end if;
   exception when others then
     perform record_notice_failure('notify_booking_player', k, sqlstate);
