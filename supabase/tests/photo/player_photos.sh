@@ -11,9 +11,7 @@ DB=courtbook_photo
 $PSQL -q -d postgres -c "drop database if exists $DB" -c "create database $DB" >/dev/null || exit 2
 trap '$PSQL -q -d postgres -c "drop database if exists $DB" >/dev/null' EXIT
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null || exit 2
-# up to 0116: 0117 retires the pre-approval writers this suite uses as fixtures; the visibility rules it tests are
-# unchanged by 0117 (supabase/tests/photo/screening_publish.sh covers publication after 0117)
-for f in $(ls supabase/migrations/*.sql | sort | awk -F/ '$NF < "0117"'); do
+for f in $(ls supabase/migrations/*.sql | sort); do
   $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>&1 || { echo "BUILD FAILED: $f"; exit 2; }
 done
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/seed.sql >/dev/null || exit 2

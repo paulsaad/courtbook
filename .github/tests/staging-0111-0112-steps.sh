@@ -49,10 +49,10 @@ out=$(ro apple_0112_postcheck); [ $? != 0 ]; ok "0112 postcheck fails before 011
 
 # 2. a migration without a reviewed step is refused, never applied by the generic path
 mkdir -p "$TMP/co"; cp -r .github supabase "$TMP/co/"
-echo "create table rehearsal_planted (x int);" > "$TMP/co/supabase/migrations/0119_rehearsal_planted.sql"
-out=$(run_in "$APPLY" "$TMP/co" MIGRATIONS="0119"); [ $? != 0 ] && echo "$out" | grep -q "has no reviewed step" && [ "$(fp)" = "$base" ]
-ok "a new migration (0119) without its own step: refused, nothing applied" $?
-out=$(run_in "$APPLY" "$TMP/co" MIGRATIONS="0111 0119" AUTHORIZE="$P11"); [ $? != 0 ] && [ "$(fp)" = "$base" ] && [ "$(applied)" = - ]
+echo "create table rehearsal_planted (x int);" > "$TMP/co/supabase/migrations/0115_rehearsal_planted.sql"
+out=$(run_in "$APPLY" "$TMP/co" MIGRATIONS="0115"); [ $? != 0 ] && echo "$out" | grep -q "has no reviewed step" && [ "$(fp)" = "$base" ]
+ok "a new migration (0115) without its own step: refused, nothing applied" $?
+out=$(run_in "$APPLY" "$TMP/co" MIGRATIONS="0111 0115" AUTHORIZE="$P11"); [ $? != 0 ] && [ "$(fp)" = "$base" ] && [ "$(applied)" = - ]
 ok "0111 together with an unwired migration: refused, nothing applied" $?
 
 # 3. 0111 and 0112: one at a time, each with its own phrase

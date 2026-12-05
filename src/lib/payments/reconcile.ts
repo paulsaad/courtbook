@@ -120,17 +120,7 @@ export async function runPaymentReconciliation(admin: Rpc, provider: PaymentProv
     if (health.other_provider_attempts > 0) problems.add("provider_mismatch");
     if (health.overdue_attempts > 0) problems.add("overdue_attempts");
     if (health.open_issues > 0) problems.add("open_issues");
-
   }
-
-  // 0118: fees owed back for longer than the overdue age need a person (manual refunds). A failed read is a problem too:
-  // money owed is never silently skipped.
-  try {
-    const b = await admin.rpc("payment_refund_backlog", { p_overdue: `${o.overdueHours} hours` });
-    const row = Array.isArray(b.data) ? (b.data[0] as { refunds_overdue?: number } | undefined) : undefined;
-    if (b.error || !row) problems.add("refund_backlog_unknown");
-    else if ((row.refunds_overdue ?? 0) > 0) problems.add("refunds_overdue");
-  } catch { problems.add("refund_backlog_unknown"); }
 
   let reconcile: ReconcileSummary | null = null;
   let window: RunSummary["window"] = null;

@@ -153,28 +153,3 @@ export const GUIDE: Record<string, { intro: string; levels: { level: number; tex
   },
 };
 export const GUIDED_SPORTS = Object.keys(GUIDE);
-
-/**
- * The guide for a sport an admin added later (catalogue, F15) that has no sport-specific descriptions yet: the same ten
- * levels and groups, in words that fit any sport. A sport-specific guide always wins. Wording for Paul's review (5 Dec).
- */
-export const GENERIC_GUIDE: { intro: string; levels: { level: number; text: string }[] } = {
-  intro: "This sport uses the general level guide. Pick the description that fits your usual game; it will be refined for this sport with players' and coaches' feedback.",
-  levels: [
-    { level: 1, text: "You are new to this sport and still learning its basic rules, movements and scoring." },
-    { level: 2, text: "You can take part in simple rallies or passes at a slow pace. You still need help with positioning and the rules." },
-    { level: 3, text: "You play friendly games at a gentle pace and can keep the game going with players of your level." },
-    { level: 4, text: "You play regularly and control the basics most of the time. You start choosing where and how to play on purpose." },
-    { level: 5, text: "You keep good control at a moderate pace, understand positioning and play a full game comfortably." },
-    { level: 6, text: "You play consistently with some variety and can adapt when opponents increase the pace." },
-    { level: 7, text: "You play at a strong club level: you control pace and placement and use tactics deliberately." },
-    { level: 8, text: "You compete in local leagues or tournaments and keep your level under pressure." },
-    { level: 9, text: "Against very strong opponents, you make very few unforced errors and use a complete range of skills." },
-    { level: 10, text: "You play, or have played, at national or professional level." },
-  ],
-};
-
-/** The level guide for any sport code: its own when written, otherwise the generic guide (never nothing). */
-export function guideFor(code: string | null | undefined): { intro: string; levels: { level: number; text: string }[] } {
-  return (code ? GUIDE[code] : undefined) ?? GENERIC_GUIDE;
-}
