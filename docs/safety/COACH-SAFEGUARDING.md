@@ -6,7 +6,7 @@
   - reasons: spam, abuse or harassment, inappropriate, threat or danger, something else;
   - an optional note;
   - "Threat or danger" shows the emergency sentence ("contact the police or emergency services now").
-  - Database draft `supabase/drafts/coach_reports.sql`; tests `supabase/tests/safety/coach_reports.sh` (14 checks; the negative control shows a coach cannot be reported today).
+  - Migration `supabase/migrations/0116_coach_reports.sql`; tests `supabase/tests/safety/coach_reports.sh` (21 checks). Only a coach the reporter can see in the directory (listed and club-approved, or the reporter is an admin) can be reported. A safety concern escalates an open ordinary report from the same reporter, and admins are told at once.
 - **Admins are told at once** in Activity:
   - always for a safety concern;
   - otherwise one unread notice at a time;

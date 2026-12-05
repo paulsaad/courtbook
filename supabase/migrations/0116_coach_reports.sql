@@ -1,4 +1,6 @@
--- DRAFT (5 Dec, launch readiness): players can report a coach; admins are told at once. NOT A MIGRATION.
+-- 0116 (5 Dec, launch readiness): players can report a coach; admins are told at once; a safety concern escalates an
+-- open ordinary report. Re-runnable. Checks: supabase/live/reports_0116_*.sql. Undo: supabase/rollback/0116_down.sql
+-- (only while no coach report exists; afterwards forward only).
 -- Before this, a coach could be reported only as a 'player' with whom the reporter shared a game, and lessons are
 -- arranged outside the app (WhatsApp), so in practice a coach could not be reported at all.
 --   1. reports.target_kind accepts 'coach'; report_content(p_kind 'coach', p_target = coaches.id) files it. The report
@@ -6,7 +8,15 @@
 --      coach listing off (coaches.active; admins may already update it under RLS).
 --   2. every admin gets an Activity notice: always for a safety concern (reason 'danger'); otherwise one unread at a
 --      time. Fixed text, no names.
--- report_content keeps every other branch exactly as 0074/0101 define it (copied, then the 'coach' branch added).
+--   3. (review 5 Dec) the coach must be VISIBLE to the reporter, as the directory shows it (RLS "coaches: read listed or
+--      own"): an active listing approved by at least one club, or the reporter is an admin. report_content is SECURITY
+--      DEFINER, so the rule is enforced inside it; an unlisted coach answers not_found, exactly like an unknown id.
+--   4. (review 5 Dec) escalation: a reporter who already has an OPEN ordinary report on the same target and now reports
+--      a safety concern ('danger') is no longer silently ignored (the one-open-report rule used to drop it). The open
+--      report becomes 'danger', the new note is kept with the old one, and for a coach every admin is told at once.
+--      Every other duplicate is still ignored, as before.
+-- report_content keeps every other branch exactly as 0074 defines it (copied, then the 'coach' branch and the
+-- escalation added).
 
 alter table reports drop constraint if exists reports_target_kind_check;
 alter table reports add constraint reports_target_kind_check check (target_kind in ('message', 'player', 'game', 'feedback', 'coach'));
@@ -53,12 +63,20 @@ begin
       from coaches c left join profiles p on p.id = c.profile_id where c.id = p_target;
     if who is null then raise exception 'not_found'; end if;
     if who = me then raise exception 'bad_target'; end if;
+    -- only a coach the reporter can see: listed (active and approved by a club), or the reporter is an admin
+    if not is_admin() and not exists (select 1 from coaches c where c.id = p_target and c.active
+                                        and exists (select 1 from coach_clubs cc where cc.coach_id = c.id and cc.status = 'approved')) then
+      raise exception 'not_found';
+    end if;
   else
     raise exception 'bad_target';
   end if;
   insert into reports (reporter_id, target_kind, message_id, profile_id, match_id, target_key, reason, note, snapshot)
   values (me, p_kind, case when p_kind = 'message' then p_target end, who, game, p_target, p_reason, nullif(trim(p_note), ''), snap)
-  on conflict (reporter_id, target_kind, target_key) where status = 'open' do nothing;
+  on conflict (reporter_id, target_kind, target_key) where status = 'open' do update
+    set reason = 'danger',
+        note = left(concat_ws(' | ', reports.note, excluded.note), 1000)
+    where excluded.reason = 'danger' and reports.reason <> 'danger';   -- escalation only; any other repeat changes nothing
 end $function$;
 
 create or replace function coach_report_notice() returns trigger
@@ -78,3 +96,18 @@ end $$;
 revoke all on function coach_report_notice() from public, anon, authenticated;
 drop trigger if exists reports_coach_notice on reports;
 create trigger reports_coach_notice after insert on reports for each row execute function coach_report_notice();
+
+-- escalation of an open coach report to a safety concern: every admin is told at once
+create or replace function coach_report_escalated() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.target_kind = 'coach' and new.reason = 'danger' and old.reason is distinct from 'danger' then
+    insert into notifications (profile_id, kind, match_id, body, text_free)
+    select a.id, 'coach_reported', null, 'A coach was reported for a safety concern. Open Reports now.', true
+      from profiles a where 'admin' = any (a.roles) and a.id <> new.profile_id;
+  end if;
+  return null;
+end $$;
+revoke all on function coach_report_escalated() from public, anon, authenticated;
+drop trigger if exists reports_coach_escalated on reports;
+create trigger reports_coach_escalated after update of reason on reports for each row execute function coach_report_escalated();
