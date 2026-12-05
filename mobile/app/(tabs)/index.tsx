@@ -6,7 +6,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { hhmm, todayIn } from "@shared/time";
 import { Text } from "../../components/Text";
 import { HomeBrand } from "../../components/Brand";
-import { ActivityBell } from "../../components/ActivityBell";
+import { HomeHeaderIcons } from "../../components/ActivityBell";
 import { Chip } from "../../components/Chip";
 import { Icon } from "../../components/Icon";
 import { SportMark } from "../../components/SportMark";
@@ -140,9 +140,8 @@ export default function Home() {
       contentContainerStyle={[styles.content, { paddingTop: insets.top + space.md }]}
       refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
     >
-      {/* Activity, top right (device test, 5 Dec); its own row so the approved brand below keeps its full width */}
-      <View style={styles.topBar}><ActivityBell /></View>
-      <HomeBrand />
+      {/* Bell and Messages in the brand's top-right corner (device test 5 Dec): no row of their own */}
+      <HomeBrand actions={userId ? <HomeHeaderIcons /> : undefined} />
       <PendingReservationBanner />
 
       <View style={styles.bookCard}>
@@ -216,7 +215,6 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
-  topBar: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44, marginBottom: -space.sm },
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.xl, paddingBottom: 40 },
   bookCard: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.md },

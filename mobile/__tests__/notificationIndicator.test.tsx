@@ -10,14 +10,16 @@ import { fetchUnreadCount, markGameRead, markRead, noticeTarget, unreadKey, acti
 import fs from "node:fs";
 import path from "node:path";
 
-it("the count is the server's, for every unread notice (count-only, no rows sent)", async () => {
-  const is = jest.fn(async () => ({ count: 137, error: null }));
+it("the bell's count is the server's, for every unread notice except chat messages (count-only, no rows sent)", async () => {
+  const neq = jest.fn(async () => ({ count: 137, error: null }));
+  const is = jest.fn(() => ({ neq }));
   const select = jest.fn(() => ({ is }));
   mockFrom.mockReturnValue({ select });
   await expect(fetchUnreadCount()).resolves.toBe(137);
   expect(mockFrom).toHaveBeenCalledWith("notifications");
   expect(select).toHaveBeenCalledWith("id", { count: "exact", head: true });
   expect(is).toHaveBeenCalledWith("read_at", null);
+  expect(neq).toHaveBeenCalledWith("kind", "match_message");   // the bell never counts chat messages (Messages does)
 });
 
 describe("marking read", () => {
@@ -32,7 +34,7 @@ describe("marking read", () => {
     const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
     const d = deps();
     await markGameRead(qc, "m1", d);
-    expect(d.unreadIds).toHaveBeenCalledWith("m1");
+    expect(d.unreadIds).toHaveBeenCalledWith("m1", "game");
     expect(d.rpc).toHaveBeenCalledWith("mark_notifications_read", { p_ids: ["n1", "n2", "n60"] });
     expect(inv).toHaveBeenCalledWith({ queryKey: unreadKey });
   });
@@ -82,4 +84,41 @@ it("one indicator: no unread badge on the Profile tab or Profile's Activity row 
   const profile = read("app/(tabs)/profile.tsx");
   expect(profile).not.toMatch(/badgeText|unreadCount|useUnreadCount|useActivity/);
   expect(read("components/ActivityBell.tsx")).toMatch(/useUnreadCount/);
+});
+
+// 5 Dec decision: chat messages belong to Messages only.
+import { fetchActivity, fetchUnreadChatGames, unreadConversations } from "../lib/activity";
+describe("Messages and the bell never count the same thing", () => {
+  it("Activity's list leaves chat messages out", async () => {
+    const neq = jest.fn(() => ({ order: () => ({ limit: async () => ({ data: [], error: null }) }) }));
+    mockFrom.mockReturnValue({ select: () => ({ neq }) });
+    await fetchActivity();
+    expect(neq).toHaveBeenCalledWith("kind", "match_message");
+  });
+  it("unread conversations: one per game, whatever the number of notices", async () => {
+    const is = jest.fn(async () => ({ data: [{ match_id: "g1" }, { match_id: "g1" }, { match_id: "g2" }, { match_id: null }], error: null }));
+    const eq = jest.fn(() => ({ is }));
+    mockFrom.mockReturnValue({ select: () => ({ eq }) });
+    await expect(fetchUnreadChatGames()).resolves.toEqual(["g1", "g2"]);
+    expect(eq).toHaveBeenCalledWith("kind", "match_message");
+    expect(is).toHaveBeenCalledWith("read_at", null);
+  });
+  it("only conversations the player can open count (organiser or accepted)", () => {
+    const agenda = [{ kind: "match", id: "g1", role: "accepted" }, { kind: "match", id: "g2", role: "organizer" }, { kind: "match", id: "g3", role: "pending" }, { kind: "booking", id: "g4", role: "player" }];
+    expect(unreadConversations(["g1", "g2", "g3", "g4", "g9"], agenda)).toBe(2);
+    expect(unreadConversations(["g1"], undefined)).toBe(0);   // not known yet: no number guessed
+  });
+  it("the chat marks only its messages; the game screen everything else about the game", async () => {
+    for (const scope of ["chat", "game"] as const) {
+      const d = { unreadIds: jest.fn(async () => ["n1"]), rpc: jest.fn(async () => ({ error: null })), generation: () => 1 };
+      await markGameRead(new QueryClient(), "m1", d, scope);
+      expect(d.unreadIds).toHaveBeenCalledWith("m1", scope);
+    }
+  });
+  it("marking read refreshes both counts", async () => {
+    const qc = new QueryClient(); const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
+    await markRead(qc, ["a"], (async () => ({ error: null })) as never);
+    expect(inv).toHaveBeenCalledWith({ queryKey: unreadKey });
+    expect(inv).toHaveBeenCalledWith({ queryKey: ["activity", "chats"] });
+  });
 });
