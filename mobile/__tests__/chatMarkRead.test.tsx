@@ -125,7 +125,9 @@ it("newest shown: the server's own stamp (microseconds kept), never a message st
 
 describe("useMarkGameRead on the chat screen", () => {
   let appListeners: ((s: string) => void)[] = [];
+  let pending: string[] = [];   // the server's unread chat notices (marking clears them, as the server does)
   beforeEach(() => {
+    pending = ["n1"];
     mockFrom.mockReset(); mockRpc.mockReset();
     appListeners = [];
     jest.spyOn(AppState, "addEventListener").mockImplementation(((_e: string, cb: (s: string) => void) => { appListeners.push(cb); return { remove: () => {} }; }) as never);
@@ -134,10 +136,10 @@ describe("useMarkGameRead on the chat screen", () => {
     // ids: one unread chat notice up to `through`; no newer messages; the counts: zero
     const chain: Record<string, unknown> = {};
     for (const k of ["select", "eq", "is", "neq"]) chain[k] = () => chain;
-    chain.lte = async () => ({ data: [{ id: "n1" }], error: null });
+    chain.lte = async () => ({ data: pending.map((id) => ({ id })), error: null });
     chain.then = (r: (v: unknown) => unknown) => r({ data: [], count: 0, error: null });
     mockFrom.mockReturnValue(chain);
-    mockRpc.mockImplementation(async () => ({ data: [], error: null }));
+    mockRpc.mockImplementation(async (fn: string) => { if (fn === "mark_notifications_read") pending = []; return { data: [], error: null }; });
   });
   afterEach(() => jest.restoreAllMocks());
   const marked = () => mockRpc.mock.calls.filter((c) => c[0] === "mark_notifications_read").length;
@@ -190,6 +192,7 @@ describe("useMarkGameRead on the chat screen", () => {
     expect(marked()).toBe(1);
     clock += 10_000;
     await act(async () => { appListeners.forEach((f) => f("background")); });
+    pending = ["n2"];                                               // a new message's notice
     await s.rerender({ ok: true, at: clock, through: T2 });        // a read that finished in the background
     await flush();
     expect(marked()).toBe(1);
