@@ -58,7 +58,7 @@ the website's current method (select this game's unread ids, then `mark_notifica
 - A failure while writing a booking notice never undoes the booking change: the whole notice logic runs inside one handler, and the failure is recorded in `notice_failures` (where, kind, SQLSTATE; no personal data). `supabase/live/notices_health.sql` (staging-db `notices_health`) STOPs on any failure in 24 hours.
 - **When to refresh the badge:** on screen focus, on return to the foreground, every 60 s, after marking read, and after the player's own actions that create notices for others (no change to their own count).
 
-## 5. Operating-system push notifications: NOT built
+## 5. Operating-system push notifications: NOT built (plan: `PUSH-PLAN.md`)
 
 | Part | State |
 |---|---|
