@@ -165,7 +165,7 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
       { text: PHOTO_TEXT.rulesNotNow, style: "cancel", onPress: () => { if (live()) setSaid({ ok: false, text: PHOTO_TEXT.rulesRequired }); } },
       { text: PHOTO_TEXT.rulesAgree, onPress: async () => {
         if (!live()) return;
-        const out = await acceptPhotoRules(rulesRpc ?? ((fn) => supabase.rpc(fn) as unknown as Promise<{ error: unknown }>), live);
+        const out = await acceptPhotoRules(rulesRpc ?? (async () => await supabase.rpc("accept_photo_rules")), live);
         if (out === "aborted" || !live()) return;
         setSaid(out === "accepted" ? { ok: true, text: PHOTO_TEXT.rulesAccepted } : { ok: false, text: PHOTO_TEXT.rulesFailed });
       } },

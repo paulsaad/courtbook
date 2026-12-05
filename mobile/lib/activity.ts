@@ -228,13 +228,13 @@ function liveMarkDeps() {
       return ((data ?? []) as { id: string }[]).map((r) => r.id);
     },
     generation: () => cacheGeneration(),
-    markFor: async (args: { p_match?: string; p_booking?: string }) => await supabase.rpc("mark_notices_read_for", args),
+    markFor: async (args: { p_match?: string; p_booking?: string }) => await supabase.rpc("mark_notices_read_for", { p_match: args.p_match }),
   };
 }
 
 /** Opening a booking marks its notices read (0115 mark_notices_read_for p_booking). Generation-guarded, best effort. */
 export async function markBookingRead(qc: QueryClient, bookingId: string,
-  markFor: (a: { p_booking: string }) => Promise<{ error: unknown }> = async (a) => await supabase.rpc("mark_notices_read_for", a),
+  markFor: (a: { p_booking: string }) => Promise<{ error: unknown }> = async (a) => await supabase.rpc("mark_notices_read_for", { p_booking: a.p_booking }),
   generation: () => number = () => cacheGeneration()) {
   const gen = generation();
   const r = await markFor({ p_booking: bookingId }).catch((e: unknown) => ({ error: e }));
