@@ -4,23 +4,24 @@ import { router, useFocusEffect } from "expo-router";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { useSession } from "../lib/session";
-import { badgeText, unreadCount, useActivity } from "../lib/activity";
+import { badgeText, useUnreadCount } from "../lib/activity";
 import { color, font } from "../lib/theme";
 
 /**
  * Activity on Home (device test, 5 Dec: a player accepted into a game didn't know until opening the game).
- * The bell is always shown to a signed-in player; a red count appears only while notices are unread. It shares the
- * Activity query with the Profile badge (same cache), so the two never disagree; the cache is per account (cleared on
- * every switch, lib/session.tsx). Refreshed: when the app opens, on return to the foreground (React Query focus),
- * every 60 s while open, and each time Home comes into view if the count is older than 30 s.
+ * The bell is always shown to a signed-in player; a red count appears only while notices are unread. It is the app's ONLY
+ * unread indicator in the navigation (5 Dec decision: no badge on the Profile tab or on Profile's Activity row). The
+ * count is the server's, for every unread notice (lib/activity.ts useUnreadCount), per account (the cache is cleared on
+ * every switch, lib/session.tsx). Refreshed: when the app opens, on return to the foreground, every 60 s while Home is
+ * open, each time Home comes into view if older than 30 s, after anything is marked read, and on a Realtime change.
  */
 export function ActivityBell() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
-  const q = useActivity({ signedIn });
+  const q = useUnreadCount({ signedIn });
   useFocusEffect(useCallback(() => { if (signedIn && q.isStale) void q.refetch(); }, [signedIn, q.isStale, q.refetch]));
   if (!signedIn) return null;
-  const n = unreadCount(q.data);
+  const n = q.data ?? 0;
   const badge = badgeText(n);
   return (
     <Pressable

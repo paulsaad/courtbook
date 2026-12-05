@@ -28,7 +28,7 @@ jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", u
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/myProfile", () => ({ useMyProfile: () => ({ data: { name: "Rana", phone: "+96170123456", sports: [] }, refetch: jest.fn() }), missingForBooking: () => [] }));
 jest.mock("../lib/profile", () => ({ useProfileName: () => ({ data: "Rana Khoury" }), firstName: (n: string | null) => (n ? n.split(" ")[0] : null) }));
-jest.mock("../lib/activity", () => ({ useActivity: () => ({ data: [] }), unreadCount: () => 0, badgeText: () => null }));
+jest.mock("../lib/activity", () => ({ useActivity: () => ({ data: [] }), useUnreadCount: () => ({ data: 0 }), unreadCount: () => 0, badgeText: () => null }));
 jest.mock("../components/HomeExtras", () => ({ AreasQuestionCard: () => null, YourClubsRow: () => null }));
 jest.mock("../lib/playing", () => ({ usePlayingPrefs: () => ({ data: null }) }));
 jest.mock("../lib/games", () => ({ ...jest.requireActual("../lib/games"), useAreas: () => ({ data: [] }), useOpenGames: () => ({ data: [], isPending: false, isError: false }) }));

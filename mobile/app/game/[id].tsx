@@ -14,7 +14,7 @@ import { useGamePeople } from "../../lib/games";
 import { useNameGate } from "../../components/NameSheet";
 import { useSession } from "../../lib/session";
 import { useGameScreen } from "../../lib/gameScreens";
-import { useActivity, useMarkRead } from "../../lib/activity";
+import { useMarkGameRead } from "../../lib/activity";
 import type { ActionOutcome, GameAction } from "../../lib/gameActions";
 import { NOT_AVAILABLE, organiserActions } from "../../lib/gameState";
 import { color, space } from "../../lib/theme";
@@ -52,8 +52,8 @@ export default function GameScreen() {
   const screen = useGameScreen(id, { signedIn });
   const photos = useMatchPhotoVersions(id, signedIn);
   // Opening a game marks its notices read (§5.7), as the website's Activity does.
-  const activity = useActivity({ signedIn });
-  useMarkRead(screen.load.kind === "ready" ? activity.data : undefined, id);
+  // every unread notice of this game, on the server (not only the newest 50 loaded here), and the bell's count after
+  useMarkGameRead(id, screen.load.kind === "ready", signedIn);
   const nameGate = useNameGate(me);   // a name before joining (decision D/F); never performs the join itself
   const [picking, setPicking] = useState(false);
   const [managing, setManaging] = useState(false);
