@@ -7,7 +7,11 @@ unchanged. Activation needs Paul's separate approval, after 0086 is on the envir
 after R1 is active and verified there (docs/ops/m2-0086-rollout.md, step 3). The database enforces it too: each run
 that gets through records a heartbeat (`deletion_worker`), and `close_my_account('app')` refuses with
 `processing_unavailable` when there has been no run in the last hour. The website is not gated (it processes inline).
-Watch it: `staging-db` → `m86_worker_check` (read only), or the line at the top of `/admin/deletions`.
+Watch it: `staging-db` → `m86_worker_check` (read only) with `worker_expected` = `active` when the schedule should be
+running (fails on a missing heartbeat or one older than 35 min) or `disabled` when it is intentionally off (fails if
+the worker ran in the last 35 min); `unset` always fails. A green `active` run proves a recent run, not that the
+schedule will keep running: see docs/release/staging-g2-deletion-worker.md for the permanence checks. Also the line
+at the top of `/admin/deletions`.
 
 ## What exists in code
 
@@ -81,7 +85,7 @@ schedules only from `main`, so the file does nothing until merged.
    - `VERCEL_BYPASS_STAGING`: the bypass from step 1.
 3. Repository variable `DELETION_RETRY_URL_STAGING`: `https://<staging alias>/api/internal/deletions/retry`.
 4. Run the workflow by hand once and expect `staging: HTTP 200 {…counts…}`. Then `staging-db` → `m86_worker_check`
-   should show the run.
+   with `worker_expected` = `active` should pass and show the run.
 
 **Production:**
 
