@@ -42,7 +42,7 @@ on:
         type: string
         default: ""
       worker_expected:
-        description: "m86_worker_check only: what you expect. active = the schedule should be running (fails on a missing heartbeat, one older than 35 min, a closed gate or deletions needing attention); disabled = the schedule is intentionally off (fails if the worker ran in the last 35 min). unset fails"
+        description: "m86_worker_check and deployed_accept (required for both): what you expect. active = the schedule should be running (fails on a missing heartbeat, one older than 35 min, a closed gate or deletions needing attention); disabled = the schedule is intentionally off (fails if the worker ran in the last 35 min). unset fails"
         type: choice
         options: [unset, active, disabled]
         default: unset
@@ -518,6 +518,16 @@ jobs:
           name: web-accept-screens
           path: /tmp/web-accept
           if-no-files-found: ignore
+
+      # G2 reopened (5 Dec): a website deployment must not hide a stopped worker. deployed_accept needs worker_expected
+      # (active or disabled, never unset) and fails when the worker's heartbeat disagrees, before any browser check.
+      - name: Deletion worker matches what you expect (deployed_accept)
+        if: inputs.action == 'deployed_accept'
+        env:
+          EXPECT: ${{ inputs.worker_expected }}
+        run: |
+          case "$EXPECT" in active|disabled) ;; *) echo "::error::deployed_accept needs worker_expected = active or disabled"; exit 1;; esac
+          psql "$DB" -X -v ON_ERROR_STOP=1 -v expect="$EXPECT" -c "set default_transaction_read_only = on" -f supabase/live/m86_worker_check.sql
 
       - name: Deployed website acceptance on staging (deployed_accept)
         if: inputs.action == 'deployed_accept'
