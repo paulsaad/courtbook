@@ -1,4 +1,6 @@
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn() } }));
+const mockRecover = jest.fn(async () => {});
+jest.mock("../lib/authRecovery", () => ({ recoverFromAuthFailure: () => mockRecover() }));
 import { act, renderHook } from "@testing-library/react-native";
 import { setNet } from "./fixtures/net";
 import { connectivity } from "../lib/connectivityLive";
@@ -8,7 +10,7 @@ import { CANCEL_MESSAGES, useCancellation } from "../lib/cancel";
 const rpc = supabase.rpc as jest.Mock;
 const flush = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
 
-beforeEach(() => { rpc.mockReset(); setNet(true); });
+beforeEach(() => { rpc.mockReset(); mockRecover.mockClear(); setNet(true); });
 
 async function setup(statuses: (string | "unreachable")[]) {
   const read = jest.fn(async () => statuses.shift() ?? "confirmed");
@@ -87,4 +89,17 @@ it("a retry answered 'no longer active' re-reads the booking instead of showing 
   await flush();
   expect(read).toHaveBeenCalled();
   expect(view.result.current.problem).toBeNull();
+});
+
+it("the session ended: nothing cancelled, the shared recovery runs (sign in over this booking); a refusal doesn't", async () => {
+  rpc.mockResolvedValueOnce({ data: null, error: { message: "JWT expired", status: 401 } });
+  const { view } = await setup([]);
+  await act(async () => { await view.result.current.submit(); });
+  await flush();
+  expect(mockRecover).toHaveBeenCalledTimes(1);
+  expect(view.result.current.phase).toBe("idle");
+  rpc.mockResolvedValueOnce({ data: null, error: { message: "inside_cutoff", code: "P0001" } });
+  await act(async () => { await view.result.current.submit(); });
+  await flush();
+  expect(mockRecover).toHaveBeenCalledTimes(1);
 });

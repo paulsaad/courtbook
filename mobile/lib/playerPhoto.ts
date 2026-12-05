@@ -28,6 +28,16 @@ export const SHRINK_TO = 1024;
 export const MAX_UPLOAD = 4 * 1024 * 1024;
 
 export const PHOTO_TEXT = {
+  // The rules, in the photo sheet (device test, 5 Dec: rules and privacy belong to the upload flow, not the Profile page)
+  rules: "Use a photo that's fine for everyone to see. No nudity or sexual content, violence, hate or political content.",
+  sheetTitle: "Profile photo",
+  // what is happening, said at once (device test 5 Dec); "not saved yet" until the server has answered
+  opening: "Opening your photos…",
+  preparing: "Preparing your photo… not saved yet",
+  uploading: "Sending your photo… not saved yet",
+  removing: "Removing your photo…",
+  openAdd: "Profile photo. Add a photo",
+  openChange: "Profile photo. Change or remove your photo",
   add: "Add photo",
   change: "Change photo",
   remove: "Remove photo",
@@ -50,9 +60,18 @@ export const PHOTO_TEXT = {
   tooMany: "You've changed your photo many times in the last hour. Try again later.",
   // the route's 503 (uploads paused by the moderators' recovery switch, or not configured): nothing was stored
   paused: "New photos are paused for now. Your current photo hasn't changed. Please try again later.",
+  // #254 contract (docs/profile-photo/API-CONTRACT.md): the three 503s are told apart by their sentence; each is shown
+  // as it is. A 503 with none of them (e.g. a gateway's page) says the check is unavailable, never "paused".
+  screeningUnavailable: "We couldn't check this photo. Please try again later. Your current photo hasn't changed.",
+  dailyCapReached: "Photo uploads are busy today. Please try again tomorrow. Your current photo hasn't changed.",
+  // 403 before the one-time photo rules are accepted (accept_photo_rules)
+  rulesRequired: "Please accept the photo rules first.",
   closed: "This account can't change its photo.",
   signedOut: "Sign in again, then try once more.",
   failed: "Your photo couldn't be saved. Your previous photo is unchanged. Try again.",
+  // automatic screening (#222 design, decided): a refused photo is not a failure to retry; the server's neutral
+  // sentence is shown, this only if it sends none
+  refused: "This photo can't be used. Your previous photo is unchanged. You can choose another one.",
   removeFailed: "Your photo couldn't be removed. Try again.",
   removeUnconfirmed: "We couldn't confirm whether your photo was removed. Check your profile again in a moment.",
   saved: "Photo saved.",
@@ -66,7 +85,18 @@ export const PHOTO_TEXT = {
  */
 export type UploadResult =
   | { ok: true; version: number; state: "pending" | "approved" }
-  | { ok: false; message: string; uncertain?: true; aborted?: true };
+  | { ok: false; message: string; uncertain?: true; aborted?: true; rulesRequired?: true };
+
+/** Why the route answered 503 (#254 contract): by its sentence; anything else is "unavailable" (fail closed). */
+export type Unavailable = "paused" | "screening_unavailable" | "daily_cap";
+export function unavailableKind(said: string | null): Unavailable {
+  if (said === PHOTO_TEXT.paused || (said ?? "").startsWith("New photos are paused")) return "paused";
+  if (said === PHOTO_TEXT.dailyCapReached) return "daily_cap";
+  return "screening_unavailable";
+}
+const UNAVAILABLE_TEXT: Record<Unavailable, string> = {
+  paused: PHOTO_TEXT.paused, screening_unavailable: PHOTO_TEXT.screeningUnavailable, daily_cap: PHOTO_TEXT.dailyCapReached,
+};
 
 /** A picked image, ready to send: its local file, type and size, and the temporary files made for it (deleted after). */
 export type Prepared = { uri: string; type: string; size: number | null; temp?: string[] };
@@ -117,11 +147,17 @@ export async function uploadPhoto(file: Prepared, d: UploadDeps, forUser: string
   if (r.status === 200) return { ok: false, message: PHOTO_TEXT.unconfirmed, uncertain: true };   // stored, unreadable answer
   if (r.status === 400) return { ok: false, message: PHOTO_TEXT.noFile };
   if (r.status === 401) return { ok: false, message: PHOTO_TEXT.signedOut };
+  // the one-time photo rules first (#254): told apart from a closed or suspended account by the sentence
+  if (r.status === 403 && said === PHOTO_TEXT.rulesRequired) return { ok: false, message: said, rulesRequired: true };
   if (r.status === 403) return { ok: false, message: said ?? PHOTO_TEXT.closed };
   if (r.status === 413) return { ok: false, message: PHOTO_TEXT.tooLarge };
   if (r.status === 415) return { ok: false, message: PHOTO_TEXT.notImage };
   if (r.status === 429) return { ok: false, message: said ?? PHOTO_TEXT.tooMany };
-  if (r.status === 503) return { ok: false, message: PHOTO_TEXT.paused };    // refused before storing: not "unconfirmed", no retry
+  // refused before storing: not "unconfirmed", no retry. Paused, screening unavailable and the daily cap keep their own
+  // sentence (5 Dec review: every 503 used to say "paused")
+  if (r.status === 503) return { ok: false, message: UNAVAILABLE_TEXT[unavailableKind(said)] };
+  // #222: 422 = screening refused the photo; 409 = removed (or hidden) while it was being checked. Nothing stored.
+  if (r.status === 422 || r.status === 409) return { ok: false, message: said ?? PHOTO_TEXT.refused };
   return { ok: false, message: PHOTO_TEXT.failed };
 }
 
@@ -351,3 +387,4 @@ export function usePhotoChanged() {
     void qc.invalidateQueries({ queryKey: ["photo-versions"] });
   };
 }
+

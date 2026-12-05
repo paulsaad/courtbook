@@ -5,28 +5,42 @@ import { SHRINK_TO, type Prepared } from "./playerPhoto";
 
 /**
  * B3: the system photo picker only (no camera, no library permission: iOS 14+ and Android 13+ need none for it), one
- * image, square crop. Then shrunk on the phone to at most 1024 px as JPEG, which also drops the original's metadata;
- * the server re-encodes again anyway. Returns null when the person cancels.
+ * image. Then cropped to the centre square and shrunk on the phone to at most 1024 px as JPEG, in one pass, which also
+ * drops the original's metadata; the server re-encodes again anyway. Returns null when the person cancels.
+ *
+ * Speed (iPhone 11, 5 Dec: opening the picker and choosing a photo were both slow, with nothing on screen meanwhile):
+ *   - allowsEditing made iOS use its older UIImagePickerController instead of the system photo picker (PHPicker,
+ *     expo-image-picker ImagePickerModule.swift); it is slower to open and returns only after its own crop export.
+ *     No picker editing now: the round avatar uses the centre square, cropped here.
+ *   - quality 1 with the default ("automatic"/compatible) representation made iOS transcode the full-size HEIC photo to
+ *     JPEG before returning it, and the shrink then decoded the full image again. "current" keeps the original file
+ *     (no transcoding); the single crop-and-shrink below is the only re-encode.
+ * `onPicked` is told the chosen photo as soon as the picker returns, before preparing it, so the sheet can show it
+ * (marked as not saved) and say what is happening.
  *
  * Two temporary files are made in the app's cache: the picker's copy of the chosen image and the shrunk JPEG. Both are
  * listed in `temp` and deleted with deleteTemp() once the upload is over (sent, refused, abandoned or failed). The
  * in-memory-only avatar cache (cachePolicy "memory") is about displayed pictures; it does not cover these files.
  */
-export async function pickSquarePhoto(): Promise<Prepared | null> {
+export async function pickSquarePhoto(onPicked?: (uri: string) => void): Promise<Prepared | null> {
   const r = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images"],
-    allowsEditing: true,
-    aspect: [1, 1],
+    allowsEditing: false,
     allowsMultipleSelection: false,
     exif: false,
     quality: 1,
+    preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Current,
   });
   if (r.canceled || !r.assets?.[0]) return null;
   const a = r.assets[0];
   const temp = [a.uri];
+  try { onPicked?.(a.uri); } catch { /* showing it is best effort */ }
   try {
     const ctx = ImageManipulator.manipulate(a.uri);
-    if ((a.width ?? 0) > SHRINK_TO || (a.height ?? 0) > SHRINK_TO) ctx.resize(a.width >= a.height ? { width: SHRINK_TO } : { height: SHRINK_TO });
+    const crop = centreSquare(a.width ?? 0, a.height ?? 0);
+    if (crop) ctx.crop(crop);
+    const side = crop ? crop.width : Math.min(a.width ?? 0, a.height ?? 0);
+    if (side > SHRINK_TO) ctx.resize({ width: SHRINK_TO, height: SHRINK_TO });
     const img = await ctx.renderAsync();
     const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
     temp.push(out.uri);
@@ -35,6 +49,13 @@ export async function pickSquarePhoto(): Promise<Prepared | null> {
     deleteTemp(temp);
     throw e;
   }
+}
+
+/** The centre square of a w × h image; null when it is already square or its size is unknown. */
+export function centreSquare(w: number, h: number): { originX: number; originY: number; width: number; height: number } | null {
+  if (!(w > 0 && h > 0) || w === h) return null;
+  const side = Math.min(w, h);
+  return { originX: Math.floor((w - side) / 2), originY: Math.floor((h - side) / 2), width: side, height: side };
 }
 
 /** Deletes the temporary files of a prepared photo. Only files inside the app's own cache: never anything else. */
