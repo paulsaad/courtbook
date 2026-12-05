@@ -16,7 +16,7 @@ import { Alert } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { byteaToBase64, MAX_UPLOAD, PHOTO_TEXT, uploadPhoto, type RemoveDeps, type UploadDeps } from "../lib/playerPhoto";
+import { byteaToBase64, MAX_UPLOAD, PHOTO_TEXT, unavailableKind, uploadPhoto, type RemoveDeps, type UploadDeps } from "../lib/playerPhoto";
 import { PHOTO_REPORT, PLAYER_REPORT_REASONS, REPORT_REASONS, reportArgs } from "../lib/safety";
 import { Avatar } from "../components/Avatar";
 import { ProfilePhotoActions } from "../components/ProfilePhoto";
@@ -57,7 +57,9 @@ describe("uploading", () => {
   // Main's contract, docs/profile-photo/API.md (#189)
   it.each([
     [400, PHOTO_TEXT.noFile], [401, PHOTO_TEXT.signedOut], [403, PHOTO_TEXT.closed], [413, PHOTO_TEXT.tooLarge],
-    [415, PHOTO_TEXT.notImage], [429, PHOTO_TEXT.tooMany], [500, PHOTO_TEXT.failed], [502, PHOTO_TEXT.failed], [503, PHOTO_TEXT.paused],
+    [415, PHOTO_TEXT.notImage], [429, PHOTO_TEXT.tooMany], [500, PHOTO_TEXT.failed], [502, PHOTO_TEXT.failed],
+    // 5 Dec review: a 503 without one of the contract's sentences is "couldn't check", no longer "paused"
+    [503, PHOTO_TEXT.screeningUnavailable],
   ])("the route answers %i → %s (sent once, never retried)", async (status, message) => {
     const d = deps({ send: jest.fn(async () => ({ status, body: null })) });
     await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message });
@@ -66,6 +68,30 @@ describe("uploading", () => {
   it.each([403, 429])("%i: the server's own sentence is shown (contract)", async (status) => {
     const d = deps({ send: jest.fn(async () => ({ status, body: { error: "Your account is suspended, so you cannot change your photo." } })) });
     await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: "Your account is suspended, so you cannot change your photo." });
+  });
+  // #254 contract (5 Dec review): three different 503s, each with its own sentence; none is "unconfirmed" or retried
+  it.each([
+    ["uploads paused", "New photos are paused for now. Your current photo hasn't changed. Please try again later.", "paused"],
+    ["screening unavailable", "We couldn't check this photo. Please try again later. Your current photo hasn't changed.", "screening_unavailable"],
+    ["daily screening capacity reached", "Photo uploads are busy today. Please try again tomorrow. Your current photo hasn't changed.", "daily_cap"],
+  ])("503 %s: its own sentence, shown as sent", async (_what, error, kind) => {
+    const d = deps({ send: jest.fn(async () => ({ status: 503, body: { error } })) });
+    const r = await uploadPhoto(file, d, "me");
+    expect(r).toEqual({ ok: false, message: error });
+    expect(unavailableKind(error)).toBe(kind);
+    expect(d.send).toHaveBeenCalledTimes(1);
+  });
+  it("503 with an unknown body (a gateway page): 'couldn't check', never 'paused'", async () => {
+    for (const body of [null, "<html>Service Unavailable</html>", { error: "Service Unavailable" }]) {
+      const d = deps({ send: jest.fn(async () => ({ status: 503, body })) });
+      await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: PHOTO_TEXT.screeningUnavailable });
+    }
+  });
+  it("403 'accept the photo rules first' is told apart from a closed account", async () => {
+    const rules = deps({ send: jest.fn(async () => ({ status: 403, body: { error: "Please accept the photo rules first." } })) });
+    await expect(uploadPhoto(file, rules, "me")).resolves.toEqual({ ok: false, message: PHOTO_TEXT.rulesRequired, rulesRequired: true });
+    const closed = deps({ send: jest.fn(async () => ({ status: 403, body: { error: "Your account is suspended, so you cannot change your photo." } })) });
+    await expect(uploadPhoto(file, closed, "me")).resolves.not.toHaveProperty("rulesRequired");
   });
   it("503 uploads paused (0111 recovery switch): the fixed sentence, the current photo unchanged; not 'unconfirmed', not retried", async () => {
     const d = deps({ send: jest.fn(async () => ({ status: 503, body: { error: "New photos are paused for now. Your current photo hasn't changed. Please try again later." } })) });
