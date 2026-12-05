@@ -95,6 +95,34 @@ export function noticeText(n: Pick<Notice, "kind" | "body">): string {
   return (PLATFORM_CANCEL_TEXTS as readonly string[]).includes(n.body) ? n.body : PLATFORM_CANCEL_TEXT;
 }
 
+/**
+ * P4 (device test, 5 Dec): the older notices are one long sentence ("The club moved the court booking for your game —
+ * check the new time and court"). They are shown as a short headline and the rest underneath. Only the kinds whose text
+ * is a fixed sentence from the database are split (never one that can hold a name a person typed), at the first
+ * " — ", ". " or ": ". The accessible label still reads the whole sentence.
+ */
+const SPLIT_KINDS = new Set(["booking_moved", "booking_unlinked", "match_cancelled", "match_full_waiting", "court_resolved", "court_lost", "booking_cancelled_platform"]);
+export function noticeParts(n: Pick<Notice, "kind" | "body">): { headline: string; detail: string | null } {
+  if (!SPLIT_KINDS.has(n.kind)) return { headline: noticeText(n), detail: null };
+  // these fixed sentences also say "The match" / "Your match" / "the match" (the app says "game", standards v1 §8)
+  const text = noticeText(n).replace(/\b(The|Your|the) match\b/g, "$1 game");
+  // ". " only after a word of four letters or more and before a capital, so "St. George" in a club name never splits
+  const re = /( \u2014 |: |\. )/g;   // \u2014: the em dash (no em dash in the app's own text, #223)
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m[1] !== ". ") break;
+    const word = /(\p{L}+)$/u.exec(text.slice(0, m.index))?.[1] ?? "";
+    if (word.length >= 4 && /^\p{Lu}/u.test(text.slice(m.index + 2))) break;
+  }
+  if (!m) return { headline: text, detail: null };
+  const head = text.slice(0, m.index) + (m[1] === ". " ? "." : "");
+  const rest = text.slice(m.index + m[1].length).trim();
+  if (!rest) return { headline: text, detail: null };
+  // a further em dash in the database's sentence reads as a comma (the app shows no em dashes, #223)
+  const detail = rest.replace(/ \u2014 /g, ", ");
+  return { headline: head, detail: detail.charAt(0).toUpperCase() + detail.slice(1) };
+}
+
 /** Kind → icon (§4.7). Unknown kinds get the plain bell. */
 export function kindIcon(kind: string): IconName {
   switch (kind) {

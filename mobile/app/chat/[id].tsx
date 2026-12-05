@@ -26,6 +26,7 @@ import { useMatchPhotoVersions } from "../../lib/playerPhoto";
 import { useQueryClient } from "@tanstack/react-query";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
+import { recoverFromAuthFailure } from "../../lib/authRecovery";
 
 /**
  * Game chat (docs/m3/04-ux-spec.md §4.5, J8). For the organiser and accepted players; everything it
@@ -51,6 +52,13 @@ export default function Chat() {
   const activity = useActivity({ signedIn });
   useMarkRead(chat.data ? activity.data : undefined, id);
   const [text, setText] = useState("");
+  // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
+  // ended), it starts empty. The same account keeps its words.
+  const draftOwner = useRef(me);
+  useEffect(() => {
+    if (me && draftOwner.current && me !== draftOwner.current) setText("");
+    if (me) draftOwner.current = me;
+  }, [me]);
   const [problem, setProblem] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(0);
@@ -126,7 +134,13 @@ export default function Chat() {
       setText(body);
       setProblem(out.failure.message);
     }
-    if (out.kind === "signed-out") router.push("/sign-in");
+    if (out.kind === "signed-out") {
+      // The session ended (revoked, e.g. "Sign out everywhere" on another phone): nothing was saved. Keep the words,
+      // drop the bubble that would say "Sending" forever, and sign in again over this chat (as every read does).
+      actions.discard(mid);
+      setText(body);
+      void recoverFromAuthFailure();
+    }
   };
   const block = (m: ChatMessage) => confirmBlock(m.name, async () => {
     const f = await blockPlayer(m.profile_id);
@@ -163,7 +177,8 @@ export default function Chat() {
     { text: "Delete", style: "destructive", onPress: async () => {
       const out = await gameActions.run({ kind: "hide", hidden: true });
       if (out.kind === "done") router.back();
-      else if (out.kind !== "signed-out") setProblem(out.failure.message);
+      else if (out.kind === "signed-out") void recoverFromAuthFailure();
+      else setProblem(out.failure.message);
     } },
   ]);
 

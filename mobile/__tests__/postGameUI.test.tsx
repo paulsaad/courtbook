@@ -12,6 +12,8 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: (...a: unk
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/gameActions", () => ({ ...jest.requireActual("../lib/gameActions"), GAME_WRITES_AVAILABLE: true }));
+const mockRecover = jest.fn(async () => {});
+jest.mock("../lib/authRecovery", () => ({ recoverFromAuthFailure: () => mockRecover(), trackPath: jest.fn() }));
 jest.mock("../lib/postGame", () => ({ ...jest.requireActual("../lib/postGame"), usePostGame: jest.fn(), POST_TOKEN_AVAILABLE: true }));
 
 import type { ReactNode } from "react";
@@ -121,6 +123,17 @@ describe("Post a game", () => {
     await fireEvent.press(screen.getByTestId("post-submit"));
     await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
     expect((rpc.mock.calls[0] as unknown[])[1]).toMatchObject({ p_booking: "b1", p_club: null, p_start: null, p_sport: "padel", p_players_needed: 1 });
+  });
+
+  it("the session ended when posting: nothing posted, the shared recovery runs (sign in over this form), the form stays", async () => {
+    mockParams.current = { booking: "b1" };
+    const rpc = jest.fn(async (..._a: unknown[]) => ({ data: null, error: { message: "JWT expired", status: 401 } }));
+    fakePost(rpc);
+    await show(<PostGame />);
+    await fireEvent.press(screen.getByTestId("post-submit"));
+    await waitFor(() => expect(mockRecover).toHaveBeenCalledTimes(1));
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(screen.getByTestId("post-submit")).toBeTruthy();
   });
 
   it("a booking that already has a game: offers to open it, no form", async () => {
