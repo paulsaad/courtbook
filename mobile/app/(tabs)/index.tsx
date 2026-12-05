@@ -1,10 +1,12 @@
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { usePullRefresh } from "../../lib/pullRefresh";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm, todayIn } from "@shared/time";
 import { Text } from "../../components/Text";
 import { HomeBrand } from "../../components/Brand";
+import { ActivityBell } from "../../components/ActivityBell";
 import { Chip } from "../../components/Chip";
 import { Icon } from "../../components/Icon";
 import { SportMark } from "../../components/SportMark";
@@ -128,19 +130,18 @@ export default function Home() {
   const clubsToday = new Set((slots.data ?? []).map((r) => r.club_id)).size;
   const next = agenda.data ? splitAgenda(agenda.data.filter((r) => r.kind === "booking" && r.status === "confirmed")).upcoming[0] : undefined;
 
-  const refreshing = slots.isRefetching || agenda.isRefetching || games.isRefetching || prefs.isRefetching;
-  const refresh = () => {
-    void slots.refetch();
-    if (userId) { void agenda.refetch(); void games.refetch(); void prefs.refetch(); }
-  };
+  // the spinner shows for a pull only, not for the reads Home makes by itself (lib/pullRefresh.ts)
+  const pull = usePullRefresh(() => [slots.refetch(), ...(userId ? [agenda.refetch(), games.refetch(), prefs.refetch()] : [])]);
 
   return (
     <ScrollView
       testID="home-scroll"
       style={styles.page}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + space.md }]}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={color.cedar} />}
+      refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
     >
+      {/* Activity, top right (device test, 5 Dec); its own row so the approved brand below keeps its full width */}
+      <View style={styles.topBar}><ActivityBell /></View>
       <HomeBrand />
       <PendingReservationBanner />
 
@@ -215,6 +216,7 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
+  topBar: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44, marginBottom: -space.sm },
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.xl, paddingBottom: 40 },
   bookCard: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.md },

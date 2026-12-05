@@ -12,10 +12,12 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: (...a: unk
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/gameActions", () => ({ ...jest.requireActual("../lib/gameActions"), GAME_WRITES_AVAILABLE: true }));
+const mockRecover = jest.fn(async () => {});
+jest.mock("../lib/authRecovery", () => ({ recoverFromAuthFailure: () => mockRecover(), trackPath: jest.fn() }));
 jest.mock("../lib/postGame", () => ({ ...jest.requireActual("../lib/postGame"), usePostGame: jest.fn(), POST_TOKEN_AVAILABLE: true }));
 
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
@@ -121,6 +123,17 @@ describe("Post a game", () => {
     await fireEvent.press(screen.getByTestId("post-submit"));
     await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
     expect((rpc.mock.calls[0] as unknown[])[1]).toMatchObject({ p_booking: "b1", p_club: null, p_start: null, p_sport: "padel", p_players_needed: 1 });
+  });
+
+  it("the session ended when posting: nothing posted, the shared recovery runs (sign in over this form), the form stays", async () => {
+    mockParams.current = { booking: "b1" };
+    const rpc = jest.fn(async (..._a: unknown[]) => ({ data: null, error: { message: "JWT expired", status: 401 } }));
+    fakePost(rpc);
+    await show(<PostGame />);
+    await fireEvent.press(screen.getByTestId("post-submit"));
+    await waitFor(() => expect(mockRecover).toHaveBeenCalledTimes(1));
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(screen.getByTestId("post-submit")).toBeTruthy();
   });
 
   it("a booking that already has a game: offers to open it, no form", async () => {
@@ -244,5 +257,27 @@ describe("Post a game: sports offered (#66 review SF3)", () => {
     await show(<PostGame />, qc);
     expect(await screen.findByTestId("sport-padel")).toBeTruthy();
     expect(screen.queryByTestId("sport-tennis")).toBeNull();
+  });
+});
+
+// 5 Dec review: an answer that arrives after another account signed in (cache generation moved on) neither navigates
+// the new account to the old account's game nor signs the new session out.
+import { nextCacheGeneration } from "../lib/cacheGeneration";
+describe("late answers after an account change", () => {
+  it.each([
+    ["posted", { data: "g-old", error: null }, "navigate"],
+    ["session ended", { data: null, error: { message: "JWT expired", status: 401 } }, "recover"],
+  ] as [string, unknown, string][])("%s, answered after the switch: nothing happens on this screen", async (_what, answer) => {
+    mockParams.current = { booking: "b1" };
+    let release!: () => void;
+    const rpc = jest.fn(() => new Promise<unknown>((r) => { release = () => r(answer); }));
+    fakePost(rpc as never);
+    await show(<PostGame />);
+    await fireEvent.press(screen.getByTestId("post-submit"));
+    await waitFor(() => expect(rpc).toHaveBeenCalledTimes(1));
+    nextCacheGeneration();                               // another account signed in
+    await act(async () => { release(); });
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockRecover).not.toHaveBeenCalled();
   });
 });

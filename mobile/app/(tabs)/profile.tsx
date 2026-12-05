@@ -21,15 +21,15 @@ import { Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { Segmented } from "../../components/Segmented";
 import { Icon } from "../../components/Icon";
-import { badgeText, unreadCount, useActivity } from "../../lib/activity";
 import { FAULT_LABEL, currentFault, faultsAvailable, setFault, subscribeFault, type Fault } from "../../lib/testFaults";
 import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../../lib/crash";
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
 import { ConnectApple } from "../../components/ConnectApple";
+import { ConnectionLog } from "../../components/ConnectionLog";
 import { KeyboardAware } from "../../components/KeyboardAware";
-import { MyPhoto, ProfilePhotoActions } from "../../components/ProfilePhoto";
+import { ProfilePhotoHeader } from "../../components/ProfilePhoto";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
 import { useSportName } from "../../lib/sportNames";
@@ -39,17 +39,13 @@ import { STAGING_APP_NAME } from "../../lib/brand";
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
  * ID matches what the Mobile update workflow printed.
  */
-/** Profile → Activity, with the unread count in words and as a badge (§4.7). */
+/** Profile → Activity: another way in, without a count (5 Dec decision: the Home bell is the only unread indicator). */
 function ActivityLink() {
-  const q = useActivity({ signedIn: true });
-  const n = unreadCount(q.data);
-  const badge = badgeText(n);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={n ? `Activity, ${n} unread` : "Activity"} onPress={() => router.push("/activity")}
+    <Pressable accessibilityRole="button" accessibilityLabel="Activity" onPress={() => router.push("/activity")}
                style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-activity">
       <Icon name="bell" size={22} color={color.cedarDeep} />
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Activity</Text>
-      {badge ? <View style={styles.badge}><Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.badgeText}>{badge}</Text></View> : null}
       <Icon name="chevronRight" size={20} color={color.muted} />
     </Pressable>
   );
@@ -123,10 +119,13 @@ export default function Profile() {
         {/* The account card (approved 4 Dec, as the website's account menu): who is signed in, Edit profile and Sign out at the top. */}
         <View style={styles.account} testID="profile-account">
           <View style={styles.who}>
-            <MyPhoto userId={session.session.user.id} name={shownName ?? email} style={styles.avatar} />
+            <ProfilePhotoHeader key={session.session.user.id} userId={session.session.user.id} name={shownName ?? email} avatarStyle={styles.avatar} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.name} numberOfLines={2}>{shownName ?? "Signed in"}</Text>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.signedInAs} selectable>{`Signed in as ${email ?? "your account"}`}</Text>
+              {missing.includes("name") && details.data ? (
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.nameHint} testID="profile-name-hint">Add your name. Clubs see it on your bookings.</Text>
+              ) : null}
             </View>
           </View>
           <View style={styles.accountActions}>
@@ -140,19 +139,8 @@ export default function Profile() {
             </Pressable>
           </View>
         </View>
-        <View style={styles.card}>
-          <ProfilePhotoActions key={session.session.user.id} userId={session.session.user.id} />
-          <View style={styles.detailRows} testID="profile-details">
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Contact phone</Text>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={details.data?.phone ? styles.value : styles.missing} selectable>
-              {details.isError && !details.data ? "Couldn't load" : details.data ? details.data.phone ?? "Not added yet. Needed to book a court." : "…"}
-            </Text>
-            {missing.includes("name") && details.data ? (
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.missing}>Add your name. Clubs see it on your bookings.</Text>
-            ) : null}
-          </View>
-          <ConnectApple key={session.session.user.id} user={session.session.user} />
-        </View>
+        {/* P2 (5 Dec): the photo is in the header; the contact phone is in Edit profile. Only Apple sign-in (iPhone) keeps a card here. */}
+        <ConnectApple key={session.session.user.id} user={session.session.user} frame={styles.card} />
         </>
       )}
       {userId ? (
@@ -161,7 +149,8 @@ export default function Profile() {
           <View style={styles.card} testID="profile-levels">
             {details.data && details.data.sports.length > 0 ? (
               <View style={styles.levelChips}>
-                {details.data.sports.map((sp) => (
+                {/* P3: alphabetical by the catalogue's display name, like every other sport list */}
+                {[...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), "en", { sensitivity: "base" })).map((sp) => (
                   <Chip key={sp} label={`${sportLabel(sp)} · ${levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : "Set your level"}`}
                         onPress={() => setLevelFor(sp)} testID={`level-chip-${sp}`} />
                 ))}
@@ -169,7 +158,8 @@ export default function Profile() {
             ) : (
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Add the sports you play, then a level for each. Optional. It helps you find games that suit you.</Text>
             )}
-            <Button label={details.data?.sports.length ? "Change sports" : "Add sports"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-sports" />
+            {/* P3 (device test, 5 Dec): an outlined button, not plain text, so it reads as something to tap */}
+            <Button label={details.data?.sports.length ? "Change sports" : "Add sports"} variant="secondary" onPress={() => router.push("/my-details")} testID="profile-sports" />
           </View>
           <LevelSheet sport={levelFor} sportName={levelFor ? sportLabel(levelFor) : ""} current={levelFor ? levels.data?.[levelFor] ?? null : null} onClose={() => setLevelFor(null)} />
         </>
@@ -241,6 +231,7 @@ export default function Profile() {
               Request lost: nothing is sent; the app acts as if the request never left.{"\n"}
               While on, the app cannot check bookings either. Closing the app turns this off.
             </Text>
+            <ConnectionLog />
             <Button
               label={reportSent ? "Test report sent" : "Send a test crash report"}
               variant="secondary"
@@ -274,6 +265,7 @@ const styles = StyleSheet.create({
   who: { flexDirection: "row", alignItems: "center", gap: space.md },
   avatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.35)" },
   account: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.lg },
+  nameHint: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.onDark, marginTop: 2 },
   signedInAs: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.onDarkMuted },
   accountActions: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
   accountButton: { flexGrow: 1, flexBasis: 130, minHeight: 48, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
@@ -298,8 +290,6 @@ const styles = StyleSheet.create({
   previewLink: { minHeight: 48, justifyContent: "center", alignItems: "center" },
   activity: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 8 },
   activityText: { ...text.label, flex: 1, color: color.ink, fontSize: 16 },
-  badge: { minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.redInk },
-  badgeText: { color: color.onDark, fontSize: 13, fontFamily: font.bold },
   previewText: { ...text.label, color: color.cedarDeep },
   stacked: { gap: 2 },
   longValue: { fontFamily: font.semibold, fontSize: 14, lineHeight: 19, color: color.ink, fontVariant: ["tabular-nums"] },
