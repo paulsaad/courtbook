@@ -42,7 +42,10 @@ await q("insert into club_staff (club_id, profile_id) select id, $1 from clubs w
 const court = async (name, sport) => one("insert into courts (club_id, name, sport, sort) values ($1, $2, $3, 950) returning id", [CLUB, name, sport]);
 const C1 = await court("zz Day Padel 1", "padel"), C2 = await court("zz Day Padel 2", "padel"), C3 = await court("zz Day Tennis 1", "tennis"), C4 = await court("zz Day Tennis 2", "tennis");
 const DAYN = 4;
-const T = async (hhmm) => one(`select ((current_date + ${DAYN})::timestamp + $1::time) at time zone 'Asia/Beirut'`, [hhmm]);
+// the day is fixed once: a run that crosses midnight UTC would otherwise put later steps on the next day (D13 failed
+// once on CI at 00:01 UTC: the walk-in was made at 23:59 for one day, the closure checked on the next)
+const DAY = await one(`select (current_date + ${DAYN})::text`);
+const T = async (hhmm) => one(`select ($2::date::timestamp + $1::time) at time zone 'Asia/Beirut'`, [hhmm, DAY]);
 const call = async (who, sql, args) => { const s = await session(who); const r = await s.run(sql, args); await s.end(); return r; };
 const err = (r) => (r.ok ? "ok" : r.err.replace(/^.*?ERROR:\s*/, ""));
 const refusedWith = (r, code) => !r.ok && new RegExp(code).test(r.err);
