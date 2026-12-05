@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { deliverNotices } from "./retry";
 
 const row = (o: Partial<Record<string, number>> = {}) => ({ delivered: 0, superseded: 0, dropped: 0, retrying: 0, failed: 0, waiting: 0, oldest_waiting_minutes: 0, ...o });
-const rpcWith = (res: { data: unknown; error: { code?: string } | null }) => vi.fn(async () => res);
+const rpcWith = (res: { data: unknown; error: { code?: string } | null }) => ({ rpc: vi.fn(async () => res) });
 
 describe("deliverNotices (0119 retry, called by the scheduled worker)", () => {
   it("calls deliver_pending_notices with the batch and returns the counts", async () => {
     const rpc = rpcWith({ data: [row({ delivered: 3, superseded: 1 })], error: null });
     const report = vi.fn(async () => {});
     const out = await deliverNotices(rpc, report);
-    expect(rpc).toHaveBeenCalledWith("deliver_pending_notices", { p_limit: 100 });
+    expect(rpc.rpc).toHaveBeenCalledWith("deliver_pending_notices", { p_limit: 100 });
     expect(out).toEqual({ ok: true, run: row({ delivered: 3, superseded: 1 }) });
     expect(report).not.toHaveBeenCalled();
   });
