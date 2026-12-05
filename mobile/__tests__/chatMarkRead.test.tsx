@@ -16,7 +16,7 @@ jest.mock("expo-router", () => {
 import { AppState } from "react-native";
 import { act, render } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { markGameRead, newestShown, useMarkGameRead, type MarkDeps, type ReadProof } from "../lib/activity";
+import { activityKey, markGameRead, markRead, newestShown, useMarkGameRead, MARK_RETRY_MS, type MarkDeps, type Notice, type ReadProof } from "../lib/activity";
 
 const T1 = "2026-12-05T20:00:00.123456+00:00";
 const T2 = "2026-12-05T20:00:04.5+00:00";
@@ -69,6 +69,28 @@ describe("markGameRead, chat", () => {
     const d = deps({ generation: () => gen, newerFromOthers: jest.fn(async () => { gen = 2; return false; }) });
     await expect(markGameRead(new QueryClient(), "m1", d, "chat", { through: T1 })).resolves.toBe("switched");
     expect(d.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe("an accurate outcome (review 5 Dec): a refused or lost mark is 'failed', never 'marked'", () => {
+  it.each([
+    ["refused", async () => ({ error: { message: "permission denied" } })],
+    ["thrown", async () => { throw new Error("network"); }],
+  ])("%s", async (_n, rpc) => {
+    const qc = new QueryClient();
+    const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
+    const d = deps({ rpc: jest.fn(rpc) as never });
+    await expect(markGameRead(qc, "m1", d, "chat", { through: T1 })).resolves.toBe("failed");
+    await expect(markGameRead(qc, "m1", d, "game", { refresh: async () => true })).resolves.toBe("failed");
+    expect(inv).not.toHaveBeenCalled();
+  });
+  it("markRead: true only when the server accepted; another account's cache is never touched", async () => {
+    const qc = new QueryClient();
+    qc.setQueryData<Notice[]>(activityKey, [{ id: "a", kind: "join_request", match_id: "m1", body: "", created_at: "", read_at: null }]);
+    let gen = 1;
+    await expect(markRead(qc, ["a"], (async () => { gen = 2; return { error: null }; }) as never, () => gen)).resolves.toBe(true);
+    expect(qc.getQueryData<Notice[]>(activityKey)![0].read_at).toBeNull();   // switched during the call: cache left alone
+    await expect(markRead(qc, ["a"], (async () => ({ error: { message: "x" } })) as never, () => gen)).resolves.toBe(false);
   });
 });
 
@@ -150,7 +172,7 @@ describe("useMarkGameRead on the chat screen", () => {
     const r = await render(ui(proof));
     return { rerender: async (p: ReadProof) => { await r.rerender(ui(p)); }, unmount: async () => { await r.unmount(); qc.clear(); } };
   };
-  const flush = () => act(async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); });
+  const flush = () => act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
 
   it("cached messages from an earlier visit are not enough: a read during this visit is", async () => {
     const s = await setup({ ok: true, at: 1, through: T1 });   // data read long ago (cached)
@@ -182,6 +204,47 @@ describe("useMarkGameRead on the chat screen", () => {
     await s.rerender({ ok: true, at: Date.now() + 60_000, through: T2 });
     await flush();
     expect(marked()).toBe(0);
+    await s.unmount();
+  });
+  it("a failed mark is tried again (2 s, 8 s, 30 s) while the chat stays visible", async () => {
+    let fail = true;
+    mockRpc.mockImplementation(async (fn: string) => {
+      if (fn !== "mark_notifications_read") return { data: [], error: null };
+      if (fail) return { data: null, error: { message: "network" } };
+      pending = []; return { data: null, error: null };
+    });
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+    try {
+      const s = await setup({ ok: true, at: Date.now() + 60_000, through: T1 });
+      await act(async () => { await jest.advanceTimersByTimeAsync(50); });
+      const tried = marked();
+      expect(tried).toBeGreaterThanOrEqual(1);
+      expect(pending).toEqual(["n1"]);   // still unread on the server
+      fail = false;
+      // nothing else changes on screen: only the retry timer can try again
+      await act(async () => { await jest.advanceTimersByTimeAsync(MARK_RETRY_MS[MARK_RETRY_MS.length - 1] + 10); });
+      expect(marked()).toBeGreaterThan(tried);
+      expect(pending).toEqual([]);
+      await s.unmount();
+    } finally { jest.useRealTimers(); }
+  });
+  it("a newer message shown while a mark is running is marked after it (never dropped)", async () => {
+    let release: () => void = () => {};
+    mockRpc.mockImplementation((fn: string, a?: { p_ids?: string[] }) => fn === "mark_notifications_read"
+      ? new Promise((r) => { release = () => { pending = pending.filter((id) => !a!.p_ids!.includes(id)); r({ data: null, error: null }); }; })
+      : Promise.resolve({ data: [], error: null }));
+    const s = await setup({ ok: true, at: Date.now() + 60_000, through: T1 });
+    await flush();
+    expect(marked()).toBe(1);
+    pending = ["n1", "n2"];   // the next message's notice arrives while the first mark is on its way
+    await s.rerender({ ok: true, at: Date.now() + 60_001, through: T2 });   // and the chat now shows that message
+    await flush();
+    expect(marked()).toBe(1);   // one mark at a time
+    await act(async () => { release(); });
+    await flush();
+    expect(marked()).toBe(2);
+    expect(mockRpc.mock.calls.filter((c) => c[0] === "mark_notifications_read")[1][1]).toEqual({ p_ids: ["n2"] });
+    await act(async () => { release(); });
     await s.unmount();
   });
   it("back to the front: only after the next read of this visit", async () => {
