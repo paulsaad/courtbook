@@ -17,6 +17,7 @@ import { editLimits, editNote } from "../../lib/gameEdit";
 import { MAX_PLAYERS, NOTE_MAX } from "../../lib/postGame";
 import { color, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
+import { recoverFromAuthFailure } from "../../lib/authRecovery";
 
 const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed");
 
@@ -64,7 +65,7 @@ export default function EditGame() {
   const save = async () => {
     const out = await actions.run({ kind: "edit", edit: { ...e, note: (e.note ?? "").trim() === "" ? null : (e.note ?? "").trim() } });
     if (out.kind === "done") { router.back(); return; }
-    if (out.kind === "signed-out") { router.push("/sign-in"); return; }
+    if (out.kind === "signed-out") { void recoverFromAuthFailure(); return; }   // nothing saved; the form stays
     // refused or uncertain: the game was re-read; saving the same values again is safe (update_match sets, never adds)
     setProblem(out.kind === "uncertain" ? "We couldn't confirm the change. Check the game, then save again if needed." : out.failure.message);
   };
