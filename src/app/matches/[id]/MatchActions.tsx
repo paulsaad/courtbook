@@ -85,7 +85,7 @@ export default function MatchActions({ m, participants, hasName = true }: { m: M
       {m.i_organize ? (!manage ? null : m.status === "open" ? (
           <>
             <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "closed" })} className={primary}>Make it private: I have my players</button>
-            <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "cancelled" })} className="py-2 text-sm text-danger">Cancel the match</button>
+            <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "cancelled" })} className="py-2 text-sm text-danger">Cancel the game</button>
           </>
         ) : m.status === "closed" ? (
           <>
@@ -99,7 +99,7 @@ export default function MatchActions({ m, participants, hasName = true }: { m: M
             ) : (
               <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "open" })} className={secondary}>Open it to players again</button>
             )}
-            <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "cancelled" })} className="py-2 text-sm text-danger">Cancel the match</button>
+            <button disabled={busy} onClick={() => run("set_match_status", { p_match: m.match_id, p_status: "cancelled" })} className="py-2 text-sm text-danger">Cancel the game</button>
           </>
         ) : <p className="text-sm text-muted">Cancelled.</p>
       ) : m.status === "cancelled" ? (

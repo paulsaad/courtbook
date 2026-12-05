@@ -442,7 +442,7 @@ try {
   const manage = o.page.getByRole("button", { name: "Manage match ▾" });
   if (await manage.count()) await manage.click();
   o.page.once("dialog", (d) => d.accept());
-  await clickUntil(o.page, o.page.getByRole("button", { name: "Cancel the match" }).first(), () => sql(`select status from matches where id = '${M}'`) === "cancelled");
+  await clickUntil(o.page, o.page.getByRole("button", { name: /^Cancel the (game|match)$/ }).first(), () => sql(`select status from matches where id = '${M}'`) === "cancelled");
   record("G8", "the organiser cancels the match", sql(`select status from matches where id = '${M}'`) === "cancelled");
   await o.ctx.close();
 } catch (e) {

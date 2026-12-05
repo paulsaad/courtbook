@@ -45,7 +45,9 @@ insert into auth.users (id, email) values ('e2e00000-0000-4000-8000-000000000001
                                          ('e2e00000-0000-4000-8000-000000000005', 'organiser@e2e.test'),
                                          ('e2e00000-0000-4000-8000-000000000006', 'joiner@e2e.test'),
                                          ('e2e00000-0000-4000-8000-000000000007', 'outsider@e2e.test'),
-                                         ('e2e00000-0000-4000-8000-000000000008', 'joiner2@e2e.test');   -- the games control's joiner
+                                         ('e2e00000-0000-4000-8000-000000000008', 'joiner2@e2e.test'),   -- the games control's joiner
+                                         ('e2e00000-0000-4000-8000-000000000009', 'noname@e2e.test'),    -- 18+, no name yet (G7)
+                                         ('e2e00000-0000-4000-8000-000000000010', 'undeclared@e2e.test'); -- no age answer yet (P9)
 update clubs set payment_mode = 'at_desk' where slug = 'batroun';
 update profiles set name = 'Desk Tester' where id = 'e2e00000-0000-4000-8000-000000000001';
 update profiles set name = 'Rana Player', phone = '+96170000002' where id = 'e2e00000-0000-4000-8000-000000000002';
@@ -60,7 +62,8 @@ update profiles set name = 'Olga Outsider', phone = '+96171000007' where id = 'e
 update profiles set name = 'Jad Joiner', phone = '+96171000008' where id = 'e2e00000-0000-4000-8000-000000000008';
 select set_config('request.jwt.claim.sub', id::text, false), confirm_age(true, 'web'), set_player_level('padel', 4)
   from unnest(array['e2e00000-0000-4000-8000-000000000005', 'e2e00000-0000-4000-8000-000000000006',
-                    'e2e00000-0000-4000-8000-000000000007', 'e2e00000-0000-4000-8000-000000000008']::uuid[]) id;
+                    'e2e00000-0000-4000-8000-000000000007', 'e2e00000-0000-4000-8000-000000000008',
+                    'e2e00000-0000-4000-8000-000000000009']::uuid[]) id;
 select set_config('request.jwt.claim.sub', 'e2e00000-0000-4000-8000-000000000005', false), accept_community_rules();
 select set_config('request.jwt.claim.sub', '', false);   -- nothing after this runs as a player
 SQL

@@ -137,10 +137,10 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
 
       {signedIn && <section className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-medium">Open matches</h2>
+          <h2 className="font-medium">Open games</h2>
           <Link href="/play" className="text-sm text-action">All ›</Link>
         </div>
-        {matches.length === 0 && <p className="text-sm text-muted">No open matches in this area. <Link href="/play" className="text-action underline">Post one</Link></p>}
+        {matches.length === 0 && <p className="text-sm text-muted">No open games in this area. <Link href="/play" className="text-action underline">Post one</Link></p>}
         {matches.map((m) => {
           const spots = m.players_needed - m.joined;
           return (

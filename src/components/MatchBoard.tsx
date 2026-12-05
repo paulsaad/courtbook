@@ -103,7 +103,7 @@ export default function MatchBoard({ club, rows, myBookings, sports, sportNames,
         </form>
       )}
 
-      {rows.length === 0 && !open && <p className="text-muted">No open matches in the next two weeks. Post one.</p>}
+      {rows.length === 0 && !open && <p className="text-muted">No open games in the next two weeks. Post one.</p>}
       <ul className="flex flex-col gap-3">{rows.map((m) => <li key={m.match_id}><MatchCard m={m} tz={club.timezone} sportName={sportNames?.[m.sport] ?? sports.find((x) => x.code === m.sport)?.name_en} /></li>)}</ul>
     </>
   );
