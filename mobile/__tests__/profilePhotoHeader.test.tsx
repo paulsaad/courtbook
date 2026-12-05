@@ -14,6 +14,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ProfilePhotoHeader } from "../components/ProfilePhoto";
 import { PHOTO_TEXT, type Prepared } from "../lib/playerPhoto";
+import { color } from "../lib/theme";
 
 type Row = { state: string; approved_version: number | null; pending_version: number | null; declined_version: number | null; declined_at: string | null };
 const row = (o: Partial<Row>): Row => ({ state: "none", approved_version: null, pending_version: null, declined_version: null, declined_at: null, ...o });
@@ -56,17 +57,23 @@ describe("Profile header photo control (P2)", () => {
     await waitFor(() => expect(screen.getAllByTestId("profile-photo-open").at(-1)!.props.accessibilityLabel).toBe(PHOTO_TEXT.openChange));
   });
 
-  it("tapping the avatar opens the sheet: preview, actions (Add photo), rules and who can see it", async () => {
+  // device test 5 Dec: minimal sheet. Title, the photo, an emerald Add photo button with a camera, Close. No paragraphs.
+  it("tapping the avatar opens a minimal sheet: title, photo, Add photo (emerald, camera, white words), Close; no paragraphs", async () => {
     server([row({ state: "none" })]);
     await render(ui(qc(), "A"));
     await fireEvent.press(screen.getByTestId("profile-photo-open"));
     const sheet = within(screen.getByTestId("photo-sheet"));
     expect(sheet.getByText(PHOTO_TEXT.sheetTitle)).toBeTruthy();
     expect(sheet.getByTestId("my-photo")).toBeTruthy();
-    expect(sheet.getByTestId("photo-actions")).toBeTruthy();
-    expect(await sheet.findByText(PHOTO_TEXT.add)).toBeTruthy();
-    expect(sheet.getByTestId("photo-rules").props.children).toBe(PHOTO_TEXT.rules);
-    expect(sheet.getByText(PHOTO_TEXT.whoChecked)).toBeTruthy();
+    const add = await sheet.findByTestId("photo-choose");
+    expect(add.props.accessibilityLabel).toBe(PHOTO_TEXT.add);
+    const { StyleSheet: SS } = jest.requireActual("react-native");
+    const look = SS.flatten(typeof add.props.style === "function" ? add.props.style({ pressed: false }) : add.props.style);
+    expect(look.backgroundColor).toBe(color.cedar);
+    expect(SS.flatten(within(add).getByText(PHOTO_TEXT.add).props.style).color).toBe(color.onDark);
+    for (const t of [PHOTO_TEXT.rules, PHOTO_TEXT.whoChecked, PHOTO_TEXT.who, PHOTO_TEXT.uploadsUnavailable]) expect(sheet.queryByText(t)).toBeNull();
+    expect(sheet.queryByTestId("photo-rules")).toBeNull();
+    expect(SS.flatten(sheet.getByTestId("my-photo").props.style).width).toBe(96);
     await fireEvent.press(sheet.getByTestId("photo-sheet-close"));
     expect(screen.queryByTestId("photo-sheet")).toBeNull();
   });
@@ -80,18 +87,24 @@ describe("Profile header photo control (P2)", () => {
     expect(sheet.getByText(PHOTO_TEXT.remove)).toBeTruthy();
   });
 
-  it("uploads paused at the server: the sheet says so and offers no Add photo", async () => {
+  it("no moderation on this server: Add photo is there, and a tap says so at once (nothing opens, nothing is silent)", async () => {
     // before pre-approval (0111) my_photo does not exist: the old read answers, and uploads stay off
     mockRpc.mockImplementation(async (fn: string) => {
       if (fn === "my_photo") return { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
       if (fn === "my_photo_version") return { data: null, error: null };
       return { data: null, error: null };
     });
-    await render(ui(qc(), "A"));
+    const pick = jest.fn(async () => null);
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 34 } }}>
+        <QueryClientProvider client={qc()}><ProfilePhotoHeader userId="A" name="Rana" avatarStyle={avatar} actions={{ pick, cleanup: jest.fn() }} /></QueryClientProvider>
+      </SafeAreaProvider>,
+    );
     await fireEvent.press(screen.getByTestId("profile-photo-open"));
     const sheet = within(screen.getByTestId("photo-sheet"));
-    expect(await sheet.findByTestId("photo-uploads-off")).toBeTruthy();
-    expect(sheet.queryByTestId("photo-choose")).toBeNull();
+    await fireEvent.press(await sheet.findByTestId("photo-choose"));
+    expect(await sheet.findByTestId("photo-problem")).toHaveTextContent(PHOTO_TEXT.uploadsUnavailable);
+    expect(pick).not.toHaveBeenCalled();
   });
 
   it("another account: an open sheet closes", async () => {
@@ -136,5 +149,60 @@ describe("the sheet stays open while an upload runs (its answer is shown, nothin
     expect(await within(screen.getByTestId("photo-sheet")).findByTestId("photo-said")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("photo-sheet-close"));
     expect(screen.queryByTestId("photo-sheet")).toBeNull();
+  });
+});
+
+// iPhone 11, 5 Dec: taps seemed to do nothing, and the chosen photo never appeared. Every step is now said at once;
+// the chosen photo is shown marked "not saved yet" and never as published; the server's answer replaces it.
+describe("feedback from the first tap to the server's answer", () => {
+  function deferred<T>() { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; }
+  it("opening → chosen (shown, not saved) → sending → paused: the chosen photo goes, the reason stays", async () => {
+    server([row({ state: "none" })]);
+    const picked = deferred<Prepared | null>();
+    let tell!: (uri: string) => void;
+    const answer = deferred<{ status: number; body: unknown }>();
+    const send = jest.fn(() => answer.promise);
+    const actions = {
+      pick: (onPicked?: (uri: string) => void) => { tell = onPicked!; return picked.promise; },
+      deps: () => ({ online: () => true, session: async () => ({ userId: "A", token: "tok" }), server: "https://staging.example", send }),
+      cleanup: jest.fn(),
+    };
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 34 } }}>
+        <QueryClientProvider client={qc()}><ProfilePhotoHeader userId="A" name="Rana" avatarStyle={avatar} actions={actions} /></QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    await fireEvent.press(screen.getByTestId("profile-photo-open"));
+    await fireEvent.press(await screen.findByTestId("photo-choose"));
+    expect(screen.getByTestId("photo-working")).toHaveTextContent(PHOTO_TEXT.opening);      // at once, before the picker answers
+    expect(screen.getByTestId("photo-choose").props.accessibilityState).toMatchObject({ busy: true });
+    await act(async () => { tell("file:///cache/picked.jpg"); });
+    expect(screen.getByTestId("photo-chosen")).toBeTruthy();                                   // the chosen photo appears
+    expect(screen.getByTestId("photo-working")).toHaveTextContent(PHOTO_TEXT.preparing);
+    expect(PHOTO_TEXT.preparing).toMatch(/not saved yet/);
+    await act(async () => { picked.resolve({ uri: "file:///cache/out.jpg", type: "image/jpeg", size: 1000, temp: [] }); });
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("photo-working")).toHaveTextContent(PHOTO_TEXT.uploading);
+    expect(screen.getByTestId("photo-chosen")).toBeTruthy();
+    await act(async () => { answer.resolve({ status: 503, body: { error: PHOTO_TEXT.paused } }); });
+    await waitFor(() => expect(screen.queryByTestId("photo-chosen")).toBeNull());             // never shown as published
+    expect(screen.getByTestId("photo-problem")).toHaveTextContent(PHOTO_TEXT.paused);
+    expect(screen.queryByTestId("photo-working")).toBeNull();
+  });
+  it("the picker cancelled: back to normal, nothing said, nothing sent", async () => {
+    server([row({ state: "none" })]);
+    const send = jest.fn();
+    const actions = { pick: async () => null, deps: () => ({ online: () => true, session: async () => ({ userId: "A", token: "t" }), server: "https://s", send }), cleanup: jest.fn() };
+    await render(
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 34 } }}>
+        <QueryClientProvider client={qc()}><ProfilePhotoHeader userId="A" name="Rana" avatarStyle={avatar} actions={actions as never} /></QueryClientProvider>
+      </SafeAreaProvider>,
+    );
+    await fireEvent.press(screen.getByTestId("profile-photo-open"));
+    await fireEvent.press(await screen.findByTestId("photo-choose"));
+    await waitFor(() => expect(screen.queryByTestId("photo-working")).toBeNull());
+    expect(screen.queryByTestId("photo-problem")).toBeNull();
+    expect(screen.queryByTestId("photo-chosen")).toBeNull();
+    expect(send).not.toHaveBeenCalled();
   });
 });
