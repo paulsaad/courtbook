@@ -1800,3 +1800,43 @@ describe("Phase I-2c: List, colour key and Print the day (desktop)", () => {
     expect(screen.queryByTestId("print-day")).toBeNull();
   });
 });
+
+// Overnight review (5 Dec, the same family as Paul's block-length defect): in "Close all courts", choosing a To and then
+// a From later than it left the hidden To in place. The select then showed another end (the first one offered), and
+// the save sent the old one: what the desk saw and what was sent disagreed (refused as bad_duration, or worse, a
+// different range). The To shown is now the To sent.
+describe("Close all courts: the range shown is the range sent", () => {
+  const DAY = "2099-01-12";
+  const z = (hhmm: string) => new Date(`${DAY}T${hhmm}:00+02:00`).toISOString();
+  let calls: { fn: string; args: Record<string, unknown> }[];
+  beforeEach(() => {
+    handler = async () => ok([]); desktop(true); calls = [];
+    rpcImpl = async (fn, args) => { calls.push({ fn, args: args as Record<string, unknown> }); return { data: fn === "close_club" ? 5 : [], error: null }; };
+  });
+  afterEach(() => { vi.restoreAllMocks(); desktop(false); rpcImpl = async () => ({ data: [], error: null }); });
+  const selectBy = (label: string) => screen.getByLabelText(label) as HTMLSelectElement;
+
+  it("To 09:00, then From 20:00: the To shown and sent is the first end after 20:00", async () => {
+    view({ date: DAY });
+    await act(async () => { screen.getByRole("button", { name: "Close courts…" }).click(); });
+    fireEvent.change(selectBy("To"), { target: { value: "09:00" } });
+    fireEvent.change(selectBy("From"), { target: { value: "20:00" } });
+    expect(selectBy("To").value).toBe("20:30");
+    await act(async () => { screen.getByRole("button", { name: "Close courts" }).click(); });
+    await waitFor(() => expect(calls.filter((c) => c.fn === "close_club")).toHaveLength(1));
+    expect(calls.find((c) => c.fn === "close_club")!.args).toMatchObject({ p_start: z("20:00"), p_end: z("20:30") });
+  });
+
+  it("a valid To is kept when From moves earlier; the default is the whole day to closing", async () => {
+    view({ date: DAY });
+    await act(async () => { screen.getByRole("button", { name: "Close courts…" }).click(); });
+    expect(selectBy("From").value).toBe("08:00");
+    expect(selectBy("To").value).toBe("23:00");
+    fireEvent.change(selectBy("From"), { target: { value: "18:00" } });
+    fireEvent.change(selectBy("To"), { target: { value: "21:00" } });
+    fireEvent.change(selectBy("From"), { target: { value: "17:00" } });
+    expect(selectBy("To").value).toBe("21:00");
+    await act(async () => { screen.getByRole("button", { name: "Close courts" }).click(); });
+    await waitFor(() => expect(calls.find((c) => c.fn === "close_club")?.args).toMatchObject({ p_start: z("17:00"), p_end: z("21:00") }));
+  });
+});
