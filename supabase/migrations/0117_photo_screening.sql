@@ -1,5 +1,7 @@
--- DRAFT (#222, automatic photo screening). NOT A MIGRATION; applied nowhere. It becomes the screening migration (a number
--- after 0114) once Paul approves. Replaces supabase/drafts/photo_screening_cap.sql (the cap is section 4 here).
+-- 0117 (#222, automatic photo screening). Re-runnable. Lands with uploads PAUSED (photo_uploads_paused = 'on'; the
+-- preflight requires it) and stays paused until Paul switches uploads on after calibration and acceptance.
+-- Checks: supabase/live/photos_0117_preflight.sql / _postcheck.sql. Recovery: forward only (keep uploads paused:
+-- supabase/recovery/0111_pause_photo_uploads.sql); there is no undo, because it would restore pre-approval.
 -- Design: docs/profile-photo/AUTOMATIC-SCREENING-PROPOSAL.md. Tests: supabase/tests/photo/screening_publish.sh.
 --
 -- What changes (and only this):
@@ -202,8 +204,10 @@ revoke all on function publish_player_photo(uuid, bigint, bytea, int, int) from 
 grant execute on function publish_player_photo(uuid, bigint, bytea, int, int) to service_role;
 
 -- ---------------------------------------------------------------- 6. pre-approval retired
+-- set_player_photo answers 'uploads_paused' (not 'retired'): a website still on the old route (between this migration
+-- and the website release) then shows its existing "New photos are paused" message instead of an error.
 create or replace function set_player_photo(p_actor uuid, p_image bytea, p_width int, p_height int) returns int
-language plpgsql security definer set search_path = public as $$ begin raise exception 'retired'; end $$;
+language plpgsql security definer set search_path = public as $$ begin raise exception 'uploads_paused'; end $$;
 create or replace function approve_player_photo(p_profile uuid, p_version int) returns boolean
 language plpgsql security definer set search_path = public as $$ begin raise exception 'retired'; end $$;
 create or replace function decline_player_photo(p_profile uuid, p_version int, p_reason text) returns boolean

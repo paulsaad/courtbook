@@ -1,4 +1,4 @@
-# Automatic photo screening (#222): what is built, what is not (5 Dec)
+# Automatic photo screening (#222): what is built, what is not (5 Dec; migration 0117)
 
 **State: draft, not wired, not configured. Photo uploads stay paused.** No call to Google is possible: nothing imports
 the screening module (a test enforces this), and there is no key anywhere. The design is
@@ -39,3 +39,16 @@ each fail at least one test; a harmless change does not.
 - Enforced ceiling with the cap at 500 a day: 15,500 units a month, minus 1,000 free = **$21.75 a month at most**
   ($1.50 per 1,000), whatever the traffic.
 - A leaked key is not bound by our cap: only Google's own quotas bound it (proposal §5.4, still to read on the console).
+
+## Deployment order (shortest safe sequence; each step approved)
+1. **0117 on staging** (`staging-db` apply 0117). The preflight requires uploads **paused**; the postcheck confirms they still are. From then on, the old website route answers "paused" (`set_player_photo` answers `uploads_paused`), so nothing breaks before the website release.
+2. **Website with the new route** (the integrated candidate). Uploads still answer `uploads_paused`.
+3. **App OTA with the new photo sheet** (Aux, per `API-CONTRACT.md`).
+4. **Configuration (Paul):** the Google Cloud project, the restricted key, quotas read and lowered, the leaked-key exposure accepted, then `PHOTO_SCREENING_KEY` on staging only.
+5. **Calibration** on staging: switch uploads on for the test only, run the permitted and refused sets, record the results, switch them off again.
+6. **Staging acceptance**, then Paul switches uploads on.
+
+**Recovery: forward only.**
+- Switch uploads off with `supabase/recovery/0111_pause_photo_uploads.sql`.
+- Approved photos stay; nothing is lost.
+- There is no undo of 0117: it would bring back pre-approval.

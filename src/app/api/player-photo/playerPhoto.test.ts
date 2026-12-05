@@ -615,3 +615,32 @@ describe("#222 automatic screening in the upload route", () => {
     expect((await res.json()).error).toBe("Your photo was removed while this one was being checked. Please upload it again.");
   });
 });
+
+describe("API contract: every refusal carries a stable code (5 Dec)", () => {
+  const send = async () => upload.POST(form(new Blob([new Uint8Array(await jpegWithGps(400, 400))], { type: "image/jpeg" })));
+  it.each([
+    ["claim", "uploads_paused", 503], ["claim", "rules_not_accepted", 403], ["claim", "too_many_uploads", 429],
+    ["publish", "superseded", 409], ["publish", "uploads_paused", 503],
+  ] as const)("%s refusal %s → code %s", async (where, msg, status) => {
+    serviceRpc = { ...OK_RPCS(), [where === "claim" ? "claim_photo_screening" : "publish_player_photo"]: { error: { message: msg, code: "P0001" } } };
+    const res = await send();
+    expect(res.status).toBe(status);
+    expect((await res.json()).code).toBe(msg);
+  });
+  it.each([
+    [() => { verdict = { outcome: "flagged" }; }, 422, "photo_rejected"],
+    [() => { verdict = { outcome: "unavailable", why: "timeout" }; }, 503, "screening_unavailable"],
+    [() => { serviceRpc = { ...OK_RPCS(), take_photo_screening_unit: { data: false } }; }, 503, "screening_capacity"],
+  ] as [() => void, number, string][])("screening answer → %i %s", async (arrange, status, code) => {
+    arrange();
+    const res = await send();
+    expect([res.status, (await res.json()).code]).toEqual([status, code]);
+  });
+  it("the paused and the capacity answers are told apart (both 503)", async () => {
+    serviceRpc = { ...OK_RPCS(), claim_photo_screening: { error: { message: "uploads_paused" } } };
+    const a = await (await send()).json();
+    serviceRpc = { ...OK_RPCS(), take_photo_screening_unit: { data: false } };
+    const b = await (await send()).json();
+    expect(a.code).not.toBe(b.code);
+  });
+});

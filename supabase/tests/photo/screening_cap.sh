@@ -3,11 +3,11 @@
 # courtbook_test. LOCAL ONLY.   PSQL="sudo -u postgres psql" bash supabase/tests/photo/screening_cap.sh
 set -u
 cd "$(dirname "$0")/../../.."
-PSQL=${PSQL:-psql}; T=courtbook_screening_cap; DRAFT=supabase/drafts/photo_screening.sql
+PSQL=${PSQL:-psql}; T=courtbook_screening_cap; DRAFT=supabase/migrations/0117_photo_screening.sql
 $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null 2>&1 \
   || { echo "could not make the scratch copy (run run.sh first)"; exit 2; }
 trap '$PSQL -q -d postgres -c "drop database if exists courtbook_screening_cap" >/dev/null 2>&1' EXIT
-$PSQL -q -d $T -X -v ON_ERROR_STOP=1 -f $DRAFT >/dev/null || { echo "the draft does not apply"; exit 2; }
+true   # 0117 is in courtbook_test (run.sh)
 
 status=0; n=0
 q() { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "$1" 2>&1; }

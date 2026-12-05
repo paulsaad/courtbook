@@ -41,10 +41,18 @@ const REFUSALS: Record<string, { status: number; error: string }> = {
 
 /** The answers of the screening steps (proposal §1, §5.4). The player is never told which rule a photo broke. */
 export const SCREENING_ANSWERS = {
-  flagged: { status: 422, error: "We couldn't use this photo. Please choose another one." },
-  unavailable: { status: 503, error: "We couldn't check this photo. Please try again later. Your current photo hasn't changed." },
-  busy: { status: 503, error: "Photo uploads are busy today. Please try again tomorrow. Your current photo hasn't changed." },
+  flagged: { status: 422, error: "We couldn't use this photo. Please choose another one.", code: "photo_rejected" },
+  unavailable: { status: 503, error: "We couldn't check this photo. Please try again later. Your current photo hasn't changed.", code: "screening_unavailable" },
+  busy: { status: 503, error: "Photo uploads are busy today. Please try again tomorrow. Your current photo hasn't changed.", code: "screening_capacity" },
 } as const;
+
+/**
+ * Every refusal carries a stable `code` beside its words (API contract for the app, 5 Dec), so the app can tell apart
+ * an intentional pause (`uploads_paused`), a temporary screening failure (`screening_unavailable`), the daily capacity
+ * (`screening_capacity`), a rejected photo (`photo_rejected`), a superseded upload (`superseded`) and the rules
+ * (`rules_not_accepted`), without parsing text. The database refusals keep their own names as codes.
+ */
+const refusal = (code: string, a: { status: number; error: string }) => NextResponse.json({ error: a.error, code }, { status: a.status });
 
 /** The global daily cap (proposal §5.4). A constant, not a setting: raising it is a reviewed change. */
 export const SCREENINGS_PER_DAY = 500;
@@ -103,7 +111,7 @@ export async function POST(request: Request) {
   const claim = await createAdminClient().rpc("claim_photo_screening", { p_actor: user.id });
   if (claim.error) {
     const known = REFUSALS[claim.error.message ?? ""];
-    if (known) return NextResponse.json({ error: known.error }, { status: known.status });
+    if (known) return refusal(claim.error.message, known);
     console.error(`player-photo: could not check the upload limit (${claim.error.code}: ${claim.error.message})`);
     return NextResponse.json({ error: "Your photo could not be saved because of a problem on our side. Please try again." }, { status: 500 });
   }
@@ -124,15 +132,15 @@ export async function POST(request: Request) {
     if (!unit.error) await report("photoScreeningCapReached", "media");
     else console.error(`player-photo: could not take a screening unit (${unit.error.code}: ${unit.error.message})`);
     const a = unit.error ? SCREENING_ANSWERS.unavailable : SCREENING_ANSWERS.busy;
-    return NextResponse.json({ error: a.error }, { status: a.status });
+    return refusal(a.code, a);
   }
 
   const verdict: ScreenOutcome = await screenPhoto(copy.jpeg);
   if (verdict.outcome !== "pass") {
-    if (verdict.outcome === "flagged") return NextResponse.json({ error: SCREENING_ANSWERS.flagged.error }, { status: SCREENING_ANSWERS.flagged.status });
+    if (verdict.outcome === "flagged") return refusal(SCREENING_ANSWERS.flagged.code, SCREENING_ANSWERS.flagged);
     await report(verdict.outcome === "unreadable" ? "photoScreeningUnreadable" : "photoScreeningUnavailable", "media",
       { code: verdict.outcome === "not_configured" ? "not_configured" : verdict.why });
-    return NextResponse.json({ error: SCREENING_ANSWERS.unavailable.error }, { status: SCREENING_ANSWERS.unavailable.status });
+    return refusal(SCREENING_ANSWERS.unavailable.code, SCREENING_ANSWERS.unavailable);
   }
 
   const { data, error } = await createAdminClient().rpc("publish_player_photo", {
@@ -140,7 +148,7 @@ export async function POST(request: Request) {
   });
   if (error) {
     const known = REFUSALS[error.message ?? ""];
-    if (known) return NextResponse.json({ error: known.error }, { status: known.status });
+    if (known) return refusal(error.message, known);
     console.error(`player-photo: could not save (${error.code}: ${error.message})`);
     return NextResponse.json({ error: "Your photo could not be saved because of a problem on our side. Please try again." }, { status: 500 });
   }

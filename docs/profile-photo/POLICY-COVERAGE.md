@@ -37,7 +37,7 @@ capability the provider does not document.
 **Political propaganda: no option detects it.** It stays reports and administrative enforcement in every option.
 This is stated in the privacy text and the App Review notes.
 
-**Recommendation for the pilot: A.**
+**Decided (Paul, 5 Dec): A.** SafeSearch for explicit, nude and graphically violent content; reports, immediate admin notification and administrative removal for hateful imagery and political propaganda. **Not every prohibited photo is detected automatically**: privacy text, rules and App Review notes say so. Reasons:
 - The exposure is low: photos are seen only by game partners.
 - The gaps are covered by reports with immediate admin notice, and by removal.
 - A second processor adds cost, privacy review and a new fail-closed dependency.

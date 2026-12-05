@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# #222 draft: claim, rules, removal epoch, publication, retirement of pre-approval, reported-photo notice and the
-# daily cap (supabase/drafts/photo_screening.sql) on a scratch copy of courtbook_test. LOCAL ONLY.
+# #222, migration 0117: claim, rules, removal epoch, publication, retirement of pre-approval, reported-photo notice and
+# the daily cap, on a scratch copy of courtbook_test (run.sh builds it with 0117). LOCAL ONLY.
+# DRAFT=<file>: applied over 0117 (mutation controls).
 #   PSQL="sudo -u postgres psql" bash supabase/tests/photo/screening_publish.sh
 set -u
 cd "$(dirname "$0")/../../.."
-PSQL=${PSQL:-psql}; T=courtbook_screening_publish; DRAFT=${DRAFT:-supabase/drafts/photo_screening.sql}
+PSQL=${PSQL:-psql}; T=courtbook_screening_publish; DRAFT=${DRAFT:-}
 $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null 2>&1 \
   || { echo "could not make the scratch copy (run run.sh first)"; exit 2; }
 trap '$PSQL -q -d postgres -c "drop database if exists courtbook_screening_publish" >/dev/null 2>&1' EXIT
-$PSQL -q -d $T -X -v ON_ERROR_STOP=1 -f "$DRAFT" >/dev/null 2>&1 || { echo "the draft does not apply"; exit 2; }
+$PSQL -q -d $T -X -At -c "select 1 from pg_proc where proname = 'publish_player_photo'" | grep -q 1 || { echo "0117 is not in courtbook_test (run run.sh on this branch)"; exit 2; }
+[ -z "$DRAFT" ] || $PSQL -q -d $T -X -v ON_ERROR_STOP=1 -f "$DRAFT" >/dev/null 2>&1 || { echo "the control does not apply"; exit 2; }
 
 P=22222222-2222-2222-2222-222222222222; OTHER=11111111-1111-1111-1111-111111111111; ADMIN=33333333-3333-3333-3333-333333333333
 IMG="decode('52494646' || '00000000' || '57454250' || repeat('ab', 60), 'hex')"
@@ -85,7 +87,8 @@ for f in "set_player_photo('$P', $IMG, 1, 1)" "approve_player_photo('$P', 1)" "d
   has "W4 retired for the server: ${f%%(*}" "$(svc "select $f")" "permission denied"
   has "W4b retired for an admin: ${f%%(*}" "$(as $ADMIN "select $f")" "permission denied"
 done
-has "W4c even as the owner it only raises retired" "$(q "select set_player_photo('$P', $IMG, 1, 1)")" "retired"
+has "W4c set_player_photo, even as the owner, answers uploads_paused (an old website route shows its paused message)" "$(q "select set_player_photo('$P', $IMG, 1, 1)")" "uploads_paused"
+has "W4d approve_player_photo, even as the owner, raises retired" "$(q "select approve_player_photo('$P', 1)")" "retired"
 has "W5 the lock and epoch helpers are not callable by any client role" "$(svc "select photo_epoch_bump('$P')") $(as $P "select photo_lock('$P')")" "permission denied.*permission denied"
 
 echo "== concurrency"

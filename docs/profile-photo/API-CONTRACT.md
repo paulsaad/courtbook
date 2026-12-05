@@ -1,7 +1,8 @@
 # Profile photo API contract after #222 (for Aux's redesigned native photo screen)
 
-Uploads stay **disabled** until Paul authorizes them. This contract applies once the screening migration and the route
-change ship together.
+Uploads stay **disabled** until Paul authorizes them. This contract applies once migration **0117** and the route ship
+(database first; see `SCREENING-BUILD-STATUS.md`, deployment order). While uploads are paused, every upload answers
+`uploads_paused`, from the old route and the new one alike.
 
 ## Calls
 
@@ -14,20 +15,29 @@ change ship together.
 | Remove | `DELETE /api/player-photo` (unchanged) | `{ removed: true }` |
 | Show a photo | `GET /api/player-photo/<id>?v=<version>` (unchanged) | image |
 
-## Upload answers (show the `error` text as it is; it never names the rule a photo broke)
+## Upload answers
+Every refusal is `{ error, code }`. Show `error` as it is: it never names the rule a photo broke. Branch on `code`,
+never on the text.
 
-| HTTP | `error` / body | App behaviour |
-|---|---|---|
-| 200 | `{ version, state: "approved" }` | show the new photo at once (`v=version`) |
-| 403 | `Please accept the photo rules first.` | show the rules, then retry after "I agree" |
-| 422 | `We couldn't use this photo. Please choose another one.` | keep the current photo; offer to choose another |
-| 503 | `We couldn't check this photo. Please try again later. Your current photo hasn't changed.` | keep the current photo; retry later (screening unavailable: fail closed) |
-| 503 | `Photo uploads are busy today. Please try again tomorrow. Your current photo hasn't changed.` | daily cap reached |
-| 503 | `New photos are paused for now. …` | uploads paused (unchanged) |
-| 409 | `Your photo was removed while this one was being checked. Please upload it again.` | the player (or an admin) removed the photo during the check; show no photo |
-| 429 | limit text (unchanged) | 10 attempts an hour |
-| 413 / 415 / 400 | unchanged | |
-| 403 | closed or suspended account (unchanged) | |
+| HTTP | `code` | Meaning | App behaviour |
+|---|---|---|---|
+| 200 | — | `{ version, state: "approved" }`: screened and published | show the new photo at once (`v=version`) |
+| 503 | `uploads_paused` | **intentionally paused** by MatchSlot (today's state) | keep the current photo; no retry button; say uploads are paused |
+| 503 | `screening_unavailable` | **temporary** screening failure (provider down, timeout, unreadable answer, no key) | keep the current photo; offer "Try again later" |
+| 503 | `screening_capacity` | **daily capacity** reached | keep the current photo; "try again tomorrow" |
+| 422 | `photo_rejected` | the photo **did not pass** screening | keep the current photo; offer to choose another |
+| 409 | `superseded` | the photo was **removed or hidden while this one was checked**; nothing published | show no photo (re-read `my_photo`) |
+| 403 | `rules_not_accepted` | the rules were not accepted | show the rules; after "I agree" (`accept_photo_rules`), retry |
+| 429 | `too_many_uploads` | 10 attempts an hour | keep the current photo |
+| 403 | `account_closed` / `suspended` | account state | as today |
+| 413 / 415 / 400 | — (unchanged) | size or format | as today |
+
+**Rules acceptance is a separate call, not part of the upload.** Before the first upload, call `rpc("photo_rules_accepted")`. If it answers `false`:
+1. show the rules;
+2. on "I agree", call `rpc("accept_photo_rules")`;
+3. then upload.
+
+The server checks again, at the claim and at publication, so a client cannot skip the rules.
 
 ## Rules text (identical on web and app; `PHOTO_RULES` in `src/app/profile/ProfilePhoto.tsx`)
 - **Title:** Photo rules
