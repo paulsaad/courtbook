@@ -11,6 +11,7 @@
  *   noticeDeliveryFailed  on EVERY run while any notice is escalated (10 attempts, still retried), whichever path
  *                         escalated it (code: escalated, or alert_owed when an admin's in-app alert is not written yet);
  *   noticesWaiting        a notice has waited more than 30 minutes.
+ * `admin` is the worker route's createAdminClient() (the service role): the only caller.
  * A missing function is "before 0119" ONLY when the queue table is missing too (review 5 Dec, finding 4): with the table
  * present, a missing function is a fault and is reported.
  */
