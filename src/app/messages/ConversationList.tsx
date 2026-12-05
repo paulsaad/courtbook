@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { sportLabel } from "@/lib/labels";
 
 export type Conversation = {
-  match_id: string; sport: string; club_name: string | null; club_slug: string | null; timezone: string; start_at: string; end_at: string | null;
+  match_id: string; sport: string; sport_name?: string | null; club_name: string | null; club_slug: string | null; timezone: string; start_at: string; end_at: string | null;
   status: string; i_organize: boolean; last_message_at: string | null; activity_at: string; unread: boolean;
 };
 import { CONVERSATION_PAGE as PAGE } from "@/lib/conversations";
@@ -42,7 +42,7 @@ export default function ConversationList({ initial, unavailable = false }: { ini
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cedar" style={{ opacity: c.unread ? 1 : 0 }} aria-hidden="true" />
               <span className="min-w-0 flex-1">
                 {c.unread && <span className="sr-only">Unread: </span>}
-                <span className={`block text-[15px] ${c.unread ? "font-semibold" : ""}`}>{sportLabel(c.sport)} · {c.club_name ?? "Club"}</span>
+                <span className={`block text-[15px] ${c.unread ? "font-semibold" : ""}`}>{sportLabel(c.sport, c.sport_name)} · {c.club_name ?? "Club"}</span>
                 <span className="block text-xs text-muted">{formatInTimeZone(new Date(c.start_at), c.timezone || "Asia/Beirut", "EEE d MMM HH:mm")}{c.status === "cancelled" ? " · Cancelled" : ""}{c.i_organize ? " · You organise" : ""}</span>
               </span>
             </Link>

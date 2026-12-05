@@ -132,8 +132,9 @@ grant execute on function unread_conversation_count() to authenticated;
 -- The inbox: every conversation the caller may access, newest activity first, keyset-paginated (no history cutoff).
 -- Activity = the last visible message, else the game's creation. Pass the last row's (activity_at, match_id) to get
 -- the next page. No message text, no sender, no member list.
+drop function if exists my_conversations(int, timestamptz, uuid);   -- its columns grew while still a draft (sport_name)
 create or replace function my_conversations(p_limit int default 30, p_before_at timestamptz default null, p_before_match uuid default null)
-returns table (match_id uuid, sport text, club_name text, club_slug text, timezone text, start_at timestamptz, end_at timestamptz,
+returns table (match_id uuid, sport text, sport_name text, club_name text, club_slug text, timezone text, start_at timestamptz, end_at timestamptz,
                status text, i_organize boolean, last_message_at timestamptz, activity_at timestamptz, unread boolean)
 language sql stable security definer set search_path = public as $$
   with acc as (
@@ -149,9 +150,9 @@ language sql stable security definer set search_path = public as $$
                     and not exists (select 1 from player_blocks b where b.blocker_id = auth.uid() and b.blocked_id = x.profile_id)) as last_at
       from acc a
   )
-  select act.id, act.sport::text, c.name, c.slug, coalesce(c.timezone, 'Asia/Beirut'), act.start_at, act.end_at, act.status::text, act.org,
+  select act.id, act.sport::text, sp.name_en, c.name, c.slug, coalesce(c.timezone, 'Asia/Beirut'), act.start_at, act.end_at, act.status::text, act.org,
          act.last_at, coalesce(act.last_at, act.created_at), conversation_unread(act.id, auth.uid(), act.since)
-    from act left join clubs c on c.id = act.club_id
+    from act left join clubs c on c.id = act.club_id left join sports sp on sp.code = act.sport::text
    where p_before_at is null or (coalesce(act.last_at, act.created_at), act.id) < (p_before_at, coalesce(p_before_match, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid))
    order by coalesce(act.last_at, act.created_at) desc, act.id desc
    limit greatest(1, least(coalesce(p_limit, 30), 100));

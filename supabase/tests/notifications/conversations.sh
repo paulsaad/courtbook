@@ -118,7 +118,7 @@ expect "A7b a cancelled game's chat is closed: it leaves the inbox and the count
 N=$(game); say $N $P1 "before you joined" >/dev/null; q "insert into match_players (match_id, profile_id, status, joined_at) values ('$N', '$P2', 'accepted', now() + interval '1 second')" >/dev/null
 expect "A8 a player who joins later: earlier messages are history, not unread" "$(as $P2 "select unread from my_conversations(100) where match_id = '$N'")" "f"
 has "A9 clients cannot read the cursors or the heads directly" "$(as $P1 "select count(*) from conversation_reads")|$(as $P1 "select count(*) from conversation_heads")" "permission denied.*permission denied"
-has "A10 the inbox carries no message text and no sender" "$(q "select string_agg(parameter_name, ',' order by ordinal_position) from information_schema.parameters where specific_name like 'my_conversations%' and parameter_mode = 'OUT'")" "^match_id,sport,club_name,club_slug,timezone,start_at,end_at,status,i_organize,last_message_at,activity_at,unread$"
+has "A10 the inbox carries no message text and no sender" "$(q "select string_agg(parameter_name, ',' order by ordinal_position) from information_schema.parameters where specific_name like 'my_conversations%' and parameter_mode = 'OUT'")" "^match_id,sport,sport_name,club_name,club_slug,timezone,start_at,end_at,status,i_organize,last_message_at,activity_at,unread$"
 
 echo "== pagination: deterministic, complete, independent of the count"
 q "delete from conversation_reads where profile_id = '$P1'" >/dev/null
