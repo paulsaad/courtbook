@@ -54,7 +54,7 @@ export default function Chat() {
   // review 5 Dec: only while the chat is visible, after a read of it that succeeded during this visit, with the player
   // still a member on a successful read of the game, and only what has been shown (up to the newest message loaded)
   const shownOk = chat.status === "success" && game.status === "success" && member;
-  useMarkGameRead(id, { ok: shownOk, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), through: newestShown(chat.data?.messages) }, signedIn, "chat", me);
+  useMarkGameRead(id, { ok: shownOk, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), through: newestShown(chat.data?.messages) }, signedIn, "chat");
   const [text, setText] = useState("");
   // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
   // ended), it starts empty. The same account keeps its words.

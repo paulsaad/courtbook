@@ -8,35 +8,23 @@ jest.mock("../lib/supabase", () => ({ supabase: { rpc: (...a: unknown[]) => mock
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { render, screen } from "@testing-library/react-native";
-import { fetchUnreadCount, markBookingRead, markGameRead, noticeTarget, activityKey } from "../lib/activity";
+import { noticeTarget } from "../lib/activity";
 import { LevelSheet } from "../components/LevelSheet";
 import { guideFor, GUIDE } from "@shared/levels";
 
 beforeEach(() => { mockRpc.mockReset(); mockFrom.mockReset(); });
 
-// After the 5 Dec decision (separate Bell and Messages counts), 0115's all-kinds calls are not used: unread_notice_count
-// would count chat messages on the bell, and mark_notices_read_for(p_match) would mark a game's chat read from the game
-// screen. Main is asked for kind-aware variants; until then the kind-aware table reads stay (lib/activity.ts).
-describe("0115 all-kinds calls are not used where the counts are separate", () => {
-  it("the bell's count is the kind-aware count-only read, never unread_notice_count", async () => {
-    const neq = jest.fn(async () => ({ count: 4, error: null }));
-    mockFrom.mockReturnValue({ select: () => ({ is: () => ({ neq }) }) });
-    await expect(fetchUnreadCount()).resolves.toBe(4);
-    expect(neq).toHaveBeenCalledWith("kind", "match_message");
-    expect(mockRpc).not.toHaveBeenCalledWith("unread_notice_count");
-  });
-  it("a game marks its own kinds through ids; no mark_notices_read_for(p_match)", async () => {
-    const d = { unreadIds: jest.fn(async () => ["n1"]), newerFromOthers: jest.fn(async () => false), rpc: jest.fn(async () => ({ error: null })), generation: () => 1 };
-    await markGameRead(new QueryClient(), "m1", d, "game", { refresh: async () => true });
-    expect(d.unreadIds).toHaveBeenCalledWith("m1", "game", null);
-    expect(d.rpc).toHaveBeenCalledWith("mark_notifications_read", { p_ids: ["n1"] });
-    expect(mockRpc).not.toHaveBeenCalledWith("mark_notices_read_for", expect.objectContaining({ p_match: expect.anything() }));
-  });
-  it("a booking: mark_notices_read_for p_booking (bookings have no chat)", async () => {
-    const markFor = jest.fn(async () => ({ error: null }));
-    await markBookingRead(new QueryClient(), "b1", markFor, () => 1);
-    expect(markFor).toHaveBeenCalledWith({ p_booking: "b1" });
-  });
+// Counts, marking and the inbox on Main's read-state contract (#199): notificationIndicator.test.tsx,
+// chatMarkRead.test.tsx and messagesInbox.test.tsx.
+
+it("levels 8 and 10 match the website's text exactly (#284; competition not required)", () => {
+  const fs = jest.requireActual("node:fs") as typeof import("node:fs");
+  const path = jest.requireActual("node:path") as typeof import("node:path");
+  const app = fs.readFileSync(path.join(__dirname, "..", "shared", "levels.ts"), "utf8");
+  const web = fs.readFileSync(path.join(__dirname, "..", "..", "src", "lib", "levels.ts"), "utf8");
+  expect(app).toBe(web);
+  expect(app).toMatch(/whether or not you compete, and keep your level under pressure/);
+  expect(app).toMatch(/national-level or professional players, whether or not you compete/);
 });
 
 it("a booking notice with its booking opens that booking; a game's still opens the game", () => {

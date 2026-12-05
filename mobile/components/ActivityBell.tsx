@@ -4,8 +4,7 @@ import { router, useFocusEffect } from "expo-router";
 import { Text } from "./Text";
 import { Icon, type IconName } from "./Icon";
 import { useSession } from "../lib/session";
-import { badgeText, useUnreadCount } from "../lib/activity";
-import { useConversations } from "../lib/conversations";
+import { badgeText, useUnreadCounts } from "../lib/activity";
 import { color, font } from "../lib/theme";
 
 /**
@@ -20,21 +19,15 @@ import { color, font } from "../lib/theme";
 export function HomeHeaderIcons() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
-  const bell = useUnreadCount({ signedIn });
-  // review 5 Dec: membership read again when it can have changed; unknown is never a confirmed zero
-  const convo = useConversations(signedIn);
-  const chats = convo.unread;
-  const agenda = convo.agenda;
+  // both numbers from the server in one call (unread_notice_counts; membership decided there)
+  const counts = useUnreadCounts({ signedIn });
   useFocusEffect(useCallback(() => {
-    if (!signedIn) return;
-    if (bell.isStale) void bell.refetch();
-    if (chats.isStale) void chats.refetch();
-    if (agenda.isStale) void agenda.refetch();
-  }, [signedIn, bell.isStale, bell.refetch, chats.isStale, chats.refetch, agenda.isStale, agenda.refetch]));
+    if (signedIn && counts.isStale) void counts.refetch();
+  }, [signedIn, counts.isStale, counts.refetch]));
   if (!signedIn) return null;
   // the last good counts stay on a failed refresh (the query keeps them); before any answer there is no number
-  const nBell = bell.data ?? null;
-  const nChats = convo.count;
+  const nBell = counts.data?.notices ?? null;
+  const nChats = counts.data?.messages ?? null;
   return (
     <View style={styles.row} testID="home-header-icons">
       <HeaderIcon icon="chat" n={nChats} label={(k) => (k ? `Messages, ${k} unread ${k === 1 ? "conversation" : "conversations"}` : "Messages")}

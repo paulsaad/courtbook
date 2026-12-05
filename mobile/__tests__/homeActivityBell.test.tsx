@@ -5,13 +5,10 @@
  * Independent red counts, no double counting, both visible at zero; per account; signed out: none.
  * Also the Home slogan stays on one line (iPhone test, 5 Dec).
  */
-const mockState = { bell: 0, chats: [] as { match_id: string }[], agenda: [] as unknown[] };
-// the bell: select("id", { count, head }).is("read_at", null).neq("kind", "match_message")
-// the chats: select("match_id").eq("kind", "match_message").is("read_at", null)
-const mockFrom = jest.fn(() => ({ select: (_c: string, o?: { head?: boolean }) => (o?.head
-  ? { is: () => ({ neq: async () => ({ count: mockState.bell, error: null }) }) }
-  : { eq: () => ({ is: async () => ({ data: mockState.chats, error: null }) }) }) }));
-const mockRpc = jest.fn(async (fn: string) => (fn === "my_agenda" ? { data: mockState.agenda, error: null } : { data: null, error: null }));
+// after Main (#199): both numbers from unread_notice_counts() → { notices, messages } (membership decided on the server)
+const mockState = { bell: 0, messages: 0 };
+const mockFrom = jest.fn();
+const mockRpc = jest.fn(async (fn: string) => (fn === "unread_notice_counts" ? { data: { notices: mockState.bell, messages: mockState.messages }, error: null } : { data: null, error: null }));
 jest.mock("../lib/supabase", () => ({ supabase: { from: (...a: unknown[]) => (mockFrom as (...x: unknown[]) => unknown)(...a), rpc: (...a: unknown[]) => (mockRpc as (...x: unknown[]) => unknown)(...a) } }));
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockPush(...a) }, useFocusEffect: () => {} }));
@@ -21,22 +18,19 @@ import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { HomeHeaderIcons } from "../components/ActivityBell";
 import { HomeBrand } from "../components/Brand";
-import { unreadChatsKey, unreadKey } from "../lib/activity";
+import { unreadKey } from "../lib/activity";
 
-const game = (id: string, role: string) => ({ kind: "match", id, start_at: "2026-12-07T16:00:00Z", end_at: null, club_name: "Club", club_slug: "c", timezone: "Asia/Beirut", title: "Padel match", status: "open", role });
-async function show(o: { bell?: number; chats?: string[]; agenda?: unknown[] } = {}) {
+async function show(o: { bell?: number; messages?: number } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   const fresh = { updatedAt: Date.now() + 864e5 };
-  if (o.bell !== undefined) qc.setQueryData(unreadKey, o.bell, fresh);
-  if (o.chats !== undefined) qc.setQueryData(unreadChatsKey, o.chats, fresh);
-  if (o.agenda !== undefined) qc.setQueryData(["my-agenda"], o.agenda, fresh);
+  if (o.bell !== undefined || o.messages !== undefined) qc.setQueryData(unreadKey, { notices: o.bell ?? 0, messages: o.messages ?? 0 }, fresh);
   const r = await render(<QueryClientProvider client={qc}><HomeHeaderIcons /></QueryClientProvider>);
   return { qc, r };
 }
-beforeEach(() => { mockPush.mockClear(); mockFrom.mockClear(); mockUser.id = "amira"; mockState.bell = 0; mockState.chats = []; mockState.agenda = []; });
+beforeEach(() => { mockPush.mockClear(); mockFrom.mockClear(); mockRpc.mockClear(); mockUser.id = "amira"; mockState.bell = 0; mockState.messages = 0; });
 
 it("both icons, each with its own count; Bell opens Activity, Messages opens the inbox", async () => {
-  await show({ bell: 2, chats: ["g1", "g2"], agenda: [game("g1", "accepted"), game("g2", "organizer")] });
+  await show({ bell: 2, messages: 2 });
   expect(screen.getByLabelText("Notifications, 2 unread")).toBeTruthy();
   expect(screen.getByLabelText("Messages, 2 unread conversations")).toBeTruthy();
   expect(screen.getByTestId("home-activity-bell-badge")).toHaveTextContent("2");
@@ -48,7 +42,7 @@ it("both icons, each with its own count; Bell opens Activity, Messages opens the
 });
 
 it("nothing unread: both icons stay, no red badge", async () => {
-  await show({ bell: 0, chats: [], agenda: [] });
+  await show({ bell: 0, messages: 0 });
   expect(screen.getByTestId("home-activity-bell")).toBeTruthy();
   expect(screen.getByTestId("home-messages")).toBeTruthy();
   expect(screen.queryByTestId("home-activity-bell-badge")).toBeNull();
@@ -57,14 +51,22 @@ it("nothing unread: both icons stay, no red badge", async () => {
   expect(screen.getByLabelText("Messages")).toBeTruthy();
 });
 
-it("Messages counts conversations the player can open: not pending requests, not games they left", async () => {
-  await show({ bell: 0, chats: ["g1", "g2", "g3"], agenda: [game("g1", "accepted"), game("g2", "pending")] });   // g3: not in the agenda (left / hidden)
+it("each icon shows its own server number: a chat message is never also a bell notice", async () => {
+  await show({ bell: 0, messages: 1 });
   expect(screen.getByTestId("home-messages-badge")).toHaveTextContent("1");
-  expect(screen.queryByTestId("home-activity-bell-badge")).toBeNull();   // a chat message is never also a bell notice
+  expect(screen.queryByTestId("home-activity-bell-badge")).toBeNull();
+});
+
+it("before the server has answered: no number on either icon (unknown is not zero)", async () => {
+  mockRpc.mockImplementationOnce(() => new Promise(() => {}) as never);
+  await show();
+  expect(screen.queryByTestId("home-activity-bell-badge")).toBeNull();
+  expect(screen.queryByTestId("home-messages-badge")).toBeNull();
+  expect(screen.getByLabelText("Messages")).toBeTruthy();
 });
 
 it("many unread: capped at 99+", async () => {
-  await show({ bell: 140, chats: [], agenda: [] });
+  await show({ bell: 140, messages: 0 });
   expect(screen.getByText("99+")).toBeTruthy();
 });
 
@@ -75,19 +77,19 @@ it("signed out: no icons (both need an account)", async () => {
 });
 
 it("account switch: the counts are the new account's own (the shared cache is cleared on a switch)", async () => {
-  const { qc, r } = await show({ bell: 2, chats: ["g1"], agenda: [game("g1", "accepted")] });
+  const { qc, r } = await show({ bell: 2, messages: 1 });
   qc.clear(); mockUser.id = "karim";                 // what SessionProvider does when the person changes
   const fresh = { updatedAt: Date.now() + 864e5 };
-  qc.setQueryData(unreadKey, 0, fresh); qc.setQueryData(unreadChatsKey, [], fresh); qc.setQueryData(["my-agenda"], [], fresh);
+  qc.setQueryData(unreadKey, { notices: 0, messages: 0 }, fresh);
   await r.rerender(<QueryClientProvider client={qc}><HomeHeaderIcons /></QueryClientProvider>);
   expect(screen.queryByTestId("home-activity-bell-badge")).toBeNull();
   expect(screen.queryByTestId("home-messages-badge")).toBeNull();
 });
 
 it("back in the foreground: both counts are read again at once, even if read moments ago", async () => {
-  mockState.bell = 3; mockState.chats = [{ match_id: "g1" }]; mockState.agenda = [game("g1", "accepted")];
-  await show({ bell: 1, chats: [], agenda: [game("g1", "accepted")] });
-  expect(mockFrom).not.toHaveBeenCalled();
+  mockState.bell = 3; mockState.messages = 1;
+  await show({ bell: 1, messages: 0 });
+  expect(mockRpc).not.toHaveBeenCalled();
   await act(async () => { focusManager.setFocused(false); });
   await act(async () => { focusManager.setFocused(true); });
   expect(await screen.findByLabelText("Notifications, 3 unread")).toBeTruthy();

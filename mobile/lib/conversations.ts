@@ -1,76 +1,66 @@
 import { useEffect, useRef } from "react";
-import { useQueries, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { agendaKey, useAgenda, type AgendaRow } from "./bookings";
-import { chatGames, useUnreadChatGames, useUnreadCount } from "./activity";
-import { fetchGameDetail, GameDetailUnavailable, gameKeys } from "./games";
-import type { GameDetail } from "./gameTypes";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "./supabase";
+import { conversationsKey, useUnreadCounts } from "./activity";
 
 /**
- * The game conversations this player can open, and how many have unread messages (Home's Messages icon and the
- * Messages inbox). Review 5 Dec (#281):
- *   - membership is read again when it can have changed: every 60 s and on return while shown (useAgenda live), and at
- *     once whenever the unread notices change (an acceptance, a removal or a cancellation each sends the player a
- *     notice; a new conversation sends a chat notice), so another device's change shows without a restart;
- *   - my_agenda (0042) returns the newest 200 bookings and games together. Below 200 rows its answer is complete: a game
- *     missing from it is not one the player can chat in (removed, declined, hidden). At 200 rows an older game may be
- *     cut off, so an unread conversation missing from it is checked with the game's own read (match_detail: organiser
- *     or accepted, not hidden) instead of being dropped (at most 20);
- *   - unknown is never zero: `count` is null until the unread notices, the agenda and any such check have answered.
+ * The Messages inbox and the Messages count, from the server's authoritative contract (Main, #199; ChatGPT's #281
+ * review: no client-side membership reconstruction from my_agenda and its 200-row limit):
+ *   - my_conversations(p_cursor, p_limit): every game whose chat the player can open (organiser or accepted, not
+ *     hidden; cancelled games included), unread first, then the latest activity; keyset pages of PAGE_SIZE, no total
+ *     limit. Each row says whether it has unread messages.
+ *   - unread_notice_counts().messages: the Messages number (same membership rule, on the server).
+ * Membership and read state change on other devices: the inbox is read again every 60 s and on every return while
+ * shown, and at once whenever the counts change (a new message, an acceptance, a removal or a cancellation each changes
+ * them). A failed refresh keeps the last good list and says so; nothing unknown is shown as read.
  */
-export const AGENDA_LIMIT = 200;
-export const VERIFY_MAX = 20;
+export const PAGE_SIZE = 30;
 
-export type UnreadState = "known" | "loading" | "failed" | "stale";
-export type ConversationsState = {
-  agenda: UseQueryResult<AgendaRow[]>;
-  unread: UseQueryResult<string[]>;
-  /** unread conversations; null = not known (shown as no number, never as a confirmed zero) */
-  count: number | null;
-  /** known: the latest read succeeded; stale: the last good state is kept, the latest read failed; failed: none yet */
-  unreadState: UnreadState;
-  /** unread ids to show as unread (undefined while unknown) */
-  unreadIds: string[] | undefined;
-  /** conversations beyond my_agenda's 200 rows, confirmed by a read of the game */
-  extra: GameDetail[];
+export type ConversationRow = {
+  match_id: string; sport: string; sport_name: string | null; start_at: string; end_at: string | null;
+  club_name: string | null; timezone: string | null; status: string; role: string | null;
+  last_message_at: string | null; unread: boolean; cursor: unknown;
 };
 
-export function canChat(d: GameDetail | null | undefined): d is GameDetail {
-  return !!d && !d.hidden && (d.i_organize || d.my_status === "accepted");
+export async function fetchConversations(cursor: unknown, limit = PAGE_SIZE): Promise<ConversationRow[]> {
+  const { data, error } = await supabase.rpc("my_conversations", { p_cursor: cursor ?? null, p_limit: limit });
+  if (error) throw error;
+  return (data ?? []) as ConversationRow[];
 }
 
-export function unreadStateOf(q: { data: unknown; isError: boolean }): UnreadState {
-  if (q.data === undefined) return q.isError ? "failed" : "loading";
-  return q.isError ? "stale" : "known";
+/** The next page starts after the last row of a full page; a short page is the end. */
+export function nextCursor(page: ConversationRow[], limit = PAGE_SIZE): unknown {
+  return page.length >= limit ? page[page.length - 1].cursor ?? undefined : undefined;
 }
 
-export function useConversations(signedIn: boolean): ConversationsState {
+export type RefreshState = "known" | "stale";
+
+export function useConversationList(signedIn: boolean) {
   const qc = useQueryClient();
-  const agenda = useAgenda(signedIn, { live: true });
-  const unread = useUnreadChatGames({ signedIn });
-  const bell = useUnreadCount({ signedIn }).data;
-  const ids = unread.data;
-  const open = chatGames(agenda.data);
-  const full = (agenda.data?.length ?? 0) >= AGENDA_LIMIT;
-  const missing = full && ids ? ids.filter((m) => !open.has(m)).slice(0, VERIFY_MAX) : [];
-  const checks = useQueries({
-    queries: missing.map((id) => ({ queryKey: gameKeys.detail(id), enabled: signedIn, staleTime: 30_000, queryFn: () => fetchGameDetail(id) })),
+  const q = useInfiniteQuery({
+    queryKey: conversationsKey,
+    enabled: signedIn,
+    initialPageParam: null as unknown,
+    queryFn: ({ pageParam }) => fetchConversations(pageParam),
+    getNextPageParam: (last) => nextCursor(last),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: "always",
   });
-
-  // someone accepted, removed or cancelled on another device: the notices change first, then the agenda is read again
-  const signal = `${ids?.join(",") ?? "?"}|${bell ?? "?"}`;
+  // someone wrote, accepted, removed or cancelled elsewhere: the counts change first, then the list is read again
+  const counts = useUnreadCounts({ signedIn }).data;
+  const signal = counts ? `${counts.notices}|${counts.messages}` : null;
   const last = useRef<string | null>(null);
   useEffect(() => {
     if (!signedIn) { last.current = null; return; }
-    if (last.current !== null && last.current !== signal) void qc.invalidateQueries({ queryKey: agendaKey });
+    if (signal === null) return;
+    if (last.current !== null && last.current !== signal) void qc.invalidateQueries({ queryKey: conversationsKey });
     last.current = signal;
   }, [signal, signedIn, qc]);
-
-  const extra = checks.map((c) => c.data).filter(canChat);
-  let count: number | null = null;
-  if (ids && agenda.data) {
-    // pending, or failed without an answer (the game's read not being available at all is an answer: not a chat)
-    const unresolved = checks.some((c) => c.data === undefined && !(c.error instanceof GameDetailUnavailable));
-    count = unresolved ? null : ids.filter((m) => open.has(m)).length + extra.length;
-  }
-  return { agenda, unread, count, unreadState: unreadStateOf(unread), unreadIds: ids, extra };
+  // the same game can appear twice only if it moved between pages during a read: keep its first (newest) row
+  const rows: ConversationRow[] = [];
+  const seen = new Set<string>();
+  for (const page of q.data?.pages ?? []) for (const r of page) if (!seen.has(r.match_id)) { seen.add(r.match_id); rows.push(r); }
+  const refresh: RefreshState = q.isError && q.data ? "stale" : "known";
+  return { q, rows, refresh };
 }

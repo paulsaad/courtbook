@@ -28,7 +28,7 @@ jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", u
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/myProfile", () => ({ useMyProfile: () => ({ data: { name: "Rana", phone: "+96170123456", sports: [] }, refetch: jest.fn() }), missingForBooking: () => [] }));
 jest.mock("../lib/profile", () => ({ useProfileName: () => ({ data: "Rana Khoury" }), firstName: (n: string | null) => (n ? n.split(" ")[0] : null) }));
-jest.mock("../lib/activity", () => ({ useActivity: () => ({ data: [] }), useUnreadCount: () => ({ data: 0 }), useUnreadChatGames: () => ({ data: [] }), unreadConversations: () => 0, chatGames: () => new Set(), unreadCount: () => 0, badgeText: () => null }));
+jest.mock("../lib/activity", () => ({ useActivity: () => ({ data: [] }), useUnreadCount: () => ({ data: 0 }), useUnreadCounts: () => ({ data: { notices: 0, messages: 0 }, isStale: false, refetch: jest.fn() }), useUnreadChatGames: () => ({ data: [] }), unreadConversations: () => 0, chatGames: () => new Set(), unreadCount: () => 0, badgeText: () => null }));
 jest.mock("../lib/conversations", () => ({ useConversations: () => ({ count: 0, unread: { data: [], isStale: false, refetch: jest.fn() }, agenda: { data: [], isStale: false, refetch: jest.fn() }, unreadState: "known", unreadIds: [], extra: [] }) }));
 jest.mock("../components/HomeExtras", () => ({ AreasQuestionCard: () => null, YourClubsRow: () => null }));
 jest.mock("../lib/playing", () => ({ usePlayingPrefs: () => ({ data: null }) }));
