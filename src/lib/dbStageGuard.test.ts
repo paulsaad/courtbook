@@ -17,7 +17,7 @@ function repo(staging: string, live: string, migrations: string[]) {
 }
 function run(root: string, vercelEnv?: string): number {
   try {
-    execFileSync(process.execPath, [script], { env: { PATH: process.env.PATH, REPO_ROOT: root, ...(vercelEnv ? { VERCEL_ENV: vercelEnv } : {}) }, stdio: "pipe" });
+    execFileSync(process.execPath, [script], { env: { PATH: process.env.PATH, REPO_ROOT: root, ...(vercelEnv ? { VERCEL_ENV: vercelEnv } : {}) } as unknown as NodeJS.ProcessEnv, stdio: "pipe" });
     return 0;
   } catch (e) { return (e as { status: number }).status; }
 }
