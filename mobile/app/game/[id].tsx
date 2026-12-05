@@ -19,6 +19,7 @@ import type { ActionOutcome, GameAction } from "../../lib/gameActions";
 import { NOT_AVAILABLE, organiserActions } from "../../lib/gameState";
 import { color, space } from "../../lib/theme";
 import { NO_COURT } from "../../lib/gameFormat";
+import { recoverFromAuthFailure } from "../../lib/authRecovery";
 
 /** Asks each sentence in turn (GR-10: no court, level outside the range); resolves true only if all are accepted. */
 function confirmAll(sentences: string[], okLabel: string): Promise<boolean> {
@@ -160,5 +161,5 @@ export default function GameScreen() {
 function report(o: ActionOutcome) {
   if (o.kind === "refused") Alert.alert("Not done", o.failure.message);
   if (o.kind === "uncertain") Alert.alert("Couldn't confirm", "The connection dropped. Check the game before trying again.");
-  if (o.kind === "signed-out") router.push("/sign-in");
+  if (o.kind === "signed-out") void recoverFromAuthFailure();   // sign out here, then sign in over this game
 }

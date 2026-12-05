@@ -24,6 +24,7 @@ import { color, radius, space } from "../../lib/theme";
 import { useSports } from "../../lib/sports";
 import { useSportName } from "../../lib/sportNames";
 import { NO_COURT } from "../../lib/gameFormat";
+import { recoverFromAuthFailure } from "../../lib/authRecovery";
 
 const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed");
 
@@ -108,7 +109,7 @@ export default function PostGame() {
     const out = await post(args);
     if (out.kind === "done") { router.replace({ pathname: "/game/[id]", params: { id: out.gameId } }); return; }
     if (out.kind === "existing") { router.replace({ pathname: "/game/[id]", params: { id: out.gameId } }); return; }
-    if (out.kind === "signed-out") { router.push("/sign-in"); return; }
+    if (out.kind === "signed-out") { void recoverFromAuthFailure(); return; }   // nothing posted; the form stays
     if (out.kind === "uncertain") setPending({ args, since: out.since });
     setProblem(out.failure.message);
   };
