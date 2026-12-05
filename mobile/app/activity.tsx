@@ -6,7 +6,7 @@ import { Icon } from "../components/Icon";
 import { Empty, ErrorState, Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
-import { noticeGameLine, noticeTarget, noticeText, kindIcon, relativeTime, useActivity, useMarkRead, type Notice } from "../lib/activity";
+import { noticeGameLine, noticeParts, noticeTarget, noticeText, kindIcon, relativeTime, useActivity, useMarkRead, type Notice } from "../lib/activity";
 import { useAgenda } from "../lib/bookings";
 import { color, font, radius, space, TOUCH } from "../lib/theme";
 
@@ -48,12 +48,14 @@ export default function Activity() {
 export function ActivityRow({ n, now, unread = !n.read_at, game = null }: { n: Notice; now?: Date; unread?: boolean; game?: string | null }) {
   const when = relativeTime(n.created_at, now);
   const target = noticeTarget(n);
+  const parts = noticeParts(n);
   const inner = (
     <>
       <View style={[styles.dot, { opacity: unread ? 1 : 0 }]} />
       <View style={styles.icon}><Icon name={kindIcon(n.kind)} size={20} color={color.cedarDeep} /></View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.body, unread && styles.bodyUnread]}>{noticeText(n)}</Text>
+        <Text style={[styles.body, unread && styles.bodyUnread]} testID={`notice-headline-${n.id}`}>{parts.headline}</Text>
+        {parts.detail ? <Text variant="secondary" testID={`notice-detail-${n.id}`}>{parts.detail}</Text> : null}
         {game ? <Text variant="secondary" testID={`notice-game-${n.id}`}>{game}</Text> : null}
         <Text variant="caption">{target ? `${when} · ${target.hint}` : when}</Text>
       </View>
