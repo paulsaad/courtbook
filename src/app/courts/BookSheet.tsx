@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { explainBookingError } from "@/lib/report";
 import { BOOKING_OFFLINE, newToken, reserve as reserveSlot } from "@/lib/reserve";
 import { selectionKey, tokenFor } from "@/lib/selection";
-import { reserveText } from "@/lib/fees";
+import { panelText } from "@/lib/courtPrice";
 import { useDialog } from "@/components/useDialog";
 import { UNREADABLE, detailsPath, missingBeforeBooking } from "@/lib/playerDetails";
 
@@ -110,7 +110,9 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
     }
   }
 
-  const text = reserveText(mode, club.service_fee_usd, current.state === "ok" ? current.value : null, club.hold_minutes, club.cancel_cutoff_hours);
+  // the same words as reserveText (lib/fees.ts), with the website's no-"$0" rule (panelText)
+  const t = panelText({ mode, courtUsd: current.state === "ok" ? current.value : null, serviceFeeUsd: club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn: true, busy: false });
+  const text = { label: t.priceLine, amount: t.total, button: t.button, note: t.footnote };
   const pill = (on: boolean) => `flex-1 rounded-2xl px-3 py-3 text-center text-[15px] ${on ? "bg-ink font-bold text-white" : "border border-grid bg-white font-semibold"}`;
   return (
     <div className="fixed inset-0 z-30 flex items-end bg-ink/45 lg:items-center lg:justify-center lg:p-6" onClick={() => { if (!busy) onClose(); }}>

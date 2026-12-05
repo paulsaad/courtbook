@@ -7,6 +7,7 @@ import { Text } from "../../components/Text";
 import { Chip } from "../../components/Chip";
 import { Icon } from "../../components/Icon";
 import { DateStrip } from "../../components/DateStrip";
+import { ScreenTitle } from "../../components/ScreenTitle";
 import { SportMark } from "../../components/SportMark";
 import { useSports } from "../../lib/sports";
 import { useSportName } from "../../lib/sportNames";
@@ -95,6 +96,7 @@ export default function Courts() {
       keyboardDismissMode="on-drag"
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}
     >
+      <View style={{ paddingHorizontal: 20 }}><ScreenTitle title="Courts" /></View>
       <PendingReservationBanner style={{ marginHorizontal: 16, marginTop: 12 }} />
       <View style={styles.filters}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
@@ -139,7 +141,7 @@ export default function Courts() {
           ) : null}
         </View>
         {search ? <Text variant="secondary" style={{ paddingHorizontal: 20 }} testID="courts-search-note">Showing clubs matching “{search}”</Text> : null}
-        <DateStrip days={days} selected={date} onSelect={setDate} />
+        <DateStrip days={days} selected={date} onSelect={setDate} more windowNote="Book up to 14 days ahead" />
       </View>
 
       <View style={styles.summary}>

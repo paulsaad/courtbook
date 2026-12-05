@@ -1,4 +1,5 @@
 "use client";
+import { spotsLabel } from "@/lib/spots";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -22,7 +23,7 @@ export type OpenMatch = {
 };
 
 const TZ = "Asia/Beirut";
-const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
+const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
 
 export default function Discover({ areas, sports, initialClubs, initialMatches, signedIn, initialError }: { areas: Governorate[]; sports: Sport[]; initialClubs: ClubCard[]; initialMatches: OpenMatch[]; signedIn: boolean; initialError?: boolean }) {
   const [prefs, setPrefs] = useState<Prefs>(EMPTY);
@@ -136,10 +137,10 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
 
       {signedIn && <section className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="font-medium">Open matches</h2>
+          <h2 className="font-medium">Open games</h2>
           <Link href="/play" className="text-sm text-action">All ›</Link>
         </div>
-        {matches.length === 0 && <p className="text-sm text-muted">No open matches in this area. <Link href="/play" className="text-action underline">Post one</Link></p>}
+        {matches.length === 0 && <p className="text-sm text-muted">No open games in this area. <Link href="/play" className="text-action underline">Post one</Link></p>}
         {matches.map((m) => {
           const spots = m.players_needed - m.joined;
           return (
@@ -152,7 +153,7 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
                 <div className="truncate font-medium">{sportName(m.sport)} · {rangeLabel(m.level_min, m.level_max, m.level_legacy)} · {m.club_name}</div>
                 <div className="truncate text-sm text-muted">{m.organizer_name ?? "player"}{m.town ? ` · ${m.town}` : ""}</div>
               </div>
-              <span className="shrink-0 rounded-full bg-turf-soft px-2 py-0.5 text-xs text-turf">{m.i_joined ? "you're in" : `${spots} spot${spots === 1 ? "" : "s"}`}</span>
+              {(() => { const l = spotsLabel(spots, m.i_joined); return <span className={`flex shrink-0 items-center gap-1.5 text-[12px] font-semibold ${l.urgent ? "text-cedar" : m.i_joined ? "text-turf" : "text-muted"}`}>{l.urgent && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-signature" />}{l.text}</span>; })()}
             </Link>
           );
         })}

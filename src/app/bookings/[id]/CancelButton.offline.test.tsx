@@ -24,7 +24,7 @@ afterEach(cleanup);
 async function confirmCancel() {
   render(<CancelButton {...base} />);
   fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
-  fireEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
 }
 
 describe("cancel with no connection (W5)", () => {
@@ -41,7 +41,7 @@ describe("cancel with no connection (W5)", () => {
   it("back online, the same button cancels", async () => {
     answers = [{ data: null, error: { message: "Failed to fetch" } }, { data: null, error: null }];
     await confirmCancel();
-    const yes = await screen.findByRole("button", { name: "Yes, cancel" });
+    const yes = await screen.findByRole("button", { name: "Yes, cancel booking" });
     await waitFor(() => expect((yes as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(yes);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/bookings"));

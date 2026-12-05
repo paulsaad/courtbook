@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { noticeText } from "@/lib/noticeText";
 import { useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
@@ -39,19 +40,19 @@ export default function ActivityList({ initial }: { initial: Note[] }) {
   return (
     <>
       <div className="flex items-baseline justify-between">
-        <h1 className="text-[26px] font-extrabold tracking-tight">Activity</h1>
+        <h1 className="text-[28px] font-bold tracking-[-0.02em] lg:text-[36px]">Notifications</h1>
         {rows.length > 0 && (confirmClear
           ? <span className="flex gap-3 text-sm"><button disabled={busy} onClick={clearAll} className="font-semibold text-cedar">Clear all</button><button onClick={() => setConfirmClear(false)} className="text-muted">Cancel</button></span>
           : <button onClick={() => setConfirmClear(true)} className="text-sm text-muted">Clear all</button>)}
       </div>
-      {problem && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{problem}</p>}
+      {problem && <p role="alert" className="rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{problem}</p>}
       <ul className="card divide-y divide-grid overflow-hidden">
-        {rows.length === 0 && <li className="p-6 text-center text-sm text-muted">Nothing here. Join requests, messages and match changes show up on this screen. <Link href="/play" className="font-semibold text-turf">Find a game</Link></li>}
+        {rows.length === 0 && <li className="p-6 text-center text-sm text-muted">No notifications yet. Join requests, messages and game changes appear here. <Link href="/play" className="font-semibold text-turf">Find a game</Link></li>}
         {rows.map((n) => (
           <li key={n.id} className="flex items-start">
             <Link href={n.match_id ? `/matches/${n.match_id}` : "/"} className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3 ${n.read_at ? "" : "bg-turf-soft/40"}`}>
-              <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-turf" style={{ opacity: n.read_at ? 0 : 1 }} aria-hidden="true" />
-              <span className="min-w-0 flex-1">{!n.read_at && <span className="sr-only">New: </span>}<span className="block text-sm">{n.body}</span><span className="block text-xs text-muted">{formatInTimeZone(new Date(n.created_at), "Asia/Beirut", "EEE d MMM HH:mm")}</span></span>
+              <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cedar" style={{ opacity: n.read_at ? 0 : 1 }} aria-hidden="true" />
+              <span className="min-w-0 flex-1">{!n.read_at && <span className="sr-only">New: </span>}<span data-body className={`block text-[15px] ${n.read_at ? "" : "font-semibold"}`}>{noticeText(n)}</span><span className="block text-xs text-muted">{formatInTimeZone(new Date(n.created_at), "Asia/Beirut", "EEE d MMM HH:mm")}</span></span>
             </Link>
             <button onClick={() => remove(n.id)} aria-label="Delete this item" className="px-4 py-4 text-muted">✕</button>
           </li>

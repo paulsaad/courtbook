@@ -22,10 +22,10 @@ describe("text contrast (WCAG AA, small text ≥ 4.5:1)", () => {
     expect(src("src/app/courts/CourtsDay.tsx")).not.toContain("text-[#8a918e]");
     expect(ratio("#8a918e", "#ffffff")).toBeLessThan(4.5);   // why it went
   });
-  it("Share on WhatsApp on a booking: ink on WhatsApp green (white was 2.0:1)", () => {
-    expect(src("src/app/bookings/[id]/page.tsx")).toMatch(/bg-\[#25D366\][^"]*text-ink[^"]*">Share on WhatsApp/);
-    expect(ratio(token("ink"), "#25d366")).toBeGreaterThanOrEqual(4.5);
-    expect(ratio("#ffffff", "#25d366")).toBeLessThan(4.5);
+  it("Share on WhatsApp on a booking: a secondary button (ink on white), no third-party colour fill (visual design v1)", () => {
+    expect(src("src/app/bookings/[id]/page.tsx")).toMatch(/className="btn btn-secondary">Share on WhatsApp/);
+    expect(src("src/app/bookings/[id]/page.tsx")).not.toMatch(/#25D366/i);
+    expect(ratio(token("ink"), "#ffffff")).toBeGreaterThanOrEqual(4.5);
   });
   it("own chat messages: Delete and the time in full white on turf (white/80 and white/70 were 4.05 and 3.48)", () => {
     const chat = src("src/app/matches/[id]/MatchChat.tsx");

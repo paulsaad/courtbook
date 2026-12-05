@@ -127,7 +127,8 @@ export function useTilePrices(clubId: string | null, minutes: number | null, til
 /** "$30", "from $24" when free courts differ, or null while unknown. */
 export function tilePriceLabel(prices: Map<string, CourtPrice> | undefined): string | null {
   if (!prices) return null;
-  const known = [...prices.values()].map((p) => p.price).filter((p): p is number => p !== null);
+  // a price of 0 is one the club has not set: a tile never says "$0" (it shows no price, as on the website)
+  const known = [...prices.values()].map((p) => p.price).filter((p): p is number => p !== null && p > 0);
   if (known.length === 0) return null;
   const min = Math.min(...known), max = Math.max(...known);
   return min === max ? money(min) : `from ${money(min)}`;

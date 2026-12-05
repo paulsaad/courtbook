@@ -52,7 +52,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
   const sportNames = Object.fromEntries(((sportRows ?? []) as { code: string; name_en: string }[]).map((s) => [s.code, s.name_en]));
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-5xl flex-col">
+    <main className="mx-auto flex min-h-screen max-w-[1200px] flex-col lg:px-10">
       <ClubHeader club={head} tab="" signedIn={!!user} />
       <PlayerGrid signedIn={!!user} club={club} courts={(courts ?? []) as Court[]} occ={(occ ?? []) as Occ[]} occError={!!occError} date={date} hold={hold} preselect={preselect} sportNames={sportNames} />
     </main>

@@ -33,7 +33,6 @@ export function GameCard({ row, onPress, now, label: forced }: { row: OpenGameRo
       <View style={styles.top}>
         <View style={styles.when}>
           <View style={styles.eyebrowRow}>
-            <View style={styles.tick} />
             <Text variant="eyebrow" style={styles.eyebrow}>{`${sportLabel(row.sport)} · ${c.when.day}`}</Text>
           </View>
           <Text style={styles.time}>{c.when.time}</Text>
@@ -74,8 +73,7 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", columnGap: space.sm, rowGap: space.xs },
   when: { flexShrink: 1, minWidth: 160 },
   eyebrowRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  tick: { width: 2, height: 14, borderRadius: 1, backgroundColor: color.red },
-  eyebrow: { flexShrink: 1 },
+  eyebrow: { flexShrink: 1, color: color.cedar },   // sport headings in emerald, never red (review, 4 Dec)
   time: { fontFamily: font.score, fontSize: 26, lineHeight: 30, color: color.ink },   // Inter is ~25% wider than the former narrow face (3 Dec)
   mode: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: radius.pill, backgroundColor: "#EEEAE1", borderWidth: 1, borderColor: color.line },
   modeOpen: { backgroundColor: color.cedarSoft, borderColor: "#BFDFCB" },

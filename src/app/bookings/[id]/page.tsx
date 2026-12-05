@@ -14,6 +14,7 @@ import { bookingStatusLine, paymentLine } from "@/lib/bookingPayment";
 import OpenToPlayers, { type BookingMatch } from "./OpenToPlayers";
 import { Ticket, TicketRow } from "@/components/Ticket";
 import { sportLabel } from "@/lib/labels";
+import { courtAmount, knownPrice } from "@/lib/courtPrice";
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
   const { id } = await params;
@@ -81,8 +82,8 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5">
-      <Link href="/me" className="text-sm text-muted">‹ My MatchSlot</Link>
-      {isNew && b.status === "confirmed" && <p className="self-start rounded-full bg-turf-soft px-3 py-1 text-sm font-medium text-turf">{atDesk || feeOnly ? `Reservation confirmed · Pay $${Number(b.price_usd ?? 0).toFixed(2)} at the club` : "Booked"}</p>}
+      <Link href="/me" className="text-sm font-medium text-muted">‹ Bookings</Link>
+      {isNew && b.status === "confirmed" && <p className="self-start rounded-full bg-turf-soft px-3 py-1 text-sm font-medium text-turf">{atDesk || feeOnly ? (knownPrice(b.price_usd) === null ? "Reservation confirmed · Pay at the club" : `Reservation confirmed · Pay ${courtAmount(b.price_usd)} at the club`) : "Booked"}</p>}
       <h1 className="sr-only">{club.name}, {court.name}</h1>
       {/* The app's booking ticket (review 3 Dec): date and time on the emerald band; club, court, status and cancellation
           rows; then the payment box exactly as before, inside the ticket (its wording comes from the payment record) */}
@@ -96,17 +97,20 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
               note={`${freeCancel ? `${club.cancel_cutoff_hours} hours before you play` : `Less than ${club.cancel_cutoff_hours} h before start`}${feeOnly && pay?.status === "paid" ? ". The MatchSlot booking fee is not refunded if you cancel." : ""}`} />}
 
       <div className="py-3 text-sm" data-testid="payment-box">
-        <div className="flex justify-between py-1"><span>Court</span><span>${Number(b.price_usd ?? 0).toFixed(2)}</span></div>
+        {/* at the club, a missing price is never "$0" (Aux, #199): the Court row is left out and "Pay at the club" reads
+            "Set by the club" (once, not twice); a price paid online is the record's */}
+        {!((atDesk || feeOnly) && knownPrice(b.price_usd) === null) && <div className="flex justify-between py-1" data-testid="court-line"><span>Court</span><span>${Number(b.price_usd ?? 0).toFixed(2)}</span></div>}
         {atDesk ? (
           // H9: only a confirmed booking is paid at the club; a cancelled one (or a no-show) has nothing to settle here
-          b.status === "confirmed" && <div className="mt-2 flex justify-between border-t border-grid pt-3 font-semibold"><span>Pay at the club</span><span>${Number(b.price_usd ?? 0).toFixed(2)}</span></div>
+          // with no price there is no Court row above, so no divider either
+          b.status === "confirmed" && <div className={`flex justify-between font-semibold ${knownPrice(b.price_usd) === null ? "py-1" : "mt-2 border-t border-grid pt-3"}`}><span>Pay at the club</span><span>{courtAmount(b.price_usd)}</span></div>
         ) : feeOnly ? (
           <>
             {/* the fee as the payment record says it, never "paid" without the record (#147/#179) */}
             <div className="flex justify-between py-1" data-testid="fee-line"><span>{feeLine.label}</span><span>{feeLine.amount}</span></div>
             {feeLine.note && <p className="text-xs text-muted" data-testid="fee-note">{feeLine.note}</p>}
             {/* H9, as at the desk: the court is paid at the club only while the booking is confirmed */}
-            {b.status === "confirmed" && <div className="mt-2 flex justify-between border-t border-grid pt-3 font-semibold"><span>Pay at the club</span><span>${Number(b.price_usd ?? 0).toFixed(2)}</span></div>}
+            {b.status === "confirmed" && <div className="mt-2 flex justify-between border-t border-grid pt-3 font-semibold"><span>Pay at the club</span><span>{courtAmount(b.price_usd)}</span></div>}
             {refunds.length > 0 && <div className="mt-2 border-t border-grid pt-3" data-testid="refunds">
               {refunds.map((r) => <div key={r.label + r.amount} className="flex justify-between py-0.5 font-semibold"><span>{r.label}</span><span>{r.amount}</span></div>)}
               {refunds.some((r) => r.label === "Refund due to you") && <p className="mt-1 text-xs text-muted">{REFUND_DUE_NOTE}</p>}
@@ -131,10 +135,10 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
 
       {upcoming && (
         <>
-          <a href={`https://wa.me/?text=${waText}`} target="_blank" rel="noreferrer" className="rounded-xl bg-[#25D366] py-3.5 text-center font-semibold text-ink">Share on WhatsApp</a>
-          {directions && <a href={directions} target="_blank" rel="noreferrer" className="rounded-xl border border-grid bg-white py-3.5 text-center">Directions</a>}
-          <CancelButton bookingId={b.id} freeCancel={freeCancel} cutoffHours={club.cancel_cutoff_hours} cutoffLabel={`${formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm")}`} nothingPaid={atDesk}
-            keptFee={feeOnly ? Number(b.fee_usd ?? 0) : undefined} clubPhone={clubPhone} clubInfoHref={`/club/${club.slug}/info`} />
+          <a href={`https://wa.me/?text=${waText}`} target="_blank" rel="noreferrer" className="btn btn-secondary">Share on WhatsApp</a>
+          {directions && <a href={directions} target="_blank" rel="noreferrer" className="btn btn-secondary">Directions</a>}
+          <CancelButton bookingId={b.id} freeCancel={freeCancel} cutoffHours={club.cancel_cutoff_hours} cutoffLabel={`${formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm")}`} nothingPaid={atDesk || (feeOnly && !(Number(b.fee_usd ?? 0) > 0))}
+            keptFee={feeOnly && Number(b.fee_usd ?? 0) > 0 ? Number(b.fee_usd ?? 0) : undefined} feePaid={pay?.status === "paid"} clubPhone={clubPhone} clubInfoHref={`/club/${club.slug}/info`} />
         </>
       )}
     </main>
