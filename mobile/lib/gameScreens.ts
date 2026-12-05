@@ -150,7 +150,10 @@ export function useGameScreen(id: string | undefined, { signedIn }: { signedIn: 
   const refetch = () => [q.refetch(), ...(namesVisible ? [people.refetch()] : [])];
   // spinner for a pull only (lib/pullRefresh.ts): a background read never shows it
   const pull = usePullRefresh(refetch);
-  return { load, detail, sections, actions, features, safety, refetch, refreshing: pull.refreshing, onRefresh: pull.onRefresh };
+  // review 5 Dec: notices are marked read only after a read of the game that succeeded (lib/activity.ts markGameRead)
+  const confirmRead = async () => { const r = await q.refetch(); return r.status === "success" && r.data != null; };
+  const readOk = q.status === "success" && q.data != null;
+  return { load, detail, sections, actions, features, safety, refetch, refreshing: pull.refreshing, onRefresh: pull.onRefresh, confirmRead, readOk, readAt: q.dataUpdatedAt };
 }
 
 /** Find a game: load state and one card model per game (§4.3), in the server's order. */

@@ -6,8 +6,12 @@ import { Icon } from "../components/Icon";
 import { Empty, ErrorState, Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
-import { useAgenda, type AgendaRow } from "../lib/bookings";
-import { chatGames, useUnreadChatGames } from "../lib/activity";
+import type { AgendaRow } from "../lib/bookings";
+import { chatGames } from "../lib/activity";
+import { useConversations, type UnreadState } from "../lib/conversations";
+import type { GameDetail } from "../lib/gameTypes";
+import { useSportName } from "../lib/sportNames";
+import { Button } from "../components/Button";
 import { gameWhen } from "../lib/gameFormat";
 import { usePullRefresh } from "../lib/pullRefresh";
 import { color, font, radius, space, TOUCH } from "../lib/theme";
@@ -21,28 +25,46 @@ import { color, font, radius, space, TOUCH } from "../lib/theme";
  */
 export type Conversation = { id: string; title: string; when: string; club: string; unread: boolean; past: boolean; cancelled: boolean; startMs: number };
 
-export function conversations(agenda: AgendaRow[] | undefined, unread: string[] | undefined, now: Date = new Date()): Conversation[] {
+/**
+ * `unread` undefined = not known (still loading, or never read successfully): no conversation is marked either way and
+ * the screen says so. `extra`: conversations beyond my_agenda's 200 rows, confirmed by a read of the game
+ * (lib/conversations.ts).
+ */
+export function conversations(agenda: AgendaRow[] | undefined, unread: string[] | undefined, now: Date = new Date(),
+                              extra: GameDetail[] = [], sportName: (code: string) => string = (c) => c): Conversation[] {
   const open = chatGames(agenda);
   const u = new Set(unread ?? []);
-  const rows = (agenda ?? []).filter((r) => r.kind === "match" && open.has(r.id)).map((r) => {
-    const w = gameWhen(r.start_at, r.end_at, r.timezone, now);
-    const startMs = new Date(r.start_at).getTime();
-    return {
-      // my_agenda titles a game "<Sport> match"; the app says "game" (design standards v1 §8)
-      id: r.id, title: r.title ? r.title.replace(/\bmatch$/i, "game") : "Game", when: `${w.day} ${w.time}`, club: r.club_name, unread: u.has(r.id),
-      past: new Date(r.end_at ?? r.start_at).getTime() < now.getTime(), cancelled: r.status === "cancelled", startMs,
-    };
-  });
+  const row = (id: string, title: string, startAt: string, endAt: string | null, tz: string, club: string, cancelled: boolean): Conversation => {
+    const w = gameWhen(startAt, endAt, tz, now);
+    return { id, title, when: `${w.day} ${w.time}`, club, unread: u.has(id),
+      past: new Date(endAt ?? startAt).getTime() < now.getTime(), cancelled, startMs: new Date(startAt).getTime() };
+  };
+  const rows = (agenda ?? []).filter((r) => r.kind === "match" && open.has(r.id)).map((r) =>
+    // my_agenda titles a game "<Sport> match"; the app says "game" (design standards v1 §8)
+    row(r.id, r.title ? r.title.replace(/\bmatch$/i, "game") : "Game", r.start_at, r.end_at, r.timezone, r.club_name, r.status === "cancelled"));
+  const seen = new Set(rows.map((r) => r.id));
+  for (const d of extra) {
+    if (seen.has(d.match_id)) continue;
+    rows.push(row(d.match_id, `${sportName(d.sport)} game`, d.start_at, d.end_at, d.club_timezone ?? "Asia/Beirut", d.club_name ?? "", d.status === "cancelled"));
+  }
   return rows.sort((a, b) => (a.unread !== b.unread ? (a.unread ? -1 : 1)
     : a.past !== b.past ? (a.past ? 1 : -1)
     : a.past ? b.startMs - a.startMs : a.startMs - b.startMs));
 }
 
+/** One line above the list when the unread state is not the server's latest answer (review 5 Dec: unknown ≠ read). */
+export const UNREAD_NOTE: Record<Exclude<UnreadState, "known">, string> = {
+  loading: "Checking for new messages…",
+  failed: "Couldn't check for new messages.",
+  stale: "Couldn't refresh new messages. Showing the last update.",
+};
+
 export default function Messages() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
-  const agenda = useAgenda(signedIn);
-  const unread = useUnreadChatGames({ signedIn });
+  const sportName = useSportName();
+  const convo = useConversations(signedIn);
+  const { agenda, unread } = convo;
   const pull = usePullRefresh(() => [agenda.refetch(), unread.refetch()]);
   const page = (body: ReactNode) => <View style={styles.page}><Stack.Screen options={{ title: "Messages" }} />{body}</View>;
 
@@ -51,9 +73,16 @@ export default function Messages() {
   if (agenda.isPending && agenda.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to see your conversations." />);
   if (agenda.isPending) return page(<Loading label="Loading conversations" />);
   if (agenda.isError && !agenda.data) return page(<ErrorState error={agenda.error} onRetry={() => void agenda.refetch()} />);
-  const list = conversations(agenda.data, unread.data);
+  const list = conversations(agenda.data, convo.unreadIds, new Date(), convo.extra, sportName);
+  const state = convo.unreadState;
   return page(
     <FlatList
+      ListHeaderComponent={state === "known" ? undefined : (
+        <View style={styles.note} testID={`messages-unread-${state}`} accessibilityLiveRegion="polite">
+          <Text variant="secondary" style={{ flex: 1 }}>{UNREAD_NOTE[state]}</Text>
+          {state === "loading" ? null : <Button label="Try again" variant="secondary" onPress={() => void unread.refetch()} testID="messages-unread-retry" />}
+        </View>
+      )}
       data={list}
       keyExtractor={(c) => c.id}
       contentContainerStyle={styles.list}
@@ -90,6 +119,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   list: { padding: space.lg, paddingBottom: 48, flexGrow: 1 },
   sep: { height: space.sm },
+  note: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.md },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
   rowUnread: { borderColor: "#BFDFCB" },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.red },

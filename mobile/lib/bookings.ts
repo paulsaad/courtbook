@@ -35,10 +35,17 @@ export type AgendaRow = {
   timezone: string; title: string | null; status: string; role: string | null;
 };
 
-export function useAgenda(enabled: boolean) {
+export const agendaKey = ["my-agenda"] as const;
+/**
+ * `live` (Home's Messages icon and the Messages inbox, review 5 Dec): who may chat in which game changes on other
+ * devices (accepted, removed, left, cancelled), so those screens read the agenda again every 60 s while shown and on
+ * every return to the app, not only on a pull.
+ */
+export function useAgenda(enabled: boolean, { live = false }: { live?: boolean } = {}) {
   return useQuery({
-    queryKey: ["my-agenda"],
+    queryKey: agendaKey,
     enabled,
+    ...(live ? { refetchInterval: 60_000, refetchOnWindowFocus: "always" as const, staleTime: 30_000 } : {}),
     queryFn: async () => {
       const { data, error } = await supabase.rpc("my_agenda");
       if (error) throw error;

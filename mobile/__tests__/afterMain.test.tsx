@@ -26,9 +26,9 @@ describe("0115 all-kinds calls are not used where the counts are separate", () =
     expect(mockRpc).not.toHaveBeenCalledWith("unread_notice_count");
   });
   it("a game marks its own kinds through ids; no mark_notices_read_for(p_match)", async () => {
-    const d = { unreadIds: jest.fn(async () => ["n1"]), rpc: jest.fn(async () => ({ error: null })), generation: () => 1 };
-    await markGameRead(new QueryClient(), "m1", d, "game");
-    expect(d.unreadIds).toHaveBeenCalledWith("m1", "game");
+    const d = { unreadIds: jest.fn(async () => ["n1"]), newerFromOthers: jest.fn(async () => false), rpc: jest.fn(async () => ({ error: null })), generation: () => 1 };
+    await markGameRead(new QueryClient(), "m1", d, "game", { refresh: async () => true });
+    expect(d.unreadIds).toHaveBeenCalledWith("m1", "game", null);
     expect(d.rpc).toHaveBeenCalledWith("mark_notifications_read", { p_ids: ["n1"] });
     expect(mockRpc).not.toHaveBeenCalledWith("mark_notices_read_for", expect.objectContaining({ p_match: expect.anything() }));
   });

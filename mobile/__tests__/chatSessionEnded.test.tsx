@@ -11,7 +11,7 @@ jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(
 const mockRecover = jest.fn(async () => {});
 jest.mock("../lib/authRecovery", () => ({ recoverFromAuthFailure: () => mockRecover(), trackPath: jest.fn() }));
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockPush(...a), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: "m1" }) }));
+jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockPush(...a), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: "m1" }) , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
 const mockUser = { id: "me" };
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: mockUser.id } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));

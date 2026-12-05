@@ -46,6 +46,8 @@ jobs:
         run: bash .github/tests/approved-build-gate.test.sh
       - name: A mobile update's inputs are checked before anything runs
         run: bash .github/tests/update-inputs.test.sh
+      - name: Rollback group is this channel's, one platform
+        run: bash .github/tests/rollback-group-check.test.sh
       - name: Expo JSON shapes the update workflow reads (eas-cli 28.1.1)
         run: bash .github/tests/eas-json-shapes.test.sh
       - name: An iOS pilot build needs valid App Store signing credentials (mocked answers)
