@@ -97,5 +97,13 @@ realgood; real $I IOS FINISHED preview 0.7.0 0.7.0 $RFI; real $A ANDROID FINISHE
 rf "ios android" "$A,$I" >/dev/null
 check "every problem is reported in the same run (iOS channel AND Android runtime)" "$(grep -c '::error::Approved' "$work/out")" 2
 
+# Review 5 Dec: "matches approved build" only when every check of that build passed.
+realgood; real $I IOS FINISHED preview 0.7.0 0.7.0 $RFI
+rf ios "$I" >/dev/null
+check "fingerprint agrees but the channel does not: never printed as a match" "$(grep -c 'matches approved build' "$work/out")" 0
+check "...and said plainly that it does not match" "$(grep -c 'does NOT match' "$work/out")" 1
+realgood; real $I IOS FINISHED staging 0.7.0 0.6.0 $RFI; rf "ios android" "$A,$I" >/dev/null
+check "one build failing does not stop the other's match line, and the run is refused" "$(grep -c "android: matches approved build $A" "$work/out")/$(grep -c 'ios: approved build .* does NOT match' "$work/out")/$(grep -c 'Nothing was published' "$work/out")" "1/1/1"
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

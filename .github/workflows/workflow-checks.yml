@@ -44,6 +44,8 @@ jobs:
         run: bash .github/tests/crash-reporting-env.test.sh
       - name: An update is checked against the named, approved builds only (fake eas, fake fingerprint)
         run: bash .github/tests/approved-build-gate.test.sh
+      - name: A mobile update's inputs are checked before anything runs
+        run: bash .github/tests/update-inputs.test.sh
       - name: Expo JSON shapes the update workflow reads (eas-cli 28.1.1)
         run: bash .github/tests/eas-json-shapes.test.sh
       - name: An iOS pilot build needs valid App Store signing credentials (mocked answers)
