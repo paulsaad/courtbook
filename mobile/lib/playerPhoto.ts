@@ -28,6 +28,11 @@ export const SHRINK_TO = 1024;
 export const MAX_UPLOAD = 4 * 1024 * 1024;
 
 export const PHOTO_TEXT = {
+  // The rules, in the photo sheet (device test, 5 Dec: rules and privacy belong to the upload flow, not the Profile page)
+  rules: "Use a photo that's fine for everyone to see. No nudity or sexual content, violence, hate or political content.",
+  sheetTitle: "Profile photo",
+  openAdd: "Profile photo. Add a photo",
+  openChange: "Profile photo. Change or remove your photo",
   add: "Add photo",
   change: "Change photo",
   remove: "Remove photo",
@@ -53,6 +58,9 @@ export const PHOTO_TEXT = {
   closed: "This account can't change its photo.",
   signedOut: "Sign in again, then try once more.",
   failed: "Your photo couldn't be saved. Your previous photo is unchanged. Try again.",
+  // automatic screening (#222 design, decided): a refused photo is not a failure to retry; the server's neutral
+  // sentence is shown, this only if it sends none
+  refused: "This photo can't be used. Your previous photo is unchanged. You can choose another one.",
   removeFailed: "Your photo couldn't be removed. Try again.",
   removeUnconfirmed: "We couldn't confirm whether your photo was removed. Check your profile again in a moment.",
   saved: "Photo saved.",
@@ -122,6 +130,8 @@ export async function uploadPhoto(file: Prepared, d: UploadDeps, forUser: string
   if (r.status === 415) return { ok: false, message: PHOTO_TEXT.notImage };
   if (r.status === 429) return { ok: false, message: said ?? PHOTO_TEXT.tooMany };
   if (r.status === 503) return { ok: false, message: PHOTO_TEXT.paused };    // refused before storing: not "unconfirmed", no retry
+  // #222: 422 = screening refused the photo; 409 = removed (or hidden) while it was being checked. Nothing stored.
+  if (r.status === 422 || r.status === 409) return { ok: false, message: said ?? PHOTO_TEXT.refused };
   return { ok: false, message: PHOTO_TEXT.failed };
 }
 
