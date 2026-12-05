@@ -1050,6 +1050,19 @@ wait
 check service "99m only one of the two got the last spot"           "select count(*) from match_players where match_id='$LS' and status='accepted';" 3
 check service "99n and the match closed itself as full"             "select status||'/'||closed_reason from matches where id='$LS';" "closed/full"
 
+# the organiser accepts two pending requests for the last spot at once (two tabs or two devices): the match row lock
+# decides; exactly one is accepted, the other is refused as full and stays pending (overnight review, 5 Dec)
+LA=$(mk 3 26)
+{ as_user $AHO; echo "select update_match('$LA', 3, null, null, 'approval', 'approval');"; } | $PSQL -q -d $DB >/dev/null
+$PSQL -q -d $DB -c "insert into match_players (match_id, profile_id, status) select '$LA', id, 'accepted' from profiles where id in ('$P2','$ADMIN');
+                    insert into match_players (match_id, profile_id, status) select '$LA', id, 'pending' from profiles where id in ('$P3','$P4');" >/dev/null
+{ as_user $AHO; echo "begin; select pg_sleep(0.1); select decide_join('$LA', '$P3', true); commit;"; } | $PSQL -q -d $DB >/dev/null 2>&1 &
+{ as_user $AHO; echo "begin; select pg_sleep(0.1); select decide_join('$LA', '$P4', true); commit;"; } | $PSQL -q -d $DB >/dev/null 2>&1 &
+wait
+check service "99o two accepts for the last spot at once: exactly one gets it" "select count(*) from match_players where match_id='$LA' and status='accepted';" 3
+check service "99p the other request is still pending, not lost or doubled"  "select count(*) from match_players where match_id='$LA' and status='pending';" 1
+check service "99q and the match closed itself as full"                       "select status||'/'||closed_reason from matches where id='$LA';" "closed/full"
+
 echo "--- AI. pay at the desk (Phase 10)"
 CB=$($PSQL -At -q -d $DB -c "select id from clubs where slug='batroun'" | head -1)
 check service "100a existing clubs keep paying in the app"          "select payment_mode from clubs where id='$CB';" "simulated"
