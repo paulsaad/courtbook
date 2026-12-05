@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text as RNText, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useWindowInsets } from "../lib/insets";
 import { Image } from "expo-image";
 import { Button } from "./Button";
 import { Icon } from "./Icon";
@@ -47,7 +47,7 @@ export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
   if (openFor !== userId) { setOpenFor(userId); setOpen(false); setBusy(false); }   // another account: the sheet closes
   const me = useMyPhoto(userId).data;
   const has = !!me && (me.approved != null || me.pending != null);
-  const insets = useSafeAreaInsets();
+  const insets = useWindowInsets();   // a Modal sheet covers the bars: the phone's real edges (lib/insets.ts)
   const close = () => { if (!busy) setOpen(false); };
   return (
     <>
