@@ -150,3 +150,19 @@ describe("a provider that has never heard of an attempt (\"unknown\")", () => {
     expect(calls[0].args.p_result).toBe("pending");
   });
 });
+
+describe("refunds owed back for too long (payment readiness, 5 Dec)", () => {
+  const clean = { other_provider_attempts: 0, overdue_attempts: 0, oldest_unresolved: null, open_issues: 0, reconciled_until: new Date(Date.now() - 60_000).toISOString() };
+  const run = async (health: Record<string, unknown>) => {
+    const { rpc } = db((fn) => (fn === "payment_reconciliation_health" ? { data: [health] } : fn === "attempts_to_check" ? { data: [] } : { data: "t" }));
+    return runPaymentReconciliation(rpc, new FakeGateway(), { now: new Date() });
+  };
+  it("a fee owed back for more than 48 hours makes the run need attention (refunds_overdue)", async () => {
+    expect((await run({ ...clean, refunds_overdue: 2, oldest_refund_due: "2026-12-01T00:00:00Z" })).problems).toContain("refunds_overdue");
+  });
+  it("none overdue, or a database before the draft (no column): no such problem", async () => {
+    expect((await run({ ...clean, refunds_overdue: 0 })).problems).not.toContain("refunds_overdue");
+    expect((await run(clean)).problems).not.toContain("refunds_overdue");
+  });
+});
+

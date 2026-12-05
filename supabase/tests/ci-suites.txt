@@ -35,3 +35,4 @@ races/photo_preapproval.sh
 privileges/table_privileges.sh
 privileges/live_checks.sh
 apple/apple_tokens.sh
+payments/refund_backlog.sh
