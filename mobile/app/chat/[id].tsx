@@ -14,7 +14,7 @@ import { useOnline } from "../../lib/online";
 import { useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
 
-import { useActivity, useMarkRead } from "../../lib/activity";
+import { useMarkGameRead } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
@@ -50,8 +50,8 @@ export default function Chat() {
   const photos = useMatchPhotoVersions(id, signedIn && member);
   const actions = useChatActions(id ?? "", me, null);
   const gameActions = useGameActions(id ?? "", { available: CHAT_AVAILABLE });
-  const activity = useActivity({ signedIn });
-  useMarkRead(chat.data ? activity.data : undefined, id);
+  // every unread notice of this game, on the server (not only the newest 50 loaded here), and the bell's count after
+  useMarkGameRead(id, !!chat.data, signedIn);
   const [text, setText] = useState("");
   // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
   // ended), it starts empty. The same account keeps its words.

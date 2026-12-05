@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { formatInTimeZone } from "date-fns-tz";
 import { supabase } from "./supabase";
+import { cacheGeneration } from "./cacheGeneration";
 import type { IconName } from "../components/Icon";
 
 /**
@@ -50,6 +51,23 @@ export function usePhotoDecisionRefresh(rows: Notice[] | undefined) {
   }, [latest, qc]);
 }
 
+/**
+ * The red count on the Home bell (5 Dec decision: the only unread indicator in the app's navigation). Every unread notice
+ * of the signed-in player, not only the newest 50 the list loads (Main's contract, docs/notifications/CONTRACT.md §1).
+ * A count-only request on the existing table (RLS: own rows), the same number as the future unread_notice_count (0115),
+ * which needs no migration. Small: no rows are sent. It lives under the Activity key, so every refresh of Activity
+ * (marking read, Realtime, pull) refreshes it too. Polled every 60 s only while the bell is on screen.
+ */
+export const unreadKey = ["activity", "unread"] as const;
+export async function fetchUnreadCount(): Promise<number> {
+  const { count, error } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
+  if (error) throw error;
+  return count ?? 0;
+}
+export function useUnreadCount({ signedIn }: { signedIn: boolean }) {
+  return useQuery({ queryKey: unreadKey, enabled: signedIn, staleTime: 30_000, refetchInterval: 60_000, refetchOnWindowFocus: "always", queryFn: fetchUnreadCount });
+}
+
 /** "99+" above 99, nothing at 0. */
 export function badgeText(n: number): string | null {
   return n <= 0 ? null : n > 99 ? "99+" : String(n);
@@ -74,10 +92,15 @@ export type NoticeTarget =
 /** Photo decisions (0111) open Profile, where the photo's current state is read from the server (never from the notice). */
 export const PHOTO_NOTICE_KINDS = ["photo_approved", "photo_declined"] as const;
 
+const BOOKING_NOTICE_KINDS = new Set(["booking_cancelled", "booking_changed", "booking_confirmed"]);
+
 export function noticeTarget(n: Pick<Notice, "kind" | "match_id">): NoticeTarget | null {
   // M12 (0114): a booking cancelled because of a problem on MatchSlot's side. Notices carry no booking id, so it opens
   // the player's bookings, where the cancelled booking and its refund are shown.
   if (n.kind === "booking_cancelled_platform") return { pathname: "/bookings", params: {}, hint: "Opens your bookings" };
+  // the player's own booking changed by the club or confirmed by the server (0115, contract §2): Bookings until the
+  // notice's booking_id is read (it needs 0115's column); a booking notice of a game has match_id and opens the game
+  if (BOOKING_NOTICE_KINDS.has(n.kind) && !n.match_id) return { pathname: "/bookings", params: {}, hint: "Opens your bookings" };
   if ((PHOTO_NOTICE_KINDS as readonly string[]).includes(n.kind)) return { pathname: "/profile", params: {}, hint: "Opens your profile" };
   if (!n.match_id) return null;
   if (n.kind === "match_message") return { pathname: "/chat/[id]", params: { id: n.match_id }, hint: "Opens the chat" };
@@ -131,7 +154,9 @@ export function kindIcon(kind: string): IconName {
   switch (kind) {
     case "join_request": case "player_joined": return "players";
     case "join_accepted": case "photo_approved": return "check";
-    case "join_declined": case "player_removed": case "match_cancelled": case "photo_declined": case "booking_cancelled_platform": return "close";
+    case "join_declined": case "player_removed": case "match_cancelled": case "photo_declined": case "booking_cancelled_platform": case "booking_cancelled": return "close";
+    case "booking_confirmed": return "check";
+    case "booking_changed": return "clock";
     case "player_left": return "back";
     case "match_message": return "chat";
     case "booking_moved": case "match_full_waiting": return "clock";
@@ -161,6 +186,49 @@ export async function markRead(qc: QueryClient, ids: string[], rpc = (fn: string
   if (error) return;
   const now = new Date().toISOString();
   qc.setQueryData<Notice[]>(activityKey, (rows) => rows?.map((r) => (ids.includes(r.id) && !r.read_at ? { ...r, read_at: now } : r)));
+  void qc.invalidateQueries({ queryKey: unreadKey });   // the bell's count is the server's, read again
+}
+
+/**
+ * Opening a game or its chat marks ALL that game's unread notices read on the server, including ones this phone has not
+ * loaded (contract §3, the method to use until mark_notices_read_for ships with 0115): this game's unread ids, read
+ * under the player's own session, then mark_notifications_read. Other devices see it on their next refresh.
+ * Only if the account is still the same afterwards (cache generation): an old answer never touches another account.
+ */
+export async function markGameRead(qc: QueryClient, matchId: string, deps: {
+  unreadIds: (matchId: string) => Promise<string[]>;
+  rpc: (fn: string, args: object) => PromiseLike<{ error: unknown }>;
+  generation: () => number;
+} = liveMarkDeps()) {
+  const gen = deps.generation();
+  let ids: string[];
+  try { ids = await deps.unreadIds(matchId); } catch { return; }       // best effort: the next visit tries again
+  if (ids.length === 0 || gen !== deps.generation()) return;
+  await markRead(qc, ids, (fn, args) => deps.rpc(fn, args) as never);
+}
+function liveMarkDeps() {
+  return {
+    unreadIds: async (matchId: string) => {
+      const { data, error } = await supabase.from("notifications").select("id").eq("match_id", matchId).is("read_at", null);
+      if (error) throw error;
+      return ((data ?? []) as { id: string }[]).map((r) => r.id);
+    },
+    rpc: (fn: string, args: object) => supabase.rpc(fn, args),
+    generation: () => cacheGeneration(),
+  };
+}
+
+/**
+ * On a game or chat screen: mark the game's notices read when it opens, and again whenever the bell's count changes
+ * while the player is looking at it (a new message notice arriving for this game is read at once).
+ */
+export function useMarkGameRead(matchId: string | undefined, ready: boolean, signedIn: boolean) {
+  const qc = useQueryClient();
+  const count = useUnreadCount({ signedIn }).data;
+  useEffect(() => {
+    if (!matchId || !ready || !signedIn) return;
+    void markGameRead(qc, matchId);
+  }, [matchId, ready, signedIn, count, qc]);
 }
 
 /** Unread ids among `rows` (optionally only one game's), each marked once per screen visit. */

@@ -12,8 +12,9 @@ import { gameKeys } from "./games";
  *
  * Not a second notification system: the `notifications` table stays the one source, read as before (lib/activity.ts).
  * This only tells the app WHEN to read it again: a Supabase Realtime subscription to the signed-in player's own rows
- * (the table's RLS, "notifications: own read", decides what each subscriber may receive), and on any change the cached
- * Activity, and the game and chat it names, are marked stale and read again through the usual queries.
+ * (the table's RLS, "notifications: own read", decides what each subscriber may receive). On a new or refreshed notice,
+ * Activity, the bell's count and the game and chat it names are marked stale and read again through the usual queries;
+ * a notice marked read on any device refreshes Activity and the count (read state is the server's, the same everywhere).
  *
  * - One channel, only while the app is in the foreground and someone is signed in; closed in the background and on
  *   sign-out or an account switch (no battery use in the background).
@@ -24,7 +25,7 @@ import { gameKeys } from "./games";
  */
 export const DEBOUNCE_MS = 400;
 
-type Change = { new?: { match_id?: string | null; kind?: string } | null };
+type Change = { eventType?: string; new?: { match_id?: string | null; kind?: string; read_at?: string | null } | null };
 type Channel = { on: (...a: unknown[]) => Channel; subscribe: (cb?: (status: string) => void) => Channel };
 export type RealtimeDeps = {
   channel: (name: string) => Channel;
@@ -59,14 +60,19 @@ export function watchActivity(userId: string, qc: QueryClient, d: RealtimeDeps =
   };
   const changed = (p: Change) => {
     if (!alive) return;
+    // A new notice, or one the server refreshed (still unread: e.g. a booking changed again), may change the game and
+    // chat it names. A notice marked read (here or on another device) changes only Activity and the bell's count.
     const m = p?.new?.match_id;
-    if (m) { games.add(m); if (p.new?.kind === "match_message") chats.add(m); }
+    const fresh = p?.eventType !== "UPDATE" || p?.new?.read_at == null;
+    if (m && fresh) { games.add(m); if (p.new?.kind === "match_message") chats.add(m); }
     if (timer === null) timer = d.setTimer(flush, DEBOUNCE_MS);
   };
   const start = () => {
     if (ch || !alive) return;
     ch = d.channel(`activity:${userId}`)
+      // INSERT: a new notice. UPDATE: read on any device (read_at), or refreshed by the server. Players cannot delete.
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "notifications", filter: `profile_id=eq.${userId}` }, changed)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "notifications", filter: `profile_id=eq.${userId}` }, changed)
       .subscribe();
   };
   const pause = () => {

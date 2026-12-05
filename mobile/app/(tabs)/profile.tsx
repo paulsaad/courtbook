@@ -21,7 +21,6 @@ import { Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { Segmented } from "../../components/Segmented";
 import { Icon } from "../../components/Icon";
-import { badgeText, unreadCount, useActivity } from "../../lib/activity";
 import { FAULT_LABEL, currentFault, faultsAvailable, setFault, subscribeFault, type Fault } from "../../lib/testFaults";
 import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../../lib/crash";
 import { useSafety } from "../../lib/safety";
@@ -40,17 +39,13 @@ import { STAGING_APP_NAME } from "../../lib/brand";
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
  * ID matches what the Mobile update workflow printed.
  */
-/** Profile → Activity, with the unread count in words and as a badge (§4.7). */
+/** Profile → Activity: another way in, without a count (5 Dec decision: the Home bell is the only unread indicator). */
 function ActivityLink() {
-  const q = useActivity({ signedIn: true });
-  const n = unreadCount(q.data);
-  const badge = badgeText(n);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={n ? `Activity, ${n} unread` : "Activity"} onPress={() => router.push("/activity")}
+    <Pressable accessibilityRole="button" accessibilityLabel="Activity" onPress={() => router.push("/activity")}
                style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-activity">
       <Icon name="bell" size={22} color={color.cedarDeep} />
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Activity</Text>
-      {badge ? <View style={styles.badge}><Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.badgeText}>{badge}</Text></View> : null}
       <Icon name="chevronRight" size={20} color={color.muted} />
     </Pressable>
   );
@@ -295,8 +290,6 @@ const styles = StyleSheet.create({
   previewLink: { minHeight: 48, justifyContent: "center", alignItems: "center" },
   activity: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 8 },
   activityText: { ...text.label, flex: 1, color: color.ink, fontSize: 16 },
-  badge: { minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.redInk },
-  badgeText: { color: color.onDark, fontSize: 13, fontFamily: font.bold },
   previewText: { ...text.label, color: color.cedarDeep },
   stacked: { gap: 2 },
   longValue: { fontFamily: font.semibold, fontSize: 14, lineHeight: 19, color: color.ink, fontVariant: ["tabular-nums"] },

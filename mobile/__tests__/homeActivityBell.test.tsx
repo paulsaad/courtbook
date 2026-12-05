@@ -4,7 +4,11 @@
  * Also the Home slogan stays on one line (iPhone test, 5 Dec).
  */
 const mockRows = { current: [] as unknown[] };
-const mockFrom = jest.fn(() => ({ select: () => ({ order: () => ({ limit: async () => ({ data: mockRows.current, error: null }) }) }) }));
+const mockCount = { current: 0 };
+// the bell reads the server's count: select("id", { count: "exact", head: true }).is("read_at", null)
+const mockFrom = jest.fn(() => ({ select: (_c: string, o?: { head?: boolean }) => (o?.head
+  ? { is: async () => ({ count: mockCount.current, error: null }) }
+  : { order: () => ({ limit: async () => ({ data: mockRows.current, error: null }) }) }) }));
 jest.mock("../lib/supabase", () => ({ supabase: { from: (...a: unknown[]) => (mockFrom as (...x: unknown[]) => unknown)(...a), rpc: jest.fn() } }));
 const mockPush = jest.fn();
 const mockFocus: (() => void)[] = [];
@@ -15,19 +19,18 @@ import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { ActivityBell } from "../components/ActivityBell";
 import { HomeBrand } from "../components/Brand";
-import { activityKey, type Notice } from "../lib/activity";
+import { unreadKey } from "../lib/activity";
 
-const n = (id: string, read: boolean): Notice => ({ id, kind: "join_accepted", match_id: "m1", body: "You're in", created_at: "2026-12-05T10:00:00Z", read_at: read ? "2026-12-05T11:00:00Z" : null });
-async function show(rows: Notice[] | undefined) {
+async function show(count: number | undefined) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  if (rows) qc.setQueryData(activityKey, rows, { updatedAt: Date.now() + 864e5 });
+  if (count !== undefined) qc.setQueryData(unreadKey, count, { updatedAt: Date.now() + 864e5 });
   const r = await render(<QueryClientProvider client={qc}><ActivityBell /></QueryClientProvider>);
   return { qc, r };
 }
 beforeEach(() => { mockPush.mockClear(); mockUser.id = "amira"; });
 
 it("unread notices: the bell with a red count; tap opens Activity", async () => {
-  await show([n("a", false), n("b", false), n("c", true)]);
+  await show(2);
   expect(screen.getByTestId("home-activity-badge")).toBeTruthy();
   expect(screen.getByText("2")).toBeTruthy();
   expect(screen.getByLabelText("Activity, 2 unread")).toBeTruthy();
@@ -36,14 +39,15 @@ it("unread notices: the bell with a red count; tap opens Activity", async () => 
 });
 
 it("everything read: the bell stays, no red badge", async () => {
-  await show([n("a", true)]);
+  await show(0);
   expect(screen.getByTestId("home-activity-bell")).toBeTruthy();
   expect(screen.queryByTestId("home-activity-badge")).toBeNull();
   expect(screen.getByLabelText("Activity")).toBeTruthy();
 });
 
-it("many unread: capped at 99+", async () => {
-  await show(Array.from({ length: 50 }, (_, i) => n(`x${i}`, false)).concat(Array.from({ length: 60 }, (_, i) => n(`y${i}`, false))));
+// 5 Dec review: every unread notice counts, not only the newest 50 the list loads (the server's count)
+it("many unread (beyond the 50 the list loads): the server's count, capped at 99+", async () => {
+  await show(140);
   expect(screen.getByText("99+")).toBeTruthy();
 });
 
@@ -54,10 +58,10 @@ it("signed out: no bell (Activity needs an account)", async () => {
 });
 
 it("account switch: the count is the new account's own (the shared cache is cleared on a switch)", async () => {
-  const { qc, r } = await show([n("a", false), n("b", false)]);
+  const { qc, r } = await show(2);
   expect(screen.getByText("2")).toBeTruthy();
   qc.clear(); mockUser.id = "karim";                 // what SessionProvider does when the person changes
-  qc.setQueryData(activityKey, [n("k", true)], { updatedAt: Date.now() + 864e5 });
+  qc.setQueryData(unreadKey, 0, { updatedAt: Date.now() + 864e5 });
   await r.rerender(<QueryClientProvider client={qc}><ActivityBell /></QueryClientProvider>);
   expect(screen.queryByTestId("home-activity-badge")).toBeNull();
   expect(screen.queryByText("2")).toBeNull();
@@ -72,8 +76,8 @@ it("the Home slogan is one row that never wraps, with its text growth capped", a
 
 it("back in the foreground: the count is read again at once, even if the last read was moments ago", async () => {
   mockFrom.mockClear();
-  mockRows.current = [n("a", false), n("b", false), n("c", false)];
-  await show([n("a", false)]);   // fresh in the cache (updatedAt in the future): nothing read yet
+  mockCount.current = 3;
+  await show(1);   // fresh in the cache (updatedAt in the future): nothing read yet
   expect(screen.getByText("1")).toBeTruthy();
   expect(mockFrom).not.toHaveBeenCalled();
   await act(async () => { focusManager.setFocused(false); });

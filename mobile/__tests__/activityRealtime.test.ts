@@ -7,15 +7,15 @@ import { QueryClient } from "@tanstack/react-query";
 import { DEBOUNCE_MS, watchActivity, type RealtimeDeps } from "../lib/activityRealtime";
 
 function harness(state = "active") {
-  const channels: { name: string; filter?: unknown; cb?: (p: unknown) => void; removed: boolean }[] = [];
+  const channels: { name: string; filter?: unknown; filters: unknown[]; cb?: (p: unknown) => void; removed: boolean }[] = [];
   const timers: { fn: () => void; id: number }[] = [];
   let id = 0;
   let listener: (s: string) => void = () => {};
   const d: RealtimeDeps = {
     channel: (name) => {
-      const c = { name, removed: false } as (typeof channels)[number];
+      const c = { name, removed: false, filters: [] } as unknown as (typeof channels)[number];
       channels.push(c);
-      const api = { on: (_t: unknown, f: unknown, cb: (p: unknown) => void) => { c.filter = f; c.cb = cb; return api; }, subscribe: () => api };
+      const api = { on: (_t: unknown, f: unknown, cb: (p: unknown) => void) => { c.filter ??= f; c.filters.push(f); c.cb = cb; return api; }, subscribe: () => api };
       return api as never;
     },
     remove: () => { const open = channels.filter((c) => !c.removed); open[open.length - 1].removed = true; },
@@ -33,7 +33,10 @@ it("subscribes to the player's own rows only, in the foreground", () => {
   const h = harness();
   watchActivity("amira", h.qc, h.d);
   expect(h.channels).toHaveLength(1);
-  expect(h.channels[0].filter).toEqual({ event: "INSERT", schema: "public", table: "notifications", filter: "profile_id=eq.amira" });
+  expect(h.channels[0].filters).toEqual([
+    { event: "INSERT", schema: "public", table: "notifications", filter: "profile_id=eq.amira" },
+    { event: "UPDATE", schema: "public", table: "notifications", filter: "profile_id=eq.amira" },
+  ]);
 });
 
 it("a burst of new notices is one read of Activity, plus the games and chats they name", () => {
@@ -83,4 +86,20 @@ it("stopped (sign-out or another account): the channel closes, and a late event 
   expect(h.inv).not.toHaveBeenCalled();
   h.setState("active");
   expect(h.channels).toHaveLength(1);                        // the stopped watcher never opens another
+});
+
+// 5 Dec review: read state is the server's: a notice read on another device (UPDATE, read_at set) refreshes Activity and
+// the bell's count only; a refreshed unread notice (UPDATE, read_at null) also refreshes the game it names.
+it("UPDATE marked read elsewhere: Activity and count only; UPDATE refreshed unread: also the game", () => {
+  const h = harness();
+  watchActivity("amira", h.qc, h.d);
+  h.channels[0].cb!({ eventType: "UPDATE", new: { match_id: "m1", kind: "match_message", read_at: "2026-12-05T10:00:00Z" } });
+  h.fire();
+  let keys = h.inv.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
+  expect(keys).toEqual(['["activity"]']);
+  h.inv.mockClear();
+  h.channels[0].cb!({ eventType: "UPDATE", new: { match_id: "m2", kind: "booking_moved", read_at: null } });
+  h.fire();
+  keys = h.inv.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
+  expect(keys).toEqual(['["activity"]', '["game","m2"]']);
 });
