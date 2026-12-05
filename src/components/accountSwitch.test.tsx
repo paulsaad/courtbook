@@ -21,7 +21,6 @@ const db = vi.hoisted(() => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: db.user } }) },
-    rpc: async () => ({ data: { notices: db.unread[db.user?.id ?? ""] ?? 0, messages: 0 }, error: null }),   // the caller's own counts
     from: (table: string) => ({
       select: () => ({
         eq: (_c: string, id: string) => table === "notifications"
@@ -41,7 +40,7 @@ import TabBar from "./TabBar";
 const RANA = { id: "rana", email: "rana@example.com" }, NEW = { id: "new", email: "new@example.com" };
 const openMenu = () => fireEvent.click(document.querySelector('header button[aria-haspopup="menu"]')!);
 const menuText = () => document.querySelector('[role="menu"]')?.textContent ?? "";
-const badge = () => { const l = document.querySelector('header a[href="/notifications"]')?.getAttribute("aria-label"); return l && l !== "Notifications" ? l : null; };
+const badge = () => document.querySelector('nav.fixed.bottom-0 a[href="/profile"]')?.getAttribute("aria-label") ?? null;
 
 beforeEach(() => {
   db.user = RANA; db.names = { rana: "Rana Haddad", new: null }; db.unread = { rana: 3, new: 0 }; db.failName = new Set(); db.hold = null; nav.path = "/";
@@ -56,7 +55,7 @@ async function switchTo(u: U | null, rerender: (ui: React.ReactElement) => void)
 describe("account menu and badge follow the signed-in identity", () => {
   it("established account → new account without a name: name, email and count are reset, initials from the email", async () => {
     const { rerender } = render(<TabBar />);
-    await waitFor(() => expect(badge()).toBe("Notifications, 3 unread"));
+    await waitFor(() => expect(badge()).toBe("Profile, 3 unread notifications"));
     openMenu(); expect(menuText()).toContain("Rana Haddad");
     await switchTo(NEW, rerender);
     await waitFor(() => expect(badge()).toBeNull());
@@ -69,7 +68,7 @@ describe("account menu and badge follow the signed-in identity", () => {
 
   it("a failed profile read for the new account shows its email alone, never the previous name", async () => {
     const { rerender } = render(<TabBar />);
-    await waitFor(() => expect(badge()).toBe("Notifications, 3 unread"));
+    await waitFor(() => expect(badge()).toBe("Profile, 3 unread notifications"));
     db.failName.add("new");
     await switchTo(NEW, rerender);
     openMenu();
@@ -92,10 +91,10 @@ describe("account menu and badge follow the signed-in identity", () => {
 
   it("signing out clears the account; signing in again as the same person shows their own details", async () => {
     const { rerender } = render(<TabBar />);
-    await waitFor(() => expect(badge()).toBe("Notifications, 3 unread"));
+    await waitFor(() => expect(badge()).toBe("Profile, 3 unread notifications"));
     await switchTo(null, rerender);
     await waitFor(() => expect(document.querySelector('header a[href="/login"]')).toBeTruthy());
     await switchTo(RANA, rerender);
-    await waitFor(() => expect(badge()).toBe("Notifications, 3 unread"));
+    await waitFor(() => expect(badge()).toBe("Profile, 3 unread notifications"));
   });
 });

@@ -9,7 +9,6 @@ import MatchActions from "./MatchActions";
 import MatchChat from "./MatchChat";
 import NoticesRead from "./NoticesRead";
 import { markGameNoticesRead } from "@/lib/noticeRead";
-import { loadThread } from "@/lib/chatRead";
 import { type MatchRow } from "@/components/MatchBoard";
 import { GameHero } from "@/components/GameHero";
 import Avatar from "@/components/Avatar";
@@ -34,11 +33,9 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
   // finished means the match has ended, not merely started (same rule as hide_match)
   const endsAt = m.end_at ? new Date(m.end_at).getTime() : new Date(m.start_at).getTime() + 3 * 60 * 60 * 1000;
   const finished = endsAt < nowMs();
-  // the thread with its sequence numbers (0121), or the old list before 0121; a failed read stops the page (W1)
-  const thread = member ? await loadThread(supabase as never, id) : { rows: [], numbered: false };
   const [{ data: people }, { data: msgs }, { data: hidden }, { data: sportRow }, { data: me }] = allLoaded(await Promise.all([
     supabase.rpc("match_participants", { p_match: id }),
-    Promise.resolve(thread.rows ? { data: thread.rows, error: null } : { data: null, error: { message: "the conversation" } }),
+    member ? supabase.rpc("match_messages_list", { p_match: id, p_after: null }) : Promise.resolve({ data: [] }),
       supabase.rpc("match_is_hidden", { p_match: id }),
     supabase.from("sports").select("name_en").eq("code", m.sport).maybeSingle(),   // the catalogue's name, even if since deactivated
     supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(),
@@ -75,7 +72,7 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
         )}
       </section>
       <MatchActions m={m} participants={participants} hasName={!!(me as { name?: string | null } | null)?.name} />
-      {member && m.status !== "cancelled" && <div id="chat" className="scroll-mt-24"><MatchChat matchId={id} meId={user.id} tz={tz} finished={finished} hidden={!!hidden} hasName={!!(me as { name?: string | null } | null)?.name} initial={(msgs ?? []) as { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean }[]} /></div>}
+      {member && m.status !== "cancelled" && <MatchChat matchId={id} meId={user.id} tz={tz} finished={finished} hidden={!!hidden} hasName={!!(me as { name?: string | null } | null)?.name} initial={(msgs ?? []) as { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean }[]} />}
     </main>
   );
 }

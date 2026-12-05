@@ -13,7 +13,7 @@ const calls: { fn: string; args: unknown }[] = [];
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ rpc: async (fn: string, args: unknown) => { calls.push({ fn, args }); return answers.shift() ?? { data: null, error: null }; } }),
 }));
-import ActivityList, { noticeHref, type Note } from "./ActivityList";
+import ActivityList, { type Note } from "./ActivityList";
 
 const note = (id: string, body: string, read = false): Note => ({ id, kind: "match_message", match_id: "m1", body, created_at: "2026-11-26T10:00:00Z", read_at: read ? "2026-11-26T10:01:00Z" : null });
 const initial = [note("a", "First"), note("b", "Second"), note("c", "Third", true)];
@@ -65,20 +65,5 @@ describe("Activity", () => {
     render(<ActivityList initial={initial} />);
     const links = screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/matches/m1");
     expect(links.map((a) => a.textContent?.startsWith("New: "))).toEqual([true, true, false]);
-  });
-});
-
-describe("where a notice opens (0115 booking notices, 5 Dec contract)", () => {
-  it("a game notice opens the game; a booking notice opens that booking; anything else opens Home", () => {
-    expect(noticeHref({ match_id: "m1", booking_id: null })).toBe("/matches/m1");
-    expect(noticeHref({ match_id: "m1", booking_id: "b1" })).toBe("/matches/m1");   // a game's booking: the game
-    expect(noticeHref({ match_id: null, booking_id: "b1" })).toBe("/bookings/b1");
-    expect(noticeHref({ match_id: null, booking_id: null })).toBe("/");
-    expect(noticeHref({ match_id: null })).toBe("/");
-    expect(noticeHref({ match_id: null, booking_id: null, kind: "notice_delivery_failed" })).toBe("/admin/notices");                               // before 0115: no booking_id column read
-  });
-  it("the list links a club-cancelled booking notice to the booking", () => {
-    render(<ActivityList initial={[{ id: "x", kind: "booking_cancelled", match_id: null, booking_id: "b9", body: "Batroun Club cancelled your booking for Mon 07 Dec, 10:00.", created_at: "2026-12-05T10:00:00Z", read_at: null }]} />);
-    expect(screen.getByRole("link").getAttribute("href")).toBe("/bookings/b9");
   });
 });
