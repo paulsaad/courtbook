@@ -6,7 +6,7 @@
 const mockFrom = jest.fn();
 jest.mock("../lib/supabase", () => ({ supabase: { from: (...a: unknown[]) => mockFrom(...a), rpc: jest.fn() } }));
 import { QueryClient } from "@tanstack/react-query";
-import { fetchUnreadCount, markGameRead, markRead, noticeTarget, unreadKey, activityKey, type Notice } from "../lib/activity";
+import { fetchUnreadCount, markGameRead, markRead, noticeTarget, unreadKey, activityKey, type MarkDeps, type Notice } from "../lib/activity";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -23,35 +23,39 @@ it("the bell's count is the server's, for every unread notice except chat messag
 });
 
 describe("marking read", () => {
-  const deps = (o: Partial<Parameters<typeof markGameRead>[2]> = {}) => ({
+  const deps = (o: Partial<MarkDeps> = {}): MarkDeps & { unreadIds: jest.Mock; rpc: jest.Mock; newerFromOthers: jest.Mock } => ({
     unreadIds: jest.fn(async () => ["n1", "n2", "n60"]),
+    newerFromOthers: jest.fn(async () => false),
     rpc: jest.fn(async () => ({ error: null })),
     generation: () => 1,
     ...o,
-  });
-  it("opening a game marks all its unread notices (also beyond the loaded 50), then the count is read again", async () => {
+  }) as never;
+  const refreshed = () => jest.fn(async () => true);
+  it("opening a game marks all its unread notices (also beyond the loaded 50) after reading the game again, then the count is read again", async () => {
     const qc = new QueryClient();
     const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
-    const d = deps();
-    await markGameRead(qc, "m1", d);
-    expect(d.unreadIds).toHaveBeenCalledWith("m1", "game");
+    const d = deps(); const refresh = refreshed();
+    await expect(markGameRead(qc, "m1", d, "game", { refresh })).resolves.toBe("marked");
+    expect(d.unreadIds).toHaveBeenCalledWith("m1", "game", null);
+    expect(refresh).toHaveBeenCalled();
+    expect(d.unreadIds.mock.invocationCallOrder[0]).toBeLessThan(refresh.mock.invocationCallOrder[0]);   // ids first, then the read
     expect(d.rpc).toHaveBeenCalledWith("mark_notifications_read", { p_ids: ["n1", "n2", "n60"] });
     expect(inv).toHaveBeenCalledWith({ queryKey: unreadKey });
   });
   it("nothing unread: nothing sent", async () => {
     const d = deps({ unreadIds: jest.fn(async () => []) });
-    await markGameRead(new QueryClient(), "m1", d);
+    await expect(markGameRead(new QueryClient(), "m1", d, "game", { refresh: refreshed() })).resolves.toBe("nothing");
     expect(d.rpc).not.toHaveBeenCalled();
   });
   it("the account changed while reading the ids: nothing is marked (an old answer never acts for another account)", async () => {
     let gen = 1;
     const d = deps({ generation: () => gen, unreadIds: jest.fn(async () => { gen = 2; return ["n1"]; }) });
-    await markGameRead(new QueryClient(), "m1", d);
+    await expect(markGameRead(new QueryClient(), "m1", d, "game", { refresh: refreshed() })).resolves.toBe("switched");
     expect(d.rpc).not.toHaveBeenCalled();
   });
   it("a failed read of the ids: nothing sent, nothing thrown (the next visit tries again)", async () => {
     const d = deps({ unreadIds: jest.fn(async () => { throw new Error("network"); }) });
-    await expect(markGameRead(new QueryClient(), "m1", d)).resolves.toBeUndefined();
+    await expect(markGameRead(new QueryClient(), "m1", d, "game", { refresh: refreshed() })).resolves.toBe("failed");
     expect(d.rpc).not.toHaveBeenCalled();
   });
   it("Activity's own marking updates the list at once and reads the count again; a refusal changes nothing", async () => {
@@ -106,14 +110,15 @@ describe("Messages and the bell never count the same thing", () => {
   it("only conversations the player can open count (organiser or accepted)", () => {
     const agenda = [{ kind: "match", id: "g1", role: "accepted" }, { kind: "match", id: "g2", role: "organizer" }, { kind: "match", id: "g3", role: "pending" }, { kind: "booking", id: "g4", role: "player" }];
     expect(unreadConversations(["g1", "g2", "g3", "g4", "g9"], agenda)).toBe(2);
-    expect(unreadConversations(["g1"], undefined)).toBe(0);   // not known yet: no number guessed
+    expect(unreadConversations(["g1"], undefined)).toBeNull();   // not known yet: no number, never a confirmed zero
+    expect(unreadConversations(undefined, agenda)).toBeNull();
   });
   it("the chat marks only its messages; the game screen everything else about the game", async () => {
-    for (const scope of ["chat", "game"] as const) {
-      const d = { unreadIds: jest.fn(async () => ["n1"]), rpc: jest.fn(async () => ({ error: null })), generation: () => 1 };
-      await markGameRead(new QueryClient(), "m1", d, scope);
-      expect(d.unreadIds).toHaveBeenCalledWith("m1", scope);
-    }
+    const d = { unreadIds: jest.fn(async () => ["n1"]), newerFromOthers: jest.fn(async () => false), rpc: jest.fn(async () => ({ error: null })), generation: () => 1 };
+    await markGameRead(new QueryClient(), "m1", d, "chat", { through: "2026-12-05T20:00:00.123456+00:00", me: "me" });
+    expect(d.unreadIds).toHaveBeenCalledWith("m1", "chat", "2026-12-05T20:00:00.123456+00:00");
+    await markGameRead(new QueryClient(), "m1", d, "game", { refresh: async () => true });
+    expect(d.unreadIds).toHaveBeenCalledWith("m1", "game", null);
   });
   it("marking read refreshes both counts", async () => {
     const qc = new QueryClient(); const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
