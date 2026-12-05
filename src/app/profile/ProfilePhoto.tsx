@@ -4,11 +4,11 @@ import { photoUrl } from "@/lib/playerPhoto/shared";
 import { UPLOAD_MAX, shrinkForUpload } from "@/lib/playerPhoto/shrink";
 import { createClient } from "@/lib/supabase/client";
 
-/** Texts shared with the app (#194): keep them identical there. */
+/** Texts shared with the app (#194): keep them identical there. Paul, 5 Dec: no explanatory paragraph under the photo
+ *  buttons (the one-time rules below are the only explanation, shown once). */
 export const PHOTO_TEXT = {
   pending: "Waiting for approval. Other players see your current photo, or your initials, until then.",
   declined: "Your new photo wasn't approved. You can choose another one.",
-  about: "Optional. New photos are checked automatically. Only you and the players in your games can see your photo.",
 };
 
 /** #222: the one-time photo rules, shown before the first upload (proposal §5.5; wording pending legal review). The app
@@ -131,7 +131,6 @@ export default function ProfilePhoto({ userId, initials, approved: approved0, pe
           </div>
         </section>
       )}
-      <p className="text-center text-xs text-muted">{PHOTO_TEXT.about}</p>
       {error && <p role="alert" className="text-center text-sm text-cedar">{error}</p>}
     </div>
   );

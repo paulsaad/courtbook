@@ -133,3 +133,11 @@ describe("#222: the one-time photo rules before the first upload", () => {
     expect(src(container)).toContain("v=7");
   });
 });
+
+describe("no explanatory paragraphs (Paul, 5 Dec)", () => {
+  it("the photo picker shows the picture and its buttons only; no explanation under them", () => {
+    const { container } = render(<ProfilePhoto userId="u" initials="RH" approved={null} />);
+    expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toEqual([]);
+    expect(container.textContent).not.toMatch(/checked automatically|can see your photo|Optional/);
+  });
+});

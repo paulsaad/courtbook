@@ -140,7 +140,10 @@ async function runAuthorised(): Promise<NextResponse> {
   // 0119: booking notices that could not be written at once (docs/notifications/CONTRACT.md). Independent of the
   // deletion work: its outcome is reported on its own (Sentry, notices_health) and never added to `problems`.
   // Before 0119 (nothing to deliver) the answer and the heartbeat are exactly as they were: no `notices` key.
-  const n = await bounded(NOTICE_MS, () => deliverNotices(deps, (key, code) => report(key, "booking", { code })));
+  const n = await bounded(NOTICE_MS, async () => {
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    return deliverNotices(createAdminClient({ timeoutMs: NOTICE_MS }), (key, code) => report(key, "booking", { code }));
+  });
   if (!n.done) await report("noticeRetryFailed", "booking", { code: n.reason });
   const notices: NoticeRun | "failed" | undefined = n.done ? (n.value.run ?? (n.value.skipped ? undefined : "failed")) : "failed";
   const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}), ...(notices ? { notices } : {}) };

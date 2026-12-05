@@ -46,4 +46,18 @@ select 'Q7 the platform-fault rule also supersedes a queued generic notice',
   case when exists (select 1 from pg_proc where proname = 'platform_fault_notice_only' and prosrc like '%update notice_outbox%') then 'OK' else 'STOP' end
 union all
 select 'Q8 queued notices right now (information)',
-  (select count(*)::text from notice_outbox where status = 'pending'), 'OK';
+  (select count(*)::text from notice_outbox where status = 'pending'), 'OK'
+union all
+select 'Q9 recovery is for admins only; pending notices are never removed by retention',
+  'escalated_notices anon ' || has_function_privilege('anon', 'public.escalated_notices()', 'execute')::text
+    || ', resolve service ' || has_function_privilege('service_role', 'public.resolve_notice(bigint, text)', 'execute')::text
+    || ', retention keeps pending ' || (select (prosrc like '%status in (''delivered'', ''superseded'', ''dropped'', ''resolved'')%')::text from pg_proc where proname = 'deliver_pending_notices'),
+  case when not has_function_privilege('anon', 'public.escalated_notices()', 'execute')
+        and not has_function_privilege('anon', 'public.resolve_notice(bigint, text)', 'execute')
+        and not has_function_privilege('anon', 'public.retry_notice_now(bigint)', 'execute')
+        and (select prosrc like '%status in (''delivered'', ''superseded'', ''dropped'', ''resolved'')%' from pg_proc where proname = 'deliver_pending_notices')
+        and (select prosrc like '%for update nowait%' from pg_proc where proname = 'put_booking_notice') then 'OK' else 'STOP' end
+union all
+select 'Q10 the two-indicator counts exist for signed-in players only',
+  'authenticated ' || has_function_privilege('authenticated', 'public.unread_notice_counts()', 'execute')::text || ', anon ' || has_function_privilege('anon', 'public.unread_notice_counts()', 'execute')::text,
+  case when has_function_privilege('authenticated', 'public.unread_notice_counts()', 'execute') and not has_function_privilege('anon', 'public.unread_notice_counts()', 'execute') then 'OK' else 'STOP' end;
