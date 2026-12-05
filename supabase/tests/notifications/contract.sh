@@ -14,9 +14,13 @@ trap '$PSQL -q -d postgres -c "drop database if exists courtbook_notify_contract
 
 P1=11111111-1111-1111-1111-111111111111; P2=22222222-2222-2222-2222-222222222222; P3=55555555-5555-4555-8555-555555555555
 STAFF=66666666-cccc-4ccc-8ccc-666666666666; ADMIN=33333333-3333-3333-3333-333333333333
-CLUB=2e5608c6-988e-4070-be9c-c69d9c8d72ba; TEN1=98cb79dc-47bd-4712-a8e9-8e846be3df61; TEN2=bcb222e7-52d3-4762-b47a-42c65139263a
+
 
 q()  { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
+# the seed gives clubs and courts new ids on every build: look them up
+CLUB=$(q "select id from clubs where slug = 'batroun'")
+TEN1=$(q "select id from courts where club_id = '$CLUB' and name = 'Tennis 1'"); TEN2=$(q "select id from courts where club_id = '$CLUB' and name = 'Tennis 2'")
+for v in "$CLUB" "$TEN1" "$TEN2"; do echo "$v" | grep -qE '^[0-9a-f-]{36}$' || { echo "fixture lookup failed: [$CLUB] [$TEN1] [$TEN2]"; exit 2; }; done
 as() { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "set role authenticated; set request.jwt.claim.sub = '$1'" -c "$2" 2>&1; }
 svc() { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "set role service_role; set request.jwt.claim.sub = ''" -c "$1" 2>&1; }
 at() { echo "(date_trunc('day', now() at time zone 'Asia/Beirut') + interval '$1 days' + time '$2') at time zone 'Asia/Beirut'"; }
