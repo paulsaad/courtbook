@@ -47,12 +47,6 @@ export const SAFE_MESSAGES = {
   appleTokenUnreadable: "account: stored Apple token could not be decrypted",
   appleTokenNotStored: "account: Apple token not stored",
   appleTokenKeyUnavailable: "account: Apple token key not configured on this server",
-  photoScreeningUnavailable: "photo: screening unavailable",
-  photoScreeningUnreadable: "photo: screening unreadable",
-  photoScreeningCapReached: "photo: daily screening cap reached",
-  noticeRetryFailed: "booking: notice retry run failed",
-  noticeDeliveryFailed: "booking: notice not delivered after every attempt",
-  noticesWaiting: "booking: notices waiting more than 30 minutes",
   testServer: "CourtBook monitoring test (server)",
   testBrowser: "CourtBook monitoring test (browser)",
 } as const;
@@ -90,7 +84,7 @@ export function safeText(text: unknown, exceptionType?: string): string {
 
 /** Every page and route of the website (src/app). Kept in step with the folders by monitoring.routes.test.ts. */
 export const ROUTES = [
-  "/", "/account-closed", "/admin", "/admin/clubs/[slug]", "/admin/deletions", "/admin/monitoring", "/admin/notices",
+  "/", "/account-closed", "/admin", "/admin/clubs/[slug]", "/admin/deletions", "/admin/monitoring",
   "/admin/payments", "/admin/photos", "/admin/reports", "/admin/sports", "/age", "/api/account/apple-delete",
   "/api/account/apple-delete/intent", "/api/account/apple-token", "/api/account/close", "/api/admin/delete-account",
   "/api/admin/photo-evidence/[id]", "/api/admin/photo-review/[profile]/[version]", "/api/club-media", "/api/health",

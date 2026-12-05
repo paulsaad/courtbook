@@ -7,19 +7,10 @@ import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { BOOKING_OFFLINE as OFFLINE, isNetworkFailure } from "@/lib/reserve";
 
-export type Note = { id: string; kind: string; match_id: string | null; booking_id?: string | null; body: string; created_at: string; read_at: string | null };
-
-/** Where a notice opens: its game; else its booking (0115 booking notices: cancelled, changed, confirmed by the club or
- *  the server); else Home. The booking page re-checks that the booking is the reader's own. */
-export function noticeHref(n: Pick<Note, "match_id" | "booking_id"> & { kind?: string }): string {
-  if (n.match_id) return `/matches/${n.match_id}`;
-  if (n.booking_id) return `/bookings/${n.booking_id}`;
-  if (n.kind === "notice_delivery_failed") return "/admin/notices";   // admins only (0119)
-  return "/";
-}
+export type Note = { id: string; kind: string; match_id: string | null; body: string; created_at: string; read_at: string | null };
 
 /** Activity with per-item delete and "Clear all". Only your own items — nobody else's activity is touched. */
-export default function ActivityList({ initial, title = "Notifications" }: { initial: Note[]; title?: "Notifications" | "Messages" }) {
+export default function ActivityList({ initial }: { initial: Note[] }) {
   const [rows, setRows] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -49,17 +40,17 @@ export default function ActivityList({ initial, title = "Notifications" }: { ini
   return (
     <>
       <div className="flex items-baseline justify-between">
-        <h1 className="text-[28px] font-bold tracking-[-0.02em] lg:text-[36px]">{title}</h1>
+        <h1 className="text-[28px] font-bold tracking-[-0.02em] lg:text-[36px]">Notifications</h1>
         {rows.length > 0 && (confirmClear
           ? <span className="flex gap-3 text-sm"><button disabled={busy} onClick={clearAll} className="font-semibold text-cedar">Clear all</button><button onClick={() => setConfirmClear(false)} className="text-muted">Cancel</button></span>
           : <button onClick={() => setConfirmClear(true)} className="text-sm text-muted">Clear all</button>)}
       </div>
       {problem && <p role="alert" className="rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{problem}</p>}
       <ul className="card divide-y divide-grid overflow-hidden">
-        {rows.length === 0 && <li className="p-6 text-center text-sm text-muted">{title === "Messages" ? "No messages yet. New messages in your games appear here." : "No notifications yet. Join requests, bookings and game changes appear here."} <Link href="/play" className="font-semibold text-turf">Find a game</Link></li>}
+        {rows.length === 0 && <li className="p-6 text-center text-sm text-muted">No notifications yet. Join requests, messages and game changes appear here. <Link href="/play" className="font-semibold text-turf">Find a game</Link></li>}
         {rows.map((n) => (
           <li key={n.id} className="flex items-start">
-            <Link href={noticeHref(n)} className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3 ${n.read_at ? "" : "bg-turf-soft/40"}`}>
+            <Link href={n.match_id ? `/matches/${n.match_id}` : "/"} className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3 ${n.read_at ? "" : "bg-turf-soft/40"}`}>
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cedar" style={{ opacity: n.read_at ? 0 : 1 }} aria-hidden="true" />
               <span className="min-w-0 flex-1">{!n.read_at && <span className="sr-only">New: </span>}<span data-body className={`block text-[15px] ${n.read_at ? "" : "font-semibold"}`}>{noticeText(n)}</span><span className="block text-xs text-muted">{formatInTimeZone(new Date(n.created_at), "Asia/Beirut", "EEE d MMM HH:mm")}</span></span>
             </Link>

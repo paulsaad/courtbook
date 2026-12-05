@@ -19,7 +19,7 @@ vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) },
     from: () => ({ select: () => ({ eq: () => ({ is: async () => ({ count: nav.unread }) }) }) }),
-    rpc: async (fn: string) => (fn === "unread_notice_counts" ? { data: { notices: nav.unread, messages: 0 }, error: null } : { data: null, error: null }),
+    rpc: async () => ({ data: null, error: null }),
   }),
 }));
 
@@ -59,11 +59,10 @@ describe("phone tab bar", () => {
     expect(contrast(color!, "#ffffff")).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("the Bell says how many notifications are unread; the Profile tab says nothing about them (Paul, 5 Dec)", async () => {
+  it("the Profile tab says how many notifications are unread", async () => {
     nav.unread = 2;
     render(<TabBar />);
-    expect((await screen.findAllByLabelText("Notifications, 2 unread")).length).toBeGreaterThan(0);
-    expect(screen.queryByLabelText(/Profile, \d+ unread/)).toBeNull();
+    expect(await screen.findByLabelText("Profile, 2 unread notifications")).toBeTruthy();
   });
 });
 

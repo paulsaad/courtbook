@@ -46,21 +46,6 @@ vi.mock("@/lib/supabase/admin", () => ({
   }),
 }));
 
-// #222: the provider is never called in tests; its verdict is set per test (the decision rule itself is tested in
-// src/lib/playerPhoto/screening.test.ts). The copy it receives is recorded.
-type Verdict = import("@/lib/playerPhoto/screening").ScreenOutcome;
-let verdict: Verdict;
-let screened: Buffer[];
-vi.mock("@/lib/playerPhoto/screening", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/playerPhoto/screening")>()),
-  screenPhoto: async (copy: Buffer) => { calls.push({ client: "app", fn: "PROVIDER" }); screened.push(copy); return verdict; },
-}));
-let reported: { key: string; code?: unknown }[];
-vi.mock("@/lib/report", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/report")>()),
-  report: async (key: string, _area: string, detail: { code?: unknown } = {}) => { reported.push({ key, code: detail.code }); },
-}));
-
 const { processPhoto } = await import("@/lib/playerPhoto/process");
 const shared = await import("@/lib/playerPhoto/shared");
 const upload = await import("./route");
@@ -90,9 +75,7 @@ function form(file: Blob | string | null, headers: Record<string, string> = { or
   return new Request(`${SITE}/api/player-photo`, { method: "POST", headers, body });
 }
 
-const OK_RPCS = () => ({ claim_photo_screening: { data: 7 }, take_photo_screening_unit: { data: true }, publish_player_photo: { data: 3 } });
-const FULL = ["service:claim_photo_screening", "service:take_photo_screening_unit", "app:PROVIDER", "service:publish_player_photo"];
-beforeEach(() => { calls = []; user = { id: ME }; userRpc = {}; serviceRpc = OK_RPCS(); appUser = { id: OTHER }; appRpc = {}; authAsked = 0; verdict = { outcome: "pass" }; screened = []; reported = []; });
+beforeEach(() => { calls = []; user = { id: ME }; userRpc = {}; serviceRpc = { set_player_photo: { data: 3 } }; appUser = { id: OTHER }; appRpc = {}; authAsked = 0; });
 
 describe("processPhoto", () => {
   it("re-encodes to a 256 px square WebP with no EXIF (GPS and owner gone)", async () => {
@@ -189,9 +172,7 @@ describe("formats: decided by the bytes, only JPEG, PNG and WebP (WP2.2)", () =>
     body.append("profile_id", OTHER); body.append("p_actor", OTHER);
     const res = await upload.POST(new Request(`${SITE}/api/player-photo`, { method: "POST", headers: { origin: SITE, "sec-fetch-site": "same-origin" }, body }));
     expect(res.status).toBe(200);
-    const withActor = calls.filter((c) => c.client === "service" && c.fn !== "take_photo_screening_unit");   // the cap names nobody
-    expect(withActor.length).toBe(2);
-    expect(withActor.every((c) => (c.args as { p_actor: string }).p_actor === ME)).toBe(true);
+    expect(calls.filter((c) => c.client === "service").every((c) => (c.args as { p_actor: string }).p_actor === ME)).toBe(true);
   });
 });
 
@@ -239,12 +220,10 @@ describe("POST /api/player-photo", () => {
     const input = await jpegWithGps();
     const res = await upload.POST(form(new Blob([new Uint8Array(input)], { type: "image/jpeg" })));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ version: 3, state: "approved" });
-    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(FULL);
+    expect(await res.json()).toEqual({ version: 3, state: "pending" });
+    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload", "service:set_player_photo"]);
     expect(calls[0].args).toEqual({ p_actor: ME });
-    expect(calls[1].args).toEqual({ p_cap: 500 });
-    const args = calls[3].args as { p_actor: string; p_ticket: number; p_image: string; p_width: number };
-    expect(args.p_ticket).toBe(7);   // the claim's ticket, unchanged
+    const args = calls[1].args as { p_actor: string; p_image: string; p_width: number };
     expect(args.p_actor).toBe(ME);
     expect(args.p_width).toBe(256);
     const stored = shared.fromPgBytea(args.p_image)!;
@@ -267,7 +246,7 @@ describe("POST /api/player-photo", () => {
   it("a non-image is 415 and nothing is written (the attempt still counts toward the limit)", async () => {
     const res = await upload.POST(form(new Blob(["not an image"], { type: "image/jpeg" })));
     expect(res.status).toBe(415);
-    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_screening"]);   // no cap unit, no provider
+    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload"]);
   });
   it("an upload over the cap is 413 and nothing is decoded or written", async () => {
     const res = await upload.POST(form(new Blob([new Uint8Array(shared.PHOTO.maxInput + 1)], { type: "image/jpeg" })));
@@ -278,16 +257,15 @@ describe("POST /api/player-photo", () => {
     expect((await upload.POST(form(null))).status).toBe(400);
   });
   // review requirement 3: the limit is the server's; refused before any decode
-  it.each([["too_many_uploads", 429], ["account_closed", 403], ["suspended", 403], ["uploads_paused", 503], ["rules_not_accepted", 403], ["something else", 500]])("the claim refuses %s → %i, before anything is decoded, screened or written", async (msg, status) => {
-    serviceRpc = { ...OK_RPCS(), claim_photo_screening: { error: { message: msg, code: "P0001" } } };
+  it.each([["too_many_uploads", 429], ["account_closed", 403], ["suspended", 403], ["something else", 500]])("upload limit check refuses %s → %i, before anything is written", async (msg, status) => {
+    serviceRpc = { claim_photo_upload: { error: { message: msg, code: "P0001" } }, set_player_photo: { data: 3 } };
     const res = await upload.POST(form(new Blob([new Uint8Array(await jpegWithGps(300, 300))])));
     expect(res.status).toBe(status);
-    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_screening"]);
-    if (msg === "rules_not_accepted") expect((await res.json()).error).toBe("Please accept the photo rules first.");
+    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload"]);
     if (msg === "too_many_uploads") expect((await res.json()).error).toMatch(/many times in the last hour/);
   });
-  it.each([["account_closed", 403], ["suspended", 403], ["uploads_paused", 503], ["rules_not_accepted", 403], ["superseded", 409], ["something else", 500]])("publication refusal %s → %i", async (msg, status) => {
-    serviceRpc = { ...OK_RPCS(), publish_player_photo: { error: { message: msg, code: "P0001" } } };
+  it.each([["account_closed", 403], ["suspended", 403], ["uploads_paused", 503], ["something else", 500]])("database refusal %s → %i", async (msg, status) => {
+    serviceRpc = { set_player_photo: { error: { message: msg, code: "P0001" } } };
     const res = await upload.POST(form(new Blob([new Uint8Array(await jpegWithGps(300, 300))])));
     expect(res.status).toBe(status);
   });
@@ -410,9 +388,9 @@ describe("app requests (Authorization: Bearer)", () => {
     const input = await jpegWithGps();
     const res = await upload.POST(appForm(new Blob([new Uint8Array(input)], { type: "image/jpeg" })));
     expect(res.status).toBe(200);
-    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(FULL);
+    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload", "service:set_player_photo"]);
     expect(calls[0].args).toEqual({ p_actor: OTHER });
-    const args = calls[3].args as { p_actor: string; p_image: string };
+    const args = calls[1].args as { p_actor: string; p_image: string };
     expect(args.p_actor).toBe(OTHER);
     const stored = shared.fromPgBytea(args.p_image)!;
     const meta = await sharp(stored).metadata();
@@ -450,12 +428,12 @@ describe("app requests (Authorization: Bearer)", () => {
     expect((await upload.POST(appForm(new Blob([new Uint8Array(shared.PHOTO.maxInput + 1)], { type: "image/jpeg" })))).status).toBe(413);
     expect(calls).toEqual([]);
     expect((await upload.POST(appForm(new Blob(["not an image"], { type: "image/jpeg" })))).status).toBe(415);
-    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_screening"]);
-    for (const [msg, status] of [["too_many_uploads", 429], ["account_closed", 403], ["suspended", 403], ["rules_not_accepted", 403]] as const) {
+    expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload"]);
+    for (const [msg, status] of [["too_many_uploads", 429], ["account_closed", 403], ["suspended", 403]] as const) {
       calls = [];
-      serviceRpc = { ...OK_RPCS(), claim_photo_screening: { error: { message: msg, code: "P0001" } } };
+      serviceRpc = { claim_photo_upload: { error: { message: msg, code: "P0001" } } };
       expect((await upload.POST(appForm(new Blob([new Uint8Array(await jpegWithGps(300, 300))])))).status).toBe(status);
-      expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_screening"]);
+      expect(calls.map((c) => `${c.client}:${c.fn}`)).toEqual(["service:claim_photo_upload"]);
     }
   });
   it("removal runs as the token's player (the database's own rules), never the service key or the cookie", async () => {
@@ -549,98 +527,9 @@ describe("GET /api/admin/photo-review/[profile]/[version] (0111)", () => {
 
 describe("0111 forward recovery: uploads paused", () => {
   it("503 with a plain message; the current photo is said to be unchanged", async () => {
-    serviceRpc = { ...OK_RPCS(), publish_player_photo: { error: { message: "uploads_paused" } } };
+    serviceRpc = { set_player_photo: { error: { message: "uploads_paused" } } };
     const res = await upload.POST(form(new Blob([await jpegWithGps(400, 400)], { type: "image/jpeg" })));
     expect(res.status).toBe(503);
     expect((await res.json()).error).toBe("New photos are paused for now. Your current photo hasn't changed. Please try again later.");
-  });
-});
-
-describe("#222 automatic screening in the upload route", () => {
-  const send = async () => upload.POST(form(new Blob([new Uint8Array(await jpegWithGps(1200, 900))], { type: "image/jpeg" })));
-  const seq = () => calls.map((c) => `${c.client}:${c.fn}`);
-
-  it("a clean pass is published at once; the provider got the same crop at 640 px, as JPEG, never the upload", async () => {
-    const res = await send();
-    expect(res.status).toBe(200);
-    expect(seq()).toEqual(FULL);
-    const m = await sharp(screened[0]).metadata();
-    expect([m.width, m.height, m.format]).toEqual([640, 640, "jpeg"]);
-    expect(m.exif).toBeUndefined();
-  });
-
-  it("flagged: 422 with the neutral message, nothing published, nothing reported", async () => {
-    verdict = { outcome: "flagged" };
-    const res = await send();
-    expect(res.status).toBe(422);
-    expect((await res.json()).error).toBe("We couldn't use this photo. Please choose another one.");
-    expect(seq()).toEqual(FULL.slice(0, 3));
-    expect(reported).toEqual([]);
-  });
-
-  it.each([
-    [{ outcome: "unavailable", why: "timeout" }, "photoScreeningUnavailable", "timeout"],
-    [{ outcome: "unavailable", why: "http_503" }, "photoScreeningUnavailable", "http_503"],
-    [{ outcome: "unreadable", why: "racy_value" }, "photoScreeningUnreadable", "racy_value"],
-    [{ outcome: "not_configured" }, "photoScreeningUnavailable", "not_configured"],
-  ] as [Verdict, string, string][])("fail closed: %o → 503, nothing published, reported with a code only", async (v, key, code) => {
-    verdict = v;
-    const res = await send();
-    expect(res.status).toBe(503);
-    expect((await res.json()).error).toBe("We couldn't check this photo. Please try again later. Your current photo hasn't changed.");
-    expect(seq()).toEqual(FULL.slice(0, 3));
-    expect(reported).toEqual([{ key, code }]);
-  });
-
-  it("the daily cap reached: 503 'busy', the provider is NOT called, nothing published", async () => {
-    serviceRpc = { ...OK_RPCS(), take_photo_screening_unit: { data: false } };
-    const res = await send();
-    expect(res.status).toBe(503);
-    expect((await res.json()).error).toMatch(/busy today/);
-    expect(seq()).toEqual(FULL.slice(0, 2));
-    expect(reported).toEqual([{ key: "photoScreeningCapReached", code: undefined }]);
-  });
-
-  it("the cap cannot be checked: fail closed, the provider is NOT called", async () => {
-    serviceRpc = { ...OK_RPCS(), take_photo_screening_unit: { error: { message: "boom", code: "XX000" } } };
-    const res = await send();
-    expect(res.status).toBe(503);
-    expect(seq()).toEqual(FULL.slice(0, 2));
-  });
-
-  it("removed or hidden while being checked: 409, the plain explanation", async () => {
-    serviceRpc = { ...OK_RPCS(), publish_player_photo: { error: { message: "superseded", code: "P0001" } } };
-    const res = await send();
-    expect(res.status).toBe(409);
-    expect((await res.json()).error).toBe("Your photo was removed while this one was being checked. Please upload it again.");
-  });
-});
-
-describe("API contract: every refusal carries a stable code (5 Dec)", () => {
-  const send = async () => upload.POST(form(new Blob([new Uint8Array(await jpegWithGps(400, 400))], { type: "image/jpeg" })));
-  it.each([
-    ["claim", "uploads_paused", 503], ["claim", "rules_not_accepted", 403], ["claim", "too_many_uploads", 429],
-    ["publish", "superseded", 409], ["publish", "uploads_paused", 503],
-  ] as const)("%s refusal %s → code %s", async (where, msg, status) => {
-    serviceRpc = { ...OK_RPCS(), [where === "claim" ? "claim_photo_screening" : "publish_player_photo"]: { error: { message: msg, code: "P0001" } } };
-    const res = await send();
-    expect(res.status).toBe(status);
-    expect((await res.json()).code).toBe(msg);
-  });
-  it.each([
-    [() => { verdict = { outcome: "flagged" }; }, 422, "photo_rejected"],
-    [() => { verdict = { outcome: "unavailable", why: "timeout" }; }, 503, "screening_unavailable"],
-    [() => { serviceRpc = { ...OK_RPCS(), take_photo_screening_unit: { data: false } }; }, 503, "screening_capacity"],
-  ] as [() => void, number, string][])("screening answer → %i %s", async (arrange, status, code) => {
-    arrange();
-    const res = await send();
-    expect([res.status, (await res.json()).code]).toEqual([status, code]);
-  });
-  it("the paused and the capacity answers are told apart (both 503)", async () => {
-    serviceRpc = { ...OK_RPCS(), claim_photo_screening: { error: { message: "uploads_paused" } } };
-    const a = await (await send()).json();
-    serviceRpc = { ...OK_RPCS(), take_photo_screening_unit: { data: false } };
-    const b = await (await send()).json();
-    expect(a.code).not.toBe(b.code);
   });
 });

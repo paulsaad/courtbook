@@ -30,8 +30,7 @@ export NEXT_PUBLIC_SUPABASE_URL=$API_URL NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON SUP
 echo "building the website against the local API"
 npx next build >/tmp/courtbook-api/web-build.log 2>&1 || { tail -30 /tmp/courtbook-api/web-build.log; exit 2; }
 for p in 3100 3101; do curl -s -o /dev/null --max-time 2 "http://127.0.0.1:$p/" && { echo "port $p in use"; exit 2; }; done
-# D1c probes the deletion worker route unsigned: it must answer 401, which needs a configured secret (random, local only)
-CRON_SECRET=local-cron-$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n') node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3100 >/tmp/courtbook-api/web.log 2>&1 &
+node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3100 >/tmp/courtbook-api/web.log 2>&1 &
 WEBPID=$!
 BYPASS=local-bypass-$(head -c 9 /dev/urandom | od -An -tx1 | tr -d ' \n')
 # the login wall: 401 unless the bypass header is present (as Vercel's protection answers an unauthenticated request)

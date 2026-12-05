@@ -46,16 +46,15 @@ describe("runPaymentReconciliation", () => {
   const clean: { other_provider_attempts: number; overdue_attempts: number; oldest_unresolved: string | null; open_issues: number; reconciled_until: string | null } =
     { other_provider_attempts: 0, overdue_attempts: 0, oldest_unresolved: null, open_issues: 0, reconciled_until: new Date(NOW.getTime() - 15 * 60_000).toISOString() };
   const world = (over: Partial<typeof clean> = {}, extra: Record<string, (a: Record<string, unknown>) => { data?: unknown; error?: { message: string } | null }> = {}) =>
-    db((fn, args) => (extra[fn]?.(args) ?? (fn === "payment_reconciliation_health" ? { data: [{ ...clean, ...over }] } : fn === "attempts_to_check" ? { data: [] }
-      : fn === "payment_refund_backlog" ? { data: [{ refunds_overdue: 0, oldest_refund_due: null }] } : { data: "unmatched" })));
+    db((fn, args) => (extra[fn]?.(args) ?? (fn === "payment_reconciliation_health" ? { data: [{ ...clean, ...over }] } : fn === "attempts_to_check" ? { data: [] } : { data: "unmatched" })));
 
   it("a clean, complete run: sweep, health, one window from the watermark minus the overlap to now, watermark moved; no problems", async () => {
     const g = new FakeGateway(() => NOW.getTime());
     const { rpc, calls } = world();
     const s = await runPaymentReconciliation(rpc, g, { now: NOW });
-    expect(calls.map((c) => c.fn)).toEqual(["attempts_to_check", "payment_reconciliation_health", "payment_refund_backlog", "advance_reconciliation_watermark"]);
+    expect(calls.map((c) => c.fn)).toEqual(["attempts_to_check", "payment_reconciliation_health", "advance_reconciliation_watermark"]);
     expect(g.listCalls).toEqual([{ since: NOW.getTime() - 75 * 60_000, until: NOW.getTime() }]);
-    expect(calls[3].args).toEqual({ p_provider: "whish", p_until: NOW.toISOString() });
+    expect(calls[2].args).toEqual({ p_provider: "whish", p_until: NOW.toISOString() });
     expect(s.problems).toEqual([]);
   });
   it("REVIEW 1: running out of the time budget is a problem ('incomplete'), in the sweep and in the charge list", async () => {
@@ -149,27 +148,5 @@ describe("a provider that has never heard of an attempt (\"unknown\")", () => {
     const { rpc, calls } = db(() => ({ data: "x" }));
     await verifyAndRecord(rpc, g, A2, { now: new Date("2030-01-01") });
     expect(calls[0].args.p_result).toBe("pending");
-  });
-});
-
-describe("refunds owed back for too long (0118, payment readiness)", () => {
-  const clean = { other_provider_attempts: 0, overdue_attempts: 0, oldest_unresolved: null, open_issues: 0, reconciled_until: new Date(Date.now() - 60_000).toISOString() };
-  const run = async (backlog: { data?: unknown; error?: { message: string } | null }) => {
-    const { rpc, calls } = db((fn) => (fn === "payment_reconciliation_health" ? { data: [clean] } : fn === "attempts_to_check" ? { data: [] }
-      : fn === "payment_refund_backlog" ? backlog : { data: "t" }));
-    const s = await runPaymentReconciliation(rpc, new FakeGateway(), { now: new Date() });
-    return { problems: s.problems, args: calls.find((c) => c.fn === "payment_refund_backlog")?.args };
-  };
-  it("a fee owed back for more than 48 hours makes the run need attention (refunds_overdue); asked with the run's overdue age", async () => {
-    const r = await run({ data: [{ refunds_overdue: 2, oldest_refund_due: "2026-12-01T00:00:00Z" }] });
-    expect(r.problems).toContain("refunds_overdue");
-    expect(r.args).toEqual({ p_overdue: "48 hours" });
-  });
-  it("none overdue: no such problem", async () => {
-    expect((await run({ data: [{ refunds_overdue: 0, oldest_refund_due: null }] })).problems).not.toContain("refunds_overdue");
-  });
-  it("the backlog cannot be read (an error, no row, a database before 0118): a problem, never a silent skip", async () => {
-    expect((await run({ error: { message: "function payment_refund_backlog does not exist" } })).problems).toContain("refund_backlog_unknown");
-    expect((await run({ data: [] })).problems).toContain("refund_backlog_unknown");
   });
 });

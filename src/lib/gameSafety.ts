@@ -106,16 +106,3 @@ export type BlockedPlayer = { profile_id: string; name: string | null };
 export function blockedRows(data: unknown): BlockedPlayer[] {
   return ((data ?? []) as { profile_id: string; name: string | null }[]).map((r) => ({ profile_id: r.profile_id, name: r.name ?? null }));
 }
-
-/**
- * Report a coach (5 Dec draft, supabase/drafts/coach_reports.sql): any signed-in player may report a coach listed in
- * the directory; lessons are arranged outside the app, so no shared game is needed. Every admin is told at once, and
- * always for a safety concern ("Threat or danger").
- */
-export async function reportCoach(rpc: Rpc, coachId: string, reason: ReportReason, note: string): Promise<string | null> {
-  const n = note.trim().slice(0, REPORT_NOTE_MAX);
-  try {
-    const { error } = await rpc("report_content", { p_kind: "coach", p_target: coachId, p_reason: reason, p_note: n === "" ? null : n });
-    return error ? safetyError(error) : null;
-  } catch (e) { return safetyError(e); }
-}

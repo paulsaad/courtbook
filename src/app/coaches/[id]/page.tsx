@@ -7,7 +7,6 @@ import { todayIn } from "@/lib/time";
 import { normalizePhone, waNumber } from "@/lib/phone";
 import { codeList, sportList } from "@/lib/labels";
 import { isMalformedId } from "@/lib/ids";
-import CoachReport from "./CoachReport";
 
 type Card = { coach_id: string; name: string | null; sports: string[]; levels: string[]; price_usd: number; bio: string | null; whatsapp: string | null; clubs: { id: string; name: string; slug: string; timezone: string }[] };
 type Win = { day: string; start_time: string; end_time: string; source: string };
@@ -32,7 +31,6 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
   const windows = (win ?? []) as Win[];
   const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(`${from}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + i); return d.toISOString().slice(0, 10); });
   const { data: me } = loaded(await supabase.from("profiles").select("name").eq("id", user.id).single(), "this coach");
-  const { data: myCoach } = await supabase.rpc("my_coach_id").then((r) => r, () => ({ data: null }));   // no Report on one's own page
   const e164 = card.whatsapp ? normalizePhone(card.whatsapp) : null;
   const waNum = e164 ? waNumber(e164) : null;
   const waText = encodeURIComponent(`Hi ${card.name ?? ""}, I found you on MatchSlot${club ? ` (${club.name})` : ""}. I'd like to book a session.${me?.name ? ` Thanks, ${me.name}` : ""}`);
@@ -44,7 +42,6 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
         <div className="flex items-baseline justify-between"><h1 className="text-[28px] font-bold tracking-[-0.02em]">{card.name ?? "Coach"}</h1><span className="text-lg font-semibold">${Number(card.price_usd).toFixed(0)}/h</span></div>
         <p className="text-sm text-muted">{sportList(card.sports, sportNames)}{card.levels.length ? ` · ${codeList(card.levels)}` : ""}</p>
         {card.bio && <p className="mt-2">{card.bio}</p>}
-        {myCoach !== id && <CoachReport coachId={id} name={card.name} />}
         {card.clubs.length > 1 && (
           <div className="mt-3 flex gap-2">{card.clubs.map((c) => <Link key={c.id} href={`/coaches/${id}?club=${c.slug}`} className={`rounded-full border px-3 py-1 text-sm ${c.id === club?.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>)}</div>
         )}
