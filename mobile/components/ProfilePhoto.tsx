@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, StyleSheet, Text as RNText, View } from "react-native";
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text as RNText, View } from "react-native";
+import { useWindowInsets } from "../lib/insets";
 import { Image } from "expo-image";
 import { Button } from "./Button";
+import { Icon } from "./Icon";
 import { AlertText, Text } from "./Text";
 import { initials } from "../lib/profile";
-import { color, font, MAX_FONT_SCALE } from "../lib/theme";
+import { color, font, radius, space, MAX_FONT_SCALE } from "../lib/theme";
 import {
-  liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
+  acceptPhotoRules, liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
   type Prepared, type RemoveDeps, type UploadDeps,
 } from "../lib/playerPhoto";
 import { deleteTemp, pickSquarePhoto } from "../lib/photoPicker";
+import { supabase } from "../lib/supabase";
 
 /**
  * B3: my own picture on Profile (initials when none), in the existing round frame. With pre-approval (0111) the owner
@@ -29,6 +32,51 @@ export function MyPhoto({ userId, name, style }: { userId: string; name: string 
 }
 
 /**
+ * Device test, 5 Dec (P2): the photo lives in the green Profile header. The avatar carries a camera mark and opens the photo
+ * sheet; the rules and who can see it are said there, next to the actions, not on the Profile page. The actions are the
+ * same component as before (ProfilePhotoActions): its account binding, single-flight and capability checks are unchanged.
+ * While an upload or removal is running the sheet stays open, so its answer is shown (and nothing is cut short).
+ */
+export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
+  userId: string; name: string | null; avatarStyle: object;
+  /** Tests only: the picker and server seams of the actions inside the sheet. */
+  actions?: Pick<Parameters<typeof ProfilePhotoActions>[0], "pick" | "deps" | "removeDeps" | "cleanup">;
+}) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [openFor, setOpenFor] = useState(userId);
+  if (openFor !== userId) { setOpenFor(userId); setOpen(false); setBusy(false); }   // another account: the sheet closes
+  const me = useMyPhoto(userId).data;
+  const has = !!me && (me.approved != null || me.pending != null);
+  const insets = useWindowInsets();   // a Modal sheet covers the bars: the phone's real edges (lib/insets.ts)
+  const close = () => { if (!busy) setOpen(false); };
+  return (
+    <>
+      <Pressable accessibilityRole="button" accessibilityLabel={has ? PHOTO_TEXT.openChange : PHOTO_TEXT.openAdd}
+                 onPress={() => setOpen(true)} hitSlop={8} testID="profile-photo-open"
+                 style={({ pressed }) => [styles.avatarButton, pressed && { opacity: 0.85 }]}>
+        <MyPhoto userId={userId} name={name} style={avatarStyle} />
+        <View style={styles.camera} testID="profile-photo-camera"><Icon name="camera" size={15} color={color.cedar} strokeWidth={2} /></View>
+      </Pressable>
+      <Modal visible={open} transparent animationType="slide" onRequestClose={close}>
+        <View style={styles.backdrop}>
+          <Pressable style={StyleSheet.absoluteFill} accessible={false} onPress={close} testID="photo-sheet-backdrop" />
+          <View style={[styles.sheet, { paddingBottom: space.xl + insets.bottom }]} accessibilityViewIsModal testID="photo-sheet">
+            <ScrollView contentContainerStyle={styles.sheetBody} keyboardShouldPersistTaps="handled">
+              <RNText maxFontSizeMultiplier={MAX_FONT_SCALE} accessibilityRole="header" style={styles.sheetTitle}>{PHOTO_TEXT.sheetTitle}</RNText>
+              <View style={styles.previewRow}><MyPhoto userId={userId} name={name} style={[avatarStyle, styles.preview]} /></View>
+              <ProfilePhotoActions key={userId} userId={userId} onBusy={setBusy} {...actions} />
+              <Text variant="caption" testID="photo-rules">{PHOTO_TEXT.rules}</Text>
+              <Button label="Close" variant="quiet" disabled={busy} onPress={close} testID="photo-sheet-close" />
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
+/**
  * B3: Add / Change / Remove photo. Optional. A failed upload keeps the previous photo (the server writes only a
  * finished image); removing asks first. Offline: nothing is sent, and the player is told.
  *
@@ -39,8 +87,12 @@ export function MyPhoto({ userId, name, style }: { userId: string; name: string 
  * cannot reach another account even if the stored session changes while it is in flight. One operation at a time,
  * from the first tap (a ref, not the busy state, which only takes effect a render later).
  */
-export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }: {
+export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, onBusy, rulesRpc }: {
   userId: string;
+  /** Tests only: accept_photo_rules. */
+  rulesRpc?: (fn: string) => Promise<{ error: unknown }>;
+  /** Told when an upload or removal starts and ends (the photo sheet keeps itself open meanwhile). */
+  onBusy?: (busy: boolean) => void;
   pick?: () => Promise<Prepared | null>;
   deps?: () => UploadDeps;
   removeDeps?: () => RemoveDeps;
@@ -62,6 +114,7 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
   const status = me?.state === "pending" ? PHOTO_TEXT.pending : me?.state === "declined" ? PHOTO_TEXT.declined : null;
   // "Waiting for approval" said after an upload gives way to the server's state once that changes (approved, declined).
   useEffect(() => { setSaid((x) => (x?.text === PHOTO_TEXT.pending && me?.state !== "pending" ? null : x)); }, [me?.state]);
+  useEffect(() => { onBusy?.(busy != null); }, [busy, onBusy]);
   const epoch = useRef(0);
   const running = useRef(false);
   useEffect(() => {
@@ -97,11 +150,26 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
       if (!live() || ("aborted" in r && r.aborted)) return;
       changed();                                                    // whatever happened, the server's version is read again
       setBusy(null);
-      if (r.ok) setSaid({ ok: true, text: r.state === "pending" ? PHOTO_TEXT.pending : PHOTO_TEXT.saved }); else setSaid({ ok: false, text: r.message });
+      if (r.ok) setSaid({ ok: true, text: r.state === "pending" ? PHOTO_TEXT.pending : PHOTO_TEXT.saved });
+      else if ("rulesRequired" in r && r.rulesRequired) askRules(live);
+      else setSaid({ ok: false, text: r.message });
     } finally {
       removeTemp(file?.temp);
       if (live()) { running.current = false; setBusy((b) => (b === "upload" ? null : b)); }
     }
+  }
+
+  /** #254: the one-time rules; the answer belongs to the account and screen that asked (live). */
+  function askRules(live: () => boolean) {
+    Alert.alert(PHOTO_TEXT.rulesTitle, `${PHOTO_TEXT.rulesAllowed}\n\n${PHOTO_TEXT.rulesNotAllowed}\n\n${PHOTO_TEXT.rulesChecks}`, [
+      { text: PHOTO_TEXT.rulesNotNow, style: "cancel", onPress: () => { if (live()) setSaid({ ok: false, text: PHOTO_TEXT.rulesRequired }); } },
+      { text: PHOTO_TEXT.rulesAgree, onPress: async () => {
+        if (!live()) return;
+        const out = await acceptPhotoRules(rulesRpc ?? ((fn) => supabase.rpc(fn) as unknown as Promise<{ error: unknown }>), live);
+        if (out === "aborted" || !live()) return;
+        setSaid(out === "accepted" ? { ok: true, text: PHOTO_TEXT.rulesAccepted } : { ok: false, text: PHOTO_TEXT.rulesFailed });
+      } },
+    ]);
   }
 
   function confirmRemove() {
@@ -146,6 +214,15 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup }:
 
 const styles = StyleSheet.create({
   initials: { fontFamily: font.display, fontSize: 20, color: color.onDark },
+  avatarButton: { width: 64, height: 64, justifyContent: "center", alignItems: "center" },
+  // The camera mark: white disc on the avatar's lower right, readable on the green header and on a photo.
+  camera: { position: "absolute", right: -2, bottom: -2, width: 26, height: 26, borderRadius: 13, backgroundColor: color.card, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: color.night },
+  backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.45)" },
+  sheet: { backgroundColor: color.ground, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, maxHeight: "85%", paddingTop: space.lg, paddingHorizontal: space.xl },
+  sheetBody: { gap: space.md },
+  sheetTitle: { fontFamily: font.display, fontSize: 22, lineHeight: 27, color: color.ink },
+  previewRow: { alignItems: "center", paddingVertical: space.sm },
+  preview: { width: 120, height: 120, borderRadius: 60 },
   actions: { gap: 4 },
   row: { flexDirection: "row", gap: 8 },
 });
