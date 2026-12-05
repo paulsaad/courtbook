@@ -36,3 +36,4 @@ privileges/table_privileges.sh
 privileges/live_checks.sh
 apple/apple_tokens.sh
 photo/screening_cap.sh
+photo/screening_publish.sh

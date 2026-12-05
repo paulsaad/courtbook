@@ -18,24 +18,21 @@ Mutation check (local): nine deliberate faults in `screening.ts` (threshold off 
 accepted, unknown value accepted, orientation dropped, wrong crop side, short key accepted, two responses accepted)
 each fail at least one test; a harmless change does not.
 
-## Not built yet (each needs the design approved first)
+## Built on 5 Dec (evening), still a draft: nothing applied, uploads still disabled
+| Part | Where | Evidence |
+|---|---|---|
+| **Database** (draft, not a migration): rules acceptance; removal epoch; `claim_photo_screening` ticket; daily cap; `publish_player_photo` as the only publication; the pre-approval writers retired; reported photos notify admins | `supabase/drafts/photo_screening.sql` (replaces the cap-only draft) | `supabase/tests/photo/screening_publish.sh` **45 checks**: removal, admin hide and account closing during screening all refuse the late publication (`superseded` / `account_closed`), and the player ends with no photo; the same in both orders of a real two-connection race; 20 parallel publications → one photo, highest version; rules and pause re-checked at publication; retired functions uncallable by any role; per-account limit kept. Seven SQL mutants each caught. `screening_cap.sh` 20 checks on the merged draft |
+| **Upload route**: claim → decode → screening copy → daily cap → SafeSearch → publish with the ticket | `src/app/api/player-photo/route.ts` | route tests: the full call order, fail-closed paths (timeout, 5xx, unreadable, no key) → 503 and nothing published, flagged → 422, cap reached → provider not called, removed during the check → 409; the provider receives the 640 px JPEG copy, never the upload. Four route mutants each caught |
+| **Monitoring**: fixed-text Sentry messages `photo: screening unavailable`, `photo: screening unreadable`, `photo: daily screening cap reached` (a code tag only) | `src/lib/monitoring.ts` | route tests assert the key and code |
+| **Website rules agreement**: shown before the first upload, recorded on the server, also shown when the server answers 403 | `src/app/profile/ProfilePhoto.tsx` | 5 component tests |
+| **Policy coverage** (what SafeSearch can and cannot detect; options for hate symbols) | `POLICY-COVERAGE.md` | |
+| **API contract for Aux** (native photo screen) | `API-CONTRACT.md` | |
 
-1. **The migration** (number after 0114): the claim ticket with the removal epoch, `publish_player_photo` (server only,
-   per-player lock, refusals repeated at publication, `superseded` after any removal), retiring `set_player_photo` and
-   `approve_player_photo` (raise `retired`, grants revoked), `profiles.photo_rules_accepted_at`, and the cap above.
-   Tests per proposal §10 (concurrent replacements, removal while screening, rules re-checked).
-2. **Route wiring** in `POST /api/player-photo`, in this order: claim (refusals, per-account limit, **then the daily
-   cap**) → `processPhoto` → `screeningCopy` → `screenPhoto` → `publish_player_photo` only on `pass`. Responses:
-   flagged 422 "We couldn't use this photo. Please choose another one."; unreadable, unavailable or not configured 503
-   "We couldn't check this photo. Please try again later."; cap reached 503 "Photo uploads are busy today. Please try
-   again tomorrow." Nothing is stored on any refusal, and the current photo is untouched.
-3. **Monitoring**: fixed-text Sentry messages `photo: screening unavailable` / `photo: screening unreadable` (the
-   outcome's `why` code as a tag, no image, no user), and `report: photo reported` (§5.3).
-4. **App (Aux)**: immediate result, rules agreement before the first upload, the pending UI removed.
-5. **Configuration (Paul, each approved)**: Google Cloud project with only the Vision API, a key restricted to it,
-   quotas read and lowered (proposal §5.4), the leaked-key exposure computed from the real quotas and accepted, then
-   `PHOTO_SCREENING_KEY` on staging only.
-6. **Calibration** at 640 and 256 px on the permitted set, then device acceptance.
+## Not built yet
+1. **App (Aux):** the rules screen, the immediate result, removal of the waiting UI, per `API-CONTRACT.md`.
+2. **Admin pages:** hide "Photos to review" (it will be empty), link `photo_reported` notices to Reports.
+3. **Configuration (Paul, each approved):** Google Cloud project with only the Vision API, a restricted key, quotas read and lowered, leaked-key exposure accepted, then `PHOTO_SCREENING_KEY` on staging only.
+4. **Migration numbering and release:** the draft becomes a numbered migration; the route and the migration ship together (the route calls functions only the migration creates). Then calibration and device acceptance.
 
 ## Cost, as built
 - Our route: 1 request = 1 image × 1 feature = 1 billable unit; no retry.

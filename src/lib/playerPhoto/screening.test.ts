@@ -207,8 +207,21 @@ describe("static guards", () => {
     expect(callers).toEqual([join("src", "lib", "playerPhoto", "screening.ts")]);
   });
 
-  it("draft: nothing imports the screening module yet (wiring is a separate, reviewed change)", () => {
+  it("only the upload route uses the screening module", () => {
     const importers = src.filter(([p, t]) => !p.endsWith("screening.ts") && /playerPhoto\/screening/.test(t)).map(([p]) => p);
-    expect(importers).toEqual([]);
+    expect(importers).toEqual([join("src", "app", "api", "player-photo", "route.ts")]);
+  });
+
+  it("in the route, the provider is called only after the claim and the cap, and publication only after a pass", () => {
+    const route = readFileSync(join("src", "app", "api", "player-photo", "route.ts"), "utf8");
+    const at = (s: string) => { const i = route.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
+    expect(at('rpc("claim_photo_screening"')).toBeLessThan(at("processPhoto(input)"));
+    expect(at("processPhoto(input)")).toBeLessThan(at('rpc("take_photo_screening_unit"'));
+    expect(at('rpc("take_photo_screening_unit"')).toBeLessThan(at("await screenPhoto(copy.jpeg)"));
+    expect(at('verdict.outcome !== "pass"')).toBeLessThan(at('rpc("publish_player_photo"'));
+    expect(route.split("screenPhoto(").length - 1).toBe(1);
+    expect(route.split('rpc("publish_player_photo"').length - 1).toBe(1);
+    expect(route).not.toContain('rpc("set_player_photo"');
+    for (const [p, t] of src) if (!p.endsWith(join("player-photo", "route.ts"))) expect(`${p}: ${t.includes("publish_player_photo")}`).toBe(`${p}: false`);
   });
 });

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# #222 draft: the global daily screening cap (supabase/drafts/photo_screening_cap.sql) on a scratch copy of
+# #222 draft: the global daily screening cap (supabase/drafts/photo_screening.sql, section 4) on a scratch copy of
 # courtbook_test. LOCAL ONLY.   PSQL="sudo -u postgres psql" bash supabase/tests/photo/screening_cap.sh
 set -u
 cd "$(dirname "$0")/../../.."
-PSQL=${PSQL:-psql}; T=courtbook_screening_cap; DRAFT=supabase/drafts/photo_screening_cap.sql
+PSQL=${PSQL:-psql}; T=courtbook_screening_cap; DRAFT=supabase/drafts/photo_screening.sql
 $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null 2>&1 \
   || { echo "could not make the scratch copy (run run.sh first)"; exit 2; }
 trap '$PSQL -q -d postgres -c "drop database if exists courtbook_screening_cap" >/dev/null 2>&1' EXIT
