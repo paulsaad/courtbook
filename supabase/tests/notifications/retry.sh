@@ -18,7 +18,7 @@ $PSQL -q -d $T -X -c "delete from notice_outbox" >/dev/null   # run.sh's own rac
 # the version ChatGPT reviewed on 5 Dec); the escalation, game-notice and lock checks must then fail
 [ -z "${CONTROL:-}" ] || { $PSQL -q -d $T -X -c "drop function if exists deliver_pending_notices(int, uuid)" >/dev/null; $PSQL -q -d $T -X -v ON_ERROR_STOP=1 -f "$CONTROL" >/dev/null 2>&1; } || { echo "the control does not apply"; exit 2; }
 
-P1=11111111-1111-1111-1111-111111111111; P2=22222222-2222-2222-2222-222222222222
+P1=11111111-1111-1111-1111-111111111111; P2=22222222-2222-2222-2222-222222222222; P3=55555555-5555-4555-8555-555555555555
 STAFF=66666666-cccc-4ccc-8ccc-666666666666; ADMIN=33333333-3333-3333-3333-333333333333
 q()  { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "$1" 2>&1; }
 CLUB=$(q "select id from clubs where slug = 'batroun'")
@@ -263,6 +263,17 @@ q "alter table notifications drop constraint test_block_alert" >/dev/null
 svc "select 1 from deliver_pending_notices(0)" >/dev/null
 expect "W3c once alerts can be written again, the alert goes out" "$(stats | cut -d/ -f2)" "0"
 q "update notice_outbox set status = 'resolved', resolution = 'other', done_at = now() where source = 'notice' and profile_id = '$P2' and kind = 'player_joined' and status = 'pending'" >/dev/null
+
+echo "== queued game events: delivered as they happened, unless a later state made them misleading (0121)"
+GM=$(q "select id from matches where status <> 'cancelled' and organizer_id is not null limit 1"); ORG=$(q "select organizer_id from matches where id = '$GM'")
+q "delete from match_players where match_id = '$GM' and profile_id = '$P3'" >/dev/null
+q "insert into match_players (match_id, profile_id, status) values ('$GM', '$P3', 'pending')" >/dev/null
+q "insert into notice_outbox (source, profile_id, kind, match_id, actor_id, body) values ('notice', '$ORG', 'join_request', '$GM', '$P3', 'A player asked to join'), ('notice', '$P3', 'match_full_waiting', '$GM', null, 'waiting')" >/dev/null
+expect "EV1 a join request still pending, and a waiting-list notice to someone still waiting: delivered" "$(deliver)" "2/0/0/0"
+q "insert into notice_outbox (source, profile_id, kind, match_id, actor_id, body) values ('notice', '$ORG', 'join_request', '$GM', '$P3', 'A player asked to join'), ('notice', '$P3', 'match_full_waiting', '$GM', null, 'waiting'), ('notice', '$P3', 'join_declined', '$GM', '$ORG', 'declined')" >/dev/null
+q "update match_players set status = 'declined' where match_id = '$GM' and profile_id = '$P3'" >/dev/null
+expect "EV2 after the request was decided: the request and the waiting notice are superseded; the decision itself is delivered" "$(deliver)" "1/2/0/0"
+q "delete from match_players where match_id = '$GM' and profile_id = '$P3'" >/dev/null
 
 echo "== privilege audit of every 0119/0121 function (overnight review 3.4)"
 FUNCS="'put_notice','put_booking_notice','booking_notice_text','notify','notify_waiting','sync_match_with_booking','notify_booking_player','platform_fault_notice_only','notice_outbox_try','notice_alert_admins','deliver_pending_notices','escalated_notices','retry_notice_now','resolve_notice','deliver_my_notices','unread_notice_count','unread_notice_counts','mark_messages_read','assign_message_seq','conversation_since','conversation_unread','unread_conversation_count','my_conversations','conversation_messages','mark_conversation_read','mark_notices_read_v','notice_outbox_on_closing'"
