@@ -13,6 +13,11 @@
 # built or published. Run from mobile/.
 set -euo pipefail
 APP="${1:?live, pilot or staging}"
+# EAS_APP_ENV_MODE=verify (the update workflow's "check", review 5 Dec): every check below runs, but EAS is NOT
+# changed: section 2 compares what EAS holds with what it would set and stops on any difference. Default: apply.
+MODE="${EAS_APP_ENV_MODE:-apply}"
+case "$MODE" in apply|verify) ;; *) echo "::error::EAS_APP_ENV_MODE must be apply or verify"; exit 1 ;; esac
+export EAS_APP_ENV_MODE="$MODE"
 LIVE_REF=lgujfbwunokobjxlvpuf
 STAGING_REF=pwznauyioqykdwodwpvx
 case "$APP" in
@@ -98,27 +103,41 @@ fi
 ref=$(db_ref "$url")
 if [ "$ref" != "$WANT" ]; then refuse "The $APP app would use database '${ref:-invalid URL}', not $WANT."; fi
 
-# ── 2. Only now are EAS settings changed. ──
-if [ "$APP" = staging ]; then
+# One variable's value from a fresh `eas env:pull` (plaintext and sensitive values are written; secret ones are not).
+# Fails if the pull fails or the name is absent. The value is only compared, never printed.
+pulled_value() {
+  local dir rc=0 line=""
+  dir=$(mktemp -d) || return 1
+  eas env:pull "$EAS_ENV" --path "$dir/app.env" --non-interactive >/dev/null || rc=$?
+  if [ "$rc" -eq 0 ] && [ -f "$dir/app.env" ]; then line=$(grep -E "^$1=" "$dir/app.env" | head -1) || true; fi
+  rm -rf "$dir"
+  [ "$rc" -eq 0 ] && [ -n "$line" ] || return 1
+  printf '%s' "${line#*=}" | tr -d '"'"'"''
+}
+
+# ── 2. Only now are EAS settings changed (apply), or compared with what would be set (verify). ──
+if [ "$MODE" = verify ]; then
+  if [ "$APP" = staging ]; then
+    for pair in "EXPO_PUBLIC_SUPABASE_URL:STAGING_SUPABASE_URL" "EXPO_PUBLIC_SUPABASE_ANON_KEY:STAGING_ANON_KEY"; do
+      name=${pair%%:*}; secret=${pair#*:}
+      have=$(pulled_value "$name") || refuse "verify: EAS environment '$EAS_ENV' has no readable $name."
+      [ "$have" = "${!secret}" ] || { have=""; refuse "verify: $name in EAS environment '$EAS_ENV' differs from the $secret secret (run a build or a publish to set it)."; }
+      have=""
+    done
+    have=$(pulled_value APP_VARIANT) || refuse "verify: EAS environment '$EAS_ENV' has no APP_VARIANT."
+    [ "$have" = staging ] || refuse "verify: APP_VARIANT in EAS environment '$EAS_ENV' is '$have', not staging."
+  fi
+  bash "$(dirname "$0")/crash-reporting-env.sh" "$APP" "$EAS_ENV" || exit 1
+  echo "Verify only: EAS environment '$EAS_ENV' already holds the expected settings; nothing was changed."
+elif [ "$APP" = staging ]; then
   eas env:set "$EAS_ENV" --name EXPO_PUBLIC_SUPABASE_URL --value "$STAGING_SUPABASE_URL" --visibility plaintext --non-interactive >/dev/null
   eas env:set "$EAS_ENV" --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value "$STAGING_ANON_KEY" --visibility sensitive --non-interactive >/dev/null
   eas env:set "$EAS_ENV" --name APP_VARIANT --value staging --visibility plaintext --non-interactive >/dev/null
 fi
 
-# Crash reporting: the same Sentry project for both apps (reports are told apart by environment,
-# "production" or "staging", which the app sets from its bundle ID). Copied from the GitHub secret
-# when present; without it the app sends nothing.
-# The live app stays off until Paul decides to switch it on (2026-11-15): only staging gets the DSN,
-# and the live environment has it removed if it was ever set.
-if [ "$APP" = live ] || [ "$APP" = pilot ]; then
-  eas env:delete "$EAS_ENV" --variable-name EXPO_PUBLIC_SENTRY_DSN --non-interactive >/dev/null 2>&1 || true
-  echo "Crash reporting: off for the live app (not yet approved)"
-elif [ -n "${SENTRY_DSN:-}" ]; then
-  eas env:set "$EAS_ENV" --name EXPO_PUBLIC_SENTRY_DSN --value "$SENTRY_DSN" --visibility plaintext --non-interactive >/dev/null
-  echo "Crash reporting: on (DSN from the SENTRY_DSN secret)"
-else
-  echo "Crash reporting: off (no SENTRY_DSN secret)"
-fi
+if [ "$MODE" = apply ]; then
+# Crash reporting (live and pilot off unless LIVE_CRASH_REPORTING=on): see crash-reporting-env.sh.
+bash "$(dirname "$0")/crash-reporting-env.sh" "$APP" "$EAS_ENV" || exit 1
 
 # Readable crash locations (source maps): uploaded by the build with SENTRY_AUTH_TOKEN (a secret
 # EAS keeps hidden). Staging only for now, like crash reporting itself. Without the token, upload is
@@ -131,6 +150,7 @@ else
   eas env:delete "$EAS_ENV" --variable-name SENTRY_AUTH_TOKEN --non-interactive >/dev/null 2>&1 || true
   eas env:set "$EAS_ENV" --name SENTRY_DISABLE_AUTO_UPLOAD --value true --visibility plaintext --non-interactive >/dev/null
   echo "Source maps: not uploaded"
+fi
 fi
 
 # ── 3. Read back what EAS will actually use (a change made by another run meanwhile would show here). ──

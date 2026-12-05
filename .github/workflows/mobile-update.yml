@@ -34,6 +34,10 @@ on:
         type: choice
         options: ["ios", "android", "all"]
         default: "ios"
+      approved_builds:
+        description: "publish/check: the installed, approved build IDs this update must match (one per platform, comma-separated). The update is refused unless each is finished, on this channel, at this version and runtime, with the same native fingerprint."
+        type: string
+        required: false
       group:
         description: "rollback-to-previous only: the update group ID to bring back"
         type: string
@@ -121,6 +125,9 @@ jobs:
           STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          LIVE_CRASH_REPORTING: ${{ vars.LIVE_CRASH_REPORTING }}   # live/pilot crash reporting: only "on" turns it on
+          # check: compare EAS with what it should hold, change nothing (review 5 Dec); publish/rollbacks: apply as before
+          EAS_APP_ENV_MODE: ${{ inputs.action == 'check' && 'verify' || 'apply' }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: bash ../.github/scripts/eas-app-env.sh "${{ inputs.app }}"
 
@@ -178,6 +185,15 @@ jobs:
             fi
           done
 
+      # Review 5 Dec: "a matching build exists" is not enough; the update must match the builds Paul approved and installed.
+      - name: The update matches the approved, installed builds named in this run (publish and check)
+        if: (inputs.action == 'publish' || inputs.action == 'check')
+        env:
+          APPROVED: ${{ inputs.approved_builds }}
+        run: |
+          platforms=$([ "$PLATFORM" = "all" ] && echo "ios android" || echo "$PLATFORM")
+          bash ../.github/scripts/approved-build-gate.sh "$CHANNEL" "$platforms" "$APPROVED"
+
       - name: Keep the fingerprint comparison (when the gate refused)
         if: failure() && (inputs.action == 'publish' || inputs.action == 'check')
         uses: actions/upload-artifact@v4
@@ -192,6 +208,8 @@ jobs:
       - name: Publish
         if: inputs.action == 'publish'
         env:
+          # shown in Profile → About as "Commit" while this update runs (lib/buildInfo.ts); not secret, not native
+          EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.sha }}
           MESSAGE: ${{ inputs.message }}
           APP: ${{ inputs.app }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
@@ -246,4 +264,7 @@ jobs:
         run: |
           echo "## Recent $CHANNEL updates (group IDs for rollback)" >> "$GITHUB_STEP_SUMMARY"
           eas update:list --branch "$CHANNEL" --limit 10 --json --non-interactive \
-            | jq -r '.currentPage[]? | "- \(.createdAt) · group \(.group) · \(.message)"' >> "$GITHUB_STEP_SUMMARY" || true
+            | jq -r '.currentPage[]? | "- group \(.group) · runtime \(.runtimeVersion) · \(.platforms)\(if .isRollBackToEmbedded then " · rollback to built-in" else "" end) · \(.message)"' >> "$GITHUB_STEP_SUMMARY" || true
+          # eas-cli 28.1.1 update:list --json: currentPage[] = { branch?, message ("… (2 hours ago by …)"), runtimeVersion,
+          # isRollBackToEmbedded, group, platforms, … } — no createdAt (the time is inside message). Tested in
+          # .github/tests/eas-json-shapes.test.sh.

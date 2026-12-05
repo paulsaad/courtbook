@@ -35,3 +35,19 @@ it("useToday reads the date again when the app returns to the foreground", async
   expect(result.current).toBe("2026-12-06");
   spy.mockRestore(); jest.useRealTimers();
 });
+
+it("useToday moves on at midnight while the screen stays open, with no return to the foreground (#241)", async () => {
+  jest.useFakeTimers({ now: new Date("2026-12-05T21:59:30Z") }); // 23:59:30 in Beirut
+  const spy = jest.spyOn(AppState, "addEventListener").mockImplementation((() => ({ remove: () => {} })) as never);
+  const setI = jest.spyOn(global, "setInterval");
+  const clearI = jest.spyOn(global, "clearInterval");
+  const { result, unmount } = await renderHook(() => useToday("Asia/Beirut"));
+  expect(result.current).toBe("2026-12-05");
+  const minute = setI.mock.results.find((_r, i) => setI.mock.calls[i][1] === 60_000)?.value;
+  expect(minute).toBeDefined();
+  await act(async () => { jest.advanceTimersByTime(60_000); }); // 00:00:30, app never left the foreground
+  expect(result.current).toBe("2026-12-06");
+  await act(async () => { await unmount(); });
+  expect(clearI).toHaveBeenCalledWith(minute); // the minute timer is cleared with the screen
+  setI.mockRestore(); clearI.mockRestore(); spy.mockRestore(); jest.useRealTimers();
+});
