@@ -616,6 +616,47 @@ describe("Calendar blocks (0076): longer blocks, start/end selectors and the 'No
     expect(ends()[ends().length - 1]).toBe("23:00");
   });
 
+  // Paul, 5 Dec (staging): Tennis 2, 15:00, 3 h, then "Block this time instead" showed 15:00–16:00. The block keeps the
+  // chosen length; the preview, the heading, the end selector and the saved block agree; the end can still go past the
+  // booking maximum (3 h) up to closing; a taken time still stops it.
+  it("switching to a block keeps the chosen booking length (15:00 + 3 h stays 15:00–18:00), and saves exactly that", async () => {
+    view({ date: DAY });
+    await open("Add booking Padel 1 15:00");
+    await act(async () => { screen.getByRole("radio", { name: "3 h" }).click(); });
+    expect(draft()!.textContent).toBe("Not saved15:00–18:00");
+    await toBlock();
+    expect(draft()!.textContent).toBe("Not saved15:00–18:00 · block");
+    expect(screen.getByRole("heading", { name: "Padel 1, 15:00–18:00 · block" })).toBeDefined();
+    expect((screen.getByLabelText("Block start") as HTMLSelectElement).value).toBe(String(15 * 60));
+    expect((screen.getByLabelText("Block end") as HTMLSelectElement).value).toBe(String(18 * 60));
+    await act(async () => { screen.getByRole("button", { name: "Block this time" }).click(); });
+    await waitFor(() => expect(calls.filter((c) => c.fn === "staff_block")).toHaveLength(1));
+    expect(calls.find((c) => c.fn === "staff_block")!.args).toMatchObject({ p_court: "court-a", p_start: z("15:00"), p_end: z("18:00") });
+  });
+
+  it("a block can run past the booking maximum to closing; the kept length is only where it starts", async () => {
+    view({ date: DAY });
+    await open("Add booking Padel 1 15:00");
+    await act(async () => { screen.getByRole("radio", { name: "2 h" }).click(); });
+    await toBlock();
+    expect(draft()!.textContent).toBe("Not saved15:00–17:00 · block");
+    const ends = Array.from((screen.getByLabelText("Block end") as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(ends[ends.length - 1]).toBe("23:00");                                     // closing, well past 3 h
+    pick("Block end", "23:00");
+    expect(draft()!.textContent).toBe("Not saved15:00–23:00 · block");
+  });
+
+  it("the kept length still stops at a taken time on that court (the existing collision rule)", async () => {
+    const later: Booking = { ...booking("b-later", "Later Game"), start_at: z("16:30"), end_at: z("17:30") };
+    view({ date: DAY, bookings: [later] });
+    await open("Add booking Padel 1 15:00");
+    expect(draft()!.textContent).toBe("Not saved15:00–16:00");                       // 1 h fits before 16:30
+    await toBlock();
+    const ends = Array.from((screen.getByLabelText("Block end") as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(ends).toEqual(["15:30", "16:00", "16:30"]);                                // never past the booking
+    expect(draft()!.textContent).toBe("Not saved15:00–16:00 · block");
+  });
+
   it("highlights the selected court and the whole interval at once, and follows every change", async () => {
     view({ date: DAY });
     expect(draft()).toBeNull();

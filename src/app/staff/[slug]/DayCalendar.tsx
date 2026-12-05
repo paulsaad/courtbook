@@ -1747,7 +1747,12 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
   const bStart = starts.includes(startWish) ? startWish : (starts.find((m) => m >= startWish) ?? null);
   const ends = bStart === null ? [] : blockEndOptions(club, bStart, closeMin, taken);
   const [endWish, setEndWish] = useState<number | null>(null);
+  // "Block this time instead" keeps the length the desk chose for the booking (Paul, 5 Dec: 15:00 + 3 h became
+  // 15:00–16:00), not the club's default. A block is not limited by the booking maximum: its ends run to closing or the
+  // next taken time (blockEndOptions); the booking length is only where it starts.
+  const keptLength = (slots ?? wanted) * club.slot_minutes;
   const bEnd = endWish !== null && ends.includes(endWish) ? endWish
+    : ends.includes((bStart ?? 0) + keptLength) ? (bStart ?? 0) + keptLength
     : ends.includes((bStart ?? 0) + wanted * club.slot_minutes) ? (bStart ?? 0) + wanted * club.slot_minutes
     : ends[ends.length - 1] ?? null;
 
