@@ -34,6 +34,10 @@ on:
         type: choice
         options: ["ios", "android", "all"]
         default: "ios"
+      approved_builds:
+        description: "publish/check: the installed, approved build IDs this update must match (one per platform, comma-separated). The update is refused unless each is finished, on this channel, at this version and runtime, with the same native fingerprint."
+        type: string
+        required: false
       group:
         description: "rollback-to-previous only: the update group ID to bring back"
         type: string
@@ -180,6 +184,15 @@ jobs:
               exit 1
             fi
           done
+
+      # Review 5 Dec: "a matching build exists" is not enough; the update must match the builds Paul approved and installed.
+      - name: The update matches the approved, installed builds named in this run (publish and check)
+        if: (inputs.action == 'publish' || inputs.action == 'check')
+        env:
+          APPROVED: ${{ inputs.approved_builds }}
+        run: |
+          platforms=$([ "$PLATFORM" = "all" ] && echo "ios android" || echo "$PLATFORM")
+          bash ../.github/scripts/approved-build-gate.sh "$CHANNEL" "$platforms" "$APPROVED"
 
       - name: Keep the fingerprint comparison (when the gate refused)
         if: failure() && (inputs.action == 'publish' || inputs.action == 'check')

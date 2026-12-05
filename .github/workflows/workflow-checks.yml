@@ -42,6 +42,8 @@ jobs:
         run: bash .github/scripts/eas-app-env.test.sh
       - name: Live and pilot crash reporting stays off unless LIVE_CRASH_REPORTING is exactly "on" (fake eas)
         run: bash .github/tests/crash-reporting-env.test.sh
+      - name: An update is checked against the named, approved builds only (fake eas, fake fingerprint)
+        run: bash .github/tests/approved-build-gate.test.sh
       - name: An iOS pilot build needs valid App Store signing credentials (mocked answers)
         run: bash .github/tests/eas-credentials-check.test.sh
       - name: The build's feature switches are read reliably (fake eas; failures, secret switches, formats)
