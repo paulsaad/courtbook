@@ -12,14 +12,14 @@ import type { IconName } from "../components/Icon";
  * marked read with mark_notifications_read (own unread rows only; the 0069 grant allows nothing but
  * read_at). Deleting notices is not in the app yet.
  */
-export type Notice = { id: string; kind: string; match_id: string | null; body: string; created_at: string; read_at: string | null };
+export type Notice = { id: string; kind: string; match_id: string | null; booking_id?: string | null; body: string; created_at: string; read_at: string | null };
 
 export const activityKey = ["activity"] as const;
 export const ACTIVITY_LIMIT = 50;
 
 export async function fetchActivity(): Promise<Notice[]> {
   const { data, error } = await supabase.from("notifications")
-    .select("id, kind, match_id, body, created_at, read_at")
+    .select("id, kind, match_id, booking_id, body, created_at, read_at")   // booking_id: 0115 (#258)
     .order("created_at", { ascending: false }).limit(ACTIVITY_LIMIT);
   if (error) throw error;
   return (data ?? []) as Notice[];
@@ -60,6 +60,10 @@ export function usePhotoDecisionRefresh(rows: Notice[] | undefined) {
  */
 export const unreadKey = ["activity", "unread"] as const;
 export async function fetchUnreadCount(): Promise<number> {
+  // 0115 (#258): unread_notice_count; before it (PGRST202) the same number from a count-only read (contract §1)
+  const r = await supabase.rpc("unread_notice_count");
+  if (r && !r.error && typeof r.data === "number") return r.data;
+  if (r?.error && (r.error as { code?: string }).code !== "PGRST202") throw r.error;
   const { count, error } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
   if (error) throw error;
   return count ?? 0;
@@ -85,7 +89,7 @@ export function unreadCount(rows: Notice[] | undefined): number {
  * are not links.
  */
 export type NoticeTarget =
-  | { pathname: "/chat/[id]" | "/game/[id]"; params: { id: string }; hint: string }
+  | { pathname: "/chat/[id]" | "/game/[id]" | "/booking/[id]"; params: { id: string }; hint: string }
   | { pathname: "/bookings"; params: Record<string, never>; hint: string }
   | { pathname: "/profile"; params: Record<string, never>; hint: string };
 
@@ -94,12 +98,14 @@ export const PHOTO_NOTICE_KINDS = ["photo_approved", "photo_declined"] as const;
 
 const BOOKING_NOTICE_KINDS = new Set(["booking_cancelled", "booking_changed", "booking_confirmed"]);
 
-export function noticeTarget(n: Pick<Notice, "kind" | "match_id">): NoticeTarget | null {
+export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id?: string | null }): NoticeTarget | null {
   // M12 (0114): a booking cancelled because of a problem on MatchSlot's side. Notices carry no booking id, so it opens
   // the player's bookings, where the cancelled booking and its refund are shown.
   if (n.kind === "booking_cancelled_platform") return { pathname: "/bookings", params: {}, hint: "Opens your bookings" };
   // the player's own booking changed by the club or confirmed by the server (0115, contract §2): Bookings until the
   // notice's booking_id is read (it needs 0115's column); a booking notice of a game has match_id and opens the game
+  // 0115: a notice with booking_id opens that booking (the screen re-checks access); without it, Bookings
+  if (n.booking_id && !n.match_id) return { pathname: "/booking/[id]", params: { id: n.booking_id }, hint: "Opens the booking" };
   if (BOOKING_NOTICE_KINDS.has(n.kind) && !n.match_id) return { pathname: "/bookings", params: {}, hint: "Opens your bookings" };
   if ((PHOTO_NOTICE_KINDS as readonly string[]).includes(n.kind)) return { pathname: "/profile", params: {}, hint: "Opens your profile" };
   if (!n.match_id) return null;
@@ -199,8 +205,16 @@ export async function markGameRead(qc: QueryClient, matchId: string, deps: {
   unreadIds: (matchId: string) => Promise<string[]>;
   rpc: (fn: string, args: object) => PromiseLike<{ error: unknown }>;
   generation: () => number;
+  markFor?: (args: { p_match?: string; p_booking?: string }) => Promise<{ error: unknown }>;
 } = liveMarkDeps()) {
   const gen = deps.generation();
+  // 0115 (#258): one call marks every unread notice of this game, wherever it was loaded; before it (PGRST202), the ids
+  if (deps.markFor) {
+    const r = await deps.markFor({ p_match: matchId }).catch((e: unknown) => ({ error: e }));
+    if (gen !== deps.generation()) return;
+    if (r && !r.error) { void qc.invalidateQueries({ queryKey: activityKey }); return; }
+    if ((r?.error as { code?: string } | undefined)?.code !== "PGRST202") return;   // best effort: the next visit tries again
+  }
   let ids: string[];
   try { ids = await deps.unreadIds(matchId); } catch { return; }       // best effort: the next visit tries again
   if (ids.length === 0 || gen !== deps.generation()) return;
@@ -215,7 +229,17 @@ function liveMarkDeps() {
     },
     rpc: (fn: string, args: object) => supabase.rpc(fn, args),
     generation: () => cacheGeneration(),
+    markFor: async (args: { p_match?: string; p_booking?: string }) => await supabase.rpc("mark_notices_read_for", args),
   };
+}
+
+/** Opening a booking marks its notices read (0115 mark_notices_read_for p_booking). Generation-guarded, best effort. */
+export async function markBookingRead(qc: QueryClient, bookingId: string,
+  markFor: (a: { p_booking: string }) => Promise<{ error: unknown }> = async (a) => await supabase.rpc("mark_notices_read_for", a),
+  generation: () => number = () => cacheGeneration()) {
+  const gen = generation();
+  const r = await markFor({ p_booking: bookingId }).catch((e: unknown) => ({ error: e }));
+  if (r && !r.error && gen === generation()) void qc.invalidateQueries({ queryKey: activityKey });
 }
 
 /**

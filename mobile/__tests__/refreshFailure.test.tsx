@@ -131,7 +131,7 @@ describe("Booking page", () => {
     expect(screen.getByTestId("status-badge")).toBeTruthy();
     expect(screen.queryByText(CANCEL_MESSAGES.uncertain)).toBeNull();
     expect(screen.queryByText("Check now")).toBeNull();
-    expect(rpc).toHaveBeenCalledTimes(1);                                     // cancel_booking was sent once, never again
+    expect(rpc.mock.calls.filter((c) => c[0] === "cancel_booking")).toHaveLength(1);   // cancel_booking was sent once, never again
   });
 
   it("a first load that fails is still an error with Try again, not 'Booking not found'", async () => {
