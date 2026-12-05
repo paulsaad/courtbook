@@ -22,7 +22,7 @@ describe("noticeParts", () => {
     ["match_full_waiting", "The match is full. You're on the waiting list; the organizer can still add you if a place opens",
       "The game is full.", "You're on the waiting list; the organizer can still add you if a place opens"],
     ["court_resolved", "Your match goes ahead. No court is booked through MatchSlot — the organizer is arranging it",
-      "Your game goes ahead.", "No court is booked through MatchSlot — the organizer is arranging it"],
+      "Your game goes ahead.", "No court is booked through MatchSlot, the organizer is arranging it"],
   ])("%s: headline and detail", (kind, body, headline, detail) => {
     expect(noticeParts({ kind, body })).toEqual({ headline, detail });
   });
