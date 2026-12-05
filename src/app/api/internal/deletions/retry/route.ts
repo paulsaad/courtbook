@@ -5,6 +5,7 @@ import { report } from "@/lib/report";
 import { finishRetryCheckIn, startRetryCheckIn } from "@/lib/deletion/monitor";
 import { bounded } from "@/lib/bounded";
 import { expireTokens } from "@/lib/apple/retention";
+import { deliverNotices, type NoticeRun } from "@/lib/notices/retry";
 
 /**
  * M2 (0086), R1: continues closed accounts whose processing is due (app closures, and website runs that failed part
@@ -27,6 +28,10 @@ import { expireTokens } from "@/lib/apple/retention";
  * message with the reason as a code; no account id. R2 (the Sentry rule that emails it) is a proposal only.
  * Answers counts only.
  *
+ * 0119, LAST and on its own (5 s budget): delivers booking notices that could not be written at the moment of the
+ * booking change (deliver_pending_notices; src/lib/notices/retry.ts). Its outcome is reported on its own and never
+ * changes this run's status. Before 0119 is applied the answer and the heartbeat are exactly as before.
+ *
  * 0112 retention, ALWAYS (whatever the Apple configuration or the key): deletes any stored Apple token past its 72 hours
  * (alerted), first and within its own APPLE_EXPIRE_MS. Then, only if Sign in with Apple and APPLE_TOKEN_KEY are
  * configured, retries the revocations that are due within APPLE_MS. Counts under `apple`; a failure of either is the
@@ -47,6 +52,7 @@ const ALERTS = 10;          // alerts per run (each waits up to 2 s for Sentry);
 const APPLE_EXPIRE_MS = 3_000;  // 0112 retention sweep: its own budget, before and independent of any call to Apple
 const APPLE_MS = 8_000;     // Apple token retries per run (each revocation call gives up after 8 s; leased, so a cut run is safe)
 const APPLE_BATCH = 10;
+const NOTICE_MS = 5_000;    // 0119 notice delivery: its own budget, after everything above; never changes this run's status
 
 /** Why a run that got past the due list still answers 500 (codes only, never an account id). */
 type Problem = "records_failed" | "attention_check" | "alert_marking" | "heartbeat" | "apple_tokens";
@@ -131,7 +137,16 @@ async function runAuthorised(): Promise<NextResponse> {
       else if (!problems.includes("alert_marking")) problems.push("alert_marking");
     }
   }
-  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}) };
+  // 0119: booking notices that could not be written at once (docs/notifications/CONTRACT.md). Independent of the
+  // deletion work: its outcome is reported on its own (Sentry, notices_health) and never added to `problems`.
+  // Before 0119 (nothing to deliver) the answer and the heartbeat are exactly as they were: no `notices` key.
+  const n = await bounded(NOTICE_MS, async () => {
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    return deliverNotices(createAdminClient({ timeoutMs: NOTICE_MS }), (key, code) => report(key, "booking", { code }));
+  });
+  if (!n.done) await report("noticeRetryFailed", "booking", { code: n.reason });
+  const notices: NoticeRun | "failed" | undefined = n.done ? (n.value.run ?? (n.value.skipped ? undefined : "failed")) : "failed";
+  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}), ...(notices ? { notices } : {}) };
   // the heartbeat: only a run that got this far counts (a failing run lets the app's one-step closing pause)
   const beat = await deps.rpc("record_deletion_worker_run", { p_counts: summary });
   if (beat.error) {

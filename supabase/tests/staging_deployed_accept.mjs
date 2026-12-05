@@ -427,7 +427,7 @@ try {
     seat() === "accepted" && sql(`select count(*) from notifications where profile_id = '${joiner.id}' and match_id = '${M}' and kind = 'join_accepted'`) === "1");
   const text = `zz dep chat ${STAMP}`;
   await j.page.goto(`${WEB}/matches/${M}`, settled);
-  await j.page.getByLabel("Message").fill(text);
+  await j.page.getByLabel("Message", { exact: true }).fill(text);
   await j.page.getByRole("button", { name: "Send" }).click();
   const rulesAgree = j.page.getByRole("button", { name: "I agree" });
   const asked = await rulesAgree.waitFor({ timeout: 8000 }).then(() => true, () => false);
@@ -439,7 +439,7 @@ try {
   const x = await context({ width: 1280, height: 900 }, outsider);
   await x.page.goto(`${WEB}/matches/${M}`, settled);
   record("G6", "a player outside the match sees no chat text and has no message box",
-    await x.page.getByText(text).count() === 0 && await x.page.getByLabel("Message").count() === 0);
+    await x.page.getByText(text).count() === 0 && await x.page.getByLabel("Message", { exact: true }).count() === 0);
   await x.ctx.close();
   await j.page.goto(`${WEB}/matches/${M}`, settled);
   await clickUntil(j.page, j.page.getByRole("button", { name: "Leave" }), () => seat() !== "accepted");

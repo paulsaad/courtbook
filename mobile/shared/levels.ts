@@ -168,9 +168,9 @@ export const GENERIC_GUIDE: { intro: string; levels: { level: number; text: stri
     { level: 5, text: "You keep good control at a moderate pace, understand positioning and play a full game comfortably." },
     { level: 6, text: "You play consistently with some variety and can adapt when opponents increase the pace." },
     { level: 7, text: "You play at a strong club level: you control pace and placement and use tactics deliberately." },
-    { level: 8, text: "You compete in local leagues or tournaments and keep your level under pressure." },
+    { level: 8, text: "You play at the standard of local league or tournament players, whether or not you compete, and keep your level under pressure." },
     { level: 9, text: "Against very strong opponents, you make very few unforced errors and use a complete range of skills." },
-    { level: 10, text: "You play, or have played, at national or professional level." },
+    { level: 10, text: "You play at the standard of national-level or professional players, whether or not you compete." },
   ],
 };
 
