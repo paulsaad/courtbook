@@ -126,15 +126,25 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
           ) : null}
         </GameSection>
 
-        <GameSection title="Organiser">
-          <View style={styles.person}>
-            <Text variant="strong" style={{ flexShrink: 1 }}>{details.organiser ?? "The organiser"}</Text>
-            <Tag text={organiserView ? "You" : "Host"} />
-          </View>
-          {details.note ? (
-            <View style={styles.quote}><Text style={styles.quoteText}>{`“${details.note}”`}</Text></View>
-          ) : null}
-        </GameSection>
+        {/* P4 (device test, 5 Dec): when the players list already names the organiser (with the Host tag), the separate
+            Organiser card repeated it; only the note is kept. Someone who is not shown the names still sees who organises. */}
+        {players.names?.some((p) => p.is_organizer) ? (
+          details.note ? (
+            <GameSection title="Note from the organiser" testID="organiser-note">
+              <View style={styles.quote}><Text style={styles.quoteText}>{`“${details.note}”`}</Text></View>
+            </GameSection>
+          ) : null
+        ) : (
+          <GameSection title="Organiser" testID="organiser">
+            <View style={styles.person}>
+              <Text variant="strong" style={{ flexShrink: 1 }}>{details.organiser ?? "The organiser"}</Text>
+              <Tag text={organiserView ? "You" : "Host"} />
+            </View>
+            {details.note ? (
+              <View style={styles.quote}><Text style={styles.quoteText}>{`“${details.note}”`}</Text></View>
+            ) : null}
+          </GameSection>
+        )}
 
         <View style={styles.detailsCard} testID="details">
           <DetailRow label="Levels" value={details.level.replace(/^Levels /, "")} />
@@ -250,7 +260,9 @@ function ActionBar({ actions, spots, onPrimary, onSecondary, busy, bottom }: {
   const secondary = onSecondary ? actions.secondary.filter((s) => s !== "directions") : [];
   if (!actions.primary && !actions.notice && secondary.length === 0) return null;
   return (
-    <View style={[styles.bar, { paddingBottom: bottom + space.md }]} testID="action-bar">
+    // P4 (device test, 5 Dec): a lower, shorter bar. The secondary links keep their 48 pt targets, which already give
+    // them room underneath; the screen container stops above the home indicator / navigation bar (lib/insets.ts).
+    <View style={[styles.bar, { paddingBottom: bottom + (secondary.length ? 0 : space.sm) }]} testID="action-bar">
       <View style={styles.barRow}>
         {spots ? (
           <View style={styles.barSpots}>
@@ -312,7 +324,7 @@ const styles = StyleSheet.create({
   linkText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
   choice: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, borderRadius: radius.md, backgroundColor: "#F7F4ED", minHeight: TOUCH },
   choiceLabel: { fontFamily: font.semibold, fontSize: 16, lineHeight: 21 },
-  bar: { backgroundColor: color.card, borderTopWidth: 1, borderTopColor: color.line, paddingHorizontal: space.lg, paddingTop: space.md, gap: space.xs },
+  bar: { backgroundColor: color.card, borderTopWidth: 1, borderTopColor: color.line, paddingHorizontal: space.lg, paddingTop: space.sm },
   barRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md },
   barSpots: { flexShrink: 0 },
   barSpotsText: { fontFamily: font.score, fontSize: 22, lineHeight: 26, color: color.ink, textTransform: "uppercase" },

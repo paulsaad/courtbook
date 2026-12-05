@@ -5,6 +5,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { hhmm, todayIn } from "@shared/time";
 import { Text } from "../../components/Text";
 import { HomeBrand } from "../../components/Brand";
+import { ActivityBell } from "../../components/ActivityBell";
 import { Chip } from "../../components/Chip";
 import { Icon } from "../../components/Icon";
 import { SportMark } from "../../components/SportMark";
@@ -141,6 +142,8 @@ export default function Home() {
       contentContainerStyle={[styles.content, { paddingTop: insets.top + space.md }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={color.cedar} />}
     >
+      {/* Activity, top right (device test, 5 Dec); its own row so the approved brand below keeps its full width */}
+      <View style={styles.topBar}><ActivityBell /></View>
       <HomeBrand />
       <PendingReservationBanner />
 
@@ -215,6 +218,7 @@ export default function Home() {
 }
 
 const styles = StyleSheet.create({
+  topBar: { flexDirection: "row", justifyContent: "flex-end", minHeight: 44, marginBottom: -space.sm },
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.xl, paddingBottom: 40 },
   bookCard: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.md },

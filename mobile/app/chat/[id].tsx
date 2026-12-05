@@ -26,6 +26,7 @@ import { useMatchPhotoVersions } from "../../lib/playerPhoto";
 import { useQueryClient } from "@tanstack/react-query";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
+import { recoverFromAuthFailure } from "../../lib/authRecovery";
 
 /**
  * Game chat (docs/m3/04-ux-spec.md §4.5, J8). For the organiser and accepted players; everything it
@@ -51,10 +52,20 @@ export default function Chat() {
   const activity = useActivity({ signedIn });
   useMarkRead(chat.data ? activity.data : undefined, id);
   const [text, setText] = useState("");
+  // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
+  // ended), it starts empty. The same account keeps its words.
+  const draftOwner = useRef(me);
+  useEffect(() => {
+    if (me && draftOwner.current && me !== draftOwner.current) setText("");
+    if (me) draftOwner.current = me;
+  }, [me]);
   const [problem, setProblem] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(0);
   const [reporting, setReporting] = useState<ChatMessage | null>(null);
+  // P5 (5 Dec): the report sheet belongs to the account that opened it (closed, and started again, on a switch)
+  const [reportFor, setReportFor] = useState(me);
+  if (reportFor !== me) { setReportFor(me); setReporting(null); }
   const [rulesOpen, setRulesOpen] = useState(false);
   const safety = useSafety(signedIn);
   const rules = useRulesAccepted(safety.available && member);
@@ -118,7 +129,11 @@ export default function Chat() {
     // M3-S: the community rules, once, before the first message
     if (safety.available && !rulesJustAccepted && rules.data === false) { setRulesOpen(true); return; }
     setText(""); setProblem(null);
+    const who = draftOwner.current;
     const { id: mid, out } = await actions.send(body);
+    // P5 (5 Dec): another account signed in over this screen while this was in flight. Its composer is its own: the
+    // old account's words and errors are not put back there (they could be sent as the new account). The bubble goes.
+    if (draftOwner.current !== who) { if (out.kind !== "sent") actions.discard(mid); return; }
     if (out.kind === "failed" && !out.retry) {
       // refused (too fast, game cancelled, no longer in it): the message was not saved
       actions.discard(mid);
@@ -126,7 +141,13 @@ export default function Chat() {
       setText(body);
       setProblem(out.failure.message);
     }
-    if (out.kind === "signed-out") router.push("/sign-in");
+    if (out.kind === "signed-out") {
+      // The session ended (revoked, e.g. "Sign out everywhere" on another phone): nothing was saved. Keep the words,
+      // drop the bubble that would say "Sending" forever, and sign in again over this chat (as every read does).
+      actions.discard(mid);
+      setText(body);
+      void recoverFromAuthFailure();
+    }
   };
   const block = (m: ChatMessage) => confirmBlock(m.name, async () => {
     const f = await blockPlayer(m.profile_id);
@@ -163,7 +184,8 @@ export default function Chat() {
     { text: "Delete", style: "destructive", onPress: async () => {
       const out = await gameActions.run({ kind: "hide", hidden: true });
       if (out.kind === "done") router.back();
-      else if (out.kind !== "signed-out") setProblem(out.failure.message);
+      else if (out.kind === "signed-out") void recoverFromAuthFailure();
+      else setProblem(out.failure.message);
     } },
   ]);
 
@@ -244,7 +266,7 @@ export default function Chat() {
         ) : null}
       </View>
       {safety.available ? (
-        <ReportSheet visible={!!reporting} what="message" onClose={() => setReporting(null)}
+        <ReportSheet key={`report-message-${me}`} visible={!!reporting} what="message" onClose={() => setReporting(null)}
                      onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("message", reporting!.id, a.reason, a.note))?.message ?? null; }}
                      onBlock={reporting ? () => block(reporting) : undefined} />
       ) : null}
