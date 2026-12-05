@@ -845,9 +845,9 @@ describe("UI corrections from the staging review (21 Nov)", () => {
     expect(off).toMatch(/cursor:\s*not-allowed/);
   });
 
-  it("Home: the greeting's notification bell is for phones and tablets only (the desktop top bar has one)", () => {
-    const src = readFileSync("src/app/page.tsx", "utf8");
-    expect(src).toMatch(/<Link href="\/notifications" aria-label="Activity" className="[^"]*\blg:hidden\b[^"]*">/);
+  it("Home: no second bell on the page (visual design v1, 4 Dec): the phone Profile tab carries the count, the desktop bar has the bell", () => {
+    const src = readFileSync("src/app/page.tsx", "utf8") + readFileSync("src/components/HomeClient.tsx", "utf8");
+    expect(src).not.toMatch(/href="\/notifications"/);
   });
 });
 

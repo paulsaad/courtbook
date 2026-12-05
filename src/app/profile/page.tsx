@@ -32,6 +32,7 @@ export default async function ProfilePage({ searchParams }: { searchParams: Prom
       initial={{ name: p?.name ?? "", phone: p?.phone ?? user.phone ?? "", level: p?.level ?? "", sports: p?.sports ?? [], email_notifications: p?.email_notifications ?? true }}
       next={safeNext}
       firstTime={!p?.name}
+      asked={!!next}
       sports={sportsInOrder(sports)}
       levels={levels}
       areas={ref.areas}

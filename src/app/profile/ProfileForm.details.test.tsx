@@ -18,7 +18,8 @@ import ProfileForm from "./ProfileForm";
 import { PHONE_HELP, PHONE_PRIVACY } from "@/lib/playerDetails";
 
 const manage = { staffHref: null, isAdmin: false, isCoach: false, email: "r@example.com" };
-const mount = () => render(<ProfileForm initial={{ name: "", phone: "", level: "", sports: [], email_notifications: true }} next="/courts" firstTime sports={[{ code: "padel", name_en: "Padel" }]} manage={manage} levels={{}} />);
+// the full form (name, contact phone, sports) is Profile's Edit profile; a new account's name step asks for the name only
+const mount = () => { render(<ProfileForm initial={{ name: "", phone: "", level: "", sports: [], email_notifications: true }} next="/" firstTime sports={[{ code: "padel", name_en: "Padel" }]} manage={manage} levels={{}} />); fireEvent.click(screen.getByRole("button", { name: "Add your name" })); };
 beforeEach(() => { updates = []; });
 afterEach(cleanup);
 
@@ -34,7 +35,7 @@ describe("profile form: contact phone", () => {
     mount();
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: " Rana " } });
     fireEvent.change(screen.getByLabelText(/Contact phone/), { target: { value: "70 123 456" } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(updates).toHaveLength(1));
     expect(updates[0]).toMatchObject({ name: "Rana", phone: "+96170123456" });
   });
@@ -42,14 +43,14 @@ describe("profile form: contact phone", () => {
     mount();
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Rana" } });
     fireEvent.change(screen.getByLabelText(/Contact phone/), { target: { value: "070 123 45 67" } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(document.body.textContent).toMatch(/country code/));
     expect(updates).toEqual([]);
   });
   it("the phone stays optional on the profile (the booking step asks for it)", async () => {
     mount();
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Rana" } });
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(updates).toHaveLength(1));
     expect(updates[0]).toMatchObject({ name: "Rana", phone: null });
   });

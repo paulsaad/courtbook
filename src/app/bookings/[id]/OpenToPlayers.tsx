@@ -56,7 +56,7 @@ export default function OpenToPlayers({ bookingId, sport, sportName, match }: { 
       <section className="card flex flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${match.status === "open" ? "bg-cedar" : "bg-slate-soft"}`} aria-hidden="true" /><h2 className="font-bold">{match.status === "open" ? "Open to other players" : full ? "Your match is full" : "Private match"}</h2></div>
+            <div className="flex items-center gap-2"><span className={`h-2.5 w-2.5 rounded-full ${match.status === "open" ? "bg-cedar" : "bg-slate-soft"}`} aria-hidden="true" /><h2 className="font-bold">{match.status === "open" ? "Open to other players" : full ? "Your game is full" : "Private game"}</h2></div>
             <p className="mt-1 text-sm text-muted">{rangeLabel(match.level_min, match.level_max)} · {state}{match.pending > 0 ? ` · ${match.pending} waiting for your answer` : ""}</p>
           </div>
           <Link href={`/matches/${match.match_id}`} className="shrink-0 text-sm font-semibold text-turf">Open ›</Link>
@@ -75,10 +75,10 @@ export default function OpenToPlayers({ bookingId, sport, sportName, match }: { 
           <p className="text-xs text-muted">
             {match.joined} player{match.joined === 1 ? " has" : "s have"} joined.{" "}
             {match.status === "open"
-              ? "Make it private and they stay in. It just disappears from the match board, and anyone still waiting is told."
+              ? "Make it private and they stay in. It just disappears from the games board, and anyone still waiting is told."
               : full
-                ? "It left the board on its own when the last spot went. Want one more player? Open the match and add a spot. Make it private and it stays off the board even if someone drops out."
-                : "They are still in. To cancel on them, open the match and cancel it there. They are notified."}
+                ? "It left the board on its own when the last spot went. Want one more player? Open the game and add a spot. Make it private and it stays off the board even if someone drops out."
+                : "They are still in. To cancel on them, open the game and cancel it there. They are notified."}
           </p>
         )}
       </section>

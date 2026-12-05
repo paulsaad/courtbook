@@ -44,7 +44,7 @@ describe("posting a game: one key per post, so a retry cannot post it twice", ()
       { data: "m9", error: null },
     ];
     const { container } = render(<MatchBoard club={club} rows={[]} myBookings={[]} sports={[{ code: "padel", name_en: "Padel" }]} />);
-    fireEvent.click(screen.getByText("Post a match"));
+    fireEvent.click(screen.getByText("Post a game"));
     const form = container.querySelector("form")!;
     fireEvent.submit(form); await screen.findByText(OFFLINE);
     fireEvent.submit(form); await screen.findByText(/past|passed/i);
@@ -103,7 +103,7 @@ describe("player actions with no connection", () => {
 
   it("Post a match", async () => {
     const { container } = render(<MatchBoard club={club} rows={[]} myBookings={[]} sports={[{ code: "padel", name_en: "Padel" }]} />);
-    fireEvent.click(screen.getByText("Post a match"));
+    fireEvent.click(screen.getByText("Post a game"));
     fireEvent.submit(container.querySelector("form")!);
     expect((await screen.findByRole("alert")).textContent).toBe(OFFLINE);
     expect(router.push).not.toHaveBeenCalled();

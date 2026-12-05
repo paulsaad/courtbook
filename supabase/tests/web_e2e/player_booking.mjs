@@ -11,6 +11,7 @@
 //   P8  a favourite whose answer is lost (saved, answer dropped): "couldn't confirm", and the heart ends as the server has it
 //       P8d-g: the answer to removing it is lost AND the re-read fails: the heart stays drawn with the message; back online,
 //       the list is re-read and the heart shows what the server holds
+//   P9  an account that has not answered the age question can still reach Delete my account (from /age and Profile)
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { jwt, API_URL, API_DB } from "../api/lib.mjs";
@@ -131,7 +132,7 @@ try {
   if (id) {
     await page.goto(`${WEB}/bookings/${id}`, settled);
     await page.getByRole("button", { name: "Cancel booking" }).click();
-    await page.getByRole("button", { name: "Yes, cancel" }).click();
+    await page.getByRole("button", { name: "Yes, cancel booking" }).click();
     for (let i = 0; i < 20 && q(`select status from bookings where id = '${id}'`) !== "cancelled"; i++) await page.waitForTimeout(250);
     check(q(`select status from bookings where id = '${id}'`) === "cancelled", "P6 the player cancels it from the booking page");
   }
@@ -180,6 +181,25 @@ try {
   check(await page.getByRole("button", { name: `Add ${clubName} to favourites` }).waitFor({ timeout: 15000 }).then(() => true, () => false),
     "P8g back online, the list is re-read and the heart shows what the server holds (not a favourite)");
   await ctx.close();
+
+  // ---- P9 deletion without the age answer (approved 4 Dec; the server never gates deletion on age, 0079/0086) -------
+  const UNDECLARED = "e2e00000-0000-4000-8000-000000000010";
+  const uctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await uctx.addCookies(await sessionCookies(UNDECLARED));
+  const up = await uctx.newPage(); current = up; up.setDefaultTimeout(15000);
+  await up.goto(`${WEB}/age`, settled);
+  const del = up.getByRole("link", { name: "Delete my account" }).first();
+  check(await del.count() > 0, "P9a the age question offers Delete my account");
+  await del.click();
+  await up.waitForURL((u) => u.pathname === "/profile", { timeout: 15000 }).catch(() => {});
+  check(new URL(up.url()).pathname === "/profile", "P9b it opens Profile, not the age question again", up.url());
+  const delButton = up.getByRole("button", { name: /^Delete my account/ });
+  const shown = await delButton.first().waitFor({ timeout: 10000 }).then(() => true, () => false);
+  check(shown && await up.getByRole("heading", { name: "Delete account", exact: true }).count() === 1,
+    "P9c the Delete account section and its button are there",
+    `button ${await delButton.count()}, headings ${(await up.getByRole("heading").allInnerTexts()).join(" | ")}`);
+  check(q(`select age_confirmed_at is null from profiles where id = '${UNDECLARED}'`) === "t", "P9d and the account still has no age answer (nothing was asked or recorded)");
+  await uctx.close();
 } catch (e) {
   bad("journey stopped", String(e?.message ?? e).split("\n").slice(0, 4).join(" "));
   const shot = process.env.E2E_SHOT ?? "/tmp/courtbook-api/e2e-failure.png";
