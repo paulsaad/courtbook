@@ -1,32 +1,103 @@
-# G2 on staging: the deletion-retry worker, exact procedure (revised 4 Dec, evening)
+# G2 on staging: the deletion-retry worker, exact procedure (revised 5 Dec, afternoon: reopened)
 
-## G2 record (G2-7), 5 Dec 2026: CLOSED and accepted (Paul)
+## G2 status, 5 Dec 2026 (afternoon): REOPENED (Paul)
 
-The deletion worker is **verified operational on staging**.
+**G2 is not accepted.** The closure below (G2-7, earlier on 5 Dec) was wrong, and Main's evidence for it was insufficient.
 
-**State:** `deletion-retry` is **Active** on courtbook-staging (Preview, `staging-web`), enabled by Paul (Part C, after 12:07 and before 12:22 UTC). The worker serves the D2 website `f0cf203a` (0.7.0), whose worker code is identical to 574867e9 and b70db2f3.
+**What was found after D3 (Paul):**
+- `deletion-retry` (Preview, `staging-web`) shows **Disabled**. The last heartbeat is **13:07:45 UTC**.
+- The 13:22 slot shows **Unavailable**. Per Vercel's CLI documentation, `unavailable` means Vercel has no recorded function request for that run. It is consistent with a run that was planned and then not delivered; it is not proof of a cause.
+- The schedule became inactive **before** D3, so D3 did not cause it (a static schedule keeps its state across deployments).
+- `m86_worker_check` #304 was **green** with a heartbeat 146 minutes old. The check only reported; it never failed. Fixed in #252 (below).
+
+**Why the closure was wrong (Main's error):**
+- Four 200 runs in one hour cannot tell a plain Enable from **Enable for 1 Hour**. Both look the same for that hour.
+- The check used for G2-6b could not fail on a stale heartbeat.
+- Main stated that the Sentry alert would report a stop. That was never verified: no delivered notification for a missed check-in has been observed.
+
+**Most likely cause: a timed enable. Not proven.**
+- Vercel's dashboard offers **Enable**, **Enable for 1 Hour**, **6 Hours** and **24 Hours** in the same menu. A timed enable sets `activeUntil`. When that time passes, the schedule becomes inactive on its own. `activeUntil` exists **only while the window is open**, so it cannot be read afterwards.
+- The pattern fits a 1-hour window opened after 12:07 and before 12:22: runs at 12:22, 12:37, 12:52 and 13:07, then nothing.
+- **Absence of evidence is not conclusive in either direction.** Vercel records `schedule-enabled` and `schedule-disabled` team events only when a person or integration makes the change. An expiry is neither, so the absence of a `schedule-disabled` event does not prove a timed enable. Its presence would point to a manual or integration disable.
+- The 4 Dec disable time could not be recovered from the Activity Log either. So the log may be incomplete for this project; treat it as supporting evidence only.
+
+**Current effect (staging only, safe):** the heartbeat is over 1 hour old, so the staging app refuses one-step deletion (`processing_unavailable`) by design. Website deletions still run inline. Nothing is deleted by the worker. No account-deletion test may run until G2 is accepted again.
+
+### Recovery: R0 to R3, each separately authorized
+
+**R0. Read only (no change; Paul).**
+- **a. Vercel Activity Log** (team → Activity). Look for `deletion-retry` events on 5 Dec between 12:00 and 13:30 UTC:
+  - a `schedule-enabled` event: open it and note whether it shows an end time or duration;
+  - any `schedule-disabled` event, and by whom.
+  - Record what is there and what is not. Neither result alone decides the cause (see above).
+- **b. Schedule page** (Observability → Schedules → Preview, `staging-web` → `deletion-retry`): state, next run, the last five runs with their outcomes. Expected now: Disabled, no next run, last 200 at 13:07.
+- **c. Sentry** → Crons → `deletion-retry`, environment staging:
+  - missed check-ins from the 13:22 slot onward (each is marked about 20 minutes after its slot: `checkinMargin` 20);
+  - whether an issue was opened for the monitor, and when;
+  - whether any notification was sent: the issue's activity, and the inbox of the address the alert should reach. Record the time of any email, or that none arrived.
+- **d. `staging-db` → `m86_worker_check`** from #252's branch `ops/worker-check-expectation`, with `worker_expected` = **disabled**. Expected: PASS (last run more than 35 minutes ago). This also shows the new check working on the real database.
+  If GitHub refuses that branch for the `staging-db` environment, run it from `int/pilot-26nov-staging` instead (the old check: it cannot fail, so read the heartbeat age yourself), and tell Main.
+- **e. Probe** (PowerShell): `curl.exe -s -w " %{http_code}" https://staging.matchslot.app/api/internal/deletions/retry` → `{"error":"unauthorized"} 401`.
+- **Stop** if b shows Active, or d fails: something else is running the worker. Report to Main.
+
+**R1. Plain Enable (Paul; needs "G2 R1 authorized").**
+- Same page → the menu next to **Run Schedule** → **Enable**. Not **Enable for 1 Hour**, **6 Hours** or **24 Hours**.
+- Immediately after: the page must show **Active** with a next run and **no end time or countdown**. If any end time is shown, Disable at once and report.
+- No Run Schedule is needed: the code is unchanged since Part B.
+
+**R2. Permanence verification (read only).** The schedule counts as permanently active only when **(1) and (2)** hold, plus **either (3) or (4)**. One hour of 200 runs is never enough on its own.
+1. **First slot after R1** answers **200**, and `m86_worker_check` with `worker_expected` = **active** passes (heartbeat at most 35 minutes old, gate open, nothing needing attention).
+2. **Activity Log:** a `schedule-enabled` event at the R1 time. If it shows an end time, R1 failed. If it shows none, that supports a plain Enable but does not prove it alone.
+3. **Definitive, any time after R1 (preferred; read only; Paul's computer):** the Vercel CLI reports the state with no end time. In PowerShell, in an empty folder:
+   ```
+   npx vercel@latest login
+   npx vercel@latest link --project courtbook-staging
+   npx vercel@latest schedules inspect deletion-retry --git-branch staging-web --json
+   ```
+   - Pass: `"state": "active"` and **no `activeUntil` field**.
+   - Fail: an `activeUntil` value. That is a timed enable: report it; do not disable unless Paul decides to.
+   - `link` writes a `.vercel` folder only in that empty folder. Nothing on Vercel changes. Do not run `enable`, `disable` or `invoke`.
+4. **Survives past every timed window:** the worker check with `worker_expected` = **active** passes **more than 24 hours and 15 minutes after R1** (beyond the longest timed option, 24 hours). Also check runs past 1 hour and past 6 hours where convenient. Use this if the CLI cannot be used. It rules out the dashboard's timed options (1, 6 and 24 hours) only; the CLI and SDK can set any end time, which only (3) excludes.
+- **Then G2-6e:** `apple_0112_postcheck` P7 `0 overdue`.
+
+**R3. Sentry alert delivery (read only unless a rule must be created).**
+- **a. Configuration, read only:** Sentry → Alerts. Find the rule that covers the `deletion-retry` monitor's issues (missed or failed check-ins) for environment staging, and record its conditions, action (email to whom) and action interval. If **no rule covers it**, stop: missed check-ins create issues but notify nobody. Main then prepares a rule for Paul's approval (creating it is a configuration change).
+- **b. Delivery path:** in that rule's edit page, **Send Test Notification**. Confirm the email arrives and record its time. This sends a test only and changes nothing; leave the page without saving.
+- **c. End to end:** the real outage since 13:22 is the end-to-end test. Pass if R0-c shows an issue for the missed check-ins **and** a notification for it reached the inbox. If the issue exists but no email arrived while the rule exists, delivery is broken: report it.
+- **d. Recovery:** after R1, the first OK check-in resolves the issue (`recoveryThreshold` 1). Record that it resolved.
+- What R3 does not cover: an alert for "deletion needs attention" records is a separate rule (R2 proposal, `docs/ops/m2-deletion-alert-proposal.md`).
+
+**G2 is accepted again only when:** R0 recorded; R1 done; R2 (1), (2) and (3) or (4) pass; R3 shows a delivered notification path (b) and either an end-to-end notification (c) or Paul's explicit acceptance without it. Main then records the result here and in `CONFIGURATION.md`.
+
+### The worker check from #252 (pending merge)
+- `m86_worker_check` needs `worker_expected`: **active** fails on no heartbeat, a heartbeat older than 35 minutes, one in the future, a closed gate or deletions needing attention; **disabled** fails if the worker ran in the last 35 minutes; **unset** (the default) always fails.
+- A green **active** run proves a recent run only. It cannot show whether the schedule will keep running; R2 (3) or (4) does.
+- Until #252 is merged, dispatch the workflow **from #252's branch** (the workflow file and the check are read from the chosen branch). It is read only either way.
+
+## Superseded record (G2-7), 5 Dec 2026, earlier: "CLOSED and accepted". Withdrawn: see above
+
+The evidence below remains true for what it measured (the worker answered 200 on four slots and recorded heartbeats). It does not show that the schedule stayed enabled.
+
+**State as recorded then:** `deletion-retry` Active on courtbook-staging (Preview, `staging-web`), enabled by Paul (Part C, after 12:07 and before 12:22 UTC); D2 website `f0cf203a` (0.7.0), worker code identical to 574867e9 and b70db2f3.
 
 | Part | When (UTC) | Evidence | Result |
 |---|---|---|---|
 | A, read only | 11:43–11:50 | probe `{"error":"unauthorized"} 401` (Paul); schedule Disabled (Paul); `m86_worker_check` #297: last run 2026-12-04 17:37:36, `app_deletion_open` f, counters 0, no open records, needing_attention 0; `apple_0112_postcheck` #298: 8/8, 0 overdue/held/due/retried; SQL: 10 users, 10 profiles, 2 cancelled + 2 done (the reconciled baseline) | pass |
 | B, one manual run, schedule disabled | 11:59:33 | Vercel: one manual run, **200**, 1.02 s, 0% errors, still Disabled (Paul); #299: last run 11:59:36, `app_deletion_open` t, counters 0, no open records, needing_attention 0; #300: 8/8, 0 overdue | pass |
-| C, plain Enable | before 12:22 | Active, next run shown, 0% errors (Paul) | done |
-| D-a/b/c, first scheduled run | 12:22:43 | Vercel **200** (Paul); #301: last run 12:22:45, counters 0, no open records, needing_attention 0, `app_deletion_open` t; Sentry Crons check-in OK 12:22:45, the earlier missed-check-in issue resolved (Paul) | pass |
-| D-d/e, one hour | 12:22, 12:37, 12:52, 13:07 | #302 (approved 13:13): last run **13:07:45**, counters 0, no open records, needing_attention 0, `app_deletion_open` t; #303: 8/8, **0 overdue**, 0 held/due/retried | **pass**: Paul confirmed all four Vercel runs 200; ChatGPT verified the Sentry check-ins and #302/#303 |
+| C, Enable | before 12:22 | Active, next run shown, 0% errors (Paul). **Whether it was plain Enable or a timed option was not recorded** | not verified |
+| D-a/b/c, first scheduled run | 12:22:43 | Vercel **200** (Paul); #301: last run 12:22:45, counters 0, no open records, needing_attention 0, `app_deletion_open` t; Sentry Crons check-in OK 12:22:45 | pass |
+| D-d/e, one hour | 12:22, 12:37, 12:52, 13:07 | #302: last run **13:07:45**, counters 0, no open records, needing_attention 0; #303: 8/8, **0 overdue** | pass for that hour only |
+| After D3 | 13:22 onward | Schedule Disabled; 13:22 Unavailable; #304 green with a 146-minute heartbeat | **fail**: G2 reopened |
 
 **Not done on purpose:** no deletion was processed (none was pending), and no account-deletion test ran during G2.
 
 **Undo at any time:** Vercel → Schedules → `deletion-retry` → ⋯ → Disable (immediate, no redeploy).
 
-**Effect from now on (staging):**
-- the staging app's one-step deletion is open again (heartbeat under 1 hour);
-- website deletions still run inline;
-- the Apple retention sweep runs every 15 minutes (nothing is stored; capture is off).
-
-**After a later staging website deployment (D3 onward), recheck only:**
+**After a later staging website deployment, recheck:**
 - the probe answers 401;
 - the next scheduled run answers 200;
-- `m86_worker_check` shows a fresh heartbeat.
+- `m86_worker_check` with `worker_expected` = active passes;
+- the schedule page still shows Active with no end time.
 
 
 **Decision (Paul, 4 Dec):** G2 is verified on staging; it is not deferred to production.
@@ -176,13 +247,13 @@ order by requested_at;
 - **500**: the body lists `problems` codes. Send them to Main; do not enable.
 - **503**: as in G2-3.
 
-**G2-5. Re-enable.** The menu next to **Run Schedule** → **Enable**: plain Enable, not "Enable for 1 hour".
+**G2-5. Re-enable.** The menu next to **Run Schedule** → **Enable**: plain Enable, not "Enable for 1 Hour", "6 Hours" or "24 Hours". Check at once that the page shows no end time. (Now done as R1 above.)
 
 **G2-6. Verify, read only.**
 - **a.** The schedule history: the next slot (minute 07, 22, 37 or 52 UTC) answered **200**.
-- **b.** `m86_worker_check`: the heartbeat is **under 1 hour** old; no open records; `needing_attention` 0.
+- **b.** `m86_worker_check` with `worker_expected` = **active** passes (heartbeat at most 35 minutes old; gate open; `needing_attention` 0).
 - **c.** Sentry → **Crons** → `deletion-retry`: the latest check-in is **OK**, environment staging.
-- **d.** **One hour later:** a–c again. Four scheduled runs, all **200**.
+- **d.** **One hour later:** a–c again. Four scheduled runs, all **200**. **Not sufficient on its own:** permanence needs R2 (3) or (4).
 - **e.** `apple_0112_postcheck`: P7 `0 overdue`.
 
 **G2-7. Record:**
