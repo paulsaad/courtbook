@@ -34,7 +34,8 @@ q "update profiles set name = coalesce(name, 'Player ' || left(id::text, 4)), ph
      age_confirmed_at = coalesce(age_confirmed_at, now()), age_confirmed_via = coalesce(age_confirmed_via, 'web')
    where id in ('$P1', '$P2', '$P3')" >/dev/null 2>&1 || q "update profiles set name = coalesce(name, 'Player ' || left(id::text, 4)) where id in ('$P1', '$P2', '$P3')" >/dev/null
 
-for s in "update clubs set max_upcoming_bookings = 20, booking_window_days = 30 where id = '$CLUB'" "update matches set status = 'cancelled'" "update bookings set status = 'cancelled', cancelled_at = now() where status in ('confirmed', 'pending') and start_at > now()" "delete from blocks where end_at > now()" "delete from notifications"; do
+# earlier suites in the CI list may leave courtbook_test's demo courts switched off: this run needs its own state
+for s in "update clubs set active = true, max_upcoming_bookings = 20, booking_window_days = 30 where id = '$CLUB'" "update courts set active = true where id in ('$TEN1', '$TEN2')" "update matches set status = 'cancelled'" "update bookings set status = 'cancelled', cancelled_at = now() where status in ('confirmed', 'pending') and start_at > now()" "delete from blocks where end_at > now()" "delete from notifications"; do
   r=$(q "$s") || { echo "setup failed: $s: $r"; exit 2; }
 done
 
