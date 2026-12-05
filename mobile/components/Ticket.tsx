@@ -7,7 +7,7 @@ import { color, font, radius } from "../lib/theme";
 
 /**
  * A booking, drawn as a ticket: a dark band (with the red brand rule under it) with the date and the time set like a
- * scoreboard, a red perforation, then the details on white. The details are passed in as rows so the
+ * scoreboard, a thin continuous red line, then the details on white. The details are passed in as rows so the
  * payment and cancellation wording always comes from the booking itself, never from this component.
  *
  * The time range has a column of its own and the court marking a fixed column beside it, in a plain
@@ -47,11 +47,9 @@ export function Ticket({ date, start, end, sport, children }: { date: string; st
         </View>
       </View>
       <View style={styles.edge} />
-      <View style={styles.perforation} accessible={false} testID="ticket-perforation">
-        <View style={[styles.notch, styles.notchLeft]} />
-        <View style={styles.dashes} />
-        <View style={[styles.notch, styles.notchRight]} />
-      </View>
+      {/* A thin continuous red line between the band and the details (Paul, Android test 5 Dec: no notches, no
+          perforation). The brand rule above it is unchanged. */}
+      <View style={styles.separator} accessible={false} testID="ticket-separator" />
       <View style={styles.body}>{children}</View>
     </View>
   );
@@ -82,11 +80,7 @@ const styles = StyleSheet.create({
   date: { flexShrink: 1, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.8, color: color.onDarkMuted },   // red only in the agreed roles (standards v1),
   sport: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 28, paddingVertical: 3, paddingHorizontal: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.10)" },
   sportText: { fontFamily: font.bold, fontSize: 13, color: color.onDark },
-  perforation: { height: 2, justifyContent: "center" },
-  dashes: { marginHorizontal: 16, borderTopWidth: 2, borderStyle: "dashed", borderColor: color.red },
-  notch: { position: "absolute", top: -10, width: 20, height: 20, borderRadius: 10, backgroundColor: color.ground, borderColor: color.line },
-  notchLeft: { left: -11, borderRightWidth: 1 },
-  notchRight: { right: -11, borderLeftWidth: 1 },
+  separator: { marginHorizontal: 16, marginTop: 2, height: StyleSheet.hairlineWidth * 2, backgroundColor: color.red },
   bottomRow: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 4 },
   times: { flex: 1, minWidth: 0 },
   mark: { width: 64, height: 52, flexShrink: 0 },
