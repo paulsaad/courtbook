@@ -43,5 +43,59 @@ good; build $A ANDROID FINISHED staging 0.6.0 0.6.0 fa; check "approved build at
 good; build $A ANDROID FINISHED staging 0.7.0 0.7.1 fa; check "runtime differs from the version: refused" "$(run android "$A")" 1
 good; check "the accepted run names the build and fingerprint" "$(run android "$A" >/dev/null; grep -c "matches approved build $A" "$work/out")" 1
 
+# ── The real answer (workflow run #61, 5 Dec): `eas build:view <id> --json` from eas-cli 28.1.1 prints its GraphQL
+# BuildFragment as is, nulls and __typename removed. channel, runtime and fingerprint are OBJECTS. Sanitized copies of
+# the structure (URLs, account and actor values replaced; the channel object is the one run #61 printed).
+real() { # id platform status channelName appVersion runtimeVersion fingerprintHash [extra jq filter]
+  jq -n --arg id "$1" --arg pl "$2" --arg st "$3" --arg ch "$4" --arg av "$5" --arg rt "$6" --arg fp "$7" '{
+    id: $id, status: $st, platform: $pl,
+    artifacts: { buildUrl: "https://example.invalid/build", applicationArchiveUrl: "https://example.invalid/archive" },
+    fingerprint: { id: "00000000-0000-0000-0000-00000000f1f1", hash: $fp },
+    initiatingActor: { id: "00000000-0000-0000-0000-0000000000a1", displayName: "robot" },
+    logFileUrls: [ "https://example.invalid/log" ],
+    app: { id: "00000000-0000-0000-0000-0000000000b2", name: "MatchSlot Staging", slug: "courtbook", ownerAccount: { id: "00000000-0000-0000-0000-0000000000c3", name: "owner" } },
+    updateChannel: { id: "01a1dfb7-8f88-72f2-b297-b75afbdbf895", name: $ch },
+    distribution: "INTERNAL", buildProfile: "staging", appIdentifier: "app.matchslot.mobile.staging", sdkVersion: "58.0.0",
+    appVersion: $av, appBuildVersion: "18", runtime: { id: "00000000-0000-0000-0000-0000000000d4", version: $rt },
+    gitCommitHash: "5360fc01", priority: "NORMAL", createdAt: "2026-12-05T14:41:51.000Z", updatedAt: "2026-12-05T15:20:00.000Z",
+    completedAt: "2026-12-05T15:20:00.000Z", isForIosSimulator: false, metrics: { buildDuration: 1000 } }'"${8:+ | $8}" > "$work/builds/$1.json"; }
+RFA=1f46f08eaed8eb26bb972eac7fc67d424bc05584; RFI=f45ced20ddf607c3240477cd5a218c23e9bcb77a
+realgood() { rm -f "$work/builds/"*; real $A ANDROID FINISHED staging 0.7.0 0.7.0 $RFA; real $I IOS FINISHED staging 0.7.0 0.7.0 $RFI; }
+rf() { FP_AND=$RFA FP_IOS=$RFI run "$@"; }
+
+realgood
+check "REAL shape (run #61): both approved builds accepted" "$(rf "ios android" "$A,$I")" 0
+check "REAL shape: the record shows every field read" "$(rf "ios android" "$A,$I" >/dev/null; grep -c "build .*: status FINISHED · channel staging · app version 0.7.0 · runtime 0.7.0 · fingerprint " "$work/out")" 2
+check "REAL shape: both platforms named as matching" "$(rf "ios android" "$A,$I" >/dev/null; grep -c "matches approved build" "$work/out")" 2
+realgood; real $I IOS FINISHED preview 0.7.0 0.7.0 $RFI
+check "REAL shape, channel object on another channel: refused" "$(rf ios "$I")" 1
+realgood; real $I IOS FINISHED staging 0.7.0 0.7.0 $RFI '.updateChannel = {id: "x"}'
+check "channel object without a name: refused (an object is never read as the channel)" "$(rf ios "$I")" 1
+realgood; real $I IOS FINISHED staging 0.7.0 0.7.0 $RFI '.channel = "staging" | .updateChannel.name = "preview"'
+check "two places disagree on the channel: refused" "$(rf ios "$I")" 1
+realgood; real $I IOS FINISHED staging 0.7.0 0.7.0 $RFI '.channel = "staging"'
+check "the same channel in both places: accepted" "$(rf ios "$I")" 0
+realgood; real $I IOS FINISHED staging 0.7.0 0.6.0 $RFI
+check "REAL shape, runtime object at another version: refused" "$(rf ios "$I")" 1
+realgood; real $I IOS FINISHED staging 0.7.0 0.7.0 $RFI 'del(.runtime)'
+check "no runtime at all: refused" "$(rf ios "$I")" 1
+realgood; real $I IOS FINISHED staging 0.7.0 0.7.0 $RFI '.fingerprint = {id: "x"}'
+check "fingerprint object without a hash: refused" "$(rf ios "$I")" 1
+realgood; real $I IOS FINISHED staging 0.7.0 0.7.0 changedhash
+check "REAL shape, fingerprint differs: refused" "$(rf ios "$I")" 1
+realgood; real $I IOS FINISHED staging 0.7.0 0.7.0 $RFI '.appVersion = {v: "0.7.0"}'
+check "app version given as an object: refused" "$(rf ios "$I")" 1
+realgood; real $I IOS IN_PROGRESS staging 0.7.0 0.7.0 $RFI
+check "REAL shape, not finished: refused" "$(rf ios "$I")" 1
+realgood; real $I IOS FINISHED staging 0.7.0 0.7.0 $RFI ".id = \"$X\""
+check "the answer is about another build than the one asked: refused" "$(rf ios "$I")" 1
+realgood; real $I WEB FINISHED staging 0.7.0 0.7.0 $RFI
+check "an unexpected platform: refused" "$(rf ios "$I")" 1
+realgood; echo "not json" > "$work/builds/$I.json"
+check "an answer that is not JSON: refused" "$(rf ios "$I")" 1
+realgood; real $I IOS FINISHED preview 0.7.0 0.7.0 $RFI; real $A ANDROID FINISHED staging 0.7.0 0.6.0 $RFA
+rf "ios android" "$A,$I" >/dev/null
+check "every problem is reported in the same run (iOS channel AND Android runtime)" "$(grep -c '::error::Approved' "$work/out")" 2
+
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]
