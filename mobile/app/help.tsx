@@ -11,6 +11,7 @@ import { currentBuild } from "../lib/buildInfo";
 import { afterBlockChange, blockPlayer, CONTACT_EMAIL, feedbackContext, reportContent, sendFeedback, useRecentPlayers, useSafety, type FeedbackKind, type RecentPlayer, PLAYER_REPORT_REASONS, reportArgs } from "../lib/safety";
 import { color, radius, space, TOUCH } from "../lib/theme";
 import { APP_NAME } from "../lib/brand";
+import { useAccountKey } from "../lib/accountKey";
 
 /**
  * Profile → Help & Feedback. An app problem or a suggestion goes to the CourtBook team only
@@ -18,7 +19,12 @@ import { APP_NAME } from "../lib/brand";
  * and uses the same report as everywhere else (report_content). The contact address is always shown;
  * the three options appear where the database has them (0074, staging).
  */
+// The content belongs to one account: another account signing in over this screen gets a fresh one (lib/accountKey.ts).
 export default function Help() {
+  return <HelpScreen key={useAccountKey()} />;
+}
+
+function HelpScreen() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const safety = useSafety(signedIn);
