@@ -31,6 +31,9 @@ export function Emblem({ width, dark = false }: { width: number; dark?: boolean 
  * Home header (approved 4 Dec, reference for the website): the standalone emblem at 120 dp, then MatchSlot (Inter Bold,
  * emerald) above the official slogan FIND • BOOK • PLAY (SemiBold capitals, red separators). Keep these proportions.
  */
+/** The slogan grows with the phone's text size only this far; above 1.3 the brand is stacked anyway. */
+export const SLOGAN_MAX_SCALE = 1.3;
+
 export function HomeBrand({ size = 120 }: { size?: number }) {
   // Narrow screens and large text stack the name under the emblem; the emblem itself keeps its size (review, 4 Dec).
   const { width, fontScale } = useWindowDimensions();
@@ -41,8 +44,8 @@ export function HomeBrand({ size = 120 }: { size?: number }) {
       <View style={[{ flexShrink: 1, gap: 6 }, stacked && styles.homeStackedText]}>
         <Text style={[styles.name, stacked && { textAlign: "center" }]}>{APP_NAME}</Text>
         {/* the slogan's separators are red marks (graphics), not red text */}
-        <View style={[styles.sloganRow, stacked && { justifyContent: "center" }]} accessible={false}>
-          <Text style={styles.slogan}>FIND</Text><View style={styles.dot} /><Text style={styles.slogan}>BOOK</Text><View style={styles.dot} /><Text style={styles.slogan}>PLAY</Text>
+        <View style={[styles.sloganRow, stacked && { justifyContent: "center" }]} accessible={false} testID="home-slogan">
+          <Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>FIND</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>BOOK</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>PLAY</Text>
         </View>
         {appVariant === "staging" && (
           <View style={[styles.staging, { alignSelf: stacked ? "center" : "flex-start" }]} accessibilityLabel="Staging app, test database"><Text style={styles.stagingText}>STAGING</Text></View>
@@ -95,7 +98,9 @@ const styles = StyleSheet.create({
   homeStacked: { flexDirection: "column", alignItems: "center", alignSelf: "stretch", gap: 12 },
   homeStackedText: { alignItems: "center" },
   name: { fontFamily: font.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: color.cedar },
-  sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 10 },
+  // One line, always (iPhone test, 5 Dec): a wrapping row let iOS shrink the text column to the name's width and break
+  // FIND / BOOK / PLAY onto separate lines. Narrow screens and large text use the stacked layout, which has the room.
+  sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "nowrap", columnGap: 10 },
   slogan: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 2.9, marginRight: -2.9, color: color.cedar },
   dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: color.red },
   staging: { backgroundColor: color.warnSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },

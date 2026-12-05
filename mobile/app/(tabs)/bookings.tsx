@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { usePullRefresh } from "../../lib/pullRefresh";
 import { PendingReservationBanner } from "../../components/PendingReservation";
 import { router } from "expo-router";
 import { formatInTimeZone } from "date-fns-tz";
@@ -42,6 +43,7 @@ export default function Bookings() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const q = useAgenda(signedIn);
+  const pull = usePullRefresh(() => q.refetch());
   // Upcoming court bookings carry their club's terms (price, how to pay, free cancellation), as on the website.
   const courtIds = (q.data ? splitAgenda(q.data).upcoming : []).filter((r) => r.kind === "booking").map((r) => r.id);
   const terms = useCourtTerms(courtIds);
@@ -67,7 +69,7 @@ export default function Bookings() {
     <ScrollView
       style={styles.page}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}
+      refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
     >
       <ScreenTitle title="Bookings" />
       <PendingReservationBanner />
