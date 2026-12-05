@@ -1,5 +1,4 @@
 "use client";
-import { spotsLabel } from "@/lib/spots";
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -14,7 +13,7 @@ import { playWindowEnd } from "@/lib/playWindow";
 import { sportLabel } from "@/lib/labels";
 
 const TZ = "Asia/Beirut";
-const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
+const chip = (on: boolean) => `min-h-11 shrink-0 rounded-full border px-4 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
 
 export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Governorate[]; sports: Sport[]; initial: OpenMatch[]; clubs: { id: string; name: string; slug: string }[] }) {
   const [prefs, setPrefs] = useState<Prefs>(EMPTY);
@@ -46,9 +45,9 @@ export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Go
   const update = (p: Prefs) => { setPrefs(p); writePrefs(p); };
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl flex-col gap-4 p-5 pt-8 lg:py-12">
+    <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl flex-col gap-4 p-5">
       <header className="flex items-center justify-between">
-        <h1 className="text-[28px] font-bold tracking-[-0.02em] lg:text-[36px]">Find a game</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Find a game</h1>
         <AreaPicker areas={areas} value={{ gov: prefs.gov, district: prefs.district }} onChange={(a) => update({ ...prefs, gov: a.gov, district: a.district })} />
       </header>
       <div className="-mx-5 flex gap-2 overflow-x-auto px-5">
@@ -67,14 +66,14 @@ export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Go
             Couldn&apos;t load the games for these filters.{" "}
             <button type="button" onClick={() => setAttempt((n) => n + 1)} className="min-h-11 font-semibold underline">Try again</button>
           </p>
-        ) : rows.length === 0 && <p className="card p-6 text-center text-sm text-muted">No open games here. Widen the area or day, or post one below.</p>}
+        ) : rows.length === 0 && <p className="rounded-2xl border border-dashed border-grid p-6 text-center text-sm text-muted">No open matches here. Widen the area or day, or post one below.</p>}
         {!failed && rows.map((m) => {
           const spots = m.players_needed - m.joined;
           return (
             <Link key={m.match_id} href={`/matches/${m.match_id}`} className="block rounded-2xl border border-grid bg-white p-4 active:bg-paper">
               <div className="flex items-baseline justify-between">
                 <span className="font-medium">{formatInTimeZone(new Date(m.start_at), TZ, "EEE d MMM · HH:mm")}</span>
-                {(() => { const l = spotsLabel(spots, m.i_joined); return <span className={`flex shrink-0 items-center gap-1.5 text-[12px] font-semibold ${l.urgent ? "text-cedar" : m.i_joined ? "text-turf" : "text-muted"}`}>{l.urgent && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-signature" />}{l.text}</span>; })()}
+                <span className="rounded-full bg-turf-soft px-2 py-0.5 text-xs text-turf">{m.i_joined ? "you're in" : `${spots} spot${spots === 1 ? "" : "s"} left`}</span>
               </div>
               <div className="mt-1 text-sm">{sportName(m.sport)} · {rangeLabel(m.level_min, m.level_max, m.level_legacy)} · {m.club_name}{m.town ? ` · ${m.town}` : ""}</div>
               {!m.i_joined && m.level_min != null && (() => { const f = fitLabel(m.my_level, m.level_min, m.level_max); return <div className={`text-xs ${f.tone === "ok" ? "text-turf" : f.tone === "warn" ? "text-sand" : "text-muted"}`}>{f.text}</div>; })()}
@@ -84,11 +83,11 @@ export default function PlayBoard({ areas, sports, initial, clubs }: { areas: Go
         })}
       </section>
 
-      <section className="card p-4 lg:p-6">
-        <h2 className="text-[18px] font-bold">Post a game</h2>
-        <p className="mt-1 text-sm text-muted">Pick the club you&apos;ll play at. You can choose who joins: anyone, or players you approve.</p>
+      <section className="rounded-2xl border border-grid bg-white p-4">
+        <h2 className="font-medium">Post a match</h2>
+        <p className="mt-1 text-sm text-muted">Pick the club you&apos;ll play at:</p>
         <ul className="mt-2 flex flex-wrap gap-2">
-          {clubs.map((c) => <li key={c.id}><Link href={`/club/${c.slug}/matches`} className="chip">{c.name}</Link></li>)}
+          {clubs.map((c) => <li key={c.id}><Link href={`/club/${c.slug}/matches`} className="rounded-full border border-grid px-3 py-1.5 text-sm">{c.name}</Link></li>)}
         </ul>
       </section>
     </main>

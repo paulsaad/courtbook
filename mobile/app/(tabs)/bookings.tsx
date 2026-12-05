@@ -5,48 +5,23 @@ import { router } from "expo-router";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { useSession } from "../../lib/session";
-import { courtLine, rowStatus, splitAgenda, useAgenda, useCourtTerms, type AgendaRow, type RowTone } from "../../lib/bookings";
+import { rowStatus, splitAgenda, useAgenda, type AgendaRow, type RowTone } from "../../lib/bookings";
 import { Text } from "../../components/Text";
-import { Chip } from "../../components/Chip";
-import { Button } from "../../components/Button";
-import { ScreenTitle } from "../../components/ScreenTitle";
+import { Icon } from "../../components/Icon";
 import { Segmented } from "../../components/Segmented";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { color, font, radius, space } from "../../lib/theme";
 
-type View_ = "upcoming" | "past";
-type Filter = "all" | "booking" | "match";
-
-/** Upcoming rows grouped by week (Monday first, Beirut time): This week, Next week, Later. */
-export function weekGroups(rows: AgendaRow[], now = Date.now()) {
-  const tz = "Asia/Beirut";
-  const day = (ms: number) => Date.parse(`${formatInTimeZone(new Date(ms), tz, "yyyy-MM-dd")}T00:00:00Z`);
-  const today = day(now);
-  const weekday = (Number(formatInTimeZone(new Date(now), tz, "i")) + 6) % 7;   // 0 = Monday
-  const nextMonday = today + (7 - weekday) * 864e5;
-  const groups: { title: string; rows: AgendaRow[] }[] = [{ title: "This week", rows: [] }, { title: "Next week", rows: [] }, { title: "Later", rows: [] }];
-  for (const r of rows) {
-    const d = day(Date.parse(r.start_at));
-    groups[d < nextMonday ? 0 : d < nextMonday + 7 * 864e5 ? 1 : 2].rows.push(r);
-  }
-  return groups.filter((g) => g.rows.length > 0);
-}
-
 /**
- * Bookings, option A (approved 4 Dec): one chronological agenda of the player's courts and games, from my_agenda (the
- * same list the website shows). Upcoming / Past and cancelled, filtered All / Courts / Games. Upcoming soonest first,
- * grouped by week; past most recent first.
+ * The player's own courts and games, from my_agenda (the same list the website shows). Upcoming
+ * first, soonest at the top; cancelled and finished ones under Past.
  */
 export default function Bookings() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const q = useAgenda(signedIn);
-  // Upcoming court bookings carry their club's terms (price, how to pay, free cancellation), as on the website.
-  const courtIds = (q.data ? splitAgenda(q.data).upcoming : []).filter((r) => r.kind === "booking").map((r) => r.id);
-  const terms = useCourtTerms(courtIds);
-  const [view, setView] = useState<View_>("upcoming");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [view, setView] = useState<"booking" | "match">("booking");
 
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
   if (!signedIn) return <SignInPrompt title="Your bookings live here" body="Sign in to see your courts and the games you've joined." />;
@@ -58,10 +33,7 @@ export default function Bookings() {
   if (q.isError && !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const stale = q.isError ? `Couldn't refresh · bookings as of ${clock(q.dataUpdatedAt)}` : null;
 
-  const { upcoming, past } = splitAgenda(q.data.filter((r) => filter === "all" || r.kind === filter));
-  const shown = view === "upcoming" ? upcoming : past;
-  const now = Date.now();
-  const what = filter === "booking" ? "court bookings" : filter === "match" ? "games" : "bookings or games";
+  const { upcoming, past } = splitAgenda(q.data.filter((r) => r.kind === view));
 
   return (
     <ScrollView
@@ -69,54 +41,37 @@ export default function Bookings() {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}
     >
-      <ScreenTitle title="Bookings" />
       <PendingReservationBanner />
-      <Segmented options={[{ key: "upcoming", label: "Upcoming" }, { key: "past", label: "Past and cancelled" }]} value={view} onChange={setView} />
-      <View style={styles.filters} accessibilityRole="radiogroup" accessibilityLabel="Show">
-        {([["all", "All"], ["booking", "Courts"], ["match", "Games"]] as const).map(([k, label]) => (
-          <Chip key={k} label={label} role="radio" selected={filter === k} onPress={() => setFilter(k)} testID={`filter-${k}`} />
-        ))}
-      </View>
+      <Segmented options={[{ key: "booking", label: "Courts" }, { key: "match", label: "Games" }]} value={view} onChange={setView} />
       {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
-      {shown.length === 0 ? (
-        view === "upcoming" ? (
-          filter === "match"
-            ? <Empty title="No games coming up" body="Games you organise or join show up here." action="Find a game" onAction={() => router.navigate("/games")} />
-            : <Empty title={`No upcoming ${what}`} body="Courts you reserve and games you join show up here." action="Find a court" onAction={() => router.navigate("/courts")} />
+      {upcoming.length === 0 && past.length === 0 ? (
+        view === "booking" ? (
+          <Empty title="No bookings yet" body="Courts you reserve show up here." action="Find a court" onAction={() => router.navigate("/courts")} />
         ) : (
-          <Empty title={`No past ${what}`} body="Finished and cancelled ones show up here." />
+          <Empty title="No games yet" body="Games you organise or join show up here." action="Find a game" onAction={() => router.push("/games")} />
         )
-      ) : view === "upcoming" ? (
-        <>
-          {weekGroups(shown).map((g) => (
-            <View key={g.title} style={styles.group}>
-              <Text variant="eyebrow">{g.title}</Text>
-              {g.rows.map((r) => <Row key={`${r.kind}-${r.id}`} r={r} line={r.kind === "booking" ? courtLine(r, terms.data?.[r.id], now) : null} />)}
-            </View>
-          ))}
-          <Button label="Book another court" variant="secondary" onPress={() => router.navigate("/courts")} />
-        </>
       ) : (
-        <View style={styles.group}>
-          <Text variant="eyebrow">Most recent first</Text>
-          {shown.map((r) => <Row key={`${r.kind}-${r.id}`} r={r} past />)}
-        </View>
+        <>
+          <Text variant="eyebrow">Upcoming</Text>
+          {upcoming.length === 0 ? <Text variant="secondary">Nothing coming up.</Text> : upcoming.map((r) => <Row key={r.id} r={r} />)}
+          {past.length > 0 && (
+            <>
+              <Text variant="eyebrow" style={{ marginTop: space.md }}>Past and cancelled</Text>
+              {past.map((r) => <Row key={r.id} r={r} past />)}
+            </>
+          )}
+        </>
       )}
     </ScrollView>
   );
 }
 
-/** One agenda card: a date block, what it is (COURT · Padel 1 or GAME), the time, the club, and the status in words. */
-export function Row({ r, past = false, now, line = null }: { r: AgendaRow; past?: boolean; now?: number; line?: string | null }) {
-  const tz = r.timezone;
-  const start = new Date(r.start_at);
-  const date = formatInTimeZone(start, tz, "EEE d MMM");
-  const time = `${hhmm(r.start_at, tz)}${r.end_at ? ` to ${hhmm(r.end_at, tz)}` : ""}`;
+export function Row({ r, past = false, now }: { r: AgendaRow; past?: boolean; now?: number }) {
+  const date = formatInTimeZone(new Date(r.start_at), r.timezone, "EEE d MMM");
+  const time = `${hhmm(r.start_at, r.timezone)}${r.end_at ? `–${hhmm(r.end_at, r.timezone)}` : ""}`;
   const status = rowStatus(r, now);
   const tone = TONE[status.tone];
-  const what = r.kind === "match" ? "Game" : ["Court", r.title].filter(Boolean).join(" · ");
-  const place = r.kind === "match" && r.title ? `${r.club_name} · ${r.title}` : r.club_name;
-  const label = [date, time, what, place, line, status.label].filter(Boolean).join(", ");
+  const label = [date, time, r.club_name, r.title, status.label].filter(Boolean).join(", ");
   return (
     <Pressable
       accessibilityRole="button"
@@ -127,56 +82,46 @@ export function Row({ r, past = false, now, line = null }: { r: AgendaRow; past?
         : router.push({ pathname: "/booking/[id]", params: { id: r.id } })}
       style={({ pressed }) => [styles.row, past && styles.rowPast, pressed && { opacity: 0.85 }]}
     >
-      <View testID="row-edge" style={[styles.block, { backgroundColor: tone.edge }]}>
-        <Text style={[styles.blockDay, { color: tone.date }]}>{formatInTimeZone(start, tz, "EEE").toUpperCase()}</Text>
-        <Text style={[styles.blockNum, { color: tone.date }]}>{formatInTimeZone(start, tz, "d")}</Text>
-        <Text style={[styles.blockMon, { color: tone.date }]}>{formatInTimeZone(start, tz, "MMM").toUpperCase()}</Text>
+      <View testID="row-edge" style={[styles.edge, { backgroundColor: tone.edge }]} />
+      <View style={styles.when}>
+        <Text style={[styles.date, { color: tone.date }]}>{date.toUpperCase()}</Text>
+        <Text style={styles.time} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{time}</Text>
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.overline}>{what.toUpperCase()}</Text>
-        {/* No line limits: times and club names wrap in full at the largest text sizes (F2). */}
-        <Text style={styles.time}>{time}</Text>
-        <Text variant="secondary">{place}</Text>
-        {line ? <Text style={styles.terms} testID="row-terms">{line}</Text> : null}
+      <View style={{ flex: 1, gap: 4, alignItems: "flex-start" }}>
+        {/* No line limit: the club name wraps in full at the largest text sizes (F2). */}
+        <Text variant="strong">{r.club_name}</Text>
+        <Text variant="secondary" numberOfLines={1}>{r.title ?? "Court"}</Text>
+        <View testID="row-status" style={[styles.chip, { backgroundColor: tone.fill }]}>
+          <Text variant="caption" style={{ fontFamily: font.semibold, color: tone.text }}>{status.label}</Text>
+        </View>
       </View>
-      <View testID="row-status" style={[styles.chip, { backgroundColor: tone.fill }]}>
-        <Text style={[styles.chipText, { color: tone.text }]}>{status.label}</Text>
-      </View>
+      <Icon name="chevronRight" size={20} color={color.muted} />
     </Pressable>
   );
 }
 
-/**
- * Colour per state; the word in the chip always says the same thing. Date block: emerald for what is on, the
- * Requested tint while the organiser decides, neutral for past and cancelled. Red appears only as the Cancelled
- * pill's text (#CC0000 on its tint), never as a fill (design standards v1).
- */
+/** Colour per state; the word in the chip always says the same thing (contrast ≥ 5.7:1). */
 export const TONE: Record<RowTone, { edge: string; date: string; fill: string; text: string }> = {
-  confirmed: { edge: color.cedar, date: color.onDark, fill: color.cedarSoft, text: color.cedarDeep },
-  waiting: { edge: color.requestedSoft, date: color.requestedInk, fill: color.requestedSoft, text: color.requestedInk },
-  cancelled: { edge: color.ground, date: color.muted, fill: color.cancelledSoft, text: color.redInk },
-  past: { edge: color.ground, date: color.muted, fill: color.ground, text: color.muted },
+  confirmed: { edge: color.cedar, date: color.cedarDeep, fill: color.cedarSoft, text: color.cedarDeep },
+  waiting: { edge: color.warnInk, date: color.warnInk, fill: color.warnSoft, text: color.warnInk },
+  cancelled: { edge: color.danger, date: color.danger, fill: color.dangerSoft, text: color.danger },
+  past: { edge: color.line, date: color.muted, fill: color.ground, text: color.muted },
 };
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
-  content: { padding: space.xl, paddingTop: 0, gap: space.lg, paddingBottom: 40 },
-  filters: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  group: { gap: space.md },
+  content: { padding: space.xl, gap: space.md, paddingBottom: 40 },
   row: {
-    flexDirection: "row", alignItems: "center", gap: space.md, padding: space.md, minHeight: 76,
-    backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line,
+    flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 76, paddingRight: space.lg,
+    backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, overflow: "hidden",
   },
-  rowPast: { backgroundColor: "#FBFBF9" },
-  block: { width: 56, paddingVertical: space.sm, borderRadius: radius.md, alignItems: "center", alignSelf: "flex-start" },
-  blockDay: { fontFamily: font.bold, fontSize: 11, letterSpacing: 0.6 },
-  blockNum: { fontFamily: font.bold, fontSize: 22, lineHeight: 26 },
-  blockMon: { fontFamily: font.medium, fontSize: 11 },
-  overline: { fontFamily: font.semibold, fontSize: 12, letterSpacing: 0.9, color: color.muted },
-  time: { fontFamily: font.score, fontSize: 17, color: color.ink },
-  terms: { fontFamily: font.medium, fontSize: 13, lineHeight: 18, color: color.cedarDeep, marginTop: 2 },
-  chip: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, maxWidth: "40%" },
-  chipText: { fontFamily: font.semibold, fontSize: 12, textAlign: "center" },
+  rowPast: { backgroundColor: "#FAF8F3" },
+  edge: { width: 5, alignSelf: "stretch" },
+  chip: { borderRadius: radius.sm, paddingHorizontal: 8, paddingVertical: 2 },
+  // Grows with large text so a time range is never split mid-number ("10:30–1 / 2:00", Android 1.6×).
+  when: { minWidth: 96, maxWidth: "45%", gap: 2, paddingVertical: space.md },
+  date: { fontFamily: font.bold, fontSize: 14, letterSpacing: 0.6 },
+  time: { fontFamily: font.score, fontSize: 18, color: color.ink },
 });
 
 /** "HH:MM" of a past successful read, on the phone's clock (as the Games list's "games as of"). */

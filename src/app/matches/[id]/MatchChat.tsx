@@ -10,7 +10,6 @@ import { actionError } from "@/lib/actionError";
 import { BLOCK_EXPLAINED, BLOCKED_PATH, blockPlayer, reportMessage } from "@/lib/gameSafety";
 import SafetyConfirm from "@/components/SafetyConfirm";
 import ReportSheet from "./ReportSheet";
-import NameFirst from "@/components/NameFirst";
 
 type Msg = { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean; /** M3-S: the reader blocked the sender (text withheld) */ blocked?: boolean };
 
@@ -26,7 +25,7 @@ const notMember = (e: { code?: string; message?: string }) => e.code === "42501"
 
 const signature = (rows: Msg[]) => rows.map((r) => `${r.id}:${r.deleted ? 1 : 0}${r.blocked ? 1 : 0}`).join(",");
 
-export default function MatchChat({ matchId, meId, tz, initial, finished, hidden, hasName = true }: { matchId: string; meId: string; tz: string; initial: Msg[]; finished: boolean; hidden: boolean; hasName?: boolean }) {
+export default function MatchChat({ matchId, meId, tz, initial, finished, hidden }: { matchId: string; meId: string; tz: string; initial: Msg[]; finished: boolean; hidden: boolean }) {
   const router = useRouter();
   const [gone, setGone] = useState(hidden);
   const [msgs, setMsgs] = useState<Msg[]>(initial);
@@ -143,95 +142,61 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
   }
 
   if (gone) return (
-    <section className="card p-5 text-center text-[15px] text-muted">
+    <section className="card p-4 text-center text-sm text-muted">
       You removed this conversation. <button onClick={async () => { await createClient().rpc("hide_match", { p_match: matchId, p_hidden: false }); location.reload(); }} className="font-semibold text-turf">Undo</button>
     </section>
   );
 
-  // Website visual design v1: the game's chat as a proper thread. A day line between days; other players' messages
-  // on the left with their initials and name; mine on the right in emerald; the composer pinned under the thread.
-  const dayOf = (iso: string) => formatInTimeZone(new Date(iso), tz, "yyyy-MM-dd");
-  const today = formatInTimeZone(new Date(), tz, "yyyy-MM-dd");
-  const dayLabel = (iso: string) => (dayOf(iso) === today ? "Today" : formatInTimeZone(new Date(iso), tz, "EEE d MMM"));
-  const initials = (n: string | null) => (n ?? "P").split(/\s+/).filter(Boolean).map((w) => [...w][0]).join("").slice(0, 2).toUpperCase();
-
   return (
-    <section className="card overflow-hidden" aria-labelledby="game-chat">
-      <div className="flex items-center justify-between gap-3 border-b border-grid px-4 py-3.5 lg:px-5">
-        <div>
-          <h2 id="game-chat" className="text-[18px] font-bold">Chat</h2>
-          <p className="text-[13px] text-muted">Only players in this game can read it.</p>
-        </div>
-        {finished && <button onClick={removeConversation} className="min-h-11 text-sm font-semibold text-danger">Delete conversation</button>}
+    <section className="card p-4">
+      <div className="mb-2 flex items-baseline justify-between">
+        <h2 className="font-medium">Chat</h2>
+        {finished && <button onClick={removeConversation} className="text-sm text-cedar">Delete conversation</button>}
       </div>
-      <div className="flex max-h-[420px] min-h-[160px] flex-col gap-1.5 overflow-y-auto bg-paper px-3 py-4 text-[15px] lg:max-h-[480px] lg:px-5" aria-live="polite">
-        {msgs.length === 0 && <p className="m-auto max-w-[280px] text-center text-[14px] text-muted">No messages yet. Agree on balls, who brings what and where to meet.</p>}
-        {msgs.map((x, i) => {
-          const mine = x.profile_id === meId;
-          const newDay = i === 0 || dayOf(msgs[i - 1].created_at) !== dayOf(x.created_at);
-          const sameSender = !newDay && i > 0 && msgs[i - 1].profile_id === x.profile_id;
-          return (
-            <div key={x.id} className="flex flex-col">
-              {newDay && <div className="my-2 flex items-center gap-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted"><span className="h-px flex-1 bg-grid" />{dayLabel(x.created_at)}<span className="h-px flex-1 bg-grid" /></div>}
-              <div className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"} ${sameSender ? "" : "mt-1.5"}`}>
-                {!mine && <span aria-hidden="true" className={`grid h-8 w-8 shrink-0 place-items-center rounded-full bg-turf text-[12px] font-semibold text-white ${sameSender ? "invisible" : ""}`}>{initials(x.name)}</span>}
-                <div className={`group max-w-[78%] rounded-[18px] px-3.5 py-2 shadow-[0_1px_1px_rgba(0,42,25,0.04)] ${x.deleted ? "border border-dashed border-[#c9cfcb] bg-white text-muted" : mine ? "rounded-br-md bg-turf text-white" : "rounded-bl-md bg-white text-ink"}`}>
-                  {!mine && !x.deleted && !x.blocked && !sameSender && (
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="text-[12px] font-semibold text-turf">{x.name ?? "Player"}</div>
-                      <button type="button" onClick={() => setMenuFor(menuFor === x.id ? null : x.id)} aria-expanded={menuFor === x.id}
-                        aria-label={`Options for ${x.name ?? "this player"}'s message`} className="-my-2 -mr-2 flex h-9 w-10 shrink-0 items-center justify-center rounded-full text-base leading-none text-muted">⋯</button>
-                    </div>
-                  )}
-                  {!mine && !x.deleted && !x.blocked && sameSender && (
-                    <button type="button" onClick={() => setMenuFor(menuFor === x.id ? null : x.id)} aria-expanded={menuFor === x.id}
-                      aria-label={`Options for ${x.name ?? "this player"}'s message`} className="float-right -my-1.5 -mr-2 ml-1 flex h-8 w-9 items-center justify-center rounded-full text-base leading-none text-muted">⋯</button>
-                  )}
-                  {x.deleted ? <div className="text-[13px] italic">Message deleted</div> : x.blocked ? <div className="text-[13px] italic text-muted"><span>Message from a player you blocked</span> · <Link href={BLOCKED_PATH} className="not-italic underline">Blocked players</Link></div> : <div className="whitespace-pre-wrap break-words leading-snug">{x.body}</div>}
-                  {menuFor === x.id && canReport(x, meId) && (
-                    <div className="mt-1.5 flex flex-col items-start gap-0.5 border-t border-grid pt-1.5" role="group" aria-label="Message options">
-                      <button type="button" onClick={() => { setMenuFor(null); setReporting(x); }} className="min-h-9 text-sm font-medium text-ink">Report message</button>
-                      <button type="button" onClick={() => { setMenuFor(null); setBlocking(x); }} className="min-h-9 text-sm font-medium text-danger">Block {x.name ?? "this player"}</button>
-                    </div>
-                  )}
-                  <div className={`mt-0.5 flex items-center justify-end gap-2 text-[11px] ${mine && !x.deleted ? "text-white/75" : "text-muted"}`}>
-                    {!x.deleted && mine && <button onClick={() => removeMessage(x.id)} className="underline underline-offset-2">Delete</button>}
-                    <span>{formatInTimeZone(new Date(x.created_at), tz, "HH:mm")}</span>
-                  </div>
-                </div>
+      <div className="flex max-h-72 flex-col gap-2 overflow-y-auto text-sm">
+        {msgs.length === 0 && <p className="text-muted">No messages yet. Agree on balls, who brings what, where to meet.</p>}
+        {msgs.map((x) => (
+          <div key={x.id} className={`group max-w-[85%] rounded-2xl px-3 py-2 ${x.deleted ? "self-start border border-dashed border-grid bg-white text-muted" : x.profile_id === meId ? "self-end bg-turf text-white" : "self-start bg-paper"}`}>
+            {x.profile_id !== meId && !x.deleted && !x.blocked && (
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-xs font-medium opacity-70">{x.name ?? "Player"}</div>
+                <button type="button" onClick={() => setMenuFor(menuFor === x.id ? null : x.id)} aria-expanded={menuFor === x.id}
+                  aria-label={`Options for ${x.name ?? "this player"}'s message`} className="-my-2 -mr-2 flex h-9 w-10 shrink-0 items-center justify-center rounded-full text-base leading-none text-muted">⋯</button>
               </div>
-            </div>
-          );
-        })}
+            )}
+            {x.deleted ? <div className="text-xs italic">Message deleted</div> : x.blocked ? <div className="text-xs italic text-muted"><span>Message from a player you blocked</span> · <Link href={BLOCKED_PATH} className="not-italic underline">Blocked players</Link></div> : <div>{x.body}</div>}
+            {menuFor === x.id && canReport(x, meId) && (
+              <div className="mt-1 flex flex-col items-start gap-1 border-t border-grid pt-1" role="group" aria-label="Message options">
+                <button type="button" onClick={() => { setMenuFor(null); setReporting(x); }} className="min-h-9 text-sm font-medium text-ink">Report message</button>
+                <button type="button" onClick={() => { setMenuFor(null); setBlocking(x); }} className="min-h-9 text-sm font-medium text-danger">Block {x.name ?? "this player"}</button>
+              </div>
+            )}
+            {!x.deleted && x.profile_id === meId && <button onClick={() => removeMessage(x.id)} className="mt-0.5 text-[10px] text-white underline">Delete</button>}
+            <div className={`mt-0.5 text-[10px] ${x.profile_id === meId ? "text-white" : "text-muted"}`}>{formatInTimeZone(new Date(x.created_at), tz, "EEE HH:mm")}</div>
+          </div>
+        ))}
         <div ref={bottom} />
       </div>
-      <div className="border-t border-grid bg-white px-3 py-3 lg:px-5">
-        {rules && (
-          <div className="mb-3 rounded-[14px] bg-turf-soft p-4 text-[14px]" role="dialog" aria-label={COMMUNITY_RULES_TITLE}>
-            <p className="mb-2 font-semibold text-turf">{COMMUNITY_RULES_TITLE}</p>
-            <ol className="mb-3 list-decimal space-y-1 pl-5">{COMMUNITY_RULES.map((r) => <li key={r}>{r}</li>)}</ol>
-            <div className="flex gap-2">
-              <button disabled={busy} onClick={acceptRules} className="rounded-[14px] bg-turf px-5 py-2.5 font-semibold text-white disabled:opacity-50">I agree</button>
-              <button disabled={busy} onClick={() => setRules(false)} className="rounded-[14px] border border-[#c9cfcb] bg-white px-5 py-2.5 font-semibold">Not now</button>
-            </div>
+      {rules && (
+        <div className="mt-3 rounded-xl border border-grid bg-paper p-3 text-sm" role="dialog" aria-label={COMMUNITY_RULES_TITLE}>
+          <p className="mb-2 font-medium">{COMMUNITY_RULES_TITLE}</p>
+          <ol className="mb-3 list-decimal space-y-1 pl-5">{COMMUNITY_RULES.map((r) => <li key={r}>{r}</li>)}</ol>
+          <div className="flex gap-2">
+            <button disabled={busy} onClick={acceptRules} className="rounded-xl bg-action px-4 py-2 font-medium text-white disabled:opacity-50">I agree</button>
+            <button disabled={busy} onClick={() => setRules(false)} className="rounded-xl border border-grid bg-white px-4 py-2">Not now</button>
           </div>
-        )}
-        {blockedName && (
-          <p role="status" className="mb-3 rounded-xl bg-paper px-3.5 py-2.5 text-sm">
-            You blocked {blockedName}. You won&apos;t see their messages. <Link href={BLOCKED_PATH} className="font-semibold text-turf underline">Blocked players</Link>
-          </p>
-        )}
-        {error && <p role="alert" className="mb-3 rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{error}</p>}
-        {hasName ? (
-          <form onSubmit={send} className="flex items-center gap-2">
-            <input aria-label="Message" className="h-12 min-w-0 flex-1 rounded-full border border-[#c9cfcb] bg-white px-4 text-base outline-none focus:border-turf focus-visible:outline-2 focus-visible:outline-turf" placeholder="Message" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />
-            <button disabled={busy || !text.trim()} className="h-12 rounded-full bg-turf px-5 font-semibold text-white disabled:opacity-40">Send</button>
-          </form>
-        ) : (
-          // the name rule covers chat too (Paul, 4 Dec): a member with no name adds it first, then comes back here
-          <NameFirst next={`/matches/${matchId}`} action="chat" />
-        )}
-      </div>
+        </div>
+      )}
+      {blockedName && (
+        <p role="status" className="mt-3 rounded-lg bg-paper px-3 py-2 text-sm">
+          You blocked {blockedName}. You won&apos;t see their messages. <Link href={BLOCKED_PATH} className="text-action underline">Blocked players</Link>
+        </p>
+      )}
+      {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
+      <form onSubmit={send} className="mt-3 flex gap-2">
+        <input aria-label="Message" className="min-w-0 flex-1 rounded-xl border border-grid px-3 py-2.5 text-base outline-none focus:border-action" placeholder="Message" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} />
+        <button disabled={busy || !text.trim()} className="rounded-xl bg-action px-4 font-medium text-white disabled:opacity-50">Send</button>
+      </form>
       {reporting && (
         <ReportSheet name={reporting.name} onClose={() => setReporting(null)}
           onSend={(reason, note) => reportMessage((fn, args) => createClient().rpc(fn, args), reporting.id, reason, note)}

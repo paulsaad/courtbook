@@ -6,7 +6,6 @@
 //   G4  the player writes in the match chat (agreeing to the community rules the first time); the organiser sees it
 //   G5  a player outside the match sees no chat text and cannot post in it
 //   G6  the player leaves; the organiser cancels the match
-//   G7  a player with no name is asked for it at Join, comes back to the game, and is not joined on their behalf
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { jwt, API_URL, API_DB } from "../api/lib.mjs";
@@ -60,7 +59,7 @@ try {
   // ---- G1 post -----------------------------------------------------------------------------------------------------
   const org = await as(ORG);
   await org.goto(`${WEB}/club/batroun/matches`, settled);
-  await clickUntil(org, org.getByRole("button", { name: "Post a game" }), () => true, "open the form");
+  await clickUntil(org, org.getByRole("button", { name: "Post a match" }), () => true, "open the form");
   const form = org.locator("form");
   await form.waitFor();
   await form.getByRole("button", { name: "Padel" }).click();
@@ -125,32 +124,11 @@ try {
   check(seat() !== "accepted", `G6a the player leaves (${seat()})`);
   await org.bringToFront(); current = org;
   await org.goto(`${WEB}/matches/${M}`, settled);
-  const manage = org.getByRole("button", { name: "Manage game ▾" });
+  const manage = org.getByRole("button", { name: "Manage match ▾" });
   if (await manage.count()) await manage.click();
   org.once("dialog", (d) => d.accept());   // a browser confirm, if the page asks one
-  await clickUntil(org, org.getByRole("button", { name: "Cancel the game" }).first(), () => q(`select status from matches where id = '${M}'`) === "cancelled", "cancel the game");
+  await clickUntil(org, org.getByRole("button", { name: "Cancel the match" }).first(), () => q(`select status from matches where id = '${M}'`) === "cancelled", "cancel the match");
   check(q(`select status from matches where id = '${M}'`) === "cancelled", "G6b the organiser cancels the match");
-
-  // ---- G7 the name rule (approved onboarding, 4 Dec) ----------------------------------------------------------------
-  const NONAME = "e2e00000-0000-4000-8000-000000000009";
-  const M7 = q(`insert into matches (club_id, sport, organizer_id, start_at, end_at, players_needed, status, join_mode, note)
-    select id, 'padel', '${ORG}', now() + interval '6 days', now() + interval '6 days 90 minutes', 3, 'open', 'open', 'E2E G7'
-    from clubs where slug = 'batroun' returning id`).split("\n")[0];
-  const nn = await as(NONAME);
-  await nn.goto(`${WEB}/matches/${M7}`, settled);
-  const askName = nn.getByRole("link", { name: "Add your name to join" });
-  check(await askName.count() === 1 && await nn.getByRole("button", { name: "Join" }).count() === 0, "G7a with no name, Join is replaced by 'Add your name to join'");
-  await askName.click();
-  await nn.waitForURL((u) => u.pathname === "/profile", { timeout: 15000 }).catch(() => {});
-  check(new URL(nn.url()).searchParams.get("next") === `/matches/${M7}`, "G7b the name step keeps the game as the destination", nn.url());
-  await nn.getByLabel("Name").fill("Nina Noname");
-  await nn.getByRole("button", { name: "Continue" }).click();
-  await nn.waitForURL((u) => u.pathname === `/matches/${M7}`, { timeout: 15000 }).catch(() => {});
-  check(new URL(nn.url()).pathname === `/matches/${M7}`, "G7c saving the name returns to the game", nn.url());
-  check(q(`select coalesce(name, '-') from profiles where id = '${NONAME}'`) === "Nina Noname", "G7d the name is saved");
-  check(q(`select count(*) from match_players where match_id = '${M7}' and profile_id = '${NONAME}'`) === "0", "G7e and nothing was joined on the player's behalf");
-  await nn.waitForTimeout(500);
-  check(await nn.getByRole("button", { name: "Join" }).count() === 1, "G7f the player now sees Join and taps it themselves");
 } catch (e) {
   bad("journey stopped", String(e?.message ?? e).split("\n").slice(0, 4).join(" "));
   const shot = process.env.E2E_SHOT ?? "/tmp/courtbook-api/e2e-failure.png";

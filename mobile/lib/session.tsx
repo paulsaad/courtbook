@@ -3,7 +3,6 @@ import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { signOutIfClosed } from "./accountClosing";
-import { nextCacheGeneration } from "./cacheGeneration";
 
 export type SessionState =
   | { status: "loading" }
@@ -45,7 +44,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!alive) return;
       const next = session?.user.id ?? null;
       const previous = owner.current;
-      if (cacheOwnerChanged(previous, next)) { queryClient.clear(); nextCacheGeneration(); }
+      if (cacheOwnerChanged(previous, next)) queryClient.clear();
       owner.current = next;
       setState(session ? { status: "signed-in", session } : { status: "signed-out" });
       // M2 (0086): an account closed on another device is signed out here too (cold start or sign-in), not only when

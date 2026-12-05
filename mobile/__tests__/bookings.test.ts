@@ -33,9 +33,4 @@ describe("splitAgenda", () => {
     expect(upcoming.map((r) => r.id)).toEqual(["playing-now", "soon", "later"]);
     expect(past.map((r) => r.id)).toEqual(["cancelled-future", "old", "older"]);
   });
-  it("a no-show marked while its slot is still running is under past, not upcoming (as the website's /me)", () => {
-    const { upcoming, past } = splitAgenda([row("no-show-now", "2026-11-14T11:30:00+00:00", "2026-11-14T13:00:00+00:00", "no_show")], now);
-    expect(upcoming).toEqual([]);
-    expect(past.map((r) => r.id)).toEqual(["no-show-now"]);
-  });
 });

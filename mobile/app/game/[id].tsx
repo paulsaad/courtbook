@@ -11,7 +11,6 @@ import { ManageSheet } from "../../components/game/ManageSheet";
 import { ReportSheet } from "../../components/game/SafetySheets";
 import { blockedNotice, reportContent, useBlockedPlayers, reportArgs, PHOTO_REPORT } from "../../lib/safety";
 import { useGamePeople } from "../../lib/games";
-import { useNameGate } from "../../components/NameSheet";
 import { useSession } from "../../lib/session";
 import { useGameScreen } from "../../lib/gameScreens";
 import { useActivity, useMarkRead } from "../../lib/activity";
@@ -52,7 +51,6 @@ export default function GameScreen() {
   // Opening a game marks its notices read (§5.7), as the website's Activity does.
   const activity = useActivity({ signedIn });
   useMarkRead(screen.load.kind === "ready" ? activity.data : undefined, id);
-  const nameGate = useNameGate(me);   // a name before joining (decision D/F); never performs the join itself
   const [picking, setPicking] = useState(false);
   const [managing, setManaging] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -77,7 +75,7 @@ export default function GameScreen() {
       return page(
         <View style={{ padding: space.lg }}>
           <Empty title="Game not available" body={NOT_AVAILABLE} />
-          <Button label="Find a game" variant="secondary" onPress={() => router.navigate("/games")} />
+          <Button label="Find a game" variant="secondary" onPress={() => router.replace("/games")} />
         </View>,
       );
     case "signed-out": return null;
@@ -101,7 +99,6 @@ export default function GameScreen() {
       if (v?.kind !== "actions" || !v.primary) return;
       if (v.primary.kind === "chat") { router.push({ pathname: "/chat/[id]", params: { id: d.match_id } }); return; }
       if (v.primary.kind === "join" || v.primary.kind === "ask") {
-        if (!nameGate.check("join")) return;
         if (await confirmAll(v.joinConfirm, v.primary.label)) await run({ kind: "join" });
       }
     };
@@ -127,7 +124,6 @@ export default function GameScreen() {
     <>
       <GameDetailView key={id} sections={screen.sections} me={me} pendingCount={d.i_organize ? d.pending ?? 0 : null} handlers={handlers} notice={notice} photos={photos.data}
                       refreshing={screen.refreshing} onRefresh={screen.refetch} />
-      {nameGate.sheet}
       {SCREEN_FEATURES.writes && d.i_organize ? (
         <ManageSheet visible={managing} actions={organiserActions(d)} onClose={() => setManaging(false)}
                      onPick={async (k) => {

@@ -26,7 +26,6 @@ jest.mock("expo-router", () => {
   return { Stack, usePathname: () => "/", router: { push: jest.fn() } };
 });
 jest.mock("../components/AgeGate", () => ({ AgeGate: () => null }));
-jest.mock("../components/WelcomeStep", () => ({ WelcomeStep: () => null }));
 jest.mock("expo-font", () => ({ useFonts: () => [true, null] }));
 jest.mock("expo-splash-screen", () => ({ preventAutoHideAsync: jest.fn(async () => {}), hideAsync: jest.fn(async () => {}) }));
 jest.mock("../lib/crash", () => ({ startCrashReporting: jest.fn(), wrapRoot: (c: unknown) => c }));

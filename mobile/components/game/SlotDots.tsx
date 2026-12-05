@@ -3,7 +3,8 @@ import { Text } from "../Text";
 import { color, font } from "../../lib/theme";
 
 /**
- * The places in a game: filled places are cedar dots, open places emerald dashed circles, and the count is said in words beside them, so the meaning never rests on colour. No
+ * The places in a game: filled places are cedar dots, open places red dashed circles (the brand
+ * accent), and the count is said in words beside them, so the meaning never rests on colour. No
  * names or initials: who is playing is shown only where the database returns names (members).
  * `paused`: joining is paused (court booking cancelled) — open places are drawn muted, not red.
  */
@@ -27,7 +28,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 12, rowGap: 6 },
   dots: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   filled: { backgroundColor: color.cedar },
-  open: { borderWidth: 1.5, borderStyle: "dashed", borderColor: color.cedar, backgroundColor: color.card },
+  open: { borderWidth: 1.5, borderStyle: "dashed", borderColor: color.red, backgroundColor: color.card },
   paused: { borderWidth: 1.5, borderStyle: "dashed", borderColor: color.emptySlot, backgroundColor: color.card },
   count: { fontFamily: font.score, fontSize: 20, lineHeight: 24, color: color.ink },
   full: { color: color.muted },

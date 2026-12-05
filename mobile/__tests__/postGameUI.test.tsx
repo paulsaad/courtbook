@@ -2,8 +2,6 @@
  * Post a game and Edit game screens: the joining choice is clear and sent as chosen, a booking posts
  * as a booking, a double tap posts once, a refusal is shown, and Edit keeps to what update_match allows.
  */
-// The name rule has its own tests (nameGate.test.tsx); here the account has a name.
-jest.mock("../components/NameSheet", () => ({ useNameGate: () => ({ check: () => true, sheet: null }) }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { getUser: jest.fn(), onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
 const mockReplace = jest.fn();
 const mockBack = jest.fn();

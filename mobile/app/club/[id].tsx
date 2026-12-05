@@ -29,7 +29,7 @@ import { reserveButton } from "../../lib/reserveButton";
 import { useOnline } from "../../lib/online";
 import { haptic } from "../../lib/haptics";
 import { missingForBooking, useMyProfile } from "../../lib/myProfile";
-import { bookingDays, dateLeftWindow, shortDate, useToday } from "../../lib/days";
+import { bookingDays, shortDate } from "../../lib/days";
 import { color, font, radius, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { APP_NAME } from "../../lib/brand";
@@ -51,17 +51,14 @@ export default function Club() {
   const { height: windowHeight, fontScale } = useWindowDimensions();
   // F5: above this text scale the price goes under the booking details instead of beside them.
   const stackSummary = fontScale > SUMMARY_BESIDE_PRICE_MAX_SCALE;
-  const info = useClubInfo(p.id ?? null);
-  // The club's whole booking window (today plus booking_window_days); 14 days ahead until its details are read.
-  const windowDays = info.data?.club?.booking_window_days ?? 14;   // club can be null (unknown or hidden club)
-  const today = useToday(BEIRUT);
-  const days = useMemo(() => bookingDays(BEIRUT, windowDays + 1), [windowDays, today]);
+  const days = useMemo(() => bookingDays(BEIRUT), []);
   const [date, setDate] = useState(p.date ?? days[0].key);
   const sport = p.sport ?? null;
   const q = useDaySlots(date, sport);
   const club = useMemo(() => clubsFromSlots(q.data ?? []).find((c) => c.id === p.id), [q.data, p.id]);
   // Book | Info | Games. The club's details are read on their own, so they show even on a day with nothing free.
   const [tab, setTab] = useState<"book" | "info" | "games">(p.tab === "info" ? "info" : p.tab === "games" ? "games" : "book");
+  const info = useClubInfo(p.id ?? null);
   const infoClub = info.data?.club;
   const durations = club ? durationOptions(club) : [];
   const [minutes, setMinutes] = useState<number | null>(null);
@@ -118,14 +115,6 @@ export default function Club() {
   });
   // While a reservation is in flight or unconfirmed, nothing the player sent can change.
   const locked = res.locked;
-  // A selected date that has left the window (the day passed while the app was open or in the background, a link's
-  // old date, or the club shortened its window) goes back to today; never while a reservation is out. The server
-  // refuses such a booking anyway (slot_in_past / beyond_booking_window); this keeps the screen from offering it.
-  const windowKnown = info.data?.club?.booking_window_days != null;
-  useEffect(() => {
-    if (locked || !dateLeftWindow(date, days, windowKnown)) return;
-    setDate(days[0].key); setStart(null); setCourtId(null);
-  }, [days, date, locked, windowKnown]);
 
   // A selection that is no longer free after a refresh is dropped, and the player is told — but
   // never while a reservation is out: the slot may have gone to this very player.
@@ -325,7 +314,7 @@ export default function Club() {
           {isDemo && <Text style={styles.demo}>Demo club, not a real venue</Text>}
         </View>
         <View style={styles.pickers}>
-          <DateStrip days={days} selected={date} disabled={locked} more windowNote={`Book up to ${windowDays} days ahead`} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setCourtId(null); setNotice(null); }} />
+          <DateStrip days={days} selected={date} disabled={locked} onSelect={(d) => { if (locked) return; setDate(d); setStart(null); setCourtId(null); setNotice(null); }} />
           {durations.length > 0 && (
             <View style={styles.durRow}>
               <Text variant="secondary">Play for</Text>
@@ -422,10 +411,7 @@ export default function Club() {
                 <Text variant="secondary">{joinParts([sport ? sportLabel(sport) : null, shown.courtName, durationLabel(shown.minutes)].filter((x): x is string => !!x))}</Text>
               </View>
               <View style={{ alignItems: stackSummary ? "flex-start" : "flex-end" }}>
-                {shown.price !== null && !(shown.price > 0) && (atDesk || feeClub) ? (
-                  // paid at the club, a quoted 0 is a price the club has not set: never "$0" (website #235, Aux #199)
-                  <Text style={styles.total} testID="price-set-by-club">Set by the club</Text>
-                ) : shown.price !== null ? (
+                {shown.price !== null ? (
                   <Text style={styles.total} accessibilityLabel={`Total ${shown.price} dollars`}>{money(shown.price)}</Text>
                 ) : quote.isError ? (
                   <Text variant="caption" style={{ color: color.danger }}>Price unavailable</Text>
@@ -485,9 +471,9 @@ export const PANEL_MAX_SHARE = 0.55;
 export const SUMMARY_BESIDE_PRICE_MAX_SCALE = 1.3;
 
 function courtLabel(c: { id: string; name: string }, prices: Map<string, { price: number | null }> | undefined) {
-  const known = prices ? [...prices.values()].map((p) => p.price).filter((p): p is number => p !== null && p > 0) : [];
+  const known = prices ? [...prices.values()].map((p) => p.price).filter((p): p is number => p !== null) : [];
   const mine = prices?.get(c.id)?.price;
-  return known.length > 1 && new Set(known).size > 1 && mine != null && mine > 0 ? `${c.name} · ${money(mine)}` : c.name;
+  return known.length > 1 && new Set(known).size > 1 && mine != null ? `${c.name} · ${money(mine)}` : c.name;
 }
 
 function groupTiles<T extends { start: string }>(tiles: T[], tz: string) {

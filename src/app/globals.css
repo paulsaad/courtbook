@@ -25,30 +25,22 @@
   --color-draft-soft: #fef3c7;
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --radius-card: 20px;
-  /* standards v1.2: one soft shadow for cards, no border (light, tinted with dark emerald) */
-  --shadow-card: 0 1px 2px rgba(0, 42, 25, 0.05), 0 4px 14px rgba(0, 42, 25, 0.045);
 }
 
 html { background: var(--color-paper); color: var(--color-ink); }
-body { font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; overflow-x: clip; }
+body { font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webkit-tap-highlight-color: transparent; }
 
-/* shared surfaces: in the components layer, so a utility on the element (w-auto, py-3, border-turf) wins over them */
-@layer components {
-.card { background: var(--color-card); border: 1px solid transparent; border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
-@media (max-width: 1023.98px) { .card { border-radius: 16px; } }
+/* shared surfaces */
+.card { background: var(--color-card); border: 1px solid #eceeeb; border-radius: var(--radius-card); box-shadow: 0 1px 2px rgba(18, 22, 20, 0.04); }
 .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 999px; font-size: 14px; font-weight: 600; background: var(--color-card); color: var(--color-ink); border: 1px solid var(--color-grid); white-space: nowrap; flex-shrink: 0; }
-.chip-on { background: var(--color-turf); color: #fff; border-color: var(--color-turf); }   /* one selected style everywhere: emerald */
+.chip-on { background: var(--color-ink); color: #fff; border-color: var(--color-ink); }
 /* a chip whose label may wrap at large text instead of overflowing (H8) */
 .chip-wrap { white-space: normal; flex-shrink: 1; max-width: 100%; text-align: center; padding-block: 8px; }
-.btn { display: block; width: 100%; text-align: center; border-radius: 14px; padding: 15px 16px; font-size: 16px; font-weight: 600; }
+.btn { display: block; width: 100%; text-align: center; border-radius: 16px; padding: 15px 16px; font-size: 16px; font-weight: 700; }
 .btn-primary { background: var(--color-turf); color: #fff; }
 .btn-primary:disabled { opacity: .5; }
-.btn-secondary { background: var(--color-card); color: var(--color-ink); border: 1px solid #c9cfcb; }
-/* Sign out: red text and a red outline on white; not a warning. Destructive (delete, cancel a booking): error red. */
-.btn-signout { background: #fff; color: var(--color-cedar); border: 1px solid var(--color-cedar); }
-.btn-danger { background: #fff; color: var(--color-danger); border: 1px solid var(--color-danger); }
-.eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; color: var(--color-muted); text-transform: uppercase; }   /* #8a918e was 3.2:1 on white (WCAG AA needs 4.5) */
-}
+.btn-secondary { background: var(--color-card); color: var(--color-ink); border: 1px solid var(--color-grid); }
+.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .5px; color: var(--color-muted); text-transform: uppercase; }   /* #8a918e was 3.2:1 on white (WCAG AA needs 4.5) */
 h1, h2, h3 { letter-spacing: -0.02em; }
 
 .hatch {

@@ -70,7 +70,7 @@ describe("Profile: details", () => {
   it("shows the contact phone and opens the editor", async () => {
     await show();
     expect(await screen.findByText("+96170123456")).toBeTruthy();
-    await fireEvent.press(screen.getByText("Edit profile"));
+    await fireEvent.press(screen.getByText("Edit your details"));
     expect(mockPush).toHaveBeenCalledWith("/my-details");
     expect(screen.getByText("Delete my account")).toBeTruthy();   // deletion unchanged and still there
   });

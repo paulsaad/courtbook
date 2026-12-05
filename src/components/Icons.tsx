@@ -16,4 +16,3 @@ export const IconHeart = ({ size = 24, className = "", filled = false }: P & { f
   <svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.8} className={className} aria-hidden="true"><path d="M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z" /></svg>
 );
 export const IconChevron = ({ size = 24, className = "" }: P) => base(size, className, <path d="m9 6 6 6-6 6" />);
-export const IconChevronDown = ({ size = 24, className = "" }: P) => base(size, className, <path d="m6 9 6 6 6-6" />);

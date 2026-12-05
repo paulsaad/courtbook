@@ -37,7 +37,7 @@ export default function SignOutEverywhere() {
     return (
       <section role="alert" className="card flex flex-col gap-3 p-4">
         <p className="text-sm">{SIGN_OUT_ALL.thisDeviceEnded}</p>
-        <Link href="/login?next=/profile" className="rounded-[14px] bg-turf px-4 py-3 text-center text-sm font-semibold text-white">Sign in again</Link>
+        <Link href="/login?next=/profile" className="rounded-xl bg-cedar px-4 py-3 text-center text-sm font-semibold text-white">Sign in again</Link>
       </section>
     );
   }
@@ -54,7 +54,7 @@ export default function SignOutEverywhere() {
       <p className="text-sm text-muted">{SIGN_OUT_ALL.body}</p>
       {problem && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{problem}</p>}
       <div className="flex gap-2">
-        <button type="button" disabled={busy} onClick={confirm} className="flex-1 rounded-[14px] border border-cedar bg-white px-4 py-3 text-sm font-semibold text-cedar disabled:opacity-50">{busy ? "Signing out…" : SIGN_OUT_ALL.confirm}</button>
+        <button type="button" disabled={busy} onClick={confirm} className="flex-1 rounded-xl bg-cedar px-4 py-3 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Signing out…" : SIGN_OUT_ALL.confirm}</button>
         <button type="button" disabled={busy} onClick={() => { setAsking(false); setProblem(null); }} className="flex-1 rounded-xl border border-grid bg-white px-4 py-3 text-sm font-semibold">{SIGN_OUT_ALL.cancel}</button>
       </div>
     </section>

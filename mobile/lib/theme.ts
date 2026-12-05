@@ -38,10 +38,6 @@ export const color = {
   dangerSoft: "#FDECEA", // cancelled status chip fill (danger text on it 5.75:1)
   warnSoft: "#FCEFD2", // limited availability, pending states
   warnInk: "#7A4E00", // 6.3:1 on warnSoft
-  // Status pills shared with the website (design standards v1, Main, 4 Dec): Requested and Cancelled.
-  requestedSoft: "#F4EFE3",
-  requestedInk: "#6B5214", // 6.6:1 on requestedSoft
-  cancelledSoft: "#FBE7EA", // with redInk text: 5.1:1
   booked: "#6B6455", // unavailable slots, 5.5:1 on ground
   emptySlot: "#7D7565", // dashed open-spot circles, 4.6:1 on white
   onDark: "#FFFFFF",

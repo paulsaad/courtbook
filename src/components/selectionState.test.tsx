@@ -23,12 +23,10 @@ const areas = [{ code: "north", name_en: "North", name_ar: "", districts: [{ cod
 
 describe("selected state is announced, not only coloured", () => {
   it("Bookings tabs", () => {
-    render(<BookingsTabs upcoming={[]} past={[]} />);
-    const state = () => [pressed("Upcoming"), pressed("Past and cancelled"), pressed("All"), pressed("Courts"), pressed("Games")];
-    expect(state()).toEqual(["true", "false", "true", "false", "false"]);
-    fireEvent.click(screen.getByRole("button", { name: "Past and cancelled" }));
-    fireEvent.click(screen.getByRole("button", { name: "Games" }));
-    expect(state()).toEqual(["false", "true", "false", "false", "true"]);
+    render(<BookingsTabs bookings={[]} matches={[]} past={[]} />);
+    expect([pressed(/^Courts/), pressed(/^Matches/), pressed("History")]).toEqual(["true", "false", "false"]);
+    fireEvent.click(screen.getByRole("button", { name: "History" }));
+    expect([pressed(/^Courts/), pressed(/^Matches/), pressed("History")]).toEqual(["false", "false", "true"]);
   });
 
   it("Find a game filters", async () => {

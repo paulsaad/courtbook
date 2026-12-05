@@ -24,7 +24,7 @@ export function GameHero({ m, tz, sportName }: { m: MatchRow; tz: string; sportN
   const status = gameStatusLabel(m);
   const fit = !m.i_organize && m.level_min != null ? fitLabel(m.my_level, m.level_min, m.level_max) : null;
   return (
-    <section className="card overflow-hidden" aria-label={`${sport}, ${formatInTimeZone(new Date(m.start_at), tz, "EEEE d MMMM, HH:mm")}, ${status}`} data-testid="game-hero">
+    <section className="overflow-hidden rounded-[18px] border border-grid bg-white" aria-label={`${sport}, ${formatInTimeZone(new Date(m.start_at), tz, "EEEE d MMMM, HH:mm")}, ${status}`} data-testid="game-hero">
       <div className="h-1 bg-signature" aria-hidden="true" />
       <div className="flex flex-col gap-2 bg-night p-5 text-white">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">

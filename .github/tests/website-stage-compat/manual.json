@@ -131,9 +131,9 @@
   "name": "profiles",
   "sites": 1,
   "fingerprints": [
-   "4729ac04d54ad97c"
+   "0d7f4699fe595a2a"
   ],
-  "why": "name step (4 Dec): detailsPatch({name}, ['name']) only; otherwise {...detailsPatch({name, phone}, ['name','phone']), sports, email_notifications}. The keys below are the union.",
+  "why": "{...detailsPatch({name, phone}, ['name','phone']), sports, email_notifications}",
   "calls": [
    {
     "kind": "from",

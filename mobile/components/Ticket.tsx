@@ -6,7 +6,7 @@ import { SportMark } from "./SportMark";
 import { color, font, radius } from "../lib/theme";
 
 /**
- * A booking, drawn as a ticket: a dark band (with the red brand rule under it) with the date and the time set like a
+ * A booking, drawn as a ticket: a red edge, a dark band with the date and the time set like a
  * scoreboard, a red perforation, then the details on white. The details are passed in as rows so the
  * payment and cancellation wording always comes from the booking itself, never from this component.
  *
@@ -26,12 +26,13 @@ export const TICKET_TIME_MAX_SCALE = 1.2;
 export function Ticket({ date, start, end, sport, children }: { date: string; start: string; end?: string; sport?: { key: string; label: string }; children: ReactNode }) {
   return (
     <View style={styles.card} accessibilityLabel={`${date}, ${start}${end ? ` to ${end}` : ""}`}>
+      <View style={styles.edge} />
       <View style={styles.band}>
         <View style={styles.bandTop}>
           <Text style={styles.date}>{date.toUpperCase()}</Text>
           {sport ? (
             <View style={styles.sport} testID="ticket-sport">
-              <SportMark sport={sport.key} size={16} color={color.onDarkMuted} />
+              <SportMark sport={sport.key} size={16} color={color.redOnDark} />
               <Text style={styles.sportText}>{sport.label}</Text>
             </View>
           ) : null}
@@ -46,7 +47,6 @@ export function Ticket({ date, start, end, sport, children }: { date: string; st
           </View>
         </View>
       </View>
-      <View style={styles.edge} />
       <View style={styles.perforation} accessible={false} testID="ticket-perforation">
         <View style={[styles.notch, styles.notchLeft]} />
         <View style={styles.dashes} />
@@ -74,12 +74,12 @@ export function TicketRow({ label, value, note, last = false, tone }: { label: s
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.xl, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, overflow: "hidden" },
-  edge: { height: 4, backgroundColor: color.red },   // the brand rule under the dark band (standards v1)
+  edge: { height: 6, backgroundColor: color.red },
   // No overflow clipping: nothing floats in the band any more, and a text the phone measures a little
   // larger than expected must show in full rather than be cut off at the perforation.
   band: { backgroundColor: color.night, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 },
   bandTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  date: { flexShrink: 1, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.8, color: color.onDarkMuted },   // red only in the agreed roles (standards v1),
+  date: { flexShrink: 1, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.8, color: color.redOnDark },
   sport: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 28, paddingVertical: 3, paddingHorizontal: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.10)" },
   sportText: { fontFamily: font.bold, fontSize: 13, color: color.onDark },
   perforation: { height: 2, justifyContent: "center" },

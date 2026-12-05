@@ -136,9 +136,9 @@ describe("presentation review (3 Dec): sizes and the full game time", () => {
     expect(style.width).toBe(240);
     expect(style.height).toBe(Math.round(240 / WEBSITE_LOGO_RATIO));
   });
-  it("sign-in logo is 176 dp (its emblem ≈ 128, design standards v1) and the page starts at the top, not centred in empty space", () => {
+  it("sign-in logo is 156 dp (≈ +40% from 112) and the page starts at the top, not centred in empty space", () => {
     const code = readFileSync(join(ROOT, "app/sign-in.tsx"), "utf8");
-    expect(code).toMatch(/<BrandLogo size=\{176\} \/>/);
+    expect(code).toMatch(/<BrandLogo size=\{156\} \/>/);
     expect(code).toMatch(/page: \{[^}]*justifyContent: "flex-start"/);
   });
 });

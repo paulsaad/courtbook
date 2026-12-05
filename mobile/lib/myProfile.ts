@@ -3,7 +3,6 @@ import { normalizePhone } from "@shared/phone";
 import { supabase } from "./supabase";
 import { gameKeys } from "./games";
 import { APP_NAME } from "./brand";
-import { cacheGeneration } from "./cacheGeneration";
 
 /**
  * The player's own details: name and contact phone (needed before the first court booking, so the club knows who is
@@ -109,13 +108,11 @@ export function useSaveLevel() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ sport, level }: { sport: string; level: number | null }) => {
-      const gen = cacheGeneration();
       const { error } = await supabase.rpc("set_player_level", { p_sport: sport, p_level: level });
       if (error) throw error;
-      return { sport, level, gen };
+      return { sport, level };
     },
-    onSuccess: ({ sport, level, gen }) => {
-      if (gen !== cacheGeneration()) return; // the account changed while saving: not into the next person's levels
+    onSuccess: ({ sport, level }) => {
       qc.setQueryData<Record<string, number>>(gameKeys.myLevels, (old) => {
         const next = { ...(old ?? {}) };
         if (level == null) delete next[sport]; else next[sport] = level;

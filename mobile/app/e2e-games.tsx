@@ -3,7 +3,7 @@ import { Redirect, useLocalSearchParams } from "expo-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useSession } from "../lib/session";
 import { E2E_SCREENS, e2eClient } from "../lib/e2eGames";
-import FindAGame from "../components/game/FindAGameScreen";
+import FindAGame from "./games/index";
 import GameScreen from "./game/[id]";
 
 /**

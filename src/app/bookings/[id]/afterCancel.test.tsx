@@ -49,7 +49,7 @@ afterEach(cleanup);
 async function confirmCancel() {
   render(<CancelButton bookingId="b1" cutoffHours={6} cutoffLabel="Fri 28 Nov 12:00" clubInfoHref="/club/x/info" freeCancel nothingPaid />);
   fireEvent.click(screen.getByRole("button", { name: "Cancel booking" }));
-  fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
+  fireEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
 }
 
 describe("H14: cancel retried after a lost answer", () => {
@@ -58,7 +58,7 @@ describe("H14: cancel retried after a lost answer", () => {
     await confirmCancel();
     await screen.findByText(/Couldn't reach MatchSlot/);
     expect(router.refresh).not.toHaveBeenCalled();   // a dropped connection reloads nothing (W5)
-    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel booking" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, cancel" }));
     await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
     expect(screen.getByText("This booking is no longer active.")).toBeTruthy();
     expect(router.replace).not.toHaveBeenCalled();
@@ -66,7 +66,7 @@ describe("H14: cancel retried after a lost answer", () => {
   it("another refusal does not refresh", async () => {
     answers = [{ data: null, error: { message: "not_your_booking", code: "P0001" } }];
     await confirmCancel();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Yes, cancel booking" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Yes, cancel" })).toBeTruthy());
     await new Promise((r) => setTimeout(r, 0));
     expect(router.refresh).not.toHaveBeenCalled();
   });
@@ -97,37 +97,6 @@ describe("H9: what a pay-at-desk booking says about paying", () => {
     expect(screen.queryByText(/Settle with/)).toBeNull();
     expect(screen.getByText("Nothing was paid through MatchSlot.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Cancel booking" })).toBeNull();
-  });
-});
-
-// Aux's app corrections (#199, 4 Dec, late): a desk booking can carry no price (made by the club), and a price of 0
-// is one the club has not set: the page says "Set by the club", never "$0.00".
-describe("a missing court price never reads $0", () => {
-  const future = new Date(Date.now() + 3 * 86400_000);
-  const make = (price: number | null) => ({
-    id: "04692734-bb44-4d88-a171-fe1854f2c332", club_id: "c1", status: "confirmed", price_usd: price, fee_usd: 0, cancelled_at: null,
-    start_at: future.toISOString(), end_at: new Date(future.getTime() + 3600_000).toISOString(),
-    clubs: { name: "Batroun Padel & Tennis Club", slug: "batroun", timezone: "Asia/Beirut", cancel_cutoff_hours: 6, location_url: null, payment_mode: "at_desk", lat: null, lng: null },
-    courts: { name: "Padel 2", sport: "padel" },
-  });
-  const page = async (isNew = false) => render(await BookingPage({ params: Promise.resolve({ id: "04692734-bb44-4d88-a171-fe1854f2c332" }), searchParams: Promise.resolve(isNew ? { new: "1" } : {}) }));
-  it.each([null, 0])("price %s: no Court amount; Pay at the club says 'Set by the club', once", async (price) => {
-    booking = make(price);
-    const { container } = await page();
-    expect(screen.queryByTestId("court-line")).toBeNull();
-    expect(screen.getAllByText("Set by the club")).toHaveLength(1);
-    expect(screen.getByText("Pay at the club")).toBeTruthy();
-    expect(container.textContent).not.toMatch(/\$0\.00/);
-  });
-  it("just booked with no price: 'Reservation confirmed · Pay at the club'", async () => {
-    booking = make(null);
-    await page(true);
-    expect(screen.getByText("Reservation confirmed · Pay at the club")).toBeTruthy();
-  });
-  it("a known price is shown as before", async () => {
-    booking = make(20);
-    await page();
-    expect(screen.getByTestId("court-line").textContent).toBe("Court$20.00");
   });
 });
 

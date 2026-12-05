@@ -4,9 +4,9 @@ import Link from "next/link";
 export default function NotFound() {
   return (
     <main className="mx-auto flex max-w-md flex-col gap-4 p-6 pt-16 text-center md:max-w-2xl lg:max-w-[720px]">
-      <h1 className="text-[24px] font-bold tracking-[-0.02em]">Not found</h1>
+      <h1 className="text-xl font-semibold">Not found</h1>
       <p className="text-muted">This page does not exist, or it is not available to your account.</p>
-      <Link href="/" className="btn btn-primary">Home</Link>
+      <Link href="/" className="min-h-11 rounded-xl bg-action px-4 py-3 font-medium text-white">Home</Link>
     </main>
   );
 }

@@ -1,26 +1,25 @@
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { router, Stack } from "expo-router";
-import { Text } from "../Text";
-import { Chip } from "../Chip";
-import { Icon } from "../Icon";
-import { Segmented } from "../Segmented";
-import { SportMark } from "../SportMark";
+import { Text } from "../../components/Text";
+import { Chip } from "../../components/Chip";
+import { Icon } from "../../components/Icon";
+import { Segmented } from "../../components/Segmented";
+import { SportMark } from "../../components/SportMark";
 import { useSports } from "../../lib/sports";
-import { Empty, ErrorState, Loading } from "../StateView";
-import { ScreenTitle } from "../ScreenTitle";
-import { Emblem } from "../Brand";
-import { GameCard } from "./GameCard";
-import { AreaSheet, areaLabel } from "./AreaSheet";
+import { Empty, ErrorState, Loading } from "../../components/StateView";
+import { SignInPrompt } from "../../components/SignInPrompt";
+import { GameCard } from "../../components/game/GameCard";
+import { AreaSheet, areaLabel } from "../../components/game/AreaSheet";
 import { useSession } from "../../lib/session";
 import { useAreas, useMyLevels } from "../../lib/games";
 import { useFindGames } from "../../lib/gameScreens";
 import { activeFilterCount, capNote, DEFAULT_FILTERS, myLevelNote, type GameFilters, type When } from "../../lib/gameFilters";
 import { useOnline } from "../../lib/online";
 import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
-import { GameBanner } from "./GameBanner";
+import { GameBanner } from "../../components/game/GameBanner";
 import { SUSPENDED_TEXT, SUSPENDED_TITLE, useSafety } from "../../lib/safety";
-import { color, font, radius, space, TOUCH } from "../../lib/theme";
+import { color, font, space, TOUCH } from "../../lib/theme";
 
 const WHEN: { key: When; label: string }[] = [
   { key: "today", label: "Today" },
@@ -59,7 +58,7 @@ export default function FindAGame() {
 
   const header = useMemo(() => (
     <View style={styles.header}>
-      <View style={styles.pad}><ScreenTitle title="Games" action={GAME_WRITES_AVAILABLE ? <PostAction onPress={openPost} /> : undefined} /></View>
+      <Text variant="title" accessibilityRole="header" style={styles.title}>Find a game</Text>
       {suspended ? <View style={styles.pad}><GameBanner tone="warn" title={SUSPENDED_TITLE} text={SUSPENDED_TEXT} testID="account-suspended" /></View> : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.sports} accessibilityLabel="Sport">
         <Chip label="All sports" tone="sport" selected={!filters.sport} onPress={() => set({ sport: null })} />
@@ -106,30 +105,8 @@ export default function FindAGame() {
     return (
       <View style={styles.page}>
         <Stack.Screen options={{ title: "", headerRight: undefined }} />
-        <ScrollView contentContainerStyle={styles.guest}>
-          <ScreenTitle title="Games" />
-          {/* Signed out (approved 4 Dec): what games offer, without promising more than they do; games stay signed-in only. */}
-          <View style={styles.guestHero} testID="games-guest">
-            <Emblem width={128} dark />
-            <Text style={styles.guestTitle} accessibilityRole="header">Find players at your level</Text>
-            <Text style={styles.guestBody}>Sign in to see games that need players near you, with the time, club and level of each one.</Text>
-            {["Join open games, or ask the organizer", "Chat with the group", "Post your own game"].map((t) => (
-              <View key={t} style={styles.guestPoint}><Icon name="check" size={18} color={color.onDarkMuted} strokeWidth={2.4} /><Text style={styles.guestPointText}>{t}</Text></View>
-            ))}
-            <Pressable accessibilityRole="button" onPress={() => router.push("/sign-in")} testID="games-sign-in"
-                       style={({ pressed }) => [styles.guestButton, pressed && { opacity: 0.9 }]}>
-              <Text style={styles.guestButtonText}>Sign in to see games</Text>
-            </Pressable>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Browse courts without an account" onPress={() => router.navigate("/courts")}
-                     style={({ pressed }) => [styles.browse, pressed && { opacity: 0.9 }]} testID="games-browse-courts">
-            <View style={{ flex: 1, gap: 2 }}>
-              <Text variant="strong">Browse courts without an account</Text>
-              <Text variant="secondary">See clubs and free times now. Sign in only when you reserve.</Text>
-            </View>
-            <Icon name="chevronRight" size={20} color={color.muted} />
-          </Pressable>
-        </ScrollView>
+        <View style={styles.header}><Text variant="title" accessibilityRole="header" style={styles.title}>Find a game</Text></View>
+        <SignInPrompt title="Sign in to find a game" body="Games that need players are shown to signed-in players, with your level next to each one." />
       </View>
     );
   }
@@ -149,7 +126,7 @@ export default function FindAGame() {
 
   return (
     <View style={styles.page}>
-      <Stack.Screen options={{ title: "", headerRight: undefined }} />
+      <Stack.Screen options={{ title: "", headerRight: GAME_WRITES_AVAILABLE ? () => <PostAction onPress={openPost} /> : undefined }} />
       <FlatList
         data={board.rows}
         keyExtractor={(r) => r.match_id}
@@ -181,24 +158,15 @@ function PostAction({ onPress }: { onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Post a game" onPress={onPress} hitSlop={8}
                style={({ pressed }) => [styles.postAction, pressed && { opacity: 0.6 }]} testID="post-a-game">
-      <Icon name="plus" size={18} color={color.onDark} strokeWidth={2.4} />
+      <Icon name="plus" size={18} color={color.cedarDeep} strokeWidth={2.4} />
       <Text style={styles.postActionText} maxFontSizeMultiplier={1.3}>Post a game</Text>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  postAction: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: TOUCH, paddingHorizontal: space.lg, borderRadius: 999, backgroundColor: color.cedar },
-  postActionText: { fontFamily: font.semibold, fontSize: 15, color: color.onDark },
-  guest: { padding: space.xl, paddingTop: 0, gap: space.lg },
-  guestHero: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.md, alignItems: "flex-start" },
-  guestTitle: { fontFamily: font.bold, fontSize: 24, lineHeight: 29, color: color.onDark },
-  guestBody: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.onDarkMuted },
-  guestPoint: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  guestPointText: { fontFamily: font.regular, fontSize: 15, color: color.onDark, flexShrink: 1 },
-  guestButton: { alignSelf: "stretch", minHeight: 52, borderRadius: radius.md, backgroundColor: color.card, alignItems: "center", justifyContent: "center", marginTop: space.sm },
-  guestButtonText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
-  browse: { flexDirection: "row", alignItems: "center", gap: space.md, padding: space.lg, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
+  postAction: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: TOUCH, paddingHorizontal: space.xs },
+  postActionText: { fontFamily: font.semibold, fontSize: 16, color: color.cedarDeep },
   page: { flex: 1, backgroundColor: color.ground },
   list: { paddingBottom: 48 },
   header: { gap: space.md, paddingTop: space.sm, paddingBottom: space.md },

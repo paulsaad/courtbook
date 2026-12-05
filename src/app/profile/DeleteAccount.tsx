@@ -115,9 +115,8 @@ export default function DeleteAccount() {
   }
 
   return (
-    <section className="flex scroll-mt-28 flex-col gap-3 rounded-[16px] border border-[#f3c9c5] bg-[#fdf2f2] p-4 lg:rounded-[20px] lg:p-5" aria-labelledby="delete-account">
-      {/* destructive (standards v1.2): error red on its tint, always with an icon and words */}
-      <div className="flex items-center gap-2"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#b42318" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg><h3 id="delete-account" className="text-[15px] font-semibold text-danger">Delete account</h3><span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[12px] font-semibold text-danger">Permanent</span></div>
+    <section className="card flex flex-col gap-3 p-4" aria-labelledby="delete-account">
+      <div id="delete-account" className="eyebrow">Delete account</div>
       {codeFor ? (
         <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void verifyAndConfirm(); }}>
           <p className="text-sm">{REAUTH_TEXT} <b>{codeFor}</b></p>
@@ -125,7 +124,7 @@ export default function DeleteAccount() {
             <input value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" maxLength={10}
               className="min-h-11 rounded-xl border border-grid bg-white px-3 py-2.5 text-base tracking-widest" />
           </label>
-          <button type="submit" disabled={busy || code.trim().length < 6} className="btn bg-danger text-white disabled:opacity-50">{busy ? "Closing your account…" : "Confirm and delete my account"}</button>
+          <button type="submit" disabled={busy || code.trim().length < 6} className="btn btn-primary bg-cedar">{busy ? "Closing your account…" : "Confirm and delete my account"}</button>
           <button type="button" disabled={busy} onClick={() => void sendCode()} className="btn btn-secondary">Send a new code</button>
           <button type="button" disabled={busy} onClick={() => { setCodeFor(null); setConfirming(false); setError(null); }} className="btn btn-secondary">Keep my account</button>
         </form>
@@ -133,22 +132,22 @@ export default function DeleteAccount() {
         <>
           <p className="text-sm">{legacyRequestText(state.requested_at)}</p>
           <button type="button" onClick={keep} disabled={busy} className="btn btn-secondary">Keep my account</button>
-          <button type="button" onClick={() => setConfirming(true)} disabled={busy} className="btn btn-danger">Delete my account now…</button>
+          <button type="button" onClick={() => setConfirming(true)} disabled={busy} className="py-1 text-left text-[15px] font-semibold text-cedar">Delete my account now…</button>
         </>
       ) : confirming ? (
         <div role="alertdialog" aria-labelledby="delete-account-title" aria-describedby="delete-account-text" className="flex flex-col gap-3">
-          <h4 id="delete-account-title" className="font-bold">{CONFIRM_TITLE}</h4>
+          <h3 id="delete-account-title" className="font-bold">{CONFIRM_TITLE}</h3>
           <p id="delete-account-text" className="text-sm">{CONFIRM_TEXT}</p>
-          <button type="button" onClick={confirm} disabled={busy} className="btn bg-danger text-white disabled:opacity-50">{busy ? "Closing your account…" : "Delete my account"}</button>
+          <button type="button" onClick={confirm} disabled={busy} className="btn btn-primary bg-cedar">{busy ? "Closing your account…" : "Delete my account"}</button>
           <button type="button" onClick={() => { setConfirming(false); setError(null); }} disabled={busy} className="btn btn-secondary">Keep my account</button>
         </div>
       ) : (
         <>
-          <p className="text-sm text-ink">Permanently delete your MatchSlot account. <Link href="/delete-account" className="font-semibold text-turf">What is deleted</Link></p>
-          <button type="button" onClick={() => setConfirming(true)} className="btn btn-danger">Delete my account…</button>
+          <p className="text-sm text-muted">Permanently delete your MatchSlot account. <Link href="/delete-account" className="font-semibold text-turf">What is deleted</Link></p>
+          <button type="button" onClick={() => setConfirming(true)} className="py-1 text-left text-[15px] font-semibold text-cedar">Delete my account…</button>
         </>
       )}
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="text-sm text-cedar">{error}</p>}
     </section>
   );
 }

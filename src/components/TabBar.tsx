@@ -1,37 +1,32 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
 import { NOTICES_READ_EVENT } from "@/lib/noticeRead";
-import { IconBell, IconCalendar, IconChevronDown, IconCourt, IconHome, IconUser, IconUsers } from "./Icons";
-import { BarLockup } from "./Brand";
-import { initialsOf } from "@/lib/initials";
+import { IconBell, IconCalendar, IconCourt, IconHome, IconUser } from "./Icons";
+import { Wordmark } from "./Brand";
 
-const HIDDEN = ["/login", "/auth", "/age", "/staff", "/admin", "/pay", "/coach"];
+const HIDDEN = ["/login", "/auth", "/staff", "/admin", "/pay", "/coach"];
 /** Desktop (≥ 1024 px): staff and admin pages have their own bar (WorkNav); sign-in and payment stay focused. */
-const DESKTOP_HIDDEN = ["/login", "/auth", "/age", "/staff", "/admin", "/pay"];   // sign-in and the 18+ step stay focused
+const DESKTOP_HIDDEN = ["/login", "/auth", "/staff", "/admin", "/pay"];
 const under = (path: string, list: string[]) => list.some((h) => path === h || path.startsWith(h + "/"));
 
-/** Phone tabs (decision A, Paul 4 Dec): five when signed in; signed out, the last tab is Sign in. Profile always
- *  opens Profile (the unread count is a badge on it; notifications open from Profile and from the desktop bell). */
-export const TABS = [
-  { href: "/", label: "Home", Icon: IconHome, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
+const TABS = [
+  { href: "/", label: "Home", Icon: IconHome, match: (p: string) => p === "/" || p.startsWith("/matches") || p.startsWith("/coaches") || p.startsWith("/play") },
   { href: "/courts", label: "Courts", Icon: IconCourt, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
-  { href: "/play", label: "Games", Icon: IconUsers, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
   { href: "/me", label: "Bookings", Icon: IconCalendar, match: (p: string) => p.startsWith("/me") || p.startsWith("/bookings") },
   { href: "/profile", label: "Profile", Icon: IconUser, match: (p: string) => p.startsWith("/profile") || p.startsWith("/notifications") },
 ];
-const SIGNED_OUT_TABS = [...TABS.slice(0, 3), { href: "/login", label: "Sign in", Icon: IconUser, match: (p: string) => p.startsWith("/login") }];
 
-/** Top bar destinations on desktop. Signed out: only what a visitor can use, plus Sign in. Profile, account settings
- *  and Sign out are in the account menu (decision B). */
+/** Top bar destinations on desktop. Signed out: only what a visitor can use, plus Sign in. */
 export const DESKTOP_LINKS = [
   { href: "/", label: "Home", signedIn: false, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
   { href: "/courts", label: "Courts", signedIn: false, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
   { href: "/play", label: "Find a game", signedIn: false, match: (p: string) => p.startsWith("/play") || p.startsWith("/matches") },
   { href: "/me", label: "Bookings", signedIn: true, match: (p: string) => p.startsWith("/me") || p.startsWith("/bookings") },
+  { href: "/profile", label: "Profile", signedIn: true, match: (p: string) => p.startsWith("/profile") || p.startsWith("/coach") },
 ];
 
 /**
@@ -50,41 +45,20 @@ function inTopSlot(bar: React.ReactElement) {
   return slot ? createPortal(bar, slot) : bar;
 }
 
-type Account = { id: string; email: string; name: string | null };
-
 export default function TabBar() {
   const path = usePathname();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [unread, setUnread] = useState(0);
-  const [account, setAccount] = useState<Account | null>(null);
-  // Review of #235 (4 Dec): who the bar is showing, and which read is the latest. When the signed-in identity changes
-  // (sign-out and another sign-in in the same tab), the name, email and unread count are reset at once; a read that
-  // answers late, from an earlier load or an earlier identity, never overwrites the current account.
-  const shownFor = useRef<string | null>(null);
-  const latest = useRef(0);
   useEffect(() => {
     const supabase = createClient();
     let alive = true;
-    const load = () => {
-      const n = ++latest.current;
-      const current = () => alive && n === latest.current;
-      return supabase.auth.getUser().then(async ({ data: { user } }) => {
-        if (!current()) return;
-        setSignedIn(!!user);
-        const id = user?.id ?? null;
-        if (id !== shownFor.current) { shownFor.current = id; setUnread(0); setAccount(user ? { id: user.id, email: user.email ?? "", name: null } : null); }
-        if (!user) return;
-        const [countRes, me] = await Promise.all([
-          supabase.from("notifications").select("*", { count: "exact", head: true }).eq("profile_id", user.id).is("read_at", null),
-          // the account menu's name and initials; a failed read keeps what is shown for THIS account (never blocks the bar)
-          (async () => { try { return await supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(); } catch { return null; } })(),
-        ]);
-        if (!current() || shownFor.current !== user.id) return;
-        if (typeof countRes?.count === "number") setUnread(countRes.count);
-        const read = me as { data?: { name?: string | null } | null; error?: unknown } | null;
-        if (read && !read.error && read.data !== undefined) setAccount({ id: user.id, email: user.email ?? "", name: read.data?.name ?? null });
-      }, () => {});
-    };
+    const load = () => supabase.auth.getUser().then(async ({ data: { user } }) => {
+      if (!alive) return;
+      setSignedIn(!!user);
+      if (!user) return;
+      const { count } = await supabase.from("notifications").select("*", { count: "exact", head: true }).eq("profile_id", user.id).is("read_at", null);
+      if (alive && typeof count === "number") setUnread(count);
+    }, () => {});
     void load();
     // H18: the count is also read again when the page is shown again (notices read or received on another device)
     // and when a game page has just marked its notices read (H11; a #91 refresh keeps the same path). One head-only
@@ -96,110 +70,58 @@ export default function TabBar() {
   }, [path]);
   return (
     <>
-      {signedIn !== null && !under(path, HIDDEN) && (
+      {signedIn && !under(path, HIDDEN) && (
         <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-20 border-t border-grid bg-white/95 backdrop-blur lg:hidden" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-          <div className={`mx-auto grid max-w-md ${signedIn ? "grid-cols-5" : "grid-cols-4"}`}>
-            {(signedIn ? TABS : SIGNED_OUT_TABS).map(({ href, label, Icon, match }) => {
+          <div className="mx-auto grid max-w-md grid-cols-4">
+            {TABS.map(({ href, label, Icon, match }) => {
               const on = match(path);
-              const badge = signedIn && href === "/profile" && unread > 0;
               return (
-                <Link key={href} href={href} aria-current={on ? "page" : undefined}
-                  aria-label={badge ? `Profile, ${unread} unread notification${unread === 1 ? "" : "s"}` : undefined}
-                  className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${on ? "font-semibold text-turf" : "font-medium text-[#4a5450]"}`}>
-                  {on && <span aria-hidden="true" className="absolute top-0 h-[3px] w-7 rounded-b bg-signature" />}
-                  <span className="relative"><Icon size={24} className={on ? "text-turf" : ""} />
-                    {badge && <span aria-hidden="true" className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[11px] font-bold leading-[18px] text-white ring-2 ring-white">{unread}</span>}
-                  </span>
+                <Link key={href} href={href === "/profile" && unread > 0 ? "/notifications" : href} aria-current={on ? "page" : undefined}
+                  aria-label={href === "/profile" && unread > 0 ? `Profile, ${unread} unread notification${unread === 1 ? "" : "s"}` : undefined}
+                  className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${on ? "font-bold text-ink" : "font-medium text-[#5f6663]"}`}>
+                  {on && <span className="absolute top-1.5 h-[3px] w-[18px] rounded-full bg-cedar" />}
+                  <Icon size={26} className={on ? "text-turf" : ""} />
                   {label}
+                  {href === "/profile" && unread > 0 && <span className="absolute right-[calc(50%-20px)] top-2 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[10px] font-bold leading-[18px] text-white">{unread}</span>}
                 </Link>
               );
             })}
           </div>
         </nav>
       )}
-      {signedIn !== null && !under(path, DESKTOP_HIDDEN) && inTopSlot(<DesktopBar path={path} signedIn={signedIn} unread={unread} account={account} />)}
+      {signedIn !== null && !under(path, DESKTOP_HIDDEN) && inTopSlot(<DesktopBar path={path} signedIn={signedIn} unread={unread} />)}
     </>
   );
 }
 
-function DesktopBar({ path, signedIn, unread, account }: { path: string; signedIn: boolean; unread: number; account: Account | null }) {
+function DesktopBar({ path, signedIn, unread }: { path: string; signedIn: boolean; unread: number }) {
   return (
-    <>
-    {/* the layout leaves 64 px for a top bar (staff and admin keep theirs); the player bar is 96 high: 32 more here */}
-    <div aria-hidden="true" className="hidden h-8 lg:block" />
-    <header className="fixed inset-x-0 top-0 z-20 hidden h-24 border-b border-grid bg-white lg:block">
+    <header className="fixed inset-x-0 top-0 z-20 hidden h-16 border-b border-grid bg-white/95 backdrop-blur lg:block">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-30 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:shadow">Skip to content</a>
-      <nav aria-label="Main" className="mx-auto box-border flex h-24 max-w-[1200px] items-center gap-12 px-10">
-        <Link href="/" aria-label="MatchSlot home" className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><BarLockup /></Link>
-        <div className="flex items-center">
-          {DESKTOP_LINKS.filter((l) => signedIn || !l.signedIn).map(({ href, label, match }) => {
-            const on = match(path);
-            return (
-              <Link key={href} href={href} aria-current={on ? "page" : undefined}
-                className={`relative flex h-24 items-center px-4 text-[16px] focus-visible:outline-2 focus-visible:-outline-offset-8 focus-visible:outline-turf ${on ? "font-semibold text-turf" : "font-medium text-muted hover:text-ink"}`}>
-                {label}
-                {on && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-[3px] bg-signature" />}
-              </Link>
-            );
-          })}
-        </div>
-        <div className="ml-auto flex items-center gap-4">
+      <nav aria-label="Main" className="mx-auto flex h-16 max-w-[1200px] items-center gap-1 px-6">
+        <Link href="/" aria-label="MatchSlot home" className="mr-6 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-turf"><Wordmark size={22} /></Link>
+        {DESKTOP_LINKS.filter((l) => signedIn || !l.signedIn).map(({ href, label, match }) => {
+          const on = match(path);
+          return (
+            <Link key={href} href={href} aria-current={on ? "page" : undefined}
+              className={`relative flex h-16 items-center px-3 text-[15px] focus-visible:outline-2 focus-visible:-outline-offset-8 focus-visible:outline-turf ${on ? "font-bold text-ink" : "font-medium text-[#5f6663] hover:text-ink"}`}>
+              {label}
+              {on && <span className="absolute inset-x-3 bottom-0 h-[3px] rounded-full bg-cedar" />}
+            </Link>
+          );
+        })}
+        <div className="ml-auto flex items-center gap-2">
           {signedIn ? (
-            <>
-              <Link href="/notifications" aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-                className={`relative grid h-11 w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-turf ${path.startsWith("/notifications") ? "text-turf" : "text-ink"}`}>
-                <IconBell size={22} />
-                {unread > 0 && <span aria-hidden="true" className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[11px] font-bold leading-[18px] text-white ring-2 ring-white">{unread}</span>}
-              </Link>
-              <AccountMenu key={account?.id ?? "none"} account={account} />
-            </>
+            <Link href="/notifications" aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+              className={`relative grid h-11 w-11 place-items-center rounded-full border border-grid bg-white focus-visible:outline-2 focus-visible:outline-turf ${path.startsWith("/notifications") ? "text-turf" : "text-ink"}`}>
+              <IconBell size={22} />
+              {unread > 0 && <span className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[10px] font-bold leading-[18px] text-white">{unread}</span>}
+            </Link>
           ) : (
-            <Link href="/login" className="rounded-[14px] bg-turf px-5 py-3 text-[15px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">Sign in</Link>
+            <Link href="/login" className="rounded-xl bg-turf px-4 py-2.5 text-[15px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">Sign in</Link>
           )}
         </div>
       </nav>
     </header>
-    </>
-  );
-}
-
-/** The account menu (decision B): who is signed in, My profile, Account settings (a section of Profile), Sign out.
- *  A real menu button: Esc and a click outside close it; focus returns to the button. Sign out posts to
- *  /auth/signout, which ends this browser's session and lands on Home (decision E). */
-function AccountMenu({ account }: { account: Account | null }) {
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); button.current?.focus(); } };
-    const click = (e: MouseEvent) => { if (!menu.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener("keydown", key); document.addEventListener("mousedown", click);
-    return () => { document.removeEventListener("keydown", key); document.removeEventListener("mousedown", click); };
-  }, [open]);
-  const label = account?.name ?? account?.email ?? "";
-  const item = "flex min-h-11 w-full items-center rounded-xl px-3 text-left text-[15px] font-medium text-ink hover:bg-paper focus-visible:outline-2 focus-visible:outline-turf";
-  return (
-    <div className="relative">
-      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label="Account" onClick={() => setOpen((o) => !o)}
-        className="flex h-11 items-center gap-1.5 rounded-full pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
-        <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-turf text-sm font-semibold text-white">{initialsOf(label)}</span>
-        <IconChevronDown size={18} className="text-muted" />
-      </button>
-      {open && (
-        <div ref={menu} role="menu" aria-label="Account" className="absolute right-0 top-14 w-72 rounded-[18px] border border-grid bg-white p-2 shadow-[0_18px_48px_rgba(0,42,25,0.16)]">
-          <div className="px-3 pb-2 pt-1.5">
-            <div className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Signed in as</div>
-            {account?.name && <div className="mt-1 truncate text-[15px] font-semibold">{account.name}</div>}
-            <div className="truncate text-sm text-muted">{account?.email}</div>
-          </div>
-          <div className="my-1 h-px bg-grid" />
-          <Link role="menuitem" href="/profile" onClick={() => setOpen(false)} className={item}>My profile</Link>
-          <Link role="menuitem" href="/profile#account" onClick={() => setOpen(false)} className={item}>Account settings</Link>
-          <div className="my-1 h-px bg-grid" />
-          <form action="/auth/signout" method="post"><button role="menuitem" className={`${item} font-semibold text-cedar`}>Sign out</button></form>
-        </div>
-      )}
-    </div>
   );
 }

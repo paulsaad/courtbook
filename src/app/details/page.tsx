@@ -18,5 +18,5 @@ export default async function DetailsPage({ searchParams }: { searchParams: Prom
   const { data } = loaded(await supabase.from("profiles").select("name, phone").eq("id", user.id).single(), "your details");
   const ask = missingForBooking(data as { name: string | null; phone: string | null } | null);
   if (ask.length === 0) redirect(back);
-  return <DetailsForm userId={user.id} ask={ask} next={back} email={user.email ?? null} />;
+  return <DetailsForm userId={user.id} ask={ask} next={back} />;
 }

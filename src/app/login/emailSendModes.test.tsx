@@ -48,7 +48,7 @@ const { default: LoginForm } = await import("./LoginForm");
 async function requestCode() {
   render(<LoginForm />);
   fireEvent.change(screen.getByPlaceholderText("you@example.com"), { target: { value: "tester@example.test" } });
-  fireEvent.click(screen.getByText("Email me a sign-in code"));
+  fireEvent.click(screen.getByText("Send sign-in email"));
 }
 afterEach(() => { cleanup(); reports.length = 0; mode.otpCalls = 0; mode.mailFailures = 0; });
 

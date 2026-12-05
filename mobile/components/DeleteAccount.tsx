@@ -133,7 +133,7 @@ export function DeleteAccount() {
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{REAUTH_TEXT} {codeFor}</Text>
               <TextInput value={code} onChangeText={setCode} keyboardType="number-pad" textContentType="oneTimeCode" autoComplete="one-time-code"
                 maxLength={10} accessibilityLabel="Sign-in code" style={styles.input} testID="delete-account-code" maxFontSizeMultiplier={MAX_FONT_SCALE} />
-              <Button label="Confirm and delete my account" variant="dangerSolid" busy={busy} disabled={code.replace(/\D/g, "").length < 6} onPress={confirmCode} testID="delete-account-code-confirm" />
+              <Button label="Confirm and delete my account" busy={busy} disabled={code.replace(/\D/g, "").length < 6} onPress={confirmCode} testID="delete-account-code-confirm" />
             </>
           ) : (
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body} testID="delete-account-reauth-unsent">{REAUTH_UNSENT_TEXT}</Text>
@@ -145,7 +145,7 @@ export function DeleteAccount() {
               <TextInput value={password} onChangeText={setPassword} secureTextEntry textContentType="password" autoComplete="current-password"
                 autoCapitalize="none" autoCorrect={false} accessibilityLabel="Password" placeholder="Password" placeholderTextColor={color.muted}
                 style={styles.password} testID="delete-account-password" maxFontSizeMultiplier={MAX_FONT_SCALE} />
-              <Button label="Confirm with my password and delete" variant="dangerSolid" busy={busy} disabled={!password} onPress={confirmPassword} testID="delete-account-password-confirm" />
+              <Button label="Confirm with my password and delete" busy={busy} disabled={!password} onPress={confirmPassword} testID="delete-account-password-confirm" />
             </>
           ) : (
             <Button label="I sign in with a password" variant="quiet" disabled={busy} onPress={() => setUsePassword(true)} testID="delete-account-use-password" />
@@ -156,12 +156,12 @@ export function DeleteAccount() {
         <>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.body}>{legacyRequestText(mine.requested_at)}</Text>
           <Button label="Keep my account" variant="secondary" busy={busy} onPress={keep} testID="delete-account-keep" />
-          <Button label="Delete my account now…" variant="danger" disabled={busy} onPress={ask} testID="delete-account-request" />
+          <Button label="Delete my account now…" variant="quiet" disabled={busy} onPress={ask} testID="delete-account-request" />
         </>
       ) : (
         <>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.muted}>Permanently delete your {APP_NAME} account and your personal data.</Text>
-          <Button label="Delete my account…" variant="danger" busy={busy} onPress={ask} testID="delete-account-request" />
+          <Button label="Delete my account…" variant="quiet" busy={busy} onPress={ask} testID="delete-account-request" />
         </>
       )}
       {problem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{problem}</AlertText> : null}

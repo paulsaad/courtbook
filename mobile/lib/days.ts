@@ -1,5 +1,3 @@
-import { useEffect, useState } from "react";
-import { AppState } from "react-native";
 import { shiftDate, todayIn } from "@shared/time";
 import type { Day } from "../components/DateStrip";
 
@@ -15,28 +13,6 @@ export function bookingDays(tz: string, count = 15): Day[] {
     const wd = WD[d.getUTCDay()];
     return { key, weekday: i === 0 ? "Today" : wd, day: String(d.getUTCDate()), a11y: `${i === 0 ? "Today, " : ""}${wd} ${d.getUTCDate()} ${MONTH[d.getUTCMonth()]}` };
   });
-}
-
-/**
- * Today's date in `tz`, read again whenever the app comes back to the foreground, so a screen left open overnight (or
- * resumed the next day) moves its date strip on instead of offering yesterday (overnight review, 5 Dec).
- */
-export function useToday(tz: string): string {
-  const [today, setToday] = useState(() => todayIn(tz));
-  useEffect(() => {
-    setToday(todayIn(tz));
-    const sub = AppState.addEventListener("change", (s) => { if (s === "active") setToday(todayIn(tz)); });
-    return () => sub.remove();
-  }, [tz]);
-  return today;
-}
-
-/** Whether a selected date is no longer offered: before today, or after the window's end once the club's own window
- *  is known (until then the strip uses a 14-day default, and a link's later date must not be thrown away). */
-export function dateLeftWindow(date: string, days: Day[], windowKnown: boolean): boolean {
-  if (days.length === 0 || days.some((d) => d.key === date)) return false;
-  if (date < days[0].key) return true;
-  return windowKnown;
 }
 
 export function shortDate(key: string): string {

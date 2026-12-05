@@ -6,10 +6,9 @@ import * as WebBrowser from "expo-web-browser";
  * WEBSITE_URL is the live website, https://matchslot.app (lib/brand.ts). It serves from the production cutover (R5);
  * check-legal-pages --gate refuses a live build while it does not.
  * Both apps (live and staging) link to the live pages: the staging website preview is behind a Vercel login.
- * Release order (docs/m5/store-package.md §1a): the sign-in screen links here (Terms of use, Privacy policy; Paul's
- * request, #234), so scripts/check-legal-pages.mjs --gate is active: it refuses live builds and updates until every
- * linked page is legally approved, published and public, and only warns on staging. Until the live website is
- * published, these links open a page that cannot be reached; that is expected on staging.
+ * Release order (docs/m5/store-package.md §1a): no screen links here yet. The links (sign-in, Help) are in a
+ * separate, deferred PR, merged only after the pages are legally approved, published and public. Once a screen imports
+ * this file, scripts/check-legal-pages.mjs --gate refuses live builds and updates until every linked page is final.
  */
 export const WEBSITE_URL = "https://matchslot.app";
 

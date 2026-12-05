@@ -63,11 +63,11 @@ describe("Bookings tab", () => {
     await waitFor(() => expect(screen.queryByTestId("stale-note")).toBeNull());
   });
 
-  it("a first load that fails is still an error with Try again, not 'No upcoming bookings or games'", async () => {
+  it("a first load that fails is still an error with Try again, not 'No bookings yet'", async () => {
     rpc.mockResolvedValueOnce({ data: null, error: LOST });
     await show(<Bookings />);
     expect(await screen.findByText("Try again")).toBeTruthy();
-    expect(screen.queryByText("No upcoming bookings or games")).toBeNull();
+    expect(screen.queryByText("No bookings yet")).toBeNull();
   });
 });
 

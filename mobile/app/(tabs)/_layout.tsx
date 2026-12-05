@@ -3,20 +3,18 @@ import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../components/Icon";
 import { color, font } from "../../lib/theme";
-import { useSession } from "../../lib/session";
-import { badgeText, unreadCount, useActivity } from "../../lib/activity";
 
 /**
- * Five tabs, as on the website (approved 4 Dec): Home, Courts, Games, Bookings, Profile. Signed out: Home, Courts,
- * Games, Sign in (no Bookings). 64 pt bar; active label in cedar SemiBold, inactive Medium in muted, and a 28 × 3 pt
- * red indicator on the bar's top edge. The active tab is marked three ways, not by colour alone: heavier label,
- * heavier icon, and the red indicator (the one red element of the bar). Profile always opens Profile.
+ * The four tabs approved in Phase 7, refined by the approved Club Info handoff (2026-11-16): 64 pt bar,
+ * active label in cedar SemiBold, inactive Medium in muted, and an 18 × 2.5 pt red line on the bar's
+ * top edge. The active tab is marked three ways, not by colour alone: heavier label, heavier icon,
+ * and the red line (the one red element of the bar).
  */
 const BAR_TOP_PADDING = 8;
 function TabIcon({ name, focused }: { name: IconName; focused: boolean }) {
   return (
     <View style={{ alignItems: "center" }}>
-      <View style={{ position: "absolute", top: -8 - BAR_TOP_PADDING, width: 28, height: 3, borderRadius: 2, backgroundColor: focused ? color.red : "transparent" }} />
+      <View style={{ position: "absolute", top: -8 - BAR_TOP_PADDING, width: 18, height: 2.5, borderRadius: 2, backgroundColor: focused ? color.red : "transparent" }} />
       <Icon name={name} color={focused ? color.cedar : color.muted} strokeWidth={focused ? 2.1 : 1.8} />
     </View>
   );
@@ -34,11 +32,6 @@ const tab = (title: string, icon: IconName) => ({
 
 export default function TabsLayout() {
   const insets = useSafeAreaInsets();
-  const session = useSession();
-  const signedOut = session.status === "signed-out";
-  // Unread notices show as a badge on Profile, which holds Activity; tapping Profile always opens Profile.
-  const unread = useActivity({ signedIn: session.status === "signed-in" });
-  const badge = signedOut ? null : badgeText(unreadCount(unread.data));
   return (
     <Tabs
       screenOptions={{
@@ -55,16 +48,9 @@ export default function TabsLayout() {
       }}
     >
       <Tabs.Screen name="index" options={{ ...tab("Home", "home"), headerShown: false }} />
-      <Tabs.Screen name="courts" options={{ ...tab("Courts", "court"), headerShown: false }} />
-      <Tabs.Screen name="games" options={{ ...tab("Games", "players"), headerShown: false }} />
-      <Tabs.Screen name="bookings" options={{ ...tab("Bookings", "calendar"), headerShown: false, href: signedOut ? null : undefined }} />
-      <Tabs.Screen name="profile" options={{
-        ...tab(signedOut ? "Sign in" : "Profile", "person"),
-        headerShown: false,
-        tabBarBadge: badge ?? undefined,
-        tabBarBadgeStyle: { backgroundColor: color.redInk, color: color.onDark, fontFamily: font.bold, fontSize: 11 },
-        tabBarAccessibilityLabel: badge ? `Profile, ${badge} unread` : undefined,
-      }} />
+      <Tabs.Screen name="courts" options={tab("Courts", "court")} />
+      <Tabs.Screen name="bookings" options={tab("Bookings", "calendar")} />
+      <Tabs.Screen name="profile" options={tab("Profile", "person")} />
     </Tabs>
   );
 }

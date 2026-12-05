@@ -53,13 +53,12 @@ describe("game header (as the app's GameHero)", () => {
 
 describe("home actions (as the app's home)", () => {
   const src = readFileSync("src/components/HomeClient.tsx", "utf8");
-  it("Book a court is the one dominant card (emerald fill), then Find a game and Find a coach (visual design v1)", () => {
+  it("Book a court is the one dominant card (dark emerald, red top edge), then Find a game and Find a coach", () => {
     const book = src.indexOf('data-testid="home-book-a-court"'), gameAt = src.indexOf('data-testid="home-find-a-game"'), coach = src.indexOf('data-testid="home-coaches"');
     expect(book).toBeGreaterThan(0);
     expect(book).toBeLessThan(gameAt);
     expect(gameAt).toBeLessThan(coach);
-    expect(src).toMatch(/data-testid="home-book-a-court"\s+className="[^"]*\bbg-turf\b/);
-    // the red brand rule sits under the dark hero, not on the card (red is never a card border)
-    expect(src).toMatch(/border-b-\[3px\] border-signature bg-night/);
+    expect(src).toMatch(/border-t-4 border-signature bg-night/);
+    expect(src).not.toMatch(/grid grid-cols-3/);
   });
 });

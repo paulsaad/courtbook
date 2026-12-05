@@ -4,7 +4,6 @@ import type { Failure } from "./errors";
 import { gameFailure } from "./gameErrors";
 import { GAME_WRITES_AVAILABLE } from "./gameActions";
 import { APP_NAME, SUPPORT_EMAIL } from "./brand";
-import { cacheGeneration } from "./cacheGeneration";
 
 /**
  * Report, block, community rules and Help & Feedback (docs/m3/05-architecture.md §5.6; UX §4.6).
@@ -122,10 +121,9 @@ export function useRulesAccepted(enabled: boolean) {
 export function useAcceptRules() {
   const qc = useQueryClient();
   return async (): Promise<Failure | null> => {
-    const gen = cacheGeneration();
     const { error } = await supabase.rpc("accept_community_rules");
     if (error) return gameFailure(error);
-    if (gen === cacheGeneration()) qc.setQueryData(rulesKey, true); // not into another account's cache after a switch
+    qc.setQueryData(rulesKey, true);
     return null;
   };
 }

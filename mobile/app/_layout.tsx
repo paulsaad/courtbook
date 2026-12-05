@@ -20,7 +20,6 @@ import { connectionBlocked } from "../lib/supabase";
 import { startCrashReporting, wrapRoot } from "../lib/crash";
 import { color, font } from "../lib/theme";
 import { AgeGate } from "../components/AgeGate";
-import { WelcomeStep } from "../components/WelcomeStep";
 import { useOnline } from "../lib/online";
 import { currentFault, subscribeFault } from "../lib/testFaults";
 import { WindowInsetsContext, screenInsets } from "../lib/insets";
@@ -74,12 +73,13 @@ export function Shell() {
               }}
             >
               <Stack.Screen name="(tabs)" options={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }} />
-              <Stack.Screen name="sign-in" options={{ title: "", presentation: "modal" }} />   {/* the page's own heading says Sign in (review, 4 Dec) */}
+              <Stack.Screen name="sign-in" options={{ title: "Sign in", presentation: "modal" }} />
               <Stack.Screen name="booking/[id]" options={{ title: "Booking" }} />
               <Stack.Screen name="pay/[id]" options={{ title: "Booking fee" }} />
               <Stack.Screen name="payment-return" options={{ title: "", headerShown: false }} />
               <Stack.Screen name="design-preview" options={{ title: "Component preview" }} />
               <Stack.Screen name="club/[id]" options={{ title: "" }} />
+              <Stack.Screen name="games/index" options={{ title: "" }} />
               <Stack.Screen name="games/post" options={{ title: "Post a game" }} />
               <Stack.Screen name="games/edit" options={{ title: "Edit game" }} />
               <Stack.Screen name="chat/[id]" options={{ title: "Chat" }} />
@@ -93,7 +93,6 @@ export function Shell() {
               <Stack.Screen name="my-details" options={{ title: "Your details" }} />
               <Stack.Screen name="e2e-games" options={{ title: "" }} />
             </Stack>
-            <WelcomeStep />
             <AgeGate />
           </View>
         </SafeAreaInsetsContext.Provider>

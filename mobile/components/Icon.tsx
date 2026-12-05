@@ -7,7 +7,7 @@ import { color as palette } from "../lib/theme";
  */
 export type IconName =
   | "home" | "court" | "calendar" | "person" | "bell" | "pin" | "chevronRight" | "chevronDown"
-  | "back" | "close" | "check" | "plus" | "minus" | "send" | "chat" | "clock" | "players" | "coach" | "info" | "compass" | "heart" | "heartFilled" | "search" | "offline" | "alert";
+  | "back" | "close" | "check" | "plus" | "minus" | "send" | "chat" | "clock" | "players" | "coach" | "info" | "compass" | "heart" | "heartFilled" | "search";
 
 export function Icon({ name, size = 24, color = palette.ink, strokeWidth = 1.8 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   const p = { fill: "none", stroke: color, strokeWidth, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -34,8 +34,6 @@ export function Icon({ name, size = 24, color = palette.ink, strokeWidth = 1.8 }
       {name === "coach" && (<><Circle {...p} cx={12} cy={7.5} r={3.5} /><Path {...p} d="M5 21c.8-4 3.5-6.5 7-6.5s6.2 2.5 7 6.5M12 14.5v3" /></>)}
       {name === "info" && (<><Circle {...p} cx={12} cy={12} r={8.5} /><Path {...p} d="M12 11v5.5M12 7.6v.1" /></>)}
       {name === "search" && (<><Circle {...p} cx={10.5} cy={10.5} r={6} /><Path {...p} d="m15 15 5 5" /></>)}
-      {name === "offline" && (<><Path {...p} d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.5 16a5 5 0 0 1 7 0" /><Circle {...p} cx={12} cy={19.2} r={0.6} /><Path {...p} d="M3.5 3.5l17 17" /></>)}
-      {name === "alert" && (<><Path {...p} d="M12 3.5 21.5 20h-19z" /><Path {...p} d="M12 10v4.5M12 17.2v.1" /></>)}
       {name === "compass" && (<><Circle {...p} cx={12} cy={12} r={8.5} /><Path {...p} d="m15.5 8.5-2 5-5 2 2-5z" /></>)}
     </Svg>
   );

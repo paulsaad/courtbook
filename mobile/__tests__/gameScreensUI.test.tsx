@@ -20,7 +20,7 @@ import { GameCard } from "../components/game/GameCard";
 import { detailSections, SCREEN_FEATURES, type DetailOptions } from "../lib/gameScreens";
 import { GAME_WRITES_AVAILABLE, JOIN_LATER_TEXT, MANAGE_LATER_TEXT } from "../lib/gameActions";
 import { NO_COURT } from "../lib/gameFormat";
-import FindAGame from "../components/game/FindAGameScreen";
+import FindAGame from "../app/games/index";
 import type { GameDetail, OpenGameRow, ParticipantRow } from "../lib/gameTypes";
 
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -233,7 +233,7 @@ describe("Find a game board: filters ask the database, cards navigate", () => {
     mockSession.current = { status: "signed-out" };
     const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
     await render(wrap(<QueryClientProvider client={qc}><FindAGame /></QueryClientProvider>));
-    expect(screen.getByText("Sign in to see games")).toBeTruthy();
+    expect(screen.getByText("Sign in to find a game")).toBeTruthy();
     expect(rpc).not.toHaveBeenCalled();
   });
 });
@@ -250,7 +250,7 @@ describe("Club → Games and Bookings → Games open the game", () => {
     organizer_id: "o", organizer_name: "Rami", my_status: null, i_organize: false, booking_id: null, court_name: null,
   };
   it("a club game card says the player's part or the game's state, in words", () => {
-    expect(clubGameLabel({ ...club, i_organize: true })).toBe("You're organising");
+    expect(clubGameLabel({ ...club, i_organize: true })).toBe("Organiser");
     expect(clubGameLabel({ ...club, my_status: "accepted" })).toBe("Joined");
     expect(clubGameLabel({ ...club, my_status: "pending" })).toBe("Requested");
     expect(clubGameLabel(club)).toBe("Full");
@@ -279,14 +279,14 @@ describe("Activity (read-only)", () => {
     mockPush.mockReset();
     await render(<ActivityRow n={n} now={NOW} />);
     const row = screen.getByTestId("notice-n1");
-    expect(row.props.accessibilityLabel).toBe("Unread. Adam wants to join your game, 5 min ago");
+    expect(row.props.accessibilityLabel).toBe("Unread. Adam wants to join your match, 5 min ago");
     await fireEvent.press(row);
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/game/[id]", params: { id: "g1" } });
   });
   it("a notice without a game is not a button", async () => {
     await render(<ActivityRow n={{ ...n, match_id: null, read_at: "2026-11-19T09:56:00Z" }} now={NOW} />);
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByTestId("notice-n1").props.accessibilityLabel).toBe("Adam wants to join your game, 5 min ago");
+    expect(screen.getByTestId("notice-n1").props.accessibilityLabel).toBe("Adam wants to join your match, 5 min ago");
   });
   it("badge, unread count, icons and times", () => {
     expect([badgeText(0), badgeText(7), badgeText(120)]).toEqual([null, "7", "99+"]);

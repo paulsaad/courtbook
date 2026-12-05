@@ -17,7 +17,7 @@ const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"
 const input = "rounded-xl border border-grid bg-white px-3 py-2.5 text-base outline-none focus:border-action";
 const primary = "rounded-xl bg-action px-4 py-2.5 font-medium text-white disabled:opacity-50";
 const section = "flex flex-col gap-3 rounded-2xl border border-grid bg-white p-4";
-const chip = (on: boolean) => `rounded-xl border px-3 py-2 text-sm ${on ? "border-turf bg-turf text-white" : "border-grid bg-white"}`;
+const chip = (on: boolean) => `rounded-xl border px-3 py-2 text-sm ${on ? "border-ink bg-ink text-white" : "border-grid bg-white"}`;
 const hhmm = (t: string) => t.slice(0, 5);
 
 export default function CoachDashboard({ coach, sports, clubs, links, rules, exceptions }: { coach: Coach; sports: Sport[]; clubs: ClubRow[]; links: LinkRow[]; rules: Rule[]; exceptions: Exc[] }) {

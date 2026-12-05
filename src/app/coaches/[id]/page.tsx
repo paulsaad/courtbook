@@ -39,11 +39,11 @@ export default async function CoachPage({ params, searchParams }: { params: Prom
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-28">
       <Link href={club ? `/club/${club.slug}/coaches` : "/"} className="text-sm text-muted">‹ Coaches</Link>
       <div>
-        <div className="flex items-baseline justify-between"><h1 className="text-[28px] font-bold tracking-[-0.02em]">{card.name ?? "Coach"}</h1><span className="text-lg font-semibold">${Number(card.price_usd).toFixed(0)}/h</span></div>
+        <div className="flex items-baseline justify-between"><h1 className="text-2xl font-semibold tracking-tight">{card.name ?? "Coach"}</h1><span className="text-lg font-semibold">${Number(card.price_usd).toFixed(0)}/h</span></div>
         <p className="text-sm text-muted">{sportList(card.sports, sportNames)}{card.levels.length ? ` · ${codeList(card.levels)}` : ""}</p>
         {card.bio && <p className="mt-2">{card.bio}</p>}
         {card.clubs.length > 1 && (
-          <div className="mt-3 flex gap-2">{card.clubs.map((c) => <Link key={c.id} href={`/coaches/${id}?club=${c.slug}`} className={`rounded-full border px-3 py-1 text-sm ${c.id === club?.id ? "border-turf bg-turf text-white" : "border-grid bg-white"}`}>{c.name}</Link>)}</div>
+          <div className="mt-3 flex gap-2">{card.clubs.map((c) => <Link key={c.id} href={`/coaches/${id}?club=${c.slug}`} className={`rounded-full border px-3 py-1 text-sm ${c.id === club?.id ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{c.name}</Link>)}</div>
         )}
       </div>
 

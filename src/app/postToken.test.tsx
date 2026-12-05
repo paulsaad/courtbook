@@ -27,7 +27,7 @@ afterEach(cleanup);
 
 function board() {
   const { container } = render(<MatchBoard club={club} rows={[]} myBookings={[]} sports={[{ code: "padel", name_en: "Padel" }]} />);
-  fireEvent.click(screen.getByText("Post a game"));
+  fireEvent.click(screen.getByText("Post a match"));
   const form = container.querySelector("form")!;
   const note = screen.getByPlaceholderText(/Note \(optional\)/);
   const time = container.querySelector<HTMLInputElement>('input[type="time"]')!;

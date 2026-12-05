@@ -6,8 +6,7 @@ import { Icon } from "../components/Icon";
 import { Empty, ErrorState, Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
-import { noticeGameLine, noticeTarget, noticeText, kindIcon, relativeTime, useActivity, useMarkRead, type Notice } from "../lib/activity";
-import { useAgenda } from "../lib/bookings";
+import { noticeTarget, noticeText, kindIcon, relativeTime, useActivity, useMarkRead, type Notice } from "../lib/activity";
 import { color, font, radius, space, TOUCH } from "../lib/theme";
 
 /**
@@ -19,7 +18,6 @@ export default function Activity() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const q = useActivity({ signedIn });
-  const agenda = useAgenda(signedIn);   // the games the player is in: names each notice's game (never message text)
   // unread when first seen on this visit: they stay marked as new until the person leaves
   const fresh = useRef(new Set<string>());
   (q.data ?? []).forEach((n) => { if (!n.read_at) fresh.current.add(n.id); });
@@ -38,29 +36,28 @@ export default function Activity() {
       keyExtractor={(n) => n.id}
       contentContainerStyle={styles.list}
       ItemSeparatorComponent={() => <View style={styles.sep} />}
-      ListEmptyComponent={<Empty title="Nothing here yet" body="Join requests, messages and changes to your games show up here." action="Find a game" onAction={() => router.navigate("/games")} />}
-      renderItem={({ item }) => <ActivityRow n={item} unread={fresh.current.has(item.id)} game={noticeGameLine(item, agenda.data)} />}
-      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void agenda.refetch(); }} tintColor={color.cedar} />}
+      ListEmptyComponent={<Empty title="Nothing here yet" body="Join requests, messages and changes to your games show up here." action="Find a game" onAction={() => router.push("/games")} />}
+      renderItem={({ item }) => <ActivityRow n={item} unread={fresh.current.has(item.id)} />}
+      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}
     />,
   );
 }
 
-export function ActivityRow({ n, now, unread = !n.read_at, game = null }: { n: Notice; now?: Date; unread?: boolean; game?: string | null }) {
+export function ActivityRow({ n, now, unread = !n.read_at }: { n: Notice; now?: Date; unread?: boolean }) {
   const when = relativeTime(n.created_at, now);
-  const target = noticeTarget(n);
   const inner = (
     <>
       <View style={[styles.dot, { opacity: unread ? 1 : 0 }]} />
       <View style={styles.icon}><Icon name={kindIcon(n.kind)} size={20} color={color.cedarDeep} /></View>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.body, unread && styles.bodyUnread]}>{noticeText(n)}</Text>
-        {game ? <Text variant="secondary" testID={`notice-game-${n.id}`}>{game}</Text> : null}
-        <Text variant="caption">{target ? `${when} · ${target.hint}` : when}</Text>
+        <Text variant="caption">{when}</Text>
       </View>
       {noticeTarget(n) ? <Icon name="chevronRight" size={20} color={color.muted} /> : null}
     </>
   );
-  const label = `${unread ? "Unread. " : ""}${noticeText(n)}${game ? `, ${game}` : ""}, ${when}`;
+  const label = `${unread ? "Unread. " : ""}${noticeText(n)}, ${when}`;
+  const target = noticeTarget(n);
   return target ? (
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityHint={target.hint}
                onPress={() => (target.pathname === "/bookings" ? router.push("/bookings") : router.push({ pathname: target.pathname, params: target.params }))}
@@ -78,7 +75,7 @@ const styles = StyleSheet.create({
   sep: { height: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
   rowUnread: { borderColor: "#BFDFCB" },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.red },   // the unread mark (a graphic, standards v1)
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.cedar },
   icon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: color.cedarSoft },
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.ink },
   bodyUnread: { fontFamily: font.semibold },

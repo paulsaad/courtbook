@@ -209,13 +209,11 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
   const chip = (on: boolean) => `chip ${on ? "chip-on" : ""}`;
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl flex-col lg:pt-6">
-      {/* Website visual design v1: title and area; the full booking window stays in the day strip */}
-      <div className="flex items-center justify-between gap-3 px-5 pt-8">
-        <h1 className="text-[28px] font-bold tracking-[-0.02em] lg:text-[36px]">Courts</h1>
+    <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl flex-col">
+      <div className="flex items-center justify-between px-5 pt-12">
+        <div className="text-[13px] font-bold uppercase tracking-wider text-muted">{formatInTimeZone(dayOf(date), TZ, "MMM yyyy")}</div>
         <AreaPicker areas={areas} value={{ gov: view.gov, district: view.district }} onChange={(a) => update({ ...prefs, gov: a.gov, district: a.district, town: null, townName: null })} />
       </div>
-      <div className="px-5 pt-3 text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">{formatInTimeZone(dayOf(date), TZ, "MMMM yyyy")} · book up to {days.length - 1} days ahead</div>
       <div className="flex items-center gap-2 overflow-x-auto px-5 pt-1">
         <button type="button" onClick={startNear} aria-pressed={near.status === "on"} disabled={near.status === "locating"} className={`chip shrink-0 ${near.status === "on" ? "chip-on" : ""}`}>
           {near.status === "locating" ? "Finding you…" : "Near me"}
@@ -229,13 +227,13 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
       )}
       <div className="pt-2"><SavedAreaChips prefs={playing.prefs} govs={areas} current={areaFromPrefs(prefs)} none={nearOn} onPick={pickArea} /></div>
       <FavouriteMessage signedIn={signedIn} />
-      <div ref={stripRef} className="flex gap-2 overflow-x-auto px-5 pb-3 pt-2">
+      <div ref={stripRef} className="flex gap-1 overflow-x-auto px-3 pb-3 pt-3">
         {days.map((d) => {
           const on = d === date;
           return (
-            <button key={d} data-on={on} aria-pressed={on} onClick={() => setDate(d)} className={`flex w-[52px] shrink-0 flex-col items-center gap-0.5 rounded-xl py-2 text-xs font-semibold ${on ? "bg-turf text-white shadow-[inset_0_-3px_0_#ff0000]" : "bg-white text-ink shadow-[var(--shadow-card)]"}`}>
-              <span className={on ? "text-[#b9d6c7]" : "text-muted"}>{d === today ? "Today" : formatInTimeZone(dayOf(d), TZ, "EEE")}</span>
-              <span className="text-[18px] font-bold">{formatInTimeZone(dayOf(d), TZ, "d")}</span>
+            <button key={d} data-on={on} onClick={() => setDate(d)} className="flex w-[50px] shrink-0 flex-col items-center gap-1.5 text-xs font-semibold">
+              <span className="text-muted">{d === today ? "Today" : formatInTimeZone(dayOf(d), TZ, "EEEEE")}</span>
+              <span className={`flex h-10 w-10 items-center justify-center rounded-full text-[17px] font-bold ${on ? "bg-cedar text-white" : ""}`}>{formatInTimeZone(dayOf(d), TZ, "d")}</span>
             </button>
           );
         })}

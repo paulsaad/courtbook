@@ -10,7 +10,6 @@ import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { ChoiceRow, Field, JoinModeField, LevelRangeField, NoteField, Stepper } from "../../components/game/GameFields";
 import { useSession } from "../../lib/session";
-import { useNameGate } from "../../components/NameSheet";
 import { useOnline } from "../../lib/online";
 import { bookingDays } from "../../lib/days";
 import { durationLabel } from "../../lib/courts";
@@ -38,7 +37,6 @@ export default function PostGame() {
   const params = useLocalSearchParams<{ booking?: string; club?: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
-  const nameGate = useNameGate(signedIn ? session.session.user.id : null);   // a name before posting; never posts by itself
   const online = useOnline();
   const clubs = usePostClubs(signedIn && GAME_WRITES_AVAILABLE);
   const bookings = usePostBookings(signedIn && GAME_WRITES_AVAILABLE);
@@ -102,7 +100,6 @@ export default function PostGame() {
   const where = booking?.clubName ?? club?.name;
   const submit = async (retry = false) => {
     if (why || busy || (pending && !retry)) return;
-    if (!retry && !nameGate.check("post")) return;
     if (retry) setPending(null);
     const args = postArgs(d, club, booking, POST_TOKEN_AVAILABLE ? key.current : undefined);
     const out = await post(args);
@@ -124,7 +121,6 @@ export default function PostGame() {
 
   return page(
     <KeyboardAware>
-      {nameGate.sheet}
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="post-game">
         {usable.length > 0 || booking ? (
           <Field label="Court" hint={booking ? "Club, sport and time come from your booking." : null}>
