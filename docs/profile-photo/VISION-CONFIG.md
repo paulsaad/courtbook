@@ -3,6 +3,10 @@
 Prepared 5 Dec for Paul's **separate authorization**. Nothing here is done. Uploads stay paused until screening is
 reviewed, configured and tested, and resuming them is its own approval.
 
+**Recommended instead of the API key (6 Dec): Workload Identity Federation, with no stored credential at all.** See
+`VISION-AUTH.md` for the comparison, the exact steps, the costs and SafeSearch's limits. The quota, budget and
+kill-switch steps below apply to either choice.
+
 What the code needs: one environment variable, `PHOTO_SCREENING_KEY`, on the **staging** website only. The server
 sends one request per upload to `https://vision.googleapis.com/v1/images:annotate`, with one feature
 (`SAFE_SEARCH_DETECTION`), a 640 px JPEG copy (never the original), and the key in the `x-goog-api-key` header (never

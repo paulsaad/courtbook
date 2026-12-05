@@ -92,7 +92,7 @@ Each rule gets a **Send Test Notification** check when it is created (as G2 R3).
    - a daily refund check;
    - Sentry rules live.
 
-## 6. Still dependent on the provider
+## 6. Still dependent on the provider (full classification and the question list: `WHISH-READINESS.md`)
 - The real API: start, status, callback signature or verification, charge list, refund (if any), payment-link lifetime against the 10-minute hold, idempotency key.
 - Sandbox credentials and test controls (for the kit's driver).
 - Fees, settlement, limits, disputes.
