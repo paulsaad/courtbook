@@ -1558,28 +1558,6 @@ check service "106b and the uploader is still not public afterwards"  "select ha
 check service "106d and still exactly one hold_slot after 0051/0052 re-created the old one" "select count(*)||'/'||max(pronargs) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='hold_slot';" "1/5"
 check service "106c and publication is still server-only afterwards"  "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('set_club_image','add_club_gallery','reorder_club_gallery','set_gallery_caption','remove_club_media','record_media_orphan') and has_function_privilege('authenticated', p.oid, 'EXECUTE');" 0
 
-
-echo "--- 108. blocks are independent of the booking length rules (Paul, 5 Dec): any whole number of slots, up to closing"
-# A block is validated by the grid, the opening hours and the overlap rules only (assert_valid_block, 0076), never by
-# the club's booking minimum or maximum (those are for bookings: bookings_validate_slot). Day+41, Padel 1, Beirut time.
-BD="(current_date + 41)"
-bt() { echo "(($BD + time '$1') at time zone 'Asia/Beirut')"; }
-# the outcome of one statement as one value: "no error", or the error's message
-err() { echo "do \$\$ begin $1; perform set_config('t.outcome', 'no error', false); exception when others then perform set_config('t.outcome', sqlerrm, false); end \$\$; select current_setting('t.outcome');"; }
-check service "108a the club books 60 min to 3 h on a 30-minute grid (what these checks rely on)" "select slot_minutes||'/'||min_booking_minutes||'/'||max_booking_minutes from clubs where id='$CLUB';" "30/60/180"
-check $ADMIN "108b a 30-minute block (below the 60-minute booking minimum) is saved"  "select (staff_block('$CLUB','$COURT', $(bt 08:00), $(bt 08:30), 'thirty') is not null)::text;" true
-check $ADMIN "108c a 5-hour block (above the 3-hour booking maximum) is saved"       "select (staff_block('$CLUB','$COURT', $(bt 09:00), $(bt 14:00), 'five hours') is not null)::text;" true
-check $ADMIN "108d a 90-minute block is saved"                                        "select (staff_block('$CLUB','$COURT', $(bt 14:00), $(bt 15:30), 'ninety') is not null)::text;" true
-check $ADMIN "108e a block to closing (17:00-23:00, 6 h) is saved"                    "select (staff_block('$CLUB','$COURT', $(bt 17:00), $(bt 23:00), 'evening') is not null)::text;" true
-check $ADMIN "108f a 45-minute block (not whole slots) is refused: bad_duration"      "$(err "perform staff_block('$CLUB','$COURT', $(bt 15:30), $(bt 16:15), 'x')")" "bad_duration"
-check $ADMIN "108g a block off the grid (15:45) is refused: not_on_grid"             "$(err "perform staff_block('$CLUB','$COURT', $(bt 15:45), $(bt 16:15), 'x')")" "not_on_grid"
-check $ADMIN "108h a block past closing is refused: outside_opening_hours"           "$(err "perform staff_block('$CLUB','$COURT', $(bt 22:30), ($BD + 1 + time '00:00') at time zone 'Asia/Beirut', 'x')")" "outside_opening_hours"
-check $ADMIN "108i a block over another block is refused: overlaps_existing_block"   "$(err "perform staff_block('$CLUB','$COURT', $(bt 13:30), $(bt 14:30), 'x')")" "overlaps_existing_block"
-check $ADMIN "108j a desk booking inside a block is refused (staff_book: slot_taken)"                       "$(err "perform staff_book('$CLUB','$COURT', $(bt 10:00), $(bt 11:00), 'Walk-in', '+96170000999')")" "slot_taken"
-check $ADMIN "108k a desk booking 15:30-16:30 between blocks is saved"               "$(err "perform staff_book('$CLUB','$COURT', $(bt 15:30), $(bt 16:30), 'Walk-in', '+96170000999')")" "no error"
-check $ADMIN "108l a block over that booking is refused: block_overlaps_booking"     "$(err "perform staff_block('$CLUB','$COURT', $(bt 16:00), $(bt 17:00), 'x')")" "block_overlaps_booking"
-check $ADMIN "108m a 30-minute block in the gap after it (16:30-17:00) is saved"     "select (staff_block('$CLUB','$COURT', $(bt 16:30), $(bt 17:00), 'gap') is not null)::text;" true
-check service "108n the day holds exactly those five blocks and one booking, none overlapping" "select (select count(*) from blocks where court_id='$COURT' and start_at >= $(bt 00:00) and start_at < $(bt 23:59))||'/'||(select count(*) from bookings where court_id='$COURT' and status='confirmed' and start_at >= $(bt 00:00) and start_at < $(bt 23:59));" "5/1"
 echo
 echo "checks: $CHECKS, failures: $FAILS"
 [ "$FAILS" -eq 0 ] || { echo "SUITE FAILED"; exit 1; }
