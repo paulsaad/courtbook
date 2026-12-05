@@ -191,11 +191,25 @@ export default function Courts() {
  */
 export const PRICE_BESIDE_NAME_MAX_SCALE = 1.3;
 
+/**
+ * Also by width (Android test, 5 Dec): beside the price and the heart, a 360–410 dp phone left the name about 100 dp
+ * and a club name wrapped over four lines. The price goes under the name whenever, beside it, the name would get less
+ * than NAME_MIN_DP (both scaled with the text size). Wide screens keep the price beside the name.
+ */
+export const PRICE_SLOT_DP = 96;
+export const NAME_MIN_DP = 150;
+export function priceStacked(columnWidth: number, fontScale: number): boolean {
+  if (fontScale > PRICE_BESIDE_NAME_MAX_SCALE) return true;
+  if (columnWidth <= 0) return false;            // not measured yet: as before, until the first layout
+  return columnWidth - PRICE_SLOT_DP * fontScale < NAME_MIN_DP * fontScale;
+}
+
 export function ClubCard({ club, date, sport, cover, userId = null, km = null }: { club: ClubDay; date: string; sport: string | null; cover: string | null; userId?: string | null; km?: number | null }) {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const dist = km != null ? distanceLabel(km) : null;
   const { fontScale } = useWindowDimensions();
-  const stacked = fontScale > PRICE_BESIDE_NAME_MAX_SCALE;
+  const [columnWidth, setColumnWidth] = useState(0);
+  const stacked = priceStacked(columnWidth, fontScale);
   const go = (at?: string) =>
     router.push({ pathname: "/club/[id]", params: { id: club.id, name: club.name, date, ...(sport ? { sport } : {}), ...(at ? { at } : {}) } });
   const shown = club.starts.slice(0, 3);
@@ -217,7 +231,7 @@ export function ClubCard({ club, date, sport, cover, userId = null, km = null }:
             <CourtLines opacity={0.3} width={64} height={64} right={0} top={0} />
           )}
         </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
+        <View style={{ flex: 1, minWidth: 0 }} testID="club-name-column" onLayout={(e) => setColumnWidth(Math.round(e.nativeEvent.layout.width))}>
           <View testID="club-name-row" style={stacked ? styles.nameStacked : styles.nameRow}>
             {/* No line limit: at the largest text sizes the full name wraps rather than being cut (F1). */}
             <Text style={styles.name}>{club.name}</Text>
