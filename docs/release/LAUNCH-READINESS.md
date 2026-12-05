@@ -54,9 +54,9 @@ no code) · **Post-launch** · **Completed** (implemented and tested; deployment
 
 | Area | Deployed where |
 |---|---|
-| Booking safety: exclusion constraint per court and time; credit and booking in one transaction; holds | staging; production at its last recorded level (to be re-read before PB5) |
+| Booking safety: exclusion constraint per court and time; credit and booking in one transaction; holds | staging (0114); live database at 0093 |
 | Multi-club schema (`club_id` everywhere) | everywhere |
-| Games, join requests, waiting list, chat with moderation, blocks, reports, suspensions | staging (to 0114); production per its recorded level |
+| Games, join requests, waiting list, chat with moderation, blocks, reports, suspensions | staging (0114); live at 0093 (chat moderation and blocks up to 0093) |
 | Account closing (website inline; app via the worker) with audit and alerts | staging; worker G2 open |
 | Staff calendar and blocks | staging (D3) |
 | Coach reports (0116), refund backlog alert (0118) | candidate (PB2) |
