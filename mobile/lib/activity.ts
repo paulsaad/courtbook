@@ -24,9 +24,12 @@ export async function fetchActivity(): Promise<Notice[]> {
   return (data ?? []) as Notice[];
 }
 
-/** Signed-out visitors make no call. Refreshed on focus and every 60 s while on screen (§5.2). */
+/**
+ * Signed-out visitors make no call. Refreshed on focus and every 60 s while on screen (§5.2), and every time the app
+ * comes back to the foreground, however recent the last read (P1, 5 Dec: the Home bell's count must be current on resume).
+ */
 export function useActivity({ signedIn }: { signedIn: boolean }) {
-  const q = useQuery({ queryKey: activityKey, enabled: signedIn, staleTime: 30_000, refetchInterval: 60_000, queryFn: fetchActivity });
+  const q = useQuery({ queryKey: activityKey, enabled: signedIn, staleTime: 30_000, refetchInterval: 60_000, refetchOnWindowFocus: "always", queryFn: fetchActivity });
   usePhotoDecisionRefresh(q.data);
   return q;
 }
