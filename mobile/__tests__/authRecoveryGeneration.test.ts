@@ -74,10 +74,51 @@ it("the account changes while the check runs: the old failure decides nothing", 
   await settle();
 });
 
+// 5 Dec review: only a confirmed rejection signs out; temporary failures, rate limits, timeouts and unknown errors never do
+describe("only a confirmed rejection is 'dead'", () => {
+  const answer = (error: unknown) => async () => ({ data: { user: null }, error });
+  it.each([
+    ["401", { status: 401, message: "invalid JWT" }],
+    ["session_not_found (403)", { status: 403, code: "session_not_found", message: "Session from session_id claim in JWT does not exist" }],
+    ["refresh token gone", { status: 400, code: "refresh_token_not_found", message: "Invalid Refresh Token" }],
+    ["bad_jwt", { status: 403, code: "bad_jwt", message: "invalid JWT" }],
+    ["no session on this phone", { name: "AuthSessionMissingError", message: "Auth session missing!" }],
+  ])("%s → dead", async (_w, error) => {
+    await expect(checkCurrentSession(answer(error))).resolves.toBe("dead");
+  });
+  it.each([
+    ["500", { status: 500, message: "Internal Server Error" }],
+    ["502 gateway", { status: 502, message: "Bad Gateway" }],
+    ["503", { status: 503, message: "Service Unavailable" }],
+    ["429 rate limit", { status: 429, code: "over_request_rate_limit", message: "Request rate limit reached" }],
+    ["timeout", { name: "AuthRetryableFetchError", status: 0, message: "The request timed out." }],
+    ["no connection", { name: "AuthRetryableFetchError", message: "Network request failed" }],
+    ["403 without an auth reason", { status: 403, message: "Forbidden" }],
+    ["unrecognised", { message: "Something unexpected" }],
+    ["unrecognised object", {}],
+  ])("%s → unknown (nobody is signed out)", async (_w, error) => {
+    await expect(checkCurrentSession(answer(error))).resolves.toBe("unknown");
+  });
+  it("a thrown error that is not a confirmed rejection → unknown", async () => {
+    await expect(checkCurrentSession(async () => { throw new Error("boom"); })).resolves.toBe("unknown");
+    await expect(checkCurrentSession(async () => { throw { status: 401 }; })).resolves.toBe("dead");
+  });
+  it("no error but no user (should not happen) → unknown", async () => {
+    await expect(checkCurrentSession(async () => ({ data: { user: null }, error: null }))).resolves.toBe("unknown");
+  });
+  it("end to end: a 503 or 429 from the check never signs out", async () => {
+    for (const error of [{ status: 503 }, { status: 429 }]) {
+      await recoverFromAuthFailure(undefined, () => checkCurrentSession(answer(error)));
+      await settle();
+    }
+    expect(signOut).not.toHaveBeenCalled();
+  });
+});
+
 describe("checkCurrentSession", () => {
   it("valid with a user; dead when refused; unknown when there is no answer", async () => {
     await expect(checkCurrentSession(async () => ({ data: { user: { id: "a" } }, error: null }))).resolves.toBe("valid");
-    await expect(checkCurrentSession(async () => ({ data: { user: null }, error: { message: "session_not_found", status: 403 } }))).resolves.toBe("dead");
+    await expect(checkCurrentSession(async () => ({ data: { user: null }, error: { code: "session_not_found", status: 403 } }))).resolves.toBe("dead");
     await expect(checkCurrentSession(async () => ({ data: null, error: { message: "Network request failed" } }))).resolves.toBe("unknown");
     await expect(checkCurrentSession(async () => { throw new TypeError("Network request failed"); })).resolves.toBe("unknown");
   });
