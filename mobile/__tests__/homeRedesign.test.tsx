@@ -6,6 +6,8 @@ const mockRefetch = { slots: jest.fn(), agenda: jest.fn(), games: jest.fn(), pre
 const dims = { width: 393, height: 852, scale: 3, fontScale: 1 };
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({ __esModule: true, default: () => dims }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
+// The bell has its own tests (homeActivityBell.test.tsx); here only that Home places it, top right, above the brand.
+jest.mock("../components/ActivityBell", () => ({ ActivityBell: () => { const { View } = jest.requireActual("react-native"); return <View testID="home-activity-bell" />; } }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, useFocusEffect: () => {} }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}) }));
 jest.mock("expo-image", () => ({ Image: () => null }));
@@ -39,6 +41,7 @@ describe("Home branding", () => {
     expect(screen.getByText("MatchSlot")).toBeTruthy();
     expect(["FIND", "BOOK", "PLAY"].every((w) => screen.getByText(w))).toBe(true);
     expect(screen.getByText("Book a court")).toBeTruthy();
+    expect(screen.getByTestId("home-activity-bell")).toBeTruthy();   // Activity, top right (5 Dec)
   });
   it.each([[320, 1], [393, 1.3], [393, 1.6]])("%d pt at ×%d text: stacked, the emblem still 120", async (w, s) => {
     dims.width = w; dims.fontScale = s;

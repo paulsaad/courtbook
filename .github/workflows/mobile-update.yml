@@ -192,6 +192,8 @@ jobs:
       - name: Publish
         if: inputs.action == 'publish'
         env:
+          # shown in Profile → About as "Commit" while this update runs (lib/buildInfo.ts); not secret, not native
+          EXPO_PUBLIC_SOURCE_COMMIT: ${{ github.sha }}
           MESSAGE: ${{ inputs.message }}
           APP: ${{ inputs.app }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}

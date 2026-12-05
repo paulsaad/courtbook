@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { classify, type Failure } from "./errors";
+import { recoverFromAuthFailure } from "./authRecovery";
 
 /**
  * Favourite clubs (docs/favourites/README.md §A). Linked to the account, so they follow the player
@@ -174,6 +175,8 @@ export function createFavouriteSync(o: {
         set(club, confirmed.get(club) ?? false);
         const failure = favouriteFailure(error);
         if (failure.kind === "network" || failure.kind === "unknown") resync = true;
+        // the session ended: nothing saved; sign in again over this screen (as every read does)
+        if (failure.kind === "auth") void recoverFromAuthFailure();
         touched = true;
         result = { ok: false, failure };
         break;
