@@ -18,6 +18,7 @@ import { MAX_PLAYERS, NOTE_MAX } from "../../lib/postGame";
 import { color, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { recoverFromAuthFailure } from "../../lib/authRecovery";
+import { useAccountKey } from "../../lib/accountKey";
 
 const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed");
 
@@ -28,7 +29,12 @@ const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed"
  * below the players already accepted, and switching Ask to join → Join straight away accepts waiting
  * requests in the order they asked, up to the places left (S15).
  */
+// The content belongs to one account: another account signing in over this screen gets a fresh one (lib/accountKey.ts).
 export default function EditGame() {
+  return <EditGameScreen key={useAccountKey()} />;
+}
+
+function EditGameScreen() {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const { id } = useLocalSearchParams<{ id: string }>();
   const session = useSession();

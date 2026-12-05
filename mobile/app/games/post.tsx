@@ -25,6 +25,7 @@ import { useSports } from "../../lib/sports";
 import { useSportName } from "../../lib/sportNames";
 import { NO_COURT } from "../../lib/gameFormat";
 import { recoverFromAuthFailure } from "../../lib/authRecovery";
+import { useAccountKey } from "../../lib/accountKey";
 
 const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed");
 
@@ -34,7 +35,12 @@ const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed"
  * (post_match): this screen collects the choices, shows its answer, and after a lost answer only
  * checks — it never posts twice (lib/postGame.ts).
  */
+// The content belongs to one account: another account signing in over this screen gets a fresh one (lib/accountKey.ts).
 export default function PostGame() {
+  return <PostGameScreen key={useAccountKey()} />;
+}
+
+function PostGameScreen() {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const params = useLocalSearchParams<{ booking?: string; club?: string }>();
   const session = useSession();
