@@ -14,7 +14,8 @@ published (`src/lib/playerPhoto/screening.ts`).
   month, then $1.50 per 1,000.
 - Our own cap: at most 500 screenings a day across all users (`take_photo_screening_unit(500)`, a constant in code).
   Worst case at the cap: about 15,000 a month, so about $21 a month. A pilot will most likely stay inside the free 1,000.
-- A **leaked key is not bound by our cap**, only by Google's quota. That is why step 5 lowers it.
+- A **leaked key is not bound by our cap**, and (review 5 Dec, verified) **not reliably bound by Google's request
+  quota either**: see "What a quota does and does not bound" below.
 
 ## Steps (Paul, in the Google Cloud console; each needs authorization)
 1. **Project.** Create a new project used only for this: `matchslot-photo-screening-staging`. A separate project keeps
@@ -27,11 +28,21 @@ published (`src/lib/playerPhoto/screening.ts`).
    - Application restrictions: leave **None**. Vercel's outgoing addresses are not fixed, so an IP restriction would
      block our own server. This is why step 5 matters.
    - Copy the key once. Do not paste it in chat, email, GitHub or a document.
-5. **Quota (bounds a leaked key).** IAM & Admin → Quotas → filter "Cloud Vision API" → **Requests per minute** → Edit
-   → set **10**. Google's default is 1,800 a minute. At 10 a minute (14,400 a day) a leaked key costs at most about $20 a day, and
-   our own traffic (at most 500 a day) is never near it.
+5. **Quotas (reduce, do not bound, a leaked key's cost).** IAM & Admin → Quotas → filter "Cloud Vision API":
+   - **Requests per minute** → Edit → the lowest value the console accepts (target 10; our own traffic is at most 500
+     screenings a day).
+   - Every **feature quota** listed (label detection, text detection, and any other per-image feature quota shown) and
+     the **asynchronous "in processing"** quotas → the lowest value accepted. We use none of them.
+   - Record the values the console accepted; Main checks them against the arithmetic below.
 6. **Budget alert.** Billing → Budgets & alerts → Create: scope this project, **$10 a month**, alerts at 50%, 90% and
-   100% to Paul's email. A budget only warns: it does **not** stop spending. Step 5 is the hard bound.
+   100% to Paul's email. A budget only warns: it does **not** stop spending.
+6b. **The hard bound (decision for Paul): an automatic billing kill switch.** Google documents disabling billing on a
+   project when its budget is reached: the budget publishes to a Pub/Sub topic, and a small Cloud Run function removes
+   the project's billing account. In a project used only for screening, that stops Vision and nothing else (photo
+   uploads then answer "screening unavailable" and nothing unscreened is published). Caveat from Google: notifications
+   arrive with a delay, so costs incurred before billing is disabled are still billed. Google's newer per-service
+   "spend cap" budgets do **not** cover the Vision API (checked 5 Dec). Main can prepare the function and its exact
+   console steps for a separate approval.
 7. **Vercel (staging only).** Vercel → project **courtbook-staging** → Settings → Environment Variables → Add:
    - Key `PHOTO_SCREENING_KEY`, value the key, **Sensitive**;
    - Environment: **Preview**, branch **staging-web** only. Never Production, never Development.
@@ -39,6 +50,18 @@ published (`src/lib/playerPhoto/screening.ts`).
      redeploy is needed if one is planned).
 8. **Tell Main "key added"** (not the key). With uploads still paused, Main checks that an upload still answers
    `uploads_paused` and that nothing reaches Google (Vision API → Metrics shows no requests).
+
+## What a quota does and does not bound (verified 5 Dec against Google's Vision quota page)
+- Google counts two kinds of quota: a **request** quota (per call) and **feature** quotas (per image or page). Only some
+  features have a feature quota of their own (label and text detection are listed); others, SafeSearch included, are
+  limited by the request quota alone.
+- One synchronous `images:annotate` request can carry up to **16 images**, each with several features, each billed. An
+  asynchronous batch request can carry up to **2,000 images**, limited separately by an "in processing" quota.
+- So "10 requests a minute" bounds **our** traffic (one image, one feature per request), but not a stolen key's:
+  10 requests × 16 images = 160 images a minute, about 230,000 a day. At SafeSearch's $1.50 per 1,000 that is about
+  **$345 a day**; with several billable features per image, a multiple of that; asynchronous batches add more.
+- Lowering every quota listed (step 5) reduces this; only the kill switch (6b) stops it, after Google's notification
+  delay. Without 6b, the residual risk of a leaked key is real money, and accepting it is Paul's decision.
 
 ## After configuration (separate approvals, in this order)
 1. Staging screening test with uploads still paused: the route's fail-closed paths and the daily cap (no images of
