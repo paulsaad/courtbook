@@ -131,7 +131,7 @@ export default function GameScreen() {
   return page(
     <>
       <GameDetailView key={id} sections={screen.sections} me={me} pendingCount={d.i_organize ? d.pending ?? 0 : null} handlers={handlers} notice={notice} photos={photos.data}
-                      refreshing={screen.refreshing} onRefresh={screen.refetch} />
+                      refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
       {nameGate.sheet}
       {SCREEN_FEATURES.writes && d.i_organize ? (
         <ManageSheet visible={managing} actions={organiserActions(d)} onClose={() => setManaging(false)}

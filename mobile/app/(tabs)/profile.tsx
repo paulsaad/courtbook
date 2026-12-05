@@ -28,6 +28,7 @@ import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
 import { ConnectApple } from "../../components/ConnectApple";
+import { ConnectionLog } from "../../components/ConnectionLog";
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { ProfilePhotoHeader } from "../../components/ProfilePhoto";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
@@ -235,6 +236,7 @@ export default function Profile() {
               Request lost: nothing is sent; the app acts as if the request never left.{"\n"}
               While on, the app cannot check bookings either. Closing the app turns this off.
             </Text>
+            <ConnectionLog />
             <Button
               label={reportSent ? "Test report sent" : "Send a test crash report"}
               variant="secondary"

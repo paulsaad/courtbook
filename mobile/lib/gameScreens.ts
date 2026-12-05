@@ -1,4 +1,5 @@
 import { useOnline } from "./online";
+import { usePullRefresh } from "./pullRefresh";
 import { formatInTimeZone } from "date-fns-tz";
 import { boardCard, gameWhen, joinModeLabel, NO_COURT, type When } from "./gameFormat";
 import { fitLabel, rangeLabel } from "@shared/levels";
@@ -145,8 +146,10 @@ export function useGameScreen(id: string | undefined, { signedIn }: { signedIn: 
   const notices = useActivity({ signedIn: signedIn && detail?.my_status === "declined" });
   const how = detail && id ? outHow(notices.data, id) : "unknown";
   const sections = load.kind === "ready" && detail ? detailSections(detail, people.data, { ...features, how }) : null;
-  const refetch = () => { void q.refetch(); if (namesVisible) void people.refetch(); };
-  return { load, detail, sections, actions, features, safety, refetch, refreshing: q.isRefetching || people.isRefetching };
+  const refetch = () => [q.refetch(), ...(namesVisible ? [people.refetch()] : [])];
+  // spinner for a pull only (lib/pullRefresh.ts): a background read never shows it
+  const pull = usePullRefresh(refetch);
+  return { load, detail, sections, actions, features, safety, refetch, refreshing: pull.refreshing, onRefresh: pull.onRefresh };
 }
 
 /** Find a game: load state and one card model per game (§4.3), in the server's order. */
@@ -160,6 +163,6 @@ export function useFindGames(filters: GameFilters, { signedIn }: { signedIn: boo
   const cards = rows.map((row) => ({ id: row.match_id, ...boardCard(row) }));
   return {
     load, rows, cards, empty: load.kind === "ready" && rows.length === 0, refetch: q.refetch,
-    updatedAt: q.dataUpdatedAt, fetching: q.isFetching, refreshing: q.isRefetching,
+    updatedAt: q.dataUpdatedAt, fetching: q.isFetching,
   };
 }
