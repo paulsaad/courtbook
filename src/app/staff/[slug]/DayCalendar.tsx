@@ -1747,7 +1747,12 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
   const bStart = starts.includes(startWish) ? startWish : (starts.find((m) => m >= startWish) ?? null);
   const ends = bStart === null ? [] : blockEndOptions(club, bStart, closeMin, taken);
   const [endWish, setEndWish] = useState<number | null>(null);
+  // "Block this time instead" keeps the length the desk chose for the booking (Paul, 5 Dec: 15:00 + 3 h became
+  // 15:00–16:00), not the club's default. A block is not limited by the booking maximum: its ends run to closing or the
+  // next taken time (blockEndOptions); the booking length is only where it starts.
+  const keptLength = (slots ?? wanted) * club.slot_minutes;
   const bEnd = endWish !== null && ends.includes(endWish) ? endWish
+    : ends.includes((bStart ?? 0) + keptLength) ? (bStart ?? 0) + keptLength
     : ends.includes((bStart ?? 0) + wanted * club.slot_minutes) ? (bStart ?? 0) + wanted * club.slot_minutes
     : ends[ends.length - 1] ?? null;
 
@@ -2021,8 +2026,12 @@ function CloseSheet({ club, times, busy, onClose }: { club: Club; times: string[
   const [to, setTo] = useState(closeT);
   const [reason, setReason] = useState("");
   const ends = [...times.slice(1), closeT];
+  // the To offered after From: if the chosen To is no longer after From, the first end after it is the one shown AND
+  // sent (a select whose value is not among its options shows another option while the state keeps the old one)
+  const toOptions = ends.filter((t) => toMin(t) > toMin(from));
+  const toShown = toOptions.includes(to) ? to : (toOptions[0] ?? closeT);
   return (
-    <form className="flex flex-col gap-3" onKeyDown={noEnterSubmit} onSubmit={(e) => { e.preventDefault(); onClose(from, to, reason.trim()); }}>
+    <form className="flex flex-col gap-3" onKeyDown={noEnterSubmit} onSubmit={(e) => { e.preventDefault(); onClose(from, toShown, reason.trim()); }}>
       <h2 className="text-lg font-semibold">Close all courts</h2>
       <p className="text-sm text-muted">Blocks every court for this range. If any booking exists in it, nothing is closed; cancel or move those bookings first.</p>
       <div className="flex gap-2">
@@ -2030,7 +2039,7 @@ function CloseSheet({ club, times, busy, onClose }: { club: Club; times: string[
           <select className={select} value={from} onChange={(e) => setFrom(e.target.value)}>{times.map((t) => <option key={t}>{t}</option>)}</select>
         </label>
         <label className="flex flex-1 flex-col gap-1 text-sm">To
-          <select className={select} value={to} onChange={(e) => setTo(e.target.value)}>{ends.filter((t) => toMin(t) > toMin(from)).map((t) => <option key={t}>{t}</option>)}</select>
+          <select className={select} value={toShown} onChange={(e) => setTo(e.target.value)}>{toOptions.map((t) => <option key={t}>{t}</option>)}</select>
         </label>
       </div>
       <input className={input} placeholder="Reason (holiday, tournament…)" value={reason} onChange={(e) => setReason(e.target.value)} />
