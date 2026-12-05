@@ -118,7 +118,7 @@ expect "S3 a queued confirmation whose booking the player has since cancelled is
 echo "== deleted or closing accounts, reassigned bookings, game bookings"
 B=$(book $P1 $TEN1 12 10:00 11:00); queued_cancel $B
 q "insert into account_deletions (subject_id, requested_via) values ('$P1', 'web')" >/dev/null
-expect "X1 the player's account is closing: dropped, no notice" "$(deliver)|$(notices $B)|$(outbox $B)" "0/0/1/0|0|dropped"
+expect "X1 the player's account is closing: dropped at once (0121's closing trigger), no notice" "$(deliver)|$(notices $B)|$(outbox $B)" "0/0/0/0|0|dropped"
 q "delete from account_deletions where subject_id = '$P1'" >/dev/null
 B=$(book $P1 $TEN1 13 10:00 11:00); queued_cancel $B
 q "update notice_outbox set profile_id = gen_random_uuid() where booking_id = '$B'" >/dev/null   # an account that no longer exists
@@ -236,11 +236,11 @@ expect "K6 afterwards: nothing waiting, exactly one cancellation notice per book
 echo "== the two indicators: Bell (every notice except chat messages) and Messages"
 q "update notifications set read_at = now() where profile_id = '$P1'" >/dev/null
 q "insert into notifications (profile_id, kind, body) values ('$P1', 'booking_changed', 'x'), ('$P1', 'join_request', 'y'), ('$P1', 'match_message', 'z')" >/dev/null
-expect "I1 unread_notice_counts splits them; the total count is unchanged" "$(as $P1 "select notices || '/' || messages from unread_notice_counts()")|$(as $P1 "select unread_notice_count()")" "2/1|3"
+expect "I1 the Bell excludes chat notices; Messages counts unread conversations (0121); the legacy total is unchanged" "$(as $P1 "select notices from unread_notice_counts()")|$(as $P1 "select messages = unread_conversation_count() from unread_notice_counts()")|$(as $P1 "select unread_notice_count()")" "2|t|3"
 MM=$(q "select id from matches limit 1")
 q "update notifications set read_at = null, match_id = '$MM' where profile_id = '$P1' and kind in ('join_request', 'match_message')" >/dev/null
-expect "I3 opening a game's chat clears its Messages only; the Bell keeps the game's other notice" "$(as $P1 "select mark_messages_read('$MM')")|$(as $P1 "select notices || '/' || messages from unread_notice_counts()")" "1|2/0"
-expect "I4 another player's call marks none of mine" "$(q "update notifications set read_at = null where profile_id = '$P1' and kind = 'match_message'" >/dev/null; as $P2 "select mark_messages_read('$MM')")|$(as $P1 "select messages from unread_notice_counts()")" "0|1"
+expect "I3 the legacy chat-notice call clears that game's chat notices only; the Bell keeps the game's other notice" "$(as $P1 "select mark_messages_read('$MM')")|$(as $P1 "select notices from unread_notice_counts()")" "1|2"
+expect "I4 another player's call marks none of mine" "$(q "update notifications set read_at = null where profile_id = '$P1' and kind = 'match_message'" >/dev/null; as $P2 "select mark_messages_read('$MM')")|$(q "select count(*) from notifications where profile_id = '$P1' and kind = 'match_message' and read_at is null")" "0|1"
 has "I2 visitors cannot call it" "$($PSQL -d $T -X -q -At -c "set role anon" -c "select * from unread_notice_counts()" 2>&1)" "permission denied"
 
 echo "== lost only if the queue itself fails, and then recorded"

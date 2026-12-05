@@ -1,8 +1,8 @@
--- 0120 (5 Dec; Aux #271/#276, app/after-main): publish the notifications table for Supabase Realtime, so an open app
+-- 0122 (5 Dec; Aux #271/#276, app/after-main): publish the notifications table for Supabase Realtime, so an open app
 -- re-reads Activity and the bell as soon as a notice is written, refreshed or read on another device (the app already
 -- subscribes to INSERT and UPDATE on the player's own rows; until this is applied it receives nothing and polls).
--- An ACTIVATION: separately authorized (staging-db apply needs authorize 'apply 0120 notifications realtime on staging').
--- Re-runnable. Checks: supabase/live/realtime_0120_preflight.sql and _postcheck.sql. Undo: supabase/rollback/0120_down.sql.
+-- An ACTIVATION: separately authorized (staging-db apply needs authorize 'apply 0122 notifications realtime on staging').
+-- Re-runnable. Checks: supabase/live/realtime_0122_preflight.sql and _postcheck.sql. Undo: supabase/rollback/0122_down.sql.
 --
 -- Privacy: Realtime delivers a row change to a subscriber only if that subscriber may SELECT the row under the table's
 -- RLS ("notifications: own read": profile_id = auth.uid()); a visitor (anon) has no select at all. Nothing else is

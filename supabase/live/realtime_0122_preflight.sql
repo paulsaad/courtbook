@@ -1,4 +1,4 @@
--- 0120 (notifications Realtime) preflight: READ ONLY. Every row must be OK.
+-- 0122 (notifications Realtime) preflight: READ ONLY. Every row must be OK.
 select 'P1 the Realtime publication exists (Supabase)',
   coalesce((select pubname from pg_publication where pubname = 'supabase_realtime'), 'missing'),
   case when exists (select 1 from pg_publication where pubname = 'supabase_realtime') then 'OK' else 'STOP' end

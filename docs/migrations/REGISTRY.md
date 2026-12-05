@@ -20,5 +20,7 @@ here first; a reserved number that is later abandoned stays retired.
 | 0117 | automatic photo screening (#254) | draft PR; applied nowhere |
 | 0118 | refunds owed back too long in the reconciliation health (#266) | draft PR; applied nowhere |
 | 0119 | booking notice delivery retry: queue, automatic retry, monitoring (`notify/delivery-retry`, follow-up to #268) | draft PR; applied nowhere |
-| 0120 | notifications published for Supabase Realtime (activation; same PR) | draft PR; applied nowhere |
-| 0121+ | next claim | free (the workflow rehearsals plant 0199 as an unreviewed number) |
+| 0120 | **retired number**: Realtime was drafted as 0120 and renumbered 0122 (6 Dec) before it was applied anywhere, so the activation stays last | never applied anywhere |
+| 0121 | conversations and read state: message numbers in commit order, read cursors, inbox, atomic read-through, notice versions, audited admin recovery, closing accounts leave the queue | draft PR; applied nowhere |
+| 0122 | notifications published for Supabase Realtime (activation; own phrase) | draft PR; applied nowhere |
+| 0123+ | next claim | free (the workflow rehearsals plant 0199 as an unreviewed number) |
