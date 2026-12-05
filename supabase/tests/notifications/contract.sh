@@ -4,6 +4,7 @@
 # On a scratch copy of courtbook_test (which run.sh builds with 0115). LOCAL ONLY.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/notifications/contract.sh
 #   WITHOUT_DRAFT=1 ...   negative control: 0115 undone first (supabase/rollback/0115_down.sql); the booking checks must fail
+#   CONTROL=<file> ...    negative control: an older 0115 applied over it; the lock-order checks L1-L2 must fail
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; T=courtbook_notify_contract; DOWN=supabase/rollback/0115_down.sql
@@ -12,6 +13,9 @@ $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T temp
 trap '$PSQL -q -d postgres -c "drop database if exists courtbook_notify_contract" >/dev/null 2>&1' EXIT
 $PSQL -q -d $T -X -c "select 1 from pg_proc where proname = 'notify_booking_player'" -At | grep -q 1 || { echo "0115 is not in courtbook_test (run run.sh on this branch)"; exit 2; }
 [ -z "${WITHOUT_DRAFT:-}" ] || $PSQL -q -d $T -X -v ON_ERROR_STOP=1 -1 -f $DOWN >/dev/null 2>&1 || { echo "the undo does not apply"; exit 2; }
+# CONTROL=<file>: apply an older version of the migration over the scratch copy (e.g. 0115 before the lock-order fix:
+# git show acd6fbf3:supabase/migrations/0115_booking_notices.sql > /tmp/0115_old.sql); L1 must then fail
+[ -z "${CONTROL:-}" ] || $PSQL -q -d $T -X -v ON_ERROR_STOP=1 -1 -f "$CONTROL" >/dev/null 2>&1 || { echo "the control does not apply"; exit 2; }
 
 P1=11111111-1111-1111-1111-111111111111; P2=22222222-2222-2222-2222-222222222222; P3=55555555-5555-4555-8555-555555555555
 STAFF=66666666-cccc-4ccc-8ccc-666666666666; ADMIN=33333333-3333-3333-3333-333333333333
@@ -163,6 +167,22 @@ if [ -z "${WITHOUT_DRAFT:-}" ]; then
     as $STAFF "select cancel_booking('$B', false)" >/dev/null
     expect "F4 a failure in the club lookup (outside the old handler) is caught too" "$(q "select status from bookings where id = '$B'")|$(q "select count(*) > 0 from notice_failures where sqlstate <> '23514'")" "cancelled|t"
     q "update clubs set timezone = 'Asia/Beirut' where id = '$CLUB'" >/dev/null; }
+
+  echo "== lock order: the notice never waits for a busy profile (races/stress_m12 X10 deadlock, 5 Dec)"
+  # Another transaction holds the player's profile FOR UPDATE (as hold_slot and book_at_desk do while they wait for a
+  # court). The club's cancellation must not wait for it: the notice is skipped and recorded (55P03), the change stands.
+  hold() { $PSQL -d $T -X -q -c "begin" -c "select 1 from profiles where id = '$1' for update" -c "select pg_sleep(8)" -c "commit" >/dev/null 2>&1 & HOLDER=$!; sleep 1; }
+  B=$(book $P1 $TEN1 13 10:00 11:00)
+  hold $P1
+  t0=$(date +%s); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '5s'" -c "select cancel_booking('$B', false)" 2>&1); t1=$(date +%s)
+  kill $HOLDER 2>/dev/null; wait $HOLDER 2>/dev/null
+  expect "L1 the club's cancellation does not wait for the busy player row and stands" "$(q "select status from bookings where id = '$B'")|$([ $((t1 - t0)) -lt 4 ] && echo fast || echo "waited $((t1 - t0))s: $r")" "cancelled|fast"
+  expect "L1b that notice was skipped and recorded as a lock conflict (55P03)" "$(q "select count(*) from notifications where booking_id = '$B'")|$(q "select source || '/' || kind || '/' || sqlstate from notice_failures order by id desc limit 1")" "0|notify_booking_player/booking_cancelled/55P03"
+  B=$(book $P1 $TEN1 14 10:00 11:00)
+  hold $STAFF
+  t0=$(date +%s); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '5s'" -c "select cancel_booking('$B', false)" 2>&1); t1=$(date +%s)
+  kill $HOLDER 2>/dev/null; wait $HOLDER 2>/dev/null
+  expect "L2 a busy actor row only drops the actor: the player still gets the notice, without waiting" "$(q "select status from bookings where id = '$B'")|$(q "select count(*) || '/' || count(actor_id) from notifications where booking_id = '$B'")|$([ $((t1 - t0)) -lt 4 ] && echo fast || echo "waited $((t1 - t0))s: $r")" "cancelled|1/0|fast"
 fi
 
 echo "== isolation and who may write"

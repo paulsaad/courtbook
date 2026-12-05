@@ -56,6 +56,7 @@ the website's current method (select this game's unread ids, then `mark_notifica
 - Texts carry no message content, no phone or email, and no other person's details beyond the name already shown
   in the game.
 - A failure while writing a booking notice never undoes the booking change: the whole notice logic runs inside one handler, and the failure is recorded in `notice_failures` (where, kind, SQLSTATE; no personal data). `supabase/live/notices_health.sql` (staging-db `notices_health`) STOPs on any failure in 24 hours.
+- A booking notice never waits for a lock. Its foreign keys need a key-share lock on the player's (and the actor's) profile, while the booking change already holds court and booking locks; a booking function of the same player can hold that profile and wait for a court (deadlock found by `races/stress_m12` X10 on 5 Dec). The trigger therefore takes those locks with `nowait`: if the player's row is busy at that instant the notice is skipped and recorded (55P03); a busy actor row only leaves `actor_id` empty. Tests L1-L2 in `supabase/tests/notifications/contract.sh`; postcheck Q8.
 - **When to refresh the badge:** on screen focus, on return to the foreground, every 60 s, after marking read, and after the player's own actions that create notices for others (no change to their own count).
 
 ## 5. Operating-system push notifications: NOT built (plan: `PUSH-PLAN.md`)

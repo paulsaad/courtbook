@@ -36,4 +36,8 @@ select 'Q6 the failure log is not readable by any client',
 union all
 select 'Q7 existing notices unchanged in number; none has a booking id yet',
   (select count(*)::text from notifications) || ' rows, ' || (select count(*)::text from notifications where booking_id is not null) || ' with booking_id',
-  'OK';
+  'OK'
+union all
+select 'Q8 the booking notice takes profile locks without waiting (lock-order fix, 5 Dec)',
+  (select count(*)::text from pg_proc where proname = 'notify_booking_player' and prosrc like '%for key share nowait%') || ' function(s) with nowait',
+  case when exists (select 1 from pg_proc where proname = 'notify_booking_player' and prosrc like '%for key share nowait%') then 'OK' else 'STOP' end;
