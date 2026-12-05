@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { connectivity } from "./connectivityLive";
 import { supabase } from "./supabase";
 import { classify } from "./errors";
+import { recoverFromAuthFailure } from "./authRecovery";
 import { limited } from "./reserve";
 
 export type CancelPhase = "idle" | "sending" | "uncertain" | "checking";
@@ -67,6 +68,9 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
     }
     if (f.kind === "refused" || f.kind === "auth") {
       setProblem(f.message);
+      // the session ended (nothing was cancelled): sign out on this phone and sign in over this booking, as every
+      // read does; the message alone gave no way to sign in again while the phone still showed the old session
+      if (f.kind === "auth") void recoverFromAuthFailure();
       return go("idle");
     }
     setProblem(CANCEL_MESSAGES.uncertain);
