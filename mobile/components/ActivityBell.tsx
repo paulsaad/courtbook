@@ -4,8 +4,8 @@ import { router, useFocusEffect } from "expo-router";
 import { Text } from "./Text";
 import { Icon, type IconName } from "./Icon";
 import { useSession } from "../lib/session";
-import { useAgenda } from "../lib/bookings";
-import { badgeText, unreadConversations, useUnreadChatGames, useUnreadCount } from "../lib/activity";
+import { badgeText, useUnreadCount } from "../lib/activity";
+import { useConversations } from "../lib/conversations";
 import { color, font } from "../lib/theme";
 
 /**
@@ -21,16 +21,20 @@ export function HomeHeaderIcons() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const bell = useUnreadCount({ signedIn });
-  const chats = useUnreadChatGames({ signedIn });
-  const agenda = useAgenda(signedIn);
+  // review 5 Dec: membership read again when it can have changed; unknown is never a confirmed zero
+  const convo = useConversations(signedIn);
+  const chats = convo.unread;
+  const agenda = convo.agenda;
   useFocusEffect(useCallback(() => {
     if (!signedIn) return;
     if (bell.isStale) void bell.refetch();
     if (chats.isStale) void chats.refetch();
-  }, [signedIn, bell.isStale, bell.refetch, chats.isStale, chats.refetch]));
+    if (agenda.isStale) void agenda.refetch();
+  }, [signedIn, bell.isStale, bell.refetch, chats.isStale, chats.refetch, agenda.isStale, agenda.refetch]));
   if (!signedIn) return null;
-  const nBell = bell.data ?? 0;
-  const nChats = unreadConversations(chats.data, agenda.data);
+  // the last good counts stay on a failed refresh (the query keeps them); before any answer there is no number
+  const nBell = bell.data ?? null;
+  const nChats = convo.count;
   return (
     <View style={styles.row} testID="home-header-icons">
       <HeaderIcon icon="chat" n={nChats} label={(k) => (k ? `Messages, ${k} unread ${k === 1 ? "conversation" : "conversations"}` : "Messages")}
@@ -41,10 +45,10 @@ export function HomeHeaderIcons() {
   );
 }
 
-function HeaderIcon({ icon, n, label, hint, onPress, testID }: { icon: IconName; n: number; label: (n: number) => string; hint: string; onPress: () => void; testID: string }) {
-  const badge = badgeText(n);
+function HeaderIcon({ icon, n, label, hint, onPress, testID }: { icon: IconName; n: number | null; label: (n: number) => string; hint: string; onPress: () => void; testID: string }) {
+  const badge = n === null ? null : badgeText(n);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label(n)} accessibilityHint={hint} onPress={onPress} hitSlop={4}
+    <Pressable accessibilityRole="button" accessibilityLabel={label(n ?? 0)} accessibilityHint={hint} onPress={onPress} hitSlop={4}
                style={({ pressed }) => [styles.icon, pressed && { opacity: 0.7 }]} testID={testID}>
       <Icon name={icon} size={22} color={color.cedar} />
       {badge ? (
