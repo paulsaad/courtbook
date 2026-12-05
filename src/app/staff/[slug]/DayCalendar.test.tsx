@@ -646,6 +646,37 @@ describe("Calendar blocks (0076): longer blocks, start/end selectors and the 'No
     expect(draft()!.textContent).toBe("Not saved15:00–23:00 · block");
   });
 
+  it("blocks ignore the booking minimum and maximum: 30 min, 90 min and 5 h can each be chosen and saved exactly", async () => {
+    view({ date: DAY });
+    await open("Add booking Padel 1 10:00");
+    await toBlock();
+    const ends = Array.from((screen.getByLabelText("Block end") as HTMLSelectElement).options).map((o) => o.textContent);
+    expect(ends[0]).toBe("10:30");                                                    // 30 min, below the 60-min booking minimum
+    expect(ends).toContain("11:30");                                                  // 90 min
+    expect(ends).toContain("15:00");                                                  // 5 h, above the 3-h booking maximum
+    for (const [end, label] of [["10:30", "10:00–10:30"], ["11:30", "10:00–11:30"], ["15:00", "10:00–15:00"]] as const) {
+      pick("Block end", end);
+      expect(draft()!.textContent).toBe(`Not saved${label} · block`);
+      expect(screen.getByRole("heading", { name: `Padel 1, ${label} · block` })).toBeDefined();
+    }
+    pick("Block end", "10:30");
+    await act(async () => { screen.getByRole("button", { name: "Block this time" }).click(); });
+    await waitFor(() => expect(calls.filter((c) => c.fn === "staff_block")).toHaveLength(1));
+    expect(calls.find((c) => c.fn === "staff_block")!.args).toMatchObject({ p_start: z("10:00"), p_end: z("10:30") });
+  });
+
+  it("after switching, the kept start and end can still be moved freely", async () => {
+    view({ date: DAY });
+    await open("Add booking Padel 1 15:00");
+    await act(async () => { screen.getByRole("radio", { name: "3 h" }).click(); });
+    await toBlock();
+    pick("Block start", "14:30");
+    pick("Block end", "15:00");
+    expect(draft()!.textContent).toBe("Not saved14:30–15:00 · block");
+    await act(async () => { screen.getByRole("button", { name: "Block this time" }).click(); });
+    await waitFor(() => expect(calls.find((c) => c.fn === "staff_block")?.args).toMatchObject({ p_start: z("14:30"), p_end: z("15:00") }));
+  });
+
   it("the kept length still stops at a taken time on that court (the existing collision rule)", async () => {
     const later: Booking = { ...booking("b-later", "Later Game"), start_at: z("16:30"), end_at: z("17:30") };
     view({ date: DAY, bookings: [later] });
