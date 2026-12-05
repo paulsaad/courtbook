@@ -1,6 +1,8 @@
 # G2 on staging: the deletion-retry worker, exact procedure (revised 4 Dec, evening)
 
-## G2 record (G2-7), 5 Dec 2026
+## G2 record (G2-7), 5 Dec 2026: CLOSED and accepted (Paul)
+
+The deletion worker is **verified operational on staging**.
 
 **State:** `deletion-retry` is **Active** on courtbook-staging (Preview, `staging-web`), enabled by Paul (Part C, after 12:07 and before 12:22 UTC). The worker serves the D2 website `f0cf203a` (0.7.0), whose worker code is identical to 574867e9 and b70db2f3.
 
@@ -10,7 +12,7 @@
 | B, one manual run, schedule disabled | 11:59:33 | Vercel: one manual run, **200**, 1.02 s, 0% errors, still Disabled (Paul); #299: last run 11:59:36, `app_deletion_open` t, counters 0, no open records, needing_attention 0; #300: 8/8, 0 overdue | pass |
 | C, plain Enable | before 12:22 | Active, next run shown, 0% errors (Paul) | done |
 | D-a/b/c, first scheduled run | 12:22:43 | Vercel **200** (Paul); #301: last run 12:22:45, counters 0, no open records, needing_attention 0, `app_deletion_open` t; Sentry Crons check-in OK 12:22:45, the earlier missed-check-in issue resolved (Paul) | pass |
-| D-d/e, one hour | 12:22, 12:37, 12:52, 13:07 | #302 (approved 13:13): last run **13:07:45**, counters 0, no open records, needing_attention 0, `app_deletion_open` t; #303: 8/8, **0 overdue**, 0 held/due/retried | database side pass; **Vercel: four runs all 200, and Sentry: four OK check-ins — Paul's confirmation to be recorded** |
+| D-d/e, one hour | 12:22, 12:37, 12:52, 13:07 | #302 (approved 13:13): last run **13:07:45**, counters 0, no open records, needing_attention 0, `app_deletion_open` t; #303: 8/8, **0 overdue**, 0 held/due/retried | **pass**: Paul confirmed all four Vercel runs 200; ChatGPT verified the Sentry check-ins and #302/#303 |
 
 **Not done on purpose:** no deletion was processed (none was pending), and no account-deletion test ran during G2.
 
