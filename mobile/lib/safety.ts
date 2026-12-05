@@ -47,7 +47,7 @@ export function useSafety(signedIn: boolean): SafetyState {
   return q.data ?? SAFETY_OFF;
 }
 
-export type ReportKind = "message" | "player" | "game";
+export type ReportKind = "message" | "player" | "game" | "coach";   // coach: 0116 (#267)
 export type ReportReason = "spam" | "abuse" | "inappropriate" | "danger" | "other";
 
 /** UX §4.6, in order. */
