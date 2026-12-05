@@ -36,10 +36,10 @@ All on the integration line, `database-regression` in CI (latest: run 4754372620
   - `refund()` never throws.
 
   It runs against the fake gateway today. **Four deliberately wrong adapters each fail exactly the check meant for them** (negative controls). A real adapter is merged only when the kit passes against the provider's sandbox; a check the sandbox cannot exercise fails as "not proven", never silently passes.
-- **Overdue refunds alert** (`supabase/drafts/payment_refund_backlog.sql`, a draft, not applied):
-  - the reconciliation run now also reports collected fees owed back for more than 48 hours (`refunds_overdue`);
+- **Overdue refunds alert** (migration **0118**, `supabase/migrations/0118_payment_refund_backlog.sql`, applied nowhere):
+  - a new server-only function `payment_refund_backlog` (0106's `payment_reconciliation_health` is unchanged, so its callers, grants and re-application are unaffected); the reconciliation run reports collected fees owed back for more than 48 hours (`refunds_overdue`), and a failed read as `refund_backlog_unknown`;
   - with the existing `overdue_attempts` (uncertain payments over 48 hours) and `open_issues`, every overdue item makes the run answer 500 and sends Sentry "payment: reconciliation run needs attention" with the code;
-  - tests: `payments/refund_backlog.sh` (6), `reconcile.test.ts` (+2; a database without the column behaves as before).
+  - tests: `payments/refund_backlog.sh` (8, incl. re-applying 0106 after 0118), `reconcile.test.ts` (+3).
 - **#228** (unsafe page address after a payment was created → uncertain, not "not charged"): reviewed, merges cleanly, kept separate until its independent review.
 
 ## 3. Manual refund procedure (Whish is reported to have no refund API; to confirm)
