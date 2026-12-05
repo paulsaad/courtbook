@@ -94,7 +94,7 @@ try {
   // ---- G4 chat -----------------------------------------------------------------------------------------------------
   await join.bringToFront(); current = join;
   await join.goto(`${WEB}/matches/${M}`, settled);
-  const box = join.getByLabel("Message");
+  const box = join.getByLabel("Message", { exact: true });
   await box.fill("See you at six, I'll bring balls");
   await join.getByRole("button", { name: "Send" }).click();
   // the first message asks for the community rules once; the same text is then sent
@@ -115,7 +115,7 @@ try {
   const out = await as(OUT);
   await out.goto(`${WEB}/matches/${M}`, settled);
   check(await out.getByText("See you at six, I'll bring balls").count() === 0, "G5a a player outside the match does not see the chat text");
-  check(await out.getByLabel("Message").count() === 0, "G5b and has no message box");
+  check(await out.getByLabel("Message", { exact: true }).count() === 0, "G5b and has no message box");
   check(q(`select count(*) from match_messages where match_id = '${M}' and profile_id = '${OUT}'`) === "0", "G5c nothing was posted by them");
 
   // ---- G6 leave, cancel --------------------------------------------------------------------------------------------

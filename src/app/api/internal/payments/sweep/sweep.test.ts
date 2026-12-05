@@ -19,7 +19,7 @@ const SECRET = "s".repeat(40);
 const req = (auth?: string) => new Request("https://x.example/api/internal/payments/sweep", { headers: auth ? { authorization: auth } : {} });
 const A1 = "0d000000-0000-4000-8000-000000000001";
 const HEALTHY = { other_provider_attempts: 0, overdue_attempts: 0, oldest_unresolved: null, open_issues: 0, reconciled_until: null as string | null };
-beforeEach(() => { answers = { attempts_to_check: () => ({ data: [] }), payment_reconciliation_health: () => ({ data: [{ ...HEALTHY, reconciled_until: new Date(Date.now() - 60_000).toISOString() }] }), advance_reconciliation_watermark: () => ({ data: "t" }) }; reported.length = 0; process.env.CRON_SECRET = SECRET; gateway.foreign = []; gateway.pages.clear(); });
+beforeEach(() => { answers = { attempts_to_check: () => ({ data: [] }), payment_reconciliation_health: () => ({ data: [{ ...HEALTHY, reconciled_until: new Date(Date.now() - 60_000).toISOString() }] }), advance_reconciliation_watermark: () => ({ data: "t" }), payment_refund_backlog: () => ({ data: [{ refunds_overdue: 0, oldest_refund_due: null }] }) }; reported.length = 0; process.env.CRON_SECRET = SECRET; gateway.foreign = []; gateway.pages.clear(); });
 
 describe("GET /api/internal/payments/sweep", () => {
   it("no secret configured: 503; wrong secret: 401; nothing is done", async () => {

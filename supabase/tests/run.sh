@@ -257,7 +257,9 @@ for round in 1 2 3; do
        { as_user $P1; echo "begin; select booking_id from hold_slot('$CLUB','$COURT2', $S9b, $E9b); select pg_sleep(0.5); commit;"; } | $PSQL -d $DB > /tmp/cb_d2.log 2>&1 & ;;
   esac
   wait
-  if grep -q "deadlock" /tmp/cb_d1.log /tmp/cb_d2.log; then echo "round $round: FAIL deadlock"; cat /tmp/cb_d1.log /tmp/cb_d2.log; else
+  # counted (5 Dec: a deadlock here used to print FAIL without failing the suite; 0115's first version slipped through)
+  CHECKS=$((CHECKS+1))
+  if grep -q "deadlock" /tmp/cb_d1.log /tmp/cb_d2.log; then echo "round $round: FAIL deadlock"; FAILS=$((FAILS+1)); cat /tmp/cb_d1.log /tmp/cb_d2.log; else
     echo "round $round: no deadlock; booking=$($PSQL -At -d $DB -c "select status from bookings where id='$BH'") payment=$($PSQL -At -d $DB -c "select status from payments where id='$PH'")"; fi
   $PSQL -q -d $DB -c "update bookings set status='cancelled' where id in (select id from bookings where player_id='$P1' and status in ('confirmed','pending') and start_at >= $S9)" 
 done
@@ -1049,6 +1051,19 @@ $PSQL -q -d $DB -c "insert into match_players (match_id, profile_id, status) sel
 wait
 check service "99m only one of the two got the last spot"           "select count(*) from match_players where match_id='$LS' and status='accepted';" 3
 check service "99n and the match closed itself as full"             "select status||'/'||closed_reason from matches where id='$LS';" "closed/full"
+
+# the organiser accepts two pending requests for the last spot at once (two tabs or two devices): the match row lock
+# decides; exactly one is accepted, the other is refused as full and stays pending (overnight review, 5 Dec)
+LA=$(mk 3 26)
+{ as_user $AHO; echo "select update_match('$LA', 3, null, null, 'approval', 'approval');"; } | $PSQL -q -d $DB >/dev/null
+$PSQL -q -d $DB -c "insert into match_players (match_id, profile_id, status) select '$LA', id, 'accepted' from profiles where id in ('$P2','$ADMIN');
+                    insert into match_players (match_id, profile_id, status) select '$LA', id, 'pending' from profiles where id in ('$P3','$P4');" >/dev/null
+{ as_user $AHO; echo "begin; select pg_sleep(0.1); select decide_join('$LA', '$P3', true); commit;"; } | $PSQL -q -d $DB >/dev/null 2>&1 &
+{ as_user $AHO; echo "begin; select pg_sleep(0.1); select decide_join('$LA', '$P4', true); commit;"; } | $PSQL -q -d $DB >/dev/null 2>&1 &
+wait
+check service "99o two accepts for the last spot at once: exactly one gets it" "select count(*) from match_players where match_id='$LA' and status='accepted';" 3
+check service "99p the other request is still pending, not lost or doubled"  "select count(*) from match_players where match_id='$LA' and status='pending';" 1
+check service "99q and the match closed itself as full"                       "select status||'/'||closed_reason from matches where id='$LA';" "closed/full"
 
 echo "--- AI. pay at the desk (Phase 10)"
 CB=$($PSQL -At -q -d $DB -c "select id from clubs where slug='batroun'" | head -1)

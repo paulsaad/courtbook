@@ -11,8 +11,10 @@ import { BLOCK_EXPLAINED, BLOCKED_PATH, blockPlayer, reportMessage } from "@/lib
 import SafetyConfirm from "@/components/SafetyConfirm";
 import ReportSheet from "./ReportSheet";
 import NameFirst from "@/components/NameFirst";
+import { loadThread, markThreadRead, shownUpTo } from "@/lib/chatRead";
+import { NOTICES_READ_EVENT } from "@/lib/noticeRead";
 
-type Msg = { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean; /** M3-S: the reader blocked the sender (text withheld) */ blocked?: boolean };
+type Msg = { id: string; seq?: number; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean; /** M3-S: the reader blocked the sender (text withheld) */ blocked?: boolean };
 
 // what the thread looks like right now, so we only re-render when it really changed
 /** Report and block are offered only on another player's message that is still shown. */
@@ -49,23 +51,48 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
 
   // poll the whole thread every 5 s, not just what is newer: a message deleted further up
   // would never come back through an incremental read (boring and reliable; realtime can replace it later)
+  // (0121: the thread now carries sequence numbers; the page's first copy already has them)
   useEffect(() => {
     let alive = true;
-    const id = setInterval(async () => {
-      const { data, error } = await createClient().rpc("match_messages_list", { p_match: matchId, p_after: null });
-      if (!alive || error || !data) return;
-      const rows = data as Msg[];
+    const poll = async () => {
+      const { rows } = await loadThread(createClient(), matchId);
+      if (!alive || !rows) return;
       setMsgs((cur) => (signature(cur) === signature(rows) ? cur : rows));
       setMenuFor((open) => (open && rows.some((m) => m.id === open && canReport(m, meId)) ? open : null));
-    }, 5000);
+    };
+    const id = setInterval(poll, 5000);
     return () => { alive = false; clearInterval(id); };
   }, [matchId, meId]);
+
+  // 0121 read-through (Paul, 6 Dec): opening the game does not read its chat; SEEING the end of the thread does. When the
+  // last message is on screen, the conversation is marked read up to the highest number shown: a message that arrived
+  // meanwhile has a higher number and stays unread. A failed mark changes nothing and is tried again next time.
+  const markedUpTo = useRef(0);
+  const [atEnd, setAtEnd] = useState(false);
+  useEffect(() => {
+    const el = bottom.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((entries) => setAtEnd(entries.some((e) => e.isIntersecting)));
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  useEffect(() => {
+    const upto = shownUpTo(msgs);
+    if (!atEnd || gone || upto <= markedUpTo.current) return;
+    let alive = true;
+    void markThreadRead(createClient(), matchId, upto).then((r) => {
+      if (!alive || !r.ok) return;
+      markedUpTo.current = Math.max(markedUpTo.current, upto);
+      window.dispatchEvent(new Event(NOTICES_READ_EVENT));   // the Messages count follows
+    });
+    return () => { alive = false; };
+  }, [atEnd, msgs, gone, matchId]);
   useEffect(() => { bottom.current?.scrollIntoView({ block: "nearest" }); }, [msgs.length]);
 
   // the whole thread again, now: after a block the server withholds that player's messages
   async function reload() {
-    const { data, error } = await createClient().rpc("match_messages_list", { p_match: matchId, p_after: null });
-    if (!error && data) { setMsgs(data as Msg[]); closeStaleMenu(data as Msg[]); }
+    const { rows } = await loadThread(createClient(), matchId);
+    if (rows) { setMsgs(rows); closeStaleMenu(rows); }
   }
   async function block(m: Msg): Promise<string | null> {
     const p = await blockPlayer((fn, args) => createClient().rpc(fn, args), m.profile_id);
@@ -94,9 +121,8 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
 
   /** Does the thread hold exactly this message (id, sender, text)? null when the thread can't be read. */
   async function findSent(id: string, body: string): Promise<{ sent: boolean; otherMessage: boolean; rows: Msg[] } | null> {
-    const { data, error } = await createClient().rpc("match_messages_list", { p_match: matchId, p_after: null });
-    if (error || !data) return null;
-    const rows = data as Msg[];
+    const { rows } = await loadThread(createClient(), matchId);
+    if (!rows) return null;
     const m = rows.find((r) => r.id === id);
     const sent = !!m && m.profile_id === meId && m.body === body;   // a deleted message has empty text: never a match
     return { sent, otherMessage: !!m && !sent, rows };
