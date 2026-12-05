@@ -262,4 +262,7 @@ jobs:
         run: |
           echo "## Recent $CHANNEL updates (group IDs for rollback)" >> "$GITHUB_STEP_SUMMARY"
           eas update:list --branch "$CHANNEL" --limit 10 --json --non-interactive \
-            | jq -r '.currentPage[]? | "- \(.createdAt) · group \(.group) · \(.message)"' >> "$GITHUB_STEP_SUMMARY" || true
+            | jq -r '.currentPage[]? | "- group \(.group) · runtime \(.runtimeVersion) · \(.platforms)\(if .isRollBackToEmbedded then " · rollback to built-in" else "" end) · \(.message)"' >> "$GITHUB_STEP_SUMMARY" || true
+          # eas-cli 28.1.1 update:list --json: currentPage[] = { branch?, message ("… (2 hours ago by …)"), runtimeVersion,
+          # isRollBackToEmbedded, group, platforms, … } — no createdAt (the time is inside message). Tested in
+          # .github/tests/eas-json-shapes.test.sh.
