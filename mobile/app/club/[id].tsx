@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
+import { usePullRefresh } from "../../lib/pullRefresh";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { hhmm } from "@shared/time";
@@ -59,6 +60,8 @@ export default function Club() {
   const [date, setDate] = useState(p.date ?? days[0].key);
   const sport = p.sport ?? null;
   const q = useDaySlots(date, sport);
+  const pullInfo = usePullRefresh(() => info.refetch());   // spinners for a pull only (lib/pullRefresh.ts)
+  const pullTimes = usePullRefresh(() => q.refetch());
   const club = useMemo(() => clubsFromSlots(q.data ?? []).find((c) => c.id === p.id), [q.data, p.id]);
   // Book | Info | Games. The club's details are read on their own, so they show even on a day with nothing free.
   const [tab, setTab] = useState<"book" | "info" | "games">(p.tab === "info" ? "info" : p.tab === "games" ? "games" : "book");
@@ -299,7 +302,7 @@ export default function Club() {
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: space.xxxl }}
-          refreshControl={<RefreshControl refreshing={info.isRefetching} onRefresh={() => void info.refetch()} tintColor={color.cedar} />}
+          refreshControl={<RefreshControl {...pullInfo} tintColor={color.cedar} />}
         >
           <ClubInfoView query={info} onBook={() => setTab("book")} />
           <ClubCoachesLink clubId={p.id} signedIn={session.status === "signed-in"} />
@@ -312,7 +315,7 @@ export default function Club() {
         scrollEventThrottle={32}
         onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
         onLayout={(e) => { viewport.current = e.nativeEvent.layout.height; reveal(); }}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}
+        refreshControl={<RefreshControl {...pullTimes} tintColor={color.cedar} />}
       >
         <View ref={content} collapsable={false}>
         {res.blockedBy && <PendingReservationBanner style={{ marginHorizontal: 16, marginTop: 12 }} />}

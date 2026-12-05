@@ -95,12 +95,12 @@ describe("Profile with pre-approval", () => {
     </QueryClientProvider>,
   );
 
-  it("pending: I see my waiting picture, marked waiting; Change and Remove; the 'checked first' text", async () => {
+  it("pending: I see my waiting picture, marked waiting; Change and Remove; no 'checked by our team' paragraph", async () => {
     server([row({ state: "pending", approved_version: 5, pending_version: 8 })]);
     await page();
     expect(await screen.findByTestId("my-photo-pending-image")).toBeTruthy();
     expect(screen.getByTestId("photo-pending").props.children).toBe(PHOTO_TEXT.pending);
-    expect(screen.getByText(PHOTO_TEXT.whoChecked)).toBeTruthy();
+    expect(screen.queryByText(PHOTO_TEXT.whoChecked)).toBeNull();
     expect(screen.getByTestId("photo-remove")).toBeTruthy();
     expect(called("my_pending_photo")).toBe(true);
   });
@@ -131,29 +131,39 @@ describe("Profile with pre-approval", () => {
     expect(screen.queryByTestId("my-photo-image")).toBeNull();
     expect(screen.queryByTestId("photo-remove")).toBeNull();
   });
-  it("a server before 0111: NO uploads (a photo would be public unmoderated); remove still works; never 'checked by our team'", async () => {
+  // 5 Dec: the Add button stays visible so a tap is never silent; with no capability it says so at once and opens nothing
+  const tap = async () => { const b = await screen.findByTestId("photo-choose"); await act(async () => { await (b.props.onClick ?? b.props.onPress)(); }); };
+  it("a server before 0111: NO uploads (a photo would be public unmoderated): the picker never opens, it says why; remove still works", async () => {
     server("missing");
-    await page();
+    const pick = jest.fn(async () => null);
+    await render(<QueryClientProvider client={qc()}><ProfilePhotoActions userId="A" pick={pick} cleanup={() => {}} /></QueryClientProvider>);
     expect(await screen.findByTestId("photo-remove")).toBeTruthy();
-    expect(screen.queryByTestId("photo-choose")).toBeNull();
-    expect(screen.getByTestId("photo-uploads-off").props.children).toBe(PHOTO_TEXT.uploadsUnavailable);
+    await tap();
+    expect(pick).not.toHaveBeenCalled();
+    expect(screen.getByTestId("photo-problem").props.children).toBe(PHOTO_TEXT.uploadsUnavailable);
     expect(screen.queryByText(PHOTO_TEXT.whoChecked)).toBeNull();
   });
-  it("while my photo's state is unknown (failed read), uploads are off too", async () => {
+  it("while my photo's state is unknown (failed read), uploads are off too: no picker, it says why", async () => {
     mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo" ? { data: null, error: { code: "08006", message: "offline" } } : { data: null, error: null }));
-    await page();
+    const pick = jest.fn(async () => null);
+    await render(<QueryClientProvider client={qc()}><ProfilePhotoActions userId="A" pick={pick} cleanup={() => {}} /></QueryClientProvider>);
     await waitFor(() => expect(called("my_photo")).toBe(true));
     await act(async () => {});
-    expect(screen.queryByTestId("photo-choose")).toBeNull();
+    await tap();
+    expect(pick).not.toHaveBeenCalled();
+    expect(screen.getByTestId("photo-problem").props.children).toBe(PHOTO_TEXT.uploadsUnavailable);
   });
-  it("round 4: an earlier success is not trusted after a failed refresh — Add disappears", async () => {
+  it("round 4: an earlier success is not trusted after a failed refresh: the picker no longer opens", async () => {
     server([row({ state: "approved", approved_version: 5 })]);
     const client = qc();
-    await render(<QueryClientProvider client={client}><ProfilePhotoActions userId="A" pick={async () => null} cleanup={() => {}} /></QueryClientProvider>);
+    const pick = jest.fn(async () => null);
+    await render(<QueryClientProvider client={client}><ProfilePhotoActions userId="A" pick={pick} cleanup={() => {}} /></QueryClientProvider>);
     expect(await screen.findByTestId("photo-choose")).toBeTruthy();
     mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo" ? { data: null, error: { code: "08006", message: "offline" } } : { data: null, error: null }));
     await act(async () => { await client.refetchQueries({ queryKey: ["my-photo"] }); });
-    await waitFor(() => expect(screen.queryByTestId("photo-choose")).toBeNull());
+    await tap();
+    expect(pick).not.toHaveBeenCalled();
+    expect(screen.getByTestId("photo-problem").props.children).toBe(PHOTO_TEXT.uploadsUnavailable);
   });
   it("round 4: the capability is read again just before sending; if moderation is gone, nothing is sent", async () => {
     server([row({ state: "approved", approved_version: 5 })]);
@@ -167,11 +177,13 @@ describe("Profile with pre-approval", () => {
     await waitFor(() => expect(screen.getByTestId("photo-problem").props.children).toBe(PHOTO_TEXT.uploadsUnavailable));
     expect(send).not.toHaveBeenCalled();
   });
-  it("with pre-approval (0111), Add is offered", async () => {
+  it("with pre-approval (0111), Add opens the picker", async () => {
     server([row({ state: "none" })]);
-    await page();
-    expect(await screen.findByTestId("photo-choose")).toBeTruthy();
-    expect(screen.queryByTestId("photo-uploads-off")).toBeNull();
+    const pick = jest.fn(async () => null);
+    await render(<QueryClientProvider client={qc()}><ProfilePhotoActions userId="A" pick={pick} cleanup={() => {}} /></QueryClientProvider>);
+    await tap();
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("photo-problem")).toBeNull();
   });
   it("while a picture is waiting, the state is read again every minute (the decision shows without reopening)", async () => {
     jest.useFakeTimers();

@@ -14,7 +14,7 @@ import { useOnline } from "../../lib/online";
 import { useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
 
-import { useActivity, useMarkRead } from "../../lib/activity";
+import { newestShown, useMarkGameRead } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
@@ -26,6 +26,8 @@ import { useMatchPhotoVersions } from "../../lib/playerPhoto";
 import { useQueryClient } from "@tanstack/react-query";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
+import { recoverFromAuthFailure } from "../../lib/authRecovery";
+import { cacheGeneration } from "../../lib/cacheGeneration";
 
 /**
  * Game chat (docs/m3/04-ux-spec.md §4.5, J8). For the organiser and accepted players; everything it
@@ -48,13 +50,26 @@ export default function Chat() {
   const photos = useMatchPhotoVersions(id, signedIn && member);
   const actions = useChatActions(id ?? "", me, null);
   const gameActions = useGameActions(id ?? "", { available: CHAT_AVAILABLE });
-  const activity = useActivity({ signedIn });
-  useMarkRead(chat.data ? activity.data : undefined, id);
+  // every unread notice of this game, on the server (not only the newest 50 loaded here), and the bell's count after
+  // review 5 Dec: only while the chat is visible, after a read of it that succeeded during this visit, with the player
+  // still a member on a successful read of the game, and only what has been shown (up to the newest message loaded)
+  const shownOk = chat.status === "success" && game.status === "success" && member;
+  useMarkGameRead(id, { ok: shownOk, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), through: newestShown(chat.data?.messages) }, signedIn, "chat", me);
   const [text, setText] = useState("");
+  // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
+  // ended), it starts empty. The same account keeps its words.
+  const draftOwner = useRef(me);
+  useEffect(() => {
+    if (me && draftOwner.current && me !== draftOwner.current) setText("");
+    if (me) draftOwner.current = me;
+  }, [me]);
   const [problem, setProblem] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(0);
   const [reporting, setReporting] = useState<ChatMessage | null>(null);
+  // P5 (5 Dec): the report sheet belongs to the account that opened it (closed, and started again, on a switch)
+  const [reportFor, setReportFor] = useState(me);
+  if (reportFor !== me) { setReportFor(me); setReporting(null); }
   const [rulesOpen, setRulesOpen] = useState(false);
   const safety = useSafety(signedIn);
   const rules = useRulesAccepted(safety.available && member);
@@ -118,7 +133,12 @@ export default function Chat() {
     // M3-S: the community rules, once, before the first message
     if (safety.available && !rulesJustAccepted && rules.data === false) { setRulesOpen(true); return; }
     setText(""); setProblem(null);
+    // P5 (5 Dec): the account changed while this was in flight (A to B, A out and in, A to B to A): the cache generation
+    // moved on. The composer now belongs to that session: the old send's words, errors and sign-out stay out of it.
+    const gen = cacheGeneration();
+    const who = draftOwner.current;
     const { id: mid, out } = await actions.send(body);
+    if (gen !== cacheGeneration() || draftOwner.current !== who) { if (out.kind !== "sent") actions.discard(mid); return; }
     if (out.kind === "failed" && !out.retry) {
       // refused (too fast, game cancelled, no longer in it): the message was not saved
       actions.discard(mid);
@@ -126,7 +146,13 @@ export default function Chat() {
       setText(body);
       setProblem(out.failure.message);
     }
-    if (out.kind === "signed-out") router.push("/sign-in");
+    if (out.kind === "signed-out") {
+      // The session ended (revoked, e.g. "Sign out everywhere" on another phone): nothing was saved. Keep the words,
+      // drop the bubble that would say "Sending" forever, and sign in again over this chat (as every read does).
+      actions.discard(mid);
+      setText(body);
+      void recoverFromAuthFailure(gen);
+    }
   };
   const block = (m: ChatMessage) => confirmBlock(m.name, async () => {
     const f = await blockPlayer(m.profile_id);
@@ -155,15 +181,18 @@ export default function Chat() {
     if (m.deleted) return;
     Alert.alert("Delete this message?", "Players will see “Message deleted”.", [
       { text: "Keep", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: async () => { const f = await actions.remove(m.id); if (f) setProblem(f.message); } },
+      { text: "Delete", style: "destructive", onPress: async () => { const gen = cacheGeneration(); const f = await actions.remove(m.id); if (f && gen === cacheGeneration()) setProblem(f.message); } },
     ]);
   };
   const deleteConversation = () => Alert.alert("Delete this conversation?", "It's removed for you only. The other players keep it.", [
     { text: "Keep", style: "cancel" },
     { text: "Delete", style: "destructive", onPress: async () => {
+      const gen = cacheGeneration();
       const out = await gameActions.run({ kind: "hide", hidden: true });
+      if (gen !== cacheGeneration()) return;   // another account now: no navigation or message from the old request
       if (out.kind === "done") router.back();
-      else if (out.kind !== "signed-out") setProblem(out.failure.message);
+      else if (out.kind === "signed-out") void recoverFromAuthFailure(gen);
+      else setProblem(out.failure.message);
     } },
   ]);
 
@@ -244,7 +273,7 @@ export default function Chat() {
         ) : null}
       </View>
       {safety.available ? (
-        <ReportSheet visible={!!reporting} what="message" onClose={() => setReporting(null)}
+        <ReportSheet key={`report-message-${me}`} visible={!!reporting} what="message" onClose={() => setReporting(null)}
                      onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("message", reporting!.id, a.reason, a.note))?.message ?? null; }}
                      onBlock={reporting ? () => block(reporting) : undefined} />
       ) : null}

@@ -4,7 +4,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon, type IconName } from "../../components/Icon";
 import { color, font } from "../../lib/theme";
 import { useSession } from "../../lib/session";
-import { badgeText, unreadCount, useActivity } from "../../lib/activity";
 
 /**
  * Five tabs, as on the website (approved 4 Dec): Home, Courts, Games, Bookings, Profile. Signed out: Home, Courts,
@@ -36,9 +35,7 @@ export default function TabsLayout() {
   const insets = useSafeAreaInsets();
   const session = useSession();
   const signedOut = session.status === "signed-out";
-  // Unread notices show as a badge on Profile, which holds Activity; tapping Profile always opens Profile.
-  const unread = useActivity({ signedIn: session.status === "signed-in" });
-  const badge = signedOut ? null : badgeText(unreadCount(unread.data));
+  // 5 Dec decision: the unread count is shown on the Home bell only, never on the Profile tab.
   return (
     <Tabs
       screenOptions={{
@@ -61,9 +58,6 @@ export default function TabsLayout() {
       <Tabs.Screen name="profile" options={{
         ...tab(signedOut ? "Sign in" : "Profile", "person"),
         headerShown: false,
-        tabBarBadge: badge ?? undefined,
-        tabBarBadgeStyle: { backgroundColor: color.redInk, color: color.onDark, fontFamily: font.bold, fontSize: 11 },
-        tabBarAccessibilityLabel: badge ? `Profile, ${badge} unread` : undefined,
       }} />
     </Tabs>
   );
