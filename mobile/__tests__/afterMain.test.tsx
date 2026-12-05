@@ -14,45 +14,25 @@ import { guideFor, GUIDE } from "@shared/levels";
 
 beforeEach(() => { mockRpc.mockReset(); mockFrom.mockReset(); });
 
-describe("the unread count (contract §1)", () => {
-  it("unread_notice_count when the server has it", async () => {
-    mockRpc.mockResolvedValue({ data: 137, error: null });
-    await expect(fetchUnreadCount()).resolves.toBe(137);
-    expect(mockFrom).not.toHaveBeenCalled();
-  });
-  it("before 0115 (PGRST202): the count-only read, same number", async () => {
-    mockRpc.mockResolvedValue({ data: null, error: { code: "PGRST202" } });
-    mockFrom.mockReturnValue({ select: () => ({ is: async () => ({ count: 4, error: null }) }) });
+// After the 5 Dec decision (separate Bell and Messages counts), 0115's all-kinds calls are not used: unread_notice_count
+// would count chat messages on the bell, and mark_notices_read_for(p_match) would mark a game's chat read from the game
+// screen. Main is asked for kind-aware variants; until then the kind-aware table reads stay (lib/activity.ts).
+describe("0115 all-kinds calls are not used where the counts are separate", () => {
+  it("the bell's count is the kind-aware count-only read, never unread_notice_count", async () => {
+    const neq = jest.fn(async () => ({ count: 4, error: null }));
+    mockFrom.mockReturnValue({ select: () => ({ is: () => ({ neq }) }) });
     await expect(fetchUnreadCount()).resolves.toBe(4);
+    expect(neq).toHaveBeenCalledWith("kind", "match_message");
+    expect(mockRpc).not.toHaveBeenCalledWith("unread_notice_count");
   });
-  it("any other failure is a failure (the cached count stays, no guess)", async () => {
-    mockRpc.mockResolvedValue({ data: null, error: { code: "500", message: "x" } });
-    await expect(fetchUnreadCount()).rejects.toBeTruthy();
-  });
-});
-
-describe("marking read (contract §3)", () => {
-  const base = { unreadIds: jest.fn(async () => ["n1"]), rpc: jest.fn(async () => ({ error: null })), generation: () => 1 };
-  it("a game: one mark_notices_read_for call; no id read", async () => {
-    const qc = new QueryClient(); const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
-    const markFor = jest.fn(async () => ({ error: null }));
-    await markGameRead(qc, "m1", { ...base, markFor });
-    expect(markFor).toHaveBeenCalledWith({ p_match: "m1" });
-    expect(base.unreadIds).not.toHaveBeenCalled();
-    expect(inv).toHaveBeenCalledWith({ queryKey: activityKey });
-  });
-  it("before 0115 (PGRST202): falls back to the ids + mark_notifications_read", async () => {
-    const d = { ...base, unreadIds: jest.fn(async () => ["n1"]), rpc: jest.fn(async () => ({ error: null })), markFor: jest.fn(async () => ({ error: { code: "PGRST202" } })) };
-    await markGameRead(new QueryClient(), "m1", d);
+  it("a game marks its own kinds through ids; no mark_notices_read_for(p_match)", async () => {
+    const d = { unreadIds: jest.fn(async () => ["n1"]), rpc: jest.fn(async () => ({ error: null })), generation: () => 1 };
+    await markGameRead(new QueryClient(), "m1", d, "game");
+    expect(d.unreadIds).toHaveBeenCalledWith("m1", "game");
     expect(d.rpc).toHaveBeenCalledWith("mark_notifications_read", { p_ids: ["n1"] });
+    expect(mockRpc).not.toHaveBeenCalledWith("mark_notices_read_for", expect.objectContaining({ p_match: expect.anything() }));
   });
-  it("another account meanwhile: nothing refreshed", async () => {
-    let gen = 1;
-    const qc = new QueryClient(); const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
-    await markGameRead(qc, "m1", { ...base, generation: () => gen, markFor: jest.fn(async () => { gen = 2; return { error: null }; }) });
-    expect(inv).not.toHaveBeenCalled();
-  });
-  it("a booking: mark_notices_read_for p_booking", async () => {
+  it("a booking: mark_notices_read_for p_booking (bookings have no chat)", async () => {
     const markFor = jest.fn(async () => ({ error: null }));
     await markBookingRead(new QueryClient(), "b1", markFor, () => 1);
     expect(markFor).toHaveBeenCalledWith({ p_booking: "b1" });

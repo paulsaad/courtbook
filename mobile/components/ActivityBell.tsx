@@ -2,40 +2,53 @@ import { useCallback } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { Text } from "./Text";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import { useSession } from "../lib/session";
-import { badgeText, useUnreadCount } from "../lib/activity";
+import { useAgenda } from "../lib/bookings";
+import { badgeText, unreadConversations, useUnreadChatGames, useUnreadCount } from "../lib/activity";
 import { color, font } from "../lib/theme";
 
 /**
- * Activity on Home (device test, 5 Dec: a player accepted into a game didn't know until opening the game).
- * The bell is always shown to a signed-in player; a red count appears only while notices are unread. It is the app's ONLY
- * unread indicator in the navigation (5 Dec decision: no badge on the Profile tab or on Profile's Activity row). The
- * count is the server's, for every unread notice (lib/activity.ts useUnreadCount), per account (the cache is cleared on
- * every switch, lib/session.tsx). Refreshed: when the app opens, on return to the foreground, every 60 s while Home is
- * open, each time Home comes into view if older than 30 s, after anything is marked read, and on a Realtime change.
+ * Home header icons (device test 5 Dec, decision: two icons top right, like MATCHi), in the brand row, not on a row of
+ * their own:
+ *   - Bell: general notifications, NOT chat messages; opens Activity.
+ *   - Messages: the inbox of game conversations; its count is unread CONVERSATIONS.
+ * Each has its own red count; nothing is counted twice (a chat message is only a Messages notice). Both stay visible at
+ * zero. Counts are the server's (lib/activity.ts), per account (the cache is cleared on every switch). These are the
+ * app's only unread indicators in the navigation: none on the Profile tab or Profile's Activity row.
  */
-export function ActivityBell() {
+export function HomeHeaderIcons() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
-  const q = useUnreadCount({ signedIn });
-  useFocusEffect(useCallback(() => { if (signedIn && q.isStale) void q.refetch(); }, [signedIn, q.isStale, q.refetch]));
+  const bell = useUnreadCount({ signedIn });
+  const chats = useUnreadChatGames({ signedIn });
+  const agenda = useAgenda(signedIn);
+  useFocusEffect(useCallback(() => {
+    if (!signedIn) return;
+    if (bell.isStale) void bell.refetch();
+    if (chats.isStale) void chats.refetch();
+  }, [signedIn, bell.isStale, bell.refetch, chats.isStale, chats.refetch]));
   if (!signedIn) return null;
-  const n = q.data ?? 0;
+  const nBell = bell.data ?? 0;
+  const nChats = unreadConversations(chats.data, agenda.data);
+  return (
+    <View style={styles.row} testID="home-header-icons">
+      <HeaderIcon icon="chat" n={nChats} label={(k) => (k ? `Messages, ${k} unread ${k === 1 ? "conversation" : "conversations"}` : "Messages")}
+                  hint="Opens your game conversations" onPress={() => router.push("/messages")} testID="home-messages" />
+      <HeaderIcon icon="bell" n={nBell} label={(k) => (k ? `Notifications, ${k} unread` : "Notifications")}
+                  hint="Opens your notifications" onPress={() => router.push("/activity")} testID="home-activity-bell" />
+    </View>
+  );
+}
+
+function HeaderIcon({ icon, n, label, hint, onPress, testID }: { icon: IconName; n: number; label: (n: number) => string; hint: string; onPress: () => void; testID: string }) {
   const badge = badgeText(n);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={n ? `Activity, ${n} unread` : "Activity"}
-      accessibilityHint="Opens your notifications"
-      onPress={() => router.push("/activity")}
-      hitSlop={4}
-      style={({ pressed }) => [styles.bell, pressed && { opacity: 0.7 }]}
-      testID="home-activity-bell"
-    >
-      <Icon name="bell" size={24} color={color.cedar} />
+    <Pressable accessibilityRole="button" accessibilityLabel={label(n)} accessibilityHint={hint} onPress={onPress} hitSlop={4}
+               style={({ pressed }) => [styles.icon, pressed && { opacity: 0.7 }]} testID={testID}>
+      <Icon name={icon} size={22} color={color.cedar} />
       {badge ? (
-        <View style={styles.badge} testID="home-activity-badge" accessible={false}>
+        <View style={styles.badge} testID={`${testID}-badge`} accessible={false}>
           <Text style={styles.badgeText} maxFontSizeMultiplier={1.3}>{badge}</Text>
         </View>
       ) : null}
@@ -43,8 +56,12 @@ export function ActivityBell() {
   );
 }
 
+/** Kept for existing imports: the bell alone is now part of HomeHeaderIcons. */
+export const ActivityBell = HomeHeaderIcons;
+
 const styles = StyleSheet.create({
-  bell: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
+  row: { flexDirection: "row", gap: 8 },
+  icon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: color.card, borderWidth: 1, borderColor: color.line },
   badge: { position: "absolute", top: -2, right: -4, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: color.redInk, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: color.ground },
   badgeText: { fontFamily: font.bold, fontSize: 11, lineHeight: 14, color: color.onDark },
 });

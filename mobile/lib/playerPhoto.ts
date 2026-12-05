@@ -31,6 +31,11 @@ export const PHOTO_TEXT = {
   // The rules, in the photo sheet (device test, 5 Dec: rules and privacy belong to the upload flow, not the Profile page)
   rules: "Use a photo that's fine for everyone to see. No nudity or sexual content, violence, hate or political content.",
   sheetTitle: "Profile photo",
+  // what is happening, said at once (device test 5 Dec); "not saved yet" until the server has answered
+  opening: "Opening your photos…",
+  preparing: "Preparing your photo… not saved yet",
+  uploading: "Sending your photo… not saved yet",
+  removing: "Removing your photo…",
   openAdd: "Profile photo. Add a photo",
   openChange: "Profile photo. Change or remove your photo",
   add: "Add photo",

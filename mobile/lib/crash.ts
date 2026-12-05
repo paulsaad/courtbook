@@ -69,7 +69,7 @@ export function safeText(v: unknown): string {
  */
 export const ROUTE_SEGMENTS = new Set([
   "activity", "areas", "booking", "bookings", "chat", "club", "coaches", "courts", "design-preview", "e2e-games", "edit", "game", "games",
-  "help", "match", "my-details", "post", "profile", "sign-in",
+  "help", "match", "messages", "my-details", "post", "profile", "sign-in",
   // M12.4
   "pay", "payment-return",
 ]);

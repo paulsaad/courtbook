@@ -51,7 +51,7 @@ export default function Chat() {
   const actions = useChatActions(id ?? "", me, null);
   const gameActions = useGameActions(id ?? "", { available: CHAT_AVAILABLE });
   // every unread notice of this game, on the server (not only the newest 50 loaded here), and the bell's count after
-  useMarkGameRead(id, !!chat.data, signedIn);
+  useMarkGameRead(id, !!chat.data, signedIn, "chat");
   const [text, setText] = useState("");
   // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
   // ended), it starts empty. The same account keeps its words.
