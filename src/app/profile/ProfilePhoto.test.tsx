@@ -3,7 +3,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 
 vi.mock("@/lib/playerPhoto/shrink", () => ({ UPLOAD_MAX: 4 * 1024 * 1024, shrinkForUpload: async (f: File) => f }));
-const { default: ProfilePhoto, PHOTO_TEXT } = await import("./ProfilePhoto");
+// #222: the rules agreement asks the server (photo_rules_accepted) and records it there (accept_photo_rules)
+const rpcCalls: string[] = [];
+let rulesAccepted = false;
+vi.mock("@/lib/supabase/client", () => ({ createClient: () => ({ rpc: async (fn: string) => {
+  rpcCalls.push(fn);
+  if (fn === "photo_rules_accepted") return { data: rulesAccepted, error: null };
+  if (fn === "accept_photo_rules") { rulesAccepted = true; return { data: "2026-12-05T00:00:00Z", error: null }; }
+  return { data: null, error: { message: "unexpected" } };
+} }) }));
+const { default: ProfilePhoto, PHOTO_TEXT, PHOTO_RULES } = await import("./ProfilePhoto");
 const { loadMyPhoto } = await import("@/lib/playerPhoto/myPhoto");
 const ME = "a0000000-0000-4000-8000-00000000000a";
 beforeEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -67,5 +76,68 @@ describe("loadMyPhoto", () => {
   it("a real failure, or no photo schema: no photo controls (null), never a guessed state", async () => {
     expect(await loadMyPhoto(db({ my_photo: { error: { code: "08006", message: "connection lost" } } }))).toBeNull();
     expect(await loadMyPhoto(db({ my_photo: { error: { code: "PGRST202", message: "x" } }, my_photo_version: { error: { code: "PGRST202", message: "x" } } }))).toBeNull();
+  });
+});
+
+describe("#222: the one-time photo rules before the first upload", () => {
+  beforeEach(() => { rpcCalls.length = 0; rulesAccepted = false; });
+  const picker = () => vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+
+  it("not yet accepted: Add a photo shows the rules; the file picker opens only after I agree, recorded on the server", async () => {
+    const open = picker();
+    render(<ProfilePhoto userId={ME} initials="PS" approved={null} />);
+    fireEvent.click(screen.getByText("Add a photo"));
+    const dialog = await screen.findByRole("dialog", { name: PHOTO_RULES.title });
+    expect(dialog.textContent).toContain(PHOTO_RULES.forbidden);
+    expect(dialog.textContent).toContain("political propaganda");
+    expect(dialog.textContent).toContain("can't catch everything");
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText(PHOTO_RULES.agree));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(rpcCalls).toEqual(["photo_rules_accepted", "accept_photo_rules"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    open.mockRestore();
+  });
+
+  it("already accepted: the picker opens at once, no rules shown", async () => {
+    rulesAccepted = true;
+    const open = picker();
+    render(<ProfilePhoto userId={ME} initials="PS" approved={null} />);
+    fireEvent.click(screen.getByText("Add a photo"));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    open.mockRestore();
+  });
+
+  it("the server refuses for missing rules (403): the rules are shown, no error text", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Please accept the photo rules first." }), { status: 403 })));
+    const { container } = render(<ProfilePhoto userId={ME} initials="PS" approved={null} />);
+    fireEvent.change(container.querySelector("input[type=file]")!, { target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" })] } });
+    expect(await screen.findByRole("dialog", { name: PHOTO_RULES.title })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("an accepted upload is shown at once as the photo (automatic screening: no waiting state)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ version: 21, state: "approved" }), { status: 200 })));
+    const { container } = render(<ProfilePhoto userId={ME} initials="PS" approved={null} />);
+    fireEvent.change(container.querySelector("input[type=file]")!, { target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" })] } });
+    await waitFor(() => expect(src(container)).toContain("v=21"));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("a refused photo keeps the current one and says so", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "We couldn't use this photo. Please choose another one." }), { status: 422 })));
+    const { container } = render(<ProfilePhoto userId={ME} initials="PS" approved={7} />);
+    fireEvent.change(container.querySelector("input[type=file]")!, { target: { files: [new File(["x"], "a.jpg", { type: "image/jpeg" })] } });
+    expect((await screen.findByRole("alert")).textContent).toBe("We couldn't use this photo. Please choose another one.");
+    expect(src(container)).toContain("v=7");
+  });
+});
+
+describe("no explanatory paragraphs (Paul, 5 Dec)", () => {
+  it("the photo picker shows the picture and its buttons only; no explanation under them", () => {
+    const { container } = render(<ProfilePhoto userId="u" initials="RH" approved={null} />);
+    expect([...container.querySelectorAll("p")].map((p) => p.textContent)).toEqual([]);
+    expect(container.textContent).not.toMatch(/checked automatically|can see your photo|Optional/);
   });
 });
