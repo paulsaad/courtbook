@@ -21,8 +21,8 @@ const MISSING = new Set(["PGRST202", "42883"]);   // 0119 not applied yet
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-export async function deliverNotices(db: { rpc: Rpc }, report: Report): Promise<{ ok: boolean; run?: NoticeRun; skipped?: true }> {
-  const r = await db.rpc("deliver_pending_notices", { p_limit: NOTICE_BATCH });   // service role (the worker's client)
+export async function deliverNotices(admin: { rpc: Rpc }, report: Report): Promise<{ ok: boolean; run?: NoticeRun; skipped?: true }> {
+  const r = await admin.rpc("deliver_pending_notices", { p_limit: NOTICE_BATCH });   // the service-role client (the worker's)
   if (r.error) {
     if (r.error.code && MISSING.has(r.error.code)) return { ok: true, skipped: true };
     await report("noticeRetryFailed", r.error.code ?? "retry");
