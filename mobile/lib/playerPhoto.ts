@@ -28,6 +28,11 @@ export const SHRINK_TO = 1024;
 export const MAX_UPLOAD = 4 * 1024 * 1024;
 
 export const PHOTO_TEXT = {
+  // The rules, in the photo sheet (device test, 5 Dec: rules and privacy belong to the upload flow, not the Profile page)
+  rules: "Use a photo that's fine for everyone to see. No nudity or sexual content, violence, hate or political content.",
+  sheetTitle: "Profile photo",
+  openAdd: "Profile photo. Add a photo",
+  openChange: "Profile photo. Change or remove your photo",
   add: "Add photo",
   change: "Change photo",
   remove: "Remove photo",

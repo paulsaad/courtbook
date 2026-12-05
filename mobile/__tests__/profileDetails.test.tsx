@@ -67,18 +67,28 @@ describe("Profile: the keyboard never covers account deletion's code field", () 
 });
 
 describe("Profile: details", () => {
-  it("shows the contact phone and opens the editor", async () => {
+  // P2 (device test, 5 Dec): the contact phone is in Edit profile, not repeated on the Profile page.
+  it("does not repeat the contact phone; Edit profile opens the editor", async () => {
     await show();
-    expect(await screen.findByText("+96170123456")).toBeTruthy();
+    expect(await screen.findByText("Edit profile")).toBeTruthy();
+    expect(screen.queryByText("+96170123456")).toBeNull();
+    expect(screen.queryByText("Contact phone")).toBeNull();
     await fireEvent.press(screen.getByText("Edit profile"));
     expect(mockPush).toHaveBeenCalledWith("/my-details");
     expect(screen.getByText("Delete my account")).toBeTruthy();   // deletion unchanged and still there
   });
-  it("no phone yet: says it is needed to book, and offers to add it", async () => {
+  it("no phone yet: the header offers Add your details (the editor says the phone is needed to book)", async () => {
     mockDb.row = { name: "Rana", phone: null, sports: [] };
     await show();
-    expect(await screen.findByText("Not added yet. Needed to book a court.")).toBeTruthy();
-    expect(screen.getByText("Add your details")).toBeTruthy();
+    expect(await screen.findByText("Add your details")).toBeTruthy();
+    await fireEvent.press(screen.getByText("Add your details"));
+    expect(mockPush).toHaveBeenCalledWith("/my-details");
+  });
+  it("no name yet: the hint is in the green header", async () => {
+    mockDb.row = { name: null, phone: "+96170123456", sports: [] };
+    await show();
+    const hint = await screen.findByTestId("profile-name-hint");
+    expect(within(screen.getByTestId("profile-account")).getByTestId("profile-name-hint")).toBe(hint);
   });
 });
 
