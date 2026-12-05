@@ -64,6 +64,7 @@ for p in $platforms; do
   id=${by_platform[$p]:-}
   if [ -z "$id" ]; then problems+=("No approved $p build was named."); continue; fi
   j=/tmp/approved-$p.json
+  before=${#problems[@]}   # this build's own problems are counted from here (review 5 Dec: no "matches" if any)
   # each value, or a recorded problem (no subshell: every problem must reach the list)
   status=""; ch=""; appv=""; rt=""; fp=""
   for spec in "status|$ST" "ch|$CH" "appv|$AV" "rt|$RT" "fp|$FP"; do
@@ -85,8 +86,11 @@ for p in $platforms; do
   if [ -n "${FINGERPRINT_CMD:-}" ]; then hash=$($FINGERPRINT_CMD "$p"); else hash=$(npx expo-updates fingerprint:generate --platform "$p" | jq -r .hash); fi
   if [ -z "$hash" ] || [ "$hash" = null ]; then problems+=("Could not compute this code's $p fingerprint.")
   elif [ -n "$fp" ] && [ "$fp" != "$hash" ]; then problems+=("This code's $p fingerprint $hash differs from approved build $id ($fp): it would not be safe on that build.")
-  elif [ -n "$fp" ]; then echo "$p: matches approved build $id (channel $channel, version and runtime $version, fingerprint $hash)"
   fi
+  # Only when EVERY check of this build passed (status, channel, version, runtime and fingerprint): a fingerprint that
+  # agrees while another field fails is not a match, and must never be printed as one.
+  if [ ${#problems[@]} -eq "$before" ]; then echo "$p: matches approved build $id (channel $channel, version and runtime $version, fingerprint $hash)"
+  else echo "$p: approved build $id does NOT match (see the errors below)"; fi
 done
 
 if [ ${#problems[@]} -gt 0 ]; then

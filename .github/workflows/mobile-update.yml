@@ -68,6 +68,15 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: .github/scripts
+      # review 5 Dec (run #63): every required input is checked first, here, with no secret and before approval, so a
+      # wrong run never reaches the step that writes the app's EAS settings
+      - name: Inputs are complete and well-formed
+        env:
+          ACTION: ${{ inputs.action }}
+          PLATFORM: ${{ inputs.platform }}
+          APPROVED: ${{ inputs.approved_builds }}
+          GROUP: ${{ inputs.group }}
+        run: bash .github/scripts/update-inputs.sh "$ACTION" "$PLATFORM" "$APPROVED" "$GROUP"
       - name: App, branch and secret placement
         env:
           APP: ${{ inputs.app }}
