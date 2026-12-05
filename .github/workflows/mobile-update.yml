@@ -121,6 +121,7 @@ jobs:
           STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          LIVE_CRASH_REPORTING: ${{ vars.LIVE_CRASH_REPORTING }}   # live/pilot crash reporting: only "on" turns it on
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: bash ../.github/scripts/eas-app-env.sh "${{ inputs.app }}"
 
