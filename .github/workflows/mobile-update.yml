@@ -6,7 +6,8 @@ name: Mobile update (Expo)
 # database). "production" is first used in M5, only by republishing an update tested on preview.
 #
 #   publish                 checks, then publishes the current code as a new update
-#   rollback-to-previous    re-publishes an earlier update (paste its group ID from the run summary)
+#   rollback-to-previous    re-publishes an earlier update for ONE platform (paste that platform's group ID from the run summary;
+#                           every update is one group per platform, so a full rollback is two runs: ios, then android)
 #   rollback-to-built-in    tells phones to run the code that was inside their installed build
 #
 # After any of these, the phone needs two launches: the first downloads, the second runs it.
@@ -39,7 +40,7 @@ on:
         type: string
         required: false
       group:
-        description: "rollback-to-previous only: the update group ID to bring back"
+        description: "rollback-to-previous only: the update group ID to bring back, for ONE platform (each published update is one group per platform; run once per platform)"
         type: string
         required: false
       message:
@@ -249,9 +250,9 @@ jobs:
           if [ -z "$GROUP" ]; then echo "::error::Paste the group ID of the update to bring back."; exit 1; fi
           # Only one of this app's own updates: republish otherwise keeps the group's own branch,
           # so a live group ID pasted into a staging run would land on the live app.
+          # and only the platform this run rolls back: every update is one group per platform (OTA 1: two groups)
           eas update:view "$GROUP" --json > /tmp/group.json
-          branches=$(jq -r '[.[].branch] | unique | join(",")' /tmp/group.json)
-          if [ "$branches" != "$CHANNEL" ]; then echo "::error::Group $GROUP is on '${branches:-unknown}', not on this app's channel $CHANNEL. Nothing done."; exit 1; fi
+          bash ../.github/scripts/rollback-group-check.sh "$CHANNEL" "$PLATFORM" /tmp/group.json
           eas update:republish --group "$GROUP" --destination-branch "$CHANNEL" --platform "$PLATFORM" \
             --message "${MESSAGE:-Rollback to $GROUP}" --non-interactive --json > /tmp/update.json
           echo "## Rolled $CHANNEL back to group $GROUP" >> "$GITHUB_STEP_SUMMARY"
