@@ -12,6 +12,7 @@ import { useMyLevels } from "../../lib/games";
 import { levelLabel } from "@shared/levels";
 import { sportName } from "../../lib/days";
 import { LevelSheet } from "../../components/LevelSheet";
+import { ScreenTitle } from "../../components/ScreenTitle";
 import { Chip } from "../../components/Chip";
 import { installedVariant as appVariant } from "../../lib/appIdentity";
 import { TEST_BUILD } from "../../lib/testBuild";
@@ -109,6 +110,7 @@ export default function Profile() {
     // Nov, and the report sheets, A17 F1). "handled": a tap on Confirm while the keyboard is open presses it at once.
     <KeyboardAware testID="profile-keyboard">
     <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" testID="profile-page">
+      <ScreenTitle title={session.status === "signed-out" ? "Sign in" : "Profile"} />
       {session.status === "loading" ? (
         <Loading label="Checking sign-in" />
       ) : session.status === "signed-out" ? (
@@ -117,14 +119,28 @@ export default function Profile() {
           <SignInPrompt title="Your profile" body="Sign in to set your levels, see your activity and manage your account." />
         </>
       ) : (
-        <View style={styles.card}>
+        <>
+        {/* The account card (approved 4 Dec, as the website's account menu): who is signed in, Edit profile and Sign out at the top. */}
+        <View style={styles.account} testID="profile-account">
           <View style={styles.who}>
             <MyPhoto userId={session.session.user.id} name={shownName ?? email} style={styles.avatar} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.name} numberOfLines={2}>{shownName ?? "Signed in"}</Text>
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} selectable numberOfLines={1}>{email ?? "your account"}</Text>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.signedInAs} selectable>{`Signed in as ${email ?? "your account"}`}</Text>
             </View>
           </View>
+          <View style={styles.accountActions}>
+            <Pressable accessibilityRole="button" onPress={() => router.push("/my-details")} testID="profile-edit-details"
+                       style={({ pressed }) => [styles.accountButton, styles.accountPrimary, pressed && { opacity: 0.85 }]}>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.accountPrimaryText}>{missing.length ? "Add your details" : "Edit profile"}</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={signOut} testID="profile-signout"
+                       style={({ pressed }) => [styles.accountButton, styles.accountQuiet, pressed && { opacity: 0.85 }]}>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.accountQuietText}>{busy ? "Signing out…" : "Sign out"}</Text>
+            </Pressable>
+          </View>
+        </View>
+        <View style={styles.card}>
           <ProfilePhotoActions key={session.session.user.id} userId={session.session.user.id} />
           <View style={styles.detailRows} testID="profile-details">
             <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Contact phone</Text>
@@ -135,12 +151,9 @@ export default function Profile() {
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.missing}>Add your name. Clubs see it on your bookings.</Text>
             ) : null}
           </View>
-          <Button label={missing.length ? "Add your details" : "Edit your details"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-edit-details" />
           <ConnectApple key={session.session.user.id} user={session.session.user} />
-          <Button label="Sign out" variant="secondary" busy={busy} onPress={signOut} />
-          <Button label={SIGN_OUT_ALL.button} variant="quiet" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
-          {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
         </View>
+        </>
       )}
       {userId ? (
         <>
@@ -176,14 +189,20 @@ export default function Profile() {
         <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Help & Feedback</Text>
         <Icon name="chevronRight" size={20} color={color.muted} />
       </Pressable>
-      {session.status === "signed-in" && safety.available ? (
-        <>
-          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>Blocked players</Text>
-          <BlockedPlayers />
-        </>
-      ) : null}
       {session.status === "signed-in" ? (
         <>
+          {/* Account and privacy: signing out everywhere, blocked players and deleting the account. */}
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section} accessibilityRole="header">Account and privacy</Text>
+          <View style={styles.card}>
+            <Button label={SIGN_OUT_ALL.button} variant="secondary" disabled={busy} onPress={signOutEverywhere} testID="profile-signout-all" />
+            {allProblem ? <AlertText maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.problem} accessibilityRole="alert">{allProblem}</AlertText> : null}
+          </View>
+          {safety.available ? (
+            <>
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>Blocked players</Text>
+              <BlockedPlayers />
+            </>
+          ) : null}
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>Delete account</Text>
           <DeleteAccount />
         </>
@@ -253,11 +272,20 @@ export default function Profile() {
 
 const styles = StyleSheet.create({
   who: { flexDirection: "row", alignItems: "center", gap: space.md },
-  avatar: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.night, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: color.red },
+  avatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.35)" },
+  account: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.lg },
+  signedInAs: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.onDarkMuted },
+  accountActions: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
+  accountButton: { flexGrow: 1, flexBasis: 130, minHeight: 48, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
+  accountPrimary: { backgroundColor: color.card },
+  accountPrimaryText: { fontFamily: font.semibold, fontSize: 16, color: color.cedar },
+  // Sign out: the agreed red outline (Paul, 4 Dec), white words on the dark card (the outline is a graphic; the words stay 15:1).
+  accountQuiet: { borderWidth: 1.5, borderColor: color.red },
+  accountQuietText: { fontFamily: font.semibold, fontSize: 16, color: color.onDark },
   initials: { fontFamily: font.display, fontSize: 20, color: color.onDark },
-  name: { fontFamily: font.display, fontSize: 20, lineHeight: 25, color: color.ink },
+  name: { fontFamily: font.display, fontSize: 22, lineHeight: 27, color: color.onDark },
   page: { flex: 1, backgroundColor: color.ground },
-  content: { padding: space.xl, gap: space.md, paddingBottom: space.xxxl },
+  content: { padding: space.xl, paddingTop: 0, gap: space.md, paddingBottom: space.xxxl },
   card: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: space.lg, gap: space.md },
   section: { ...text.label, color: color.muted, marginTop: space.md },
   label: { ...text.caption, color: color.muted },

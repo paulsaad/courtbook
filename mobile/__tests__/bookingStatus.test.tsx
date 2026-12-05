@@ -19,9 +19,9 @@ describe("rowStatus (display only)", () => {
     ["cancelled booking (past)", { ...base, ...past, status: "cancelled" }, "cancelled", "Cancelled"],
     ["finished confirmed booking", { ...base, ...past }, "past", "Completed"],
     ["no-show", { ...base, ...past, status: "no_show" }, "past", "No-show"],
-    ["game you are in", { ...base, kind: "match", status: "open", role: "accepted" }, "confirmed", "You're in"],
+    ["game you are in", { ...base, kind: "match", status: "open", role: "accepted" }, "confirmed", "Joined"],
     ["game you organise", { ...base, kind: "match", status: "closed", role: "organizer" }, "confirmed", "You're organising"],
-    ["game request waiting", { ...base, kind: "match", status: "open", role: "pending" }, "waiting", "Waiting for the organiser"],
+    ["game request waiting", { ...base, kind: "match", status: "open", role: "pending" }, "waiting", "Requested"],
     ["cancelled game", { ...base, kind: "match", status: "cancelled", role: "accepted" }, "cancelled", "Cancelled"],
     ["finished game", { ...base, ...past, kind: "match", status: "closed", role: "accepted" }, "past", "Played"],
   ] as const)("%s", (_n, r, tone, label) => {
@@ -34,16 +34,18 @@ const flat = (s: unknown) => StyleSheet.flatten(s as never) as Record<string, un
 describe("Row shows colour and words", () => {
   it.each([
     ["confirmed", base, "Confirmed", color.cedar],
-    ["cancelled", { ...base, status: "cancelled" }, "Cancelled", color.danger],
-    ["past", { ...base, ...past }, "Completed", color.line],
+    ["cancelled", { ...base, status: "cancelled" }, "Cancelled", color.ground],
+    ["past", { ...base, ...past }, "Completed", color.ground],
   ] as const)("%s", async (_n, r, word, edge) => {
     await render(<Row r={r as AgendaRow} now={NOW} />);
     expect(screen.getByText(word)).toBeTruthy();
     expect(flat(screen.getByTestId("row-edge").props.style).backgroundColor).toBe(edge);
     expect(screen.getByRole("button").props.accessibilityLabel).toContain(word);
   });
-  it("cancelled uses the error red, never the brand red (design rule)", () => {
-    expect(TONE.cancelled.edge).toBe(color.danger);
+  it("cancelled: red only as the pill's text (#CC0000 on its tint), never a fill or the brand red (standards v1)", () => {
+    expect(TONE.cancelled.text).toBe(color.redInk);
+    expect(TONE.cancelled.fill).toBe(color.cancelledSoft);
+    expect(Object.values(TONE).flatMap((t) => [t.edge, t.fill])).not.toContain(color.redInk);
     expect(Object.values(TONE).flatMap((t) => Object.values(t))).not.toContain(color.red);
   });
 });

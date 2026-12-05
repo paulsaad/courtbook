@@ -14,7 +14,7 @@ import type { ClubGameRow, OpenGameRow } from "../../lib/gameTypes";
  * the game's state (match_board also returns the player's own full, private and paused games).
  */
 export function clubGameLabel(r: ClubGameRow): string | undefined {
-  if (r.i_organize) return "Organiser";
+  if (r.i_organize) return "You're organising";   // agreed terms (Paul, 4 Dec)
   if (r.my_status === "accepted") return "Joined";
   if (r.my_status === "pending") return "Requested";
   if (r.status === "closed") return r.closed_reason === "full" ? "Full" : r.closed_reason === "no_court" ? "Court cancelled" : "Private";
@@ -44,7 +44,7 @@ export function ClubGames({ clubId, signedIn, bottom }: { clubId: string; signed
                 refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}>
       <Text variant="caption">{`Open games and yours, the next ${CLUB_GAMES_DAYS} days`}</Text>
       {rows.length === 0 ? (
-        <Empty title="No games at this club yet" body="See games at every club on Find a game." action="Find a game" onAction={() => router.push("/games")} />
+        <Empty title="No games at this club yet" body="See games at every club on Find a game." action="Find a game" onAction={() => router.navigate("/games")} />
       ) : rows.map((r) => (
         <View key={r.match_id}>
           <GameCard row={asCardRow(r)} label={clubGameLabel(r)} onPress={() => router.push({ pathname: "/game/[id]", params: { id: r.match_id } })} />

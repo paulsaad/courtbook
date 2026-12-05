@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
   remove: { minHeight: TOUCH, minWidth: TOUCH, justifyContent: "center", paddingHorizontal: space.sm },
   removeText: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
   privacy: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: "#F7F4ED" },
-  quote: { borderLeftWidth: 2, borderLeftColor: color.red, paddingLeft: space.md, paddingVertical: space.xs },
+  quote: { borderLeftWidth: 2, borderLeftColor: color.cedar, paddingLeft: space.md, paddingVertical: space.xs },
   quoteText: { fontFamily: font.regular, fontSize: 16, lineHeight: 22, color: color.ink },   // not italic: see lib/fonts.ts
   detailsCard: { backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, paddingHorizontal: space.lg },
   detailRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md, rowGap: space.xs, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: "#EEEAE1", minHeight: TOUCH },
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
   bar: { backgroundColor: color.card, borderTopWidth: 1, borderTopColor: color.line, paddingHorizontal: space.lg, paddingTop: space.md, gap: space.xs },
   barRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md },
   barSpots: { flexShrink: 0 },
-  barSpotsText: { fontFamily: font.score, fontSize: 22, lineHeight: 26, color: color.red, textTransform: "uppercase" },
+  barSpotsText: { fontFamily: font.score, fontSize: 22, lineHeight: 26, color: color.ink, textTransform: "uppercase" },
   notice: { flex: 1, minWidth: 200, flexDirection: "row", alignItems: "flex-start", gap: space.sm, paddingVertical: space.sm },
   secondaryRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg },
   secondary: { minHeight: TOUCH, justifyContent: "center", paddingHorizontal: space.sm },

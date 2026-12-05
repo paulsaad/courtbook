@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { isMissingFunction } from "./safety";
+import { cacheGeneration } from "./cacheGeneration";
 
 /**
  * 18+ (0080). Asked once, before player activity. Kept: the answer and when it was given (nothing else).
@@ -33,8 +34,10 @@ export async function confirmAge(rpc: Rpc = defaultRpc): Promise<string | null> 
 export function useConfirmAge() {
   const qc = useQueryClient();
   return async () => {
+    const gen = cacheGeneration();
     const problem = await confirmAge();
-    if (!problem) qc.setQueryData(ageKey, "confirmed" satisfies AgeState);
+    // only for the account that asked: after a switch the answer belongs to someone else
+    if (!problem && gen === cacheGeneration()) qc.setQueryData(ageKey, "confirmed" satisfies AgeState);
     return problem;
   };
 }

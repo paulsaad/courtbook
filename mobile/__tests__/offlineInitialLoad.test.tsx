@@ -61,7 +61,7 @@ type Case = {
 };
 const CASES: Case[] = [
   { name: "Bookings", Screen: Bookings, offline: "Connect to the internet to see your bookings.", spinner: "Loading your bookings",
-    read: () => expect(rpc).toHaveBeenCalledWith("my_agenda"), ready: () => screen.findByText("No bookings yet") },
+    read: () => expect(rpc).toHaveBeenCalledWith("my_agenda"), ready: () => screen.findByText("No upcoming bookings or games") },
   { name: "Booking detail", Screen: Booking, params: { id: "b1" }, offline: "Connect to the internet to see this booking.", spinner: "Loading your booking",
     read: () => expect(from).toHaveBeenCalledWith("bookings"), ready: () => screen.findByText("Booking not found") },
   { name: "Activity", Screen: Activity, offline: "Connect to the internet to see your activity.", spinner: "Loading activity",
@@ -106,7 +106,7 @@ describe("online: unchanged", () => {
     expect(await screen.findByLabelText("Loading your bookings")).toBeTruthy();
     expect(screen.queryByText("You're offline")).toBeNull();
     await act(async () => { answer({ data: [], error: null }); });
-    expect(await screen.findByText("No bookings yet")).toBeTruthy();
+    expect(await screen.findByText("No upcoming bookings or games")).toBeTruthy();
   });
 });
 

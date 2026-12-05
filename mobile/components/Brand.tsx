@@ -1,4 +1,4 @@
-import { Image, StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "./Text";
 import { color, font } from "../lib/theme";
 import { installedVariant as appVariant } from "../lib/appIdentity";
@@ -14,6 +14,43 @@ import { APP_NAME } from "../lib/brand";
 export const WEBSITE_LOGO = require("../assets/brand/website-logo.png");
 export const LOGO_LIGHT = require("../assets/brand/logo-light.png");
 export const WEBSITE_LOGO_RATIO = 1000 / 260;
+/** The canonical standalone emblem pair (brand/exports.py, Paul 4 Dec): emerald ring for light surfaces, white for dark. */
+export const EMBLEM_LIGHT = require("../assets/brand/emblem-on-light.png");
+export const EMBLEM_DARK = require("../assets/brand/emblem-on-dark.png");
+export const EMBLEM_RATIO = 512 / 434;   // both files: the emblem's own width to height
+
+/** The standalone emblem at its own proportions (never stretched). Decorative: the screen names MatchSlot in text. */
+export function Emblem({ width, dark = false }: { width: number; dark?: boolean }) {
+  return (
+    <Image source={dark ? EMBLEM_DARK : EMBLEM_LIGHT} style={{ width, height: Math.round(width / EMBLEM_RATIO) }}
+           resizeMode="contain" accessible={false} importantForAccessibility="no" testID={dark ? "brand-emblem-dark" : "brand-emblem"} />
+  );
+}
+
+/**
+ * Home header (approved 4 Dec, reference for the website): the standalone emblem at 120 dp, then MatchSlot (Inter Bold,
+ * emerald) above the official slogan FIND • BOOK • PLAY (SemiBold capitals, red separators). Keep these proportions.
+ */
+export function HomeBrand({ size = 120 }: { size?: number }) {
+  // Narrow screens and large text stack the name under the emblem; the emblem itself keeps its size (review, 4 Dec).
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 360 || fontScale >= 1.3;
+  return (
+    <View style={[styles.homeRow, stacked && styles.homeStacked]} accessible accessibilityRole="header" accessibilityLabel={`${APP_NAME}. Find, book, play.`} testID={stacked ? "home-brand-stacked" : "home-brand"}>
+      <Emblem width={size} />
+      <View style={[{ flexShrink: 1, gap: 6 }, stacked && styles.homeStackedText]}>
+        <Text style={[styles.name, stacked && { textAlign: "center" }]}>{APP_NAME}</Text>
+        {/* the slogan's separators are red marks (graphics), not red text */}
+        <View style={[styles.sloganRow, stacked && { justifyContent: "center" }]} accessible={false}>
+          <Text style={styles.slogan}>FIND</Text><View style={styles.dot} /><Text style={styles.slogan}>BOOK</Text><View style={styles.dot} /><Text style={styles.slogan}>PLAY</Text>
+        </View>
+        {appVariant === "staging" && (
+          <View style={[styles.staging, { alignSelf: stacked ? "center" : "flex-start" }]} accessibilityLabel="Staging app, test database"><Text style={styles.stagingText}>STAGING</Text></View>
+        )}
+      </View>
+    </View>
+  );
+}
 
 /** Home header: the horizontal MatchSlot logo on its own dark tile, plus the staging marker in the staging app. */
 export function Brand({ width = 240 }: { width?: number }) {   // review 3 Dec: about 28% larger than the first 188
@@ -53,6 +90,14 @@ export function BrandLogo({ size = 120 }: { size?: number }) {
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
   logo: { borderRadius: 10, backgroundColor: color.night },
+  homeRow: { flexDirection: "row", alignItems: "center", gap: 16 },
+  // Stacked (narrow or large text, review 4 Dec): emblem, name and slogan centred on one vertical axis, evenly spaced.
+  homeStacked: { flexDirection: "column", alignItems: "center", alignSelf: "stretch", gap: 12 },
+  homeStackedText: { alignItems: "center" },
+  name: { fontFamily: font.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: color.cedar },
+  sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 10 },
+  slogan: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 2.9, marginRight: -2.9, color: color.cedar },
+  dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: color.red },
   staging: { backgroundColor: color.warnSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
   stagingText: { fontFamily: font.bold, fontSize: 12, letterSpacing: 0.8, color: color.warnInk },
 });

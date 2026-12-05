@@ -7,6 +7,8 @@
  * A first load that fails is still an error page with Try again.
  */
 jest.setTimeout(20_000);
+// The name rule has its own tests (nameGate.test.tsx); here the account has a name.
+jest.mock("../components/NameSheet", () => ({ useNameGate: () => ({ check: () => true, sheet: null }) }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { getUser: jest.fn(), onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
 const mockParams = { current: {} as Record<string, string> };
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams.current }));

@@ -67,3 +67,11 @@ describe("booking screen: what a pay-at-desk booking says about paying (N5)", ()
     expect(screen.queryByText("Paid")).toBeNull();
   });
 });
+
+describe("a missing court price is never shown as $0 (review, 4 Dec)", () => {
+  it.each([null, 0])("price %s at a desk club: the payment row says 'At the club', no $0", async (p) => {
+    await show({ ...booking(48), price_usd: p });
+    expect(screen.queryByText(/\$0/)).toBeNull();
+    expect(screen.getByText("At the club")).toBeTruthy();
+  });
+});
