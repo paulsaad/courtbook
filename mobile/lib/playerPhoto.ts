@@ -61,15 +61,6 @@ export const PHOTO_TEXT = {
   dailyCapReached: "Photo uploads are busy today. Please try again tomorrow. Your current photo hasn't changed.",
   // 403 before the one-time photo rules are accepted (accept_photo_rules)
   rulesRequired: "Please accept the photo rules first.",
-  // the rules (#254 contract, identical on web and app; wording pending Paul's and counsel's review)
-  rulesTitle: "Photo rules",
-  rulesAllowed: "Your profile photo can be almost anything: you, your sport, your team's logo, a pet, a landscape, a car or a cartoon. Normal sportswear and swimwear are fine.",
-  rulesNotAllowed: "Not allowed: nudity or sexually explicit material, graphic violence, hateful content or symbols, and political propaganda or political party symbols.",
-  rulesChecks: "Photos are checked automatically, but the check can't catch everything. Other players can report a photo, and we remove photos that break these rules.",
-  rulesAgree: "I agree",
-  rulesNotNow: "Not now",
-  rulesAccepted: "Thanks. Choose your photo again to upload it.",
-  rulesFailed: "We couldn't save your answer. Try again.",
   closed: "This account can't change its photo.",
   signedOut: "Sign in again, then try once more.",
   failed: "Your photo couldn't be saved. Your previous photo is unchanged. Try again.",
@@ -392,14 +383,3 @@ export function usePhotoChanged() {
   };
 }
 
-/**
- * The one-time photo rules (#254 contract: `accept_photo_rules`, the time is kept). Asked for when the route answers
- * 403 "Please accept the photo rules first."; the person then chooses the photo again (no automatic re-send: the route
- * counts every attempt). Sent with the signed-in account's own session, only if it is still the account that asked.
- */
-export async function acceptPhotoRules(rpc: (fn: string) => Promise<{ error: unknown }>, live: () => boolean = () => true): Promise<"accepted" | "failed" | "aborted"> {
-  if (!live()) return "aborted";
-  const r = await rpc("accept_photo_rules").catch((e: unknown) => ({ error: e }));
-  if (!live()) return "aborted";
-  return r.error ? "failed" : "accepted";
-}
