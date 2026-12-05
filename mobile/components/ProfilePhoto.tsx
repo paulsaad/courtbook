@@ -8,10 +8,11 @@ import { AlertText, Text } from "./Text";
 import { initials } from "../lib/profile";
 import { color, font, radius, space, MAX_FONT_SCALE } from "../lib/theme";
 import {
-  liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
+  acceptPhotoRules, liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
   type Prepared, type RemoveDeps, type UploadDeps,
 } from "../lib/playerPhoto";
 import { deleteTemp, pickSquarePhoto } from "../lib/photoPicker";
+import { supabase } from "../lib/supabase";
 
 /**
  * B3: my own picture on Profile (initials when none), in the existing round frame. With pre-approval (0111) the owner
@@ -86,8 +87,10 @@ export function ProfilePhotoHeader({ userId, name, avatarStyle, actions }: {
  * cannot reach another account even if the stored session changes while it is in flight. One operation at a time,
  * from the first tap (a ref, not the busy state, which only takes effect a render later).
  */
-export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, onBusy }: {
+export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, onBusy, rulesRpc }: {
   userId: string;
+  /** Tests only: accept_photo_rules. */
+  rulesRpc?: (fn: string) => Promise<{ error: unknown }>;
   /** Told when an upload or removal starts and ends (the photo sheet keeps itself open meanwhile). */
   onBusy?: (busy: boolean) => void;
   pick?: () => Promise<Prepared | null>;
@@ -147,11 +150,26 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
       if (!live() || ("aborted" in r && r.aborted)) return;
       changed();                                                    // whatever happened, the server's version is read again
       setBusy(null);
-      if (r.ok) setSaid({ ok: true, text: r.state === "pending" ? PHOTO_TEXT.pending : PHOTO_TEXT.saved }); else setSaid({ ok: false, text: r.message });
+      if (r.ok) setSaid({ ok: true, text: r.state === "pending" ? PHOTO_TEXT.pending : PHOTO_TEXT.saved });
+      else if ("rulesRequired" in r && r.rulesRequired) askRules(live);
+      else setSaid({ ok: false, text: r.message });
     } finally {
       removeTemp(file?.temp);
       if (live()) { running.current = false; setBusy((b) => (b === "upload" ? null : b)); }
     }
+  }
+
+  /** #254: the one-time rules; the answer belongs to the account and screen that asked (live). */
+  function askRules(live: () => boolean) {
+    Alert.alert(PHOTO_TEXT.rulesTitle, `${PHOTO_TEXT.rulesAllowed}\n\n${PHOTO_TEXT.rulesNotAllowed}\n\n${PHOTO_TEXT.rulesChecks}`, [
+      { text: PHOTO_TEXT.rulesNotNow, style: "cancel", onPress: () => { if (live()) setSaid({ ok: false, text: PHOTO_TEXT.rulesRequired }); } },
+      { text: PHOTO_TEXT.rulesAgree, onPress: async () => {
+        if (!live()) return;
+        const out = await acceptPhotoRules(rulesRpc ?? ((fn) => supabase.rpc(fn) as unknown as Promise<{ error: unknown }>), live);
+        if (out === "aborted" || !live()) return;
+        setSaid(out === "accepted" ? { ok: true, text: PHOTO_TEXT.rulesAccepted } : { ok: false, text: PHOTO_TEXT.rulesFailed });
+      } },
+    ]);
   }
 
   function confirmRemove() {
