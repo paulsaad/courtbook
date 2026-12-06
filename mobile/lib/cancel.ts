@@ -13,6 +13,8 @@ export const CANCEL_MESSAGES = {
   uncertain: "We couldn't confirm the cancellation yet. We'll check your booking as soon as you're back online.",
   checking: "Checking your booking…",
   stillActive: "Your booking is still active. It was not cancelled. You can try again.",
+  /** M1: the server refused because the booking is not this account's (not_found after 0126, forbidden before) */
+  notYours: "This booking isn't in your account. Nothing was cancelled.",
 } as const;
 
 /**
@@ -74,6 +76,10 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
       // Already not active — most likely an earlier attempt of ours did go through. Show the truth.
       go("idle");
       return void check();
+    }
+    if (f.kind === "refused" && (f.reason === "not_found" || f.reason === "forbidden")) {
+      setProblem(CANCEL_MESSAGES.notYours);   // M1: both answers mean the same to the player; nothing is retried
+      return go("idle");
     }
     if (f.kind === "refused" || f.kind === "auth") {
       setProblem(f.message);

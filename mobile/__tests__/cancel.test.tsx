@@ -134,6 +134,15 @@ describe("M1: a cancellation is bound to the account that confirmed it", () => {
     expect(view.result.current.phase).toBe("idle");
     expect(read).not.toHaveBeenCalled();
   });
+  it.each(["not_found", "forbidden"])("the server answers %s (not this account's booking): 'isn't in your account', no retry", async (code) => {
+    rpc.mockResolvedValueOnce({ error: { message: code, code: "P0001" } });
+    const { view, read } = await setup([]);
+    await act(async () => { await view.result.current.submit("u1"); });
+    expect(view.result.current.problem).toBe(CANCEL_MESSAGES.notYours);
+    expect(view.result.current.phase).toBe("idle");
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+  });
   it("only the player path is ever sent (p_club_caused false)", async () => {
     rpc.mockResolvedValueOnce({ error: null });
     const { view } = await setup(["cancelled"]);
