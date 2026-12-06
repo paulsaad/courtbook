@@ -1,4 +1,4 @@
-# MatchSlot 0.8.0 — FINAL consolidated plan for independent review, revision 3 (Aux + Main, 6 Dec, late night): defects, read rules, booking confirmations, native push, app-icon badges, profile photos
+# MatchSlot 0.8.0 — FINAL consolidated plan for independent review, revision 4 (Aux + Main, 6 Dec, late night): defects, read rules, booking confirmations, native push, app-icon badges, profile photos
 
 **Status: for independent review (ChatGPT) before any implementation.**
 - Nothing is implemented, merged, migrated, built or published.
@@ -7,7 +7,13 @@
   - Paul's instructions of 6 Dec, late night: offline sign-out and ownership (§3.2), platform behaviour verified (§3.8), safety non-interference (§3.9), recommended product decisions (§0.3);
   - the updated register (§11).
 - The club-management review is a **separate track**, outside 0.8.0 scope: project doc "Club management access in the native app: review and register".
-- **[Main to confirm]** marks backend points not yet confirmed by Main; all are listed in §12.
+- **Revision 4 (Main)** answers every open point of §12, and applies ChatGPT's review A1, A2, A4 and A5:
+  - the Bell query corrected to Swedish time; timestamps treated as supporting evidence only (§2.1);
+  - the website's concrete read-rule defects and their fix (§2.4);
+  - badge dirty-marking made append-only, so it can never make a booking wait (§3.5, §3.9);
+  - photo costs (§7).
+
+  Every former **[Main to confirm]** point is answered in §12.
 - Code facts were checked on int `f701c52e` (0115–0122), OTA 2 `7025b722`, OTA 1 `f1918083` and the builds' bundle `5360fc01`.
 
 ## 0. Decisions
@@ -115,13 +121,64 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
   - an earlier Activity visit;
   - another session of the same account (the website, or the other phone signed in as the organiser).
 - T2–T5 delay a number but never make a notice read.
-- **Leading hypothesis:** T1, by Main's v3 sequence. Post game → the app is left on the new game's page → the request arrives → the app reopens on that page → the page marks the game's notices within seconds.
-- **Decisive data (Main):** Main v3's read-only query, for the 18:00–19:00 join requests, gives created, read, seconds until read, version, "marked together" counts, kinds and games, and queued.
-  - Read ≈ 18:24 with exactly one game marked together → T1.
-  - Several games marked together → Activity.
-  - Read empty → a display defect.
-  - Queued > 0 → T5 involved.
-- Main is to run it, or guide Paul to run it in the staging SQL editor (times and counts only).
+- **What can set `read_at` (revision 4, ChatGPT's A2):** a `mark_notices_read_v` call from any signed-in session of that account. That includes the app's game page or Activity, the website's game page or Bell page (both mark on page load today, §2.4), or another phone.
+- **The timestamps are supporting evidence, not proof of the screen or device.**
+  - The database records when a notice was read, and which notices were marked in the same transaction (identical `read_at`).
+  - It does not record which session, device or screen marked them.
+  - A "1 notice, 1 game, seconds after the 18:24 reopening" pattern fits the app's game page, but equally an open website game page or another device.
+  - Main's earlier hypothesis that the app's game page did it is therefore a **candidate, not a conclusion**.
+- **Stronger evidence (optional):** Supabase's API gateway logs (7 days) show the time and user agent of each `mark_notices_read_v` request. The iPhone app, the Galaxy app and the website's server differ, so the logs show **which client** marked it, still not which screen.
+- **Which screen** can only come from app-side diagnostics, which 0.7.0 does not record. 0.8.0 adds them (below), plus read provenance (below).
+- **The 18:23 cause cannot be proven retrospectively.** The fixes below cover every candidate.
+- **The tests were run in Sweden.** All times are Europe/Stockholm (UTC+1 in December).
+  - **Correction:** Main's v3 query filtered 18:00–19:00 at a fixed +02:00 (Beirut). That is 17:00–18:00 in Sweden, so it would have **missed both requests**.
+  - Corrected query below. It was tested on a local replica built from int `f701c52e`. It only reads, and returns times and counts (no names, e-mails, messages or IDs).
+
+**How Paul runs it:** Supabase → the **staging** project → **SQL Editor** → **New query** → paste → **Run** → send a screenshot.
+
+```sql
+-- MatchSlot staging, READ ONLY: this only reads (select); it changes nothing.
+-- Join requests created on 6 Dec 2026 between 17:30 and 19:30 Swedish time (Europe/Stockholm).
+-- Shows times and counts only: no names, e-mails, messages or IDs.
+with test_window as (
+  select timestamp '2026-12-06 17:30' at time zone 'Europe/Stockholm' as t0,
+         timestamp '2026-12-06 19:30' at time zone 'Europe/Stockholm' as t1
+)
+select to_char(n.created_at at time zone 'Europe/Stockholm', 'HH24:MI:SS')   as created_sweden,
+       to_char(n.read_at    at time zone 'Europe/Stockholm', 'HH24:MI:SS')   as read_sweden,
+       round(extract(epoch from (n.read_at - n.created_at)))::int           as seconds_until_read,
+       n.rev                                                                 as version,
+       (select count(*) from notifications m
+         where m.profile_id = n.profile_id and m.read_at = n.read_at)        as read_in_same_transaction,
+       (select count(distinct m.match_id) from notifications m
+         where m.profile_id = n.profile_id and m.read_at = n.read_at)        as games_in_same_transaction,
+       (select count(*) from notice_outbox o
+         where o.kind = 'join_request' and o.match_id = n.match_id
+           and o.created_at between n.created_at - interval '2 minutes'
+                                and n.created_at + interval '2 minutes')     as queued_rows
+  from notifications n
+  cross join test_window w
+ where n.kind = 'join_request'
+   and n.created_at >= w.t0
+   and n.created_at <  w.t1
+ order by n.created_at;
+```
+
+**Reading it (consistent with / not consistent with; never a verdict on the screen):**
+
+| The 18:23 row shows | Consistent with | Not consistent with |
+|---|---|---|
+| read seconds after the 18:24 reopening; one notice, one game in that transaction | something that marked that game at that moment: the app's game page, an open website game page, another device | a late refresh (T2–T5); a list view |
+| several games in the same transaction | a list view: the app's Activity, or the website's Bell page | a single game page |
+| read empty | the row was unread: the missing dot would then be a separate display defect | any mark-read |
+| `queued_rows` > 0 | the retry queue was involved (T5) | — |
+
+**Read provenance for future incidents (Main, 0124) [Review]:**
+- `mark_notices_read_v` records `read_session` (the caller's auth session id, from the JWT) and `read_via` (a short client tag: `app-game`, `app-activity`, `web-game`, `web-bell`) on the rows it marks.
+- `read_via` is an **optional** parameter with a default. The function is replaced (dropped and re-created) rather than overloaded, so OTA 1, OTA 2 and the installed builds, which send only `p_items`, keep working; stage-compat checks this.
+- These fields are never shown to players or exported, and are cleared after 30 days.
+- A future "read but never seen" report is then **attributed from the database** instead of inferred.
+- 0124 also revokes the leftover direct `update (read_at)` grant on `notifications` (0103). Clients could otherwise mark read without version safety or provenance. No shipped client uses it (checked: `5360fc01`, `f1918083`, `7025b722`, website).
 - **The fixes below are planned whatever the result**: each closes a path that can occur.
 
 **Fixes in 0.8.0 (all small, app only):**
@@ -168,7 +225,7 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 
    - **Booking page:** booking notices are read when the booking summary is visible.
    - **Chat:** unchanged (the read-through of the newest message on screen).
-   - **Requests** are matched by `actor_id` = the requester. **[Main to confirm]** that it is set and readable.
+   - **Requests** are matched by `actor_id` = the requester (set and readable: confirmed, §12.2).
 3. **Activity never clears what was not seen.** Only rows that have been on screen (list viewability, same threshold) are marked. Rows below the fold stay unread, with their red dot, until scrolled into view. Opening Activity alone clears nothing else.
 4. **Highlight:**
    - a notice that is still unread when its content first appears, or arrives while it is shown, gets a "New" label and an emerald edge for that visit;
@@ -225,7 +282,7 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 - **Visibility timers:** a timer is bound to the (id, rev) on screen when it started. If the notice is refreshed while the timer runs, the timer restarts for the new version.
 - **Delivered notifications:** a clear request (a local read, or a silent sync) carries `r`, the rev that was read. The phone removes a delivered notification only if its own `r` ≤ that rev. A newer push for the same notice stays.
 - **Badge:** always the server's count after the read, never computed by subtracting on the phone.
-- **Push send:** the claim re-checks that the notice is still unread **at its current rev**. A send for an older rev that was overtaken is replaced by the newer one: unique per (device, notice, rev), collapse id per notice. **[Main to confirm]**
+- **Push send:** the claim re-checks that the notice is still unread **at its current rev**. A send for an older rev that was overtaken is replaced by the newer one: unique per (device, notice, rev), collapse id per notice (confirmed, §12.7).
 - **Website:** the same exact-version marking (§2.4).
 
 **R2 — Visibility read timers run only in the foreground, on the active screen.**
@@ -271,21 +328,45 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
   - a failing server → the retry schedule exactly as specified, then it stops;
   - no retries in the background.
 
-### 2.4 Website: the same read-state behaviour (Main) **[Main to confirm]**
-- Rules 1–7 of §2.2 and R1–R3 apply to the website:
-  - the game page marks by content seen, with the same per-kind map;
-  - Activity marks rows seen;
-  - marking is exact-version;
-  - timers run only while the tab is visible and focused;
-  - both counters refresh at once on reconnect and on the tab becoming visible;
-  - last counts are kept on failure;
-  - one Realtime channel per tab.
-- One shared description goes in `docs/notifications/CONTRACT.md` (a "read rules" section), referenced by both clients' tests.
-- **Acceptance:** §10 "Read rules" run on the website and the app together. Neither client clears what the other still shows as unread.
+### 2.4 Website: the same read-state behaviour (Main; confirmed, revision 4)
+
+**Today (int `f701c52e`) the website marks on page load, not on sight. These are defects against §2.2:**
+
+| # | Where | What it does today |
+|---|---|---|
+| W1 | `src/app/notifications/page.tsx:20-22` (the Bell page) | the **server render** marks every unread notice among the latest 50, including rows below the fold, before anything is shown |
+| W2 | `src/app/matches/[id]/page.tsx:50` → `markGameNoticesRead` (`src/lib/noticeRead.ts:16`) | the **server render** of a game page marks all of that game's unread non-chat notices, **including join requests**, whatever is on screen (the website's equivalent of T1) |
+| W3 | `src/app/matches/[id]/NoticesRead.tsx` | tells the tab bar what the server marked; it does not decide anything |
+
+**Change (Main, in the 0.8.0 candidate):**
+1. **Server renders mark nothing.** W1 and W2 are removed. `markGameNoticesRead` is deleted. The pages only read.
+2. **One client component, `SeenMarker`, used by the Bell page and the game page:**
+   - each notice's content (the §2.2 per-kind map) is observed with an `IntersectionObserver`, threshold 0.5;
+   - a 1 s timer starts only while `document.visibilityState === "visible"` and `document.hasFocus()`, and only for the signed-in user the page was rendered for (re-checked from the browser session before marking);
+   - the timer is bound to the notice's (id, rev). It is cancelled on blur, on the page being hidden, on scrolling away, on navigation and on a sign-out or account change (R2);
+   - marks are batched and sent as exact (id, rev) with `mark_notices_read_v` (`read_via` `web-bell` or `web-game`). Single-flight, with retries at 2, 8 and 30 s while visible, then stop (R3);
+   - a newer rev that arrives during the call stays unread (R1).
+3. **Join requests** on the game page are read only when the requester's row in "requests waiting" was seen (organiser view). They are matched by `actor_id`, which is already set by `notify` and readable by the recipient (checked).
+4. **Counters:** the tab bar re-reads both counts at once on `visibilitychange` → visible, on `online`, and on Realtime SUBSCRIBED. One channel per tab (already keyed on the account, `TabBar.tsx`). The last valid counts are kept on failure, with a retry after 5 s.
+5. **Highlight:** unread items get the "New" label for that visit, as in the app.
+
+**Tests (vitest + jsdom, with mocked `IntersectionObserver` and visibility):**
+- the server render marks nothing;
+- a row below the fold stays unread until scrolled into view for 1 s;
+- a hidden tab, a blur or an account change cancels the timer;
+- exact (id, rev): a newer rev stays unread;
+- a join request is read only by its row, not by opening the game;
+- a burst of triggers gives at most 2 count reads.
+
+**Contract:** one "read rules" section in `docs/notifications/CONTRACT.md`, referenced by both clients' tests.
+
+**Acceptance:** §10 "Read rules" run on the website and the app together. Neither client clears what the other still shows as unread.
+
+**Effort:** about 1 day of Main's work, inside the 3–3.5 days in §8.
 
 ## 3. Push notifications and icon badges (0.8.0)
 
-### 3.1 Interface (converged: Main v3 + R1) **[Main to confirm]**
+### 3.1 Interface (converged: Main v3 + R1; confirmed, §12.5)
 
 | Call / object | Shape | Who | Notes |
 |---|---|---|---|
@@ -333,8 +414,10 @@ No push for:
 | O7 | **Delayed or out-of-order pushes for another account:** a tap checks `p`; another account's payload opens Home and shows nothing. A foreground push for another account is dropped. On sign-out and switch, every delivered notification is removed and the badge set to 0 | opening the wrong account's content | guaranteed (app) |
 | O8 | **Android: hide another account's pushes before display.** Not done for alerts, so that delivery stays reliable (see §3.8) | — | **not adopted** for 0.8.0 |
 | O9 | **iOS: a Notification Service Extension** that checks a "signed out" flag and blanks the text | — | **not adopted** for 0.8.0 (a native extension; iOS cannot suppress an alert without a special Apple entitlement). Revisit if acceptance shows a need |
+| O10 | **OS unregistration at sign-out** (Main, revision 4): `Notifications.unregisterForNotificationsAsync()` right after the forget, before clearing the session. Apple names log-out as the use of `unregisterForRemoteNotifications`. The next sign-in registers again (a new token is possible and handled by `register`) | may stop delivery on that phone even while the server still holds the installation | **to verify [V6]**, offline, on both phones; kept only if re-registration after sign-in is reliable |
+| O11 | **Alert TTL 24 h** (Main, revision 4; replaces "default TTL", which is four weeks). Apple and Google drop an alert not delivered within 24 h; the Bell and Messages keep the item | bounds how long a stored or delayed push can still arrive, including after an offline sign-out | guaranteed (provider TTL). Trade-off: a phone offline for more than 24 h gets no banner for older events, and sees them in the app |
 
-**Remaining exposure after O1–O7:** a phone signed out while offline, left closed, can show the old account's **generic** lock-screen texts until it is next opened online, at most 30 days. It never shows names, message text or amounts. Tapping never opens the content. This is recorded as an **accepted pilot limitation**, for Paul's approval.
+**Remaining exposure after O1–O7, O11:** a phone signed out while offline, left closed, can show the old account's **generic** lock-screen texts until it is next opened online, at most 30 days. It never shows names, message text or amounts. Tapping never opens the content. This is recorded as an **accepted pilot limitation**, for Paul's approval.
 
 **Other cases:**
 
@@ -376,7 +459,7 @@ No push for:
   - otherwise a banner, and the counts refresh.
 - **Profile → Notifications:** three switches (Messages, Games, Bookings), the OS permission state, and one line: "Turning these off stops notifications on your phone. You still see everything in the app."
 
-### 3.4 Chat grouping without losing messages (P3f; **[Main to confirm]**)
+### 3.4 Chat grouping without losing messages (P3f; confirmed, §12.6)
 - One notification per conversation on the phone (collapse id `c:<match>`). Each new push **replaces** it (iOS `collapseId`, Android `tag`): "New message in your Padel game, Sat 20:00", or grouped "3 new messages in your Padel game, Sat 20:00". No message text, no names (D9).
 - **Throttle with a trailing send:**
   - at most one alerting push per conversation per 30 s;
@@ -390,7 +473,7 @@ No push for:
 **Principle:** every phone's badge converges on the server's count, Bell + Messages. The count is **computed at send time, never queued**.
 
 **Server:**
-- `badge_dirty(profile, due_at = now() + 2 s)` is upserted by cheap, exception-guarded triggers on:
+- **Dirty marking is append-only (revision 4, Main; replaces the per-account upsert of v3).** Exception-guarded triggers append a row to `push_events` (account, kind, notice/match, rev/seq, time) on:
   - a notice inserted, read or refreshed;
   - a message inserted (members except the sender);
   - a cursor advanced;
@@ -398,8 +481,12 @@ No push for:
   - a game cancelled;
   - a message hidden.
 
-  These triggers never fail the user's action.
-- **A badge pass, serialised per account:**
+  These triggers never fail the user's action, and **never wait**:
+  - `push_events` has no unique index and no foreign keys, so an insert cannot wait for another transaction.
+  - An upsert on one row per account (v3's `badge_dirty`) would make two concurrent transactions touching the same account wait on each other, inside a booking or a chat send.
+  - A foreign key would take a share lock on the profile row that `hold_slot` holds FOR UPDATE: the 0119 deadlock lesson.
+  - The badge pass coalesces the events per account, then prunes them.
+- **A badge pass, serialised per account** (`pg_try_advisory_xact_lock`: skips, never waits):
   1. compute the count once;
   2. send the alerts queued for this pass with `badge` and the generation `g` (monotonic per account);
   3. send a **badge sync** `{t:"r"}` to every enabled device that got no alert in this pass and whose `badge_sent` ≠ count.
@@ -442,6 +529,9 @@ No push for:
 - The badge pass of §3.5: dirty marking, per-account serialisation, generation `g`, badge syncs sent with **TTL 0** and `clear` carrying the revs read (R1).
 - Account closing deletes devices and pending pushes **when closing starts**.
 - `push_text` / `push_text_booking` without names (D9) and without amounts (D3).
+- `push_events` (append-only, no unique index, no foreign keys; §3.5) feeds the outbox and the badge pass.
+- Sender sessions run with `lock_timeout 1s` and `statement_timeout 10s`. Only one sender run at a time (`pg_try_advisory_lock`); the others exit at once.
+- Read provenance and the revoke of the direct `update (read_at)` grant (§2.1).
 - `push_health` (read-only):
   - items unsent after 2 min;
   - escalations;
@@ -464,7 +554,7 @@ No push for:
 
   A receipt pass runs 15+ min after sending.
 - A crash between Expo's answer and our record repeats at most one push per key; the collapse id makes the phone replace it.
-- Alerts: priority **high**, default TTL; badge syncs: TTL 0 (§3.8). Within Expo's limits: 100 per request, 600 per second.
+- Alerts: priority **high**, TTL **24 h** (O11); badge syncs: TTL 0 (§3.8). Within Expo's limits: 100 per request, 600 per second.
 - Kill switch `PUSH_ENABLED` (off until activation); the Expo token is a server-only Vercel variable.
 - Text only from `push_text` / `push_text_booking`; the chat texts of §3.4 need a `push_text` change.
 - Tokens are never logged.
@@ -500,8 +590,8 @@ Checked against Expo's push documentation, Expo's `expo-notifications` SDK refer
 
 | Layer | Guarantee | Test |
 |---|---|---|
-| Database | Booking and payment transactions only **write the notice**, as today. The 0123 trigger runs at commit inside an exception handler with NOWAIT locks; a failure queues the notice or records it, and the booking or payment still commits. Badge-dirty triggers are exception-guarded upserts. **No push or badge work runs inside a booking or payment transaction.** The exclusion constraint and one-transaction credit/booking rules are untouched | 0123 failure injection (booking committed); 0124 dirty-trigger failure (action committed); the existing booking-safety suites unchanged and green |
-| Sender | Runs after commit in its own route; it reads, it never writes bookings or payments | sender tests with booking tables read-only |
+| Database | Booking and payment transactions only **write the notice**, as today. The 0123 trigger runs at commit inside an exception handler with NOWAIT locks; a failure queues the notice or records it, and the booking or payment still commits. **Inside a booking or payment transaction, push code only appends a `push_events` row** (no unique index, no foreign keys, exception-guarded: it can neither fail nor wait) and a statement-level `pg_net` wake. All other push and badge work runs after commit, in the sender. The exclusion constraint and one-transaction credit/booking rules are untouched | 0123 failure injection (booking committed); 0124 dirty-trigger failure (action committed); the existing booking-safety suites unchanged and green |
+| Sender | Runs after commit in its own route. It reads; it never writes bookings, payments, fee charges, payouts or credit (no grants, no call to any booking or payment function). `lock_timeout 1s`, `statement_timeout 10s`, `SKIP LOCKED` claims, one run at a time. Push retries only resend a push | static test: the push functions' dependencies (`pg_depend` and the source) and the route's RPC list contain no booking or payment writer. Concurrency test: 50 bookings and 200 chat messages in parallel while the sender loops and Expo fails → zero lock waits on push objects; booking race suites identical with push on and off. Fault injection: `push_events` unwritable and `pg_net` absent → every action commits |
 | App: reserve, cancel, pay | Their flows do not read counts, Realtime, push state or the badge. The **strict** connectivity check immediately before sending and the retry token (`client_token`) are unchanged. The offline display fix (§5) changes only the warning and paused reads | existing reserve/cancel/pay tests unchanged; new tests: offline display states never relax the strict pre-send check |
 | App: taps and links | Opening a push only **navigates** to a screen. It never reserves, cancels, pays, accepts or marks anything. The payment-return route (`payment-return`) is not a push destination | routing tests: no action call on open |
 | App: Realtime and badge handlers | Invalidate reads and set the badge only; no writes besides mark-read | handler tests |
@@ -565,19 +655,58 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
 
 - Photo activation does **not** depend on 0.8.0: it is server configuration, and the 0.7.0 app handles every answer.
 - It can be scheduled independently once F1–F5 are done.
+**Remaining requirements and costs (Main, revision 4; details in `docs/profile-photo/VISION-AUTH.md` §3 and `VISION-CONFIG.md`):**
+
+**Decision for F1/F2:** how the website authenticates to Google.
+- **Recommended:** Workload Identity Federation. There is no stored key; the code is already on int (`src/lib/playerPhoto/googleAuth.ts`), inert until configured.
+- **Alternative:** an API key restricted to Vision.
+
+**In force today, in code and the database:**
+- one image × one feature (SafeSearch) per request;
+- 10 uploads an hour per account;
+- **500 screenings a day** in total, taken before the call;
+- no retries;
+- one switch pauses all uploads.
+
+**Google configuration (Paul, guided, each approved; never pasted in chat):**
+1. a screening-only project with billing linked;
+2. the Vision API only;
+3. federation (or the key);
+4. quotas lowered to the minimum;
+5. a **$10/month** budget with alerts at 50/90/100 %;
+6. the **billing kill switch** (budget → Pub/Sub → a small function that unlinks billing for this project only), tested first on a throwaway project.
+
+**Costs (Google's price list, checked 6 Dec):** SafeSearch is free for the first 1,000 images a month, then $1.50 per 1,000.
+
+| Case | Cost |
+|---|---|
+| Pilot: a few hundred photos a month | **$0** |
+| Our own daily cap reached every day (about 15,000 a month) | **about $21 a month** |
+| Kill-switch function, Pub/Sub, budget | inside the free tiers |
+| Storage of 640 px copies (Supabase), Vercel time | negligible |
+
+**Main's work before F6:**
+- the Vercel variables (staging);
+- calibration on the non-personal fixtures (`scripts/photo-screening-fixtures.mjs`);
+- tests green;
+- the 24-hour report rule (F4) with the admin hide path;
+- the privacy text (F5), for counsel.
+
+About half a day, outside the 0.8.0 build.
+
 
 ## 8. Sequence (each step separately authorized)
 
 | # | Step | Owner | Gate |
 |---|---|---|---|
 | 1 | 0.7.0 closed (A0–A21 done) | — | done |
-| 2 | **Bell incident classified** (§2.1): Main's `read_at` data for both requests | Main + Aux | Agreed and recorded on #279; the fixes go in 0.8.0 either way |
+| 2 | **Bell incident evidence** (§2.1): Paul runs the corrected Swedish-time query; optionally, the API-log check of which client marked it. Supporting evidence only | Paul, Main + Aux | Recorded on #279; the fixes go in 0.8.0 either way |
 | 3 | **Main confirms §12**; **this plan reviewed by ChatGPT**; corrections folded in; **Paul approves** and authorizes implementation | Main, ChatGPT, Paul | Written approval |
 | 4 | **Main, one integration candidate:** 0123 and 0124 (preflights, postchecks, undo), the sender inert, D9 admin, website read rules (§2.4). ChatGPT review; frozen | Main | Review passed |
 | 5 | **Aux, the 0.8.0 app branch** (§4), in parallel. ChatGPT review | Aux | Review passed |
 | 6 | **Compatibility:** stage-compat for 0.8.0 against 0124; OTA 1, OTA 2 and the installed builds at 0123/0124, all 0 missing, regressions and refusals | Main + Aux | CI green |
 | 7 | **Staging database:** backup verified, 0123, 0124, health; website deploy and deployed acceptance | Paul authorizes; Main runs | Own phrases |
-| 8 | **Configuration:** APNs key and Push capability; Firebase and FCM v1 key in EAS; Expo token in Vercel; webhook secret in Vault | Paul, guided | Separate approvals; never pasted in chat |
+| 8 | **Configuration:**<br>• APNs key and Push capability;<br>• Firebase and FCM v1 key in EAS;<br>• Expo token in Vercel;<br>• `pg_net` enabled and the webhook secret in Supabase Vault (staging) | Paul, guided | Separate approvals; never pasted in chat |
 | 9 | **0.8.0 staging builds**, Android and iOS (EAS), installed over 0.7.0 | Paul authorizes | Build guard green |
 | 10 | **Push on, staging only** (`PUSH_ENABLED`, webhook on) | Paul | — |
 | 11 | **Device acceptance** (§10) on the Galaxy A17 and iPhone 11, website alongside | Paul, with Aux's checklist | All pass |
@@ -587,7 +716,7 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
 **Critical-defect exception:** only a defect that blocks bookings or payments, or risks data, gets an immediate separate fix (an OTA on 0.7.0 or a hotfix migration), under its own authorization.
 
 **Effort:**
-- Main: about 3 days (0123, 0124, sender, D9, website read rules).
+- Main: about 3.5 days. That covers 0123, 0124 (devices and secret, events, outbox, badge model, provenance, grant revoke), the sender, D9 and the website read rules (about 1 day of it).
 - Aux: about 3.5–4 days.
 - Plus configuration, one build cycle and acceptance.
 
@@ -603,7 +732,9 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
   - unique sends under overlapping claims;
   - re-checks (read, blocked, chat access revoked, closing account, preferences per category);
   - the trailing chat send (no message lost; a fresh alert after a read);
-  - silent sync debounce;
+  - badge pass: coalescing, per-account serialisation, monotonic generation, TTL-0 syncs, heartbeat re-base;
+  - append-only events: never a lock wait inside a booking, payment or chat transaction (§3.9 concurrency and fault-injection tests);
+  - read provenance and the revoked direct `update (read_at)`;
   - health.
 - Sender:
   - mocked Expo (ok, `DeviceNotRegistered`, 429, 5xx, partial batch);
@@ -656,7 +787,7 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
 
 | # | Item | Source | Owner | Section | Dependencies | Status |
 |---|---|---|---|---|---|---|
-| X1 | Bell badge missing once for a join request: **intermittent**, already read at 18:23 | A20 | Aux (+ Main website) | §2 | Main's corrected database investigation | Root cause pending; fixes planned |
+| X1 | Bell badge missing once for a join request: **intermittent**, already read at 18:23 | A20 | Aux (+ Main website) | §2 | Paul runs the corrected Swedish-time query (§2.1) | Root cause not provable retrospectively; supporting evidence pending; fixes cover every candidate; provenance added for the future |
 | X2 | False "offline" warning on reopening (iPhone) | A20 and earlier reports | Aux | §5 | — (a Connection log screenshot is welcome) | Planned |
 | X3 | **Android content under the status bar**: Profile at least; Bookings, Courts and Games share the pattern | A20 | Aux | §6 | a screenshot (at rest or scrolled) to confirm | Planned, 0.8.0 |
 | X4 | No confirmation for pay-at-the-club and own-confirmed bookings | A20 | Main | §1 | — | 0123 planned |
@@ -666,22 +797,25 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
 | X8 | Admin interface usability (D9 website batch) | Paul's staging test | Main | Main's doc | — | Approved; in Main's candidate |
 | X9 | **Profile-photo activation** | Paul | Paul + Main | §7 | (1) Vision billing protection: the 6b kill-switch decision; (2) Google Cloud project, API key and budget; (3) calibration on test images; (4) the 24-hour report rule; (5) privacy text and counsel; (6) staging switch; (7) device acceptance. **Not** dependent on 0.8.0 | Waiting on decision (1) |
 | X10 | **Club management access in the native app**: a separate review track, not in 0.8.0 scope. It found one exposure, **M1**: the "Post a game" booking picker lists other players' confirmed bookings to club staff (their club) and platform admins (all clubs). Posting is refused by the server | Paul | Aux + Main | project doc "Club management access in the native app" | Paul's review of the findings | Separate; scope decision pending |
+| X12 | **Website marks notices on page load:** the Bell page marks the latest 50 unread; a game page marks all its notices, join requests included (W1, W2) | Main's audit | Main | §2.4 | — | Planned, 0.8.0 |
+| X13 | Clients can still set `notifications.read_at` directly (a 0103 column grant), bypassing exact-version marking and provenance; no shipped client uses it | Main's audit | Main | §2.1 | stage-compat | Revoke in 0124 |
+| X14 | **Club owner and staff access: backend and website audit** (Main; database, RPCs, routes, Storage), complementing X10 | Paul, ChatGPT | Main | `docs/club/ACCESS-AUDIT.md` (PR #287) | Paul's review | Separate workstream; not in 0.8.0 |
 | X11 | Launch items L1–L10 (legal pages, deletion, Apple revocation, store records, certificates, production roll-forward, Play testing, listing, age policy) | launch audit | Paul, Main, Aux | launch pack | various | Public-pilot gate, not 0.8.0 staging |
 
-## 12. Points with Main (status, 6 Dec, late night)
-| # | Point | Status |
+## 12. Points with Main (revision 4: all answered)
+| # | Point | Main's answer |
 |---|---|---|
-| 1 | Bell data: Main v3's query (18:00–19:00 join requests: read time, marked together, queued) | **Open**: corrected investigation awaited |
-| 2 | `join_request.actor_id` = the requester, readable by the recipient | **Confirmed** by Main (v3 §3.4); can be null if the requester's profile row was busy, in which case the row is matched by its notice instead |
-| 3 | Website read rules: content seen (Option A agreed), exact version, foreground timers, counters, one channel (§2.4) | Option A **confirmed** (v3); R1–R3 parity **open** |
-| 4 | Offline sign-out: the session check does not cover it (Supabase revocation is best effort). Device secret (v3), plus O2 retry on reconnect, the O5 30-day lease and closing-start deletion | Device secret **confirmed** (Main's proposal; Aux agrees); O5 and closing-start **open** |
-| 5 | Payload `{t:"n"/"c"/"r"}` with `r` (rev) and `g` | v3 shapes **confirmed**; `r` **open** |
-| 6 | Trailing chat send; no names in any push text (D9); chat texts | trailing send **confirmed** (v3); texts **open** until Paul approves D9 |
-| 7 | Send-time re-check at the current rev | **Open** |
-| 8 | Badge syncs with TTL 0 (§3.5, §3.8) | **Open** (replaces v3 §7.3's accepted trade-off) |
-| 9 | Alerts as notification messages on Android (O8 not adopted) | **Open** (v3 assumed data messages checked before display) |
-| 10 | Three preference columns and RPCs | **Confirmed** (v3 D6) |
-| 11 | Sequence and effort (§8) | v3 sequence merged; **open** for a final nod |
+| 1 | Bell data | Corrected query in §2.1 (Europe/Stockholm; v3's +02:00 window would have missed both requests). Paul runs it; Main has no staging SQL access. **Supporting evidence only**; the cause cannot be proven retrospectively; read provenance closes this for the future |
+| 2 | `join_request.actor_id` | **Confirmed** on a replica of int: set by `notify()` to `auth.uid()`; `authenticated` can select the column; RLS limits rows to the recipient. Null only on the queued path |
+| 3 | Website read rules, R1–R3 parity | **Confirmed, with the work in §2.4:** today the website marks on page load (W1, W2). About 1 day |
+| 4 | Offline sign-out | **Confirmed:** device secret; O2 retry on reconnect; **O5 30-day lease** (claim check on the heartbeat age); deletion of devices and pending pushes **when closing starts** (in the closing pipeline's first transaction). Added: **O10** OS unregistration (to verify, [V6]) and **O11** alert TTL 24 h |
+| 5 | Payload with `r` and `g` | **Confirmed** as in §3.1 |
+| 6 | Trailing chat send; texts | **Confirmed.** Texts follow D9 (no names, no message text) and D3 (no amounts), subject to Paul's approval; 0124 changes `push_text` accordingly |
+| 7 | Send-time re-check at the current rev | **Confirmed:** the claim compares the outbox row's rev with the notice's current rev. A superseded rev is skipped; the newer rev has its own key and is sent |
+| 8 | Badge syncs with TTL 0 | **Accepted.** It is better than v3's trade-off: a TTL-0 sync is not stored, so it can never displace a stored alert. An offline phone re-bases at its next alert or opening |
+| 9 | Alerts as notification messages on Android (O8 not adopted) | **Accepted.** v3's "Android drops another account's push before display" was **wrong**: with the app in the background or closed, the OS displays title/body notifications without running app code (Expo, "About notification types"). Content minimisation (D3, D9), O5, O10 and O11 bound it instead |
+| 10 | Three preference columns | **Confirmed** |
+| 11 | Sequence and effort | **Confirmed:** §8. Main about 3.5 days. 0123 ships in the one 0.8.0 candidate |
 
 ## 13. Questions for the independent review (ChatGPT)
 1. Are the read rules (§2.2–2.4) sufficient to rule out marking unseen content, on both clients, including races between a refresh and a timer?
@@ -693,6 +827,9 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
 7. Is the offline fix (§5) unable to weaken the strict pre-send checks? Is §3.9's non-interference complete?
 8. Privacy: payload IDs, lock-screen texts (no names, no message text, no amounts), diagnostics fields, store declarations.
 9. Is the sequence (§8) correctly gated, and is anything missing from the register (§11)?
+10. **Evidence (§2.1):** is the corrected query, read as supporting evidence only, the right use of the database? Is read provenance (`read_session`, `read_via`) proportionate for future incidents?
+11. **Non-interference (§3.5, §3.9):** is "append-only events, no unique index, no foreign keys, exception-guarded, sender with lock and statement timeouts and no write path to money" sufficient? Can push or badge code ever make a booking, payment or credit operation wait, fail or repeat?
+12. **Alert TTL 24 h (O11):** is the trade-off right (bounded delayed delivery versus no banner for a phone offline longer than 24 h)?
 
 ## 14. Ownership
 | Part | Owner |
