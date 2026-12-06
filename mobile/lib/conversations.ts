@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { conversationsKey, useUnreadCounts } from "./activity";
+import { conversationsKey, COUNTS_POLL_MS, useUnreadCounts } from "./activity";
 
 /**
  * The Messages inbox and the Messages count, from the server's authoritative contract (Main, #199; ChatGPT's #281
@@ -12,7 +12,7 @@ import { conversationsKey, useUnreadCounts } from "./activity";
  *     (activity_at, match_id). No total limit. Each row says whether it has unread messages. A stable order: reading a
  *     conversation never moves rows between pages.
  *   - unread_notice_counts().messages: the number of unread conversations (same membership rule, on the server).
- * Membership and read state change on other devices: the inbox is read again every 60 s and on every return while
+ * Membership and read state change on other devices: the inbox is read again every 30 s and on every return while
  * shown, and at once whenever the counts change (a new message, an acceptance, a removal or a cancellation each changes
  * them). A failed refresh keeps the last good list and says so; nothing unknown is shown as read.
  */
@@ -49,8 +49,8 @@ export function useConversationList(signedIn: boolean) {
     initialPageParam: null as PageKey,
     queryFn: ({ pageParam }) => fetchConversations(pageParam),
     getNextPageParam: (last) => nextPage(last),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
+    staleTime: 15_000,
+    refetchInterval: COUNTS_POLL_MS,   // as the counts (Main's contract): 30 s while shown
     refetchOnWindowFocus: "always",
   });
   // someone wrote, accepted, removed or cancelled elsewhere: the counts change first, then the list is read again

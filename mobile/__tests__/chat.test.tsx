@@ -24,7 +24,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import {
-  chatKey, chatRows, composerState, dayLabel, FULL_RELOAD_MS, highestSeq, maxViewedSeq, mergeMessages, newMessageId, PAGE, readChat, sendFailure, sendMessage,
+  chatKey, chatRows, composerState, dayLabel, FULL_RELOAD_MS, highestSeq, mergeMessages, newerOrSame, newMessageId, PAGE, readChat, readThrough, sendFailure, sendMessage,
   type ChatMessage, type ServerMessage,
 } from "../lib/chat";
 import { gameKeys } from "../lib/games";
@@ -368,51 +368,63 @@ describe("A17 acceptance (2 Dec): message actions, placeholders, a removed playe
 });
 
 /**
- * Review 6 Dec (blocker): the chat reads up to the highest message number actually ON SCREEN, never the highest
- * downloaded. A player reading older messages has not seen the new one the "New messages" pill announces.
+ * Read-through (Main's contract, review of #285; ChatGPT's #279 reviews): the chat counts as read only while the END of
+ * the thread is on screen, the chat is focused and the app in front, for the account the screen was opened for.
+ * Callbacks while hidden are only remembered; a late callback from another account's list counts for nothing; an older
+ * thread copy never replaces a newer one; opening the chat never marks the game's general notices.
  */
-describe("read-through follows what is on screen", () => {
+describe("read-through: only the end of the thread, on screen, shown, for this account", () => {
   const two = [msg("a", "2026-11-20T10:00:00Z", { seq: 1, body: "older" }), msg("b", "2026-11-20T10:05:00Z", { seq: 2, body: "newest" })];
-  const rowOf = (m: ServerMessage) => ({ item: { kind: "msg", key: m.id, m }, isViewable: true });
-  const marks = () => (supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === "mark_conversation_read").map((c) => c[1].p_upto_seq);
-  const view = async (...ms: ServerMessage[]) => {
-    await act(async () => { screen.getByTestId("chat-list").props.onViewableItemsChanged({ viewableItems: ms.map(rowOf), changed: [] }); });
-    await act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
+  const rowOf = (m: ServerMessage, owner = "me:m1") => ({ item: { kind: "msg", key: m.id, m, owner }, isViewable: true });
+  const calls = (fn: string) => (supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === fn);
+  const marks = () => calls("mark_conversation_read").map((c) => c[1].p_upto_seq);
+  const settle = () => act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
+  const view = async (...rs: ReturnType<typeof rowOf>[]) => {
+    await act(async () => { screen.getByTestId("chat-list").props.onViewableItemsChanged({ viewableItems: rs, changed: [] }); });
+    await settle();
   };
   beforeEach(() => { jest.clearAllMocks(); mockUser.id = "me"; });
 
-  it("the numbers of the rows on screen; a message still sending and day headers never count", () => {
-    expect(maxViewedSeq([rowOf(two[0]), rowOf(two[1])])).toBe(2);
-    expect(maxViewedSeq([{ item: { kind: "day", key: "d" }, isViewable: true }])).toBeNull();
-    expect(maxViewedSeq([{ item: { kind: "msg", m: { ...two[1], seq: undefined, local: "sending" } }, isViewable: true }])).toBeNull();
-    expect(maxViewedSeq([{ ...rowOf(two[1]), isViewable: false }])).toBeNull();
+  it("readThrough: the end only, owned by this screen; never a message being sent; never a day header", () => {
+    expect(readThrough([rowOf(two[0]), rowOf(two[1])], "me:m1", 2)).toBe(2);
+    expect(readThrough([rowOf(two[0])], "me:m1", 2)).toBeNull();                      // reading older messages
+    expect(readThrough([rowOf(two[1], "karim:m1")], "me:m1", 2)).toBeNull();          // another account's row
+    expect(readThrough([{ item: { kind: "day", key: "d" }, isViewable: true }], "me:m1", 2)).toBeNull();
+    expect(readThrough([{ item: { kind: "msg", m: { ...two[1], local: "sending" }, owner: "me:m1" }, isViewable: true }], "me:m1", 2)).toBeNull();
+    expect(readThrough([{ ...rowOf(two[1]), isViewable: false }], "me:m1", 2)).toBeNull();
+    expect(readThrough([rowOf(two[1])], "me:m1", null)).toBeNull();
+  });
+  it("the rows on screen carry their owner (account:game)", async () => {
+    await show(game, two);
+    await screen.findByText("newest");
+    const data = screen.getByTestId("chat-list").props.data as { kind: string; owner?: string }[];
+    expect(data.filter((r) => r.kind === "msg").every((r) => r.owner === "me:m1")).toBe(true);
   });
   it("downloaded but nothing on screen yet: nothing is marked", async () => {
     await show(game, two);
-    expect(await screen.findByText("newest")).toBeTruthy();
-    await act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
+    await screen.findByText("newest");
+    await settle();
     expect(marks()).toEqual([]);
   });
-  it("reading older messages while a newer one is loaded: marked up to the older one only; up to the newest once it is on screen (pill or scroll)", async () => {
+  it("reading older messages while a newer one is loaded: nothing marked; marked once the end is on screen (pill or scroll)", async () => {
     await show(game, two);
     await screen.findByText("newest");
-    await view(two[0]);
-    await waitFor(() => expect(marks()).toEqual([1]));
-    await view(two[1]);   // the pill scrolls to the end, or the player scrolls down
-    await waitFor(() => expect(marks()).toEqual([1, 2]));
-  });
-  it("scrolling back up never lowers what was read", async () => {
-    await show(game, two);
-    await screen.findByText("newest");
-    await view(two[1]);
+    await view(rowOf(two[0]));
+    expect(marks()).toEqual([]);
+    await view(rowOf(two[1]));   // the pill scrolls to the end, or the player scrolls down
     await waitFor(() => expect(marks()).toEqual([2]));
-    await view(two[0]);
-    await act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
-    expect(marks().every((n) => n === 2)).toBe(true);
   });
-  it("in the background: a message that comes on screen is not marked while away", async () => {
+  it("opening the chat never marks the game's general notices (only the game screen does)", async () => {
+    await show(game, two);
+    await screen.findByText("newest");
+    await view(rowOf(two[1]));
+    await waitFor(() => expect(marks()).toEqual([2]));
+    expect(calls("mark_notices_read_v")).toEqual([]);
+    expect(calls("mark_notices_read_for")).toEqual([]);
+    expect(calls("mark_notifications_read")).toEqual([]);
+  });
+  it("backgrounded: callbacks are only remembered (nothing marked); shown again with the end on screen → marked once", async () => {
     const listeners: ((s: string) => void)[] = [];
-    // react-native's jest setup already makes this a mock: keep its own implementation to put back
     const add = AppState.addEventListener as unknown as jest.Mock;
     const original = add.getMockImplementation();
     add.mockImplementation((_e: string, cb: (s: string) => void) => { listeners.push(cb); return { remove: () => {} }; });
@@ -420,20 +432,42 @@ describe("read-through follows what is on screen", () => {
       await show(game, two);
       await screen.findByText("newest");
       await act(async () => { listeners.forEach((f) => f("background")); });
-      await view(two[1]);
+      await view(rowOf(two[0]));
+      await view(rowOf(two[1]));   // e.g. an automatic scroll while away
+      expect(marks()).toEqual([]);
+      await act(async () => { listeners.forEach((f) => f("active")); });   // what is on screen now counts
+      await settle();
+      await waitFor(() => expect(marks().length).toBeGreaterThanOrEqual(1));
+      expect(new Set(marks())).toEqual(new Set([2]));
+    } finally { if (original) add.mockImplementation(original); else add.mockImplementation(() => ({ remove: () => {} })); }
+  });
+  it("backgrounded with older rows on screen: returning marks nothing (no boundary accumulated while away)", async () => {
+    const listeners: ((s: string) => void)[] = [];
+    const add = AppState.addEventListener as unknown as jest.Mock;
+    const original = add.getMockImplementation();
+    add.mockImplementation((_e: string, cb: (s: string) => void) => { listeners.push(cb); return { remove: () => {} }; });
+    try {
+      await show(game, two);
+      await screen.findByText("newest");
+      await act(async () => { listeners.forEach((f) => f("background")); });
+      await view(rowOf(two[1]));   // the end was on screen while away…
+      await view(rowOf(two[0]));   // …but not any more
+      await act(async () => { listeners.forEach((f) => f("active")); });
+      await settle();
       expect(marks()).toEqual([]);
     } finally { if (original) add.mockImplementation(original); else add.mockImplementation(() => ({ remove: () => {} })); }
   });
-  it("another account on this screen starts from nothing: the previous account's view never marks for it", async () => {
+  it("a late callback from the previous account's list never marks for the new account", async () => {
     const q = await show(game, two);
     await screen.findByText("newest");
-    await view(two[1]);
-    await waitFor(() => expect(marks()).toEqual([2]));
-    (supabase.rpc as jest.Mock).mockClear();
     mockUser.id = "karim";
-    q.setQueryData(gameKeys.detail("m1"), { ...game }, { updatedAt: Date.now() + 864e5 });
-    await act(async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); });
+    await act(async () => { q.setQueryData(gameKeys.detail("m1"), { ...game }, { updatedAt: Date.now() + 864e5 }); });
+    await settle();
+    (supabase.rpc as jest.Mock).mockClear();
+    await view(rowOf(two[1], "me:m1"));   // delivered after the switch, describing the old list
     expect(marks()).toEqual([]);
+    await view(rowOf(two[1], "karim:m1"));   // the new account's own list, end on screen
+    await waitFor(() => expect(marks()).toEqual([2]));
   });
   it("removed while the chat is open: the messages leave the phone, and nothing more is marked", async () => {
     const player = { ...game, i_organize: false, organizer_id: "nour", my_status: "accepted" as const };
@@ -446,5 +480,16 @@ describe("read-through follows what is on screen", () => {
     expect(screen.queryByText("newest")).toBeNull();
     await waitFor(() => expect(q.getQueryData(chatKey("m1"))).toBeUndefined());
     expect(marks()).toEqual([]);
+  });
+});
+
+describe("state order: an older thread copy never replaces a newer one", () => {
+  const data = (...seqs: number[]) => ({ messages: seqs.map((n) => msg(`m${n}`, "2026-11-20T10:00:00Z", { seq: n })), fullAt: 1 });
+  it("a copy with a lower top number is not applied; equal or higher is", () => {
+    expect(newerOrSame(data(1, 2), data(1, 2, 3))).toEqual(data(1, 2, 3));
+    expect(newerOrSame(data(), data(1, 2, 3))).toEqual(data(1, 2, 3));
+    expect(newerOrSame(data(1, 2, 3), data(1, 2, 3))).toEqual(data(1, 2, 3));
+    expect(newerOrSame(data(1, 2, 3, 4), data(1, 2, 3))).toEqual(data(1, 2, 3, 4));
+    expect(newerOrSame(data(1), undefined)).toEqual(data(1));
   });
 });

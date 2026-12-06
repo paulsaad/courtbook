@@ -78,19 +78,20 @@ type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: un
 const defaultRpc: Rpc = (fn, args) => supabase.rpc(fn, args);
 
 /**
- * The highest message number among the rows actually on screen (FlatList's viewable items), never a message still
- * being sent. What the chat may mark read up to is the highest such number seen during the visit (review 6 Dec: not the
- * highest downloaded: a player reading older messages has not seen a new one, which shows the "New messages" pill).
+ * What the chat may mark read, from the rows on screen (FlatList's viewable items) — Main's contract (CONTRACT.md,
+ * review of #285) and ChatGPT's #279 review: a chat counts as read only while the END of the thread is on screen.
+ * Returns `end` (the highest server message number loaded) when the row holding it is on screen AND belongs to `owner`
+ * (this account and game: a late callback from another account's list counts for nothing); otherwise null. Rows of a
+ * message still being sent and day headers never count.
  */
-export function maxViewedSeq(items: { item?: unknown; isViewable?: boolean }[]): number | null {
-  let top: number | null = null;
+export function readThrough(items: { item?: unknown; isViewable?: boolean }[], owner: string, end: number | null): number | null {
+  if (end === null) return null;
   for (const v of items) {
     if (v.isViewable === false) continue;
-    const r = v.item as { kind?: string; m?: ChatMessage } | undefined;
-    const m = r?.kind === "msg" ? r.m : undefined;
-    if (m && !m.local && typeof m.seq === "number" && (top === null || m.seq > top)) top = m.seq;
+    const r = v.item as { kind?: string; m?: ChatMessage; owner?: string } | undefined;
+    if (r?.kind === "msg" && r.owner === owner && !r.m?.local && r.m?.seq === end) return end;
   }
-  return top;
+  return null;
 }
 
 function parseRows(data: unknown): ServerMessage[] {
@@ -135,12 +136,22 @@ export async function readChat(matchId: string, prev: ChatData | undefined, now 
 }
 
 /** Polls while the screen is open and the app is in front; full reload on open and on return. */
+/**
+ * Main's contract (state order): a thread copy whose top number is lower than what is already shown is never applied
+ * (an older answer arriving late, or a full read that started before newer messages were added). The newer copy is
+ * kept; a later read brings anything else.
+ */
+export function newerOrSame(next: ChatData, now: ChatData | undefined): ChatData {
+  const shown = highestSeq(now?.messages), got = highestSeq(next.messages);
+  return shown !== null && (got === null || got < shown) ? now! : next;
+}
+
 export function useChat(matchId: string, enabled: boolean) {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: chatKey(matchId),
     enabled: enabled && !!matchId,
-    queryFn: () => readChat(matchId, qc.getQueryData<ChatData>(chatKey(matchId))),
+    queryFn: async () => newerOrSame(await readChat(matchId, qc.getQueryData<ChatData>(chatKey(matchId))), qc.getQueryData<ChatData>(chatKey(matchId))),
     refetchInterval: POLL_MS,
     refetchIntervalInBackground: false,
     staleTime: 0,
@@ -246,7 +257,8 @@ export function dayLabel(iso: string, tz: string, now = new Date()): string {
   return formatInTimeZone(new Date(iso), tz, "EEE d MMM");
 }
 
-export type ChatRow = { kind: "day"; key: string; label: string } | { kind: "msg"; key: string; m: ChatMessage; first: boolean; last: boolean };
+/** `owner` (the screen's account and game, set by the chat screen) lets a late visibility callback be traced to it. */
+export type ChatRow = { kind: "day"; key: string; label: string } | { kind: "msg"; key: string; m: ChatMessage; first: boolean; last: boolean; owner?: string };
 
 /** Day separators and runs (same sender, same day): name above the first bubble, time under the last. */
 export function chatRows(messages: ChatMessage[], tz: string, now = new Date()): ChatRow[] {

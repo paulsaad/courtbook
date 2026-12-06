@@ -90,16 +90,16 @@ it("stopped (sign-out or another account): the channel closes, and a late event 
 
 // 5 Dec review: read state is the server's: a notice read on another device (UPDATE, read_at set) refreshes Activity and
 // the bell's count only; a refreshed unread notice (UPDATE, read_at null) also refreshes the game it names.
-it("UPDATE marked read elsewhere: Activity and count only; UPDATE refreshed unread: also the game", () => {
+it("UPDATE marked read elsewhere: Activity, counts and the inbox only; UPDATE refreshed unread: also the game", () => {
   const h = harness();
   watchActivity("amira", h.qc, h.d);
   h.channels[0].cb!({ eventType: "UPDATE", new: { match_id: "m1", kind: "match_message", read_at: "2026-12-05T10:00:00Z" } });
   h.fire();
   let keys = h.inv.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
-  expect(keys).toEqual(['["activity"]']);
+  expect(keys).toEqual(['["activity"]', '["conversations"]']);   // Main's contract: re-read counts and the inbox
   h.inv.mockClear();
   h.channels[0].cb!({ eventType: "UPDATE", new: { match_id: "m2", kind: "booking_moved", read_at: null } });
   h.fire();
   keys = h.inv.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
-  expect(keys).toEqual(['["activity"]', '["game","m2"]']);
+  expect(keys).toEqual(['["activity"]', '["conversations"]', '["game","m2"]']);
 });

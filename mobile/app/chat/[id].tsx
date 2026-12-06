@@ -14,11 +14,11 @@ import { useOnline } from "../../lib/online";
 import { useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
 
-import { useMarkGameRead } from "../../lib/activity";
+import { useMarkGameRead, useScreenVisible } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
-  maxViewedSeq,
+  highestSeq, readThrough,
 } from "../../lib/chat";
 import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety, reportArgs } from "../../lib/safety";
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
@@ -55,20 +55,35 @@ export default function Chat() {
   // review 5 Dec: only while the chat is visible, after a read of it that succeeded during this visit, with the player
   // still a member on a successful read of the game, and only what has been shown (up to the highest message number loaded; 0121)
   const shownOk = chat.status === "success" && game.status === "success" && member;
-  // review 6 Dec (blocker): read up to the highest message number actually ON SCREEN during this visit (FlatList's
-  // viewable rows), never the highest downloaded: a player reading older messages has not seen the new one the
-  // "New messages" pill announces. Kept per account and game; a switch or another game starts from nothing.
+  // Read-through (Main's contract; ChatGPT's #279 reviews): the chat counts as read only while the END of the thread
+  // (the highest message number loaded) is on screen, the screen is focused and the app in front, for the account the
+  // screen was opened for. Visibility callbacks that arrive while hidden or backgrounded are only remembered: what is on
+  // screen counts when the chat is shown again. Rows carry their owner (account:game), so a late callback from another
+  // account's list counts for nothing. Never lowered; another account or game starts from nothing.
   const viewKey = `${me ?? ""}:${id ?? ""}`;
   const [viewed, setViewed] = useState<{ key: string; seq: number | null }>({ key: viewKey, seq: null });
   const viewedSeq = viewed.key === viewKey ? viewed.seq : null;
   const viewKeyRef = useRef(viewKey);
   viewKeyRef.current = viewKey;
-  const onViewable = useRef(({ viewableItems }: { viewableItems: { item?: unknown; isViewable?: boolean }[] }) => {
-    const top = maxViewedSeq(viewableItems);
-    if (top === null) return;
+  const shownNow = useScreenVisible();
+  const lastViewable = useRef<{ item?: unknown; isViewable?: boolean }[]>([]);
+  const endRef = useRef<number | null>(null);
+  endRef.current = highestSeq(chat.data?.messages);
+  const acceptView = useRef<() => void>(() => {});
+  acceptView.current = () => {
+    if (!shownNow.isOn()) return;                       // hidden, under another screen, or in the background
     const key = viewKeyRef.current;
-    setViewed((v) => (v.key === key && v.seq !== null && v.seq >= top ? v : { key, seq: v.key === key && v.seq !== null ? Math.max(v.seq, top) : top }));
+    const top = readThrough(lastViewable.current, key, endRef.current);
+    if (top === null) return;
+    setViewed((v) => (v.key === key && v.seq !== null && v.seq >= top ? v : { key, seq: top }));
+  };
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { item?: unknown; isViewable?: boolean }[] }) => {
+    lastViewable.current = viewableItems;
+    acceptView.current();
   }).current;
+  // shown again (back to the front, or the screen on top closed): what is on screen now counts
+  useEffect(() => { if (shownNow.on) acceptView.current(); }, [shownNow.on, shownNow.since]);
+  useEffect(() => { lastViewable.current = []; }, [viewKey]);
   useMarkGameRead(id, { ok: shownOk, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), uptoSeq: viewedSeq }, signedIn, "chat");
   // review 6 Dec: removed while the chat is open. The server answers a non-member's read with nothing, so the game's
   // own read decides: once it says the player is no longer in the game, this game's messages leave the phone.
@@ -101,7 +116,8 @@ export default function Chat() {
   const tz = d?.club_timezone ?? "Asia/Beirut";          // the game's own times (title)
   const msgTz = useMemo(() => deviceTimeZone(tz), [tz]);   // when messages were sent: the phone's time
   const messages = chat.data?.messages ?? [];
-  const rows = useMemo(() => chatRows(messages, msgTz), [messages, msgTz]);
+  // each message row carries its owner (account:game) for the read-through (above)
+  const rows = useMemo(() => chatRows(messages, msgTz).map((r) => (r.kind === "msg" ? { ...r, owner: viewKey } : r)), [messages, msgTz, viewKey]);
   const alone = !!d && d.i_organize && d.joined === 0;
 
   // new messages: followed when at the bottom (onContentSizeChange), otherwise counted for the pill

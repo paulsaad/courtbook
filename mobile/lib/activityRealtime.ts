@@ -3,7 +3,7 @@ import { AppState } from "react-native";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { useSession } from "./session";
-import { activityKey } from "./activity";
+import { activityKey, conversationsKey } from "./activity";
 import { chatKey } from "./chat";
 import { gameKeys } from "./games";
 
@@ -53,7 +53,8 @@ export function watchActivity(userId: string, qc: QueryClient, d: RealtimeDeps =
   const flush = () => {
     timer = null;
     if (!alive) return;                                   // stopped (background, sign-out, another account): nothing
-    void qc.invalidateQueries({ queryKey: activityKey });
+    void qc.invalidateQueries({ queryKey: activityKey });        // the list and both counts (same prefix)
+    void qc.invalidateQueries({ queryKey: conversationsKey });   // the inbox (Main's contract: re-read on a change)
     for (const g of games) { void qc.invalidateQueries({ queryKey: gameKeys.detail(g) }); }
     for (const c of chats) { void qc.invalidateQueries({ queryKey: chatKey(c) }); }
     games.clear(); chats.clear();

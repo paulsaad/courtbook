@@ -69,6 +69,12 @@ export function usePhotoDecisionRefresh(rows: Notice[] | undefined) {
  * prefix). Nothing counted twice; unknown is never a zero (no data → no number).
  */
 export type UnreadCounts = { notices: number; messages: number };
+/**
+ * Main's contract: counts are polled every 30 s while shown (a message in an already-unread conversation writes no
+ * notice, so Realtime alone cannot see it; Realtime may also be off). React Query pauses the poll in the background and
+ * re-reads on return.
+ */
+export const COUNTS_POLL_MS = 30_000;
 export const unreadKey = ["activity", "unread"] as const;
 export async function fetchUnreadCounts(): Promise<UnreadCounts> {
   const { data, error } = await supabase.rpc("unread_notice_counts");
@@ -80,15 +86,15 @@ export async function fetchUnreadCounts(): Promise<UnreadCounts> {
   return { notices, messages };
 }
 export function useUnreadCounts({ signedIn }: { signedIn: boolean }) {
-  return useQuery({ queryKey: unreadKey, enabled: signedIn, staleTime: 30_000, refetchInterval: 60_000, refetchOnWindowFocus: "always", queryFn: fetchUnreadCounts });
+  return useQuery({ queryKey: unreadKey, enabled: signedIn, staleTime: 15_000, refetchInterval: COUNTS_POLL_MS, refetchOnWindowFocus: "always", queryFn: fetchUnreadCounts });
 }
 /** The bell's number alone (screens that mark a game's or booking's notices watch it). */
 export function useUnreadCount({ signedIn }: { signedIn: boolean }) {
-  return useQuery({ queryKey: unreadKey, enabled: signedIn, staleTime: 30_000, refetchInterval: 60_000, refetchOnWindowFocus: "always", queryFn: fetchUnreadCounts, select: (c) => c.notices });
+  return useQuery({ queryKey: unreadKey, enabled: signedIn, staleTime: 15_000, refetchInterval: COUNTS_POLL_MS, refetchOnWindowFocus: "always", queryFn: fetchUnreadCounts, select: (c) => c.notices });
 }
 /** The Messages number alone (the chat watches it). */
 export function useUnreadMessages({ signedIn }: { signedIn: boolean }) {
-  return useQuery({ queryKey: unreadKey, enabled: signedIn, staleTime: 30_000, refetchInterval: 60_000, refetchOnWindowFocus: "always", queryFn: fetchUnreadCounts, select: (c) => c.messages });
+  return useQuery({ queryKey: unreadKey, enabled: signedIn, staleTime: 15_000, refetchInterval: COUNTS_POLL_MS, refetchOnWindowFocus: "always", queryFn: fetchUnreadCounts, select: (c) => c.messages });
 }
 
 /** "99+" above 99, nothing at 0. */
