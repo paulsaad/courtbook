@@ -15,7 +15,7 @@ let insertAnswers: { data: unknown; error: unknown }[] = [];
 let rpcAnswers: Record<string, { data: unknown; error: unknown }[]> = {};
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    rpc: async (fn: string) => rpcAnswers[fn]?.shift() ?? { data: fn === "match_messages_list" ? null : null, error: null },
+    rpc: async (fn: string) => rpcAnswers[fn]?.shift() ?? (fn === "conversation_messages" ? { data: null, error: { code: "PGRST202", message: "not found" } } : { data: null, error: null }),   // before 0121: the old list
     from: () => {
       const b: Record<string, unknown> = {};
       b.insert = () => b; b.select = () => b;
