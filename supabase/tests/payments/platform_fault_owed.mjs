@@ -188,7 +188,7 @@ let pi = 0; const P = () => PLAYERS[pi++];
   rep("T5a the player's own cancellation: the fee is kept, nothing owed", !c.error && !c.refused && (await bookingStatus(x.booking)) === "cancelled"
     && cur(await money(p, x.booking), "USD").kept === 1 && cur(await money(p, x.booking), "USD").owed === 0, c);
   const p2 = P(); const y = await paidBooking(p2);
-  const cc = await call(STAFF[0], "select cancel_booking($1, true)", [y.booking]);
+  const cc = await call(STAFF[0], "select club_cancel_booking($1, true)", [y.booking]);
   rep("T5b the club cancels: the fee is owed back (club_cancelled)", !cc.error && !cc.refused && cur(await money(p2, y.booking), "USD").owed === 1
     && (await charges(y.payment))[0].reason === "club_cancelled", cc);
   // P: who pressed Cancel does not decide who was responsible

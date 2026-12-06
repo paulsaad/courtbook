@@ -331,16 +331,16 @@ insert into t select 'C2 the player cancels inside the cutoff: the fee is kept',
   pg_temp.got('c_near_x') = 'ok' and b.status = 'cancelled' and p.status = 'paid' and pg_temp.charges(p.id) = 'kept', pg_temp.got('c_near') || ' / ' || pg_temp.got('c_near_x')
 from bookings b join payments p on p.booking_id = b.id where b.id = pg_temp.bk('c_near');
 select pg_temp.keep('c_desk', pg_temp.paid(12, 5, 5, '10:00', '11:00', 62, 'C-desk'));
-select pg_temp.keep('c_desk_x', pg_temp.r(pg_temp.u(29), format('select cancel_booking(%L, false)::text', pg_temp.bk('c_desk'))));
+select pg_temp.keep('c_desk_x', pg_temp.r(pg_temp.u(29), format('select club_cancel_booking(%L, false)::text', pg_temp.bk('c_desk'))));
 insert into t select 'C3 the desk cancels on the player''s behalf (not club-caused): the fee is kept',
   pg_temp.got('c_desk_x') = 'ok' and p.status = 'paid' and pg_temp.charges(p.id) = 'kept', pg_temp.got('c_desk_x')
 from payments p where p.id = pg_temp.py('c_desk');
 select pg_temp.keep('c_club', pg_temp.paid(13, 5, 6, '10:00', '11:00', 63, 'C-club'));
-select pg_temp.keep('c_club_x', pg_temp.r(pg_temp.u(29), format('select cancel_booking(%L, true)::text', pg_temp.bk('c_club'))));
+select pg_temp.keep('c_club_x', pg_temp.r(pg_temp.u(29), format('select club_cancel_booking(%L, true)::text', pg_temp.bk('c_club'))));
 insert into t select 'C4 the club cancels (or closes the court): the fee is owed back, reason club_cancelled; the payment says so',
   pg_temp.got('c_club_x') = 'ok' and p.status = 'refund_due' and pg_temp.charges(p.id) = 'refund_due:club_cancelled', pg_temp.got('c_club_x') || ' ' || pg_temp.charges(p.id)
 from payments p where p.id = pg_temp.py('c_club');
-select pg_temp.keep('c_club_x2', pg_temp.r(pg_temp.u(29), format('select cancel_booking(%L, true)::text', pg_temp.bk('c_club'))));
+select pg_temp.keep('c_club_x2', pg_temp.r(pg_temp.u(29), format('select club_cancel_booking(%L, true)::text', pg_temp.bk('c_club'))));
 insert into t values ('C5 cancelling again creates no second refund', pg_temp.got('c_club_x2') = 'ERR not_confirmed' and pg_temp.charges(pg_temp.py('c_club')) = 'refund_due:club_cancelled', pg_temp.got('c_club_x2'));
 -- account deletion: a confirmed fee-only booking, plus a duplicate charge already owed back
 select pg_temp.keep('c_del', pg_temp.hold(14, 6, 6, '10:00', '11:00'));
@@ -397,7 +397,7 @@ select pg_temp.keep('f_sim', pg_temp.r(pg_temp.u(30), format('select complete_fe
 select pg_temp.keep('f_extra_h', pg_temp.paid(17, 6, 7, '10:00', '11:00', 80, 'X-own'));
 select pg_temp.keep('f_extra', pg_temp.s(format('select reconcile_provider_charge(''whish'', %L, ''X-second'', 1.00, ''USD'')',
   (select id from payment_attempts where payment_id = pg_temp.py('f_extra_h') limit 1))));
-select pg_temp.keep('_f_extra_cx', pg_temp.r(pg_temp.u(29), format('select cancel_booking(%L, true)::text', pg_temp.bk('f_extra_h'))));   -- the attempt's own charge owed back too
+select pg_temp.keep('_f_extra_cx', pg_temp.r(pg_temp.u(29), format('select club_cancel_booking(%L, true)::text', pg_temp.bk('f_extra_h'))));   -- the attempt's own charge owed back too
 select pg_temp.keep('f_extra_done', pg_temp.r(pg_temp.u(30), format('select complete_fee_refund(%L, 1.00, ''provider_portal'', ''WR-X2'')', (select id from fee_charges where provider_ref = 'X-second'))));
 insert into t select 'F7 refunding an extra charge does not mark the booking''s own fee refunded (it is still owed)',
   pg_temp.got('f_extra') = 'extra_charge' and pg_temp.got('f_extra_done') = 'refunded' and p.status = 'refund_due'

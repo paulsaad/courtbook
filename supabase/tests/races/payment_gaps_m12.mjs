@@ -127,7 +127,7 @@ const record = (id, invariant, actual, pass) => { results.push({ id, invariant, 
 
 
 const staffBook = (s, e, court) => call(STAFF[0], "select staff_book($1, $2, $3, $4, 'Walk-in', null) as id", [CLUB, court, s, e]);
-const clubCancel = (booking) => call(STAFF[1], "select cancel_booking($1, true)", [booking]);
+const clubCancel = (booking) => call(STAFF[1], "select club_cancel_booking($1, true)", [booking]);
 const chargeRows = async (paymentId) => q("select disposition, reason, club_cancel_by from fee_charges where payment_id = $1", [paymentId]);
 
 // ================================================================== P1 club-caused cancel of a hold vs the provider's success
@@ -140,7 +140,7 @@ const chargeRows = async (paymentId) => q("select disposition, reason, club_canc
     let rs;
     if (order === "payment") { rs = [await succeed(v.attempt, ref), await clubCancel(v.booking)]; }
     else if (order === "cancel") { rs = [await clubCancel(v.booking), await succeed(v.attempt, ref)]; }
-    else rs = await herd([["service", RESULT, [v.attempt, "succeeded", ref, 1, "USD"]], [STAFF[1], "select cancel_booking($1, true)", [v.booking]]]);
+    else rs = await herd([["service", RESULT, [v.attempt, "succeeded", ref, 1, "USD"]], [STAFF[1], "select club_cancel_booking($1, true)", [v.booking]]]);
     errs.push(...errorsIn(rs));
     const st = await bookingStatus(v.booking), ch = await chargeRows(v.payment), pay = await payment(v.payment);
     const paymentFirst = ch.length === 1 && ch[0].reason === "club_cancelled";

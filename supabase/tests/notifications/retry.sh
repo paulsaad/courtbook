@@ -32,7 +32,7 @@ book() { as "$1" "select (book_at_desk('$2', $(at "$3" "$4"), $(at "$3" "$5"), g
 hold() { $PSQL -d $T -X -q -c "begin" -c "select 1 from profiles where id = '$1' for update" -c "select pg_sleep(${2:-3})" -c "commit" >/dev/null 2>&1 & HOLDER=$!; sleep 0.7; }
 release() { wait $HOLDER 2>/dev/null; }
 # the club cancels while the player's profile is busy: the notice is queued, never waited for
-queued_cancel() { hold $P1 3; t0=$(date +%s%N); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '2s'" -c "select cancel_booking('$1', false)" 2>&1); ms=$(( ($(date +%s%N) - t0) / 1000000 )); release; }
+queued_cancel() { hold $P1 3; t0=$(date +%s%N); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '2s'" -c "select club_cancel_booking('$1', false)" 2>&1); ms=$(( ($(date +%s%N) - t0) / 1000000 )); release; }
 deliver() { svc "select delivered || '/' || superseded || '/' || dropped || '/' || retrying from deliver_pending_notices(${1:-100})"; }
 stats() { svc "select escalated || '/' || unalerted || '/' || waiting from deliver_pending_notices(0)"; }   # current totals (a 0-row run)
 due_now() { q "update notice_outbox set next_attempt_at = now() where status = 'pending'" >/dev/null; }
@@ -85,7 +85,7 @@ echo "== concurrent retries never deliver twice"
 for i in 1 2 3 4 5 6 7 8 9 10 11 12; do b=$(book $P1 $TEN2 $((6 + i / 4)) $(printf '%02d:00' $((8 + (i % 4) * 2))) $(printf '%02d:00' $((9 + (i % 4) * 2)))); echo "$b"; done > /tmp/retry_bookings.txt
 grep -cE '^[0-9a-f-]{36}$' /tmp/retry_bookings.txt | grep -qx 12 || { echo "could not book 12: $(head -3 /tmp/retry_bookings.txt)"; exit 2; }
 hold $P1 4
-while read -r b; do $PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'" -c "select cancel_booking('$b', false)" >/dev/null 2>&1; done < /tmp/retry_bookings.txt
+while read -r b; do $PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'" -c "select club_cancel_booking('$b', false)" >/dev/null 2>&1; done < /tmp/retry_bookings.txt
 release
 expect "C0 twelve club cancellations while the row was busy: twelve queued" "$(q "select count(*) from notice_outbox where status = 'pending'")" "12"
 for w in 1 2 3 4; do svc "select delivered from deliver_pending_notices(5)" > /tmp/retry_w$w.txt 2>&1 & done; wait
@@ -99,13 +99,13 @@ B=$(book $P1 $TEN1 9 10:00 11:00)
 hold $P1 3
 as $STAFF "select move_booking_priced('$B', '$TEN1', $(at 9 12:00), $(at 9 13:00), quote_price('$TEN1', $(at 9 12:00), $(at 9 13:00)), '$TEN1', $(at 9 10:00), $(at 9 11:00))" >/dev/null
 release
-as $STAFF "select cancel_booking('$B', false)" >/dev/null   # written at once: the row is free now
+as $STAFF "select club_cancel_booking('$B', false)" >/dev/null   # written at once: the row is free now
 expect "S1 a queued change, then a cancellation written at once" "$(outbox $B)|$(notices $B)" "pending|1"
 due_now; expect "S1b the change is superseded, not delivered after the cancellation" "$(deliver)|$(notices $B)|$(notices $B booking_changed)" "0/1/0/0|1|0"
 B=$(book $P1 $TEN1 10 10:00 11:00)
 hold $P1 4
 as $STAFF "select move_booking_priced('$B', '$TEN1', $(at 10 12:00), $(at 10 13:00), quote_price('$TEN1', $(at 10 12:00), $(at 10 13:00)), '$TEN1', $(at 10 10:00), $(at 10 11:00))" >/dev/null
-as $STAFF "select cancel_booking('$B', false)" >/dev/null
+as $STAFF "select club_cancel_booking('$B', false)" >/dev/null
 release
 expect "S2 two queued events for one booking (changed, then cancelled)" "$(outbox $B)" "pending,pending"
 expect "S2b the older is superseded, the newer delivered: one cancellation notice" "$(deliver)|$(notices $B)|$(notices $B booking_cancelled)" "1/1/0/0|1|1"
@@ -234,7 +234,7 @@ M=$(as $P1 "select post_match('$CLUB', 'tennis', $(at 22 10:00), $(at 22 11:00),
 q "insert into match_players (match_id, profile_id, status) values ('$M', '$P2', 'accepted') on conflict do nothing" >/dev/null
 expect "G0 a game on the booking, with another player" "$(q "select count(*) from match_players where match_id = '$M' and profile_id = '$P2'")" "1"
 hold $P2 3
-timed $STAFF "select cancel_booking('$B', false)"
+timed $STAFF "select club_cancel_booking('$B', false)"
 release
 expect "G1 the club cancels while the other player's row is busy: no wait, the cancellation stands" "$([ $ms -lt 1500 ] && echo fast || echo "waited ${ms}ms: $r")|$(q "select status from bookings where id = '$B'")" "fast|cancelled"
 expect "G2 the organiser's game notice is written; the busy player's is queued, not lost" "$(q "select count(*) from notifications where match_id = '$M' and profile_id = '$P1' and kind = 'booking_unlinked'")|$(q "select status from notice_outbox where source = 'notice' and match_id = '$M' and profile_id = '$P2'")" "1|pending"
@@ -251,7 +251,7 @@ deliver >/dev/null
 echo "-- everything at once: club changes, devices marking read, players booking, four retry workers"
 for i in 1 2 3 4 5 6 7 8; do echo "$(book $P1 $TEN2 $((24 + i / 5)) $(printf '%02d:00' $((8 + (i % 5) * 2))) $(printf '%02d:00' $((9 + (i % 5) * 2))))"; done > /tmp/retry_k.txt
 grep -cE '^[0-9a-f-]{36}$' /tmp/retry_k.txt | grep -qx 8 || { echo "could not book 8: $(head -2 /tmp/retry_k.txt)"; exit 2; }
-( for b in $(cat /tmp/retry_k.txt); do $PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'" -c "select cancel_booking('$b', false)" 2>&1; done ) > /tmp/k_staff.log &
+( for b in $(cat /tmp/retry_k.txt); do $PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'" -c "select club_cancel_booking('$b', false)" 2>&1; done ) > /tmp/k_staff.log &
 ( for j in $(seq 1 25); do $PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$P1'" -c "update notifications set read_at = now() where profile_id = '$P1' and read_at is null" -c "select unread_notice_count()" 2>&1; done ) > /tmp/k_read.log &
 ( for j in $(seq 1 15); do $PSQL -d $T -X -q -c "begin" -c "select 1 from profiles where id = '$P1' for update" -c "select pg_sleep(0.05)" -c "commit" 2>&1; done ) > /tmp/k_hold.log &
 for w in 1 2 3 4; do ( for j in $(seq 1 15); do svc "select delivered from deliver_pending_notices(5)" 2>&1; done ) > /tmp/k_w$w.log & done

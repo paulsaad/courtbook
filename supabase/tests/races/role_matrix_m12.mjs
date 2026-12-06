@@ -74,7 +74,7 @@ await real("service", "select open_payment_attempt($1, 'https://pay.invalid/x', 
 await real("service", "select record_attempt_result($1, 'succeeded', $2, 1, 'USD')", [aB, `rm-${randomUUID()}`]);
 const hB2 = (await real(B, "select booking_id, payment_id from hold_slot($1, $2, $3, $4, $5)", [X, courtX, await at("12:00", 3), await at("13:00", 3), randomUUID()]))[0];
 const deskY = (await real(SY, "select staff_book($1, $2, $3, $4, 'Walk-in Y', '+96170111222') as id", [Y, courtY, await at("14:00", 3), await at("15:00", 3)]))[0].id;
-await real(SX, "select cancel_booking($1, true)", [hB.booking_id]);           // club-caused at X: B's fee now owed back
+await real(SX, "select club_cancel_booking($1, true)", [hB.booking_id]);           // club-caused at X: B's fee now owed back
 const chargeB = await one("select id from fee_charges where payment_id = $1", [hB.payment_id]);
 const snapshot = async () => JSON.stringify(await q(`select (select json_agg(row_to_json(b) order by id) from bookings b) bk,
   (select json_agg(row_to_json(p) order by id) from payments p) py, (select json_agg(row_to_json(a) order by id) from payment_attempts a) at,
@@ -109,7 +109,7 @@ rep("R18 player A reads staff contacts for a club's bookings: refused or empty",
 // ================================================================== staff of club X against club Y
 rep("R19 staff X reads club Y's bookings: none", empty(await attempt(SX, "select id from bookings where club_id = $1", [Y])));
 rep("R20 staff X reads club Y's walk-in phone via contacts: refused or empty", ((r) => refused(r) || empty(r))(await attempt(SX, "select * from club_booking_contacts($1, $2)", [Y, [deskY]])));
-rep("R21 staff X cancels a club Y booking: refused", refused(await attempt(SX, "select cancel_booking($1, true)", [deskY])));
+rep("R21 staff X cancels a club Y booking: refused", refused(await attempt(SX, "select club_cancel_booking($1, true)", [deskY])));
 rep("R22 staff X books a walk-in at club Y: refused", refused(await attempt(SX, "select staff_book($1, $2, $3, $4, 'X', null)", [Y, courtY, await at("16:00", 3), await at("17:00", 3)])));
 rep("R23 staff X moves a club Y booking: refused", refused(await attempt(SX, "select move_booking($1, $2, $3, $4)", [deskY, courtY, await at("18:00", 3), await at("19:00", 3)])));
 rep("R24 staff X completes CourtBook's fee refund: refused (admin only)", (await attempt(SX, "select complete_fee_refund($1, 1, 'provider_portal', 'R')", [chargeB])).err === "forbidden");

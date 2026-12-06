@@ -255,9 +255,9 @@ report "RACE2 staff move vs player hold into one slot: one booking; the moved bo
 
 # R3: a player cancels while staff move the same booking
 CB=$(as "$SA" "select staff_book($CLUBQ, $(K 'Padel 2'), $(AT 8 10:00), $(AT 8 11:00), 'Both', null);" | q | grep -E '^[0-9a-f-]{36}$')
-as "$SA" "begin; select move_booking_priced('$CB', $(K 'Padel 3'), $(AT 8 12:00), $(AT 8 13:00), quote_price($(K 'Padel 3'), $(AT 8 12:00), $(AT 8 13:00)), (select court_id from bookings where id = '$CB'), (select start_at from bookings where id = '$CB'), (select end_at from bookings where id = '$CB')); select pg_sleep(1.5); commit;" | q > /tmp/aud_r3a.log &   # 0091
+as "$SA" "begin; select move_booking_priced('$CB', $(K 'Padel 3'), $(AT 8 12:00), $(AT 8 13:00), quote_price($(K 'Padel 3'), $(AT 8 12:00), $(AT 8 13:00)), (select court_id from desk_booking('$CB')), (select start_at from desk_booking('$CB')), (select end_at from desk_booking('$CB'))); select pg_sleep(1.5); commit;" | q > /tmp/aud_r3a.log &   # 0091; M1: seen values through desk_booking
 sleep 0.5
-as "$SA" "select cancel_booking('$CB', true);" | q > /tmp/aud_r3b.log
+as "$SA" "select club_cancel_booking('$CB', true);" | q > /tmp/aud_r3b.log   # M1: the desk's path
 wait
 st=$(q -c "select status || '@' || (select name from courts where id = court_id) || ' ' || to_char(start_at at time zone 'Asia/Beirut', 'HH24:MI') from bookings where id = '$CB'")
 e1=$(errof /tmp/aud_r3a.log); e2=$(errof /tmp/aud_r3b.log)
