@@ -77,6 +77,22 @@ export function highestSeq(messages: ChatMessage[] | undefined): number | null {
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 const defaultRpc: Rpc = (fn, args) => supabase.rpc(fn, args);
 
+/**
+ * The highest message number among the rows actually on screen (FlatList's viewable items), never a message still
+ * being sent. What the chat may mark read up to is the highest such number seen during the visit (review 6 Dec: not the
+ * highest downloaded: a player reading older messages has not seen a new one, which shows the "New messages" pill).
+ */
+export function maxViewedSeq(items: { item?: unknown; isViewable?: boolean }[]): number | null {
+  let top: number | null = null;
+  for (const v of items) {
+    if (v.isViewable === false) continue;
+    const r = v.item as { kind?: string; m?: ChatMessage } | undefined;
+    const m = r?.kind === "msg" ? r.m : undefined;
+    if (m && !m.local && typeof m.seq === "number" && (top === null || m.seq > top)) top = m.seq;
+  }
+  return top;
+}
+
 function parseRows(data: unknown): ServerMessage[] {
   const rows = (data ?? []) as ServerMessage[];
   for (const r of rows) if (typeof r?.seq !== "number" || typeof r?.id !== "string") throw new Error("conversation_messages: unexpected answer");

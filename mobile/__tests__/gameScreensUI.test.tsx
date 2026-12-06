@@ -11,7 +11,7 @@ const mockSession = { current: { status: "signed-in", session: { user: { id: "me
 jest.mock("../lib/session", () => ({ useSession: () => mockSession.current }));
 
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
@@ -361,6 +361,48 @@ describe("Activity marks notices read (0121: mark_notices_read_v, the (id, rev) 
     expect(rpc.mock.calls.filter((c) => c[0] === "mark_notices_read_v")).toHaveLength(1);
     expect(screen.getByTestId("notice-n1").props.accessibilityLabel).toMatch(/^Unread\./);
     expect(screen.getByTestId("notice-n3").props.accessibilityLabel).not.toMatch(/^Unread\./);
+  });
+  // review 6 Dec: the cache is updated by exact version only
+  it("a refreshed version that reaches the cache during the call stays unread (id AND rev matched)", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    qc.setQueryData(activityKey, rows);
+    rpc.mockImplementationOnce(async () => {
+      // the server refreshes n1 in place (rev 2) and the list is re-read while the mark of rev 1 is on its way
+      qc.setQueryData<Notice[]>(activityKey, (r) => r!.map((n) => (n.id === "n1" ? { ...n, body: "Adam and Rami want to join", rev: 2 } : n)));
+      return answer({ marked: 1 });
+    });
+    await markRead(qc, [{ id: "n1", rev: 1 }]);
+    expect(qc.getQueryData<Notice[]>(activityKey)![0]).toMatchObject({ id: "n1", rev: 2, read_at: null });
+  });
+  it("an unknown notice (gone, or not this account's) is not marked locally; the list is read again", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    qc.setQueryData(activityKey, rows);
+    const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
+    rpc.mockResolvedValueOnce({ data: { marked: 0, stale: [], unknown: ["n1"] }, error: null });
+    await markRead(qc, [{ id: "n1", rev: 1 }]);
+    expect(qc.getQueryData<Notice[]>(activityKey)![0].read_at).toBeNull();
+    expect(inv).toHaveBeenCalledWith({ queryKey: activityKey });
+  });
+  it("a failed mark on the open Activity screen is tried again (2 s, 8 s, 30 s), then stops", async () => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+    try {
+      rpc.mockImplementation(async (fn: string) => (fn === "mark_notices_read_v" ? { data: null, error: { message: "network" } } : { data: null, error: null }));
+      const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+      qc.setQueryData(activityKey, rows, { updatedAt: Date.now() + 86_400_000 });
+      const r = await render(wrap(<QueryClientProvider client={qc}><Activity /></QueryClientProvider>));
+      const tries = () => rpc.mock.calls.filter((c) => c[0] === "mark_notices_read_v").length;
+      await act(async () => { await jest.advanceTimersByTimeAsync(50); });
+      expect(tries()).toBe(1);
+      await act(async () => { await jest.advanceTimersByTimeAsync(2_000); });
+      expect(tries()).toBe(2);
+      await act(async () => { await jest.advanceTimersByTimeAsync(8_000); });
+      expect(tries()).toBe(3);
+      await act(async () => { await jest.advanceTimersByTimeAsync(30_000); });
+      expect(tries()).toBe(4);
+      await act(async () => { await jest.advanceTimersByTimeAsync(120_000); });
+      expect(tries()).toBe(4);   // bounded: no endless loop
+      await r.unmount();
+    } finally { jest.useRealTimers(); }
   });
 });
 

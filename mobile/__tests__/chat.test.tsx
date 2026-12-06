@@ -11,18 +11,20 @@ jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(
 const mockParams = { current: { id: "m1" } as Record<string, string> };
 const mockBack = jest.fn();
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: () => mockBack(), navigate: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams.current , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
-jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
+const mockUser = { id: "me" };
+jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: mockUser.id } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/gameActions", () => ({ ...jest.requireActual("../lib/gameActions"), GAME_WRITES_AVAILABLE: true }));
 
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import {
-  chatRows, composerState, dayLabel, FULL_RELOAD_MS, highestSeq, mergeMessages, newMessageId, PAGE, readChat, sendFailure, sendMessage,
+  chatKey, chatRows, composerState, dayLabel, FULL_RELOAD_MS, highestSeq, maxViewedSeq, mergeMessages, newMessageId, PAGE, readChat, sendFailure, sendMessage,
   type ChatMessage, type ServerMessage,
 } from "../lib/chat";
 import { gameKeys } from "../lib/games";
@@ -141,15 +143,20 @@ const game: GameDetail = {
 };
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 /** `has0074`: the database has the safety functions (my_account_status answers); otherwise PostgREST's "not found". */
+// the game the server returns (a test can change it: removal while the chat is open)
+const live: { d: GameDetail | null } = { d: null };
 async function show(d: GameDetail, messages: ServerMessage[], has0074 = false) {
+  live.d = d;
   const q = qc();
   q.setQueryData(gameKeys.detail("m1"), d, { updatedAt: Date.now() + 864e5 });
   q.setQueryData(["activity"], [], { updatedAt: Date.now() + 864e5 });
   (supabase.rpc as jest.Mock).mockImplementation(async (fn: string) => {
     if (fn === "conversation_messages") return { data: messages, error: null };
-    if (fn === "match_detail") return { data: [d], error: null };
+    if (fn === "match_detail") return { data: live.d ? [live.d] : [], error: null };
     if (fn === "my_account_status") return has0074 ? { data: "active", error: null } : { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
     if (fn === "my_rules_accepted") return { data: true, error: null };
+    if (fn === "unread_notice_counts") return { data: { notices: 0, messages: 1 }, error: null };
+    if (fn === "mark_conversation_read") return { data: { read_seq: 0, unread: false }, error: null };
     return { data: null, error: null };
   });
   await render(<SafeAreaProvider initialMetrics={metrics}><QueryClientProvider client={q}><Chat /></QueryClientProvider></SafeAreaProvider>);
@@ -357,5 +364,87 @@ describe("A17 acceptance (2 Dec): message actions, placeholders, a removed playe
     expect(screen.queryByLabelText("Message the group")).toBeNull();
     await fireEvent.press(screen.getByText("Open the game"));
     expect(router.replace).toHaveBeenCalledWith({ pathname: "/game/[id]", params: { id: "m1" } });
+  });
+});
+
+/**
+ * Review 6 Dec (blocker): the chat reads up to the highest message number actually ON SCREEN, never the highest
+ * downloaded. A player reading older messages has not seen the new one the "New messages" pill announces.
+ */
+describe("read-through follows what is on screen", () => {
+  const two = [msg("a", "2026-11-20T10:00:00Z", { seq: 1, body: "older" }), msg("b", "2026-11-20T10:05:00Z", { seq: 2, body: "newest" })];
+  const rowOf = (m: ServerMessage) => ({ item: { kind: "msg", key: m.id, m }, isViewable: true });
+  const marks = () => (supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === "mark_conversation_read").map((c) => c[1].p_upto_seq);
+  const view = async (...ms: ServerMessage[]) => {
+    await act(async () => { screen.getByTestId("chat-list").props.onViewableItemsChanged({ viewableItems: ms.map(rowOf), changed: [] }); });
+    await act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
+  };
+  beforeEach(() => { jest.clearAllMocks(); mockUser.id = "me"; });
+
+  it("the numbers of the rows on screen; a message still sending and day headers never count", () => {
+    expect(maxViewedSeq([rowOf(two[0]), rowOf(two[1])])).toBe(2);
+    expect(maxViewedSeq([{ item: { kind: "day", key: "d" }, isViewable: true }])).toBeNull();
+    expect(maxViewedSeq([{ item: { kind: "msg", m: { ...two[1], seq: undefined, local: "sending" } }, isViewable: true }])).toBeNull();
+    expect(maxViewedSeq([{ ...rowOf(two[1]), isViewable: false }])).toBeNull();
+  });
+  it("downloaded but nothing on screen yet: nothing is marked", async () => {
+    await show(game, two);
+    expect(await screen.findByText("newest")).toBeTruthy();
+    await act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
+    expect(marks()).toEqual([]);
+  });
+  it("reading older messages while a newer one is loaded: marked up to the older one only; up to the newest once it is on screen (pill or scroll)", async () => {
+    await show(game, two);
+    await screen.findByText("newest");
+    await view(two[0]);
+    await waitFor(() => expect(marks()).toEqual([1]));
+    await view(two[1]);   // the pill scrolls to the end, or the player scrolls down
+    await waitFor(() => expect(marks()).toEqual([1, 2]));
+  });
+  it("scrolling back up never lowers what was read", async () => {
+    await show(game, two);
+    await screen.findByText("newest");
+    await view(two[1]);
+    await waitFor(() => expect(marks()).toEqual([2]));
+    await view(two[0]);
+    await act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
+    expect(marks().every((n) => n === 2)).toBe(true);
+  });
+  it("in the background: a message that comes on screen is not marked while away", async () => {
+    const listeners: ((s: string) => void)[] = [];
+    // react-native's jest setup already makes this a mock: keep its own implementation to put back
+    const add = AppState.addEventListener as unknown as jest.Mock;
+    const original = add.getMockImplementation();
+    add.mockImplementation((_e: string, cb: (s: string) => void) => { listeners.push(cb); return { remove: () => {} }; });
+    try {
+      await show(game, two);
+      await screen.findByText("newest");
+      await act(async () => { listeners.forEach((f) => f("background")); });
+      await view(two[1]);
+      expect(marks()).toEqual([]);
+    } finally { if (original) add.mockImplementation(original); else add.mockImplementation(() => ({ remove: () => {} })); }
+  });
+  it("another account on this screen starts from nothing: the previous account's view never marks for it", async () => {
+    const q = await show(game, two);
+    await screen.findByText("newest");
+    await view(two[1]);
+    await waitFor(() => expect(marks()).toEqual([2]));
+    (supabase.rpc as jest.Mock).mockClear();
+    mockUser.id = "karim";
+    q.setQueryData(gameKeys.detail("m1"), { ...game }, { updatedAt: Date.now() + 864e5 });
+    await act(async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); });
+    expect(marks()).toEqual([]);
+  });
+  it("removed while the chat is open: the messages leave the phone, and nothing more is marked", async () => {
+    const player = { ...game, i_organize: false, organizer_id: "nour", my_status: "accepted" as const };
+    const q = await show(player, two);
+    await screen.findByText("newest");
+    (supabase.rpc as jest.Mock).mockClear();
+    live.d = { ...player, my_status: null };   // removed by the organiser: no longer a player (the next game read says so)
+    await act(async () => { q.setQueryData(gameKeys.detail("m1"), live.d, { updatedAt: Date.now() + 864e5 }); });
+    expect(await screen.findByText("Chat is for the players in this game")).toBeTruthy();
+    expect(screen.queryByText("newest")).toBeNull();
+    await waitFor(() => expect(q.getQueryData(chatKey("m1"))).toBeUndefined());
+    expect(marks()).toEqual([]);
   });
 });

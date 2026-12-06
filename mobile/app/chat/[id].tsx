@@ -18,7 +18,7 @@ import { useMarkGameRead } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
-  highestSeq,
+  maxViewedSeq,
 } from "../../lib/chat";
 import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety, reportArgs } from "../../lib/safety";
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
@@ -55,7 +55,26 @@ export default function Chat() {
   // review 5 Dec: only while the chat is visible, after a read of it that succeeded during this visit, with the player
   // still a member on a successful read of the game, and only what has been shown (up to the highest message number loaded; 0121)
   const shownOk = chat.status === "success" && game.status === "success" && member;
-  useMarkGameRead(id, { ok: shownOk, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), uptoSeq: highestSeq(chat.data?.messages) }, signedIn, "chat");
+  // review 6 Dec (blocker): read up to the highest message number actually ON SCREEN during this visit (FlatList's
+  // viewable rows), never the highest downloaded: a player reading older messages has not seen the new one the
+  // "New messages" pill announces. Kept per account and game; a switch or another game starts from nothing.
+  const viewKey = `${me ?? ""}:${id ?? ""}`;
+  const [viewed, setViewed] = useState<{ key: string; seq: number | null }>({ key: viewKey, seq: null });
+  const viewedSeq = viewed.key === viewKey ? viewed.seq : null;
+  const viewKeyRef = useRef(viewKey);
+  viewKeyRef.current = viewKey;
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { item?: unknown; isViewable?: boolean }[] }) => {
+    const top = maxViewedSeq(viewableItems);
+    if (top === null) return;
+    const key = viewKeyRef.current;
+    setViewed((v) => (v.key === key && v.seq !== null && v.seq >= top ? v : { key, seq: v.key === key && v.seq !== null ? Math.max(v.seq, top) : top }));
+  }).current;
+  useMarkGameRead(id, { ok: shownOk, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), uptoSeq: viewedSeq }, signedIn, "chat");
+  // review 6 Dec: removed while the chat is open. The server answers a non-member's read with nothing, so the game's
+  // own read decides: once it says the player is no longer in the game, this game's messages leave the phone.
+  const qcChat = useQueryClient();
+  const lostAccess = game.status === "success" && !member;   // removed, left, or the game gone
+  useEffect(() => { if (lostAccess && id) qcChat.removeQueries({ queryKey: chatKey(id) }); }, [lostAccess, id, qcChat]);
   const [text, setText] = useState("");
   // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
   // ended), it starts empty. The same account keeps its words.
@@ -227,6 +246,8 @@ export default function Chat() {
             renderItem={({ item }) => item.kind === "day"
               ? <Text variant="caption" style={styles.day} accessibilityRole="header">{item.label}</Text>
               : <Bubble r={item} mine={item.m.profile_id === me} photo={photos.data?.get(item.m.profile_id)} tz={msgTz} onLong={onLong} longAction={longAction(item.m)} onRetry={(mid) => void actions.retry(mid)} />}
+            onViewableItemsChanged={onViewable}
+            viewabilityConfig={VIEWABILITY}
             testID="chat-list"
           />
           {unseen > 0 ? (
@@ -284,6 +305,9 @@ export default function Chat() {
     </KeyboardAware>,
   );
 }
+
+/** A message counts as seen when at least half of it is on screen. */
+const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
 
 function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; photo?: number; tz: string; onLong: (m: ChatMessage) => void; longAction: { name: string; label: string } | null; onRetry: (id: string) => void }) {
   const { m } = r;

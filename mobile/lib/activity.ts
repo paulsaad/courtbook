@@ -230,9 +230,11 @@ export async function markRead(qc: QueryClient, items: Seen[], rpc?: Parameters<
   try { r = await markNotices(items, rpc); } catch { return false; }
   if (gen !== generation()) return true;   // done on the server; this phone's cache now belongs to another account
   const now = new Date().toISOString();
-  const done = new Set(items.map((i) => i.id).filter((id) => !r.stale.includes(id)));
-  qc.setQueryData<Notice[]>(activityKey, (rows) => rows?.map((n) => (done.has(n.id) && !n.read_at ? { ...n, read_at: now } : n)));
-  if (r.stale.length) void qc.invalidateQueries({ queryKey: activityKey });   // show the newer version, then it is marked
+  // review 6 Dec: only the exact versions the server marked. A stale one (refreshed since it was shown) or an unknown
+  // one stays unread, and a newer version that reached the cache during the call is never marked by this answer.
+  const done = new Set(items.filter((i) => !r.stale.includes(i.id) && !r.unknown.includes(i.id)).map((i) => `${i.id}@${i.rev}`));
+  qc.setQueryData<Notice[]>(activityKey, (rows) => rows?.map((n) => (!n.read_at && done.has(`${n.id}@${n.rev}`) ? { ...n, read_at: now } : n)));
+  if (r.stale.length || r.unknown.length) void qc.invalidateQueries({ queryKey: activityKey });   // show what is there now
   void qc.invalidateQueries({ queryKey: unreadKey });          // both counts are the server's, read again
   void qc.invalidateQueries({ queryKey: conversationsKey });   // and the inbox's markers
   return true;
@@ -417,13 +419,27 @@ export function useMarkRead(rows: Notice[] | undefined, matchId?: string) {
   const items = (rows ?? []).filter((r) => !r.read_at && typeof r.rev === "number" && (matchId == null || r.match_id === matchId) && !sent.current.has(`${r.id}@${r.rev}`))
     .map((r) => ({ id: r.id, rev: r.rev as number }));
   const key = visible.on ? items.map((i) => `${i.id}@${i.rev}`).join(",") : "";
+  // review 6 Dec: a failed mark is tried again after 2 s, 8 s and 30 s while the list stays visible (never endlessly);
+  // leaving or a new visit stops it, and a later change of the list tries again anyway
+  const failures = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const mounted = useRef(true);
+  const [tick, setTick] = useState(0);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; clearTimeout(timer.current); }; }, []);
+  useEffect(() => { failures.current = 0; clearTimeout(timer.current); }, [visible.since]);
   useEffect(() => {
     if (!key) return;
     const list = key.split(",").map((k) => { const [id, rev] = k.split("@"); return { id, rev: Number(rev) }; });
     list.forEach((i) => sent.current.add(`${i.id}@${i.rev}`));
-    // a failed mark is not "sent": the next change of the list tries those again
-    void markRead(qc, list).then((ok) => { if (!ok) list.forEach((i) => sent.current.delete(`${i.id}@${i.rev}`)); });
-  }, [key, qc]);
+    void markRead(qc, list).then((ok) => {
+      if (ok) { failures.current = 0; return; }
+      list.forEach((i) => sent.current.delete(`${i.id}@${i.rev}`));   // not sent: tried again
+      if (!mounted.current || failures.current >= MARK_RETRY_MS.length) return;
+      const wait = MARK_RETRY_MS[failures.current++];
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => { if (mounted.current && visible.isOn()) setTick((n) => n + 1); }, wait);
+    });
+  }, [key, qc, tick, visible.isOn]);
 }
 
 
