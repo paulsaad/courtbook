@@ -1,6 +1,6 @@
 # Whish Pay readiness: what exists, what is simulated, what is missing, and the questions for Whish (6 Dec)
 
-**Real payments stay off.** No Whish credential exists anywhere; nothing here contacts Whish. The adapter
+**Status (Paul, 6 Dec): preparation continues, but online payment is no longer assumed mandatory for the initial pilot; the decision is open.** Eventually each club chooses online, at reception, or both (club-management proposal, PR #287). **Real payments stay off.** No Whish credential exists anywhere; nothing here contacts Whish. The adapter
 (`src/lib/payments/whish.ts`) is a stub that refuses every start. This page classifies every part of the payment path
 and ends with the one question list to send Whish (Paul sends it; Main does not contact providers).
 
