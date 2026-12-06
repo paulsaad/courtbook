@@ -3,6 +3,7 @@ import { Text } from "./Text";
 import { View } from "react-native";
 import { connectivity } from "../lib/connectivityLive";
 import type { ConnDiagnostics, ConnEvent } from "../lib/connectivity";
+import { describeReadEvent, readLog, type ReadEvent } from "../lib/readLog";
 
 /**
  * Test builds only (Profile → Test tools): the connection log, to read on the phone or screenshot when "You're offline"
@@ -20,16 +21,21 @@ export function describeEvent(e: ConnEvent, now: number): string {
   }
 }
 
-export function ConnectionLog({ read = () => connectivity.diagnostics(), now = () => Date.now() }: { read?: () => ConnDiagnostics; now?: () => number }) {
+export function ConnectionLog({ read = () => connectivity.diagnostics(), readCounts = () => [...readLog.entries()], now = () => Date.now() }: { read?: () => ConnDiagnostics; readCounts?: () => ReadEvent[]; now?: () => number }) {
   const [d, setD] = useState(read);
+  const [r, setR] = useState(readCounts);
   const [t, setT] = useState(now);
-  useEffect(() => { const id = setInterval(() => { setD(read()); setT(now()); }, 2000); return () => clearInterval(id); }, [read, now]);
+  useEffect(() => { const id = setInterval(() => { setD(read()); setR(readCounts()); setT(now()); }, 2000); return () => clearInterval(id); }, [read, readCounts, now]);
   const last = d.lastServerAnswerAt == null ? "never" : `${Math.round((t - d.lastServerAnswerAt) / 1000)} s ago`;
   return (
     <View testID="connection-log" style={{ gap: 2 }}>
       <Text variant="label">Connection log</Text>
       <Text variant="caption">{`Shown ${d.shownOnline ? "online" : "OFFLINE"} · safeguards ${d.strictOnline ? "online" : "offline"} · server answers ${d.serverAnswers} (last ${last}) · no answer ${d.serverFailures}`}</Text>
       {[...d.events].reverse().slice(0, 15).map((e, i) => <Text key={`${e.at}-${i}`} variant="caption">{describeEvent(e, t)}</Text>)}
+      {/* 0.8.0: Bell and Messages (live updates, count reads, marks); times, counts and fixed words only */}
+      <Text variant="label">Bell and Messages</Text>
+      {r.length === 0 ? <Text variant="caption">Nothing yet</Text>
+        : [...r].reverse().slice(0, 20).map((e, i) => <Text key={`r-${e.at}-${i}`} variant="caption">{describeReadEvent(e, t)}</Text>)}
     </View>
   );
 }

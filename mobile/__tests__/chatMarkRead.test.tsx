@@ -42,7 +42,8 @@ describe("markGameRead, chat (mark_conversation_read)", () => {
     await expect(markGameRead(qc, "m1", d, "chat", { uptoSeq: T1 })).resolves.toBe("marked");
     expect(d.markChat).toHaveBeenCalledWith("m1", T1);
     expect(d.unreadSeen).not.toHaveBeenCalled();
-    expect(inv).toHaveBeenCalledWith({ queryKey: activityKey });
+    expect(inv).toHaveBeenCalledWith(expect.objectContaining({ queryKey: activityKey, predicate: expect.any(Function) }));   // the list (counts excluded)
+    expect(inv).toHaveBeenCalledWith({ queryKey: ["activity", "unread"], exact: true }, { cancelRefetch: false });   // the counts, folded
   });
   it("something is still unread after that number (a newer message): 'not-shown' (read through once it is shown)", async () => {
     const d = deps({ markChat: jest.fn(async () => ({ readSeq: T1, unread: true })) });

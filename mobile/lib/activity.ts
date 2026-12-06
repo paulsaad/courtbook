@@ -7,6 +7,8 @@ import { formatInTimeZone } from "date-fns-tz";
 import { supabase } from "./supabase";
 import { cacheGeneration } from "./cacheGeneration";
 import { isNoAccess, NoAccess } from "./access";
+import { reportCountRead } from "./realtimeSignals";
+import { readLog } from "./readLog";
 
 /** The Messages inbox (lib/conversations.ts); here so marking read refreshes it without an import cycle. */
 export const conversationsKey = ["conversations"] as const;
@@ -76,6 +78,8 @@ export type UnreadCounts = { notices: number; messages: number };
  * re-reads on return.
  */
 export const COUNTS_POLL_MS = 30_000;
+/** After a failed count read, one retry after this delay, then the normal poll (0.8.0 plan §2.1 T4, §2.2 point 7). */
+export const COUNTS_RETRY_MS = 5_000;
 export const unreadKey = ["activity", "unread"] as const;
 export async function fetchUnreadCounts(): Promise<UnreadCounts> {
   const { data, error } = await supabase.rpc("unread_notice_counts");
@@ -86,16 +90,75 @@ export async function fetchUnreadCounts(): Promise<UnreadCounts> {
   if (notices === null || messages === null) throw new Error("unread_notice_counts: unexpected answer");   // never a guessed zero
   return { notices, messages };
 }
+/**
+ * The counts' query function: reports each outcome to the Realtime watcher (only a failed → succeeded transition may
+ * restart it; a routine success never does) and to the privacy-safe diagnostics (the two numbers, never IDs).
+ */
+export async function readUnreadCounts(): Promise<UnreadCounts> {
+  try {
+    const c = await fetchUnreadCounts();
+    reportCountRead(true);
+    readLog.add({ ev: "count-read", ok: true, notices: c.notices, messages: c.messages });
+    return c;
+  } catch (e) {
+    reportCountRead(false);
+    readLog.add({ ev: "count-read", ok: false });
+    throw e;
+  }
+}
+/**
+ * One set of options for every observer of the counts (Home's Bell and Messages, the game, the chat):
+ *  - a failed read keeps the last valid counts (React Query keeps `data` on error; never a guessed 0) and is retried
+ *    ONCE after 5 s, then the normal 30 s poll: a single retry timer, never stacked;
+ *  - the poll, focus and reconnect reads never cancel a read in flight (React Query's own triggers don't).
+ */
+const countsOptions = {
+  queryKey: unreadKey, staleTime: 15_000, refetchInterval: COUNTS_POLL_MS, refetchOnWindowFocus: "always" as const,
+  queryFn: readUnreadCounts, retry: 1, retryDelay: COUNTS_RETRY_MS,
+};
 export function useUnreadCounts({ signedIn }: { signedIn: boolean }) {
-  return useQuery({ queryKey: unreadKey, enabled: signedIn, staleTime: 15_000, refetchInterval: COUNTS_POLL_MS, refetchOnWindowFocus: "always", queryFn: fetchUnreadCounts });
+  return useQuery({ ...countsOptions, enabled: signedIn });
 }
 /** The bell's number alone (screens that mark a game's or booking's notices watch it). */
 export function useUnreadCount({ signedIn }: { signedIn: boolean }) {
-  return useQuery({ queryKey: unreadKey, enabled: signedIn, staleTime: 15_000, refetchInterval: COUNTS_POLL_MS, refetchOnWindowFocus: "always", queryFn: fetchUnreadCounts, select: (c) => c.notices });
+  return useQuery({ ...countsOptions, enabled: signedIn, select: (c: UnreadCounts) => c.notices });
 }
 /** The Messages number alone (the chat watches it). */
 export function useUnreadMessages({ signedIn }: { signedIn: boolean }) {
-  return useQuery({ queryKey: unreadKey, enabled: signedIn, staleTime: 15_000, refetchInterval: COUNTS_POLL_MS, refetchOnWindowFocus: "always", queryFn: fetchUnreadCounts, select: (c) => c.messages });
+  return useQuery({ ...countsOptions, enabled: signedIn, select: (c: UnreadCounts) => c.messages });
+}
+
+/** Re-read the Activity list (and other `activity` keys) but not the counts, which go through refreshCounts. */
+export function refreshActivityList(qc: QueryClient): void {
+  const counts = JSON.stringify(unreadKey);
+  void qc.invalidateQueries({ queryKey: activityKey, predicate: (q) => q.queryHash !== counts });
+}
+
+/**
+ * Re-read both counts, FOLDED (plan §2.3 R3): at most one read in flight. A trigger that arrives while a read is running
+ * (Realtime, SUBSCRIBED, a return to the app, a reconnection) gives exactly ONE follow-up read when it ends, never a
+ * queue and never a second request alongside the first. Both the Bell and Messages come from that one read.
+ */
+const followUps = new WeakMap<QueryClient, { pending: boolean; unsubscribe: () => void }>();
+export function refreshCounts(qc: QueryClient): void {
+  const state = qc.getQueryState(unreadKey);
+  if (state?.fetchStatus === "fetching") {
+    let f = followUps.get(qc);
+    if (!f) {
+      const entry = { pending: false, unsubscribe: () => {} };
+      entry.unsubscribe = qc.getQueryCache().subscribe((e) => {
+        if (!entry.pending || e.query.queryHash !== JSON.stringify(unreadKey)) return;
+        if (e.query.state.fetchStatus !== "idle") return;
+        entry.pending = false;
+        void qc.invalidateQueries({ queryKey: unreadKey, exact: true }, { cancelRefetch: false });
+      });
+      followUps.set(qc, entry);
+      f = entry;
+    }
+    f.pending = true;
+    return;
+  }
+  void qc.invalidateQueries({ queryKey: unreadKey, exact: true }, { cancelRefetch: false });
 }
 
 /** "99+" above 99, nothing at 0. */
@@ -241,8 +304,8 @@ export async function markRead(qc: QueryClient, items: Seen[], rpc?: Parameters<
   // one stays unread, and a newer version that reached the cache during the call is never marked by this answer.
   const done = new Set(items.filter((i) => !r.stale.includes(i.id) && !r.unknown.includes(i.id)).map((i) => `${i.id}@${i.rev}`));
   qc.setQueryData<Notice[]>(activityKey, (rows) => rows?.map((n) => (!n.read_at && done.has(`${n.id}@${n.rev}`) ? { ...n, read_at: now } : n)));
-  if (r.stale.length || r.unknown.length) void qc.invalidateQueries({ queryKey: activityKey });   // show what is there now
-  void qc.invalidateQueries({ queryKey: unreadKey });          // both counts are the server's, read again
+  if (r.stale.length || r.unknown.length) refreshActivityList(qc);   // show what is there now
+  refreshCounts(qc);                                           // both counts are the server's, read again (folded)
   void qc.invalidateQueries({ queryKey: conversationsKey });   // and the inbox's markers
   return true;
 }
@@ -287,7 +350,7 @@ export type MarkDeps = {
 export type MarkOutcome = "marked" | "nothing" | "not-shown" | "hidden" | "switched" | "failed" | "no-access";
 
 function afterMark(qc: QueryClient) {
-  void qc.invalidateQueries({ queryKey: activityKey });          // the list, the counts (same prefix)
+  refreshActivityList(qc); refreshCounts(qc);                   // the list, and the counts (folded)
   void qc.invalidateQueries({ queryKey: conversationsKey });     // the inbox's unread markers
 }
 
