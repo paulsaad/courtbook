@@ -3,6 +3,8 @@
 //   D0  identity: staging-web is at EXPECTED_SHA; Vercel built that commit for courtbook-staging ("Deployment has
 //       completed", not skipped by the ignore rule); the address serves the new build (a response only it gives)
 //   D1  /api/health answers 200 {"ok":true} (the deployed server reaches its database)
+//   D1c the deletion worker route answers an unsigned call with 401 (live, CRON_SECRET set); the worker's heartbeat
+//       itself is checked by the workflow's m86_worker_check step with worker_expected, before this script
 //   D2  a signed-out visitor sees the demo club's page
 //   S*  the staff calendar on a temporary court of the demo club (zz-dep-<run>): sign-in redirect, the day's grid, a walk-in,
 //       a player taking an hour while the desk's form is open (refused, told), a move, a block added and removed, a
@@ -188,6 +190,11 @@ try {
   record("D1", "/api/health answers 200 {\"ok\":true}", h.status === 200 && hb?.ok === true, `HTTP ${h.status} ${JSON.stringify(hb)}`);
   const unprotected = await fetch(`${WEB}/api/health`, { redirect: "manual" });
   record("D1b", "without the bypass the address is still behind a login wall", unprotected.status !== 200, `HTTP ${unprotected.status}`);
+  // D1c (5 Dec, G2 reopened): the deletion-retry route is live on this deployment and has its secret. An unsigned GET is
+  // refused before anything runs (401); 503 not_configured means scheduled runs would do nothing. Reads only.
+  const retry = await fetch(`${WEB}/api/internal/deletions/retry`, { headers: withBypass(), redirect: "manual" });
+  const rb = await retry.json().catch(() => null);
+  record("D1c", "the deletion worker route refuses an unsigned call with 401 (route live, secret set)", retry.status === 401 && rb?.error === "unauthorized", `HTTP ${retry.status} ${JSON.stringify(rb)}`);
 } catch (e) {
   record("D0", "preflight could not complete", false, String(e?.message ?? e).split("\n")[0]);
 }
@@ -420,7 +427,7 @@ try {
     seat() === "accepted" && sql(`select count(*) from notifications where profile_id = '${joiner.id}' and match_id = '${M}' and kind = 'join_accepted'`) === "1");
   const text = `zz dep chat ${STAMP}`;
   await j.page.goto(`${WEB}/matches/${M}`, settled);
-  await j.page.getByLabel("Message").fill(text);
+  await j.page.getByLabel("Message", { exact: true }).fill(text);
   await j.page.getByRole("button", { name: "Send" }).click();
   const rulesAgree = j.page.getByRole("button", { name: "I agree" });
   const asked = await rulesAgree.waitFor({ timeout: 8000 }).then(() => true, () => false);
@@ -432,7 +439,7 @@ try {
   const x = await context({ width: 1280, height: 900 }, outsider);
   await x.page.goto(`${WEB}/matches/${M}`, settled);
   record("G6", "a player outside the match sees no chat text and has no message box",
-    await x.page.getByText(text).count() === 0 && await x.page.getByLabel("Message").count() === 0);
+    await x.page.getByText(text).count() === 0 && await x.page.getByLabel("Message", { exact: true }).count() === 0);
   await x.ctx.close();
   await j.page.goto(`${WEB}/matches/${M}`, settled);
   await clickUntil(j.page, j.page.getByRole("button", { name: "Leave" }), () => seat() !== "accepted");
