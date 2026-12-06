@@ -62,8 +62,16 @@
   "wrappers": [
    "rpc"
   ],
-  "why": "markNotices(items, rpc = (fn, args) => supabase.rpc(fn, args)): rpc(\"mark_notices_read_v\", { p_items }) (0121; markRead passes its optional test rpc through)",
+  "why": "defaultRpc = supabase.rpc(fn, args); every rpc(\"fn\", {...}) in this file",
   "calls": [
+   {
+    "kind": "rpc",
+    "fn": "mark_notifications_read",
+    "keys": [
+     "p_ids"
+    ],
+    "admin": false
+   },
    {
     "kind": "rpc",
     "fn": "mark_notices_read_v",
@@ -115,15 +123,13 @@
   "wrappers": [
    "rpc"
   ],
-  "why": "defaultRpc; every rpc(\"fn\", {...}) in this file (0121: conversation_messages by sequence number)",
+  "why": "defaultRpc; every rpc(\"fn\", {...}) in this file",
   "calls": [
    {
     "kind": "rpc",
-    "fn": "conversation_messages",
+    "fn": "match_messages_list",
     "keys": [
-     "p_after_seq",
-     "p_before_seq",
-     "p_limit",
+     "p_after",
      "p_match"
     ],
     "admin": false
@@ -133,6 +139,17 @@
     "fn": "delete_match_message",
     "keys": [
      "p_id"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "conversation_messages",
+    "keys": [
+     "p_after_seq",
+     "p_before_seq",
+     "p_limit",
+     "p_match"
     ],
     "admin": false
    }

@@ -7,6 +7,7 @@ import type { Failure } from "./errors";
 import { gameFailure } from "./gameErrors";
 import { createSingleFlight } from "./singleFlight";
 import { GAME_WRITES_AVAILABLE } from "./gameActions";
+import { isNoAccess, NoAccess } from "./access";
 
 /**
  * Game chat (docs/m3/03-journeys.md J8; 05-architecture.md §5.4) on the existing database:
@@ -94,6 +95,11 @@ export function readThrough(items: { item?: unknown; isViewable?: boolean }[], o
   return null;
 }
 
+/** conversation_messages: `no_access` (left, removed, declined, hidden, cancelled: Main's one access rule) → NoAccess. */
+function readFailure(error: unknown): Error {
+  return isNoAccess(error) ? new NoAccess() : (error as Error);
+}
+
 function parseRows(data: unknown): ServerMessage[] {
   const rows = (data ?? []) as ServerMessage[];
   for (const r of rows) if (typeof r?.seq !== "number" || typeof r?.id !== "string") throw new Error("conversation_messages: unexpected answer");
@@ -107,14 +113,14 @@ export async function readChat(matchId: string, prev: ChatData | undefined, now 
   if (!full && after === null) {
     // nothing numbered on screen yet (an empty chat, or only my own message just sent): the newest page, added to it
     const { data, error } = await rpc("conversation_messages", { p_match: matchId, p_after_seq: null, p_before_seq: null, p_limit: PAGE });
-    if (error) throw error;
+    if (error) throw readFailure(error);
     rows = parseRows(data);
   } else if (full) {
     // the newest page, then older pages while they are full (no gap: each page ends where the next begins)
     let before: number | null = null;
     for (let i = 0; i < FULL_PAGES; i++) {
       const { data, error } = await rpc("conversation_messages", { p_match: matchId, p_after_seq: null, p_before_seq: before, p_limit: PAGE });
-      if (error) throw error;
+      if (error) throw readFailure(error);
       const page = parseRows(data);
       rows = [...page, ...rows];
       if (page.length < PAGE) break;
@@ -125,7 +131,7 @@ export async function readChat(matchId: string, prev: ChatData | undefined, now 
     let from = after;
     for (;;) {
       const { data, error } = await rpc("conversation_messages", { p_match: matchId, p_after_seq: from, p_before_seq: null, p_limit: PAGE });
-      if (error) throw error;
+      if (error) throw readFailure(error);
       const page = parseRows(data);
       rows = [...rows, ...page];
       if (page.length < PAGE) break;
@@ -152,10 +158,11 @@ export function useChat(matchId: string, enabled: boolean) {
     queryKey: chatKey(matchId),
     enabled: enabled && !!matchId,
     queryFn: async () => newerOrSame(await readChat(matchId, qc.getQueryData<ChatData>(chatKey(matchId))), qc.getQueryData<ChatData>(chatKey(matchId))),
-    refetchInterval: POLL_MS,
+    // no access (Main's one access rule): stop asking; the screen leaves the chat and reads the game again
+    refetchInterval: (query) => (query.state.error instanceof NoAccess ? false : POLL_MS),
     refetchIntervalInBackground: false,
     staleTime: 0,
-    retry: 1,
+    retry: (n, e) => !(e instanceof NoAccess) && n < 1,
   });
   // back to the front: force the next read to be a full one
   useEffect(() => {

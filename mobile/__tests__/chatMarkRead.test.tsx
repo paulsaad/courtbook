@@ -72,6 +72,20 @@ describe("markGameRead, chat (mark_conversation_read)", () => {
     await expect(markGameRead(qc, "m1", d, "chat", { uptoSeq: T1 })).resolves.toBe("switched");
     expect(inv).not.toHaveBeenCalled();
   });
+  it("busy (a removal, leave or cancellation committing): 'failed', so it is tried again; never 'no-access'", async () => {
+    mockRpc.mockResolvedValueOnce({ data: null, error: { message: "busy", code: "55P03" } });
+    await expect(markGameRead(new QueryClient(), "m1", undefined, "chat", { uptoSeq: T1 })).resolves.toBe("failed");
+  });
+  it("rechecked right before the call: end no longer in view, another account or game, or access lost → not sent", async () => {
+    const d = deps();
+    await expect(markGameRead(new QueryClient(), "m1", d, "chat", { uptoSeq: T1, stillValid: () => false })).resolves.toBe("hidden");
+    expect(d.markChat).not.toHaveBeenCalled();
+    let gen = 1;
+    const d2 = deps({ generation: () => gen });
+    const p = markGameRead(new QueryClient(), "m1", d2, "chat", { uptoSeq: T1, stillValid: () => { gen = 2; return true; } });
+    await expect(p).resolves.toBe("switched");   // the account is checked last, immediately before the call
+    expect(d2.markChat).not.toHaveBeenCalled();
+  });
   it("the live call and its answer: one row or an object; no_access; a malformed answer is a failure", async () => {
     mockRpc.mockResolvedValueOnce({ data: [{ read_seq: 11, unread: false }], error: null });
     await expect(markGameRead(new QueryClient(), "m1", undefined, "chat", { uptoSeq: T1 })).resolves.toBe("marked");

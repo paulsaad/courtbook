@@ -6,6 +6,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 import { formatInTimeZone } from "date-fns-tz";
 import { supabase } from "./supabase";
 import { cacheGeneration } from "./cacheGeneration";
+import { isNoAccess, NoAccess } from "./access";
 
 /** The Messages inbox (lib/conversations.ts); here so marking read refreshes it without an import cycle. */
 export const conversationsKey = ["conversations"] as const;
@@ -267,8 +268,13 @@ export type MarkOptions = {
   refresh?: () => Promise<boolean>;
   /** the screen is still focused and the app in front */
   stillVisible?: () => boolean;
+  /**
+   * chat (Main's contract, review finding 2): rechecked immediately before the read-through is sent, after every
+   * await — the end of the thread still in view, the same account and conversation, access not lost
+   */
+  stillValid?: () => boolean;
 };
-export class NoAccess extends Error { constructor() { super("no_access"); } }
+export { NoAccess } from "./access";
 export type MarkDeps = {
   /** game/booking: this destination's own unread notices (chat excluded), with their versions */
   unreadSeen: (id: string, scope: "game" | "booking") => Promise<Seen[]>;
@@ -293,6 +299,8 @@ export async function markGameRead(qc: QueryClient, id: string, deps: MarkDeps =
   if (scope === "chat") {
     const upto = opts.uptoSeq ?? null;
     if (upto === null) return "not-shown";                        // no message loaded: nothing has been shown
+    if (!visible() || (opts.stillValid && !opts.stillValid())) return "hidden";   // rechecked right before the call
+    if (gen !== deps.generation()) return "switched";
     let r: { readSeq: number; unread: boolean };
     try { r = await deps.markChat(id, upto); } catch (e) {
       if (e instanceof NoAccess) { if (gen === deps.generation()) afterMark(qc); return "no-access"; }   // the inbox drops it
@@ -329,8 +337,8 @@ function liveMarkDeps(): MarkDeps {
     markChat: async (matchId, uptoSeq) => {
       const { data, error } = await supabase.rpc("mark_conversation_read", { p_match: matchId, p_upto_seq: uptoSeq });
       if (error) {
-        if (/no_access/.test(String((error as { message?: unknown }).message ?? ""))) throw new NoAccess();
-        throw error;
+        if (isNoAccess(error)) throw new NoAccess();
+        throw error;   // `busy` included: a removal, leave or cancellation is committing → "failed", retried
       }
       const row = (Array.isArray(data) ? data[0] : data) as { read_seq?: unknown; unread?: unknown } | null;
       if (!row || typeof row.read_seq !== "number" || typeof row.unread !== "boolean") throw new Error("mark_conversation_read: unexpected answer");
@@ -367,7 +375,7 @@ export function useScreenVisible() {
  * also as a member), `at` (when that read finished, this phone's clock, compared only with `since`), and per scope
  * `through` (chat) or `refresh` (game).
  */
-export type ReadProof = { ok: boolean; at: number; uptoSeq?: number | null; refresh?: () => Promise<boolean> };
+export type ReadProof = { ok: boolean; at: number; uptoSeq?: number | null; refresh?: () => Promise<boolean>; stillValid?: () => boolean };
 
 /**
  * On a game or chat screen: mark the game's notices read while the screen is visible, after a read made during this
@@ -383,6 +391,8 @@ export function useMarkGameRead(matchId: string | undefined, proof: ReadProof, s
   const fresh = proof.ok && visible.on && proof.at >= visible.since;
   const refresh = useRef(proof.refresh);
   refresh.current = proof.refresh;
+  const stillValid = useRef(proof.stillValid);
+  stillValid.current = proof.stillValid;
   const uptoSeq = scope === "chat" ? proof.uptoSeq ?? null : null;
   // one mark at a time per screen; a trigger during one runs again after it (never dropped); a failed mark is tried
   // again after 2 s, 8 s and 30 s while the screen stays visible (review 5 Dec)
@@ -401,7 +411,7 @@ export function useMarkGameRead(matchId: string | undefined, proof: ReadProof, s
     if (running.current) { again.current = true; return; }
     running.current = true;
     void markGameRead(qc, matchId, undefined, scope, {
-      uptoSeq, stillVisible: visible.isOn, refresh: scope !== "chat" ? () => (refresh.current ? refresh.current() : Promise.resolve(false)) : undefined,
+      uptoSeq, stillVisible: visible.isOn, stillValid: () => (stillValid.current ? stillValid.current() : true), refresh: scope !== "chat" ? () => (refresh.current ? refresh.current() : Promise.resolve(false)) : undefined,
     }).then((outcome) => {
       running.current = false;
       if (!mounted.current) return;

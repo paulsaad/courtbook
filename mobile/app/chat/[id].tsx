@@ -11,10 +11,10 @@ import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
 import { useNameGate } from "../../components/NameSheet";
 import { useOnline } from "../../lib/online";
-import { useGame } from "../../lib/games";
+import { gameKeys, useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
 
-import { useMarkGameRead, useScreenVisible } from "../../lib/activity";
+import { NoAccess, useMarkGameRead, useScreenVisible } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
@@ -46,7 +46,13 @@ export default function Chat() {
   const game = useGame(id, { signedIn });
   const d = game.data;
   const member = !!d && (d.i_organize || d.my_status === "accepted");
-  const chat = useChat(id ?? "", CHAT_AVAILABLE && signedIn && member);
+  // Main's one access rule: the server refuses the conversation (no_access) when the game is cancelled, hidden, or the
+  // player left, was removed or declined. Then this screen stops reading and marking, the messages leave the phone,
+  // and the game is read again. Kept per account and game (another account or game starts afresh).
+  const accessKey = `${me ?? ""}:${id ?? ""}`;
+  const [deniedFor, setDeniedFor] = useState<string | null>(null);
+  const denied = deniedFor === accessKey;
+  const chat = useChat(id ?? "", CHAT_AVAILABLE && signedIn && member && !denied);
   // B3: pictures only for members, and only those the database lets this player see
   const photos = useMatchPhotoVersions(id, signedIn && member);
   const actions = useChatActions(id ?? "", me, null);
@@ -84,11 +90,23 @@ export default function Chat() {
   // shown again (back to the front, or the screen on top closed): what is on screen now counts
   useEffect(() => { if (shownNow.on) acceptView.current(); }, [shownNow.on, shownNow.since]);
   useEffect(() => { lastViewable.current = []; }, [viewKey]);
-  useMarkGameRead(id, { ok: shownOk, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), uptoSeq: viewedSeq }, signedIn, "chat");
+  // rechecked right before the read-through is sent (Main's contract): same account and game, access not lost, the
+  // end of the thread still on screen
+  const lostRef = useRef(false);
+  const stillValid = () => !lostRef.current && viewKeyRef.current === viewKey
+    && readThrough(lastViewable.current, viewKeyRef.current, endRef.current) !== null;
+  useMarkGameRead(id, { ok: shownOk && !denied, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), uptoSeq: viewedSeq, stillValid }, signedIn, "chat");
   // review 6 Dec: removed while the chat is open. The server answers a non-member's read with nothing, so the game's
   // own read decides: once it says the player is no longer in the game, this game's messages leave the phone.
   const qcChat = useQueryClient();
-  const lostAccess = game.status === "success" && !member;   // removed, left, or the game gone
+  const lostAccess = (game.status === "success" && !member) || denied;   // removed, left, the game gone, or refused
+  lostRef.current = lostAccess || chat.error instanceof NoAccess;
+  const refused = chat.error instanceof NoAccess;
+  useEffect(() => {
+    if (!refused || !id) return;
+    setDeniedFor(accessKey);
+    void qcChat.invalidateQueries({ queryKey: gameKeys.detail(id) });
+  }, [refused, id, accessKey, qcChat]);
   useEffect(() => { if (lostAccess && id) qcChat.removeQueries({ queryKey: chatKey(id) }); }, [lostAccess, id, qcChat]);
   const [text, setText] = useState("");
   // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
@@ -158,6 +176,9 @@ export default function Chat() {
   // keeps the messages and what the player is typing on screen (React Query keeps the data), as #144 does for bookings.
   if (game.isError && !game.data) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
   // Reached from an old notice, or after being removed: no access, and a way to the game (A17 acceptance, 2 Dec).
+  // refused by the server while still listed as a member: the chat is closed (cancelled) or hidden
+  if (d && member && denied) return page(<Empty title="This chat isn't available" body={d.status === "cancelled" ? "This game was cancelled, so its chat is closed." : "You no longer have access to this chat."}
+    action="Open the game" onAction={() => router.replace({ pathname: "/game/[id]", params: { id: id! } })} />);
   if (!d || !member) return page(<Empty title="Chat is for the players in this game" body={d ? "You're no longer in this game." : "This game is no longer available."}
     action={d ? "Open the game" : undefined} onAction={d ? () => router.replace({ pathname: "/game/[id]", params: { id: id! } }) : undefined} />);
 

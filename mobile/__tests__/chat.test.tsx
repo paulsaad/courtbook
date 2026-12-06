@@ -29,6 +29,7 @@ import {
 } from "../lib/chat";
 import { gameKeys } from "../lib/games";
 import Chat from "../app/chat/[id]";
+import { NoAccess } from "../lib/access";
 import type { GameDetail } from "../lib/gameTypes";
 
 // 0121: every server message has its number (commit order); here derived from the time unless given
@@ -492,4 +493,42 @@ describe("state order: an older thread copy never replaces a newer one", () => {
     expect(newerOrSame(data(1, 2, 3, 4), data(1, 2, 3))).toEqual(data(1, 2, 3, 4));
     expect(newerOrSame(data(1), undefined)).toEqual(data(1));
   });
+});
+
+/**
+ * Main's one access rule (CONTRACT.md, candidate 6): conversation_messages raises no_access when the game is cancelled,
+ * hidden, or the player left, was removed or declined. The chat stops reading and marking, the messages leave the
+ * phone, and the game is read again.
+ */
+describe("no access: the server refuses the conversation", () => {
+  const two = [msg("a", "2026-11-20T10:00:00Z", { seq: 1, body: "older" }), msg("b", "2026-11-20T10:05:00Z", { seq: 2, body: "newest" })];
+  beforeEach(() => { jest.clearAllMocks(); mockUser.id = "me"; });
+
+  it("readChat: no_access on any page becomes NoAccess (never a generic failure)", async () => {
+    const refuse = jest.fn(async () => ({ data: null, error: { message: "no_access", code: "P0001" } }));
+    await expect(readChat("m1", undefined, 1, refuse as never)).rejects.toBeInstanceOf(NoAccess);
+    const prev = { messages: [msg("a", "2026-11-20T10:00:00Z", { seq: 4 })], fullAt: 1 };
+    await expect(readChat("m1", prev, 2, refuse as never)).rejects.toBeInstanceOf(NoAccess);
+    const other = jest.fn(async () => ({ data: null, error: { message: "network" } }));
+    await expect(readChat("m1", undefined, 1, other as never)).rejects.not.toBeInstanceOf(NoAccess);
+  });
+  it("a cancelled game (still listed as a member): the chat closes, its messages leave the phone, reading and marking stop, the game is read again", async () => {
+    const q = await show(game, two);
+    await screen.findByText("newest");
+    const base = (supabase.rpc as jest.Mock).getMockImplementation()!;
+    (supabase.rpc as jest.Mock).mockImplementation(async (fn: string, a: unknown) => (fn === "conversation_messages"
+      ? { data: null, error: { message: "no_access" } } : base(fn, a)));
+    live.d = { ...game, status: "cancelled" };
+    await act(async () => { await q.invalidateQueries({ queryKey: chatKey("m1") }); });
+    expect(await screen.findByText("This chat isn't available")).toBeTruthy();
+    expect(screen.getByText("This game was cancelled, so its chat is closed.")).toBeTruthy();
+    expect(screen.queryByText("newest")).toBeNull();
+    await waitFor(() => expect(q.getQueryData(chatKey("m1"))).toBeUndefined());
+    await waitFor(() => expect((supabase.rpc as jest.Mock).mock.calls.some((c) => c[0] === "match_detail")).toBe(true));   // the game read again
+    const reads = () => (supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === "conversation_messages").length;
+    const n = reads();
+    await act(async () => { await new Promise((r) => setTimeout(r, 4_500)); });   // longer than the 4 s poll
+    expect(reads()).toBe(n);   // no more reading
+    expect((supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === "mark_conversation_read")).toEqual([]);
+  }, 20_000);
 });
