@@ -1,25 +1,21 @@
 # G2 on staging: the deletion-retry worker, exact procedure (revised 5–6 Dec, overnight: R0 results, R1–R3 executable)
 
-## G2 status, 6 Dec 2026 (late afternoon): R0–R3 PASSED; two final checks outstanding
+## G2: CLOSED (6 Dec 2026). Do not repeat these checks.
 
-| Step | Result (Paul; independently verified by ChatGPT) |
-|---|---|
-| R0-f worker check `disabled` (workflow #308) | **PASS** |
-| R1 plain enable; R2-3 inspect | **active, no `activeUntil`** |
-| R2-1 / R2-5 scheduled runs | **3 consecutive successes**: 12:22, 12:37, 12:52 UTC |
-| Worker check `active` (workflow #309) | **PASS**: heartbeat 7.3 min, gate open, 0 pending deletions, 0 needing attention |
-| R3-d Sentry recovery | **recovered**; issue 71983886 resolved |
-| R3-a alert triggers | new issues, resolutions, escalations **and regressions** (the reopening case is covered) |
-| R3-b controlled email | **received**. Both Sentry projects route to the public contact mailbox; routine personal categories are off; important operational alerts are kept |
-| Cause of the 5 Dec stop | a 1-hour enable: strongly supported by the history, **not conclusively established**. Recorded as such; G2 does not depend on it |
+Final evidence (Paul; independently verified by ChatGPT):
+- **Seven** consecutive scheduled executions, **zero** failures.
+- Permanent activation reconfirmed. Vercel's activation event: **12:12:38.909 UTC, 6 Dec** (inspect: active, no `activeUntil`).
+- **#309** and **#310** worker checks `active`: heartbeat 7.3 and 10 min, gate open, 0 pending deletions, 0 needing
+  attention.
+- **#311** Apple retention: **8/8** checks passed, **0 overdue**.
+- Sentry recovered (issue 71983886 resolved); alert triggers include regressions; the email test was received at the
+  public contact mailbox.
+- The cause of the 5 Dec stop stays recorded as "a 1-hour enable: strongly supported, not proven". This has no bearing
+  on closure.
 
-**Outstanding before G2 is accepted:**
-1. **Continued operation:** a later `m86_worker_check` `active` (several hours after #309), with the heartbeat still under 35 min and the Vercel executions list showing no gap since 12:22 UTC.
-2. **Apple retention:** the 0112 sweep check, `apple_0112_postcheck` with P7 `0 overdue` (G2-6e).
-
-After both, G2 is accepted. Then:
-- account-deletion device tests may resume (with separate approval);
-- once #289, which contains #252's worker check, is merged into `int/pilot-26nov-staging`, the `rel/g2-worker-check` environment rule is removed (section below).
+Follow-up, not part of G2:
+- the `rel/g2-worker-check` environment rule is removed after #289 is merged (release runbook #290, step A21);
+- account-deletion device tests may resume with their own approval.
 
 ## G2 status, 6 Dec 2026 (overnight; superseded)
 
