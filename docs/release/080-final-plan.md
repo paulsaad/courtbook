@@ -8,6 +8,7 @@
   - Paul's instructions of 6 Dec, late night: offline sign-out and ownership (§3.2), platform behaviour verified (§3.8), safety non-interference (§3.9), recommended product decisions (§0.3);
   - the updated register (§11).
 - The club-management review is a **separate track**, outside 0.8.0 scope: project doc "Club management access in the native app: review and register".
+- **Revision 6c (Aux, on Main's 6b head ded47b2f):** M1 legacy path closed at the database for every app version (§8 step 4 and 12a, §9, §12 point 15).
 - **Revision 6a (Aux, on Main's revision 6 head da882879):** M1 made a mandatory 0.8.0 security fix with server enforcement (X12, §4, §8 steps 4 and 12a, §9, §10A, §12 point 14).
 - **Revision 5 (Main)**, on top of Aux's revision 4, answers every open point of §12, and applies ChatGPT's review A1, A2, A4 and A5:
   - the Bell query corrected to Swedish time; timestamps treated as supporting evidence only (§2.1);
@@ -698,7 +699,7 @@ Two different guarantees:
 | Android status-bar strip on the tab pages | §6 |
 | Photo flows rechecked against 0117 with uploads on | §7 |
 | R1–R3: version-safe marking and clearing; foreground-only timers; one channel, folded reads, bounded retries | §2.3 |
-| **M1 security fix:** personal booking and payment reads through owner-only functions (`my_booking`, `my_postable_bookings`, `my_booking_payment`, `my_bookings_money`); cancel through `cancel_my_booking`; owner check on every returned row; refusal screen for links, notification taps and payment return; account-bound mutations; account id in personal query keys; static guard against direct `bookings`/`payments` reads and `cancel_booking` | X12; M1 doc |
+| **M1 security fix:** personal booking and payment reads through owner-only functions (`my_booking`, `my_postable_bookings`, `my_booking_payment`, `my_bookings_money`); cancel through `cancel_booking`, which becomes owner-only on the server (L2; no separate `cancel_my_booking`); owner check on every returned row; refusal screen for links, notification taps and payment return; account-bound mutations; account id in personal query keys; static guard against direct `bookings`/`payments` reads | X12; M1 doc §7 |
 | Version **0.8.0**: new runtime, so the 0.7.0 builds keep OTA 2 and never receive 0.8.0 code | — |
 
 **Estimate:** about 4 working days of app work plus one build cycle (push about 2 days; sync, preferences and the read rules about 1.5 days; offline and status bar half a day), after the root cause is confirmed and the plan approved.
@@ -802,7 +803,7 @@ About half a day, outside the 0.8.0 build.
 | 1 | 0.7.0 closed (A0–A21 done) | — | done |
 | 2 | **Bell incident evidence** (§2.1): Paul runs the corrected Swedish-time query; optionally, the API-log check of which client marked it. Supporting evidence only | Paul, Main + Aux | Recorded on #279; the fixes go in 0.8.0 either way |
 | 3 | **Main confirms §12**; **this plan reviewed by ChatGPT**; corrections folded in; **Paul approves** and authorizes implementation | Main, ChatGPT, Paul | Written approval |
-| 4 | **Main, one integration candidate:** 0123 and 0124 (preflights, postchecks, undo), the sender inert, D9 admin, website read rules (§2.4), **and the M1 server enforcement** (owner-only personal read functions, `cancel_my_booking`, the website's player Cancel switched to it; staff `cancel_booking` unchanged). ChatGPT review; frozen | Main | Review passed |
+| 4 | **Main, one integration candidate:** 0123 and 0124 (preflights, postchecks, undo), the sender inert, D9 admin, website read rules (§2.4), **and the M1 server enforcement, closing the legacy path at the database for every app version (M1 doc §7):** L1 staff and admin functions (`club_cancel_booking`, desk and admin reads) with the website's staff and admin pages switched; L2 `cancel_booking` owner-only; L3 `bookings`/`payments` read policies narrowed to the owner (admins included); L4 owner-only `my_*` read functions. No reliance on client versions. ChatGPT review; frozen | Main | Review passed |
 | 5 | **Aux, the 0.8.0 app branch** (§4), in parallel. ChatGPT review | Aux | Review passed |
 | 6 | **Compatibility:** stage-compat for 0.8.0 against 0124; OTA 1, OTA 2 and the installed builds at 0123/0124, all 0 missing, regressions and refusals | Main + Aux | CI green |
 | 7 | **Staging database:** backup verified, 0123, 0124, health; website deploy and deployed acceptance | Paul authorizes; Main runs | Own phrases |
@@ -811,7 +812,7 @@ About half a day, outside the 0.8.0 build.
 | 10 | **Push on, staging only** (`PUSH_ENABLED`, webhook on) | Paul | — |
 | 11 | **Device acceptance** (§10) on the Galaxy A17 and iPhone 11, website alongside | Paul, with Aux's checklist | All pass |
 | 12 | **Photo uploads on, staging** (§7 F6–F7), after F1–F5; independent of 0.8.0 | Paul | — |
-| 12a | **Club pilot gate:** no real club staff accounts before 0.8.0 with M1 is live and accepted (X12) | Paul | M1 tests in §9 and §10A pass |
+| 12a | **Club pilot gate:** no real club staff account, and no admin account other than Paul's, on live before the M1 migration (L1–L4) is applied on live and its postcheck proves the legacy path closed. This covers every installed app version. 0.8.0 with M1 live and accepted (X12) | Paul, Main | M1 tests in §9 and §10A pass; live postcheck |
 | 13 | **Public-pilot gate:** production migrations and builds; store privacy declarations (push token, photo screening); legal L1–L10 | Paul, Main, counsel | — |
 
 **Critical-defect exception:** only a defect that blocks bookings or payments, or risks data, gets an immediate separate fix (an OTA on 0.7.0 or a hotfix migration), under its own authorization.
@@ -824,7 +825,7 @@ About half a day, outside the 0.8.0 build.
 ## 9. Regression coverage
 
 **M1 security fix (X12; full matrix in the M1 doc §3):**
-- Database (Main): for a player, staff of club A, staff of A+B and an admin, every `my_*` function returns **only the caller's own** rows; `cancel_my_booking` on another's booking → `not_found` for all four; on their own → cancelled. The staff calendar's `cancel_booking` is unchanged (allowed for staff, `forbidden` for others). Anonymous callers are refused.
+- Database (Main): for a player, staff of club A, staff of A+B and an admin, every `my_*` function **and the narrowed tables** return **only the caller's own** rows; `cancel_booking` on another's booking → `not_found` for all four, and `p_club_caused = true` from a player → `forbidden`; on their own → cancelled. `club_cancel_booking` works for staff of that club (both choices) and is refused otherwise. OTA 2's exact calls, replayed as a player, staff and an admin against the new migration: own data and cancel work, others' are gone. A catalogue test: no `select` policy on `bookings`/`payments` mentions `is_staff_of` or `is_admin`; `cancel_booking` has no staff branch. Anonymous callers are refused.
 - App (Aux): staff and admin fixtures see only their own data in every personal screen; a forged answer with another player's row is refused; another's booking by link, notification tap or payment return → refusal screen, no Cancel, no payment read; account switch during a read (answer dropped), between open and Cancel (nothing sent), and during Cancel (answer not applied); booking and payment queries empty after sign-out and switch; staff and admin own bookings work; the static guard.
 
 **Database and sender (Main):**
@@ -955,6 +956,8 @@ select (select count(*) from profiles where 'admin' = any(roles))               
 
 - `admin_accounts` + `staff_accounts` = 1 (Paul), and no other players → no exposure beyond Paul's own test data. **0.8.0 is then acceptable** (Paul's condition).
 - Any other staff or admin account, or real players' bookings → an **OTA on the live app** under its own authorization, or the interim measure: remove those staff or admin rows on live until 0.8.0.
+
+| 15 | **M1 legacy path: retirement without client versions (Paul, 6 Dec late night; Aux proposal, M1 doc §7):**<br>• closing the database path does **not** break old apps, which only touch their own bookings, so no version gate or retirement wait is needed;<br>• L1 staff/admin functions and website switch → L2 `cancel_booking` owner-only (replaces `cancel_my_booking`) → L3 table reads owner-only, **admins included** (PR #287's "own rows plus admin" would keep the old app's exposure for admins) → L4 `my_*`;<br>• applied on live before any staff or second admin account exists there.<br>**Live check (Paul, 6 Dec):** 1 admin, 0 staff, 2 upcoming confirmed bookings, 1 player with them. Still to confirm (M1 doc §7.4): the admin is Paul, and that player is a test account | **Open: Main to confirm L1–L3 and the website read inventory** |
 
 ## 13. Questions for the independent review (ChatGPT)
 1. Are the read rules (§2.2–2.4) sufficient to rule out marking unseen content, on both clients, including races between a refresh and a timer?
