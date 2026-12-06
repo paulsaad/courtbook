@@ -8,6 +8,7 @@
   - Paul's instructions of 6 Dec, late night: offline sign-out and ownership (§3.2), platform behaviour verified (§3.8), safety non-interference (§3.9), recommended product decisions (§0.3);
   - the updated register (§11).
 - The club-management review is a **separate track**, outside 0.8.0 scope: project doc "Club management access in the native app: review and register".
+- **Revision 6f (Aux, on 6e head 4764ede8; final review of 6e):** finding 4 (bounded reconnects, §2.1 T3, §2.3 R3); finding 3 (tray clearing independent of the count, §3.5; server half [Main to confirm]); superseded §12 wording reconciled; register X1, X7, X9 updated. Findings 1, 2 and 5 are Main's.
 - **Revision 6e (Aux, on Main's 6d head 19812e62):** M1 production investigation closed and Paul's release decision recorded (§8 step 12a, X12, §12 point 16).
 - **Revision 6d (Main, on Aux's 6c head e9b1b62b):** Paul's Bell results (§2.1); Google Cloud runbook and cut-off function (§7, `docs/profile-photo/GCP-RUNBOOK.md`, `ops/gcp/billing-cutoff/`); M1 as an isolated change set with its own review (§8 step 4); point 15 answered with the website read inventory (§12).
 - **Revision 6c (Aux, on Main's 6b head ded47b2f):** M1 legacy path closed at the database for every app version (§8 step 4 and 12a, §9, §12 point 15).
@@ -254,7 +255,7 @@ select to_char(n.created_at at time zone 'Europe/Stockholm', 'HH24:MI:SS')   as 
 - **T3:**
   - watch the Realtime channel's status;
   - on **SUBSCRIBED**, re-read the counts, Activity and the inbox once (closes the gap);
-  - on **CHANNEL_ERROR / TIMED_OUT / CLOSED** while the app is in front, re-join with backoff (1, 2, 5, 10, 30 s).
+  - on **CHANNEL_ERROR / TIMED_OUT / CLOSED** while the app is in front, re-join with a **bounded** backoff sequence (1, 2, 5, 10, 30 s: five attempts), then **stop**. A new sequence starts only on a restart trigger (§2.3 R3). Meanwhile the normal 30 s count poll is the fallback.
 - **T4:** after a failed count read, retry after 5 s (then the normal 30 s), instead of waiting a full poll.
 - **T5:** server side, unchanged. The 30 s poll and the Realtime INSERT on delivery cover it.
 - **Diagnostics (test builds only, privacy-safe), added to Profile → Test tools → Connection log:**
@@ -267,7 +268,7 @@ select to_char(n.created_at at time zone 'Europe/Stockholm', 'HH24:MI:SS')   as 
 **Regression tests (jest):**
 - T1: Option A cases.
 - T2: a paused count read resumes when online is shown.
-- T3: SUBSCRIBED triggers the catch-up read; an error re-joins with backoff; no re-join in the background or after sign-out.
+- T3: SUBSCRIBED triggers the catch-up read; an error re-joins with the bounded sequence and then stops; each restart trigger starts exactly one new sequence; no re-join in the background or after sign-out; while given up, the 30 s poll keeps the counts correct.
 - T4: the retry after 5 s.
 - The real realtime-js pause/start sequence (the reproduction above).
 
@@ -373,7 +374,7 @@ select to_char(n.created_at at time zone 'Europe/Stockholm', 'HH24:MI:SS')   as 
 
 | Mechanism | Rule |
 |---|---|
-| Realtime channel | **At most one per signed-in account.** A guard holds it; a new one is created only after the old one is removed (awaited); a unique topic suffix per start. Re-join on error is **single-flight** with backoff 1, 2, 5, 10, 30 s, then every 30 s while in front. It stops in the background, on sign-out and on an account switch. Regression test with the real realtime-js |
+| Realtime channel | **At most one per signed-in account.** A guard holds it; a new one is created only after the old one is removed (awaited); a unique topic suffix per start. Re-join on error is **single-flight**, with **one bounded sequence** per trigger: 1, 2, 5, 10, 30 s (five attempts, about 48 s), then **stop**; no indefinite loop. **Restart triggers** (each starts a fresh sequence, unless one is running): the app returning to the front; the connectivity display returning online; a sign-in or account switch; a successful count read after the channel had given up (the server is reachable again). **Fallback while given up:** the normal 30 s count poll in the foreground (one read per 30 s, folded with the other triggers), so the Bell and Messages stay correct without Realtime. Everything stops in the background, on sign-out and on an account switch (before the new account's start). Regression test with the real realtime-js |
 | Unread counts | One query key; concurrent reads de-duplicated. Triggers (return to front, reconnect, SUBSCRIBED, Realtime events, poll) are folded: at most one read in flight; a trigger during a read gives **one** follow-up read, never a queue |
 | Count read failure | Last valid counts kept. Retry after 5 s, then the normal 30 s poll. The retry is a single timer, replaced, never stacked |
 | Mark-read | Single-flight per screen (as now); bounded retries at 2, 8, 30 s, then stop until the next trigger. Never retried in the background or for another account |
@@ -392,7 +393,8 @@ select to_char(n.created_at at time zone 'Europe/Stockholm', 'HH24:MI:SS')   as 
 - R3:
   - repeated active/inactive toggling → exactly one channel;
   - a burst of 10 triggers → at most 2 count reads;
-  - a failing server → the retry schedule exactly as specified, then it stops;
+  - a failing server → the retry schedule exactly as specified, then it stops (Realtime: five attempts per trigger; mark-read: three; forget: three per run), with polling as the only repeating activity;
+  - a channel that keeps failing for 10 minutes in the foreground → exactly one sequence per restart trigger, never more, and the counts stay correct through the poll;
   - no retries in the background.
 
 ### 2.4 Website: the same read-state behaviour (Main; confirmed, revision 5)
@@ -573,13 +575,25 @@ The window has two parts:
 - **A badge pass, serialised per account** (`pg_try_advisory_xact_lock`: skips, never waits):
   1. compute the count once;
   2. send the alerts queued for this pass with `badge` and the generation `g` (monotonic per account);
-  3. send a **badge sync** `{t:"r"}` to every enabled device that got no alert in this pass and whose `badge_sent` ≠ count.
+  3. **for every enabled device, work out two things independently:**
+     - **the count:** whether `badge_sent` ≠ the count;
+     - **the clear set:** the alerts previously sent to that device whose content has since been read (a notice read at a rev ≥ the sent rev; a conversation whose read cursor ≥ the sent seq), and not yet cleared on it.
+
+     Send a **badge sync** `{t:"r", badge, clear}` when **either** the count differs **or** the clear set is non-empty, even if the total count is unchanged and even if the device also got an alert in this pass (the alert cannot carry clears to a closed app). Record each cleared item as cleared for that device, so it is sent once. **[Main to confirm]** the per-device "sent and not yet cleared" state on `push_outbox` (`cleared_at`).
+- **Why:** a read of one notice while another arrives leaves the total unchanged (for example, 1 → 1). A sync triggered only by a changed count would leave the read item's notification in the other phone's tray (should-fix 3).
 - The account stays dirty until every device has been sent the current count.
 - **The heartbeat** (register at launch and foreground) returns `{badge, g}` and records what the app applied, so each device is re-based on opening.
 
 **App:**
 - It applies a badge only if its `g` is greater than the last applied one (Android, and iOS while the app runs).
-- On opening and after every mark-read, it sets the badge from the heartbeat or count and removes delivered notifications whose target is read (R1: by `r`/`s`).
+- On opening and after every mark-read, it sets the badge from the heartbeat or count and removes delivered notifications whose target is read (R1: by `r`/`s`). **Tray clearing never depends on the count changing:** the app compares each delivered notification (`n`/`r`, `c`/`s`) with the current read state, not with the badge number.
+- A received badge sync is applied in two independent parts: `badge` (only if `g` is newer) and `clear` (always, version-checked by R1). A sync whose `g` is stale still clears what it lists.
+- **Tests (should-fix 3):**
+  - phone A reads notice X while notice Y arrives (count 1 → 1): phone B's tray loses X and shows Y; B's badge stays 1;
+  - the same for a chat read while another chat message arrives;
+  - a stale-`g` sync still clears;
+  - a clear for rev 1 keeps a delivered rev 2 (R1);
+  - server: the sync is sent when the clear set is non-empty and the count is equal; each item is cleared once per device.
 - On sign-out or switch: badge 0.
 
 **Correction to Main v3 §7.3:** badge syncs are sent with **TTL 0**. APNs then attempts delivery once and does not store them, so a badge sync can never replace an alert stored for an offline iPhone (APNs keeps one stored notification per app). An offline phone corrects at the next alert or opening. See §3.8 for the documented basis and limits.
@@ -952,15 +966,15 @@ The criteria are split by what we control.
 
 | # | Item | Source | Owner | Section | Dependencies | Status |
 |---|---|---|---|---|---|---|
-| X1 | Bell badge missing once for a join request: **intermittent**, already read at 18:23 | A20 | Aux (+ Main website) | §2 | Paul runs the corrected Swedish-time query (§2.1) | Root cause not provable retrospectively; supporting evidence pending; fixes cover every candidate; provenance added for the future |
+| X1 | Bell badge missing once for a join request: **intermittent**, already read at 18:23 | A20 | Aux (+ Main website) | §2 | — | **SQL investigation completed (Paul, 6 Dec):** test 1 created 18:22:14, read 18:22:24 (10 s) by a mark of 1 notice in 1 game, version 1, not queued; test 2 created 18:39:53, read 18:40:07 (14 s), the same pattern. Server write and count were correct; the notice was marked read by something showing that game within 10 s, before the 18:24 reopening. **Which client or screen is not established** (timestamps are supporting evidence; the optional 7-day API-log check stays available until about 13 Dec). The fixes cover every candidate (Option A, `SeenMarker`); read provenance records it for the future |
 | X2 | False "offline" warning on reopening (iPhone) | A20 and earlier reports | Aux | §5 | — (a Connection log screenshot is welcome) | Planned |
 | X3 | **Android content under the status bar**: Profile at least; Bookings, Courts and Games share the pattern | A20 | Aux | §6 | a screenshot (at rest or scrolled) to confirm | Planned, 0.8.0 |
 | X4 | No confirmation for pay-at-the-club and own-confirmed bookings | A20 | Main | §1 | — | 0123 planned |
 | X5 | Native push, icon badges, cross-device sync, preferences | Paul | Main + Aux | §3 | APNs key, FCM key, Expo token, Vault secret (Paul); [V4]/[V5] on devices | Planned |
 | X6 | Read rules: content seen, rows seen, exact version, foreground timers, bounded retries; website parity | Paul | Aux + Main | §2.2–2.4 | — | Planned |
-| X7 | Ownership limits: offline sign-out window (at most about 31 days after the last signed-in use: the lease plus the alert TTL; generic texts; §3.2). **Accepted by Paul (L1)** | Paul | Main + Aux | §3.2 | Paul accepts the stated limit | For approval |
+| X7 | Ownership limits: offline sign-out window (at most about 31 days after the last signed-in use: the lease plus the alert TTL; generic texts; §3.2) | Paul | Main + Aux | §3.2 | — | **Accepted by Paul (L1)** |
 | X8 | Admin interface usability (D9 website batch) | Paul's staging test | Main | Main's doc | — | Approved; in Main's candidate |
-| X9 | **Profile-photo activation** | Paul | Paul + Main | §7 | (1) Vision billing protection: the 6b kill-switch decision; (2) Google Cloud project, API key and budget; (3) calibration on test images; (4) the 24-hour report rule; (5) privacy text and counsel; (6) staging switch; (7) device acceptance. **Not** dependent on 0.8.0 | Waiting on decision (1) |
+| X9 | **Profile-photo activation** | Paul | Paul + Main | §7 | (1) Vision billing protection: **planning approved (V1)**; (2) Google Cloud project, budget, cut-off function and federation: project, billing and a 100 SEK budget created by Paul; `GCP-RUNBOOK.md` steps 0–10 remaining, starting with the budget measuring cost **before** credits; (3) calibration on test images; (4) the 24-hour report rule; (5) privacy text and counsel; (6) staging switch; (7) device acceptance. **Not** dependent on 0.8.0 | Configuration in progress (§7 F2); nothing live |
 | X10 | **Club management access in the native app**: a separate review track, not in 0.8.0 scope. The app stays player-focused; an authorised management entry is to be considered after Main's permission audit | Paul | Aux + Main | project doc "Club management access in the native app" | Main's permission audit (C8 multi-club, C9 roles) | Separate |
 | X12 | **Security defect M1 (mandatory; blocker before club staff onboarding or wider public testing):** the app's personal player workflows ("Post a game" picker, booking details, payment read, cancel) show and can act on other players' bookings for staff and admin accounts; the server lets staff run the **player** cancel path on any booking at their club (`cancel_booking(…, false)`) | initial review of revision 3; Paul 6 Dec late night | Main (server) + Aux (app) | §4, §8 steps 4 and 12a, §12 points 14–16; M1 doc revision 3 | **Production investigation complete (Paul, 6 Dec):** Paul is the only live admin; 0 staff; both upcoming bookings are at demo clubs, made by Paul with test accounts | **Approved by Paul for 0.8.0** (no emergency OTA); implementation subject to the final independent review and authorization |
 | X13 | **Website marks notices on page load:** the Bell page marks the latest 50 unread; a game page marks all its notices, join requests included (W1, W2) | Main's audit | Main | §2.4 | — | Planned, 0.8.0 |
@@ -968,26 +982,26 @@ The criteria are split by what we control.
 | X15 | **Club owner and staff access: backend and website audit** (Main; database, RPCs, routes, Storage), complementing X10 | Paul, ChatGPT | Main | `docs/club/ACCESS-AUDIT.md` (PR #287) | Paul's review | Separate workstream; not in 0.8.0 |
 | X11 | Launch items L1–L10 (legal pages, deletion, Apple revocation, store records, certificates, production roll-forward, Play testing, listing, age policy) | launch audit | Paul, Main, Aux | launch pack | various | Public-pilot gate, not 0.8.0 staging |
 
-## 12. Points with Main (revision 5: all answered)
+## 12. Points with Main (all answered; superseded answers marked, revision 6f)
 | # | Point | Main's answer |
 |---|---|---|
-| 1 | Bell data | Corrected query in §2.1 (Europe/Stockholm; v3's +02:00 window would have missed both requests). Paul runs it; Main has no staging SQL access. **Supporting evidence only**; the cause cannot be proven retrospectively; read provenance closes this for the future |
+| 1 | Bell data | Corrected query in §2.1 (Europe/Stockholm; v3's +02:00 window would have missed both requests). **Run by Paul; results in §2.1 and X1.** **Supporting evidence only**; the cause cannot be proven retrospectively; read provenance closes this for the future |
 | 2 | `join_request.actor_id` | **Confirmed** on a replica of int: set by `notify()` to `auth.uid()`; `authenticated` can select the column; RLS limits rows to the recipient. Null only on the queued path |
 | 3 | Website read rules, R1–R3 parity | **Confirmed, with the work in §2.4:** today the website marks on page load (W1, W2). About 1 day |
 | 4 | Offline sign-out | **Confirmed:** device secret; O2 retry on reconnect; **O5 30-day lease** (claim check on the heartbeat age); deletion of devices and pending pushes **when closing starts** (in the closing pipeline's first transaction). Added: **O10** OS unregistration (to verify, [V6]) and **O11** alert TTL 24 h |
 | 5 | Payload with `r` and `g` | **Confirmed** as in §3.1 |
-| 6 | Trailing chat send; texts | **Confirmed.** Texts follow D10 (fully generic lock-screen texts; it supersedes D9) and D3 (amounts only in the app), subject to Paul's approval |
+| 6 | Trailing chat send; texts | **Confirmed.** Texts follow D10 (fully generic lock-screen texts; it supersedes D9) and D3 (amounts only in the app), **both approved by Paul (§0.3)** |
 | 7 | Send-time re-check at the current rev | **Confirmed:** the claim compares the outbox row's rev with the notice's current rev. A superseded rev is skipped; the newer rev has its own key and is sent |
 | 8 | Badge syncs with TTL 0 | **Accepted.** It is better than v3's trade-off: a TTL-0 sync is not stored, so it can never displace a stored alert. An offline phone re-bases at its next alert or opening |
 | 9 | Alerts as notification messages on Android (O8 not adopted) | **Accepted.** v3's "Android drops another account's push before display" was **wrong**: with the app in the background or closed, the OS displays title/body notifications without running app code (Expo, "About notification types"). Content minimisation (D3, D9), O5, O10 and O11 bound it instead |
 | 10 | Three preference columns | **Confirmed** |
 | 11 | Sequence and effort | **Confirmed:** §8. Main about 3.5 days. 0123 ships in the one 0.8.0 candidate |
-| 12 | Fully generic push texts (D10) | **Confirmed** (pending Paul). 0124 adds one `push_category_text(category, grouped)` returning the four fixed texts. The sender uses only that; `push_text` and `push_text_booking` stay for in-app bodies and e-mail. Simpler than D9: no per-kind wording to review |
+| 12 | Fully generic push texts (D10) | **Confirmed; approved by Paul (§0.3).** 0124 adds one `push_category_text(category, grouped)` returning the four fixed texts. The sender uses only that; `push_text` and `push_text_booking` stay for in-app bodies and e-mail. Simpler than D9: no per-kind wording to review |
 | 13 | M1 audit: staff-wide reads of `bookings` and `payments`, the staff path in `cancel_booking`, `matches` read policies | **Answered** in `docs/club/ACCESS-AUDIT.md` (PR #287), with probes on a replica of int:<br>• staff read bookings, payments and payouts **of their own clubs only**, by design for the desk; other clubs give 0 rows;<br>• `cancel_booking(…, true)` refuses anyone who is not staff of that booking's club (`forbidden`);<br>• `matches: read` also lets club staff read every game at their club (`is_staff_of`). That is acceptable for the desk, but it is why the app's player screens must filter to the signed-in player (M1).<br>The gap is inside a club: no owner, manager or reception roles (S1); separate track |
 
-| 14 | **M1 server enforcement (Paul: client filtering is not a boundary):**<br>• owner-only `my_booking`, `my_postable_bookings`, `my_booking_payment`, `my_bookings_money`;<br>• `cancel_my_booking`, with the website player Cancel switched to it;<br>• `cancel_booking` unchanged for the staff workflow. Note: the 0.7.0 player path today calls `cancel_booking(…, false)`, which staff may run on **any** booking of their club; Main's probe covered only `(…, true)`;<br>• optional hardening (refuse non-staff in `cancel_booking`) only once 0.7.0 installs are retired or version-gated;<br>• **confirm no production exposure** (live `club_staff` and admins; no live app channel) | **Answered (Main, revision 6b):**<br>• **Agreed:** the server enforcement as specified (owner-only `my_*` functions, `cancel_my_booking`, the website's player Cancel switched to it, staff `cancel_booking` unchanged), in the 0.8.0 candidate, with Aux's app half.<br>• **Correction to Main's earlier probe:** it tested only `cancel_booking(…, true)`. With `false` (the player path), staff can also cancel any booking at their club; that is the staff calendar's legitimate "player asked" path, which is why the player app must stop using `cancel_booking` (Aux's `cancel_my_booking`).<br>• **Production exposure: Main cannot confirm "none", and the repository shows there can be some.** The **live** app exists: the `preview` channel ("CourtBook on Paul's test phones, live database") received updates from 20–23 Nov (`mobile-update` runs 33–57), and a `pilot` channel exists for Google Play closed testing. Both carry the M1 code: the picker since 0.3.0 (20 Nov), booking details since 0.2.0 (14 Nov). So live exposure exists exactly when the **live** database has admin or `club_staff` accounts that use those apps.<br>• **Main has no live database access.** Paul runs the read-only count below on the **live** project; if it shows only Paul's own admin account, the exposure is Paul seeing other test players' bookings in his own app |
+| 14 | **[Partly superseded by points 15–16:** no `cancel_my_booking`; `cancel_booking` itself becomes owner-only (L2), the staff path moves to `club_cancel_booking` (L1), and no version gate is used. The production-exposure question is closed in point 16.**]** **M1 server enforcement (Paul: client filtering is not a boundary):**<br>• owner-only `my_booking`, `my_postable_bookings`, `my_booking_payment`, `my_bookings_money`;<br>• `cancel_my_booking`, with the website player Cancel switched to it;<br>• `cancel_booking` unchanged for the staff workflow. Note: the 0.7.0 player path today calls `cancel_booking(…, false)`, which staff may run on **any** booking of their club; Main's probe covered only `(…, true)`;<br>• optional hardening (refuse non-staff in `cancel_booking`) only once 0.7.0 installs are retired or version-gated;<br>• **confirm no production exposure** (live `club_staff` and admins; no live app channel) | **Answered (Main, revision 6b):**<br>• **Agreed:** the server enforcement as specified (owner-only `my_*` functions, `cancel_my_booking`, the website's player Cancel switched to it, staff `cancel_booking` unchanged), in the 0.8.0 candidate, with Aux's app half.<br>• **Correction to Main's earlier probe:** it tested only `cancel_booking(…, true)`. With `false` (the player path), staff can also cancel any booking at their club; that is the staff calendar's legitimate "player asked" path, which is why the player app must stop using `cancel_booking` (Aux's `cancel_my_booking`).<br>• **Production exposure: Main cannot confirm "none", and the repository shows there can be some.** The **live** app exists: the `preview` channel ("CourtBook on Paul's test phones, live database") received updates from 20–23 Nov (`mobile-update` runs 33–57), and a `pilot` channel exists for Google Play closed testing. Both carry the M1 code: the picker since 0.3.0 (20 Nov), booking details since 0.2.0 (14 Nov). So live exposure exists exactly when the **live** database has admin or `club_staff` accounts that use those apps.<br>• **Main has no live database access.** Paul runs the read-only count below on the **live** project; if it shows only Paul's own admin account, the exposure is Paul seeing other test players' bookings in his own app |
 
-**M1 production check (Paul; read only; Supabase → the live project → SQL Editor → Run; counts only):**
+**M1 production check (completed by Paul, 6 Dec; results in point 16 and the M1 doc §7.4, §8). The query, kept for the record:**
 
 ```sql
 -- READ ONLY. Who could see other players' bookings in the app's player screens (M1), on this database.
@@ -998,8 +1012,7 @@ select (select count(*) from profiles where 'admin' = any(roles))               
          where status = 'confirmed' and start_at > now())                           as players_with_upcoming_bookings;
 ```
 
-- `admin_accounts` + `staff_accounts` = 1 (Paul), and no other players → no exposure beyond Paul's own test data. **0.8.0 is then acceptable** (Paul's condition).
-- Any other staff or admin account, or real players' bookings → an **OTA on the live app** under its own authorization, or the interim measure: remove those staff or admin rows on live until 0.8.0.
+- **Result:** 1 admin (Paul), 0 staff; the 2 upcoming bookings are Paul's test bookings at demo clubs. Paul's condition is met; M1 stays in 0.8.0, with no OTA (point 16).
 
 | 15 | **M1 legacy path: retirement without client versions (Paul, 6 Dec late night; Aux proposal, M1 doc §7):**<br>• closing the database path does **not** break old apps, which only touch their own bookings, so no version gate or retirement wait is needed;<br>• L1 staff/admin functions and website switch → L2 `cancel_booking` owner-only (replaces `cancel_my_booking`) → L3 table reads owner-only, **admins included** (PR #287's "own rows plus admin" would keep the old app's exposure for admins) → L4 `my_*`;<br>• applied on live before any staff or second admin account exists there.<br>**Live check (Paul, 6 Dec):** 1 admin, 0 staff, 2 upcoming confirmed bookings, 1 player with them. Still to confirm (M1 doc §7.4): the admin is Paul, and that player is a test account | **Answered (Main, revision 6d):**<br>• **L1–L3 confirmed, with one order constraint:** L3 (table reads owner-only, admins included) breaks every website page that reads `bookings`/`payments` directly as staff or admin. So **L1 must ship first, in the same migration and the same website deploy**, never L3 alone.<br>• **Website inventory (int, 6 Dec)**, direct table reads that depend on staff or admin-wide access and move to L1 functions:<br>&nbsp;&nbsp;– staff: `staff/[slug]/page.tsx:56`; `staff/[slug]/landed.ts:25,32,35`; `staff/[slug]/DayCalendar.tsx:216,244,305,340,668` (line 340 is the occupancy read); `lib/staffPayments.ts:13` (payments);<br>&nbsp;&nbsp;– admin: `components/PlatformFault.tsx:54` (any booking by reference).<br>• **Player-own reads, unaffected by L3** (they read only the signed-in player's rows): `bookings/[id]`, `pay/[id]`, `pay/return`, `me`, `club/[slug]/matches`, `api/pay/simulate`, `lib/payments/startFlow.ts`.<br>• **Cancel:** the staff calendar (`DayCalendar.tsx:678`, both club-caused and player-asked) → `club_cancel_booking` (L1); the website player Cancel (`CancelButton.tsx:29`) and the app (`mobile/lib/cancel.ts:53`) keep `cancel_booking`, owner-only after L2.<br>• No Realtime subscription reads `bookings` or `payments` (only `notifications`), so L3 breaks no live update.<br>• The money pages use SECURITY DEFINER functions (`payments_summary`, `payments_list`, `refunds_due`, `club_balances`), so L3 does not affect them. Each filters with `is_staff_of` (that club's staff, or an admin), not with the player's own rows. Narrowing them to owner rank is matrix row 18 in PR #287 (C1), not M1.<br>• Live check: Paul is running the §7.4 confirmation (the admin is Paul; the player is a test account) |
 
