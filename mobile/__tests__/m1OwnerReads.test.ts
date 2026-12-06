@@ -72,7 +72,7 @@ describe("my_booking_payment", () => {
 
 describe("my_postable_bookings (the Post a game picker)", () => {
   const row = (owner: string, id = "b1", start = "2026-12-10T16:00:00Z") => ({ id, player_id: owner, club_id: "c1", start_at: start,
-    end_at: "2026-12-10T17:30:00Z", club_name: "Batroun", club_timezone: "Asia/Beirut", court_name: "Court 1", court_sport: "padel", game_id: null as string | null });
+    end_at: new Date(Date.parse(start) + 90 * 60_000).toISOString(), club_name: "Batroun", club_timezone: "Asia/Beirut", court_name: "Court 1", court_sport: "padel", game_id: null as string | null });
   it("own bookings, ordered by start, with the live game", async () => {
     const rpc = answer([row(ME, "b2", "2026-12-11T16:00:00Z"), { ...row(ME), game_id: "g1" }]);
     const out = await fetchMyPostable(rpc, ME);
@@ -156,10 +156,92 @@ describe("static guard: no direct reads of bookings or payments in the app", () 
   it("the app never calls the staff and admin functions (website only, CONTRACT-080 §1)", () => {
     for (const f of files) expect(readFileSync(f, "utf8")).not.toMatch(/club_cancel_booking|["'`]desk_|admin_booking_summary/);
   });
+  it("personal booking caches carry the account: every useQuery in bookings.ts / postGame.ts personal hooks uses myKeys", () => {
+    const b = readFileSync(join(__dirname, "..", "lib/bookings.ts"), "utf8");
+    const pg = readFileSync(join(__dirname, "..", "lib/postGame.ts"), "utf8");
+    for (const hook of ["useBooking", "usePayment", "useCourtTerms"]) {
+      const body = b.slice(b.indexOf(`export function ${hook}(`), b.indexOf("\n}\n", b.indexOf(`export function ${hook}(`)));
+      expect(body).toMatch(/queryKey: myKeys\./);
+    }
+    const post = pg.slice(pg.indexOf("export function usePostBookings("), pg.indexOf("\n}\n", pg.indexOf("export function usePostBookings(")));
+    expect(post).toMatch(/queryKey: myKeys\.postable/);
+    for (const k of Object.values(myKeys)) expect(k("x", "acc" as never).length).toBeGreaterThan(1);
+  });
+  it("no logging in the personal booking modules; refusal errors name only the function and the reason (no ids)", async () => {
+    for (const f of ["lib/myBookings.ts", "lib/bookings.ts", "lib/cancel.ts", "components/NotYourBooking.tsx"]) {
+      expect(readFileSync(join(__dirname, "..", f), "utf8")).not.toMatch(/console\.|captureException|addBreadcrumb/);
+    }
+    const e = await fetchMyBooking(answer([{ ...booking(OTHER), id: "b1" }]), ME, "b1").catch((x: Error) => x);
+    expect((e as Error).message).toBe("my_booking: not_owner");
+  });
   it("cancel_booking is only ever sent with p_club_caused: false", () => {
     for (const f of files) {
       const s = readFileSync(f, "utf8");
       for (const m of s.matchAll(/rpc\("cancel_booking",\s*\{[^}]*\}/g)) expect(m[0]).toMatch(/p_club_caused:\s*false/);
     }
+  });
+});
+
+describe("overnight review §3.3: valid ownership, invalid business data → unreadable (never shown, nothing invented)", () => {
+  const b = (o: Record<string, unknown>) => [{ ...booking(ME), ...o }];
+  it.each([
+    ["missing cancellation cutoff (before: 0 h, inventing a free cancellation until the start)", { club_cancel_cutoff_hours: undefined }],
+    ["null cancellation cutoff", { club_cancel_cutoff_hours: null }],
+    ["fractional or negative cutoff", { club_cancel_cutoff_hours: -1 }],
+    ["cutoff as text", { club_cancel_cutoff_hours: "six" }],
+    ["NaN price (before: NaN passed through)", { price_usd: "abc" }],
+    ["negative price", { price_usd: -5 }],
+    ["infinite fee", { fee_usd: Infinity }],
+    ["negative fee", { fee_usd: "-1" }],
+    ["an unreadable start time", { start_at: "tomorrow" }],
+    ["an end before the start", { end_at: "2026-12-10T15:00:00Z" }],
+    ["an unreadable hold expiry", { hold_expires_at: "soon" }],
+    ["missing time zone (before: Beirut assumed)", { club_timezone: undefined }],
+    ["an unknown time zone", { club_timezone: "Mars/Olympus" }],
+    ["missing club", { club_id: undefined }],
+    ["empty status", { status: "" }],
+  ])("my_booking: %s", async (_l, o) => {
+    await expect(fetchMyBooking(answer(b(o)), ME, "b1")).rejects.toMatchObject({ reason: "unreadable" });
+  });
+  it("legitimate nulls stay null: no price set, no fee, no hold", async () => {
+    const r = await fetchMyBooking(answer(b({ price_usd: null, fee_usd: null, hold_expires_at: null })), ME, "b1");
+    expect(r).toMatchObject({ price_usd: null, fee_usd: null, hold_expires_at: null });
+  });
+  it("an unknown booking status is kept as a word (the screens offer actions only for exact known statuses)", async () => {
+    expect((await fetchMyBooking(answer(b({ status: "rescheduled" })), ME, "b1"))!.status).toBe("rescheduled");
+  });
+
+  const pay = (o: Record<string, unknown>) => [{ id: "p1", booking_id: "b1", profile_id: ME, status: "paid", total_usd: 2, kind: "fee_only", provider: "simulated", ...o }];
+  it.each([
+    ["an unknown payment model (before: shown as paid in the app)", { kind: "crypto" }],
+    ["a negative total", { total_usd: -2 }],
+    ["a NaN total", { total_usd: "two" }],
+    ["another currency (never shown with $)", { currency: "LBP" }],
+  ])("my_booking_payment: %s", async (_l, o) => {
+    await expect(fetchMyPayment(answer(pay(o)), ME, "b1")).rejects.toMatchObject({ reason: "unreadable" });
+  });
+  it("an unknown payment STATUS is kept (the payment line never says Paid for it); USD and a missing kind are fine", async () => {
+    expect(await fetchMyPayment(answer(pay({ status: "chargeback", currency: "USD", kind: undefined })), ME, "b1")).toMatchObject({ status: "chargeback", kind: "court_and_fee" });
+  });
+
+  const money = (o: Record<string, unknown>, id = "b1") => ({ id, player_id: ME, price_usd: 30, fee_usd: 2, cancel_cutoff_hours: 24, payment_kind: "fee_only", payment_status: "paid", ...o });
+  it.each([
+    ["a duplicate row (before: the last one won)", [money({}), money({ price_usd: 99 })]],
+    ["a missing cutoff (before: 0 h)", [money({ cancel_cutoff_hours: undefined })]],
+    ["an unknown payment model (before: 'paid in the app')", [money({ payment_kind: "crypto" })]],
+    ["a payment without a status", [money({ payment_status: null })]],
+    ["a NaN fee", [money({ fee_usd: "x" })]],
+  ])("my_bookings_money: %s", async (_l, rows) => {
+    await expect(fetchMyBookingsMoney(answer(rows), ME, ["b1"])).rejects.toMatchObject({ reason: "unreadable" });
+  });
+
+  it.each([
+    ["a duplicate booking", (r: Record<string, unknown>) => [r, r]],
+    ["an end before the start", (r: Record<string, unknown>) => [{ ...r, end_at: "2026-12-10T15:00:00Z" }]],
+    ["an unknown time zone", (r: Record<string, unknown>) => [{ ...r, club_timezone: "Nowhere/City" }]],
+    ["a game id that is not text", (r: Record<string, unknown>) => [{ ...r, game_id: 42 }]],
+  ])("my_postable_bookings: %s", async (_l, make) => {
+    const r = { id: "b1", player_id: ME, club_id: "c1", start_at: "2026-12-10T16:00:00Z", end_at: "2026-12-10T17:30:00Z", club_name: "Batroun", club_timezone: "Asia/Beirut", court_name: "Court 1", court_sport: "padel", game_id: null };
+    await expect(fetchMyPostable(answer(make(r)), ME)).rejects.toMatchObject({ reason: "unreadable" });
   });
 });

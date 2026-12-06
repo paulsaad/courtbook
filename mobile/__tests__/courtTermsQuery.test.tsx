@@ -44,7 +44,8 @@ it("no record = at the club; fee_only = fee online; another record (or one witho
 });
 
 it("a fee_only record is not proof of payment: pending, failed, expired, refund_due, refunded or an unknown status make no fee claim", async () => {
-  for (const status of ["pending", "failed", "expired", "refund_due", "refunded", "something_new", null]) {
+  // (a payment always has a status: a fee_only row without one is unreadable, see m1OwnerReads)
+  for (const status of ["pending", "failed", "expired", "refund_due", "refunded", "something_new"]) {
     const { hook } = await run({ data: [row("f", 25, 1, { payment_kind: "fee_only", payment_status: status })], error: null });
     await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
     expect(hook.result.current.data?.f.pay).toBe("fee_unsettled");

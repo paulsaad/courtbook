@@ -13,7 +13,8 @@ function flatBooking(b: Obj, owner: string): Obj {
   const c = (b.clubs ?? b.club ?? {}) as Obj;
   const ct = (b.courts ?? b.court ?? null) as Obj | null;
   return {
-    id: b.id, player_id: owner, club_id: b.club_id, status: b.status, start_at: b.start_at, end_at: b.end_at,
+    // every server row has its club (CONTRACT-080 §1); old fixtures that omit it get a fixed test club id
+    id: b.id, player_id: owner, club_id: b.club_id ?? "club-fixture", status: b.status, start_at: b.start_at, end_at: b.end_at,
     hold_expires_at: b.hold_expires_at ?? null, price_usd: b.price_usd ?? null, fee_usd: b.fee_usd ?? null,
     club_name: c.name, club_slug: c.slug, club_timezone: c.timezone, club_cancel_cutoff_hours: c.cancel_cutoff_hours,
     club_location_url: c.location_url ?? null, club_payment_mode: c.payment_mode ?? null, club_lat: c.lat ?? null, club_lng: c.lng ?? null,
