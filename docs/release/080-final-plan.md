@@ -8,7 +8,7 @@
   - Paul's instructions of 6 Dec, late night: offline sign-out and ownership (§3.2), platform behaviour verified (§3.8), safety non-interference (§3.9), recommended product decisions (§0.3);
   - the updated register (§11).
 - The club-management review is a **separate track**, outside 0.8.0 scope: project doc "Club management access in the native app: review and register".
-- **Revision 6g (Main, on Aux's 6f head ff7bf0bf; final review of 6e, findings 1, 2, 4, 5 and the server half of 3), in small patches:** (5) Bell wording and register; (4) `lock_timeout` is per lock acquisition, no absolute bound, F8 added (§3.10); (3, server half) `cleared_at` and the count-independent clear set (§3.5).
+- **Revision 6g (Main, on Aux's 6f head ff7bf0bf; final review of 6e, findings 1, 2, 4, 5 and the server half of 3), in small patches:** (5) Bell wording and register; (4) `lock_timeout` is per lock acquisition, no absolute bound, F8 added (§3.10); (3, server half) `cleared_at` and the count-independent clear set (§3.5); (2) confirmations recovered from committed bookings, with a ledger and a baseline (§1.1).
 - **Revision 6f (Aux, on 6e head 4764ede8; final review of 6e):** finding 4 (bounded reconnects, §2.1 T3, §2.3 R3); finding 3 (tray clearing independent of the count, §3.5; server half [Main to confirm]); superseded §12 wording reconciled; register X1, X7, X9 updated. Findings 1, 2 and 5 are Main's.
 - **Revision 6e (Aux, on Main's 6d head 19812e62):** M1 production investigation closed and Paul's release decision recorded (§8 step 12a, X12, §12 point 16).
 - **Revision 6d (Main, on Aux's 6c head e9b1b62b):** Paul's Bell results (§2.1); Google Cloud runbook and cut-off function (§7, `docs/profile-photo/GCP-RUNBOOK.md`, `ops/gcp/billing-cutoff/`); M1 as an isolated change set with its own review (§8 step 4); point 15 answered with the website read inventory (§12).
@@ -82,6 +82,42 @@ Main's design stands:
 - **exactly one notice** (a database row, not a push), including the retry queue: unique partial indexes on `notifications` and `notice_outbox`, insert-once delivery, and client retries returning the same booking (Main v3 §2);
 - **in-app text** (Activity, booking details): court, day, time, club, **amount, currency and payment status** ("Pay $20 at the club", "Service fee $2 paid", "Paid $22 (demo payment)");
 - **push text** (lock screen, D10): "You have a booking update." Nothing else.
+
+### 1.1 Recovery from committed bookings (revision 6g; independent review, blocker 2)
+
+**The gap:**
+- The notice and its outbox fallback are both written inside the booking's transaction, each exception-guarded so the
+  booking always commits.
+- If **both** fail, nothing records that a confirmation is owed.
+- The push sweep (§3.10 B2) only derives work from notices that exist, so it cannot help.
+
+**Design: the booking is the source of truth.**
+
+| Part | Rule |
+|---|---|
+| **Confirmation ledger** | `booking_confirmations (booking_id primary key, created_at, via)`, with `via` one of `commit`, `outbox`, `recovery`. No foreign keys (never waits). |
+| **One insert function** | Every path (the at-commit trigger, outbox delivery, recovery) calls `confirm_booking_notice(booking)`. In **one** exception-guarded block it inserts the ledger row `on conflict do nothing`, and inserts the notice only if the ledger row was new. Ledger and notice succeed or fail together. |
+| **Why a ledger, not "no notice yet"** | Players can delete their own notices (`0042`). Recovery keyed on "the notice is missing" would re-create a deleted confirmation. The ledger keeps exactly one confirmation per booking for good. |
+| **Outbox** | The ledger row is written when the outbox **delivers**, not when it queues. An outbox row that ends `dropped` leaves no ledger row, so recovery still covers it. |
+| **What is owed** | A booking that is **all** of: `confirmed` now; has a `player_id` (guest desk bookings have no recipient); starts in the future; was created in the last 14 days and more than 2 minutes ago (grace for the commit and outbox paths); has no ledger row; has no outbox row still `pending`; is not in the baseline; and whose recipient's account is not closing. |
+| **No historical notices** | Migration 0123 records `confirmation_baseline`: every booking already `confirmed` at the moment 0123 is applied (one insert-select that only reads `bookings`). These never get a confirmation. A booking that was a hold at that moment and is confirmed later is not in the baseline, so it gets one. Cancelled and past bookings never get one. |
+| **When** | `recover_booking_confirmations(50)`, called by the existing one-minute sweep (service role). In the double-failure case, a confirmation arrives at most about 3 minutes late. |
+| **Never touches money or bookings** | Recovery only `select`s from `bookings`: no `FOR UPDATE` or `FOR SHARE`, so no row locks on bookings. It writes only `booking_confirmations` and `notifications`, through the same function, with 0119's NOWAIT lock on the recipient's profile row; if that row is busy, it skips the booking until the next run. Session: `lock_timeout 1s`, `statement_timeout 10s`. It has no path to payments, credit, fees or payouts. |
+| **Health** | Every recovered confirmation means both earlier paths failed. It is counted in the health check (24 h), and Sentry gets the code only. |
+
+**Tests (database suite, deterministic fault injection as in 0119/0121):**
+
+| # | Case | Must hold |
+|---|---|---|
+| C1 | Notice insert fails (injected) | the outbox delivers; exactly one notice; ledger `via = outbox` |
+| C2 | Notice insert **and** outbox insert both fail | the booking (or payment confirmation) commits. Recovery creates exactly one notice (`via = recovery`). The booking and payment rows are byte-identical before and after recovery (row hashes) |
+| C3 | Two recoveries at once, and recovery racing outbox delivery | one ledger row, one notice |
+| C4 | The player deletes the confirmation, then recovery runs | nothing re-created |
+| C5 | Bookings in the baseline; past bookings; cancelled bookings; guest bookings | nothing created |
+| C6 | A hold existing when 0123 is applied, confirmed afterwards | exactly one confirmation |
+| C7 | The recipient's profile row held `FOR UPDATE` (as `hold_slot` does) | recovery skips without waiting; the next run delivers |
+| C8 | Static: recovery's dependencies (`pg_depend`) and body | no write to `bookings`, `payments`, credit, fee or payout tables. The booking race suites give identical results with recovery running |
+| C9 | An online (demo) payment confirming a hold | exactly one confirmation, with the payment line |
 
 **Aux's compatibility answer to Main (verified in code):**
 
@@ -903,7 +939,7 @@ About half a day, outside the 0.8.0 build.
 - App (Aux): staff and admin fixtures see only their own data in every personal screen; a forged answer with another player's row is refused; another's booking by link, notification tap or payment return → refusal screen, no Cancel, no payment read; account switch during a read (answer dropped), between open and Cancel (nothing sent), and during Cancel (answer not applied); booking and payment queries empty after sign-out and switch; staff and admin own bookings work; the static guard.
 
 **Database and sender (Main):**
-- 0123: §1 of Main's doc (exactly once on every path and under retries; never fails a booking).
+- 0123: §1 of Main's doc (exactly once on every path and under retries; never fails a booking), plus §1.1 recovery C1–C9.
 - 0124:
   - token move and isolation;
   - forget;
