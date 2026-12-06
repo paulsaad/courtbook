@@ -14,7 +14,8 @@ jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(),
 const mockUser = { id: "staff-1" };
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: mockUser.id } } }) }));
 
-import { render, screen, waitFor } from "@testing-library/react-native";
+import { act, render, screen, waitFor } from "@testing-library/react-native";
+import type React from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Booking from "../app/booking/[id]";
@@ -25,6 +26,7 @@ const own = (owner: string, id = "b-own") => ({ id, player_id: owner, club_id: "
   start_at: new Date(Date.now() + 48 * 3600_000).toISOString(), end_at: new Date(Date.now() + 49.5 * 3600_000).toISOString(),
   hold_expires_at: null, price_usd: 30, fee_usd: 0, club_name: "Batroun Padel Club", club_slug: "batroun", club_timezone: "Asia/Beirut",
   club_cancel_cutoff_hours: 6, club_location_url: null, club_payment_mode: "at_desk", club_lat: null, club_lng: null, court_name: "Padel 2", court_sport: "padel" });
+const flush = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
 const called = (fn: string) => mockRpc.mock.calls.filter((c) => c[0] === fn);
 
 async function show(el: React.ReactElement) {
@@ -87,4 +89,59 @@ it("account switch: the second account never sees the first account's booking (a
   screen.rerender(<SafeAreaProvider initialMetrics={metrics}><QueryClientProvider client={qc}><Booking /></QueryClientProvider></SafeAreaProvider>);
   expect(await screen.findByText("This booking isn't in your account")).toBeTruthy();
   expect(screen.queryByText("Batroun Padel Club")).toBeNull();
+});
+
+describe("overnight review §3.2: deferred answers across an account switch", () => {
+  const rerenderWith = (qc: QueryClient, el: React.ReactElement) =>
+    screen.rerender(<SafeAreaProvider initialMetrics={metrics}><QueryClientProvider client={qc}>{el}</QueryClientProvider></SafeAreaProvider>);
+  it("A opens a booking, the answer is delayed, A signs out and B signs in, then A's answer arrives: B never sees it", async () => {
+    mockParams.current = { id: "b-own" };
+    let answerA!: (v: unknown) => void;
+    mockRpc.mockImplementation((fn: string) => {
+      if (fn !== "my_booking") return Promise.resolve({ data: [], error: null });
+      if (mockUser.id === "player-a") return new Promise((r) => { answerA = r; });
+      return Promise.resolve({ data: [], error: null });        // B has no such booking
+    });
+    mockUser.id = "player-a";
+    const qc = await show(<Booking />);
+    mockUser.id = "player-b";
+    rerenderWith(qc, <Booking />);
+    expect(await screen.findByText("This booking isn't in your account")).toBeTruthy();
+    await act(async () => { answerA({ data: [own("player-a")], error: null }); });
+    await flush();
+    expect(screen.queryByText("Batroun Padel Club")).toBeNull();
+    expect(screen.getByText("This booking isn't in your account")).toBeTruthy();
+    expect(qc.getQueryData(["booking", "b-own", "player-b"])).toBeNull();
+  });
+  it("A opens the payment screen, B signs in before the payment answer returns: B never sees A's payment or booking", async () => {
+    mockParams.current = { id: "b-own" };
+    let payA!: (v: unknown) => void;
+    mockRpc.mockImplementation((fn: string) => {
+      if (fn === "my_booking") return Promise.resolve({ data: mockUser.id === "player-a" ? [{ ...own("player-a"), status: "pending" }] : [], error: null });
+      if (fn === "my_booking_payment" && mockUser.id === "player-a") return new Promise((r) => { payA = r; });
+      return Promise.resolve({ data: [], error: null });
+    });
+    mockUser.id = "player-a";
+    const qc = await show(<Pay />);
+    await waitFor(() => expect(called("my_booking_payment")).toHaveLength(1));
+    mockUser.id = "player-b";
+    rerenderWith(qc, <Pay />);
+    expect(await screen.findByText("This booking isn't in your account")).toBeTruthy();
+    await act(async () => { payA({ data: [{ id: "p1", booking_id: "b-own", profile_id: "player-a", status: "pending", total_usd: 2, kind: "fee_only", provider: "whish" }], error: null }); });
+    await flush();
+    expect(screen.getByText("This booking isn't in your account")).toBeTruthy();
+    expect(screen.queryByText(/Pay \$/)).toBeNull();
+  });
+  it("a staff account moving from its own booking to a foreign one by a direct link: refused, no earlier booking shown", async () => {
+    mockUser.id = "staff-1";
+    mockRpc.mockImplementation(async (fn: string, args: { p_booking?: string }) => (fn === "my_booking" ? { data: args?.p_booking === "b-own" ? [own("staff-1")] : [], error: null } : { data: [], error: null }));
+    mockParams.current = { id: "b-own" };
+    const qc = await show(<Booking />);
+    expect(await screen.findByText("Batroun Padel Club")).toBeTruthy();
+    mockParams.current = { id: "b-foreign" };
+    rerenderWith(qc, <Booking />);
+    expect(await screen.findByText("This booking isn't in your account")).toBeTruthy();
+    expect(screen.queryByText("Batroun Padel Club")).toBeNull();
+    expect(screen.queryByText("Cancel booking")).toBeNull();
+  });
 });

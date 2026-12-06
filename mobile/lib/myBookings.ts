@@ -76,7 +76,51 @@ function oneRow(data: unknown, fn: string): unknown | null {
   if (data.length > 1) throw new OwnerReadError("unreadable", fn);
   return data[0] ?? null;
 }
-const num = (v: unknown) => (v == null || v === "" ? null : Number(v));
+/*
+ * Business data is checked as strictly as ownership (overnight review §3.3): an answer with valid ownership but invalid
+ * business data is UNREADABLE (the screen says it couldn't load), never shown with an invented value. Legitimate nulls
+ * (CONTRACT-080 §1: a price or fee not set, no payment, no hold) stay null and are shown as such; nothing else is
+ * defaulted.
+ */
+const bad = (fn: string): never => { throw new OwnerReadError("unreadable", fn); };
+/** Money: null when the contract allows it; otherwise a finite amount ≥ 0 (a number or a numeric string). */
+function money(v: unknown, fn: string): number | null {
+  if (v == null) return null;
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d+(\.\d+)?$/.test(v.trim()) ? Number(v) : NaN;
+  return Number.isFinite(n) && n >= 0 ? n : bad(fn);
+}
+/** A cancellation cutoff in whole hours (0–720). Required: a missing cutoff would invent a cancellation right. */
+function cutoff(v: unknown, fn: string): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\d{1,3}$/.test(v) ? Number(v) : NaN;
+  return Number.isInteger(n) && n >= 0 && n <= 720 ? n : bad(fn);
+}
+/** An ISO time the phone can read. */
+function time(v: unknown, fn: string): string {
+  return typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : bad(fn);
+}
+function optionalTime(v: unknown, fn: string): string | null { return v == null ? null : time(v, fn); }
+/** A time zone the phone can format with. Required: never assumed. */
+function zone(v: unknown, fn: string): string {
+  if (typeof v !== "string" || !v) return bad(fn);
+  try { new Intl.DateTimeFormat("en", { timeZone: v }); return v; } catch { return bad(fn); }
+}
+/** A start and an end, the end after the start. */
+function span(r: Obj, fn: string): { start: string; end: string } {
+  const start = time(r.start_at, fn), end = time(r.end_at, fn);
+  return Date.parse(end) > Date.parse(start) ? { start, end } : bad(fn);
+}
+/** Payment models the app knows (CONTRACT-080 §1; a missing kind is the 0105 default). Anything else is unreadable. */
+const KINDS = new Set(["fee_only", "court_and_fee"]);
+function kind(v: unknown, fn: string): "fee_only" | "court_and_fee" {
+  if (v == null) return "court_and_fee";
+  return typeof v === "string" && KINDS.has(v) ? (v as "fee_only" | "court_and_fee") : bad(fn);
+}
+/** Amounts are shown in US dollars: an answer naming another currency is never shown with "$". */
+function usd(v: unknown, fn: string): void { if (v != null && v !== "USD") bad(fn); }
+/** One row per id: a duplicate is unreadable (never "the last one wins"). */
+function unique<T extends { id: string }>(rows: T[], fn: string): T[] {
+  return new Set(rows.map((r) => r.id)).size === rows.length ? rows : bad(fn);
+}
 
 export type MyBooking = {
   id: string; club_id: string; status: string; start_at: string; end_at: string; price_usd: number | null; fee_usd: number | null;
@@ -91,14 +135,16 @@ export async function fetchMyBooking(rpc: Call<{ p_booking: string }>, userId: s
   const row = oneRow(await call(rpc, fn, { p_booking: bookingId }), fn);
   if (row == null) return null;
   const r = owned(row, "player_id", userId, fn);
-  if (str(r.id) !== bookingId || !str(r.status) || !str(r.start_at) || !str(r.end_at)) throw new OwnerReadError("unreadable", fn);
+  // status: any non-empty word (actions are offered only for exact known statuses, so a new one shows no action)
+  if (str(r.id) !== bookingId || !str(r.status) || !str(r.club_id)) bad(fn);
+  const { start, end } = span(r, fn);
   return {
-    id: bookingId, club_id: String(r.club_id ?? ""), status: String(r.status), start_at: String(r.start_at), end_at: String(r.end_at),
-    hold_expires_at: (r.hold_expires_at as string | null | undefined) ?? null,
-    price_usd: num(r.price_usd), fee_usd: num(r.fee_usd),
+    id: bookingId, club_id: String(r.club_id), status: String(r.status), start_at: start, end_at: end,
+    hold_expires_at: optionalTime(r.hold_expires_at, fn),
+    price_usd: money(r.price_usd, fn), fee_usd: money(r.fee_usd, fn),
     club: {
-      name: String(r.club_name ?? ""), slug: String(r.club_slug ?? ""), timezone: str(r.club_timezone) ?? "Asia/Beirut",
-      cancel_cutoff_hours: Number(r.club_cancel_cutoff_hours ?? 0), location_url: (r.club_location_url as string | null) ?? null,
+      name: String(r.club_name ?? ""), slug: String(r.club_slug ?? ""), timezone: zone(r.club_timezone, fn),
+      cancel_cutoff_hours: cutoff(r.club_cancel_cutoff_hours, fn), location_url: (r.club_location_url as string | null) ?? null,
       payment_mode: (r.club_payment_mode as string | null) ?? null, lat: (r.club_lat as number | string | null) ?? null, lng: (r.club_lng as number | string | null) ?? null,
     },
     court: str(r.court_sport) || str(r.court_name) ? { name: String(r.court_name ?? ""), sport: String(r.court_sport ?? "") } : null,
@@ -114,8 +160,10 @@ export async function fetchMyPayment(rpc: Call<{ p_booking: string }>, userId: s
   const row = oneRow(await call(rpc, fn, { p_booking: bookingId }), fn);
   if (row == null) return null;
   const r = owned(row, "profile_id", userId, fn);
-  if (!str(r.id) || !str(r.status) || str(r.booking_id) !== bookingId) throw new OwnerReadError("unreadable", fn);
-  return { id: String(r.id), status: String(r.status), total_usd: num(r.total_usd), kind: str(r.kind) ?? "court_and_fee", provider: String(r.provider ?? "") };
+  if (!str(r.id) || !str(r.status) || str(r.booking_id) !== bookingId) bad(fn);
+  usd(r.currency, fn);
+  // unknown payment statuses are kept as words (the payment line never says "Paid" for them); unknown models are not
+  return { id: String(r.id), status: String(r.status), total_usd: money(r.total_usd, fn), kind: kind(r.kind, fn), provider: String(r.provider ?? "") };
 }
 
 export type MyPostable = {
@@ -129,15 +177,16 @@ export async function fetchMyPostable(rpc: Call<Record<string, never>>, userId: 
   const rows = list(await call(rpc, fn, {}), fn).map((x) => owned(x, "player_id", userId, fn));
   const out: MyPostable[] = [];
   for (const r of rows) {
-    if (!str(r.id) || !str(r.start_at) || !str(r.end_at)) throw new OwnerReadError("unreadable", fn);
+    if (!str(r.id) || !str(r.club_id)) bad(fn);
+    const { start, end } = span(r, fn);
     if (!str(r.court_sport)) continue;   // a booking without a sport can't carry a game (as before)
     out.push({
-      id: String(r.id), clubId: String(r.club_id ?? ""), clubName: String(r.club_name ?? ""), timezone: str(r.club_timezone) ?? "Asia/Beirut",
-      courtName: str(r.court_name), sport: String(r.court_sport), startAt: String(r.start_at), endAt: String(r.end_at),
-      gameId: str(r.game_id),
+      id: String(r.id), clubId: String(r.club_id), clubName: String(r.club_name ?? ""), timezone: zone(r.club_timezone, fn),
+      courtName: str(r.court_name), sport: String(r.court_sport), startAt: start, endAt: end,
+      gameId: r.game_id == null ? null : str(r.game_id) ?? bad(fn),
     });
   }
-  return out.sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
+  return unique(out, fn).sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt));
 }
 
 export type MyMoneyRow = { id: string; price_usd: number | null; fee_usd: number | null; cancel_cutoff_hours: number; payment: { kind: string; paid: boolean } | null };
@@ -149,15 +198,16 @@ export async function fetchMyBookingsMoney(rpc: Call<{ p_ids: string[] }>, userI
   const asked = [...new Set(ids)].slice(0, MONEY_IDS_MAX);
   const allowed = new Set(asked);
   const rows = list(await call(rpc, fn, { p_ids: asked }), fn).map((x) => owned(x, "player_id", userId, fn));
-  return rows.map((r) => {
+  return unique(rows.map((r) => {
     const id = str(r.id);
-    if (!id || !allowed.has(id)) throw new OwnerReadError("unreadable", fn);   // only what was asked for
-    const kind = str(r.payment_kind);
+    if (!id || !allowed.has(id)) bad(fn);                                      // only what was asked for
+    const hasPayment = r.payment_kind != null || r.payment_status != null;
+    if (hasPayment && !str(r.payment_status)) bad(fn);                         // a payment always has a status
     return {
-      id, price_usd: num(r.price_usd), fee_usd: num(r.fee_usd), cancel_cutoff_hours: Number(r.cancel_cutoff_hours ?? 0),
-      payment: kind || str(r.payment_status) ? { kind: kind ?? "court_and_fee", paid: r.payment_status === "paid" } : null,
+      id: id!, price_usd: money(r.price_usd, fn), fee_usd: money(r.fee_usd, fn), cancel_cutoff_hours: cutoff(r.cancel_cutoff_hours, fn),
+      payment: hasPayment ? { kind: kind(r.payment_kind, fn), paid: r.payment_status === "paid" } : null,
     };
-  });
+  }), fn);
 }
 
 /** `my_booking_by_token(p_token)`: the caller's own booking made with this retry token (a reservation whose answer was lost), or null. */
@@ -166,7 +216,7 @@ export async function fetchMyBookingByToken(rpc: Call<{ p_token: string }>, user
   const row = oneRow(await call(rpc, fn, { p_token: token }), fn);
   if (row == null) return null;
   const r = owned(row, "player_id", userId, fn);
-  if (!str(r.id) || !str(r.status)) throw new OwnerReadError("unreadable", fn);
+  if (!str(r.id) || !str(r.status)) bad(fn);
   return { id: String(r.id), status: String(r.status) };
 }
 

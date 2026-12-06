@@ -5,7 +5,7 @@
 jest.mock("../lib/supabase", () => ({ supabase: {} }));
 jest.mock("../lib/connectivityLive", () => ({ connectivity: { subscribeShown: () => () => {} } }));
 import { QueryClient } from "@tanstack/react-query";
-import { COUNT_RESTARTS_PER_FOREGROUND, DEBOUNCE_MS, REJOIN_DELAYS_MS, watchActivity, type RealtimeDeps } from "../lib/activityRealtime";
+import { COUNT_RESTARTS_PER_FOREGROUND, DEBOUNCE_MS, REJOIN_DELAYS_MS, STABLE_MS, watchActivity, type RealtimeDeps } from "../lib/activityRealtime";
 import { reportCountRead } from "../lib/realtimeSignals";
 import { readLog } from "../lib/readLog";
 
@@ -16,6 +16,7 @@ function harness(state = "active") {
   let id = 0;
   let listener: (s: string) => void = () => {};
   let online: () => void = () => {};
+  const clock = { t: 0 };
   const d: RealtimeDeps = {
     channel: (name) => {
       const c = { name, removed: false, filters: [] } as unknown as Ch;
@@ -29,6 +30,7 @@ function harness(state = "active") {
     setTimer: (fn, ms) => { const t = { fn, id: ++id, ms }; timers.push(t); return t.id; },
     clearTimer: (t) => { const i = timers.findIndex((x) => x.id === t); if (i >= 0) timers.splice(i, 1); },
     onShownOnline: (fn) => { online = fn; return () => { online = () => {}; }; },
+    now: () => clock.t,
   };
   const fire = () => { const due = timers.splice(0); due.forEach((t) => t.fn()); };
   const qc = new QueryClient();
@@ -36,7 +38,7 @@ function harness(state = "active") {
   const open = () => channels.filter((c) => !c.removed);
   /** the newest open channel reports a status */
   const status = (st: string) => { const o = open(); o[o.length - 1].status!(st); };
-  return { d, channels, fire, qc, inv, setState: (s: string) => listener(s), timers, open, status, goOnline: () => online() };
+  return { d, channels, fire, qc, inv, setState: (s: string) => listener(s), timers, open, status, goOnline: () => online(), clock };
 }
 
 it("subscribes to the player's own rows only, in the foreground", () => {
@@ -175,14 +177,28 @@ it("never more than one channel: a re-join removes the failed one first, and its
   expect(new Set(h.channels.map((c) => c.name)).size).toBe(h.channels.length);   // unique topic per start
 });
 
-it("a success resets the sequence: the next failure starts again at 1 s", () => {
+it("a STABLE join (≥ 60 s) resets the sequence: the next failure starts again at 1 s", () => {
   const h = harness();
   watchActivity("amira", h.qc, h.d);
   h.status("CHANNEL_ERROR"); runRejoins(h);
   h.status("CHANNEL_ERROR"); runRejoins(h);
   h.status("SUBSCRIBED"); h.fire();
+  h.clock.t += STABLE_MS;
   h.status("CLOSED");
   expect(h.timers.map((t) => t.ms)).toEqual([1000]);
+});
+
+it("overnight review §8: a join that fails again at once does NOT reset the budget (before: retried every ~2 s forever)", () => {
+  const h = harness();
+  const w = watchActivity("amira", h.qc, h.d);
+  for (let i = 0; i < 50; i++) {
+    if (!h.open().length) break;
+    h.status("SUBSCRIBED"); h.fire(); h.clock.t += 500;
+    h.status("CHANNEL_ERROR");
+    const r = h.timers.filter((t) => t.ms >= 1000); h.timers.splice(0); h.clock.t += r[0]?.ms ?? 0; r.forEach((t) => t.fn());
+  }
+  expect(h.channels).toHaveLength(6);                  // the first join and five re-joins, then it stops
+  expect(w.phase()).toBe("gave-up");
 });
 
 it("Paul's rule: a channel that keeps failing for 10 minutes while every 30 s poll SUCCEEDS gets exactly one sequence", () => {

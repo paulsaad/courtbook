@@ -11,9 +11,11 @@ import { supabase } from "../supabase";
 import { connectivity } from "../connectivityLive";
 import { refreshCounts } from "../activity";
 import { nativePush, notifications } from "./native";
-import { parsePush, pushTarget } from "./payload";
-import { applyBadge, clearOtherAccounts, clearRead, resetTray } from "./tray";
-import { PushDevice, parseRegisterAnswer } from "./device";
+import { parsePush } from "./payload";
+import { handleTap } from "./taps";
+import { applyBadge, clearOtherAccounts, clearRead, resetTray, setAccount, trayAccount } from "./tray";
+import { PushDevice, parseForgetAnswer, parseRegisterAnswer, type Owner } from "./device";
+import { cacheGeneration } from "../cacheGeneration";
 import { showInForeground } from "./foreground";
 import { onScreen } from "./onScreen";
 
@@ -36,46 +38,64 @@ const store = {
   set: (k: string, v: string) => SecureStore.setItemAsync(k, v),
   del: (k: string) => SecureStore.deleteItemAsync(k),
 };
+/** The signed-in account (set by PushRoot) and its session generation: an operation belongs to both. */
+let signedInId: string | null = null;
+export const currentOwner = (): Owner | null => (signedInId ? { userId: signedInId, generation: cacheGeneration() } : null);
+export const isCurrentOwner = (o: Owner) => o.userId === signedInId && o.generation === cacheGeneration();
+/** Set from the session (PushRoot's render); exported for tests. */
+export function setSignedIn(id: string | null): void { signedInId = id; }
+
 export const device = new PushDevice({
   store,
   newId: () => Crypto.randomUUID(),
   register: async (a) => { const { data, error } = await supabase.rpc("register_push_device", { p_installation: a.p_installation, p_token: a.p_token, p_platform: a.p_platform, p_build: a.p_build }); if (error) throw error; return parseRegisterAnswer(data); },
-  forget: async (a) => { const { data, error } = await supabase.rpc("forget_push_device", { p_installation: a.p_installation, p_device_secret: a.p_device_secret }); if (error) throw error; return data === "stale" ? "stale" : "forgotten"; },
-  wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+  // only the exact contract answers acknowledge a forget; anything else keeps it pending (overnight review §4.4)
+  forget: async (a) => { const { data, error } = await supabase.rpc("forget_push_device", { p_installation: a.p_installation, p_device_secret: a.p_device_secret }); if (error) throw error; return parseForgetAnswer(data); },
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+  isCurrent: isCurrentOwner,
 });
 
 const projectId = () => (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId ?? "";
 const build = () => `${Application.nativeApplicationVersion ?? "?"}(${Application.nativeBuildVersion ?? "?"})`;
 
-/** Bind this phone to the signed-in account (or heartbeat) and re-base the badge. Only with the permission granted. */
+/**
+ * Bind this phone to the signed-in account (or heartbeat) and re-base the badge. The owner (account + session
+ * generation) is captured FIRST: if it changes while the permission or the token is being read, nothing is sent; the
+ * device queue checks it again before sending and after the answer. Permission turned off: this phone is unbound.
+ */
 export async function registerNow(): Promise<void> {
+  const owner = currentOwner();
   const platform = nativePush.platform();
-  if (!platform || !nativePush.available()) return;
-  if ((await nativePush.permission()) !== "granted") return;
+  if (!owner || !platform || !nativePush.available()) return;
+  const permission = await nativePush.permission();
+  if (permission !== "granted") { if (permission === "denied") await device.unbind(); return; }
   const token = await nativePush.token(projectId());
-  if (!token) return;
-  const a = await device.register(token, platform, build());
-  if (a) await applyBadge(a.badge, a.g);
+  if (!token || !isCurrentOwner(owner)) return;
+  const r = await device.register(token, platform, build(), owner);
+  if ((r.kind === "bound" || r.kind === "heartbeat") && isCurrentOwner(owner)) await applyBadge(r.badge, r.g, owner.userId);
 }
 
-/** A sync (also from the Android background task): the badge if its generation is newer; the clears always. */
-async function onSync(data: unknown, me: string | null): Promise<void> {
+/** A sync (also from the Android background task): for the current account only; the badge if newer, the clears always. */
+export async function onSync(data: unknown, me: string | null): Promise<void> {
   const p = parsePush(data);
-  if (!p || p.t !== "r" || !me || p.p !== me) return;
-  await applyBadge(p.badge, p.g);
-  await clearRead(p.clear);
+  if (!p || p.t !== "r" || !me || p.p !== me || trayAccount() !== me) return;
+  await applyBadge(p.badge, p.g, me);
+  await clearRead(p.clear, me);
 }
 
 // Android: data-only badge syncs reach a closed app through a background task (best effort: [V4]).
 const TaskManager = (() => { try { return require("expo-task-manager") as typeof import("expo-task-manager"); } catch { return null; } })();
-let signedInId: string | null = null;
 if (TaskManager && Platform.OS === "android") {
   try {
     TaskManager.defineTask(BADGE_TASK, async ({ data }) => {
       const raw = (data as { data?: unknown; notification?: { data?: unknown } } | undefined);
       const payload = raw?.data ?? raw?.notification?.data;
       const parsed = typeof payload === "string" ? (() => { try { return JSON.parse(payload); } catch { return null; } })() : payload;
-      await onSync(parsed, signedInId ?? (await supabase.auth.getSession()).data.session?.user.id ?? null);
+      // a closed app starts with no state: the account is the stored session's, and the tray state is set for it
+      const me = signedInId ?? (await supabase.auth.getSession()).data.session?.user.id ?? null;
+      if (me && trayAccount() === null) setAccount(me);
+      await onSync(parsed, me);
     });
   } catch { /* defined once */ }
 }
@@ -86,14 +106,14 @@ export function PushRoot(): null {
   const qc = useQueryClient();
   const meRef = useRef(me);
   meRef.current = me;
-  signedInId = me;
+  setSignedIn(me);
   const previous = useRef<string | null | undefined>(undefined);
 
   // launch: a stored forget first (O2), the channels, the foreground handler, the background task
   useEffect(() => {
     const n = notifications();
     if (!n || !nativePush.available()) return;
-    void device.sendPendingForget();
+    void device.retryPendingForget();
     if (Platform.OS === "android") for (const c of ANDROID_CHANNELS) void n.setNotificationChannelAsync(c.id, { name: c.name, importance: n.AndroidImportance.HIGH }).catch(() => {});
     n.setNotificationHandler({
       handleNotification: async (notice) => {
@@ -105,12 +125,12 @@ export function PushRoot(): null {
     });
     if (TaskManager && Platform.OS === "android") void n.registerTaskAsync(BADGE_TASK).catch(() => {});
     const received = n.addNotificationReceivedListener((notice) => { void onSync(notice.request.content.data, meRef.current); });
+    // only navigates: nothing is marked, reserved, cancelled or paid; each response once (lib/push/taps.ts)
     const tapped = n.addNotificationResponseReceivedListener((r) => {
-      const t = pushTarget(parsePush(r.notification.request.content.data), meRef.current);
-      router.push(t as never);   // only navigates: nothing is marked, reserved, cancelled or paid
+      handleTap(r as never, meRef.current, (t) => router.push(t as never), () => { void n.clearLastNotificationResponseAsync?.().catch(() => {}); });
     });
     const token = n.addPushTokenListener(() => { void registerNow(); });
-    const reconnect = connectivity.subscribeReachable((online) => { if (online) void device.sendPendingForget(); });
+    const reconnect = connectivity.subscribeReachable((online) => { if (online) void device.retryPendingForget(); });
     return () => { received.remove(); tapped.remove(); token.remove(); reconnect(); };
   }, [qc]);
 
@@ -122,7 +142,7 @@ export function PushRoot(): null {
     coldDone.current = true;
     void n.getLastNotificationResponseAsync().then((r) => {
       if (!r) return;
-      router.push(pushTarget(parsePush(r.notification.request.content.data), meRef.current) as never);
+      handleTap(r as never, meRef.current, (t) => router.push(t as never), () => { void n.clearLastNotificationResponseAsync?.().catch(() => {}); });
     }).catch(() => {});
   }, [session.status]);
 
@@ -131,11 +151,11 @@ export function PushRoot(): null {
     if (session.status === "loading") return;
     const before = previous.current;
     previous.current = me;
-    if (before === undefined) { if (me) void registerNow(); return; }   // launch: heartbeat
+    if (before === undefined) { setAccount(me); if (me) void registerNow(); return; }   // launch: heartbeat
     if (before === me) return;
     void (async () => {
-      await resetTray();                                  // another account's notifications never stay on screen
-      if (before && !me) await device.beforeSignOut();    // signed out by any path: forget with the stored secret
+      if (before && !me) await device.beforeSignOut();    // signed out by any path: the forget stored with the newest secret
+      await resetTray(me);                                // another account's notifications and badge never stay
       if (me) await registerNow();                        // a new account binds this phone in one statement (O4)
     })();
   }, [me, session.status]);
@@ -144,8 +164,8 @@ export function PushRoot(): null {
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
       if (s !== "active") return;
-      void device.sendPendingForget();
-      void clearOtherAccounts(meRef.current);
+      void device.retryPendingForget();
+      void clearOtherAccounts();
       if (meRef.current) void registerNow();
     });
     return () => sub.remove();

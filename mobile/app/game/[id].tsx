@@ -61,11 +61,9 @@ export default function GameScreen() {
   // only while this screen is visible, and only after reading the game again (review 5 Dec)
   // 0.8.0 read rules (Option A): opening the game marks nothing. Each notice is read when ITS content has been on screen
   // (lib/seenMap.ts): a join request by its requester's row, a status change by the status card, and so on.
-  const screenNotices = useScreenNotices("game", id, signedIn && screen.load.kind === "ready");
-  const seenNotices = useMemo(() => screenNotices.data?.map((n) => ({ id: n.id, rev: n.rev, region: gameRegion(n) })), [screenNotices.data]);
-  const seen = useSeenScreen({ notices: seenNotices, readVia: "app-game", scope: "game" });
-  // foreground pushes: no banner for a join request of the game on screen (it is highlighted here instead)
-  useFocusEffect(useCallback(() => { onScreen.setGame(id ?? null); return () => onScreen.setGame(null); }, [id]));
+  const screenNotices = useScreenNotices("game", id, signedIn && screen.load.kind === "ready", me);
+  const seenNotices = useMemo(() => screenNotices.data?.rows.map((n) => ({ id: n.id, rev: n.rev, region: gameRegion(n) })), [screenNotices.data]);
+  const seen = useSeenScreen({ notices: seenNotices, noticesOwner: screenNotices.data?.owner, readVia: "app-game", scope: "game" });
   // a light haptic when a NEW join request arrives while the game is open (not for the ones there on opening)
   const requestsNew = [...seen.ctx.newRegions].filter((r) => r.startsWith("request:")).length;
   const shownRequests = useRef<number | null>(null);
@@ -78,6 +76,10 @@ export default function GameScreen() {
   const [managing, setManaging] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [photoOf, setPhotoOf] = useState<{ profile_id: string; name: string | null } | null>(null);
+  // foreground pushes: no banner for a join request of the game on screen (it is highlighted here instead), and
+  // only while the game itself is in view: a sheet over it (manage, report, booking picker) or a blur clears it
+  const covered = picking || managing || reporting || photoOf !== null;
+  useFocusEffect(useCallback(() => { onScreen.setGame(covered ? null : id ?? null); return () => onScreen.setGame(null); }, [id, covered]));
   // P5 (5 Dec): every sheet opened here belongs to the account that opened it. Another account signing in over the
   // screen closes them, and the report sheets start again (key) so a note typed by one account is never sent by another.
   const [sheetsFor, setSheetsFor] = useState(me);

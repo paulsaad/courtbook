@@ -10,8 +10,7 @@ import { isNoAccess, NoAccess } from "./access";
 import { reportCountRead } from "./realtimeSignals";
 import { isMissingFunction } from "./safety";
 import { readLog } from "./readLog";
-import { clearRead } from "./push/tray";
-import { nativePush } from "./push/native";
+import { clearRead, setBadgeFromCounts, trayAccount } from "./push/tray";
 
 /** The Messages inbox (lib/conversations.ts); here so marking read refreshes it without an import cycle. */
 export const conversationsKey = ["conversations"] as const;
@@ -99,11 +98,13 @@ export async function fetchUnreadCounts(): Promise<UnreadCounts> {
  * restart it; a routine success never does) and to the privacy-safe diagnostics (the two numbers, never IDs).
  */
 export async function readUnreadCounts(): Promise<UnreadCounts> {
+  const gen = cacheGeneration();
   try {
     const c = await fetchUnreadCounts();
     reportCountRead(true);
     readLog.add({ ev: "count-read", ok: true, notices: c.notices, messages: c.messages });
-    void nativePush.setBadge(c.notices + c.messages);   // in front: the icon badge = Bell + Messages, the server's counts
+    // in front: the icon badge = Bell + Messages, the server's counts; only if the account is still the one that asked
+    if (gen === cacheGeneration()) void setBadgeFromCounts(c.notices + c.messages, trayAccount());
     return c;
   } catch (e) {
     reportCountRead(false);
@@ -180,12 +181,15 @@ export async function fetchScreenNotices(scope: "game" | "booking", id: string):
   return ((data ?? []) as Partial<ScreenNoticeRow>[]).filter((r) => typeof r.id === "string" && typeof r.rev === "number" && typeof r.kind === "string")
     .map((r) => ({ id: r.id!, rev: r.rev!, kind: r.kind!, actor_id: r.actor_id ?? null }));
 }
-export function useScreenNotices(scope: "game" | "booking", id: string | undefined, signedIn: boolean) {
+/** Read for one account: the account is in the key, and the answer names it (useSeenScreen's `noticesOwner`). */
+export function useScreenNotices(scope: "game" | "booking", id: string | undefined, signedIn: boolean, account: string | null) {
   const bell = useUnreadCount({ signedIn }).data;
   return useQuery({
-    queryKey: [...screenNoticesKey(scope, id ?? ""), bell ?? -1] as const,
-    enabled: signedIn && !!id, staleTime: 0, refetchOnWindowFocus: "always", placeholderData: (prev) => prev,
-    queryFn: () => fetchScreenNotices(scope, id!),
+    queryKey: [...screenNoticesKey(scope, id ?? ""), account ?? "", bell ?? -1] as const,
+    enabled: signedIn && !!id && !!account, staleTime: 0, refetchOnWindowFocus: "always",
+    // keeps the previous list while the Bell's count changes, never across accounts
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[4] === (account ?? "") ? prev : undefined),
+    queryFn: async () => ({ owner: account, rows: await fetchScreenNotices(scope, id!) }),
   });
 }
 

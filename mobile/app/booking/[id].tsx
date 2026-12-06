@@ -46,9 +46,10 @@ export default function Booking() {
   const b = q.data;
   // 0.8.0 read rules (Option A): this booking's notices are read when the booking summary has been on screen (half
   // visible, 1 s, in front, same account), each as the exact version shown. Opening the screen alone marks nothing.
-  const screenNotices = useScreenNotices("booking", b?.id, signedIn && q.status === "success" && !!b);
-  const seenNotices = useMemo(() => screenNotices.data?.map((n) => ({ id: n.id, rev: n.rev, region: bookingRegion(n) })), [screenNotices.data]);
-  const seen = useSeenScreen({ notices: seenNotices, readVia: "app-booking", scope: "booking" });
+  const owner = session.status === "signed-in" ? session.session?.user?.id ?? null : null;
+  const screenNotices = useScreenNotices("booking", b?.id, signedIn && q.status === "success" && !!b, owner);
+  const seenNotices = useMemo(() => screenNotices.data?.rows.map((n) => ({ id: n.id, rev: n.rev, region: bookingRegion(n) })), [screenNotices.data]);
+  const seen = useSeenScreen({ notices: seenNotices, noticesOwner: screenNotices.data?.owner, readVia: "app-booking", scope: "booking" });
   // the first booking is a meaningful moment to ask for notifications (§3.3); asked only while the phone hasn't answered
   const justBooked = p.new === "1" && b?.status === "confirmed";
   useEffect(() => { if (justBooked) void askForPushAtMoment(); }, [justBooked]);
@@ -108,7 +109,7 @@ export default function Booking() {
 
   function confirmCancel() {
     // M1: the account that confirms is the only one the cancellation may be sent for (checked again before sending)
-    const owner = session.status === "signed-in" ? session.session.user.id : null;
+    const owner = session.status === "signed-in" ? session.session?.user?.id ?? null : null;
     const msg = deskLike
       ? freeCancel ? `Nothing was paid through ${APP_NAME}, so there is nothing to refund.` : "This is inside the cutoff. The club is expecting you, so let them know."
       : feeOnly

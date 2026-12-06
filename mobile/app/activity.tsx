@@ -29,7 +29,8 @@ export default function Activity() {
   const fresh = useRef(new Set<string>());
   (q.data ?? []).forEach((n) => { if (!n.read_at) fresh.current.add(n.id); });
   const notices = useMemo(() => (q.data ?? []).filter((n) => !n.read_at && typeof n.rev === "number").map((n) => ({ id: n.id, rev: n.rev as number, region: rowRegion(n.id) })), [q.data]);
-  const seen = useSeenScreen({ notices, readVia: "app-activity", scope: "activity" });
+  // the Activity cache is emptied at every account change (SessionProvider), so its rows are the signed-in account's
+  const seen = useSeenScreen({ notices, noticesOwner: session.status === "signed-in" && q.isSuccess ? session.session.user.id : null, readVia: "app-activity", scope: "activity" });
   const tracker = useRef(seen.tracker);
   tracker.current = seen.tracker;
   // the list's own viewability (half of a row visible), reported row by row; a stable callback (FlatList requires it)
