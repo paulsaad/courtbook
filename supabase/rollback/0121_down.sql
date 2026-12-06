@@ -1,7 +1,14 @@
 -- Undo 0121 (conversations and read state): back to 0119. One transaction (staging-db undo_0099_0101 with migrations
 -- 0121, separate approval). Destroys NO data: the read cursors, the game heads, the message numbers, the notice versions
--- and the admin audit stay (a later re-apply continues from them); only the new behaviour goes. Messages written while
+-- and the admin audit stay (a later re-apply continues from them, moving cursors forward to what players read meanwhile);
+-- only the new behaviour goes. Messages written while
 -- undone get no number (the column becomes nullable); a re-apply numbers them after the existing ones.
+-- A marker for the re-apply: players will read chat through the legacy notices while this is undone, so a re-apply
+-- moves the kept cursors forward to what those notices say (0121, "Re-apply after an undo"). No client can read it.
+create table if not exists conversation_undo_marks (undone_at timestamptz not null default now());
+alter table conversation_undo_marks enable row level security;
+revoke all on conversation_undo_marks from public, anon, authenticated;
+insert into conversation_undo_marks default values;
 drop trigger if exists account_deletions_notice_outbox on account_deletions;
 drop function if exists notice_outbox_on_closing();
 drop trigger if exists match_messages_seq on match_messages;

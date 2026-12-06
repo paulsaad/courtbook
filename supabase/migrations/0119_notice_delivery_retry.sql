@@ -303,6 +303,10 @@ language plpgsql security definer set search_path = public as $$
 declare a record; ok boolean := true; n int;
 begin
   if not exists (select 1 from notice_outbox where status = 'pending' and escalated_at is not null and alerted_at is null) then return 0; end if;
+  -- Never waits (review of #285, finding 1). Only one caller at a time writes the admin notices (so two workers
+  -- cannot both find none and both write one); a caller that finds another one doing it leaves its own rows owed
+  -- (health H6) for the next run instead of waiting. Lock: transaction advisory lock (ns 'notice_alert_admins').
+  if not pg_try_advisory_xact_lock(hashtext('notice_alert_admins')) then return 0; end if;
   for a in select id from profiles where 'admin' = any (roles) loop
     begin
       perform 1 from profiles where id = a.id for key share nowait;
@@ -314,7 +318,12 @@ begin
     end;
   end loop;
   if not ok or not exists (select 1 from profiles where 'admin' = any (roles)) then return 0; end if;
-  update notice_outbox set alerted_at = now() where status = 'pending' and escalated_at is not null and alerted_at is null;
+  -- Only rows nobody else holds: a row another worker is processing stays owed and is marked by that worker's own
+  -- call (its own locks are not skipped) or by the next run. The old unrestricted UPDATE waited on such rows.
+  update notice_outbox set alerted_at = now()
+   where id in (select id from notice_outbox
+                 where status = 'pending' and escalated_at is not null and alerted_at is null
+                 for update skip locked);
   get diagnostics n = row_count;
   return n;
 end $$;

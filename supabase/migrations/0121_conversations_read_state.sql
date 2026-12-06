@@ -88,6 +88,28 @@ select mem.pid, mem.match_id,
                       where n.profile_id = mem.pid and n.match_id = mem.match_id and n.kind = 'match_message' and n.read_at is null) n on true
 on conflict (profile_id, match_id) do nothing;
 
+-- Re-apply after an undo (review of #285, finding 6). While 0121 was undone, every client read chat through the legacy
+-- notices only, so the kept cursors may be behind what players read in that time. 0121_down leaves a marker; when it is
+-- there, each kept cursor is moved FORWARD to what the legacy notices now say (the same rule as the first seeding:
+-- an unread chat notice = read up to the last message before it; none = read everything). Never backwards: a cursor
+-- already further is kept. Without the marker (a plain re-run) nothing changes. The marker is then removed.
+do $reconcile$
+begin
+  if to_regclass('public.conversation_undo_marks') is not null then
+    update conversation_reads cr
+       set read_seq = t.seq, updated_at = now()
+      from (select r.profile_id, r.match_id,
+                   case when n.first_unread is null then h.last_seq
+                        else coalesce((select max(x.seq) from match_messages x where x.match_id = r.match_id and x.created_at < n.first_unread), 0) end as seq
+              from conversation_reads r
+              join conversation_heads h on h.match_id = r.match_id
+              left join lateral (select min(created_at) as first_unread from notifications n
+                                  where n.profile_id = r.profile_id and n.match_id = r.match_id and n.kind = 'match_message' and n.read_at is null) n on true) t
+     where cr.profile_id = t.profile_id and cr.match_id = t.match_id and t.seq > cr.read_seq;
+    drop table conversation_undo_marks;
+  end if;
+end $reconcile$;
+
 -- Who may read a game's conversation, and since when its messages count for them: the organiser from the start; an
 -- accepted player from when they were accepted (earlier messages are history, not unread). Hidden games are left out
 -- (the player hid them), as the chat list already does. Same rule as is_match_member plus match_hidden.
@@ -101,15 +123,17 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function conversation_since(uuid, uuid) from public, anon, authenticated;
 
--- Is there a message the player has not read: from someone else, not deleted, not from someone they blocked, after
--- their cursor (or, with no cursor yet, since they joined).
+-- Is there a message the player has not read: from someone else, not deleted, not from someone they blocked, written
+-- since their CURRENT acceptance, and after their cursor. The acceptance boundary applies even with a cursor (review of
+-- #285, finding 4): someone who left and rejoined keeps their old cursor, and the messages written while they were away
+-- are history, exactly as for someone who joins late.
 create or replace function conversation_unread(p_match uuid, p_profile uuid, p_since timestamptz) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from match_messages x
      left join conversation_reads r on r.profile_id = p_profile and r.match_id = p_match
      where x.match_id = p_match and x.profile_id <> p_profile and x.deleted_at is null
-       and (case when r.read_seq is null then x.created_at >= p_since else x.seq > r.read_seq end)
+       and x.created_at >= p_since and (r.read_seq is null or x.seq > r.read_seq)
        and not exists (select 1 from player_blocks b where b.blocker_id = p_profile and b.blocked_id = x.profile_id));
 $$;
 revoke all on function conversation_unread(uuid, uuid, timestamptz) from public, anon, authenticated;

@@ -41,4 +41,12 @@ select 'Q7 every member of a game with messages has a read cursor (seeded from t
 union all
 select 'Q8 closing accounts leave the notice queue (trigger enabled)',
   coalesce((select tgenabled::text from pg_trigger where tgname = 'account_deletions_notice_outbox'), 'missing'),
-  case when exists (select 1 from pg_trigger where tgname = 'account_deletions_notice_outbox' and tgenabled = 'O') then 'OK' else 'STOP' end;
+  case when exists (select 1 from pg_trigger where tgname = 'account_deletions_notice_outbox' and tgenabled = 'O') then 'OK' else 'STOP' end
+union all
+select 'Q9 no undo marker left (a re-apply after an undo moved the kept cursors forward and removed it)',
+  coalesce(to_regclass('public.conversation_undo_marks')::text, 'none'),
+  case when to_regclass('public.conversation_undo_marks') is null then 'OK' else 'STOP' end
+union all
+select 'Q10 unread respects the current acceptance even with a kept cursor (leave and rejoin)',
+  (select (prosrc like '%x.created_at >= p_since and (r.read_seq is null or x.seq > r.read_seq)%')::text from pg_proc where proname = 'conversation_unread'),
+  case when (select prosrc like '%x.created_at >= p_since and (r.read_seq is null or x.seq > r.read_seq)%' from pg_proc where proname = 'conversation_unread') then 'OK' else 'STOP' end;

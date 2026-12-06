@@ -168,6 +168,34 @@ expect "E12 the admin's row was busy: the alert is still owed (H6)" "$(q "select
 svc "select 1 from deliver_pending_notices(0)" >/dev/null
 expect "E13 written on the next run" "$(stats | cut -d/ -f2)|$(q "select count(*) from notifications where profile_id = '$ADMIN' and kind = 'notice_delivery_failed' and read_at is null")" "0|1"
 
+echo "-- two workers escalate at the same moment, each holding its own row: neither waits (review of #285, finding 1)"
+# gates: an exclusive advisory lock held by a named session; the workers wait on the SHARED lock, so one release frees both
+gate_close() { $PSQL -d $T -X -q -c "set application_name = 'gate_$1'" -c "select pg_advisory_lock(hashtext('$1'))" -c "select pg_sleep(600)" >/dev/null 2>&1 &
+  for _ in $(seq 1 200); do [ "$(q "select count(*) from pg_locks l join pg_stat_activity a on a.pid = l.pid where a.application_name = 'gate_$1' and l.locktype = 'advisory' and l.granted")" = 1 ] && return 0; sleep 0.05; done; echo "gate $1 did not close"; exit 2; }
+gate_open() { q "select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'gate_$1'" >/dev/null; }
+wait_blocked() { for _ in $(seq 1 200); do [ "$(q "select count(*) from pg_stat_activity where application_name = '$1' and wait_event_type = 'Lock'")" = 1 ] && return 0; sleep 0.05; done; echo "session $1 never blocked"; exit 2; }
+wait_gone() { for _ in $(seq 1 400); do [ "$(q "select count(*) from pg_stat_activity where application_name = '$1'")" = 0 ] && return 0; sleep 0.05; done; echo "session $1 never finished"; exit 2; }
+# a worker: holds row $2 (as deliver_pending_notices does mid-loop), waits at gate ea, runs the alert with a 1 s lock limit,
+# then keeps its transaction (and its row) open at gate ea2 until both workers have run it
+worker() { $PSQL -d $T -X -q -At -c "set application_name = '$1'; set role service_role; set lock_timeout = '1s'" -c "begin" \
+  -c "select 1 from notice_outbox where id = $2 for update" -c "select pg_advisory_lock_shared(hashtext('ea'))" \
+  -c "select 'alert=' || notice_alert_admins()" -c "select pg_advisory_lock_shared(hashtext('ea2'))" -c "commit" > /tmp/retry_$1.txt 2>&1 & }
+q "update notifications set read_at = now() where profile_id = '$ADMIN' and kind = 'notice_delivery_failed'" >/dev/null
+q "delete from notice_outbox where status = 'pending' and booking_id = '$B2' and alerted_at is null" >/dev/null
+R1=$(q "insert into notice_outbox (profile_id, booking_id, kind, attempts, escalated_at, last_sqlstate) select player_id, id, 'booking_changed', 10, now(), '55P03' from bookings where id = '$B' returning id")
+R2=$(q "insert into notice_outbox (profile_id, booking_id, kind, attempts, escalated_at, last_sqlstate) select player_id, id, 'booking_changed', 10, now(), '55P03' from bookings where id = '$B2' returning id")
+gate_close ea; gate_close ea2
+worker wa "$R1"; worker wb "$R2"; wait_blocked wa; wait_blocked wb
+gate_open ea                                   # both run the alert now, each still holding its own row
+for w in wa wb; do for _ in $(seq 1 200); do grep -q 'alert=\|ERROR' /tmp/retry_$w.txt && break; sleep 0.05; done; done
+EA=$(cat /tmp/retry_wa.txt /tmp/retry_wb.txt)
+gate_open ea2; wait_gone wa; wait_gone wb
+expect "EA1 neither worker waited or failed (no lock timeout, no deadlock)" "$(echo "$EA" | grep -c 'ERROR')|$(echo "$EA" | grep -o 'alert=[0-9]*' | sort | tr '\n' ' ')" "0|alert=0 alert=1 "
+expect "EA2 one admin notice, not two; the other worker's row is owed, not lost (H6)" "$(q "select count(*) from notifications where profile_id = '$ADMIN' and kind = 'notice_delivery_failed' and read_at is null")|$(q "select count(*) from notice_outbox where id in ($R1, $R2) and alerted_at is null")" "1|1"
+svc "select 1 from deliver_pending_notices(0)" >/dev/null
+expect "EA3 the next run marks it, still without a second admin notice" "$(q "select count(*) from notice_outbox where id in ($R1, $R2) and alerted_at is null")|$(q "select count(*) from notifications where profile_id = '$ADMIN' and kind = 'notice_delivery_failed' and read_at is null")" "0|1"
+q "delete from notice_outbox where id in ($R1, $R2)" >/dev/null
+
 echo "== recovery by an admin: list, retry now, resolve (protected, idempotent)"
 has "V1 a player cannot list escalated notices" "$(as $P1 "select count(*) from escalated_notices()")" "forbidden"
 r=$(as $ADMIN "select kind || '|' || coalesce(club, '-') || '|' || attempts from escalated_notices() order by id")

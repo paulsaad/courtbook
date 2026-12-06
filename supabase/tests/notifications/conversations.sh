@@ -120,6 +120,18 @@ expect "A8 a player who joins later: earlier messages are history, not unread" "
 has "A9 clients cannot read the cursors or the heads directly" "$(as $P1 "select count(*) from conversation_reads")|$(as $P1 "select count(*) from conversation_heads")" "permission denied.*permission denied"
 has "A10 the inbox carries no message text and no sender" "$(q "select string_agg(parameter_name, ',' order by ordinal_position) from information_schema.parameters where specific_name like 'my_conversations%' and parameter_mode = 'OUT'")" "^match_id,sport,sport_name,club_name,club_slug,timezone,start_at,end_at,status,i_organize,last_message_at,activity_at,unread$"
 
+echo "== leaving and rejoining: the acceptance boundary holds even with a kept cursor (review of #285, finding 4)"
+J=$(game); member $J $P2; member $J $P3; j1=$(say $J $P2 "before leaving"); as $P3 "select mark_conversation_read('$J', $j1)" >/dev/null
+say $J $P2 "unread when leaving" >/dev/null
+q "delete from match_players where match_id = '$J' and profile_id = '$P3'" >/dev/null          # leave_match deletes the row
+say $J $P2 "while away 1" >/dev/null; say $J $P1 "while away 2" >/dev/null
+has "J1 while away: no access, no count" "$(as $P3 "select count(*) from my_conversations(100) where match_id = '$J'")|$(as $P3 "select * from mark_conversation_read('$J', 99)")" "^0|.*no_access"
+q "insert into match_players (match_id, profile_id, status) values ('$J', '$P3', 'accepted')" >/dev/null   # rejoined: joined_at = now()
+expect "J2 rejoined with the old cursor: what was written before rejoining is history, not unread" "$(as $P3 "select unread from my_conversations(100) where match_id = '$J'")|$(q "select read_seq from conversation_reads where profile_id = '$P3' and match_id = '$J'")|$(as $P3 "select unread_conversation_count()")" "f|$j1|$(as $P3 "select count(*) from my_conversations(100) where unread")"
+j5=$(say $J $P2 "after rejoining")
+expect "J3 a message after rejoining is unread; reading it clears it" "$(as $P3 "select unread from my_conversations(100) where match_id = '$J'")|$(as $P3 "select read_seq || '/' || unread from mark_conversation_read('$J', $j5)")" "t|$j5/false"
+expect "J4 the history is still readable after rejoining (all five messages)" "$(as $P3 "select count(*) from conversation_messages('$J')")" "5"
+
 echo "== pagination: deterministic, complete, independent of the count"
 q "delete from conversation_reads where profile_id = '$P1'" >/dev/null
 for i in $(seq 1 25); do g=$(game); q "update matches set created_at = now() - interval '1 day' where id = '$g'" >/dev/null; done   # 25 games with no messages, same age
@@ -194,6 +206,14 @@ expect "U1 Retry now and Resolve are recorded: who, what, which, why" "$(q "sele
 has "U2 no client reads the audit" "$(as $ADMIN "select count(*) from notice_admin_actions")" "permission denied"
 
 echo "== undo keeps every row; re-apply numbers what came meanwhile and seeds cursors from the legacy notices"
+# two conversations with a kept cursor behind an unread message: R is read through the legacy notices WHILE undone,
+# S is left alone (review of #285, finding 6)
+R=$(game); member $R $P2; r1=$(say $R $P2 "r1"); as $P1 "select mark_conversation_read('$R', $r1)" >/dev/null; say $R $P2 "r2" >/dev/null
+S=$(game); member $S $P2; s1=$(say $S $P2 "s1"); as $P1 "select mark_conversation_read('$S', $s1)" >/dev/null; say $S $P2 "s2" >/dev/null
+for g in $R $S; do   # each has its legacy unread chat notice (as the message trigger leaves it), dated with the unread message
+  q "insert into notifications (profile_id, kind, match_id, body) select '$P1', 'match_message', '$g', 'New message' where not exists (select 1 from notifications where profile_id = '$P1' and match_id = '$g' and kind = 'match_message' and read_at is null)" >/dev/null
+  q "update notifications set created_at = (select max(created_at) from match_messages where match_id = '$g') where profile_id = '$P1' and match_id = '$g' and kind = 'match_message' and read_at is null" >/dev/null
+done
 before=$(q "select (select count(*) from conversation_reads) || '/' || (select count(*) from notice_admin_actions) || '/' || (select count(*) from match_messages)")
 expect "Z1 the undo applies and destroys no row (cursors, audit, messages)" "$($PSQL -d $T -X -q -v ON_ERROR_STOP=1 -1 -f $DOWN >/dev/null 2>&1; echo $?)|$(q "select (select count(*) from conversation_reads) || '/' || (select count(*) from notice_admin_actions) || '/' || (select count(*) from match_messages)")" "0|$before"
 H=$(game); member $H $P2
@@ -204,6 +224,18 @@ expect "Z2 while undone, messages are written without a number" "$(q "select cou
 expect "Z3 re-apply: all numbered in time order" "$($PSQL -d $T -X -q -v ON_ERROR_STOP=1 -f supabase/migrations/0121_conversations_read_state.sql >/dev/null 2>&1; echo $?)|$(q "select string_agg(body, ',' order by seq) from match_messages where match_id = '$H'")" "0|old 1,old 2,new 3"
 expect "Z4 cursors seeded: P1 (unread notice since after 'old 2') read up to 'old 2'; P2 (no notice) read everything" "$(q "select (select x.body from match_messages x where x.match_id = '$H' and x.seq = r.read_seq) from conversation_reads r where r.match_id = '$H' and r.profile_id = '$P1'")|$(q "select read_seq from conversation_reads where match_id = '$H' and profile_id = '$P2'")" "old 2|3"
 expect "Z5 so P1 sees that game unread, exactly as the legacy notice said" "$(as $P1 "select unread from my_conversations(100) where match_id = '$H'")" "t"
+
+echo "-- read state that changed while undone (re-run the undo, change it through the legacy notices only, re-apply)"
+$PSQL -d $T -X -q -v ON_ERROR_STOP=1 -1 -f $DOWN >/dev/null 2>&1 || bad "Z6 the second undo applies"
+q "insert into match_messages (match_id, profile_id, body) values ('$R', '$P2', 'r3 while undone')" >/dev/null
+q "update notifications set read_at = now() where profile_id = '$P1' and match_id = '$R' and kind = 'match_message' and read_at is null" >/dev/null   # an old client read it all
+rs_before=$(q "select read_seq from conversation_reads where profile_id = '$P1' and match_id = '$R'")
+$PSQL -d $T -X -q -v ON_ERROR_STOP=1 -f supabase/migrations/0121_conversations_read_state.sql >/dev/null 2>&1 || bad "Z6 the re-apply applies"
+expect "Z6 read while undone: the kept cursor is moved forward to the head; the game is not unread" "$rs_before|$(q "select read_seq = (select last_seq from conversation_heads where match_id = '$R') from conversation_reads where profile_id = '$P1' and match_id = '$R'")|$(as $P1 "select unread from my_conversations(100) where match_id = '$R'")" "$r1|t|f"
+expect "Z7 left alone while undone: still unread, its cursor not moved" "$(as $P1 "select unread from my_conversations(100) where match_id = '$S'")|$(q "select read_seq from conversation_reads where profile_id = '$P1' and match_id = '$S'")" "t|$s1"
+after=$(q "select string_agg(profile_id || match_id || read_seq, ',' order by profile_id, match_id) from conversation_reads")
+$PSQL -d $T -X -q -v ON_ERROR_STOP=1 -f supabase/migrations/0121_conversations_read_state.sql >/dev/null 2>&1
+expect "Z8 the marker is gone; a plain re-run moves no cursor" "$(q "select coalesce(to_regclass('public.conversation_undo_marks')::text, 'none')")|$([ "$after" = "$(q "select string_agg(profile_id || match_id || read_seq, ',' order by profile_id, match_id) from conversation_reads")" ] && echo same || echo moved)" "none|same"
 
 [ $status -eq 0 ] && echo "PASSED $n of $n" || echo "FAILED (see above)"
 exit $status
