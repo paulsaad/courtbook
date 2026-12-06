@@ -58,3 +58,32 @@ describe("non-interference (§3.9): push code calls only its own functions", () 
     }
   });
 });
+
+describe("overnight review §12: preference saves", () => {
+  const prefs = (m: boolean, g: boolean, b: boolean) => ({ data: [{ messages: m, games: g, bookings: b }], error: null });
+  it("rapid changes are sent one after another, in order; the last change's answer is what stays", async () => {
+    const answers: ((v: unknown) => void)[] = [];
+    rpc.mockImplementation((fn: string) => (fn === "push_preferences" ? Promise.resolve(prefs(true, true, true)) : new Promise((r) => answers.push(r))));
+    await show();
+    const sw = await screen.findByTestId("push-pref-messages");
+    await act(async () => { fireEvent(sw, "valueChange", false); });
+    await waitFor(() => expect(answers).toHaveLength(1));
+    // the switch is disabled while saving: a second tap cannot start a parallel save
+    await waitFor(() => { const g = screen.getByTestId("push-pref-games").props; expect(g.disabled === true || g.enabled === false).toBe(true); });
+    await act(async () => { answers[0](prefs(false, true, true)); });
+    await waitFor(() => { const p = screen.getByTestId("push-pref-games").props; expect(p.disabled === true || p.enabled === false).toBe(false); });
+    await act(async () => { fireEvent(screen.getByTestId("push-pref-games"), "valueChange", false); });
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => { answers[1](prefs(false, false, true)); });
+    await waitFor(() => expect(screen.getByTestId("push-pref-games").props.value).toBe(false));
+    expect(screen.getByTestId("push-pref-messages").props.value).toBe(false);
+  });
+  it("a save that fails: says so; the earlier choice still applies (the switch returns to the server's value)", async () => {
+    rpc.mockImplementation(async (fn: string) => (fn === "push_preferences" ? prefs(true, true, true) : { data: null, error: { message: "boom" } }));
+    await show();
+    const sw = await screen.findByTestId("push-pref-bookings");
+    await act(async () => { fireEvent(sw, "valueChange", false); });
+    expect(await screen.findByTestId("push-pref-error")).toBeTruthy();
+    expect(screen.getByTestId("push-pref-bookings").props.value).toBe(true);
+  });
+});
