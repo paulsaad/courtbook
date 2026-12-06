@@ -1,9 +1,10 @@
 import "server-only";
 import sharp from "sharp";
 import { MAX_INPUT_PIXELS } from "./process";
+import { federatedAccessToken, federationConfig, type AuthFailure, type FederationConfig } from "./googleAuth";
 
 /**
- * DRAFT, NOT WIRED (#222, automatic photo screening). Nothing imports this yet; uploads stay paused.
+ * Automatic photo screening (#222). Uploads stay paused until screening is configured and resuming is approved.
  *
  * One automated check before a photo is published: Google Cloud Vision SafeSearch
  * (docs/profile-photo/AUTOMATIC-SCREENING-PROPOSAL.md §1, §4). Three rules, each tested:
@@ -13,7 +14,8 @@ import { MAX_INPUT_PIXELS } from "./process";
  *    else (missing field, UNKNOWN, an unknown value, malformed JSON, 4xx/5xx, timeout, network error, no key) refuses.
  * 2. PRIVACY. Exactly one image and one feature (SAFE_SEARCH_DETECTION) per request; never face detection. The image
  *    sent is an in-memory copy of the same centre crop that is published, at most 640 px, re-encoded (no metadata),
- *    never written anywhere and never logged. The key goes in a header, not the URL. Results carry no image, no
+ *    never written anywhere and never logged. The credential goes in a header, never the URL: a short-lived token
+ *    from Workload Identity Federation when that is set up (googleAuth.ts; preferred), otherwise the API key. Results carry no image, no
  *    provider text and no user data, only an outcome code.
  * 3. COST. One request = one image x one feature = one billable unit. The global daily cap
  *    (supabase/drafts/photo_screening_cap.sql, take_photo_screening_unit) must be taken by the caller BEFORE
@@ -35,7 +37,7 @@ export type ScreenOutcome =
   | { outcome: "pass" }
   | { outcome: "flagged" }                                   // never says which category (proposal §4)
   | { outcome: "unreadable"; why: string }                   // answered, but not a usable verdict: refuse
-  | { outcome: "unavailable"; why: "timeout" | "network" | `http_${number}` }
+  | { outcome: "unavailable"; why: "timeout" | "network" | `http_${number}` | `auth_${AuthFailure}` }
   | { outcome: "not_configured" };
 
 /** The decision, from Google's HTTP status and raw body text only. Pure; every non-pass path refuses. */
@@ -70,7 +72,22 @@ export type ScreenDeps = {
   key?: string;                                     // PHOTO_SCREENING_KEY; absent or short → not_configured
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /** Workload Identity Federation (VISION-AUTH.md, option D). When set up it is used INSTEAD of any key. */
+  federation?: FederationConfig | null;             // default: federationConfig(process.env)
+  subjectToken?: string | null;                     // the upload request's Vercel OIDC token header
 };
+
+/** How this call authenticates: federation when set up (preferred; no stored credential), else the key, else none. */
+async function authHeader(deps: ScreenDeps): Promise<{ header: Record<string, string> } | ScreenOutcome> {
+  const fed = deps.federation !== undefined ? deps.federation : federationConfig();
+  if (fed) {
+    const t = await federatedAccessToken(deps.subjectToken, fed, { fetch: deps.fetch });
+    return t.ok ? { header: { authorization: `Bearer ${t.token}` } } : { outcome: "unavailable", why: `auth_${t.why}` };
+  }
+  const key = (deps.key ?? process.env.PHOTO_SCREENING_KEY ?? "").trim();
+  if (key.length < 20) return { outcome: "not_configured" };
+  return { header: { "x-goog-api-key": key } };
+}
 
 /**
  * One screening call. Never throws, never retries, never logs the image or the answer.
@@ -78,15 +95,15 @@ export type ScreenDeps = {
  * outcome is "pass".
  */
 export async function screenPhoto(copy: Buffer, deps: ScreenDeps = {}): Promise<ScreenOutcome> {
-  const key = (deps.key ?? process.env.PHOTO_SCREENING_KEY ?? "").trim();
-  if (key.length < 20) return { outcome: "not_configured" };
+  const auth = await authHeader(deps);
+  if ("outcome" in auth) return auth;
   const doFetch = deps.fetch ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? SCREENING_TIMEOUT_MS);
   try {
     const res = await doFetch(SCREENING_ENDPOINT, {
       method: "POST",
-      headers: { "content-type": "application/json; charset=utf-8", "x-goog-api-key": key },
+      headers: { "content-type": "application/json; charset=utf-8", ...auth.header },
       body: JSON.stringify(screeningRequest(copy)),
       signal: controller.signal,
       cache: "no-store",

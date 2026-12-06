@@ -135,7 +135,8 @@ export async function POST(request: Request) {
     return refusal(a.code, a);
   }
 
-  const verdict: ScreenOutcome = await screenPhoto(copy.jpeg);
+  // Vercel's per-invocation OIDC token (Workload Identity Federation, when set up; unused otherwise)
+  const verdict: ScreenOutcome = await screenPhoto(copy.jpeg, { subjectToken: request.headers.get("x-vercel-oidc-token") });
   if (verdict.outcome !== "pass") {
     if (verdict.outcome === "flagged") return refusal(SCREENING_ANSWERS.flagged.code, SCREENING_ANSWERS.flagged);
     await report(verdict.outcome === "unreadable" ? "photoScreeningUnreadable" : "photoScreeningUnavailable", "media",

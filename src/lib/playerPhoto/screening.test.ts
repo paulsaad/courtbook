@@ -217,7 +217,7 @@ describe("static guards", () => {
     const at = (s: string) => { const i = route.indexOf(s); expect(i, s).toBeGreaterThan(-1); return i; };
     expect(at('rpc("claim_photo_screening"')).toBeLessThan(at("processPhoto(input)"));
     expect(at("processPhoto(input)")).toBeLessThan(at('rpc("take_photo_screening_unit"'));
-    expect(at('rpc("take_photo_screening_unit"')).toBeLessThan(at("await screenPhoto(copy.jpeg)"));
+    expect(at('rpc("take_photo_screening_unit"')).toBeLessThan(at("await screenPhoto(copy.jpeg, { subjectToken"));
     expect(at('verdict.outcome !== "pass"')).toBeLessThan(at('rpc("publish_player_photo"'));
     expect(route.split("screenPhoto(").length - 1).toBe(1);
     expect(route.split('rpc("publish_player_photo"').length - 1).toBe(1);
