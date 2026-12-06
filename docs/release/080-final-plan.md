@@ -8,6 +8,7 @@
   - Paul's instructions of 6 Dec, late night: offline sign-out and ownership (§3.2), platform behaviour verified (§3.8), safety non-interference (§3.9), recommended product decisions (§0.3);
   - the updated register (§11).
 - The club-management review is a **separate track**, outside 0.8.0 scope: project doc "Club management access in the native app: review and register".
+- **Revision 6d (Main, on Aux's 6c head e9b1b62b):** Paul's Bell results (§2.1); Google Cloud runbook and cut-off function (§7, `docs/profile-photo/GCP-RUNBOOK.md`, `ops/gcp/billing-cutoff/`); M1 as an isolated change set with its own review (§8 step 4); point 15 answered with the website read inventory (§12).
 - **Revision 6c (Aux, on Main's 6b head ded47b2f):** M1 legacy path closed at the database for every app version (§8 step 4 and 12a, §9, §12 point 15).
 - **Revision 6a (Aux, on Main's revision 6 head da882879):** M1 made a mandatory 0.8.0 security fix with server enforcement (X12, §4, §8 steps 4 and 12a, §9, §10A, §12 point 14).
 - **Revision 5 (Main)**, on top of Aux's revision 4, answers every open point of §12, and applies ChatGPT's review A1, A2, A4 and A5:
@@ -125,6 +126,46 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 |---|---|---|---|---|
 | 1 | request ≈ **18:23** | none | **none** (already read when Activity opened) | "offline" warning at **18:24**; which screen was open is not known |
 | 2 | **18:40** | yes | yes | the tap opened the game |
+
+**Database results (Paul, 6 Dec, late night; corrected Swedish-time query):**
+
+| Test | Created | Read | Created → read | In the same mark-read | Version | Queued rows |
+|---|---|---|---|---|---|---|
+| 1 (failed) | **18:22:14** | **18:22:24** | **10 s** | 1 notice, 1 game | 1 | 0 |
+| 2 (passed) | 18:39:53 | 18:40:07 | 14 s | 1 notice, 1 game | 1 | 0 |
+
+What this establishes (Main), and what it does not:
+- **The server side worked both times.** Each notice was written once (version 1), never queued (T5 ruled out for these
+  rows), and both were read by a mark-read of exactly one notice of one game. That is a single-game view, not a list
+  view.
+- **Test 1 was read 10 s after creation, before the 18:24 reopening.** The earlier candidate "marked on the 18:24
+  reopening" does not fit. T2–T4 delay a number but never mark anything read, so they cannot explain it either.
+- **Something showing that game marked the notice within 10 s, before Paul looked at the Bell.** Candidates:
+  - the organiser's app game page, if it was still in front then;
+  - the website game page open in a browser signed in as the organiser;
+  - another device signed in as the organiser.
+- In test 2 the same kind of mark took 14 s, and there it was Paul's own tap. So 10 s is consistent with a screen being
+  in front, not with a delayed refresh.
+- **Not established: which client or screen.**
+- **Still possible until about 13 Dec, 18:22 Swedish time (optional, read only):** Supabase keeps API gateway logs for
+  7 days. They can show **which client** sent the mark-read at 17:22:24 UTC: the iPhone app, the Galaxy app or the
+  website server (still not which screen). Supabase → the staging project → **Logs** → **Logs Explorer** → paste and
+  run:
+  ```sql
+  select timestamp, r.method, r.path, h.user_agent
+  from edge_logs
+  cross join unnest(metadata) as m
+  cross join unnest(m.request) as r
+  cross join unnest(r.headers) as h
+  where r.path like '%mark_notices_read%'
+    and timestamp between '2026-12-06T17:22:10' and '2026-12-06T17:22:40'
+  order by timestamp
+  ```
+  One row is expected. Send Main its `user_agent`. If the editor rejects a column name, send the error; Main adjusts.
+- **The 0.8.0 fixes are unchanged:**
+  - Option A (§2.2) covers the app game page;
+  - §2.4 (`SeenMarker`) covers the website game page;
+  - read provenance (0124) records `via` and the session for any future case.
 
 - Only a mark-read sets `read_at`:
   - a visible game page (T1);
@@ -733,8 +774,8 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
 
 | # | Step | Owner |
 |---|---|---|
-| F1 | **Decision:** the Vision billing protection, kill switch 6b (budget → disable billing on a screening-only project). Quotas lowered as in `VISION-CONFIG.md` | Paul |
-| F2 | The Google Cloud project for screening only, the Vision API, a key restricted to Vision, and the budget and kill switch. Guided; the key is never pasted in chat | Paul, guided by Main |
+| F1 | **Decision:** the Vision billing protection, kill switch 6b (budget → disable billing on a screening-only project). Quotas lowered. **Revision 6d:** planning approved (V1); exact steps in `docs/profile-photo/GCP-RUNBOOK.md` | Paul |
+| F2 | The Google Cloud project for screening only, the budget, the kill switch, the Vision API with lowered quotas, and federation (no key). **Done by Paul, 6 Dec:** project `matchslot-photo-screening`, free trial (3,061 SEK, to 7 Mar 2027), billing linked, 100 SEK monthly budget on that project only, alerts at 50/90/100 % actual. **Remaining:** `GCP-RUNBOOK.md` steps 0–10, each approved; first the budget must measure cost **before** credits (step 1), or nothing fires during the trial | Paul, guided by Main |
 | F3 | The key as a Vercel server variable (staging first); the screening thresholds calibrated on test images; screening and publish tests green | Main |
 | F4 | The 24-hour photo-report response rule; the admin hide path verified | Paul, Main |
 | F5 | The privacy text: "Photos are checked automatically…" | Main, counsel |
@@ -777,6 +818,8 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
 5. a **$10/month** budget with alerts at 50/90/100 %;
 6. the **billing kill switch** (budget → Pub/Sub → a small function that unlinks billing for this project only), tested first on a throwaway project.
 
+**Exact steps (revision 6d):** `docs/profile-photo/GCP-RUNBOOK.md`. The function is `ops/gcp/billing-cutoff/` at `d9865b86` (10 tests; not deployed). Its identity is Project Billing Manager on the screening project only. Google's sample instead grants Billing Account Administrator, which could unlink any project on the account. The 100 SEK budget is ≈ $10; the plan's "$10/month" means this.
+
 **Costs (Google's price list, checked 6 Dec):** SafeSearch is free for the first 1,000 images a month, then $1.50 per 1,000.
 
 | Case | Cost |
@@ -803,7 +846,7 @@ About half a day, outside the 0.8.0 build.
 | 1 | 0.7.0 closed (A0–A21 done) | — | done |
 | 2 | **Bell incident evidence** (§2.1): Paul runs the corrected Swedish-time query; optionally, the API-log check of which client marked it. Supporting evidence only | Paul, Main + Aux | Recorded on #279; the fixes go in 0.8.0 either way |
 | 3 | **Main confirms §12**; **this plan reviewed by ChatGPT**; corrections folded in; **Paul approves** and authorizes implementation | Main, ChatGPT, Paul | Written approval |
-| 4 | **Main, one integration candidate:** 0123 and 0124 (preflights, postchecks, undo), the sender inert, D9 admin, website read rules (§2.4), **and the M1 server enforcement, closing the legacy path at the database for every app version (M1 doc §7):** L1 staff and admin functions (`club_cancel_booking`, desk and admin reads) with the website's staff and admin pages switched; L2 `cancel_booking` owner-only; L3 `bookings`/`payments` read policies narrowed to the owner (admins included); L4 owner-only `my_*` read functions. No reliance on client versions. ChatGPT review; frozen | Main | Review passed |
+| 4 | **Main, one integration candidate:** 0123 and 0124 (preflights, postchecks, undo), the sender inert, D9 admin, website read rules (§2.4). **M1 is an isolated change set (Paul, 6 Dec late night):** its own migration, its own website commits and Aux's app commits, in a separate pull request with its own ChatGPT review and its own tests, never mixed with 0123/0124. It joins the integration candidate only after that review passes. It covers the M1 server enforcement, closing the legacy path at the database for every app version (M1 doc §7):** L1 staff and admin functions (`club_cancel_booking`, desk and admin reads) with the website's staff and admin pages switched; L2 `cancel_booking` owner-only; L3 `bookings`/`payments` read policies narrowed to the owner (admins included); L4 owner-only `my_*` read functions. No reliance on client versions. ChatGPT review; frozen | Main | Review passed |
 | 5 | **Aux, the 0.8.0 app branch** (§4), in parallel. ChatGPT review | Aux | Review passed |
 | 6 | **Compatibility:** stage-compat for 0.8.0 against 0124; OTA 1, OTA 2 and the installed builds at 0123/0124, all 0 missing, regressions and refusals | Main + Aux | CI green |
 | 7 | **Staging database:** backup verified, 0123, 0124, health; website deploy and deployed acceptance | Paul authorizes; Main runs | Own phrases |
@@ -957,7 +1000,7 @@ select (select count(*) from profiles where 'admin' = any(roles))               
 - `admin_accounts` + `staff_accounts` = 1 (Paul), and no other players → no exposure beyond Paul's own test data. **0.8.0 is then acceptable** (Paul's condition).
 - Any other staff or admin account, or real players' bookings → an **OTA on the live app** under its own authorization, or the interim measure: remove those staff or admin rows on live until 0.8.0.
 
-| 15 | **M1 legacy path: retirement without client versions (Paul, 6 Dec late night; Aux proposal, M1 doc §7):**<br>• closing the database path does **not** break old apps, which only touch their own bookings, so no version gate or retirement wait is needed;<br>• L1 staff/admin functions and website switch → L2 `cancel_booking` owner-only (replaces `cancel_my_booking`) → L3 table reads owner-only, **admins included** (PR #287's "own rows plus admin" would keep the old app's exposure for admins) → L4 `my_*`;<br>• applied on live before any staff or second admin account exists there.<br>**Live check (Paul, 6 Dec):** 1 admin, 0 staff, 2 upcoming confirmed bookings, 1 player with them. Still to confirm (M1 doc §7.4): the admin is Paul, and that player is a test account | **Open: Main to confirm L1–L3 and the website read inventory** |
+| 15 | **M1 legacy path: retirement without client versions (Paul, 6 Dec late night; Aux proposal, M1 doc §7):**<br>• closing the database path does **not** break old apps, which only touch their own bookings, so no version gate or retirement wait is needed;<br>• L1 staff/admin functions and website switch → L2 `cancel_booking` owner-only (replaces `cancel_my_booking`) → L3 table reads owner-only, **admins included** (PR #287's "own rows plus admin" would keep the old app's exposure for admins) → L4 `my_*`;<br>• applied on live before any staff or second admin account exists there.<br>**Live check (Paul, 6 Dec):** 1 admin, 0 staff, 2 upcoming confirmed bookings, 1 player with them. Still to confirm (M1 doc §7.4): the admin is Paul, and that player is a test account | **Answered (Main, revision 6d):**<br>• **L1–L3 confirmed, with one order constraint:** L3 (table reads owner-only, admins included) breaks every website page that reads `bookings`/`payments` directly as staff or admin. So **L1 must ship first, in the same migration and the same website deploy**, never L3 alone.<br>• **Website inventory (int, 6 Dec)**, direct table reads that depend on staff or admin-wide access and move to L1 functions:<br>&nbsp;&nbsp;– staff: `staff/[slug]/page.tsx:56`; `staff/[slug]/landed.ts:25,32,35`; `staff/[slug]/DayCalendar.tsx:216,244,305,340,668` (line 340 is the occupancy read); `lib/staffPayments.ts:13` (payments);<br>&nbsp;&nbsp;– admin: `components/PlatformFault.tsx:54` (any booking by reference).<br>• **Player-own reads, unaffected by L3** (they read only the signed-in player's rows): `bookings/[id]`, `pay/[id]`, `pay/return`, `me`, `club/[slug]/matches`, `api/pay/simulate`, `lib/payments/startFlow.ts`.<br>• **Cancel:** the staff calendar (`DayCalendar.tsx:678`, both club-caused and player-asked) → `club_cancel_booking` (L1); the website player Cancel (`CancelButton.tsx:29`) and the app (`mobile/lib/cancel.ts:53`) keep `cancel_booking`, owner-only after L2.<br>• No Realtime subscription reads `bookings` or `payments` (only `notifications`), so L3 breaks no live update.<br>• The money pages use SECURITY DEFINER functions (`payments_summary`, `payments_list`, `refunds_due`, `club_balances`), so L3 does not affect them. Each filters with `is_staff_of` (that club's staff, or an admin), not with the player's own rows. Narrowing them to owner rank is matrix row 18 in PR #287 (C1), not M1.<br>• Live check: Paul is running the §7.4 confirmation (the admin is Paul; the player is a test account) |
 
 ## 13. Questions for the independent review (ChatGPT)
 1. Are the read rules (§2.2–2.4) sufficient to rule out marking unseen content, on both clients, including races between a refresh and a timer?

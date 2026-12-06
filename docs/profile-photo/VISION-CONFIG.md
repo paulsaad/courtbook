@@ -1,5 +1,7 @@
 # Google Cloud Vision (SafeSearch) for photo screening: configuration, quotas and cost controls
 
+> **Configuration steps superseded (6 Dec, late night):** the exact, current steps are `GCP-RUNBOOK.md`. This document stays as the reasoning (costs, what a quota bounds, rotation).
+
 Prepared 5 Dec for Paul's **separate authorization**. Nothing here is done. Uploads stay paused until screening is
 reviewed, configured and tested, and resuming them is its own approval.
 
