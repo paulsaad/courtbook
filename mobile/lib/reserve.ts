@@ -130,7 +130,7 @@ export async function findByToken(token: string, auth: { userId: string; token: 
   // owner is checked as well. Any failure, including the function missing, is "unreachable": never "absent".
   try {
     const row = await fetchMyBookingByToken(
-      (fn, args) => limited(supabase.rpc(fn, args).setHeader("Authorization", `Bearer ${auth.token}`)),
+      (a) => limited(supabase.rpc("my_booking_by_token", { p_token: a.p_token }).setHeader("Authorization", `Bearer ${auth.token}`)),
       auth.userId, token,
     );
     return row ? { kind: "found", bookingId: row.id, status: row.status } : { kind: "absent" };

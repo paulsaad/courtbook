@@ -19,7 +19,11 @@
  */
 import { isMissingFunction } from "./safety";
 
-export type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
+/**
+ * One server function, already bound to its name: the callers pass `(a) => supabase.rpc("my_booking", { p_booking: a.p_booking })`
+ * and so on, so every call site names its function literally (stage-compat checks each against the database).
+ */
+export type Call<A extends Record<string, unknown> = Record<string, unknown>> = (args: A) => PromiseLike<{ data: unknown; error: unknown }>;
 
 /** The answer did not come from a database with the M1 functions, or was not shaped as agreed: never shown. */
 export class OwnerReadError extends Error {
@@ -33,8 +37,8 @@ type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
 
-async function call(rpc: Rpc, fn: string, args?: Record<string, unknown>): Promise<unknown> {
-  const { data, error } = await rpc(fn, args);
+async function call<A extends Record<string, unknown>>(rpc: Call<A>, fn: string, args: A): Promise<unknown> {
+  const { data, error } = await rpc(args);
   if (error) {
     if (isMissingFunction(error)) throw new OwnerReadError("unavailable", fn);
     throw error;
@@ -82,7 +86,7 @@ export type MyBooking = {
 };
 
 /** `my_booking(p_booking)`: one of the caller's own bookings, or null (not theirs, or no such booking: the same answer). */
-export async function fetchMyBooking(rpc: Rpc, userId: string, bookingId: string): Promise<MyBooking | null> {
+export async function fetchMyBooking(rpc: Call<{ p_booking: string }>, userId: string, bookingId: string): Promise<MyBooking | null> {
   const fn = "my_booking";
   const row = oneRow(await call(rpc, fn, { p_booking: bookingId }), fn);
   if (row == null) return null;
@@ -105,7 +109,7 @@ export async function fetchMyBooking(rpc: Rpc, userId: string, bookingId: string
 export type MyPayment = { id: string; status: string; total_usd: number | null; kind: "fee_only" | "court_and_fee" | string; provider: string };
 
 /** `my_booking_payment(p_booking)`: the payment of one of the caller's own bookings, or null (none, or not theirs). */
-export async function fetchMyPayment(rpc: Rpc, userId: string, bookingId: string): Promise<MyPayment | null> {
+export async function fetchMyPayment(rpc: Call<{ p_booking: string }>, userId: string, bookingId: string): Promise<MyPayment | null> {
   const fn = "my_booking_payment";
   const row = oneRow(await call(rpc, fn, { p_booking: bookingId }), fn);
   if (row == null) return null;
@@ -120,9 +124,9 @@ export type MyPostable = {
 };
 
 /** `my_postable_bookings()`: the caller's own confirmed upcoming bookings, each with the live game on it, if any. */
-export async function fetchMyPostable(rpc: Rpc, userId: string): Promise<MyPostable[]> {
+export async function fetchMyPostable(rpc: Call<Record<string, never>>, userId: string): Promise<MyPostable[]> {
   const fn = "my_postable_bookings";
-  const rows = list(await call(rpc, fn), fn).map((x) => owned(x, "player_id", userId, fn));
+  const rows = list(await call(rpc, fn, {}), fn).map((x) => owned(x, "player_id", userId, fn));
   const out: MyPostable[] = [];
   for (const r of rows) {
     if (!str(r.id) || !str(r.start_at) || !str(r.end_at)) throw new OwnerReadError("unreadable", fn);
@@ -140,7 +144,7 @@ export type MyMoneyRow = { id: string; price_usd: number | null; fee_usd: number
 
 /** `my_bookings_money(p_ids)` (at most 200 ids): price, fee, cutoff and payment of the caller's own bookings among these ids. */
 export const MONEY_IDS_MAX = 200;
-export async function fetchMyBookingsMoney(rpc: Rpc, userId: string, ids: string[]): Promise<MyMoneyRow[]> {
+export async function fetchMyBookingsMoney(rpc: Call<{ p_ids: string[] }>, userId: string, ids: string[]): Promise<MyMoneyRow[]> {
   const fn = "my_bookings_money";
   const asked = [...new Set(ids)].slice(0, MONEY_IDS_MAX);
   const allowed = new Set(asked);
@@ -157,7 +161,7 @@ export async function fetchMyBookingsMoney(rpc: Rpc, userId: string, ids: string
 }
 
 /** `my_booking_by_token(p_token)`: the caller's own booking made with this retry token (a reservation whose answer was lost), or null. */
-export async function fetchMyBookingByToken(rpc: Rpc, userId: string, token: string): Promise<{ id: string; status: string } | null> {
+export async function fetchMyBookingByToken(rpc: Call<{ p_token: string }>, userId: string, token: string): Promise<{ id: string; status: string } | null> {
   const fn = "my_booking_by_token";
   const row = oneRow(await call(rpc, fn, { p_token: token }), fn);
   if (row == null) return null;

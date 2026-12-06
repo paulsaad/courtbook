@@ -98,7 +98,7 @@ export function usePostBookings(enabled = true) {
   return useQuery({
     queryKey: myKeys.postable(me ?? ""),
     enabled: enabled && !!me,
-    queryFn: (): Promise<PostBooking[]> => fetchMyPostable((fn, args) => supabase.rpc(fn, args), me!),
+    queryFn: (): Promise<PostBooking[]> => fetchMyPostable(() => supabase.rpc("my_postable_bookings"), me!),
   });
 }
 

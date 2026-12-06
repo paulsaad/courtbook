@@ -4,7 +4,7 @@ import { supabase } from "./supabase";
 import { REFUND_DUE_NOTE, refundLines, type MoneyRow } from "@shared/checkoutTerms";
 import { isMissingFunction } from "./safety";
 import { useSession } from "./session";
-import { fetchMyBooking, fetchMyBookingsMoney, fetchMyPayment, myKeys, type MyBooking, type MyPayment, type Rpc } from "./myBookings";
+import { fetchMyBooking, fetchMyBookingsMoney, fetchMyPayment, myKeys, type MyBooking, type MyPayment } from "./myBookings";
 
 export type BookingDetail = MyBooking;
 
@@ -13,8 +13,6 @@ export function useMyId(): string | null {
   const s = useSession();
   return s.status === "signed-in" ? s.session.user.id : null;
 }
-
-const rpc: Rpc = (fn, args) => supabase.rpc(fn, args);
 
 /**
  * One of the player's OWN bookings, through `my_booking` (M1): another player's booking gives null, whatever the
@@ -25,7 +23,7 @@ export function useBooking(id: string | undefined) {
   return useQuery({
     queryKey: myKeys.booking(id ?? "", me ?? ""),
     enabled: !!id && !!me,
-    queryFn: () => fetchMyBooking(rpc, me!, id!),
+    queryFn: () => fetchMyBooking((a) => supabase.rpc("my_booking", { p_booking: a.p_booking }), me!, id!),
   });
 }
 
@@ -107,7 +105,7 @@ export function usePayment(bookingId: string | undefined) {
     queryKey: myKeys.payment(bookingId ?? "", me ?? ""),
     enabled: !!bookingId && !!me,
     // my_booking_payment (M1): only the caller's own payment; null = no payment record (paid at the club)
-    queryFn: () => fetchMyPayment(rpc, me!, bookingId!),
+    queryFn: () => fetchMyPayment((a) => supabase.rpc("my_booking_payment", { p_booking: a.p_booking }), me!, bookingId!),
   });
 }
 
@@ -173,7 +171,7 @@ export function useCourtTerms(ids: string[]) {
     queryFn: async (): Promise<Record<string, CourtTerms>> => {
       // my_bookings_money (M1): price, fee, cutoff and payment kind of the caller's own bookings only, in one read.
       // A failed read is an error (no line), as a failed bookings read was before.
-      const rows = await fetchMyBookingsMoney(rpc, me!, ids);
+      const rows = await fetchMyBookingsMoney((a) => supabase.rpc("my_bookings_money", { p_ids: a.p_ids }), me!, ids);
       const out: Record<string, CourtTerms> = {};
       for (const r of rows) {
         const rec = r.payment;

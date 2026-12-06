@@ -6,10 +6,11 @@ jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(
  */
 import { readdirSync, readFileSync, statSync } from "fs";
 import { join } from "path";
-import { fetchMyBooking, fetchMyBookingByToken, fetchMyBookingsMoney, fetchMyPayment, fetchMyPostable, MONEY_IDS_MAX, myKeys, OwnerReadError, type Rpc } from "../lib/myBookings";
+import { fetchMyBooking, fetchMyBookingByToken, fetchMyBookingsMoney, fetchMyPayment, fetchMyPostable, MONEY_IDS_MAX, myKeys, OwnerReadError } from "../lib/myBookings";
 
 const ME = "u-me", OTHER = "u-other";
-const answer = (data: unknown, error: unknown = null): jest.MockedFunction<Rpc> => jest.fn(async (_fn: string, _args?: Record<string, unknown>) => ({ data, error }));
+// each fetcher gets its function already bound (a literal call site in the app); the mock records the arguments
+const answer = (data: unknown, error: unknown = null) => jest.fn(async (_args: Record<string, unknown>) => ({ data, error }));
 // CONTRACT-080 §1 (flattened rows, a list of 0 or 1) plus the owner column requested on #292
 const club = { club_name: "Batroun", club_slug: "batroun", club_timezone: "Asia/Beirut", club_cancel_cutoff_hours: 24, club_location_url: null, club_payment_mode: "at_desk", club_lat: null, club_lng: null };
 const booking = (owner: string) => ({ id: "b1", player_id: owner, club_id: "c1", status: "confirmed", start_at: "2026-12-10T16:00:00Z",
@@ -20,7 +21,7 @@ describe("my_booking", () => {
   it("calls only my_booking with the id; own booking shown", async () => {
     const rpc = answer([booking(ME)]);
     const b = await fetchMyBooking(rpc, ME, "b1");
-    expect(rpc).toHaveBeenCalledWith("my_booking", { p_booking: "b1" });
+    expect(rpc).toHaveBeenCalledWith({ p_booking: "b1" });
     expect(b).toMatchObject({ id: "b1", status: "confirmed", price_usd: 30, fee_usd: 2, club: { name: "Batroun", cancel_cutoff_hours: 24 }, court: { sport: "padel" } });
   });
   it("more than one row is unreadable", async () => {
@@ -54,7 +55,7 @@ describe("my_booking_payment", () => {
   it("own payment", async () => {
     const rpc = answer([pay(ME)]);
     expect(await fetchMyPayment(rpc, ME, "b1")).toEqual({ id: "p1", status: "paid", total_usd: 2, kind: "fee_only", provider: "simulated" });
-    expect(rpc).toHaveBeenCalledWith("my_booking_payment", { p_booking: "b1" });
+    expect(rpc).toHaveBeenCalledWith({ p_booking: "b1" });
   });
   it("none → null (paid at the club)", async () => { expect(await fetchMyPayment(answer(null), ME, "b1")).toBeNull(); });
   it("another player's payment refused", async () => {
@@ -75,7 +76,7 @@ describe("my_postable_bookings (the Post a game picker)", () => {
   it("own bookings, ordered by start, with the live game", async () => {
     const rpc = answer([row(ME, "b2", "2026-12-11T16:00:00Z"), { ...row(ME), game_id: "g1" }]);
     const out = await fetchMyPostable(rpc, ME);
-    expect(rpc).toHaveBeenCalledWith("my_postable_bookings", undefined);
+    expect(rpc).toHaveBeenCalledWith({});
     expect(out.map((b) => [b.id, b.gameId])).toEqual([["b1", "g1"], ["b2", null]]);
   });
   it("one row of another player (staff of the club, admin): the whole answer is refused, nothing listed", async () => {
@@ -94,7 +95,7 @@ describe("my_bookings_money (court terms on Bookings)", () => {
   it("own rows only, asked by id", async () => {
     const rpc = answer([row(ME)]);
     expect(await fetchMyBookingsMoney(rpc, ME, ["b1", "b2"])).toEqual([{ id: "b1", price_usd: 30, fee_usd: 2, cancel_cutoff_hours: 24, payment: { kind: "fee_only", paid: true } }]);
-    expect(rpc).toHaveBeenCalledWith("my_bookings_money", { p_ids: ["b1", "b2"] });
+    expect(rpc).toHaveBeenCalledWith({ p_ids: ["b1", "b2"] });
   });
   it("no payment (both null) → paid at the club", async () => {
     expect((await fetchMyBookingsMoney(answer([{ ...row(ME), payment_kind: null, payment_status: null }]), ME, ["b1"]))[0].payment).toBeNull();
@@ -102,7 +103,7 @@ describe("my_bookings_money (court terms on Bookings)", () => {
   it("at most 200 distinct ids are sent", async () => {
     const rpc = answer([]);
     await fetchMyBookingsMoney(rpc, ME, [...Array(250).keys()].map((i) => `b${i}`).concat(["b1"]));
-    expect((rpc.mock.calls[0][1] as { p_ids: string[] }).p_ids).toHaveLength(MONEY_IDS_MAX);
+    expect((rpc.mock.calls[0][0] as { p_ids: string[] }).p_ids).toHaveLength(MONEY_IDS_MAX);
   });
   it("another player's row refused", async () => {
     await expect(fetchMyBookingsMoney(answer([row(OTHER)]), ME, ["b1"])).rejects.toMatchObject({ reason: "not_owner" });
@@ -116,7 +117,7 @@ describe("my_booking_by_token (the lost-answer recovery of a reservation)", () =
   it("own row", async () => {
     const rpc = answer([{ id: "b1", status: "confirmed", player_id: ME }]);
     expect(await fetchMyBookingByToken(rpc, ME, "t1")).toEqual({ id: "b1", status: "confirmed" });
-    expect(rpc).toHaveBeenCalledWith("my_booking_by_token", { p_token: "t1" });
+    expect(rpc).toHaveBeenCalledWith({ p_token: "t1" });
   });
   it("none → null; another player's → refused", async () => {
     expect(await fetchMyBookingByToken(answer([]), ME, "t1")).toBeNull();
