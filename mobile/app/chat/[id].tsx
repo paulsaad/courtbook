@@ -11,13 +11,14 @@ import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
 import { useNameGate } from "../../components/NameSheet";
 import { useOnline } from "../../lib/online";
-import { useGame } from "../../lib/games";
+import { gameKeys, useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
 
-import { useActivity, useMarkRead } from "../../lib/activity";
+import { activityKey, conversationsKey, NoAccess, useMarkGameRead, useScreenVisible } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
+  highestSeq, readThrough,
 } from "../../lib/chat";
 import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety, reportArgs } from "../../lib/safety";
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
@@ -26,6 +27,8 @@ import { useMatchPhotoVersions } from "../../lib/playerPhoto";
 import { useQueryClient } from "@tanstack/react-query";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
+import { recoverFromAuthFailure } from "../../lib/authRecovery";
+import { cacheGeneration } from "../../lib/cacheGeneration";
 
 /**
  * Game chat (docs/m3/04-ux-spec.md §4.5, J8). For the organiser and accepted players; everything it
@@ -43,18 +46,91 @@ export default function Chat() {
   const game = useGame(id, { signedIn });
   const d = game.data;
   const member = !!d && (d.i_organize || d.my_status === "accepted");
-  const chat = useChat(id ?? "", CHAT_AVAILABLE && signedIn && member);
+  // Main's one access rule: the server refuses the conversation (no_access) when the game is cancelled, hidden, or the
+  // player left, was removed or declined. Then this screen stops reading and marking, the messages leave the phone,
+  // and the game is read again. Kept per account and game (another account or game starts afresh).
+  const accessKey = `${me ?? ""}:${id ?? ""}`;
+  const [deniedFor, setDeniedFor] = useState<string | null>(null);
+  const denied = deniedFor === accessKey;
+  const chat = useChat(id ?? "", CHAT_AVAILABLE && signedIn && member && !denied);
   // B3: pictures only for members, and only those the database lets this player see
   const photos = useMatchPhotoVersions(id, signedIn && member);
   const actions = useChatActions(id ?? "", me, null);
   const gameActions = useGameActions(id ?? "", { available: CHAT_AVAILABLE });
-  const activity = useActivity({ signedIn });
-  useMarkRead(chat.data ? activity.data : undefined, id);
+  // every unread notice of this game, on the server (not only the newest 50 loaded here), and the bell's count after
+  // review 5 Dec: only while the chat is visible, after a read of it that succeeded during this visit, with the player
+  // still a member on a successful read of the game, and only what has been shown (up to the highest message number loaded; 0121)
+  const shownOk = chat.status === "success" && game.status === "success" && member;
+  // Read-through (Main's contract; ChatGPT's #279 reviews): the chat counts as read only while the END of the thread
+  // (the highest message number loaded) is on screen, the screen is focused and the app in front, for the account the
+  // screen was opened for. Visibility callbacks that arrive while hidden or backgrounded are only remembered: what is on
+  // screen counts when the chat is shown again. Rows carry their owner (account:game), so a late callback from another
+  // account's list counts for nothing. Never lowered; another account or game starts from nothing.
+  const viewKey = `${me ?? ""}:${id ?? ""}`;
+  const [viewed, setViewed] = useState<{ key: string; seq: number | null }>({ key: viewKey, seq: null });
+  const viewedSeq = viewed.key === viewKey ? viewed.seq : null;
+  const viewKeyRef = useRef(viewKey);
+  viewKeyRef.current = viewKey;
+  const shownNow = useScreenVisible();
+  const lastViewable = useRef<{ item?: unknown; isViewable?: boolean }[]>([]);
+  const endRef = useRef<number | null>(null);
+  endRef.current = highestSeq(chat.data?.messages);
+  const acceptView = useRef<() => void>(() => {});
+  acceptView.current = () => {
+    if (!shownNow.isOn()) return;                       // hidden, under another screen, or in the background
+    const key = viewKeyRef.current;
+    const top = readThrough(lastViewable.current, key, endRef.current);
+    if (top === null) return;
+    setViewed((v) => (v.key === key && v.seq !== null && v.seq >= top ? v : { key, seq: top }));
+  };
+  const onViewable = useRef(({ viewableItems }: { viewableItems: { item?: unknown; isViewable?: boolean }[] }) => {
+    lastViewable.current = viewableItems;
+    acceptView.current();
+  }).current;
+  // shown again (back to the front, or the screen on top closed): what is on screen now counts
+  useEffect(() => { if (shownNow.on) acceptView.current(); }, [shownNow.on, shownNow.since]);
+  useEffect(() => { lastViewable.current = []; }, [viewKey]);
+  // rechecked right before the read-through is sent (Main's contract): same account and game, access not lost, the
+  // end of the thread still on screen
+  const lostRef = useRef(false);
+  const stillValid = () => !lostRef.current && viewKeyRef.current === viewKey
+    && readThrough(lastViewable.current, viewKeyRef.current, endRef.current) !== null;
+  // Either refusal (the message read or the read-through answering no_access) closes the chat at once: reading and
+  // marking stop, this game's messages leave the phone, and the game, the inbox and the counts are read again.
+  const qcChat = useQueryClient();
+  const deny = () => {
+    if (!id) return;
+    lostRef.current = true;
+    setDeniedFor(accessKey);
+    qcChat.removeQueries({ queryKey: chatKey(id) });
+    void qcChat.invalidateQueries({ queryKey: gameKeys.detail(id) });
+    void qcChat.invalidateQueries({ queryKey: activityKey });        // both counts (same key prefix)
+    void qcChat.invalidateQueries({ queryKey: conversationsKey });   // the inbox
+  };
+  useMarkGameRead(id, { ok: shownOk && !denied, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), uptoSeq: viewedSeq, stillValid, onNoAccess: deny }, signedIn, "chat");
+  // Removed while the chat is open: the game's own read can also say so first; this game's messages leave the phone.
+  const lostAccess = (game.status === "success" && !member) || denied;   // removed, left, the game gone, or refused
+  lostRef.current = lostAccess || chat.error instanceof NoAccess;
+  const refused = chat.error instanceof NoAccess;
+  const denyRef = useRef(deny);
+  denyRef.current = deny;
+  useEffect(() => { if (refused && !denied) denyRef.current(); }, [refused, denied]);
+  useEffect(() => { if (lostAccess && id) qcChat.removeQueries({ queryKey: chatKey(id) }); }, [lostAccess, id, qcChat]);
   const [text, setText] = useState("");
+  // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
+  // ended), it starts empty. The same account keeps its words.
+  const draftOwner = useRef(me);
+  useEffect(() => {
+    if (me && draftOwner.current && me !== draftOwner.current) setText("");
+    if (me) draftOwner.current = me;
+  }, [me]);
   const [problem, setProblem] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(0);
   const [reporting, setReporting] = useState<ChatMessage | null>(null);
+  // P5 (5 Dec): the report sheet belongs to the account that opened it (closed, and started again, on a switch)
+  const [reportFor, setReportFor] = useState(me);
+  if (reportFor !== me) { setReportFor(me); setReporting(null); }
   const [rulesOpen, setRulesOpen] = useState(false);
   const safety = useSafety(signedIn);
   const rules = useRulesAccepted(safety.available && member);
@@ -66,7 +142,8 @@ export default function Chat() {
   const tz = d?.club_timezone ?? "Asia/Beirut";          // the game's own times (title)
   const msgTz = useMemo(() => deviceTimeZone(tz), [tz]);   // when messages were sent: the phone's time
   const messages = chat.data?.messages ?? [];
-  const rows = useMemo(() => chatRows(messages, msgTz), [messages, msgTz]);
+  // each message row carries its owner (account:game) for the read-through (above)
+  const rows = useMemo(() => chatRows(messages, msgTz).map((r) => (r.kind === "msg" ? { ...r, owner: viewKey } : r)), [messages, msgTz, viewKey]);
   const alone = !!d && d.i_organize && d.joined === 0;
 
   // new messages: followed when at the bottom (onContentSizeChange), otherwise counted for the pill
@@ -107,6 +184,9 @@ export default function Chat() {
   // keeps the messages and what the player is typing on screen (React Query keeps the data), as #144 does for bookings.
   if (game.isError && !game.data) return page(<ErrorState error={game.error} onRetry={() => void game.refetch()} />);
   // Reached from an old notice, or after being removed: no access, and a way to the game (A17 acceptance, 2 Dec).
+  // refused by the server while still listed as a member: the chat is closed (cancelled) or hidden
+  if (d && member && denied) return page(<Empty title="This chat isn't available" body={d.status === "cancelled" ? "This game was cancelled, so its chat is closed." : "You no longer have access to this chat."}
+    action="Open the game" onAction={() => router.replace({ pathname: "/game/[id]", params: { id: id! } })} />);
   if (!d || !member) return page(<Empty title="Chat is for the players in this game" body={d ? "You're no longer in this game." : "This game is no longer available."}
     action={d ? "Open the game" : undefined} onAction={d ? () => router.replace({ pathname: "/game/[id]", params: { id: id! } }) : undefined} />);
 
@@ -118,7 +198,12 @@ export default function Chat() {
     // M3-S: the community rules, once, before the first message
     if (safety.available && !rulesJustAccepted && rules.data === false) { setRulesOpen(true); return; }
     setText(""); setProblem(null);
+    // P5 (5 Dec): the account changed while this was in flight (A to B, A out and in, A to B to A): the cache generation
+    // moved on. The composer now belongs to that session: the old send's words, errors and sign-out stay out of it.
+    const gen = cacheGeneration();
+    const who = draftOwner.current;
     const { id: mid, out } = await actions.send(body);
+    if (gen !== cacheGeneration() || draftOwner.current !== who) { if (out.kind !== "sent") actions.discard(mid); return; }
     if (out.kind === "failed" && !out.retry) {
       // refused (too fast, game cancelled, no longer in it): the message was not saved
       actions.discard(mid);
@@ -126,7 +211,13 @@ export default function Chat() {
       setText(body);
       setProblem(out.failure.message);
     }
-    if (out.kind === "signed-out") router.push("/sign-in");
+    if (out.kind === "signed-out") {
+      // The session ended (revoked, e.g. "Sign out everywhere" on another phone): nothing was saved. Keep the words,
+      // drop the bubble that would say "Sending" forever, and sign in again over this chat (as every read does).
+      actions.discard(mid);
+      setText(body);
+      void recoverFromAuthFailure(gen);
+    }
   };
   const block = (m: ChatMessage) => confirmBlock(m.name, async () => {
     const f = await blockPlayer(m.profile_id);
@@ -155,15 +246,18 @@ export default function Chat() {
     if (m.deleted) return;
     Alert.alert("Delete this message?", "Players will see “Message deleted”.", [
       { text: "Keep", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: async () => { const f = await actions.remove(m.id); if (f) setProblem(f.message); } },
+      { text: "Delete", style: "destructive", onPress: async () => { const gen = cacheGeneration(); const f = await actions.remove(m.id); if (f && gen === cacheGeneration()) setProblem(f.message); } },
     ]);
   };
   const deleteConversation = () => Alert.alert("Delete this conversation?", "It's removed for you only. The other players keep it.", [
     { text: "Keep", style: "cancel" },
     { text: "Delete", style: "destructive", onPress: async () => {
+      const gen = cacheGeneration();
       const out = await gameActions.run({ kind: "hide", hidden: true });
+      if (gen !== cacheGeneration()) return;   // another account now: no navigation or message from the old request
       if (out.kind === "done") router.back();
-      else if (out.kind !== "signed-out") setProblem(out.failure.message);
+      else if (out.kind === "signed-out") void recoverFromAuthFailure(gen);
+      else setProblem(out.failure.message);
     } },
   ]);
 
@@ -197,6 +291,8 @@ export default function Chat() {
             renderItem={({ item }) => item.kind === "day"
               ? <Text variant="caption" style={styles.day} accessibilityRole="header">{item.label}</Text>
               : <Bubble r={item} mine={item.m.profile_id === me} photo={photos.data?.get(item.m.profile_id)} tz={msgTz} onLong={onLong} longAction={longAction(item.m)} onRetry={(mid) => void actions.retry(mid)} />}
+            onViewableItemsChanged={onViewable}
+            viewabilityConfig={VIEWABILITY}
             testID="chat-list"
           />
           {unseen > 0 ? (
@@ -244,7 +340,7 @@ export default function Chat() {
         ) : null}
       </View>
       {safety.available ? (
-        <ReportSheet visible={!!reporting} what="message" onClose={() => setReporting(null)}
+        <ReportSheet key={`report-message-${me}`} visible={!!reporting} what="message" onClose={() => setReporting(null)}
                      onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("message", reporting!.id, a.reason, a.note))?.message ?? null; }}
                      onBlock={reporting ? () => block(reporting) : undefined} />
       ) : null}
@@ -254,6 +350,9 @@ export default function Chat() {
     </KeyboardAware>,
   );
 }
+
+/** A message counts as seen when at least half of it is on screen. */
+const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
 
 function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extract<ChatRow, { kind: "msg" }>; mine: boolean; photo?: number; tz: string; onLong: (m: ChatMessage) => void; longAction: { name: string; label: string } | null; onRetry: (id: string) => void }) {
   const { m } = r;

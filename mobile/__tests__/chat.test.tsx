@@ -10,51 +10,81 @@ jest.mock("../components/NameSheet", () => ({ useNameGate: () => ({ check: () =>
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
 const mockParams = { current: { id: "m1" } as Record<string, string> };
 const mockBack = jest.fn();
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: () => mockBack(), navigate: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams.current }));
-jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: () => mockBack(), navigate: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams.current , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
+const mockUser = { id: "me" };
+jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: mockUser.id } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/gameActions", () => ({ ...jest.requireActual("../lib/gameActions"), GAME_WRITES_AVAILABLE: true }));
 
 import type { ReactNode } from "react";
 import { Alert } from "react-native";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { AppState } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import {
-  chatRows, composerState, cursorFor, dayLabel, FULL_RELOAD_MS, mergeMessages, newMessageId, OVERLAP_MS, readChat, sendFailure, sendMessage,
+  chatKey, chatRows, composerState, dayLabel, FULL_RELOAD_MS, highestSeq, mergeMessages, newerOrSame, newMessageId, PAGE, readChat, readThrough, sendFailure, sendMessage,
   type ChatMessage, type ServerMessage,
 } from "../lib/chat";
 import { gameKeys } from "../lib/games";
 import Chat from "../app/chat/[id]";
+import { NoAccess } from "../lib/access";
 import type { GameDetail } from "../lib/gameTypes";
 
-const msg = (id: string, at: string, o: Partial<ServerMessage> = {}): ServerMessage => ({ id, profile_id: "nour", name: "Nour", body: `text ${id}`, created_at: at, deleted: false, ...o });
+// 0121: every server message has its number (commit order); here derived from the time unless given
+const msg = (id: string, at: string, o: Partial<ServerMessage> = {}): ServerMessage => ({ id, seq: Math.floor(Date.parse(at) / 1000) % 10_000_000, profile_id: "nour", name: "Nour", body: `text ${id}`, created_at: at, deleted: false, ...o });
 const qc = () => new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
 
 describe("reading: nothing lost, nothing doubled", () => {
-  it("an incremental read adds and de-duplicates; order is (time, id)", () => {
-    const cur = [msg("a", "2026-11-20T10:00:00Z"), msg("b", "2026-11-20T10:00:05Z")];
-    const out = mergeMessages(cur, [msg("b", "2026-11-20T10:00:05Z"), msg("c", "2026-11-20T10:00:03Z")], false);
-    expect(out.map((m) => m.id)).toEqual(["a", "c", "b"]);
+  it("an incremental read adds and de-duplicates; order is the server's number (commit order), not the time", () => {
+    const cur = [msg("a", "2026-11-20T10:00:00Z", { seq: 1 }), msg("b", "2026-11-20T10:00:05Z", { seq: 3 })];
+    // c was stamped before b but committed after it: number 4
+    const out = mergeMessages(cur, [msg("b", "2026-11-20T10:00:05Z", { seq: 3 }), msg("c", "2026-11-20T10:00:03Z", { seq: 4 })], false);
+    expect(out.map((m) => m.id)).toEqual(["a", "b", "c"]);
   });
-  it("a full read is the truth: a deleted message becomes deleted; a message still sending stays", () => {
-    const local: ChatMessage = { ...msg("x", "2026-11-20T10:01:00Z", { profile_id: "me" }), local: "sending" };
+  it("a full read is the truth: a deleted message becomes deleted; a message still sending stays, after the server's", () => {
+    const local: ChatMessage = { id: "x", profile_id: "me", name: "Me", body: "hi", created_at: "2026-11-20T09:00:00Z", deleted: false, local: "sending" };
     const out = mergeMessages([msg("a", "2026-11-20T10:00:00Z"), local], [msg("a", "2026-11-20T10:00:00Z", { body: "", deleted: true })], true);
     expect(out).toEqual([expect.objectContaining({ id: "a", deleted: true }), expect.objectContaining({ id: "x", local: "sending" })]);
   });
-  it("the next read starts 10 s before the newest message the server returned", () => {
-    expect(cursorFor([msg("a", "2026-11-20T10:00:30Z")])).toBe(new Date(Date.parse("2026-11-20T10:00:30Z") - OVERLAP_MS).toISOString());
-    expect(cursorFor([])).toBeNull();
+  it("the highest number on screen: where the next read starts and what may be marked read; never a message still sending", () => {
+    expect(highestSeq([msg("a", "2026-11-20T10:00:30Z", { seq: 7 }), msg("b", "2026-11-20T10:00:10Z", { seq: 9 })])).toBe(9);
+    expect(highestSeq([{ id: "x", profile_id: "me", name: null, body: "", created_at: "2026-11-20T11:00:00Z", deleted: false, local: "sending" }])).toBeNull();
+    expect(highestSeq(undefined)).toBeNull();
   });
-  it("full read when opening and every 60 s; incremental in between", async () => {
-    const rpc = jest.fn(async () => ({ data: [msg("a", "2026-11-20T10:00:30Z")], error: null }));
+  it("full read when opening and every 60 s; in between, everything after the highest number", async () => {
+    const rpc = jest.fn(async () => ({ data: [msg("a", "2026-11-20T10:00:30Z", { seq: 12 })], error: null }));
     const first = await readChat("m1", undefined, 1_000_000, rpc);
-    expect(rpc).toHaveBeenLastCalledWith("match_messages_list", { p_match: "m1", p_after: null });
+    expect(rpc).toHaveBeenLastCalledWith("conversation_messages", { p_match: "m1", p_after_seq: null, p_before_seq: null, p_limit: PAGE });
     await readChat("m1", first, 1_000_000 + 4_000, rpc);
-    expect(rpc).toHaveBeenLastCalledWith("match_messages_list", { p_match: "m1", p_after: "2026-11-20T10:00:20.000Z" });
+    expect(rpc).toHaveBeenLastCalledWith("conversation_messages", { p_match: "m1", p_after_seq: 12, p_before_seq: null, p_limit: PAGE });
     await readChat("m1", first, 1_000_000 + FULL_RELOAD_MS, rpc);
-    expect(rpc).toHaveBeenLastCalledWith("match_messages_list", { p_match: "m1", p_after: null });
+    expect(rpc).toHaveBeenLastCalledWith("conversation_messages", { p_match: "m1", p_after_seq: null, p_before_seq: null, p_limit: PAGE });
+  });
+  it("full pages are followed without a gap (older pages on a full read, newer pages on an incremental one)", async () => {
+    const page = (from: number) => Array.from({ length: PAGE }, (_, i) => msg(`m${from + i}`, "2026-11-20T10:00:00Z", { seq: from + i }));
+    const rpc = jest.fn(async (_f: string, a: Record<string, unknown>) => ({ data: a.p_before_seq == null && a.p_after_seq == null ? page(201) : a.p_before_seq === 201 ? page(1).slice(1) : [], error: null }));
+    const full = await readChat("m1", undefined, 1, rpc as never);
+    expect(rpc).toHaveBeenCalledWith("conversation_messages", { p_match: "m1", p_after_seq: null, p_before_seq: 201, p_limit: PAGE });
+    expect(full.messages).toHaveLength(PAGE * 2 - 1);
+    expect(full.messages[0].seq).toBe(2);
+    expect(highestSeq(full.messages)).toBe(400);
+    const inc = jest.fn(async (_f: string, a: Record<string, unknown>) => ({ data: a.p_after_seq === 400 ? page(401) : a.p_after_seq === 600 ? [msg("z", "2026-11-20T10:00:00Z", { seq: 601 })] : [], error: null }));
+    const next = await readChat("m1", full, 2, inc as never);
+    expect(inc).toHaveBeenCalledWith("conversation_messages", { p_match: "m1", p_after_seq: 600, p_before_seq: null, p_limit: PAGE });
+    expect(highestSeq(next.messages)).toBe(601);
+  });
+  it("my message just sent (no number yet) is kept: the next read adds the newest page instead of replacing", async () => {
+    const mine: ChatMessage = { id: "x", profile_id: "me", name: "Me", body: "hi", created_at: "2026-11-20T10:00:00Z", deleted: false };
+    const rpc = jest.fn(async () => ({ data: [], error: null }));
+    const next = await readChat("m1", { messages: [mine], fullAt: 1_000 }, 2_000, rpc as never);
+    expect(rpc).toHaveBeenLastCalledWith("conversation_messages", { p_match: "m1", p_after_seq: null, p_before_seq: null, p_limit: PAGE });
+    expect(next.messages.map((m) => m.id)).toEqual(["x"]);
+  });
+  it("an answer without numbers is refused (never a guessed cursor)", async () => {
+    const rpc = jest.fn(async () => ({ data: [{ id: "a", body: "x" }], error: null }));
+    await expect(readChat("m1", undefined, 1, rpc as never)).rejects.toThrow(/unexpected/);
   });
 });
 
@@ -114,15 +144,20 @@ const game: GameDetail = {
 };
 const metrics = { frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 /** `has0074`: the database has the safety functions (my_account_status answers); otherwise PostgREST's "not found". */
+// the game the server returns (a test can change it: removal while the chat is open)
+const live: { d: GameDetail | null } = { d: null };
 async function show(d: GameDetail, messages: ServerMessage[], has0074 = false) {
+  live.d = d;
   const q = qc();
   q.setQueryData(gameKeys.detail("m1"), d, { updatedAt: Date.now() + 864e5 });
   q.setQueryData(["activity"], [], { updatedAt: Date.now() + 864e5 });
   (supabase.rpc as jest.Mock).mockImplementation(async (fn: string) => {
-    if (fn === "match_messages_list") return { data: messages, error: null };
-    if (fn === "match_detail") return { data: [d], error: null };
+    if (fn === "conversation_messages") return { data: messages, error: null };
+    if (fn === "match_detail") return { data: live.d ? [live.d] : [], error: null };
     if (fn === "my_account_status") return has0074 ? { data: "active", error: null } : { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
     if (fn === "my_rules_accepted") return { data: true, error: null };
+    if (fn === "unread_notice_counts") return { data: { notices: 0, messages: 1 }, error: null };
+    if (fn === "mark_conversation_read") return { data: { read_seq: 0, unread: false }, error: null };
     return { data: null, error: null };
   });
   await render(<SafeAreaProvider initialMetrics={metrics}><QueryClientProvider client={q}><Chat /></QueryClientProvider></SafeAreaProvider>);
@@ -331,4 +366,205 @@ describe("A17 acceptance (2 Dec): message actions, placeholders, a removed playe
     await fireEvent.press(screen.getByText("Open the game"));
     expect(router.replace).toHaveBeenCalledWith({ pathname: "/game/[id]", params: { id: "m1" } });
   });
+});
+
+/**
+ * Read-through (Main's contract, review of #285; ChatGPT's #279 reviews): the chat counts as read only while the END of
+ * the thread is on screen, the chat is focused and the app in front, for the account the screen was opened for.
+ * Callbacks while hidden are only remembered; a late callback from another account's list counts for nothing; an older
+ * thread copy never replaces a newer one; opening the chat never marks the game's general notices.
+ */
+describe("read-through: only the end of the thread, on screen, shown, for this account", () => {
+  const two = [msg("a", "2026-11-20T10:00:00Z", { seq: 1, body: "older" }), msg("b", "2026-11-20T10:05:00Z", { seq: 2, body: "newest" })];
+  const rowOf = (m: ServerMessage, owner = "me:m1") => ({ item: { kind: "msg", key: m.id, m, owner }, isViewable: true });
+  const calls = (fn: string) => (supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === fn);
+  const marks = () => calls("mark_conversation_read").map((c) => c[1].p_upto_seq);
+  const settle = () => act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
+  const view = async (...rs: ReturnType<typeof rowOf>[]) => {
+    await act(async () => { screen.getByTestId("chat-list").props.onViewableItemsChanged({ viewableItems: rs, changed: [] }); });
+    await settle();
+  };
+  beforeEach(() => { jest.clearAllMocks(); mockUser.id = "me"; });
+
+  it("readThrough: the end only, owned by this screen; never a message being sent; never a day header", () => {
+    expect(readThrough([rowOf(two[0]), rowOf(two[1])], "me:m1", 2)).toBe(2);
+    expect(readThrough([rowOf(two[0])], "me:m1", 2)).toBeNull();                      // reading older messages
+    expect(readThrough([rowOf(two[1], "karim:m1")], "me:m1", 2)).toBeNull();          // another account's row
+    expect(readThrough([{ item: { kind: "day", key: "d" }, isViewable: true }], "me:m1", 2)).toBeNull();
+    expect(readThrough([{ item: { kind: "msg", m: { ...two[1], local: "sending" }, owner: "me:m1" }, isViewable: true }], "me:m1", 2)).toBeNull();
+    expect(readThrough([{ ...rowOf(two[1]), isViewable: false }], "me:m1", 2)).toBeNull();
+    expect(readThrough([rowOf(two[1])], "me:m1", null)).toBeNull();
+  });
+  it("the rows on screen carry their owner (account:game)", async () => {
+    await show(game, two);
+    await screen.findByText("newest");
+    const data = screen.getByTestId("chat-list").props.data as { kind: string; owner?: string }[];
+    expect(data.filter((r) => r.kind === "msg").every((r) => r.owner === "me:m1")).toBe(true);
+  });
+  it("downloaded but nothing on screen yet: nothing is marked", async () => {
+    await show(game, two);
+    await screen.findByText("newest");
+    await settle();
+    expect(marks()).toEqual([]);
+  });
+  it("reading older messages while a newer one is loaded: nothing marked; marked once the end is on screen (pill or scroll)", async () => {
+    await show(game, two);
+    await screen.findByText("newest");
+    await view(rowOf(two[0]));
+    expect(marks()).toEqual([]);
+    await view(rowOf(two[1]));   // the pill scrolls to the end, or the player scrolls down
+    await waitFor(() => expect(marks()).toEqual([2]));
+  });
+  it("opening the chat never marks the game's general notices (only the game screen does)", async () => {
+    await show(game, two);
+    await screen.findByText("newest");
+    await view(rowOf(two[1]));
+    await waitFor(() => expect(marks()).toEqual([2]));
+    expect(calls("mark_notices_read_v")).toEqual([]);
+    expect(calls("mark_notices_read_for")).toEqual([]);
+    expect(calls("mark_notifications_read")).toEqual([]);
+  });
+  it("backgrounded: callbacks are only remembered (nothing marked); shown again with the end on screen → marked once", async () => {
+    const listeners: ((s: string) => void)[] = [];
+    const add = AppState.addEventListener as unknown as jest.Mock;
+    const original = add.getMockImplementation();
+    add.mockImplementation((_e: string, cb: (s: string) => void) => { listeners.push(cb); return { remove: () => {} }; });
+    try {
+      await show(game, two);
+      await screen.findByText("newest");
+      await act(async () => { listeners.forEach((f) => f("background")); });
+      await view(rowOf(two[0]));
+      await view(rowOf(two[1]));   // e.g. an automatic scroll while away
+      expect(marks()).toEqual([]);
+      await act(async () => { listeners.forEach((f) => f("active")); });   // what is on screen now counts
+      await settle();
+      await waitFor(() => expect(marks().length).toBeGreaterThanOrEqual(1));
+      expect(new Set(marks())).toEqual(new Set([2]));
+    } finally { if (original) add.mockImplementation(original); else add.mockImplementation(() => ({ remove: () => {} })); }
+  });
+  it("backgrounded with older rows on screen: returning marks nothing (no boundary accumulated while away)", async () => {
+    const listeners: ((s: string) => void)[] = [];
+    const add = AppState.addEventListener as unknown as jest.Mock;
+    const original = add.getMockImplementation();
+    add.mockImplementation((_e: string, cb: (s: string) => void) => { listeners.push(cb); return { remove: () => {} }; });
+    try {
+      await show(game, two);
+      await screen.findByText("newest");
+      await act(async () => { listeners.forEach((f) => f("background")); });
+      await view(rowOf(two[1]));   // the end was on screen while away…
+      await view(rowOf(two[0]));   // …but not any more
+      await act(async () => { listeners.forEach((f) => f("active")); });
+      await settle();
+      expect(marks()).toEqual([]);
+    } finally { if (original) add.mockImplementation(original); else add.mockImplementation(() => ({ remove: () => {} })); }
+  });
+  it("a late callback from the previous account's list never marks for the new account", async () => {
+    const q = await show(game, two);
+    await screen.findByText("newest");
+    mockUser.id = "karim";
+    await act(async () => { q.setQueryData(gameKeys.detail("m1"), { ...game }, { updatedAt: Date.now() + 864e5 }); });
+    await settle();
+    (supabase.rpc as jest.Mock).mockClear();
+    await view(rowOf(two[1], "me:m1"));   // delivered after the switch, describing the old list
+    expect(marks()).toEqual([]);
+    await view(rowOf(two[1], "karim:m1"));   // the new account's own list, end on screen
+    await waitFor(() => expect(marks()).toEqual([2]));
+  });
+  it("removed while the chat is open: the messages leave the phone, and nothing more is marked", async () => {
+    const player = { ...game, i_organize: false, organizer_id: "nour", my_status: "accepted" as const };
+    const q = await show(player, two);
+    await screen.findByText("newest");
+    (supabase.rpc as jest.Mock).mockClear();
+    live.d = { ...player, my_status: null };   // removed by the organiser: no longer a player (the next game read says so)
+    await act(async () => { q.setQueryData(gameKeys.detail("m1"), live.d, { updatedAt: Date.now() + 864e5 }); });
+    expect(await screen.findByText("Chat is for the players in this game")).toBeTruthy();
+    expect(screen.queryByText("newest")).toBeNull();
+    await waitFor(() => expect(q.getQueryData(chatKey("m1"))).toBeUndefined());
+    expect(marks()).toEqual([]);
+  });
+});
+
+describe("state order: an older thread copy never replaces a newer one", () => {
+  const data = (...seqs: number[]) => ({ messages: seqs.map((n) => msg(`m${n}`, "2026-11-20T10:00:00Z", { seq: n })), fullAt: 1 });
+  it("a copy with a lower top number is not applied; equal or higher is", () => {
+    expect(newerOrSame(data(1, 2), data(1, 2, 3))).toEqual(data(1, 2, 3));
+    expect(newerOrSame(data(), data(1, 2, 3))).toEqual(data(1, 2, 3));
+    expect(newerOrSame(data(1, 2, 3), data(1, 2, 3))).toEqual(data(1, 2, 3));
+    expect(newerOrSame(data(1, 2, 3, 4), data(1, 2, 3))).toEqual(data(1, 2, 3, 4));
+    expect(newerOrSame(data(1), undefined)).toEqual(data(1));
+  });
+});
+
+/**
+ * Main's one access rule (CONTRACT.md, candidate 6): conversation_messages raises no_access when the game is cancelled,
+ * hidden, or the player left, was removed or declined. The chat stops reading and marking, the messages leave the
+ * phone, and the game is read again.
+ */
+describe("no access: the server refuses the conversation", () => {
+  const two = [msg("a", "2026-11-20T10:00:00Z", { seq: 1, body: "older" }), msg("b", "2026-11-20T10:05:00Z", { seq: 2, body: "newest" })];
+  beforeEach(() => { jest.clearAllMocks(); mockUser.id = "me"; });
+
+  it("readChat: no_access on any page becomes NoAccess (never a generic failure)", async () => {
+    const refuse = jest.fn(async () => ({ data: null, error: { message: "no_access", code: "P0001" } }));
+    await expect(readChat("m1", undefined, 1, refuse as never)).rejects.toBeInstanceOf(NoAccess);
+    const prev = { messages: [msg("a", "2026-11-20T10:00:00Z", { seq: 4 })], fullAt: 1 };
+    await expect(readChat("m1", prev, 2, refuse as never)).rejects.toBeInstanceOf(NoAccess);
+    const other = jest.fn(async () => ({ data: null, error: { message: "network" } }));
+    await expect(readChat("m1", undefined, 1, other as never)).rejects.not.toBeInstanceOf(NoAccess);
+  });
+  it("a cancelled game (still listed as a member): the chat closes, its messages leave the phone, reading and marking stop, the game is read again", async () => {
+    const q = await show(game, two);
+    await screen.findByText("newest");
+    const base = (supabase.rpc as jest.Mock).getMockImplementation()!;
+    (supabase.rpc as jest.Mock).mockImplementation(async (fn: string, a: unknown) => (fn === "conversation_messages"
+      ? { data: null, error: { message: "no_access" } } : base(fn, a)));
+    live.d = { ...game, status: "cancelled" };
+    await act(async () => { await q.invalidateQueries({ queryKey: chatKey("m1") }); });
+    expect(await screen.findByText("This chat isn't available")).toBeTruthy();
+    expect(screen.getByText("This game was cancelled, so its chat is closed.")).toBeTruthy();
+    expect(screen.queryByText("newest")).toBeNull();
+    await waitFor(() => expect(q.getQueryData(chatKey("m1"))).toBeUndefined());
+    await waitFor(() => expect((supabase.rpc as jest.Mock).mock.calls.some((c) => c[0] === "match_detail")).toBe(true));   // the game read again
+    const reads = () => (supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === "conversation_messages").length;
+    const n = reads();
+    await act(async () => { await new Promise((r) => setTimeout(r, 4_500)); });   // longer than the 4 s poll
+    expect(reads()).toBe(n);   // no more reading
+    expect((supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === "mark_conversation_read")).toEqual([]);
+  }, 20_000);
+  it("the read-through answers no_access: the chat closes at once — messages cleared, reading and marking stop, game, inbox and counts read again", async () => {
+    const q = await show(game, two);
+    await screen.findByText("newest");
+    const base = (supabase.rpc as jest.Mock).getMockImplementation()!;
+    (supabase.rpc as jest.Mock).mockImplementation(async (fn: string, a: unknown) => (fn === "mark_conversation_read"
+      ? { data: null, error: { message: "no_access" } } : base(fn, a)));   // the message read still answers (stale)
+    (supabase.rpc as jest.Mock).mockClear();
+    const inv = jest.spyOn(q, "invalidateQueries");
+    await act(async () => { screen.getByTestId("chat-list").props.onViewableItemsChanged({ viewableItems: [{ item: { kind: "msg", key: "b", m: two[1], owner: "me:m1" }, isViewable: true }], changed: [] }); });
+    expect(await screen.findByText("This chat isn't available")).toBeTruthy();
+    expect(screen.queryByText("newest")).toBeNull();
+    expect(q.getQueryData(chatKey("m1"))).toBeUndefined();
+    const keys = inv.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
+    expect(keys).toEqual(expect.arrayContaining(['["game","m1"]', '["activity"]', '["conversations"]']));
+    const count = (fn: string) => (supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === fn).length;
+    const reads = count("conversation_messages"), marks = count("mark_conversation_read");
+    expect(marks).toBe(1);   // no_access is never retried
+    await act(async () => { await new Promise((r) => setTimeout(r, 4_500)); });   // longer than the 4 s poll
+    expect(count("conversation_messages")).toBe(reads);
+    expect(count("mark_conversation_read")).toBe(1);
+  }, 20_000);
+  it("busy keeps the chat open and is tried again (unchanged)", async () => {
+    await show(game, two);
+    await screen.findByText("newest");
+    const base = (supabase.rpc as jest.Mock).getMockImplementation()!;
+    let first = true;
+    (supabase.rpc as jest.Mock).mockImplementation(async (fn: string, a: unknown) => {
+      if (fn === "mark_conversation_read" && first) { first = false; return { data: null, error: { message: "busy" } }; }
+      return base(fn, a);
+    });
+    (supabase.rpc as jest.Mock).mockClear();
+    await act(async () => { screen.getByTestId("chat-list").props.onViewableItemsChanged({ viewableItems: [{ item: { kind: "msg", key: "b", m: two[1], owner: "me:m1" }, isViewable: true }], changed: [] }); });
+    await waitFor(() => expect((supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === "mark_conversation_read").length).toBe(2), { timeout: 4_000 });
+    expect(screen.getByText("newest")).toBeTruthy();
+    expect(screen.queryByText("This chat isn't available")).toBeNull();
+  }, 20_000);
 });

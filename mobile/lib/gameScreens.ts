@@ -1,4 +1,5 @@
 import { useOnline } from "./online";
+import { usePullRefresh } from "./pullRefresh";
 import { formatInTimeZone } from "date-fns-tz";
 import { boardCard, gameWhen, joinModeLabel, NO_COURT, type When } from "./gameFormat";
 import { fitLabel, rangeLabel } from "@shared/levels";
@@ -114,7 +115,8 @@ export function detailSections(d: GameDetail, people: ParticipantRow[] | undefin
     : v.role === "pending" || v.role === "waiting" ? "Names show once you're in the game."
     : "Only players in the game see who is playing.";
   out.push({ kind: "players", spots: v.spots, names: v.showsNames ? players : null, organiser, paused: v.courtLost, privacyNote });
-  if (v.role === "organiser" && requests.length) out.push({ kind: "requests", rows: requests });
+  // a cancelled game has no requests left to decide (5 Dec)
+  if (v.role === "organiser" && requests.length && v.phase !== "cancelled") out.push({ kind: "requests", rows: requests });
   out.push({ kind: "details", level: rangeLabel(d.level_min, d.level_max, d.level_legacy), joinMode: joinModeLabel(d.join_mode), note: d.note, organiser, fit: fitLabel(d.my_level, d.level_min, d.level_max) });
   if (v.role === "organiser" && v.courtLost) out.push({ kind: "resolve", club: d.club_name, choices: RESOLVE_CHOICES, enabled: o.writes });
   if (v.role === "organiser" && o.writes && v.secondary.includes("manage")) out.push({ kind: "manage", actions: organiserActions(d) });
@@ -145,8 +147,13 @@ export function useGameScreen(id: string | undefined, { signedIn }: { signedIn: 
   const notices = useActivity({ signedIn: signedIn && detail?.my_status === "declined" });
   const how = detail && id ? outHow(notices.data, id) : "unknown";
   const sections = load.kind === "ready" && detail ? detailSections(detail, people.data, { ...features, how }) : null;
-  const refetch = () => { void q.refetch(); if (namesVisible) void people.refetch(); };
-  return { load, detail, sections, actions, features, safety, refetch, refreshing: q.isRefetching || people.isRefetching };
+  const refetch = () => [q.refetch(), ...(namesVisible ? [people.refetch()] : [])];
+  // spinner for a pull only (lib/pullRefresh.ts): a background read never shows it
+  const pull = usePullRefresh(refetch);
+  // review 5 Dec: notices are marked read only after a read of the game that succeeded (lib/activity.ts markGameRead)
+  const confirmRead = async () => { const r = await q.refetch(); return r.status === "success" && r.data != null; };
+  const readOk = q.status === "success" && q.data != null;
+  return { load, detail, sections, actions, features, safety, refetch, refreshing: pull.refreshing, onRefresh: pull.onRefresh, confirmRead, readOk, readAt: q.dataUpdatedAt };
 }
 
 /** Find a game: load state and one card model per game (§4.3), in the server's order. */
@@ -160,6 +167,6 @@ export function useFindGames(filters: GameFilters, { signedIn }: { signedIn: boo
   const cards = rows.map((row) => ({ id: row.match_id, ...boardCard(row) }));
   return {
     load, rows, cards, empty: load.kind === "ready" && rows.length === 0, refetch: q.refetch,
-    updatedAt: q.dataUpdatedAt, fetching: q.isFetching, refreshing: q.isRefetching,
+    updatedAt: q.dataUpdatedAt, fetching: q.isFetching,
   };
 }

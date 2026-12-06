@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Image, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Text } from "./Text";
 import { color, font } from "../lib/theme";
@@ -31,23 +32,34 @@ export function Emblem({ width, dark = false }: { width: number; dark?: boolean 
  * Home header (approved 4 Dec, reference for the website): the standalone emblem at 120 dp, then MatchSlot (Inter Bold,
  * emerald) above the official slogan FIND • BOOK • PLAY (SemiBold capitals, red separators). Keep these proportions.
  */
-export function HomeBrand({ size = 120 }: { size?: number }) {
+/** The slogan grows with the phone's text size only this far; above 1.3 the brand is stacked anyway. */
+export const SLOGAN_MAX_SCALE = 1.3;
+
+export function HomeBrand({ size = 120, actions }: { size?: number; actions?: ReactNode }) {
   // Narrow screens and large text stack the name under the emblem; the emblem itself keeps its size (review, 4 Dec).
   const { width, fontScale } = useWindowDimensions();
   const stacked = width < 360 || fontScale >= 1.3;
+  // Home header icons (device test 5 Dec): in the brand's top-right corner, not on a row of their own. The name and
+  // slogan sit under them, bottom-aligned with the emblem, so nothing overlaps at any width. The logo is unchanged.
+  // Stacked (narrow or large text): a compact row above the centred emblem, which has no free corner there.
+  const beside = !!actions && !stacked;
   return (
-    <View style={[styles.homeRow, stacked && styles.homeStacked]} accessible accessibilityRole="header" accessibilityLabel={`${APP_NAME}. Find, book, play.`} testID={stacked ? "home-brand-stacked" : "home-brand"}>
+    <View testID="home-header">
+      {actions && stacked ? <View style={styles.actionsRow} testID="home-header-actions-row">{actions}</View> : null}
+      {beside ? <View style={styles.actionsCorner} testID="home-header-actions-corner">{actions}</View> : null}
+    <View style={[styles.homeRow, beside && styles.homeRowUnderActions, stacked && styles.homeStacked]} accessible accessibilityRole="header" accessibilityLabel={`${APP_NAME}. Find, book, play.`} testID={stacked ? "home-brand-stacked" : "home-brand"}>
       <Emblem width={size} />
-      <View style={[{ flexShrink: 1, gap: 6 }, stacked && styles.homeStackedText]}>
+      <View style={[{ flexShrink: 1, gap: 6 }, beside && styles.textUnderActions, stacked && styles.homeStackedText]} testID="home-brand-text">
         <Text style={[styles.name, stacked && { textAlign: "center" }]}>{APP_NAME}</Text>
         {/* the slogan's separators are red marks (graphics), not red text */}
-        <View style={[styles.sloganRow, stacked && { justifyContent: "center" }]} accessible={false}>
-          <Text style={styles.slogan}>FIND</Text><View style={styles.dot} /><Text style={styles.slogan}>BOOK</Text><View style={styles.dot} /><Text style={styles.slogan}>PLAY</Text>
+        <View style={[styles.sloganRow, stacked && { justifyContent: "center" }]} accessible={false} testID="home-slogan">
+          <Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>FIND</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>BOOK</Text><View style={styles.dot} /><Text style={styles.slogan} maxFontSizeMultiplier={SLOGAN_MAX_SCALE}>PLAY</Text>
         </View>
         {appVariant === "staging" && (
           <View style={[styles.staging, { alignSelf: stacked ? "center" : "flex-start" }]} accessibilityLabel="Staging app, test database"><Text style={styles.stagingText}>STAGING</Text></View>
         )}
       </View>
+    </View>
     </View>
   );
 }
@@ -92,10 +104,17 @@ const styles = StyleSheet.create({
   logo: { borderRadius: 10, backgroundColor: color.night },
   homeRow: { flexDirection: "row", alignItems: "center", gap: 16 },
   // Stacked (narrow or large text, review 4 Dec): emblem, name and slogan centred on one vertical axis, evenly spaced.
+  // header icons (44 pt) in the top-right corner; the name starts below them (44 + 8)
+  actionsCorner: { position: "absolute", top: 0, right: 0, zIndex: 1 },
+  actionsRow: { flexDirection: "row", justifyContent: "flex-end", marginBottom: 4 },
+  homeRowUnderActions: { alignItems: "flex-end" },
+  textUnderActions: { paddingTop: 52 },
   homeStacked: { flexDirection: "column", alignItems: "center", alignSelf: "stretch", gap: 12 },
   homeStackedText: { alignItems: "center" },
   name: { fontFamily: font.bold, fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: color.cedar },
-  sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", columnGap: 10 },
+  // One line, always (iPhone test, 5 Dec): a wrapping row let iOS shrink the text column to the name's width and break
+  // FIND / BOOK / PLAY onto separate lines. Narrow screens and large text use the stacked layout, which has the room.
+  sloganRow: { flexDirection: "row", alignItems: "center", flexWrap: "nowrap", columnGap: 10 },
   slogan: { fontFamily: font.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 2.9, marginRight: -2.9, color: color.cedar },
   dot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: color.red },
   staging: { backgroundColor: color.warnSoft, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },

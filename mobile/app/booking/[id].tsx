@@ -1,6 +1,7 @@
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { useMarkGameRead } from "../../lib/activity";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
@@ -38,6 +39,10 @@ export default function Booking() {
   const signedIn = session.status === "signed-in";
   const q = useBooking(signedIn ? p.id : undefined);
   const b = q.data;
+  // this booking's notices are read once it is shown, while visible, and only those seen by a read that succeeded
+  // (mark_notices_seen; a notice refreshed later stays unread). Every device sees it on its next refresh.
+  const confirmRead = async () => { const r = await q.refetch(); return r.status === "success" && r.data != null; };
+  useMarkGameRead(b?.id, { ok: q.status === "success" && !!b, at: q.dataUpdatedAt, refresh: confirmRead }, signedIn, "booking");
   // What this booking says about money comes from ITS OWN payment record, never from the club's current payment mode
   // (review of #199, round 7, as the website): a club that later moves from fee_online to at_desk does not hide a paid
   // fee or a refund still owed on an earlier booking. No payment record (read successfully) = paid at the club.

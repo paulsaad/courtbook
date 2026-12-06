@@ -1,4 +1,5 @@
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { usePullRefresh } from "../../lib/pullRefresh";
 import { router } from "expo-router";
 import { Text } from "../Text";
 import { Empty, ErrorState, Loading } from "../StateView";
@@ -33,6 +34,7 @@ export function asCardRow(r: ClubGameRow): OpenGameRow {
 export function ClubGames({ clubId, signedIn, bottom }: { clubId: string; signedIn: boolean; bottom: number }) {
   const online = useOnline();
   const q = useClubGames(clubId, { signedIn });
+  const pull = usePullRefresh(() => q.refetch());
   const load = loadView({ signedIn, online, hasData: q.data !== undefined, isPending: q.isPending, fetchStatus: q.fetchStatus, error: q.error });
   if (load.kind === "signed-out") return <SignInPrompt title="Sign in to see games here" body="Games at this club are shown to signed-in players." />;
   if (load.kind === "loading") return <Loading label="Loading games" />;
@@ -41,7 +43,7 @@ export function ClubGames({ clubId, signedIn, bottom }: { clubId: string; signed
   const rows = q.data ?? [];
   return (
     <ScrollView contentContainerStyle={[styles.list, { paddingBottom: bottom + space.xxxl }]}
-                refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}>
+                refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}>
       <Text variant="caption">{`Open games and yours, the next ${CLUB_GAMES_DAYS} days`}</Text>
       {rows.length === 0 ? (
         <Empty title="No games at this club yet" body="See games at every club on Find a game." action="Find a game" onAction={() => router.navigate("/games")} />
