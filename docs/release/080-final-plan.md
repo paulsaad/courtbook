@@ -1,4 +1,4 @@
-# MatchSlot 0.8.0 — FINAL consolidated plan for independent review, revision 5 (Aux + Main, 6 Dec, late night): defects, read rules, booking confirmations, native push, app-icon badges, profile photos
+# MatchSlot 0.8.0 — FINAL consolidated plan for independent review, revision 6 (Aux + Main, 6 Dec, late night): defects, read rules, booking confirmations, native push, app-icon badges, profile photos
 
 **Status: for independent review (ChatGPT) before any implementation.**
 - Nothing is implemented, merged, migrated, built or published.
@@ -15,6 +15,12 @@
   - photo costs (§7).
 
   Every former **[Main to confirm]** point is answered in §12.
+- **Revision 6 (Main)** records Paul's decisions (§0.3) and answers the independent review of revision 5:
+  1. bounded lock behaviour with fault injection (§3.10);
+  2. a delayed forget can never remove a newer binding (§3.2, O12);
+  3. the exposure bound includes queued pushes and their TTL (§3.2);
+  4. unique logical jobs are distinguished from external delivery (§3.11);
+  5. read provenance: restricted access, minimal data, enforced retention (§2.1).
 - Code facts were checked on int `f701c52e` (0115–0122), OTA 2 `7025b722`, OTA 1 `f1918083` and the builds' bundle `5360fc01`.
 
 ## 0. Decisions
@@ -53,20 +59,21 @@
 | Photo pushes | None | 0117 answers at upload |
 | Preferences | Messages, Games, Bookings; push only | Paul |
 
-### 0.3 Product decisions recommended to Paul (6 Dec, late night); final approval pending
-| # | Recommendation | Status |
+### 0.3 Product decisions: approved by Paul (6 Dec, late night)
+| # | Decision | Status |
 |---|---|---|
-| D1 | **No** notice or push for the player's **own** cancellation; the app confirms it on screen at once. Club cancellations always notify | recommended, for Paul |
-| D3 | Amount, currency and payment status in the **in-app** confirmation (Activity and booking details), **not** in the push | recommended, for Paul |
-| D9 | **No person names and no private message content** in any push | recommended, for Paul; superseded by D10 |
-| D10 | **Completely generic lock-screen texts:** "You have a new message." / "You have a game update." / "You have a booking update." No name, message content, amount, sport, court, location, game date or time. The details are inside the signed-in app | recommended, for Paul (6 Dec, late night) |
+| D1 | **No** notice or push for the player's **own** cancellation; the app confirms it on screen at once. **Club cancellations always notify** | **approved** |
+| D3 | Amount, currency and payment status **only inside the app** (Activity and booking details), never in a push | **approved** |
+| D10 | **Completely generic lock-screen texts:** "You have a new message." / "You have a game update." / "You have a booking update." No name, message content, amount, sport, court, location, game date or time | **approved** (supersedes D9) |
+| L1 | The unavoidable **offline sign-out limitation** (§3.2), with the documented safeguards O1–O7 and O10–O12 and the exposure bound stated there | **accepted** |
+| V1 | **Plan** the isolated Google Vision project, budget alerts and the automatic billing cut-off (§7). The budget alert is **not** a hard spending cap | **planning approved**; nothing configured |
 
 ## 1. Booking confirmation (migration 0123, Main; backend only)
 
 Main's design stands:
 - a deferred at-commit trigger writes **one** `booking_confirmed` per booking (unique partial index, insert-once, outbox fallback, never fails a booking or payment);
 - it carries `booking_id` only (Paul's routing rule: a game's court booking also opens the booking);
-- **exactly once**, including the retry queue: unique partial indexes on `notifications` and `notice_outbox`, insert-once delivery, and client retries returning the same booking (Main v3 §2);
+- **exactly one notice** (a database row, not a push), including the retry queue: unique partial indexes on `notifications` and `notice_outbox`, insert-once delivery, and client retries returning the same booking (Main v3 §2);
 - **in-app text** (Activity, booking details): court, day, time, club, **amount, currency and payment status** ("Pay $20 at the club", "Service fee $2 paid", "Paid $22 (demo payment)");
 - **push text** (lock screen, D10): "You have a booking update." Nothing else.
 
@@ -174,12 +181,27 @@ select to_char(n.created_at at time zone 'Europe/Stockholm', 'HH24:MI:SS')   as 
 | read empty | the row was unread: the missing dot would then be a separate display defect | any mark-read |
 | `queued_rows` > 0 | the retry queue was involved (T5) | — |
 
-**Read provenance for future incidents (Main, 0124) [Review]:**
-- `mark_notices_read_v` records `read_session` (the caller's auth session id, from the JWT) and `read_via` (a short client tag: `app-game`, `app-activity`, `web-game`, `web-bell`) on the rows it marks.
-- `read_via` is an **optional** parameter with a default. The function is replaced (dropped and re-created) rather than overloaded, so OTA 1, OTA 2 and the installed builds, which send only `p_items`, keep working; stage-compat checks this.
-- These fields are never shown to players or exported, and are cleared after 30 days.
-- A future "read but never seen" report is then **attributed from the database** instead of inferred.
+**Read provenance for future incidents (Main, 0124; revision 6: restricted, minimal, enforced retention):**
+
+| Requirement | Design |
+|---|---|
+| **Separate, closed store** | A table `notice_read_audit` (notice id, account id, read time, session id, via). It is **not** stored on `notifications`, so the player's own row reads (RLS "own read") can never return it. RLS is on with **no policy**, and there are **no grants** to `anon` or `authenticated` |
+| **Who can read it** | Only the service role, through one function `notice_read_trace(p_notice)`, run by Main in a read-only, authorized staging or production workflow for a named incident. No website or app screen, no export, no admin page |
+| **Minimal data** | One row per notice **actually marked** by `mark_notices_read_v`: `via` (one of five fixed codes: `app-game`, `app-booking`, `app-activity`, `web-game`, `web-bell`) and the auth **session id** (a UUID, so the device can be matched while that session exists). **No** IP address, user agent, device model, location, screen content or other account. Nothing is written for chat (its cursor is separate) |
+| **Enforced retention** | **30 days.** The 15-minute scheduled worker deletes rows older than 30 days in batches. `push_health` and the postcheck **fail** if any row is older than 31 days. Rows are deleted at once with the account (closing pipeline). Encrypted backups keep their own 30-day limit (`db-backup`), so no copy outlives about 60 days |
+| **Writes never block reads** | The insert runs inside `mark_notices_read_v` (a reader's own action, never a booking or payment). It is exception-guarded with `lock_timeout 100ms`; a failed audit insert never fails the mark |
+| **Compatibility** | `read_via` is an optional parameter with a default. The function is replaced (dropped and re-created) rather than overloaded, so OTA 1, OTA 2 and the installed builds, which send only `p_items`, keep working (stage-compat) |
+| **Privacy text** | The privacy policy's "operational logs" section names it: read events, 30 days, for troubleshooting only (counsel) |
+
 - 0124 also revokes the leftover direct `update (read_at)` grant on `notifications` (0103). Clients could otherwise mark read without version safety or provenance. No shipped client uses it (checked: `5360fc01`, `f1918083`, `7025b722`, website).
+- **Tests:**
+  - `anon` and `authenticated` cannot select, insert, update or delete `notice_read_audit` (privilege probes);
+  - the player's own notice rows never include provenance;
+  - only `notice_read_trace` as service role returns it;
+  - rows older than 30 days are deleted by the worker;
+  - the 31-day check fails on an injected old row;
+  - account closing removes them;
+  - a failing audit insert leaves the mark committed.
 - **The fixes below are planned whatever the result**: each closes a path that can occur.
 
 **Fixes in 0.8.0 (all small, app only):**
@@ -371,7 +393,7 @@ select to_char(n.created_at at time zone 'Europe/Stockholm', 'HH24:MI:SS')   as 
 
 | Call / object | Shape | Who | Notes |
 |---|---|---|---|
-| `register_push_device(p_installation, p_token, p_platform, p_build)` | → `{device_secret?, badge, g}` | app, signed in | Binds the installation to the caller, taking it from any previous owner in one statement, and records the auth session id. Returns a new device secret on the first binding, or after a move to another account. Also the launch and foreground **heartbeat** (re-bases the badge) |
+| `register_push_device(p_installation, p_token, p_platform, p_build)` | → `{device_secret?, badge, g}` | app, signed in | Binds the installation to the caller, taking it from any previous owner in one statement, and records the auth session id. Returns a new device secret on **every bind** (sign-in, re-sign-in as the same account, switch, reinstall), never on a heartbeat (O12). Also the launch and foreground **heartbeat** (re-bases the badge) |
 | `forget_push_device(p_installation, p_device_secret)` | void | app, **no session needed** | Checks the secret against its stored hash; idempotent |
 | `push_preferences()` / `set_push_preferences(p_messages, p_games, p_bookings)` | booleans, default true | app, signed in | push only |
 | `unread_notice_counts()` | `{notices, messages}` (0121) | app | the in-app counters |
@@ -410,15 +432,32 @@ No push for:
 | O2 | **Offline sign-out:** the forget is stored with the device secret and retried **as soon as the connection returns while the app is running** (connectivity listener), and at every launch before anything else. Single-flight, bounded (R3) | the window ends at the first moment the app runs online | guaranteed once the app runs online |
 | O3 | The sign-out screen warns when offline: "You're offline. Notifications for this account may still reach this phone until it's back online. Sign out anyway?" | an informed choice | UX |
 | O4 | **Signing in as another account** (requires network) re-binds the installation in one statement **before** any other call. The old account's pushes stop from that moment | shared phones, switches | guaranteed (server) |
-| O5 | **Device lease:** the server sends only to installations whose heartbeat is newer than **30 days**. A phone signed out offline and never opened again stops receiving after at most 30 days | an unbounded window | guaranteed (server) |
+| O5 | **Device lease:** the server sends only to installations whose heartbeat is newer than **30 days**. For a phone signed out offline and never opened again, the server stops **new** sends at most 30 days after the last heartbeat; alerts already handed over can still arrive for up to their 24 h TTL (bound in §3.2) | an unbounded window | guaranteed (server) |
 | O6 | **Generic texts (D10):** the lock screen shows only "You have a new message / game update / booking update". It reveals no name, content, amount, sport, place or time | what an exposed push reveals | guaranteed (server texts) |
 | O7 | **Delayed or out-of-order pushes for another account:** a tap checks `p`; another account's payload opens Home and shows nothing. A foreground push for another account is dropped. On sign-out and switch, every delivered notification is removed and the badge set to 0 | opening the wrong account's content | guaranteed (app) |
 | O8 | **Android: hide another account's pushes before display.** Not done for alerts, so that delivery stays reliable (see §3.8) | — | **not adopted** for 0.8.0 |
 | O9 | **iOS: a Notification Service Extension** that checks a "signed out" flag and blanks the text | — | **not adopted** for 0.8.0 (a native extension; iOS cannot suppress an alert without a special Apple entitlement). Revisit if acceptance shows a need |
 | O10 | **OS unregistration at sign-out** (Main, revision 5): `Notifications.unregisterForNotificationsAsync()` right after the forget, before clearing the session. Apple names log-out as the use of `unregisterForRemoteNotifications`. The next sign-in registers again (a new token is possible and handled by `register`) | may stop delivery on that phone even while the server still holds the installation | **to verify [V6]**, offline, on both phones; kept only if re-registration after sign-in is reliable |
+| O12 | **A delayed forget can never remove a newer binding** (revision 6). Every bind (sign-in, re-sign-in as the **same** account, account switch, reinstall) issues a **new** device secret and a new `binding_id`, and replaces the stored hash. `forget_push_device(installation, secret)` is one atomic statement: `delete … where installation = $1 and secret_hash = hash($2)`. A forget carrying an older secret matches nothing and is a no-op (`stale`). The app stores a pending forget together with the secret it was issued for, and discards it once a new binding exists. Heartbeats never rotate the secret | a forget queued offline for account A, sent after the phone was re-bound to B (or to A again) | guaranteed (server) |
 | O11 | **Alert TTL 24 h** (Main, revision 5; replaces "default TTL", which is four weeks). Apple and Google drop an alert not delivered within 24 h; the Bell and Messages keep the item | bounds how long a stored or delayed push can still arrive, including after an offline sign-out | guaranteed (provider TTL). Trade-off: a phone offline for more than 24 h gets no banner for older events, and sees them in the app |
 
-**Remaining exposure after O1–O7, O11:** a phone signed out while offline, left closed, can show the old account's **generic** lock-screen texts until it is next opened online, at most 30 days. It never shows names, message text or amounts. Tapping never opens the content. This is recorded as an **accepted pilot limitation**, for Paul's approval.
+**Maximum exposure after an offline sign-out (revision 6, corrected to include queued pushes and their TTL):**
+
+The window has two parts:
+1. **New sends.** Our server stops sending to the installation at the earliest of:
+   - the forget reaching the server (O2);
+   - a sign-in on that phone re-binding it (O4);
+   - the lease ending, 30 days after the **last heartbeat**, which was before the sign-out (O5).
+
+   Call that moment **S**. A send already claimed when S happens can still be handed to Expo within the sender's run, at most about 1 minute.
+2. **Pushes already handed over.** Every alert accepted by Expo, Apple or Google before S can still be delivered until its **TTL of 24 h** (O11). Badge syncs have TTL 0 and are never stored.
+
+**So the worst case is:** the last heartbeat + 30 days (lease) + about 1 minute (in-flight send) + 24 h (alert TTL), that is **at most about 31 days after the last time the app ran signed in**.
+- That is only for a phone that comes online but whose app is never opened. If the app opens online, S is reached at once, and the bound is S + 24 h.
+- During the whole window, the lock screen shows only the generic texts (D10), and tapping opens nothing of that account (O7).
+- O10, if verified on the phones, may end delivery on that phone earlier. It is not counted in the bound.
+
+**Accepted by Paul (L1)** as a pilot limitation, with these safeguards.
 
 **Other cases:**
 
@@ -482,8 +521,8 @@ No push for:
   - a game cancelled;
   - a message hidden.
 
-  These triggers never fail the user's action, and **never wait**:
-  - `push_events` has no unique index and no foreign keys, so an insert cannot wait for another transaction.
+  These triggers never fail the user's action, and their waiting is **bounded, not zero** (§3.10):
+  - `push_events` has no unique index and no foreign keys, so an insert does not wait for other inserts or for row locks.
   - An upsert on one row per account (v3's `badge_dirty`) would make two concurrent transactions touching the same account wait on each other, inside a booking or a chat send.
   - A foreign key would take a share lock on the profile row that `hold_slot` holds FOR UPDATE: the 0119 deadlock lesson.
   - The badge pass coalesces the events per account, then prunes them.
@@ -591,12 +630,58 @@ Checked against Expo's push documentation, Expo's `expo-notifications` SDK refer
 
 | Layer | Guarantee | Test |
 |---|---|---|
-| Database | Booking and payment transactions only **write the notice**, as today. The 0123 trigger runs at commit inside an exception handler with NOWAIT locks; a failure queues the notice or records it, and the booking or payment still commits. **Inside a booking or payment transaction, push code only appends a `push_events` row** (no unique index, no foreign keys, exception-guarded: it can neither fail nor wait) and a statement-level `pg_net` wake. All other push and badge work runs after commit, in the sender. The exclusion constraint and one-transaction credit/booking rules are untouched | 0123 failure injection (booking committed); 0124 dirty-trigger failure (action committed); the existing booking-safety suites unchanged and green |
+| Database | Booking and payment transactions only **write the notice**, as today. The 0123 trigger runs at commit inside an exception handler with NOWAIT locks; a failure queues the notice or records it, and the booking or payment still commits. **Inside a booking or payment transaction, push code only appends a `push_events` row** (no unique index, no foreign keys, exception-guarded, `lock_timeout 100ms`: it cannot fail the transaction, and its wait is bounded, §3.10) and a statement-level `pg_net` wake. All other push and badge work runs after commit, in the sender. The exclusion constraint and one-transaction credit/booking rules are untouched | 0123 failure injection (booking committed); 0124 dirty-trigger failure (action committed); the existing booking-safety suites unchanged and green |
 | Sender | Runs after commit in its own route. It reads; it never writes bookings, payments, fee charges, payouts or credit (no grants, no call to any booking or payment function). `lock_timeout 1s`, `statement_timeout 10s`, `SKIP LOCKED` claims, one run at a time. Push retries only resend a push | static test: the push functions' dependencies (`pg_depend` and the source) and the route's RPC list contain no booking or payment writer. Concurrency test: 50 bookings and 200 chat messages in parallel while the sender loops and Expo fails → zero lock waits on push objects; booking race suites identical with push on and off. Fault injection: `push_events` unwritable and `pg_net` absent → every action commits |
 | App: reserve, cancel, pay | Their flows do not read counts, Realtime, push state or the badge. The **strict** connectivity check immediately before sending and the retry token (`client_token`) are unchanged. The offline display fix (§5) changes only the warning and paused reads | existing reserve/cancel/pay tests unchanged; new tests: offline display states never relax the strict pre-send check |
 | App: taps and links | Opening a push only **navigates** to a screen. It never reserves, cancels, pays, accepts or marks anything. The payment-return route (`payment-return`) is not a push destination | routing tests: no action call on open |
 | App: Realtime and badge handlers | Invalidate reads and set the badge only; no writes besides mark-read | handler tests |
 | Load | The push worker and badge passes are serialised per account and rate-limited; Expo rate limits (600/s, 100 per request) are respected by the sender | sender tests |
+
+### 3.10 Bounded lock behaviour in user transactions, and fault injection (revision 6, independent review finding 1)
+
+**Correction:** append-only inserts **reduce** contention; they do not guarantee zero waiting.
+
+**Where an insert can still wait:**
+- a table-level lock that conflicts with `ROW EXCLUSIVE`: `LOCK TABLE`, `TRUNCATE`, `VACUUM FULL`, `CLUSTER`, a non-concurrent index build, most `ALTER TABLE`;
+- extension, `pg_net` queue or catalogue locks;
+- I/O and WAL pressure (not a lock; it affects every statement equally).
+
+**Bounds:**
+
+| # | Measure | Effect |
+|---|---|---|
+| B1 | Every push and provenance function that runs inside a user's transaction is declared with `SET lock_timeout = '100ms'` (function-level, restored on return). Its body is one multi-row insert per table, in an exception handler that catches `lock_not_available` and every other error | **Added lock wait ≤ 100 ms per table, per transaction** (the table lock is taken once per transaction). Two tables are written (`push_events`, the `pg_net` queue), so ≤ 200 ms in the worst case, which needs a strong lock held elsewhere. Never an error for the user |
+| B2 | **Events are an optimisation, not the source of truth.** The one-minute recovery sweep re-derives pending work from the source tables (unread notices without an outbox row, messages past each member's cursor, accounts whose badge differs from the last sent), within a 24 h horizon. A dropped event delays a push to the next sweep; it never loses it | correctness does not depend on the insert succeeding |
+| B3 | Operations never take strong locks on push tables during service: pruning is batched `DELETE` (row locks only); no `TRUNCATE`, `VACUUM FULL` or `CLUSTER` in jobs. Schema changes to push tables run only in migrations, applied by the existing staging-db workflow (which already runs outside traffic), with `lock_timeout` set | the B1 timeout is a backstop, not routine |
+| B4 | Sender sessions: `lock_timeout 1s`, `statement_timeout 10s`, `idle_in_transaction_session_timeout 15s`, short transactions, `SKIP LOCKED` claims, `pg_try_advisory_xact_lock` per account, one run at a time | the sender never holds locks a user transaction needs (it locks only push tables, and only rows) |
+| B5 | `notice_outbox` and 0123 keep 0119's NOWAIT profile locks; 0123's deferred trigger has `lock_timeout 100ms` on its own inserts | the same bound for the booking confirmation path |
+
+**Fault-injection tests (database suite, deterministic gates as in 0119/0121):**
+
+| # | Injected fault | Must hold |
+|---|---|---|
+| F1 | Another session holds `ACCESS EXCLUSIVE` on `push_events` (`LOCK TABLE`) | a booking, cancellation, payment confirmation, chat send and mark-read each **commit**. The added time is ≤ 150 ms; the event is dropped; the next sweep sends the push |
+| F2 | The same on the `pg_net` queue table | as F1; the cron sends within 1 minute |
+| F3 | `push_events` unwritable (privilege revoked mid-test) | every action commits; `push_health` counts the failures |
+| F4 | `pg_net` extension absent | every action commits; pushes go out on the sweep |
+| F5 | The sender killed mid-claim, and a sender holding its locks for 30 s | no user transaction waits on push rows (`pg_locks` shows no user backend blocked by the sender) |
+| F6 | Load: 50 bookings and 200 chat messages in parallel, with the sender looping and Expo failing | the booking race suites give results identical to push off; p99 added latency per user transaction ≤ 5 ms with no strong lock present (local measurement, recorded) |
+| F7 | A strong lock held for 5 s on `notice_read_audit` | `mark_notices_read_v` commits within 150 ms; the mark stands; the audit row is skipped |
+
+### 3.11 Unique logical jobs versus external delivery (revision 6, independent review finding 4)
+
+Two different guarantees:
+
+| Layer | Guarantee | How |
+|---|---|---|
+| **Logical job** (ours) | **Exactly one** outbox row per (device, notice, rev), per (device, conversation, seq) and per (device, badge generation) | unique keys; retries reuse the row; a superseded rev is skipped at claim (§12.7) |
+| **Hand-over to Expo** (ours) | **At least once while not acknowledged**, at most N attempts with backoff, then escalation | a crash after Expo accepted but before we recorded the ticket repeats that **one** job once. Expo's API offers **no idempotency key**, so this cannot be made exactly-once |
+| **Delivery to the phone** (Expo, Apple, Google) | **Best effort**: it can be delivered once, more than once, late, out of order, or **not at all** (§3.8; Apple stores one per app offline, FCM may drop or reorder) | not under our control. Duplicates are **replaced** on the phone where `collapseId` (iOS) and `tag` (Android) apply. A lost push is covered by the Bell, Messages and the badge re-base at opening |
+| **Display** (the phone's system) | **Best effort**: Focus, Do Not Disturb, the user's permissions and the launcher decide | — |
+
+**Wording rule:** the plan, the tests and the acceptance criteria say "exactly one **job**" or "one **send**" for ours, and "best effort, duplicates replaced" for delivery. **Never "exactly-once delivery".**
+- §10A tests our jobs and sends from the send log.
+- §10B records delivery and display.
 
 ## 4. App 0.8.0 contents (Aux; one native release)
 
@@ -661,7 +746,12 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
 - F7 needs F6;
 - F8 needs F7, plus the public-pilot gate (legal pages, production roll-forward).
 - **Not** dependent on 0.8.0, push, 0123 or 0124: photo activation is server configuration, and the 0.7.0 app handles every answer.
-- **Current blocker:** F1, Paul's Vision billing decision.
+- **Current blocker:** F1, Paul's Vision billing decision. **Revision 6:** Paul approved **planning** the isolated project, the budget alerts and the automatic billing cut-off (V1). Nothing is configured.
+- **A Google budget is not a spending cap.**
+  - It sends alerts, and Google's notifications arrive with a delay (several times a day, not in real time).
+  - The cut-off acts only when a notification arrives, so spending continues until then. It is bounded meanwhile by our own limits (500 screenings a day, about $0.75 a day at Google's price) and by the lowered Google quotas.
+  - After the cut-off, uploads answer "screening unavailable", and nothing is published.
+  - The plan and the privacy and operations documents must say this. Nowhere is the budget described as a hard limit.
 
 **Remaining requirements and costs (Main, revision 5; details in `docs/profile-photo/VISION-AUTH.md` §3 and `VISION-CONFIG.md`):**
 
@@ -773,7 +863,7 @@ The criteria are split by what we control.
 ### 10A. Guaranteed application behaviour (must pass)
 | Area | Criterion |
 |---|---|
-| Server sends | For each event kind (§3.1), our server issues exactly one send per (device, notice, version) or (device, conversation, seq), within 10 s with the wake (70 s on the sweep only), as recorded in `push_outbox`. None for: the player's own actions, a muted category, a blocked actor, a removed player, a signed-out installation, a closing account |
+| Server sends | For each event kind (§3.1), our server creates exactly one **logical job** per (device, notice, version) or (device, conversation, seq) and hands it to Expo (once, or again only after an unacknowledged attempt, §3.11), within 10 s with the wake (70 s on the sweep only), as recorded in `push_outbox`. None for: the player's own actions, a muted category, a blocked actor, a removed player, a signed-out installation, a closing account |
 | Generic texts | Every push text is from the fixed generic set (§3.6). **No name, message content, amount, sport, court, location, game date or time**, checked in the send log and on screen |
 | Chat grouping (server) | Five messages in 1 minute → at most one alerting send per 30 s, plus one trailing send; the last send carries the newest count; none dropped. A message after a read → a new alerting send |
 | Taps | Each kind opens its destination. A join request shows the requests section. Another account's payload opens Home only. Opening or receiving a push marks nothing read |
@@ -815,7 +905,7 @@ The criteria are split by what we control.
 | X4 | No confirmation for pay-at-the-club and own-confirmed bookings | A20 | Main | §1 | — | 0123 planned |
 | X5 | Native push, icon badges, cross-device sync, preferences | Paul | Main + Aux | §3 | APNs key, FCM key, Expo token, Vault secret (Paul); [V4]/[V5] on devices | Planned |
 | X6 | Read rules: content seen, rows seen, exact version, foreground timers, bounded retries; website parity | Paul | Aux + Main | §2.2–2.4 | — | Planned |
-| X7 | Ownership limits: offline sign-out window (generic texts until reopened online, at most 30 days) | Paul | Main + Aux | §3.2 | Paul accepts the stated limit | For approval |
+| X7 | Ownership limits: offline sign-out window (at most about 31 days after the last signed-in use: the lease plus the alert TTL; generic texts; §3.2). **Accepted by Paul (L1)** | Paul | Main + Aux | §3.2 | Paul accepts the stated limit | For approval |
 | X8 | Admin interface usability (D9 website batch) | Paul's staging test | Main | Main's doc | — | Approved; in Main's candidate |
 | X9 | **Profile-photo activation** | Paul | Paul + Main | §7 | (1) Vision billing protection: the 6b kill-switch decision; (2) Google Cloud project, API key and budget; (3) calibration on test images; (4) the 24-hour report rule; (5) privacy text and counsel; (6) staging switch; (7) device acceptance. **Not** dependent on 0.8.0 | Waiting on decision (1) |
 | X10 | **Club management access in the native app**: a separate review track, not in 0.8.0 scope. The app stays player-focused; an authorised management entry is to be considered after Main's permission audit | Paul | Aux + Main | project doc "Club management access in the native app" | Main's permission audit (C8 multi-club, C9 roles) | Separate |
@@ -855,6 +945,12 @@ The criteria are split by what we control.
 10. **Evidence (§2.1):** is the corrected query, read as supporting evidence only, the right use of the database? Is read provenance (`read_session`, `read_via`) proportionate for future incidents?
 11. **Non-interference (§3.5, §3.9):** is "append-only events, no unique index, no foreign keys, exception-guarded, sender with lock and statement timeouts and no write path to money" sufficient? Can push or badge code ever make a booking, payment or credit operation wait, fail or repeat?
 12. **Alert TTL 24 h (O11):** is the trade-off right (bounded delayed delivery versus no banner for a phone offline longer than 24 h)?
+13. **Revision 6:**
+    - Are B1–B5 and F1–F7 sufficient bounds on waiting in user transactions?
+    - Is O12 (a secret rotated on every bind, with an atomic conditional delete) free of races?
+    - Is the exposure bound (§3.2) complete?
+    - Is the job/delivery distinction (§3.11) stated correctly everywhere?
+    - Is the provenance store sufficiently restricted?
 
 ## 14. Ownership
 | Part | Owner |
