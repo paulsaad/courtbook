@@ -1,6 +1,22 @@
 # G2 on staging: the deletion-retry worker, exact procedure (revised 5–6 Dec, overnight: R0 results, R1–R3 executable)
 
-## G2 status, 6 Dec 2026 (overnight): OPEN
+## G2 status, 6 Dec 2026 (afternoon): OPEN, R1 done
+
+| Step | Result (Paul / ChatGPT, 6 Dec) |
+|---|---|
+| R0-f `m86_worker_check` `disabled` (workflow #308) | **PASS** |
+| R1 plain enable | **done** |
+| R2-3 `schedules inspect` | **active, no `activeUntil`**: permanence shown |
+| R2-1 first scheduled run (200) + worker check `active` | **to verify** |
+| R2-5 consecutive runs (≥ 4) + second worker check | **to verify** |
+| R3-d Sentry recovery, R3-a alert triggers, R3-b test email | **to verify** |
+| Cause | H1 (an enable with a 1-hour end) **strongly supported by the history, not conclusively established**; recorded as such. G2 does not depend on it: permanence is shown by R2-3 |
+
+Next, in order: R2-1, R3-d, R3-a/R3-b, then R2-5 an hour later. Stop conditions unchanged. After G2 is accepted and
+#288 (which contains #252's worker check) is merged into `int/pilot-26nov-staging`, remove the `rel/g2-worker-check`
+environment rule (section below).
+
+## G2 status, 6 Dec 2026 (overnight; superseded by the table above)
 
 **G2 is not accepted.** Account-deletion device tests stay paused until it is. No schedule change has been made since the stop at 5 Dec ~13:22 UTC, and none is made overnight.
 
