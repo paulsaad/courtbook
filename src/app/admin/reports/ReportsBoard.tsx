@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { friendlyError } from "@/lib/types";
 
 export type Report = {
-  id: string; created_at: string; target_kind: "message" | "player" | "game" | "feedback" | "coach"; reason: string; note: string | null; snapshot: string | null;
+  id: string; created_at: string; target_kind: "message" | "player" | "game" | "feedback"; reason: string; note: string | null; snapshot: string | null;
   status: "open" | "actioned" | "dismissed"; reporter_id: string | null; reporter_name: string | null; profile_id: string | null; reported_name: string | null;
   reported_suspended: boolean; reports_against: number; match_id: string | null; message_id: string | null; message_deleted: boolean;
   handled_at: string | null; action: string | null;
@@ -22,7 +22,7 @@ type Line = { id: string; created_at: string; sender: string | null; body: strin
 const tz = "Asia/Beirut";
 const when = (t: string) => formatInTimeZone(new Date(t), tz, "d MMM HH:mm");
 const REASONS: Record<string, string> = { spam: "Spam", abuse: "Abuse or harassment", inappropriate: "Inappropriate", danger: "Threat or danger", other: "Something else", app_problem: "App problem", suggestion: "Suggestion" };
-const KINDS: Record<string, string> = { message: "Message", player: "Player", game: "Game", feedback: "Help & Feedback", coach: "Coach" };
+const KINDS: Record<string, string> = { message: "Message", player: "Player", game: "Game", feedback: "Help & Feedback" };
 const TABS = [["open", "Open"], ["actioned", "Handled"], ["dismissed", "Dismissed"]] as const;
 
 export default function ReportsBoard({ status, reports, unavailable, failed, blocksReceived = {}, state = null, photos = false }: { status: string; reports: Report[]; unavailable: boolean; failed: boolean; blocksReceived?: Record<string, number>; state?: Record<string, ReportState> | null; photos?: boolean }) {

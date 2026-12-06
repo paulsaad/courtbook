@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { actionError } from "@/lib/actionError";
-import { GROUP_LABEL, guideFor, levelGroup } from "@/lib/levels";
+import { GROUP_LABEL, GUIDE, levelGroup } from "@/lib/levels";
 import { useDialog } from "@/components/useDialog";
 
 /**
@@ -19,7 +19,7 @@ export default function LevelSheet({ sport, sportName, current, legacy, onClose,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useDialog<HTMLElement>(true, onClose, { canClose: !busy });
-  const guide = guideFor(sport);
+  const guide = GUIDE[sport];
 
   async function save(level: number | null) {
     setBusy(true); setError(null);
@@ -45,7 +45,7 @@ export default function LevelSheet({ sport, sportName, current, legacy, onClose,
           {error && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
         </div>
         <div role="radiogroup" aria-label={`${sportName} level`} className="flex flex-col gap-2 overflow-y-auto px-5 py-3">
-          {guide.levels.map(({ level, text }) => {
+          {(guide?.levels ?? Array.from({ length: 10 }, (_, i) => ({ level: i + 1, text: "" }))).map(({ level, text }) => {
             const on = pick === level;
             const g = levelGroup(level)!;
             return (

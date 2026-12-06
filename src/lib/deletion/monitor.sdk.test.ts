@@ -23,9 +23,7 @@ type Rpc = (args: Record<string, unknown>) => { data?: unknown; error?: { messag
 let rpc: Record<string, Rpc>;
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    rpc: async (fn: string, args: Record<string, unknown>) => ({ data: null, error: null, ...(rpc[fn]?.(args) ?? (fn === "deliver_pending_notices" ? { error: { code: "PGRST202" } } : {})) }),   // 0119 not applied unless a test says so
-    // 0119's "is the queue here?" probe: absent unless a test says so (then a missing function means before 0119)
-    from: () => ({ select: async () => ({ data: null, count: null, error: { code: "PGRST205", message: "not found" } }) }),
+    rpc: async (fn: string, args: Record<string, unknown>) => ({ data: null, error: null, ...(rpc[fn]?.(args) ?? {}) }),
     auth: { admin: { updateUserById: async () => ({ error: null }), deleteUser: async () => ({ error: null }) } },
   }),
 }));

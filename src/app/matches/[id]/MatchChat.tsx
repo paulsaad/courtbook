@@ -11,10 +11,8 @@ import { BLOCK_EXPLAINED, BLOCKED_PATH, blockPlayer, reportMessage } from "@/lib
 import SafetyConfirm from "@/components/SafetyConfirm";
 import ReportSheet from "./ReportSheet";
 import NameFirst from "@/components/NameFirst";
-import { loadThread, markThreadRead, shownUpTo } from "@/lib/chatRead";
-import { NOTICES_READ_EVENT } from "@/lib/noticeRead";
 
-type Msg = { id: string; seq?: number; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean; /** M3-S: the reader blocked the sender (text withheld) */ blocked?: boolean };
+type Msg = { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean; /** M3-S: the reader blocked the sender (text withheld) */ blocked?: boolean };
 
 // what the thread looks like right now, so we only re-render when it really changed
 /** Report and block are offered only on another player's message that is still shown. */
@@ -25,14 +23,6 @@ export const NOT_CONFIRMED = "Your message wasn't sent. Try again.";
 /** H15: the send was refused by row-level security: no longer the organiser or an accepted player (as the app). */
 export const NOT_IN_GAME = "You're no longer in this game.";
 const notMember = (e: { code?: string; message?: string }) => e.code === "42501" || /row-level security/i.test(e.message ?? "");
-
-/** Someone is looking at this tab: shown and focused (not a background tab, not a window behind another). */
-const pageActive = () => typeof document === "undefined" || (document.visibilityState === "visible" && document.hasFocus());
-const RETRY_MS = [5_000, 15_000, 30_000, 60_000];
-/** The account signed in right now in this browser (undefined when it cannot be read: then nothing is marked). */
-async function currentUserId(supabase: { auth?: { getSession?: () => Promise<{ data: { session: { user?: { id?: string } } | null } }> } }): Promise<string | null | undefined> {
-  try { const r = await supabase.auth?.getSession?.(); return r ? (r.data.session?.user?.id ?? null) : undefined; } catch { return undefined; }
-}
 
 const signature = (rows: Msg[]) => rows.map((r) => `${r.id}:${r.deleted ? 1 : 0}${r.blocked ? 1 : 0}`).join(",");
 
@@ -57,106 +47,25 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
   // a new copy of the thread (poll or reload) closes a menu whose message can no longer be reported
   const closeStaleMenu = (rows: Msg[]) => setMenuFor((open) => (open && rows.some((m) => m.id === open && canReport(m, meId)) ? open : null));
 
-  // Every copy of the thread (poll, reload, check after a send) goes through apply(): copies are applied in the order
-  // they were ASKED for, so a slow, older answer never replaces a newer one (review of #285, finding 5), and a copy
-  // whose highest number is below what is shown is ignored (numbers only grow; an older snapshot cannot be newer).
-  const asked = useRef(0);
-  const applied = useRef(0);
-  const fetchThread = async () => { const n = ++asked.current; const { rows } = await loadThread(createClient(), matchId); return { n, rows }; };
-  const apply = (n: number, rows: Msg[] | null): boolean => {
-    if (!rows || n < applied.current) return false;
-    applied.current = n;
-    setMsgs((cur) => (signature(cur) === signature(rows) || shownUpTo(rows) < shownUpTo(cur) ? cur : rows));
-    closeStaleMenu(rows);
-    return true;
-  };
-
   // poll the whole thread every 5 s, not just what is newer: a message deleted further up
   // would never come back through an incremental read (boring and reliable; realtime can replace it later)
-  // (0121: the thread now carries sequence numbers; the page's first copy already has them)
   useEffect(() => {
     let alive = true;
-    const poll = async () => { const { n, rows } = await fetchThread(); if (alive) apply(n, rows); };
-    const id = setInterval(poll, 5000);
+    const id = setInterval(async () => {
+      const { data, error } = await createClient().rpc("match_messages_list", { p_match: matchId, p_after: null });
+      if (!alive || error || !data) return;
+      const rows = data as Msg[];
+      setMsgs((cur) => (signature(cur) === signature(rows) ? cur : rows));
+      setMenuFor((open) => (open && rows.some((m) => m.id === open && canReport(m, meId)) ? open : null));
+    }, 5000);
     return () => { alive = false; clearInterval(id); };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matchId, meId]);
-
-  // 0121 read-through (Paul, 6 Dec): opening the game does not read its chat; SEEING the end of the thread does, up to
-  // the highest number shown: a message that arrived meanwhile has a higher number and stays unread.
-  // Review of #285 (finding 2): "seen" now needs ALL of: the end of this thread on screen; this browser tab visible AND
-  // focused (a background tab, or a window behind another, still polls and still lays out the thread, but nobody is
-  // looking); the account signed in right now is the one this page was opened for (another tab may have switched
-  // accounts); and the chat shown (not removed). A failed mark is retried while those still hold (5 s, 15 s, 30 s, then
-  // every 60 s), not only the next time the end is seen.
-  const markedUpTo = useRef(0);
-  const inflight = useRef(false);
-  const failures = useRef(0);
-  const [atEnd, setAtEnd] = useState(false);
-  const [active, setActive] = useState(pageActive);
-  const [retry, setRetry] = useState(0);
-  const [otherAccount, setOtherAccount] = useState(false);
-  useEffect(() => {
-    const el = bottom.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver((entries) => setAtEnd(entries.some((e) => e.isIntersecting)));
-    io.observe(el);
-    return () => io.disconnect();
-  }, []);
-  useEffect(() => {
-    const update = () => setActive(pageActive());
-    document.addEventListener("visibilitychange", update);
-    window.addEventListener("focus", update);
-    window.addEventListener("blur", update);
-    return () => { document.removeEventListener("visibilitychange", update); window.removeEventListener("focus", update); window.removeEventListener("blur", update); };
-  }, []);
-  const mounted = useRef(true);
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => { mounted.current = false; clearTimeout(retryTimer.current); }, []);
-  useEffect(() => {
-    const upto = shownUpTo(msgs);
-    if (!atEnd || !active || gone || otherAccount || inflight.current || upto <= markedUpTo.current) return;
-    inflight.current = true;
-    clearTimeout(retryTimer.current);
-    // the outcome is applied even if the thread changed meanwhile (a later run of this effect found it in flight and
-    // stepped aside); `retry` then runs the check again with whatever is shown by then
-    void (async () => {
-      const supabase = createClient();
-      const signedIn = await currentUserId(supabase);
-      if (signedIn !== meId) {
-        inflight.current = false;
-        if (mounted.current && signedIn !== undefined) { setOtherAccount(true); router.refresh(); }
-        return;
-      }
-      const r = await markThreadRead(supabase, matchId, upto);
-      inflight.current = false;
-      if (!mounted.current) return;
-      if (r.ok) {
-        failures.current = 0;
-        markedUpTo.current = Math.max(markedUpTo.current, upto);
-        window.dispatchEvent(new Event(NOTICES_READ_EVENT));   // the Messages count and the inbox follow
-        setRetry((x) => x + 1);   // a message shown meanwhile is marked next
-        return;
-      }
-      if (r.noAccess) return;   // no longer in the game: nothing to mark (the page shows it on its next refresh)
-      const wait = RETRY_MS[Math.min(failures.current++, RETRY_MS.length - 1)];
-      retryTimer.current = setTimeout(() => { if (mounted.current) setRetry((x) => x + 1); }, wait);
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atEnd, active, msgs, gone, otherAccount, retry, matchId, meId]);
-
-  // Keep the newest message in view ONLY inside the thread's own box, and only when the reader was already at its end.
-  // It used to scroll the page to the chat on every new message (scrollIntoView), so a background poll could bring the
-  // end on screen by itself. Never scrolls the page.
-  const box = useRef<HTMLDivElement>(null);
-  const stick = useRef(true);
-  const onScroll = () => { const b = box.current; if (b) stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 24; };
-  useEffect(() => { const b = box.current; if (b && stick.current) b.scrollTop = b.scrollHeight; }, [msgs.length]);
+  useEffect(() => { bottom.current?.scrollIntoView({ block: "nearest" }); }, [msgs.length]);
 
   // the whole thread again, now: after a block the server withholds that player's messages
   async function reload() {
-    const { n, rows } = await fetchThread();
-    apply(n, rows);
+    const { data, error } = await createClient().rpc("match_messages_list", { p_match: matchId, p_after: null });
+    if (!error && data) { setMsgs(data as Msg[]); closeStaleMenu(data as Msg[]); }
   }
   async function block(m: Msg): Promise<string | null> {
     const p = await blockPlayer((fn, args) => createClient().rpc(fn, args), m.profile_id);
@@ -184,12 +93,13 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
   }
 
   /** Does the thread hold exactly this message (id, sender, text)? null when the thread can't be read. */
-  async function findSent(id: string, body: string): Promise<{ sent: boolean; otherMessage: boolean; rows: Msg[]; n: number } | null> {
-    const { n, rows } = await fetchThread();
-    if (!rows) return null;
+  async function findSent(id: string, body: string): Promise<{ sent: boolean; otherMessage: boolean; rows: Msg[] } | null> {
+    const { data, error } = await createClient().rpc("match_messages_list", { p_match: matchId, p_after: null });
+    if (error || !data) return null;
+    const rows = data as Msg[];
     const m = rows.find((r) => r.id === id);
     const sent = !!m && m.profile_id === meId && m.body === body;   // a deleted message has empty text: never a match
-    return { sent, otherMessage: !!m && !sent, rows, n };
+    return { sent, otherMessage: !!m && !sent, rows };
   }
   async function send(e?: React.FormEvent) {
     e?.preventDefault();
@@ -209,7 +119,7 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
       // sent only if the thread holds exactly this message: this id, from me, with this text. Anything else is
       // not proof (another unique rule, an id that names someone else's message): the text stays, try again.
       const found = duplicate || retry ? await findSent(id, body) : null;
-      if (found?.sent) { apply(found.n, found.rows); }
+      if (found?.sent) { setMsgs(found.rows); closeStaleMenu(found.rows); }
       else {
         if (found?.otherMessage) outgoing.current = null;   // this id is taken by a different message: a new id next time
         setBusy(false);
@@ -254,7 +164,7 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
         </div>
         {finished && <button onClick={removeConversation} className="min-h-11 text-sm font-semibold text-danger">Delete conversation</button>}
       </div>
-      <div ref={box} onScroll={onScroll} className="flex max-h-[420px] min-h-[160px] flex-col gap-1.5 overflow-y-auto bg-paper px-3 py-4 text-[15px] lg:max-h-[480px] lg:px-5" aria-live="polite">
+      <div className="flex max-h-[420px] min-h-[160px] flex-col gap-1.5 overflow-y-auto bg-paper px-3 py-4 text-[15px] lg:max-h-[480px] lg:px-5" aria-live="polite">
         {msgs.length === 0 && <p className="m-auto max-w-[280px] text-center text-[14px] text-muted">No messages yet. Agree on balls, who brings what and where to meet.</p>}
         {msgs.map((x, i) => {
           const mine = x.profile_id === meId;

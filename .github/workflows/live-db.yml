@@ -8,8 +8,7 @@ name: Live database (production)
 #   apply            the chosen step: its preflight, then its migrations in ONE transaction (all or none), then its
 #                    postcheck. Needs a verified live backup from the last 12 hours (backup_run_id + backup_sha256).
 #   postcheck        read only: the chosen step's postcheck
-#   worker_check     read only: the deletion retry worker's heartbeat and open deletion records (counts only); needs
-#                    worker_expected (active or disabled) and fails when the database disagrees
+#   worker_check     read only: the deletion retry worker's heartbeat and open deletion records (counts only)
 #   demo_switch_check  read only: what the hide_demo_clubs switch currently does
 # What it never does: demo seed, smoke / cancel / api / browser tests, test accounts, the tester sign-in, switches,
 # undo / rollback, payment migrations (retired 0094–0098, now 0105–0110 and 0114), or anything on staging. Every check opens the session read only.
@@ -59,11 +58,6 @@ on:
         description: "apply only: the sha256 on that run's Kept line, checked against your two copies"
         type: string
         default: ""
-      worker_expected:
-        description: "worker_check only: active = the schedule should be running (fails on a missing or stale heartbeat); disabled = intentionally off (fails if the worker ran in the last 35 min). unset fails"
-        type: choice
-        options: [unset, active, disabled]
-        default: unset
 
 permissions: {}
 
@@ -252,9 +246,7 @@ jobs:
 
       - name: Deletion retry worker, read only (worker_check)
         if: inputs.action == 'worker_check'
-        env:
-          EXPECT: ${{ inputs.worker_expected }}
-        run: PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -v ON_ERROR_STOP=1 -v expect="$EXPECT" -f supabase/live/m86_worker_check.sql
+        run: PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -v ON_ERROR_STOP=1 -f supabase/live/m86_worker_check.sql
 
       - name: Demo-club switch, read only (demo_switch_check)
         if: inputs.action == 'demo_switch_check'
