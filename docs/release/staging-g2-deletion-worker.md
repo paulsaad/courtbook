@@ -1,22 +1,27 @@
 # G2 on staging: the deletion-retry worker, exact procedure (revised 5–6 Dec, overnight: R0 results, R1–R3 executable)
 
-## G2 status, 6 Dec 2026 (afternoon): OPEN, R1 done
+## G2 status, 6 Dec 2026 (late afternoon): R0–R3 PASSED; two final checks outstanding
 
-| Step | Result (Paul / ChatGPT, 6 Dec) |
+| Step | Result (Paul; independently verified by ChatGPT) |
 |---|---|
-| R0-f `m86_worker_check` `disabled` (workflow #308) | **PASS** |
-| R1 plain enable | **done** |
-| R2-3 `schedules inspect` | **active, no `activeUntil`**: permanence shown |
-| R2-1 first scheduled run (200) + worker check `active` | **to verify** |
-| R2-5 consecutive runs (≥ 4) + second worker check | **to verify** |
-| R3-d Sentry recovery, R3-a alert triggers, R3-b test email | **to verify** |
-| Cause | H1 (an enable with a 1-hour end) **strongly supported by the history, not conclusively established**; recorded as such. G2 does not depend on it: permanence is shown by R2-3 |
+| R0-f worker check `disabled` (workflow #308) | **PASS** |
+| R1 plain enable; R2-3 inspect | **active, no `activeUntil`** |
+| R2-1 / R2-5 scheduled runs | **3 consecutive successes**: 12:22, 12:37, 12:52 UTC |
+| Worker check `active` (workflow #309) | **PASS**: heartbeat 7.3 min, gate open, 0 pending deletions, 0 needing attention |
+| R3-d Sentry recovery | **recovered**; issue 71983886 resolved |
+| R3-a alert triggers | new issues, resolutions, escalations **and regressions** (the reopening case is covered) |
+| R3-b controlled email | **received**. Both Sentry projects route to the public contact mailbox; routine personal categories are off; important operational alerts are kept |
+| Cause of the 5 Dec stop | a 1-hour enable: strongly supported by the history, **not conclusively established**. Recorded as such; G2 does not depend on it |
 
-Next, in order: R2-1, R3-d, R3-a/R3-b, then R2-5 an hour later. Stop conditions unchanged. After G2 is accepted and
-#288 (which contains #252's worker check) is merged into `int/pilot-26nov-staging`, remove the `rel/g2-worker-check`
-environment rule (section below).
+**Outstanding before G2 is accepted:**
+1. **Continued operation:** a later `m86_worker_check` `active` (several hours after #309), with the heartbeat still under 35 min and the Vercel executions list showing no gap since 12:22 UTC.
+2. **Apple retention:** the 0112 sweep check, `apple_0112_postcheck` with P7 `0 overdue` (G2-6e).
 
-## G2 status, 6 Dec 2026 (overnight; superseded by the table above)
+After both, G2 is accepted. Then:
+- account-deletion device tests may resume (with separate approval);
+- once #289, which contains #252's worker check, is merged into `int/pilot-26nov-staging`, the `rel/g2-worker-check` environment rule is removed (section below).
+
+## G2 status, 6 Dec 2026 (overnight; superseded)
 
 **G2 is not accepted.** Account-deletion device tests stay paused until it is. No schedule change has been made since the stop at 5 Dec ~13:22 UTC, and none is made overnight.
 
