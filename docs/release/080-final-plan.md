@@ -805,7 +805,7 @@ The criteria are split by what we control.
 | Badge after a read on the other phone | iPhone within 10 s; A17 within 60 s; otherwise corrected at the next push or opening | TTL-0 syncs are not stored; Samsung may not run a closed app ([V4]) |
 | Clearing delivered notifications on the other phone | Within 60 s on the A17 if its background task runs; on iPhone at the next opening | Background execution limits |
 
-## 11. Outstanding defects and requirements register (revision 3)
+## 11. Outstanding defects and requirements register (revision 5)
 
 | # | Item | Source | Owner | Section | Dependencies | Status |
 |---|---|---|---|---|---|---|
@@ -820,12 +820,12 @@ The criteria are split by what we control.
 | X9 | **Profile-photo activation** | Paul | Paul + Main | §7 | (1) Vision billing protection: the 6b kill-switch decision; (2) Google Cloud project, API key and budget; (3) calibration on test images; (4) the 24-hour report rule; (5) privacy text and counsel; (6) staging switch; (7) device acceptance. **Not** dependent on 0.8.0 | Waiting on decision (1) |
 | X10 | **Club management access in the native app**: a separate review track, not in 0.8.0 scope. The app stays player-focused; an authorised management entry is to be considered after Main's permission audit | Paul | Aux + Main | project doc "Club management access in the native app" | Main's permission audit (C8 multi-club, C9 roles) | Separate |
 | X12 | **Security defect M1:** the app's player workflows ("Post a game" picker, booking details) show and can act on other players' bookings for staff and admin accounts | initial review of revision 3 | Aux (+ Main audit) | project doc "Security defect M1" | Paul's decision: fix in 0.8.0 (recommended) or a separate OTA | **Separate track**, not authorized |
-| X12 | **Website marks notices on page load:** the Bell page marks the latest 50 unread; a game page marks all its notices, join requests included (W1, W2) | Main's audit | Main | §2.4 | — | Planned, 0.8.0 |
-| X13 | Clients can still set `notifications.read_at` directly (a 0103 column grant), bypassing exact-version marking and provenance; no shipped client uses it | Main's audit | Main | §2.1 | stage-compat | Revoke in 0124 |
-| X14 | **Club owner and staff access: backend and website audit** (Main; database, RPCs, routes, Storage), complementing X10 | Paul, ChatGPT | Main | `docs/club/ACCESS-AUDIT.md` (PR #287) | Paul's review | Separate workstream; not in 0.8.0 |
+| X13 | **Website marks notices on page load:** the Bell page marks the latest 50 unread; a game page marks all its notices, join requests included (W1, W2) | Main's audit | Main | §2.4 | — | Planned, 0.8.0 |
+| X14 | Clients can still set `notifications.read_at` directly (a 0103 column grant), bypassing exact-version marking and provenance; no shipped client uses it | Main's audit | Main | §2.1 | stage-compat | Revoke in 0124 |
+| X15 | **Club owner and staff access: backend and website audit** (Main; database, RPCs, routes, Storage), complementing X10 | Paul, ChatGPT | Main | `docs/club/ACCESS-AUDIT.md` (PR #287) | Paul's review | Separate workstream; not in 0.8.0 |
 | X11 | Launch items L1–L10 (legal pages, deletion, Apple revocation, store records, certificates, production roll-forward, Play testing, listing, age policy) | launch audit | Paul, Main, Aux | launch pack | various | Public-pilot gate, not 0.8.0 staging |
 
-## 12. Points with Main (revision 4: all answered)
+## 12. Points with Main (revision 5: all answered)
 | # | Point | Main's answer |
 |---|---|---|
 | 1 | Bell data | Corrected query in §2.1 (Europe/Stockholm; v3's +02:00 window would have missed both requests). Paul runs it; Main has no staging SQL access. **Supporting evidence only**; the cause cannot be proven retrospectively; read provenance closes this for the future |
