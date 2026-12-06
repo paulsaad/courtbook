@@ -9,7 +9,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { bookingDate, clubLocalToUtc, dayBounds, hhmm, moveTarget, nextDayStart, nowMs, shiftDate, slotTimes, todayIn, toMin, weekStart } from "@/lib/time";
 import { explainBookingError } from "@/lib/report";
-import { blockErrorText, friendlyError, settlement, SETTLEMENT_TEXT, STAFF_BOOKING_COLUMNS, type Block, type Booking, type Club, type Court } from "@/lib/types";
+import { blockErrorText, friendlyError, settlement, SETTLEMENT_TEXT, type Block, type Booking, type Club, type Court } from "@/lib/types";
 import { blockEndOptions, blockStartOptions, bookingSlotOptions, minToHhmm, pickSlots, type Busy } from "./durations";
 import { DESKTOP_QUERY, useDialog, useIsDesktop } from "@/components/useDialog";
 import { matchBookings, readPrefs, writePrefs } from "./findBooking";
@@ -38,7 +38,6 @@ type Taken = { court_id: string; start_at: string; end_at: string; status?: stri
  * payment. Kept apart from `bookings`, so they can never occupy the grid, the free-court counts, search or Print.
  */
 export type CancelledRow = { id: string; court_id: string; start_at: string; end_at: string; cancelled_at: string | null; name: string | null };
-const CANCELLED_COLUMNS = "id, court_id, guest_name, start_at, end_at, cancelled_at";
 
 /** A past customer of this club. Name and phone only — never a player account. */
 type Guest = { name: string; phone: string | null; last_at: string };
@@ -213,8 +212,8 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
     const seq = ++cancelledReq.current;
     const supabase = createClient();
     const { dayStart, dayEnd } = dayBounds(date, club.timezone);
-    const { data, error: e } = await supabase.from("bookings").select(CANCELLED_COLUMNS)
-      .eq("club_id", club.id).eq("status", "cancelled").not("court_id", "is", null).lt("start_at", dayEnd).gt("end_at", dayStart).order("start_at");
+    // M1 (0125): through desk_bookings, never the bookings table (0126 narrows its policy to the owner)
+    const { data, error: e } = await supabase.rpc("desk_cancelled_bookings", { p_club: club.id, p_from: dayStart, p_to: dayEnd });
     if (seq !== cancelledReq.current) return;
     const rows = (data ?? []) as { id: string; court_id: string; guest_name: string | null; start_at: string; end_at: string; cancelled_at: string | null }[];
     let names = new Map<string, string | null>();
@@ -241,8 +240,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
     const supabase = createClient();
     const { dayStart, dayEnd } = dayBounds(date, club.timezone);
     const [{ data: b, error: eb }, { data: k, error: ek }] = await Promise.all([
-      supabase.from("bookings").select(STAFF_BOOKING_COLUMNS)
-        .eq("club_id", club.id).or(`status.eq.confirmed,and(status.eq.pending,hold_expires_at.gt.${new Date().toISOString()})`).not("court_id", "is", null).lt("start_at", dayEnd).gt("end_at", dayStart).order("start_at"),
+      supabase.rpc("desk_bookings", { p_club: club.id, p_from: dayStart, p_to: dayEnd }),
       supabase.from("blocks").select("id, court_id, start_at, end_at, reason").eq("club_id", club.id).lt("start_at", dayEnd).gt("end_at", dayStart),
     ]);
     if (seq !== dayReq.current) return;                                  // a newer read owns the state now
@@ -302,10 +300,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
       const from = dayBounds(wkStart, club.timezone).dayStart;
       const to = dayBounds(shiftDate(wkStart, 6), club.timezone).dayEnd;
       const [{ data: b, error: eb }, { data: k, error: ek }] = await Promise.all([
-        supabase.from("bookings").select(STAFF_BOOKING_COLUMNS)
-          .eq("club_id", club.id).eq("court_id", weekCourt.id)
-          .or(`status.eq.confirmed,and(status.eq.pending,hold_expires_at.gt.${new Date().toISOString()})`)
-          .lt("start_at", to).gt("end_at", from).order("start_at"),
+        supabase.rpc("desk_bookings", { p_club: club.id, p_from: from, p_to: to, p_court: weekCourt.id }),
         supabase.from("blocks").select("id, court_id, start_at, end_at, reason")
           .eq("club_id", club.id).eq("court_id", weekCourt.id).lt("start_at", to).gt("end_at", from),
       ]);
@@ -337,10 +332,8 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
       const to = dayBounds(shiftDate(wkStart, 6), club.timezone).dayEnd;
       const ids = courtKey.split(",");
       const [{ data: b, error: eb }, { data: k, error: ek }] = await Promise.all([
-        supabase.from("bookings").select("court_id, start_at, end_at, status, hold_expires_at")
-          .eq("club_id", club.id).in("court_id", ids)
-          .or(`status.eq.confirmed,and(status.eq.pending,hold_expires_at.gt.${new Date().toISOString()})`)
-          .lt("start_at", to).gt("end_at", from),
+        // when each shown court is taken, nothing about who (desk_occupancy returns no id, name, phone or price)
+        supabase.rpc("desk_occupancy", { p_club: club.id, p_from: from, p_to: to, p_courts: ids }),
         supabase.from("blocks").select("court_id, start_at, end_at")
           .eq("club_id", club.id).in("court_id", ids).lt("start_at", to).gt("end_at", from),
       ]);
@@ -665,7 +658,9 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                       if (!changedElsewhere(message)) return false;
                       // read the booking again (with its contact, as the calendar shows it) and say what changed
                       const supabase = createClient();
-                      const { data, error: e } = await supabase.from("bookings").select(STAFF_BOOKING_COLUMNS).eq("id", id).maybeSingle();
+                      const res = await supabase.rpc("desk_booking", { p_booking: id });
+                      const e = res.error;
+                      const data = Array.isArray(res.data) ? res.data[0] ?? null : null;
                       const rows = !e && data ? await withContacts(supabase, club.id, [data as Record<string, unknown>]) : null;
                       const now = rows?.[0] ?? null;
                       const { text, stillActive } = describeChange(seen, now as Current | null, anyCourtName, club.timezone);
@@ -675,7 +670,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                       return true;
                     });
                 }}
-                onCancel={(clubCaused) => run(() => createClient().rpc("cancel_booking", { p_booking: sheet.booking.id, p_club_caused: clubCaused }),
+                onCancel={(clubCaused) => run(() => createClient().rpc("club_cancel_booking", { p_booking: sheet.booking.id, p_club_caused: clubCaused }),
                   undefined, { find: (db) => landed.status(db, sheet.booking.id, "cancelled"), shows: "this booking as cancelled" })}
                 onNoShow={() => run(() => createClient().rpc("mark_no_show", { p_booking: sheet.booking.id }),
                   undefined, { find: (db) => landed.status(db, sheet.booking.id, "no_show"), shows: "this booking as a no-show" })}

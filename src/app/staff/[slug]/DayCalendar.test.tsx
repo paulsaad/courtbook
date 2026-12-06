@@ -37,7 +37,18 @@ vi.mock("@/lib/supabase/client", () => ({
         handler({ table, filters }).then(res, rej);
       return b;
     },
-    rpc: (fn: string, args: unknown) => rpcImpl(fn, args),
+    // M1 (0125): the desk reads bookings through functions; they answer from the same programmed `handler`, as a
+    // "bookings" query whose filters are the function's arguments (rpc names which function was called)
+    rpc: (fn: string, args: unknown) => {
+      const a = (args ?? {}) as Record<string, unknown>;
+      // lazy, like the real client's builder: the query runs when it is awaited, not when it is built
+      const lazy = (q: Query) => ({ then: (res: (v: Resp) => unknown, rej?: (e: unknown) => unknown) => handler(q).then(res, rej) });
+      if (fn === "desk_bookings") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, ...(a.p_court ? { court_id: a.p_court } : {}) } });
+      if (fn === "desk_occupancy") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, court_id: a.p_courts } });
+      if (fn === "desk_cancelled_bookings") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, status: "cancelled" } });
+      if (fn === "desk_booking") return lazy({ table: "bookings", filters: { rpc: fn, id: a.p_booking } });
+      return rpcImpl(fn, args);
+    },
     auth: { getUser: async () => ({ data: { user: { id: "staff-1" } } }) },
   }),
 }));
@@ -1525,8 +1536,11 @@ describe("Phase I-2c: All courts week (desktop)", () => {
     for (const q of all) {
       expect(q.filters.court_id).toEqual([courtA.id, courtB.id]);
       expect(q.filters.club_id).toBe(club.id);
-      expect(String(q.filters.select)).not.toMatch(/guest|player|phone|price|reason/);
     }
+    // bookings: desk_occupancy, whose fixed columns are court, start, end, status and hold expiry only (no id, name,
+    // phone or price: checked in supabase/tests/m1/m1.sh); blocks: the columns asked for
+    expect(all.find((q) => q.table === "bookings")!.filters.rpc).toBe("desk_occupancy");
+    expect(String(all.find((q) => q.table === "blocks")!.filters.select)).not.toMatch(/guest|player|phone|price|reason/);
     expect(rpc.mock.calls.map((c) => (c as unknown[])[0])).not.toContain("club_booking_contacts");
     // and no single-court week read was made for the first court on the way
     expect(seen.some((q) => q.filters.court_id === courtA.id)).toBe(false);

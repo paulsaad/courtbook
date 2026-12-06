@@ -19,6 +19,7 @@ type Q = { table: string; filters: Record<string, unknown>; single: boolean };
 const db = vi.hoisted(() => ({
   day: [] as unknown[],                       // what the day read returns
   found: null as null | boolean | "fail",     // what a landed check finds
+  foundStatus: "cancelled" as string,         // the status desk_booking reports when found
   checks: [] as Record<string, unknown>[],    // the landed checks made (their filters)
   dayReads: 0,
   dayFail: false,
@@ -45,8 +46,21 @@ vi.mock("@/lib/supabase/client", () => ({
       };
       return b;
     },
-    rpc: async (fn: string) => (["staff_book", "staff_block", "cancel_booking", "move_booking_priced", "mark_no_show"].includes(fn)
-      ? db.rpc.shift() ?? { data: null, error: null } : { data: [], error: null }),
+    rpc: async (fn: string, args?: Record<string, unknown>) => {
+      if (["staff_book", "staff_block", "club_cancel_booking", "move_booking_priced", "mark_no_show"].includes(fn)) return db.rpc.shift() ?? { data: null, error: null };
+      // M1 (0125): the day read and the landed checks go through the desk functions
+      if (fn === "desk_bookings") {
+        db.dayReads++;
+        return db.dayFail ? { data: null, error: { message: "TypeError: Failed to fetch" } } : { data: db.day, error: null };
+      }
+      if (fn === "desk_walk_in_landed" || fn === "desk_booking") {
+        db.checks.push({ rpc: fn, ...args });
+        if (db.found === "fail") return { data: null, error: { message: "TypeError: Failed to fetch" } };
+        if (fn === "desk_walk_in_landed") return { data: !!db.found, error: null };
+        return { data: db.found ? [{ id: args?.p_booking, status: db.foundStatus }] : [], error: null };
+      }
+      return { data: [], error: null };
+    },
     auth: { getUser: async () => ({ data: { user: { id: "staff-1" } } }) },
   }),
 }));
@@ -95,7 +109,8 @@ describe("desk: a lost answer is resolved by reading the calendar (R1, with Paul
     expect(screen.queryByText(/taken|went wrong/)).toBeNull();
     expect(screen.getAllByText(/Walk-in Ali/).length).toBeGreaterThan(0);
     noFalseCertainty();
-    expect(db.checks.at(-1)).toMatchObject({ table: "bookings", court_id: "court-a", start_at: "2026-11-12T08:00:00.000Z", end_at: "2026-11-12T09:00:00.000Z", status: "confirmed", source: "staff", guest_name: "Walk-in Ali" });
+    // M1 (0125): desk_walk_in_landed checks court, start, end, confirmed, source staff and the guest name in the database
+    expect(db.checks.at(-1)).toMatchObject({ rpc: "desk_walk_in_landed", p_court: "court-a", p_start: "2026-11-12T08:00:00.000Z", p_end: "2026-11-12T09:00:00.000Z", p_guest_name: "Walk-in Ali" });
   });
 
   it("(A1) two desks enter the same walk-in; the other desk's was saved and this one is refused: the calendar's booking is shown, never as this desk's success", async () => {
@@ -165,7 +180,8 @@ describe("desk: a lost answer is resolved by reading the calendar (R1, with Paul
     expect(notice()).toContain("the calendar now shows this booking as cancelled");
     expect(screen.queryByText(/no longer active|went wrong/)).toBeNull();
     noFalseCertainty();
-    expect(db.checks.at(-1)).toMatchObject({ table: "bookings", id: b.id, status: "cancelled" });
+    // M1 (0125): the booking is read through desk_booking and its status compared here
+    expect(db.checks.at(-1)).toMatchObject({ rpc: "desk_booking", p_booking: b.id });
   });
 
   it("(b2) a retried cancel refused 'no longer active' (cancelled by then, by this desk or another): the state is shown", async () => {
