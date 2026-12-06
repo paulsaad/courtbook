@@ -11,33 +11,44 @@ import { GAME_WRITES_AVAILABLE } from "./gameActions";
 /**
  * Game chat (docs/m3/03-journeys.md J8; 05-architecture.md §5.4) on the existing database:
  *  - who: the organiser and accepted players (is_match_member — row-level security on read and write);
- *  - read: match_messages_list(p_match, p_after); deleted messages come back empty with deleted = true;
+ *  - read (0121, Main's contract): conversation_messages(p_match, p_after_seq, p_before_seq, p_limit), each message with
+ *    its sequence number, assigned per game in COMMIT order: having number N means having every message up to N, so
+ *    "read up to N" (mark_conversation_read) is exact. Deleted and blocked messages come back blanked;
  *  - send: an insert into match_messages with an id made on the phone, so a retry after a lost
  *    answer can never make a second message (the second insert hits the primary key);
  *  - the server stamps created_at and limits each sender to 30 messages per game per 10 minutes
  *    (0072 chat guard: slow_down), and refuses messages in a cancelled game (match_cancelled);
  *  - delete own: delete_match_message (soft: the thread stays readable).
- * Polling every 4 s with a 10 s overlap (a message stamped earlier can commit after a newer one was
- * read), de-duplicated by id; a full reload every 60 s, on opening and when the app comes back
- * (deletions of older messages have no newer stamp). No Realtime.
+ * Polling every 4 s for the messages after the highest number on screen (no time overlap needed: numbers follow commit
+ * order), de-duplicated by id; a full reload every 60 s, on opening and when the app comes back (deletions of older
+ * messages change no number). No Realtime.
  */
 
 /** On where the chat guard (0072) is applied, like the other game writes: the staging database. */
 export const CHAT_AVAILABLE = GAME_WRITES_AVAILABLE;
 
 export const POLL_MS = 4_000;
-export const OVERLAP_MS = 10_000;
+/** A full reload reads the newest page and older pages while they are full, up to FULL_PAGES pages of PAGE. */
+export const PAGE = 200;
+export const FULL_PAGES = 5;
 export const FULL_RELOAD_MS = 60_000;
 export const MESSAGE_MAX = 1000;
 export const COUNTER_FROM = 900;
 
-export type ServerMessage = { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted: boolean; /** M3-S: the reader blocked the sender (text withheld) */ blocked?: boolean };
-export type ChatMessage = ServerMessage & { local?: "sending" | "failed" };
+export type ServerMessage = { id: string; seq: number; profile_id: string; name: string | null; body: string; created_at: string; deleted: boolean; /** M3-S: the reader blocked the sender (text withheld) */ blocked?: boolean };
+/** A message still on its way (local) has no number yet. */
+export type ChatMessage = Omit<ServerMessage, "seq"> & { seq?: number; local?: "sending" | "failed" };
 export type ChatData = { messages: ChatMessage[]; fullAt: number };
 
 export const chatKey = (id: string) => ["chat", id] as const;
 
-const byTime = (a: ChatMessage, b: ChatMessage) => (a.created_at === b.created_at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.created_at < b.created_at ? -1 : 1);
+// server messages by their number (commit order); messages on their way after them, by time
+const byTime = (a: ChatMessage, b: ChatMessage) => {
+  if (a.seq != null && b.seq != null) return a.seq - b.seq;
+  if (a.seq != null) return -1;
+  if (b.seq != null) return 1;
+  return a.created_at === b.created_at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.created_at < b.created_at ? -1 : 1;
+};
 
 /**
  * Merge a server read into what is on screen. A full read is the truth for every server row (a
@@ -52,21 +63,58 @@ export function mergeMessages(current: ChatMessage[], incoming: ServerMessage[],
   return [...seen.values()].sort(byTime);
 }
 
-/** The newest server stamp, minus the overlap: where the next incremental read starts. */
-export function cursorFor(messages: ChatMessage[]): string | null {
-  const newest = messages.filter((m) => !m.local).at(-1);
-  return newest ? new Date(Date.parse(newest.created_at) - OVERLAP_MS).toISOString() : null;
+/**
+ * The highest message number on screen: where the next read starts, and what the chat may mark read up to. Every
+ * message up to it is on screen (a full read is the newest pages without gaps; each later read takes everything after
+ * the highest number). Null when no server message is shown.
+ */
+export function highestSeq(messages: ChatMessage[] | undefined): number | null {
+  let top: number | null = null;
+  for (const m of messages ?? []) if (!m.local && typeof m.seq === "number" && (top === null || m.seq > top)) top = m.seq;
+  return top;
 }
 
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 const defaultRpc: Rpc = (fn, args) => supabase.rpc(fn, args);
 
-export async function readChat(matchId: string, prev: ChatData | undefined, now = Date.now(), rpc: Rpc = defaultRpc): Promise<ChatData> {
-  const full = !prev || now - prev.fullAt >= FULL_RELOAD_MS;
-  const after = full ? null : cursorFor(prev!.messages);
-  const { data, error } = await rpc("match_messages_list", { p_match: matchId, p_after: after });
-  if (error) throw error;
+function parseRows(data: unknown): ServerMessage[] {
   const rows = (data ?? []) as ServerMessage[];
+  for (const r of rows) if (typeof r?.seq !== "number" || typeof r?.id !== "string") throw new Error("conversation_messages: unexpected answer");
+  return rows;
+}
+
+export async function readChat(matchId: string, prev: ChatData | undefined, now = Date.now(), rpc: Rpc = defaultRpc): Promise<ChatData> {
+  const after = prev ? highestSeq(prev.messages) : null;
+  const full = !prev || now - prev.fullAt >= FULL_RELOAD_MS;
+  let rows: ServerMessage[] = [];
+  if (!full && after === null) {
+    // nothing numbered on screen yet (an empty chat, or only my own message just sent): the newest page, added to it
+    const { data, error } = await rpc("conversation_messages", { p_match: matchId, p_after_seq: null, p_before_seq: null, p_limit: PAGE });
+    if (error) throw error;
+    rows = parseRows(data);
+  } else if (full) {
+    // the newest page, then older pages while they are full (no gap: each page ends where the next begins)
+    let before: number | null = null;
+    for (let i = 0; i < FULL_PAGES; i++) {
+      const { data, error } = await rpc("conversation_messages", { p_match: matchId, p_after_seq: null, p_before_seq: before, p_limit: PAGE });
+      if (error) throw error;
+      const page = parseRows(data);
+      rows = [...page, ...rows];
+      if (page.length < PAGE) break;
+      before = page[0].seq;
+    }
+  } else {
+    // everything after the highest number on screen, page by page until a short page
+    let from = after;
+    for (;;) {
+      const { data, error } = await rpc("conversation_messages", { p_match: matchId, p_after_seq: from, p_before_seq: null, p_limit: PAGE });
+      if (error) throw error;
+      const page = parseRows(data);
+      rows = [...rows, ...page];
+      if (page.length < PAGE) break;
+      from = page[page.length - 1].seq;
+    }
+  }
   return { messages: mergeMessages(prev?.messages ?? [], rows, full), fullAt: full ? now : prev!.fullAt };
 }
 

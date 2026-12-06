@@ -29,16 +29,16 @@ describe("the two counts are the server's (unread_notice_counts, Main's contract
   });
 });
 
-const seen = [{ id: "n1", created_at: "2026-12-05T20:00:00.1+00:00" }, { id: "n60", created_at: "2026-12-05T20:00:01+00:00" }];
+const seen = [{ id: "n1", rev: 1 }, { id: "n60", rev: 4 }];
 const deps = (o: Partial<MarkDeps> = {}) => ({
   unreadSeen: jest.fn(async () => seen),
-  markChat: jest.fn(async () => ({ marked: 1, newer: false })),
-  markSeen: jest.fn(async () => 2),
+  markChat: jest.fn(async () => ({ readSeq: 1, unread: false })),
+  markSeen: jest.fn(async () => ({ marked: 2, stale: [] as string[], unknown: [] as string[] })),
   generation: () => 1,
   ...o,
 }) as MarkDeps & { unreadSeen: jest.Mock; markChat: jest.Mock; markSeen: jest.Mock };
 
-describe("game and booking: the notices seen, the destination read again, exactly those marked (mark_notices_seen)", () => {
+describe("game and booking: the notices seen, the destination read again, exactly those (id, rev) marked (mark_notices_read_v)", () => {
   it.each(["game", "booking"] as const)("%s", async (scope) => {
     const qc = new QueryClient();
     const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
@@ -47,7 +47,7 @@ describe("game and booking: the notices seen, the destination read again, exactl
     expect(d.unreadSeen).toHaveBeenCalledWith("x1", scope);
     expect(d.unreadSeen.mock.invocationCallOrder[0]).toBeLessThan(refresh.mock.invocationCallOrder[0]);
     expect(refresh.mock.invocationCallOrder[0]).toBeLessThan(d.markSeen.mock.invocationCallOrder[0]);
-    expect(d.markSeen).toHaveBeenCalledWith(seen);          // ids WITH their stamps: a refreshed notice no longer matches
+    expect(d.markSeen).toHaveBeenCalledWith(seen);          // ids WITH their versions: a refreshed notice no longer matches
     expect(d.markChat).not.toHaveBeenCalled();
     expect(inv).toHaveBeenCalledWith({ queryKey: activityKey });
     expect(inv).toHaveBeenCalledWith({ queryKey: ["conversations"] });
@@ -62,6 +62,10 @@ describe("game and booking: the notices seen, the destination read again, exactl
     await expect(markGameRead(new QueryClient(), "m1", d, "game", { refresh: async () => false })).resolves.toBe("failed");
     await expect(markGameRead(new QueryClient(), "m1", d, "game", {})).resolves.toBe("not-shown");
     expect(d.markSeen).not.toHaveBeenCalled();
+  });
+  it("all of them refreshed since (stale): 'not-shown', left unread for the next read", async () => {
+    const d = deps({ markSeen: jest.fn(async () => ({ marked: 0, stale: ["n1", "n60"], unknown: [] })) });
+    await expect(markGameRead(new QueryClient(), "m1", d, "game", { refresh: async () => true })).resolves.toBe("not-shown");
   });
   it("the mark is refused: 'failed' (tried again), the cache untouched", async () => {
     const qc = new QueryClient(); const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
@@ -79,34 +83,35 @@ describe("game and booking: the notices seen, the destination read again, exactl
     await expect(markGameRead(new QueryClient(), "m1", d2, "booking", { refresh: async () => { vis = false; return true; }, stillVisible: () => vis })).resolves.toBe("hidden");
     expect(d2.markSeen).not.toHaveBeenCalled();
   });
-  it("the live queries: own unread notices of that destination except chat, with stamps; then mark_notices_seen", async () => {
+  it("the live queries: own unread notices of that destination except chat, with versions; then mark_notices_read_v", async () => {
     const calls: unknown[][] = [];
     const chain: Record<string, unknown> = {};
     for (const k of ["select", "eq", "neq"]) chain[k] = (...a: unknown[]) => { calls.push([k, ...a]); return chain; };
     chain.is = async (...a: unknown[]) => { calls.push(["is", ...a]); return { data: seen, error: null }; };
     mockFrom.mockReturnValue(chain);
-    mockRpc.mockResolvedValue({ data: 2, error: null });
+    mockRpc.mockResolvedValue({ data: { marked: 2, stale: [], unknown: [] }, error: null });
     await markGameRead(new QueryClient(), "b1", undefined, "booking", { refresh: async () => true });
-    expect(calls).toEqual([["select", "id, created_at"], ["eq", "booking_id", "b1"], ["neq", "kind", "match_message"], ["is", "read_at", null]]);
-    expect(mockRpc).toHaveBeenCalledWith("mark_notices_seen", { p_seen: seen });
+    expect(calls).toEqual([["select", "id, rev"], ["eq", "booking_id", "b1"], ["neq", "kind", "match_message"], ["is", "read_at", null]]);
+    expect(mockRpc).toHaveBeenCalledWith("mark_notices_read_v", { p_items: seen });
     calls.length = 0;
     await markGameRead(new QueryClient(), "m1", undefined, "game", { refresh: async () => true });
     expect(calls[1]).toEqual(["eq", "match_id", "m1"]);
-    expect(mockRpc).not.toHaveBeenCalledWith("mark_notices_read_for", expect.anything());   // all-kinds, refresh-unsafe: not used
+    for (const retired of ["mark_notices_read_for", "mark_notifications_read"]) expect(mockRpc).not.toHaveBeenCalledWith(retired, expect.anything());
   });
 });
 
 describe("Activity's own marking", () => {
   it("updates the list at once and reads the counts again; a refusal changes nothing", async () => {
     const qc = new QueryClient();
-    qc.setQueryData<Notice[]>(activityKey, [{ id: "a", kind: "join_request", match_id: "m1", body: "", created_at: "", read_at: null }]);
+    qc.setQueryData<Notice[]>(activityKey, [{ id: "a", kind: "join_request", match_id: "m1", body: "", created_at: "", read_at: null, rev: 1 }]);
     const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
-    await expect(markRead(qc, ["a"], (async () => ({ error: null })) as never)).resolves.toBe(true);
+    await expect(markRead(qc, [{ id: "a", rev: 1 }], (async () => ({ data: { marked: 1, stale: [], unknown: [] }, error: null })) as never)).resolves.toBe(true);
     expect(qc.getQueryData<Notice[]>(activityKey)![0].read_at).not.toBeNull();
     expect(inv).toHaveBeenCalledWith({ queryKey: unreadKey });
     expect(inv).toHaveBeenCalledWith({ queryKey: ["conversations"] });
     inv.mockClear();
-    await expect(markRead(qc, ["a"], (async () => ({ error: { message: "x" } })) as never)).resolves.toBe(false);
+    await expect(markRead(qc, [{ id: "a", rev: 1 }], (async () => ({ data: null, error: { message: "x" } })) as never)).resolves.toBe(false);
+    await expect(markRead(qc, [{ id: "a", rev: 1 }], (async () => ({ data: { marked: "1" }, error: null })) as never)).resolves.toBe(false);   // malformed
     expect(inv).not.toHaveBeenCalled();
   });
 });

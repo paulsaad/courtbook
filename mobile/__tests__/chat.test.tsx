@@ -22,39 +22,66 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import {
-  chatRows, composerState, cursorFor, dayLabel, FULL_RELOAD_MS, mergeMessages, newMessageId, OVERLAP_MS, readChat, sendFailure, sendMessage,
+  chatRows, composerState, dayLabel, FULL_RELOAD_MS, highestSeq, mergeMessages, newMessageId, PAGE, readChat, sendFailure, sendMessage,
   type ChatMessage, type ServerMessage,
 } from "../lib/chat";
 import { gameKeys } from "../lib/games";
 import Chat from "../app/chat/[id]";
 import type { GameDetail } from "../lib/gameTypes";
 
-const msg = (id: string, at: string, o: Partial<ServerMessage> = {}): ServerMessage => ({ id, profile_id: "nour", name: "Nour", body: `text ${id}`, created_at: at, deleted: false, ...o });
+// 0121: every server message has its number (commit order); here derived from the time unless given
+const msg = (id: string, at: string, o: Partial<ServerMessage> = {}): ServerMessage => ({ id, seq: Math.floor(Date.parse(at) / 1000) % 10_000_000, profile_id: "nour", name: "Nour", body: `text ${id}`, created_at: at, deleted: false, ...o });
 const qc = () => new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
 
 describe("reading: nothing lost, nothing doubled", () => {
-  it("an incremental read adds and de-duplicates; order is (time, id)", () => {
-    const cur = [msg("a", "2026-11-20T10:00:00Z"), msg("b", "2026-11-20T10:00:05Z")];
-    const out = mergeMessages(cur, [msg("b", "2026-11-20T10:00:05Z"), msg("c", "2026-11-20T10:00:03Z")], false);
-    expect(out.map((m) => m.id)).toEqual(["a", "c", "b"]);
+  it("an incremental read adds and de-duplicates; order is the server's number (commit order), not the time", () => {
+    const cur = [msg("a", "2026-11-20T10:00:00Z", { seq: 1 }), msg("b", "2026-11-20T10:00:05Z", { seq: 3 })];
+    // c was stamped before b but committed after it: number 4
+    const out = mergeMessages(cur, [msg("b", "2026-11-20T10:00:05Z", { seq: 3 }), msg("c", "2026-11-20T10:00:03Z", { seq: 4 })], false);
+    expect(out.map((m) => m.id)).toEqual(["a", "b", "c"]);
   });
-  it("a full read is the truth: a deleted message becomes deleted; a message still sending stays", () => {
-    const local: ChatMessage = { ...msg("x", "2026-11-20T10:01:00Z", { profile_id: "me" }), local: "sending" };
+  it("a full read is the truth: a deleted message becomes deleted; a message still sending stays, after the server's", () => {
+    const local: ChatMessage = { id: "x", profile_id: "me", name: "Me", body: "hi", created_at: "2026-11-20T09:00:00Z", deleted: false, local: "sending" };
     const out = mergeMessages([msg("a", "2026-11-20T10:00:00Z"), local], [msg("a", "2026-11-20T10:00:00Z", { body: "", deleted: true })], true);
     expect(out).toEqual([expect.objectContaining({ id: "a", deleted: true }), expect.objectContaining({ id: "x", local: "sending" })]);
   });
-  it("the next read starts 10 s before the newest message the server returned", () => {
-    expect(cursorFor([msg("a", "2026-11-20T10:00:30Z")])).toBe(new Date(Date.parse("2026-11-20T10:00:30Z") - OVERLAP_MS).toISOString());
-    expect(cursorFor([])).toBeNull();
+  it("the highest number on screen: where the next read starts and what may be marked read; never a message still sending", () => {
+    expect(highestSeq([msg("a", "2026-11-20T10:00:30Z", { seq: 7 }), msg("b", "2026-11-20T10:00:10Z", { seq: 9 })])).toBe(9);
+    expect(highestSeq([{ id: "x", profile_id: "me", name: null, body: "", created_at: "2026-11-20T11:00:00Z", deleted: false, local: "sending" }])).toBeNull();
+    expect(highestSeq(undefined)).toBeNull();
   });
-  it("full read when opening and every 60 s; incremental in between", async () => {
-    const rpc = jest.fn(async () => ({ data: [msg("a", "2026-11-20T10:00:30Z")], error: null }));
+  it("full read when opening and every 60 s; in between, everything after the highest number", async () => {
+    const rpc = jest.fn(async () => ({ data: [msg("a", "2026-11-20T10:00:30Z", { seq: 12 })], error: null }));
     const first = await readChat("m1", undefined, 1_000_000, rpc);
-    expect(rpc).toHaveBeenLastCalledWith("match_messages_list", { p_match: "m1", p_after: null });
+    expect(rpc).toHaveBeenLastCalledWith("conversation_messages", { p_match: "m1", p_after_seq: null, p_before_seq: null, p_limit: PAGE });
     await readChat("m1", first, 1_000_000 + 4_000, rpc);
-    expect(rpc).toHaveBeenLastCalledWith("match_messages_list", { p_match: "m1", p_after: "2026-11-20T10:00:20.000Z" });
+    expect(rpc).toHaveBeenLastCalledWith("conversation_messages", { p_match: "m1", p_after_seq: 12, p_before_seq: null, p_limit: PAGE });
     await readChat("m1", first, 1_000_000 + FULL_RELOAD_MS, rpc);
-    expect(rpc).toHaveBeenLastCalledWith("match_messages_list", { p_match: "m1", p_after: null });
+    expect(rpc).toHaveBeenLastCalledWith("conversation_messages", { p_match: "m1", p_after_seq: null, p_before_seq: null, p_limit: PAGE });
+  });
+  it("full pages are followed without a gap (older pages on a full read, newer pages on an incremental one)", async () => {
+    const page = (from: number) => Array.from({ length: PAGE }, (_, i) => msg(`m${from + i}`, "2026-11-20T10:00:00Z", { seq: from + i }));
+    const rpc = jest.fn(async (_f: string, a: Record<string, unknown>) => ({ data: a.p_before_seq == null && a.p_after_seq == null ? page(201) : a.p_before_seq === 201 ? page(1).slice(1) : [], error: null }));
+    const full = await readChat("m1", undefined, 1, rpc as never);
+    expect(rpc).toHaveBeenCalledWith("conversation_messages", { p_match: "m1", p_after_seq: null, p_before_seq: 201, p_limit: PAGE });
+    expect(full.messages).toHaveLength(PAGE * 2 - 1);
+    expect(full.messages[0].seq).toBe(2);
+    expect(highestSeq(full.messages)).toBe(400);
+    const inc = jest.fn(async (_f: string, a: Record<string, unknown>) => ({ data: a.p_after_seq === 400 ? page(401) : a.p_after_seq === 600 ? [msg("z", "2026-11-20T10:00:00Z", { seq: 601 })] : [], error: null }));
+    const next = await readChat("m1", full, 2, inc as never);
+    expect(inc).toHaveBeenCalledWith("conversation_messages", { p_match: "m1", p_after_seq: 600, p_before_seq: null, p_limit: PAGE });
+    expect(highestSeq(next.messages)).toBe(601);
+  });
+  it("my message just sent (no number yet) is kept: the next read adds the newest page instead of replacing", async () => {
+    const mine: ChatMessage = { id: "x", profile_id: "me", name: "Me", body: "hi", created_at: "2026-11-20T10:00:00Z", deleted: false };
+    const rpc = jest.fn(async () => ({ data: [], error: null }));
+    const next = await readChat("m1", { messages: [mine], fullAt: 1_000 }, 2_000, rpc as never);
+    expect(rpc).toHaveBeenLastCalledWith("conversation_messages", { p_match: "m1", p_after_seq: null, p_before_seq: null, p_limit: PAGE });
+    expect(next.messages.map((m) => m.id)).toEqual(["x"]);
+  });
+  it("an answer without numbers is refused (never a guessed cursor)", async () => {
+    const rpc = jest.fn(async () => ({ data: [{ id: "a", body: "x" }], error: null }));
+    await expect(readChat("m1", undefined, 1, rpc as never)).rejects.toThrow(/unexpected/);
   });
 });
 
@@ -119,7 +146,7 @@ async function show(d: GameDetail, messages: ServerMessage[], has0074 = false) {
   q.setQueryData(gameKeys.detail("m1"), d, { updatedAt: Date.now() + 864e5 });
   q.setQueryData(["activity"], [], { updatedAt: Date.now() + 864e5 });
   (supabase.rpc as jest.Mock).mockImplementation(async (fn: string) => {
-    if (fn === "match_messages_list") return { data: messages, error: null };
+    if (fn === "conversation_messages") return { data: messages, error: null };
     if (fn === "match_detail") return { data: [d], error: null };
     if (fn === "my_account_status") return has0074 ? { data: "active", error: null } : { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
     if (fn === "my_rules_accepted") return { data: true, error: null };

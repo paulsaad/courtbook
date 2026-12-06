@@ -14,10 +14,11 @@ import { useOnline } from "../../lib/online";
 import { useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
 
-import { newestShown, useMarkGameRead } from "../../lib/activity";
+import { useMarkGameRead } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
+  highestSeq,
 } from "../../lib/chat";
 import { afterBlockChange, blockPlayer, reportContent, useAcceptRules, useRulesAccepted, useSafety, reportArgs } from "../../lib/safety";
 import { confirmBlock, ReportSheet, RulesSheet } from "../../components/game/SafetySheets";
@@ -52,9 +53,9 @@ export default function Chat() {
   const gameActions = useGameActions(id ?? "", { available: CHAT_AVAILABLE });
   // every unread notice of this game, on the server (not only the newest 50 loaded here), and the bell's count after
   // review 5 Dec: only while the chat is visible, after a read of it that succeeded during this visit, with the player
-  // still a member on a successful read of the game, and only what has been shown (up to the newest message loaded)
+  // still a member on a successful read of the game, and only what has been shown (up to the highest message number loaded; 0121)
   const shownOk = chat.status === "success" && game.status === "success" && member;
-  useMarkGameRead(id, { ok: shownOk, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), through: newestShown(chat.data?.messages) }, signedIn, "chat");
+  useMarkGameRead(id, { ok: shownOk, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), uptoSeq: highestSeq(chat.data?.messages) }, signedIn, "chat");
   const [text, setText] = useState("");
   // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
   // ended), it starts empty. The same account keeps its words.

@@ -5,7 +5,7 @@
  */
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockPush(...a), replace: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/games", useLocalSearchParams: () => ({}) }));
+jest.mock("expo-router", () => ({ router: { push: (...a: unknown[]) => mockPush(...a), replace: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/games", useLocalSearchParams: () => ({}), useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}), notificationAsync: jest.fn(async () => {}), NotificationFeedbackType: { Success: "success" } }));
 const mockSession = { current: { status: "signed-in", session: { user: { id: "me" } } } as unknown };
 jest.mock("../lib/session", () => ({ useSession: () => mockSession.current }));
@@ -320,35 +320,45 @@ describe("emulator screenshot route (test builds only)", () => {
 import { activityKey, markRead, type Notice } from "../lib/activity";
 import Activity from "../app/activity";
 
-describe("Activity marks notices read (mark_notifications_read, own rows)", () => {
+describe("Activity marks notices read (0121: mark_notices_read_v, the (id, rev) shown, own rows)", () => {
   const rows: Notice[] = [
-    { id: "n1", kind: "join_request", match_id: "g1", body: "Adam wants to join your match", created_at: "2026-11-19T09:55:00Z", read_at: null },
-    { id: "n2", kind: "match_message", match_id: "g2", body: "Rami: see you", created_at: "2026-11-19T09:00:00Z", read_at: null },
-    { id: "n3", kind: "player_left", match_id: "g1", body: "Joe left your match", created_at: "2026-11-18T09:00:00Z", read_at: "2026-11-18T10:00:00Z" },
+    { id: "n1", kind: "join_request", match_id: "g1", body: "Adam wants to join your match", created_at: "2026-11-19T09:55:00Z", read_at: null, rev: 1 },
+    { id: "n2", kind: "player_left", match_id: "g2", body: "Rami left", created_at: "2026-11-19T09:00:00Z", read_at: null, rev: 3 },
+    { id: "n3", kind: "player_left", match_id: "g1", body: "Joe left your match", created_at: "2026-11-18T09:00:00Z", read_at: "2026-11-18T10:00:00Z", rev: 1 },
   ];
   const rpc = supabase.rpc as jest.Mock;
-  beforeEach(() => { rpc.mockReset(); rpc.mockResolvedValue({ data: null, error: null }); mockSession.current = { status: "signed-in", session: { user: { id: "me" } } }; });
+  const answer = (o: { marked?: number; stale?: string[] } = {}) => ({ data: { marked: o.marked ?? 1, stale: o.stale ?? [], unknown: [] }, error: null });
+  beforeEach(() => { rpc.mockReset(); rpc.mockImplementation(async (fn: string) => (fn === "mark_notices_read_v" ? answer() : { data: null, error: null })); mockSession.current = { status: "signed-in", session: { user: { id: "me" } } }; });
 
-  it("marks exactly the given ids and clears them in the cache (badges drop at once)", async () => {
+  it("marks exactly the given (id, rev) and clears them in the cache (badges drop at once)", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
     qc.setQueryData(activityKey, rows);
-    await markRead(qc, ["n1"]);
-    expect(rpc).toHaveBeenCalledWith("mark_notifications_read", { p_ids: ["n1"] });
+    await markRead(qc, [{ id: "n1", rev: 1 }]);
+    expect(rpc).toHaveBeenCalledWith("mark_notices_read_v", { p_items: [{ id: "n1", rev: 1 }] });
     expect(qc.getQueryData<Notice[]>(activityKey)!.map((r) => !!r.read_at)).toEqual([true, false, true]);
+  });
+  it("a notice refreshed since it was shown (stale) stays unread, and the list is read again", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+    qc.setQueryData(activityKey, rows);
+    const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
+    rpc.mockResolvedValueOnce(answer({ marked: 0, stale: ["n2"] }));
+    await markRead(qc, [{ id: "n2", rev: 3 }]);
+    expect(qc.getQueryData<Notice[]>(activityKey)![1].read_at).toBeNull();
+    expect(inv).toHaveBeenCalledWith({ queryKey: activityKey });
   });
   it("a refused call changes nothing", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
     qc.setQueryData(activityKey, rows);
     rpc.mockResolvedValueOnce({ data: null, error: { message: "boom" } });
-    await markRead(qc, ["n1"]);
+    await markRead(qc, [{ id: "n1", rev: 1 }]);
     expect(qc.getQueryData<Notice[]>(activityKey)![0].read_at).toBeNull();
   });
   it("opening Activity marks the unread rows shown, once; they stay bold for this visit", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
     qc.setQueryData(activityKey, rows, { updatedAt: Date.now() + 86_400_000 });
     await render(wrap(<QueryClientProvider client={qc}><Activity /></QueryClientProvider>));
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("mark_notifications_read", { p_ids: ["n1", "n2"] }));
-    expect(rpc.mock.calls.filter((c) => c[0] === "mark_notifications_read")).toHaveLength(1);
+    await waitFor(() => expect(rpc).toHaveBeenCalledWith("mark_notices_read_v", { p_items: [{ id: "n1", rev: 1 }, { id: "n2", rev: 3 }] }));
+    expect(rpc.mock.calls.filter((c) => c[0] === "mark_notices_read_v")).toHaveLength(1);
     expect(screen.getByTestId("notice-n1").props.accessibilityLabel).toMatch(/^Unread\./);
     expect(screen.getByTestId("notice-n3").props.accessibilityLabel).not.toMatch(/^Unread\./);
   });

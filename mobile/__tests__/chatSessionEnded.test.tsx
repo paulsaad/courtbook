@@ -39,7 +39,7 @@ async function show(d: GameDetail = game) {
   q.setQueryData(gameKeys.detail("m1"), d, { updatedAt: Date.now() + 864e5 });
   q.setQueryData(["activity"], [], { updatedAt: Date.now() + 864e5 });
   (supabase.rpc as jest.Mock).mockImplementation(async (fn: string) => {
-    if (fn === "match_messages_list") return { data: [], error: null };
+    if (fn === "conversation_messages") return { data: [], error: null };
     if (fn === "match_detail") return { data: [d], error: null };
     if (fn === "my_rules_accepted") return { data: true, error: null };
     if (fn === "my_account_status") return { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
@@ -117,7 +117,7 @@ it("a report sheet left open across an account switch closes, and opens again em
   q.setQueryData(gameKeys.detail("m1"), game, { updatedAt: Date.now() + 864e5 });
   q.setQueryData(["activity"], [], { updatedAt: Date.now() + 864e5 });
   (supabase.rpc as jest.Mock).mockImplementation(async (fn: string) => {
-    if (fn === "match_messages_list") return { data: [{ id: "a", profile_id: "nour", name: "Nour", body: "hello", created_at: "2026-11-20T10:00:00Z", deleted: false }], error: null };
+    if (fn === "conversation_messages") return { data: [{ id: "a", seq: 1, profile_id: "nour", name: "Nour", body: "hello", created_at: "2026-11-20T10:00:00Z", deleted: false }], error: null };
     if (fn === "match_detail") return { data: [game], error: null };
     if (fn === "my_account_status") return { data: "active", error: null };
     if (fn === "my_rules_accepted") return { data: true, error: null };

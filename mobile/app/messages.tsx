@@ -15,8 +15,8 @@ import { color, font, radius, space, TOUCH } from "../lib/theme";
 
 /**
  * Messages (device test 5 Dec, decision: a central inbox, like MATCHi): every game conversation this player can open,
- * as the server lists them (my_conversations: organiser or accepted, not hidden; unread first, then the latest
- * activity; pages of 30 loaded as the list scrolls; lib/conversations.ts). The chat itself still checks access when
+ * as the server lists them (my_conversations, 0121: organiser or accepted, not hidden, not cancelled; newest activity
+ * first; pages of 30 loaded as the list scrolls; lib/conversations.ts). The chat itself still checks access when
  * opened. No message text here (notices carry none); opening a conversation marks its messages read on the server, so
  * every device and the Home count agree.
  */

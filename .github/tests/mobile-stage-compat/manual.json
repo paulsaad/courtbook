@@ -62,13 +62,13 @@
   "wrappers": [
    "rpc"
   ],
-  "why": "defaultRpc = supabase.rpc(fn, args); every rpc(\"fn\", {...}) in this file",
+  "why": "markNotices(items, rpc = (fn, args) => supabase.rpc(fn, args)): rpc(\"mark_notices_read_v\", { p_items }) (0121; markRead passes its optional test rpc through)",
   "calls": [
    {
     "kind": "rpc",
-    "fn": "mark_notifications_read",
+    "fn": "mark_notices_read_v",
     "keys": [
-     "p_ids"
+     "p_items"
     ],
     "admin": false
    }
@@ -115,13 +115,15 @@
   "wrappers": [
    "rpc"
   ],
-  "why": "defaultRpc; every rpc(\"fn\", {...}) in this file",
+  "why": "defaultRpc; every rpc(\"fn\", {...}) in this file (0121: conversation_messages by sequence number)",
   "calls": [
    {
     "kind": "rpc",
-    "fn": "match_messages_list",
+    "fn": "conversation_messages",
     "keys": [
-     "p_after",
+     "p_after_seq",
+     "p_before_seq",
+     "p_limit",
      "p_match"
     ],
     "admin": false
