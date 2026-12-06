@@ -47,3 +47,6 @@ notifications/conversations.sh
 confirmations/c0123.sh
 confirmations/c0123_undo.sh
 confirmations/c0123_controls.sh
+push/push.sh
+push/push_undo.sh
+push/push_controls.sh
