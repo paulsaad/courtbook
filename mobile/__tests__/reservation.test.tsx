@@ -3,10 +3,11 @@ jest.mock("expo-crypto", () => ({ randomUUID: () => `tok-${++mockToken}` }));
 // rpc behaves like a supabase-js query: a promise with setHeader (the reservation sets its own Authorization header);
 // the stored session is u1's, as after store.setUser("u1").
 const mockRpcInner = jest.fn();
+const mockLookup = jest.fn();   // my_booking_by_token (M1), the recovery read
 const mockHeaders: string[] = [];
 jest.mock("../lib/supabase", () => ({ supabase: {
   rpc: (...a: unknown[]) => {
-    const p = Promise.resolve(mockRpcInner(...a));
+    const p = Promise.resolve(a[0] === "my_booking_by_token" ? mockLookup(...a) : mockRpcInner(...a));
     return Object.assign(p, { setHeader(n: string, v: string) { mockHeaders.push(`${n}: ${v}`); return p; } });
   },
   from: jest.fn(),
@@ -24,12 +25,11 @@ import { PendingReservations, QUIET_MS, __useStoreForTests, realDeps, reservatio
 const rpc = mockRpcInner;
 const from = supabase.from as jest.Mock;
 const lost = () => Promise.resolve({ data: null, error: { message: "TypeError: Network request failed", code: "" } });
-const lookup = (result: unknown) => {
-  // the recovery read sets the owner's Authorization header and filters by player_id (#197 round 4)
-  const c: { select: () => unknown; eq: jest.Mock; setHeader: jest.Mock; maybeSingle: () => Promise<unknown> } = { select: () => c, eq: jest.fn(() => c), setHeader: jest.fn(() => c), maybeSingle: () => Promise.resolve(result) };
-  from.mockReturnValueOnce(c);
-  return c;
+const lookup = (result: { data: { id: string; status: string } | null; error: unknown }) => {
+  // the recovery read (M1: my_booking_by_token) sets the owner's Authorization header (#197 round 4); the row carries its owner
+  mockLookup.mockReturnValueOnce({ data: result.data ? [{ ...result.data, player_id: "u1" }] : [], error: result.error });
 };
+void from;
 const sel = (key = "court|16:30|90", clubId = "club"): Selection => ({
   key, mode: "at_desk", clubId, clubName: "Batroun Padel", timezone: "Asia/Beirut", courtId: "court", courtName: "Padel 1",
   date: "2026-11-15", start: "2026-11-15T14:30:00.000Z", minutes: 90, price: 45,
@@ -108,12 +108,12 @@ it("no answer, then back online: finds the booking by its token instead of assum
   expect(view.result.current.locked).toBe(true); // still showing exactly what was sent
   expect(view.result.current.problem).toBe(MESSAGES.uncertain);
   expect(onReserved).not.toHaveBeenCalled();
-  const c = lookup({ data: { id: "b7", status: "confirmed" }, error: null });
+  lookup({ data: { id: "b7", status: "confirmed" }, error: null });
+  mockHeaders.length = 0;
   await act(async () => { setNet(true); reservationsRecheck(); });
   await flush();
-  expect(c.eq).toHaveBeenCalledWith("client_token", "tok-1");
-  expect(c.eq).toHaveBeenCalledWith("player_id", "u1");
-  expect(c.setHeader).toHaveBeenCalledWith("Authorization", "Bearer jwt-u1");
+  expect(mockLookup).toHaveBeenCalledWith("my_booking_by_token", { p_token: "tok-1" });
+  expect(mockHeaders).toContain("Authorization: Bearer jwt-u1");
   expect(onReserved).toHaveBeenCalledWith("b7", "confirmed");
 }, 15_000);
 

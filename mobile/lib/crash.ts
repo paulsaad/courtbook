@@ -99,6 +99,8 @@ export const API_SEGMENTS = new Set([
   "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "accept_photo_rules", "unread_notice_count", "mark_notices_read_for", "my_coach_id", "player_photo", "remove_player_photo",
   // notification read state and the Messages inbox (Main's contract, #199, 5 Dec night)
   "unread_notice_counts", "mark_conversation_read", "mark_notices_read_v", "my_conversations", "conversation_messages",
+  // M1 (0.8.0, CONTRACT-080 §1): the player's own bookings through owner-only functions
+  "my_booking", "my_postable_bookings", "my_booking_payment", "my_bookings_money", "my_booking_by_token",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 

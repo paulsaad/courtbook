@@ -52,7 +52,7 @@ function clubsServer(...answers: Answer[]) {
 function loadedClient() {
   const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, staleTime: Infinity, retry: false } } });
   qc.setQueryData(["post-clubs"], CLUBS);
-  qc.setQueryData(["post-bookings"], BOOKINGS);
+  qc.setQueryData(["post-bookings", "me"], BOOKINGS);
   return qc;
 }
 async function show(ui: ReactNode, qc: QueryClient) {
@@ -115,7 +115,7 @@ it("after a post with no answer, a failed clubs refresh keeps 'couldn't confirm'
 it("a first load that fails is still an error page with Try again, and Try again shows the form", async () => {
   clubsServer(LOST, { data: [CLUB_ROW], error: null });
   const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
-  qc.setQueryData(["post-bookings"], BOOKINGS);
+  qc.setQueryData(["post-bookings", "me"], BOOKINGS);
   await show(<PostGame />, qc);
   expect(await screen.findByText("Try again")).toBeTruthy();
   expect(screen.queryByTestId("post-submit")).toBeNull();
