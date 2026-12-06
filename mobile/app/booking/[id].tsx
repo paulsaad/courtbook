@@ -10,6 +10,7 @@ import { Icon } from "../../components/Icon";
 import { Ticket, TicketRow } from "../../components/Ticket";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
+import { isNotOwner, NotYourBooking } from "../../components/NotYourBooking";
 import { useSession } from "../../lib/session";
 import { cancellation, refundRows, useBooking, useBookingMoney, usePayment } from "../../lib/bookings";
 import { directionsUrl } from "@shared/places";
@@ -77,8 +78,9 @@ export default function Booking() {
   if (q.isPending) return <Loading label="Loading your booking" />;
   // Only a first load that failed is an error page. A refresh that fails (including the re-read after a cancellation
   // with no answer) keeps the booking on screen, so "couldn't confirm" and Check now stay visible (overnight audit).
+  if (isNotOwner(q.error) || isNotOwner(pay.error)) return <NotYourBooking />;
   if (q.isError && !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  if (!b) return <Empty title="Booking not found" body="It isn't one of your bookings." action="Go to Bookings" onAction={() => router.dismissTo("/bookings")} />;
+  if (!b) return <NotYourBooking />;
 
   const tz = b.club.timezone;
   const minutes = Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000);
@@ -97,6 +99,8 @@ export default function Booking() {
   const cancelRow = bookingCancelRow(feeOnly && fee > 0, freeCancel, b.club.cancel_cutoff_hours, pay.data?.status === "paid");
 
   function confirmCancel() {
+    // M1: the account that confirms is the only one the cancellation may be sent for (checked again before sending)
+    const owner = session.status === "signed-in" ? session.session.user.id : null;
     const msg = deskLike
       ? freeCancel ? `Nothing was paid through ${APP_NAME}, so there is nothing to refund.` : "This is inside the cutoff. The club is expecting you, so let them know."
       : feeOnly
@@ -105,7 +109,7 @@ export default function Booking() {
       : freeCancel ? "You will be refunded in full." : "This is inside the cutoff: the payment is not refunded.";
     Alert.alert("Cancel this booking?", msg, [
       { text: "Keep it", style: "cancel" },
-      { text: "Yes, cancel", style: "destructive", onPress: () => void cancel.submit() },
+      { text: "Yes, cancel", style: "destructive", onPress: () => void cancel.submit(owner) },
     ]);
   }
 

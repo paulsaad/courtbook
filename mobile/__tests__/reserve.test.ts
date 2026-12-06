@@ -84,33 +84,37 @@ describe("reserve — answers that are not a refusal", () => {
   });
 });
 
-describe("findByToken", () => {
+describe("findByToken (M1: my_booking_by_token, CONTRACT-080 §1)", () => {
   const A = { userId: "u-a", token: "jwt-a" };
-  const from = supabase.from as jest.Mock;
-  const chain = (result: unknown) => {
-    const c: { select: () => unknown; eq: jest.Mock; setHeader: jest.Mock; maybeSingle: () => Promise<unknown> } = { select: () => c, eq: jest.fn(() => c), setHeader: jest.fn(() => c), maybeSingle: () => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result)) };
-    from.mockReturnValueOnce(c);
-    return c;
+  /** rpc answers once with a builder whose setHeader records the token, then resolves (or rejects) with `result`. */
+  const answer = (result: unknown) => {
+    const setHeader = jest.fn(() => (result instanceof Error ? Promise.reject(result) : Promise.resolve(result)));
+    rpc.mockReturnValueOnce({ setHeader });
+    return setHeader;
   };
   it("finds the booking the token made", async () => {
-    const c = chain({ data: { id: "b9", status: "confirmed" }, error: null });
+    answer({ data: [{ id: "b9", status: "confirmed", player_id: "u-a" }], error: null });
     expect(await findByToken("tok-1", A)).toEqual({ kind: "found", bookingId: "b9", status: "confirmed" });
-    expect(c.eq).toHaveBeenCalledWith("client_token", "tok-1");
+    expect(rpc).toHaveBeenCalledWith("my_booking_by_token", { p_token: "tok-1" });
   });
-  it("review of #197 (round 4): the read is the owner's own — its player_id and its token, never the shared session", async () => {
-    const c = chain({ data: null, error: null });
+  it("review of #197 (round 4): the read is the owner's own — its token, never the shared session; the answer's owner is checked", async () => {
+    const h = answer({ data: [], error: null });
     await findByToken("tok-1", A);
-    expect(c.eq).toHaveBeenCalledWith("player_id", "u-a");
-    expect(c.setHeader).toHaveBeenCalledWith("Authorization", "Bearer jwt-a");
+    expect(h).toHaveBeenCalledWith("Authorization", "Bearer jwt-a");
+    answer({ data: [{ id: "b9", status: "confirmed", player_id: "u-b" }], error: null });
+    expect(await findByToken("tok-1", A)).toEqual({ kind: "unreachable" });   // another account's row: never "found", never "absent"
   });
   it("'absent' only when the database answered", async () => {
-    chain({ data: null, error: null });
+    answer({ data: [], error: null });
     expect(await findByToken("t", A)).toEqual({ kind: "absent" });
-    chain({ data: null, error: { message: "TypeError: Network request failed", code: "" } });
+    answer({ data: null, error: { message: "TypeError: Network request failed", code: "" } });
     expect(await findByToken("t", A)).toEqual({ kind: "unreachable" });
-    chain(new TypeError("Network request failed"));
-    expect(await findByToken("t", A)).toEqual({ kind: "unreachable" });    chain({ data: null, error: { message: "JWT expired", code: "PGRST301" } });
+    answer(new TypeError("Network request failed"));
+    expect(await findByToken("t", A)).toEqual({ kind: "unreachable" });
+    answer({ data: null, error: { message: "JWT expired", code: "PGRST301" } });
     expect(await findByToken("t", A)).toEqual({ kind: "unreachable", auth: true }); // never "absent"
+    answer({ data: null, error: { message: "Could not find the function public.my_booking_by_token", code: "PGRST202" } });
+    expect(await findByToken("t", A)).toEqual({ kind: "unreachable" });   // a database before 0125: never "absent"
   });
 });
 

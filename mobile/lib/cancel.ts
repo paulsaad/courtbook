@@ -4,6 +4,7 @@ import { supabase } from "./supabase";
 import { classify } from "./errors";
 import { recoverFromAuthFailure } from "./authRecovery";
 import { limited } from "./reserve";
+import { useMyId } from "./bookings";
 
 export type CancelPhase = "idle" | "sending" | "uncertain" | "checking";
 
@@ -21,6 +22,12 @@ export const CANCEL_MESSAGES = {
  * timed out. `read` re-reads the booking: its status, or "unreachable".
  */
 export function useCancellation({ bookingId, read }: { bookingId: string; read: () => Promise<string | null | "unreachable"> }) {
+  // M1, account-bound: a cancellation belongs to the account that opened the booking and confirmed. If another account
+  // is signed in by the time it would be sent, nothing is sent; if it changes while the answer is on its way, the answer
+  // is not applied to this screen (the new account's screen reads its own data).
+  const me = useMyId();
+  const meRef = useRef(me);
+  meRef.current = me;
   const [phase, setPhase] = useState<CancelPhase>("idle");
   const [problem, setProblem] = useState<string | null>(null);
   const phaseRef = useRef<CancelPhase>("idle");
@@ -41,8 +48,9 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
     go("idle");
   }, []);
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (owner: string | null) => {
     if (phaseRef.current !== "idle") return;
+    if (!owner || meRef.current !== owner) return;   // another account now: nothing is sent
     if (!connectivity.reachableNow()) {
       setProblem(CANCEL_MESSAGES.offline);
       return;
@@ -55,6 +63,7 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
     } catch (thrown) {
       error = thrown;
     }
+    if (meRef.current !== owner) { go("idle"); return; }   // the account changed while waiting: not applied here
     if (!error) {
       go("idle");
       void readRef.current();

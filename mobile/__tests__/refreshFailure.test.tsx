@@ -23,6 +23,7 @@ import Booking from "../app/booking/[id]";
 import { CANCEL_MESSAGES } from "../lib/cancel";
 
 const rpc = supabase.rpc as jest.Mock;
+import { installM1Tables } from "./fixtures/m1Tables";
 const from = supabase.from as jest.Mock;
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
@@ -88,6 +89,7 @@ describe("Booking page", () => {
       chain.maybeSingle = async () => table === "payments" ? { data: null, error: null } : answers.length > 1 ? answers.shift()! : answers[0];
       return chain;
     });
+    installM1Tables(supabase as never);   // M1: my_booking and my_booking_payment answered from these tables
   }
   const bookingReads = () => from.mock.calls.filter(([t]) => t === "bookings").length;
 
@@ -106,11 +108,12 @@ describe("Booking page", () => {
 
   it("cancelling with no answer, and the check can't read the booking either: the booking, the 'couldn't confirm' message and Check now stay; Check now then shows Cancelled", async () => {
     mockParams.current = { id: "b1" };
+    // cancel_booking: no answer (by name: the booking reads go through rpc too since M1)
+    rpc.mockImplementation(async (fn: string) => { if (fn === "cancel_booking") throw new TypeError("Network request failed"); return undefined; });
     reads({ data: row(), error: null }, { data: null, error: LOST });       // loads, then the check's read fails
-    rpc.mockRejectedValueOnce(new TypeError("Network request failed"));     // cancel_booking: no answer
     jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => { buttons?.[1]?.onPress?.(); });
     const qc = await show(<Booking />);
-    const qcState = () => qc.getQueryState(["booking", "b1"])?.status;
+    const qcState = () => qc.getQueryState(["booking", "b1", "me"])?.status;   // key: booking, id, account (M1)
     expect(await screen.findByText("Batroun Padel Club")).toBeTruthy();
 
     fireEvent.press(screen.getByText("Cancel booking"));
