@@ -303,7 +303,11 @@ export async function markGameRead(qc: QueryClient, id: string, deps: MarkDeps =
     if (gen !== deps.generation()) return "switched";
     let r: { readSeq: number; unread: boolean };
     try { r = await deps.markChat(id, upto); } catch (e) {
-      if (e instanceof NoAccess) { if (gen === deps.generation()) afterMark(qc); return "no-access"; }   // the inbox drops it
+      if (e instanceof NoAccess) {
+        if (gen !== deps.generation()) return "switched";        // another account's answer: nothing to close here
+        afterMark(qc);                                            // counts and inbox read again (the inbox drops it)
+        return "no-access";                                       // the screen closes the chat (ReadProof.onNoAccess)
+      }
       return "failed";
     }
     if (gen !== deps.generation()) return "switched";             // done on the server; this cache is another account's
@@ -375,7 +379,11 @@ export function useScreenVisible() {
  * also as a member), `at` (when that read finished, this phone's clock, compared only with `since`), and per scope
  * `through` (chat) or `refresh` (game).
  */
-export type ReadProof = { ok: boolean; at: number; uptoSeq?: number | null; refresh?: () => Promise<boolean>; stillValid?: () => boolean };
+export type ReadProof = {
+  ok: boolean; at: number; uptoSeq?: number | null; refresh?: () => Promise<boolean>; stillValid?: () => boolean;
+  /** chat: the server refused the read-through (no_access): close the chat at once (review 6 Dec, #279 9ef1dd4f) */
+  onNoAccess?: () => void;
+};
 
 /**
  * On a game or chat screen: mark the game's notices read while the screen is visible, after a read made during this
@@ -393,6 +401,8 @@ export function useMarkGameRead(matchId: string | undefined, proof: ReadProof, s
   refresh.current = proof.refresh;
   const stillValid = useRef(proof.stillValid);
   stillValid.current = proof.stillValid;
+  const onNoAccess = useRef(proof.onNoAccess);
+  onNoAccess.current = proof.onNoAccess;
   const uptoSeq = scope === "chat" ? proof.uptoSeq ?? null : null;
   // one mark at a time per screen; a trigger during one runs again after it (never dropped); a failed mark is tried
   // again after 2 s, 8 s and 30 s while the screen stays visible (review 5 Dec)
@@ -415,6 +425,7 @@ export function useMarkGameRead(matchId: string | undefined, proof: ReadProof, s
     }).then((outcome) => {
       running.current = false;
       if (!mounted.current) return;
+      if (outcome === "no-access") { again.current = false; onNoAccess.current?.(); return; }   // never retried
       if (outcome === "failed" && failures.current < MARK_RETRY_MS.length) {
         const wait = MARK_RETRY_MS[failures.current++];
         clearTimeout(timer.current);

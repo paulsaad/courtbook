@@ -531,4 +531,40 @@ describe("no access: the server refuses the conversation", () => {
     expect(reads()).toBe(n);   // no more reading
     expect((supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === "mark_conversation_read")).toEqual([]);
   }, 20_000);
+  it("the read-through answers no_access: the chat closes at once — messages cleared, reading and marking stop, game, inbox and counts read again", async () => {
+    const q = await show(game, two);
+    await screen.findByText("newest");
+    const base = (supabase.rpc as jest.Mock).getMockImplementation()!;
+    (supabase.rpc as jest.Mock).mockImplementation(async (fn: string, a: unknown) => (fn === "mark_conversation_read"
+      ? { data: null, error: { message: "no_access" } } : base(fn, a)));   // the message read still answers (stale)
+    (supabase.rpc as jest.Mock).mockClear();
+    const inv = jest.spyOn(q, "invalidateQueries");
+    await act(async () => { screen.getByTestId("chat-list").props.onViewableItemsChanged({ viewableItems: [{ item: { kind: "msg", key: "b", m: two[1], owner: "me:m1" }, isViewable: true }], changed: [] }); });
+    expect(await screen.findByText("This chat isn't available")).toBeTruthy();
+    expect(screen.queryByText("newest")).toBeNull();
+    expect(q.getQueryData(chatKey("m1"))).toBeUndefined();
+    const keys = inv.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
+    expect(keys).toEqual(expect.arrayContaining(['["game","m1"]', '["activity"]', '["conversations"]']));
+    const count = (fn: string) => (supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === fn).length;
+    const reads = count("conversation_messages"), marks = count("mark_conversation_read");
+    expect(marks).toBe(1);   // no_access is never retried
+    await act(async () => { await new Promise((r) => setTimeout(r, 4_500)); });   // longer than the 4 s poll
+    expect(count("conversation_messages")).toBe(reads);
+    expect(count("mark_conversation_read")).toBe(1);
+  }, 20_000);
+  it("busy keeps the chat open and is tried again (unchanged)", async () => {
+    await show(game, two);
+    await screen.findByText("newest");
+    const base = (supabase.rpc as jest.Mock).getMockImplementation()!;
+    let first = true;
+    (supabase.rpc as jest.Mock).mockImplementation(async (fn: string, a: unknown) => {
+      if (fn === "mark_conversation_read" && first) { first = false; return { data: null, error: { message: "busy" } }; }
+      return base(fn, a);
+    });
+    (supabase.rpc as jest.Mock).mockClear();
+    await act(async () => { screen.getByTestId("chat-list").props.onViewableItemsChanged({ viewableItems: [{ item: { kind: "msg", key: "b", m: two[1], owner: "me:m1" }, isViewable: true }], changed: [] }); });
+    await waitFor(() => expect((supabase.rpc as jest.Mock).mock.calls.filter((c) => c[0] === "mark_conversation_read").length).toBe(2), { timeout: 4_000 });
+    expect(screen.getByText("newest")).toBeTruthy();
+    expect(screen.queryByText("This chat isn't available")).toBeNull();
+  }, 20_000);
 });

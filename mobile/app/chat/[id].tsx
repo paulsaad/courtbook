@@ -14,7 +14,7 @@ import { useOnline } from "../../lib/online";
 import { gameKeys, useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
 
-import { NoAccess, useMarkGameRead, useScreenVisible } from "../../lib/activity";
+import { activityKey, conversationsKey, NoAccess, useMarkGameRead, useScreenVisible } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
@@ -95,18 +95,26 @@ export default function Chat() {
   const lostRef = useRef(false);
   const stillValid = () => !lostRef.current && viewKeyRef.current === viewKey
     && readThrough(lastViewable.current, viewKeyRef.current, endRef.current) !== null;
-  useMarkGameRead(id, { ok: shownOk && !denied, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), uptoSeq: viewedSeq, stillValid }, signedIn, "chat");
-  // review 6 Dec: removed while the chat is open. The server answers a non-member's read with nothing, so the game's
-  // own read decides: once it says the player is no longer in the game, this game's messages leave the phone.
+  // Either refusal (the message read or the read-through answering no_access) closes the chat at once: reading and
+  // marking stop, this game's messages leave the phone, and the game, the inbox and the counts are read again.
   const qcChat = useQueryClient();
+  const deny = () => {
+    if (!id) return;
+    lostRef.current = true;
+    setDeniedFor(accessKey);
+    qcChat.removeQueries({ queryKey: chatKey(id) });
+    void qcChat.invalidateQueries({ queryKey: gameKeys.detail(id) });
+    void qcChat.invalidateQueries({ queryKey: activityKey });        // both counts (same key prefix)
+    void qcChat.invalidateQueries({ queryKey: conversationsKey });   // the inbox
+  };
+  useMarkGameRead(id, { ok: shownOk && !denied, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), uptoSeq: viewedSeq, stillValid, onNoAccess: deny }, signedIn, "chat");
+  // Removed while the chat is open: the game's own read can also say so first; this game's messages leave the phone.
   const lostAccess = (game.status === "success" && !member) || denied;   // removed, left, the game gone, or refused
   lostRef.current = lostAccess || chat.error instanceof NoAccess;
   const refused = chat.error instanceof NoAccess;
-  useEffect(() => {
-    if (!refused || !id) return;
-    setDeniedFor(accessKey);
-    void qcChat.invalidateQueries({ queryKey: gameKeys.detail(id) });
-  }, [refused, id, accessKey, qcChat]);
+  const denyRef = useRef(deny);
+  denyRef.current = deny;
+  useEffect(() => { if (refused && !denied) denyRef.current(); }, [refused, denied]);
   useEffect(() => { if (lostAccess && id) qcChat.removeQueries({ queryKey: chatKey(id) }); }, [lostAccess, id, qcChat]);
   const [text, setText] = useState("");
   // The draft belongs to the account that typed it: if another account signs in over this screen (after a session
