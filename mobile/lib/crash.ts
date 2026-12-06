@@ -72,6 +72,8 @@ export const ROUTE_SEGMENTS = new Set([
   "help", "match", "messages", "my-details", "post", "profile", "sign-in",
   // M12.4
   "pay", "payment-return",
+  // 0.8.0: Profile → Notifications
+  "notifications",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -99,6 +101,8 @@ export const API_SEGMENTS = new Set([
   "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "accept_photo_rules", "unread_notice_count", "mark_notices_read_for", "my_coach_id", "player_photo", "remove_player_photo",
   // notification read state and the Messages inbox (Main's contract, #199, 5 Dec night)
   "unread_notice_counts", "mark_conversation_read", "mark_notices_read_v", "my_conversations", "conversation_messages",
+  // 0.8.0 push (CONTRACT-080 §3): names only, never a token, installation id or secret
+  "register_push_device", "forget_push_device", "push_preferences", "set_push_preferences",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 

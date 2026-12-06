@@ -34,6 +34,11 @@ import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../l
 import { AlertText } from "../../components/Text";
 import { useSportName } from "../../lib/sportNames";
 import { STAGING_APP_NAME } from "../../lib/brand";
+import { device } from "../../lib/push/PushRoot";
+import { connectivity } from "../../lib/connectivityLive";
+
+/** O3 (plan §3.2): the one case where this phone cannot stop this account's notifications at once. */
+export const OFFLINE_SIGN_OUT = "You're offline. Notifications for this account may still reach this phone until it's back online. Sign out anyway?";
 
 /**
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
@@ -72,12 +77,26 @@ export default function Profile() {
   const [levelFor, setLevelFor] = useState<string | null>(null);
   const missing = details.data ? missingForBooking(details.data) : [];
 
-  async function signOut() {
+  async function signOutNow() {
     setBusy(true);
+    // 0.8.0 (O1): this phone stops receiving this account's notifications first (the forget, sent with the device
+    // secret, no session needed; offline it is stored and sent on reconnect or at the next launch). Never waits long.
+    await Promise.race([device.beforeSignOut(), new Promise((r) => setTimeout(r, 3_000))]);
     // The session provider empties the cache on every sign-out, however it happens.
     // F2: this phone only (lib/signOut.ts); account closure still signs out everywhere (lib/accountClosing.ts)
     await signOutThisDevice(supabase.auth);
     setBusy(false);
+  }
+  function signOut() {
+    // O3: offline, the server cannot be told yet; say so, and let the person choose
+    if (!connectivity.reachableNow()) {
+      Alert.alert("Sign out while offline?", OFFLINE_SIGN_OUT, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign out anyway", style: "destructive", onPress: () => void signOutNow() },
+      ]);
+      return;
+    }
+    void signOutNow();
   }
   // F2 review S3: every device (Supabase global sign-out), after a confirmation; see shared/signOutText.ts
   const [allProblem, setAllProblem] = useState<string | null>(null);
@@ -170,6 +189,14 @@ export default function Profile() {
                    style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-areas">
           <Icon name="pin" size={22} color={color.cedarDeep} />
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Where I play</Text>
+          <Icon name="chevronRight" size={20} color={color.muted} />
+        </Pressable>
+      ) : null}
+      {session.status === "signed-in" ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Notifications" onPress={() => router.push("/notifications")}
+                   style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-notifications">
+          <Icon name="bell" size={22} color={color.cedarDeep} />
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Notifications</Text>
           <Icon name="chevronRight" size={20} color={color.muted} />
         </Pressable>
       ) : null}

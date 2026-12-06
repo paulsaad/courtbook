@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, View } from "react-native";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Button } from "../../components/Button";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
@@ -18,6 +18,8 @@ import { useScreenNotices } from "../../lib/activity";
 import { SeenProvider, useSeenScreen } from "../../lib/seenScreen";
 import { gameRegion } from "../../lib/seenMap";
 import { haptic } from "../../lib/haptics";
+import { onScreen } from "../../lib/push/onScreen";
+import { askForPushAtMoment } from "../../lib/push/prompt";
 import type { ActionOutcome, GameAction } from "../../lib/gameActions";
 import { NOT_AVAILABLE, organiserActions } from "../../lib/gameState";
 import { color, space } from "../../lib/theme";
@@ -62,6 +64,8 @@ export default function GameScreen() {
   const screenNotices = useScreenNotices("game", id, signedIn && screen.load.kind === "ready");
   const seenNotices = useMemo(() => screenNotices.data?.map((n) => ({ id: n.id, rev: n.rev, region: gameRegion(n) })), [screenNotices.data]);
   const seen = useSeenScreen({ notices: seenNotices, readVia: "app-game", scope: "game" });
+  // foreground pushes: no banner for a join request of the game on screen (it is highlighted here instead)
+  useFocusEffect(useCallback(() => { onScreen.setGame(id ?? null); return () => onScreen.setGame(null); }, [id]));
   // a light haptic when a NEW join request arrives while the game is open (not for the ones there on opening)
   const requestsNew = [...seen.ctx.newRegions].filter((r) => r.startsWith("request:")).length;
   const shownRequests = useRef<number | null>(null);
@@ -109,7 +113,12 @@ export default function GameScreen() {
   // ---- actions: only built when the switch is on (M3-H approved and applied) ----
   // 5 Dec review: an answer that arrives after the account changed (cache generation) tells this screen nothing:
   // no alert about another account's game, and no sign-out of the new session
-  const run = async (a: GameAction) => { const gen = cacheGeneration(); const o = await screen.actions.run(a); if (gen === cacheGeneration()) report(o, gen); };
+  const run = async (a: GameAction) => {
+    const gen = cacheGeneration(); const o = await screen.actions.run(a);
+    if (gen !== cacheGeneration()) return;
+    report(o, gen);
+    if (a.kind === "join" && o.kind === "done") void askForPushAtMoment();   // a meaningful moment (§3.3), never at launch
+  };
   const handlers: DetailHandlers = {
     onOpenClub: d.club_id && d.status !== "cancelled" ? () => router.push({ pathname: "/club/[id]", params: { id: d.club_id!, name: d.club_name ?? "", tab: "info" } }) : undefined,
   };
