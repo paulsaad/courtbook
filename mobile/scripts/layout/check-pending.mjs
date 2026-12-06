@@ -45,6 +45,7 @@ for (const [w, h] of [[375, 667], [393, 852]]) {
     const url = route.request().url();
     if (url.includes("/rpc/book_at_desk") || url.includes("/rpc/hold_slot")) { sent.push(url); return route.fulfill({ status: 500, json: {} }); }
     if (url.includes("/rest/v1/bookings")) return route.abort("connectionfailed"); // the lookup gets no answer
+    if (url.includes("/rpc/my_booking_by_token")) return route.abort("connectionfailed"); // 0.8.0 (M1): the same lookup
     if (url.includes("/auth/v1/user")) return route.fulfill({ json: user });
     if (url.includes("/rpc/club_day_slots")) return route.fulfill({ json: slots });
     if (url.includes("/rpc/quote_price")) return route.fulfill({ json: 30 });
