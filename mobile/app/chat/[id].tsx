@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { onScreen } from "../../lib/push/onScreen";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
 import { KeyboardAware } from "../../components/KeyboardAware";
@@ -38,6 +39,8 @@ import { cacheGeneration } from "../../lib/cacheGeneration";
 export default function Chat() {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const { id } = useLocalSearchParams<{ id: string }>();
+  // foreground pushes: no banner for the chat being read (0.8.0 plan §3.3)
+  useFocusEffect(useCallback(() => { onScreen.setChat(id ?? null); return () => onScreen.setChat(null); }, [id]));
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const me = signedIn ? session.session.user.id : null;

@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useScreenNotices } from "../../lib/activity";
 import { SeenProvider, SeenRegion, useSeenScreen } from "../../lib/seenScreen";
 import { bookingRegion } from "../../lib/seenMap";
-import { useMemo } from "react";
+import { askForPushAtMoment } from "../../lib/push/prompt";
+import { useEffect, useMemo } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
@@ -47,6 +48,9 @@ export default function Booking() {
   const screenNotices = useScreenNotices("booking", b?.id, signedIn && q.status === "success" && !!b);
   const seenNotices = useMemo(() => screenNotices.data?.map((n) => ({ id: n.id, rev: n.rev, region: bookingRegion(n) })), [screenNotices.data]);
   const seen = useSeenScreen({ notices: seenNotices, readVia: "app-booking", scope: "booking" });
+  // the first booking is a meaningful moment to ask for notifications (§3.3); asked only while the phone hasn't answered
+  const justBooked = p.new === "1" && b?.status === "confirmed";
+  useEffect(() => { if (justBooked) void askForPushAtMoment(); }, [justBooked]);
   // What this booking says about money comes from ITS OWN payment record, never from the club's current payment mode
   // (review of #199, round 7, as the website): a club that later moves from fee_online to at_desk does not hide a paid
   // fee or a refund still owed on an earlier booking. No payment record (read successfully) = paid at the club.

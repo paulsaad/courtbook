@@ -10,6 +10,8 @@ import { isNoAccess, NoAccess } from "./access";
 import { reportCountRead } from "./realtimeSignals";
 import { isMissingFunction } from "./safety";
 import { readLog } from "./readLog";
+import { clearRead } from "./push/tray";
+import { nativePush } from "./push/native";
 
 /** The Messages inbox (lib/conversations.ts); here so marking read refreshes it without an import cycle. */
 export const conversationsKey = ["conversations"] as const;
@@ -101,6 +103,7 @@ export async function readUnreadCounts(): Promise<UnreadCounts> {
     const c = await fetchUnreadCounts();
     reportCountRead(true);
     readLog.add({ ev: "count-read", ok: true, notices: c.notices, messages: c.messages });
+    void nativePush.setBadge(c.notices + c.messages);   // in front: the icon badge = Bell + Messages, the server's counts
     return c;
   } catch (e) {
     reportCountRead(false);
@@ -341,6 +344,8 @@ export async function markRead(qc: QueryClient, items: Seen[], rpc?: Parameters<
   // one stays unread, and a newer version that reached the cache during the call is never marked by this answer.
   const done = new Set(items.filter((i) => !r.stale.includes(i.id) && !r.unknown.includes(i.id)).map((i) => `${i.id}@${i.rev}`));
   qc.setQueryData<Notice[]>(activityKey, (rows) => rows?.map((n) => (!n.read_at && done.has(`${n.id}@${n.rev}`) ? { ...n, read_at: now } : n)));
+  // 0.8.0 (§3.5, R1): delivered notifications for exactly these versions leave the tray (a newer delivery stays)
+  void clearRead(items.filter((i) => done.has(`${i.id}@${i.rev}`)).map((i) => ({ n: i.id, r: i.rev })));
   if (r.stale.length || r.unknown.length) refreshActivityList(qc);   // show what is there now
   refreshCounts(qc);                                           // both counts are the server's, read again (folded)
   void qc.invalidateQueries({ queryKey: conversationsKey });   // and the inbox's markers
@@ -412,6 +417,7 @@ export async function markGameRead(qc: QueryClient, id: string, deps: MarkDeps =
     }
     if (gen !== deps.generation()) return "switched";             // done on the server; this cache is another account's
     afterMark(qc);
+    void clearRead([{ c: id, s: r.readSeq }]);                     // chat notifications up to what was read leave the tray
     return r.unread ? "not-shown" : "marked";                     // still unread: a newer message, shown on the next read
   }
   if (!opts.refresh) return "not-shown";                          // the game or booking must be read again first
