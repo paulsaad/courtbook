@@ -8,6 +8,7 @@ import { supabase } from "./supabase";
 import { cacheGeneration } from "./cacheGeneration";
 import { isNoAccess, NoAccess } from "./access";
 import { reportCountRead } from "./realtimeSignals";
+import { isMissingFunction } from "./safety";
 import { readLog } from "./readLog";
 
 /** The Messages inbox (lib/conversations.ts); here so marking read refreshes it without an import cycle. */
@@ -20,7 +21,8 @@ import type { IconName } from "../components/Icon";
  * marked read with mark_notifications_read (own unread rows only; the 0069 grant allows nothing but
  * read_at). Deleting notices is not in the app yet.
  */
-export type Notice = { id: string; kind: string; match_id: string | null; booking_id?: string | null; body: string; created_at: string; read_at: string | null; /** 0121: bumped on every in-place refresh; marked as (id, rev) */ rev?: number };
+export type Notice = { id: string; kind: string; match_id: string | null; booking_id?: string | null; body: string; created_at: string; read_at: string | null; /** 0121: bumped on every in-place refresh; marked as (id, rev) */ rev?: number;
+  /** who caused it (join_request: the requester); readable by the recipient (plan §12 point 2) */ actor_id?: string | null };
 
 export const activityKey = ["activity"] as const;
 export const ACTIVITY_LIMIT = 50;
@@ -30,7 +32,7 @@ export const MESSAGE_KIND = "match_message";
 
 export async function fetchActivity(): Promise<Notice[]> {
   const { data, error } = await supabase.from("notifications")
-    .select("id, kind, match_id, booking_id, body, created_at, read_at, rev")   // booking_id: 0115 (#258); rev: 0121
+    .select("id, kind, match_id, booking_id, body, created_at, read_at, rev, actor_id")   // booking_id: 0115 (#258); rev: 0121; actor_id: read rules (0.8.0)
     .neq("kind", "match_message")
     .order("created_at", { ascending: false }).limit(ACTIVITY_LIMIT);
   if (error) throw error;
@@ -161,6 +163,29 @@ export function refreshCounts(qc: QueryClient): void {
   void qc.invalidateQueries({ queryKey: unreadKey, exact: true }, { cancelRefetch: false });
 }
 
+/**
+ * A game's or a booking's own unread notices (chat excluded), with their version and requester, for the read rules:
+ * the screen marks each only when its content has been on screen (lib/seenMap.ts, lib/seenTracker.ts). Read again
+ * whenever the Bell's count changes and on every return to the screen; RLS returns only the player's own rows.
+ */
+export type ScreenNoticeRow = { id: string; rev: number; kind: string; actor_id: string | null };
+export const screenNoticesKey = (scope: "game" | "booking", id: string) => ["activity", "screen", scope, id] as const;
+export async function fetchScreenNotices(scope: "game" | "booking", id: string): Promise<ScreenNoticeRow[]> {
+  const q = supabase.from("notifications").select("id, rev, kind, actor_id").neq("kind", MESSAGE_KIND).is("read_at", null);
+  const { data, error } = scope === "booking" ? await q.eq("booking_id", id) : await q.eq("match_id", id);
+  if (error) throw error;
+  return ((data ?? []) as Partial<ScreenNoticeRow>[]).filter((r) => typeof r.id === "string" && typeof r.rev === "number" && typeof r.kind === "string")
+    .map((r) => ({ id: r.id!, rev: r.rev!, kind: r.kind!, actor_id: r.actor_id ?? null }));
+}
+export function useScreenNotices(scope: "game" | "booking", id: string | undefined, signedIn: boolean) {
+  const bell = useUnreadCount({ signedIn }).data;
+  return useQuery({
+    queryKey: [...screenNoticesKey(scope, id ?? ""), bell ?? -1] as const,
+    enabled: signedIn && !!id, staleTime: 0, refetchOnWindowFocus: "always", placeholderData: (prev) => prev,
+    queryFn: () => fetchScreenNotices(scope, id!),
+  });
+}
+
 /** "99+" above 99, nothing at 0. */
 export function badgeText(n: number): string | null {
   return n <= 0 ? null : n > 99 ? "99+" : String(n);
@@ -275,9 +300,21 @@ export function relativeTime(iso: string, now: Date = new Date(), tz = "Asia/Bei
 export type Seen = { id: string; rev: number };
 export type MarkResult = { marked: number; stale: string[]; unknown: string[] };
 
-/** mark_notices_read_v (0121): marks exactly these (id, rev) pairs; `stale` = refreshed since it was shown. */
-export async function markNotices(items: Seen[], rpc = (fn: string, args: object) => supabase.rpc(fn, args)): Promise<MarkResult> {
-  const { data, error } = await rpc("mark_notices_read_v", { p_items: items });
+/** Where a mark comes from (0124 read provenance, CONTRACT-080 §4); stored only in the server's closed audit table. */
+export type ReadVia = "app-game" | "app-booking" | "app-activity";
+/** A database before 0124 has no `p_read_via`: after one such answer this session sends `p_items` only. */
+let readViaUnsupported = false;
+export function __resetReadVia() { readViaUnsupported = false; }
+
+/** mark_notices_read_v (0121; 0124 adds p_read_via): marks exactly these (id, rev); `stale` = refreshed since shown. */
+export async function markNotices(items: Seen[], rpc = (fn: string, args: object) => supabase.rpc(fn, args), readVia?: ReadVia): Promise<MarkResult> {
+  let { data, error } = readVia && !readViaUnsupported
+    ? await rpc("mark_notices_read_v", { p_items: items, p_read_via: readVia })
+    : await rpc("mark_notices_read_v", { p_items: items });
+  if (error && readVia && !readViaUnsupported && isMissingFunction(error)) {
+    readViaUnsupported = true;                                    // retried once without it, remembered for the session
+    ({ data, error } = await rpc("mark_notices_read_v", { p_items: items }));
+  }
   if (error) throw error;
   const r = data as Partial<MarkResult> | null;
   const ids = (v: unknown) => (Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : null);
@@ -293,11 +330,11 @@ export async function markNotices(items: Seen[], rpc = (fn: string, args: object
  * if the account is still the same (cache generation): never another account's.
  */
 export async function markRead(qc: QueryClient, items: Seen[], rpc?: Parameters<typeof markNotices>[1],
-                               generation: () => number = () => cacheGeneration()): Promise<boolean> {
+                               generation: () => number = () => cacheGeneration(), readVia?: ReadVia): Promise<boolean> {
   if (items.length === 0) return true;
   const gen = generation();
   let r: MarkResult;
-  try { r = await markNotices(items, rpc); } catch { return false; }
+  try { r = await markNotices(items, rpc, readVia); } catch { return false; }
   if (gen !== generation()) return true;   // done on the server; this phone's cache now belongs to another account
   const now = new Date().toISOString();
   // review 6 Dec: only the exact versions the server marked. A stale one (refreshed since it was shown) or an unknown
@@ -499,39 +536,6 @@ export function useMarkGameRead(matchId: string | undefined, proof: ReadProof, s
     // `at` itself is not a dependency for the game scope: its own refresh would start it again
   }, [matchId, signedIn, visible.on, visible.isOn, proof.ok, fresh, uptoSeq, scope, bell, chats, qc, tick]);
 }
-
-/** Unread ids among `rows` (optionally only one game's), each marked once per screen visit. */
-export function useMarkRead(rows: Notice[] | undefined, matchId?: string) {
-  const qc = useQueryClient();
-  const sent = useRef(new Set<string>());
-  // only what is on a visible screen, each as the version shown (0121); a new version of a notice is a new item
-  const visible = useScreenVisible();
-  const items = (rows ?? []).filter((r) => !r.read_at && typeof r.rev === "number" && (matchId == null || r.match_id === matchId) && !sent.current.has(`${r.id}@${r.rev}`))
-    .map((r) => ({ id: r.id, rev: r.rev as number }));
-  const key = visible.on ? items.map((i) => `${i.id}@${i.rev}`).join(",") : "";
-  // review 6 Dec: a failed mark is tried again after 2 s, 8 s and 30 s while the list stays visible (never endlessly);
-  // leaving or a new visit stops it, and a later change of the list tries again anyway
-  const failures = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const mounted = useRef(true);
-  const [tick, setTick] = useState(0);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; clearTimeout(timer.current); }; }, []);
-  useEffect(() => { failures.current = 0; clearTimeout(timer.current); }, [visible.since]);
-  useEffect(() => {
-    if (!key) return;
-    const list = key.split(",").map((k) => { const [id, rev] = k.split("@"); return { id, rev: Number(rev) }; });
-    list.forEach((i) => sent.current.add(`${i.id}@${i.rev}`));
-    void markRead(qc, list).then((ok) => {
-      if (ok) { failures.current = 0; return; }
-      list.forEach((i) => sent.current.delete(`${i.id}@${i.rev}`));   // not sent: tried again
-      if (!mounted.current || failures.current >= MARK_RETRY_MS.length) return;
-      const wait = MARK_RETRY_MS[failures.current++];
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => { if (mounted.current && visible.isOn()) setTick((n) => n + 1); }, wait);
-    });
-  }, [key, qc, tick, visible.isOn]);
-}
-
 
 /**
  * The game a notice is about, in one line ("Padel · Today 20:00 · Tripoli Sports Centre"), from the player's own agenda

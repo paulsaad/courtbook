@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Button } from "../../components/Button";
@@ -14,7 +14,10 @@ import { useGamePeople } from "../../lib/games";
 import { useNameGate } from "../../components/NameSheet";
 import { useSession } from "../../lib/session";
 import { useGameScreen } from "../../lib/gameScreens";
-import { useMarkGameRead } from "../../lib/activity";
+import { useScreenNotices } from "../../lib/activity";
+import { SeenProvider, useSeenScreen } from "../../lib/seenScreen";
+import { gameRegion } from "../../lib/seenMap";
+import { haptic } from "../../lib/haptics";
 import type { ActionOutcome, GameAction } from "../../lib/gameActions";
 import { NOT_AVAILABLE, organiserActions } from "../../lib/gameState";
 import { color, space } from "../../lib/theme";
@@ -54,7 +57,18 @@ export default function GameScreen() {
   // Opening a game marks its notices read (§5.7), as the website's Activity does.
   // every unread notice of this game, on the server (not only the newest 50 loaded here), and the bell's count after
   // only while this screen is visible, and only after reading the game again (review 5 Dec)
-  useMarkGameRead(id, { ok: screen.load.kind === "ready" && screen.readOk, at: screen.readAt, refresh: screen.confirmRead }, signedIn);
+  // 0.8.0 read rules (Option A): opening the game marks nothing. Each notice is read when ITS content has been on screen
+  // (lib/seenMap.ts): a join request by its requester's row, a status change by the status card, and so on.
+  const screenNotices = useScreenNotices("game", id, signedIn && screen.load.kind === "ready");
+  const seenNotices = useMemo(() => screenNotices.data?.map((n) => ({ id: n.id, rev: n.rev, region: gameRegion(n) })), [screenNotices.data]);
+  const seen = useSeenScreen({ notices: seenNotices, readVia: "app-game", scope: "game" });
+  // a light haptic when a NEW join request arrives while the game is open (not for the ones there on opening)
+  const requestsNew = [...seen.ctx.newRegions].filter((r) => r.startsWith("request:")).length;
+  const shownRequests = useRef<number | null>(null);
+  useEffect(() => {
+    if (shownRequests.current !== null && requestsNew > shownRequests.current) haptic.select();
+    shownRequests.current = requestsNew;
+  }, [requestsNew]);
   const nameGate = useNameGate(me);   // a name before joining (decision D/F); never performs the join itself
   const [picking, setPicking] = useState(false);
   const [managing, setManaging] = useState(false);
@@ -133,7 +147,7 @@ export default function GameScreen() {
   }
 
   return page(
-    <>
+    <SeenProvider value={seen.ctx}>
       <GameDetailView key={id} sections={screen.sections} me={me} pendingCount={d.i_organize ? d.pending ?? 0 : null} handlers={handlers} notice={notice} photos={photos.data}
                       refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
       {nameGate.sheet}
@@ -161,7 +175,7 @@ export default function GameScreen() {
         <BookingPicker visible={picking} sport={d.sport} onClose={() => setPicking(false)}
                        onPick={async (bookingId) => { setPicking(false); await run({ kind: "resolveCourt", bookingId }); }} />
       ) : null}
-    </>,
+    </SeenProvider>,
   );
 }
 

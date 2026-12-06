@@ -353,14 +353,25 @@ describe("Activity marks notices read (0121: mark_notices_read_v, the (id, rev) 
     await markRead(qc, [{ id: "n1", rev: 1 }]);
     expect(qc.getQueryData<Notice[]>(activityKey)![0].read_at).toBeNull();
   });
-  it("opening Activity marks the unread rows shown, once; they stay bold for this visit", async () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
-    qc.setQueryData(activityKey, rows, { updatedAt: Date.now() + 86_400_000 });
-    await render(wrap(<QueryClientProvider client={qc}><Activity /></QueryClientProvider>));
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("mark_notices_read_v", { p_items: [{ id: "n1", rev: 1 }, { id: "n2", rev: 3 }] }));
-    expect(rpc.mock.calls.filter((c) => c[0] === "mark_notices_read_v")).toHaveLength(1);
-    expect(screen.getByTestId("notice-n1").props.accessibilityLabel).toMatch(/^Unread\./);
-    expect(screen.getByTestId("notice-n3").props.accessibilityLabel).not.toMatch(/^Unread\./);
+  // 0.8.0 read rules (Option A): opening Activity marks nothing; a row is read when IT has been on screen for 1 s
+  const viewable = async (_r: unknown, ids: string[], on = true) => {
+    await act(async () => { screen.getByTestId("activity-list").props.onViewableItemsChanged({ changed: ids.map((key) => ({ key, isViewable: on })), viewableItems: [] }); });
+  };
+  it("opening Activity marks nothing; only the rows seen for 1 s are marked (as the version shown, via app-activity)", async () => {
+    jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });
+    try {
+      const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
+      qc.setQueryData(activityKey, rows, { updatedAt: Date.now() + 86_400_000 });
+      const r = await render(wrap(<QueryClientProvider client={qc}><Activity /></QueryClientProvider>));
+      await act(async () => { await jest.advanceTimersByTimeAsync(3_000); });
+      expect(rpc.mock.calls.filter((c) => c[0] === "mark_notices_read_v")).toHaveLength(0);   // opened: nothing marked
+      await viewable(r as never, ["n1"]);
+      await act(async () => { await jest.advanceTimersByTimeAsync(1_100); });
+      expect(rpc).toHaveBeenCalledWith("mark_notices_read_v", { p_items: [{ id: "n1", rev: 1 }], p_read_via: "app-activity" });
+      expect(rpc.mock.calls.filter((c) => c[0] === "mark_notices_read_v")).toHaveLength(1);   // n2 (below the fold) not
+      expect(screen.getByTestId("notice-n1").props.accessibilityLabel).toMatch(/^Unread\./);   // stays bold this visit
+      expect(screen.getByTestId("notice-n3").props.accessibilityLabel).not.toMatch(/^Unread\./);
+    } finally { jest.useRealTimers(); }
   });
   // review 6 Dec: the cache is updated by exact version only
   it("a refreshed version that reaches the cache during the call stays unread (id AND rev matched)", async () => {
@@ -392,6 +403,9 @@ describe("Activity marks notices read (0121: mark_notices_read_v, the (id, rev) 
       const r = await render(wrap(<QueryClientProvider client={qc}><Activity /></QueryClientProvider>));
       const tries = () => rpc.mock.calls.filter((c) => c[0] === "mark_notices_read_v").length;
       await act(async () => { await jest.advanceTimersByTimeAsync(50); });
+      expect(tries()).toBe(0);                                       // opened: nothing marked
+      await viewable(r as never, ["n1"]);
+      await act(async () => { await jest.advanceTimersByTimeAsync(1_050); });
       expect(tries()).toBe(1);
       await act(async () => { await jest.advanceTimersByTimeAsync(2_000); });
       expect(tries()).toBe(2);
