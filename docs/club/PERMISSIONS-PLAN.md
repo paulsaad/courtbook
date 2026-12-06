@@ -208,7 +208,7 @@ Isolation holds by construction (§3): every capability is checked for the club 
 | # | Step | Contents | Owner | Size |
 |---|---|---|---|---|
 | C0 | **Decisions** | Approve this matrix. The E1–E8 open decisions (§8 of the design): currencies, void window, cancellation money, overpayment. Audit retention (counsel) | Paul | — |
-| C1 | **Roles and access (migration 0125 + website)** | §3 and §4:<br>• the three ranks;<br>• `require_club_rank` in every function and policy, `is_staff_of` retired;<br>• invitations;<br>• the access log;<br>• owner continuity;<br>• transfer;<br>• the deletion rules;<br>• the multi-club chooser;<br>• the desk read function;<br>• the narrowed `bookings` and `payments` policies;<br>• the separate club cancellation (M1 server half).<br>**Migration of existing memberships:** an admin assigns each published club's owner **before** enforcement. The preflight lists any club without one and refuses. Other existing members become **manager**, then the owner adjusts them | Main | about 5 days + tests + review |
+| C1 | **Roles and access (migration 0125 + website)** | §3 and §4:<br>• the three ranks;<br>• `require_club_rank` in every function and policy, `is_staff_of` retired;<br>• invitations;<br>• the access log;<br>• owner continuity;<br>• transfer;<br>• the deletion rules;<br>• the multi-club chooser;<br>• the desk read function;<br>• the narrowed `bookings` and `payments` policies (defence in depth after M1);<br>• the separate club cancellation (completing M1's `cancel_my_booking`).<br>**Migration of existing memberships:** an admin assigns each published club's owner **before** enforcement. The preflight lists any club without one and refuses. Other existing members become **manager**, then the owner adjusts them | Main | about 5 days + tests + review |
 | C2 | **Reception money E1–E8 (migration 0126 + website)** | `CLUB-MANAGEMENT-DESIGN.md`, with its "staff/owner" rules replaced by this matrix (§2 rows 9–18 and 25):<br>• ledger, charges, cash sessions;<br>• the money functions, reports, desk freshness, audit | Main | about 5 days + tests + review |
 | C3 | Platform admin | The verification record before publication (audit R6) | Main | half a day |
 | C4 | Later | Club application page (audit R7); owner-created payment options for online payment (with a live provider) | — | — |
@@ -240,39 +240,39 @@ Both rely on row-level security to return only the player's rows. For staff, RLS
 | Website | **no**: its player pages filter by `player_id` (`src/app/bookings/[id]/page.tsx:27–30`, `src/app/pay/[id]/page.tsx:14–17`, `src/app/club/[slug]/matches/page.tsx:22`). `PlatformFault.tsx:54` is an admin tool that is meant to read any booking |
 | Other app reads | **no**: `useCourtTerms` reads by ids from the owner-scoped agenda; `reserve.ts:130` filters by `player_id`; notices, profile and agenda are own-only |
 
-**Who can be exposed:** only accounts that are **platform admins** or have a **`club_staff`** row in that database. A player sees only their own. No data beyond what those accounts may already read on the website is disclosed. The flaw is the player workflow showing other people's bookings and offering player actions on them.
+**Who can be exposed:** only accounts that are **platform admins** or have a **`club_staff`** row in the database the app is connected to.
+- A player sees only their own bookings.
+- No data beyond what those accounts may already read on the website is disclosed. The flaw is the player workflow showing other people's bookings and offering player actions on them.
+- The player path also calls `cancel_booking(…, false)`, which staff may run on **any** booking at their club. (Main's first probe covered only `true`; corrected.)
 
-**To count the affected accounts in each database** (read-only; Supabase → the project → SQL Editor → Run; counts only):
+**Production exposure is possible.** The **live** app exists:
+- the `preview` channel, "CourtBook on Paul's test phones, live database", received updates on 20–23 Nov (`mobile-update` runs 33–57);
+- a `pilot` channel exists for Google Play closed testing.
+
+Both carry the defect. Main has no live database access. **Paul runs this on the live project** (read only; Supabase → the project → SQL Editor → Run; counts only):
 
 ```sql
--- READ ONLY. How many accounts could see other players' bookings in the app's player screens (M1).
-select (select count(*) from profiles where 'admin' = any(roles))   as admin_accounts,
-       (select count(distinct profile_id) from club_staff)           as staff_accounts,
-       (select count(*) from clubs where active)                     as published_clubs;
+-- READ ONLY. Who could see other players' bookings in the app's player screens (M1), on this database.
+select (select count(*) from profiles where 'admin' = any(roles))                  as admin_accounts,
+       (select count(distinct profile_id) from club_staff)                          as staff_accounts,
+       (select count(*) from bookings where status = 'confirmed' and start_at > now()) as upcoming_confirmed_bookings,
+       (select count(distinct player_id) from bookings
+         where status = 'confirmed' and start_at > now())                           as players_with_upcoming_bookings;
 ```
 
-**Smallest fix, for independent review: Aux's, app only.**
-1. `usePostBookings` adds `.eq("player_id", <the session's user id>)`.
-2. `useBooking` (and the pay screen's booking read) adds the same filter. No row → "This booking isn't in your account", with no actions.
-3. A static test that fails on any `from("bookings")` or `from("payments")` read in `mobile/` without an owner filter.
+- **Only Paul's own admin account, and only test bookings:** 0.8.0 is acceptable (Paul's condition).
+- **Any other admin or staff account, or real players' bookings:** an OTA on the live app under its own authorization, or, meanwhile, remove those staff or admin rows on live.
 
-About ten lines plus tests, reviewed on its own.
+**Fix: decided by Paul (6 Dec, late night). Mandatory in 0.8.0, with server enforcement, because client filtering is not a boundary.** The authoritative specification is PR #292 (X12, §4, §8 step 4, §12 point 14) and Aux's "Security defect M1, revision 2". In short:
 
-**Main agrees, with two additions:**
-- The jest mocks must return other players' rows, exactly as RLS does for staff, so the test proves the filter.
-- The staging check uses an admin account and a receptionist account.
+| Half | Contents | Owner |
+|---|---|---|
+| Server | Owner-only functions `my_booking`, `my_postable_bookings`, `my_booking_payment`, `my_bookings_money`; `cancel_my_booking` for the player path, with the website's player Cancel switched to it; staff `cancel_booking` unchanged | Main |
+| App | Personal reads through those functions only; an owner check on every returned row; a refusal screen for links, notification taps and payment return; the account id in personal query keys; a static guard against direct `bookings`/`payments` reads and `cancel_booking` | Aux |
 
-**Release vehicle:** Paul's decision.
-- Aux recommends **0.8.0**, and Main agrees.
-- The exposure is limited to staff and admin accounts on test databases.
-- It becomes urgent, needing a separate OTA on 0.7.0, if real club staff are given accounts before 0.8.0 ships.
-- If the live database has admin or staff accounts using the 0.3/0.4 live builds, those builds keep the defect until they are replaced. The count query above shows whether that matters.
+**Smallest independently reviewable unit:** this M1 change set **alone**: one commit pair, server and app, with the M1 tests. It is reviewed separately inside the 0.8.0 candidate, so it can be judged, and if needed shipped as an OTA, without the rest of 0.8.0.
 
-**Server half (defence in depth, in C1, not in the M1 fix):**
-- `bookings` and `payments` policies narrowed to own rows plus admin; desk reads through `desk_day`.
-- `cancel_booking` serves only the caller's own bookings; staff cancellations go through `club_cancel_booking` with an explicit cause.
-
-After C1, even an unfixed old app shows a staff member only their own bookings. It is not part of the M1 fix itself, because it changes the website staff calendar's data path and needs C1's review.
+**Later, in C1 (§5):** `bookings` and `payments` table policies narrowed to own rows plus admin, desk reads through `desk_day`, and `cancel_booking` refusing non-staff. This is defence in depth once old app installs are retired or version-gated.
 
 ## 7. Tests (C1 and C2)
 
@@ -300,9 +300,9 @@ After C1, even an unfixed old app shows a staff member only their own bookings. 
    - administrator-approved transfer;
    - deletion rules;
    - the multi-club chooser;
-   - the narrowed reads (M1 server half);
+   - the narrowed table reads (defence in depth after M1);
    - all §7 C1 tests.
-2. **The M1 app fix** shipped to every app build that staff might use (0.8.0, or an OTA if staff accounts exist before it).
+2. **The M1 fix** (server and app; mandatory in 0.8.0) live and accepted before any real club staff account exists, and the live app checked with the count query in §6.
 3. **C2 (E1–E8) only if clubs record reception payments in MatchSlot.** If the pilot clubs keep their own till, C2 can follow. Rows 9–17 of the matrix are then inactive.
 4. **Each pilot club:** one owner assigned by an admin, staff invited by the owner, and readiness green.
 
