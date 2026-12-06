@@ -14,7 +14,7 @@ import { useOnline } from "../../lib/online";
 import { gameKeys, useGame } from "../../lib/games";
 import { gameWhen } from "../../lib/gameFormat";
 
-import { activityKey, conversationsKey, NoAccess, useMarkGameRead, useScreenVisible } from "../../lib/activity";
+import { activityKey, conversationsKey, NoAccess, refreshActivityList, refreshCounts, useMarkGameRead, useScreenVisible } from "../../lib/activity";
 import { useGameActions } from "../../lib/gameActions";
 import {
   ALONE_HINT, CHAT_AVAILABLE, chatKey, chatRows, COUNTER_FROM, deviceTimeZone, composerState, MESSAGE_MAX, useChat, useChatActions, type ChatData, type ChatMessage, type ChatRow,
@@ -104,7 +104,7 @@ export default function Chat() {
     setDeniedFor(accessKey);
     qcChat.removeQueries({ queryKey: chatKey(id) });
     void qcChat.invalidateQueries({ queryKey: gameKeys.detail(id) });
-    void qcChat.invalidateQueries({ queryKey: activityKey });        // both counts (same key prefix)
+    refreshActivityList(qcChat); refreshCounts(qcChat);            // the list and both counts (folded)
     void qcChat.invalidateQueries({ queryKey: conversationsKey });   // the inbox
   };
   useMarkGameRead(id, { ok: shownOk && !denied, at: Math.min(chat.dataUpdatedAt, game.dataUpdatedAt), uptoSeq: viewedSeq, stillValid, onNoAccess: deny }, signedIn, "chat");

@@ -344,7 +344,7 @@ describe("Activity marks notices read (0121: mark_notices_read_v, the (id, rev) 
     rpc.mockResolvedValueOnce(answer({ marked: 0, stale: ["n2"] }));
     await markRead(qc, [{ id: "n2", rev: 3 }]);
     expect(qc.getQueryData<Notice[]>(activityKey)![1].read_at).toBeNull();
-    expect(inv).toHaveBeenCalledWith({ queryKey: activityKey });
+    expect(inv).toHaveBeenCalledWith(expect.objectContaining({ queryKey: activityKey, predicate: expect.any(Function) }));   // the list; counts folded separately
   });
   it("a refused call changes nothing", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
@@ -381,7 +381,7 @@ describe("Activity marks notices read (0121: mark_notices_read_v, the (id, rev) 
     rpc.mockResolvedValueOnce({ data: { marked: 0, stale: [], unknown: ["n1"] }, error: null });
     await markRead(qc, [{ id: "n1", rev: 1 }]);
     expect(qc.getQueryData<Notice[]>(activityKey)![0].read_at).toBeNull();
-    expect(inv).toHaveBeenCalledWith({ queryKey: activityKey });
+    expect(inv).toHaveBeenCalledWith(expect.objectContaining({ queryKey: activityKey, predicate: expect.any(Function) }));   // the list; counts folded separately
   });
   it("a failed mark on the open Activity screen is tried again (2 s, 8 s, 30 s), then stops", async () => {
     jest.useFakeTimers({ doNotFake: ["nextTick", "setImmediate", "queueMicrotask"] });

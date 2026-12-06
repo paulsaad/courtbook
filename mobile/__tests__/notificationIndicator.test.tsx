@@ -49,7 +49,7 @@ describe("game and booking: the notices seen, the destination read again, exactl
     expect(refresh.mock.invocationCallOrder[0]).toBeLessThan(d.markSeen.mock.invocationCallOrder[0]);
     expect(d.markSeen).toHaveBeenCalledWith(seen);          // ids WITH their versions: a refreshed notice no longer matches
     expect(d.markChat).not.toHaveBeenCalled();
-    expect(inv).toHaveBeenCalledWith({ queryKey: activityKey });
+    expect(inv).toHaveBeenCalledWith(expect.objectContaining({ queryKey: activityKey, predicate: expect.any(Function) }));   // the list; counts folded separately
     expect(inv).toHaveBeenCalledWith({ queryKey: ["conversations"] });
   });
   it("nothing unread: nothing read again, nothing sent", async () => {
@@ -107,7 +107,7 @@ describe("Activity's own marking", () => {
     const inv = jest.spyOn(qc, "invalidateQueries").mockResolvedValue();
     await expect(markRead(qc, [{ id: "a", rev: 1 }], (async () => ({ data: { marked: 1, stale: [], unknown: [] }, error: null })) as never)).resolves.toBe(true);
     expect(qc.getQueryData<Notice[]>(activityKey)![0].read_at).not.toBeNull();
-    expect(inv).toHaveBeenCalledWith({ queryKey: unreadKey });
+    expect(inv).toHaveBeenCalledWith({ queryKey: unreadKey, exact: true }, { cancelRefetch: false });   // folded count read
     expect(inv).toHaveBeenCalledWith({ queryKey: ["conversations"] });
     inv.mockClear();
     await expect(markRead(qc, [{ id: "a", rev: 1 }], (async () => ({ data: null, error: { message: "x" } })) as never)).resolves.toBe(false);
