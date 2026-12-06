@@ -15,20 +15,20 @@ no code) · **Post-launch** · **Completed** (implemented and tested; deployment
 | PB4 | **Notification delivery health** after 0119: `notices_health` clean for 24 h on staging; escalation path to admins shown once | built and tested locally | staging run after PB2 |
 | PB5 | **Production release** of the above (migrations to 0122, website, apps) with the production deletion schedule and Sentry rules | not started | a production pack after staging acceptance |
 | PB6 | **Production backups**: the verified backup workflow run on production right before each production migration; a hosted restore rehearsed once | workflow done (staging rehearsed); hosted restore not rehearsed | Ops |
-| PB7 | **Vercel plan** — Hobby is for non-commercial use only; a pilot with a real club is arguably commercial | Hobby (`paul-bc50`) | **Decision**: Pro before the pilot, or a documented view that a free pilot is non-commercial; Pro is required at launch in any case (LB1) |
+| PB7 | **Vercel plan** | **Pro since 2 Dec** (team upgraded by Paul; verified the same day: a canary push was evaluated by both projects and not rate limited, which Hobby's 100-a-day limit had caused). My 6 Dec overnight audit wrongly said Hobby, from a 24 Nov record | **Closed.** No upgrade proposed. Optional glance: Vercel → team → Settings → Billing shows Pro |
 | PB8 | **Legal texts**: privacy policy and terms reviewed by counsel for Lebanon (deletion, chat, photos, minors excluded at 18+) | handover prepared (`docs/legal/lawyer-handover.md`) | counsel's answer |
 
 ## 2. Launch blockers (public launch in Lebanon)
 
 | # | Item | State now | What closes it |
 |---|---|---|---|
-| LB1 | **Vercel Pro** (commercial use; also 1-minute schedule jitter, longer logs) | Hobby | Ops: purchase (Paul) |
+| LB1 | **Vercel Pro** (commercial use; longer logs) | **done 2 Dec** (see PB7) | none |
 | LB2 | **Supabase paid plan for production** (daily backups, no pausing of an idle project, point-in-time restore option) | Free plan; manual backups only | Ops: purchase (Paul); then backup policy rewritten |
 | LB3 | **Operating-system push** (public-launch requirement) | plan revised 6 Dec (`docs/notifications/PUSH-PLAN.md` §5); nothing built | Main sender + migration; Aux module; Paul's APNs/Firebase/Expo setup; new builds |
 | LB4 | **Sign in with Apple compliance**: token capture and revocation on account deletion | code done (0112), capture **off**; Apple configuration in progress | the Apple deletion test pack (PR #188 docs); staging deletion test after G2 |
 | LB5 | **Store submissions**: listings, screenshots, privacy labels / data safety (incl. push tokens, photos), age rating 18+ (or 13+ if that policy is approved later), support URL, account deletion URL | partly prepared | Aux + Paul |
 | LB6 | **Profile photos**: either screening configured (`docs/profile-photo/VISION-AUTH.md`) and uploads resumed, or photos stay off at launch | paused | **Decision** |
-| LB7 | **Online fee**: either Whish live (`docs/payments/WHISH-READINESS.md`) or launch with payment at the desk only | off; adapter not written; questions ready | **Decision**; Whish answers |
+| LB7 | **Online payment**: not assumed mandatory for the initial pilot (Paul, 6 Dec; decision open). Per club: online, at reception, or both, eventually | off; adapter not written; questions ready | **Decision**; Whish answers; club-management proposal (`docs/club/CLUB-MANAGEMENT-PROPOSAL.md`) |
 | LB8 | **Monitoring with delivery proven**: every production alert rule tested with Send Test Notification; the reopening trigger present | rules partly exist | Ops (after PB1's R3 lessons) |
 | LB9 | **Auth email deliverability** on the production domain (custom SMTP, SPF/DKIM/DMARC) | see `docs/auth-email/` | verify on production before launch |
 | LB10 | **Support and moderation routine**: who reads reports, response time, suspension policy | tools built (0082, 0111) | Ops: named people and hours |

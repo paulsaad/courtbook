@@ -1,6 +1,6 @@
 # Photo screening: how the website authenticates to Google Vision, cost protection, and SafeSearch's limits
 
-Prepared 6 Dec (overnight) for Paul's decision. **Nothing is configured, bought or created.** Uploads stay paused.
+Prepared 6 Dec (overnight); revised 6 Dec after Paul's decision to develop option D (draft code below). **Nothing is configured, bought or created.** Uploads stay paused.
 This complements `VISION-CONFIG.md` (the API-key steps, quotas and the arithmetic of a leaked key).
 
 ## 1. The four ways to authenticate, compared
@@ -66,14 +66,21 @@ Vercel:
 
 Then sections 3 (quotas, budget, kill switch) and the staging test in section 5.
 
-### D: the code change (prepared after Paul's choice; not written tonight)
-- `screening.ts`: if the four variables are present, take the Vercel OIDC token from the request
-  (`x-vercel-oidc-token`, via `@vercel/oidc`), exchange it at Google STS, impersonate the service account
-  (`generateAccessToken`, scope `cloud-platform`, lifetime 3600 s), cache it ≤ 50 min, call Vision with
-  `Authorization: Bearer`. Otherwise, the API key path unchanged. Neither configured: `not_configured` (unchanged).
-- Tests: token cached and reused; expiry refresh; STS 4xx/5xx, IAM 4xx/5xx, timeouts, malformed answers → refusal
-  with nothing published and nothing logged except an outcome code; the static guard extended (Google's token and IAM
-  hosts reachable only from `screening.ts`).
+### D: the code (draft, written 6 Dec after Paul's go-ahead; nothing configured)
+- `src/lib/playerPhoto/googleAuth.ts`: the upload request's Vercel OIDC token (`x-vercel-oidc-token`) → Google STS
+  token exchange → `generateAccessToken` for the one service account (1 h) → cached in memory ≤ 50 min, never with
+  less than 5 min of life left. 3 s timeouts; no retry; nothing logged.
+- `screening.ts`: when the four `GCP_*` settings are all present and well-formed, Vision is called with
+  `Authorization: Bearer`, and **never** with the API key even if one is set. A partial or malformed set means "not set
+  up" (never half-used). Neither set up: `not_configured` (unchanged). Any federation failure: `unavailable`
+  `auth_<reason>`, Vision is not called, the photo is refused (fail closed), Sentry gets the code only.
+- Tests (`googleAuth.test.ts`, 13): the exact STS and IAM requests; reuse and renewal of the token; every failure
+  path (refused, unavailable, unreadable, thrown, hung); no Vercel token; the key never sent when federation is set up;
+  static guards (STS and IAM hosts only in `googleAuth.ts`, Vision only in `screening.ts`, the Vercel token read only by
+  the upload route).
+- To verify at configuration (cannot be tested without Google): that Vercel sets `x-vercel-oidc-token` on the upload
+  route's requests on `staging-web` (Vercel documents it for functions once OIDC is enabled), and that Vision accepts
+  the service account with Service Usage Consumer only (D step 4).
 
 ## 3. Cost protections (all options; D needs every one except the key restriction)
 
@@ -99,6 +106,39 @@ Then sections 3 (quotas, budget, kill switch) and the staging test in section 5.
   ~180 times more, which is why item 6 is mandatory.
 - **Worst case with A:** the same figures, but reachable by **anyone who obtains the key**, from anywhere, with no
   deployment needed. That is the difference.
+
+### Federation is not a billing guarantee (ChatGPT, 6 Dec: agreed)
+Federation removes the stealable credential. It does not stop spending by anything that can run code in our
+deployment, and it does not cap Google's bill. Spending is bounded, in order, by:
+1. **Application limits (in force, in the database, applied to every caller before Google is called):** 10 uploads an
+   hour per account (`claim_photo_upload`); 500 screenings a day in total (`take_photo_screening_unit`, taken before
+   the call; a refusal says "busy" and reports `photoScreeningCapReached`); one image × one feature per request; no
+   retries; uploads paused by one switch (`photo_uploads_paused`).
+2. **Google quotas** lowered to the minimum (item 6 above): bounds the rate of anything that bypasses our code.
+3. **Budget alerts** (item 7): tell Paul.
+4. **The kill switch** (below): the secondary safeguard that stops spending when the others fail.
+
+### Billing kill switch: design (secondary safeguard; not created)
+Google's documented pattern ("disable billing with budget notifications"), restricted to the screening project:
+- **Budget** on the screening project only: $10 a month; thresholds 50 %, 90 %, 100 % (email to Paul) and a
+  **programmatic notification** to a Pub/Sub topic `billing-alerts`.
+- **Function** (Cloud Run functions, 2nd gen, Node), triggered by that topic. On a message whose `costAmount` ≥
+  `budgetAmount`, it calls Cloud Billing `projects.updateBillingInfo` with an empty `billingAccountName` for **this
+  project only** (the project id is a fixed constant in the function, never read from the message). Below the
+  amount it does nothing. Idempotent: a project already without billing is left as it is.
+- **Its identity:** a dedicated service account with **Project Billing Manager on this project only** (not on the
+  billing account; it can unlink this project and nothing else). No key; no other role.
+- **Effect:** Vision stops answering for this project; uploads answer "screening unavailable" and nothing is
+  published (fail closed). Other Google services are unaffected (this project hosts nothing else).
+- **Delay, stated plainly:** Google sends budget notifications several times a day, not in real time, so spend
+  continues until the next notification. Items 1 and 2 bound that window (at our own cap: ~$0.75 a day).
+- **Test before relying on it:** publish a synthetic message with `costAmount` above `budgetAmount` to the topic
+  (Google's documented test) **on a throwaway project first**, then confirm the screening project's billing is not
+  touched by a message for another project.
+- **Reactivation (Paul):** find why it fired (Sentry codes, Google's metrics by caller); fix; re-link billing by hand
+  (Billing → Account management → link the project); keep uploads paused until a test upload passes.
+- **Cost:** inside the free tiers at this volume (one function, a few messages a month). It is still a cloud
+  resource: created only with Paul's approval.
 
 ## 4. What SafeSearch does and does not do
 
