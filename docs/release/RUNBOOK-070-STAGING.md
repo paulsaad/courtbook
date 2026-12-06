@@ -143,6 +143,19 @@ References:
 | A20 | Device session | Paul | The checklist "0.7.0 targeted device acceptance: Galaxy A17 and iPhone 11", one session | All items pass |
 | A21 | Remove temporary rules | Paul (settings) | **eas**: delete the `app/after-main` rule. **staging-db**: delete the `rel/g2-worker-check` rule (G2 closed; the worker check is now on int) | Only the usual rules remain. Optional check: a run from `rel/g2-worker-check` is refused before any step |
 
+**Status, 6 Dec ~15:20 UTC:**
+- **Done:** A0, A1 (int `e8ace0e0`, tree a3d46523), A2 (check runs #312, #313).
+- **A3:** done with Database backup #21 from **`db-backup-staging`**: 88 tables, 159 checks, 0 different, `RESTORE VERIFIED`. The A3 text above said `main`, and that was **wrong**: run #20 from `main` failed at the restore step.
+- **A4–A9 and A13:** runs #314–#320 (0115, 0116, 0117, 0118, 0119, 0121, 0122). Each passed its preflight and postcheck. #320's post-apply checks passed (API, booking concurrency, security, payments, cancellation and refund).
+- **Order deviation:** 0122 (A13) was applied **before** the website (A11–A12). It is harmless:
+  - the deployed D3 does not use Realtime;
+  - D3 at 0122 has only the 3 known photo refusals;
+  - the installed app and OTA 1 have 0 missing at 0122. OTA 1 subscribes to Realtime on the player's own notifications, so it now receives those events, as designed.
+- **Not yet run:** A10 `notices_health`.
+- **Next gate:** A10, then A11 (deploy), then A12 (accept), then A14 (records PR #291, a draft).
+- **Tree check after the merge:** use `int` as the candidate. `bash .github/tests/release-tree-evidence.sh int/pilot-26nov-staging deploy/d8-staging-candidate deploy/d8-staging-rollback`. The candidate-branch form now fails T5 by design, because the base has moved past the candidate.
+- **OTA 2 for A16–A17:** 7025b722.
+
 **Authorizations:**
 - Paul's "authorized" for A1 and A11 lets Main act. Every other step is Paul's own run and approval.
 - Photo uploads, real payments, push and production stay out of this sequence.
