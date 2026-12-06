@@ -53,6 +53,9 @@ export const SAFE_MESSAGES = {
   noticeRetryFailed: "booking: notice retry run failed",
   noticeDeliveryFailed: "booking: notice not delivered after every attempt",
   noticesWaiting: "booking: notices waiting more than 30 minutes",
+  pushRunFailed: "push: sender run failed",
+  pushSendFailed: "push: Expo refused a notification",
+  pushDeviceDisabled: "push: device token no longer registered",
   confirmationRecoveryFailed: "booking: confirmation recovery run failed",
   confirmationsRecovered: "booking: confirmation recovered after both earlier paths failed",
   confirmationsOwed: "booking: confirmation still owed after the recovery run",
@@ -61,7 +64,7 @@ export const SAFE_MESSAGES = {
   testBrowser: "CourtBook monitoring test (browser)",
 } as const;
 export type SafeMessageKey = keyof typeof SAFE_MESSAGES;
-export type Area = "booking" | "auth" | "media" | "payment" | "page" | "test" | "account";
+export type Area = "booking" | "auth" | "media" | "payment" | "page" | "test" | "account" | "push";
 
 /** Fake personal data for the staging test: none of it may ever appear in a Sentry event. */
 export const PRIVACY_PROBE = "privacy probe: Jana Probe, probe@example.invalid, +961 70 123 456, code 482913";
@@ -98,7 +101,7 @@ export const ROUTES = [
   "/admin/payments", "/admin/photos", "/admin/reports", "/admin/sports", "/age", "/api/account/apple-delete",
   "/api/account/apple-delete/intent", "/api/account/apple-token", "/api/account/close", "/api/admin/delete-account",
   "/api/admin/photo-evidence/[id]", "/api/admin/photo-review/[profile]/[version]", "/api/club-media", "/api/health",
-  "/api/internal/deletions/retry", "/api/internal/payments/sweep", "/api/monitoring/test", "/api/native/pay/start",
+  "/api/internal/deletions/retry", "/api/internal/payments/sweep", "/api/internal/push/send", "/api/monitoring/test", "/api/native/pay/start",
   "/api/native/pay/status", "/api/notify/email", "/api/pay/callback/[provider]", "/api/pay/simulate",
   "/api/pay/start", "/api/payments.csv", "/api/player-photo", "/api/player-photo/[id]", "/api/player-photo/pending",
   "/auth/callback", "/auth/signout", "/bookings", "/bookings/[id]", "/club/[slug]", "/club/[slug]/coaches",

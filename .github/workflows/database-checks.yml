@@ -96,6 +96,9 @@ jobs:
       - name: Browser journeys in Chrome (staff calendar, player first booking), with their controls
         env: { PSQL: "sudo -u postgres psql", PW_MODULE: /tmp/pwdeps/node_modules, WITH_CONTROL: "1", E2E_SHOT: /tmp/e2e-failure.png }
         run: bash supabase/tests/web_e2e/run.sh
+      - name: 0124 answer shapes through PostgREST (register, forget, preferences, mark, push_sender's reach)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: bash supabase/tests/api/push_api.sh
       - name: Screenshot of the step that stopped (on failure)
         if: failure()
         uses: actions/upload-artifact@v4
