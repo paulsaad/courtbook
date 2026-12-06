@@ -12,14 +12,14 @@ import { join } from "node:path";
 vi.mock("next/link", () => ({
   default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => <a href={href} {...rest}>{children}</a>,
 }));
-const nav = vi.hoisted(() => ({ path: "/", user: null as null | { id: string }, unread: 0 }));
+const nav = vi.hoisted(() => ({ path: "/", user: null as null | { id: string }, unread: 0, messages: 0 }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.path }));
 const save = vi.hoisted(() => ({ pending: null as null | Promise<unknown> }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: nav.user } }) },
     from: () => ({ select: () => ({ eq: () => ({ is: async () => ({ count: nav.unread }) }) }) }),
-    rpc: () => save.pending ?? Promise.resolve({ error: null }),
+    rpc: (fn: string) => fn === "unread_notice_counts" ? Promise.resolve({ data: { notices: nav.unread, messages: nav.messages }, error: null }) : save.pending ?? Promise.resolve({ error: null }),
   }),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
@@ -35,7 +35,7 @@ const desktop = (on: boolean) => {
 };
 
 describe("player navigation", () => {
-  beforeEach(() => { nav.user = { id: "u1" }; nav.unread = 0; nav.path = "/"; });
+  beforeEach(() => { nav.user = { id: "u1" }; nav.unread = 0; nav.messages = 0; nav.path = "/"; });
 
   it("signed in: the phone tab bar is unchanged except that it hides from 1024 px; the top bar shows from 1024 px", async () => {
     const { container } = render(<TabBar />);
@@ -47,18 +47,30 @@ describe("player navigation", () => {
     expect(top.className).toMatch(/(^| )hidden( |$)/);
     expect(top.className).toContain("lg:block");
     const labels = [...top.querySelectorAll("nav a")].map((a) => a.getAttribute("aria-label") ?? a.textContent);
-    expect(labels).toEqual(["MatchSlot home", "Home", "Courts", "Find a game", "Bookings", "Notifications"]);
+    expect(labels).toEqual(["MatchSlot home", "Home", "Courts", "Find a game", "Bookings", "Notifications", "Messages"]);
     // Profile, Account settings and Sign out are in the account menu (decision B)
     expect(top.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-label")).toBe("Account");
   });
 
-  it("the unread count shows on the desktop bell and on the phone Profile tab", async () => {
-    nav.unread = 3;
+  it("Bell and Messages carry their own counts (desktop bar, and the top of Home on a phone); Profile carries none (Paul, 5 Dec)", async () => {
+    nav.unread = 3; nav.messages = 2;
     const { container } = render(<TabBar />);
-    await waitFor(() => expect(screen.getByLabelText("Notifications, 3 unread")).toBeTruthy());
-    // Profile always opens Profile (decision A); the count is its badge
-    expect(container.querySelector('nav.fixed.bottom-0 a[href="/profile"]')!.getAttribute("aria-label")).toBe("Profile, 3 unread notifications");
+    await waitFor(() => expect(container.querySelector('header a[aria-label="Notifications, 3 unread"]')).toBeTruthy());
+    expect(container.querySelector('header a[aria-label="Messages, 2 unread"]')!.getAttribute("href")).toBe("/messages");
+    const home = container.querySelector('[data-testid="home-indicators"]')!;
+    expect(home.className).toContain("lg:hidden");
+    expect([...home.querySelectorAll("a")].map((a) => a.getAttribute("aria-label"))).toEqual(["Notifications, 3 unread", "Messages, 2 unread"]);
+    // Profile always opens Profile (decision A) and has no count, no badge
+    const profile = container.querySelector('nav.fixed.bottom-0 a[href="/profile"]')!;
+    expect(profile.getAttribute("aria-label")).toBeNull();
+    expect(profile.textContent).toBe("Profile");
     expect(container.querySelector('nav.fixed.bottom-0 a[href="/notifications"]')).toBeNull();
+  });
+  it("the Home indicators show on Home only, and the counts cap at 99+", async () => {
+    nav.unread = 120; nav.path = "/play";
+    const { container } = render(<TabBar />);
+    await waitFor(() => expect(container.querySelector('header a[aria-label="Notifications, 120 unread"]')?.textContent).toBe("99+"));
+    expect(container.querySelector('[data-testid="home-indicators"]')).toBeNull();
   });
 
   it("signed out: four phone tabs, the last is Sign in (decision A); the desktop bar offers only visitor pages and Sign in", async () => {
@@ -97,10 +109,10 @@ describe("staff and admin desktop bar", () => {
     expect(hrefs).toEqual(["/", "/staff/batroun", "/staff/batroun/payments", "/staff/batroun/settings", "/me", "/profile"]);
     expect(screen.getByText("Payments").getAttribute("aria-current")).toBe("page");
   });
-  it("admin: clubs, payments, reports, photos, sports, deletions, the staff calendar, and the player side", () => {
+  it("admin: clubs, payments, reports, photos, sports, deletions, notices (0119), the staff calendar, and the player side", () => {
     const { container } = render(<WorkNav area="admin" active="reports" />);
     const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/", "/admin", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/staff", "/me", "/profile"]);
+    expect(hrefs).toEqual(["/", "/admin", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices", "/staff", "/me", "/profile"]);
   });
   it("admin: Reports shows the open count when there is one, and no count when unknown or zero", () => {
     render(<WorkNav area="admin" active="clubs" openReports={4} />);
