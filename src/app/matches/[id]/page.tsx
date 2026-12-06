@@ -10,14 +10,16 @@ import MatchChat from "./MatchChat";
 import NoticesRead from "./NoticesRead";
 import { markGameNoticesRead } from "@/lib/noticeRead";
 import { loadThread } from "@/lib/chatRead";
+import { CHAT_VIEW } from "@/lib/conversations";
 import { type MatchRow } from "@/components/MatchBoard";
 import { GameHero } from "@/components/GameHero";
 import Avatar from "@/components/Avatar";
 import PhotoReport from "./PhotoReport";
 import { photoUrl } from "@/lib/playerPhoto/shared";
 
-export default async function MatchPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function MatchPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams?: Promise<{ view?: string | string[] }> }) {
   const { id } = await params;
+  const chatView = (await searchParams)?.view === CHAT_VIEW;
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect(`/login?next=/matches/${id}`);
@@ -43,8 +45,9 @@ export default async function MatchPage({ params }: { params: Promise<{ id: stri
     supabase.from("sports").select("name_en").eq("code", m.sport).maybeSingle(),   // the catalogue's name, even if since deactivated
     supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(),
   ]), "this game");
-  // H11: opening this game marks only this game's own unread notices read (never every notice)
-  const marked = await markGameNoticesRead(supabase as never, user.id, id);
+  // H11: opening this game marks only this game's own unread notices read (never every notice). Opening its CHAT
+  // (from Messages: ?view=chat) marks none of them (review of #285, finding 7: Bell and Messages stay independent).
+  const marked = chatView ? [] : await markGameNoticesRead(supabase as never, user.id, id);
   // Photos are optional and must never stop the page: before the photo schema exists this call fails, and the list
   // stays exactly as it was (no avatars at all). Once it exists, a player without a visible photo shows initials.
   const { data: photoRows, error: photoError } = await supabase.rpc("match_photo_versions", { p_match: id }).then((r) => r, () => ({ data: null, error: true }));

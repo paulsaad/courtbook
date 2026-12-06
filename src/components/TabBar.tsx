@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
 import { NOTICES_READ_EVENT } from "@/lib/noticeRead";
+import { NOTICES_CHANGED_EVENT, pollWhileVisible, watchOwnNotices } from "@/lib/liveNotices";
 import { IconBell, IconCalendar, IconChat, IconChevronDown, IconCourt, IconHome, IconUser, IconUsers } from "./Icons";
 import { countLabel, readNoticeCounts, type NoticeCounts } from "@/lib/noticeCounts";
 import { BarLockup } from "./Brand";
@@ -88,14 +89,21 @@ export default function TabBar() {
       }, () => {});
     };
     void load();
-    // H18: the count is also read again when the page is shown again (notices read or received on another device)
-    // and when a game page has just marked its notices read (H11; a #91 refresh keeps the same path). One head-only
-    // count per event; no polling.
-    const onVisible = () => { if (document.visibilityState === "visible") void load(); };
-    document.addEventListener("visibilitychange", onVisible);
+    // H18: the counts are read again when the page is shown again (notices read or received on another device) and
+    // when a game page or the chat has just marked something read (H11). Review of #285 (finding 3): also while the
+    // page stays open in the foreground: a Realtime change to the player's own notices, and a poll every 30 s while
+    // visible (a chat message in an already-unread conversation writes no notice; Realtime may be off). Hidden: none.
+    const stopPoll = pollWhileVisible(() => void load());
     window.addEventListener(NOTICES_READ_EVENT, load);
-    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(NOTICES_READ_EVENT, load); };
+    window.addEventListener(NOTICES_CHANGED_EVENT, load);
+    return () => { alive = false; stopPoll(); window.removeEventListener(NOTICES_READ_EVENT, load); window.removeEventListener(NOTICES_CHANGED_EVENT, load); };
   }, [path]);
+  // Realtime invalidation for the account shown (re-subscribed only when the account changes, not on every page)
+  const liveFor = account?.id ?? null;
+  useEffect(() => {
+    if (!liveFor) return;
+    return watchOwnNotices(createClient() as never, liveFor, () => window.dispatchEvent(new Event(NOTICES_CHANGED_EVENT)));
+  }, [liveFor]);
   return (
     <>
       {signedIn !== null && !under(path, HIDDEN) && (
