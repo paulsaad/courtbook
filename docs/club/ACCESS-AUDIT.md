@@ -28,7 +28,7 @@
 
 | Area | Verdict |
 |---|---|
-| Ordinary player or other-club staff reaching private club data or actions | **Not possible** in the database, the RPCs or the website routes (40 probes, §4). The page checks are only for clear messages; RLS and the function checks enforce |
+| Ordinary player or other-club staff reaching private club data or actions | **Not possible** in the database, the RPCs or the website routes (68 probes, §4). The page checks are only for clear messages; RLS and the function checks enforce |
 | Separation of clubs (staff see only their clubs) | **Enforced** (§4) |
 | Unpublished clubs hidden from players and anonymous visitors | **Enforced** (club, courts and prices all hidden, §4) |
 | Owner / manager / receptionist differentiation | **Missing.** Every staff member has every club permission, money and settings included |
