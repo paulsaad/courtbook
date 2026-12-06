@@ -564,7 +564,7 @@ The window has two parts:
 
 **Server:**
 - **Dirty marking is append-only (revision 5, Main; replaces the per-account upsert of v3).** Exception-guarded triggers append a row to `push_events` (account, kind, notice/match, rev/seq, time) on:
-  - a notice inserted, read or refreshed;
+  - a notice inserted, read, refreshed or **deleted** (deletion added in revision 6g, for tray clearing);
   - a message inserted (members except the sender);
   - a cursor advanced;
   - membership changes;
@@ -590,7 +590,7 @@ The window has two parts:
        - a notice: `read_at` is set at the notice's current rev ≥ the sent rev, **or the notice no longer exists** (players can delete notices, 0042);
        - a conversation: the member's read cursor ≥ the sent seq, or the player is no longer a member.
      - A partial index on `push_outbox (device_id) where cleared_at is null and kind in ('n','c')` keeps the scan per device small.
-     - The clear set is computed in the badge pass **independently of the count** and is reached through the same dirty marking: every mark-read, cursor advance and notice deletion already appends a `push_events` row (§3.5), so a read that leaves the count unchanged (1 → 1) still triggers a pass.
+     - The clear set is computed in the badge pass **independently of the count** and is reached through the same dirty marking: every mark-read and cursor advance already appends a `push_events` row, and 6g adds notice deletion to that list (§3.5), so a read that leaves the count unchanged (1 → 1) still triggers a pass.
      - `cleared_at` is set when Expo accepts the sync (ticket `ok`). A sync is TTL 0 and best effort (§3.11), so a lost sync is **not** retried; the app's own comparison at its next opening clears the tray (the app half above). That is the guaranteed path; the sync makes it faster.
      - At most 50 items per sync (payload under Expo's 4 KB); the rest go in the next pass for that device.
      - Rows older than 7 days are pruned regardless; beyond that, the opening comparison covers it.
