@@ -54,9 +54,15 @@ References:
 4. **Confirm on every installed phone (the stragglers):**
    - **Staging:** on the iPhone 11 and the Galaxy A17, open the staging app, close it fully (swipe it away), open it again. Profile → About must show **OTA 1** (f1918083), not OTA 2. If a phone still shows OTA 2, repeat once. If it still does, **stop**: do not undo 0121.
    - **Any other phone with the staging app** (testers): same check, or wait until every one is confirmed.
-   - **Production (later releases):** a phone that is never reopened keeps OTA 2 indefinitely. The gate is evidence, not time:
-     - Sentry (or Expo's update insights) shows **no OTA 2 session for 24 hours** after the rollback was published;
-     - or Paul explicitly accepts that remaining OTA 2 phones lose chat and Messages until they restart.
+   - **Production (later releases): no time window or session count proves that every installation has rolled
+     back** (review of #290). A phone left closed for weeks still holds OTA 2. When it is next opened, it can run that
+     cached update before the rollback arrives. "No OTA 2 sessions for 24 hours" therefore proves nothing about dormant
+     installations. In production:
+     - **forward recovery** (a corrected migration, website or OTA on top) is the default;
+     - if a database rollback is truly unavoidable, it must **keep backward-compatible versions of the four functions**
+       (`my_conversations`, `conversation_messages`, `mark_conversation_read`, `mark_notices_read_v`). They would answer
+       OTA 2 from the legacy state, so a dormant OTA 2 client degrades but does not break. Such a compatibility
+       migration is its own reviewed change; 0121's undo script alone is staging-only.
 5. **Undo 0121:** `undo_0099_0101`, migrations `0121`, its own approval.
    - The undo keeps every row and leaves the re-apply marker.
    - After it, `r070_preflight` with migrations `0121` (the pre-0121 checks) must pass again.
@@ -69,12 +75,21 @@ References:
 
    0117 is forward only; keep uploads paused.
 
-### Coming forward again after D
-1. Re-apply 0121: the marker moves kept cursors **forward** to what was read through the legacy notices.
-2. Postcheck Q9 (marker gone).
-3. Website D8.
-4. 0122.
-5. **Only then** OTA 2 again.
+### Coming forward again after D (review of #290)
+1. **Re-apply every earlier migration that was undone, in the enforced order, before 0121**: for example 0115, then
+   0116, 0118 and 0119, each one run as in §5 (0117 was never undone).
+2. Re-apply 0121: the marker moves kept cursors **forward** to what was read through the legacy notices. Postcheck Q9
+   (marker gone).
+3. **Website: the old D8 reference can no longer be used.** After the rollback push, `staging-web` is at 79dd9a67,
+   whose parent is bf46015e. Pushing bf46015e again would move the branch backwards, not forwards.
+   - Main prepares a **fresh** deploy commit with the candidate's tree (a3d46523) and the **current** `staging-web` as
+     its parent, plus a fresh rollback child.
+   - Before use, verify them with
+     `bash .github/tests/release-tree-evidence.sh cand/070-staging-6 <new deploy ref> <new rollback ref>`. All of
+     T1–T6 must pass, so the push is a fast-forward and the files are exactly the candidate's.
+   - Then the push, then `deployed_accept` with the **new** commit as `expected_sha`.
+4. 0122 (its own phrase).
+5. **Only then** OTA 2 again: check, then publish, as in §5.
 
 ## 4. Evidence this runbook rests on
 - `mobile-stage-compat`:
@@ -85,3 +100,53 @@ References:
   - D8 at 0119: the same functions missing, so D8 goes back before the undo;
   - D3: fine at every stage.
 - Tree evidence for the website refs: `.github/tests/release-tree-evidence.sh` (T1–T6 PASS).
+
+## 5. Final staging authorization sequence (exact inputs; each step is approved separately; stop at the first failure)
+
+**Fixed values used below:**
+
+| | Value |
+|---|---|
+| Staging project ref (`confirm_ref`) | `pwznauyioqykdwodwpvx` |
+| Candidate (#289) | `cand/070-staging-6` **f66e28d6febff964cb1864736540e4aa1dbeb1be**, tree **a3d46523616629ce8c658e6ccf161766bd8d03dd** |
+| Website deploy / rollback | **bf46015e2328422568ce25b7652ff556d666c960** / **79dd9a67641f2f9340f733d871c3a4e4fb3c6bc3** |
+| OTA 2 | `app/after-main` **9ef1dd4f8e742a332a5d0f195b02e75d3054f82c** |
+| Installed staging builds (`approved_builds`) | `7b9371a8-d4f4-47ed-b85d-c1796a299fe9,b2397fa4-f8d9-4bde-9cda-96e87bc4ad40` |
+| G2 | **closed** (7 scheduled runs, #310, #311). No G2 check is repeated here |
+
+**Where:**
+- Every **Staging database** run: GitHub → Actions → *Staging database* → **Run workflow**, **Use workflow from** `int/pilot-26nov-staging`, then approve **staging-db** when GitHub asks.
+- Inputs not named in a step stay empty, or at their defaults (`worker_expected` `unset`).
+
+| # | Step | Who | Exact inputs / action | Pass |
+|---|---|---|---|---|
+| A0 | Tree evidence | Main (read only) | `bash .github/tests/release-tree-evidence.sh cand/070-staging-6 deploy/d8-staging-candidate deploy/d8-staging-rollback` | `TREE EVIDENCE: PASS`; staging-web still 8e696abf |
+| A1 | **Merge #289 into `int/pilot-26nov-staging`** | Main, after Paul's "**A1 merge authorized**" | REST merge, `merge_method=merge`, pinned `sha=f66e28d6…` (as in S0) | New int commit with **tree a3d46523**: `git diff f66e28d6 origin/int/pilot-26nov-staging` empty. Push CI green. Vercel: "Canceled by Ignored Build Step" on both projects |
+| A2 | Connect and list | Paul | action `check` | Shows staging at **0114**; pending **0115 0116 0117 0118 0119 0121 0122** |
+| A3 | Verified dump and restore | Paul | Actions → *Database backup (verified)* → from `int/pilot-26nov-staging`, source `staging`; approve **staging-backup** | `RESTORE VERIFIED`, `0 different` (a check, not a kept copy). If the branch is refused, stop; do not work around it |
+| A4 | 0115 | Paul | action `apply`, migrations `0115`, confirm_ref `pwznauyioqykdwodwpvx` | preflight ok, applied, postcheck ok, recorded |
+| A5 | 0116 | Paul | `apply`, `0116`, confirm_ref | same |
+| A6 | 0117 (photo screening; uploads stay paused) | Paul | `apply`, `0117`, confirm_ref, authorize **`apply 0117 photo screening on staging`** | same. The preflight STOPs unless uploads are paused |
+| A7 | 0118 | Paul | `apply`, `0118`, confirm_ref | same |
+| A8 | 0119 | Paul | `apply`, `0119`, confirm_ref | same (Q1–Q10 ok) |
+| A9 | 0121 | Paul | `apply`, `0121`, confirm_ref | same (P1–P6, Q1–Q11 ok) |
+| A10 | Notice health | Paul | action `notices_health` | H1–H6 OK (nothing lost, waiting, escalated or owed) |
+| A11 | **Website D8** | Main, after "**A11 deploy authorized**" | `git push origin bf46015e2328422568ce25b7652ff556d666c960:refs/heads/staging-web` (fast-forward) | Vercel builds `courtbook-staging` for bf46015e (not skipped) and the build is Ready |
+| A12 | Deployed acceptance | Paul | action `deployed_accept`, confirm_ref, expected_sha **`bf46015e2328422568ce25b7652ff556d666c960`**, worker_expected **`active`**, known_gaps empty | Every check ok (41 in the local rehearsal), cleanup done |
+| A13 | 0122 (Realtime) | Paul | `apply`, `0122`, confirm_ref, authorize **`apply 0122 notifications realtime on staging`** | preflight ok, applied, postcheck ok |
+| A14 | Record the stage | Main, a reviewed records-only PR into int | `.github/tests/website-stage-compat/deployed-stages.txt`: `staging=0122` | Database checks green |
+| A15 | Temporary OTA branch rule | Paul (settings) | GitHub → Settings → Environments → **eas** → Deployment branches → Add rule, type Branch, name **`app/after-main`** exactly; change nothing else | Rule listed |
+| A16 | OTA 2: check | Paul | Actions → *Mobile update* → from `app/after-main`: action `check`, app `staging`, platform `all`, approved_builds as above, group and message empty; approve **eas** | Both builds match; the run shows commit **9ef1dd4f**; nothing published |
+| A17 | OTA 2: publish | Paul | the same, action `publish`, message `0.7.0 OTA 2` | Published; **record the two new group IDs** (iOS, Android) from the summary |
+| A18 | Phones load OTA 2 | Paul | On the iPhone 11 and the Galaxy A17: open, fully close, open again | Profile → About shows the OTA 2 update |
+| A19 | Table tennis on | Paul (admin) | Website → Admin → **Sports** → Table tennis → **Turn on** | Table tennis listed as active; selectable for courts and games |
+| A20 | Device session | Paul | The checklist "0.7.0 targeted device acceptance: Galaxy A17 and iPhone 11", one session | All items pass |
+| A21 | Remove temporary rules | Paul (settings) | **eas**: delete the `app/after-main` rule. **staging-db**: delete the `rel/g2-worker-check` rule (G2 closed; the worker check is now on int) | Only the usual rules remain. Optional check: a run from `rel/g2-worker-check` is refused before any step |
+
+**Authorizations:**
+- Paul's "authorized" for A1 and A11 lets Main act. Every other step is Paul's own run and approval.
+- Photo uploads, real payments, push and production stay out of this sequence.
+
+**If a step fails:** stop; do not retry by changing inputs. Report the run link. Rollback is §3, smallest layer first.
+After A17, any rollback that goes below 0121 first needs OTA 2 back to OTA 1 on **both** platforms, confirmed on both
+phones (§3 D3–D4).
