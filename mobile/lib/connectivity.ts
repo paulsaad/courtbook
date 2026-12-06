@@ -36,6 +36,18 @@ export const REFRESH_DEADLINE_MS = 1500;
  */
 export const SERVER_EVIDENCE_MS = 10_000;
 
+/*
+ * 0.8.0 (plan §5, A20 issue 2: "You're offline" on reopening the iPhone, with working Wi-Fi). Three changes to the
+ * DISPLAY only; the strict signal used immediately before reserving, cancelling and paying is unchanged:
+ *   1. Within RESUME_LOSS_GRACE_MS of resuming, even "not connected" (isConnected false) is asked again before it is
+ *      shown (iOS can report the link down for a moment while the radio wakes). Outside that window a lost connection
+ *      still shows at once.
+ *   2. The grace starts on any change away from the background (lib/query.ts), not only on "active".
+ *   3. Outside the grace, "connected but unreachable" is shown only after TWO failed checks (the report and one re-ask),
+ *      or at once when one of our own requests just failed with no answer and none has answered since.
+ */
+export const RESUME_LOSS_GRACE_MS = 3_000;
+
 export type NetState = { isConnected: boolean | null; isInternetReachable: boolean | null };
 
 export type ConnectivityDeps = {
@@ -69,8 +81,11 @@ export class Connectivity {
     return { shownOnline: this.shown, strictOnline: this.strict, serverAnswers: this.answers, serverFailures: this.failures,
       lastServerAnswerAt: Number.isFinite(this.serverOkAt) ? this.serverOkAt : null, events: [...this.log] };
   }
-  /** A request to our server failed without an HTTP answer. Counted for the log only: it never changes the display. */
-  serverFailed(): void { this.failures++; this.note({ ev: "server-failed" }); }
+  /** A request to our server failed without an HTTP answer. Counted for the log; evidence for rule 3 (never shown by itself). */
+  serverFailed(): void { this.failures++; this.serverFailedAt = this.d.now(); this.note({ ev: "server-failed" }); }
+  private serverFailedAt = Number.NEGATIVE_INFINITY;
+  /** the last RESUME (not the cold start): rule 1 applies only after the app came back from the background */
+  private resumedAt = Number.NEGATIVE_INFINITY;
   private strict = true;
   private shown = true;
   private activeSince: number;
@@ -98,9 +113,13 @@ export class Connectivity {
     return () => { this.shownListeners.delete(fn); };
   }
 
+  /** Tests only: the resume window over (a plain on/off in the screen tests is a definitive loss, followed at once). */
+  __endResumeGrace(): void { this.resumedAt = Number.NEGATIVE_INFINITY; }
+
   /** The app became active (AppState "active"). */
   foreground(): void {
     this.activeSince = this.d.now();
+    this.resumedAt = this.activeSince;
     this.note({ ev: "foreground" });
   }
 
@@ -120,11 +139,23 @@ export class Connectivity {
     this.seq++;
     this.note({ ev: "report", connected: s.isConnected, reachable: s.isInternetReachable });
     this.take(s);
-    if (strictOnline(s) || s.isConnected === false) return;
-    // asked again before it is shown: right after resuming, or right after our server answered (it contradicts the probe)
+    if (strictOnline(s)) return;
     const now = this.d.now();
+    if (s.isConnected === false) {
+      // rule 1: right after resuming, a lost connection is asked again; afterwards it was shown at once (take)
+      const lossLeft = this.resumedAt + RESUME_LOSS_GRACE_MS - now;
+      if (lossLeft > 0 && this.timer === null) this.timer = this.d.setTimer(() => this.ask(Math.min(REFRESH_DEADLINE_MS, lossLeft)), 0);
+      return;
+    }
+    // asked again before it is shown: right after resuming, or right after our server answered (it contradicts the probe)
     const left = Math.max(this.activeSince + FOREGROUND_GRACE_MS, this.serverOkAt + SERVER_EVIDENCE_MS) - now;
-    if (left <= 0) return this.show(false);               // unreachable, no recent evidence otherwise: shown at once
+    if (left <= 0) {
+      // rule 3: shown at once only with our own evidence (a request with no answer, none answered since)
+      if (this.serverFailedAt > this.serverOkAt) return this.show(false);
+      if (this.timer !== null) return;                    // the second check is already on its way
+      this.timer = this.d.setTimer(() => this.ask(REFRESH_DEADLINE_MS), 0);   // a second check decides
+      return;
+    }
     if (this.timer !== null) return;                      // already waiting for this grace
     const askIn = Math.max(0, left - REFRESH_DEADLINE_MS);
     this.timer = this.d.setTimer(() => this.ask(left - askIn), askIn);
@@ -139,7 +170,8 @@ export class Connectivity {
       for (const fn of [...this.strictListeners]) fn(online);
     }
     if (online) return this.show(true);
-    if (s.isConnected === false) return this.show(false); // a lost connection: no grace
+    // a lost connection: shown at once, except within RESUME_LOSS_GRACE_MS of resuming (rule 1: asked again first)
+    if (s.isConnected === false && this.d.now() - this.resumedAt >= RESUME_LOSS_GRACE_MS) return this.show(false);
   }
 
   /** Ask again; decide when it answers or after `deadline` ms, whichever is first. */

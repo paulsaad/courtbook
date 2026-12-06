@@ -1,4 +1,4 @@
-import { Connectivity, FOREGROUND_GRACE_MS, NetState, REFRESH_DEADLINE_MS, strictOnline } from "../lib/connectivity";
+import { Connectivity, FOREGROUND_GRACE_MS, NetState, REFRESH_DEADLINE_MS, RESUME_LOSS_GRACE_MS, strictOnline } from "../lib/connectivity";
 
 /**
  * iPhone 11, 3 Dec: "You're offline" flashed after returning from another app. NetInfo's own reachability request can
@@ -179,8 +179,9 @@ describe("bounded (review of #211)", () => {
     const d = deferred();
     const h = setup(() => d.p);
     h.c.foreground();
-    h.c.report(UNREACHABLE);
-    await h.advance(FOREGROUND_GRACE_MS - REFRESH_DEADLINE_MS);
+    await h.advance(RESUME_LOSS_GRACE_MS);            // 0.8.0: past the resume window, where a loss shows at once
+    h.c.report(UNREACHABLE);                          // still in the unreachable grace: a question is pending
+    await h.advance(0);                               // the question is asked (its answer is still on its way)
     h.c.report(NO_NETWORK);                           // newer notification: lost
     expect(h.c.shownOnline()).toBe(false);
     d.resolve(UP);                                    // the older answer says reachable
@@ -209,33 +210,65 @@ describe("bounded (review of #211)", () => {
   });
 });
 
-describe("genuine connectivity loss: shown at once, never delayed", () => {
-  it("connection lost (isConnected false), even right after returning to the app", () => {
+// 0.8.0 (plan §5): the resume window, two checks before "unreachable" is shown, and our own failed requests as evidence.
+// The strict signal (reserve, cancel, pay) follows every report at once, always.
+describe("genuine connectivity loss", () => {
+  it("lost OUTSIDE the 3 s resume window: shown at once", async () => {
     const h = setup();
     h.c.foreground();
+    await h.advance(RESUME_LOSS_GRACE_MS);
     h.c.report(NO_NETWORK);
     expect(h.c.shownOnline()).toBe(false);
-    expect(h.c.reachableNow()).toBe(false);
     expect(h.shown).toEqual([false]);
-    expect(h.pending()).toBe(0);
   });
-
-  it("connected but unreachable while the app is in use (after the grace)", async () => {
+  it("lost WITHIN 3 s of resuming: asked again; shown when the answer confirms it (within 1.5 s); the safeguards saw it at once", async () => {
+    const h = setup(async () => NO_NETWORK);
+    h.c.foreground();
+    h.c.report(NO_NETWORK);
+    expect(h.c.reachableNow()).toBe(false);           // strict: at once
+    expect(h.c.shownOnline()).toBe(true);
+    await h.advance(REFRESH_DEADLINE_MS);
+    expect(h.c.shownOnline()).toBe(false);
+    expect(h.refresh).toHaveBeenCalledTimes(1);
+  });
+  it("a momentary 'not connected' on resume (the radio waking) that the re-check contradicts: never shown", async () => {
+    const h = setup(async () => UP);
+    h.c.foreground();
+    h.c.report(NO_NETWORK);
+    await h.advance(REFRESH_DEADLINE_MS);
+    expect(h.shown).toEqual([]);
+    expect(h.c.shownOnline()).toBe(true);
+  });
+  it("a cold start is not a resume: a lost connection at launch is shown at once", () => {
     const h = setup();
+    h.c.report(NO_NETWORK);
+    expect(h.c.shownOnline()).toBe(false);
+  });
+  it("connected but unreachable while in use: shown only after a SECOND failed check", async () => {
+    const h = setup(async () => UNREACHABLE);
     h.c.foreground();
     await h.advance(FOREGROUND_GRACE_MS);
     h.c.report(UNREACHABLE);
+    expect(h.c.shownOnline()).toBe(true);             // one slow probe never takes the app offline
+    expect(h.c.reachableNow()).toBe(false);           // the safeguards: at once
+    await h.advance(REFRESH_DEADLINE_MS);
+    expect(h.refresh).toHaveBeenCalledTimes(1);
     expect(h.c.shownOnline()).toBe(false);
-    expect(h.shown).toEqual([false]);
-    expect(h.refresh).not.toHaveBeenCalled();
   });
-
-  it("a real loss during the grace: the lost connection wins at once over a pending check", async () => {
-    const h = setup(async () => UNREACHABLE);
+  it("connected but unreachable while in use, and the second check says reachable: never shown", async () => {
+    const h = setup(async () => UP);
     h.c.foreground();
+    await h.advance(FOREGROUND_GRACE_MS);
     h.c.report(UNREACHABLE);
-    expect(h.c.shownOnline()).toBe(true);
-    h.c.report(NO_NETWORK);
+    await h.advance(REFRESH_DEADLINE_MS);
+    expect(h.shown).toEqual([]);
+  });
+  it("one of our own requests just failed with no answer (none since): unreachable is shown at once", async () => {
+    const h = setup(async () => UP);
+    h.c.foreground();
+    await h.advance(FOREGROUND_GRACE_MS + SERVER_EVIDENCE_MS);
+    h.c.serverFailed();
+    h.c.report(UNREACHABLE);
     expect(h.c.shownOnline()).toBe(false);
   });
 });
@@ -302,19 +335,21 @@ describe("our server's answers are evidence of reachability (iPhone 11, 5 Dec)",
     expect(h.c.shownOnline()).toBe(false);
     expect(h.shown).toEqual([false]);
   });
-  it("no answer from our server recently: an unreachable probe in use is shown at once, as before", async () => {
-    const h = setup();
+  it("no answer from our server recently: an unreachable probe in use is shown after the second check (0.8.0)", async () => {
+    const h = setup(async () => UNREACHABLE);
     h.c.foreground();
     h.c.serverAnswered();
     await h.advance(SERVER_EVIDENCE_MS + FOREGROUND_GRACE_MS);
     h.c.report(UNREACHABLE);
+    await h.advance(REFRESH_DEADLINE_MS);
     expect(h.c.shownOnline()).toBe(false);
   });
   it("offline shown from the probe, then our server answers: back online at once (genuine recovery)", async () => {
-    const h = setup();
+    const h = setup(async () => UNREACHABLE);
     h.c.foreground();
     await h.advance(FOREGROUND_GRACE_MS);
     h.c.report(UNREACHABLE);
+    await h.advance(REFRESH_DEADLINE_MS);
     expect(h.c.shownOnline()).toBe(false);
     h.c.serverAnswered();
     expect(h.c.shownOnline()).toBe(true);
@@ -352,10 +387,11 @@ describe("the probe and the client's fetch (lib/reachability.ts)", () => {
 describe("the test-build connection log (privacy-safe)", () => {
   it("records reports, what was shown and recoveries; counts answers and failures; nothing else; bounded", async () => {
     const { LOG_SIZE } = jest.requireActual("../lib/connectivity");
-    const h = setup();
+    const h = setup(async () => UNREACHABLE);
     h.c.foreground();
     await h.advance(FOREGROUND_GRACE_MS);
     h.c.report(UNREACHABLE);
+    await h.advance(REFRESH_DEADLINE_MS);             // the second check confirms it
     h.c.serverFailed();
     h.c.serverAnswered();
     const d = h.c.diagnostics();
