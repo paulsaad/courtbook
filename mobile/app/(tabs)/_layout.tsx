@@ -1,6 +1,7 @@
 import { Text, View } from "react-native";
 import { Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StatusBarStrip } from "../../components/StatusBarStrip";
 import { Icon, type IconName } from "../../components/Icon";
 import { color, font } from "../../lib/theme";
 import { useSession } from "../../lib/session";
@@ -37,6 +38,7 @@ export default function TabsLayout() {
   const signedOut = session.status === "signed-out";
   // 5 Dec decision: the unread count is shown on the Home bell only, never on the Profile tab.
   return (
+    <View style={{ flex: 1 }}>
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: color.cedar,
@@ -60,5 +62,8 @@ export default function TabsLayout() {
         headerShown: false,
       }} />
     </Tabs>
+    {/* Android: content scrolled on a tab page never passes under the clock (A20; plan §6) */}
+    <StatusBarStrip top={insets.top} />
+    </View>
   );
 }

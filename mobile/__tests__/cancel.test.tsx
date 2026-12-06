@@ -39,6 +39,7 @@ it("unreachable for a moment after returning to the app: the offline refusal doe
 
 it("a request lost while unreachable is re-checked when the strict signal returns (not onlineManager)", async () => {
   rpc.mockImplementationOnce(() => {
+    connectivity.__endResumeGrace();   // a definitive loss (0.8.0 resume window, lib/connectivity.ts rule 1)
     connectivity.report({ isConnected: false, isInternetReachable: false });
     return Promise.resolve({ data: null, error: { message: "TypeError: Network request failed", code: "" } });
   });

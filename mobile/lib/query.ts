@@ -47,8 +47,12 @@ export function wireAppLifecycle() {
   wired = true;
 
   // "Window focus" on a phone is the app coming back to the foreground.
+  // 0.8.0 (plan §5): the resume grace starts on ANY change away from the background (iOS passes through "inactive",
+  // and NetInfo's first reports can arrive before "active"), and again on "active"
+  let lastState: string = AppState.currentState ?? "active";
   AppState.addEventListener("change", (status) => {
-    if (status === "active") connectivity.foreground();
+    if (status === "active" || (lastState === "background" && status !== "background")) connectivity.foreground();
+    lastState = status;
     if (Platform.OS !== "web") focusManager.setFocused(status === "active");
   });
 
