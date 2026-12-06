@@ -1,5 +1,7 @@
 # Photo screening: how the website authenticates to Google Vision, cost protection, and SafeSearch's limits
 
+> **Configuration steps superseded (6 Dec, late night):** the exact, current steps, including federation, are `GCP-RUNBOOK.md` step 9. This document stays as the reasoning (options, residual risks, SafeSearch limits).
+
 Prepared 6 Dec (overnight); revised 6 Dec after Paul's decision to develop option D (draft code below). **Nothing is configured, bought or created.** Uploads stay paused.
 This complements `VISION-CONFIG.md` (the API-key steps, quotas and the arithmetic of a leaked key).
 

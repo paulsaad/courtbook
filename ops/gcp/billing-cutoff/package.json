@@ -1,0 +1,13 @@
+{
+  "name": "matchslot-billing-cutoff",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Disables billing on the photo-screening project when its budget is reached. Draft; not deployed.",
+  "main": "index.js",
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test" },
+  "dependencies": {
+    "@google-cloud/billing": "6.2.0",
+    "@google-cloud/functions-framework": "5.0.5"
+  }
+}
