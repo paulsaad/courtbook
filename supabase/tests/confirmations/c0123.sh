@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# 0123 booking confirmations: exactly one per booking, recovery from committed bookings, concurrent cancellation,
+# ledger uniqueness, no historical notices, no money touched (PR #292 §1.1; Paul, 6 Dec). LOCAL ONLY / CI.
+#   PSQL="sudo -u postgres psql" bash supabase/tests/confirmations/c0123.sh
+# Builds its own database at 0122 with a confirmed booking (must stay in the baseline) and a pending hold (C6), applies
+# 0123 on that data, then tests. Faults are injected with test-only triggers driven by two session settings:
+#   test.fail_notice = on  -> inserting a notification fails;   test.fail_queue = on -> inserting into notice_outbox fails.
+# CONTROL=noledger  the ledger is not unique and the writer does not rely on it: C3b must FAIL.
+# CONTROL=keyshare  recovery takes FOR KEY SHARE (does not exclude another recovery run): C3 must FAIL.
+# CONTROL=noskip    recovery waits for a busy booking instead of skipping it: C11a must FAIL.
+set -u
+cd "$(dirname "$0")/../../.."
+PSQL=${PSQL:-psql}
+DB=courtbook_c0123
+status=0
+QUIET="-c 'set client_min_messages to warning'"
+$PSQL -q -d postgres -c "drop database if exists $DB" -c "create database $DB" >/dev/null || exit 2
+trap '$PSQL -q -d postgres -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = '"'"'$DB'"'"' and pid <> pg_backend_pid()" >/dev/null 2>&1; $PSQL -q -d postgres -c "drop database if exists $DB" >/dev/null' EXIT
+eval $PSQL -q -d $DB -v ON_ERROR_STOP=1 $QUIET -f supabase/tests/supabase_shim.sql >/dev/null || exit 2
+for f in $(ls supabase/migrations/*.sql | sort); do
+  [ "$(basename $f | cut -c1-4)" \> "0122" ] && continue
+  eval $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 $QUIET -f "$f" >/dev/null || { echo "MIGRATION FAILED: $f"; exit 2; }
+done
+eval $PSQL -q -d $DB -v ON_ERROR_STOP=1 $QUIET -f supabase/seed.sql >/dev/null || exit 2
+
+q() { printf '%s\n' "\\set VERBOSITY terse" "begin;" "$1" "commit;" | $PSQL -d $DB -X -q -At -v ON_ERROR_STOP=0 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -v '^$'; }
+check() { if echo "$2" | tr "\n" " " | sed "s/ $//" | grep -Eq "$3"; then echo "ok   $1"; else echo "FAIL $1"; echo "     got: $(echo "$2" | tr '\n' ' ')"; status=1; fi; }
+as() { echo "set local role authenticated; set local request.jwt.claim.sub = '$1'; set local request.jwt.claims = '{\"sub\":\"$1\",\"role\":\"authenticated\"}';"; }
+svc() { echo "set local role service_role; set local request.jwt.claim.sub = '';"; }
+U() { printf 'c1230000-0000-4000-8000-%012d' "$1"; }
+P=$(U 1); P2=$(U 2); P3=$(U 3); P4=$(U 4); STAFF=$(U 9)
+T0="((date_trunc('day', now() at time zone 'Asia/Beirut') + interval '2 day 9 hours') at time zone 'Asia/Beirut')"
+slot() { echo "$T0 + interval '$1 hours'"; }    # tomorrow+1, 09:00 + n hours, Beirut
+
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null <<SQL || exit 2
+insert into auth.users (id, phone) values ('$P','+96172990001'), ('$P2','+96172990002'), ('$P3','+96172990003'), ('$P4','+96172990004'), ('$STAFF','+96172990009');
+update profiles set name = 'zz c ' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
+ where id in ('$P','$P2','$P3','$P4','$STAFF');
+insert into club_staff (club_id, profile_id) select id, '$STAFF' from clubs where slug = 'batroun';
+update clubs set max_upcoming_bookings = 20 where slug = 'batroun';   -- many bookings per player here
+SQL
+COURT() { $PSQL -At -d $DB -c "select id from courts where name = 'Padel $1'"; }
+C1=$(COURT 1); C2=$(COURT 2); C3=$(COURT 3)
+CLUB=$($PSQL -At -d $DB -c "select id from clubs where slug = 'batroun'")
+mode() { $PSQL -q -d $DB -c "update clubs set payment_mode = '$1' where id = '$CLUB'" >/dev/null; }
+desk() {  # <player> <court> <hour>: a pay-at-the-club booking, its id
+  mode at_desk
+  q "$(as $1) select booking_id from book_at_desk('$2', $(slot $3), $(slot $3) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$'
+}
+nconf() { q "select count(*) from notifications where booking_id = '$1' and kind = 'booking_confirmed';"; }
+ledger() { q "select coalesce((select via from booking_confirmations where booking_id = '$1'), 'none');"; }
+within() { if [ "$1" -ge "$2" ] && [ "$1" -lt "$3" ]; then echo in_time; else echo "took_${1}ms"; fi; }   # <ms> <min> <max>
+backdate() { $PSQL -q -d $DB -c "update bookings set created_at = now() - interval '10 minutes' where id = '$1'" >/dev/null; }
+
+echo "--- before 0123: a confirmed booking (baseline) and a pending hold (C6)"
+BASE=$(desk $P $C1 0)
+mode simulated
+HOLD=$(q "$(as $P2) select booking_id from hold_slot('$CLUB', '$C1', $(slot 2), $(slot 2) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+HOLDPAY=$($PSQL -At -d $DB -c "select id from payments where booking_id = '$HOLD'")
+check "setup: one confirmed booking and one pending hold exist before 0123" "$(q "select (select status from bookings where id = '$BASE') || ' ' || (select status from bookings where id = '$HOLD');")" "^confirmed pending$"
+
+echo "--- apply 0123"
+eval $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 $QUIET -f supabase/migrations/0123_booking_confirmations.sql >/dev/null || { echo "FAIL 0123 did not apply"; exit 1; }
+# test-only fault injection
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null <<'SQL' || exit 2
+create function pg_temp_fail_notice() returns trigger language plpgsql as $$ begin
+  if current_setting('test.fail_notice', true) = 'on' and new.kind = 'booking_confirmed' then raise exception 'injected notice failure'; end if; return new; end $$;
+create trigger zz_test_fail_notice before insert on notifications for each row execute function pg_temp_fail_notice();
+create function pg_temp_fail_queue() returns trigger language plpgsql as $$ begin
+  if current_setting('test.fail_queue', true) = 'on' then raise exception 'injected queue failure'; end if; return new; end $$;
+create trigger zz_test_fail_queue before insert on notice_outbox for each row execute function pg_temp_fail_queue();
+SQL
+case "${CONTROL:-}" in
+  "") ;;
+  noledger) $PSQL -q -d $DB -c "alter table booking_confirmations drop constraint booking_confirmations_pkey;" >/dev/null
+            sed -e 's/  on conflict (booking_id) do nothing//' supabase/migrations/0123_booking_confirmations.sql \
+              | awk '/^create or replace function confirm_booking_notice/{p=1} p{print} p&&/^end \$\$;/{exit}' | $PSQL -q -d $DB >/dev/null
+            echo "CONTROL: the ledger is not unique" ;;
+  noskip) sed -e 's/for no key update of b skip locked;/for no key update of b;/' supabase/migrations/0123_booking_confirmations.sql \
+            | awk '/^create or replace function recover_booking_confirmation/{p=1} p{print} p&&/^end \$\$;/{exit}' | $PSQL -q -d $DB >/dev/null
+          echo "CONTROL: recovery waits for a busy booking instead of skipping it" ;;
+  keyshare) sed -e 's/for no key update of b skip locked;/for key share of b skip locked;/' supabase/migrations/0123_booking_confirmations.sql \
+            | awk '/^create or replace function recover_booking_confirmation/{p=1} p{print} p&&/^end \$\$;/{exit}' | $PSQL -q -d $DB >/dev/null
+          echo "CONTROL: recovery runs do not exclude each other" ;;
+  *) echo "unknown CONTROL=$CONTROL"; exit 2 ;;
+esac
+
+check "B1 the baseline holds the booking confirmed before 0123, not the hold" \
+  "$(q "select count(*) filter (where booking_id = '$BASE') || ' ' || count(*) filter (where booking_id = '$HOLD') from confirmation_baseline;")" "^1 0$"
+check "B2 no historical notice: the baseline booking gets none, even from recovery" \
+  "$(backdate $BASE; q "$(svc) select recover_booking_confirmation(null);") $(nconf $BASE)" "^0$|^ 0$"
+
+echo "--- the commit path"
+B=$(desk $P $C2 1)
+check "C12 a pay-at-the-club booking: exactly one confirmation at once, ledger via commit, with the payment line" \
+  "$(nconf $B) $(ledger $B) $(q "select body from notifications where booking_id = '$B';")" "^1 commit Your booking at .+, Padel 2, .+ is confirmed\. Pay \\\$[0-9]+ at the club\.$"
+check "C12b the player's own booking is confirmed too (P3b); no other notice" "$(q "select count(*) from notifications where profile_id = '$P' and booking_id = '$B';")" "^1$"
+check "C6 the hold that existed when 0123 was applied, confirmed by its demo payment: exactly one confirmation" \
+  "$(mode simulated; q "$(svc) select confirm_payment('$HOLDPAY', 'c6-ref', (select total_usd from payments where id = '$HOLDPAY'));") $(nconf $HOLD) $(q "select body from notifications where booking_id = '$HOLD';")" \
+  "^confirmed 1 .*Paid \\\$[0-9.]+ \(demo payment\)\.$"
+check "C9 the old 0119 branch no longer adds a second one (hold confirmed by someone else)" "$(nconf $HOLD)" "^1$"
+G=$(q "select gen_random_uuid();")
+check "C14 confirmed and cancelled in one transaction: no confirmation" \
+  "$(q "$(as $P3) select booking_id from book_at_desk('$C3', $(slot 3), $(slot 3) + interval '1 hour', '$G'); select cancel_booking((select id from bookings where client_token = '$G'), false);" >/dev/null; mode at_desk; q "select count(*) from notifications n join bookings b on b.id = n.booking_id where b.client_token = '$G' and n.kind = 'booking_confirmed';")" "^0$"
+check "C13 a desk walk-in (no player) gets nothing" \
+  "$(W=$(q "$(as $STAFF) select staff_book('$CLUB', '$C3', $(slot 5), $(slot 5) + interval '1 hour', 'Walk In', null);" | grep -E '^[0-9a-f-]{36}$'); nconf $W)" "^0$"
+
+echo "--- path 2: the queue (notice insert fails at commit)"
+mode at_desk
+B1=$(q "set local test.fail_notice = 'on'; $(as $P4) select booking_id from book_at_desk('$C2', $(slot 4), $(slot 4) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+check "C1 the booking committed although the notice failed; one queued confirmation, no ledger yet" \
+  "$(q "select status from bookings where id = '$B1';") $(nconf $B1) $(ledger $B1) $(q "select count(*) from notice_outbox where booking_id = '$B1' and kind = 'booking_confirmed' and status = 'pending';")" "^confirmed 0 none 1$"
+check "C15 a later change notice does not supersede the queued confirmation (a staff move first)" \
+  "$(q "$(as $STAFF) select move_booking_priced('$B1', '$C3', $(slot 6), $(slot 6) + interval '1 hour', quote_price('$C3', $(slot 6), $(slot 6) + interval '1 hour'), '$C2', $(slot 4), $(slot 4) + interval '1 hour') is not null;") $(q "$(svc) select delivered || '/' || superseded from deliver_pending_notices(100, null);") $(nconf $B1) $(ledger $B1)" \
+  "^t 1/0 1 outbox$"
+check "C1b delivered once; delivering again changes nothing" "$(q "$(svc) select delivered from deliver_pending_notices(100, null);") $(nconf $B1)" "^0 1$"
+
+echo "--- path 3: recovery (the notice AND the queue fail at commit)"
+B2=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P4) select booking_id from book_at_desk('$C2', $(slot 7), $(slot 7) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+check "C2 the booking committed although both failed: no notice, no queue row, no ledger" \
+  "$(q "select status from bookings where id = '$B2';") $(nconf $B2) $(q "select count(*) from notice_outbox where booking_id = '$B2';") $(ledger $B2)" "^confirmed 0 0 none$"
+H0=$(q "select md5(string_agg(b::text, ',' order by b.id)) from bookings b; select md5(coalesce(string_agg(p::text, ',' order by p.id), '')) from payments p;" | tr '\n' ' ')
+check "C2b within the 2-minute grace, recovery leaves it (the other paths go first)" "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');")" "^none$"
+backdate $B2
+H1=$(q "select md5(string_agg(b::text, ',' order by b.id)) from bookings b; select md5(coalesce(string_agg(p::text, ',' order by p.id), '')) from payments p;" | tr '\n' ' ')
+check "C2c after the grace, recovery creates exactly one, via recovery" "$(q "$(svc) select recover_booking_confirmation(null) = '$B2';") $(nconf $B2) $(ledger $B2)" "^t 1 recovery$"
+H2=$(q "select md5(string_agg(b::text, ',' order by b.id)) from bookings b; select md5(coalesce(string_agg(p::text, ',' order by p.id), '')) from payments p;" | tr '\n' ' ')
+check "C2d recovery changed no booking and no payment (row digests identical)" "$([ "$H1" = "$H2" ] && echo same || echo "changed: $H1 / $H2")" "^same$"
+check "C2e nothing more to recover" "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');")" "^none$"
+
+echo "--- deletion, uniqueness and concurrency"
+q "$(as $P4) select delete_notification(id) from notifications where booking_id = '$B2';" >/dev/null   # Activity: delete one (0042)
+check "C4 the player deletes the confirmation; recovery never re-creates it (the ledger row stays)" \
+  "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');") $(nconf $B2) $(ledger $B2)" "^none 0 recovery$"
+B3=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P3) select booking_id from book_at_desk('$C1', $(slot 8), $(slot 8) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+backdate $B3
+F0=$(q "select count(*) from notice_failures;")
+# six recovery runs whose transactions overlap (each stays open 0.6 s): never two on one booking, and nobody fails
+for i in 1 2 3 4 5 6; do ( printf '%s\n' "begin;" "$(svc) select recover_booking_confirmation(null);" "select pg_sleep(0.6);" "commit;" | $PSQL -d $DB -X -q >/dev/null 2>&1 ) & done; wait
+check "C3 six overlapping recoveries: one ledger row, one notice, no failure recorded" \
+  "$(q "select count(*) from booking_confirmations where booking_id = '$B3';") $(nconf $B3) $(( $(q "select count(*) from notice_failures;") - F0 ))" "^1 1 0$"
+# two writers on one booking at once (as the queue and recovery could be): the ledger lets exactly one through
+B4=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P3) select booking_id from book_at_desk('$C1', $(slot 6), $(slot 6) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+for i in 1 2; do ( printf '%s\n' "begin;" "select confirm_booking_notice('$B4', 'outbox');" "select pg_sleep(0.6);" "commit;" | $PSQL -d $DB -X -q -At 2>&1 | grep -E 'created|exists|ERROR' > /tmp/c0123_w$i ) & sleep 0.1; done; wait
+check "C3b two writers at once: one created, the other did not write (exists, or gave up)" \
+  "$(cat /tmp/c0123_w1 /tmp/c0123_w2 | sort | tr '\n' ' ' | sed 's/ *$//') $(nconf $B4)" "^created (ERROR.*|exists) 1$"
+check "C10 a player's own count read recovers their owed confirmation" \
+  "$(B5=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P3) select booking_id from book_at_desk('$C1', $(slot 10), $(slot 10) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$'); backdate $B5; q "$(as $P3) select notices > 0 from unread_notice_counts();"; nconf $B5; ledger $B5)" "^t 1 recovery$"
+check "C10b another player's count read never recovers someone else's (p_profile); the worker then does" \
+  "$(B6=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P3) select booking_id from book_at_desk('$C3', $(slot 11), $(slot 11) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$'); backdate $B6; q "$(as $P2) select 1 from unread_notice_counts();" >/dev/null; nconf $B6; q "$(svc) select recover_booking_confirmation(null) = '$B6';"; nconf $B6)" "^0 t 1$"
+
+echo "--- concurrent cancellation (Paul, 6 Dec)"
+B7=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P) select booking_id from book_at_desk('$C3', $(slot 12), $(slot 12) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+backdate $B7
+# (a) the cancellation is in flight (its transaction holds the booking FOR UPDATE): recovery skips it at once
+( printf '%s\n' "begin;" "$(as $P) select cancel_booking('$B7', false);" "select pg_sleep(1.5);" "commit;" | $PSQL -d $DB -X -q >/dev/null 2>&1 ) &
+sleep 0.4
+t0=$(date +%s%N); r=$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');"); ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+wait
+check "C11a cancellation in flight: recovery skips the booking without waiting (under 1 s; the cancellation holds it 1.5 s)" "$r $(within $ms 0 1000)" "^none in_time$"
+check "C11b after the cancellation commits: no confirmation, no ledger, nothing to recover" \
+  "$(q "select status from bookings where id = '$B7';") $(nconf $B7) $(ledger $B7) $(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');")" "^cancelled 0 none none$"
+# (b) recovery's transaction is in flight first: a cancellation starting then waits only for that one short transaction,
+#     and the confirmation (true until the cancellation) precedes it
+B8=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P) select booking_id from book_at_desk('$C2', $(slot 13), $(slot 13) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+backdate $B8
+( printf '%s\n' "begin;" "$(svc) select recover_booking_confirmation(null);" "select pg_sleep(0.8);" "commit;" | $PSQL -d $DB -X -q >/dev/null 2>&1 ) &
+sleep 0.3
+t0=$(date +%s%N); c=$(q "$(as $P) select cancel_booking('$B8', false); select status from bookings where id = '$B8';"); ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+wait
+check "C11c recovery first: the cancellation waits for recovery's transaction (it holds the booking) and then commits (0.3 to 2 s)" "$c $(within $ms 300 2000)" "^cancelled in_time$"
+check "C11d the confirmation was written before the cancellation and only once" \
+  "$(nconf $B8) $(ledger $B8)" "^1 recovery$"
+check "C11e a cancellation (own) leaves no later confirmation: recovery has nothing to do" "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');")" "^none$"
+
+echo "--- stress: cancellations racing recovery runs"
+T1=$($PSQL -At -d $DB -c "select id from courts where name = 'Tennis 1'"); T2=$($PSQL -At -d $DB -c "select id from courts where name = 'Tennis 2'")
+SB=(); SP=()
+for i in 0 1 2 3 4 5 6 7 8 9 10 11; do
+  pl=$( case $((i % 3)) in 0) echo $P;; 1) echo $P2;; 2) echo $P4;; esac ); ct=$([ $((i % 2)) = 0 ] && echo $T1 || echo $T2)
+  id=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $pl) select booking_id from book_at_desk('$ct', $(slot $((i / 2))), $(slot $((i / 2))) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+  SB+=("$id"); SP+=("$pl")
+done
+check "S0 twelve owed bookings set up (both earlier paths failed for each)" "$(printf '%s\n' "${SB[@]}" | grep -cE '^[0-9a-f-]{36}$')" "^12$"
+for id in "${SB[@]}"; do backdate $id; done
+F1=$(q "select count(*) from notice_failures;")
+rm -f /tmp/c0123_s_*
+for r in 1 2 3 4; do   # four recovery runs, five calls each, each call its own transaction
+  ( for k in 1 2 3 4 5; do q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');" >> /tmp/c0123_s_rec; done ) &
+done
+for i in "${!SB[@]}"; do   # every booking is cancelled at the same moment: half by the player, half by the club
+  ( if [ $((i % 2)) = 0 ]; then r=$(q "$(as ${SP[$i]}) select cancel_booking('${SB[$i]}', false);");
+    else r=$(q "$(as $STAFF) select cancel_booking('${SB[$i]}', true);"); fi
+    echo "${r:-done}" >> /tmp/c0123_s_can ) &
+done
+wait
+IDS=$(printf "'%s'," "${SB[@]}" | sed 's/,$//')
+check "S1 every cancellation succeeded (none refused or timed out because of recovery)" "$(grep -c . /tmp/c0123_s_can) $(grep -vc '^done$' /tmp/c0123_s_can)" "^12 0$"
+check "S2 every booking ends cancelled" "$(q "select count(*) from bookings where id in ($IDS) and status = 'cancelled';")" "^12$"
+check "S3 no confirmation written after its booking's cancellation; never two for one booking" \
+  "$(q "select count(*) from booking_confirmations c join bookings b on b.id = c.booking_id where b.id in ($IDS) and c.created_at > b.cancelled_at;") $(q "select count(*) from (select booking_id from notifications where booking_id in ($IDS) and kind = 'booking_confirmed' group by 1 having count(*) > 1) x;")" "^0 0$"
+check "S4 each confirmation written has its ledger row, and each ledger row its confirmation (written together)" \
+  "$(q "select (select count(*) from booking_confirmations where booking_id in ($IDS)) = (select count(*) from notifications where booking_id in ($IDS) and kind = 'booking_confirmed');")" "^t$"
+check "S5 the recovery runs answered cleanly (a booking id or none; no error) and recorded no failure" \
+  "$(grep -c . /tmp/c0123_s_rec) $(grep -vcE '^(none|[0-9a-f-]{36})$' /tmp/c0123_s_rec) $(( $(q "select count(*) from notice_failures;") - F1 ))" "^20 0 0$"
+check "S6 nothing owed afterwards" "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');")" "^none$"
+
+echo "--- skipping, health and catalogue"
+B9=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P2) select booking_id from book_at_desk('$C1', $(slot 9), $(slot 9) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+backdate $B9
+( printf '%s\n' "begin;" "select 1 from profiles where id = '$P2' for update;" "select pg_sleep(1.2);" "commit;" | $PSQL -d $DB -X -q >/dev/null 2>&1 ) &
+sleep 0.3
+t0=$(date +%s%N); r=$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');"); ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+wait
+check "C7 the player's profile row is busy: recovery gives up within its lock timeout and records nothing" "$r $(within $ms 0 1000) $(nconf $B9) $(ledger $B9)" "^none in_time 0 none$"
+check "C7b the next run delivers it" "$(q "$(svc) select recover_booking_confirmation(null) = '$B9';") $(nconf $B9)" "^t 1$"
+B10=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P2) select booking_id from book_at_desk('$C3', $(slot 1), $(slot 1) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+backdate $B10
+$PSQL -q -d $DB -c "alter table bookings disable trigger user; update bookings set start_at = now() - interval '3 hours', end_at = now() - interval '2 hours' where id = '$B10'; alter table bookings enable trigger user;" >/dev/null
+check "C5 a booking that has already started is never recovered" "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');") $(nconf $B10)" "^none 0$"
+check "C5b no confirmation was ever written after its booking was cancelled, or for a booking without a player" \
+  "$(q "select count(*) from booking_confirmations c join bookings b on b.id = c.booking_id where (b.cancelled_at is not null and c.created_at > b.cancelled_at) or b.player_id is null;")" "^0$"
+check "H1 health: recoveries in 24 h counted; nothing owed or queued now" \
+  "$(q "$(svc) select recovered_24h || '/' || queued_pending || '/' || owed_now from booking_confirmation_health();")" "^[1-9][0-9]*/0/0$"
+check "H2 health is admin-only for signed-in users" "$(q "$(as $P) select * from booking_confirmation_health();")" "ERR forbidden"
+check "C8 recovery and the writer never write bookings, payments, credits, fees or payouts" \
+  "$(q "select count(*) from pg_proc where proname in ('recover_booking_confirmation','confirm_booking_notice','booking_confirmation_at_commit') and prosrc ~* '(update|insert into|delete from)\s+(bookings|payments|credit_transactions|fee_charges|club_payouts|payment_attempts)\M';")" "^0$"
+check "C8b players and visitors cannot touch the ledger or the baseline" \
+  "$(q "$(as $P) select count(*) from booking_confirmations;") $(q "$(as $P) select count(*) from confirmation_baseline;")" "^ERR permission denied.* ERR permission denied"
+check "C8c recovery is not callable by players (worker and the count read only)" "$(q "$(as $P) select recover_booking_confirmation(null);")" "ERR permission denied"
+
+[ $status = 0 ] && echo "0123: all checks passed" || echo "0123: FAILURES"
+exit $status

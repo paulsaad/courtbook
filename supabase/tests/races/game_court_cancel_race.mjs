@@ -9,7 +9,7 @@
 //      J3 ab: the join wins, the joiner is ACCEPTED and told once; ba: the join is refused (match_closed) and the joiner
 //         is not in the game and told nothing; sim: exactly one of the two, never "in the game and not told";
 //      J4 the organiser and the player already accepted are each told exactly once; J5 an unrelated booking on the same
-//         court is untouched and its player told nothing; J6 afterwards joining is refused by the server.
+//         court is untouched and its player told nothing (beyond 0123's confirmation of their own booking); J6 afterwards joining is refused by the server.
 //   A  the organiser ACCEPTS a pending request (decide_join) while the club cancels the court
 //      A1 ab: accepted, then told once; ba: refused (match_closed), still pending, told once; never accepted in a game
 //         that lost its court without being told; A2 the request is never declined or removed by the race.
@@ -111,7 +111,7 @@ for (const [i, mode] of MODES.entries()) {
     mode === "ab" ? joined : mode === "ba" ? refused : (joined || refused), `join ${short(rj)}, row ${row}, told ${tJ}`);
   rep(`J4 ${tag} the organiser and the accepted player each told exactly once`, (await count(O, M, "booking_unlinked")) === 1 && (await count(A, M, "booking_unlinked")) === 1);
   rep(`J5 ${tag} the unrelated booking is untouched and its player told nothing`,
-    (await one("select status::text from bookings where id = $1", [BX])) === "confirmed" && (await one("select count(*)::int from notifications where profile_id = $1", [X])) === 0);
+    (await one("select status::text from bookings where id = $1", [BX])) === "confirmed" && (await one("select count(*)::int from notifications where profile_id = $1 and kind <> 'booking_confirmed'", [X])) === 0);   // 0123: their own booking's confirmation only
   const s = await session(X); const again = await s.run("select join_match($1)", [M]); await s.end();
   rep(`J6 ${tag} afterwards joining is refused by the server (match_closed)`, !again.ok && /match_closed/.test(again.err), short(again));
 }

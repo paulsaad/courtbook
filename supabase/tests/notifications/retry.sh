@@ -37,7 +37,11 @@ deliver() { svc "select delivered || '/' || superseded || '/' || dropped || '/' 
 stats() { svc "select escalated || '/' || unalerted || '/' || waiting from deliver_pending_notices(0)"; }   # current totals (a 0-row run)
 due_now() { q "update notice_outbox set next_attempt_at = now() where status = 'pending'" >/dev/null; }
 outbox() { q "select coalesce(string_agg(status, ',' order by id), '-') from notice_outbox where booking_id = '$1'"; }
-notices() { q "select count(*) from notifications where booking_id = '$1'${2:+ and kind = '$2'}"; }
+# 0123: every booking of a player is also confirmed once, at commit (supabase/tests/confirmations covers that). These
+# checks are about the other booking notices: without a kind, a count leaves the confirmation out (NC).
+Q123=$(q "select to_regclass('public.booking_confirmations') is not null")
+NC=$([ "$Q123" = t ] && echo " and kind <> 'booking_confirmed'")
+notices() { q "select count(*) from notifications where booking_id = '$1'${2:+ and kind = '$2'}$([ -z "${2:-}" ] && echo "$NC")"; }
 
 status=0; n=0
 ok() { n=$((n + 1)); echo "ok   $1"; }
@@ -62,7 +66,7 @@ expect "D4 a queued booking event holds no text at all (its text is built at del
 
 echo "== automatic retry: delivered once, from the booking as it is now"
 expect "R1 the retry delivers it" "$(deliver)" "1/0/0/0"
-r=$(q "select kind || '|' || (actor_id = '$STAFF') || '|' || body from notifications where booking_id = '$B'")
+r=$(q "select kind || '|' || (actor_id = '$STAFF') || '|' || body from notifications where booking_id = '$B'$NC")
 has "R1b one cancellation notice to the player, with the actor, naming the club and the time" "$r" "^booking_cancelled|true|.* cancelled your booking for .*, 10:00\.$"
 expect "R1c the event is finished and its actor id cleared" "$(q "select status || '/' || coalesce(actor_id::text, 'null') || '/' || attempts from notice_outbox where booking_id = '$B'")" "delivered/null/1"
 expect "R2 running it again delivers nothing more (idempotent)" "$(deliver)|$(notices $B)" "0/0/0/0|1"
@@ -92,7 +96,7 @@ for w in 1 2 3 4; do svc "select delivered from deliver_pending_notices(5)" > /t
 sum=$(cat /tmp/retry_w[1-4].txt | awk '{s += $1} END {print s + 0}')
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(q "select count(*) from notice_outbox where status = 'pending'")" = 0 ] && break; d=$(deliver | cut -d/ -f1); case "$d" in ''|*[!0-9]*) break;; esac; sum=$((sum + d)); done
 expect "C1 four workers at once, then until empty: twelve delivered in total" "$sum" "12"
-expect "C2 exactly one notice per booking (no duplicate)" "$(q "select count(*) || '/' || count(distinct booking_id) from notifications where booking_id in ($(sed "s/.*/'&'/" /tmp/retry_bookings.txt | paste -sd,))")" "12/12"
+expect "C2 exactly one notice per booking (no duplicate)" "$(q "select count(*) || '/' || count(distinct booking_id) from notifications where booking_id in ($(sed "s/.*/'&'/" /tmp/retry_bookings.txt | paste -sd,))$NC")" "12/12"
 
 echo "== superseded events: the player is told the latest state only"
 B=$(book $P1 $TEN1 9 10:00 11:00)
@@ -111,9 +115,11 @@ expect "S2 two queued events for one booking (changed, then cancelled)" "$(outbo
 expect "S2b the older is superseded, the newer delivered: one cancellation notice" "$(deliver)|$(notices $B)|$(notices $B booking_cancelled)" "1/1/0/0|1|1"
 B=$(book $P1 $TEN1 11 10:00 11:00)
 q "update bookings set status = 'pending' where id = '$B'" >/dev/null
+# 0123: make it a hold that was never confirmed (no ledger row, no confirmation yet), as a real hold is
+[ "$Q123" = t ] && q "delete from booking_confirmations where booking_id = '$B'; delete from notifications where booking_id = '$B'" >/dev/null
 hold $P1 3; svc "update bookings set status = 'confirmed' where id = '$B'" >/dev/null; release
 as $P1 "select cancel_booking('$B', false)" >/dev/null   # the player's own cancellation: no notice of its own
-expect "S3 a queued confirmation whose booking the player has since cancelled is superseded" "$(deliver)|$(notices $B)" "0/1/0/0|0"
+expect "S3 a queued confirmation whose booking the player has since cancelled is superseded" "$(deliver)|$(q "select count(*) from notifications where booking_id = '$B'")" "0/1/0/0|0"
 
 echo "== deleted or closing accounts, reassigned bookings, game bookings"
 B=$(book $P1 $TEN1 12 10:00 11:00); queued_cancel $B
@@ -227,7 +233,7 @@ expect "K1 moved again while that notice row is held: the move does not wait, an
 t0=$(date +%s%N); r=$(deliver); ms=$(( ($(date +%s%N) - t0) / 1000000 ))
 expect "K2 the worker meanwhile does not wait either: retry later" "$r|$([ $ms -lt 1500 ] && echo fast || echo slow)" "0/0/0/1|fast"
 release; due_now
-expect "K3 then delivered: still ONE unread notice, now showing 14:00" "$(deliver)|$(notices $B booking_changed)|$(q "select body like '%14:00.' from notifications where booking_id = '$B'")" "1/0/0/0|1|t"
+expect "K3 then delivered: still ONE unread notice, now showing 14:00" "$(deliver)|$(notices $B booking_changed)|$(q "select body like '%14:00.' from notifications where booking_id = '$B'$NC")" "1/0/0/0|1|t"
 echo "-- game notices while the club cancels a game's booking (sync_match_with_booking)"
 B=$(book $P1 $TEN1 22 10:00 11:00)
 M=$(as $P1 "select post_match('$CLUB', 'tennis', $(at 22 10:00), $(at 22 11:00), 1, 10, 2, null, '$B', 'open', gen_random_uuid())" | tail -1)
@@ -246,7 +252,7 @@ holdsql "update notifications set body = body where profile_id = '$P1' and booki
 timed $STAFF "select move_booking_priced('$B', '$TEN1', $(at 23 12:00), $(at 23 13:00), quote_price('$TEN1', $(at 23 12:00), $(at 23 13:00)), '$TEN1', $(at 23 10:00), $(at 23 11:00))"
 release
 expect "A0 a club move while the player's notices are being rewritten: no wait" "$([ $ms -lt 1500 ] && echo fast || echo "waited ${ms}ms: $r")|$(q "select to_char(start_at at time zone 'Asia/Beirut', 'HH24:MI') from bookings where id = '$B'")" "fast|12:00"
-expect "A1 and its notice is written or queued, never lost" "$(q "select (select count(*) from notifications where booking_id = '$B') + (select count(*) from notice_outbox where booking_id = '$B' and status = 'pending')")" "1"
+expect "A1 and its notice is written or queued, never lost" "$(q "select (select count(*) from notifications where booking_id = '$B'$NC) + (select count(*) from notice_outbox where booking_id = '$B' and status = 'pending' and kind <> 'booking_confirmed')")" "1"
 deliver >/dev/null
 echo "-- everything at once: club changes, devices marking read, players booking, four retry workers"
 for i in 1 2 3 4 5 6 7 8; do echo "$(book $P1 $TEN2 $((24 + i / 5)) $(printf '%02d:00' $((8 + (i % 5) * 2))) $(printf '%02d:00' $((9 + (i % 5) * 2))))"; done > /tmp/retry_k.txt

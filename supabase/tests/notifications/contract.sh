@@ -36,6 +36,10 @@ notices() { q "select count(*) from notifications where profile_id = '$1' and ki
 # 0119 it is queued for delivery (notice_outbox, retry.sh covers the delivery). Same format either way.
 Q119=$(q "select to_regclass('public.notice_outbox') is not null")
 last_failure() { if [ "$Q119" = t ]; then q "select 'notify_booking_player/' || kind || '/' || last_sqlstate from notice_outbox order by id desc limit 1"; else q "select source || '/' || kind || '/' || sqlstate from notice_failures order by id desc limit 1"; fi; }
+# 0123: every booking of a player is confirmed once, at commit (supabase/tests/confirmations covers it). The checks below
+# are about the other notices, so they leave the confirmation out (NC); B1 checks the confirmation itself.
+Q123=$(q "select to_regclass('public.booking_confirmations') is not null")
+NC=$([ "$Q123" = t ] && echo " and kind <> 'booking_confirmed'")
 other_failure() { if [ "$Q119" = t ]; then q "select count(*) > 0 from notice_outbox where last_sqlstate <> '23514'"; else q "select count(*) > 0 from notice_failures where sqlstate <> '23514'"; fi; }
 status=0; n=0
 ok() { n=$((n + 1)); echo "ok   $1"; }
@@ -56,14 +60,14 @@ done
 echo "== bookings: the player's own actions notify nobody"
 B=$(book $P1 $TEN1 3 10:00 11:00)
 [ -n "$B" ] && echo "$B" | grep -qE '^[0-9a-f-]{36}$' || { echo "could not book as P1: $B"; exit 2; }
-expect "B1 booking it notifies nobody" "$(q "select count(*) from notifications where booking_id is not distinct from null and created_at = now()" >/dev/null; notices $P1 booking_confirmed)" "0"
+expect "B1 booking it: nobody is told anything but the player's own confirmation (0123; none before it)" "$(notices $P1 booking_confirmed)|$(q "select count(*) from notifications where booking_id = '$B'$NC")" "$([ "$Q123" = t ] && echo 1 || echo 0)|0"
 as $P1 "select cancel_booking('$B', false)" >/dev/null
-expect "B2 cancelling my own booking notifies nobody" "$(q "select count(*) from notifications where profile_id = '$P1'")" "0"
+expect "B2 cancelling my own booking notifies nobody" "$(q "select count(*) from notifications where profile_id = '$P1'$NC")" "0"
 
 echo "== bookings: the club acts on the player's booking"
 B=$(book $P1 $TEN1 3 12:00 13:00)
 as $STAFF "select cancel_booking('$B', false)" >/dev/null
-expect "B3x the club cancels it: the player has a notice at all (the 5 Dec gap)" "$(q "select count(*) from notifications where profile_id = '$P1'")" "1"
+expect "B3x the club cancels it: the player has a notice at all (the 5 Dec gap)" "$(q "select count(*) from notifications where profile_id = '$P1'$NC")" "1"
 expect "B3 the club cancels it: one notice to the player" "$(notices $P1 booking_cancelled "booking_id = '$B'")" "1"
 r=$(q "select coalesce(match_id::text, 'none') || '|' || coalesce(actor_id::text, '') || '|' || body from notifications where profile_id = '$P1' and booking_id = '$B'")
 has "B3b it opens the booking (booking_id), not a game, actor = the desk" "$r" "^none|$STAFF|"
@@ -92,15 +96,15 @@ expect "B6 confirmed later by the server (a payment result): one notice" "$(noti
 
 B=$(book $P1 $TEN1 7 10:00 11:00)
 as $ADMIN "select admin_platform_fault('$B', 'test fault')" >/dev/null
-expect "B7 a platform fault: only its own notice" "$(q "select string_agg(kind, ',') from notifications where profile_id = '$P1' and created_at > now() - interval '1 minute' and (booking_id = '$B' or kind = 'booking_cancelled_platform')")" "booking_cancelled_platform"
+expect "B7 a platform fault: only its own notice" "$(q "select string_agg(kind, ',') from notifications where profile_id = '$P1' and created_at > now() - interval '1 minute' and (booking_id = '$B' or kind = 'booking_cancelled_platform')$NC")" "booking_cancelled_platform"
 
 echo "== bookings linked to a game: the game's notices, not a second one"
 B=$(book $P1 $TEN1 8 10:00 11:00)
 M=$(as $P1 "select post_match('$CLUB', 'tennis', $(at 8 10:00), $(at 8 11:00), 1, 7, 1, null, '$B', 'approval', gen_random_uuid())" | tail -1)
 mv $TEN2 12:00 13:00 8 >/dev/null
-expect "L1 the club moves a game's booking: booking_moved only" "$(q "select string_agg(kind, ',' order by kind) from notifications where profile_id = '$P1' and (match_id = '$M' or booking_id = '$B')")" "booking_moved"
+expect "L1 the club moves a game's booking: booking_moved only" "$(q "select string_agg(kind, ',' order by kind) from notifications where profile_id = '$P1' and (match_id = '$M' or booking_id = '$B')$NC")" "booking_moved"
 as $STAFF "select cancel_booking('$B', false)" >/dev/null
-expect "L2 the club cancels it: booking_unlinked, no booking_cancelled" "$(q "select string_agg(kind, ',' order by kind) from notifications where profile_id = '$P1' and (match_id = '$M' or booking_id = '$B')")" "booking_moved,booking_unlinked"
+expect "L2 the club cancels it: booking_unlinked, no booking_cancelled" "$(q "select string_agg(kind, ',' order by kind) from notifications where profile_id = '$P1' and (match_id = '$M' or booking_id = '$B')$NC")" "booking_moved,booking_unlinked"
 
 echo "== an account being closed gets nothing"
 B=$(book $P2 $TEN1 9 10:00 11:00)
@@ -163,7 +167,7 @@ if [ -z "${WITHOUT_DRAFT:-}" ]; then
   q "alter table notifications add constraint test_block_cancel_notice check (kind <> 'booking_cancelled') not valid" >/dev/null
   r=$(as $STAFF "select cancel_booking('$B', false)")
   expect "F1 the club's cancellation stands although the notice could not be written" "$(q "select status from bookings where id = '$B'")" "cancelled"
-  expect "F1b no notice was written" "$(q "select count(*) from notifications where booking_id = '$B'")" "0"
+  expect "F1b no notice was written" "$(q "select count(*) from notifications where booking_id = '$B'$NC")" "0"
   expect "F2 the failure is recorded (where, kind, SQLSTATE; no personal data)" "$(last_failure)" "notify_booking_player/booking_cancelled/23514"
   if [ "$Q119" = t ]; then has "F3 the health check shows it queued (0119)" "$($PSQL -d $T -X -At -F'|' -f supabase/live/notices_health.sql 2>&1)" "H5.*pending"
   else has "F3 the health check reports it (STOP)" "$($PSQL -d $T -X -At -F'|' -f supabase/live/notices_health.sql 2>&1)" "H1.*STOP"; fi
@@ -183,12 +187,12 @@ if [ -z "${WITHOUT_DRAFT:-}" ]; then
   t0=$(date +%s); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '5s'" -c "select cancel_booking('$B', false)" 2>&1); t1=$(date +%s)
   kill $HOLDER 2>/dev/null; wait $HOLDER 2>/dev/null
   expect "L1 the club's cancellation does not wait for the busy player row and stands" "$(q "select status from bookings where id = '$B'")|$([ $((t1 - t0)) -lt 4 ] && echo fast || echo "waited $((t1 - t0))s: $r")" "cancelled|fast"
-  expect "L1b that notice was not written now; recorded (0115) or queued (0119) as a lock conflict (55P03)" "$(q "select count(*) from notifications where booking_id = '$B'")|$(last_failure)" "0|notify_booking_player/booking_cancelled/55P03"
+  expect "L1b that notice was not written now; recorded (0115) or queued (0119) as a lock conflict (55P03)" "$(q "select count(*) from notifications where booking_id = '$B'$NC")|$(last_failure)" "0|notify_booking_player/booking_cancelled/55P03"
   B=$(book $P1 $TEN1 14 10:00 11:00)
   hold $STAFF
   t0=$(date +%s); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '5s'" -c "select cancel_booking('$B', false)" 2>&1); t1=$(date +%s)
   kill $HOLDER 2>/dev/null; wait $HOLDER 2>/dev/null
-  expect "L2 a busy actor row only drops the actor: the player still gets the notice, without waiting" "$(q "select status from bookings where id = '$B'")|$(q "select count(*) || '/' || count(actor_id) from notifications where booking_id = '$B'")|$([ $((t1 - t0)) -lt 4 ] && echo fast || echo "waited $((t1 - t0))s: $r")" "cancelled|1/0|fast"
+  expect "L2 a busy actor row only drops the actor: the player still gets the notice, without waiting" "$(q "select status from bookings where id = '$B'")|$(q "select count(*) || '/' || count(actor_id) from notifications where booking_id = '$B'$NC")|$([ $((t1 - t0)) -lt 4 ] && echo fast || echo "waited $((t1 - t0))s: $r")" "cancelled|1/0|fast"
 fi
 
 echo "== isolation and who may write"
