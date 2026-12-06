@@ -162,6 +162,8 @@ A receptionist can therefore change prices, delete courts without bookings, see 
 
 ## 5. Recommended launch requirements (before real clubs with employees)
 
+**Update (6 Dec, late night):** Paul set three roles (owner, manager, receptionist). R1–R5 below are superseded by **`PERMISSIONS-PLAN.md`**, which has the full matrix, the enforcement design, the lifecycle and the C0–C4 sequence.
+
 All of these are additive and keep what exists. Nothing is rebuilt.
 
 | # | Requirement | Size | Notes |
