@@ -25,8 +25,9 @@ select 'Q4 the new calls are for signed-in players only',
   case when not exists (select 1 from unnest(array['public.my_conversations(int, timestamptz, uuid)', 'public.conversation_messages(uuid, bigint, bigint, int)', 'public.mark_conversation_read(uuid, bigint)', 'public.mark_notices_read_v(jsonb)', 'public.unread_conversation_count()']) p where has_function_privilege('anon', p, 'execute') or not has_function_privilege('authenticated', p, 'execute')) then 'OK' else 'STOP' end
 union all
 select 'Q5 the internal helpers are not callable by clients',
-  'since ' || has_function_privilege('authenticated', 'public.conversation_since(uuid, uuid)', 'execute')::text || ', unread ' || has_function_privilege('authenticated', 'public.conversation_unread(uuid, uuid, timestamptz)', 'execute')::text,
-  case when not has_function_privilege('authenticated', 'public.conversation_since(uuid, uuid)', 'execute') and not has_function_privilege('authenticated', 'public.conversation_unread(uuid, uuid, timestamptz)', 'execute') then 'OK' else 'STOP' end
+  'since ' || has_function_privilege('authenticated', 'public.conversation_since(uuid, uuid)', 'execute')::text || ', unread ' || has_function_privilege('authenticated', 'public.conversation_unread(uuid, uuid, timestamptz)', 'execute')::text || ', access ' || has_function_privilege('authenticated', 'public.conversation_access(uuid, uuid)', 'execute')::text,
+  case when not has_function_privilege('authenticated', 'public.conversation_since(uuid, uuid)', 'execute') and not has_function_privilege('authenticated', 'public.conversation_unread(uuid, uuid, timestamptz)', 'execute')
+        and not has_function_privilege('authenticated', 'public.conversation_access(uuid, uuid)', 'execute') then 'OK' else 'STOP' end
 union all
 select 'Q6 notices carry a version, readable by their owner; the booking writer bumps it',
   (select count(*)::text from information_schema.column_privileges where table_name = 'notifications' and column_name = 'rev' and grantee = 'authenticated' and privilege_type = 'SELECT') || ' grant; writer ' || (select (prosrc like '%rev = rev + 1%')::text from pg_proc where proname = 'put_booking_notice'),
@@ -49,4 +50,10 @@ select 'Q9 no undo marker left (a re-apply after an undo moved the kept cursors 
 union all
 select 'Q10 unread respects the current acceptance even with a kept cursor (leave and rejoin)',
   (select (prosrc like '%x.created_at >= p_since and (r.read_seq is null or x.seq > r.read_seq)%')::text from pg_proc where proname = 'conversation_unread'),
-  case when (select prosrc like '%x.created_at >= p_since and (r.read_seq is null or x.seq > r.read_seq)%' from pg_proc where proname = 'conversation_unread') then 'OK' else 'STOP' end;
+  case when (select prosrc like '%x.created_at >= p_since and (r.read_seq is null or x.seq > r.read_seq)%' from pg_proc where proname = 'conversation_unread') then 'OK' else 'STOP' end
+union all
+select 'Q11 one access rule: reading and marking both refuse explicitly (no_access) and lock before checking',
+  (select (prosrc like '%conversation_access(p_match, me)%no_access%')::text from pg_proc where proname = 'conversation_messages') || ' / ' ||
+  (select (prosrc like '%for share nowait%conversation_access(p_match, me)%')::text from pg_proc where proname = 'mark_conversation_read'),
+  case when (select prosrc like '%conversation_access(p_match, me)%no_access%' from pg_proc where proname = 'conversation_messages')
+        and (select prosrc like '%for share nowait%conversation_access(p_match, me)%' from pg_proc where proname = 'mark_conversation_read') then 'OK' else 'STOP' end;

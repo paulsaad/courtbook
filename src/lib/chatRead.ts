@@ -11,9 +11,14 @@ type Client = { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<
 const MISSING = new Set(["PGRST202", "42883"]);
 export const THREAD_LIMIT = 200;
 
-export async function loadThread(client: Client, matchId: string): Promise<{ rows: ThreadRow[] | null; numbered: boolean }> {
+/** The server's explicit refusal (0121, review of #288): not, or no longer, allowed to read this conversation (never a
+ *  member, left, removed, hid it, or the game was cancelled). Distinct from a failure: nothing to retry. */
+export const NO_ACCESS = /\bno_access\b/;
+
+export async function loadThread(client: Client, matchId: string): Promise<{ rows: ThreadRow[] | null; numbered: boolean; noAccess?: boolean }> {
   const r = await client.rpc("conversation_messages", { p_match: matchId, p_after_seq: null, p_before_seq: null, p_limit: THREAD_LIMIT });
   if (!r.error) return { rows: Array.isArray(r.data) ? (r.data as ThreadRow[]) : null, numbered: true };
+  if (NO_ACCESS.test(r.error.message ?? "")) return { rows: [], numbered: true, noAccess: true };
   if (!r.error.code || !MISSING.has(r.error.code)) return { rows: null, numbered: false };
   const old = await client.rpc("match_messages_list", { p_match: matchId, p_after: null });
   return { rows: old.error || !Array.isArray(old.data) ? null : (old.data as ThreadRow[]), numbered: false };
@@ -27,7 +32,8 @@ export async function markThreadRead(client: Client, matchId: string, upto: numb
   if (!(upto > 0)) return { ok: false };
   try {
     const r = await client.rpc("mark_conversation_read", { p_match: matchId, p_upto_seq: upto });
-    if (r.error) return { ok: false, noAccess: /no_access/.test(r.error.message ?? "") };
+    // 'busy' (a removal or cancellation is committing right now) and every failure: retry later; no_access: stop
+    if (r.error) return { ok: false, noAccess: NO_ACCESS.test(r.error.message ?? "") };
     const row = (Array.isArray(r.data) ? r.data[0] : r.data) as { unread?: unknown } | null;
     return { ok: true, unread: row?.unread === true };
   } catch {

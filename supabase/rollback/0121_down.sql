@@ -20,6 +20,7 @@ drop function if exists my_conversations(int, timestamptz, uuid);
 drop function if exists unread_conversation_count();
 drop function if exists conversation_unread(uuid, uuid, timestamptz);
 drop function if exists conversation_since(uuid, uuid);
+drop function if exists conversation_access(uuid, uuid);
 drop function if exists mark_notices_read_v(jsonb);
 
 -- 0119's definitions

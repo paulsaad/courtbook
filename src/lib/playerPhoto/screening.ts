@@ -1,7 +1,7 @@
 import "server-only";
 import sharp from "sharp";
 import { MAX_INPUT_PIXELS } from "./process";
-import { federatedAccessToken, federationConfig, type AuthFailure, type FederationConfig } from "./googleAuth";
+import { federatedAccessToken, federationSetting, type AuthFailure, type FederationConfig } from "./googleAuth";
 
 /**
  * Automatic photo screening (#222). Uploads stay paused until screening is configured and resuming is approved.
@@ -72,14 +72,19 @@ export type ScreenDeps = {
   key?: string;                                     // PHOTO_SCREENING_KEY; absent or short → not_configured
   fetch?: typeof fetch;
   timeoutMs?: number;
-  /** Workload Identity Federation (VISION-AUTH.md, option D). When set up it is used INSTEAD of any key. */
-  federation?: FederationConfig | null;             // default: federationConfig(process.env)
+  /** Workload Identity Federation (VISION-AUTH.md, option D): a config, "invalid" (selected but partial or malformed),
+   *  or null (not selected). Default: federationSetting(process.env). When selected, NEVER falls back to the key. */
+  federation?: FederationConfig | "invalid" | null;
   subjectToken?: string | null;                     // the upload request's Vercel OIDC token header
 };
 
-/** How this call authenticates: federation when set up (preferred; no stored credential), else the key, else none. */
+/** How this call authenticates: federation when selected (preferred; no stored credential; an invalid selection refuses),
+ *  else the key, else none. */
 async function authHeader(deps: ScreenDeps): Promise<{ header: Record<string, string> } | ScreenOutcome> {
-  const fed = deps.federation !== undefined ? deps.federation : federationConfig();
+  let fed: FederationConfig | "invalid" | null;
+  if (deps.federation !== undefined) fed = deps.federation;
+  else { const st = federationSetting(); fed = st.mode === "federation" ? st.config : st.mode === "invalid" ? "invalid" : null; }
+  if (fed === "invalid") return { outcome: "unavailable", why: "auth_config_invalid" };   // fail closed: no key fallback
   if (fed) {
     const t = await federatedAccessToken(deps.subjectToken, fed, { fetch: deps.fetch });
     return t.ok ? { header: { authorization: `Bearer ${t.token}` } } : { outcome: "unavailable", why: `auth_${t.why}` };

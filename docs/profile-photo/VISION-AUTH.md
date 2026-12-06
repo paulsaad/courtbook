@@ -71,8 +71,9 @@ Then sections 3 (quotas, budget, kill switch) and the staging test in section 5.
   token exchange → `generateAccessToken` for the one service account (1 h) → cached in memory ≤ 50 min, never with
   less than 5 min of life left. 3 s timeouts; no retry; nothing logged.
 - `screening.ts`: when the four `GCP_*` settings are all present and well-formed, Vision is called with
-  `Authorization: Bearer`, and **never** with the API key even if one is set. A partial or malformed set means "not set
-  up" (never half-used). Neither set up: `not_configured` (unchanged). Any federation failure: `unavailable`
+  `Authorization: Bearer`, and **never** with the API key even if one is set. **Federation is selected as soon as any
+  one of the four is set**; a partial or malformed set then refuses every photo (`auth_config_invalid`, fail closed)
+  and never falls back to the key (review of #288). None of the four set: the key path; neither: `not_configured`. Any federation failure: `unavailable`
   `auth_<reason>`, Vision is not called, the photo is refused (fail closed), Sentry gets the code only.
 - Tests (`googleAuth.test.ts`, 13): the exact STS and IAM requests; reuse and renewal of the token; every failure
   path (refused, unavailable, unreadable, thrown, hung); no Vercel token; the key never sent when federation is set up;

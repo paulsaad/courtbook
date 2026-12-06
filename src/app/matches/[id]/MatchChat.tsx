@@ -34,7 +34,8 @@ async function currentUserId(supabase: { auth?: { getSession?: () => Promise<{ d
   try { const r = await supabase.auth?.getSession?.(); return r ? (r.data.session?.user?.id ?? null) : undefined; } catch { return undefined; }
 }
 
-const signature = (rows: Msg[]) => rows.map((r) => `${r.id}:${r.deleted ? 1 : 0}${r.blocked ? 1 : 0}`).join(",");
+// with the sequence number (review of #288, finding 3): the same ids with different numbers are a different thread
+const signature = (rows: Msg[]) => rows.map((r) => `${r.id}:${r.seq ?? "-"}:${r.deleted ? 1 : 0}${r.blocked ? 1 : 0}`).join(",");
 
 export default function MatchChat({ matchId, meId, tz, initial, finished, hidden, hasName = true }: { matchId: string; meId: string; tz: string; initial: Msg[]; finished: boolean; hidden: boolean; hasName?: boolean }) {
   const router = useRouter();
@@ -60,10 +61,16 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
   // Every copy of the thread (poll, reload, check after a send) goes through apply(): copies are applied in the order
   // they were ASKED for, so a slow, older answer never replaces a newer one (review of #285, finding 5), and a copy
   // whose highest number is below what is shown is ignored (numbers only grow; an older snapshot cannot be newer).
+  const mounted = useRef(true);
   const asked = useRef(0);
   const applied = useRef(0);
-  const fetchThread = async () => { const n = ++asked.current; const { rows } = await loadThread(createClient(), matchId); return { n, rows }; };
-  const apply = (n: number, rows: Msg[] | null): boolean => {
+  const fetchThread = async () => { const n = ++asked.current; const { rows, noAccess } = await loadThread(createClient(), matchId); return { n, rows, noAccess }; };
+  // the server refused explicitly (no_access: removed, left, hidden elsewhere, or the game cancelled): stop showing and
+  // marking this conversation, and let the page show the game as it now is
+  const [lost, setLost] = useState(false);
+  const loseAccess = () => { if (!mounted.current) return; setLost(true); router.refresh(); };
+  const apply = (n: number, rows: Msg[] | null, noAccess?: boolean): boolean => {
+    if (noAccess) { if (n >= applied.current) { applied.current = n; loseAccess(); } return false; }
     if (!rows || n < applied.current) return false;
     applied.current = n;
     setMsgs((cur) => (signature(cur) === signature(rows) || shownUpTo(rows) < shownUpTo(cur) ? cur : rows));
@@ -76,7 +83,7 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
   // (0121: the thread now carries sequence numbers; the page's first copy already has them)
   useEffect(() => {
     let alive = true;
-    const poll = async () => { const { n, rows } = await fetchThread(); if (alive) apply(n, rows); };
+    const poll = async () => { const { n, rows, noAccess } = await fetchThread(); if (alive) apply(n, rows, noAccess); };
     const id = setInterval(poll, 5000);
     return () => { alive = false; clearInterval(id); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -110,12 +117,16 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
     window.addEventListener("blur", update);
     return () => { document.removeEventListener("visibilitychange", update); window.removeEventListener("focus", update); window.removeEventListener("blur", update); };
   }, []);
-  const mounted = useRef(true);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => { mounted.current = false; clearTimeout(retryTimer.current); }, []);
+  // set true in the body too: React's development double-mount runs this cleanup once before the real mount
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; clearTimeout(retryTimer.current); }; }, []);
+  // what is true NOW, for the recheck after the asynchronous account check (review of #288, finding 2)
+  const now = useRef({ atEnd: false, gone, lost: false, matchId });
+  useEffect(() => { now.current = { atEnd, gone, lost, matchId }; }, [atEnd, gone, lost, matchId]);
   useEffect(() => {
     const upto = shownUpTo(msgs);
-    if (!atEnd || !active || gone || otherAccount || inflight.current || upto <= markedUpTo.current) return;
+    if (!atEnd || !active || gone || lost || otherAccount || inflight.current || upto <= markedUpTo.current) return;
+    const forMatch = matchId;
     inflight.current = true;
     clearTimeout(retryTimer.current);
     // the outcome is applied even if the thread changed meanwhile (a later run of this effect found it in flight and
@@ -128,7 +139,12 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
         if (mounted.current && signedIn !== undefined) { setOtherAccount(true); router.refresh(); }
         return;
       }
-      const r = await markThreadRead(supabase, matchId, upto);
+      // checked again right before sending, after the await: the tab may have been hidden or blurred, the end scrolled
+      // away, the chat removed or lost, or another conversation shown meanwhile. Then nothing is sent; the next change
+      // of any of those runs this again.
+      const c = now.current;
+      if (!mounted.current || !pageActive() || !c.atEnd || c.gone || c.lost || c.matchId !== forMatch) { inflight.current = false; return; }
+      const r = await markThreadRead(supabase, forMatch, upto);
       inflight.current = false;
       if (!mounted.current) return;
       if (r.ok) {
@@ -138,12 +154,12 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
         setRetry((x) => x + 1);   // a message shown meanwhile is marked next
         return;
       }
-      if (r.noAccess) return;   // no longer in the game: nothing to mark (the page shows it on its next refresh)
+      if (r.noAccess) { loseAccess(); return; }   // explicit refusal: nothing to retry
       const wait = RETRY_MS[Math.min(failures.current++, RETRY_MS.length - 1)];
       retryTimer.current = setTimeout(() => { if (mounted.current) setRetry((x) => x + 1); }, wait);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atEnd, active, msgs, gone, otherAccount, retry, matchId, meId]);
+  }, [atEnd, active, msgs, gone, lost, otherAccount, retry, matchId, meId]);
 
   // Keep the newest message in view ONLY inside the thread's own box, and only when the reader was already at its end.
   // It used to scroll the page to the chat on every new message (scrollIntoView), so a background poll could bring the
@@ -232,6 +248,9 @@ export default function MatchChat({ matchId, meId, tz, initial, finished, hidden
     await send();
   }
 
+  if (lost && !gone) return (
+    <section className="card p-5 text-center text-[15px] text-muted" role="status">{NOT_IN_GAME}</section>
+  );
   if (gone) return (
     <section className="card p-5 text-center text-[15px] text-muted">
       You removed this conversation. <button onClick={async () => { await createClient().rpc("hide_match", { p_match: matchId, p_hidden: false }); location.reload(); }} className="font-semibold text-turf">Undo</button>

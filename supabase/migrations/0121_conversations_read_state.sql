@@ -184,44 +184,71 @@ $$;
 revoke all on function my_conversations(int, timestamptz, uuid) from public, anon;
 grant execute on function my_conversations(int, timestamptz, uuid) to authenticated;
 
--- A conversation's messages with their sequence numbers (what a client may later mark read up to). Same visibility as
--- match_messages_list (members; not hidden; deleted and blocked messages blanked). With p_after_seq: the messages
--- after it (oldest first). Without: the newest page, or the page just before p_before_seq (history). At most 200;
--- always returned in sequence order.
+-- ONE access rule for every conversation call (review of #288, finding 1): the game exists and is not cancelled; the
+-- caller organises it or is an accepted player; the caller has not hidden it. my_conversations and
+-- unread_conversation_count apply the same rule in their own queries (tests check they agree in every state).
+create or replace function conversation_access(p_match uuid, p_profile uuid) returns boolean
+language sql stable security definer set search_path = public as $$
+  select p_profile is not null and exists (
+    select 1 from matches m
+     where m.id = p_match and m.status <> 'cancelled'
+       and (m.organizer_id = p_profile
+            or exists (select 1 from match_players mp where mp.match_id = m.id and mp.profile_id = p_profile and mp.status = 'accepted'))
+       and not exists (select 1 from match_hidden h where h.match_id = m.id and h.profile_id = p_profile));
+$$;
+revoke all on function conversation_access(uuid, uuid) from public, anon, authenticated;
+
+-- A conversation's messages with their sequence numbers (what a client may later mark read up to). Deleted and blocked
+-- messages blanked. With p_after_seq: the messages after it (oldest first). Without: the newest page, or the page just
+-- before p_before_seq (history). At most 200; always returned in sequence order. Without access (never a member, left,
+-- removed, hidden, cancelled): the explicit error 'no_access', never an empty list that looks like "no messages".
+-- The rows are read in one statement that re-applies the rule in its own snapshot, so a removal committed between the
+-- check and the read cannot leak a message written after it.
 create or replace function conversation_messages(p_match uuid, p_after_seq bigint default null, p_before_seq bigint default null, p_limit int default 100)
 returns table (id uuid, seq bigint, profile_id uuid, name text, body text, created_at timestamptz, deleted boolean, blocked boolean)
-language sql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public as $$
+declare me uuid := auth.uid();
+begin
+  if me is null then raise exception 'not_authenticated'; end if;
+  if not conversation_access(p_match, me) then raise exception 'no_access'; end if;
+  return query
   select * from (
     select x.id, x.seq, x.profile_id, p.name,
            case when x.deleted_at is not null or bl.blocked_id is not null then '' else x.body end,
            x.created_at, x.deleted_at is not null, bl.blocked_id is not null
       from match_messages x join profiles p on p.id = x.profile_id
-      left join player_blocks bl on bl.blocker_id = auth.uid() and bl.blocked_id = x.profile_id
-     where x.match_id = p_match and is_match_member(p_match)
-       and not exists (select 1 from match_hidden h where h.match_id = p_match and h.profile_id = auth.uid())
+      left join player_blocks bl on bl.blocker_id = me and bl.blocked_id = x.profile_id
+     where x.match_id = p_match and conversation_access(p_match, me)
        and (p_after_seq is null or x.seq > p_after_seq) and (p_before_seq is null or x.seq < p_before_seq)
      -- newer than p_after_seq: the oldest of those first; otherwise the NEWEST page (before p_before_seq if given)
      order by case when p_after_seq is not null then x.seq else -x.seq end
      limit greatest(1, least(coalesce(p_limit, 100), 200))
-  ) page order by seq;
-$$;
+  ) page order by page.seq;
+end $$;
 revoke all on function conversation_messages(uuid, bigint, bigint, int) from public, anon;
 grant execute on function conversation_messages(uuid, bigint, bigint, int) to authenticated;
 
 -- The atomic read-through. p_upto_seq = the highest sequence number the client actually received. The cursor only moves
 -- forward (two devices, retries, repeats: the furthest wins), never past the game's last message. Taking the head row
 -- FOR SHARE waits for a message insert in flight, so the "anything left unread?" answer and the legacy notice below
--- cannot miss a message being written at that moment. Refused for someone who is not (or no longer) a member.
+-- cannot miss a message being written at that moment.
+-- Access (review of #288, finding 1): the same rule as conversation_messages, checked AFTER locking the game row and the
+-- caller's membership row (FOR SHARE NOWAIT, in the order leave_match and decide_join use: game, then membership). So a
+-- removal, a leave or a cancellation is either committed before (then 'no_access') or waits until this read-through
+-- commits; it can never interleave. A lock held by such a change right now answers 'busy' at once (never waits, never
+-- deadlocks); the client retries. Errors: 'not_authenticated', 'no_access', 'busy'.
 create or replace function mark_conversation_read(p_match uuid, p_upto_seq bigint)
 returns table (read_seq bigint, unread boolean)
 language plpgsql security definer set search_path = public as $$
 declare me uuid := auth.uid(); since timestamptz; head bigint; upto bigint; rs bigint; left_unread boolean;
 begin
   if me is null then raise exception 'not_authenticated'; end if;
-  if not exists (select 1 from matches m where m.id = p_match and (m.organizer_id = me
-                 or exists (select 1 from match_players mp where mp.match_id = m.id and mp.profile_id = me and mp.status = 'accepted'))) then
-    raise exception 'no_access';
-  end if;
+  begin
+    perform 1 from matches m where m.id = p_match for share nowait;
+    perform 1 from match_players mp where mp.match_id = p_match and mp.profile_id = me for share nowait;
+  exception when lock_not_available then raise exception 'busy';
+  end;
+  if not conversation_access(p_match, me) then raise exception 'no_access'; end if;
   since := coalesce(conversation_since(p_match, me), '-infinity'::timestamptz);
   select h.last_seq into head from conversation_heads h where h.match_id = p_match for share;
   upto := least(greatest(coalesce(p_upto_seq, 0), 0), coalesce(head, 0));

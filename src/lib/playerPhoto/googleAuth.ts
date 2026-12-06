@@ -2,8 +2,9 @@ import "server-only";
 
 /**
  * DRAFT (Paul, 6 Dec: "proceed with developing the Workload Identity Federation approach for Vision in draft code").
- * Nothing is configured: with none of the four variables below set, nothing here runs and screening behaves exactly
- * as before (API key, or not_configured). docs/profile-photo/VISION-AUTH.md, option D.
+ * Nothing is configured: with none of the four variables set, nothing here runs and screening behaves exactly as
+ * before (API key, or not_configured). With any of them set, federation is selected and a partial or malformed set
+ * refuses every photo (federationSetting). docs/profile-photo/VISION-AUTH.md, option D.
  *
  * How the website gets a short-lived Google access token WITHOUT any stored Google credential:
  *   1. Vercel gives each function invocation an OIDC token for this project and environment (request header
@@ -27,16 +28,28 @@ export const CACHE_MAX_MS = 50 * 60_000;   // reuse a token for at most 50 min, 
 const MIN_REMAINING_MS = 5 * 60_000;
 
 export type FederationConfig = { projectNumber: string; poolId: string; providerId: string; serviceAccount: string };
-export type AuthFailure = "no_subject_token" | "sts_refused" | "sts_unavailable" | "sts_unreadable" | "iam_refused" | "iam_unavailable" | "iam_unreadable";
+export type AuthFailure = "config_invalid" | "no_subject_token" | "sts_refused" | "sts_unavailable" | "sts_unreadable" | "iam_refused" | "iam_unavailable" | "iam_unreadable";
 export type TokenResult = { ok: true; token: string } | { ok: false; why: AuthFailure };
 
 const ID = /^[a-z][a-z0-9-]{3,31}$/;   // Google's pool and provider id rules (4–32 chars, lowercase, digits, hyphens)
 const SA = /^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\.iam\.gserviceaccount\.com$/;
 
+export const FEDERATION_KEYS = ["GCP_PROJECT_NUMBER", "GCP_WORKLOAD_IDENTITY_POOL_ID", "GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID", "GCP_SERVICE_ACCOUNT_EMAIL"] as const;
+
 /**
- * The federation settings, or null when federation is not set up. All four must be present and well-formed;
- * a partial or malformed set is "not set up" (never half-used), and the API key path (if any) applies.
+ * Which way screening authenticates (review of #288, finding 4). Federation is SELECTED as soon as any one of its four
+ * settings is present (not blank). Once selected it is used only if all four are present and well-formed; a partial or
+ * malformed set is "invalid" and FAILS CLOSED: the photo is refused, and the API key, even if set, is never used
+ * instead. Only when none of the four is present does the API-key path (or not_configured) apply.
  */
+export function federationSetting(env: Record<string, string | undefined> = process.env):
+  { mode: "off" } | { mode: "federation"; config: FederationConfig } | { mode: "invalid" } {
+  if (!FEDERATION_KEYS.some((k) => (env[k] ?? "").trim() !== "")) return { mode: "off" };
+  const config = federationConfig(env);
+  return config ? { mode: "federation", config } : { mode: "invalid" };
+}
+
+/** The four settings parsed, or null unless all four are present and well-formed (see federationSetting). */
 export function federationConfig(env: Record<string, string | undefined> = process.env): FederationConfig | null {
   const projectNumber = (env.GCP_PROJECT_NUMBER ?? "").trim();
   const poolId = (env.GCP_WORKLOAD_IDENTITY_POOL_ID ?? "").trim();

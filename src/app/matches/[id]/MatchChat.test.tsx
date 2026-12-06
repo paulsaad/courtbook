@@ -10,9 +10,10 @@ let rpcAnswers: Record<string, ({ data: unknown; error: unknown } | Promise<{ da
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const router = { refresh: vi.fn(), replace: vi.fn(), push: vi.fn() };
 let sessionUser: string | null = "rana";   // who is signed in in this browser right now
+let sessionGate: Promise<void> | null = null;   // when set, the account check waits for it
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    auth: { getSession: async () => ({ data: { session: sessionUser ? { user: { id: sessionUser } } : null } }) },
+    auth: { getSession: async () => { if (sessionGate) await sessionGate; return { data: { session: sessionUser ? { user: { id: sessionUser } } : null } }; } },
     rpc: async (fn: string, arg?: unknown) => {
       events.push({ op: fn, arg });
       const queued = rpcAnswers[fn]?.shift();
@@ -214,7 +215,7 @@ describe("0121 read-through: the conversation is read only when its end is SEEN,
   let focused = true;
   const setVisibility = (v: "visible" | "hidden") => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };
   beforeEach(() => {
-    observed = null; sessionUser = "rana"; focused = true;
+    observed = null; sessionUser = "rana"; focused = true; sessionGate = null;
     Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
     vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
     (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver = class {
@@ -324,5 +325,77 @@ describe("0121 read-through: the conversation is read only when its end is SEEN,
     } finally { vi.useRealTimers(); }
     await screen.findByText("court 2");
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  describe("review of #288", () => {
+    const pausedAuth = () => { let open: () => void = () => {}; sessionGate = new Promise((r) => { open = r; }); return () => open(); };
+    it("finding 2: hidden while the account check was in flight: nothing is sent", async () => {
+      const release = pausedAuth();
+      render(<MatchChat matchId="G" meId="rana" tz="Asia/Beirut" initial={numbered} finished={false} hidden={false} />);
+      await act(async () => { observed?.(true); });
+      await act(async () => { setVisibility("hidden"); });
+      await act(async () => { release(); });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(marks()).toEqual([]);
+    });
+    it("finding 2: the end scrolled away while the account check was in flight: nothing is sent", async () => {
+      const release = pausedAuth();
+      render(<MatchChat matchId="G" meId="rana" tz="Asia/Beirut" initial={numbered} finished={false} hidden={false} />);
+      await act(async () => { observed?.(true); });
+      await act(async () => { observed?.(false); });
+      await act(async () => { release(); });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(marks()).toEqual([]);
+    });
+    it("finding 2: unfocused while the account check was in flight: nothing is sent; sent once focused again", async () => {
+      rpcAnswers.mark_conversation_read = [{ data: [{ read_seq: 6, unread: false }], error: null }];
+      const release = pausedAuth();
+      render(<MatchChat matchId="G" meId="rana" tz="Asia/Beirut" initial={numbered} finished={false} hidden={false} />);
+      await act(async () => { observed?.(true); });
+      focused = false; await act(async () => { window.dispatchEvent(new Event("blur")); });
+      await act(async () => { release(); });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(marks()).toEqual([]);
+      focused = true; sessionGate = null; await act(async () => { window.dispatchEvent(new Event("focus")); });
+      await waitFor(() => expect(marks()).toEqual([{ p_match: "G", p_upto_seq: 6 }]));
+    });
+    it("finding 3: the same messages with a higher number replace what is shown (the number is part of the signature)", async () => {
+      rpcAnswers.conversation_messages = [{ data: [numbered[0], { ...numbered[1], seq: 7 }], error: null }];
+      rpcAnswers.mark_conversation_read = [{ data: [{ read_seq: 7, unread: false }], error: null }];
+      vi.useFakeTimers({ toFake: ["setInterval"] });
+      try {
+        render(<MatchChat matchId="G" meId="rana" tz="Asia/Beirut" initial={numbered} finished={false} hidden={false} />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      } finally { vi.useRealTimers(); }
+      await act(async () => { observed?.(true); });
+      await waitFor(() => expect(marks()).toEqual([{ p_match: "G", p_upto_seq: 7 }]));
+    });
+    it("finding 1: the server says no_access (removed, left, hidden elsewhere, cancelled): the chat stops, the page refreshes, nothing is marked", async () => {
+      rpcAnswers.conversation_messages = [{ data: null, error: { message: "no_access" } }];
+      vi.useFakeTimers({ toFake: ["setInterval"] });
+      try {
+        render(<MatchChat matchId="G" meId="rana" tz="Asia/Beirut" initial={numbered} finished={false} hidden={false} />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+      } finally { vi.useRealTimers(); }
+      expect(await screen.findByText("You're no longer in this game.")).toBeTruthy();
+      expect(router.refresh).toHaveBeenCalled();
+      await act(async () => { observed?.(true); });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(marks()).toEqual([]);
+    });
+    it("finding 1: 'busy' (a removal or cancellation committing) is retried; no_access from the mark stops it", async () => {
+      rpcAnswers.mark_conversation_read = [{ data: null, error: { message: "busy" } }, { data: null, error: { message: "no_access" } }];
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      try {
+        render(<MatchChat matchId="G" meId="rana" tz="Asia/Beirut" initial={numbered} finished={false} hidden={false} />);
+        await act(async () => { observed?.(true); });
+        await vi.waitFor(() => expect(marks()).toHaveLength(1));
+        await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+        await vi.waitFor(() => expect(marks()).toHaveLength(2));
+        await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+      } finally { vi.useRealTimers(); }
+      expect(marks()).toHaveLength(2);
+      expect(await screen.findByText("You're no longer in this game.")).toBeTruthy();
+    });
   });
 });

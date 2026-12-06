@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("sharp", () => ({ default: vi.fn() }));
 const A = await import("./googleAuth");
 const S = await import("./screening");
-const { federationConfig, federatedAccessToken, audienceOf, clearTokenCache, STS_ENDPOINT, IAM_CREDENTIALS_BASE } = A;
+const { federationConfig, federationSetting, federatedAccessToken, audienceOf, clearTokenCache, STS_ENDPOINT, IAM_CREDENTIALS_BASE } = A;
 
 const ENV = {
   GCP_PROJECT_NUMBER: "123456789012",
@@ -44,6 +44,21 @@ describe("federationConfig: all four settings, well-formed, or nothing", () => {
     expect(federationConfig({ ...ENV, GCP_WORKLOAD_IDENTITY_POOL_ID: "Vercel" })).toBeNull();
     expect(federationConfig({ ...ENV, GCP_SERVICE_ACCOUNT_EMAIL: "someone@gmail.com" })).toBeNull();
     expect(federationConfig({})).toBeNull();
+  });
+});
+
+describe("federationSetting: once selected, never silently falls back (review of #288, finding 4)", () => {
+  it("none of the four present (or all blank): off, the key path applies", () => {
+    expect(federationSetting({})).toEqual({ mode: "off" });
+    expect(federationSetting({ GCP_PROJECT_NUMBER: " ", GCP_SERVICE_ACCOUNT_EMAIL: "" })).toEqual({ mode: "off" });
+  });
+  it("all four well-formed: federation", () => {
+    expect(federationSetting(ENV)).toEqual({ mode: "federation", config: CFG });
+  });
+  it("any one present but the set partial or malformed: invalid", () => {
+    for (const k of Object.keys(ENV)) expect(federationSetting({ ...ENV, [k]: undefined })).toEqual({ mode: "invalid" });
+    expect(federationSetting({ GCP_SERVICE_ACCOUNT_EMAIL: ENV.GCP_SERVICE_ACCOUNT_EMAIL })).toEqual({ mode: "invalid" });
+    expect(federationSetting({ ...ENV, GCP_PROJECT_NUMBER: "my-project" })).toEqual({ mode: "invalid" });
   });
 });
 
@@ -126,6 +141,19 @@ describe("screenPhoto with federation", () => {
     const g = google({ sts: json(400, "") });
     expect(await S.screenPhoto(img, { federation: CFG, subjectToken: SUBJECT, fetch: g.f })).toEqual({ outcome: "unavailable", why: "auth_sts_refused" });
     expect(g.calls.some((c) => c.url === S.SCREENING_ENDPOINT)).toBe(false);
+  });
+  it("selected but invalid (partial or malformed settings): refused, and the API key is NOT used instead; nothing is sent", async () => {
+    const g = google();
+    expect(await S.screenPhoto(img, { federation: "invalid", key: "AIza-a-long-enough-api-key-123", fetch: g.f })).toEqual({ outcome: "unavailable", why: "auth_config_invalid" });
+    expect(g.calls).toHaveLength(0);
+    const saved = { ...process.env };
+    try {
+      process.env.PHOTO_SCREENING_KEY = "AIza-a-long-enough-api-key-123";
+      process.env.GCP_SERVICE_ACCOUNT_EMAIL = ENV.GCP_SERVICE_ACCOUNT_EMAIL;   // one of four: selected, invalid
+      for (const k of ["GCP_PROJECT_NUMBER", "GCP_WORKLOAD_IDENTITY_POOL_ID", "GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID"]) delete process.env[k];
+      expect(await S.screenPhoto(img, { fetch: g.f })).toEqual({ outcome: "unavailable", why: "auth_config_invalid" });
+      expect(g.calls).toHaveLength(0);
+    } finally { process.env = saved; }
   });
   it("not set up: the key path is unchanged; neither set up: not_configured", async () => {
     const g = google();

@@ -39,4 +39,11 @@ describe("chat read state (0121)", () => {
     expect(await markThreadRead(client({ mark_conversation_read: { data: null, error: { message: "Failed to fetch" } } }), "G", 3)).toEqual({ ok: false, noAccess: false });
     expect(await markThreadRead({ rpc: () => { throw new Error("offline"); } }, "G", 3)).toEqual({ ok: false });
   });
+
+  it("review of #288: an explicit no_access is not a failure: an empty thread flagged noAccess, no fallback", async () => {
+    const calls: string[] = [];
+    const client = { rpc: async (fn: string) => { calls.push(fn); return { data: null, error: { code: "P0001", message: "no_access" } }; } };
+    expect(await loadThread(client, "G")).toEqual({ rows: [], numbered: true, noAccess: true });
+    expect(calls).toEqual(["conversation_messages"]);
+  });
 });

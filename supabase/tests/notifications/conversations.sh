@@ -99,7 +99,7 @@ expect "T2c no two messages share a number" "$(q "select count(*) = count(distin
 echo "== access, account switching, lost membership, deleted and blocked messages"
 expect "A1 another account's read state is its own (switching accounts)" "$(as $P3 "select unread from my_conversations(100) where match_id = '$G'")|$(as $P1 "select unread from my_conversations(100) where match_id = '$G'")" "t|t"
 O=$(q "select id from profiles where id not in ('$P1', '$P2', '$P3', '$ADMIN') limit 1")
-has "A2 a non-member cannot mark, read or list the conversation" "$(as $O "select * from mark_conversation_read('$G', 1)" | head -1)|$(as $O "select count(*) from conversation_messages('$G')")|$(as $O "select count(*) from my_conversations(100) where match_id = '$G'")" "no_access|0|0"
+has "A2 a non-member cannot mark, read or list the conversation: reading says no_access explicitly (not an empty list)" "$(as $O "select * from mark_conversation_read('$G', 1)" | head -1)|$(as $O "select count(*) from conversation_messages('$G')" | head -1)|$(as $O "select count(*) from my_conversations(100) where match_id = '$G'")" "no_access.*|.*no_access.*|0"
 q "update match_players set status = 'removed' where match_id = '$G' and profile_id = '$P3'" >/dev/null 2>&1 || q "delete from match_players where match_id = '$G' and profile_id = '$P3'" >/dev/null
 has "A3 lost membership: the conversation leaves the list and the count, marking is refused" "$(as $P3 "select count(*) from my_conversations(100) where match_id = '$G'")|$(as $P3 "select * from mark_conversation_read('$G', 1)")" "^0|.*no_access"
 member $G $P3
@@ -131,6 +131,46 @@ expect "J2 rejoined with the old cursor: what was written before rejoining is hi
 j5=$(say $J $P2 "after rejoining")
 expect "J3 a message after rejoining is unread; reading it clears it" "$(as $P3 "select unread from my_conversations(100) where match_id = '$J'")|$(as $P3 "select read_seq || '/' || unread from mark_conversation_read('$J', $j5)")" "t|$j5/false"
 expect "J4 the history is still readable after rejoining (all five messages)" "$(as $P3 "select count(*) from conversation_messages('$J')")" "5"
+
+echo "== one access rule for list, count, reading and marking, in every state (review of #288, finding 1)"
+# for P3 in game K: the four calls must agree. in-list = counted when unread = readable = markable
+state() {   # list | messages | mark   (each: yes / no_access / other)
+  local l m k
+  l=$(as $P3 "select count(*) from my_conversations(100) where match_id = '$K'"); [ "$l" = 1 ] && l=yes || l=no
+  m=$(as $P3 "select count(*) from conversation_messages('$K')" 2>&1 | head -1); case "$m" in *no_access*) m=no_access;; [0-9]*) m=yes;; *) m="other:$m";; esac
+  k=$(as $P3 "select read_seq from mark_conversation_read('$K', 1)" 2>&1 | head -1); case "$k" in *no_access*) k=no_access;; [0-9]*) k=yes;; *) k="other:$k";; esac
+  echo "$l|$m|$k"
+}
+K=$(game); member $K $P3; say $K $P1 "hello K" >/dev/null
+expect "K1 accepted player: listed, readable, markable" "$(state)" "yes|yes|yes"
+q "update match_players set status = 'declined' where match_id = '$K' and profile_id = '$P3'" >/dev/null
+expect "K2 removed (declined) by the organiser: refused everywhere" "$(state)" "no|no_access|no_access"
+member $K $P3; q "insert into match_hidden (profile_id, match_id) values ('$P3', '$K')" >/dev/null
+expect "K3 hidden by the player: refused everywhere (as the list)" "$(state)" "no|no_access|no_access"
+q "delete from match_hidden where profile_id = '$P3' and match_id = '$K'" >/dev/null
+q "delete from match_players where match_id = '$K' and profile_id = '$P3'" >/dev/null
+expect "K4 left the game: refused everywhere" "$(state)" "no|no_access|no_access"
+member $K $P3; q "update matches set status = 'cancelled' where id = '$K'" >/dev/null
+expect "K5 game cancelled: refused everywhere, the organiser too" "$(state)|$(as $P1 "select count(*) from conversation_messages('$K')" 2>&1 | grep -c no_access)|$(as $P1 "select * from mark_conversation_read('$K', 1)" 2>&1 | grep -c no_access)" "no|no_access|no_access|1|1"
+q "update matches set status = 'open' where id = '$K'" >/dev/null
+expect "K6 back to normal: allowed everywhere again" "$(state)" "yes|yes|yes"
+echo "-- a removal or cancellation in flight while the player marks: never interleaved, never waited for"
+k2=$(say $K $P1 "second"); gate_close kr
+$PSQL -d $T -X -q -c "set application_name = 'remover'" -c "begin" -c "select 1 from matches where id = '$K' for update" -c "delete from match_players where match_id = '$K' and profile_id = '$P3'" -c "select pg_advisory_lock(hashtext('kr'))" -c "commit" >/dev/null 2>&1 &
+for _ in $(seq 1 200); do [ "$(q "select count(*) from pg_stat_activity where application_name = 'remover' and wait_event_type = 'Lock'")" = 1 ] && break; sleep 0.05; done
+t0=$(date +%s%N); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$P3'; set statement_timeout = '2s'" -c "select read_seq from mark_conversation_read('$K', $k2)" 2>&1); ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+expect "K7 the removal holds the game: marking answers 'busy' at once (no wait, no deadlock), and records nothing" "$(echo "$r" | grep -o 'busy' | head -1)|$([ $ms -lt 1500 ] && echo fast || echo "waited ${ms}ms")|$(q "select coalesce(max(read_seq), 0) < $k2 from conversation_reads where profile_id = '$P3' and match_id = '$K'")" "busy|fast|t"
+gate_open kr; wait_gone remover
+expect "K8 once the removal is committed: no_access" "$(state)" "no|no_access|no_access"
+member $K $P3; gate_close kc
+$PSQL -d $T -X -q -c "set application_name = 'canceller'" -c "begin" -c "update matches set status = 'cancelled' where id = '$K'" -c "select pg_advisory_lock(hashtext('kc'))" -c "commit" >/dev/null 2>&1 &
+for _ in $(seq 1 200); do [ "$(q "select count(*) from pg_stat_activity where application_name = 'canceller' and wait_event_type = 'Lock'")" = 1 ] && break; sleep 0.05; done
+r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$P3'; set statement_timeout = '2s'" -c "select read_seq from mark_conversation_read('$K', $k2)" 2>&1)
+m=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$P3'; set statement_timeout = '2s'" -c "select count(*) from conversation_messages('$K')" 2>&1)
+expect "K9 a cancellation in flight: marking is 'busy'; reading still sees the committed state (open, so readable)" "$(echo "$r" | grep -o busy | head -1)|$m" "busy|2"
+gate_open kc; wait_gone canceller
+expect "K10 once the cancellation is committed: no_access everywhere" "$(state)" "no|no_access|no_access"
+q "update matches set status = 'open' where id = '$K'" >/dev/null
 
 echo "== pagination: deterministic, complete, independent of the count"
 q "delete from conversation_reads where profile_id = '$P1'" >/dev/null
