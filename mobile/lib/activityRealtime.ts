@@ -38,6 +38,20 @@ import { setCountReadListener } from "./realtimeSignals";
 export const DEBOUNCE_MS = 400;
 export const REJOIN_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000] as const;
 export const COUNT_RESTARTS_PER_FOREGROUND = 3;
+/**
+ * Overnight review §8 (soak: the display returning online every minute restarted a full sequence each time, 361
+ * channels in an hour). Restarts that the person did not cause (the display back online, a count read recovering)
+ * share one budget per foreground period, AUTO_RESTARTS_PER_FOREGROUND, and the counts keep refreshing every 30 s
+ * meanwhile. Returning to the app (or signing in) is the person's own action and always starts a fresh period.
+ */
+export const AUTO_RESTARTS_PER_FOREGROUND = 3;
+/**
+ * Overnight review §8 (reproduced: 1,801 channels in a simulated hour). A SUBSCRIBED that fails again at once used to
+ * reset the retry budget, so a channel that kept joining and dropping retried every ~2 s forever. The budget is now
+ * reset only after the channel has stayed joined for STABLE_MS; a shorter join counts as an attempt of the same
+ * sequence, which still ends after five.
+ */
+export const STABLE_MS = 60_000;
 
 type Change = { eventType?: string; new?: { match_id?: string | null; kind?: string; read_at?: string | null } | null };
 type Channel = { on: (...a: unknown[]) => Channel; subscribe: (cb?: (status: string) => void) => Channel };
@@ -49,6 +63,7 @@ export type RealtimeDeps = {
   clearTimer: (t: unknown) => void;
   /** the connectivity DISPLAY (not the strict signal): true when it returns online */
   onShownOnline?: (fn: () => void) => () => void;
+  now?: () => number;
 };
 
 const liveDeps = (): RealtimeDeps => ({
@@ -79,6 +94,9 @@ export function watchActivity(userId: string, qc: QueryClient, d: RealtimeDeps =
   let lastCountFailed = false;   // the last count read failed (the server may have been unreachable)
   let countRestartUsed = false;  // a count-recovered restart was already used in this given-up period
   let countRestarts = 0;         // count-recovered restarts in this foreground period
+  let autoRestarts = 0;          // restarts not caused by the person (online, count-recovered) in this foreground period
+  let joinedAt: number | null = null;   // when the current channel reported SUBSCRIBED
+  const now = d.now ?? (() => Date.now());
   const games = new Set<string>();
   const chats = new Set<string>();
 
@@ -124,7 +142,7 @@ export function watchActivity(userId: string, qc: QueryClient, d: RealtimeDeps =
     if (!alive || !active || from !== ch) return;          // a removed or replaced channel: ignored
     if (status === "SUBSCRIBED") {
       phase = "joined";
-      attempt = 0;
+      joinedAt = now();                                    // the budget resets only once this join proves stable
       readLog.add({ ev: "realtime", status: "SUBSCRIBED" });
       // catch-up: nothing written before the join is replayed, so read once now (folded with any other trigger)
       if (debounce === null) debounce = d.setTimer(flush, 0);
@@ -132,6 +150,8 @@ export function watchActivity(userId: string, qc: QueryClient, d: RealtimeDeps =
     }
     if (!FAILED.has(status)) return;
     readLog.add({ ev: "realtime", status: status as "CHANNEL_ERROR" | "TIMED_OUT" | "CLOSED" });
+    if (joinedAt !== null && now() - joinedAt >= STABLE_MS) attempt = 0;   // a stable join: a fresh sequence
+    joinedAt = null;
     close();
     if (attempt >= REJOIN_DELAYS_MS.length) {
       phase = "gave-up";
@@ -150,6 +170,7 @@ export function watchActivity(userId: string, qc: QueryClient, d: RealtimeDeps =
     if (!alive || !active) return false;
     if (phase === "joining" || phase === "joined" || phase === "waiting") return false;
     attempt = 0;
+    joinedAt = null;
     readLog.add({ ev: "realtime-restart", reason });
     join();
     return true;
@@ -159,6 +180,7 @@ export function watchActivity(userId: string, qc: QueryClient, d: RealtimeDeps =
     if (active) return;
     active = true;
     countRestarts = 0;
+    autoRestarts = 0;
     phase = "idle";
     restart("foreground");
   };
@@ -177,13 +199,17 @@ export function watchActivity(userId: string, qc: QueryClient, d: RealtimeDeps =
     const recovered = lastCountFailed;
     lastCountFailed = false;
     if (!recovered || phase !== "gave-up" || countRestartUsed || countRestarts >= COUNT_RESTARTS_PER_FOREGROUND) return;
+    if (autoRestarts >= AUTO_RESTARTS_PER_FOREGROUND) return;
     countRestartUsed = true;
     countRestarts++;
-    restart("count-recovered");
+    if (restart("count-recovered")) autoRestarts++;
   };
 
   const unlistenCounts = setCountReadListener(countRead);
-  const unlistenOnline = d.onShownOnline?.(() => { restart("online"); }) ?? (() => {});
+  const unlistenOnline = d.onShownOnline?.(() => {
+    if (autoRestarts >= AUTO_RESTARTS_PER_FOREGROUND) return;
+    if (restart("online")) autoRestarts++;
+  }) ?? (() => {});
   const sub = d.appState.listen((s) => (s === "active" ? foreground() : background()));
   if (d.appState.current() === "active") {
     active = true;
