@@ -8,6 +8,7 @@
   - Paul's instructions of 6 Dec, late night: offline sign-out and ownership (§3.2), platform behaviour verified (§3.8), safety non-interference (§3.9), recommended product decisions (§0.3);
   - the updated register (§11).
 - The club-management review is a **separate track**, outside 0.8.0 scope: project doc "Club management access in the native app: review and register".
+- **Revision 6a (Aux, on Main's revision 6 head da882879):** M1 made a mandatory 0.8.0 security fix with server enforcement (X12, §4, §8 steps 4 and 12a, §9, §10A, §12 point 14).
 - **Revision 5 (Main)**, on top of Aux's revision 4, answers every open point of §12, and applies ChatGPT's review A1, A2, A4 and A5:
   - the Bell query corrected to Swedish time; timestamps treated as supporting evidence only (§2.1);
   - the website's concrete read-rule defects and their fix (§2.4);
@@ -697,6 +698,7 @@ Two different guarantees:
 | Android status-bar strip on the tab pages | §6 |
 | Photo flows rechecked against 0117 with uploads on | §7 |
 | R1–R3: version-safe marking and clearing; foreground-only timers; one channel, folded reads, bounded retries | §2.3 |
+| **M1 security fix:** personal booking and payment reads through owner-only functions (`my_booking`, `my_postable_bookings`, `my_booking_payment`, `my_bookings_money`); cancel through `cancel_my_booking`; owner check on every returned row; refusal screen for links, notification taps and payment return; account-bound mutations; account id in personal query keys; static guard against direct `bookings`/`payments` reads and `cancel_booking` | X12; M1 doc |
 | Version **0.8.0**: new runtime, so the 0.7.0 builds keep OTA 2 and never receive 0.8.0 code | — |
 
 **Estimate:** about 4 working days of app work plus one build cycle (push about 2 days; sync, preferences and the read rules about 1.5 days; offline and status bar half a day), after the root cause is confirmed and the plan approved.
@@ -800,7 +802,7 @@ About half a day, outside the 0.8.0 build.
 | 1 | 0.7.0 closed (A0–A21 done) | — | done |
 | 2 | **Bell incident evidence** (§2.1): Paul runs the corrected Swedish-time query; optionally, the API-log check of which client marked it. Supporting evidence only | Paul, Main + Aux | Recorded on #279; the fixes go in 0.8.0 either way |
 | 3 | **Main confirms §12**; **this plan reviewed by ChatGPT**; corrections folded in; **Paul approves** and authorizes implementation | Main, ChatGPT, Paul | Written approval |
-| 4 | **Main, one integration candidate:** 0123 and 0124 (preflights, postchecks, undo), the sender inert, D9 admin, website read rules (§2.4). ChatGPT review; frozen | Main | Review passed |
+| 4 | **Main, one integration candidate:** 0123 and 0124 (preflights, postchecks, undo), the sender inert, D9 admin, website read rules (§2.4), **and the M1 server enforcement** (owner-only personal read functions, `cancel_my_booking`, the website's player Cancel switched to it; staff `cancel_booking` unchanged). ChatGPT review; frozen | Main | Review passed |
 | 5 | **Aux, the 0.8.0 app branch** (§4), in parallel. ChatGPT review | Aux | Review passed |
 | 6 | **Compatibility:** stage-compat for 0.8.0 against 0124; OTA 1, OTA 2 and the installed builds at 0123/0124, all 0 missing, regressions and refusals | Main + Aux | CI green |
 | 7 | **Staging database:** backup verified, 0123, 0124, health; website deploy and deployed acceptance | Paul authorizes; Main runs | Own phrases |
@@ -809,6 +811,7 @@ About half a day, outside the 0.8.0 build.
 | 10 | **Push on, staging only** (`PUSH_ENABLED`, webhook on) | Paul | — |
 | 11 | **Device acceptance** (§10) on the Galaxy A17 and iPhone 11, website alongside | Paul, with Aux's checklist | All pass |
 | 12 | **Photo uploads on, staging** (§7 F6–F7), after F1–F5; independent of 0.8.0 | Paul | — |
+| 12a | **Club pilot gate:** no real club staff accounts before 0.8.0 with M1 is live and accepted (X12) | Paul | M1 tests in §9 and §10A pass |
 | 13 | **Public-pilot gate:** production migrations and builds; store privacy declarations (push token, photo screening); legal L1–L10 | Paul, Main, counsel | — |
 
 **Critical-defect exception:** only a defect that blocks bookings or payments, or risks data, gets an immediate separate fix (an OTA on 0.7.0 or a hotfix migration), under its own authorization.
@@ -819,6 +822,10 @@ About half a day, outside the 0.8.0 build.
 - Plus configuration, one build cycle and acceptance.
 
 ## 9. Regression coverage
+
+**M1 security fix (X12; full matrix in the M1 doc §3):**
+- Database (Main): for a player, staff of club A, staff of A+B and an admin, every `my_*` function returns **only the caller's own** rows; `cancel_my_booking` on another's booking → `not_found` for all four; on their own → cancelled. The staff calendar's `cancel_booking` is unchanged (allowed for staff, `forbidden` for others). Anonymous callers are refused.
+- App (Aux): staff and admin fixtures see only their own data in every personal screen; a forged answer with another player's row is refused; another's booking by link, notification tap or payment return → refusal screen, no Cancel, no payment read; account switch during a read (answer dropped), between open and Cancel (nothing sent), and during Cancel (answer not applied); booking and payment queries empty after sign-out and switch; staff and admin own bookings work; the static guard.
 
 **Database and sender (Main):**
 - 0123: §1 of Main's doc (exactly once on every path and under retries; never fails a booking).
@@ -864,6 +871,7 @@ The criteria are split by what we control.
 | Area | Criterion |
 |---|---|
 | Server sends | For each event kind (§3.1), our server creates exactly one **logical job** per (device, notice, version) or (device, conversation, seq) and hands it to Expo (once, or again only after an unacknowledged attempt, §3.11), within 10 s with the wake (70 s on the sweep only), as recorded in `push_outbox`. None for: the player's own actions, a muted category, a blocked actor, a removed player, a signed-out installation, a closing account |
+| M1 ownership | As a staff and an admin account: the picker shows only your own bookings; a link or notification to another player's booking shows "This booking isn't in your account" with no actions; your own bookings, payments and cancellation work; the website staff calendar can still cancel a player's booking. The server refuses the personal functions on others' bookings (probes) |
 | Generic texts | Every push text is from the fixed generic set (§3.6). **No name, message content, amount, sport, court, location, game date or time**, checked in the send log and on screen |
 | Chat grouping (server) | Five messages in 1 minute → at most one alerting send per 30 s, plus one trailing send; the last send carries the newest count; none dropped. A message after a read → a new alerting send |
 | Taps | Each kind opens its destination. A join request shows the requests section. Another account's payload opens Home only. Opening or receiving a push marks nothing read |
@@ -909,7 +917,7 @@ The criteria are split by what we control.
 | X8 | Admin interface usability (D9 website batch) | Paul's staging test | Main | Main's doc | — | Approved; in Main's candidate |
 | X9 | **Profile-photo activation** | Paul | Paul + Main | §7 | (1) Vision billing protection: the 6b kill-switch decision; (2) Google Cloud project, API key and budget; (3) calibration on test images; (4) the 24-hour report rule; (5) privacy text and counsel; (6) staging switch; (7) device acceptance. **Not** dependent on 0.8.0 | Waiting on decision (1) |
 | X10 | **Club management access in the native app**: a separate review track, not in 0.8.0 scope. The app stays player-focused; an authorised management entry is to be considered after Main's permission audit | Paul | Aux + Main | project doc "Club management access in the native app" | Main's permission audit (C8 multi-club, C9 roles) | Separate |
-| X12 | **Security defect M1:** the app's player workflows ("Post a game" picker, booking details) show and can act on other players' bookings for staff and admin accounts | initial review of revision 3 | Aux (+ Main audit) | project doc "Security defect M1" | Paul's decision: fix in 0.8.0 (recommended) or a separate OTA | **Separate track**, not authorized |
+| X12 | **Security defect M1 (mandatory; blocker before the club pilot):** the app's personal player workflows ("Post a game" picker, booking details, payment read, cancel) show and can act on other players' bookings for staff and admin accounts. The server lets staff run the **player** cancel path on any booking at their club (`cancel_booking(…, false)`) | initial review of revision 3; Paul 6 Dec late night | Main (server) + Aux (app) | §4, §8, project doc "Security defect M1, revision 2" | Main confirms **no production exposure** (Paul's condition for 0.8.0 rather than an OTA) | **In 0.8.0** (Paul); not authorized yet |
 | X13 | **Website marks notices on page load:** the Bell page marks the latest 50 unread; a game page marks all its notices, join requests included (W1, W2) | Main's audit | Main | §2.4 | — | Planned, 0.8.0 |
 | X14 | Clients can still set `notifications.read_at` directly (a 0103 column grant), bypassing exact-version marking and provenance; no shipped client uses it | Main's audit | Main | §2.1 | stage-compat | Revoke in 0124 |
 | X15 | **Club owner and staff access: backend and website audit** (Main; database, RPCs, routes, Storage), complementing X10 | Paul, ChatGPT | Main | `docs/club/ACCESS-AUDIT.md` (PR #287) | Paul's review | Separate workstream; not in 0.8.0 |
@@ -931,6 +939,8 @@ The criteria are split by what we control.
 | 11 | Sequence and effort | **Confirmed:** §8. Main about 3.5 days. 0123 ships in the one 0.8.0 candidate |
 | 12 | Fully generic push texts (D10) | **Confirmed** (pending Paul). 0124 adds one `push_category_text(category, grouped)` returning the four fixed texts. The sender uses only that; `push_text` and `push_text_booking` stay for in-app bodies and e-mail. Simpler than D9: no per-kind wording to review |
 | 13 | M1 audit: staff-wide reads of `bookings` and `payments`, the staff path in `cancel_booking`, `matches` read policies | **Answered** in `docs/club/ACCESS-AUDIT.md` (PR #287), with probes on a replica of int:<br>• staff read bookings, payments and payouts **of their own clubs only**, by design for the desk; other clubs give 0 rows;<br>• `cancel_booking(…, true)` refuses anyone who is not staff of that booking's club (`forbidden`);<br>• `matches: read` also lets club staff read every game at their club (`is_staff_of`). That is acceptable for the desk, but it is why the app's player screens must filter to the signed-in player (M1).<br>The gap is inside a club: no owner, manager or reception roles (S1); separate track |
+
+| 14 | **M1 server enforcement (Paul: client filtering is not a boundary):**<br>• owner-only `my_booking`, `my_postable_bookings`, `my_booking_payment`, `my_bookings_money`;<br>• `cancel_my_booking`, with the website player Cancel switched to it;<br>• `cancel_booking` unchanged for the staff workflow. Note: the 0.7.0 player path today calls `cancel_booking(…, false)`, which staff may run on **any** booking of their club; Main's probe covered only `(…, true)`;<br>• optional hardening (refuse non-staff in `cancel_booking`) only once 0.7.0 installs are retired or version-gated;<br>• **confirm no production exposure** (live `club_staff` and admins; no live app channel) | **Open** (Aux, 6 Dec late night) |
 
 ## 13. Questions for the independent review (ChatGPT)
 1. Are the read rules (§2.2–2.4) sufficient to rule out marking unseen content, on both clients, including races between a refresh and a timer?
