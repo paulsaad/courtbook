@@ -41,7 +41,7 @@ function client() {
   const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, staleTime: Infinity, retry: false } } });
   const far = Date.now() + 864e5;
   qc.setQueryData(["post-clubs"], CLUBS, { updatedAt: far });
-  qc.setQueryData(["post-bookings"], BOOKINGS, { updatedAt: far });
+  qc.setQueryData(["post-bookings", "me"], BOOKINGS, { updatedAt: far });
   return qc;
 }
 const show = async (ui: ReactNode, qc = client()) =>
@@ -140,7 +140,7 @@ describe("Post a game", () => {
     mockParams.current = { booking: "b1" };
     fakePost(jest.fn());
     const qc = client();
-    qc.setQueryData(["post-bookings"], [{ ...BOOKINGS[0], gameId: "g-old" }]);
+    qc.setQueryData(["post-bookings", "me"], [{ ...BOOKINGS[0], gameId: "g-old" }]);
     await show(<PostGame />, qc);
     expect(screen.getByText("You already posted a game for this booking")).toBeTruthy();
     expect(screen.queryByTestId("post-submit")).toBeNull();

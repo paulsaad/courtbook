@@ -1,6 +1,7 @@
 import * as Crypto from "expo-crypto";
 import { supabase } from "./supabase";
 import { classify, type Failure } from "./errors";
+import { fetchMyBookingByToken } from "./myBookings";
 
 /**
  * One reservation attempt, safe to retry.
@@ -125,15 +126,15 @@ export type Lookup =
  * never read "absent" for another account's attempt; row-level security still applies on top.
  */
 export async function findByToken(token: string, auth: { userId: string; token: string }): Promise<Lookup> {
+  // M1: through my_booking_by_token (own bookings only, server-filtered), sent with THIS account's token; the answer's
+  // owner is checked as well. Any failure, including the function missing, is "unreachable": never "absent".
   try {
-    const { data, error } = await limited(
-      supabase.from("bookings").select("id, status").eq("client_token", token).eq("player_id", auth.userId)
-        .setHeader("Authorization", `Bearer ${auth.token}`).maybeSingle(),
+    const row = await fetchMyBookingByToken(
+      (a) => limited(supabase.rpc("my_booking_by_token", { p_token: a.p_token }).setHeader("Authorization", `Bearer ${auth.token}`)),
+      auth.userId, token,
     );
-    if (error) return classify(error).kind === "auth" ? { kind: "unreachable", auth: true } : { kind: "unreachable" };
-    const row = data as { id: string; status: string } | null;
     return row ? { kind: "found", bookingId: row.id, status: row.status } : { kind: "absent" };
-  } catch {
-    return { kind: "unreachable" };
+  } catch (error) {
+    return classify(error).kind === "auth" ? { kind: "unreachable", auth: true } : { kind: "unreachable" };
   }
 }

@@ -15,6 +15,9 @@ import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react
 import { supabase } from "../lib/supabase";
 import Booking from "../app/booking/[id]";
 import { paymentRow } from "../lib/paymentStatus";
+import { supabase as m1Supabase } from "../lib/supabase";
+import { installM1Tables } from "./fixtures/m1Tables";
+installM1Tables(m1Supabase as never, () => "me");
 
 const from = supabase.from as jest.Mock;
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -176,7 +179,7 @@ describe("booking page at a club that takes payment in the app", () => {
     mockParams.current = { id: "b1" };
     const row = booking();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    qc.setQueryData(["booking", "b1"], { ...row, club: row.clubs, court: row.courts });   // opened earlier, online
+    qc.setQueryData(["booking", "b1", "me"], { ...row, club: row.clubs, court: row.courts });   // opened earlier, online (key: booking, id, account)
     onlineManager.setOnline(false);
     await render(<SafeAreaProvider initialMetrics={metrics}><QueryClientProvider client={qc}><Booking /></QueryClientProvider></SafeAreaProvider>);
     expect(await screen.findByText("Can't check while offline")).toBeTruthy();

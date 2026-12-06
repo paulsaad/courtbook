@@ -12,6 +12,7 @@ import { Button } from "../../components/Button";
 import { Ticket, TicketRow } from "../../components/Ticket";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
+import { isNotOwner, NotYourBooking } from "../../components/NotYourBooking";
 import { useSession } from "../../lib/session";
 import { useOnline } from "../../lib/online";
 import { useBooking, usePayment } from "../../lib/bookings";
@@ -113,9 +114,10 @@ export default function Pay() {
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
   if (!signedIn) return <SignInPrompt title="Sign in to pay for this booking" body="Your bookings are only shown to you." />;
   if (q.isPending || (b && pay.isPending)) return <Loading label="Loading your booking" />;
+  if (isNotOwner(q.error) || isNotOwner(pay.error)) return <NotYourBooking />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   if (pay.isError) return <ErrorState error={pay.error} onRetry={() => void pay.refetch()} />;
-  if (!b) return <Empty title="Booking not found" body="It isn't one of your bookings." action="Go to Bookings" onAction={() => router.dismissTo("/bookings")} />;
+  if (!b) return <NotYourBooking />;
   if (!FEE_PAYMENTS_ON || !pay.data || !feeOnly) {
     // Model 1 (court and fee online) and any payment this version does not handle: the website, as before
     return (

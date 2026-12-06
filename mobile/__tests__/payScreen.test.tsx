@@ -58,6 +58,9 @@ import Pay from "../app/pay/[id]";
 import PaymentReturn from "../app/payment-return";
 import { FEE_TERMS, TEST_MODE_NOTE } from "../lib/feePayment";
 import { feeOnlyCheckout } from "@shared/checkoutTerms";
+import { supabase as m1Supabase } from "../lib/supabase";
+import { installM1Tables } from "./fixtures/m1Tables";
+installM1Tables(m1Supabase as never, () => mockUser.id);
 
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 24 } };
 const flush = () => act(async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); });

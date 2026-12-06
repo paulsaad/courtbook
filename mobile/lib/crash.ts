@@ -103,6 +103,8 @@ export const API_SEGMENTS = new Set([
   "unread_notice_counts", "mark_conversation_read", "mark_notices_read_v", "my_conversations", "conversation_messages",
   // 0.8.0 push (CONTRACT-080 §3): names only, never a token, installation id or secret
   "register_push_device", "forget_push_device", "push_preferences", "set_push_preferences",
+  // M1 (0.8.0, CONTRACT-080 §1): the player's own bookings through owner-only functions
+  "my_booking", "my_postable_bookings", "my_booking_payment", "my_bookings_money", "my_booking_by_token",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 

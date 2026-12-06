@@ -3,30 +3,27 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { REFUND_DUE_NOTE, refundLines, type MoneyRow } from "@shared/checkoutTerms";
 import { isMissingFunction } from "./safety";
+import { useSession } from "./session";
+import { fetchMyBooking, fetchMyBookingsMoney, fetchMyPayment, myKeys, type MyBooking, type MyPayment } from "./myBookings";
 
-export type BookingDetail = {
-  id: string; club_id: string; status: string; start_at: string; end_at: string; price_usd: number | null; fee_usd: number | null;
-  hold_expires_at?: string | null;
-  club: { name: string; slug: string; timezone: string; cancel_cutoff_hours: number; location_url: string | null; payment_mode: string | null; lat?: number | string | null; lng?: number | string | null };
-  court: { name: string; sport: string } | null;
-};
+export type BookingDetail = MyBooking;
 
-/** One of the player's own bookings (row-level security returns only their own). */
+/** The signed-in account's id, or null. Personal reads run only for a signed-in account and carry its id in their key. */
+export function useMyId(): string | null {
+  const s = useSession();
+  return s.status === "signed-in" ? s.session.user.id : null;
+}
+
+/**
+ * One of the player's OWN bookings, through `my_booking` (M1): another player's booking gives null, whatever the
+ * account's role. The id of the account that asked is part of the key, and the answer is checked against it.
+ */
 export function useBooking(id: string | undefined) {
+  const me = useMyId();
   return useQuery({
-    queryKey: ["booking", id],
-    enabled: !!id,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("bookings")
-        .select("id, club_id, status, start_at, end_at, hold_expires_at, price_usd, fee_usd, clubs(name, slug, timezone, cancel_cutoff_hours, location_url, payment_mode, lat, lng), courts!bookings_court_id_fkey(name, sport)")
-        .eq("id", id!)
-        .maybeSingle();
-      if (error) throw error;
-      if (!data) return null;
-      const d = data as unknown as Record<string, unknown>;
-      return { ...(d as object), club: d.clubs, court: d.courts } as unknown as BookingDetail;
-    },
+    queryKey: myKeys.booking(id ?? "", me ?? ""),
+    enabled: !!id && !!me,
+    queryFn: () => fetchMyBooking((a) => supabase.rpc("my_booking", { p_booking: a.p_booking }), me!, id!),
   });
 }
 
@@ -101,21 +98,14 @@ export function splitAgenda(rows: AgendaRow[], now = Date.now()) {
 /** The payment behind a booking at a club that takes payment in the app (none for pay-at-the-club). */
 /** The player's own payment row for a booking. kind: 'fee_only' (Model 2: only the CourtBook fee online, M12.1) or
  *  'court_and_fee' (Model 1 demo clubs). provider 'simulated' means no real money. */
-export type BookingPayment = { id: string; status: string; total_usd: number | null; kind: "fee_only" | "court_and_fee" | string; provider: string };
+export type BookingPayment = MyPayment;
 export function usePayment(bookingId: string | undefined) {
+  const me = useMyId();
   return useQuery({
-    queryKey: ["payment", bookingId],
-    enabled: !!bookingId,
-    queryFn: async () => {
-      // "*", not a column list: `kind` exists only from 0105 on, and naming it would break this screen against a database
-      // without it (Model 1 demo bookings). Missing → "court_and_fee", the only kind before 0105.
-      const { data, error } = await supabase.from("payments").select("*").eq("booking_id", bookingId!).maybeSingle();
-      if (error) throw error;
-      if (!data) return null;
-      const r = data as Record<string, unknown>;
-      return { id: String(r.id), status: String(r.status), total_usd: r.total_usd == null ? null : Number(r.total_usd),
-        kind: typeof r.kind === "string" ? r.kind : "court_and_fee", provider: String(r.provider ?? "") } as BookingPayment;
-    },
+    queryKey: myKeys.payment(bookingId ?? "", me ?? ""),
+    enabled: !!bookingId && !!me,
+    // my_booking_payment (M1): only the caller's own payment; null = no payment record (paid at the club)
+    queryFn: () => fetchMyPayment((a) => supabase.rpc("my_booking_payment", { p_booking: a.p_booking }), me!, bookingId!),
   });
 }
 
@@ -171,28 +161,25 @@ export type CourtPay = "at_club" | "fee_only" | "fee_unsettled" | "online" | "un
 export type CourtTerms = { price: number | null; cutoffHours: number; pay: CourtPay };
 
 export function useCourtTerms(ids: string[]) {
+  const me = useMyId();
   const key = [...ids].sort().join(",");
   return useQuery({
-    queryKey: ["my-agenda", "court-terms", key], // under my-agenda: every agenda refresh (payment, cancel, reserve) refreshes these too
-    enabled: ids.length > 0,
+    // under my-agenda: every agenda refresh (payment, cancel, reserve) refreshes these too
+    queryKey: myKeys.courtTerms(key, me ?? ""),
+    enabled: ids.length > 0 && !!me,
     staleTime: 60_000,
     queryFn: async (): Promise<Record<string, CourtTerms>> => {
-      const { data, error } = await supabase.from("bookings").select("id, price_usd, fee_usd, clubs(cancel_cutoff_hours)").in("id", ids);
-      if (error) throw error;
-      // the payment records, read on their own: a failed read leaves every line without a payment claim. "*" as usePayment
-      // does: `kind` exists only from 0105 on; missing = "court_and_fee" (paid in the app).
-      const pays = await supabase.from("payments").select("*").in("booking_id", ids);
-      const kinds = pays.error ? null : new Map(((pays.data ?? []) as Record<string, unknown>[]).map((p) =>
-        [String(p.booking_id), { kind: typeof p.kind === "string" ? p.kind : "court_and_fee", paid: p.status === "paid" }]));
+      // my_bookings_money (M1): price, fee, cutoff and payment kind of the caller's own bookings only, in one read.
+      // A failed read is an error (no line), as a failed bookings read was before.
+      const rows = await fetchMyBookingsMoney((a) => supabase.rpc("my_bookings_money", { p_ids: a.p_ids }), me!, ids);
       const out: Record<string, CourtTerms> = {};
-      for (const r of (data ?? []) as unknown as { id: string; price_usd: number | string | null; fee_usd: number | string | null; clubs: { cancel_cutoff_hours: number } | null }[]) {
-        if (!r.clubs) continue;
-        const price = r.price_usd == null || r.price_usd === "" ? null : Number(r.price_usd);
-        const rec = kinds?.get(r.id);
-        const pay: CourtPay = !kinds ? "unknown" : rec === undefined ? "at_club"
+      for (const r of rows) {
+        const rec = r.payment;
+        const pay: CourtPay = rec === null ? "at_club"
           : rec.kind === "fee_only" ? (!(Number(r.fee_usd ?? 0) > 0) ? "at_club" : rec.paid ? "fee_only" : "fee_unsettled")
           : "online";
-        out[r.id] = { price: price != null && Number.isFinite(price) ? price : null, cutoffHours: r.clubs.cancel_cutoff_hours, pay };
+        const price = r.price_usd;
+        out[r.id] = { price: price != null && Number.isFinite(price) ? price : null, cutoffHours: r.cancel_cutoff_hours, pay };
       }
       return out;
     },
