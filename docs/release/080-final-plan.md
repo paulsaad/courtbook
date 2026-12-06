@@ -8,7 +8,7 @@
   - Paul's instructions of 6 Dec, late night: offline sign-out and ownership (§3.2), platform behaviour verified (§3.8), safety non-interference (§3.9), recommended product decisions (§0.3);
   - the updated register (§11).
 - The club-management review is a **separate track**, outside 0.8.0 scope: project doc "Club management access in the native app: review and register".
-- **Revision 6g (Main, on Aux's 6f head ff7bf0bf; final review of 6e, findings 1, 2, 4, 5 and the server half of 3), in small patches:** (5) Bell wording and register.
+- **Revision 6g (Main, on Aux's 6f head ff7bf0bf; final review of 6e, findings 1, 2, 4, 5 and the server half of 3), in small patches:** (5) Bell wording and register; (4) `lock_timeout` is per lock acquisition, no absolute bound, F8 added (§3.10).
 - **Revision 6f (Aux, on 6e head 4764ede8; final review of 6e):** finding 4 (bounded reconnects, §2.1 T3, §2.3 R3); finding 3 (tray clearing independent of the count, §3.5; server half [Main to confirm]); superseded §12 wording reconciled; register X1, X7, X9 updated. Findings 1, 2 and 5 are Main's.
 - **Revision 6e (Aux, on Main's 6d head 19812e62):** M1 production investigation closed and Paul's release decision recorded (§8 step 12a, X12, §12 point 16).
 - **Revision 6d (Main, on Aux's 6c head e9b1b62b):** Paul's Bell results (§2.1); Google Cloud runbook and cut-off function (§7, `docs/profile-photo/GCP-RUNBOOK.md`, `ops/gcp/billing-cutoff/`); M1 as an isolated change set with its own review (§8 step 4); point 15 answered with the website read inventory (§12).
@@ -712,23 +712,24 @@ Checked against Expo's push documentation, Expo's `expo-notifications` SDK refer
 
 | # | Measure | Effect |
 |---|---|---|
-| B1 | Every push and provenance function that runs inside a user's transaction is declared with `SET lock_timeout = '100ms'` (function-level, restored on return). Its body is one multi-row insert per table, in an exception handler that catches `lock_not_available` and every other error | **Added lock wait ≤ 100 ms per table, per transaction** (the table lock is taken once per transaction). Two tables are written (`push_events`, the `pg_net` queue), so ≤ 200 ms in the worst case, which needs a strong lock held elsewhere. Never an error for the user |
+| B1 | Every push and provenance function that runs inside a user's transaction is declared with `SET lock_timeout = '100ms'` (function-level, restored on return). Its body is one multi-row insert per table, in an exception handler that catches `lock_not_available` and every other error | **Each lock wait ≤ 100 ms.** PostgreSQL's `lock_timeout` limits **each lock acquisition**, not the statement or the transaction (revision 6g; corrects the earlier "≤ 200 ms"). One insert can wait on more than one lock: the table, each of its indexes, the `pg_net` queue, catalogue or extension locks. The added time is therefore ≤ 100 ms × the number of acquisitions that actually wait, and there is **no absolute bound**. In normal operation none waits (B3). A timeout is caught: never an error for the user, and the event is dropped (B2) |
 | B2 | **Events are an optimisation, not the source of truth.** The one-minute recovery sweep re-derives pending work from the source tables (unread notices without an outbox row, messages past each member's cursor, accounts whose badge differs from the last sent), within a 24 h horizon. A dropped event delays a push to the next sweep; it never loses it | correctness does not depend on the insert succeeding |
 | B3 | Operations never take strong locks on push tables during service: pruning is batched `DELETE` (row locks only); no `TRUNCATE`, `VACUUM FULL` or `CLUSTER` in jobs. Schema changes to push tables run only in migrations, applied by the existing staging-db workflow (which already runs outside traffic), with `lock_timeout` set | the B1 timeout is a backstop, not routine |
 | B4 | Sender sessions: `lock_timeout 1s`, `statement_timeout 10s`, `idle_in_transaction_session_timeout 15s`, short transactions, `SKIP LOCKED` claims, `pg_try_advisory_xact_lock` per account, one run at a time | the sender never holds locks a user transaction needs (it locks only push tables, and only rows) |
-| B5 | `notice_outbox` and 0123 keep 0119's NOWAIT profile locks; 0123's deferred trigger has `lock_timeout 100ms` on its own inserts | the same bound for the booking confirmation path |
+| B5 | `notice_outbox` and 0123 keep 0119's NOWAIT profile locks; 0123's deferred trigger has `lock_timeout 100ms` on its own inserts | the same per-acquisition bound for the booking confirmation path; a missed confirmation is recovered from the booking (§1.1) |
 
 **Fault-injection tests (database suite, deterministic gates as in 0119/0121):**
 
 | # | Injected fault | Must hold |
 |---|---|---|
-| F1 | Another session holds `ACCESS EXCLUSIVE` on `push_events` (`LOCK TABLE`) | a booking, cancellation, payment confirmation, chat send and mark-read each **commit**. The added time is ≤ 150 ms; the event is dropped; the next sweep sends the push |
+| F1 | Another session holds `ACCESS EXCLUSIVE` on `push_events` (`LOCK TABLE`) | a booking, cancellation, payment confirmation, chat send and mark-read each **commit**; the event is dropped; the next sweep sends the push. **Measured and recorded:** the added time, and how many lock acquisitions waited (from `pg_locks` sampling). Pass: one waiting acquisition, added time ≤ 100 ms + 50 ms margin |
 | F2 | The same on the `pg_net` queue table | as F1; the cron sends within 1 minute |
 | F3 | `push_events` unwritable (privilege revoked mid-test) | every action commits; `push_health` counts the failures |
 | F4 | `pg_net` extension absent | every action commits; pushes go out on the sweep |
 | F5 | The sender killed mid-claim, and a sender holding its locks for 30 s | no user transaction waits on push rows (`pg_locks` shows no user backend blocked by the sender) |
 | F6 | Load: 50 bookings and 200 chat messages in parallel, with the sender looping and Expo failing | the booking race suites give results identical to push off; p99 added latency per user transaction ≤ 5 ms with no strong lock present (local measurement, recorded) |
-| F7 | A strong lock held for 5 s on `notice_read_audit` | `mark_notices_read_v` commits within 150 ms; the mark stands; the audit row is skipped |
+| F7 | A strong lock held for 5 s on `notice_read_audit` | `mark_notices_read_v` commits; the mark stands; the audit row is skipped. Measured as F1; pass: one waiting acquisition, ≤ 100 ms + 50 ms margin |
+| F8 | **Several strong locks at once:** `ACCESS EXCLUSIVE` on `push_events`, a non-concurrent `REINDEX` of one of its indexes, and a lock on the `pg_net` queue, each held for 5 s | every action **commits**. Measured and recorded: added time and the number of waiting acquisitions. Pass: added time ≤ 100 ms × waiting acquisitions + 50 ms. This is the test of the per-acquisition rule, not of a fixed total |
 
 ### 3.11 Unique logical jobs versus external delivery (revision 6, independent review finding 4)
 
