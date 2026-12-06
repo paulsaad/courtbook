@@ -56,6 +56,16 @@ for (const c of cases) for (const [s, e] of times) {
       const b = booking(s, e);
       return route.fulfill({ json: (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object") ? b : [b] });
     }
+    // 0.8.0 (M1, CONTRACT-080 §1): the booking screen reads the player's own booking through my_booking (a flat row
+    // with its owner); no payment record = paid at the club
+    if (url.includes("/rest/v1/rpc/my_booking_payment")) return route.fulfill({ json: [] });
+    if (url.includes("/rest/v1/rpc/my_booking")) {
+      const b = booking(s, e);
+      return route.fulfill({ json: [{ id: b.id, player_id: user.id, club_id: "c1", status: b.status, start_at: b.start_at, end_at: b.end_at,
+        hold_expires_at: null, price_usd: b.price_usd, fee_usd: b.fee_usd, club_name: b.clubs.name, club_slug: b.clubs.slug,
+        club_timezone: b.clubs.timezone, club_cancel_cutoff_hours: b.clubs.cancel_cutoff_hours, club_location_url: b.clubs.location_url,
+        club_payment_mode: b.clubs.payment_mode, club_lat: null, club_lng: null, court_name: b.courts.name, court_sport: b.courts.sport }] });
+    }
     if (url.includes("/auth/v1/user")) return route.fulfill({ json: user });
     return route.fulfill({ json: [] });
   });
