@@ -71,14 +71,6 @@
      "p_ids"
     ],
     "admin": false
-   },
-   {
-    "kind": "rpc",
-    "fn": "mark_notices_read_v",
-    "keys": [
-     "p_items"
-    ],
-    "admin": false
    }
   ]
  },
@@ -139,17 +131,6 @@
     "fn": "delete_match_message",
     "keys": [
      "p_id"
-    ],
-    "admin": false
-   },
-   {
-    "kind": "rpc",
-    "fn": "conversation_messages",
-    "keys": [
-     "p_after_seq",
-     "p_before_seq",
-     "p_limit",
-     "p_match"
     ],
     "admin": false
    }

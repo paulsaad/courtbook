@@ -5,9 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { createClient } from "@/lib/supabase/client";
 import { NOTICES_READ_EVENT } from "@/lib/noticeRead";
-import { NOTICES_CHANGED_EVENT, pollWhileVisible, watchOwnNotices } from "@/lib/liveNotices";
-import { IconBell, IconCalendar, IconChat, IconChevronDown, IconCourt, IconHome, IconUser, IconUsers } from "./Icons";
-import { countLabel, readNoticeCounts, type NoticeCounts } from "@/lib/noticeCounts";
+import { IconBell, IconCalendar, IconChevronDown, IconCourt, IconHome, IconUser, IconUsers } from "./Icons";
 import { BarLockup } from "./Brand";
 import { initialsOf } from "@/lib/initials";
 
@@ -17,8 +15,7 @@ const DESKTOP_HIDDEN = ["/login", "/auth", "/age", "/staff", "/admin", "/pay"]; 
 const under = (path: string, list: string[]) => list.some((h) => path === h || path.startsWith(h + "/"));
 
 /** Phone tabs (decision A, Paul 4 Dec): five when signed in; signed out, the last tab is Sign in. Profile always
- *  opens Profile and carries NO count (Paul, 5 Dec): unread notices show only on the Bell and Messages icons, at the
- *  top of Home on a phone and in the top bar on a desktop, as in the app. */
+ *  opens Profile (the unread count is a badge on it; notifications open from Profile and from the desktop bell). */
 export const TABS = [
   { href: "/", label: "Home", Icon: IconHome, match: (p: string) => p === "/" || p.startsWith("/coaches") || p.startsWith("/levels") },
   { href: "/courts", label: "Courts", Icon: IconCourt, match: (p: string) => p.startsWith("/courts") || p.startsWith("/club") },
@@ -58,7 +55,7 @@ type Account = { id: string; email: string; name: string | null };
 export default function TabBar() {
   const path = usePathname();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
-  const [counts, setCounts] = useState<NoticeCounts>({ notices: 0, messages: 0 });
+  const [unread, setUnread] = useState(0);
   const [account, setAccount] = useState<Account | null>(null);
   // Review of #235 (4 Dec): who the bar is showing, and which read is the latest. When the signed-in identity changes
   // (sign-out and another sign-in in the same tab), the name, email and unread count are reset at once; a read that
@@ -75,35 +72,28 @@ export default function TabBar() {
         if (!current()) return;
         setSignedIn(!!user);
         const id = user?.id ?? null;
-        if (id !== shownFor.current) { shownFor.current = id; setCounts({ notices: 0, messages: 0 }); setAccount(user ? { id: user.id, email: user.email ?? "", name: null } : null); }
+        if (id !== shownFor.current) { shownFor.current = id; setUnread(0); setAccount(user ? { id: user.id, email: user.email ?? "", name: null } : null); }
         if (!user) return;
         const [countRes, me] = await Promise.all([
-          readNoticeCounts(supabase as never, user.id),
+          supabase.from("notifications").select("*", { count: "exact", head: true }).eq("profile_id", user.id).is("read_at", null),
           // the account menu's name and initials; a failed read keeps what is shown for THIS account (never blocks the bar)
           (async () => { try { return await supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(); } catch { return null; } })(),
         ]);
         if (!current() || shownFor.current !== user.id) return;
-        if (countRes) setCounts(countRes);   // a failed read keeps what is shown
+        if (typeof countRes?.count === "number") setUnread(countRes.count);
         const read = me as { data?: { name?: string | null } | null; error?: unknown } | null;
         if (read && !read.error && read.data !== undefined) setAccount({ id: user.id, email: user.email ?? "", name: read.data?.name ?? null });
       }, () => {});
     };
     void load();
-    // H18: the counts are read again when the page is shown again (notices read or received on another device) and
-    // when a game page or the chat has just marked something read (H11). Review of #285 (finding 3): also while the
-    // page stays open in the foreground: a Realtime change to the player's own notices, and a poll every 30 s while
-    // visible (a chat message in an already-unread conversation writes no notice; Realtime may be off). Hidden: none.
-    const stopPoll = pollWhileVisible(() => void load());
+    // H18: the count is also read again when the page is shown again (notices read or received on another device)
+    // and when a game page has just marked its notices read (H11; a #91 refresh keeps the same path). One head-only
+    // count per event; no polling.
+    const onVisible = () => { if (document.visibilityState === "visible") void load(); };
+    document.addEventListener("visibilitychange", onVisible);
     window.addEventListener(NOTICES_READ_EVENT, load);
-    window.addEventListener(NOTICES_CHANGED_EVENT, load);
-    return () => { alive = false; stopPoll(); window.removeEventListener(NOTICES_READ_EVENT, load); window.removeEventListener(NOTICES_CHANGED_EVENT, load); };
+    return () => { alive = false; document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(NOTICES_READ_EVENT, load); };
   }, [path]);
-  // Realtime invalidation for the account shown (re-subscribed only when the account changes, not on every page)
-  const liveFor = account?.id ?? null;
-  useEffect(() => {
-    if (!liveFor) return;
-    return watchOwnNotices(createClient() as never, liveFor, () => window.dispatchEvent(new Event(NOTICES_CHANGED_EVENT)));
-  }, [liveFor]);
   return (
     <>
       {signedIn !== null && !under(path, HIDDEN) && (
@@ -111,11 +101,15 @@ export default function TabBar() {
           <div className={`mx-auto grid max-w-md ${signedIn ? "grid-cols-5" : "grid-cols-4"}`}>
             {(signedIn ? TABS : SIGNED_OUT_TABS).map(({ href, label, Icon, match }) => {
               const on = match(path);
+              const badge = signedIn && href === "/profile" && unread > 0;
               return (
                 <Link key={href} href={href} aria-current={on ? "page" : undefined}
+                  aria-label={badge ? `Profile, ${unread} unread notification${unread === 1 ? "" : "s"}` : undefined}
                   className={`relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] ${on ? "font-semibold text-turf" : "font-medium text-[#4a5450]"}`}>
                   {on && <span aria-hidden="true" className="absolute top-0 h-[3px] w-7 rounded-b bg-signature" />}
-                  <span className="relative"><Icon size={24} className={on ? "text-turf" : ""} /></span>
+                  <span className="relative"><Icon size={24} className={on ? "text-turf" : ""} />
+                    {badge && <span aria-hidden="true" className="absolute -right-2.5 -top-1.5 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[11px] font-bold leading-[18px] text-white ring-2 ring-white">{unread}</span>}
+                  </span>
                   {label}
                 </Link>
               );
@@ -123,36 +117,12 @@ export default function TabBar() {
           </div>
         </nav>
       )}
-      {signedIn && path === "/" && (
-        <div data-testid="home-indicators" className="fixed right-3 top-3 z-20 flex gap-1 rounded-full bg-white/95 p-0.5 shadow-sm lg:hidden" style={{ marginTop: "env(safe-area-inset-top)" }}>
-          <NoticeIcons path={path} counts={counts} />
-        </div>
-      )}
-      {signedIn !== null && !under(path, DESKTOP_HIDDEN) && inTopSlot(<DesktopBar path={path} signedIn={signedIn} counts={counts} account={account} />)}
+      {signedIn !== null && !under(path, DESKTOP_HIDDEN) && inTopSlot(<DesktopBar path={path} signedIn={signedIn} unread={unread} account={account} />)}
     </>
   );
 }
 
-/** The Bell (every notice except chat) and Messages (unread CONVERSATIONS, 0121), each with its own red count. Both
- *  always show; a count only above zero. */
-export function NoticeIcons({ path, counts }: { path: string; counts: NoticeCounts }) {
-  const onMessages = path.startsWith("/messages");
-  const item = (href: string, label: string, n: number, on: boolean, icon: React.ReactNode) => (
-    <Link href={href} aria-label={n > 0 ? `${label}, ${n} unread` : label}
-      className={`relative grid h-11 w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-turf ${on ? "text-turf" : "text-ink"}`}>
-      {icon}
-      {n > 0 && <span aria-hidden="true" className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[11px] font-bold leading-[18px] text-white ring-2 ring-white">{countLabel(n)}</span>}
-    </Link>
-  );
-  return (
-    <>
-      {item("/notifications", "Notifications", counts.notices, path.startsWith("/notifications"), <IconBell size={22} />)}
-      {item("/messages", "Messages", counts.messages, onMessages, <IconChat size={22} />)}
-    </>
-  );
-}
-
-function DesktopBar({ path, signedIn, counts, account }: { path: string; signedIn: boolean; counts: NoticeCounts; account: Account | null }) {
+function DesktopBar({ path, signedIn, unread, account }: { path: string; signedIn: boolean; unread: number; account: Account | null }) {
   return (
     <>
     {/* the layout leaves 64 px for a top bar (staff and admin keep theirs); the player bar is 96 high: 32 more here */}
@@ -176,7 +146,11 @@ function DesktopBar({ path, signedIn, counts, account }: { path: string; signedI
         <div className="ml-auto flex items-center gap-4">
           {signedIn ? (
             <>
-              <NoticeIcons path={path} counts={counts} />
+              <Link href="/notifications" aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+                className={`relative grid h-11 w-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-turf ${path.startsWith("/notifications") ? "text-turf" : "text-ink"}`}>
+                <IconBell size={22} />
+                {unread > 0 && <span aria-hidden="true" className="absolute right-0.5 top-0.5 min-w-[18px] rounded-full bg-cedar px-1 text-center text-[11px] font-bold leading-[18px] text-white ring-2 ring-white">{unread}</span>}
+              </Link>
               <AccountMenu key={account?.id ?? "none"} account={account} />
             </>
           ) : (

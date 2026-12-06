@@ -37,9 +37,7 @@ out=$(ro photos_0101_postcheck); [ $? != 0 ]; ok "photos_0101_postcheck fails be
 
 # payments (0094–0098) can never be applied
 out=$(run_step "$APPLY" MIGRATIONS="0094"); [ $? != 0 ] && [ "$(applied)" = 0093 ]; ok "apply 0094 refused (no such file on this branch); nothing applied" $?
-# the planted file must really be written: run as anyone else (e.g. sudo -u postgres) and every later case cascades into
-# 17 false failures (5 Dec). Refuse instead.
-{ echo "select 1;" > "$PLANTED" && chmod 644 "$PLANTED"; } 2>/dev/null || { echo "cannot write $PLANTED: run this as the checkout's owner (see the header); nothing was tested"; exit 2; }
+echo "select 1;" > "$PLANTED"; chmod 644 "$PLANTED"
 out=$(run_step "$APPLY" MIGRATIONS="0099"); rc=$?; rm -f "$PLANTED"
 [ $rc != 0 ] && echo "$out" | grep -q "payment migration (0094–0098) is on this branch" && [ "$(applied)" = 0093 ] && [ "$(fp)" = "$base" ]
 ok "a 0094–0098 file on the branch blocks every apply, even 0099; nothing applied" $?

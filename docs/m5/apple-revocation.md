@@ -1,9 +1,5 @@
 # E1: Sign in with Apple token revocation on account deletion
 
-> **Identifiers (corrected 5 Dec):** MatchSlot only. `APPLE_CLIENT_ID` = `app.matchslot.mobile.staging` (staging) and
-> `app.matchslot.mobile` (production); Team ID and the one Sign in with Apple key as for sign-in. Any `app.courtbook.*`
-> value is superseded. The full current reference, `docs/m5/apple-sign-in.md`, is on the docs branch (#188).
-
 Status: **prepared, not wired, not configured.**
 - `src/lib/apple/revoke.ts` and `src/lib/apple/deletion.ts` exist with their tests. No route, app screen or migration
   calls them.
@@ -24,7 +20,7 @@ Status: **prepared, not wired, not configured.**
 | --- | --- | --- |
 | 1 | Verify the Apple identity token's signature, audience, issuer and expiry, not just the decoded subject | `verifyAppleIdToken()` checks, in this order: the RS256 signature against Apple's published keys (`/auth/keys`, cached one hour, refetched once for an unknown key id); `alg` must be RS256 (none/HS256/ES256 refused); `iss` = `https://appleid.apple.com`; `aud` contains our client id; `exp` not passed and `iat` not in the future (60 s clock skew); `sub` present. Only then is `sub` used. If Apple's keys are unreachable, that is an outage, never a verdict |
 | 2 | Separate code exchange and identity verification from revocation | Three functions: `exchangeCode()`, `verifyAppleIdToken()` and `revokeToken()`. The ordering is in `closeAppleAccount()`, and each step can be replaced in tests |
-| 3 | Deletion stays possible when Apple is unavailable; secure fallback; existing safety rules preserved | **Fallback** = the existing email-code confirmation, then the same database closure. Revocation is recorded as skipped with an alert, and the person is told how to remove MatchSlot from their Apple ID settings. Every closure still goes through `close_my_account` as the person, so the recent sign-in, staff/admin refusals and paused-processing rules are all unchanged |
+| 3 | Deletion stays possible when Apple is unavailable; secure fallback; existing safety rules preserved | **Fallback** = the existing email-code confirmation, then the same database closure. Revocation is recorded as skipped with an alert, and the person is told how to remove CourtBook from their Apple ID settings. Every closure still goes through `close_my_account` as the person, so the recent sign-in, staff/admin refusals and paused-processing rules are all unchanged |
 | 4 | Full-flow tests | `deletion.test.ts`, 18 tests (below) |
 | 5 | Expected Apple identity from server-side identity records only | `appleSubsFromUser()` reads the identities of the **authenticated** user from Supabase's admin API, and only those with provider `apple`. The request carries no identifier; a forged one is ignored (tested) |
 
@@ -111,7 +107,7 @@ request, inside `AppleToken`, which prints and serialises as `[apple token]`. No
 1. **The route**, `POST /api/account/apple-delete`. It authenticates the person from their own session, builds the real
    dependencies and calls `closeAppleAccount`, with route tests.
 2. **The app's deletion screen for Apple accounts**: the Apple sheet, the Supabase sign-in, the call, the fallback
-   offer, and the "remove MatchSlot in Settings → [your name] → Sign in with Apple" text (was CourtBook) after a skipped or failed
+   offer, and the "remove CourtBook in Settings → Apple ID → Sign in with Apple" text after a skipped or failed
    revocation. JavaScript only, so it can go over the air.
 3. **Old app versions:** the pipeline hook is built and tested. Wiring it into `serviceDeps()` goes with the route:
    read the user with the admin API, `appleLinkState()`, alert, and set the mark.
@@ -134,14 +130,10 @@ tokens when an account is deleted.
    - a new random `DELETION_INTENT_SECRET` (32+ bytes) for each environment.
 2. **Server settings** (Vercel), separate for staging and production:
    - `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_SIGNIN_KEY` (the .p8 contents) and `DELETION_INTENT_SECRET`;
-   - `APPLE_CLIENT_ID` = the app's bundle ID, the **MatchSlot** identifiers: `app.matchslot.mobile.staging` on staging,
-     `app.matchslot.mobile` on production. Not the old `app.courtbook.mobile*` values: `verifyAppleIdToken()` checks the
-     token's audience against this setting, so an old value refuses every confirmation. Both App IDs need the Sign in
-     with Apple capability (staging verified on the iPhone 11, 3 Dec; production not yet verified).
+   - `APPLE_CLIENT_ID` = the app's bundle ID: `app.courtbook.mobile.staging` on staging, `app.courtbook.mobile` on
+     production. The staging identifier needs the Sign in with Apple capability too.
 3. **Configured check (read-only), after the deploy:** `POST /api/account/apple-delete` without a sign-in must answer
-   **401** `not_authenticated`. 503 means still not configured; anything else, stop. This does not check
-   `APPLE_CLIENT_ID` (the route refuses before reading any Apple token): Paul also reads that value back in Vercel (it is
-   the public bundle ID, not a secret) and confirms it is exactly the MatchSlot identifier above.
+   **401** `not_authenticated`. 503 means still not configured; anything else, stop.
 4. **End-to-end on staging (RV-E1, separate approval),** with a disposable Apple ID on an iPhone, and the staging iOS
    build or update made with `EXPO_PUBLIC_APPLE_DELETION=1`:
    - (a) sign in with Apple, then Profile → Delete my account → confirm with Apple. Expect "closed". On the iPhone,
@@ -149,8 +141,7 @@ tokens when an account is deleted.
      there is no `appleRevokeFailed` alert;
    - (b) a second disposable account: cancel the Apple sheet, then the email-code fallback closes it with revocation
      "skipped". The `appleRevocationSkipped` alert fires, and the closed message tells the person how to remove
-     MatchSlot in their Apple ID settings ("To finish, remove MatchSlot from your Apple ID: Settings → [your name] →
-     Sign in with Apple → MatchSlot → Stop Using.");
+     CourtBook in their Apple ID settings;
    - (c) an account signed in more than 10 minutes ago without confirming: refused (`reauth_required`), and Apple is
      not contacted;
    - (d) confirming with a different Apple ID than the account's: `wrong_apple_account`, nothing closed.

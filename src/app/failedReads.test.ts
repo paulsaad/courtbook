@@ -15,9 +15,7 @@ const ROW = {
   courts: { name: "Padel 1", sport: "padel" }, sports: [], levels: [], whatsapp: null, bio: null,
 };
 /** Calls that write rather than read: never failed here (pages do not depend on them). */
-// calls made for their effect, not a read the page shows: mark_notifications_read; unread_notice_count on Activity only
-// delivers the reader's queued booking notices first (0119, best effort: its count is not used there)
-const WRITES = new Set(["mark_notifications_read", "unread_notice_count"]);
+const WRITES = new Set(["mark_notifications_read"]);
 
 const state = vi.hoisted(() => ({ reads: [] as string[], failAt: -1, failWith: "outage" as "outage" | "manyRows", noRows: false }));
 /** The exact PGRST116 answers PostgREST gives on staging for a single-row read (W1 review). */

@@ -17,7 +17,6 @@ vi.mock("@/lib/supabase/client", () => ({
       events.push({ op: fn, arg });
       const queued = rpcAnswers[fn]?.shift();
       if (queued) return queued;
-      if (fn === "conversation_messages") return { data: null, error: { code: "PGRST202", message: "not found" } };   // before 0121: the old list (tested in chatRead.test)
       return { data: fn === "match_messages_list" ? null : "2026-11-20T10:00:00Z", error: null };
     },
     from: () => {

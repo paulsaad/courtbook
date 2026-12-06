@@ -10,8 +10,6 @@ where=$($PSQL -At -d $SRC -c "select current_database()||'@'||coalesce(host(inet
 case "$where" in courtbook_test@local-socket|courtbook_test@127.0.0.1|courtbook_test@::1) ;; *) echo "refusing: $where"; exit 2;; esac
 $PSQL -q -d postgres -c "drop database if exists $DB" -c "create database $DB template $SRC" >/dev/null || exit 2
 trap '$PSQL -q -d postgres -c "drop database if exists $DB" >/dev/null' EXIT
-# 0117 retired pre-approval; this suite keeps its evidence for the state deployed until 0117 lands (see pre0117.sh)
-bash supabase/tests/photo/pre0117.sh $DB || exit 2
 if [ "${CONTROL:-}" = closing ]; then
   $PSQL -q -d $DB -v ON_ERROR_STOP=1 <<'SQL' || exit 2
 do $$ declare d text := pg_get_functiondef('set_player_photo(uuid,bytea,integer,integer)'::regprocedure); begin
