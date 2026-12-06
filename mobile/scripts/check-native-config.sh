@@ -13,15 +13,20 @@ fails=0
 chk() { if [ "$2" = true ]; then echo "ok    $1"; else echo "FAIL  $1  [${3:-}]"; fails=$((fails+1)); fi; }
 plist() { python3 -c "import plistlib,sys,json; print(json.dumps(plistlib.load(open(sys.argv[1],'rb'))))" "$1"; }
 
-for variant in live staging; do
+# staging-fb: the staging app with a FIXTURE Firebase client file (fake project, written outside the repo), to prove
+# the Firebase wiring; it is inspected by check-native-notifications.py only.
+fbfix=$work/fixture-google-services.json
+printf '%s' '{"project_info":{"project_id":"fixture-not-a-project","project_number":"0"},"client":[{"client_info":{"mobilesdk_app_id":"0:0:android:0","android_client_info":{"package_name":"app.matchslot.mobile.staging"}},"api_key":[{"current_key":"fixture"}]}],"configuration_version":"1"}' > "$fbfix"
+for variant in live staging staging-fb; do
   d=$work/$variant; mkdir -p "$d"
   # a copy of the project without node_modules (linked) and without any generated native folders
   tar -C "$here" --exclude=./node_modules --exclude=./ios --exclude=./android -cf - . | tar -C "$d" -xf -
   ln -s "$here/node_modules" "$d/node_modules"
-  if [ $variant = staging ]; then export APP_VARIANT=staging; else unset APP_VARIANT; fi
+  unset MATCHSLOT_FIREBASE_ANDROID_STAGING MATCHSLOT_FIREBASE_ANDROID_LIVE EAS_BUILD EAS_BUILD_PLATFORM EAS_BUILD_PROFILE
+  case $variant in live) unset APP_VARIANT;; staging) export APP_VARIANT=staging;; staging-fb) export APP_VARIANT=staging MATCHSLOT_FIREBASE_ANDROID_STAGING=$fbfix;; esac
   (cd "$d" && CI=1 npx expo prebuild --no-install --platform all >"$d/prebuild.log" 2>&1) || { echo "FAIL prebuild $variant (see log)"; tail -5 "$d/prebuild.log"; exit 1; }
 done
-unset APP_VARIANT
+unset APP_VARIANT MATCHSLOT_FIREBASE_ANDROID_STAGING
 
 for variant in live staging; do
   d=$work/$variant
@@ -95,5 +100,7 @@ chk "isolation: staging is app.matchslot.mobile.staging, 'MatchSlot Staging', sc
   "$(echo "$id_staging" | grep -q "applicationId 'app.matchslot.mobile.staging'|app.matchslot.mobile.staging|MatchSlot Staging|matchslot-staging " && ! echo "$id_staging" | grep -qE "(^| )matchslot( |$)" && echo true)" "$id_staging"
 # B2 (2 Dec): no CourtBook identity, name or scheme is left in either generated app
 chk "rebrand: neither app carries a CourtBook identifier, name or scheme" "$(echo "$id_live $id_staging" | grep -qi courtbook || echo true)" "$id_live $id_staging"
+# Notifications (0.8.0): channels, permission, Firebase wiring, push entitlement, background modes, runtime
+python3 "$here/scripts/check-native-notifications.py" "$work/live" "$work/staging" "$work/staging-fb" ${EVIDENCE:-} || fails=$((fails+1))
 echo
 [ $fails = 0 ] && echo "RESULT: PASS" || { echo "RESULT: FAIL ($fails)"; exit 1; }

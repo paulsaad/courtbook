@@ -39,6 +39,8 @@ jobs:
         run: node --test scripts/check-store-artwork.nodetest.mjs
       - name: Android push configuration preflight (unit tests)
         run: node --test scripts/check-firebase.nodetest.mjs
+      - name: Native configuration (prebuild into a throwaway copy; permissions, privacy, identity, notifications)
+        run: bash scripts/check-native-config.sh
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       # The app's MatchSlot artwork is exactly what brand/exports.py makes from the approved originals (no hand edits).

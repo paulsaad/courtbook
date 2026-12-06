@@ -27,9 +27,9 @@ import { onScreen } from "./onScreen";
  *  - Three Android channels (Messages, Games, Bookings), named so the phone's settings read well.
  */
 export const ANDROID_CHANNELS = [
-  { id: "messages", name: "Messages" },
-  { id: "games", name: "Games" },
-  { id: "bookings", name: "Bookings" },
+  { id: "messages", name: "Messages", description: "New messages in your game chats." },
+  { id: "games", name: "Games", description: "Join requests and changes to games you organise or play in." },
+  { id: "bookings", name: "Bookings", description: "Confirmations, changes and cancellations of your court bookings." },
 ] as const;
 const BADGE_TASK = "matchslot-badge-sync";
 
@@ -114,7 +114,7 @@ export function PushRoot(): null {
     const n = notifications();
     if (!n || !nativePush.available()) return;
     void device.retryPendingForget();
-    if (Platform.OS === "android") for (const c of ANDROID_CHANNELS) void n.setNotificationChannelAsync(c.id, { name: c.name, importance: n.AndroidImportance.HIGH }).catch(() => {});
+    if (Platform.OS === "android") for (const c of ANDROID_CHANNELS) void n.setNotificationChannelAsync(c.id, { name: c.name, description: c.description, importance: n.AndroidImportance.HIGH, showBadge: true }).catch(() => {});
     n.setNotificationHandler({
       handleNotification: async (notice) => {
         const p = parsePush(notice.request.content.data);
