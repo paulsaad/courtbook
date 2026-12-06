@@ -153,7 +153,11 @@ References:
   - the installed app and OTA 1 have 0 missing at 0122. OTA 1 subscribes to Realtime on the player's own notifications, so it now receives those events, as designed.
 - **A10:** done, workflow #321 (H1–H6 OK).
 - **A11:** done 15:29 UTC. `staging-web` fast-forwarded 8e696abf → **bf46015e2328422568ce25b7652ff556d666c960** (tree a3d46523). Vercel: `courtbook-staging` "Deployment has completed" (15:30:08 UTC); `courtbook` (live) "Canceled by Ignored Build Step". The rollback push (79dd9a67, parent bf46015e, tree 52bb69f9 = D3) is still a fast-forward.
-- **Next:** A12 (deployed acceptance), then A14 (records PR #291, a draft), then the OTA gate A15–A21 (separately authorized).
+- **A12:** passed, workflow #322 (41 checks; independently verified).
+- **A14:** #291 merged. `int` = **f701c52ea78f18e7079f562fd5f3fdbc5a3b97a7** (parents e8ace0e0 + 383caea0; only `staging=0122`). Push CI green on all four workflows; Vercel skipped both projects. `staging-web` stays bf46015e (int now differs from it by this record line only).
+- **Next (each separately authorized):**
+  1. Aux's fresh PR run on #279 (close and reopen). Its merge ref must have parents 7025b722 + f701c52e, `mobile` tree `9c3e7b33…`, and gate output `app-0122-0122` with 0/0/0/0.
+  2. Then the OTA gate A15–A21.
 - **Tree check after the merge:** use `int` as the candidate. `bash .github/tests/release-tree-evidence.sh int/pilot-26nov-staging deploy/d8-staging-candidate deploy/d8-staging-rollback`. The candidate-branch form now fails T5 by design, because the base has moved past the candidate.
 - **OTA 2 for A16–A17:** 7025b722.
 
