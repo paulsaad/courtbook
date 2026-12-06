@@ -10,8 +10,7 @@ import { isNoAccess, NoAccess } from "./access";
 import { reportCountRead } from "./realtimeSignals";
 import { isMissingFunction } from "./safety";
 import { readLog } from "./readLog";
-import { clearRead } from "./push/tray";
-import { nativePush } from "./push/native";
+import { clearRead, setBadgeFromCounts, trayAccount } from "./push/tray";
 
 /** The Messages inbox (lib/conversations.ts); here so marking read refreshes it without an import cycle. */
 export const conversationsKey = ["conversations"] as const;
@@ -99,11 +98,13 @@ export async function fetchUnreadCounts(): Promise<UnreadCounts> {
  * restart it; a routine success never does) and to the privacy-safe diagnostics (the two numbers, never IDs).
  */
 export async function readUnreadCounts(): Promise<UnreadCounts> {
+  const gen = cacheGeneration();
   try {
     const c = await fetchUnreadCounts();
     reportCountRead(true);
     readLog.add({ ev: "count-read", ok: true, notices: c.notices, messages: c.messages });
-    void nativePush.setBadge(c.notices + c.messages);   // in front: the icon badge = Bell + Messages, the server's counts
+    // in front: the icon badge = Bell + Messages, the server's counts; only if the account is still the one that asked
+    if (gen === cacheGeneration()) void setBadgeFromCounts(c.notices + c.messages, trayAccount());
     return c;
   } catch (e) {
     reportCountRead(false);

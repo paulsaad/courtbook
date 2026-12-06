@@ -4,14 +4,25 @@
  *  - An installation id (random UUID) and the device secret the server issued at the last bind, both in SecureStore.
  *    Never logged, never sent anywhere but the two functions below.
  *  - register_push_device(installation, token, platform, build) on sign-in, at launch and foreground (heartbeat) and on
- *    a token change, single-flight. A bind (a new installation, another account, another session) returns a NEW
- *    secret, which replaces the stored one and discards any pending forget for an older secret (O12). A heartbeat
- *    returns null and changes nothing. The answer's {badge, g} re-bases the icon.
- *  - Sign-out (O1): before the session is cleared, the forget is stored together with the secret it is for, the secret
- *    is removed, and the forget is sent at once. forget_push_device needs no session.
- *  - Offline (O2): a stored forget is sent when the connection returns while the app runs, and at every launch before
- *    anything else. One attempt run at a time: retries after 2, 8 and 30 s, then it waits for the next reconnect or
- *    launch. 'forgotten' or 'stale' ends it ('stale': nothing matched, never retried).
+ *    a token change. A bind (a new installation, another account, another session) returns a NEW secret, which
+ *    replaces the stored one and discards any pending forget for an older secret (O12). A heartbeat returns null.
+ *  - Sign-out (O1): the forget is stored at once (no waiting for anything in flight), with the newest secret known, and
+ *    sent. forget_push_device needs no session. Offline (O2): it is sent again on reconnect and at launch.
+ *
+ * Overnight review of 6 Dec (ChatGPT §4), corrected here:
+ *  - Every operation belongs to the account AND the session generation that started it (`Owner`). Operations run one at
+ *    a time, in order (a queue), never sharing another operation's result: account B's registration is its own request,
+ *    even while A's is in flight (before: B received A's promise and never registered).
+ *  - An operation whose owner is no longer current never touches the current state. A registration that completes
+ *    for an owner who signed out or switched has still bound the installation on the server: its new secret becomes the
+ *    pending forget (the newest secret is the only one that can remove that binding), so it cannot leave an obsolete
+ *    binding behind, and it is never stored as the current secret.
+ *  - The forget is acknowledged only for the exact answers 'forgotten' or 'stale'. Anything else (an empty or
+ *    unexpected answer, an error) keeps it pending.
+ *  - Retries never hold the queue: one attempt per run; the next run is scheduled (2, 8, 30 s), then it waits for the
+ *    next reconnect or launch. Sign-out never waits for a retry.
+ *  - Storage failures: a secret that cannot be stored is kept in memory for this run and the condition is recorded;
+ *    it is never invented or guessed later.
  */
 export const FORGET_RETRY_MS = [2_000, 8_000, 30_000] as const;
 const K_INSTALLATION = "push.installation";
@@ -20,95 +31,186 @@ const K_FORGET = "push.forget";
 
 export type Store = { get: (k: string) => Promise<string | null>; set: (k: string, v: string) => Promise<void>; del: (k: string) => Promise<void> };
 export type RegisterAnswer = { device_secret: string | null; badge: number; g: number };
+export type ForgetAnswer = "forgotten" | "stale";
+export type Owner = { userId: string; generation: number };
 export type DeviceDeps = {
   store: Store;
   newId: () => string;
   register: (a: { p_installation: string; p_token: string; p_platform: "ios" | "android"; p_build: string }) => Promise<RegisterAnswer>;
-  forget: (a: { p_installation: string; p_device_secret: string }) => Promise<"forgotten" | "stale">;
-  wait: (ms: number) => Promise<void>;
+  forget: (a: { p_installation: string; p_device_secret: string }) => Promise<ForgetAnswer>;
+  setTimer: (fn: () => void, ms: number) => unknown;
+  clearTimer: (t: unknown) => void;
+  /** whether this owner is still the signed-in account in the same session generation */
+  isCurrent: (o: Owner) => boolean;
 };
 
+const SECRET = /^[0-9a-f]{64}$/;
+const wholeNumber = (v: unknown): number | null =>
+  typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v
+  : typeof v === "string" && /^\d{1,15}$/.test(v) ? Number(v) : null;
+
+/** CONTRACT-080 §3: {device_secret: 64 hex or null, badge: whole number, g: whole number}. Anything else is refused. */
 export function parseRegisterAnswer(data: unknown): RegisterAnswer {
-  const r = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
-  const secret = r?.device_secret;
-  const badge = Number(r?.badge), g = Number(r?.g);
-  if (!r || !(secret === null || (typeof secret === "string" && /^[0-9a-f]{64}$/.test(secret))) || !Number.isInteger(badge) || badge < 0 || !Number.isInteger(g) || g < 0) {
+  const r = (Array.isArray(data) ? (data.length === 1 ? data[0] : undefined) : data) as Record<string, unknown> | null | undefined;
+  if (!r || typeof r !== "object") throw new Error("register_push_device: unexpected answer");
+  const secret = r.device_secret;
+  const badge = wholeNumber(r.badge), g = wholeNumber(r.g);
+  if (!(secret === null || (typeof secret === "string" && SECRET.test(secret))) || badge === null || g === null) {
     throw new Error("register_push_device: unexpected answer");
   }
   return { device_secret: secret as string | null, badge, g };
 }
 
+/** CONTRACT-080 §3: the text 'forgotten' or 'stale' (a one-element list of it is accepted). Anything else is refused. */
+export function parseForgetAnswer(data: unknown): ForgetAnswer {
+  const v = Array.isArray(data) && data.length === 1 ? data[0] : data;
+  const text = typeof v === "string" ? v : v && typeof v === "object" ? (v as Record<string, unknown>).forget_push_device : undefined;
+  if (text === "forgotten" || text === "stale") return text;
+  throw new Error("forget_push_device: unexpected answer");
+}
+
+export type RegisterResult =
+  | { kind: "bound" | "heartbeat"; badge: number; g: number }
+  | { kind: "obsolete" }                  // the owner signed out or switched: nothing applied to the current state
+  | { kind: "failed" };                   // no answer, or an unexpected one: tried again at the next trigger
+
 export class PushDevice {
-  private registering: Promise<RegisterAnswer | null> | null = null;
-  private forgetting: Promise<void> | null = null;
+  private queue: Promise<unknown> = Promise.resolve();
+  private pendingRegister = new Map<string, Promise<RegisterResult>>();   // same owner + token: one request
+  private memSecret: string | null = null;            // a secret that could not be stored (this run only)
+  private retryTimer: unknown = null;
+  private forgetFailures = 0;
+  /** diagnostics for the Connection log (no values): the last storage failure, a heartbeat without a stored secret */
+  readonly conditions = { storageFailed: false, heartbeatWithoutSecret: false, answerLost: false };
+
   constructor(private readonly d: DeviceDeps) {}
 
+  /** Runs `op` after every earlier operation has settled (never in parallel with one). */
+  private serial<T>(op: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(op, op);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async read(k: string): Promise<string | null> {
+    try { return await this.d.store.get(k); } catch { this.conditions.storageFailed = true; return null; }
+  }
+  private async write(k: string, v: string): Promise<boolean> {
+    try { await this.d.store.set(k, v); return true; } catch { this.conditions.storageFailed = true; return false; }
+  }
+  private async remove(k: string): Promise<void> {
+    try { await this.d.store.del(k); } catch { this.conditions.storageFailed = true; }
+  }
+
   async installation(): Promise<string> {
-    const have = await this.d.store.get(K_INSTALLATION);
+    const have = await this.read(K_INSTALLATION);
     if (have) return have;
     const id = this.d.newId();
-    await this.d.store.set(K_INSTALLATION, id);
+    await this.write(K_INSTALLATION, id);
     return id;
   }
 
-  /** Bind or heartbeat. Single-flight: a call while one runs gets the same answer. Null when it failed (retried at the next trigger, never in a loop). */
-  register(token: string, platform: "ios" | "android", build: string): Promise<RegisterAnswer | null> {
-    if (this.registering) return this.registering;
-    this.registering = (async () => {
+  private async currentSecret(): Promise<string | null> {
+    return (await this.read(K_SECRET)) ?? this.memSecret;
+  }
+
+  /**
+   * Bind or heartbeat for `owner`. A second call for the same owner and token while one is waiting gets that same
+   * request; any other owner or token gets its own, in order.
+   */
+  register(token: string, platform: "ios" | "android", build: string, owner: Owner): Promise<RegisterResult> {
+    const key = `${owner.userId}|${owner.generation}|${token}`;
+    const waiting = this.pendingRegister.get(key);
+    if (waiting) return waiting;
+    const run = this.serial(async (): Promise<RegisterResult> => {
+      if (!this.d.isCurrent(owner)) return { kind: "obsolete" };            // never sent for a past owner
+      const installation = await this.installation();
+      let a: RegisterAnswer;
       try {
-        const installation = await this.installation();
-        const a = await this.d.register({ p_installation: installation, p_token: token, p_platform: platform, p_build: build.slice(0, 40) });
-        if (a.device_secret) {
-          await this.d.store.set(K_SECRET, a.device_secret);
-          await this.d.store.del(K_FORGET);          // O12: a new binding exists; an older pending forget is obsolete
-        }
-        return a;
+        a = await this.d.register({ p_installation: installation, p_token: token, p_platform: platform, p_build: build.slice(0, 40) });
       } catch {
-        return null;
-      } finally {
-        this.registering = null;
+        this.conditions.answerLost = true;   // the bind may have happened on the server (see the request on #292)
+        return { kind: "failed" };
       }
-    })();
-    return this.registering;
-  }
-
-  /** O1: before signing out. Stores the forget with the secret it is for, removes the secret, then tries to send it. */
-  async beforeSignOut(): Promise<void> {
-    const secret = await this.d.store.get(K_SECRET);
-    if (!secret) return;
-    const installation = await this.installation();
-    await this.d.store.set(K_FORGET, JSON.stringify({ installation, secret }));
-    await this.d.store.del(K_SECRET);
-    await this.sendPendingForget();
-  }
-
-  /** O2: a stored forget, sent single-flight with bounded retries. Called on reconnect and at launch. */
-  sendPendingForget(): Promise<void> {
-    if (this.forgetting) return this.forgetting;
-    this.forgetting = (async () => {
-      try {
-        for (let attempt = 0; attempt <= FORGET_RETRY_MS.length; attempt++) {
-          const raw = await this.d.store.get(K_FORGET);
-          if (!raw) return;
-          let pending: { installation: string; secret: string };
-          try { pending = JSON.parse(raw); } catch { await this.d.store.del(K_FORGET); return; }
-          try {
-            await this.d.forget({ p_installation: pending.installation, p_device_secret: pending.secret });
-            // forgotten, or stale (nothing matched: a newer binding, or already gone): done either way, never retried
-            const now = await this.d.store.get(K_FORGET);
-            if (now === raw) await this.d.store.del(K_FORGET);
-            return;
-          } catch {
-            if (attempt < FORGET_RETRY_MS.length) await this.d.wait(FORGET_RETRY_MS[attempt]);
-          }
+      if (!this.d.isCurrent(owner)) {
+        // the server bound this installation to a past owner: that binding must be removed, with the newest secret
+        if (a.device_secret) {
+          await this.setPendingForget(installation, a.device_secret);
+          void this.sendPendingForget();      // queued after this operation; a newer bind in between makes it a no-op
         }
-        // three retries failed: it waits for the next reconnect or launch (never a loop)
-      } finally {
-        this.forgetting = null;
+        return { kind: "obsolete" };
       }
-    })();
-    return this.forgetting;
+      if (a.device_secret) {
+        this.memSecret = a.device_secret;
+        if (await this.write(K_SECRET, a.device_secret)) this.memSecret = null;
+        await this.remove(K_FORGET);                                         // O12: an older pending forget is obsolete
+        this.forgetFailures = 0;
+        if (this.retryTimer !== null) { this.d.clearTimer(this.retryTimer); this.retryTimer = null; }
+        return { kind: "bound", badge: a.badge, g: a.g };
+      }
+      if (!(await this.currentSecret())) this.conditions.heartbeatWithoutSecret = true;
+      return { kind: "heartbeat", badge: a.badge, g: a.g };
+    }).finally(() => { this.pendingRegister.delete(key); });
+    this.pendingRegister.set(key, run);
+    return run;
   }
 
-  async hasPendingForget(): Promise<boolean> { return (await this.d.store.get(K_FORGET)) !== null; }
+  private async setPendingForget(installation: string, secret: string): Promise<void> {
+    await this.write(K_FORGET, JSON.stringify({ installation, secret }));
+  }
+
+  /**
+   * O1: called at sign-out (any path). Stores the forget at once with the newest secret known and removes the secret;
+   * resolves as soon as that is stored. Sending starts in the background (it needs no session), so a sign-out is never
+   * delayed by the network: offline, it is sent on reconnect or at the next launch.
+   */
+  async beforeSignOut(): Promise<void> {
+    const secret = await this.currentSecret();
+    if (secret) {
+      await this.setPendingForget(await this.installation(), secret);
+      await this.remove(K_SECRET);
+      this.memSecret = null;
+    }
+    this.forgetFailures = 0;
+    void this.sendPendingForget();
+  }
+
+  /** The phone's permission was turned off while signed in: the same as a sign-out for push (the in-app counts stay). */
+  unbind(): Promise<void> { return this.beforeSignOut(); }
+
+  /**
+   * O2: one attempt to send the stored forget, in the queue. 'forgotten' or 'stale' ends it; anything else keeps it,
+   * and the next attempt is scheduled (2, 8, 30 s), after which it waits for a reconnect or launch (never a loop).
+   */
+  sendPendingForget(): Promise<void> {
+    return this.serial(async () => {
+      const raw = await this.read(K_FORGET);
+      if (!raw) return;
+      let pending: { installation?: unknown; secret?: unknown };
+      try { pending = JSON.parse(raw); } catch { await this.remove(K_FORGET); return; }
+      if (typeof pending.installation !== "string" || typeof pending.secret !== "string" || !SECRET.test(pending.secret)) {
+        await this.remove(K_FORGET); return;
+      }
+      let answer: ForgetAnswer | null = null;
+      try { answer = await this.d.forget({ p_installation: pending.installation, p_device_secret: pending.secret }); } catch { answer = null; }
+      if (answer === "forgotten" || answer === "stale") {
+        // only the record that was sent is removed: a newer one written meanwhile (a later bind's secret) stays
+        if ((await this.read(K_FORGET)) === raw) await this.remove(K_FORGET);
+        this.forgetFailures = 0;
+        return;
+      }
+      if (this.forgetFailures < FORGET_RETRY_MS.length && this.retryTimer === null) {
+        const wait = FORGET_RETRY_MS[this.forgetFailures++];
+        this.retryTimer = this.d.setTimer(() => { this.retryTimer = null; void this.sendPendingForget(); }, wait);
+      }
+    });
+  }
+
+  /** A reconnect or a launch: a fresh retry budget, then one attempt. */
+  retryPendingForget(): Promise<void> {
+    this.forgetFailures = 0;
+    return this.sendPendingForget();
+  }
+
+  async hasPendingForget(): Promise<boolean> { return (await this.read(K_FORGET)) !== null; }
 }
