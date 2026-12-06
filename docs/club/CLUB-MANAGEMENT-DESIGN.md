@@ -184,7 +184,7 @@ change: `club_staff.role in ('staff','owner')`, set by an admin.
   - after close: refused;
   - owner and admin paths;
   - players cannot read ledger or audit rows.
-- **Reports:** recomputed from rows equal the stored-free results; day = sum of hours; month = sum of days; a custom range across a month boundary; time-zone edges at local midnight.
+- **Reports:** totals recomputed directly from ledger rows equal the report function's output; month = sum of days; a custom range across a month boundary; time-zone edges at local midnight.
 - **Reconciliation:** expected = float + cash in − cash out per currency; the difference requires a note; a closed session is immutable.
 - **Synchronization:** the desk invalidation reaches only that club's staff; a player's channel carries no other player's data.
 - **Negative controls** for each class (the rule removed must fail the test), as for booking safety.
