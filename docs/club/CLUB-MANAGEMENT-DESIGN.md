@@ -232,7 +232,7 @@ rows 14–18.
   - Recommended: Lina sees "refund due $20" but cannot pay it out. The owner records the refund (method and
     reason) when it is handed over.
   - With B: the owner taps "approve refund" from home; Lina hands over $20 and records it against the approval.
-- **RM9:** the drawer opened with $50 float; cash in $340, cash refunded $20. Expected $370, counted $365. Lina must
+- **RM9:** the drawer opened with $50 float; cash in $340; the owner paid a $20 refund from it. Expected $370, counted $365. Lina must
   write a note (for example, "gave $5 too much change") before closing. The owner sees "−$5, note" in the day report.
 - **RM10:** Rami paid $20 for 18:00, then moves to the 20:00 peak slot at $30: $10 becomes owed. Moving instead to a
   $15 morning slot: $5 becomes "refund due".
