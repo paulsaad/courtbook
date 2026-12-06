@@ -14,16 +14,20 @@ Conventions:
 
 | Function | Arguments | Returns | Replaces in the app |
 |---|---|---|---|
-| `my_booking` | `p_booking uuid` | **0 or 1 row**: `id, club_id, status, start_at, end_at, hold_expires_at, price_usd, fee_usd, club_name, club_slug, club_timezone, club_cancel_cutoff_hours, club_location_url, club_payment_mode, club_lat, club_lng, court_name, court_sport`. No row unless own | `useBooking` (`bookings.ts:21`) |
-| `my_postable_bookings` | — | own bookings, `status = 'confirmed'` and `start_at > now()`, ordered by `start_at`: `id, club_id, start_at, end_at, club_name, club_timezone, court_name, court_sport` | `usePostBookings` (`postGame.ts:97`) |
-| `my_booking_payment` | `p_booking uuid` | 0 or 1 row: `id, status, total_usd, kind, provider`. Own booking's payment only | `usePayment` (`bookings.ts:105`) |
-| `my_bookings_money` | `p_ids uuid[]` (at most 200) | one row per **own** booking among `p_ids`: `id, price_usd, fee_usd, cancel_cutoff_hours, payment_kind, payment_status` (both `null` when there is no payment). Others' ids are silently absent | `useCourtTerms` (`bookings.ts:173,177`) |
-| `my_booking_by_token` | `p_token uuid` | 0 or 1 row: `id, status`. Own only | `findByToken` (`reserve.ts:130`), so the static guard can forbid every direct `bookings` read |
+| `my_booking` | `p_booking uuid` | **0 or 1 row**: `id, player_id, club_id, court_id, status, start_at, end_at, hold_expires_at, price_usd, fee_usd, club_name, club_slug, club_timezone, club_cancel_cutoff_hours, club_location_url, club_payment_mode, club_lat, club_lng, court_name, court_sport`. No row unless own | `useBooking` (`bookings.ts:21`) |
+| `my_postable_bookings` | — | own bookings, `status = 'confirmed'` and `start_at > now()`, ordered by `start_at`: `id, player_id, club_id, start_at, end_at, club_name, club_timezone, court_name, court_sport, game_id` (`game_id`: the live, non-cancelled game on that booking, or null) | `usePostBookings` (`postGame.ts:97`) |
+| `my_booking_payment` | `p_booking uuid` | 0 or 1 row: `id, booking_id, profile_id, status, total_usd, kind, provider`. Own booking's payment only (`profile_id` = the caller) | `usePayment` (`bookings.ts:105`) |
+| `my_bookings_money` | `p_ids uuid[]` (at most 200) | one row per **own** booking among `p_ids`: `id, player_id, price_usd, fee_usd, cancel_cutoff_hours, payment_kind, payment_status` (both `null` when there is no payment). Others' ids are silently absent | `useCourtTerms` (`bookings.ts:173,177`) |
+| `my_booking_by_token` | `p_token uuid` | 0 or 1 row: `id, player_id, status`. Own only | `findByToken` (`reserve.ts:130`), so the static guard can forbid every direct `bookings` read |
 | `my_booking_money` | `p_booking uuid` | **unchanged** (0114) | — |
 | `cancel_booking` | `p_booking uuid, p_club_caused boolean default false` | **Signature unchanged.** Until `0126_m1_restrict`: as today. **From 0126: owner-only.** Another's booking → `not_found` for everyone, staff and admins included; `p_club_caused = true` → `forbidden`. The app keeps calling it with `false` for the player's own booking | — |
 
 Staff and admin functions (`club_cancel_booking`, `desk_*`, `admin_booking_summary`) are **website-only**. The app must
 not call them.
+
+**Revision 2 (7 Dec, Aux's request of 6 Dec 20:57; Paul §7):** the owner columns above (`player_id`, `profile_id`,
+`booking_id`, `court_id`) and `game_id` are added. **Every column is returned on every row**; the app refuses a row whose
+owner is not the signed-in account. Old shape (#294 `e04b3d93`) → new shape: additions only, no column renamed or removed.
 
 **Anonymous callers:** every `my_*` raises `not_authenticated`.
 
