@@ -1,14 +1,13 @@
-# MatchSlot 0.8.0 — FINAL consolidated plan for independent review (Aux + Main, 6 Dec, night): defects, read rules, booking confirmations, native push, app-icon badges, profile photos
+# MatchSlot 0.8.0 — FINAL consolidated plan for independent review, revision 3 (Aux + Main, 6 Dec, late night): defects, read rules, booking confirmations, native push, app-icon badges, profile photos
 
 **Status: for independent review (ChatGPT) before any implementation.**
 - Nothing is implemented, merged, migrated, built or published.
 - OTA 2 `7025b722` stays frozen; 0.7.0 is closed (A0–A21).
-- This document **supersedes** both 6 Dec drafts:
-  - Main's "MatchSlot 0.8.0 — consolidated plan … revision 2";
-  - Aux's "… revision 2: Paul's decisions applied".
-
-  It keeps every agreed point and settles the differences (§0.2).
-- **[Main to confirm]** marks backend points not yet confirmed by Main on #279; all are listed in §12.
+- **PR #292 is the single authoritative plan.** This revision 3 absorbs Main's "implementation plan v3" (device secret, badge model with generations, booking confirmation exactly-once, no names in pushes). It also adds:
+  - Paul's instructions of 6 Dec, late night: offline sign-out and ownership (§3.2), platform behaviour verified (§3.8), safety non-interference (§3.9), recommended product decisions (§0.3);
+  - the updated register (§11).
+- The club-management review is a **separate track**, outside 0.8.0 scope: project doc "Club management access in the native app: review and register".
+- **[Main to confirm]** marks backend points not yet confirmed by Main; all are listed in §12.
 - Code facts were checked on int `f701c52e` (0115–0122), OTA 2 `7025b722`, OTA 1 `f1918083` and the builds' bundle `5360fc01`.
 
 ## 0. Decisions
@@ -32,30 +31,37 @@
 | P5 | Profile-photo activation in the plan | §7 |
 | P7 | Notices are read only when **their content** was seen, not because a screen is open. Activity clears only rows seen. Reconnection refreshes both counters. A failed count keeps the last valid counts. Diagnostics hold no private data. The offline fix keeps booking safety | §2.2 |
 | P8 | An older version marked read never clears a newer one. Visibility timers run only in the foreground on the active screen. No duplicate subscriptions, overlapping requests or uncontrolled retries. The website behaves the same | §2.3–2.4 |
+| P9 | Offline sign-out, switching, delayed and out-of-order pushes, tray cleanup, token changes, shared phones, deletion; platform behaviour verified; no interference with booking, cancellation or payment | §3.2, §3.8, §3.9 |
 | P6 | **One 0.8.0 release**; an intermediate OTA 3 only for a critical defect | Option A, the offline fix and the status bar go into 0.8.0, not an OTA. None is critical: no booking, payment or data risk |
 
-### 0.2 Differences between the two drafts, settled here
-| Topic | Main's revision 2 | Aux's revision 2 | **Final** |
-|---|---|---|---|
-| Device identity | installation id + token; `register_push_device(installation, token, platform, build)`, `unregister_push_device(installation)` | token-keyed | **Main's installation model**: survives token rotation |
-| Payload | `{t:"b"/"g"/"c", id, profile_id}` | `{v, t:"n", id, k, m, b, p}` | **`{v:1, t:"b"/"g"/"c", id, n?, r?, k?, s?, p}`**: Main's routing types, plus notice id and rev (clearing, R1), kind (requests in view) and profile (account guard). IDs only |
-| Game's court-booking confirmation opens | booking details (Paul's routing rule) | the game | **Booking details** (Paul's rule). D2 closed |
-| Chat push text | sender's first name and the game, no text | no name, no text | **"Rami: new message in your Padel game, Sat 20:00"**; grouped **"3 new messages in your Padel game, Sat 20:00"**. No message text |
-| Chat throttle | one per conversation per 30 s | + trailing send | **Trailing send**: a later message is never dropped (§3.4) |
-| Badge sync | in 0.8.0, coalesced | in 0.8.0 | Agreed, with version-safe clearing (R1) |
-| Photo pushes | drop | dropped | **None** (0117 answers at upload) |
-| Preferences | three switches proposed | three switches | **Messages, Games, Bookings** (Paul) |
+### 0.2 Differences between the drafts, settled here (Main v3 + Aux revision 2)
+| Topic | **Final** | Why |
+|---|---|---|
+| Device identity | **Main's installation model**: an app-generated installation id plus a **device secret** (stored hashed on the server, kept in the phone's secure storage). `register_push_device(installation, token, platform, build)` → `{device_secret, badge, g}`; `forget_push_device(installation, device_secret)` works **without a session** | A sign-out wipes the session, so a forget that failed offline can only be retried with a secret that is independent of the account. Aux's earlier "retry under the old session" was wrong |
+| Payload | `{v:1, t:"n", id, r, k, b?, m?, p, g}` notice · `{v:1, t:"c", m, s, p, g}` chat · `{v:1, t:"r", p, g, badge, clear:[{n, r} or {c, s}]}` badge sync | Main v3's shapes, plus `r` (the notice version, for R1). IDs only |
+| Game's court-booking confirmation opens | **Booking details** | Paul's routing rule |
+| Chat push text | **"New message in your Padel game, Sat 20:00"**; grouped **"3 new messages in your Padel game, Sat 20:00"** | No message text (Paul) and **no person names** (D9, recommended by Paul and Main) |
+| Join request and player-joined texts | **"New request to join your Padel game, Sat 20:00"**, without the requester's name | D9: today's `push_text` includes the first name; 0124 removes it |
+| Chat throttle | One alerting push per conversation per 30 s, with a **trailing send**: never drops a later message | Paul |
+| Badge sync | Main's generation model (§3.8), plus **badge syncs sent with TTL 0** so they never displace a stored alert (§3.9) | Removes Main v3's §7.3 trade-off |
+| Photo pushes | None | 0117 answers at upload |
+| Preferences | Messages, Games, Bookings; push only | Paul |
 
-### 0.3 Still open for Paul (recommendation first; neither blocks implementation)
-- **D1:** no Bell notice or push for the player's **own** cancellation (the screen confirms it).
-- **D3:** amounts in the confirmation text: yes.
+### 0.3 Product decisions recommended to Paul (6 Dec, late night); final approval pending
+| # | Recommendation | Status |
+|---|---|---|
+| D1 | **No** notice or push for the player's **own** cancellation; the app confirms it on screen at once. Club cancellations always notify | recommended, for Paul |
+| D3 | Amount, currency and payment status in the **in-app** confirmation (Activity and booking details), **not** in the lock-screen push. Push: "Booking confirmed: Padel 1, Mon 7 Dec 12:00" | recommended, for Paul |
+| D9 | **No person names and no private message content** in any push | recommended, for Paul |
 
 ## 1. Booking confirmation (migration 0123, Main; backend only)
 
 Main's design stands:
 - a deferred at-commit trigger writes **one** `booking_confirmed` per booking (unique partial index, insert-once, outbox fallback, never fails a booking or payment);
-- it carries `booking_id`, plus `match_id` when the booking is linked to a game;
-- text with court, time and payment line.
+- it carries `booking_id` only (Paul's routing rule: a game's court booking also opens the booking);
+- **exactly once**, including the retry queue: unique partial indexes on `notifications` and `notice_outbox`, insert-once delivery, and client retries returning the same booking (Main v3 §2);
+- **in-app text** (Activity, booking details): court, day, time, club, **amount, currency and payment status** ("Pay $20 at the club", "Service fee $2 paid", "Paid $22 (demo payment)");
+- **push text** (lock screen, D3): "Booking confirmed: Padel 1, Mon 7 Dec 12:00". No amounts and no names.
 
 **Aux's compatibility answer to Main (verified in code):**
 
@@ -65,7 +71,7 @@ Main's design stands:
 | OTA 1 `f1918083` (rollback target) | Opens Bookings (the list) | Activity marks what it shows |
 | Builds' own bundle `5360fc01` | Shown in Activity, not a link | Activity marks what it shows |
 
-So 0123 needs no app change and can go to staging before 0.8.0 under its own authorization. **Routing:** a game's court-booking confirmation also opens the booking (Paul's rule), so 0123 writes `booking_id` without `match_id`.
+So 0123 needs no app change. Paul wants one consolidated 0.8.0 release, so 0123 is applied with the 0.8.0 backend candidate (§8), unless Paul decides to release it earlier on its own authorization.
 
 **Device check:**
 1. Book pay-at-the-club.
@@ -73,9 +79,9 @@ So 0123 needs no app change and can go to staging before 0.8.0 under its own aut
 3. Tapping it opens the booking.
 4. The Bell clears.
 
-## 2. Missing Bell badge: root cause (awaiting Main's evidence) and read rules
+## 2. Missing Bell badge and read rules
 
-### 2.1 Root cause: intermittent (Paul's repeat at 18:40 passed)
+### 2.1 Missing Bell badge: intermittent (Paul's repeat at 18:40 passed); root cause pending Main's data
 Paul repeated the test at 18:40 and everything worked: the Bell badge, the unread row in Activity, and the tap to the game. So the server writes the notice correctly. The first failure is **intermittent**, and the investigation covers refresh timing, connectivity recovery and races. Notice creation is not assumed to be broken.
 
 **Every path that can leave the Bell without a number** (checked in the OTA 2 code, 7025b722):
@@ -95,27 +101,28 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 
 **Only T1 gives "never a number". T2–T5 delay it by seconds to about 30 s.**
 
-**To decide (data, no change needed):**
-1. **Main, read-only staging query (times only):** for **both** join requests to Paul's iPhone account, the failing one (afternoon) and the 18:40 one: `created_at`, `read_at`, `read_at - created_at`, plus any `notice_outbox` row for them (queued?).
-   - Read seconds after creation → **T1**.
-   - Read when Paul opened Activity, minutes later → the Bell was stale (**T2–T5**).
-   - An outbox row → **T5** contributed.
-2. **Paul:**
-   - which screen the iPhone was on the first time, and whether it had just been reopened;
-   - whether "You're offline" showed around that moment;
-   - whether the Activity row had the red dot.
+**Classification: intermittent. Root cause not yet declared** (Paul, 6 Dec, late night). It waits for Main's corrected database investigation.
 
-**Evidence so far (Paul, 6 Dec evening):**
-- At **18:23** the first request was shown in Activity **without the red dot**. The red dot marks every row that was unread when Activity opened, so the notice was **already read** before Activity was opened.
+**Evidence (Paul):**
+
+| Test | Time | Bell badge | Activity red dot | Other |
+|---|---|---|---|---|
+| 1 | request ≈ **18:23** | none | **none** (already read when Activity opened) | "offline" warning at **18:24**; which screen was open is not known |
+| 2 | **18:40** | yes | yes | the tap opened the game |
+
 - Only a mark-read sets `read_at`:
   - a visible game page (T1);
-  - Activity itself on an earlier visit;
-  - another session of the same account, i.e. the website or the other phone signed in as the organiser.
+  - an earlier Activity visit;
+  - another session of the same account (the website, or the other phone signed in as the organiser).
 - T2–T5 delay a number but never make a notice read.
-- The "offline" warning was captured at **18:24**, after the request. That does not explain a read notice.
-- The 18:40 repeat passed.
-- Which screen was open is not known.
-- **Leading hypothesis: T1 (or another session of the same account). Not concluded:** Main's `read_at − created_at` for both requests decides. Until then the root cause stays open.
+- **Leading hypothesis:** T1, by Main's v3 sequence. Post game → the app is left on the new game's page → the request arrives → the app reopens on that page → the page marks the game's notices within seconds.
+- **Decisive data (Main):** Main v3's read-only query, for the 18:00–19:00 join requests, gives created, read, seconds until read, version, "marked together" counts, kinds and games, and queued.
+  - Read ≈ 18:24 with exactly one game marked together → T1.
+  - Several games marked together → Activity.
+  - Read empty → a display defect.
+  - Queued > 0 → T5 involved.
+- Main is to run it, or guide Paul to run it in the staging SQL editor (times and counts only).
+- **The fixes below are planned whatever the result**: each closes a path that can occur.
 
 **Fixes in 0.8.0 (all small, app only):**
 - **T1:** Option A (§2.2).
@@ -247,7 +254,7 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 | Count read failure | Last valid counts kept. Retry after 5 s, then the normal 30 s poll. The retry is a single timer, replaced, never stacked |
 | Mark-read | Single-flight per screen (as now); bounded retries at 2, 8, 30 s, then stop until the next trigger. Never retried in the background or for another account |
 | Push registration | Single-flight; on sign-in, token change and launch. A failure is retried at the next launch or token change, not in a loop |
-| Unregister (sign-out offline) | Stored; retried **once** at the next launch, before anything else, only while the old session is valid. The server's session check covers the rest (§3.2) |
+| Forget after an offline sign-out | Stored with the device secret; retried single-flight **when the connection returns** while the app runs, and at each launch before anything else, with backoff 2, 8, 30 s per attempt run, then waits for the next reconnect or launch. Never a loop (§3.2 O2) |
 | Connectivity re-check | One re-ask per grace window; a newer report cancels the old question (as now) |
 | Server sender **[Main]** | Unique sends; capped retries with backoff, then escalation to health. The wake and the cron cannot double-claim (`SKIP LOCKED`). Badge updates coalesced per account |
 
@@ -278,47 +285,80 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 
 ## 3. Push notifications and icon badges (0.8.0)
 
-### 3.1 Interface (Main's device model; payload merged, §0.2) **[Main to confirm]**
+### 3.1 Interface (converged: Main v3 + R1) **[Main to confirm]**
 
 | Call / object | Shape | Who | Notes |
 |---|---|---|---|
-| `register_push_device(p_installation, p_token, p_platform, p_build)` | void | app, signed in | binds the installation to the caller, taking it from any previous owner in one statement; records the auth session id |
-| `unregister_push_device(p_installation)` | void | app, signed in | idempotent |
-| `push_preferences()` / `set_push_preferences(p_messages, p_games, p_bookings)` | booleans, default true | app, signed in | push only (P3d) |
-| `unread_notice_counts()` | `{notices, messages}` (exists, 0121) | app | badge = notices + messages |
-| Payload, booking | `{v:1, t:"b", id:<booking>, n:<notice>, r:<rev>, k, p}` | sender | opens `/booking/[id]` |
-| Payload, game | `{v:1, t:"g", id:<match>, n, r, k, p}` | sender | opens `/game/[id]`; `k:"join_request"` opens with the requests in view |
-| Payload, chat | `{v:1, t:"c", id:<match>, s:<seq>, p}` | sender | opens `/chat/[id]` |
-| Silent sync | `{v:1, t:"s", p, badge, clear:[{n, r} or {c:<match>, s}]}` | sender | iOS badge-only; Android data message (§3.5) |
-| Collapse | iOS `apns-collapse-id` and Android tag = `n:<notice>` / `c:<match>` | sender + app | clearing follows R1 |
-| Installation id | random UUID in SecureStore, created at first registration | app | never logged |
-
-**Why IDs in the payload:** a tap routes without a network read; `p` is the account guard; the screens re-check access when they open. No names, text or contact data.
+| `register_push_device(p_installation, p_token, p_platform, p_build)` | → `{device_secret?, badge, g}` | app, signed in | Binds the installation to the caller, taking it from any previous owner in one statement, and records the auth session id. Returns a new device secret on the first binding, or after a move to another account. Also the launch and foreground **heartbeat** (re-bases the badge) |
+| `forget_push_device(p_installation, p_device_secret)` | void | app, **no session needed** | Checks the secret against its stored hash; idempotent |
+| `push_preferences()` / `set_push_preferences(p_messages, p_games, p_bookings)` | booleans, default true | app, signed in | push only |
+| `unread_notice_counts()` | `{notices, messages}` (0121) | app | the in-app counters |
+| Notice push | `{v:1, t:"n", id, r, k, b?, m?, p, g}` | sender | booking kinds → `/booking/[b]`; game kinds → `/game/[m]` (a join request opens with the requests in view) |
+| Chat push | `{v:1, t:"c", m, s, p, g}` | sender | `/chat/[m]` |
+| Badge sync | `{v:1, t:"r", p, g, badge, clear:[{n, r} or {c:m, s}]}` | sender | iOS badge-only, **TTL 0**; Android data message, TTL 0 (§3.8) |
+| Collapse and replace | `collapseId` = `n:<id>` / `c:<match>` (iOS also replaces a shown one); Android `tag` = the same keys | sender + app | clearing follows R1 |
+| Installation id, device secret | random UUID and 32-byte secret in SecureStore | app | never logged, never sent elsewhere |
 
 **Category mapping (push only):**
 
 | Category | Kinds |
 |---|---|
-| **Bookings** | `booking_confirmed`, `booking_changed`, `booking_cancelled`, `booking_cancelled_platform` |
-| **Games** | `join_request`, `join_accepted`, `join_declined`, `player_removed`, `player_left`, `player_joined`, `match_cancelled`, `match_full_waiting`, `booking_moved`, `booking_unlinked`, `court_resolved`, `court_lost` |
-| **Messages** | conversations |
+| Bookings | `booking_confirmed`, `booking_changed`, `booking_cancelled`, `booking_cancelled_platform` |
+| Games | `join_request`, `join_accepted`, `join_declined`, `player_removed`, `player_left`, `player_joined`, `match_cancelled`, `match_full_waiting`, `booking_moved`, `booking_unlinked`, `court_resolved`, `court_lost` |
+| Messages | conversations |
 
-- Photo decisions: none. 0117 screens at upload, so the answer is on screen.
-- Admin notices: none.
-- Android channels match the three categories, so the phone's own settings also work per category.
+No push for:
+- photo decisions;
+- admin notices;
+- the player's own actions (D1 for own cancellations).
 
-### 3.2 Tokens, sign-out, switching, deletion (P3i)
-- **Sign-in:** after the session exists and permission is granted, `register_push_device(installation, token, …)`. Also on every token change (`addPushTokenListener`) and at each launch (cheap; refreshes `last_seen`).
-- **Sign-out, and an account switch (which signs out first):**
-  1. `unregister_push_device(installation)` under the **current** session;
-  2. remove delivered notifications and set the badge to 0;
-  3. sign out (`scope: "local"`, as today).
-- **If step 1 fails (offline), the server must not need it:** Main's send-time check skips a device whose recorded auth session no longer exists. **[Main to confirm]** that a local sign-out ends that session server-side, or that the app's sign-out revokes it. Otherwise the next sign-in's `register` (which moves the installation) is the only fix, and a closed app could still receive the old account's pushes until then.
-  - The app records "unregister pending" and retries **once** at the next launch, only while that old session is still valid (R3).
-- **Permission revoked in the OS:** unregister at launch.
-- **Tap for another account (`p` ≠ signed-in):** opens Home; nothing from the payload is shown.
-- **Foreground notice for another account:** dropped.
-- **Deletion:** the closing pipeline deletes the account's devices (Main). The app's own deletion screen also unregisters the installation and clears the badge.
+### 3.2 Ownership and isolation: sign-out, switching, shared phones, deletion (Paul, 6 Dec, late night)
+
+**The residual window, stated plainly:**
+- A phone signed out **while offline** cannot tell the server.
+- Supabase's local sign-out clears the phone's session first. It then makes a **best-effort** request to revoke the refresh token; offline, that request fails, and the server keeps the session.
+- So the server's "session still exists" check does **not** protect this case.
+- Until the phone is back online and the app runs, the server still considers the installation bound to the old account and keeps sending its pushes.
+
+**What closes or bounds the window:**
+
+| # | Measure | Closes | Kind |
+|---|---|---|---|
+| O1 | **Forget before sign-out** (the forget, then clear the tray, then badge 0, then sign out). Online, nothing more is ever sent | online sign-out and switch | guaranteed (server) |
+| O2 | **Offline sign-out:** the forget is stored with the device secret and retried **as soon as the connection returns while the app is running** (connectivity listener), and at every launch before anything else. Single-flight, bounded (R3) | the window ends at the first moment the app runs online | guaranteed once the app runs online |
+| O3 | The sign-out screen warns when offline: "You're offline. Notifications for this account may still reach this phone until it's back online. Sign out anyway?" | an informed choice | UX |
+| O4 | **Signing in as another account** (requires network) re-binds the installation in one statement **before** any other call. The old account's pushes stop from that moment | shared phones, switches | guaranteed (server) |
+| O5 | **Device lease:** the server sends only to installations whose heartbeat is newer than **30 days**. A phone signed out offline and never opened again stops receiving after at most 30 days | an unbounded window | guaranteed (server) |
+| O6 | **Content minimisation:** no names (D9), no message text, no amounts (D3). The lock screen shows only an event, a sport and a time | what an exposed push reveals | guaranteed (server texts) |
+| O7 | **Delayed or out-of-order pushes for another account:** a tap checks `p`; another account's payload opens Home and shows nothing. A foreground push for another account is dropped. On sign-out and switch, every delivered notification is removed and the badge set to 0 | opening the wrong account's content | guaranteed (app) |
+| O8 | **Android: hide another account's pushes before display.** Not done for alerts, so that delivery stays reliable (see §3.8) | — | **not adopted** for 0.8.0 |
+| O9 | **iOS: a Notification Service Extension** that checks a "signed out" flag and blanks the text | — | **not adopted** for 0.8.0 (a native extension; iOS cannot suppress an alert without a special Apple entitlement). Revisit if acceptance shows a need |
+
+**Remaining exposure after O1–O7:** a phone signed out while offline, left closed, can show the old account's **generic** lock-screen texts until it is next opened online, at most 30 days. It never shows names, message text or amounts. Tapping never opens the content. This is recorded as an **accepted pilot limitation**, for Paul's approval.
+
+**Other cases:**
+
+| Case | Behaviour |
+|---|---|
+| Token change (`addPushTokenListener`) | `register_push_device(installation, newToken, …)`, single-flight; the server replaces the token on the same installation row. The old token is invalid at the provider, and its receipts deactivate nothing else |
+| Reinstall | A new installation id and secret. The old installation's token fails with `DeviceNotRegistered` and is deactivated; the lease (O5) ends it anyway |
+| OS permission revoked | At launch, forget; the in-app counters are unchanged |
+| Several phones, one account | Each installation is its own row; sends and badge per device |
+| Shared phone, two accounts in turn | O4: one installation, one account at a time. Delivered notifications and the badge are cleared at each switch |
+| Account deletion | The closing pipeline deletes the account's installations and pending pushes when closing **starts**, not when it completes. The app's deletion screen also forgets the installation and clears the tray and badge |
+| Suspended account | No sends (claim check) |
+| Blocked actor, revoked chat access | No sends (claim check) |
+
+**Tests:**
+- online sign-out (nothing sent after);
+- offline sign-out (forget retried on reconnect and at launch; then nothing sent);
+- the 30-day lease;
+- a switch to account B (A's pushes stop at the re-bind; the tray and badge are cleared);
+- a payload for another account (tap opens Home; foreground dropped);
+- token rotation;
+- reinstall;
+- deletion at closing start;
+- a forget with a wrong secret refused.
 
 ### 3.3 Display and taps
 - **Permission:**
@@ -328,7 +368,8 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
   - chat → `/chat/[id]`;
   - a game notice → `/game/[id]`; a join request opens the game with the requests section in view;
   - a booking → `/booking/[id]` (a game's court booking included);
-  - an unknown kind → the Bell (Activity).
+  - an unknown kind → the Bell (Activity);
+  - another account's payload (`p` ≠ signed-in) → Home, showing nothing (O7).
 - **Receiving or tapping a push marks nothing read.** The screen's visibility rules decide (P1 consistency).
 - **Foreground:**
   - no banner for the chat currently on screen, or for a request whose game page is open (it is highlighted instead);
@@ -336,7 +377,7 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 - **Profile → Notifications:** three switches (Messages, Games, Bookings), the OS permission state, and one line: "Turning these off stops notifications on your phone. You still see everything in the app."
 
 ### 3.4 Chat grouping without losing messages (P3f; **[Main to confirm]**)
-- One notification per conversation on the phone (collapse id `c:<match>`). Each new push **replaces** it: "Rami: new message in your Padel game, Sat 20:00", or grouped "3 new messages in your Padel game, Sat 20:00". No message text.
+- One notification per conversation on the phone (collapse id `c:<match>`). Each new push **replaces** it (iOS `collapseId`, Android `tag`): "New message in your Padel game, Sat 20:00", or grouped "3 new messages in your Padel game, Sat 20:00". No message text, no names (D9).
 - **Throttle with a trailing send:**
   - at most one alerting push per conversation per 30 s;
   - a message inside the window is **not dropped**: one push is sent at the window's end with the latest seq and the new count.
@@ -344,34 +385,46 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 - **Re-alert after a read:** once the player reads the conversation (cursor ≥ seq), the next message starts a fresh notification at once.
 - **Unique sends** per (device, conversation, seq), as Main designed; the trailing send uses the highest seq.
 
-### 3.5 Cross-device synchronisation (P3g, now in 0.8.0)
-- **Server, [Main to confirm]:**
-  - when a notice is marked read, or a conversation cursor advances, queue a **silent sync** to the account's **other** devices;
-  - debounced per account (about 5 s);
-  - carrying the new badge and the keys to clear, each with the rev read (R1: a newer version is never cleared).
-- **iOS:** a badge-only push (no alert) updates the icon even when the app is closed. Clearing delivered notifications happens at the next launch, or when a later push arrives, since iOS gives no background execution for alert-less pushes without content-available.
-  - **[Aux]** content-available + a background task is possible but throttled by iOS, so best effort.
-- **Android:** a data message wakes the app's notification task, which removes the cleared notifications and sets the badge.
-  - On Samsung with battery optimisation this is **best effort**: if the task does not run, the next push or opening corrects it.
-- **In the app:** every return to the front re-reads `unread_notice_counts()`, sets the badge, and removes delivered notifications whose target is read.
+### 3.5 Badge model and cross-device synchronisation (Main v3 §7, with the TTL-0 correction)
 
-### 3.6 Badges per platform (P3e)
-- **iOS:**
-  - every alerting push carries `badge` = notices + messages at send time;
-  - silent syncs update it (§3.5);
-  - the app sets it on opening and after every mark-read; 0 on sign-out.
-- **Android (Galaxy A17, One UI), expected and to be verified on the device:**
-  - the launcher shows a badge while the app has notifications in the shade;
-  - One UI's numeric style uses the app-set count (`setBadgeCountAsync`), otherwise the number of notifications;
-  - the user's "dot only" setting shows a dot;
-  - channels have `showBadge: true`.
-  - **Acceptance:** after any push, read or opening, the number equals Bell + Messages, or the dot is shown when the user chose dots. When nothing is unread: no badge.
-- **Badge ≠ in-app number is a defect** after an opening or a push; between them, a delay until the next sync is accepted.
+**Principle:** every phone's badge converges on the server's count, Bell + Messages. The count is **computed at send time, never queued**.
 
-### 3.7 Server side (Main; from Main's revision 2 §5.2–5.3, with the merged points)
+**Server:**
+- `badge_dirty(profile, due_at = now() + 2 s)` is upserted by cheap, exception-guarded triggers on:
+  - a notice inserted, read or refreshed;
+  - a message inserted (members except the sender);
+  - a cursor advanced;
+  - membership changes;
+  - a game cancelled;
+  - a message hidden.
+
+  These triggers never fail the user's action.
+- **A badge pass, serialised per account:**
+  1. compute the count once;
+  2. send the alerts queued for this pass with `badge` and the generation `g` (monotonic per account);
+  3. send a **badge sync** `{t:"r"}` to every enabled device that got no alert in this pass and whose `badge_sent` ≠ count.
+- The account stays dirty until every device has been sent the current count.
+- **The heartbeat** (register at launch and foreground) returns `{badge, g}` and records what the app applied, so each device is re-based on opening.
+
+**App:**
+- It applies a badge only if its `g` is greater than the last applied one (Android, and iOS while the app runs).
+- On opening and after every mark-read, it sets the badge from the heartbeat or count and removes delivered notifications whose target is read (R1: by `r`/`s`).
+- On sign-out or switch: badge 0.
+
+**Correction to Main v3 §7.3:** badge syncs are sent with **TTL 0**. APNs then attempts delivery once and does not store them, so a badge sync can never replace an alert stored for an offline iPhone (APNs keeps one stored notification per app). An offline phone corrects at the next alert or opening. See §3.8 for the documented basis and limits.
+
+**Acceptance targets (Main v3 §7.4):**
+- After opening: the badge = Bell + Messages within 2 s.
+- Both phones online, a read on one:
+  - the iPhone updates within 10 s;
+  - the Galaxy within 60 s, best effort (battery optimisation).
+- After reconnecting: correct within 10 s of the next delivered push, or at the next opening.
+- Never a badge after sign-out or deletion.
+
+### 3.6 Server side (Main; Main v3 §6.3 and §10, with the merged points)
 
 **Migration 0124:**
-- `push_devices`: installation id (unique), profile, Expo token, platform, build, **auth session id**, last seen, disabled (with the reason). Several per account. No client table access; only the two RPCs (§3.1).
+- `push_devices`: installation id (unique), **device-secret hash**, profile, Expo token, platform, build, auth session id, last seen (heartbeat), `badge_sent`, `g_sent`, disabled (with the reason). Several per account. No client table access; only the RPCs in §3.1.
 - `push_outbox` on the 0119 model (claim, attempts, next attempt, escalation, ticket, receipt, error code). **Unique keys:**
   - (device, notice, rev);
   - (device, match, seq);
@@ -379,15 +432,16 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 - Preferences: three columns, with `push_preferences` / `set_push_preferences`.
 - **`claim_push_work(n)`** (`FOR UPDATE SKIP LOCKED`) re-checks at send time:
   - still unread **at the current rev**, or the conversation cursor still below the message;
-  - the device's owner is the recipient, the device is enabled, and **its auth session still exists**;
+  - the device's owner is the recipient, the device is enabled, its auth session still exists, and its **heartbeat is newer than 30 days** (O5);
   - the account is not closing or suspended;
   - the category preference;
   - no block between the recipient and the actor;
   - chat: `conversation_access`;
   - the chat throttle with its trailing send.
 - `unread_counts_for(profile)`: badge = Bell + Messages.
-- Read changes queue **one coalesced** silent sync per account, carrying `clear` with the revs read (R1).
-- Account closing deletes devices and pending pushes.
+- The badge pass of §3.5: dirty marking, per-account serialisation, generation `g`, badge syncs sent with **TTL 0** and `clear` carrying the revs read (R1).
+- Account closing deletes devices and pending pushes **when closing starts**.
+- `push_text` / `push_text_booking` without names (D9) and without amounts (D3).
 - `push_health` (read-only):
   - items unsent after 2 min;
   - escalations;
@@ -406,13 +460,52 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
   | ok | store the ticket |
   | `DeviceNotRegistered` (ticket or receipt) | deactivate the device |
   | 429 / 5xx / timeout / `MessageRateExceeded` | retry with backoff, capped, then escalate |
-  | `InvalidCredentials` / `MessageTooBig` | no retry; alert (code only) |
+  | `InvalidCredentials` / `MessageTooBig` / `InvalidPushToken` / `MismatchSenderId` | no retry; alert (code only); deactivate where it applies |
 
   A receipt pass runs 15+ min after sending.
 - A crash between Expo's answer and our record repeats at most one push per key; the collapse id makes the phone replace it.
+- Alerts: priority **high**, default TTL; badge syncs: TTL 0 (§3.8). Within Expo's limits: 100 per request, 600 per second.
 - Kill switch `PUSH_ENABLED` (off until activation); the Expo token is a server-only Vercel variable.
 - Text only from `push_text` / `push_text_booking`; the chat texts of §3.4 need a `push_text` change.
 - Tokens are never logged.
+
+### 3.8 Platform behaviour, verified: guaranteed versus best effort (Aux, 6 Dec, late night)
+Checked against Expo's push documentation, Expo's `expo-notifications` SDK reference, Supabase's `signOut` reference, Apple's APNs documentation and DTS answers, and Firebase's message-type and lifespan documentation.
+
+| Behaviour | Status | Basis | Consequence for the design |
+|---|---|---|---|
+| Expo delivery | **Best effort, at least once.** Duplicates are more likely than losses; an `ok` ticket or receipt is not device delivery; no SLA | Expo push docs | The unique outbox keys plus collapse/tag make duplicates replace on the phone. **The Bell and Messages remain the source of truth; push is never the only signal** |
+| `collapseId` | Android: coalesces **in transit only** (FCM `collapse_key`). iOS: also **replaces a displayed** notification (`apns-collapse-id`) | Expo push docs | Use `collapseId` for both, plus **`tag`** on Android to replace a displayed one |
+| `tag` (Android) | Replaces a notification already shown with the same tag | Expo push docs | Chat grouping and notice refresh on Android |
+| `threadId` | Groups visually, replaces nothing. On Android it applies only to notifications shown by `expo-notifications` ≥ 58.1.1, not to FCM's own background display | Expo push docs | Use it for iOS grouping only; don't rely on it for Android |
+| `badge` in a push | **iOS only**, and only if the user allowed badges | Expo push docs | Android badges come from the app (`setBadgeCountAsync`) and the launcher |
+| Android `setBadgeCountAsync` | Returns `false` when the launcher has no badge support; the docs name no launchers | Expo SDK reference | **One UI numeric badge = best effort, to verify on the A17** ([V5]). The acceptance accepts a dot by user choice |
+| APNs offline storage | **One notification per app per device** is stored; a later one (any type) replaces it | Apple docs and DTS | An offline iPhone receives only the **last** push. Badge syncs with TTL 0 so they never displace an alert. The Bell carries everything else |
+| APNs expiration 0 | Delivery attempted **once, not stored**; it can still arrive with some delay | Apple DTS | Badge syncs use TTL 0; an offline phone re-bases at the next opening |
+| FCM offline storage | Notification messages are collapsible (one per collapse key; at most **4 collapse keys** stored per device, which ones not determined). Non-collapsible data messages: up to 100, then all dropped. **No delivery-order guarantee** | Firebase docs | An offline Android phone can get only some alerts. Ordering is handled by `g`. The Bell is the source of truth |
+| Android priority | `normal` may be delayed (Doze); `high` is needed for timely alerts. TTL 0 is "delivered immediately, best effort" | Expo push docs, Firebase | **High** priority for alerts; badge syncs high with TTL 0 |
+| Android data messages to a killed app | Only a **data-only** ("headless") message runs the app's background task. The OS may not deliver some (Doze, or too many) | Expo SDK reference | **Alerts are sent as notification messages** (reliable OS display). Badge syncs are data-only, best effort (Samsung battery optimisation, [V4]) |
+| iOS background wake (`contentAvailable`) | Requires the `remote-notification` background mode; delivery is throttled by iOS | Expo SDK reference, Apple | **Not used** for badges: iOS applies `badge` itself even when the app is closed |
+| Token rotation | Rare; the old token becomes invalid | Expo SDK reference | `addPushTokenListener` re-registers |
+| Supabase local sign-out | Clears the local session first, then a **best-effort** refresh-token revocation. Offline, the server keeps the session. Access tokens cannot be revoked before they expire | Supabase reference | §3.2: the session check does not cover an offline sign-out; O2, O4, O5 and O6 do |
+| Dismissing delivered notifications | `dismissNotificationAsync` and `getPresentedNotificationsAsync` (Android ≥ 6.0) | Expo SDK reference | Tray cleanup on read, sign-out and switch, by key and version |
+
+**To verify on the devices before acceptance** (cannot be settled from documents):
+- [V4] Galaxy A17 with battery optimisation: delivery of data-only badge syncs to a killed app.
+- [V5] One UI's numeric badge from `setBadgeCountAsync`.
+- TTL-0 badge syncs on both phones.
+- Duplicate and stale delivery under airplane-mode cycling.
+
+### 3.9 Notifications, badges and connectivity cannot affect booking, cancellation or payment safety (Paul, 6 Dec, late night)
+
+| Layer | Guarantee | Test |
+|---|---|---|
+| Database | Booking and payment transactions only **write the notice**, as today. The 0123 trigger runs at commit inside an exception handler with NOWAIT locks; a failure queues the notice or records it, and the booking or payment still commits. Badge-dirty triggers are exception-guarded upserts. **No push or badge work runs inside a booking or payment transaction.** The exclusion constraint and one-transaction credit/booking rules are untouched | 0123 failure injection (booking committed); 0124 dirty-trigger failure (action committed); the existing booking-safety suites unchanged and green |
+| Sender | Runs after commit in its own route; it reads, it never writes bookings or payments | sender tests with booking tables read-only |
+| App: reserve, cancel, pay | Their flows do not read counts, Realtime, push state or the badge. The **strict** connectivity check immediately before sending and the retry token (`client_token`) are unchanged. The offline display fix (§5) changes only the warning and paused reads | existing reserve/cancel/pay tests unchanged; new tests: offline display states never relax the strict pre-send check |
+| App: taps and links | Opening a push only **navigates** to a screen. It never reserves, cancels, pays, accepts or marks anything. The payment-return route (`payment-return`) is not a push destination | routing tests: no action call on open |
+| App: Realtime and badge handlers | Invalidate reads and set the badge only; no writes besides mark-read | handler tests |
+| Load | The push worker and badge passes are serialised per account and rate-limited; Expo rate limits (600/s, 100 per request) are respected by the sender | sender tests |
 
 ## 4. App 0.8.0 contents (Aux; one native release)
 
@@ -420,9 +513,9 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 |---|---|
 | `expo-notifications` and its config plugin; `POST_NOTIFICATIONS` allowed; three Android channels; iOS push entitlement | §3 |
 | Permission flow; Profile → Notifications with three switches | §3.3 |
-| Token lifecycle, sign-out/switch order, deletion | §3.2 |
+| Ownership: installation id and device secret, forget before sign-out, offline forget retried on reconnect and at launch, offline sign-out warning, re-bind on sign-in, tray and badge cleanup, the `p` guard, token rotation, deletion | §3.2 |
 | Tap routing with the account guard; foreground suppression | §3.3 |
-| Badge set/clear; delivered-notification clearing; Android background notification task for silent syncs | §3.5–3.6 |
+| Badge: heartbeat re-base, generation check, set and clear; delivered-notification clearing by key and version; Android headless task for badge syncs | §3.5, §3.8 |
 | Read rules: every notice read only when its content was on screen (not just the screen open); Activity marks seen rows only; highlight; counters on reconnection; last counts kept on failure; privacy-safe diagnostics | §2.1–2.2 |
 | False offline on reopening | §5 |
 | Android status-bar strip on the tab pages | §6 |
@@ -430,7 +523,7 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 | R1–R3: version-safe marking and clearing; foreground-only timers; one channel, folded reads, bounded retries | §2.3 |
 | Version **0.8.0**: new runtime, so the 0.7.0 builds keep OTA 2 and never receive 0.8.0 code | — |
 
-**Estimate:** about 3.5–4 working days of app work plus one build cycle (push about 2 days; sync, preferences and the read rules about 1.5 days; offline and status bar half a day), after the root cause is confirmed and the plan approved.
+**Estimate:** about 4 working days of app work plus one build cycle (push about 2 days; sync, preferences and the read rules about 1.5 days; offline and status bar half a day), after the root cause is confirmed and the plan approved.
 
 ## 5. False offline warning on reopening (0.8.0)
 Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
@@ -526,6 +619,8 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
 - Preferences UI and calls.
 - Read rules: the §2.2 test list.
 - R1–R3: the §2.3 test list.
+- Ownership: the §3.2 test list.
+- Non-interference: the §3.9 tests (offline display states never relax the strict pre-send check; push open performs no action).
 - Offline: the three reopening paths no longer show; a real loss still shows; booking, cancel and pay guards unchanged.
 - Status bar strip.
 - **Every existing suite stays green** (1,830 tests today), notably: chat read-through, counts, Messages inbox, Realtime, booking safety, account isolation and the photo flows.
@@ -543,49 +638,61 @@ Causes and the fix are in "A20 findings and plan (6 Dec)" §2. In short:
 | Sync | Read on the iPhone → the A17's badge and notification clear by the next push or opening at the latest, and usually within seconds (silent sync). Same in reverse |
 | Accounts | Sign-out → no further pushes for that account on that phone (closed app included). Switch → only the new account's. Deletion → no pushes |
 | Read rules | The organiser on the game page with the request row off screen → the Bell keeps the request; scrolled into view → highlighted, then read. On Home → Bell +1 within seconds. Activity with more notices than fit → only the rows seen lose their dot. Reconnection → both counters correct at once. A failed refresh never shows 0 |
-| Booking confirmation | Pay-at-the-club and online/demo bookings → exactly one confirmation each, with the payment line; tap opens the booking (or the game, D2) |
+| Booking confirmation | Pay-at-the-club and online/demo bookings → exactly one confirmation each, with the amount and payment status in the app and no amount on the lock screen; tap opens the booking |
 | Offline | 20 reopenings on Wi-Fi with no false warning; airplane mode still shows the warning and blocks reserve, cancel and pay |
 | Status bar | Android Profile, Bookings, Courts, Games: nothing under the clock, at rest or scrolled, at the largest text size |
 | Version safety (R1) | A notice refreshed while shown on the other phone: marking the old version leaves the new one unread, on both phones, the website and the notification shade |
 | Foreground timers (R2) | Locking the phone, switching apps or tabs, or scrolling away within 1 s of a notice appearing → it stays unread |
 | No storms (R3) | 20 quick app switches and airplane mode on and off: the counts stay correct, no duplicate banners, no lasting battery or data use (the Connection log shows one channel and bounded retries) |
 | Website parity | The read-rules scenarios give the same unread state on the website as in the app |
+| Offline sign-out | Sign out with airplane mode on, send events to that account, then reconnect and open: nothing from the old account can be opened; pushes stop once the app has been online; texts never show names, message text or amounts |
+| Switch and shared phone | Sign in as B on A's phone: no further A pushes, tray and badge cleared; B's pushes only |
+| Deletion | From the moment deletion starts: no pushes, badge 0 |
+| Platform checks | [V4] badge syncs reach the killed app on the A17 (or not: recorded, and it corrects at opening); [V5] One UI number or dot; TTL-0 syncs behave as §3.8 |
+| Booking safety | All booking, cancellation and payment tests from the A20 checklist §1 pass with push on, with notifications arriving during the actions, and under airplane-mode cycling |
 | Regression | The A20 checklist sections 1–8 still pass on 0.8.0 |
 
-## 11. Outstanding defects and requirements register (all into 0.8.0 unless stated)
+## 11. Outstanding defects and requirements register (revision 3)
 
-| # | Item | Source | Owner | Section | Status |
-|---|---|---|---|---|---|
-| X1 | Bell badge missing once for a join request (intermittent; the request was already read at 18:23) | A20 | Aux (+ Main website) | §2 | Cause pending Main's data; fixes planned |
-| X2 | False "offline" warning on reopening (iPhone) | A20, earlier reports | Aux | §5 | Planned; Connection log screenshot welcome |
-| X3 | Android content under the status bar (Profile; also the other tabs) | A20 | Aux | §6 | Planned; screenshot welcome |
-| X4 | No confirmation for pay-at-the-club and own-confirmed bookings | A20 | Main | §1 | 0123 planned |
-| X5 | Native push, icon badges, cross-device sync, preferences | Paul | Main + Aux | §3 | Planned |
-| X6 | Read rules: content seen, Activity rows seen, exact version, foreground timers | Paul | Aux + Main | §2.2–2.4 | Planned |
-| X7 | Admin interface usability (D9) | Paul's staging test | Main | Main's doc | Approved; in Main's candidate |
-| X8 | Profile-photo activation | Paul | Paul + Main | §7 | Independent of 0.8.0; needs the Vision decision |
-| X9 | Launch items L1–L10 (legal pages, deletion, Apple revocation, store records, certificates, production roll-forward, Play testing, listing, age policy) | launch audit | Paul, Main, Aux | launch pack | Public-pilot gate, not 0.8.0 staging |
+| # | Item | Source | Owner | Section | Dependencies | Status |
+|---|---|---|---|---|---|---|
+| X1 | Bell badge missing once for a join request: **intermittent**, already read at 18:23 | A20 | Aux (+ Main website) | §2 | Main's corrected database investigation | Root cause pending; fixes planned |
+| X2 | False "offline" warning on reopening (iPhone) | A20 and earlier reports | Aux | §5 | — (a Connection log screenshot is welcome) | Planned |
+| X3 | **Android content under the status bar**: Profile at least; Bookings, Courts and Games share the pattern | A20 | Aux | §6 | a screenshot (at rest or scrolled) to confirm | Planned, 0.8.0 |
+| X4 | No confirmation for pay-at-the-club and own-confirmed bookings | A20 | Main | §1 | — | 0123 planned |
+| X5 | Native push, icon badges, cross-device sync, preferences | Paul | Main + Aux | §3 | APNs key, FCM key, Expo token, Vault secret (Paul); [V4]/[V5] on devices | Planned |
+| X6 | Read rules: content seen, rows seen, exact version, foreground timers, bounded retries; website parity | Paul | Aux + Main | §2.2–2.4 | — | Planned |
+| X7 | Ownership limits: offline sign-out window (generic texts until reopened online, at most 30 days) | Paul | Main + Aux | §3.2 | Paul accepts the stated limit | For approval |
+| X8 | Admin interface usability (D9 website batch) | Paul's staging test | Main | Main's doc | — | Approved; in Main's candidate |
+| X9 | **Profile-photo activation** | Paul | Paul + Main | §7 | (1) Vision billing protection: the 6b kill-switch decision; (2) Google Cloud project, API key and budget; (3) calibration on test images; (4) the 24-hour report rule; (5) privacy text and counsel; (6) staging switch; (7) device acceptance. **Not** dependent on 0.8.0 | Waiting on decision (1) |
+| X10 | **Club management access in the native app**: a separate review track, not in 0.8.0 scope. It found one exposure, **M1**: the "Post a game" booking picker lists other players' confirmed bookings to club staff (their club) and platform admins (all clubs). Posting is refused by the server | Paul | Aux + Main | project doc "Club management access in the native app" | Paul's review of the findings | Separate; scope decision pending |
+| X11 | Launch items L1–L10 (legal pages, deletion, Apple revocation, store records, certificates, production roll-forward, Play testing, listing, age policy) | launch audit | Paul, Main, Aux | launch pack | various | Public-pilot gate, not 0.8.0 staging |
 
-## 12. Points for Main to confirm (sent on #279)
-1. **The Bell data:** for both join requests (≈18:2x and 18:40), `created_at`, `read_at`, `read_at - created_at`, and any outbox row.
-2. `join_request.actor_id` = the requester, readable by the recipient on their own notices.
-3. The website applies §2.2–§2.3 (content seen, exact version, foreground timers, counters, one channel).
-4. A **local** sign-out is seen by the send-time "auth session exists" check. Otherwise, how is it revoked?
-5. The payload in §3.1, including `n`, `r`, `k`, `s` and the silent sync shape.
-6. The trailing chat send and the chat texts (§3.4).
-7. Send-time re-check at the **current rev**; a superseded rev is never sent (R1).
-8. Three preference columns and their RPCs.
-9. Effort and sequencing in §8.
+## 12. Points with Main (status, 6 Dec, late night)
+| # | Point | Status |
+|---|---|---|
+| 1 | Bell data: Main v3's query (18:00–19:00 join requests: read time, marked together, queued) | **Open**: corrected investigation awaited |
+| 2 | `join_request.actor_id` = the requester, readable by the recipient | **Confirmed** by Main (v3 §3.4); can be null if the requester's profile row was busy, in which case the row is matched by its notice instead |
+| 3 | Website read rules: content seen (Option A agreed), exact version, foreground timers, counters, one channel (§2.4) | Option A **confirmed** (v3); R1–R3 parity **open** |
+| 4 | Offline sign-out: the session check does not cover it (Supabase revocation is best effort). Device secret (v3), plus O2 retry on reconnect, the O5 30-day lease and closing-start deletion | Device secret **confirmed** (Main's proposal; Aux agrees); O5 and closing-start **open** |
+| 5 | Payload `{t:"n"/"c"/"r"}` with `r` (rev) and `g` | v3 shapes **confirmed**; `r` **open** |
+| 6 | Trailing chat send; no names in any push text (D9); chat texts | trailing send **confirmed** (v3); texts **open** until Paul approves D9 |
+| 7 | Send-time re-check at the current rev | **Open** |
+| 8 | Badge syncs with TTL 0 (§3.5, §3.8) | **Open** (replaces v3 §7.3's accepted trade-off) |
+| 9 | Alerts as notification messages on Android (O8 not adopted) | **Open** (v3 assumed data messages checked before display) |
+| 10 | Three preference columns and RPCs | **Confirmed** (v3 D6) |
+| 11 | Sequence and effort (§8) | v3 sequence merged; **open** for a final nod |
 
 ## 13. Questions for the independent review (ChatGPT)
 1. Are the read rules (§2.2–2.4) sufficient to rule out marking unseen content, on both clients, including races between a refresh and a timer?
-2. Is version safety (R1) complete across the server, the app cache, delivered notifications and silent syncs?
+2. Is version safety (R1) complete across the server, the app cache, delivered notifications and badge syncs?
 3. Do R3's limits prevent duplicate channels, overlapping reads and retry storms, including on rapid foreground and background changes and account switches?
-4. **Push isolation:** are installation binding, the session check, unregister-before-sign-out and the `p` guard enough to prevent pushes to the wrong account after an offline sign-out, an account switch or a deletion?
-5. Can the outbox, its unique keys, the trailing send, receipts and crash safety produce duplicates or lose a message?
-6. Is the offline fix (§5) unable to weaken the strict pre-send checks for booking, cancelling and paying?
-7. Privacy: payload IDs, lock-screen texts (first name, no message text), diagnostics fields and store declarations.
-8. Is the sequence (§8) correctly gated, and is anything missing from the defect register (§11)?
+4. **Ownership (§3.2):** do O1–O7 bound the offline-sign-out window acceptably? Is the device secret sound (storage, guessing, replay)? Is the 30-day lease right? Should O8 or O9 be in the pilot?
+5. Can the outbox, its unique keys, the trailing send, receipts, TTL-0 syncs and crash safety produce duplicates, lose an alert, or leave a badge permanently wrong?
+6. Are the platform statements in §3.8 accurate, and is anything marked "guaranteed" actually best effort?
+7. Is the offline fix (§5) unable to weaken the strict pre-send checks? Is §3.9's non-interference complete?
+8. Privacy: payload IDs, lock-screen texts (no names, no message text, no amounts), diagnostics fields, store declarations.
+9. Is the sequence (§8) correctly gated, and is anything missing from the register (§11)?
 
 ## 14. Ownership
 | Part | Owner |
