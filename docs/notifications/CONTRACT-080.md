@@ -6,7 +6,7 @@ code depends on it. Plan: `docs/release/080-final-plan.md` (approved at `cdac306
 Conventions:
 - Every function is called through PostgREST `rpc`.
 - Refusals are PostgreSQL exceptions whose **message is the code**: `not_authenticated`, `forbidden`, `not_found`,
-  `bad_items`, `bad_input`.
+  `bad_items`, `bad_input`, `installation_bound` (§3, revision 2).
 - Times are ISO 8601 with offset. Money is `numeric` and arrives as a JSON number; the app already accepts strings too.
 - "Own" always means `player_id = auth.uid()` (or `profile_id`). It is **never widened** for staff or admins.
 
@@ -42,10 +42,10 @@ not call them.
 
 | Function | Arguments | Returns | Notes |
 |---|---|---|---|
-| `register_push_device` | `p_installation uuid, p_token text, p_platform text` (`'ios'` or `'android'`), `p_build text` (≤ 40 chars) | `jsonb {device_secret: text or null, badge: int, g: bigint}` | Signed in. **Bind** when the installation is new, belongs to another account, or was bound under another auth session: issues a **new** `device_secret` (64 hex characters) and replaces the stored hash. **Heartbeat** when it is the same account and the same session: `device_secret` is `null`. The app stores a returned secret in SecureStore, replacing the previous one. `badge` and `g` re-base the icon |
+| `register_push_device` | `p_installation uuid, p_token text, p_platform text` (`'ios'` or `'android'`), `p_build text` (≤ 40 chars), **`p_rotate boolean default false`**, **`p_current_secret text default null`** (revision 2, 7 Dec) | `jsonb {device_secret: text or null, badge: int, g: bigint}` (`device_secret` is JSON `null` on a heartbeat, never absent) | Signed in. **Bind** when the installation is new, or bound to the caller under another auth session, or `p_rotate` is true: issues a **new** `device_secret` (64 hex characters) and replaces the stored hash. **Heartbeat** when it is the same account and the same session and `p_rotate` is false: `device_secret` is `null`. The app stores a returned secret in SecureStore, replacing the previous one. `badge` and `g` re-base the icon. **Another account's binding** is taken over only with proof: `p_current_secret` equal to that binding's secret, or that binding's lease ended (30 days), or its auth session no longer exists. Otherwise the refusal **`installation_bound`**: send the stored pending forget first, or pass the secret the phone holds. `p_rotate = true` whenever the phone has no stored secret or its last register got no answer |
 | `forget_push_device` | `p_installation uuid, p_device_secret text` | `text`: `'forgotten'` or `'stale'` | Callable **without a session** (`anon`). Deletes only where the installation and the secret's hash both match. `'stale'` means nothing matched: discard the pending forget, never retry it |
-| `push_preferences` | — | 1 row: `messages, games, bookings` (booleans; default `true`) | Signed in |
-| `set_push_preferences` | `p_messages boolean, p_games boolean, p_bookings boolean` | the same row | Push only; in-app notices are never filtered |
+| `push_preferences` | — | **one JSON object** (not a list, through PostgREST): `{messages, games, bookings}` (booleans; default `true`) | Signed in |
+| `set_push_preferences` | `p_messages boolean, p_games boolean, p_bookings boolean` | the same object | Push only; in-app notices are never filtered. Null arguments: `bad_input` |
 
 `p_token` is the Expo push token (`ExponentPushToken[…]`, ≤ 200 characters). Otherwise `bad_input`.
 
