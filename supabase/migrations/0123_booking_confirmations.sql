@@ -34,7 +34,7 @@ lock table bookings in share row exclusive mode;
 -- ------------------------------------------------------------------------------------------------------- tables
 create table if not exists booking_confirmations (
   booking_id uuid primary key,                       -- no foreign key: a ledger insert never waits for the booking row
-  created_at timestamptz not null default now(),
+  created_at timestamptz not null default clock_timestamp(),   -- the moment it was written (not its transaction's start)
   via        text not null check (via in ('commit', 'outbox', 'recovery'))
 );
 alter table booking_confirmations enable row level security;   -- no policy: definer functions only

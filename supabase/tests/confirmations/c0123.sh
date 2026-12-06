@@ -69,6 +69,12 @@ create trigger zz_test_fail_notice before insert on notifications for each row e
 create function pg_temp_fail_queue() returns trigger language plpgsql as $$ begin
   if current_setting('test.fail_queue', true) = 'on' then raise exception 'injected queue failure'; end if; return new; end $$;
 create trigger zz_test_fail_queue before insert on notice_outbox for each row execute function pg_temp_fail_queue();
+-- the moment a booking's status actually became cancelled (bookings.cancelled_at is its transaction's START: a
+-- cancellation that waited for recovery's lock started before the confirmation was written, yet changed the row after)
+create table zz_test_cancel_clock (booking_id uuid primary key, at timestamptz not null);
+create function pg_temp_cancel_clock() returns trigger language plpgsql security definer set search_path = public as $$ begin
+  insert into zz_test_cancel_clock values (new.id, clock_timestamp()) on conflict do nothing; return null; end $$;
+create trigger zz_test_cancel_clock after update of status on bookings for each row when (new.status = 'cancelled') execute function pg_temp_cancel_clock();
 SQL
 case "${CONTROL:-}" in
   "") ;;
@@ -169,8 +175,8 @@ sleep 0.3
 t0=$(date +%s%N); c=$(q "$(as $P) select cancel_booking('$B8', false); select status from bookings where id = '$B8';"); ms=$(( ($(date +%s%N) - t0) / 1000000 ))
 wait
 check "C11c recovery first: the cancellation waits for recovery's transaction (it holds the booking) and then commits (0.3 to 2 s)" "$c $(within $ms 300 2000)" "^cancelled in_time$"
-check "C11d the confirmation was written before the cancellation and only once" \
-  "$(nconf $B8) $(ledger $B8)" "^1 recovery$"
+check "C11d the confirmation was written before the status changed to cancelled, and only once" \
+  "$(nconf $B8) $(ledger $B8) $(q "select c.created_at < k.at from booking_confirmations c join zz_test_cancel_clock k using (booking_id) where booking_id = '$B8';")" "^1 recovery t$"
 check "C11e a cancellation (own) leaves no later confirmation: recovery has nothing to do" "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');")" "^none$"
 
 echo "--- stress: cancellations racing recovery runs"
@@ -197,8 +203,8 @@ wait
 IDS=$(printf "'%s'," "${SB[@]}" | sed 's/,$//')
 check "S1 every cancellation succeeded (none refused or timed out because of recovery)" "$(grep -c . /tmp/c0123_s_can) $(grep -vc '^done$' /tmp/c0123_s_can)" "^12 0$"
 check "S2 every booking ends cancelled" "$(q "select count(*) from bookings where id in ($IDS) and status = 'cancelled';")" "^12$"
-check "S3 no confirmation written after its booking's cancellation; never two for one booking" \
-  "$(q "select count(*) from booking_confirmations c join bookings b on b.id = c.booking_id where b.id in ($IDS) and c.created_at > b.cancelled_at;") $(q "select count(*) from (select booking_id from notifications where booking_id in ($IDS) and kind = 'booking_confirmed' group by 1 having count(*) > 1) x;")" "^0 0$"
+check "S3 no confirmation written after its booking became cancelled (the ledger's write time vs the moment of the status change); never two for one booking" \
+  "$(q "select count(*) from booking_confirmations c join bookings b on b.id = c.booking_id join zz_test_cancel_clock k on k.booking_id = c.booking_id where b.id in ($IDS) and c.created_at > k.at;") $(q "select count(*) from (select booking_id from notifications where booking_id in ($IDS) and kind = 'booking_confirmed' group by 1 having count(*) > 1) x;")" "^0 0$"
 check "S4 each confirmation written has its ledger row, and each ledger row its confirmation (written together)" \
   "$(q "select (select count(*) from booking_confirmations where booking_id in ($IDS)) = (select count(*) from notifications where booking_id in ($IDS) and kind = 'booking_confirmed');")" "^t$"
 check "S5 the recovery runs answered cleanly (a booking id or none; no error) and recorded no failure" \
@@ -219,7 +225,7 @@ backdate $B10
 $PSQL -q -d $DB -c "alter table bookings disable trigger user; update bookings set start_at = now() - interval '3 hours', end_at = now() - interval '2 hours' where id = '$B10'; alter table bookings enable trigger user;" >/dev/null
 check "C5 a booking that has already started is never recovered" "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');") $(nconf $B10)" "^none 0$"
 check "C5b no confirmation was ever written after its booking was cancelled, or for a booking without a player" \
-  "$(q "select count(*) from booking_confirmations c join bookings b on b.id = c.booking_id where (b.cancelled_at is not null and c.created_at > b.cancelled_at) or b.player_id is null;")" "^0$"
+  "$(q "select count(*) from booking_confirmations c join bookings b on b.id = c.booking_id left join zz_test_cancel_clock k on k.booking_id = c.booking_id where c.created_at > k.at or b.player_id is null;")" "^0$"
 check "H1 health: recoveries in 24 h counted; nothing owed or queued now" \
   "$(q "$(svc) select recovered_24h || '/' || queued_pending || '/' || owed_now from booking_confirmation_health();")" "^[1-9][0-9]*/0/0$"
 check "H2 health is admin-only for signed-in users" "$(q "$(as $P) select * from booking_confirmation_health();")" "ERR forbidden"
