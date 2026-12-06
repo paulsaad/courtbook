@@ -189,11 +189,54 @@ change: `club_staff.role in ('staff','owner')`, set by an admin.
 - **Synchronization:** the desk invalidation reaches only that club's staff; a player's channel carries no other player's data.
 - **Negative controls** for each class (the rule removed must fail the test), as for booking safety.
 
-## 10. Decisions for Paul
+## 10. Reception-money decisions for Paul (consolidated, 6 Dec, late night; Main's recommendation first)
 
-1. Approve E1–E8 with this design as the pilot batch (after 0.7.0).
-2. Currencies: USD only, or USD and LBP for the pilot clubs.
-3. Report visibility: staff see the day report and outstanding list; owners see everything (as proposed), or another split.
-4. Void window for staff: 24 h (proposed), or another value per club.
-5. Cancellation money: confirm "waive before the cutoff; owed after", and "no-show stays owed unless the owner waives".
-6. Overpayment: refused in the pilot (proposed), or allowed as a credit, which adds a balance concept.
+**This list is authoritative.** It replaces the earlier six questions. The permission matrix in
+`PERMISSIONS-PLAN.md` (approved in principle) decides **who** may do each thing. Where it differs from §7 above
+(refunds and waivers by the owner only), the matrix wins. Report visibility (old question 3) is settled by the matrix,
+rows 14–18.
+
+| # | Decision | Recommended | Alternatives |
+|---|---|---|---|
+| RM0 | Will the pilot clubs record reception payments in MatchSlot at all? | **Ask the pilot club first.** If they keep their own till and only want bookings, C2 is not needed for launch (plan §8). If they want MatchSlot to show "paid / owed", C2 is needed | — |
+| RM1 | Currencies | **USD only for the pilot.** LBP added per club later, once RM2 is decided | USD and LBP from day one (needs RM2 now) |
+| RM2 | A booking priced in one currency, paid in the other | **Not allowed in the pilot:** a booking is paid in its own price currency. **Found while consolidating:** the design never converts, so an LBP payment could not reduce a USD amount owed | **B.** A daily rate set by the owner (manager too, if Paul wants), applied by the desk. The desk cannot type a rate. Each payment stores the LBP amount, the rate and the USD credited. Cash is still counted per currency |
+| RM3 | Partial and split payments | **Allowed.** Any amount up to what is owed; several payments per booking | Full payment only |
+| RM4 | Overpayment | **Refused.** The desk records exactly what is owed; change is handed back outside the ledger. No credit balances | A credit balance per player (a new concept: balances, expiry, refunds of credit) |
+| RM5 | Correcting a mistake (void) | **The person who recorded it, within 24 h and while their cash drawer is open.** Any other case: the owner records an adjustment | A different window per club (the owner sets it) |
+| RM6 | Money when a booking is cancelled | **Player before the cutoff:** nothing owed; anything paid becomes "refund due". **Player after the cutoff:** stays owed. **Club cancels:** nothing owed; paid becomes "refund due" | Late cancellations waived automatically |
+| RM7 | No-show | **Stays owed.** The owner may waive it | Waived automatically |
+| RM8 | Paying a refund at reception | **Owner only, as in the approved matrix.** Until the owner records it, the booking appears under "refunds due" | **B.** The owner approves in the app; the desk then hands back the cash and records it against that approval |
+| RM9 | Cash drawer difference at closing | **A note is required whenever counted ≠ expected.** The session closes for good. The owner sees every difference in the day report; a correction is an owner adjustment in the next session | A tolerance (for example $1) without a note |
+| RM10 | Price change after payment (a move to a dearer or cheaper slot) | **Recorded as a price change.** Dearer: the extra becomes owed. Cheaper: the difference becomes "refund due" (then RM8) | Moves after payment refused |
+
+**Practical examples (USD; court $20 an hour; cancellation cutoff 24 h):**
+- **RM2:** Rami's booking is $20 and he offers LBP.
+  - Recommended: the desk takes dollars only.
+  - With B: the owner set 89,500 LBP per $ this morning, so the desk records 1,790,000 LBP. The booking shows
+    $20 paid; the drawer expects 1,790,000 LBP.
+- **RM3:** four friends split a $40 two-hour booking. The desk records four $10 cash payments; the booking shows
+  $40 paid, $0 owed. If only three pay, $10 stays on the "not yet paid" list.
+- **RM4:** Rami owes $20 and hands over $50. The desk records $20 and gives back $30 in change. Typing $50 is refused.
+- **RM5:** Lina, the receptionist, recorded $20 as card but it was cash.
+  - Within 24 h, with her drawer open: she voids her own entry with a reason and records it again as cash.
+  - The next morning, or for Maya's entry: Lina cannot; the owner records an adjustment.
+  - Both stay in the audit list.
+- **RM6:** Karim paid $20 at the desk on Monday for Saturday.
+  - He cancels on Wednesday (before the cutoff): he owes nothing, and $20 shows as "refund due".
+  - He cancels Saturday morning (after the cutoff): $20 stays owed. If he had paid, nothing is refunded.
+  - The club closes a court for repairs: nothing owed; any $20 paid becomes "refund due".
+- **RM7:** a booking at 19:00, unpaid, nobody comes. The desk marks a no-show; $20 stays on the "not yet paid" list
+  until paid or until the owner waives it.
+- **RM8:** Karim comes to the desk on Thursday asking for his $20.
+  - Recommended: Lina sees "refund due $20" but cannot pay it out. The owner records the refund (method and
+    reason) when it is handed over.
+  - With B: the owner taps "approve refund" from home; Lina hands over $20 and records it against the approval.
+- **RM9:** the drawer opened with $50 float; cash in $340, cash refunded $20. Expected $370, counted $365. Lina must
+  write a note (for example, "gave $5 too much change") before closing. The owner sees "−$5, note" in the day report.
+- **RM10:** Rami paid $20 for 18:00, then moves to the 20:00 peak slot at $30: $10 becomes owed. Moving instead to a
+  $15 morning slot: $5 becomes "refund due".
+
+**Main's recommendation in one line:** confirm RM0 with the pilot club first. If they record payments, approve RM1–RM10
+as recommended. That is the smallest money model that is still safe: one currency, no conversions, no balances,
+refunds only by the owner, every correction audited.

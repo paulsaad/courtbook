@@ -207,7 +207,7 @@ Isolation holds by construction (§3): every capability is checked for the club 
 
 | # | Step | Contents | Owner | Size |
 |---|---|---|---|---|
-| C0 | **Decisions** | Approve this matrix. The E1–E8 open decisions (§8 of the design): currencies, void window, cancellation money, overpayment. Audit retention (counsel) | Paul | — |
+| C0 | **Decisions** | Approve this matrix. The reception-money decisions RM0–RM10 (`CLUB-MANAGEMENT-DESIGN.md` §10, consolidated 6 Dec late night, with recommendations and examples). Audit retention (counsel) | Paul | — |
 | C1 | **Roles and access (migration 0125 + website)** | §3 and §4:<br>• the three ranks;<br>• `require_club_rank` in every function and policy, `is_staff_of` retired;<br>• invitations;<br>• the access log;<br>• owner continuity;<br>• transfer;<br>• the deletion rules;<br>• the multi-club chooser;<br>• the desk read function;<br>• the narrowed `bookings` and `payments` policies (defence in depth after M1);<br>• the separate club cancellation (completing M1's `cancel_my_booking`).<br>**Migration of existing memberships:** an admin assigns each published club's owner **before** enforcement. The preflight lists any club without one and refuses. Other existing members become **manager**, then the owner adjusts them | Main | about 5 days + tests + review |
 | C2 | **Reception money E1–E8 (migration 0126 + website)** | `CLUB-MANAGEMENT-DESIGN.md`, with its "staff/owner" rules replaced by this matrix (§2 rows 9–18 and 25):<br>• ledger, charges, cash sessions;<br>• the money functions, reports, desk freshness, audit | Main | about 5 days + tests + review |
 | C3 | Platform admin | The verification record before publication (audit R6) | Main | half a day |
