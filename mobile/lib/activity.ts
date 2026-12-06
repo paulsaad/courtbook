@@ -181,12 +181,15 @@ export async function fetchScreenNotices(scope: "game" | "booking", id: string):
   return ((data ?? []) as Partial<ScreenNoticeRow>[]).filter((r) => typeof r.id === "string" && typeof r.rev === "number" && typeof r.kind === "string")
     .map((r) => ({ id: r.id!, rev: r.rev!, kind: r.kind!, actor_id: r.actor_id ?? null }));
 }
-export function useScreenNotices(scope: "game" | "booking", id: string | undefined, signedIn: boolean) {
+/** Read for one account: the account is in the key, and the answer names it (useSeenScreen's `noticesOwner`). */
+export function useScreenNotices(scope: "game" | "booking", id: string | undefined, signedIn: boolean, account: string | null) {
   const bell = useUnreadCount({ signedIn }).data;
   return useQuery({
-    queryKey: [...screenNoticesKey(scope, id ?? ""), bell ?? -1] as const,
-    enabled: signedIn && !!id, staleTime: 0, refetchOnWindowFocus: "always", placeholderData: (prev) => prev,
-    queryFn: () => fetchScreenNotices(scope, id!),
+    queryKey: [...screenNoticesKey(scope, id ?? ""), account ?? "", bell ?? -1] as const,
+    enabled: signedIn && !!id && !!account, staleTime: 0, refetchOnWindowFocus: "always",
+    // keeps the previous list while the Bell's count changes, never across accounts
+    placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[4] === (account ?? "") ? prev : undefined),
+    queryFn: async () => ({ owner: account, rows: await fetchScreenNotices(scope, id!) }),
   });
 }
 

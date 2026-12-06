@@ -61,9 +61,9 @@ export default function GameScreen() {
   // only while this screen is visible, and only after reading the game again (review 5 Dec)
   // 0.8.0 read rules (Option A): opening the game marks nothing. Each notice is read when ITS content has been on screen
   // (lib/seenMap.ts): a join request by its requester's row, a status change by the status card, and so on.
-  const screenNotices = useScreenNotices("game", id, signedIn && screen.load.kind === "ready");
-  const seenNotices = useMemo(() => screenNotices.data?.map((n) => ({ id: n.id, rev: n.rev, region: gameRegion(n) })), [screenNotices.data]);
-  const seen = useSeenScreen({ notices: seenNotices, readVia: "app-game", scope: "game" });
+  const screenNotices = useScreenNotices("game", id, signedIn && screen.load.kind === "ready", me);
+  const seenNotices = useMemo(() => screenNotices.data?.rows.map((n) => ({ id: n.id, rev: n.rev, region: gameRegion(n) })), [screenNotices.data]);
+  const seen = useSeenScreen({ notices: seenNotices, noticesOwner: screenNotices.data?.owner, readVia: "app-game", scope: "game" });
   // a light haptic when a NEW join request arrives while the game is open (not for the ones there on opening)
   const requestsNew = [...seen.ctx.newRegions].filter((r) => r.startsWith("request:")).length;
   const shownRequests = useRef<number | null>(null);
