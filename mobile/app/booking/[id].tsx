@@ -1,7 +1,10 @@
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMarkGameRead } from "../../lib/activity";
+import { useScreenNotices } from "../../lib/activity";
+import { SeenProvider, SeenRegion, useSeenScreen } from "../../lib/seenScreen";
+import { bookingRegion } from "../../lib/seenMap";
+import { useMemo } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
@@ -39,10 +42,11 @@ export default function Booking() {
   const signedIn = session.status === "signed-in";
   const q = useBooking(signedIn ? p.id : undefined);
   const b = q.data;
-  // this booking's notices are read once it is shown, while visible, and only those seen by a read that succeeded
-  // (mark_notices_seen; a notice refreshed later stays unread). Every device sees it on its next refresh.
-  const confirmRead = async () => { const r = await q.refetch(); return r.status === "success" && r.data != null; };
-  useMarkGameRead(b?.id, { ok: q.status === "success" && !!b, at: q.dataUpdatedAt, refresh: confirmRead }, signedIn, "booking");
+  // 0.8.0 read rules (Option A): this booking's notices are read when the booking summary has been on screen (half
+  // visible, 1 s, in front, same account), each as the exact version shown. Opening the screen alone marks nothing.
+  const screenNotices = useScreenNotices("booking", b?.id, signedIn && q.status === "success" && !!b);
+  const seenNotices = useMemo(() => screenNotices.data?.map((n) => ({ id: n.id, rev: n.rev, region: bookingRegion(n) })), [screenNotices.data]);
+  const seen = useSeenScreen({ notices: seenNotices, readVia: "app-booking", scope: "booking" });
   // What this booking says about money comes from ITS OWN payment record, never from the club's current payment mode
   // (review of #199, round 7, as the website): a club that later moves from fee_online to at_desk does not hide a paid
   // fee or a refund still owed on an earlier booking. No payment record (read successfully) = paid at the club.
@@ -124,7 +128,8 @@ export default function Booking() {
 
   return (
     // The last line must clear the phone's navigation bar (Android draws the app behind it).
-    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    <SeenProvider value={seen.ctx}>
+    <ScrollView style={styles.page} contentContainerStyle={styles.content} ref={seen.ctx.viewportRef as never} onScroll={seen.ctx.onScroll} scrollEventThrottle={100}>
       <Stack.Screen options={{ title: isNew ? "" : "Booking", headerBackVisible: !isNew, gestureEnabled: !isNew }} />
       {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {isNew && (
@@ -140,6 +145,8 @@ export default function Booking() {
         </View>
       )}
 
+      {/* the booking summary: this booking's notices are read when it has been on screen (0.8.0 read rules) */}
+      <SeenRegion names={["summary"]}>
       <Ticket
         date={formatInTimeZone(new Date(b.start_at), tz, "EEEE d MMMM")}
         start={hhmm(b.start_at, tz)}
@@ -174,6 +181,7 @@ export default function Booking() {
           last
         />
       </Ticket>
+      </SeenRegion>
 
       {!atDesk && payRetry && (
         <Button label="Try again" variant="quiet" onPress={() => void pay.refetch()} testID="payment-retry" />
@@ -222,6 +230,7 @@ export default function Booking() {
         </View>
       )}
     </ScrollView>
+    </SeenProvider>
   );
 }
 

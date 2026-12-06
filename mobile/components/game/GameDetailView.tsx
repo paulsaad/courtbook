@@ -1,4 +1,5 @@
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import type React from "react";
 import { useRef } from "react";
 import { levelLabel } from "@shared/levels";
 import { Text } from "../Text";
@@ -14,6 +15,8 @@ import type { DetailSection, ResolveChoice } from "../../lib/gameScreens";
 import type { Banner, Secondary } from "../../lib/gameState";
 import type { ParticipantRow } from "../../lib/gameTypes";
 import { Avatar } from "../Avatar";
+import { SeenRegion, useIsNew, useSeenScroll } from "../../lib/seenScreen";
+import { requestRegion } from "../../lib/seenMap";
 
 type Of<K extends DetailSection["kind"]> = Extract<DetailSection, { kind: K }>;
 
@@ -59,6 +62,7 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
   notice?: string | null;
 }) {
   const scroll = useRef<ScrollViewInstance | null>(null);
+  const seenScroll = useSeenScroll();   // 0.8.0 read rules: this scroll view is the viewport the regions are measured in
   const resolveY = useRef(0);
   const get = <K extends DetailSection["kind"]>(k: K) => sections.find((s) => s.kind === k) as Of<K> | undefined;
   const hero = get("hero")!;
@@ -76,7 +80,8 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
 
   return (
     <View style={styles.page} testID="game-detail">
-      <ScrollView ref={scroll} contentContainerStyle={styles.content}
+      <ScrollView ref={(n) => { scroll.current = n; seenScroll.viewportRef?.(n); }} contentContainerStyle={styles.content}
+                  onScroll={seenScroll.onScroll} scrollEventThrottle={100}
                   refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={color.cedar} /> : undefined}>
         {organiserView ? (
           <View style={styles.organiserStrip} testID="organiser-strip">
@@ -85,14 +90,21 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
             {pendingCount ? <Text variant="secondary" style={{ color: color.cedarDeep }}>{pendingCount === 1 ? "1 request waiting" : `${pendingCount} requests waiting`}</Text> : null}
           </View>
         ) : null}
-        {banners?.banners.map((b) => <GameBanner key={b.kind} tone={b.tone} title={BANNER_TITLE[b.kind]} text={b.text} testID={`banner-${b.kind}`} />)}
+        {banners?.banners.map((b) => (
+          <SeenRegion key={b.kind} names={[b.kind === "cancelled" ? "cancelled" : b.kind === "court_lost" ? "court" : `banner:${b.kind}`]}>
+            <GameBanner tone={b.tone} title={BANNER_TITLE[b.kind]} text={b.text} testID={`banner-${b.kind}`} />
+          </SeenRegion>
+        ))}
 
-        <GameHero hero={hero} />
+        {/* the player's own status, the court and the time; a cancelled game says so here too */}
+        <SeenRegion names={hero.phase === "cancelled" ? ["status", "court", "cancelled"] : ["status", "court"]}>
+          <GameHero hero={hero} />
+        </SeenRegion>
 
         {requests ? (
           <GameSection title={`Requests (${requests.rows.length})`} note={handlers.onDecide ? "Waiting for you" : null} testID="requests">
             {requests.rows.map((r) => (
-              <View key={r.profile_id} style={styles.request}>
+              <RequestRow key={r.profile_id} id={r.profile_id}>
                 <View style={styles.who}>
                 <Avatar id={r.profile_id} name={r.name} version={photos?.get(r.profile_id)} size={32} />
                 <View style={styles.personText}>
@@ -106,12 +118,13 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
                     <View style={{ flex: 1 }}><Button label="Accept" busy={handlers.busy?.(`decide:${r.profile_id}`)} onPress={() => handlers.onDecide!(r.profile_id, true)} /></View>
                   </View>
                 ) : null}
-              </View>
+              </RequestRow>
             ))}
           </GameSection>
         ) : null}
 
         {notice ? <GameBanner tone="plain" title="Blocked player" text={notice} testID="blocked-notice" /> : null}
+        <SeenRegion names={["players"]}>
         <GameSection title="Players" note={hero.phase === "cancelled" ? `${players.spots.filled} of ${players.spots.capacity} players` : `${players.spots.filled} of ${players.spots.capacity} places filled`} testID="players">
           <SlotDots filled={players.spots.filled} capacity={players.spots.capacity} size={22} paused={players.paused}
                     text={players.paused ? "Joining paused" : players.spots.text} />
@@ -126,6 +139,7 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
             </View>
           ) : null}
         </GameSection>
+        </SeenRegion>
 
         {/* P4 (device test, 5 Dec): when the players list already names the organiser (with the Host tag), the separate
             Organiser card repeated it; only the note is kept. Someone who is not shown the names still sees who organises. */}
@@ -184,6 +198,20 @@ export function GameDetailView({ sections, me, pendingCount, handlers = {}, refr
       <ActionBar actions={actions} spots={hero.phase === "open" && !organiserView && !players.names ? players.spots.text : null}
                  onPrimary={primaryPress} onSecondary={handlers.onSecondary} busy={handlers.busy} bottom={0} />
     </View>
+  );
+}
+
+/**
+ * One waiting request (organiser view). Its join-request notice is read only when this row has been on screen
+ * (0.8.0 read rules); a request that was unread when it appeared is marked "New" with an emerald edge for this visit.
+ */
+function RequestRow({ id, children }: { id: string; children: React.ReactNode }) {
+  const isNew = useIsNew(requestRegion(id));
+  return (
+    <SeenRegion names={[requestRegion(id)]} style={[styles.request, isNew && styles.requestNew]} testID={`request-${id}`}>
+      {isNew ? <Text style={styles.newLabel} testID={`request-new-${id}`}>New</Text> : null}
+      {children}
+    </SeenRegion>
   );
 }
 
@@ -303,6 +331,8 @@ const styles = StyleSheet.create({
   organiserDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: color.cedar },
   organiserStripText: { flex: 1, minWidth: 160, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.6, textTransform: "uppercase", color: color.cedarDeep },
   request: { gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: "#EEEAE1" },
+  requestNew: { borderLeftWidth: 3, borderLeftColor: color.cedar, paddingLeft: space.sm },
+  newLabel: { alignSelf: "flex-start", fontFamily: font.semibold, fontSize: 12, color: color.cedarDeep, backgroundColor: color.cedarSoft, paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.sm, overflow: "hidden" },
   decide: { flexDirection: "row", gap: space.sm },
   names: { gap: 0 },
   nameRow: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: "#EEEAE1", minHeight: TOUCH },

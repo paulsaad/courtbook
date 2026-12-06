@@ -12,7 +12,8 @@ jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => ({ id: "b1" }) , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
 jest.mock("@tanstack/react-query", () => ({ useQueryClient: () => ({ invalidateQueries: jest.fn() }) }));
 // the booking screen marks its notices read (useMarkGameRead): not what this test is about
-jest.mock("../lib/activity", () => ({ ...jest.requireActual("../lib/activity"), useMarkGameRead: jest.fn() }));
+jest.mock("../lib/activity", () => ({ ...jest.requireActual("../lib/activity"), useMarkGameRead: jest.fn(), useScreenNotices: () => ({ data: [] }) }));
+jest.mock("../lib/seenScreen", () => jest.requireActual("./fixtures/seenOff"));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", userId: "me" }) }));
 jest.mock("../lib/cancel", () => ({ useCancellation: () => ({ phase: "idle", problem: null, submit: jest.fn(), check: jest.fn() }) }));
 jest.mock("../components/ClubContactAction", () => ({ ClubContactAction: () => null }));

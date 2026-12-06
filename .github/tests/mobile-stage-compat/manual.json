@@ -62,7 +62,7 @@
   "wrappers": [
    "rpc"
   ],
-  "why": "defaultRpc = supabase.rpc(fn, args); every rpc(\"fn\", {...}) in this file",
+  "why": "defaultRpc = supabase.rpc(fn, args); every rpc(\"fn\", {...}) in this file; 0.8.0: mark_notices_read_v also with p_read_via (0124, CONTRACT-080 \u00a74); on PGRST202 it is retried once with p_items only",
   "calls": [
    {
     "kind": "rpc",
@@ -77,6 +77,15 @@
     "fn": "mark_notices_read_v",
     "keys": [
      "p_items"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "mark_notices_read_v",
+    "keys": [
+     "p_items",
+     "p_read_via"
     ],
     "admin": false
    }
