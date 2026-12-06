@@ -89,7 +89,7 @@ while read -r b; do $PSQL -d $T -X -q -At -c "set role authenticated; set reques
 release
 expect "C0 twelve club cancellations while the row was busy: twelve queued" "$(q "select count(*) from notice_outbox where status = 'pending'")" "12"
 for w in 1 2 3 4; do svc "select delivered from deliver_pending_notices(5)" > /tmp/retry_w$w.txt 2>&1 & done; wait
-sum=$(cat /tmp/retry_w*.txt | awk '{s += $1} END {print s + 0}')
+sum=$(cat /tmp/retry_w[1-4].txt | awk '{s += $1} END {print s + 0}')
 for _ in 1 2 3 4 5 6 7 8 9 10; do [ "$(q "select count(*) from notice_outbox where status = 'pending'")" = 0 ] && break; d=$(deliver | cut -d/ -f1); case "$d" in ''|*[!0-9]*) break;; esac; sum=$((sum + d)); done
 expect "C1 four workers at once, then until empty: twelve delivered in total" "$sum" "12"
 expect "C2 exactly one notice per booking (no duplicate)" "$(q "select count(*) || '/' || count(distinct booking_id) from notifications where booking_id in ($(sed "s/.*/'&'/" /tmp/retry_bookings.txt | paste -sd,))")" "12/12"
@@ -179,16 +179,16 @@ wait_gone() { for _ in $(seq 1 400); do [ "$(q "select count(*) from pg_stat_act
 # then keeps its transaction (and its row) open at gate ea2 until both workers have run it
 worker() { $PSQL -d $T -X -q -At -c "set application_name = '$1'; set role service_role; set lock_timeout = '1s'" -c "begin" \
   -c "select 1 from notice_outbox where id = $2 for update" -c "select pg_advisory_lock_shared(hashtext('ea'))" \
-  -c "select 'alert=' || notice_alert_admins()" -c "select pg_advisory_lock_shared(hashtext('ea2'))" -c "commit" > /tmp/retry_$1.txt 2>&1 & }
+  -c "select 'alert=' || notice_alert_admins()" -c "select pg_advisory_lock_shared(hashtext('ea2'))" -c "commit" > /tmp/retry_ea_$1.txt 2>&1 & }
 q "update notifications set read_at = now() where profile_id = '$ADMIN' and kind = 'notice_delivery_failed'" >/dev/null
 q "delete from notice_outbox where status = 'pending' and booking_id = '$B2' and alerted_at is null" >/dev/null
 R1=$(q "insert into notice_outbox (profile_id, booking_id, kind, attempts, escalated_at, last_sqlstate) select player_id, id, 'booking_changed', 10, now(), '55P03' from bookings where id = '$B' returning id")
 R2=$(q "insert into notice_outbox (profile_id, booking_id, kind, attempts, escalated_at, last_sqlstate) select player_id, id, 'booking_changed', 10, now(), '55P03' from bookings where id = '$B2' returning id")
-gate_close ea; gate_close ea2
+rm -f /tmp/retry_ea_wa.txt /tmp/retry_ea_wb.txt; gate_close ea; gate_close ea2
 worker wa "$R1"; worker wb "$R2"; wait_blocked wa; wait_blocked wb
 gate_open ea                                   # both run the alert now, each still holding its own row
-for w in wa wb; do for _ in $(seq 1 200); do grep -q 'alert=\|ERROR' /tmp/retry_$w.txt && break; sleep 0.05; done; done
-EA=$(cat /tmp/retry_wa.txt /tmp/retry_wb.txt)
+for w in wa wb; do for _ in $(seq 1 200); do grep -q 'alert=\|ERROR' /tmp/retry_ea_$w.txt && break; sleep 0.05; done; done
+EA=$(cat /tmp/retry_ea_wa.txt /tmp/retry_ea_wb.txt)
 gate_open ea2; wait_gone wa; wait_gone wb
 expect "EA1 neither worker waited or failed (no lock timeout, no deadlock)" "$(echo "$EA" | grep -c 'ERROR')|$(echo "$EA" | grep -o 'alert=[0-9]*' | sort | tr '\n' ' ')" "0|alert=0 alert=1 "
 expect "EA2 one admin notice, not two; the other worker's row is owed, not lost (H6)" "$(q "select count(*) from notifications where profile_id = '$ADMIN' and kind = 'notice_delivery_failed' and read_at is null")|$(q "select count(*) from notice_outbox where id in ($R1, $R2) and alerted_at is null")" "1|1"
