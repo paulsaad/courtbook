@@ -151,8 +151,9 @@ References:
   - the deployed D3 does not use Realtime;
   - D3 at 0122 has only the 3 known photo refusals;
   - the installed app and OTA 1 have 0 missing at 0122. OTA 1 subscribes to Realtime on the player's own notifications, so it now receives those events, as designed.
-- **Not yet run:** A10 `notices_health`.
-- **Next gate:** A10, then A11 (deploy), then A12 (accept), then A14 (records PR #291, a draft).
+- **A10:** done, workflow #321 (H1–H6 OK).
+- **A11:** done 15:29 UTC. `staging-web` fast-forwarded 8e696abf → **bf46015e2328422568ce25b7652ff556d666c960** (tree a3d46523). Vercel: `courtbook-staging` "Deployment has completed" (15:30:08 UTC); `courtbook` (live) "Canceled by Ignored Build Step". The rollback push (79dd9a67, parent bf46015e, tree 52bb69f9 = D3) is still a fast-forward.
+- **Next:** A12 (deployed acceptance), then A14 (records PR #291, a draft), then the OTA gate A15–A21 (separately authorized).
 - **Tree check after the merge:** use `int` as the candidate. `bash .github/tests/release-tree-evidence.sh int/pilot-26nov-staging deploy/d8-staging-candidate deploy/d8-staging-rollback`. The candidate-branch form now fails T5 by design, because the base has moved past the candidate.
 - **OTA 2 for A16–A17:** 7025b722.
 
