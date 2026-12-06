@@ -8,7 +8,7 @@
   - Paul's instructions of 6 Dec, late night: offline sign-out and ownership (§3.2), platform behaviour verified (§3.8), safety non-interference (§3.9), recommended product decisions (§0.3);
   - the updated register (§11).
 - The club-management review is a **separate track**, outside 0.8.0 scope: project doc "Club management access in the native app: review and register".
-- **Revision 6g (Main, on Aux's 6f head ff7bf0bf; final review of 6e, findings 1, 2, 4, 5 and the server half of 3), in small patches:** (5) Bell wording and register; (4) `lock_timeout` is per lock acquisition, no absolute bound, F8 added (§3.10).
+- **Revision 6g (Main, on Aux's 6f head ff7bf0bf; final review of 6e, findings 1, 2, 4, 5 and the server half of 3), in small patches:** (5) Bell wording and register; (4) `lock_timeout` is per lock acquisition, no absolute bound, F8 added (§3.10); (3, server half) `cleared_at` and the count-independent clear set (§3.5).
 - **Revision 6f (Aux, on 6e head 4764ede8; final review of 6e):** finding 4 (bounded reconnects, §2.1 T3, §2.3 R3); finding 3 (tray clearing independent of the count, §3.5; server half [Main to confirm]); superseded §12 wording reconciled; register X1, X7, X9 updated. Findings 1, 2 and 5 are Main's.
 - **Revision 6e (Aux, on Main's 6d head 19812e62):** M1 production investigation closed and Paul's release decision recorded (§8 step 12a, X12, §12 point 16).
 - **Revision 6d (Main, on Aux's 6c head e9b1b62b):** Paul's Bell results (§2.1); Google Cloud runbook and cut-off function (§7, `docs/profile-photo/GCP-RUNBOOK.md`, `ops/gcp/billing-cutoff/`); M1 as an isolated change set with its own review (§8 step 4); point 15 answered with the website read inventory (§12).
@@ -583,7 +583,18 @@ The window has two parts:
      - **the count:** whether `badge_sent` ≠ the count;
      - **the clear set:** the alerts previously sent to that device whose content has since been read (a notice read at a rev ≥ the sent rev; a conversation whose read cursor ≥ the sent seq), and not yet cleared on it.
 
-     Send a **badge sync** `{t:"r", badge, clear}` when **either** the count differs **or** the clear set is non-empty, even if the total count is unchanged and even if the device also got an alert in this pass (the alert cannot carry clears to a closed app). Record each cleared item as cleared for that device, so it is sent once. **[Main to confirm]** the per-device "sent and not yet cleared" state on `push_outbox` (`cleared_at`).
+     Send a **badge sync** `{t:"r", badge, clear}` when **either** the count differs **or** the clear set is non-empty, even if the total count is unchanged and even if the device also got an alert in this pass (the alert cannot carry clears to a closed app). Record each cleared item as cleared for that device, so it is sent once.
+
+     **Server half, confirmed (Main, revision 6g):**
+     - `push_outbox` gets `cleared_at timestamptz` (null = not cleared). An alert row (`t:"n"` or `t:"c"`) enters a device's clear set when its Expo ticket was `ok`, `cleared_at` is null, and its target is read:
+       - a notice: `read_at` is set at the notice's current rev ≥ the sent rev, **or the notice no longer exists** (players can delete notices, 0042);
+       - a conversation: the member's read cursor ≥ the sent seq, or the player is no longer a member.
+     - A partial index on `push_outbox (device_id) where cleared_at is null and kind in ('n','c')` keeps the scan per device small.
+     - The clear set is computed in the badge pass **independently of the count** and is reached through the same dirty marking: every mark-read, cursor advance and notice deletion already appends a `push_events` row (§3.5), so a read that leaves the count unchanged (1 → 1) still triggers a pass.
+     - `cleared_at` is set when Expo accepts the sync (ticket `ok`). A sync is TTL 0 and best effort (§3.11), so a lost sync is **not** retried; the app's own comparison at its next opening clears the tray (the app half above). That is the guaranteed path; the sync makes it faster.
+     - At most 50 items per sync (payload under Expo's 4 KB); the rest go in the next pass for that device.
+     - Rows older than 7 days are pruned regardless; beyond that, the opening comparison covers it.
+     - The sync carries only IDs, revs and seqs (no text), as in §3.1.
 - **Why:** a read of one notice while another arrives leaves the total unchanged (for example, 1 → 1). A sync triggered only by a changed count would leave the read item's notification in the other phone's tray (should-fix 3).
 - The account stays dirty until every device has been sent the current count.
 - **The heartbeat** (register at launch and foreground) returns `{badge, g}` and records what the app applied, so each device is re-based on opening.
