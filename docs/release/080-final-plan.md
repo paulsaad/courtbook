@@ -8,6 +8,7 @@
   - Paul's instructions of 6 Dec, late night: offline sign-out and ownership (§3.2), platform behaviour verified (§3.8), safety non-interference (§3.9), recommended product decisions (§0.3);
   - the updated register (§11).
 - The club-management review is a **separate track**, outside 0.8.0 scope: project doc "Club management access in the native app: review and register".
+- **Revision 6g (Main, on Aux's 6f head ff7bf0bf; final review of 6e, findings 1, 2, 4, 5 and the server half of 3), in small patches:** (5) Bell wording and register.
 - **Revision 6f (Aux, on 6e head 4764ede8; final review of 6e):** finding 4 (bounded reconnects, §2.1 T3, §2.3 R3); finding 3 (tray clearing independent of the count, §3.5; server half [Main to confirm]); superseded §12 wording reconciled; register X1, X7, X9 updated. Findings 1, 2 and 5 are Main's.
 - **Revision 6e (Aux, on Main's 6d head 19812e62):** M1 production investigation closed and Paul's release decision recorded (§8 step 12a, X12, §12 point 16).
 - **Revision 6d (Main, on Aux's 6c head e9b1b62b):** Paul's Bell results (§2.1); Google Cloud runbook and cut-off function (§7, `docs/profile-photo/GCP-RUNBOOK.md`, `ops/gcp/billing-cutoff/`); M1 as an isolated change set with its own review (§8 step 4); point 15 answered with the website read inventory (§12).
@@ -100,7 +101,7 @@ So 0123 needs no app change. Paul wants one consolidated 0.8.0 release, so 0123 
 
 ## 2. Missing Bell badge and read rules
 
-### 2.1 Missing Bell badge: intermittent (Paul's repeat at 18:40 passed); root cause pending Main's data
+### 2.1 Missing Bell badge: intermittent (Paul's repeat at 18:40 passed); SQL investigation completed, screen not established
 Paul repeated the test at 18:40 and everything worked: the Bell badge, the unread row in Activity, and the tap to the game. So the server writes the notice correctly. The first failure is **intermittent**, and the investigation covers refresh timing, connectivity recovery and races. Notice creation is not assumed to be broken.
 
 **Every path that can leave the Bell without a number** (checked in the OTA 2 code, 7025b722):
@@ -138,16 +139,19 @@ Paul repeated the test at 18:40 and everything worked: the Bell badge, the unrea
 
 What this establishes (Main), and what it does not:
 - **The server side worked both times.** Each notice was written once (version 1), never queued (T5 ruled out for these
-  rows), and both were read by a mark-read of exactly one notice of one game. That is a single-game view, not a list
-  view.
+  rows), and each was read by a mark-read that covered exactly one notice of one game.
+- **That does not show which screen marked it (revision 6g; correction of 6d).** A single-notice mark fits a game page,
+  but also Activity or the website's Bell page when that notice was the only unread row they showed, or another session
+  of the same account. 6d's "a single-game view, not a list view" overstated it.
 - **Test 1 was read 10 s after creation, before the 18:24 reopening.** The earlier candidate "marked on the 18:24
   reopening" does not fit. T2–T4 delay a number but never mark anything read, so they cannot explain it either.
-- **Something showing that game marked the notice within 10 s, before Paul looked at the Bell.** Candidates:
-  - the organiser's app game page, if it was still in front then;
-  - the website game page open in a browser signed in as the organiser;
+- **A mark-read call from a signed-in session of the organiser marked it within 10 s, before Paul looked at the Bell.**
+  Candidates, none excluded by the data:
+  - the organiser's app game page or Activity, if either was in front then;
+  - the website's game page or Bell page, open in a browser signed in as the organiser;
   - another device signed in as the organiser.
-- In test 2 the same kind of mark took 14 s, and there it was Paul's own tap. So 10 s is consistent with a screen being
-  in front, not with a delayed refresh.
+- In test 2 the same kind of mark took 14 s, after Paul's own tap. So 10 s fits a screen in front at the time; it does
+  not fit a delayed refresh, which never marks anything.
 - **Not established: which client or screen.**
 - **Still possible until about 13 Dec, 18:22 Swedish time (optional, read only):** Supabase keeps API gateway logs for
   7 days. They can show **which client** sent the mark-read at 17:22:24 UTC: the iPhone app, the Galaxy app or the
@@ -221,7 +225,7 @@ select to_char(n.created_at at time zone 'Europe/Stockholm', 'HH24:MI:SS')   as 
 
 | The 18:23 row shows | Consistent with | Not consistent with |
 |---|---|---|
-| read seconds after the 18:24 reopening; one notice, one game in that transaction | something that marked that game at that moment: the app's game page, an open website game page, another device | a late refresh (T2–T5); a list view |
+| one notice, one game in that transaction (the result for both tests: read 10 s and 14 s after creation) | any mark-read that covered only that notice: a game page; Activity or the website's Bell page if it was the only unread row shown; another device | a late refresh (T2–T5), which never marks |
 | several games in the same transaction | a list view: the app's Activity, or the website's Bell page | a single game page |
 | read empty | the row was unread: the missing dot would then be a separate display defect | any mark-read |
 | `queued_rows` > 0 | the retry queue was involved (T5) | — |
@@ -859,7 +863,7 @@ About half a day, outside the 0.8.0 build.
 | # | Step | Owner | Gate |
 |---|---|---|---|
 | 1 | 0.7.0 closed (A0–A21 done) | — | done |
-| 2 | **Bell incident evidence** (§2.1): Paul runs the corrected Swedish-time query; optionally, the API-log check of which client marked it. Supporting evidence only | Paul, Main + Aux | Recorded on #279; the fixes go in 0.8.0 either way |
+| 2 | **Bell incident evidence** (§2.1): the corrected Swedish-time query, **run by Paul on 6 Dec (results in §2.1 and X1)**; optionally, the API-log check of which client marked it, available until about 13 Dec. Supporting evidence only | Paul, Main + Aux | **Done** (the optional check stays open); the fixes go in 0.8.0 either way |
 | 3 | **Main confirms §12**; **this plan reviewed by ChatGPT**; corrections folded in; **Paul approves** and authorizes implementation | Main, ChatGPT, Paul | Written approval |
 | 4 | **Main, one integration candidate:** 0123 and 0124 (preflights, postchecks, undo), the sender inert, D9 admin, website read rules (§2.4). **M1 is an isolated change set (Paul, 6 Dec late night):** its own migration, its own website commits and Aux's app commits, in a separate pull request with its own ChatGPT review and its own tests, never mixed with 0123/0124. It joins the integration candidate only after that review passes. It covers the M1 server enforcement, closing the legacy path at the database for every app version (M1 doc §7):** L1 staff and admin functions (`club_cancel_booking`, desk and admin reads) with the website's staff and admin pages switched; L2 `cancel_booking` owner-only; L3 `bookings`/`payments` read policies narrowed to the owner (admins included); L4 owner-only `my_*` read functions. No reliance on client versions. ChatGPT review; frozen | Main | Review passed |
 | 5 | **Aux, the 0.8.0 app branch** (§4), in parallel. ChatGPT review | Aux | Review passed |
@@ -966,7 +970,7 @@ The criteria are split by what we control.
 
 | # | Item | Source | Owner | Section | Dependencies | Status |
 |---|---|---|---|---|---|---|
-| X1 | Bell badge missing once for a join request: **intermittent**, already read at 18:23 | A20 | Aux (+ Main website) | §2 | — | **SQL investigation completed (Paul, 6 Dec):** test 1 created 18:22:14, read 18:22:24 (10 s) by a mark of 1 notice in 1 game, version 1, not queued; test 2 created 18:39:53, read 18:40:07 (14 s), the same pattern. Server write and count were correct; the notice was marked read by something showing that game within 10 s, before the 18:24 reopening. **Which client or screen is not established** (timestamps are supporting evidence; the optional 7-day API-log check stays available until about 13 Dec). The fixes cover every candidate (Option A, `SeenMarker`); read provenance records it for the future |
+| X1 | Bell badge missing once for a join request: **intermittent**, already read at 18:23 | A20 | Aux (+ Main website) | §2 | — | **SQL investigation completed (Paul, 6 Dec):** test 1 created 18:22:14, read 18:22:24 (10 s) by a mark of 1 notice in 1 game, version 1, not queued; test 2 created 18:39:53, read 18:40:07 (14 s), the same pattern. Server write and count were correct; one mark-read call covering only that notice marked it within 10 s, before the 18:24 reopening. A single-notice mark does not show the screen: a game page, a list showing only that unread row, or another session all fit. **Which client or screen is not established** (timestamps are supporting evidence; the optional 7-day API-log check stays available until about 13 Dec). The fixes cover every candidate (Option A, `SeenMarker`); read provenance records it for the future |
 | X2 | False "offline" warning on reopening (iPhone) | A20 and earlier reports | Aux | §5 | — (a Connection log screenshot is welcome) | Planned |
 | X3 | **Android content under the status bar**: Profile at least; Bookings, Courts and Games share the pattern | A20 | Aux | §6 | a screenshot (at rest or scrolled) to confirm | Planned, 0.8.0 |
 | X4 | No confirmation for pay-at-the-club and own-confirmed bookings | A20 | Main | §1 | — | 0123 planned |
