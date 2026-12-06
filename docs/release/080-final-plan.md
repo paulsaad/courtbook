@@ -101,7 +101,7 @@ Main's design stands:
 | **Outbox** | The ledger row is written when the outbox **delivers**, not when it queues. An outbox row that ends `dropped` leaves no ledger row, so recovery still covers it. |
 | **What is owed** | A booking that is **all** of: `confirmed` now; has a `player_id` (guest desk bookings have no recipient); starts in the future; was created in the last 14 days and more than 2 minutes ago (grace for the commit and outbox paths); has no ledger row; has no outbox row still `pending`; is not in the baseline; and whose recipient's account is not closing. |
 | **No historical notices** | Migration 0123 records `confirmation_baseline`: every booking already `confirmed` at the moment 0123 is applied (one insert-select that only reads `bookings`). These never get a confirmation. A booking that was a hold at that moment and is confirmed later is not in the baseline, so it gets one. Cancelled and past bookings never get one. |
-| **When** | `recover_booking_confirmations(50)`, called by the existing one-minute sweep (service role). In the double-failure case, a confirmation arrives at most about 3 minutes late. |
+| **When** | Independent of push (`PUSH_ENABLED` can stay off). Two triggers: (1) `recover_booking_confirmations(50)` runs in the existing 15-minute worker, next to `deliver_pending_notices` (`src/lib/notices/retry.ts`, schedule `7,22,37,52`); (2) `deliver_my_notices()`, already run at each player's count read, also recovers **that player's own** owed confirmations. In the double-failure case, the confirmation appears at the player's next count read (the app polls every 30 s), and at most about 17 minutes late otherwise. |
 | **Never touches money or bookings** | Recovery only `select`s from `bookings`: no `FOR UPDATE` or `FOR SHARE`, so no row locks on bookings. It writes only `booking_confirmations` and `notifications`, through the same function, with 0119's NOWAIT lock on the recipient's profile row; if that row is busy, it skips the booking until the next run. Session: `lock_timeout 1s`, `statement_timeout 10s`. It has no path to payments, credit, fees or payouts. |
 | **Health** | Every recovered confirmation means both earlier paths failed. It is counted in the health check (24 h), and Sentry gets the code only. |
 
@@ -118,6 +118,7 @@ Main's design stands:
 | C7 | The recipient's profile row held `FOR UPDATE` (as `hold_slot` does) | recovery skips without waiting; the next run delivers |
 | C8 | Static: recovery's dependencies (`pg_depend`) and body | no write to `bookings`, `payments`, credit, fee or payout tables. The booking race suites give identical results with recovery running |
 | C9 | An online (demo) payment confirming a hold | exactly one confirmation, with the payment line |
+| C10 | Recovery with push switched off (`PUSH_ENABLED` off, no `pg_net`) | recovery still runs from the worker and from the player's count read |
 
 **Aux's compatibility answer to Main (verified in code):**
 
