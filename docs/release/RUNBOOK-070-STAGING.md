@@ -11,7 +11,7 @@ References:
 |---|---|
 | Website release (D8) | `deploy/d8-staging-candidate` bf46015e |
 | Website rollback (D3) | `deploy/d8-staging-rollback` 79dd9a67, same files as staging-web 8e696abf |
-| OTA 2 | #279 `app/after-main` **9ef1dd4f** (tree 2960e398), verified by Main against candidate 6 |
+| OTA 2 | #279 `app/after-main` **7025b722b9ed6fa2eb7ed349002415a41fdfb446** (tree 1c664419; child of 9ef1dd4f), verified by Main against the merged int (tree a3d46523) |
 | OTA 1 update groups | iOS `8d25bfab-b4ed-4582-a583-11534ed5e70d`, Android `de1cd94c-51c9-4aba-b963-65796f654ffc` (OTA 1's published groups, Aux's 5 Dec record; `rollback-to-previous` refuses platform=all: two runs, iOS then Android; emergency alternative: rollback-to-built-in) |
 
 ## 1. What depends on what (verified with the undo scripts and stage-compat)
@@ -19,7 +19,7 @@ References:
 | Client | Needs | After an undo of 0121 (rows and `notifications.rev` are kept) |
 |---|---|---|
 | Installed 0.7.0 (5360fc01), OTA 1 (f1918083) | nothing new | works (0 missing at every stage) |
-| **OTA 2 (#279)** | **0121** | **4 functions missing**: `my_conversations`, `conversation_messages`, `mark_conversation_read`, `mark_notices_read_v`. Messages inbox, chat thread and notice marking fail; the inbox shows its "Couldn't check for new messages" state and never shows a conversation as read while unknown (Aux's design). Bookings, games and chat sending use no changed call (stage-compat). Aux to confirm the chat thread's exact screen |
+| **OTA 2 (#279)** | **0121** | **4 functions missing**: `my_conversations`, `conversation_messages`, `mark_conversation_read`, `mark_notices_read_v`. Aux (7025b722): chat first open shows the error page with Try again; an open chat keeps its last messages and polling retries; marking fails, 3 bounded retries, then stops; the inbox shows its error page or "Couldn't refresh your messages. Showing the last update."; counts (0119) keep working; sending is a plain insert, unchanged. A missing function is a generic failure, not `no_access`, so nothing is closed or deleted. Recovers on the next full restart after OTA 1 |
 | Website D8 | 0121 | the same 4 functions; the website has fallbacks only for the thread and counts. Roll it back to D3 first |
 | Website D3 | nothing new | works at every stage (only the 3 retired photo calls, known) |
 | Anything using Realtime (0122) | optional | falls back to polling; 0122 can be undone on its own, and must be undone before 0121 (the workflow refuses an undo while a later migration is applied) |
@@ -110,7 +110,7 @@ References:
 | Staging project ref (`confirm_ref`) | `pwznauyioqykdwodwpvx` |
 | Candidate (#289) | `cand/070-staging-6` **f66e28d6febff964cb1864736540e4aa1dbeb1be**, tree **a3d46523616629ce8c658e6ccf161766bd8d03dd** |
 | Website deploy / rollback | **bf46015e2328422568ce25b7652ff556d666c960** / **79dd9a67641f2f9340f733d871c3a4e4fb3c6bc3** |
-| OTA 2 | `app/after-main` **9ef1dd4f8e742a332a5d0f195b02e75d3054f82c** |
+| OTA 2 | `app/after-main` **7025b722b9ed6fa2eb7ed349002415a41fdfb446** |
 | Installed staging builds (`approved_builds`) | `7b9371a8-d4f4-47ed-b85d-c1796a299fe9,b2397fa4-f8d9-4bde-9cda-96e87bc4ad40` |
 | G2 | **closed** (7 scheduled runs, #310, #311). No G2 check is repeated here |
 
@@ -121,7 +121,7 @@ References:
 | # | Step | Who | Exact inputs / action | Pass |
 |---|---|---|---|---|
 | A0 | Tree evidence | Main (read only) | `bash .github/tests/release-tree-evidence.sh cand/070-staging-6 deploy/d8-staging-candidate deploy/d8-staging-rollback` | `TREE EVIDENCE: PASS`; staging-web still 8e696abf |
-| A1 | **Merge #289 into `int/pilot-26nov-staging`** | Main, after Paul's "**A1 merge authorized**" | REST merge, `merge_method=merge`, pinned `sha=f66e28d6…` (as in S0) | New int commit with **tree a3d46523**: `git diff f66e28d6 origin/int/pilot-26nov-staging` empty. Push CI green. Vercel: "Canceled by Ignored Build Step" on both projects |
+| A1 | **Merge #289 into `int/pilot-26nov-staging`** | Main, after Paul's "**A1 merge authorized**" | REST merge, `merge_method=merge`, pinned `sha=f66e28d6…` (as in S0) | New int commit with **tree a3d46523**: `git diff f66e28d6 origin/int/pilot-26nov-staging` empty. Push CI green. Vercel: "Canceled by Ignored Build Step" on both projects | **DONE 6 Dec:** merge commit `e8ace0e01a77737ca0975463f5932a8692d41d61` (parents b3d63405, f66e28d6), tree a3d46523, diff vs candidate empty; push CI 9/9 success; Vercel canceled by Ignored Build Step on both projects; staging-web unchanged (8e696abf) |
 | A2 | Connect and list | Paul | action `check` | Shows staging at **0114**; pending **0115 0116 0117 0118 0119 0121 0122** |
 | A3 | Verified dump and restore | Paul | Actions → *Database backup (verified)* → **Use workflow from `main`** (the `staging-backup` environment allows `main` and `db-backup-staging`, not int), source `staging`, keep_days 30; approve **staging-backup** | `RESTORE VERIFIED`, `0 different` (a check, not a kept copy). If the branch is refused, stop; do not work around it. A kept encrypted copy is optional: it needs the 4 Dec temporary rule for `ops/staging-backup-keep` again, with `keep_staging` ticked |
 | A4 | 0115 | Paul | action `apply`, migrations `0115`, confirm_ref `pwznauyioqykdwodwpvx` | preflight ok, applied, postcheck ok, recorded |
@@ -136,7 +136,7 @@ References:
 | A13 | 0122 (Realtime) | Paul | `apply`, `0122`, confirm_ref, authorize **`apply 0122 notifications realtime on staging`** | preflight ok, applied, postcheck ok |
 | A14 | Record the stage | Main, a reviewed records-only PR into int | `.github/tests/website-stage-compat/deployed-stages.txt`: `staging=0122` | Database checks green |
 | A15 | Temporary OTA branch rule | Paul (settings) | GitHub → Settings → Environments → **eas** → Deployment branches → Add rule, type Branch, name **`app/after-main`** exactly; change nothing else | Rule listed |
-| A16 | OTA 2: check | Paul | Actions → *Mobile update* → from `app/after-main`: action `check`, app `staging`, platform `all`, approved_builds as above, group and message empty; approve **eas** | Both builds match; the run shows commit **9ef1dd4f**; nothing published |
+| A16 | OTA 2: check | Paul | Actions → *Mobile update* → from `app/after-main`: action `check`, app `staging`, platform `all`, approved_builds as above, group and message empty; approve **eas** | Both builds match; the run shows commit **7025b722**; nothing published. If `app/after-main` has moved past 7025b722, stop |
 | A17 | OTA 2: publish | Paul | the same, action `publish`, message `0.7.0 OTA 2` | Published; **record the two new group IDs** (iOS, Android) from the summary |
 | A18 | Phones load OTA 2 | Paul | On the iPhone 11 and the Galaxy A17: open, fully close, open again | Profile → About shows the OTA 2 update |
 | A19 | Table tennis on | Paul (admin) | Website → Admin → **Sports** → Table tennis → **Turn on** | Table tennis listed as active; selectable for courts and games |
