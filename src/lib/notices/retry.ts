@@ -64,3 +64,59 @@ export async function deliverNotices(admin: Admin, report: Report): Promise<{ ok
   if (run.waiting > 0 && run.oldest_waiting_minutes > WAIT_ALERT_MINUTES) await report("noticesWaiting", "over_30_min");
   return { ok: true, run };
 }
+
+/**
+ * 0123: recovers booking confirmations that neither the booking's own transaction nor the queue could write (PR #292
+ * §1.1). Called by the same scheduled run, AFTER deliverNotices and in its own budget; never changes the run's status.
+ * Each call of recover_booking_confirmation is its own short transaction handling ONE booking (it skips a booking being
+ * cancelled, moved or paid at that instant), so this loops: at most RECOVERY_MAX per run, and only while `until` is ahead.
+ * After the loop it reads booking_confirmation_health once and reports any confirmation still owed (one the recovery
+ * could not write, e.g. a persistent fault), so a stuck booking is never silent.
+ *
+ * Reports (fixed messages, codes only):
+ *   confirmationRecoveryFailed  the recovery or the health read failed or answered something malformed
+ *                               (code: the database or PostgREST code, or function_missing / bad_result / probe_failed);
+ *   confirmationsRecovered      this run wrote at least one (code: recovered): both earlier paths had failed for it;
+ *   confirmationsOwed           a confirmation is still owed after the run (code: owed).
+ * Before 0123 (function AND ledger table missing): nothing to do, no report.
+ */
+export const RECOVERY_MAX = 20;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type RecoveryReport = (key: "confirmationRecoveryFailed" | "confirmationsRecovered" | "confirmationsOwed", code?: string) => Promise<void>;
+export type RecoveryRun = { recovered: number; owed: number };
+
+export async function recoverConfirmations(admin: Admin, report: RecoveryReport, until: number, now: () => number = Date.now):
+  Promise<{ ok: boolean; run?: RecoveryRun; skipped?: true }> {
+  let recovered = 0;
+  for (let i = 0; i < RECOVERY_MAX && now() < until; i++) {
+    const r = await admin.rpc("recover_booking_confirmation", { p_profile: null });
+    if (r.error) {
+      if (i === 0 && r.error.code && MISSING_FUNCTION.has(r.error.code)) {
+        const probe = await admin.from("booking_confirmations").select("booking_id", { count: "exact", head: true });
+        if (probe.error && probe.error.code && MISSING_TABLE.has(probe.error.code)) return { ok: true, skipped: true };
+        await report("confirmationRecoveryFailed", probe.error ? "probe_failed" : "function_missing");
+        return { ok: false };
+      }
+      await report("confirmationRecoveryFailed", r.error.code ?? "recover");
+      if (recovered > 0) await report("confirmationsRecovered", "recovered");
+      return { ok: false };
+    }
+    if (r.data === null) break;                                    // nothing owed now (or the one candidate was busy)
+    if (typeof r.data !== "string" || !UUID.test(r.data)) {
+      await report("confirmationRecoveryFailed", "bad_result");
+      if (recovered > 0) await report("confirmationsRecovered", "recovered");
+      return { ok: false };
+    }
+    recovered++;
+  }
+  if (recovered > 0) await report("confirmationsRecovered", "recovered");
+  const h = await admin.rpc("booking_confirmation_health", {});
+  const row = Array.isArray(h.data) ? (h.data.length === 1 ? h.data[0] : null) : h.data;
+  const owed = row && typeof row === "object" ? (row as Record<string, unknown>).owed_now : undefined;
+  if (h.error || typeof owed !== "number" || !Number.isInteger(owed) || owed < 0) {
+    await report("confirmationRecoveryFailed", h.error?.code ?? "bad_result");
+    return { ok: false };
+  }
+  if (owed > 0) await report("confirmationsOwed", "owed");
+  return { ok: true, run: { recovered, owed } };
+}

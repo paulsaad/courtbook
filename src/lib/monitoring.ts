@@ -53,6 +53,9 @@ export const SAFE_MESSAGES = {
   noticeRetryFailed: "booking: notice retry run failed",
   noticeDeliveryFailed: "booking: notice not delivered after every attempt",
   noticesWaiting: "booking: notices waiting more than 30 minutes",
+  confirmationRecoveryFailed: "booking: confirmation recovery run failed",
+  confirmationsRecovered: "booking: confirmation recovered after both earlier paths failed",
+  confirmationsOwed: "booking: confirmation still owed after the recovery run",
   testServer: "CourtBook monitoring test (server)",
   testBrowser: "CourtBook monitoring test (browser)",
 } as const;

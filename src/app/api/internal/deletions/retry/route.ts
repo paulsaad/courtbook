@@ -5,7 +5,7 @@ import { report } from "@/lib/report";
 import { finishRetryCheckIn, startRetryCheckIn } from "@/lib/deletion/monitor";
 import { bounded } from "@/lib/bounded";
 import { expireTokens } from "@/lib/apple/retention";
-import { deliverNotices, type NoticeRun } from "@/lib/notices/retry";
+import { deliverNotices, recoverConfirmations, type NoticeRun, type RecoveryRun } from "@/lib/notices/retry";
 
 /**
  * M2 (0086), R1: continues closed accounts whose processing is due (app closures, and website runs that failed part
@@ -31,6 +31,9 @@ import { deliverNotices, type NoticeRun } from "@/lib/notices/retry";
  * 0119, LAST and on its own (5 s budget): delivers booking notices that could not be written at the moment of the
  * booking change (deliver_pending_notices; src/lib/notices/retry.ts). Its outcome is reported on its own and never
  * changes this run's status. Before 0119 is applied the answer and the heartbeat are exactly as before.
+ * 0123, after it and in its own 4 s budget: recovers booking confirmations neither earlier path could write
+ * (recoverConfirmations, same file). Under `confirmations`; reported on its own; never changes this run's status.
+ * Before 0123 is applied there is no `confirmations` key.
  *
  * 0112 retention, ALWAYS (whatever the Apple configuration or the key): deletes any stored Apple token past its 72 hours
  * (alerted), first and within its own APPLE_EXPIRE_MS. Then, only if Sign in with Apple and APPLE_TOKEN_KEY are
@@ -53,6 +56,7 @@ const APPLE_EXPIRE_MS = 3_000;  // 0112 retention sweep: its own budget, before 
 const APPLE_MS = 8_000;     // Apple token retries per run (each revocation call gives up after 8 s; leased, so a cut run is safe)
 const APPLE_BATCH = 10;
 const NOTICE_MS = 5_000;    // 0119 notice delivery: its own budget, after everything above; never changes this run's status
+const RECOVERY_MS = 4_000;  // 0123 confirmation recovery: its own budget, after notice delivery; never changes this run's status
 
 /** Why a run that got past the due list still answers 500 (codes only, never an account id). */
 type Problem = "records_failed" | "attention_check" | "alert_marking" | "heartbeat" | "apple_tokens";
@@ -146,7 +150,15 @@ async function runAuthorised(): Promise<NextResponse> {
   });
   if (!n.done) await report("noticeRetryFailed", "booking", { code: n.reason });
   const notices: NoticeRun | "failed" | undefined = n.done ? (n.value.run ?? (n.value.skipped ? undefined : "failed")) : "failed";
-  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}), ...(notices ? { notices } : {}) };
+  // 0123: confirmations owed from committed bookings (PR #292 §1.1), one booking per call, independent of the above
+  const c = await bounded(RECOVERY_MS, async () => {
+    const { createAdminClient } = await import("@/lib/supabase/admin");
+    const until = Date.now() + RECOVERY_MS - 1_000;   // start no new call in the last second
+    return recoverConfirmations(createAdminClient({ timeoutMs: RECOVERY_MS }), (key, code) => report(key, "booking", { code }), until);
+  });
+  if (!c.done) await report("confirmationRecoveryFailed", "booking", { code: c.reason });
+  const confirmations: RecoveryRun | "failed" | undefined = c.done ? (c.value.run ?? (c.value.skipped ? undefined : "failed")) : "failed";
+  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}), ...(notices ? { notices } : {}), ...(confirmations ? { confirmations } : {}) };
   // the heartbeat: only a run that got this far counts (a failing run lets the app's one-step closing pause)
   const beat = await deps.rpc("record_deletion_worker_run", { p_counts: summary });
   if (beat.error) {
