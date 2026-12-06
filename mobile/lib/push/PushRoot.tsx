@@ -11,7 +11,8 @@ import { supabase } from "../supabase";
 import { connectivity } from "../connectivityLive";
 import { refreshCounts } from "../activity";
 import { nativePush, notifications } from "./native";
-import { parsePush, pushTarget } from "./payload";
+import { parsePush } from "./payload";
+import { handleTap } from "./taps";
 import { applyBadge, clearOtherAccounts, clearRead, resetTray, setAccount, trayAccount } from "./tray";
 import { PushDevice, parseForgetAnswer, parseRegisterAnswer, type Owner } from "./device";
 import { cacheGeneration } from "../cacheGeneration";
@@ -124,9 +125,9 @@ export function PushRoot(): null {
     });
     if (TaskManager && Platform.OS === "android") void n.registerTaskAsync(BADGE_TASK).catch(() => {});
     const received = n.addNotificationReceivedListener((notice) => { void onSync(notice.request.content.data, meRef.current); });
+    // only navigates: nothing is marked, reserved, cancelled or paid; each response once (lib/push/taps.ts)
     const tapped = n.addNotificationResponseReceivedListener((r) => {
-      const t = pushTarget(parsePush(r.notification.request.content.data), meRef.current);
-      router.push(t as never);   // only navigates: nothing is marked, reserved, cancelled or paid
+      handleTap(r as never, meRef.current, (t) => router.push(t as never), () => { void n.clearLastNotificationResponseAsync?.().catch(() => {}); });
     });
     const token = n.addPushTokenListener(() => { void registerNow(); });
     const reconnect = connectivity.subscribeReachable((online) => { if (online) void device.retryPendingForget(); });
@@ -141,7 +142,7 @@ export function PushRoot(): null {
     coldDone.current = true;
     void n.getLastNotificationResponseAsync().then((r) => {
       if (!r) return;
-      router.push(pushTarget(parsePush(r.notification.request.content.data), meRef.current) as never);
+      handleTap(r as never, meRef.current, (t) => router.push(t as never), () => { void n.clearLastNotificationResponseAsync?.().catch(() => {}); });
     }).catch(() => {});
   }, [session.status]);
 
