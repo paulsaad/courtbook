@@ -22,7 +22,7 @@ const D = await import("../../lib/push/device.ts");
 
 const A = randomUUID(), B = randomUUID(), S = randomUUID();
 await q(`insert into auth.users (id, phone) values ($1,'+96170000001'),($2,'+96170000002'),($3,'+96170000003')`, [A, B, S]);
-await q(`update profiles set display_name = case id when $1 then 'Synthetic A' when $2 then 'Synthetic B' else 'Synthetic Staff' end where id in ($1,$2,$3)`, [A, B, S]).catch(() => {});
+await q(`update profiles set name = case id when $1 then 'Synthetic A' when $2 then 'Synthetic B' else 'Synthetic Staff' end where id in ($1,$2,$3)`, [A, B, S]).catch(() => {});
 // a synthetic pay-at-the-club club (the seed's demo club is 'simulated'), three padel courts, S on its staff
 const slug = `synthetic-desk-${A.slice(0, 8)}`;
 await q(`insert into clubs (name, slug, payment_mode, timezone, cancel_cutoff_hours) values ('Synthetic Pay-at-Club', $1, 'at_desk', 'Asia/Beirut', 6)`, [slug]);
