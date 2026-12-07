@@ -2,7 +2,7 @@
   "_about": "What this native release needs from the backend, and what is known to block it. Changed by PR only. The release doctor and the release manifest read this file; nothing here is a secret.",
   "version": "0.8.0",
   "backend": {
-    "minMigration": "0130",
+    "minMigration": "0132",
     "contract": {
       "doc": "docs/notifications/CONTRACT-080.md",
       "pr": 292,
@@ -21,7 +21,8 @@
       "set_push_preferences",
       "mark_notices_read_v",
       "booking_quote",
-      "reserve_quoted"
+      "reserve_quoted",
+      "my_payment_state"
     ],
     "optional": {
       "_about": "Server changes the app uses when present and falls back without (verified on local stages; mobile/e2e/db/pins.json)",
@@ -37,33 +38,29 @@
         "what": "availability: club_day_order + club_day_summary_for (frozen listing, first three times), keyset club_day_summary before it; club_day_slots only on a server without any summary",
         "pr": 339,
         "sha": "d12d4d31"
-      },
-      "my_payment_state": {
-        "what": "authoritative payment state (Aux proposal 0132, not in Main's #355). Absent: the server's own rules decide (#338 S25-S29)",
-        "pr": 354
       }
     },
-    "required_note": "0130 (#350 6371def7, integrated in #355 04723955): the app books only through reserve_quoted; without it nothing is booked."
+    "required_note": "0130 (price acceptance) and 0132 (payment state) from Main's #357 2a5a59b9 (local stage 080i8): the app books only through reserve_quoted and starts online payments only after my_payment_state says clear; without 0132 it fails closed (no online fee hold, no new online attempt)."
   },
   "blockers": [
     {
       "id": "backend-on-staging",
       "category": "release-configuration",
-      "what": "Main's release A (0123-0126) and B (0127-0130) from #355 04723955 pass the native suites locally (stage 080i7) but are not applied to staging; the app needs 0130 to book",
+      "what": "Main's 0123-0133 (#357 2a5a59b9, on #355) pass the native suites locally (stage 080i8) but are applied to no remote database; staging needs them (and 0133's reviewed switch before online fees)",
       "owner": "Main, after Paul's authorization",
-      "pr": 355
+      "pr": 357
     },
     {
       "id": "payment-state",
       "category": "implementation",
-      "what": "Main's authoritative payment-state implementation is not published (my_payment_state, same-payment attempts); candidate 7 waits for it",
+      "what": "Main's 0132 (#357) is published as a draft and verified locally against the app (P0A/P0C, controls caught); it must be finalized, reviewed and applied with the release (Main, Paul's authorization)",
       "owner": "Main",
-      "pr": 350
+      "pr": 357
     },
     {
       "id": "notification-icon",
       "category": "independent-review",
-      "what": "proposed Android notification icon awaits independent visual review and Paul's approval; it stays inactive until then",
+      "what": "no Android notification small icon is configured on the app branch (#302 not approved; alternatives A/B/C in docs/native/img/notification-icon-options): without one Android shows a white square; decide before push is activated on Android",
       "owner": "Paul + reviewer",
       "pr": 302
     },
@@ -77,7 +74,7 @@
     {
       "id": "app-prs-review",
       "category": "independent-review",
-      "what": "0.8.0 app work in candidate 6 awaits independent review: #313 #317 #320 (candidate 4), #329\u2013#334 (candidate 5), #342 (availability, payment journeys, refund wording, Arabic-Indic digits, security controls)",
+      "what": "0.8.0 app work in candidate 6 awaits independent review: #313 #317 #320 (candidate 4), #329–#334 (candidate 5), #342 (availability, payment journeys, refund wording, Arabic-Indic digits, security controls)",
       "owner": "reviewer",
       "pr": 329
     },
@@ -87,6 +84,20 @@
       "what": "device acceptance on Galaxy A17 and iPhone 11 (push delivery, badges, tray, status bar, keyboard in chat, photo picker) and device capture of the store screenshots (e2e/screens/maestro)",
       "owner": "Paul",
       "pr": 308
+    },
+    {
+      "id": "push-token-proof",
+      "category": "implementation",
+      "what": "repeated cross-account claims of a push token suppress the victim's pushes indefinitely (measured 2.4% reachability over a simulated day); possession-proof or a per-token limit proposed to Main (#357)",
+      "owner": "Main (design), Aux (app handler)",
+      "pr": 357
+    },
+    {
+      "id": "privacy-doc-integration",
+      "category": "release-configuration",
+      "what": "the integrated release tree must carry docs/m5/store-package.md from app commit 869f94c0 (Device ID linked); privacyManifest.test.ts fails without it",
+      "owner": "Main",
+      "pr": 357
     }
   ],
   "external": {
