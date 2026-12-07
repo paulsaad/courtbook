@@ -40,10 +40,10 @@ echo "     at 0122: $($PSQL -At -X -d $DB -c "select (select count(*) from booki
 
 fp() { $PSQL -At -X -d $DB -f supabase/tests/schema_fingerprint.sql | md5sum | cut -c1-16; }
 # the rows a migration must never change: bookings (core columns), payments, profiles (core), matches, messages
-dd() { $PSQL -At -X -d $DB -c "select md5(coalesce((select string_agg(id || status || start_at || end_at || coalesce(court_id::text, '') || coalesce(price_usd::text, ''), ',' order by id) from bookings), '')
-  || coalesce((select string_agg(id || status || total_usd, ',' order by id) from payments), '')
-  || coalesce((select string_agg(id || coalesce(name, '') || coalesce(phone, ''), ',' order by id) from profiles), '')
-  || coalesce((select string_agg(id || status, ',' order by id) from matches), '')
+dd() { $PSQL -At -X -d $DB -c "select md5(coalesce((select string_agg(id::text || status::text || start_at::text || end_at::text || coalesce(court_id::text, '') || coalesce(price_usd::text, ''), ',' order by id) from bookings), '')
+  || coalesce((select string_agg(id::text || status::text || total_usd::text, ',' order by id) from payments), '')
+  || coalesce((select string_agg(id::text || coalesce(name, '') || coalesce(phone, ''), ',' order by id) from profiles), '')
+  || coalesce((select string_agg(id::text || status::text, ',' order by id) from matches), '')
   || (select count(*) from match_messages)::text)"; }
 recorded() { $PSQL -At -X -d $DB -c "select count(*) from zz_seq_applied where name = '$1'"; }
 run_mig() {   # <file> [prefix sql] [suffix sql]: one transaction, recorded in it (as staging-db does)

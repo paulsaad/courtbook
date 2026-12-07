@@ -82,3 +82,5 @@ price/price_undo.sh
 tools/gcloud_readonly.sh
 # 0128 desk walk-in request ids: the 7 reproductions of #319 and the request lifecycle
 desk/walkin_requests.sh
+# §8 (7 Dec): the release sequence 0123-0130 with interruption and recovery at every boundary; workflows refuse unapproved numbers
+migrations/sequence.sh
