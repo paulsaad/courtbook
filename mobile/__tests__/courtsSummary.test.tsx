@@ -23,7 +23,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import Courts from "../app/(tabs)/courts";
 import {
-  __resetSummaryFn, __setSummaryFn, clubFromSummary, readSummary, SUMMARY_MAX_PAGES, SUMMARY_PAGE, SUMMARY_RESTARTS, SummaryContractError,
+  __resetSummaryFn, __setSummaryFn, clubFromSummary, readOrdered, readSummary, SUMMARY_MAX_PAGES, SUMMARY_PAGE, SUMMARY_RESTARTS, SummaryContractError,
   sortClubs, type SummaryRow,
 } from "../lib/courtsList";
 
@@ -53,9 +53,13 @@ function keyset(clubs: () => SummaryRow[], a: Record<string, unknown>) {
   if (a.p_after != null) { i = all.findIndex((r) => r.club_id === a.p_after) + 1; if (i === 0) return BAD_CURSOR; }
   return { data: all.slice(i, i + (a.p_limit as number)), error: null };
 }
+/** club_day_order / club_day_summary_for (Main's §5): absent by default (the keyset tests: an earlier 0129). */
+let ordered: { order: (a: Record<string, unknown>) => unknown; rows: (a: Record<string, unknown>) => unknown } | null = null;
 function server(page: (a: Record<string, unknown>) => { data: unknown; error: unknown } | Promise<{ data: unknown; error: unknown }>) {
   rpc.mockReset().mockImplementation(async (fn: string, a: Record<string, unknown> = {}) => {
     calls.push([fn, a]);
+    if (fn === "club_day_order") return ordered ? ordered.order(a) : { data: null, error: { code: "PGRST202", message: "Could not find the function public.club_day_order" } };
+    if (fn === "club_day_summary_for") return ordered ? ordered.rows(a) : { data: null, error: { code: "PGRST202", message: "x" } };
     if (fn === "club_day_summary") return page(a);
     if (fn === "club_day_slots") return { data: [], error: null };
     if (fn === "areas") return { data: [], error: null };
@@ -64,10 +68,11 @@ function server(page: (a: Record<string, unknown>) => { data: unknown; error: un
 }
 const many = (n: number) => () => Array.from({ length: n }, (_, i) => row(i + 1));
 beforeEach(() => {
-  calls.length = 0; __resetSummaryFn();
+  calls.length = 0; __resetSummaryFn(); ordered = null;
   from.mockReset().mockImplementation(() => ({ select: () => ({ eq: async () => ({ data: [], error: null }), in: async () => ({ data: [], error: null }) }) }));
 });
 const summaryCalls = () => calls.filter(([fn]) => fn === "club_day_summary").map(([, a]) => a);
+const forCalls = () => calls.filter(([fn]) => fn === "club_day_summary_for").map(([, a]) => a);
 const slotsRead = () => calls.some(([fn]) => fn === "club_day_slots");
 
 describe("Courts list on club_day_summary (keyset pages)", () => {
@@ -250,4 +255,66 @@ describe("Courts list on club_day_summary (keyset pages)", () => {
     expect(await screen.findByTestId("courts-incomplete", {}, { timeout: 15000 })).toBeTruthy();
     expect(summaryCalls()).toHaveLength(SUMMARY_MAX_PAGES);
   }, 30000);
+});
+
+describe("Main's final 0129 (§5, d12d4d31): one frozen listing (club_day_order), rows for the next ids (club_day_summary_for)", () => {
+  /** A server whose listing is `list()` when the order is read and `now()` when each page is read. */
+  function snapshot(list: () => SummaryRow[], now: () => SummaryRow[] = list) {
+    ordered = {
+      order: () => ({ data: [{ ids: list().map((r) => r.club_id), total: list().length, as_of: "t" }], error: null }),
+      rows: (a) => { const ids = a.p_ids as string[]; if (ids.length > 100) return { data: null, error: { code: "P0001", message: "bad_ids" } };
+        const m = new Map(now().map((r) => [r.club_id, { ...r, total_clubs: null }])); return { data: ids.filter((i) => m.has(i)).map((i) => m.get(i)), error: null }; },
+    };
+    server(() => { throw new Error("the keyset summary must not be read when the listing exists"); });
+  }
+  it("250 clubs: the order once, then three pages of ids (≤ 100 each), in the listing's order; no keyset or legacy read", async () => {
+    snapshot(many(250));
+    await render(wrap(<Courts />));
+    expect(await screen.findByText("250 clubs with free times")).toBeTruthy();
+    expect(calls.filter(([fn]) => fn === "club_day_order")).toHaveLength(1);
+    expect(forCalls().map((a) => (a.p_ids as string[]).length)).toEqual([100, 100, 50]);
+    expect(summaryCalls()).toEqual([]);
+    expect(slotsRead()).toBe(false);
+  });
+  it("a club renamed (moving in the order) while the pages are read keeps its place: nothing skipped or repeated", async () => {
+    const base = many(230)();
+    let pages = 0;
+    snapshot(() => base, () => (pages++ > 0 ? base.map((r) => (r.club_id === "k00050" ? { ...r, club_name: "AAA Renamed" } : r)) : base));
+    const got = (await readOrdered(filters))!;
+    expect(got.rows.map((r) => r.club_id)).toEqual(base.map((r) => r.club_id));
+    expect(new Set(got.rows.map((r) => r.club_id)).size).toBe(230);
+  });
+  it("a club unpublished meanwhile is left out of its page; one added meanwhile is in the next listing", async () => {
+    const base = many(150)();
+    snapshot(() => base, () => [row(999), ...base.filter((r) => r.club_id !== "k00120")]);
+    const got = (await readOrdered(filters))!;
+    expect(got.rows).toHaveLength(149);
+    expect(got.rows.some((r) => r.club_id === "k00120" || r.club_id === "k00999")).toBe(false);
+  });
+  it("a failed page fails the whole read (never a partial list); the summary_for function missing beside the order is a contract error", async () => {
+    snapshot(many(150));
+    const rows = ordered!.rows;
+    let n = 0;
+    ordered!.rows = (a) => (n++ === 1 ? { data: null, error: { code: "57014", message: "statement timeout" } } : rows(a));
+    await expect(readOrdered(filters)).rejects.toMatchObject({ code: "57014" });
+    ordered!.rows = () => ({ data: null, error: { code: "PGRST202", message: "x" } });
+    await expect(readOrdered(filters)).rejects.toBeInstanceOf(SummaryContractError);
+  });
+  it("a malformed order is a contract error; a server without club_day_order (earlier 0129) uses the keyset pages", async () => {
+    ordered = { order: () => ({ data: [{ ids: "k1", total: 1 }], error: null }), rows: () => ({ data: [], error: null }) };
+    await expect(readOrdered(filters)).rejects.toBeInstanceOf(SummaryContractError);
+    ordered = null;
+    server((a) => keyset(many(120), a));
+    expect(await readOrdered(filters)).toBeNull();
+    await render(wrap(<Courts />));
+    expect(await screen.findByText("120 clubs with free times")).toBeTruthy();
+    expect(summaryCalls().length).toBe(2);
+  });
+  it("past 2,000 clubs: only the first 2,000 are read and the list says it is incomplete", async () => {
+    const big = many(SUMMARY_PAGE * SUMMARY_MAX_PAGES + 5)();
+    snapshot(() => big);
+    const got = (await readOrdered(filters))!;
+    expect(got.incomplete).toBe(true);
+    expect(got.rows).toHaveLength(SUMMARY_PAGE * SUMMARY_MAX_PAGES);
+  });
 });

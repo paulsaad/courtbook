@@ -10,8 +10,8 @@ import { clubsFromSlots, type ClubDay, type DaySlot } from "./courts";
  * free first, then by earliest free time, or nearest first — covers all of Lebanon, as before. Pages are joined by
  * club id, so a club is never shown twice even if the list changes between two pages.
  *
- * The card shows the first three free times and "+N more" (approved design 2) from Main's final 0129 (#339 2eb23f7a):
- * first_starts (up to six) and start_times (distinct starts). Pages follow the keyset cursor p_after. Older servers
+ * The card shows the first three free times and "+N more" (approved design 2) from Main's final 0129 (#339 d12d4d31):
+ * first_starts (first three; up to six from an earlier 0129) and start_times. The listing is a snapshot (club_day_order + club_day_summary_for, §5); before that, keyset pages (p_after). Older servers
  * with no club_day_summary at all: club_day_slots as in 0.8.0, decided once. A server whose club_day_summary is not
  * this contract, or one that failed after it was seen, is an error with Try again: never the expensive legacy read.
  *
@@ -22,14 +22,14 @@ export type SummaryRow = {
   sports: string[]; slot_minutes: number; min_minutes: number; max_minutes: number; service_fee_usd: number | string;
   hold_minutes: number; cancel_cutoff_hours: number; timezone: string; is_demo: boolean | null;
   free_starts: number; courts_free: number; first_free_at: string | null; longest_free_minutes: number; total_clubs: number;
-  /** Main's 0129 (#339): the first six distinct free starts, and how many distinct starts there are. */
+  /** Main's 0129 (#339): the first distinct free starts (three since §5), and how many distinct starts there are. */
   first_starts: string[] | null; start_times: number | null;
 };
 
 export const SUMMARY_PAGE = 100;
 /** A safety stop: 20 pages = 2,000 clubs. Past it the list says it is incomplete rather than reading on forever. */
 export const SUMMARY_MAX_PAGES = 20;
-/** The card shows this many times; the server sends up to six. */
+/** The card shows this many times; the server sends three (six before §5). */
 export const CARD_TIMES = 3;
 /** Restarts from the first page when the list changed under the read (a club added, removed or renamed). */
 export const SUMMARY_RESTARTS = 2;
@@ -75,10 +75,10 @@ type Filters = { p_date: string; p_sport: string | null; p_governorate: string |
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
 const call: Rpc = (fn, args) => supabase.rpc(fn, args) as unknown as PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
 
-function checkRows(data: unknown): SummaryRow[] {
+function checkRows(data: unknown, withTotal = true): SummaryRow[] {
   if (!Array.isArray(data)) throw new SummaryContractError("not a list");
   for (const r of data as Record<string, unknown>[]) {
-    if (typeof r?.club_id !== "string" || typeof r.total_clubs !== "number") throw new SummaryContractError("club_id/total_clubs");
+    if (typeof r?.club_id !== "string" || (withTotal && typeof r.total_clubs !== "number")) throw new SummaryContractError("club_id/total_clubs");
     if (!("first_starts" in r) || !("start_times" in r)) throw new SummaryContractError("first_starts/start_times");
   }
   return data as SummaryRow[];
@@ -93,6 +93,39 @@ const aborted = (signal?: AbortSignal) => {
  * club_day_summary at all. Never a silently partial list: a failed page fails the read; a list that changed under the
  * read (bad_cursor: the cursor's club is gone; or a different total) is read again from the first page.
  */
+/** Ids per club_day_summary_for call (Main's limit is 100). */
+export const ORDER_PAGE = 100;
+
+/**
+ * Main's final 0129 (#339 d12d4d31, §5): the listing is read as a snapshot. club_day_order gives every club the list
+ * would show, in order, once (ids only, cheap); club_day_summary_for gives the rows for the next ids, computed when each
+ * page is read. A club renamed or moved while the list is read keeps its place (keyset paging could skip or repeat it);
+ * one unpublished meanwhile, or no longer matching the filters, is left out of its page; one added meanwhile is in the
+ * next listing. null: this server has no club_day_order (an earlier 0129): the keyset path below is used instead.
+ */
+export async function readOrdered(args: Filters, signal?: AbortSignal, rpc: Rpc = call, pageSize = ORDER_PAGE): Promise<{ rows: SummaryRow[]; incomplete: boolean } | null> {
+  aborted(signal);
+  const { data, error } = await rpc("club_day_order", args);
+  aborted(signal);
+  if (error) { if (missingFn(error)) return null; throw error; }
+  const o = (Array.isArray(data) ? data[0] : data) as { ids?: unknown; total?: unknown } | null;
+  if (!o || !Array.isArray(o.ids) || o.ids.some((x) => typeof x !== "string") || typeof o.total !== "number") throw new SummaryContractError("club_day_order");
+  const ids = [...new Set(o.ids as string[])];
+  const max = SUMMARY_PAGE * SUMMARY_MAX_PAGES;
+  const want = ids.slice(0, max);
+  const got = new Map<string, SummaryRow>();
+  for (let i = 0; i < want.length; i += pageSize) {
+    const page = want.slice(i, i + pageSize);
+    const r = await rpc("club_day_summary_for", { ...args, p_ids: page });
+    aborted(signal);
+    if (r.error) throw missingFn(r.error) ? new SummaryContractError("club_day_summary_for missing") : r.error;   // never a partial list
+    for (const row of checkRows(r.data, false)) if (page.includes(row.club_id) && !got.has(row.club_id)) got.set(row.club_id, row);
+  }
+  summaryFn = true;
+  // the listing's order; a club left out of its page (unpublished meanwhile) is simply not shown
+  return { rows: want.filter((id) => got.has(id)).map((id) => got.get(id)!), incomplete: ids.length > max };
+}
+
 export async function readSummary(args: Filters, signal?: AbortSignal, rpc: Rpc = call): Promise<{ rows: SummaryRow[]; incomplete: boolean } | null> {
   for (let attempt = 0; attempt <= SUMMARY_RESTARTS; attempt++) {
     const seen = new Map<string, SummaryRow>();
@@ -140,7 +173,7 @@ export function useCourtsList(date: string, sport: string | null, area: PlayingA
     queryFn: async ({ signal }): Promise<CourtsList> => {
       const args = { p_date: date, p_sport: sport, p_governorate: f.p_governorate, p_district: f.p_district, p_query: query };
       if (summaryFn !== false) {
-        const got = await readSummary(args, signal);
+        const got = (await readOrdered(args, signal)) ?? (await readSummary(args, signal));
         if (got) {
           summaryFn = true;
           const rows = f.townName ? got.rows.filter((r) => r.town === f.townName) : got.rows;
