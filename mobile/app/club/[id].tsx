@@ -121,6 +121,7 @@ export default function Club() {
       const next = afterReserve(status);
       if (next === "booking-new") haptic.success();
       if (next === "pay") router.replace({ pathname: "/pay/[id]", params: { id: bookingId } });
+      else if (next === "booking-unverified") router.replace({ pathname: "/booking/[id]", params: { id: bookingId, unverified: "1" } });
       else {
         const seen = seenPrice.current != null ? { seen: String(seenPrice.current) } : {};
         router.replace({ pathname: "/booking/[id]", params: next === "booking-new" ? { id: bookingId, new: "1", ...seen } : { id: bookingId } });

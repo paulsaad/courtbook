@@ -197,7 +197,7 @@ export default function Pay() {
     // the time Release is pressed, or while it is sent, nothing is released, forgotten or opened.
     const who = userId, bookingId = b.id, pid = paymentId;
     // 0109 (M1): "nothing has been charged" only when every earlier attempt is known to have taken nothing
-    Alert.alert("Release this court?", `Your hold ends now and the court is free for others. ${status?.noFeeTaken ? "Nothing has been charged." : "If you were charged, the fee will be refunded."}`, [
+    Alert.alert("Release this court?", `Your hold ends now and the court is free for others. ${status?.noFeeTaken ? "Nothing has been charged." : "If you were charged, the fee is recorded as owed to you and MatchSlot refunds it."}`, [
       { text: "Keep it", style: "cancel" },
       {
         text: "Release", style: "destructive", onPress: async () => {

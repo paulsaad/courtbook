@@ -54,7 +54,7 @@ test("3 player cancels on the provider page (attempt expired by the provider): n
   await c.start(A, "b1", "p1"); srv.provider("p1", "expired");
   const again = await c.start(A, "b1", "p1");   // the stored key named the ended attempt
   expect(again.kind).toBe("ended");
-  expect(startProblem(again as StartAnswer, true)).toMatch(/expired\. If you were charged, the fee will be refunded/);
+  expect(startProblem(again as StartAnswer, true)).toMatch(/expired\. If you were charged, the fee is recorded as owed to you/);
   expect((await c.start(A, "b1", "p1")).kind).toBe("redirect");   // a fresh key → a fresh attempt
 });
 test("4/5 page abandoned or closed: the screen says 'Payment in progress', offers Continue (same page), never a second Pay", async () => {

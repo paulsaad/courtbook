@@ -5,12 +5,12 @@ import { CALL_TIMEOUT_MS, findByToken, newAttempt, reserve } from "../lib/reserv
 import type { Quote } from "../lib/quote";
 
 const rpc = supabase.rpc as jest.Mock;
-const Q = (mode: string, fee = mode === "at_desk" ? 0 : 1): Quote => ({ v: 1, court_id: "court", start_at: "2026-11-14T16:30:00+00:00", end_at: "2026-11-14T18:00:00+00:00",
+const Q = (mode: string, fee = mode === "at_desk" ? 0 : 1): Quote => ({ v: 1, court_id: "c0000000-0000-4000-8000-00000000c0c0", start_at: "2026-11-14T16:30:00+00:00", end_at: "2026-11-14T18:00:00+00:00",
   payment_mode: mode as Quote["payment_mode"], currency: "USD", court_price: 20, platform_fee: fee,
   online_amount: mode === "simulated" ? 20 + fee : mode === "fee_online" ? fee : 0, at_club_amount: mode === "simulated" ? 0 : 20, total: 20 + fee });
 let lastQ: Quote = Q("simulated");
 const attempt = (mode: string) => (lastQ = Q(mode), 0) ||
-  newAttempt({ mode, clubId: "club", courtId: "court", start: new Date("2026-11-14T16:30:00Z"), end: new Date("2026-11-14T18:00:00Z"), quote: Q(mode) });
+  newAttempt({ mode, clubId: "club", courtId: "c0000000-0000-4000-8000-00000000c0c0", start: new Date("2026-11-14T16:30:00Z"), end: new Date("2026-11-14T18:00:00Z"), quote: Q(mode) });
 const B = (n: number) => `b${n}000000-0000-4000-8000-000000000000`.slice(0, 36);
 const P_ = (n: number) => `a${n}000000-0000-4000-8000-000000000000`.slice(0, 36);
 const ans = (result: string, booking: string, payment: string | null = null, extra: object = {}) => {
@@ -41,7 +41,7 @@ describe("reserve", () => {
     rpc.mockResolvedValueOnce(ans("booked", B(2)));
     const r = await reserve(attempt("at_desk"), now);
     expect(rpc.mock.calls[0][0]).toBe("reserve_quoted");
-    expect(rpc.mock.calls[0][1]).toMatchObject({ p_token: "tok-1", p_court: "court", p_quote: Q("at_desk") });
+    expect(rpc.mock.calls[0][1]).toMatchObject({ p_token: "tok-1", p_court: "c0000000-0000-4000-8000-00000000c0c0", p_quote: Q("at_desk") });
     expect(r).toMatchObject({ kind: "reserved", value: { bookingId: B(2), confirmed: true, already: false } });
   });
 
@@ -109,8 +109,8 @@ describe("findByToken (M1: my_booking_by_token, CONTRACT-080 §1)", () => {
     return setHeader;
   };
   it("finds the booking the token made", async () => {
-    answer({ data: [{ id: "b9", status: "confirmed", player_id: "u-a" }], error: null });
-    expect(await findByToken("tok-1", A)).toEqual({ kind: "found", bookingId: "b9", status: "confirmed" });
+    answer({ data: [{ id: "00000000-0000-4000-8000-0000000000b9", status: "confirmed", player_id: "u-a" }], error: null });
+    expect(await findByToken("tok-1", A)).toEqual({ kind: "found", bookingId: "00000000-0000-4000-8000-0000000000b9", status: "confirmed" });
     expect(rpc).toHaveBeenCalledWith("my_booking_by_token", { p_token: "tok-1" });
   });
   it("review of #197 (round 4): the read is the owner's own — its token, never the shared session; the answer's owner is checked", async () => {
@@ -164,7 +164,7 @@ describe("review of #197 (3 Dec): every call, retries included, carries the rese
       };
       return b;
     });
-    const a = newAttempt({ mode: "at_desk", clubId: "c", courtId: "k", start: new Date("2030-01-01T10:00:00Z"), end: new Date("2030-01-01T11:00:00Z"), quote: { ...Q("at_desk"), court_id: "k", start_at: "2030-01-01T10:00:00Z", end_at: "2030-01-01T11:00:00Z" } });
+    const a = newAttempt({ mode: "at_desk", clubId: "c", courtId: "c0000000-0000-4000-8000-00000000c0c0", start: new Date("2030-01-01T10:00:00Z"), end: new Date("2030-01-01T11:00:00Z"), quote: { ...Q("at_desk"), court_id: "c0000000-0000-4000-8000-00000000c0c0", start_at: "2030-01-01T10:00:00Z", end_at: "2030-01-01T11:00:00Z" } });
     await reserve(a, { attempts: 3, waitMs: () => 0, auth: { token: "jwt-A" } });
     expect(headers).toEqual(["Authorization: Bearer jwt-A", "Authorization: Bearer jwt-A", "Authorization: Bearer jwt-A"]);
   });
@@ -218,7 +218,7 @@ describe("a success is verified by the amounts it was recorded at (review of #35
   it("a $0 fee at a fee_online club replayed without a payment row reads back as pay-at-club: the same money, accepted", async () => {
     const zero = { ...Q("fee_online", 0) };
     rpc.mockResolvedValueOnce(ans("booked", B(6), null, { replayed: true, quote: { ...zero, payment_mode: "at_desk" } }));
-    const a = newAttempt({ mode: "fee_online", clubId: "club", courtId: "court", start: new Date("2026-11-14T16:30:00Z"), end: new Date("2026-11-14T18:00:00Z"), quote: zero });
+    const a = newAttempt({ mode: "fee_online", clubId: "club", courtId: "c0000000-0000-4000-8000-00000000c0c0", start: new Date("2026-11-14T16:30:00Z"), end: new Date("2026-11-14T18:00:00Z"), quote: zero });
     expect(await reserve(a, now)).toMatchObject({ kind: "reserved", value: { bookingId: B(6), confirmed: true } });
   });
 });

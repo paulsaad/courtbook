@@ -491,7 +491,7 @@ describe("0109 (M12 review M1/M2)", () => {
 
 describe("0109 (M12 review S3): an attempt that ended", () => {
   it("expired (possibly CourtBook's own timeout) never says nothing was charged; failed (the provider refused) does", () => {
-    expect(startProblem({ kind: "ended", state: "expired" }, true)).toBe("That payment page expired. If you were charged, the fee will be refunded.");
+    expect(startProblem({ kind: "ended", state: "expired" }, true)).toBe("That payment page expired. If you were charged, the fee is recorded as owed to you and MatchSlot refunds it.");
     expect(startProblem({ kind: "ended", state: "expired" }, true)).not.toMatch(/Nothing was charged/);
     expect(startProblem({ kind: "ended", state: "failed" }, true)).toMatch(/Nothing was charged/);
   });

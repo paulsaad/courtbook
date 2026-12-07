@@ -191,7 +191,7 @@ export type PayView = {
 };
 
 /** An answer the app does not know: never "nothing was charged" (review 3 Dec, round 4). */
-export const UNEXPECTED_REFUSAL = "The payment couldn't be started. Tap Check payment to see where your payment stands. If you were charged, the fee will be refunded.";
+export const UNEXPECTED_REFUSAL = "The payment couldn't be started. Tap Check payment to see where your payment stands. If you were charged, the fee is recorded as owed to you and MatchSlot refunds it.";
 /**
  * While a payment's outcome is unknown. No promise that a second charge is impossible: the system detects and
  * refunds duplicate charges (reconciliation), so the player is told not to pay again and what happens if they were.
@@ -225,7 +225,7 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
     return RETRY_FINAL[a.error] ?? UNEXPECTED_REFUSAL;
   }
   // 0109 (M1 review S3): an expired attempt may be CourtBook's own timeout (unknown_timeout): never "nothing was charged"
-  if (a.kind === "ended") return a.state === "failed" ? "That payment didn't go through. Nothing was charged." : "That payment page expired. If you were charged, the fee will be refunded.";
+  if (a.kind === "ended") return a.state === "failed" ? "That payment didn't go through. Nothing was charged." : "That payment page expired. If you were charged, the fee is recorded as owed to you and MatchSlot refunds it.";
   return null;
 }
 
@@ -310,7 +310,12 @@ export function releaseOutcome(data: unknown): "released" | "already_confirmed" 
 export const RELEASE_TOO_LATE = { title: "Your payment went through", body: "Your payment went through: court booked. The hold was not released." } as const;
 
 /** Where a just-made reservation goes: a pending hold never shows "Court booked". */
-export function afterReserve(status: string): "booking-new" | "pay" | "booking" {
+/** WS3: the booking screen's notice for a recovered booking whose details did not match the reservation tapped. */
+export const UNVERIFIED_RECOVERY = "We found this booking after the connection dropped, but its details don't match what you chose, so nothing can be paid from here. Check the court, time and price below. If it isn't what you wanted, an unpaid hold ends by itself when its time runs out, and a confirmed booking can be cancelled as usual. To continue with it, open it from Bookings.";
+export function afterReserve(status: string): "booking-new" | "pay" | "booking" | "booking-unverified" {
+  // WS3 (overnight 7→8 Dec): a booking recovered by its token whose details could not be matched to the reservation
+  // the player made: shown with the server's own details and a notice, never with a Pay action from here
+  if (status === "unverified") return "booking-unverified";
   if (status === "confirmed") return "booking-new";
   if (status === "pending") return "pay";
   return "booking";

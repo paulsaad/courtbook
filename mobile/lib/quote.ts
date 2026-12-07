@@ -25,6 +25,9 @@ export function parseQuote(x: unknown): Quote | null {
   if (q.v !== 1) return null;
   for (const f of ["court_id", "start_at", "end_at", "currency"]) if (typeof q[f] !== "string" || !q[f]) return null;
   if (q.payment_mode !== "simulated" && q.payment_mode !== "fee_online" && q.payment_mode !== "at_desk") return null;
+  // WS3: the only currency MatchSlot prices in; an unknown one is never shown or accepted
+  if (q.currency !== "USD") return null;
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(q.court_id as string)) return null;
   if (Number.isNaN(Date.parse(q.start_at as string)) || Number.isNaN(Date.parse(q.end_at as string))) return null;
   for (const f of MONEY) {
     const n = q[f];

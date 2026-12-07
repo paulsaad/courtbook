@@ -8,7 +8,7 @@ const mockHeaders: string[] = [];
 // my_booking: the recovered booking's own row, checked against the reservation it was sent for (WS2). By default it is
 // the selection's booking (club, 14:30–16:00 UTC, $45, no fee); a test may give another.
 const mockBookingRow: { current: ((id: string) => Record<string, unknown>) | null } = { current: null };
-const mockMyBooking = (id: string) => ({ id, player_id: "u1", club_id: "club", status: "confirmed", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z",
+const mockMyBooking = (id: string) => ({ id, player_id: "u1", club_id: "club", court_id: "c0000000-0000-4000-8000-00000000c0c0", status: "confirmed", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z",
   price_usd: 45, fee_usd: 0, club_name: "Batroun Padel", club_slug: "b", club_timezone: "Asia/Beirut", club_cancel_cutoff_hours: 6, ...(mockBookingRow.current?.(id) ?? {}) });
 jest.mock("../lib/supabase", () => ({ supabase: {
   rpc: (...a: unknown[]) => {
@@ -38,9 +38,9 @@ const lookup = (result: { data: { id: string; status: string } | null; error: un
 };
 void from;
 const sel = (key = "court|16:30|90", clubId = "club"): Selection => ({
-  key, mode: "at_desk", clubId, clubName: "Batroun Padel", timezone: "Asia/Beirut", courtId: "court", courtName: "Padel 1",
+  key, mode: "at_desk", clubId, clubName: "Batroun Padel", timezone: "Asia/Beirut", courtId: "c0000000-0000-4000-8000-00000000c0c0", courtName: "Padel 1",
   date: "2026-11-15", start: "2026-11-15T14:30:00.000Z", minutes: 90, price: 45,
-  quote: { v: 1, court_id: "court", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z", payment_mode: "at_desk", currency: "USD",
+  quote: { v: 1, court_id: "c0000000-0000-4000-8000-00000000c0c0", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z", payment_mode: "at_desk", currency: "USD",
     court_price: 45, platform_fee: 0, online_amount: 0, at_club_amount: 45, total: 45 },
 });
 /** reserve_quoted's answer for a booking (Main's 0130 shape); ids are uuids */
@@ -120,13 +120,13 @@ it("no answer, then back online: finds the booking by its token instead of assum
   expect(view.result.current.locked).toBe(true); // still showing exactly what was sent
   expect(view.result.current.problem).toBe(MESSAGES.uncertain);
   expect(onReserved).not.toHaveBeenCalled();
-  lookup({ data: { id: "b7", status: "confirmed" }, error: null });
+  lookup({ data: { id: U("b7"), status: "confirmed" }, error: null });
   mockHeaders.length = 0;
   await act(async () => { setNet(true); reservationsRecheck(); });
   await flush();
   expect(mockLookup).toHaveBeenCalledWith("my_booking_by_token", { p_token: "tok-1" });
   expect(mockHeaders).toContain("Authorization: Bearer jwt-u1");
-  expect(onReserved).toHaveBeenCalledWith("b7", "confirmed");
+  expect(onReserved).toHaveBeenCalledWith(U("b7"), "confirmed");
 }, 15_000);
 
 it("no answer, and later the database has no such booking: unlocks, and trying again reuses the token", async () => {
@@ -204,11 +204,11 @@ describe("review of #353: a committed first call whose answer was lost, then a d
     expect(view.result.current.problem).not.toBe("That slot was just taken.");
     expect(onReserved).not.toHaveBeenCalled();
     clock += QUIET_MS;
-    lookup({ data: { id: "b7", status: "confirmed" }, error: null });
+    lookup({ data: { id: U("b7"), status: "confirmed" }, error: null });
     await act(async () => { reservationsRecheck(); });
     await flush();
     expect(mockLookup).toHaveBeenCalledWith("my_booking_by_token", { p_token: "tok-1" });
-    expect(onReserved).toHaveBeenCalledWith("b7", "confirmed");
+    expect(onReserved).toHaveBeenCalledWith(U("b7"), "confirmed");
   }, 15_000);
 
   it("an unverifiable success (no recorded amounts) is not continued: recovered by token, then opened from the database's own row", async () => {
@@ -233,6 +233,12 @@ describe("WS2: a recovered booking is checked against the reservation it was sen
     ["another club", { club_id: "club-2" }],
     ["another court price", { price_usd: 40 }],
     ["a fee where none was accepted", { fee_usd: 2 }],
+    // WS3 (overnight 7→8 Dec): club, times and price identical, but ANOTHER court of the same club (staff moved it, or a
+    // second court with the same schedule): not the booking the player made
+    ["another court of the same club, same times and price", { court_id: "c0000000-0000-4000-8000-00000000c0c1" }],
+    ["no court on the booking", { court_id: null }],
+    ["the club changed its payment model since the quote was accepted", { club_payment_mode: "fee_online" }],
+    ["a negative recorded price", { price_usd: -45 }],
   ])("%s: opened on the booking screen as 'unverified' (never 'not booked', never the payment screen)", async (_n, diff) => {
     rpc.mockImplementation(lost);
     mockBookingRow.current = () => diff;
@@ -240,10 +246,22 @@ describe("WS2: a recovered booking is checked against the reservation it was sen
     await act(async () => { await view.result.current.submit(sel(), "u1"); });
     await flush();
     clock += QUIET_MS;
-    lookup({ data: { id: "b7", status: "pending" }, error: null });
+    lookup({ data: { id: U("b7"), status: "pending" }, error: null });
     await act(async () => { reservationsRecheck(); });
     await flush();
-    expect(onReserved).toHaveBeenCalledWith("b7", "unverified");
+    expect(onReserved).toHaveBeenCalledWith(U("b7"), "unverified");
+  }, 15_000);
+  it("a malformed booking id from the token lookup: unreadable, so never 'not booked' and never opened or paid", async () => {
+    rpc.mockImplementation(lost);
+    const { view, onReserved } = await setup();
+    await act(async () => { await view.result.current.submit(sel(), "u1"); });
+    await flush();
+    clock += QUIET_MS;
+    lookup({ data: { id: "not-a-uuid", status: "pending" }, error: null });
+    await act(async () => { reservationsRecheck(); });
+    await flush();
+    expect(onReserved).not.toHaveBeenCalled();
+    expect(view.result.current.phase).toBe("uncertain");                    // still the open question, shown as such
   }, 15_000);
   it("the booking row cannot be read: still found (never 'not booked'), 'unverified'", async () => {
     rpc.mockImplementation(lost);
@@ -252,9 +270,9 @@ describe("WS2: a recovered booking is checked against the reservation it was sen
     await act(async () => { await view.result.current.submit(sel(), "u1"); });
     await flush();
     clock += QUIET_MS;
-    lookup({ data: { id: "b8", status: "confirmed" }, error: null });
+    lookup({ data: { id: U("b8"), status: "confirmed" }, error: null });
     await act(async () => { reservationsRecheck(); });
     await flush();
-    expect(onReserved).toHaveBeenCalledWith("b8", "unverified");
+    expect(onReserved).toHaveBeenCalledWith(U("b8"), "unverified");
   }, 15_000);
 });

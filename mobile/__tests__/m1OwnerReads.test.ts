@@ -115,9 +115,13 @@ describe("my_bookings_money (court terms on Bookings)", () => {
 
 describe("my_booking_by_token (the lost-answer recovery of a reservation)", () => {
   it("own row", async () => {
-    const rpc = answer([{ id: "b1", status: "confirmed", player_id: ME }]);
-    expect(await fetchMyBookingByToken(rpc, ME, "t1")).toEqual({ id: "b1", status: "confirmed" });
+    const B1 = "00000000-0000-4000-8000-0000000000b1";
+    const rpc = answer([{ id: B1, status: "confirmed", player_id: ME }]);
+    expect(await fetchMyBookingByToken(rpc, ME, "t1")).toEqual({ id: B1, status: "confirmed" });
     expect(rpc).toHaveBeenCalledWith({ p_token: "t1" });
+  });
+  it("WS3 (overnight 7→8 Dec): an id that is not a UUID is a malformed answer (unreadable), never a booking", async () => {
+    await expect(fetchMyBookingByToken(answer([{ id: "b1", status: "confirmed", player_id: ME }]), ME, "t1")).rejects.toThrow(/unreadable/);
   });
   it("none → null; another player's → refused", async () => {
     expect(await fetchMyBookingByToken(answer([]), ME, "t1")).toBeNull();

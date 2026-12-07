@@ -16,6 +16,9 @@ update profiles set name = 'Synthetic Payer ' || substr(id::text, 2, 1), rules_a
 update profiles set roles = '{player,admin}' where id = 'ad000000-0000-4000-8000-0000000000ad';
 insert into clubs (id, name, slug, payment_mode, timezone, cancel_cutoff_hours, service_fee_usd, hold_minutes, max_upcoming_bookings)
   values ('cf000000-0000-4000-8000-0000000000cf', 'Synthetic Fee Club', 'synthetic-fee', 'fee_online', 'Asia/Beirut', 6, 2.00, 10, 20);
+-- WS6 (overnight 7→8 Dec): a 30-day window. Stories book up to 23 days ahead; with the default 14 days, P-21 (13-14 days
+-- ahead) was refused as beyond_booking_window whenever "now + 2 h" had crossed midnight UTC, i.e. every evening in Beirut.
+update clubs set booking_window_days = 30 where id = 'cf000000-0000-4000-8000-0000000000cf';
 insert into courts (id, club_id, name, sport) select ('cf' || n || '00000-0000-4000-8000-0000000000cf')::uuid, 'cf000000-0000-4000-8000-0000000000cf', 'Fee Court ' || n, 'padel' from generate_series(1, 4) n;
 insert into price_rules (club_id, start_time, end_time, price_usd, label) values ('cf000000-0000-4000-8000-0000000000cf', '08:00', '23:00', 30, 'All day');
 -- the provider this database's holds are written for: the name Main's fake gateway answers to (only a name; nothing
@@ -43,3 +46,7 @@ update profiles set name = 'Synthetic Payer F' || right(id::text, 1), rules_acce
 insert into auth.users (id, phone) select ('e' || n || '000000-0000-4000-8000-0000000000e' || n)::uuid, '+9617100017' || n from generate_series(1, 9) n;
 update profiles set name = 'Synthetic Payer E' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
  where id::text ~ '^e[1-9]000000-0000-4000-8000-0000000000e[1-9]$';
+-- WS2 recovery stories (overnight 7→8 Dec): players A1–A7, nothing booked
+insert into auth.users (id, phone) select ('aa000000-0000-4000-8000-0000000000a' || n)::uuid, '+9617100016' || n from generate_series(1, 9) n;
+update profiles set name = 'Synthetic Phone A' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
+ where id::text ~ '^aa000000-0000-4000-8000-0000000000a[1-9]$';
