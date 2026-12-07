@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Performance campaign on the LOCAL test database: journey seeds + seed-perf.sql at N clubs, then the perf journeys.
-#   bash e2e/perf/run.sh [clubs=100] [label=run] [stage=0126]        (from mobile/)   → e2e/journeys/out/perf-<label>.json
+#   bash e2e/perf/run.sh [clubs=100] [label=run] [stage=0126]        (from mobile/)
+#   PERF_SET="0 1 2 nav" bash e2e/perf/run.sh 500 avail 080c3          (a subset: Home, Courts, club page, navigation)   → e2e/journeys/out/perf-<label>.json
 set -u
 cd "$(dirname "$0")/../.."
 clubs=${1:-100}; label=${2:-run}; stage=${3:-0126}
@@ -10,7 +11,8 @@ for f in e2e/journeys/seed.sql e2e/journeys/seed-games.sql e2e/journeys/seed-loa
 $PSQL -q -d courtbook_api -v clubs="$clubs" -f e2e/perf/seed-perf.sql >/dev/null || { echo "seed failed: perf"; exit 2; }
 rm -f "e2e/journeys/out/perf-$label-$clubs.json"; rc=0
 n=$(grep -c '^  \["' e2e/perf/perf.journey.tsx)
-for i in $(seq 0 $((n - 1))) nav switch; do
+# PERF_SET="1 2 nav": only those (screen indexes, nav, switch); default every screen, nav and switch
+for i in ${PERF_SET:-$(seq 0 $((n - 1))) nav switch}; do
   PERF_ONLY=$i PERF_LABEL="$label-$clubs" npx jest -c e2e/journeys/jest.config.js --forceExit --testMatch '<rootDir>/e2e/perf/**/*.journey.tsx' "${@:4}" 2>&1 \
     | grep -E "^\s+PERF [^r]|✓|✕|●|loading:|Expected|Received" ; [ "${PIPESTATUS[0]}" = 0 ] || rc=1
 done

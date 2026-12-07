@@ -1,7 +1,7 @@
 import { BUNDLE_ID } from "../lib/variant";
 import { NOT_CONFIRMED_NOTE as SHARED_NOT_CONFIRMED } from "@shared/checkoutTerms";
 import { variantFromAppId } from "../lib/variant";
-import { CHECKING_MESSAGE, NOT_CONFIRMED_NOTE, UNEXPECTED_REFUSAL } from "../lib/feePayment";
+import { CHECKING_MESSAGE, NOT_CONFIRMED_NOTE, UNEXPECTED_REFUSAL, FEE_REFUNDED, REFUND_DUE_CANCELLED } from "../lib/feePayment";
 import {
   FEE_TERMS, PAYMENT_SERVER, PAYMENT_SERVER_BY_APP, afterReserve, feeCancelNote, feeLine, keepKeyAfterStart, keepKeyAfterStatus, payView, paymentConfig,
   readStart, readStatus, reservableInApp, safePaymentPage, startProblem, HOLD_ENDED_UNCERTAIN, releaseOutcome, type PaymentStatus } from "../lib/feePayment";
@@ -385,6 +385,21 @@ describe("B1: what the payment screen says", () => {
     expect(payView(status({ state: "hold_expired", noFeeTaken: false }), o).message).not.toMatch(/No fee was taken/);
     expect(payView(status({ state: "refund_due" }), o).message).toMatch(/refunded/);
     expect(payView(null, o).title).toMatch(/Checking/);
+  });
+  it("§2 (P-13, local database): refund due on a CANCELLED booking says it was cancelled, not that the payment came late", () => {
+    const v = payView(status({ state: "refund_due", bookingStatus: "cancelled" }), o);
+    expect(v.title).toBe("Booking cancelled, refund due");
+    expect(v.message).toBe(REFUND_DUE_CANCELLED);
+    expect(v.message).not.toMatch(/arrived after/);
+    expect(payView(status({ state: "refund_due", bookingStatus: "expired" }), o).message).toMatch(/arrived after/);   // a late payment still says so
+  });
+  it("§2 (P-14, local database): a refund that was recorded says 'refunded', never 'if you were charged… will be refunded'", () => {
+    for (const st of ["hold_expired", "cancelled"] as const) {
+      const v = payView(status({ state: st, paymentStatus: "refunded" }), o);
+      expect(v.message).toBe(FEE_REFUNDED);
+      expect(`${v.title} ${v.message}`).not.toMatch(/will be refunded|refund due/i);
+    }
+    expect(payView(status({ state: "cancelled", paymentStatus: "paid" }), o).message).toBeNull();   // unchanged otherwise
   });
   it("'Court booked' only for confirmed", () => {
     for (const s of ["awaiting_payment", "payment_open", "checking", "hold_expired", "refund_due", "cancelled"] as const)

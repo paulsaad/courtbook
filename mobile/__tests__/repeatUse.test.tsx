@@ -21,6 +21,9 @@ import { AreasQuestionCard, YourClubsRow } from "../components/HomeExtras";
 import Areas from "../app/areas";
 import Courts from "../app/(tabs)/courts";
 import { mapsUrl } from "../lib/clubInfo";
+import { __setSummaryFn } from "../lib/courtsList";
+// an older server (before 0129): the Courts list reads club_day_slots; the summary path is courtsSummary.test.tsx
+beforeEach(() => __setSummaryFn(false));
 
 const rpc = supabase.rpc as jest.Mock;
 const from = supabase.from as jest.Mock;

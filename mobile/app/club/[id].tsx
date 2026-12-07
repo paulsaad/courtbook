@@ -107,6 +107,8 @@ export default function Club() {
   const clubPay = useClubPayment(club?.id ?? null);
   const mode = { data: clubPay.data?.mode, isPending: clubPay.isPending, isSuccess: clubPay.isSuccess };
   const activeHold = useActiveHold(session.status === "signed-in");
+  // the price shown when Reserve was tapped: the booking screen compares it with the booking's own price (§1, 7 Dec)
+  const seenPrice = useRef<number | null>(null);
   const res = useReservation({
     clubId: p.id ?? null,
     onReserved: (bookingId, status) => {
@@ -117,7 +119,10 @@ export default function Club() {
       const next = afterReserve(status);
       if (next === "booking-new") haptic.success();
       if (next === "pay") router.replace({ pathname: "/pay/[id]", params: { id: bookingId } });
-      else router.replace({ pathname: "/booking/[id]", params: next === "booking-new" ? { id: bookingId, new: "1" } : { id: bookingId } });
+      else {
+        const seen = seenPrice.current != null ? { seen: String(seenPrice.current) } : {};
+        router.replace({ pathname: "/booking/[id]", params: next === "booking-new" ? { id: bookingId, new: "1", ...seen } : { id: bookingId } });
+      }
     },
   });
   // While a reservation is in flight or unconfirmed, nothing the player sent can change.
@@ -226,7 +231,7 @@ export default function Club() {
     const sel = selection();
     // M12.4: never while a held court waits for its fee (read from the latest render: the focus effect below is memoised
     // and would otherwise see the button as it was when the player left); #197: reserved for the account that chose it.
-    if (sel && !reserveDisabled.current) void res.submit(sel, forUser);
+    if (sel && !reserveDisabled.current) { seenPrice.current = sel.price; void res.submit(sel, forUser); }
   }
   // The selection as of the latest render, so a check that finishes later can see whether the player changed it.
   const latestKey = useRef(selKey);
@@ -260,6 +265,7 @@ export default function Club() {
       return;
     }
     if (latestUser.current !== who) return; // another account by now: nothing is reserved
+    seenPrice.current = sel.price;
     void res.submit(sel, who);
   }
   // Back from "Before you book": details saved → reserve the very selection the player chose (only if it is unchanged
@@ -352,10 +358,11 @@ export default function Club() {
           </View>
         )}
 
-        {q.isPending && q.fetchStatus === "paused" ? (
+        {/* the slots read waits for the club's Info (club_slots, 0129): while it is waiting (idle), the Info's state decides */}
+        {q.isPending && (q.fetchStatus === "paused" || (q.fetchStatus === "idle" && info.isPending && info.fetchStatus === "paused")) ? (
           // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
           <Empty title="You're offline" body="Connect to the internet to see free times." />
-        ) : q.isPending ? (
+        ) : q.isPending && (q.fetchStatus !== "idle" || info.isPending) ? (
           <Loading label="Loading times" />
         ) : q.isError && !q.data ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />

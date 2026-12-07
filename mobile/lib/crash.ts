@@ -86,7 +86,7 @@ export const API_SEGMENTS = new Set([
   "close_my_account", "club_discovery", "dismiss_areas_question", "my_favourite_clubs", "my_playing_prefs",
   "set_club_favourite", "set_last_area", "set_playing_areas",
   "accept_community_rules", "areas", "block_player", "book_at_desk", "booking_match", "cancel_account_deletion",
-  "cancel_booking", "club_day_slots", "confirm_age", "delete_match_message", "hold_slot", "mark_notifications_read",
+  "cancel_booking", "club_day_slots", "club_day_summary", "club_slots", "confirm_age", "delete_match_message", "hold_slot", "mark_notifications_read",
   "match_board", "match_detail", "match_messages_list", "match_participants", "my_account_deletion",
   "my_account_status", "my_age_status", "my_agenda", "my_booking_money", "my_blocked_players", "my_levels", "my_recent_players",
   "my_rules_accepted", "open_matches", "post_match", "quote_price", "quote_prices", "report_content", "request_account_deletion",

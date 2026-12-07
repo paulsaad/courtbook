@@ -20,13 +20,32 @@
       "push_preferences",
       "set_push_preferences",
       "mark_notices_read_v"
-    ]
+    ],
+    "optional": {
+      "_about": "Server changes the app uses when present and falls back without (verified on local stages; mobile/e2e/db/pins.json)",
+      "0127": {
+        "what": "per-booking cancellation cutoff (least of booked and current), read through my_booking / my_bookings_money",
+        "pr": 323
+      },
+      "0128": {
+        "what": "desk walk-in request ids (website only; no app change)",
+        "pr": 325
+      },
+      "0129": {
+        "what": "availability API: club_slots, club_day_summary (paged), quote_prices",
+        "pr": 327
+      },
+      "0129+": {
+        "what": "first_starts / distinct_starts on club_day_summary (Aux proposal: e2e/db/proposals/club-day-summary-first-starts.proposal.sql)",
+        "pr": 342
+      }
+    }
   },
   "blockers": [
     {
       "id": "backend-on-staging",
       "category": "release-configuration",
-      "what": "Main's 0123–0126 (integrated candidate cand/080 449909b6, #314) pass every native check locally (harness 28/28, journeys 75/75 at stage 080int, candidate 5) but are not merged or applied to staging",
+      "what": "Main's 0123–0129 (cand/080-2 cba52661 + 0128 #325 + 0129 #327) pass every native check locally (harness 28/28, journeys 88/88, payment journeys 18/18, pilot simulation, at stages 080c3 and 080int) but are not merged or applied to staging",
       "owner": "Main, after Paul's authorization",
       "pr": 314
     },
@@ -54,16 +73,16 @@
     {
       "id": "app-prs-review",
       "category": "independent-review",
-      "what": "0.8.0 app work in candidate 5 awaits independent review: candidate 4 PRs #313 #317 #320, and the 7 Dec PRs #329 routes, #330 club slots, #331 payments harness, #332 notification destinations, #333 docs, #334 lifecycle journeys",
+      "what": "0.8.0 app work in candidate 6 awaits independent review: #313 #317 #320 (candidate 4), #329–#334 (candidate 5), #342 (availability, payment journeys, refund wording, Arabic-Indic digits, security controls)",
       "owner": "reviewer",
       "pr": 329
     },
     {
-      "id": "server-batch-prices",
+      "id": "availability-on-staging",
       "category": "implementation",
-      "what": "server side for the Courts list and club page: quote_prices batch, club_day_slots p_club, and a club_day_summary for the Courts list (contracts on #314). The app works without them; at 500 clubs the Courts list still reads 31.8 MB per day",
+      "what": "availability API 0129 (#327) is delivered in draft and adopted by the app with fallbacks (#342); until it is on staging, the Courts list reads every club's slots (measured locally at 500 clubs: 24 MB, 15 s; with 0129: 0.24 MB). first_starts/distinct_starts requested on #327",
       "owner": "Main",
-      "pr": 314
+      "pr": 327
     },
     {
       "id": "device-acceptance",
