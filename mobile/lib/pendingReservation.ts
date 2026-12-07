@@ -60,6 +60,8 @@ export const MESSAGES = {
   blocked: "Your earlier booking isn't confirmed yet. Nothing else can be reserved until we know.",
   notSaved: "Your phone couldn't save this reservation safely, so nothing was sent. Try again. If it keeps happening, restart the app.",
   signIn: "Your sign-in expired before we could confirm this booking. Sign in again and we'll check it straight away.",
+  // P0 (7 Dec): the database refused a new hold because another payment of this player may still take money (0130)
+  paymentInProgress: "A payment for another booking is still being checked, so nothing was reserved. Open your bookings and check that payment first, so you are never charged twice.",
 } as const;
 
 /**
@@ -304,7 +306,7 @@ export class PendingReservations {
     }
     if (r.kind === "refused") {
       if (this.live(o)) this.retry = null; // the database said no; a new tap is a new attempt
-      await this.settle(o, pending, { kind: "not-booked", userId: o.userId, sel, message: r.failure.message });
+      await this.settle(o, pending, { kind: "not-booked", userId: o.userId, sel, message: r.failure.reason === "payment_in_progress" ? MESSAGES.paymentInProgress : r.failure.message });
       return "sent";
     }
     // No answer: the booking may exist. The stored record keeps the later quiet time (if it is still this attempt's);

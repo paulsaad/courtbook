@@ -9,6 +9,7 @@
 -- Idempotency unchanged: a retry of an attempt that already reached the database (same p_token) returns that booking,
 -- checked before the price (it was made at the price that attempt accepted). Callers that send no expected price
 -- (older apps, the website until it adopts it) behave exactly as before.
+-- hold_slot also refuses a new hold while one of the player's payment attempts is unresolved ('payment_in_progress').
 -- The old signatures are dropped so PostgREST never sees two overloads (PGRST203).
 drop function if exists public.book_at_desk(uuid, timestamptz, timestamptz, uuid);
 drop function if exists public.hold_slot(uuid, uuid, timestamptz, timestamptz, uuid);
@@ -154,6 +155,13 @@ begin
   from bookings where player_id = v_player and status = 'pending' and court_id is not null;
   -- Refused HERE, holding the profile row and no court yet (0093, pilot; see its header)
   if deletion_requested(v_player) then raise exception 'account_closed'; end if;
+  -- 0130 (proposal, P0 payment uncertainty): never a new hold while one of this player's payment attempts may still
+  -- take money (starting/open). Without this, a new hold silently ended the earlier one and a second fee could be
+  -- paid while the first payment's outcome was unknown (Aux, P-19 on the local database).
+  if exists (select 1 from payment_attempts a join payments py on py.id = a.payment_id
+              where py.profile_id = v_player and a.status in ('starting', 'open')) then
+    raise exception 'payment_in_progress';
+  end if;
   perform lock_courts(coalesce(v_courts, array[p_court]));
 
   perform 1 from bookings where player_id = v_player and status = 'pending' for update;

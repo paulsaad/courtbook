@@ -79,7 +79,7 @@ export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
   "logout", "recover", "authorize", "callback", "settings", "health",
   // tables
-  "bookings", "club_media", "clubs", "courts", "match_messages", "matches", "notifications", "payments", "price_rules",
+  "bookings", "club_media", "clubs", "courts", "match_messages", "matches", "notifications", "payment_attempts", "payments", "price_rules",
   "profiles", "sports", "towns",
   // RPCs
   // M2 (0086) and M14 (0087–0089), added when #14 met #18/#19 in the release candidate

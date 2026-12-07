@@ -9,6 +9,8 @@ const mockRows: { booking: Record<string, unknown> | null; payment: Record<strin
 /** Rows of other bookings, by booking id (screen switching). */
 const mockOther = new Map<string, { booking: Record<string, unknown>; payment: Record<string, unknown> }>();
 const mockParams = { current: { id: "bk-1" } as Record<string, string> };
+// P0 (7 Dec): no other payment of this player is unresolved (the check itself: unresolvedPayment.test.tsx)
+jest.mock("../lib/unresolvedPayment", () => ({ ...jest.requireActual("../lib/unresolvedPayment"), unresolvedPayment: async () => ({ kind: "none" }) }));
 jest.mock("../lib/supabase", () => ({
   supabase: {
     rpc: jest.fn(async () => ({ data: null, error: null })),

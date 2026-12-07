@@ -840,3 +840,13 @@ describe("P0 price acceptance (7 Dec): the database refused because the price ch
     s.dispose();
   });
 });
+
+test("P0 payment uncertainty: a hold refused because another payment is unresolved says so (not the shared 'tap Pay again')", async () => {
+  const w = world();
+  const s = w.store();
+  await s.setUser("u1");
+  w.onReserve(async () => ({ kind: "refused", failure: { kind: "refused", message: "Your payment is already under way. If you paid, it will show here shortly; otherwise tap Pay again in a moment.", reason: "payment_in_progress" } }));
+  await s.submit({ ...sel(), mode: "fee_online", fee: 2 }, "u1");
+  expect(s.getState().outcome).toMatchObject({ kind: "not-booked", message: MESSAGES.paymentInProgress });
+  s.dispose();
+});
