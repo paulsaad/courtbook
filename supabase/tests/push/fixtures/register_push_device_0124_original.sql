@@ -1,7 +1,6 @@
--- Undo 0131: register_push_device as 0124 defined it (a token removes every other installation holding it). One
--- transaction. Rows paused as 'token_moved' stay paused until their own next registration (0124 does not re-enable
--- them on a heartbeat): run the update below only if Paul approves resuming them all at once.
---   update push_devices set disabled_at = null, disabled_reason = null where disabled_reason = 'token_moved';
+-- TEST FIXTURE, never a migration: register_push_device with 0124's ORIGINAL token rule (a token removed every other
+-- installation holding it, of any account), as reviewed before #352. push.sh CONTROL=tokendelete installs it to prove
+-- R12b sees the defect. 0124 itself now carries the corrected rule (folded in from 0131 at integration, 7 Dec).
 create or replace function register_push_device(p_installation uuid, p_token text, p_platform text, p_build text,
                                                 p_rotate boolean default false, p_current_secret text default null)
 returns jsonb

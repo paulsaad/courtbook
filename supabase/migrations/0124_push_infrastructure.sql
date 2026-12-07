@@ -305,8 +305,10 @@ create trigger push_forget_closing after insert or update of status on account_d
 --     longer exists (signed out online). Otherwise 'installation_bound': a delayed or replayed request of an older
 --     account can never take a newer account's binding (Paul, 7 Dec, 4.2 case 7). The phone recovers by sending its
 --     pending forget, or by passing the secret it holds.
---   * The same Expo token on another installation (a reinstall of the same app on the same phone) is removed: one
---     active row per token.
+--   * The same Expo token on another installation: the caller's OWN other installations are removed (a reinstall);
+--     another ACCOUNT's is only paused ('token_moved') and resumes on its own next registration. Folded in from 0131
+--     (#352, review §3, 7 Dec) at integration: 0124 is on no remote database, so it carries the corrected rule itself
+--     and the release sequence keeps 0123-0126 for 0.8.0 (allocation A).
 create or replace function register_push_device(p_installation uuid, p_token text, p_platform text, p_build text,
                                                 p_rotate boolean default false, p_current_secret text default null)
 returns jsonb
@@ -336,7 +338,20 @@ begin
   end if;
   bind := not found or not same_account or coalesce(p_rotate, false) or d.session_id is distinct from sess;
 
-  delete from push_devices where token = p_token and installation <> p_installation;   -- one row per token
+  -- 0131: the same Expo token on another installation. Possession of a token is not proof of anything (it is not a
+  -- secret the server issued), so it may never remove or take another ACCOUNT's registration:
+  --   * the caller's own other installations with this token (a reinstall by the same person): removed, as before;
+  --   * another account's installation with this token: NOT removed. Its delivery stops at once ('token_moved') and its
+  --     queued pushes are dropped, so that account's notices never reach the phone that now holds the token (a phone
+  --     reinstalled and signed in to another account). If that installation is still alive, its own next registration
+  --     (its session, or its secret) re-enables it and stops this one in turn: a stolen token can at most pause the
+  --     owner's pushes until its next heartbeat, never remove its binding or its account's right to it.
+  delete from push_devices where token = p_token and installation <> p_installation and profile_id = me;
+  with moved as (
+    update push_devices set disabled_at = now(), disabled_reason = 'token_moved'
+     where token = p_token and installation <> p_installation and profile_id <> me and disabled_at is null
+    returning installation)
+  delete from push_outbox o using moved where o.installation = moved.installation and o.status = 'pending';
   if bind then
     secret := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');   -- 64 hex, ~244 random bits
     insert into push_devices as x (installation, profile_id, secret_hash, binding_id, session_id, owner_since, bound_at, last_seen,
@@ -354,9 +369,10 @@ begin
       delete from push_outbox where installation = p_installation and profile_id <> me and status = 'pending';
     end if;
   else
+    -- 0131: a heartbeat from the proven installation (same account, same session) re-enables it after 'token_moved'
     update push_devices set last_seen = now(), token = p_token, platform = p_platform, build = p_build,
-                            disabled_at = case when disabled_reason = 'device_not_registered' and token <> p_token then null else disabled_at end,
-                            disabled_reason = case when disabled_reason = 'device_not_registered' and token <> p_token then null else disabled_reason end
+                            disabled_at = case when (disabled_reason = 'device_not_registered' and token <> p_token) or disabled_reason = 'token_moved' then null else disabled_at end,
+                            disabled_reason = case when (disabled_reason = 'device_not_registered' and token <> p_token) or disabled_reason = 'token_moved' then null else disabled_reason end
      where installation = p_installation;
   end if;
   insert into push_accounts as a (profile_id, g, dirty) values (me, 1, true)

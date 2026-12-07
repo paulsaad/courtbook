@@ -22,7 +22,7 @@ case "${CONTROL:-}" in
   takeover) fn register_push_device | sed 's/      raise exception '"'"'installation_bound'"'"';/      null;/' | $PSQL -q -d $T >/dev/null; echo "CONTROL: take-over without proof" ;;
   noclear)  fn push_prepare | sed 's/if dev.badge_sent is distinct from cnt or jsonb_array_length(items) > 0 then/if dev.badge_sent is distinct from cnt then/' | $PSQL -q -d $T >/dev/null; echo "CONTROL: sync only on a count change" ;;
   noguard)  fn push_mark_notices | sed 's/  exception when others then null;   -- never the user.s problem; the sweep re-derives//' | $PSQL -q -d $T >/dev/null; echo "CONTROL: no handler around the dirty mark" ;;
-  tokendelete) $PSQL -q -d $T -v ON_ERROR_STOP=1 -f supabase/rollback/0131_down.sql >/dev/null; echo "CONTROL: a token removes another account's registration (0124)" ;;
+  tokendelete) $PSQL -q -d $T -v ON_ERROR_STOP=1 -f supabase/tests/push/fixtures/register_push_device_0124_original.sql >/dev/null; echo "CONTROL: a token removes another account's registration (0124)" ;;
   *) echo "unknown CONTROL"; exit 2 ;;
 esac
 
