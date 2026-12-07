@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
+import { Alert, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,6 +22,7 @@ import { PendingReservationBanner } from "../../components/PendingReservation";
 import { clubsFromSlots, durationLabel, durationOptions, partOfDay, sameInstant, tilesFor } from "../../lib/courts";
 import { BEIRUT, clubSlotsSearch, money, tilePriceLabel, useActiveHold, useClubDaySlots, useClubPayment, useQuote, useTilePrices } from "../../lib/queries";
 import { FEE_PAYMENTS_ON } from "../../lib/payments";
+import { priceChangeText } from "../../lib/priceChange";
 import { afterReserve, reservableInApp } from "../../lib/feePayment";
 import { useSession } from "../../lib/session";
 import { useReservation } from "../../lib/reservation";
@@ -225,6 +226,8 @@ export default function Club() {
     return {
       key: selKey, mode: mode.data ?? "", clubId: club.id, clubName: club.name, timezone: club.timezone,
       courtId: court.id, courtName: court.name, date, start: tile.start, minutes: dur, price: livePrice ?? null,
+      // P0: the online fee shown with it (fee_online); the database checks both inside the reservation
+      fee: feeClub ? fee : null,
     };
   }
   function submitNow(forUser: string) {
@@ -278,6 +281,30 @@ export default function Club() {
     if (resume.key === selKey && myDetails.data && missingForBooking(myDetails.data).length === 0) submitNow(resume.userId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selKey, myDetails.data, meNow]));
+
+  // P0 price acceptance: the database refused because the price changed; nothing was booked. Ask once per new price;
+  // "Book at …" is a new reservation at exactly the amounts the database named (checked again inside the transaction).
+  const askedPrice = useRef<string | null>(null);
+  useEffect(() => {
+    const pc = res.priceChange;
+    if (!pc) { askedPrice.current = null; return; }
+    const k = `${pc.sel.key}|${pc.now.price}|${pc.now.fee}`;
+    if (askedPrice.current === k) return;
+    askedPrice.current = k;
+    const t = priceChangeText({ price: pc.sel.price, fee: pc.sel.fee, minutes: pc.sel.minutes }, pc.now);
+    Alert.alert(t.title, t.message, [
+      { text: "Not now", style: "cancel", onPress: () => res.clearPriceChange() },
+      { text: t.accept, onPress: () => {
+        res.clearPriceChange();
+        const who = latestUser.current;
+        if (!who) return;
+        const sel = { ...pc.sel, price: pc.now.price, fee: pc.sel.fee != null ? pc.now.fee : null };
+        seenPrice.current = sel.price;
+        void res.submit(sel, who);
+      } },
+    ], { cancelable: true, onDismiss: () => res.clearPriceChange() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [res.priceChange]);
 
   const atDesk = mode.data === "at_desk";
   // M12.4 fee_online (this build pays in the app): a $0 fee confirms at once like the desk; a fee needs payment.

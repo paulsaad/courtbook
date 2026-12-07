@@ -796,3 +796,47 @@ describe("review of #197 (round 4): recovery reads are the owner's own", () => {
     expect(s.getState().outcome).toBeNull();
   });
 });
+
+describe("P0 price acceptance (7 Dec): the database refused because the price changed", () => {
+  test("the accepted price (and fee) travel with the attempt; a refusal ends it with nothing pending and the new price named", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    w.onReserve(async () => ({ kind: "price_changed", now: { price: 60, fee: null }, checkedBy: "database" }));
+    await s.submit({ ...sel(), fee: null }, "u1");
+    expect(w.reserveCalls[0].expected).toEqual({ price: 45, fee: null });
+    const st = s.getState();
+    expect(st.pending).toBeNull();
+    expect(st.phase).toBe("idle");
+    expect(st.outcome).toMatchObject({ kind: "price-changed", now: { price: 60, fee: null } });
+    expect(w.disk.get(storageKey("u1"))).toBeUndefined();                // nothing left to recover: nothing was booked
+    s.dispose();
+  });
+  test("accepting is a NEW attempt (new token) at the new price; a second change is asked again; then booked", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    const answers: ReserveResult[] = [
+      { kind: "price_changed", now: { price: 60, fee: null }, checkedBy: "database" },
+      { kind: "price_changed", now: { price: 55, fee: null }, checkedBy: "database" },
+      { kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } },
+    ];
+    w.onReserve(async () => answers.shift()!);
+    await s.submit(sel(), "u1");
+    await s.submit({ ...sel(), price: 60 }, "u1");
+    expect(s.getState().outcome).toMatchObject({ kind: "price-changed", now: { price: 55 } });
+    await s.submit({ ...sel(), price: 55 }, "u1");
+    expect(w.reserveCalls.map((a) => [a.token, a.expected?.price])).toEqual([["tok-1", 45], ["tok-2", 60], ["tok-3", 55]]);
+    expect(s.getState().outcome).toMatchObject({ kind: "booked", bookingId: "b1" });
+    s.dispose();
+  });
+  test("a price unknown on screen sends no expected price (the Reserve button is off then; never a guessed amount)", async () => {
+    const w = world();
+    const s = w.store();
+    await s.setUser("u1");
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
+    await s.submit({ ...sel(), price: null }, "u1");
+    expect(w.reserveCalls[0].expected).toBeUndefined();
+    s.dispose();
+  });
+});

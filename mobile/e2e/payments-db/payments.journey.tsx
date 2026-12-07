@@ -347,3 +347,38 @@ test("UI the payment screen on the real database: after a lost Pay answer it ope
   expect(await booking(h.bookingId)).toBe("confirmed");
   expect((await attempts(h.paymentId)).length).toBe(1);
 });
+
+test("P-17 P0 the booking fee changes between seeing and reserving: no hold and no payment row until the new fee is accepted; then the payment asks exactly that fee", async () => {
+  signIn(P(5));
+  await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 3 });
+  try {
+    const d = new Date(Date.now() + 2 * 3600_000 + 12 * 86400_000).toISOString().slice(0, 10);
+    const start = new Date(`${d}T21:00:00+02:00`), end = new Date(start.getTime() + 3600_000);
+    const before = (await dbRows(`payments?profile_id=eq.${P(5)}&select=id`)).length;
+    const r = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(1), start, end, expected: { price: 30, fee: 2 } }, { auth: { token: token(P(5)) } });
+    expect(r).toMatchObject({ kind: "price_changed", now: { price: 30, fee: 3 } });
+    expect((await dbRows(`payments?profile_id=eq.${P(5)}&select=id`)).length).toBe(before);           // no payment row
+    expect(await dbRows(`bookings?court_id=eq.${COURT(1)}&start_at=eq.${encodeURIComponent(start.toISOString())}&select=id`)).toEqual([]);
+    const ok = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(1), start, end, expected: { price: 30, fee: 3 } }, { auth: { token: token(P(5)) } });
+    expect(ok.kind).toBe("reserved");
+    const pid = (ok as { value: { paymentId: string } }).value.paymentId;
+    const [p] = await dbRows<{ fee_usd: number; total_usd: number; amount_usd: number }>(`payments?id=eq.${pid}&select=fee_usd,total_usd,amount_usd`);
+    expect([Number(p.fee_usd), Number(p.total_usd), Number(p.amount_usd)]).toEqual([3, 3, 0]);      // online: the fee only; the court at the club
+    const st = await app(phone()).start(P(5), (ok as { value: { bookingId: string } }).value.bookingId, pid);
+    const att = (st as { url: string }).url.split("/").pop()!;
+    const [a] = await dbRows<{ amount_usd: number }>(`payment_attempts?id=eq.${att}&select=amount_usd`);
+    expect(Number(a.amount_usd)).toBe(3);
+  } finally { await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 2 }); }
+});
+
+test("P-18 P0 the club changes its payment model between seeing and reserving: refused by name, nothing created", async () => {
+  signIn(P(6));
+  await serviceUpdate("clubs", `id=eq.${CLUB}`, { payment_mode: "at_desk" });
+  try {
+    const d = new Date(Date.now() + 2 * 3600_000 + 12 * 86400_000).toISOString().slice(0, 10);
+    const start = new Date(`${d}T20:00:00+02:00`);
+    const r = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(2), start, end: new Date(start.getTime() + 3600_000), expected: { price: 30, fee: 2 } }, { auth: { token: token(P(6)) } });
+    expect(r).toMatchObject({ kind: "refused", failure: { reason: "wrong_payment_mode" } });
+    expect(await dbRows(`bookings?court_id=eq.${COURT(2)}&start_at=eq.${encodeURIComponent(start.toISOString())}&select=id`)).toEqual([]);
+  } finally { await serviceUpdate("clubs", `id=eq.${CLUB}`, { payment_mode: "fee_online" }); }
+});

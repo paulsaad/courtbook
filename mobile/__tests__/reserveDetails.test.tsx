@@ -33,8 +33,10 @@ jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/myProfile", () => ({ ...jest.requireActual("../lib/myProfile"), useMyProfile: () => mockProfile }));
 jest.mock("../lib/clubInfo", () => ({ useClubInfo: () => ({ data: undefined, isRefetching: false, refetch: jest.fn() }) }));
 jest.mock("../lib/reservation", () => ({
-  useReservation: (o: unknown) => { mockResOpts.current = o as never; return { locked: false, pending: null, phase: "idle", problem: null, blockedBy: null, clearProblem: jest.fn(), submit: mockSubmit, check: jest.fn() }; },
+  useReservation: (o: unknown) => { mockResOpts.current = o as never; return { priceChange: mockPriceChange.current, clearPriceChange: mockClearPrice, locked: false, pending: null, phase: "idle", problem: null, blockedBy: null, clearProblem: jest.fn(), submit: mockSubmit, check: jest.fn() }; },
 }));
+const mockPriceChange: { current: unknown } = { current: null };
+const mockClearPrice = jest.fn();
 const mockResOpts: { current: { onReserved: (id: string, status: string) => void } | null } = { current: null };
 jest.mock("../components/game/ClubGames", () => ({ ClubGames: () => null }));
 const mockRules = { slot: 30, min: 30, max: 180, free: 240 };
@@ -239,5 +241,30 @@ describe("after Reserve: the confirmation is told the price the player saw (§1,
     router.replace.mockClear();
     await act(async () => { mockResOpts.current!.onReserved("bk-1", "confirmed"); });
     expect(router.replace).toHaveBeenCalledWith({ pathname: "/booking/[id]", params: { id: "bk-1", new: "1", seen: "20" } });
+  });
+});
+
+
+describe("P0: the database refused because the price changed (nothing booked)", () => {
+  it("asks once with both amounts; 'Book at $40' submits the same selection at exactly $40; 'Not now' books nothing", async () => {
+    const { Alert } = jest.requireActual("react-native") as typeof import("react-native");
+    const seen: { title: string; message?: string; buttons: { text?: string; onPress?: () => void }[] }[] = [];
+    const spy = jest.spyOn(Alert, "alert").mockImplementation((title, message, buttons) => { seen.push({ title: String(title), message: message ?? undefined, buttons: (buttons ?? []) as never }); });
+    const chosen = { key: "k1|x|60", mode: "at_desk", clubId: "c1", clubName: "Test Club", timezone: "Asia/Beirut", courtId: "k1", courtName: "Court 1", date: "2030-01-15", start: day(8), minutes: 60, price: 25, fee: null };
+    mockPriceChange.current = { sel: chosen, now: { price: 40, fee: 0 } };
+    const r = await show();
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(seen[0].title).toBe("The price has changed");
+    expect(seen[0].message).toBe("The court now costs $40 for 60 min (it was $25). Nothing has been booked yet.");
+    await r.rerender(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><Club /></SafeAreaProvider>);
+    expect(seen).toHaveLength(1);                                         // asked once per new price, not on every render
+    mockSubmit.mockClear();
+    await act(async () => { seen[0].buttons.find((b) => b.text === "Not now")!.onPress!(); });
+    expect(mockSubmit).not.toHaveBeenCalled();
+    expect(mockClearPrice).toHaveBeenCalled();
+    await act(async () => { seen[0].buttons.find((b) => b.text === "Book at $40")!.onPress!(); });
+    expect(mockSubmit).toHaveBeenCalledWith({ ...chosen, price: 40, fee: null }, "me");
+    mockPriceChange.current = null;
+    spy.mockRestore();
   });
 });
