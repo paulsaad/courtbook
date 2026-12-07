@@ -233,7 +233,8 @@
           "defaultChannel": "games",
           "enableBackgroundRemoteNotifications": false
         }
-      ]
+      ],
+      "./plugins/withoutIosBackgroundFetch"
     ],
     "extra": {
       "eas": {

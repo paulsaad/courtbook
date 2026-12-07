@@ -27,9 +27,9 @@ import { onScreen } from "./onScreen";
  *  - Three Android channels (Messages, Games, Bookings), named so the phone's settings read well.
  */
 export const ANDROID_CHANNELS = [
-  { id: "messages", name: "Messages" },
-  { id: "games", name: "Games" },
-  { id: "bookings", name: "Bookings" },
+  { id: "messages", name: "Messages", description: "New messages in your game chats." },
+  { id: "games", name: "Games", description: "Join requests and changes to games you organise or play in." },
+  { id: "bookings", name: "Bookings", description: "Confirmations, changes and cancellations of your court bookings." },
 ] as const;
 const BADGE_TASK = "matchslot-badge-sync";
 
@@ -76,6 +76,17 @@ export async function registerNow(): Promise<void> {
   if ((r.kind === "bound" || r.kind === "heartbeat") && isCurrentOwner(owner)) await applyBadge(r.badge, r.g, owner.userId);
 }
 
+/**
+ * A push received while the app is in front: whether to show it, and (for this account's notice or chat) a fresh count
+ * read. The same function serves the native handler and the test-build diagnostics (lib/push/diagnostics.ts).
+ */
+export function onForeground(data: unknown, me: string | null, refresh: () => void): boolean {
+  const p = parsePush(data);
+  const show = showInForeground(p, me, { chat: onScreen.chat(), game: onScreen.game() });
+  if (p && p.t !== "r" && p.p === me) refresh();       // the counts are the server's: read again
+  return show;
+}
+
 /** A sync (also from the Android background task): for the current account only; the badge if newer, the clears always. */
 export async function onSync(data: unknown, me: string | null): Promise<void> {
   const p = parsePush(data);
@@ -114,12 +125,10 @@ export function PushRoot(): null {
     const n = notifications();
     if (!n || !nativePush.available()) return;
     void device.retryPendingForget();
-    if (Platform.OS === "android") for (const c of ANDROID_CHANNELS) void n.setNotificationChannelAsync(c.id, { name: c.name, importance: n.AndroidImportance.HIGH }).catch(() => {});
+    if (Platform.OS === "android") for (const c of ANDROID_CHANNELS) void n.setNotificationChannelAsync(c.id, { name: c.name, description: c.description, importance: n.AndroidImportance.HIGH, showBadge: true }).catch(() => {});
     n.setNotificationHandler({
       handleNotification: async (notice) => {
-        const p = parsePush(notice.request.content.data);
-        const show = showInForeground(p, meRef.current, { chat: onScreen.chat(), game: onScreen.game() });
-        if (p && p.t !== "r" && p.p === meRef.current) refreshCounts(qc);       // the counts are the server's: read again
+        const show = onForeground(notice.request.content.data, meRef.current, () => refreshCounts(qc));
         return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
       },
     });

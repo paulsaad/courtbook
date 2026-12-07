@@ -28,6 +28,11 @@ import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
 import { ConnectApple } from "../../components/ConnectApple";
 import { ConnectionLog } from "../../components/ConnectionLog";
+// Emulator test builds only: the module is required behind a build-time constant written INLINE (an imported flag would
+// not be folded by Metro), so release bundles never contain it
+// (scripts/check-release-excludes.sh).
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const PushDiagnosticsPanel: typeof import("../../components/PushDiagnosticsPanel").PushDiagnosticsPanel | null = process.env.EXPO_PUBLIC_E2E === "1" ? require("../../components/PushDiagnosticsPanel").PushDiagnosticsPanel : null;
 import { KeyboardAware } from "../../components/KeyboardAware";
 import { ProfilePhotoHeader } from "../../components/ProfilePhoto";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
@@ -273,6 +278,7 @@ export default function Profile() {
                   onPress={() => { sendPrivacyProbe(); setProbeSent(true); }}
                 />
                 <Button label="Crash the app (native test)" variant="secondary" onPress={crashNatively} />
+                {PushDiagnosticsPanel && <PushDiagnosticsPanel me={session.status === "signed-in" ? session.session.user.id : null} />}
               </>
             )}
           </View>

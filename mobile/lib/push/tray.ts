@@ -78,6 +78,10 @@ export function setAccount(account: string | null): void {
   }
 }
 export function trayAccount(): string | null { return state.account; }
+/** For diagnostics and tests: the tray's own record (no notification content). */
+export function traySnapshot(): { account: string | null; written: number; accepted: number } {
+  return { account: state.account, written: state.written, accepted: state.accepted };
+}
 
 /**
  * Apply a badge for `account` only if its generation is newer than the last one written for that account (or equal
