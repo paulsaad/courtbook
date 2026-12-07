@@ -8,6 +8,7 @@ import { NOTICES_READ_EVENT } from "@/lib/noticeRead";
 import { NOTICES_CHANGED_EVENT, pollWhileVisible, watchOwnNotices } from "@/lib/liveNotices";
 import { IconBell, IconCalendar, IconChat, IconChevronDown, IconCourt, IconHome, IconUser, IconUsers } from "./Icons";
 import { countLabel, readNoticeCounts, type NoticeCounts } from "@/lib/noticeCounts";
+import { foldedReader } from "@/lib/foldedRead";
 import { BarLockup } from "./Brand";
 import { initialsOf } from "@/lib/initials";
 
@@ -68,35 +69,43 @@ export default function TabBar() {
   useEffect(() => {
     const supabase = createClient();
     let alive = true;
-    const load = () => {
+    // returns false only for a failed count read (the folded reader then retries once after 5 s)
+    const read = (): Promise<boolean> => {
       const n = ++latest.current;
       const current = () => alive && n === latest.current;
       return supabase.auth.getUser().then(async ({ data: { user } }) => {
-        if (!current()) return;
+        if (!current()) return true;
         setSignedIn(!!user);
         const id = user?.id ?? null;
         if (id !== shownFor.current) { shownFor.current = id; setCounts({ notices: 0, messages: 0 }); setAccount(user ? { id: user.id, email: user.email ?? "", name: null } : null); }
-        if (!user) return;
+        if (!user) return true;
         const [countRes, me] = await Promise.all([
           readNoticeCounts(supabase as never, user.id),
           // the account menu's name and initials; a failed read keeps what is shown for THIS account (never blocks the bar)
           (async () => { try { return await supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(); } catch { return null; } })(),
         ]);
-        if (!current() || shownFor.current !== user.id) return;
+        if (!current() || shownFor.current !== user.id) return true;
         if (countRes) setCounts(countRes);   // a failed read keeps what is shown
-        const read = me as { data?: { name?: string | null } | null; error?: unknown } | null;
-        if (read && !read.error && read.data !== undefined) setAccount({ id: user.id, email: user.email ?? "", name: read.data?.name ?? null });
-      }, () => {});
+        const named = me as { data?: { name?: string | null } | null; error?: unknown } | null;
+        if (named && !named.error && named.data !== undefined) setAccount({ id: user.id, email: user.email ?? "", name: named.data?.name ?? null });
+        return !!countRes;
+      }, () => false);
     };
-    void load();
+    // 0.8.0 (plan §2.4 item 4): every trigger below goes through one folded reader: at most one read in flight, one
+    // follow-up for a burst, one retry after 5 s on failure (never stacked)
+    const folded = foldedReader(read);
+    const load = () => folded.trigger();
+    load();
     // H18: the counts are read again when the page is shown again (notices read or received on another device) and
     // when a game page or the chat has just marked something read (H11). Review of #285 (finding 3): also while the
     // page stays open in the foreground: a Realtime change to the player's own notices, and a poll every 30 s while
     // visible (a chat message in an already-unread conversation writes no notice; Realtime may be off). Hidden: none.
-    const stopPoll = pollWhileVisible(() => void load());
+    // 0.8.0: also when the browser comes back online, and when Realtime (re)joins (SUBSCRIBED, via NOTICES_CHANGED_EVENT).
+    const stopPoll = pollWhileVisible(() => load());
     window.addEventListener(NOTICES_READ_EVENT, load);
     window.addEventListener(NOTICES_CHANGED_EVENT, load);
-    return () => { alive = false; stopPoll(); window.removeEventListener(NOTICES_READ_EVENT, load); window.removeEventListener(NOTICES_CHANGED_EVENT, load); };
+    window.addEventListener("online", load);
+    return () => { alive = false; folded.stop(); stopPoll(); window.removeEventListener(NOTICES_READ_EVENT, load); window.removeEventListener(NOTICES_CHANGED_EVENT, load); window.removeEventListener("online", load); };
   }, [path]);
   // Realtime invalidation for the account shown (re-subscribed only when the account changes, not on every page)
   const liveFor = account?.id ?? null;

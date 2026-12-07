@@ -45,6 +45,49 @@ photo kinds open the profile; anything else is shown but not a link. The destina
 Read state lives on the server, so another device shows it after its next refresh. Until 0115 is applied (PGRST202), keep
 the website's current method (select this game's unread ids, then `mark_notifications_read`).
 
+## 3a. Read rules (0.8.0; plan §2.2–§2.4). Both clients follow these, and their tests cite this section
+
+**Superseded:** the table above describes 0115-era calls. From 0.8.0 no client marks a notice read because a screen
+was opened or rendered.
+
+1. **Marked only when seen.** A notice is marked read only when the content it is about has been on screen. That means:
+   - at least half of it visible (for content taller than the window: filling half the window);
+   - for about 1 s without interruption;
+   - the page or app in the foreground;
+   - the browser or phone signed in to the account the screen was opened for, re-checked before each send.
+2. **Which content shows which notice (game page):**
+
+   | Kinds | Content |
+   |---|---|
+   | `join_request` | that requester's row in the requests (matched by `actor_id`) |
+   | `join_accepted`, `join_declined`, `player_removed` | the player's status (website: the game's header card) |
+   | `player_joined`, `player_left`, `match_full_waiting` | the players section |
+   | `match_cancelled` | the cancellation (website: the header card of a cancelled game) |
+   | `booking_moved`, `booking_unlinked`, `court_resolved`, `court_lost` | the court and time (website: the header card) |
+
+   Any other kind is never marked by the game page: only when its own row is seen in the list (Bell, Activity). A new kind
+   gets a row here, with a test, first. The chat view of a game (opened from Messages) marks none of the game's notices.
+3. **Lists** (website Bell page, app Activity): only rows that were on screen. Opening the list clears nothing else.
+4. **Exact versions:**
+   - every mark is `mark_notices_read_v(p_items [{id, rev}], p_read_via)`, with the version shown;
+   - a version refreshed since is returned as `stale` and stays unread;
+   - a timer is bound to its (id, rev).
+5. **Cancelled at once by:** hiding, blur or background, scrolling away, navigation or unmount, and sign-out or an account
+   change. A return starts from zero.
+6. **Bounded:**
+   - marks are batched and single-flight;
+   - a failure is retried at 2, 8 and 30 s while active, then waits for the next trigger (shown again, or the page active
+     again).
+7. **Provenance (0124):** `p_read_via` is one of `web-game`, `web-bell`, `app-game`, `app-booking`, `app-activity`.
+8. **Counts:**
+   - one read of `unread_notice_counts()` for both numbers;
+   - triggered by a return to the foreground, coming back online, Realtime SUBSCRIBED or a change, a local mark, and the 30 s
+     poll;
+   - folded: one read in flight, one follow-up for a burst;
+   - a failure keeps the last counts and is retried once after 5 s.
+
+Website implementation: `src/lib/seen/` (rules and engine), `src/components/seen/Seen.tsx`, `src/lib/foldedRead.ts`.
+
 ## 4. Guarantees (tested)
 - A player sees and changes only their own notices; no client can create a notice or change its text (only `read_at`).
 - The player's own action (book, cancel, release) never notifies them.

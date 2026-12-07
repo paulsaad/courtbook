@@ -7,8 +7,8 @@ import { isMalformedId } from "@/lib/ids";
 import { nowMs } from "@/lib/time";
 import MatchActions from "./MatchActions";
 import MatchChat from "./MatchChat";
-import NoticesRead from "./NoticesRead";
-import { markGameNoticesRead } from "@/lib/noticeRead";
+import { SeenProvider, SeenZone } from "@/components/seen/Seen";
+import { gameNoticeZones } from "@/lib/seen/readRules";
 import { loadThread } from "@/lib/chatRead";
 import { CHAT_VIEW } from "@/lib/conversations";
 import { type MatchRow } from "@/components/MatchBoard";
@@ -45,9 +45,15 @@ export default async function MatchPage({ params, searchParams }: { params: Prom
     supabase.from("sports").select("name_en").eq("code", m.sport).maybeSingle(),   // the catalogue's name, even if since deactivated
     supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(),
   ]), "this game");
-  // H11: opening this game marks only this game's own unread notices read (never every notice). Opening its CHAT
-  // (from Messages: ?view=chat) marks none of them (review of #285, finding 7: Bell and Messages stay independent).
-  const marked = chatView ? [] : await markGameNoticesRead(supabase as never, user.id, id);
+  // 0.8.0 read rules (plan §2.2, §2.4): rendering this page marks NOTHING. It only reads this game's unread non-chat
+  // notices (exact versions), and each is marked by the browser once the content it is about has been on screen
+  // (SeenZone): a join request by its requester's row, a status change by the header, and so on. A failed read only
+  // means nothing can be marked on this visit; it never stops the page.
+  const unreadRes = await supabase.from("notifications").select("id, rev, kind, actor_id").eq("profile_id", user.id).eq("match_id", id)
+    .neq("kind", "match_message").is("read_at", null).then((r) => r, () => ({ data: null, error: true }));
+  // Opened as a CHAT (from Messages: ?view=chat), the page marks none of the game's notices, even when seen (review of
+  // #285, finding 7: the Bell and Messages stay independent).
+  const seenZones = chatView ? {} : gameNoticeZones(unreadRes.error ? [] : unreadRes.data);
   // Photos are optional and must never stop the page: before the photo schema exists this call fails, and the list
   // stays exactly as it was (no avatars at all). Once it exists, a player without a visible photo shows initials.
   const { data: photoRows, error: photoError } = await supabase.rpc("match_photo_versions", { p_match: id }).then((r) => r, () => ({ data: null, error: true }));
@@ -57,12 +63,14 @@ export default async function MatchPage({ params, searchParams }: { params: Prom
   const accepted = participants.filter((p) => p.status === "accepted");
 
   return (
+    <SeenProvider userId={user.id} readVia="web-game" byZone={seenZones}>
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-24">
       <div className="flex justify-between text-sm"><Link href="/play" className="text-muted">‹ Find a game</Link><Link href={`/club/${m.club_slug}/matches`} className="font-semibold text-turf">Club games ›</Link></div>
-      <NoticesRead marked={marked.join(",")} />
       <h1 className="sr-only">Game</h1>
-      <GameHero m={m} tz={tz} sportName={(sportRow as { name_en?: string } | null)?.name_en} />
-      <section className="rounded-2xl border border-grid bg-white p-4">
+      <SeenZone zones={["status", "court", ...(m.status === "cancelled" ? ["cancelled"] : [])]}>
+        <GameHero m={m} tz={tz} sportName={(sportRow as { name_en?: string } | null)?.name_en} />
+      </SeenZone>
+      <SeenZone as="section" zones={["players"]} className="rounded-2xl border border-grid bg-white p-4">
         <h2 className="mb-2 font-medium">Players {m.joined + 1}/{m.players_needed + 1}</h2>
         {accepted.length > 0 ? (
           <ul className="divide-y divide-grid text-sm">
@@ -76,10 +84,11 @@ export default async function MatchPage({ params, searchParams }: { params: Prom
         ) : (
           <p className="text-sm text-muted">{m.join_mode === "approval" ? "Ask to join; the organiser approves." : "Join to see who's playing."}</p>
         )}
-      </section>
+      </SeenZone>
       <MatchActions m={m} participants={participants} hasName={!!(me as { name?: string | null } | null)?.name} />
       {member && m.status !== "cancelled" && <div id="chat" className="scroll-mt-24"><MatchChat matchId={id} meId={user.id} tz={tz} finished={finished} hidden={!!hidden} hasName={!!(me as { name?: string | null } | null)?.name} initial={(msgs ?? []) as { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted?: boolean }[]} /></div>}
     </main>
+    </SeenProvider>
   );
 }
 
