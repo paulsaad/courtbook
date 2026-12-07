@@ -10,11 +10,11 @@ select format('f1%s-0000-4000-8000-%s', lpad(i::text, 6, '0'), lpad(i::text, 12,
 update profiles set name = 'Synthetic ' || case when id = 'f0000000-0000-4000-8000-0000000000f0' then 'Perf' else 'F' || right(id::text, 2) end,
        rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
  where id::text like 'f%-0000-4000-8000-%';
--- clubs (minus the two the journey seeds made), 6 courts each over 3 sports, one price rule
+-- N perf clubs (on top of the journey seeds' 2 fixture clubs), 6 courts each over 3 sports, one price rule
 insert into clubs (id, name, slug, payment_mode, timezone, cancel_cutoff_hours)
 select format('ca%s-0000-4000-8000-%s', lpad(i::text, 6, '0'), lpad(i::text, 12, '0'))::uuid, 'Perf Club ' || lpad(i::text, 3, '0'),
        'perf-club-' || i, 'at_desk', 'Asia/Beirut', 6
-  from generate_series(1, greatest(:clubs - 2, 0)) i;
+  from generate_series(1, :clubs) i;
 insert into courts (club_id, name, sport)
 select c.id, 'Court ' || n, (array['padel','padel','tennis','tennis','squash','badminton'])[n]::sport
   from clubs c, generate_series(1, 6) n where c.slug like 'perf-club-%';
@@ -29,11 +29,11 @@ select ct.club_id, ct.id, 'f0000000-0000-4000-8000-0000000000f0',
        (current_date - i + time '18:00') at time zone 'Asia/Beirut', (current_date - i + time '19:30') at time zone 'Asia/Beirut',
        (array['confirmed','confirmed','confirmed','cancelled','no_show'])[1 + i % 5]::booking_status, 'app', 25, 0
   from generate_series(1, 300) i
-  join lateral (select id, club_id from courts where club_id::text like 'ca%' order by id offset (i % 50) limit 1) ct on true;
+  join lateral (select id, club_id from courts where club_id::text like 'ca%' order by id offset (i % least(50, (select count(*) from courts where club_id::text like 'ca%')::int)) limit 1) ct on true;
 -- 60 open games over the next days by F01..F40, and G30: P's 30-player game (29 others accepted)
 insert into matches (id, club_id, sport, organizer_id, start_at, end_at, players_needed, join_mode, note)
 select format('9a%s-0000-4000-8000-%s', lpad(i::text, 6, '0'), lpad(i::text, 12, '0'))::uuid,
-       (select id from clubs where slug like 'perf-club-%' order by slug offset (i % greatest(:clubs - 2, 1)) limit 1), 'padel',
+       (select id from clubs where slug like 'perf-club-%' order by slug offset (i % greatest(:clubs, 1)) limit 1), 'padel',
        format('f1%s-0000-4000-8000-%s', lpad((1 + i % 40)::text, 6, '0'), lpad((1 + i % 40)::text, 12, '0'))::uuid,
        (current_date + 1 + i % 10 + time '19:00') at time zone 'Asia/Beirut', (current_date + 1 + i % 10 + time '20:30') at time zone 'Asia/Beirut',
        3, 'open', 'Perf game ' || i

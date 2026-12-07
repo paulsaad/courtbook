@@ -21,7 +21,8 @@ const q = (data: unknown, refetch: jest.Mock) => ({ data, isPending: false, isEr
 jest.mock("../lib/playing", () => ({ usePlayingPrefs: () => q({ asked: true, areas: [{ governorate: "north", district: "batroun", town: null, label: "Batroun" }], last: null }, mockRefetch.prefs) }));
 jest.mock("../lib/games", () => ({ ...jest.requireActual("../lib/games"), useAreas: () => ({ data: [] }), useOpenGames: () => q([], mockRefetch.games) }));
 jest.mock("../lib/bookings", () => ({ ...jest.requireActual("../lib/bookings"), useAgenda: () => q([], mockRefetch.agenda) }));
-jest.mock("../lib/queries", () => ({ ...jest.requireActual("../lib/queries"), useDaySlots: () => q([], mockRefetch.slots) }));
+// Home's free-today count comes from club_discovery (perf, 7 Dec), not every club's slots
+jest.mock("../lib/clubDirectory", () => ({ ...jest.requireActual("../lib/clubDirectory"), useHomeDirectory: () => q([], mockRefetch.slots) }));
 
 import { StyleSheet } from "react-native";
 import { act, render, screen, within } from "@testing-library/react-native";

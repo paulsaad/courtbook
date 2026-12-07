@@ -16,7 +16,8 @@ import { PendingReservationBanner } from "../../components/PendingReservation";
 import { AreasQuestionCard, YourClubsRow } from "../../components/HomeExtras";
 import { useSession } from "../../lib/session";
 import { splitAgenda, useAgenda } from "../../lib/bookings";
-import { BEIRUT, useDaySlots } from "../../lib/queries";
+import { BEIRUT } from "../../lib/queries";
+import { freeToday, useHomeDirectory } from "../../lib/clubDirectory";
 
 import { usePlayingPrefs } from "../../lib/playing";
 import { useAreas, useOpenGames } from "../../lib/games";
@@ -120,14 +121,15 @@ export default function Home() {
   const insets = useSafeAreaInsets(); // no header on Home: the brand row is the top of the screen
   const userId = session.status === "signed-in" ? session.session.user.id : null;
   const today = todayIn(BEIRUT);
-  const slots = useDaySlots(today, null);
+  const slots = useHomeDirectory();   // one light row per club (not every club's slots: perf 7 Dec)
   const agenda = useAgenda(!!userId);
   // Shared with the sections below (the same cached queries), so pull-to-refresh renews them too.
   const games = useOpenGames(DEFAULT_FILTERS, { signedIn: !!userId });
   const prefs = usePlayingPrefs(userId);
 
-  const sports = [...new Set((slots.data ?? []).map((r) => r.court_sport))];
-  const clubsToday = new Set((slots.data ?? []).map((r) => r.club_id)).size;
+  const summary = freeToday(slots.data, today, BEIRUT);
+  const sports = summary.sports;
+  const clubsToday = summary.clubs;
   const next = agenda.data ? splitAgenda(agenda.data.filter((r) => r.kind === "booking" && r.status === "confirmed")).upcoming[0] : undefined;
 
   // the spinner shows for a pull only, not for the reads Home makes by itself (lib/pullRefresh.ts)
@@ -148,7 +150,7 @@ export default function Home() {
         <Text style={styles.bookTitle} accessibilityRole="header">Book a court</Text>
         <Text style={styles.bookSub}>
           {slots.isSuccess
-            ? clubsToday > 0 ? `Free times today at ${clubsToday} ${clubsToday === 1 ? "club" : "clubs"}` : "Nothing free today. See the coming days."
+            ? clubsToday > 0 ? `Free times today at ${summary.capped ? `${clubsToday}+` : clubsToday} ${clubsToday === 1 && !summary.capped ? "club" : "clubs"}` : "Nothing free today. See the coming days."
             : "Free times, today and the coming days"}
         </Text>
         {sports.length > 0 && (

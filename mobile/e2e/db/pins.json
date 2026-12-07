@@ -147,6 +147,38 @@
     "pr": 314,
     "sha": "449909b6dfe7235c44ab358b5399d219e67a213f"
    }
+  ],
+  "0126slots": [
+   {
+    "file": "supabase/migrations/0123_booking_confirmations.sql",
+    "pr": 314,
+    "sha": "449909b6dfe7235c44ab358b5399d219e67a213f"
+   },
+   {
+    "file": "supabase/migrations/0124_push_infrastructure.sql",
+    "pr": 314,
+    "sha": "449909b6dfe7235c44ab358b5399d219e67a213f"
+   },
+   {
+    "file": "supabase/migrations/0125_m1_expand.sql",
+    "pr": 314,
+    "sha": "449909b6dfe7235c44ab358b5399d219e67a213f"
+   },
+   {
+    "file": "supabase/migrations/0126_m1_restrict.sql",
+    "pr": 314,
+    "sha": "449909b6dfe7235c44ab358b5399d219e67a213f"
+   },
+   {
+    "file": "mobile/e2e/db/proposals/quote-prices-batch.proposal.sql",
+    "local": true,
+    "pr": "proposal for Main (perf campaign)"
+   },
+   {
+    "file": "mobile/e2e/db/proposals/club-slots-p-club.proposal.sql",
+    "local": true,
+    "pr": "proposal for Main (perf campaign)"
+   }
   ]
  },
  "_proposals": "Stages ending in 'fix' add a LOCAL proposal file after Main's pinned files: they show what the app needs, they are not Main's code.",
