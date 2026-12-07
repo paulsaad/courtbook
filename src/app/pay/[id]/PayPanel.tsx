@@ -26,10 +26,15 @@ type Props = {
  *  or one this page does not know) keeps the request key, so the next tap asks about the same attempt. */
 const FINISHED = new Set(["succeeded", "failed", "expired"]);
 
-/** What the latest fee attempt came to, in the player's words (null: nothing worth saying). */
-export function attemptNotice(a: Props["lastAttempt"], left: number): string | null {
+/** What the latest fee attempt came to, in the player's words (null: nothing worth saying).
+ *  `ended`: the hold is over (expired, released or closed). Then no attempt can be made on it (start_payment_attempt
+ *  refuses hold_expired), so "try again" is never offered; and an attempt still unresolved can no longer confirm this
+ *  booking: if its money arrives it is owed back (§2, 7 Dec; simulator S25–S27). Same rule as the app's payView. */
+export function attemptNotice(a: Props["lastAttempt"], left: number, ended = false): string | null {
   if (!a) return null;
-  const again = left > 0 ? ` You can try again (${left} ${left === 1 ? "try" : "tries"} left).` : " No tries left for this hold: pick the slot again if it is still free.";
+  const again = ended ? "" : left > 0 ? ` You can try again (${left} ${left === 1 ? "try" : "tries"} left).` : " No tries left for this hold: pick the slot again if it is still free.";
+  if (ended && (a.status === "starting" || a.status === "open"))
+    return "We're still checking that payment with the provider. The hold has ended, so it can no longer confirm this booking: if the payment went through, the fee will be refunded.";
   // 0109 (M1 review S3): "did not go through" only when the provider itself said so, or it was never sent to it;
   // CourtBook's own timeout (unknown_timeout, or no reason recorded) may still turn out to have taken the money
   if ((a.status === "failed" || a.status === "expired") && ["provider_failed", "provider_expired", "abandoned"].includes(a.endReason ?? ""))
@@ -127,8 +132,8 @@ export default function PayPanel(p: Props) {
         <div className="mt-2 flex justify-between border-t border-grid pt-3 text-base font-semibold"><span>Total</span><span>${p.total.toFixed(2)}</span></div>
       </div>
       )}
-      {p.feeOnly && !error && attemptNotice(p.lastAttempt ?? null, p.attemptsLeft ?? 0) && (
-        <p className="rounded-lg bg-paper px-3 py-2 text-sm">{attemptNotice(p.lastAttempt ?? null, p.attemptsLeft ?? 0)}</p>
+      {p.feeOnly && !error && attemptNotice(p.lastAttempt ?? null, p.attemptsLeft ?? 0, expired) && (
+        <p className="rounded-lg bg-paper px-3 py-2 text-sm">{attemptNotice(p.lastAttempt ?? null, p.attemptsLeft ?? 0, expired)}</p>
       )}
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
