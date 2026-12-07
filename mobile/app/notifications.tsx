@@ -3,7 +3,7 @@ import { AppState, Linking, ScrollView, StyleSheet, Switch, View } from "react-n
 import { Stack } from "expo-router";
 import { Text } from "../components/Text";
 import { Button } from "../components/Button";
-import { ErrorState, Loading } from "../components/StateView";
+import { Empty, ErrorState, Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
 import { nativePush } from "../lib/push/native";
@@ -36,6 +36,8 @@ export default function Notifications() {
 
   const page = (body: ReactNode) => <View style={styles.page}><Stack.Screen options={{ title: "Notifications" }} />{body}</View>;
   if (!me) return page(<SignInPrompt title="Notifications" body="Sign in to choose which notifications this phone shows." />);
+  // offline before the first answer: the read is paused; say so instead of an endless "Loading" (route audit, 7 Dec)
+  if (prefs.isPending && prefs.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to see your notification choices." />);
   if (prefs.isPending) return page(<Loading label="Loading your choices" />);
   if (prefs.isError) return page(<ErrorState error={prefs.error} onRetry={() => void prefs.refetch()} />);
   const current = save.isPending && save.variables ? save.variables : prefs.data;
