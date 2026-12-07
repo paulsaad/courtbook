@@ -5,8 +5,8 @@
  * local database (coaches_directory, coach_card). Own coaches, created here; the C-1/C-2 coaches are untouched.
  */
 import { screen, waitFor } from "@testing-library/react-native";
-import { signIn } from "./localSupabase";
-import { F, net, serviceInsert, show, texts } from "./fixtures";
+import { F, net, serviceInsert, serviceUpdate, show, texts } from "./fixtures";
+import { signIn, supabase } from "./localSupabase";
 import Coaches from "../../app/coaches/index";
 import Coach from "../../app/coaches/[id]";
 
@@ -70,4 +70,18 @@ test("C-6 contact: a valid number gives 'Message on WhatsApp'; an invalid one sa
   await a.unmount();
   await show(<Coach />, { id: "c0ac0000-0000-4000-8000-0000000000c1" });
   await waitFor(() => expect(screen.getByTestId("coach-whatsapp")).toBeTruthy(), { timeout: 15000 });
+});
+
+test("C-7 sport chips come from the listed coaches only: an unlisted coach's sport (declined, removed, inactive) never offers a chip", async () => {
+  await serviceUpdate("coaches", `id=in.(${K(12)},${K(13)})`, { sports: ["squash"] });   // only the unlisted coaches teach squash
+  signIn(F.B);
+  const { data, error } = await supabase.rpc("coaches_directory");
+  expect(error).toBeNull();
+  const listed = new Set((data as { sports: string[] }[]).flatMap((r) => r.sports));
+  expect(listed.has("squash")).toBe(false);
+  await show(<Coaches />, {});
+  await waitFor(() => expect(texts().join(" ")).toMatch(/Synthetic Coach Sam/), { timeout: 15000 });
+  expect(screen.queryByTestId("coach-sport-squash")).toBeNull();
+  if (listed.size > 1) for (const s of listed) expect(screen.getByTestId(`coach-sport-${s}`)).toBeTruthy();
+  else expect(screen.queryByTestId("coach-sport-chips")).toBeNull();
 });
