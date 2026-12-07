@@ -55,3 +55,7 @@ m1/m1.sh
 m1/no_reopen.sh
 m1/served_website.sh
 m1/m1_controls.sh
+# WS1/WS4 (7 Dec campaign): provider-independent payment simulator, its controls, and the read-only finance check
+payments/simulator/sim.sh
+payments/simulator/controls.sh
+finance/finance_check.sh
