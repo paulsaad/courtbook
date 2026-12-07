@@ -282,6 +282,15 @@ describe("POST /api/native/pay/status", () => {
     expect(calls.some((c) => c.what === "start_payment_attempt")).toBe(false);
   });
 
+  it("0132: an attempt CourtBook timed out before the provider answered is asked about again; still unknown → checking, not hold_expired", async () => {
+    paymentRow = pay({}, { status: "pending", hold_expires_at: past() });
+    attemptRows = [{ id: ATT, status: "expired", outcome: null, attempt_no: 1, provider: "whish", end_reason: "unknown_timeout" }];
+    const b = await (await ask()).json();
+    expect(provider.attemptStatus).toHaveBeenCalledWith(ATT);
+    expect([b.state, b.noFeeTaken]).toEqual(["checking", false]);
+    attemptRows = [];
+  });
+
   it("confirmed booking → confirmed; expired hold → hold_expired; money with no booking → refund_due; cancelled → cancelled", async () => {
     paymentRow = pay({ status: "paid" }, { status: "confirmed", hold_expires_at: null });
     expect((await (await ask()).json()).state).toBe("confirmed");
@@ -307,7 +316,8 @@ describe("POST /api/native/pay/status", () => {
       [ended("unknown_timeout"), false], [{ ...ended("provider_expired"), end_reason: null }, false]] as const) {
       attemptRows = [row];
       const b = await (await ask()).json();
-      expect([b.state, b.noFeeTaken]).toEqual(["hold_expired", want]);
+      // 0132: CourtBook's own timeout is not a resolution: the outcome is still being checked
+      expect([b.state, b.noFeeTaken]).toEqual([row.end_reason === "unknown_timeout" ? "checking" : "hold_expired", want]);
     }
     attemptRows = [ended("provider_expired")]; refundCount = 1;
     expect((await (await ask()).json()).noFeeTaken).toBe(false);

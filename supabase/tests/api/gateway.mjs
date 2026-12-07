@@ -138,14 +138,27 @@ const HOLD = Number(await one("select hold_minutes from clubs where id = $1", [C
   await run();
   const s1 = await state(x);
   const sameHold = await x.p.rpc("start_payment_attempt", { p_payment: x.payment, p_request: randomUUID() });
-  const y = await holdAndStart("ok", { who: x.who, court: x.court, start: "12:00", end: "13:00" });   // the same slot again
-  rep(`G3 a start the gateway never received: after the ${HOLD}-min hold the attempt is still unresolved (grace ${UNKNOWN_GRACE_MINUTES} min); no new attempt on that hold (hold_expired); the slot is free and a new hold's attempt starts at once`,
-    s1.attempt === "starting" && s1.hold_over && /hold_expired/.test(sameHold.error?.message ?? "") && y.attemptNo === 1 && y.started === "ok",
-    { s1, sameHold: sameHold.error?.message, y: y.attemptNo });
+  // 0132 (payment state, rule P): the same player's new hold needing an online payment is refused while that attempt
+  // may still be paid (before 0132 it started at once); another player can take the slot (it is free)
+  let blocked = null;
+  try { await holdAndStart("ok", { who: x.who, court: x.court, start: "12:00", end: "13:00" }); } catch (e) { blocked = String(e.message); }
+  const y = await holdAndStart("ok", { court: x.court, start: "12:00", end: "13:00" });   // the same slot, another player
+  rep(`G3 a start the gateway never received: after the ${HOLD}-min hold the attempt is still unresolved (grace ${UNKNOWN_GRACE_MINUTES} min); no new attempt on that hold (hold_expired); the same player's new hold refused (0132), the slot free for another player`,
+    s1.attempt === "starting" && s1.hold_over && /hold_expired/.test(sameHold.error?.message ?? "") && blocked === "hold: other_payment_unresolved" && y.attemptNo === 1 && y.started === "ok",
+    { s1, sameHold: sameHold.error?.message, blocked, y: y.attemptNo });
   await elapse(UNKNOWN_GRACE_MINUTES - HOLD);                         // now past the grace
   const r = await run();
   const s2 = await state(x);
-  rep("G3 ...after the grace the run closes the old attempt as expired; nothing for a person", s2.attempt === "expired" && !r.problems.includes("overdue_attempts"), { s2, r: r.problems });
+  const fin = await one("select provider_final_at is null from payment_attempts where id = $1", [x.attempt]);
+  rep("G3 ...after the grace the run records CourtBook's own timeout (expired, unknown_timeout) but it stays UNRESOLVED (0132: no provider answer); not overdue yet",
+    s2.attempt === "expired" && fin === true && !r.problems.includes("overdue_attempts"), { s2, fin, r: r.problems });
+  await elapse(24 * 60);                                              // past the 24 h uncertainty window (D1)
+  let after = null;
+  try { after = await holdAndStart("ok", { who: x.who, start: "14:00", end: "15:00" }); } catch (e) { after = String(e.message); }
+  const r2 = await run({ overdueHours: 24 });
+  rep("G3 ...past the 24 h window the player may reserve and pay again; the old attempt, never answered, is now an overdue attempt for a person (0132 health)",
+    typeof after === "object" && after.started === "ok" && r2.problems.includes("overdue_attempts"), { after: after?.started ?? after, r2: r2.problems });
+  await q("update payment_attempts set status = 'expired', end_reason = 'provider_expired', provider_final_at = now() where id = $1", [x.attempt]);   // settled for later scenarios
 }
 // G4 (realistic timing) the page expired silently before the hold did: the player CAN pay again on that hold
 {

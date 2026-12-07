@@ -50,14 +50,17 @@ MUTANTS=(
 # text — and loaded into a fresh copy of courtbook_test. A mutant of 0105 is followed by 0108 and 0109 again, so the
 # functions they replaced are theirs again (reloading 0105 alone put back 0105's record_attempt_result, which breaks
 # 0109's end_reason constraint: every mutant then "failed" for that reason, not its own). X0, a no-op, must pass.
-LATER=(supabase/migrations/0108_closed_account_fee_payments.sql supabase/migrations/0109_m12_late_charges_release_actor.sql)
+# 0132 (payment state) replaced start_payment_attempt, record_attempt_result, abandon_payment_attempt, hold_slot and
+# attempts_to_check again, and 0133 moved hold_slot's body to hold_slot_core: they are the newest definitions in force,
+# and are loaded again after any older mutant.
+LATER=(supabase/migrations/0108_closed_account_fee_payments.sql supabase/migrations/0109_m12_late_charges_release_actor.sql supabase/migrations/0132_payment_state.sql supabase/migrations/0133_legacy_booking_expand.sql)
 MUTANTS=("X0 no-op control (must NOT be caught)|-- Lock order everywhere: club (share)|-- Lock order everywhere: club (share)" "${MUTANTS[@]}")
 fresh() { $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null; }
 caught=0; total=0
 for m in "${MUTANTS[@]}"; do
   name=${m%%|*}; rest=${m#*|}; from=${rest%%|*}; to=${rest#*|}
   target=""
-  for f in supabase/migrations/0109_m12_late_charges_release_actor.sql supabase/migrations/0108_closed_account_fee_payments.sql "$MIG"; do   # newest first
+  for f in supabase/migrations/0133_legacy_booking_expand.sql supabase/migrations/0132_payment_state.sql supabase/migrations/0109_m12_late_charges_release_actor.sql supabase/migrations/0108_closed_account_fee_payments.sql "$MIG"; do   # newest first
     [ -f "$f" ] || continue
     FROM="$from" python3 -c "import os,sys; f=os.environ['FROM'].replace('\\\\n','\n'); sys.exit(0 if open(sys.argv[1]).read().count(f)==1 else 1)" "$f" && { target=$f; break; }
   done

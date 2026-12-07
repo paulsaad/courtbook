@@ -247,6 +247,45 @@ describe("POST /api/pay/start", () => {
       expect(provider.startAttempt).not.toHaveBeenCalled();
     });
   });
+  describe("0132: an earlier payment has no final provider answer (other_payment_unresolved)", () => {
+    const blocked = { error: { message: "other_payment_unresolved" } };
+    const OLD = "0b000000-0000-4000-8000-0000000000ee";
+    it("another payment of the player: refused by name, 409, final (nothing was started for this request); the provider is not called", async () => {
+      userRpc.start_payment_attempt = [blocked];
+      unresolvedRow = null;                                   // no timed-out attempt of THIS payment
+      const res = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+      expect([res.status, await res.json()]).toEqual([409, { error: "other_payment_unresolved", final: true }]);
+      expect(provider.attemptStatus).not.toHaveBeenCalled();
+      expect(provider.startAttempt).not.toHaveBeenCalled();
+    });
+    it("an earlier try of THIS payment that CourtBook timed out: the provider is asked once; still unknown → refused, no new attempt", async () => {
+      userRpc.start_payment_attempt = [blocked];
+      unresolvedRow = { id: OLD, status: "expired", session_url: null, outcome: null, provider: "whish", created_at: new Date().toISOString() };
+      attemptReads = [{ id: OLD, status: "expired", session_url: null }];
+      const res = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+      expect([res.status, await res.json()]).toEqual([409, { error: "other_payment_unresolved", final: true }]);
+      expect(provider.attemptStatus).toHaveBeenCalledTimes(1);
+      expect(provider.startAttempt).not.toHaveBeenCalled();
+      expect(calls.filter((c) => c.fn === "start_payment_attempt")).toHaveLength(2);
+    });
+    it("that earlier try turns out to be paid: its outcome is shown, no new attempt", async () => {
+      userRpc.start_payment_attempt = [blocked];
+      unresolvedRow = { id: OLD, status: "expired", session_url: null, outcome: null, provider: "whish", created_at: new Date().toISOString() };
+      attemptReads = [{ id: OLD, status: "succeeded", session_url: null, outcome: "confirmed" }];
+      provider.attemptStatus = vi.fn(async () => ({ state: "succeeded", evidence: { providerRef: "W-9", amount: 1, currency: "USD" } }));
+      serviceRpc.record_attempt_result = () => ({ data: "confirmed" });
+      expect(await (await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }))).json()).toEqual({ attempt: OLD, outcome: "confirmed" });
+      expect(provider.startAttempt).not.toHaveBeenCalled();
+    });
+    it("the provider then says the earlier try failed: resolved, and the next round starts the new attempt", async () => {
+      userRpc.start_payment_attempt = [blocked, attempt({ attempt_no: 2 })];
+      unresolvedRow = { id: OLD, status: "expired", session_url: null, outcome: null, provider: "whish", created_at: new Date().toISOString() };
+      attemptReads = [{ id: OLD, status: "failed", session_url: null }];
+      provider.attemptStatus = vi.fn(async () => ({ state: "failed" }));
+      expect(await (await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }))).json()).toEqual({ redirect: "https://pay.whish.example/s/1" });
+      expect(calls.find((c) => c.fn === "record_attempt_result")?.args).toEqual({ p_attempt: OLD, p_result: "failed" });
+    });
+  });
   it("an attempt written for another provider than this deployment's is closed, not guessed at", async () => {
     userRpc.start_payment_attempt = attempt({ provider: "areeba" });
     expect((await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }))).status).toBe(503);
