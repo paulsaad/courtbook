@@ -15,3 +15,5 @@ insert into courts (id, club_id, name, sport) values
   ('c7200000-0000-4000-8000-0000000000c7', 'c7000000-0000-4000-8000-0000000000c7', 'Avail Court 2', 'padel'),
   ('c7300000-0000-4000-8000-0000000000c7', 'c7000000-0000-4000-8000-0000000000c7', 'Avail Tennis', 'tennis');
 insert into price_rules (club_id, start_time, end_time, price_usd, label) values ('c7000000-0000-4000-8000-0000000000c7', '08:00', '23:00', 25, 'All day');
+-- the club's staff for the club-actions journeys (moves, cancellations, walk-ins, cutoff changes)
+insert into club_staff (club_id, profile_id) values ('c7000000-0000-4000-8000-0000000000c7', '50000000-0000-4000-8000-000000000005');
