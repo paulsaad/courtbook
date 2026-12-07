@@ -254,3 +254,47 @@ describe("installation and build", () => {
     h.registers[0].answer.resolve(bind(SA)); await r;
   });
 });
+
+describe("CONTRACT-080 rev 2 §3 (7 Dec): p_rotate, proof of binding, installation_bound", () => {
+  it("first registration (no secret held): p_rotate true, no proof", async () => {
+    const h = harness();
+    void h.dev.register("tok", "android", "19", h.owner()); await flush();
+    expect(h.registers[0].args).toMatchObject({ p_rotate: true, p_current_secret: null });
+  });
+  it("a phone holding its secret: heartbeat without rotation, the secret as proof", async () => {
+    const h = harness(); h.kv.set("push.secret", SA);
+    void h.dev.register("tok", "android", "19", h.owner()); await flush();
+    expect(h.registers[0].args).toMatchObject({ p_rotate: false, p_current_secret: SA });
+  });
+  it("the last register got no answer: the next one rotates; a fresh secret ends the recovery", async () => {
+    const h = harness(); h.kv.set("push.secret", SA);
+    const r1 = h.dev.register("tok", "android", "19", h.owner()); await flush();
+    h.registers[0].answer.reject(new Error("network")); await r1;
+    const r2 = h.dev.register("tok2", "android", "19", h.owner()); await flush();
+    expect(h.registers[1].args).toMatchObject({ p_rotate: true, p_current_secret: SA });
+    h.registers[1].answer.resolve(bind(SA2)); await r2; await flush();
+    void h.dev.register("tok3", "android", "19", h.owner()); await flush();
+    expect(h.registers[2].args).toMatchObject({ p_rotate: false, p_current_secret: SA2 });
+  });
+  it("after a sign-out whose forget is still pending, the next account proves the binding with that secret", async () => {
+    const h = harness(); h.kv.set("push.secret", SA);
+    await h.dev.beforeSignOut(); await flush();              // forget stored and tried once
+    h.forgets[0].answer.reject(new Error("offline")); await flush();   // offline: it stays pending
+    h.switchTo("B");
+    void h.dev.register("tok", "android", "19", h.owner()); await flush();
+    const reg = h.registers.at(-1)!;
+    expect(reg.args).toMatchObject({ p_rotate: true, p_current_secret: SA });
+  });
+  it("installation_bound: not counted as a lost answer; the pending forget is sent; nothing stored", async () => {
+    const h = harness();
+    h.kv.set("push.forget", JSON.stringify({ installation: "inst-1", secret: SOLD }));
+    const r = h.dev.register("tok", "android", "19", h.owner()); await flush();
+    // the proof was the pending forget's secret; suppose the server still refuses (another account's newer binding)
+    h.registers[0].answer.reject({ message: "installation_bound", code: "P0001" });
+    expect(await r).toEqual({ kind: "failed" });
+    await flush();
+    expect(h.forgets.some((f) => f.args.p_device_secret === SOLD)).toBe(true);
+    expect(h.dev.conditions.answerLost).toBe(false);
+    expect(h.kv.get("push.secret")).toBeUndefined();
+  });
+});

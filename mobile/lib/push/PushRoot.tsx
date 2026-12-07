@@ -27,9 +27,9 @@ import { onScreen } from "./onScreen";
  *  - Three Android channels (Messages, Games, Bookings), named so the phone's settings read well.
  */
 export const ANDROID_CHANNELS = [
-  { id: "messages", name: "Messages" },
-  { id: "games", name: "Games" },
-  { id: "bookings", name: "Bookings" },
+  { id: "messages", name: "Messages", description: "New messages in your game chats." },
+  { id: "games", name: "Games", description: "Join requests and changes to games you organise or play in." },
+  { id: "bookings", name: "Bookings", description: "Confirmations, changes and cancellations of your court bookings." },
 ] as const;
 const BADGE_TASK = "matchslot-badge-sync";
 
@@ -48,7 +48,7 @@ export function setSignedIn(id: string | null): void { signedInId = id; }
 export const device = new PushDevice({
   store,
   newId: () => Crypto.randomUUID(),
-  register: async (a) => { const { data, error } = await supabase.rpc("register_push_device", { p_installation: a.p_installation, p_token: a.p_token, p_platform: a.p_platform, p_build: a.p_build }); if (error) throw error; return parseRegisterAnswer(data); },
+  register: async (a) => { const { data, error } = await supabase.rpc("register_push_device", { p_installation: a.p_installation, p_token: a.p_token, p_platform: a.p_platform, p_build: a.p_build, p_rotate: a.p_rotate, p_current_secret: a.p_current_secret }); if (error) throw error; return parseRegisterAnswer(data); },
   // only the exact contract answers acknowledge a forget; anything else keeps it pending (overnight review §4.4)
   forget: async (a) => { const { data, error } = await supabase.rpc("forget_push_device", { p_installation: a.p_installation, p_device_secret: a.p_device_secret }); if (error) throw error; return parseForgetAnswer(data); },
   setTimer: (fn, ms) => setTimeout(fn, ms),
@@ -69,11 +69,24 @@ export async function registerNow(): Promise<void> {
   const platform = nativePush.platform();
   if (!owner || !platform || !nativePush.available()) return;
   const permission = await nativePush.permission();
-  if (permission !== "granted") { if (permission === "denied") await device.unbind(); return; }
+  // a 'denied' that answers after an account change belongs to the previous owner: it must not unbind the next one
+  // (§19, 7 Dec); the switch itself already forgot the previous owner's binding (beforeSignOut)
+  if (permission !== "granted") { if (permission === "denied" && isCurrentOwner(owner)) await device.unbind(); return; }
   const token = await nativePush.token(projectId());
   if (!token || !isCurrentOwner(owner)) return;
   const r = await device.register(token, platform, build(), owner);
   if ((r.kind === "bound" || r.kind === "heartbeat") && isCurrentOwner(owner)) await applyBadge(r.badge, r.g, owner.userId);
+}
+
+/**
+ * A push received while the app is in front: whether to show it, and (for this account's notice or chat) a fresh count
+ * read. The same function serves the native handler and the test-build diagnostics (lib/push/diagnostics.ts).
+ */
+export function onForeground(data: unknown, me: string | null, refresh: () => void): boolean {
+  const p = parsePush(data);
+  const show = showInForeground(p, me, { chat: onScreen.chat(), game: onScreen.game() });
+  if (p && p.t !== "r" && p.p === me) refresh();       // the counts are the server's: read again
+  return show;
 }
 
 /** A sync (also from the Android background task): for the current account only; the badge if newer, the clears always. */
@@ -84,19 +97,32 @@ export async function onSync(data: unknown, me: string | null): Promise<void> {
   await clearRead(p.clear, me);
 }
 
+/**
+ * The Android background task's body (exported for tests). A closed app starts with no state: the account is the
+ * stored session's, and the tray state is set for it. If the owner changes while the stored session is being read
+ * (the app opened and someone signed out or switched: the cache generation moves), the late answer is stale and
+ * nothing is applied (§19, 7 Dec).
+ */
+export async function badgeTask(data: unknown, storedSessionUser: () => Promise<string | null>): Promise<void> {
+  const raw = (data as { data?: unknown; notification?: { data?: unknown } } | undefined);
+  const payload = raw?.data ?? raw?.notification?.data;
+  const parsed = typeof payload === "string" ? (() => { try { return JSON.parse(payload); } catch { return null; } })() : payload;
+  let me = signedInId;
+  if (!me) {
+    const gen = cacheGeneration();
+    const stored = await storedSessionUser().catch(() => null);
+    if (gen !== cacheGeneration() || signedInId !== null) return;   // the owner changed meanwhile: not this task's to apply
+    me = stored;
+  }
+  if (me && trayAccount() === null) setAccount(me);
+  await onSync(parsed, me);
+}
+
 // Android: data-only badge syncs reach a closed app through a background task (best effort: [V4]).
 const TaskManager = (() => { try { return require("expo-task-manager") as typeof import("expo-task-manager"); } catch { return null; } })();
 if (TaskManager && Platform.OS === "android") {
   try {
-    TaskManager.defineTask(BADGE_TASK, async ({ data }) => {
-      const raw = (data as { data?: unknown; notification?: { data?: unknown } } | undefined);
-      const payload = raw?.data ?? raw?.notification?.data;
-      const parsed = typeof payload === "string" ? (() => { try { return JSON.parse(payload); } catch { return null; } })() : payload;
-      // a closed app starts with no state: the account is the stored session's, and the tray state is set for it
-      const me = signedInId ?? (await supabase.auth.getSession()).data.session?.user.id ?? null;
-      if (me && trayAccount() === null) setAccount(me);
-      await onSync(parsed, me);
-    });
+    TaskManager.defineTask(BADGE_TASK, async ({ data }) => badgeTask(data, async () => (await supabase.auth.getSession()).data.session?.user.id ?? null));
   } catch { /* defined once */ }
 }
 
@@ -114,12 +140,10 @@ export function PushRoot(): null {
     const n = notifications();
     if (!n || !nativePush.available()) return;
     void device.retryPendingForget();
-    if (Platform.OS === "android") for (const c of ANDROID_CHANNELS) void n.setNotificationChannelAsync(c.id, { name: c.name, importance: n.AndroidImportance.HIGH }).catch(() => {});
+    if (Platform.OS === "android") for (const c of ANDROID_CHANNELS) void n.setNotificationChannelAsync(c.id, { name: c.name, description: c.description, importance: n.AndroidImportance.HIGH, showBadge: true }).catch(() => {});
     n.setNotificationHandler({
       handleNotification: async (notice) => {
-        const p = parsePush(notice.request.content.data);
-        const show = showInForeground(p, meRef.current, { chat: onScreen.chat(), game: onScreen.game() });
-        if (p && p.t !== "r" && p.p === meRef.current) refreshCounts(qc);       // the counts are the server's: read again
+        const show = onForeground(notice.request.content.data, meRef.current, () => refreshCounts(qc));
         return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
       },
     });

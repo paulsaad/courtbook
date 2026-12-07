@@ -1,0 +1,51 @@
+{
+  "_about": "What this native release needs from the backend, and what is known to block it. Changed by PR only. The release doctor and the release manifest read this file; nothing here is a secret.",
+  "version": "0.8.0",
+  "backend": {
+    "minMigration": "0126",
+    "contract": {
+      "doc": "docs/notifications/CONTRACT-080.md",
+      "pr": 292,
+      "sha": "0da9bf08",
+      "revision": 2
+    },
+    "functions": [
+      "my_booking",
+      "my_booking_payment",
+      "my_bookings_money",
+      "my_postable_bookings",
+      "my_booking_by_token",
+      "register_push_device",
+      "forget_push_device",
+      "push_preferences",
+      "set_push_preferences",
+      "mark_notices_read_v"
+    ]
+  },
+  "blockers": [
+    {
+      "id": "backend-on-staging",
+      "what": "Main's drafts (#299 8d3e43cc 0123, feat/0124-push 3a00026e 0124, #294 0f08077a 0125/0126) pass every native check locally (matrix + journeys) but are not merged or applied to staging",
+      "owner": "Main, after Paul's authorization",
+      "pr": 294
+    },
+    {
+      "id": "firebase",
+      "what": "Firebase projects not created; approved project IDs not recorded (config/firebase-projects.json)",
+      "owner": "Paul",
+      "pr": 301
+    },
+    {
+      "id": "notification-icon",
+      "what": "proposed Android notification icon awaits artwork approval",
+      "owner": "Paul",
+      "pr": 302
+    },
+    {
+      "id": "device-id-privacy",
+      "what": "privacy manifest declares DeviceID not linked; 0.8.0 links the push binding to the account (proposed change in the store drafts)",
+      "owner": "Paul",
+      "pr": 305
+    }
+  ]
+}

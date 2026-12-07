@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+// Native release doctor: ONE read-only command answering "is this candidate ready for this build profile?".
+// It reuses the existing checks (it does not re-implement them) and never builds through EAS, publishes, deploys,
+// changes external configuration or touches credentials.
+//   node scripts/release-doctor.mjs --profile staging            human-readable, from mobile/
+//   node scripts/release-doctor.mjs --profile pilot --json        machine-readable (CI)
+//   --full   also runs the jest suite and the production export checks (slow, ~5 min)
+//   --backend-report <file>   a mobile/e2e/db harness report (out/<stage>.json) for the contract check
+// Every line is PASS, FAIL, BLOCKED (a required input is not provided yet) or SKIPPED (not run in this mode; never
+// counted as a pass). Exit: 0 all PASS/SKIPPED-by-choice, 1 any FAIL, 2 any BLOCKED.
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { profileTarget, resolvedConfig } from "./release-manifest.mjs";
+
+const mobile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const args = process.argv.slice(2);
+const opt = (k) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
+const profile = opt("--profile") ?? "staging";
+const full = args.includes("--full");
+const run = (cmd, a, env = {}) => { const r = spawnSync(cmd, a, { cwd: mobile, encoding: "utf8", env: { ...process.env, ...env }, maxBuffer: 64 << 20 }); return { code: r.status, out: `${r.stdout ?? ""}${r.stderr ?? ""}` }; };
+const rows = [];
+const add = (id, status, message) => rows.push({ id, status, message });
+
+// --- source
+const git = (a) => run("git", a).out.trim();
+const commit = git(["rev-parse", "HEAD"]), tree = git(["rev-parse", "HEAD^{tree}"]);
+add("source", "PASS", `commit ${commit} tree ${tree}`);
+const dirty = git(["status", "--porcelain", "--", "."]);
+add("clean tree", dirty ? "FAIL" : "PASS", dirty ? `uncommitted changes:\n${dirty}` : "nothing uncommitted under mobile/");
+
+// --- identity of the build this profile makes
+let target, cfg;
+try { target = profileTarget(profile); cfg = resolvedConfig(target.variant); }
+catch (e) { add("profile", "FAIL", String(e.message)); }
+if (cfg) {
+  const want = target.variant === "staging" ? "app.matchslot.mobile.staging" : "app.matchslot.mobile";
+  add("identity", cfg.android?.package === want && cfg.ios?.bundleIdentifier === want ? "PASS" : "FAIL",
+    `profile ${profile} → ${target.variant} app; android ${cfg.android?.package}; ios ${cfg.ios?.bundleIdentifier}; scheme ${cfg.scheme}; name '${cfg.name}'`);
+  const runtime = cfg.runtimeVersion?.policy === "appVersion" ? cfg.version : cfg.runtimeVersion;
+  const req = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8"));
+  add("version/runtime", cfg.version === req.version && runtime === req.version ? "PASS" : "FAIL", `version ${cfg.version}, runtime ${runtime} (required ${req.version})`);
+  add("channel/environment", target.channel && target.environment ? "PASS" : "FAIL", `channel ${target.channel}, EAS environment ${target.environment}`);
+  const store = ["production", "pilot"].includes(profile);
+  add("store profile", store ? (target.environment === "production" && target.variant === "live" ? "PASS" : "FAIL") : "PASS", store ? "store build: live app, production environment" : "internal build");
+}
+
+// --- configuration and dependencies
+const fb = run("node", ["scripts/check-firebase.mjs", "--profile", profile, "--json"]);
+try { const r = JSON.parse(fb.out.trim().split("\n").pop()); add("android push config", r.result, r.checks.filter((c) => c.status !== "PASS").map((c) => `${c.id} ${c.message}`).join("; ") || "PASS"); }
+catch { add("android push config", "FAIL", fb.out.slice(-400)); }
+const pkg = JSON.parse(fs.readFileSync(path.join(mobile, "package.json"), "utf8"));
+const bundled = JSON.parse(fs.readFileSync(path.join(mobile, "node_modules/expo/bundledNativeModules.json"), "utf8"));
+const deps = ["expo-notifications", "expo-task-manager"].map((d) => [d, pkg.dependencies?.[d], bundled[d]]);
+add("notification modules", deps.every(([, have, want]) => have && have === want) ? "PASS" : "FAIL", deps.map(([d, h, w]) => `${d} ${h} (SDK expects ${w})`).join("; "));
+const art = run("node", ["scripts/check-store-artwork.mjs", "--app", target?.variant ?? "live"]);
+add("approved artwork", art.code === 0 ? "PASS" : "FAIL", art.out.trim().split("\n").slice(-2).join(" "));
+const nc = run("bash", ["scripts/check-native-config.sh"]);
+add("native configuration (prebuild)", nc.code === 0 ? "PASS" : "FAIL", nc.out.trim().split("\n").filter((l) => l.startsWith("FAIL") || l.startsWith("RESULT")).join(" | "));
+const tsc = run("npx", ["tsc", "--noEmit", "-p", "."]);
+add("type check", tsc.code === 0 ? "PASS" : "FAIL", tsc.code === 0 ? "tsc clean" : tsc.out.split("\n").slice(0, 5).join(" | "));
+
+// --- slow checks (--full)
+if (full) {
+  const j = run("npx", ["jest", "--ci", "--forceExit", "--silent"]);
+  const line = (j.out.match(/Tests:.*$/m) ?? ["?"])[0];
+  add("unit and component tests", j.code === 0 ? "PASS" : "FAIL", line);
+  const ex = run("bash", ["scripts/check-release-excludes.sh"]);
+  add("release bundle (test tools excluded)", ex.code === 0 ? "PASS" : "FAIL", ex.out.trim().split("\n").pop());
+} else {
+  add("unit and component tests", "SKIPPED", "run with --full (CI runs them on every PR)");
+  add("release bundle (test tools excluded)", "SKIPPED", "run with --full (mobile-checks runs it on every PR)");
+}
+
+// --- backend contract (from the local database harness, mobile/e2e/db)
+const rep = opt("--backend-report");
+if (!rep) add("backend contract", "BLOCKED", "no harness report given (bash mobile/e2e/db/matrix.sh, then --backend-report /tmp/native-db/<stage>.json)");
+else {
+  const r = JSON.parse(fs.readFileSync(rep, "utf8"));
+  const bad = r.results.filter((x) => x.status === "FAIL"), missing = r.results.filter((x) => x.status === "UNAVAILABLE");
+  add("backend contract", bad.length ? "FAIL" : missing.length ? "BLOCKED" : "PASS", `stage ${r.stage}: ${bad.length} FAIL, ${missing.length} UNAVAILABLE${bad.length ? ` — ${bad.slice(0, 3).map((x) => `${x.fn}: ${x.cause}`).join("; ")}` : ""}`);
+}
+
+// --- known blockers (release/requirements.json, maintained by PR)
+const req = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8"));
+for (const b of req.blockers) add(`blocker ${b.id}`, "BLOCKED", `${b.what} (${b.owner}, #${b.pr})`);
+
+const result = rows.some((r) => r.status === "FAIL") ? "FAIL" : rows.some((r) => r.status === "BLOCKED") ? "BLOCKED" : "PASS";
+if (args.includes("--json")) console.log(JSON.stringify({ profile, commit, tree, result, checks: rows }, null, 2));
+else { for (const r of rows) console.log(`${r.status.padEnd(8)}${r.id}: ${r.message}`); console.log(`\nRESULT for ${profile}: ${result}`); }
+process.exit(result === "PASS" ? 0 : result === "FAIL" ? 1 : 2);

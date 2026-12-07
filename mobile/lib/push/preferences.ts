@@ -6,12 +6,8 @@ import { cacheGeneration } from "../cacheGeneration";
  * Three push preferences (Paul, P3c): Messages, Games, Bookings. Push only: in-app notices, the Bell, Messages and
  * Activity are never filtered (P3d). CONTRACT-080 §3: push_preferences() / set_push_preferences(...) → the same row.
  */
-export type PushPrefs = { messages: boolean; games: boolean; bookings: boolean };
-export function parsePrefs(data: unknown): PushPrefs {
-  const r = (Array.isArray(data) ? data[0] : data) as Partial<PushPrefs> | null;
-  if (!r || typeof r.messages !== "boolean" || typeof r.games !== "boolean" || typeof r.bookings !== "boolean") throw new Error("push_preferences: unexpected answer");
-  return { messages: r.messages, games: r.games, bookings: r.bookings };
-}
+import { parsePrefs, type PushPrefs } from "./prefsParse";
+export { parsePrefs, type PushPrefs };
 export const prefsKey = (me: string) => ["push-prefs", me] as const;
 
 export function usePushPrefs(me: string | null) {
