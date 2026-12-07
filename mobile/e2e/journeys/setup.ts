@@ -38,3 +38,6 @@ jest.mock("react-native/Libraries/Lists/FlatList", () => {
   });
   return { __esModule: true, ...Real, default: FlatAll };
 });
+
+// Crash reporting is off in journeys (nothing may leave the machine); its ESM build does not load in this renderer.
+jest.mock("@sentry/react-native", () => new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : k === "wrap" ? (c: unknown) => c : () => undefined) }));
