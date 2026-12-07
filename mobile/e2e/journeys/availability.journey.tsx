@@ -12,6 +12,7 @@ import { calls, jwt, signIn, supabase } from "./localSupabase";
 import { dbRows, net, serviceInsert, show, texts } from "./fixtures";
 import { readOrdered, readSummary, SummaryContractError, useCourtsList } from "../../lib/courtsList";
 import { serviceUpdate } from "./fixtures";
+import { when } from "./caps";
 import { useClubDaySlots } from "../../lib/queries";
 import { useClubInfo } from "../../lib/clubInfo";
 import { reserve } from "../../lib/reserve";
@@ -37,8 +38,6 @@ async function truth(date: string, sport: string | null): Promise<DaySlot[]> {
 }
 const key = (r: { court_id: string; start_at: string; free_minutes: number }) => `${r.court_id}@${new Date(r.start_at).toISOString()}/${r.free_minutes}`;
 const has = (fn: string) => calls.some((c) => c.url.includes(`/rpc/${fn}`));
-/** Whether this stage's server takes quoted reservations (0130). */
-const quoted = async () => (await supabase.rpc("booking_quote", { p_court: K1, p_start: new Date(Date.now() + 86400_000).toISOString(), p_end: new Date(Date.now() + 90000_000).toISOString() })).error?.code !== "PGRST202";
 /** What this stage's server has: Main's final summary (p_after), an earlier draft of it, or none (0.8.0). */
 async function summaryKind(): Promise<"final" | "draft" | "none"> {
   const a = await supabase.rpc("club_day_summary", { p_date: beirutDay(2), p_limit: 1, p_after: null });
@@ -101,8 +100,7 @@ test("AV-2 Courts list: this club's card says what the 0.8.0 function says (free
   }
 });
 
-test("AV-3 availability changes while browsing: another player takes a shown time; the list re-reads without it; the stale tap is refused; one booking", async () => {
-  if (!(await quoted())) return;                    // booking needs 0130 (reserve_quoted): a server without it books nothing (PA-0)
+when("0130")("AV-3 availability changes while browsing: another player takes a shown time; the list re-reads without it; the stale tap is refused; one booking", async () => {
   signIn(P(8));
   const date = beirutDay(4);
   const info = await renderHook(() => useClubInfo(CLUB), { wrapper });
@@ -121,8 +119,7 @@ test("AV-3 availability changes while browsing: another player takes a shown tim
   expect(live.map((b) => b.player_id)).toEqual([P(9)]);
 });
 
-test("AV-5 Main's 0129 on the real server: first_starts (≤ 3 with §5, ≤ 6 before; distinct, ascending), start_times, keyset cursor, bad_cursor", async () => {
-  if ((await summaryKind()) !== "final") return;     // older stages: AV-2 covers them
+when("summary_after")("AV-5 Main's 0129 on the real server: first_starts (≤ 3 with §5, ≤ 6 before; distinct, ascending), start_times, keyset cursor, bad_cursor", async () => {
   const cap = (await supabase.rpc("club_day_order", { p_date: beirutDay(2) })).error?.code === "PGRST202" ? 6 : 3;
   signIn(P(7));
   const args = { p_date: beirutDay(2), p_sport: null, p_governorate: null, p_district: null, p_query: null };
@@ -157,9 +154,7 @@ test("AV-5 Main's 0129 on the real server: first_starts (≤ 3 with §5, ≤ 6 b
   expect(got!.rows.map((r) => r.club_id)).toEqual(rows.map((r) => r.club_id));
 });
 
-test("AV-6 §5 frozen listing on the real server: pages of one id; a club renamed between pages keeps its place; nothing skipped or repeated", async () => {
-  const has = (await supabase.rpc("club_day_order", { p_date: beirutDay(2) })).error?.code !== "PGRST202";
-  if (!has) return;
+when("order")("AV-6 §5 frozen listing on the real server: pages of one id; a club renamed between pages keeps its place; nothing skipped or repeated", async () => {
   signIn(P(7));
   const args = { p_date: beirutDay(2), p_sport: null, p_governorate: null, p_district: null, p_query: null };
   const { data } = await supabase.rpc("club_day_order", args);
@@ -183,8 +178,7 @@ test("AV-6 §5 frozen listing on the real server: pages of one id; a club rename
   }
 });
 
-test("AV-4 the price changes between what the player saw and the booking: the booking keeps the database's price, and the booking screen says it changed", async () => {
-  if (!(await quoted())) return;                    // booking needs 0130 (reserve_quoted): a server without it books nothing (PA-0)
+when("0130")("AV-4 the price changes between what the player saw and the booking: the booking keeps the database's price, and the booking screen says it changed", async () => {
   signIn(P(7));
   const date = beirutDay(5);
   const start = new Date(`${date}T10:00:00+02:00`), end = new Date(start.getTime() + 60 * 60_000);

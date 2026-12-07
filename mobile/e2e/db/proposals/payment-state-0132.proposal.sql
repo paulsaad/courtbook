@@ -13,6 +13,8 @@
 -- 3. hold_slot (and so reserve_quoted's fee paths) and start_payment_attempt refuse 'other_payment_unresolved' while the
 --    player has an unresolved attempt on ANOTHER payment, under a per-player transaction lock (two holds or two
 --    attempts started at the same moment cannot both pass). A token replay of an existing hold is not refused.
+-- 3b. A delayed success of a timed-out attempt while the hold still waits confirms the booking (one charge), instead
+--    of being owed back while the player pays a second time (record_attempt_result wrapper).
 -- 4. attempts_to_check also returns unresolved timed-out attempts (any age), so the sweep keeps asking the provider
 --    until it answers; a 'pending' answer rotates them like an open attempt (no starvation of the queue).
 -- book_at_desk is not touched: nothing is paid in the app there.
@@ -29,7 +31,10 @@ language sql immutable set search_path = public as $$
 $$;
 revoke all on function attempt_unresolved(text, text, timestamptz) from public, anon, authenticated;
 
--- the player's most pressing unresolved attempt (active first), optionally not counting one payment
+-- the player's most pressing unresolved attempt (active first). p_except_payment: the payment about to be paid; only ITS
+-- ACTIVE attempt is left out (start_payment_attempt answers that one itself: the same page, or attempt_in_progress).
+-- Its timed-out attempt is NOT left out: a second attempt for the same payment while the first may still be paid is
+-- exactly the duplicate charge this prevents (review of #353, item 3).
 create or replace function payment_state_for(p_player uuid, p_except_payment uuid default null) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce((
@@ -38,7 +43,7 @@ language sql stable security definer set search_path = public as $$
                               'hold_ended', b.status <> 'pending' or b.hold_expires_at is null or b.hold_expires_at <= now())
       from payment_attempts a join payments p on p.id = a.payment_id join bookings b on b.id = p.booking_id
      where p.profile_id = p_player and attempt_unresolved(a.status, a.end_reason, a.provider_final_at)
-       and (p_except_payment is null or p.id <> p_except_payment)
+       and (p_except_payment is null or p.id <> p_except_payment or a.status not in ('starting', 'open'))
      order by (a.status in ('starting', 'open')) desc, a.created_at desc
      limit 1), jsonb_build_object('v', 1, 'state', 'clear'))
 $$;
@@ -84,7 +89,8 @@ declare v_player uuid := auth.uid();
 begin
   if v_player is not null then
     perform pg_advisory_xact_lock(hashtextextended('payment-player:' || v_player::text, 0));
-    -- another payment of this player still processing or unknown: no second payment may start
+    -- another payment of this player still processing or unknown, or an earlier attempt of THIS payment that CourtBook
+    -- timed out before the provider answered: no second payment may start
     if payment_state_for(v_player, p_payment)->>'state' <> 'clear' then raise exception 'other_payment_unresolved'; end if;
   end if;
   return query select * from start_payment_attempt_core(p_payment, p_request);
@@ -103,6 +109,15 @@ begin
     -- still no final answer for a timed-out attempt: rotate it in the queue, as 'pending' does for an open one
     update payment_attempts set last_checked_at = now(), checks = checks + 1 where id = p_attempt;
     return 'pending';
+  end if;
+  -- (review of #353, item 3) the provider's delayed success for an attempt CourtBook timed out: while the hold still
+  -- waits and no later attempt exists (none can start while this one is unresolved, see above), it is this booking's
+  -- one payment, so it confirms the booking instead of being owed back and paid a second time. 0109's "a closed
+  -- attempt is final" protected against a second attempt paying meanwhile, which 0132 now prevents. With the hold
+  -- ended, 0109's rule applies unchanged (owed back).
+  if found and p_result = 'succeeded' and a.status = 'expired' and a.end_reason = 'unknown_timeout' and a.provider_final_at is null
+     and not exists (select 1 from payment_attempts x where x.payment_id = a.payment_id and x.id <> a.id and x.created_at > a.created_at) then
+    update payment_attempts set status = 'open', end_reason = null, finished_at = null where id = p_attempt and status = 'expired';
   end if;
   v := record_attempt_result_core(p_attempt, p_result, p_provider_ref, p_amount, p_currency);
   -- the provider's own final answer (never CourtBook's timeout): the attempt is resolved from now on

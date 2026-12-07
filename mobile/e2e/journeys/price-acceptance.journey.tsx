@@ -10,6 +10,7 @@ import { jwt, realFetch, supabase } from "./localSupabase";
 import { dbRows, serviceInsert, serviceUpdate } from "./fixtures";
 import { reserve, type ReserveResult } from "../../lib/reserve";
 import { fetchQuote, type Quote } from "../../lib/quote";
+import { unless, when } from "./caps";
 
 const CLUB = "c7000000-0000-4000-8000-0000000000c7";
 const K1 = "c7100000-0000-4000-8000-0000000000c7", K2 = "c7200000-0000-4000-8000-0000000000c7";
@@ -41,15 +42,11 @@ const book = async (who: string, court: string, start: Date, price: number | Quo
     quote: typeof price === "number" ? await at25(court, start, price) : price }, { auth: { token: token(who) }, waitMs: () => 50 });
 const live = (court: string, start: Date) => dbRows<{ player_id: string; price_usd: number }>(`bookings?court_id=eq.${court}&start_at=eq.${encodeURIComponent(start.toISOString())}&status=neq.cancelled&select=player_id,price_usd`);
 const changedTo = (r: ReserveResult) => (r.kind === "price_changed" ? r.quote.court_price : null);
-/** Whether this stage's server has 0130 (reserve_quoted). */
-const has0130 = async () => (await supabase.rpc("booking_quote", { p_court: K1, p_start: at(9, 8).toISOString(), p_end: at(9, 9).toISOString() })).error?.code !== "PGRST202";
-let modern = true;
-beforeAll(async () => { modern = await has0130(); });
-const onModern = (name: string, fn: () => Promise<void>) => test(name, async () => { if (!modern) return; await fn(); });
+/** Stories that need 0130 are SKIPPED on a stage without it (caps.ts), never passed without checking. */
+const onModern = (name: string, fn: () => Promise<void>) => when("0130")(name, fn);
 const fault = (f: object) => realFetch(`${env.API_URL}/__fault`, { method: "POST", body: JSON.stringify(f) });
 
-test("PA-0 a server without 0130: nothing is booked, no unquoted fallback; the quote itself is unavailable", async () => {
-  if (modern) return;
+unless("0130")("PA-0 a server without 0130: nothing is booked, no unquoted fallback; the quote itself is unavailable", async () => {
   const start = at(9, 7);
   const q = await fetchQuote(K1, start, new Date(start.getTime() + 3600_000));
   expect(q).toEqual({ kind: "unavailable" });

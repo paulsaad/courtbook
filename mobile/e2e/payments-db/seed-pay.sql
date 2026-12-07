@@ -25,3 +25,6 @@ update profiles set name = 'Synthetic Payer F' || right(id::text, 1), rules_acce
 insert into auth.users (id, phone) values ('f4000000-0000-4000-8000-0000000000f4', '+96171000184');
 update profiles set name = 'Synthetic Customer', phone = '+96171000184', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
  where id = 'f4000000-0000-4000-8000-0000000000f4';
+-- P-23 (same payment, two attempts): a player with no earlier payment
+insert into auth.users (id, phone) values ('f5000000-0000-4000-8000-0000000000f5', '+96171000185');
+update profiles set name = 'Synthetic Payer F5', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = 'f5000000-0000-4000-8000-0000000000f5';

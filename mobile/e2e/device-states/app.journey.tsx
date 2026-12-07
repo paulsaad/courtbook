@@ -6,6 +6,7 @@
 import { signIn, supabase } from "../journeys/localSupabase";
 import { fetchActivity, fetchUnreadCounts, noticeTarget } from "../../lib/activity";
 import { paymentBlock } from "../../lib/paymentState";
+import { when } from "../journeys/caps";
 
 const DA = "de00000a-0000-4000-8000-0000000000da", DB = "de00000b-0000-4000-8000-0000000000db", DC = "de00000c-0000-4000-8000-0000000000dc";
 afterEach(() => signIn(null));
@@ -42,7 +43,7 @@ test("DS-2 Alpha: the club's cancellation in the Bell opens the booking; Bravo's
   expect([...perGame.values()].sort()).toEqual([1, 2]);   // the approval game (Bravo, Charlie); the notice game (Bravo, accepted)
 });
 
-test("DS-3 payments: Alpha's hold has no attempt yet; Bravo's is unresolved (the server says so; nothing new may start); Charlie's are refund_due and refunded", async () => {
+when("0132")("DS-3 payments: Alpha's hold has no attempt yet; Bravo's is unresolved (the server says so; nothing new may start); Charlie's are refund_due and refunded", async () => {
   signIn(DA);
   expect(await paymentBlock(DA)).toEqual({ kind: "clear" });                 // a hold with no attempt: nothing in progress
   const [hold] = await tokenOf("de00f001-0000-4000-8000-00000000f001");

@@ -38,7 +38,7 @@ const sel = (key = "court|16:30|90", clubId = "club"): Selection => ({
 });
 /** reserve_quoted's answer for a booking (Main's 0130 shape); ids are uuids */
 const U = (b: string) => `${b.padEnd(8, "0")}-0000-4000-8000-000000000000`;
-const booked = (b: string) => ({ data: { result: "booked", booking_id: U(b), payment_id: null, hold_expires_at: null, replayed: false, status: "confirmed" }, error: null });
+const booked = (b: string) => ({ data: { result: "booked", booking_id: U(b), payment_id: null, hold_expires_at: null, replayed: false, status: "confirmed", quote: sel().quote }, error: null });
 const flush = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
 
 let clock = 1_000_000;
@@ -182,4 +182,39 @@ it("review of #197: every reservation call carries u1's own token, not whichever
   await flush();
   expect(mockHeaders.length).toBeGreaterThan(0);
   expect(new Set(mockHeaders)).toEqual(new Set(["Authorization: Bearer jwt-u1"]));
+});
+
+describe("review of #353: a committed first call whose answer was lost, then a definitive-looking refusal", () => {
+  it.each([
+    ["the function missing (PGRST202)", { data: null, error: { code: "PGRST202", message: "Could not find the function public.reserve_quoted" } }],
+    ["slot_taken (the original call took it)", { data: null, error: { code: "P0001", message: "slot_taken" } }],
+  ])("%s: never 'not booked'; the token is reconciled and the committed booking is found", async (_n, refusal) => {
+    rpc.mockImplementationOnce(lost).mockResolvedValueOnce(refusal);
+    const { view, onReserved } = await setup();
+    await act(async () => { await view.result.current.submit(sel(), "u1"); });
+    await flush();
+    expect(view.result.current.phase).toBe("uncertain");
+    expect(view.result.current.problem).not.toBe("That slot was just taken.");
+    expect(onReserved).not.toHaveBeenCalled();
+    clock += QUIET_MS;
+    lookup({ data: { id: "b7", status: "confirmed" }, error: null });
+    await act(async () => { reservationsRecheck(); });
+    await flush();
+    expect(mockLookup).toHaveBeenCalledWith("my_booking_by_token", { p_token: "tok-1" });
+    expect(onReserved).toHaveBeenCalledWith("b7", "confirmed");
+  }, 15_000);
+
+  it("an unverifiable success (no recorded amounts) is not continued: recovered by token, then opened from the database's own row", async () => {
+    rpc.mockResolvedValue({ data: { result: "held", booking_id: U("b9"), payment_id: U("a9"), hold_expires_at: "t", replayed: false, status: "pending", quote: { court_price: 1 } }, error: null });
+    const { view, onReserved } = await setup();
+    await act(async () => { await view.result.current.submit(sel(), "u1"); });
+    await flush();
+    expect(view.result.current.phase).toBe("uncertain");
+    expect(onReserved).not.toHaveBeenCalled();                     // never "go and pay" on unverified amounts
+    clock += QUIET_MS;
+    lookup({ data: { id: U("b9"), status: "pending" }, error: null });
+    await act(async () => { reservationsRecheck(); });
+    await flush();
+    expect(onReserved).toHaveBeenCalledWith(U("b9"), "pending");    // the payment screen then reads the server's own amounts
+  }, 15_000);
 });
