@@ -2,8 +2,8 @@
 -- the booking), an accepted join request (opens the game) and a message (opens the conversation). Every notice is made
 -- by the database's own triggers from the real actions; nothing is written into notifications directly.
 :as_db
-select booking_id as n_book from book_at_desk(p_court => 'de0002c1-0000-4000-8000-0000000000c1', p_start => pg_temp.t(2, '20:00'), p_end => pg_temp.t(2, '21:00'), p_token => 'de00a301-0000-4000-8000-00000000a301') \gset
-select booking_id as n_cxl from book_at_desk(p_court => 'de0003c1-0000-4000-8000-0000000000c1', p_start => pg_temp.t(5, '10:00'), p_end => pg_temp.t(5, '11:00'), p_token => 'de00a302-0000-4000-8000-00000000a302') \gset
+select booking_id as n_book from pg_temp.book(p_court => 'de0002c1-0000-4000-8000-0000000000c1', p_start => pg_temp.t(2, '20:00'), p_end => pg_temp.t(2, '21:00'), p_token => 'de00a301-0000-4000-8000-00000000a301') \gset
+select booking_id as n_cxl from pg_temp.book(p_court => 'de0003c1-0000-4000-8000-0000000000c1', p_start => pg_temp.t(5, '10:00'), p_end => pg_temp.t(5, '11:00'), p_token => 'de00a302-0000-4000-8000-00000000a302') \gset
 :back
 :as_ds
 select club_cancel_booking(:'n_cxl', true);

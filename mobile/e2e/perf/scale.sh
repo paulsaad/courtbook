@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # WS13: availability correctness and cost at N clubs on the LOCAL database (synthetic stress sizes, not adoption
-# forecasts). For each N: journey seeds + seed-perf.sql (N clubs) + seed-scale.sql (variety), then scale.journey.tsx.
+# forecasts). For each N: journey seeds + seed-perf.sql (N clubs) + seed-scale.sql (variety), then scale.check.tsx (not *.journey.tsx: the perf runner globs those).
 #   bash e2e/perf/scale.sh <stage> 10 50 100 500 1000 2000        (from mobile/)  → e2e/journeys/out/scale-<N>.json
 set -u
 cd "$(dirname "$0")/../.."
@@ -12,7 +12,7 @@ for n in "$@"; do
   $PSQL -q -d courtbook_api -v clubs="$n" -f e2e/perf/seed-perf.sql >/dev/null || { echo "seed failed: perf"; exit 2; }
   $PSQL -q -d courtbook_api -f e2e/perf/seed-scale.sql >/dev/null || { echo "seed failed: scale"; exit 2; }
   source e2e/caps.sh >/dev/null
-  SCALE_N=$n npx jest -c e2e/journeys/jest.config.js --forceExit --testMatch '<rootDir>/e2e/perf/scale.journey.tsx' 2>&1 | grep -E "SCALE |✓|✕|●|Expected|Received" ; [ "${PIPESTATUS[0]}" = 0 ] || rc=1
+  SCALE_N=$n npx jest -c e2e/journeys/jest.config.js --forceExit --testMatch '<rootDir>/e2e/perf/scale.check.tsx' 2>&1 | grep -E "SCALE |✓|✕|●|Expected|Received" ; [ "${PIPESTATUS[0]}" = 0 ] || rc=1
   bash ../supabase/tests/api/stop.sh >/dev/null 2>&1 || true
 done
 exit $rc

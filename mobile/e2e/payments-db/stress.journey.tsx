@@ -121,7 +121,7 @@ async function audit(where: string) {
     perBooking.set(p.booking_id, (perBooking.get(p.booking_id) ?? 0) + 1);
   }
   for (const [b, n] of perBooking) { checks++; if (n > 1) fail.push(`I3 ${n} payments on booking ${b}`); }
-  const atts = await dbRows<{ id: string; payment_id: string; status: string; provider_final_at: string | null }>(`payment_attempts?club_id=eq.${FEE}&select=id,payment_id,status,provider_final_at`);
+  const atts = await dbRows<{ id: string; payment_id: string; status: string; provider_final_at: string | null; outcome: string | null }>(`payment_attempts?club_id=eq.${FEE}&select=id,payment_id,status,provider_final_at,outcome`);
   const unresolved = new Map<string, number>();
   for (const a of atts) if (a.provider_final_at === null) unresolved.set(a.payment_id, (unresolved.get(a.payment_id) ?? 0) + 1);
   for (const [p, n] of unresolved) { checks++; if (n > 1) fail.push(`I3 ${n} unresolved attempts on payment ${p}`); }
@@ -147,8 +147,13 @@ async function audit(where: string) {
     if (!c.payment_id || !payIds.has(c.payment_id)) { fail.push(`I6 charge ${c.id} without payment`); continue; }
     const st = statusOf.get(bookingOfPay.get(c.payment_id)!);
     checks++;
-    if (c.disposition === "kept" && st !== "confirmed" && st !== "completed" && st !== "no_show") fail.push(`I5 kept charge ${c.id} on a ${st} booking`);
-    if (st !== "confirmed" && st !== "completed" && st !== "no_show" && !["refund_due", "refunded", "kept"].includes(c.disposition)) fail.push(`I5 charge ${c.id} ${c.disposition} on a ${st} booking`);
+    // a fee is KEPT only for the success that confirmed the booking (outcome 'confirmed'); afterwards the booking may be
+    // played, missed, or cancelled by the PLAYER (the fee is kept, as the terms say; a club's cancellation turns it into
+    // refund_due). A kept charge on a booking that never confirmed (pending, expired), or from a late or duplicate
+    // success, is retained incorrectly.
+    const att = atts.find((a) => a.id === c.attempt_id);
+    if (c.disposition === "kept" && (att?.outcome !== "confirmed" || st === "pending" || st === "expired")) fail.push(`I5 kept charge ${c.id} (attempt outcome ${att?.outcome}) on a ${st} booking`);
+    if (!["refund_due", "refunded", "kept"].includes(c.disposition)) fail.push(`I5 charge ${c.id} has disposition ${c.disposition}`);
   }
   // I7 (a sample: three bookings, read by another stress player)
   for (const b of shuffle(bookings.filter((x) => x.client_token && x.club_id === DESK)).slice(0, 3)) {
