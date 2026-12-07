@@ -47,6 +47,8 @@ vi.mock("@/lib/supabase/client", () => ({
       return b;
     },
     rpc: async (fn: string, args?: Record<string, unknown>) => {
+      // 0128: the database here predates request ids (the request-id path: DayCalendar.walkInRequest.test.tsx)
+      if (fn === "staff_book_req") return { data: null, error: { message: "Could not find the function", code: "PGRST202" } };
       if (["staff_book", "staff_block", "club_cancel_booking", "move_booking_priced", "mark_no_show"].includes(fn)) return db.rpc.shift() ?? { data: null, error: null };
       // M1 (0125): the day read and the landed checks go through the desk functions
       if (fn === "desk_bookings") {

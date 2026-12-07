@@ -17,6 +17,7 @@ import { matchBookings, readPrefs, writePrefs } from "./findBooking";
 import { paymentsByBooking } from "@/lib/staffPayments";
 import { isNetworkFailure } from "@/lib/actionError";
 import { DESK_UNCONFIRMED, DESK_UNREACHABLE, deskStateShown, landed, type Reader } from "./landed";
+import { ALREADY_SAVED, REQUEST_CONFLICT, SAVED_AFTER_DROP, bookWalkIn, requestFor, requestLanded, type Pending } from "./walkInRequest";
 import { changedElsewhere, describeChange, type Current } from "./changed";
 import { moveBooking } from "./moveBooking";
 import { sportLabel } from "@/lib/labels";
@@ -93,6 +94,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   const isDesktop = useIsDesktop();
   // Typed but unsaved booking details: switching slot, changing day or closing the panel asks first.
   const addDirty = useRef(false);
+  const walkInReq = useRef<Pending>(null);   // 0128: the walk-in submission in progress (its request id survives retries)
   // phones (S1): the court names live in the sticky header and follow the grid's sideways scroll
   const namesRef = useRef<HTMLDivElement>(null);
   const confirmDiscard = useCallback(() =>
@@ -360,7 +362,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   async function run(
     fn: () => PromiseLike<{ error: { message: string; code?: string } | null }>,
     explain: (m: string) => string = friendlyError,
-    check?: { find: (db: Reader) => Promise<boolean | null>; shows: string },
+    check?: { find: (db: Reader) => Promise<boolean | null>; shows: string; mine?: boolean },
     refused?: (message: string) => Promise<boolean>,
   ) {
     setBusy(true);
@@ -374,6 +376,12 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
       const found = check ? await check.find(createClient() as unknown as Reader).catch(() => null) : undefined;
       setBusy(false);
       savedFocus.current = null;
+      if (found === true && check?.mine) {
+        // 0128: the result found is THIS request's own (its request id), not merely a matching booking: it was saved
+        await saved();
+        setNotice(SAVED_AFTER_DROP);
+        return;
+      }
       if (found === true && check) {
         // A matching result is there, but it may be another staff member's doing the same thing (Paul's review,
         // correction A): close the sheet so the grid shows it, and say what the calendar shows — never "saved".
@@ -634,8 +642,23 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                   const s0 = start.toISOString();
                   const e0 = new Date(start.getTime() + slots * club.slot_minutes * 60000).toISOString();
                   // the database checks staff rights, the court, the hours, the grid and the duration, and prices it
-                  return run(() => createClient().rpc("staff_book", { p_club: club.id, p_court: courtId, p_start: s0, p_end: e0, p_name: name, p_phone: phone || null }),
-                    undefined, { find: (db) => landed.walkIn(db, courtId, s0, e0, name), shows: `a booking for ${name.trim()} on ${anyCourtName(courtId)} at ${hhmm(s0, club.timezone)}` });
+                  // 0128: one request id per submission, reused by its retries (walkInRequest.ts); a database without
+                  // 0128 gets the old call and the old after-failure check
+                  const wi = { club: club.id, court: courtId, start: s0, end: e0, name, phone: phone || "" };
+                  const req = requestFor(walkInReq.current, wi);
+                  walkInReq.current = req;
+                  let legacy = false, replayed = false;
+                  return run(async () => {
+                    const r = await bookWalkIn((fn, a) => createClient().rpc(fn as "staff_book", a as never) as unknown as PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>, wi, req.id);
+                    legacy = !!r.legacy; replayed = !!r.replayed;
+                    if (!r.error) walkInReq.current = null;
+                    return r;
+                  }, (m) => { if (m === "request_conflict") { walkInReq.current = null; return REQUEST_CONFLICT; } return friendlyError(m); }, {
+                    find: (db) => legacy ? landed.walkIn(db, courtId, s0, e0, name)
+                      : requestLanded((fn, a) => db.rpc(fn as "desk_request_outcome", a) as PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>, club.id, req.id),
+                    get mine() { return !legacy; },
+                    shows: `a booking for ${name.trim()} on ${anyCourtName(courtId)} at ${hhmm(s0, club.timezone)}`,
+                  }).then(() => { if (replayed) setNotice(ALREADY_SAVED); });
                 }}
               />
             )}

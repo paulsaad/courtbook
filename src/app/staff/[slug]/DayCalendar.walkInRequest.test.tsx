@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+/**
+ * 0128 (campaign §4): the walk-in form sends one request id per submission. A lost answer is resolved by asking for
+ * THIS request's outcome (desk_request_outcome), so the desk can say "Saved" truthfully, a retry returns the booking
+ * already made ("Already saved"), and a changed detail is a new submission. The pre-0128 behaviour is kept in
+ * DayCalendar.lostAnswer.test.tsx (database without request ids).
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act } from "react";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("next/link", () => ({ default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => <a href={href} {...rest}>{children}</a> }));
+
+type Q = { table: string; filters: Record<string, unknown>; single: boolean };
+const db = vi.hoisted(() => ({
+  day: [] as unknown[],                       // what the day read returns
+  found: null as null | boolean | "fail",     // what a landed check finds
+  foundStatus: "cancelled" as string,         // the status desk_booking reports when found
+  checks: [] as Record<string, unknown>[],    // the landed checks made (their filters)
+  dayReads: 0,
+  dayFail: false,
+  requests: [] as string[],                   // the p_request of every staff_book_req call
+  rpc: [] as { data: unknown; error: { message: string; code?: string } | null }[],
+}));
+vi.mock("@/lib/supabase/client", () => ({
+  createClient: () => ({
+    from: (table: string) => {
+      const q: Q = { table, filters: {}, single: false };
+      const b: Record<string, unknown> = {};
+      for (const m of ["or", "not", "lt", "gt", "order", "insert", "delete"]) b[m] = () => b;
+      b.select = (cols: string) => { q.filters.select = cols; return b; };
+      b.eq = (c: string, v: unknown) => { q.filters[c] = v; return b; };
+      b.in = (c: string, v: unknown) => { q.filters[c] = v; return b; };
+      b.maybeSingle = async () => {
+        db.checks.push({ table, ...q.filters });
+        if (db.found === "fail") return { data: null, error: { message: "TypeError: Failed to fetch" } };
+        return { data: db.found ? { id: "x" } : null, error: null };
+      };
+      b.then = (res: (v: unknown) => unknown, rej?: (e: unknown) => unknown) => {
+        if (table === "bookings" && q.filters.select && String(q.filters.select).includes("guest_name")) db.dayReads++;
+        if (db.dayFail) return Promise.resolve({ data: null, error: { message: "TypeError: Failed to fetch" } }).then(res, rej);
+        return Promise.resolve({ data: table === "bookings" ? db.day : [], error: null }).then(res, rej);
+      };
+      return b;
+    },
+    rpc: async (fn: string, args?: Record<string, unknown>) => {
+      if (fn === "staff_book_req") { db.requests.push(String(args?.p_request)); return db.rpc.shift() ?? { data: [{ booking_id: "b1", replayed: false }], error: null }; }
+      if (fn === "desk_request_outcome") {
+        db.checks.push({ rpc: fn, ...args });
+        if (db.found === "fail") return { data: null, error: { message: "TypeError: Failed to fetch" } };
+        return { data: db.found ? [{ booking_id: "b1", booking_status: "confirmed" }] : [], error: null };
+      }
+      if (["staff_book", "staff_block", "club_cancel_booking", "move_booking_priced", "mark_no_show"].includes(fn)) return db.rpc.shift() ?? { data: null, error: null };
+      // M1 (0125): the day read and the landed checks go through the desk functions
+      if (fn === "desk_bookings") {
+        db.dayReads++;
+        return db.dayFail ? { data: null, error: { message: "TypeError: Failed to fetch" } } : { data: db.day, error: null };
+      }
+      if (fn === "desk_walk_in_landed" || fn === "desk_booking") {
+        db.checks.push({ rpc: fn, ...args });
+        if (db.found === "fail") return { data: null, error: { message: "TypeError: Failed to fetch" } };
+        if (fn === "desk_walk_in_landed") return { data: !!db.found, error: null };
+        return { data: db.found ? [{ id: args?.p_booking, status: db.foundStatus }] : [], error: null };
+      }
+      return { data: [], error: null };
+    },
+    auth: { getUser: async () => ({ data: { user: { id: "staff-1" } } }) },
+  }),
+}));
+
+import DayCalendar from "./DayCalendar";
+import { DESK_UNCONFIRMED } from "./landed";
+import { ALREADY_SAVED, REQUEST_CONFLICT, SAVED_AFTER_DROP } from "./walkInRequest";
+import type { Block, Booking, Club, Court } from "@/lib/types";
+
+const club: Club = { id: "club-1", name: "Batroun", slug: "batroun", timezone: "Asia/Beirut", slot_minutes: 30, cancel_cutoff_hours: 6, open_time: "08:00", close_time: "23:00", min_booking_minutes: 60, max_booking_minutes: 180 };
+const courtA: Court = { id: "court-a", name: "Padel 1", sport: "padel", surface: null, sort: 1, active: true };
+const lost = { data: null, error: { message: "TypeError: Failed to fetch" } };
+const walkIn = (name: string, start = "2026-11-12T08:00:00.000Z", end = "2026-11-12T09:00:00.000Z"): Booking => ({
+  id: "w-" + name, court_id: courtA.id, player_id: null, guest_name: name, guest_phone: null, start_at: start, end_at: end,
+  status: "confirmed", source: "staff", credit_tx_id: null, price_usd: 20, fee_usd: 0,
+});
+const view = (bookings: Booking[] = [], date = "2026-11-12") => render(
+  <DayCalendar club={club} courts={[courtA]} bookings={bookings} blocks={[] as Block[]} date={date} view="grid" sport={null} court={null} sportNames={{ padel: "Padel" }} />,
+);
+async function addWalkIn(name: string) {
+  await act(async () => { screen.getByRole("button", { name: /^Add booking Padel 1 10:00/ }).click(); });
+  fireEvent.change(screen.getByLabelText("Customer name"), { target: { value: name } });
+  await act(async () => { screen.getByRole("button", { name: "Add booking" }).click(); });
+}
+const sheetOpen = () => screen.queryByLabelText("Customer name") !== null || screen.queryByRole("button", { name: "Confirm cancellation" }) !== null;
+
+beforeEach(() => { db.day = []; db.found = null; db.checks = []; db.dayReads = 0; db.rpc = []; db.dayFail = false; db.requests = []; });
+afterEach(cleanup);
+
+const notice = () => screen.queryByRole("status")?.textContent ?? null;
+describe("desk walk-in with a request id (0128)", () => {
+  it("sends one request id; a lost answer whose request DID land is reported as saved (it is this desk's own booking)", async () => {
+    view();
+    db.rpc = [lost]; db.found = true; db.day = [walkIn("Walk-in Ali")];
+    await addWalkIn("Walk-in Ali");
+    await waitFor(() => expect(sheetOpen()).toBe(false));
+    expect(notice()).toContain(SAVED_AFTER_DROP);
+    expect(db.checks.at(-1)).toMatchObject({ rpc: "desk_request_outcome", p_club: "club-1", p_request: db.requests[0] });
+    expect(db.checks.some((c) => c.rpc === "desk_walk_in_landed")).toBe(false);   // never the court/time/name guess
+  });
+  it("a lost answer whose request did not land (yet): uncertain, the sheet stays; the retry reuses the SAME request id", async () => {
+    view();
+    db.rpc = [lost]; db.found = false;
+    await addWalkIn("Walk-in Bea");
+    await waitFor(() => expect(screen.getByText(DESK_UNCONFIRMED)).toBeTruthy());
+    expect(sheetOpen()).toBe(true);
+    db.rpc = [{ data: [{ booking_id: "b1", replayed: true }], error: null }];
+    await act(async () => { screen.getByRole("button", { name: "Add booking" }).click(); });
+    await waitFor(() => expect(sheetOpen()).toBe(false));
+    expect(db.requests).toHaveLength(2);
+    expect(db.requests[1]).toBe(db.requests[0]);
+    expect(notice()).toContain(ALREADY_SAVED);
+  });
+  it("a changed detail is a new submission: a new request id", async () => {
+    view();
+    db.rpc = [{ data: null, error: { message: "slot_taken" } }];
+    await addWalkIn("Walk-in Cem");
+    await waitFor(() => expect(db.requests).toHaveLength(1));
+    fireEvent.change(screen.getByLabelText("Customer name"), { target: { value: "Walk-in Cem Two" } });
+    await act(async () => { screen.getByRole("button", { name: "Add booking" }).click(); });
+    await waitFor(() => expect(db.requests).toHaveLength(2));
+    expect(db.requests[1]).not.toBe(db.requests[0]);
+  });
+  it("request_conflict is explained, and the next submission gets a fresh id", async () => {
+    view();
+    db.rpc = [{ data: null, error: { message: "request_conflict" } }];
+    await addWalkIn("Walk-in Dan");
+    await waitFor(() => expect(screen.getByText(REQUEST_CONFLICT)).toBeTruthy());
+    await act(async () => { screen.getByRole("button", { name: "Add booking" }).click(); });
+    await waitFor(() => expect(db.requests).toHaveLength(2));
+    expect(db.requests[1]).not.toBe(db.requests[0]);
+  });
+  it("after a success the next booking is a new submission", async () => {
+    view();
+    await addWalkIn("Walk-in Eva");
+    await waitFor(() => expect(sheetOpen()).toBe(false));
+    await addWalkIn("Walk-in Eva");
+    await waitFor(() => expect(db.requests).toHaveLength(2));
+    expect(db.requests[1]).not.toBe(db.requests[0]);
+  });
+});
