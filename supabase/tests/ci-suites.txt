@@ -78,3 +78,5 @@ availability/integration.sh
 price/price.sh
 price/price_controls.sh
 price/price_undo.sh
+# WS10: the Google Cloud read-only check (offline, fake gcloud)
+tools/gcloud_readonly.sh
