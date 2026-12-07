@@ -182,8 +182,8 @@ check "C2 catalogue: cancel_booking has no staff branch" \
 check "C3 catalogue: the three trigger guards are SECURITY DEFINER" \
   "$(q "select string_agg(proname || '=' || prosecdef, ' ' order by proname) from pg_proc where proname in ('courts_keep_booked_active','reject_block_over_booking','reject_booking_over_block');")" \
   "^courts_keep_booked_active=true reject_block_over_booking=true reject_booking_over_block=true$"
-check "C4 catalogue: the only non-definer functions reading bookings/payments are the two whose every caller is a definer" \
-  "$(q "select string_agg(p.proname, ' ' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and not p.prosecdef and (p.prosrc ~* '\mbookings\M' or p.prosrc ~* '\mpayments\M');") $(q "select count(*) from pg_proc c join pg_namespace n on n.oid = c.pronamespace where n.nspname = 'public' and not c.prosecdef and (c.prosrc ~ 'expire_stale_holds\(' or c.prosrc ~ 'move_price_plan\(') and c.proname not in ('expire_stale_holds','move_price_plan');")" \
+check "C4 catalogue: the only non-definer functions reading bookings/payments are the two whose every caller is a definer (string literals ignored: 0124's push_category returns the word 'bookings')" \
+  "$(q "select string_agg(p.proname, ' ' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and not p.prosecdef and (regexp_replace(p.prosrc, chr(39) || '[^' || chr(39) || ']*' || chr(39), '', 'g') ~* '\mbookings\M' or regexp_replace(p.prosrc, chr(39) || '[^' || chr(39) || ']*' || chr(39), '', 'g') ~* '\mpayments\M');") $(q "select count(*) from pg_proc c join pg_namespace n on n.oid = c.pronamespace where n.nspname = 'public' and not c.prosecdef and (c.prosrc ~ 'expire_stale_holds\(' or c.prosrc ~ 'move_price_plan\(') and c.proname not in ('expire_stale_holds','move_price_plan');")" \
   "^expire_stale_holds move_price_plan 0$"
 
 [ $status = 0 ] && echo "M1: all checks passed" || echo "M1: FAILURES"
