@@ -1,3 +1,4 @@
+import type React from "react";
 /** IDs of e2e/journeys/seed.sql, and small helpers shared by journeys. */
 import { Alert } from "react-native";
 import { createHmac } from "node:crypto";
@@ -11,7 +12,51 @@ export const F = {
   bookingA: "a1000000-0000-4000-8000-0000000000a1",
   bookingA2: "a2000000-0000-4000-8000-0000000000a2",
   bookingB: "b1000000-0000-4000-8000-0000000000b1",
+  C: "cc000000-0000-4000-8000-0000000000cc",
+  D: "dd000000-0000-4000-8000-0000000000dd",
+  bookingA3: "a3000000-0000-4000-8000-0000000000a3",
+  bookingA4: "a4000000-0000-4000-8000-0000000000a4",
+  bookingA5: "a5000000-0000-4000-8000-0000000000a5",
+  gameOpen: "90000000-0000-4000-8000-0000000000f1",
+  gameApproval: "90000000-0000-4000-8000-0000000000f2",
+  gameCourtLost: "90000000-0000-4000-8000-0000000000f3",
 } as const;
+
+/** Renders one screen the way the app does (safe area, a fresh query cache: a fresh screen visit). */
+export async function show(el: React.ReactElement, params: Record<string, unknown> = {}) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { render } = require("@testing-library/react-native");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { SafeAreaProvider } = require("react-native-safe-area-context");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require("./nav").setParams(params);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const metrics = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
+  const R = require("react");
+  const r = await render(R.createElement(SafeAreaProvider, { initialMetrics: metrics }, R.createElement(QueryClientProvider, { client: qc }, el)));
+  return { qc, ...r };
+}
+
+/** Every alert the screen raises in this test, answered with the given button text (null: dismissed). */
+export function alerts(answer: (title: string) => string | null) {
+  const seen: { title: string; message?: string }[] = [];
+  jest.spyOn(Alert, "alert").mockImplementation((title, message, buttons) => {
+    seen.push({ title: String(title), message: message ?? undefined });
+    const want = answer(String(title));
+    const b = buttons?.find((x) => x.text === want);
+    if (b) b.onPress?.(); else (buttons?.find((x) => x.style === "cancel")?.onPress ?? (() => {}))();
+  });
+  return seen;
+}
+
+/** Waits until the database satisfies `ok` (the app's write is asynchronous). */
+export async function dbUntil<T>(path: string, ok: (rows: T[]) => boolean, ms = 10000): Promise<T[]> {
+  let rows: T[] = [];
+  for (const until = Date.now() + ms; Date.now() < until;) { rows = await dbRows<T>(path); if (ok(rows)) return rows; await new Promise((r) => setTimeout(r, 120)); }
+  return rows;
+}
 
 /** The person's answer to the next native alert: presses the button with this text. Returns the alert shown. */
 export function alertChoice(text: string) {
@@ -55,6 +100,55 @@ export async function dbStatus(id: string, want?: string, ms = 8000): Promise<st
 
 /** The phone's network as NetInfo reports it, fed to the app's REAL connectivity reader (lib/connectivityLive). */
 export const net = {
-  online: () => { const { connectivity } = jest.requireActual("../../lib/connectivityLive"); connectivity.report({ isConnected: true, isInternetReachable: true }); },
-  offline: () => { const { connectivity } = jest.requireActual("../../lib/connectivityLive"); connectivity.report({ isConnected: false, isInternetReachable: false }); },
+  online: () => { set(true); },
+  offline: () => { set(false); },
 };
+/** The whole phone goes on or off line together: NetInfo's report to the app's connectivity reader, React Query's
+ *  online state, and the requests themselves (they fail like a lost connection while off). */
+function set(up: boolean) {
+  const { connectivity } = jest.requireActual("../../lib/connectivityLive");
+  connectivity.report({ isConnected: up, isInternetReachable: up });
+  const { onlineManager } = jest.requireActual("@tanstack/react-query");
+  onlineManager.setOnline(up);
+  jest.requireActual("./localSupabase").setNetwork(up);
+}
+
+/**
+ * A tap on a Pressable found by testID. In this renderer a press fired on the Pressable's own host view is not always
+ * delivered (seen with radio rows and the chat send button); a press on its first child is, exactly as a finger would
+ * land on the content. Falls back to the element itself.
+ */
+export function tap(el: { children?: unknown[] }) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { fireEvent, within } = require("@testing-library/react-native");
+  // the first text inside (where a finger lands on a row or a chip), else the first child, else the element
+  const label = within(el).queryAllByText(/\S/)[0];
+  const child = el.children?.find((c) => c && typeof c === "object");
+  fireEvent.press(label ?? child ?? el);
+}
+
+/** All text on screen (for failure evidence; never asserted on as a whole). */
+export function texts(): string[] {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { screen } = require("@testing-library/react-native");
+  const out: string[] = []; const walk = (n: unknown): void => { if (typeof n === "string") out.push(n); else if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === "object" && "children" in (n as object)) walk((n as { children: unknown }).children); };
+  walk(screen.toJSON()); return out;
+}
+
+/** Inserts rows as the service (bulk fixtures for load tests; never what a phone can do). */
+export async function serviceInsert(table: string, rows: object[]) {
+  const env = (globalThis as unknown as { __journeyEnv: Record<string, string> }).__journeyEnv;
+  const t = serviceToken();
+  for (let i = 0; i < rows.length; i += 200) {
+    const r = await realFetch(`${env.API_URL}/rest/v1/${table}`, { method: "POST", headers: { apikey: t, Authorization: `Bearer ${t}`, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(rows.slice(i, i + 200)) });
+    if (!r.ok) throw new Error(`serviceInsert ${table}: ${r.status} ${await r.text()}`);
+  }
+}
+
+/** Updates rows as the service (a club changing its prices, a sweeper expiring holds): never a phone's view. */
+export async function serviceUpdate(table: string, filter: string, patch: object) {
+  const env = (globalThis as unknown as { __journeyEnv: Record<string, string> }).__journeyEnv;
+  const t = serviceToken();
+  const r = await realFetch(`${env.API_URL}/rest/v1/${table}?${filter}`, { method: "PATCH", headers: { apikey: t, Authorization: `Bearer ${t}`, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(patch) });
+  if (!r.ok) throw new Error(`serviceUpdate ${table}: ${r.status} ${await r.text()}`);
+}

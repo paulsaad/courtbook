@@ -91,12 +91,12 @@ it("a clubs refresh that fails keeps the form and the player's choices (no error
   const qc = loadedClient();
   await show(<PostGame />, qc);
   await chooseTime();
-  expect(screen.getByTestId("club-c1").props.accessibilityState?.selected).toBe(true);
+  expect(screen.getByTestId("club-c1").props.accessibilityState?.checked).toBe(true);
 
   await failClubsRefresh(qc);
   expect(screen.queryByText("Try again")).toBeNull();
   expect(screen.getByTestId("post-submit")).toBeTruthy();
-  expect(screen.getByTestId("club-c1").props.accessibilityState?.selected).toBe(true);   // the choice is still there
+  expect(screen.getByTestId("club-c1").props.accessibilityState?.checked).toBe(true);   // the choice is still there
 });
 
 it("after a post with no answer, a failed clubs refresh keeps 'couldn't confirm' and its Check again on screen", async () => {

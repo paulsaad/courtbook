@@ -378,7 +378,8 @@ function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extrac
         accessibilityLabel={spoken}
         // A failed message is a button (tap to resend). Delete, report and block — long press only for touch — are also
         // custom named actions, so TalkBack and VoiceOver users reach them from the actions menu (release pass, 1 Dec).
-        accessibilityRole={m.local === "failed" || longAction ? "button" : undefined}
+        // a message with nothing to do (sending, deleted) is read as text, not as an unnamed control (a11y audit, 7 Dec)
+        accessibilityRole={m.local === "failed" || longAction ? "button" : "text"}
         accessibilityHint={m.local === "failed" ? "Sends it again" : longAction ? `Opens: ${longAction.label}` : undefined}
         accessibilityActions={longAction ? [longAction] : undefined}
         onAccessibilityAction={(e) => { if (longAction && e.nativeEvent.actionName === longAction.name) onLong(m); }}
