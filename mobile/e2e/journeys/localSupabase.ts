@@ -43,12 +43,23 @@ export const setNetwork = (up: boolean) => { networkUp = up; };
 /** Every request the app under test made (path only, no headers or bodies): request counts for performance checks. */
 export const requests: string[] = [];
 /** The same requests with method and query (no headers or bodies): duplicate-request detection in the perf journeys. */
-export const calls: { method: string; url: string; at: number }[] = [];
+/** Requests sent and not yet answered (perf: "network idle" = every answer arrived). */
+export const inFlight = { n: 0 };
+export const calls: { method: string; url: string; at: number; body: string; bytes: number; ms: number }[] = [];
 const phoneFetch: typeof fetch = (input, init) => {
   const u = new URL(String(input instanceof Request ? input.url : input));
   requests.push(u.pathname);
-  calls.push({ method: (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(), url: u.pathname + u.search, at: Date.now() });
-  return networkUp ? realFetch(input, init) : Promise.reject(new TypeError("Network request failed"));
+  const call = { method: (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(), url: u.pathname + u.search, at: Date.now(),
+    body: typeof init?.body === "string" ? init.body : "", bytes: 0, ms: 0 };
+  calls.push(call);
+  if (!networkUp) return Promise.reject(new TypeError("Network request failed"));
+  inFlight.n++;
+  return realFetch(input, init).finally(() => { inFlight.n--; }).then(async (res) => {
+    // perf campaign: bytes received and time to the answer (the body is buffered by realFetch; text() is cheap)
+    try { call.bytes = Buffer.byteLength(await res.clone().text()); } catch { /* not measurable */ }
+    call.ms = Date.now() - call.at;
+    return res;
+  });
 };
 
 const env = (globalThis as unknown as { __journeyEnv: Record<string, string> }).__journeyEnv;

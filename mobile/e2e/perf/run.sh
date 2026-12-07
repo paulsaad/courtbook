@@ -10,10 +10,10 @@ for f in e2e/journeys/seed.sql e2e/journeys/seed-games.sql e2e/journeys/seed-loa
 $PSQL -q -d courtbook_api -v clubs="$clubs" -f e2e/perf/seed-perf.sql >/dev/null || { echo "seed failed: perf"; exit 2; }
 rm -f "e2e/journeys/out/perf-$label-$clubs.json"; rc=0
 n=$(grep -c '^  \["' e2e/perf/perf.journey.tsx)
-for i in $(seq 0 $((n - 1))) switch; do
+for i in $(seq 0 $((n - 1))) nav switch; do
   PERF_ONLY=$i PERF_LABEL="$label-$clubs" npx jest -c e2e/journeys/jest.config.js --forceExit --testMatch '<rootDir>/e2e/perf/**/*.journey.tsx' "${@:4}" 2>&1 \
     | grep -E "^\s+PERF [^r]|✓|✕|●|loading:|Expected|Received" ; [ "${PIPESTATUS[0]}" = 0 ] || rc=1
 done
-python3 -c "import json,sys; r=json.load(open(sys.argv[1])); [print(f'{k:28} req {v.get(\"requests\",v.get(\"requestsPerSwitch\"))!s:>6}  dup {len(v.get(\"duplicates\",[]))}  settle {v.get(\"settleMs\",\"-\")!s:>5} ms  els {v.get(\"elements\",\"-\")!s:>5}  cache {v.get(\"cacheEntries\")} / {v.get(\"cacheBytes\",\"-\")} B  intervals {v.get(\"intervalsRunning\",\"-\")}') for k,v in r.items()]" "e2e/journeys/out/perf-$label-$clubs.json"
+python3 -c "import json,sys; r=json.load(open(sys.argv[1])); [print(f'{k:28} req {v.get(\"requests\",v.get(\"requestsPerSwitch\"))!s:>6}  kB {v.get(\"kb\",\"-\")!s:>6}  dup {len(v.get(\"duplicates\",[]))}  usable {v.get(\"settleMs\",\"-\")!s:>5} ms  idle {v.get(\"idleMs\",\"-\")!s:>6} ms  els {v.get(\"elements\",\"-\")!s:>5}  cache {v.get(\"cacheEntries\")} / {v.get(\"cacheBytes\",\"-\")} B  intervals {v.get(\"intervalsRunning\",\"-\")}') for k,v in r.items()]" "e2e/journeys/out/perf-$label-$clubs.json"
 bash ../supabase/tests/api/stop.sh >/dev/null 2>&1 || true
 exit $rc
