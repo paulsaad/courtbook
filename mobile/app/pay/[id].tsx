@@ -156,7 +156,7 @@ export default function Pay() {
       // the server's answer (my_payment_state); anything but "clear" stops it, including no answer (fail closed)
       const other = await paymentBlock(who, paymentId);
       if (latestUser.current !== who) return;
-      if (other.kind !== "clear") {
+      if (other.kind !== "clear" && other.kind !== "server_rules") {
         setBusy(null);
         if (other.kind === "unknown") { setProblem(UNRESOLVED_UNKNOWN); return; }
         const t = blockedText(other.state, other.holdEnded), bookingId = other.bookingId;

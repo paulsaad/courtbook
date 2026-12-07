@@ -13,6 +13,14 @@ import { supabase } from "./supabase";
  */
 export type PaymentState =
   | { kind: "clear" }
+  /**
+   * The server has no my_payment_state (Main's final backend, #355): the server's own rules decide, as Main established
+   * them on the real functions (#338 S25–S29): the same payment cannot be paid again once its hold ended; a NEW
+   * reservation is allowed (an unrelated one is never blocked); a late success is recorded once and owed back. The app
+   * then adds no rule of its own here (a commercial decision that is Main's and Paul's, not the app's); it still never
+   * offers a second attempt on a payment whose earlier attempt is unknown (feePayment.ts payView).
+   */
+  | { kind: "server_rules" }
   | { kind: "blocked"; state: "active" | "unresolved"; paymentId: string | null; bookingId: string | null; holdEnded: boolean }
   | { kind: "unknown" };
 
@@ -38,6 +46,7 @@ export function readPaymentState(data: unknown): PaymentState {
 export async function paymentBlock(_who: string, exceptPaymentId: string | null = null, rpc: Rpc = defaultRpc): Promise<PaymentState> {
   try {
     const { data, error } = await rpc(exceptPaymentId);
+    if (error && (error as { code?: unknown }).code === "PGRST202") return { kind: "server_rules" };
     return error ? { kind: "unknown" } : readPaymentState(data);
   } catch { return { kind: "unknown" }; }
 }

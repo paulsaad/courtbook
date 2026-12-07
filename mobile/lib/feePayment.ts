@@ -240,6 +240,8 @@ export const HOLD_ENDED_NO_FEE = "Your 10-minute hold ended before a payment arr
 // screen says both. No refund is promised as automatic: money that shows up is recorded as owed back and MatchSlot
 // refunds it through the provider. No new payment can start until the provider answers (server: other_payment_unresolved).
 export const HOLD_ENDED_UNCERTAIN = "Your 10-minute hold ended and the court was released. We're still waiting for the payment provider to tell us whether your payment went through. Don't pay for this booking again. If money was taken, it is recorded as owed to you and MatchSlot refunds it; you'll see it here.";
+/** WS1 (7 Dec): the hold still waits, but an earlier attempt's outcome is unknown: no second attempt is offered. */
+export const EARLIER_ATTEMPT_UNKNOWN = "We haven't heard back from the payment provider about your earlier attempt yet. Don't pay again: tap Check payment in a moment. If that payment went through, your booking is confirmed or the fee is recorded as owed to you.";
 /** §2 (7 Dec): the refund has been recorded (the provider paid it back and an admin recorded it). */
 export const FEE_REFUNDED = "The booking fee you paid has been refunded.";
 /** §2 (7 Dec): money owed back on a booking that was cancelled (by the club, or released while a payment was open). */
@@ -252,6 +254,13 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
   if (!s) return { ...base, title: "Checking your booking…", primary: "none", primaryLabel: "", canCheck: opts.online };
   switch (s.state) {
     case "awaiting_payment": {
+      // WS1 (7 Dec): an earlier attempt of THIS payment ended without the provider saying nothing was taken (CourtBook's
+      // own timeout) while the hold still waits: it may still be paid. Never offer a second attempt then — two charges
+      // could follow (the late one owed back). Check payment asks the server again.
+      if (s.attempt && (s.attempt.status === "expired" || s.attempt.status === "failed") && !s.noFeeTaken) {
+        return { ...base, title: "Checking your earlier payment", message: EARLIER_ATTEMPT_UNKNOWN,
+          primary: "check", primaryLabel: "Check payment", canCheck: false, countdown: true, tone: "warn" };
+      }
       const out = s.attemptsLeft <= 0;
       const late = opts.holdLeftMs !== null && opts.holdLeftMs <= 0;
       return {

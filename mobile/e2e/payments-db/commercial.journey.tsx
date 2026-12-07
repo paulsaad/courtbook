@@ -13,7 +13,6 @@ import { dbRows, serviceUpdate, show, texts } from "../journeys/fixtures";
 import * as nav from "../journeys/nav";
 import { gw, startServer, stopServer } from "./server";
 import { reservations } from "../../lib/pendingReservation";
-import { unless, when } from "../journeys/caps";
 import Club from "../../app/club/[id]";
 import Pay from "../../app/pay/[id]";
 import Booking from "../../app/booking/[id]";
@@ -60,14 +59,7 @@ async function reserveOnClubPage(start: Date) {
   await act(async () => { fireEvent.press(screen.getByTestId("reserve-button")); });
 }
 
-unless("0132")("CJ-0 a server without the payment-state check (0132): Reserve at a fee club starts nothing (fail closed) and says why", async () => {
-  const start = at(4, 18);
-  await reserveOnClubPage(start);
-  await waitFor(() => expect(texts().join(" ")).toMatch(/couldn't check your earlier payments/), { timeout: 15000 });
-  expect(await dbRows(`bookings?court_id=eq.${COURT}&start_at=eq.${encodeURIComponent(start.toISOString())}&select=id`)).toEqual([]);
-});
-
-when("0132")("CJ-1 reserve at a fee club → pay the fee on the provider's page → confirmed → the booking screen → the player cancels (fee kept, as the terms say); the database agrees at every step", async () => {
+test("CJ-1 reserve at a fee club → pay the fee on the provider's page → confirmed → the booking screen → the player cancels (fee kept, as the terms say); the database agrees at every step", async () => {
   const start = at(4, 20);
   await reserveOnClubPage(start);
   await waitFor(() => expect(nav.log.some((l) => (l.to as { pathname?: string })?.pathname === "/pay/[id]")).toBe(true), { timeout: 20000 });
@@ -101,7 +93,7 @@ when("0132")("CJ-1 reserve at a fee club → pay the fee on the provider's page 
   expect((await dbRows<{ status: string }>(`payments?booking_id=eq.${bookingId}&select=status`))[0].status).toBe("paid");
 });
 
-when("0132")("CJ-2 the court price changed since the page showed it: the full breakdown is asked, NOTHING is held or paid; Accept holds at exactly the new amounts", async () => {
+test("CJ-2 the court price changed since the page showed it: the full breakdown is asked, NOTHING is held or paid; Accept holds at exactly the new amounts", async () => {
   const start = at(5, 20);
   await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 2 });
   const label = `CJ-2 ${randomUUID().slice(0, 6)}`;

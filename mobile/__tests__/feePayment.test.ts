@@ -560,3 +560,17 @@ describe("payment wording (review 3 Dec, round 4): claims only what the server's
     expect(src).not.toMatch(/won't be charged twice|charged twice is impossible|never charged twice/i);
   });
 });
+
+describe("WS1 (7 Dec): never a second attempt while an earlier attempt of the same payment is unknown", () => {
+  const { payView: view, EARLIER_ATTEMPT_UNKNOWN: words } = jest.requireActual("../lib/feePayment") as typeof import("../lib/feePayment");
+  const base = { state: "awaiting_payment", bookingStatus: "pending", paymentStatus: "pending", holdExpiresAt: null, attemptsLeft: 2, refundsDue: 0 } as const;
+  it("CourtBook timed out attempt 1 (not 'no fee taken') with the hold still waiting: Check payment, no Pay", () => {
+    const v = view({ ...base, attempt: { status: "expired", outcome: null, attemptNo: 1 }, noFeeTaken: false } as never, { holdLeftMs: 300_000, online: true, busy: false });
+    expect(v).toMatchObject({ title: "Checking your earlier payment", primary: "check", message: words });
+    expect(v.message).not.toMatch(/automatic/i);
+  });
+  it("the provider itself said attempt 1 failed (no fee taken): Pay is offered again", () => {
+    const v = view({ ...base, attempt: { status: "failed", outcome: null, attemptNo: 1 }, noFeeTaken: true } as never, { holdLeftMs: 300_000, online: true, busy: false });
+    expect(v).toMatchObject({ primary: "pay" });
+  });
+});

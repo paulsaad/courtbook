@@ -5,9 +5,16 @@ jest.mock("expo-crypto", () => ({ randomUUID: () => `tok-${++mockToken}` }));
 const mockRpcInner = jest.fn();
 const mockLookup = jest.fn();   // my_booking_by_token (M1), the recovery read
 const mockHeaders: string[] = [];
+// my_booking: the recovered booking's own row, checked against the reservation it was sent for (WS2). By default it is
+// the selection's booking (club, 14:30–16:00 UTC, $45, no fee); a test may give another.
+const mockBookingRow: { current: ((id: string) => Record<string, unknown>) | null } = { current: null };
+const mockMyBooking = (id: string) => ({ id, player_id: "u1", club_id: "club", status: "confirmed", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z",
+  price_usd: 45, fee_usd: 0, club_name: "Batroun Padel", club_slug: "b", club_timezone: "Asia/Beirut", club_cancel_cutoff_hours: 6, ...(mockBookingRow.current?.(id) ?? {}) });
 jest.mock("../lib/supabase", () => ({ supabase: {
   rpc: (...a: unknown[]) => {
-    const p = Promise.resolve(a[0] === "my_booking_by_token" ? mockLookup(...a) : mockRpcInner(...a));
+    const p = Promise.resolve(a[0] === "my_booking_by_token" ? mockLookup(...a)
+      : a[0] === "my_booking" ? { data: [mockMyBooking((a[1] as { p_booking: string }).p_booking)], error: null }
+      : mockRpcInner(...a));
     return Object.assign(p, { setHeader(n: string, v: string) { mockHeaders.push(`${n}: ${v}`); return p; } });
   },
   from: jest.fn(),
@@ -216,5 +223,38 @@ describe("review of #353: a committed first call whose answer was lost, then a d
     await act(async () => { reservationsRecheck(); });
     await flush();
     expect(onReserved).toHaveBeenCalledWith(U("b9"), "pending");    // the payment screen then reads the server's own amounts
+  }, 15_000);
+});
+
+describe("WS2: a recovered booking is checked against the reservation it was sent for", () => {
+  afterEach(() => { mockBookingRow.current = null; });
+  it.each([
+    ["another start time", { start_at: "2026-11-15T15:00:00.000Z", end_at: "2026-11-15T16:30:00.000Z" }],
+    ["another club", { club_id: "club-2" }],
+    ["another court price", { price_usd: 40 }],
+    ["a fee where none was accepted", { fee_usd: 2 }],
+  ])("%s: opened on the booking screen as 'unverified' (never 'not booked', never the payment screen)", async (_n, diff) => {
+    rpc.mockImplementation(lost);
+    mockBookingRow.current = () => diff;
+    const { view, onReserved } = await setup();
+    await act(async () => { await view.result.current.submit(sel(), "u1"); });
+    await flush();
+    clock += QUIET_MS;
+    lookup({ data: { id: "b7", status: "pending" }, error: null });
+    await act(async () => { reservationsRecheck(); });
+    await flush();
+    expect(onReserved).toHaveBeenCalledWith("b7", "unverified");
+  }, 15_000);
+  it("the booking row cannot be read: still found (never 'not booked'), 'unverified'", async () => {
+    rpc.mockImplementation(lost);
+    mockBookingRow.current = () => ({ start_at: "garbage" });
+    const { view, onReserved } = await setup();
+    await act(async () => { await view.result.current.submit(sel(), "u1"); });
+    await flush();
+    clock += QUIET_MS;
+    lookup({ data: { id: "b8", status: "confirmed" }, error: null });
+    await act(async () => { reservationsRecheck(); });
+    await flush();
+    expect(onReserved).toHaveBeenCalledWith("b8", "unverified");
   }, 15_000);
 });
