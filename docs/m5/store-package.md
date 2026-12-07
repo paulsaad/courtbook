@@ -92,7 +92,7 @@ collected data. Change a row here and in `app.json` together, and App Store Conn
 | User Content → Photos or Videos | Yes (optional) | Yes | App Functionality | optional profile picture (0101, B3), seen only by the player and their co-players in a game (until 30 days after it), never public; copied into a report as evidence. Picked from the system photo picker; no camera, no library access |
 | User Content → Customer Support | Yes | Yes | App Functionality | "Report an app problem / Suggest an improvement" (`send_feedback`) |
 | Identifiers → User ID | Yes | Yes | App Functionality | account ID |
-| Identifiers → Device ID | **Yes** (declared, decided 23 Nov) | No | App Functionality | native crash reports carry a random installation ID (§9 E2). No native filter is planned for it |
+| Identifiers → Device ID | **Yes** (declared, decided 23 Nov) | **Yes** (corrected 7 Dec, 0.8.0) | App Functionality | (1) 0.8.0 push notifications: the app's own installation ID and the Expo push token are stored with the player's account (`push_devices.profile_id`, 0124), so this is linked; `getExpoPushTokenAsync` also sends Expo an installation ID and the APNs/FCM device token (expo-notifications 58.1.11, `getExpoPushTokenAsync.ts`). Only once the player allows notifications. (2) native crash reports carry a random installation ID, not linked (§9 E2). Apple has one row per type: linked if any use is linked |
 | Purchases → Purchase History | Yes | Yes | App Functionality | bookings with their prices (paid at the desk today) |
 | Diagnostics → Crash Data | Yes | No | App Functionality | Sentry error reports: no account, name, email or IP; error text withheld. Native crashes also carry an installation ID and device details (§9 E2) |
 | Other Data → Other Data Types | Yes | Yes | App Functionality | 18+ answer, sports and playing level, community-rules acceptance |
@@ -132,7 +132,7 @@ Notes:
 | App activity → Other user-generated content (game notes, reports, feedback) | Yes | **Yes** | App functionality |
 | App info and performance → Crash logs | Yes | No | Analytics (to fix problems) |
 | App info and performance → Diagnostics | Yes | No | Analytics |
-| Device or other IDs | **Yes** (declared; §9 E2) | No | Analytics |
+| Device or other IDs | **Yes** (declared; §9 E2; push from 0.8.0) | **Yes** (only if notifications are allowed; crash IDs always) | App functionality (push notifications: installation ID and push token stored with the account), Analytics (crash reports) |
 | Location → Approximate location | **Yes, for now** (§9 E2b; derived by Sentry for error reports) | No | Analytics |
 | Precise location, Financial (payment info), Health, Videos, Audio, Files, Calendar, Contacts, Web browsing, Installed apps, Search history | No | — | — |
 
@@ -169,7 +169,7 @@ Notes:
 | --- | --- | --- |
 | Android | INTERNET, VIBRATE (normal permissions); SYSTEM_ALERT_WINDOW and external storage explicitly removed (`blockedPermissions`). **From the native build that includes #20 (Near me):** ACCESS_COARSE_LOCATION, asked only when the player taps Near me; ACCESS_FINE_LOCATION and ACCESS_BACKGROUND_LOCATION blocked (`check-native-config`) | None: Play's location declaration form applies to background location, which is blocked. Target API 36 (meets the 31 Aug 2026 rule) |
 | iOS | No camera, photos, contacts, microphone or tracking strings. **From the native build that includes #20:** one location string, while in use only: "CourtBook uses your approximate location only while you use the app, to show the nearest clubs. Your location stays on your phone." Full accuracy, always and background off. Privacy manifest present (4 required-reason APIs, no tracking); `ITSAppUsesNonExemptEncryption = false`; Sign in with Apple capability | Export compliance: already answered "no non-exempt encryption". App Tracking Transparency: not used. Review notes: say that Near me is optional and an area can be chosen instead |
-| Both | No push notifications, no background location, no in-app purchases (today) | — |
+| Both | **From 0.8.0: push notifications** (asked in context, never at launch; iOS alert/badge/sound, Android POST_NOTIFICATIONS on 13+), through APNs/FCM via Expo's push service. No background location, no in-app purchases | Apple: none beyond the privacy answers (§2 Device ID, linked). Google: none (POST_NOTIFICATIONS is a runtime permission without a declaration form). Draft only: nothing submitted |
 
 New native permissions or SDKs: **none added by this branch** (rule kept). The location permission above arrives
 with #20 and needs a new store build; the answers in §2 and §3 stay true with it (24 Nov).
