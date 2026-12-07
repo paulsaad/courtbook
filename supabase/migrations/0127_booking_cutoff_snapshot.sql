@@ -10,8 +10,15 @@
 -- the player than what any client shows, so no client change is required for correctness (clients may later show
 -- least() too; my_booking and my_bookings_money already return it).
 -- Unchanged: signatures, return columns, grants; the club-caused rule; a moved booking keeps its recorded cutoff.
+-- Bookings made before 0127 (campaign §3): their original cutoff cannot be established (no history of club settings
+-- exists), so none is invented. They get the club's value AT THE MOMENT 0127 IS APPLIED, marked
+-- cancel_cutoff_source = 'migration' (not 'booking'). Effect: from that moment on they are protected from increases;
+-- before it, nothing changes (least(x, current) is never stricter than today's rule, which reads the current value).
 
 alter table bookings add column if not exists cancel_cutoff_hours int;
+alter table bookings add column if not exists cancel_cutoff_source text;   -- 'booking' (recorded at creation) | 'migration'
+alter table bookings drop constraint if exists bookings_cutoff_source_check;
+alter table bookings add constraint bookings_cutoff_source_check check (cancel_cutoff_source is null or cancel_cutoff_source in ('booking', 'migration'));
 
 -- every insert path (hold_slot, book_at_desk, staff_book, coach and admin paths) gets the club's cutoff of that moment
 create or replace function bookings_record_cutoff() returns trigger language plpgsql security definer set search_path = public as $$
@@ -19,14 +26,16 @@ begin
   if new.cancel_cutoff_hours is null then
     select cancel_cutoff_hours into new.cancel_cutoff_hours from clubs where id = new.club_id;
   end if;
+  new.cancel_cutoff_source := coalesce(new.cancel_cutoff_source, 'booking');
   return new;
 end $$;
 revoke all on function bookings_record_cutoff() from public, anon, authenticated;
 drop trigger if exists bookings_record_cutoff on bookings;
 create trigger bookings_record_cutoff before insert on bookings for each row execute function bookings_record_cutoff();
 
--- existing bookings: the club's current value (what players have been shown until now)
-update bookings b set cancel_cutoff_hours = c.cancel_cutoff_hours from clubs c where c.id = b.club_id and b.cancel_cutoff_hours is null;
+-- existing bookings: the club's value now, marked as such (see the header: no historical value is invented)
+update bookings b set cancel_cutoff_hours = c.cancel_cutoff_hours, cancel_cutoff_source = 'migration'
+  from clubs c where c.id = b.club_id and b.cancel_cutoff_hours is null;
 alter table bookings drop constraint if exists bookings_cutoff_range;
 alter table bookings add constraint bookings_cutoff_range check (cancel_cutoff_hours is null or cancel_cutoff_hours between 0 and 1000);
 
