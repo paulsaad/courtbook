@@ -66,6 +66,7 @@ bash e2e/device-states/app-check.sh "$stage" >"$log/states-app.log" 2>&1 && row 
 PERF_SET=1 bash e2e/perf/run.sh 500 integrate "$stage" >"$log/perf.log" 2>&1 && row "availability perf (500 clubs)" PASS "$(grep '^courts' "$log/perf.log" | tr -s ' ' | cut -c1-80)" || row "availability perf (500 clubs)" FAIL "$log/perf.log"
 
 # 7. negative controls: the same stage with one protection deliberately broken; the suites must FAIL there
+cp e2e/db/pins.json "$log/pins.before.json"
 python3 - "$stage" <<'PY'
 import json, sys
 p = "e2e/db/pins.json"; d = json.load(open(p)); s = sys.argv[1]
@@ -89,7 +90,7 @@ ctl ownership "S-" bash e2e/journeys/run.sh "control-ownership-$stage" e2e/journ
 # WS4: the stress suite's own audit must catch a removed double-booking guard and a removed accepted-price check
 ctl overlap "ST-" bash -c "STRESS_SEED=7 bash e2e/payments-db/run.sh control-overlap-$stage --testPathPatterns stress"
 ctl stress-price "ST-" bash -c "STRESS_SEED=7 bash e2e/payments-db/run.sh control-price-$stage --testPathPatterns stress"
-git checkout -q -- e2e/db/pins.json 2>/dev/null || true
+cp "$log/pins.before.json" e2e/db/pins.json   # its own copy back (in an overlay, git checkout would restore the backend's version)
 
 # 8. the native release manifest: the working tree is the reviewed candidate, for its profile and backend
 if [ -n "$manifest" ]; then
