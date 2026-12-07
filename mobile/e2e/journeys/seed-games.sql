@@ -19,3 +19,13 @@ insert into matches (id, club_id, sport, organizer_id, start_at, end_at, players
    (current_date + 7 + time '18:00') at time zone 'Asia/Beirut', (current_date + 7 + time '19:30') at time zone 'Asia/Beirut', 1, null, 'approval', 'Approval synthetic game'),
   ('90000000-0000-4000-8000-0000000000f3', 'c0000000-0000-4000-8000-00000000000c', 'padel', 'a0000000-0000-4000-8000-00000000000a',
    (current_date + 6 + time '10:00') at time zone 'Asia/Beirut', (current_date + 6 + time '11:30') at time zone 'Asia/Beirut', 3, 'a4000000-0000-4000-8000-0000000000a4', 'open', 'Court-lost synthetic game');
+-- GC: the chat game (A organiser; B and C accepted; D outside). GC2: a second conversation (A organiser, B accepted).
+insert into matches (id, club_id, sport, organizer_id, start_at, end_at, players_needed, join_mode, note) values
+  ('90000000-0000-4000-8000-0000000000c1', 'c0000000-0000-4000-8000-00000000000c', 'padel', 'a0000000-0000-4000-8000-00000000000a',
+   (current_date + 8 + time '18:00') at time zone 'Asia/Beirut', (current_date + 8 + time '19:30') at time zone 'Asia/Beirut', 3, 'open', 'Chat synthetic game'),
+  ('90000000-0000-4000-8000-0000000000c2', 'c0000000-0000-4000-8000-00000000000c', 'tennis', 'a0000000-0000-4000-8000-00000000000a',
+   (current_date + 9 + time '18:00') at time zone 'Asia/Beirut', (current_date + 9 + time '19:30') at time zone 'Asia/Beirut', 1, 'open', 'Second chat game');
+insert into match_players (match_id, profile_id, status) values
+  ('90000000-0000-4000-8000-0000000000c1', 'b0000000-0000-4000-8000-00000000000b', 'accepted'),
+  ('90000000-0000-4000-8000-0000000000c1', 'cc000000-0000-4000-8000-0000000000cc', 'accepted'),
+  ('90000000-0000-4000-8000-0000000000c2', 'b0000000-0000-4000-8000-00000000000b', 'accepted');

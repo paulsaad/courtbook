@@ -9,6 +9,15 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 // the local API, so the client uses undici's fetch (Node's own implementation).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 export const realFetch: typeof fetch = require("undici").fetch;
+/** The phone's network for the app under test: off → every request fails like a lost connection (journeys' net.offline). */
+let networkUp = true;
+export const setNetwork = (up: boolean) => { networkUp = up; };
+/** Every request the app under test made (path only, no headers or bodies): request counts for performance checks. */
+export const requests: string[] = [];
+const phoneFetch: typeof fetch = (input, init) => {
+  requests.push(new URL(String(input instanceof Request ? input.url : input)).pathname);
+  return networkUp ? realFetch(input, init) : Promise.reject(new TypeError("Network request failed"));
+};
 
 const env = (globalThis as unknown as { __journeyEnv: Record<string, string> }).__journeyEnv;
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -20,7 +29,7 @@ export function jwt(claims: Record<string, unknown>): string {
 const ANON = jwt({ role: "anon" });
 let current: { id: string | null; token: string; client: SupabaseClient } = { id: null, token: ANON, client: make(ANON) };
 function make(token: string) {
-  return createClient(env.API_URL, ANON, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: realFetch, headers: { Authorization: `Bearer ${token}` } } });
+  return createClient(env.API_URL, ANON, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: phoneFetch, headers: { Authorization: `Bearer ${token}` } } });
 }
 const listeners = new Set<() => void>();
 export function signIn(id: string | null) {

@@ -100,6 +100,45 @@ export async function dbStatus(id: string, want?: string, ms = 8000): Promise<st
 
 /** The phone's network as NetInfo reports it, fed to the app's REAL connectivity reader (lib/connectivityLive). */
 export const net = {
-  online: () => { const { connectivity } = jest.requireActual("../../lib/connectivityLive"); connectivity.report({ isConnected: true, isInternetReachable: true }); },
-  offline: () => { const { connectivity } = jest.requireActual("../../lib/connectivityLive"); connectivity.report({ isConnected: false, isInternetReachable: false }); },
+  online: () => { set(true); },
+  offline: () => { set(false); },
 };
+/** The whole phone goes on or off line together: NetInfo's report to the app's connectivity reader, React Query's
+ *  online state, and the requests themselves (they fail like a lost connection while off). */
+function set(up: boolean) {
+  const { connectivity } = jest.requireActual("../../lib/connectivityLive");
+  connectivity.report({ isConnected: up, isInternetReachable: up });
+  const { onlineManager } = jest.requireActual("@tanstack/react-query");
+  onlineManager.setOnline(up);
+  jest.requireActual("./localSupabase").setNetwork(up);
+}
+
+/**
+ * A tap on a Pressable found by testID. In this renderer a press fired on the Pressable's own host view is not always
+ * delivered (seen with radio rows and the chat send button); a press on its first child is, exactly as a finger would
+ * land on the content. Falls back to the element itself.
+ */
+export function tap(el: { children?: unknown[] }) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { fireEvent } = require("@testing-library/react-native");
+  const child = el.children?.find((c) => c && typeof c === "object");
+  fireEvent.press(child ?? el);
+}
+
+/** All text on screen (for failure evidence; never asserted on as a whole). */
+export function texts(): string[] {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { screen } = require("@testing-library/react-native");
+  const out: string[] = []; const walk = (n: unknown): void => { if (typeof n === "string") out.push(n); else if (Array.isArray(n)) n.forEach(walk); else if (n && typeof n === "object" && "children" in (n as object)) walk((n as { children: unknown }).children); };
+  walk(screen.toJSON()); return out;
+}
+
+/** Inserts rows as the service (bulk fixtures for load tests; never what a phone can do). */
+export async function serviceInsert(table: string, rows: object[]) {
+  const env = (globalThis as unknown as { __journeyEnv: Record<string, string> }).__journeyEnv;
+  const t = serviceToken();
+  for (let i = 0; i < rows.length; i += 200) {
+    const r = await realFetch(`${env.API_URL}/rest/v1/${table}`, { method: "POST", headers: { apikey: t, Authorization: `Bearer ${t}`, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(rows.slice(i, i + 200)) });
+    if (!r.ok) throw new Error(`serviceInsert ${table}: ${r.status} ${await r.text()}`);
+  }
+}

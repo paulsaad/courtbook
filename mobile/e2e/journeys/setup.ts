@@ -18,3 +18,23 @@ jest.mock("expo-router", () => {
     useNavigation: () => ({ setOptions: () => {}, addListener: () => () => {} }),
   };
 });
+
+// Journeys render without a layout pass, so FlatList would mount only its first window (initialNumToRender) and the
+// newest chat messages, which a phone scrolls to, would never exist in the tree. Journeys therefore render every row
+// (virtualization is a scrolling optimization; its windowing is not what these journeys verify). The rows rendered are
+// exactly the data the screen passes, so "one page, not the whole history" is still measured.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+jest.mock("react-native/Libraries/Lists/FlatList", () => {
+  const React = jest.requireActual("react");
+  const { ScrollView, View } = jest.requireActual("react-native");
+  const Real = jest.requireActual("react-native/Libraries/Lists/FlatList");
+  const FlatAll = React.forwardRef(function FlatAll(p: any, ref: any) {
+    const data: any[] = p.data ?? [];
+    const keyOf: any = p.keyExtractor ?? function keyOf(_item: any, i: number) { return String(i); };
+    const el = function el(C: any) { return C == null ? null : React.isValidElement(C) ? C : React.createElement(C); };
+    React.useImperativeHandle(ref, function handle() { return { scrollToEnd() {}, scrollToOffset() {}, scrollToIndex() {}, scrollToItem() {} }; });
+    const rows = data.map(function row(item: any, index: number) { return React.createElement(View, { key: keyOf(item, index) }, p.renderItem({ item, index, separators: {} })); });
+    return React.createElement(ScrollView, { testID: p.testID, refreshControl: p.refreshControl }, el(p.ListHeaderComponent), rows.length ? rows : el(p.ListEmptyComponent), el(p.ListFooterComponent));
+  });
+  return { __esModule: true, ...Real, default: FlatAll };
+});
