@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { noticeText } from "@/lib/noticeText";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { SeenProvider, SeenZone } from "@/components/seen/Seen";
+import type { SeenItem } from "@/lib/seen/readRules";
 import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { BOOKING_OFFLINE as OFFLINE, isNetworkFailure } from "@/lib/reserve";
@@ -19,8 +21,16 @@ export function noticeHref(n: Pick<Note, "match_id" | "booking_id"> & { kind?: s
 }
 
 /** Activity with per-item delete and "Clear all". Only your own items — nobody else's activity is touched. */
-export default function ActivityList({ initial, title = "Notifications" }: { initial: Note[]; title?: "Notifications" | "Messages" }) {
+/** One zone per row: a row unread when the page was rendered is marked (that exact version) once it has been seen. */
+export function rowZones(rows: Note[]): Record<string, SeenItem[]> {
+  const out: Record<string, SeenItem[]> = {};
+  for (const r of rows) if (!r.read_at && Number.isInteger(r.rev)) out[`row:${r.id}`] = [{ id: r.id, rev: r.rev as number }];
+  return out;
+}
+
+export default function ActivityList({ initial, title = "Notifications", userId }: { initial: Note[]; title?: "Notifications" | "Messages"; userId?: string }) {
   const [rows, setRows] = useState(initial);
+  const zones = useMemo(() => rowZones(initial), [initial]);
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -46,7 +56,7 @@ export default function ActivityList({ initial, title = "Notifications" }: { ini
     setRows([]);
   }
 
-  return (
+  const list = (
     <>
       <div className="flex items-baseline justify-between">
         <h1 className="text-[28px] font-bold tracking-[-0.02em] lg:text-[36px]">{title}</h1>
@@ -58,15 +68,17 @@ export default function ActivityList({ initial, title = "Notifications" }: { ini
       <ul className="card divide-y divide-grid overflow-hidden">
         {rows.length === 0 && <li className="p-6 text-center text-sm text-muted">{title === "Messages" ? "No messages yet. New messages in your games appear here." : "No notifications yet. Join requests, bookings and game changes appear here."} <Link href="/play" className="font-semibold text-turf">Find a game</Link></li>}
         {rows.map((n) => (
-          <li key={n.id} className="flex items-start">
+          <SeenZone as="li" key={n.id} zones={[`row:${n.id}`]} label={false} className="flex items-start">
             <Link href={noticeHref(n)} className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3 ${n.read_at ? "" : "bg-turf-soft/40"}`}>
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-cedar" style={{ opacity: n.read_at ? 0 : 1 }} aria-hidden="true" />
               <span className="min-w-0 flex-1">{!n.read_at && <span className="sr-only">New: </span>}<span data-body className={`block text-[15px] ${n.read_at ? "" : "font-semibold"}`}>{noticeText(n)}</span><span className="block text-xs text-muted">{formatInTimeZone(new Date(n.created_at), "Asia/Beirut", "EEE d MMM HH:mm")}</span></span>
             </Link>
             <button onClick={() => remove(n.id)} aria-label="Delete this item" className="px-4 py-4 text-muted">✕</button>
-          </li>
+          </SeenZone>
         ))}
       </ul>
     </>
   );
+  // without the account (a list that is not the Bell's), nothing is marked
+  return userId ? <SeenProvider userId={userId} readVia="web-bell" byZone={zones}>{list}</SeenProvider> : list;
 }

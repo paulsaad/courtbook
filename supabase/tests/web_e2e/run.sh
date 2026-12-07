@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Browser journeys (Chrome) against the real website build and the real database API: the staff calendar
-# (staff_calendar.mjs), a new player's first booking (player_booking.mjs) and finding players (games.mjs), on one build.
+# (staff_calendar.mjs), a new player's first booking (player_booking.mjs), finding players (games.mjs) and the 0.8.0 read
+# rules (read_rules.mjs: marks only what was on screen), on one build.
 # LOCAL ONLY: a scratch copy of courtbook_test behind PostgREST (supabase/tests/api/start.sh), a minimal local stand-in
 # for Supabase Auth's user endpoint (in supabase/tests/api/proxy.mjs), and `next build` + `next start` on 127.0.0.1.
 # Nothing here can reach staging or live: the website is built with the local API's URL and keys only.
@@ -80,7 +81,7 @@ WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
 export WEB_URL=http://127.0.0.1:$PORT
 fail=0
-for j in staff_calendar player_booking games; do
+for j in staff_calendar player_booking games read_rules; do
   echo "== $j"
   node "supabase/tests/web_e2e/$j.mjs" || fail=1
 done
@@ -98,5 +99,6 @@ if [ "${WITH_CONTROL:-}" = 1 ]; then
   control staff_calendar staff_book S2a
   control player_booking book_at_desk P4a
   control games join_match G2
+  control read_rules mark_notices_read_v R2
 fi
 echo "BROWSER JOURNEYS: PASS"
