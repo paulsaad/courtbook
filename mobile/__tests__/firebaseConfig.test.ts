@@ -8,6 +8,8 @@ import path from "node:path";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const fb = require("../config/firebase");
 
+/** A fake key header, built at run time so no tracked file contains one (noCredentials.test.ts). */
+const FAKE_PEM = ["-----BEGIN", "PRIVATE KEY-----"].join(" ");
 const STG = "app.matchslot.mobile.staging";
 const LIVE = "app.matchslot.mobile";
 const EXPECTED = { staging: "matchslot-stg-test1", live: "matchslot-live-test1" };
@@ -64,7 +66,7 @@ describe("3–7. a bad file stops an Android release build", () => {
     expect(code(() => resolve(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: file(broken) })))).toBe("shape");
   });
   test("the privileged FCM service-account key is refused, without echoing it", () => {
-    const sa = { type: "service_account", project_id: EXPECTED.staging, private_key: "-----BEGIN PRIVATE KEY-----SECRETVALUE", client_email: "x@y" };
+    const sa = { type: "service_account", project_id: EXPECTED.staging, private_key: FAKE_PEM + "SECRETVALUE", client_email: "x@y" };
     let msg = "";
     try { resolve(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: file(sa) })); } catch (e) { msg = (e as Error).message; expect((e as { code: string }).code).toBe("service-account"); }
     expect(msg).toMatch(/eas credentials/);
@@ -96,10 +98,40 @@ describe("8–9. no fallback between environments", () => {
     expect(code(() => resolve({ ...easAndroid("production"), APP_VARIANT: "staging" }))).toBe("variant");
     expect(code(() => resolve({ ...easAndroid("staging"), APP_VARIANT: undefined }))).toBe("variant");
   });
-  test("no approved project ID recorded yet: release build refused (the committed file has none)", () => {
+  test("no approved project ID recorded: release build refused", () => {
     const f = file(gs("anything-at-all", STG));
     expect(code(() => fb.resolveAndroidFirebase(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: f }), { expected: { staging: null, live: null } }))).toBe("expected");
-    expect(fb.expectedProjects()).toEqual({ staging: null, live: null });
+  });
+});
+
+describe("WS3 (7 Dec): the approved projects Paul created, as committed", () => {
+  const real = () => fb.expectedProjects();
+  test("the committed mapping is exactly matchslot-staging / matchslot-production", () => {
+    expect(real()).toEqual({ staging: "matchslot-staging", live: "matchslot-production" });
+  });
+  const withCommitted = (env: Record<string, string | undefined>) => fb.resolveAndroidFirebase(env, { repoRoot: path.resolve(__dirname, "..", "..") });
+  test("each app builds only with its own project's file and its own package", () => {
+    expect(withCommitted(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: file(gs("matchslot-staging", STG)) })).variant).toBe("staging");
+    for (const p of ["production", "pilot"]) expect(withCommitted(easAndroid(p, { MATCHSLOT_FIREBASE_ANDROID_LIVE: file(gs("matchslot-production", LIVE)) })).variant).toBe("live");
+  });
+  test("staging cannot build with the production file (put in the staging variable), nor production with the staging file", () => {
+    expect(code(() => withCommitted(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: file(gs("matchslot-production", LIVE)) })))).toBe("package");
+    expect(code(() => withCommitted(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: file(gs("matchslot-production", STG)) })))).toBe("project");
+    expect(code(() => withCommitted(easAndroid("production", { MATCHSLOT_FIREBASE_ANDROID_LIVE: file(gs("matchslot-staging", STG)) })))).toBe("package");
+    expect(code(() => withCommitted(easAndroid("production", { MATCHSLOT_FIREBASE_ANDROID_LIVE: file(gs("matchslot-staging", LIVE)) })))).toBe("project");
+  });
+  test("the legacy CourtBook identifier is never accepted, under any project", () => {
+    for (const proj of ["matchslot-production", "matchslot-staging"]) {
+      expect(code(() => withCommitted(easAndroid("production", { MATCHSLOT_FIREBASE_ANDROID_LIVE: file(gs(proj, "app.courtbook.mobile")) })))).toBe("package");
+    }
+  });
+  test("a renamed file proves nothing: the name 'google-services.json' with the wrong content is refused by its content", () => {
+    const named = path.join(fs.mkdtempSync(path.join(dir, "named-")), "google-services.json");
+    fs.writeFileSync(named, JSON.stringify(gs("someone-elses-project", LIVE)));
+    expect(code(() => withCommitted(easAndroid("production", { MATCHSLOT_FIREBASE_ANDROID_LIVE: named })))).toBe("project");
+    const key = path.join(path.dirname(named), "matchslot-staging-google-services.json");
+    fs.writeFileSync(key, JSON.stringify({ type: "service_account", project_id: "matchslot-staging", private_key: FAKE_PEM + "not-real", client_email: "matchslot-push-staging@matchslot-staging.iam.gserviceaccount.com" }));
+    expect(code(() => withCommitted(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: key })))).toBe("service-account");
   });
   test("a file inside the repository is refused for a release build", () => {
     const repo = fs.mkdtempSync(path.join(dir, "repo-"));
@@ -148,7 +180,7 @@ describe("app.config.ts wiring", () => {
     expect(stg.ios.googleServicesFile).toBeUndefined();
   });
   test("staging with its file (local): the generated config points at it", () => {
-    const f = file(gs(EXPECTED.staging, STG));
+    const f = file(gs("matchslot-staging", STG));   // local runs check the committed project too
     process.env.APP_VARIANT = "staging"; process.env.MATCHSLOT_FIREBASE_ANDROID_STAGING = f;
     expect(load().android.googleServicesFile).toBe(f);
   });

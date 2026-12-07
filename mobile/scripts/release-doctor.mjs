@@ -7,7 +7,9 @@
 //   --full   also runs the jest suite and the production export checks (slow, ~5 min)
 //   --backend-report <file>   a mobile/e2e/db harness report (out/<stage>.json) for the contract check
 // Every line is PASS, FAIL, BLOCKED (a required input is not provided yet) or SKIPPED (not run in this mode; never
-// counted as a pass). Exit: 0 all PASS/SKIPPED-by-choice, 1 any FAIL, 2 any BLOCKED.
+// counted as a pass), REPORTED (Paul's account of an external step, not verified by a script) or UNVERIFIED (an
+// external requirement nobody has verified). Exit: 0 all PASS/SKIPPED-by-choice, 1 any FAIL, 2 any BLOCKED or
+// UNVERIFIED (never ready on a report alone).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -67,6 +69,9 @@ const art = run("node", ["scripts/check-store-artwork.mjs", "--app", target?.var
 add("approved artwork", art.code === 0 ? "PASS" : "FAIL", art.out.trim().split("\n").slice(-2).join(" "));
 const nc = run("bash", ["scripts/check-native-config.sh"]);
 add("native configuration (prebuild)", nc.code === 0 ? "PASS" : "FAIL", nc.out.trim().split("\n").filter((l) => l.startsWith("FAIL") || l.startsWith("RESULT")).join(" | "));
+const iosPush = run("node", ["scripts/check-ios-push.mjs", "--json"]);
+try { const r = JSON.parse(iosPush.out.trim().split("\n").pop()); add("ios push entitlements", r.result, r.checks.filter((c) => c.status !== "PASS").map((c) => `${c.id} ${c.message}`).join("; ") || "aps-environment and Sign in with Apple in both apps; MatchSlot identifiers; Expo project paulsaad/courtbook"); }
+catch { add("ios push entitlements", "FAIL", iosPush.out.slice(-400)); }
 const tsc = run("npx", ["tsc", "--noEmit", "-p", "."]);
 add("type check", tsc.code === 0 ? "PASS" : "FAIL", tsc.code === 0 ? "tsc clean" : tsc.out.split("\n").slice(0, 5).join(" | "));
 
@@ -101,10 +106,16 @@ const shape = blockerShape(req.blockers);
 if (shape.length) add("blocker register", "FAIL", shape.join("; "));
 for (const b of req.blockers) add(`blocker ${b.id}`, "BLOCKED", `[${b.category}] ${b.what} (${b.owner}, #${b.pr})`);
 
-const result = rows.some((r) => r.status === "FAIL") ? "FAIL" : rows.some((r) => r.status === "BLOCKED") ? "BLOCKED" : "PASS";
+// --- external push and signing requirements, by provenance (release/requirements.json "external"). Only a script's
+// own reading counts as verified; Paul's report is shown as his report; a missing association blocks.
+const PROV = { "verified-local": "PASS", "verified-remote": "PASS", "reported-by-paul": "REPORTED", unverified: "UNVERIFIED", blocked: "BLOCKED" };
+for (const x of (req.external?.items ?? []).filter((i) => i.profiles.includes(profile))) add(`external ${x.id}`, PROV[x.provenance] ?? "BLOCKED", `[${x.provenance}] ${x.what}`);
+add("external verified-remote", "UNVERIFIED", "no Expo, Apple or Google metadata was read (no credentials in this environment; none requested)");
+
+const result = rows.some((r) => r.status === "FAIL") ? "FAIL" : rows.some((r) => r.status === "BLOCKED" || r.status === "UNVERIFIED") ? "BLOCKED" : "PASS";
 if (args.includes("--json")) console.log(JSON.stringify({ profile, commit, tree, result, checks: rows }, null, 2));
 else {
-  for (const r of rows.filter((x) => !x.id.startsWith("blocker "))) console.log(`${r.status.padEnd(8)}${r.id}: ${r.message}`);
+  for (const r of rows.filter((x) => !x.id.startsWith("blocker "))) console.log(`${r.status.padEnd(11)}${r.id}: ${r.message}`);
   for (const [cat, label] of Object.entries(BLOCKER_CATEGORIES)) {
     const bs = req.blockers.filter((b) => b.category === cat);
     console.log(`\n${label}: ${bs.length || "none"}`);

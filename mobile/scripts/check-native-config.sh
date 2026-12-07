@@ -13,10 +13,10 @@ fails=0
 chk() { if [ "$2" = true ]; then echo "ok    $1"; else echo "FAIL  $1  [${3:-}]"; fails=$((fails+1)); fi; }
 plist() { python3 -c "import plistlib,sys,json; print(json.dumps(plistlib.load(open(sys.argv[1],'rb'))))" "$1"; }
 
-# staging-fb: the staging app with a FIXTURE Firebase client file (fake project, written outside the repo), to prove
+# staging-fb: the staging app with a FIXTURE Firebase client file (the approved staging project ID with fake identifiers and key, written outside the repo; WS3: local runs check the project too), to prove
 # the Firebase wiring; it is inspected by check-native-notifications.py only.
 fbfix=$work/fixture-google-services.json
-printf '%s' '{"project_info":{"project_id":"fixture-not-a-project","project_number":"0"},"client":[{"client_info":{"mobilesdk_app_id":"0:0:android:0","android_client_info":{"package_name":"app.matchslot.mobile.staging"}},"api_key":[{"current_key":"fixture"}]}],"configuration_version":"1"}' > "$fbfix"
+printf '%s' '{"project_info":{"project_id":"matchslot-staging","project_number":"0"},"client":[{"client_info":{"mobilesdk_app_id":"0:0:android:0","android_client_info":{"package_name":"app.matchslot.mobile.staging"}},"api_key":[{"current_key":"fixture"}]}],"configuration_version":"1"}' > "$fbfix"
 for variant in live staging staging-fb; do
   d=$work/$variant; mkdir -p "$d"
   # a copy of the project without node_modules (linked) and without any generated native folders
