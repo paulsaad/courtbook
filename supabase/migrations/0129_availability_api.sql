@@ -8,6 +8,9 @@
 --                                       now built on day_free_runs (old builds keep working)
 --   club_slots(club, date, sport)       NEW: one club's free starts, three columns per row (the club page)
 --   club_day_summary(... , limit, offset, after) NEW: one row per club for the Courts list, paged (keyset cursor); slots on demand
+--   club_day_order(filters)            NEW (§5): the listing's order, frozen once (ids only)
+--   club_day_summary_for(filters, ids) NEW (§5): club_day_summary's rows for the next ids of that order (no skip, no repeat
+--                                       while clubs change; renamed or moved clubs keep their place)
 --   quote_prices(items)                 NEW: many prices in one call; every item priced BY quote_price itself
 -- Nothing here books or holds: hold_slot / book_at_desk re-check everything inside their transaction, so a stale answer
 -- can only make a tap fail ("slot taken"), never double-book. No caching is introduced.
@@ -97,7 +100,7 @@ revoke all on function club_slots(uuid, date, sport) from public;
 grant execute on function club_slots(uuid, date, sport) to anon, authenticated;
 
 -- the Courts list: one row per club (paged), its facts once, and what is free that day in summary; slots on demand.
--- WS2 (7 Dec): `first_starts` = the club's first six distinct free start times and `start_times` = how many distinct
+-- WS2 (7 Dec): `first_starts` = the club's first three distinct free start times (§5: what a card shows) and `start_times` = how many distinct
 -- start times it has (what a list card shows; the rest and the courts behind a time come from club_slots on tap), and a keyset cursor `p_after` = the last club of the previous page.
 -- With the cursor, a club published or unpublished between two page requests can no longer make another club appear
 -- twice or never (offset paging shifts; availability.sh A22 demonstrates it). Offset stays for old callers.
@@ -155,12 +158,99 @@ begin
     left join lateral (with r as materialized (select * from day_free_runs(p.id, p_date, p_sport))
                        select count(*) n, count(distinct r.court_id) courts, min(r.start_at) first_at, max(r.free_minutes) longest,
                               count(distinct r.start_at) times,
-                              (select array_agg(t order by t) from (select distinct r2.start_at t from r r2 order by 1 limit 6) f) firsts
+                              (select array_agg(t order by t) from (select distinct r2.start_at t from r r2 order by 1 limit 3) f) firsts
                          from r) s on true
    order by p.gso, p.dso, p.name, p.id;
 end $$;
 revoke all on function club_day_summary(date, sport, text, text, text, int, int, uuid) from public;
 grant execute on function club_day_summary(date, sport, text, text, text, int, int, uuid) to anon, authenticated;
+
+-- §5 (7 Dec): a frozen listing order. Keyset paging (p_after) cannot promise "no club skipped or repeated" when a club
+-- CHANGES its place in the order while the list is read (renamed, moved to another town) — the cursor club itself
+-- included. So the list is read as a snapshot: club_day_order gives every club the listing would show, in its order,
+-- once (ids only: cheap); the pages are then club_day_summary_for(…, next ids). A club renamed or moved keeps its place
+-- in this listing; one unpublished, or no longer matching the filters, is left out of the page it would have been on;
+-- a club published or added after the order was read is not in this listing (it is in the next one: a refresh). Within
+-- one listing nothing is skipped or repeated (integration.sh B4f–B4k). The rows are club_day_summary's, computed the
+-- same way, at the moment each page is read (availability and visibility are never frozen).
+create or replace function club_day_order(p_date date, p_sport sport default null, p_governorate text default null,
+                                          p_district text default null, p_query text default null)
+returns table (ids uuid[], total int, as_of timestamptz)
+language plpgsql stable security definer set search_path = public set jit = off as $$
+declare big constant int := 2147483647;
+begin
+  return query
+  with q as (select nullif(trim(p_query), '') as text),
+  cl as (
+    select cl.*, tw.name_en as town_name, d.name_en as district_name, coalesce(g.sort_order, big) gso, coalesce(d.sort_order, big) dso,
+           (select min(pr.price_usd) from price_rules pr where pr.club_id = cl.id) as pf
+      from clubs cl
+      left join towns tw on tw.id = cl.town_id
+      left join districts d on d.code = tw.district_code
+      left join governorates g on g.code = d.governorate_code, q
+     where cl.active and club_visible_to_me(cl.id, cl.is_demo)
+       and (p_sport is null or exists (select 1 from courts k2 where k2.club_id = cl.id and k2.active and k2.sport = p_sport))
+       and (p_governorate is null or g.code = p_governorate)
+       and (p_district is null or d.code = p_district)
+       and (q.text is null or cl.name ilike '%' || q.text || '%' or tw.name_en ilike '%' || q.text || '%' or tw.name_ar like '%' || q.text || '%'
+            -- 0100: a sport the club offers, by name or alias ("ping pong")
+            or exists (select 1 from courts k2 join sports s2 on s2.code = k2.sport where k2.club_id = cl.id and k2.active and s2.active
+                        and (s2.name_en ilike '%' || q.text || '%' or exists (select 1 from unnest(s2.aliases) a where a ilike '%' || q.text || '%'))))
+       and p_date >= (now() at time zone cl.timezone)::date
+       and p_date <= (now() at time zone cl.timezone)::date + cl.booking_window_days)
+  select coalesce(array_agg(cl.id order by cl.gso, cl.dso, cl.name, cl.id), '{}'), count(*)::int, now() from cl;
+end $$;
+revoke all on function club_day_order(date, sport, text, text, text) from public;
+grant execute on function club_day_order(date, sport, text, text, text) to anon, authenticated;
+
+create or replace function club_day_summary_for(p_date date, p_sport sport, p_governorate text, p_district text, p_query text,
+                                                p_ids uuid[])
+returns table (club_id uuid, club_name text, slug text, town text, district text, price_from numeric, sports sport[],
+               slot_minutes int, min_minutes int, max_minutes int, service_fee_usd numeric, hold_minutes int,
+               cancel_cutoff_hours int, timezone text, is_demo boolean,
+               free_starts int, courts_free int, first_free_at timestamptz, longest_free_minutes int, total_clubs int,
+               first_starts timestamptz[], start_times int)
+language plpgsql stable security definer set search_path = public set jit = off as $$
+#variable_conflict use_column
+declare big constant int := 2147483647;
+begin
+  if p_ids is null or cardinality(p_ids) > 100 then raise exception 'bad_ids'; end if;
+  return query
+  with q as (select nullif(trim(p_query), '') as text),
+  cl as (
+    select cl.*, tw.name_en as town_name, d.name_en as district_name, coalesce(g.sort_order, big) gso, coalesce(d.sort_order, big) dso,
+           (select min(pr.price_usd) from price_rules pr where pr.club_id = cl.id) as pf
+      from clubs cl
+      left join towns tw on tw.id = cl.town_id
+      left join districts d on d.code = tw.district_code
+      left join governorates g on g.code = d.governorate_code, q
+     where cl.active and club_visible_to_me(cl.id, cl.is_demo)
+       and (p_sport is null or exists (select 1 from courts k2 where k2.club_id = cl.id and k2.active and k2.sport = p_sport))
+       and (p_governorate is null or g.code = p_governorate)
+       and (p_district is null or d.code = p_district)
+       and (q.text is null or cl.name ilike '%' || q.text || '%' or tw.name_en ilike '%' || q.text || '%' or tw.name_ar like '%' || q.text || '%'
+            -- 0100: a sport the club offers, by name or alias ("ping pong")
+            or exists (select 1 from courts k2 join sports s2 on s2.code = k2.sport where k2.club_id = cl.id and k2.active and s2.active
+                        and (s2.name_en ilike '%' || q.text || '%' or exists (select 1 from unnest(s2.aliases) a where a ilike '%' || q.text || '%'))))
+       and p_date >= (now() at time zone cl.timezone)::date
+       and p_date <= (now() at time zone cl.timezone)::date + cl.booking_window_days),
+  page as (select cl.*, array_position(p_ids, cl.id) pos from cl where cl.id = any(p_ids))
+  select p.id, p.name, p.slug, p.town_name, p.district_name, p.pf, club_sports(p.id),
+         p.slot_minutes, p.min_booking_minutes, p.max_booking_minutes, p.service_fee_usd, p.hold_minutes, p.cancel_cutoff_hours,
+         p.timezone, p.is_demo,
+         coalesce(s.n, 0)::int, coalesce(s.courts, 0)::int, s.first_at, coalesce(s.longest, 0)::int, null::int,
+         coalesce(s.firsts, '{}'), coalesce(s.times, 0)::int
+    from page p
+    left join lateral (with r as materialized (select * from day_free_runs(p.id, p_date, p_sport))
+                       select count(*) n, count(distinct r.court_id) courts, min(r.start_at) first_at, max(r.free_minutes) longest,
+                              count(distinct r.start_at) times,
+                              (select array_agg(t order by t) from (select distinct r2.start_at t from r r2 order by 1 limit 3) f) firsts
+                         from r) s on true
+   order by p.pos;
+end $$;
+revoke all on function club_day_summary_for(date, sport, text, text, text, uuid[]) from public;
+grant execute on function club_day_summary_for(date, sport, text, text, text, uuid[]) to anon, authenticated;
+
 
 -- many prices in one call (Aux's proposal, mobile/e2e/db/proposals): each item IS quote_price (same rules, visibility
 -- and errors); a failing item returns its error instead of failing the batch; at most 400 items

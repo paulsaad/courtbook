@@ -81,6 +81,55 @@ expect "B4e a cursor club since unpublished still works (its position only; noth
   "$(anon "select count(*) from club_day_summary($D1, null, null, null, null, 100, 0, '$CUR_HIDDEN') where club_id = '$CUR_HIDDEN'")/$(anon "select count(*) from club_day_summary($D1, null, null, null, null, 5, 0, gen_random_uuid())")" "0/bad_cursor"
 q "delete from clubs where slug = 'zz-new-first'" >/dev/null
 
+# ------------------------------------------------------------------ B4f–B4k §5 (7 Dec): the frozen listing order (club_day_order + club_day_summary_for)
+# walk_snap <page size> <filter args> [mutation run after the first page]: the clubs returned, in order
+walk_snap() {
+  local size=$1 args=${2:-"null, null, null, null"} ids n i=1 out="" page
+  ids=$(anon "select array_to_string(ids, ',') from club_day_order($D1, $args)"); n=$(echo "$ids" | tr ',' '\n' | grep -c .)
+  while [ $i -le $n ]; do
+    page=$(anon "select coalesce(string_agg(club_id::text, ',' order by rn), '') from (select club_id, row_number() over () rn from club_day_summary_for($D1, $args, (string_to_array('$ids', ',')::uuid[])[$i:$((i + size - 1))])) x")
+    out="${out:+$out${page:+,}}$page"; i=$((i + size))
+    [ -n "${3:-}" ] && { eval "$3"; set -- "$1" "$2"; }
+  done
+  echo "$ids|$out"; }
+snap=$(walk_snap 7); ids=${snap%%|*}; got=${snap#*|}
+expect "B4f nothing changes: the frozen order is the list's order, and the pages return exactly it" "$ids|$(dups "$got")" "$(full "")|0"
+expect "B4f2 ... and it is what keyset paging returns" "$got" "$(walk 7)"
+# while the list is being read (after its first page): a club not yet shown is renamed to sort FIRST, the club shown last
+# on page 1 (the keyset cursor) is renamed to sort LAST, another is moved to Akkar, one not yet shown is unpublished,
+# and a new club is published ahead of everything
+ORDER=$(full ""); P1LAST=$(echo "$ORDER" | cut -d, -f7); LATE=$(echo "$ORDER" | cut -d, -f20); MOVED=$(echo "$ORDER" | cut -d, -f12); HIDE=$(echo "$ORDER" | cut -d, -f30)
+mutate() { q "update clubs set name = 'AAAA Renamed first' where id = '$LATE'; update clubs set name = 'zzzz Renamed last' where id = '$P1LAST';
+              update clubs set town_id = (select t.id from towns t where t.district_code = 'akkar' order by t.name_en limit 1) where id = '$MOVED';
+              update clubs set active = false where id = '$HIDE';
+              insert into clubs (name, slug, timezone, slot_minutes, open_time, close_time, min_booking_minutes, max_booking_minutes, booking_window_days, cancel_cutoff_hours, payment_mode, active)
+              values ('AAAA Brand new', 'zz-snap-new', 'Asia/Beirut', 30, '08:00', '22:00', 60, 120, 14, 6, 'at_desk', true)" >/dev/null; }
+undo_mutate() { q "delete from clubs where slug = 'zz-snap-new'; update clubs set active = true where id = '$HIDE'" >/dev/null; }
+NAMES=$(q "select string_agg(id || '=' || name || '=' || coalesce(town_id::text, ''), ';') from clubs where id in ('$LATE', '$P1LAST', '$MOVED')")
+restore() { for kv in $(echo "$NAMES" | tr ' ' '_' | tr ';' ' '); do IFS== read -r i nm tw <<<"$kv"; q "update clubs set name = '$(echo "$nm" | tr '_' ' ')', town_id = $([ -n "$tw" ] && echo "'$tw'" || echo null) where id = '$i'" >/dev/null; done; undo_mutate; }
+snap=$(walk_snap 7 "null, null, null, null" "mutate; MUT=done"); got=${snap#*|}
+WANT=$(echo "$ORDER" | tr ',' '\n' | grep -v "^$HIDE$" | paste -sd,)
+expect "B4g clubs renamed (one ahead of the cursor, the cursor club itself), moved, unpublished and added WHILE reading: every club of the listing still visible appears exactly once, in the listing's order; the unpublished one is left out; the new one waits for the next listing" \
+  "$(dups "$got")|$got" "0|$WANT"
+restore
+# the same changes under keyset paging (p_after): what the frozen order prevents
+kw() { local size=7 after=null out="" page i=0; while :; do page=$(anon "select string_agg(club_id::text, ',' order by rn) from (select club_id, row_number() over () rn from club_day_summary($D1, null, null, null, null, $size, 0, $after)) x")
+  [ -z "$page" ] && break; out="${out:+$out,}$page"; after="'${page##*,}'"; i=$((i + 1)); [ $i = 1 ] && mutate; [ $i -gt 600 ] && break; done; echo "$out"; }
+kgot=$(kw)
+expect "B4h demonstrated: keyset paging under the same changes repeats or skips clubs (why the list now reads a frozen order)" \
+  "$([ "$(dups "$kgot")" != 0 ] || ! echo "$kgot" | grep -q "$LATE" && echo "repeats_or_skips")" "repeats_or_skips"
+restore
+# filters: a club moved OUT of the district while the list is read is left out of the page it would have been on
+DORDER=$(full "and exists (select 1 from towns t where t.id = cl.town_id and t.district_code = 'akkar')"); OUTD=$(echo "$DORDER" | cut -d, -f9)
+TOWN0=$(q "select town_id from clubs where id = '$OUTD'")
+snap=$(walk_snap 4 "null, null, 'akkar', null" "q \"update clubs set town_id = (select t.id from towns t where t.district_code = 'batroun' order by t.name_en limit 1) where id = '$OUTD'\" >/dev/null"); got=${snap#*|}
+expect "B4i district filter: a club moved out of Akkar while reading is left out; every other Akkar club exactly once" "$(dups "$got")|$got" "0|$(echo "$DORDER" | tr ',' '\n' | grep -v "^$OUTD$" | paste -sd,)"
+q "update clubs set town_id = '$TOWN0' where id = '$OUTD'" >/dev/null
+expect "B4j at most 100 ids a page; a missing list is refused" \
+  "$(anon "select count(*) from club_day_summary_for($D1, null, null, null, null, array(select gen_random_uuid() from generate_series(1, 101)))")/$(anon "select count(*) from club_day_summary_for($D1, null, null, null, null, null)")" "bad_ids/bad_ids"
+expect "B4k ids that are not clubs, or hidden clubs, return nothing (no row, nothing of them)" \
+  "$(anon "select count(*) from club_day_summary_for($D1, null, null, null, null, array[gen_random_uuid(), (select id from clubs where slug = 'closed')])")" "0"
+
 # ------------------------------------------------------------------ B5 filters with pages
 q "update clubs set town_id = (select t.id from towns t where t.district_code = 'batroun' order by t.name_en limit 1) where slug in (select 'synth-' || n from generate_series(1, 500, 7) n);
    update clubs set town_id = (select t.id from towns t where t.district_code = 'akkar' order by t.name_en limit 1) where slug in (select 'synth-' || n from generate_series(3, 500, 11) n)" >/dev/null
@@ -113,8 +162,8 @@ expect "B7 a confirmed booking (09–10) and a live hold (11–12) take their ti
   "$(slots $K1)" "08:00=60 10:00=60 12:00=120 12:30=90 13:00=60"
 expect "B8 a block (10:00–11:30) takes its time; runs stop at it" "$(slots $K2)" "08:00=120 08:30=90 09:00=60 11:30=120 12:00=120 12:30=90 13:00=60"
 S=$(anon "select free_starts || '/' || start_times || '/' || courts_free || '/' || to_char(first_free_at at time zone 'Asia/Beirut', 'HH24:MI') || '/' || longest_free_minutes || '/' || array_to_string(array(select to_char(x at time zone 'Asia/Beirut', 'HH24:MI') from unnest(first_starts) x), ' ') from club_day_summary(current_date + 2, null, null, null, 'ZZ Integration')")
-expect "B9 the summary agrees with the slots: starts, distinct times, courts, first, longest, first six times" "$S" \
-  "$(anon "select count(*) || '/' || count(distinct start_at) || '/' || count(distinct court_id) || '/' || to_char(min(start_at) at time zone 'Asia/Beirut', 'HH24:MI') || '/' || max(free_minutes) from club_slots('$Z', current_date + 2)")/$(anon "select string_agg(t, ' ' order by t) from (select distinct to_char(start_at at time zone 'Asia/Beirut', 'HH24:MI') t from club_slots('$Z', current_date + 2) order by 1 limit 6) x")"
+expect "B9 the summary agrees with the slots: starts, distinct times, courts, first, longest, first three times" "$S" \
+  "$(anon "select count(*) || '/' || count(distinct start_at) || '/' || count(distinct court_id) || '/' || to_char(min(start_at) at time zone 'Asia/Beirut', 'HH24:MI') || '/' || max(free_minutes) from club_slots('$Z', current_date + 2)")/$(anon "select string_agg(t, ' ' order by t) from (select distinct to_char(start_at at time zone 'Asia/Beirut', 'HH24:MI') t from club_slots('$Z', current_date + 2) order by 1 limit 3) x")"
 q "insert into blocks (club_id, court_id, start_at, end_at, reason, created_by) select '$Z', id, $(at 08:00 3), $(at 14:00 3), 'closed', '5e000000-0000-4000-8000-000000000001' from courts where club_id = '$Z'" >/dev/null
 expect "B10 a club with nothing free that day is still listed, with nothing free (the list shows it as such)" \
   "$(anon "select free_starts || '/' || start_times || '/' || coalesce(first_free_at::text, 'none') || '/' || cardinality(first_starts) from club_day_summary(current_date + 3, null, null, null, 'ZZ Integration')")/$(anon "select count(*) from club_slots('$Z', current_date + 3)")" "0/0/none/0/0"

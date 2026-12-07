@@ -16,7 +16,7 @@ import { IconSearch } from "@/components/Icons";
 import BookSheet, { type SheetClub } from "./BookSheet";
 import { placeLine } from "@/app/club/[slug]/ClubHeader";
 import { sportLabel } from "@/lib/labels";
-import { CARD_TIMES, courtsAt, fetchClubTimes, fetchDayPage, fetchRest, fromLegacy, mergePages, sortedTimes, type ClubDay, type CourtAt, type DayPage, type DaySlot, type Filters, type Times } from "./availability";
+import { CARD_TIMES, courtsAt, fetchClubTimes, fetchDayPage, fetchRest, fromLegacy, hasMore, mergePages, sortedTimes, type ClubDay, type CourtAt, type DayPage, type DaySlot, type Filters, type Times } from "./availability";
 
 export type { DaySlot } from "./availability";
 type Resume = { at: string; court: string; dur: number | null; club?: SheetClub | null } | null;
@@ -156,7 +156,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
   // Near me sorts and a saved town filters the WHOLE list: read the remaining pages (at most MAX_PAGES) for them
   const needAll = (near.status === "on" && !!near.origin) || !!view.townName;
   useEffect(() => {
-    if (!needAll || !page || page.clubs.length >= page.total || page.slots || more === "loading") return;
+    if (!needAll || !page || !hasMore(page) || page.slots || more === "loading") return;
     let alive = true;
     const t = setTimeout(async () => {
       setMore("loading");
@@ -172,7 +172,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
   const loadMore = async () => {
     if (!page || more === "loading") return;
     setMore("loading");
-    const next = await fetchDayPage(createClient(), filters, page.clubs.at(-1)?.club_id ?? null);
+    const next = await fetchDayPage(createClient(), filters, page);
     if (!next) { setMore("failed"); return; }
     setResult((cur) => (cur.key === key && cur.page ? { key, page: mergePages(cur.page, next) } : cur));
     setMore("idle");
@@ -349,7 +349,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
             </article>
           );
         })}
-        {page && !page.slots && page.clubs.length < page.total && !needAll && (
+        {page && !page.slots && hasMore(page) && !needAll && (
           <button type="button" onClick={loadMore} disabled={more === "loading"} className="btn-secondary min-h-11 self-center px-5 text-sm font-semibold">
             {more === "loading" ? "Loading…" : `Show more clubs (${page.clubs.length} of ${page.total})`}
           </button>

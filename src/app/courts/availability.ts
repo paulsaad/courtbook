@@ -1,9 +1,12 @@
 /**
  * The Courts list's reads (campaign WS2, 0129).
  *
- * New database (0129): one page of clubs from club_day_summary (one row per club, its first six start times; at most
- * 50 a page, a keyset cursor for the next), and a club's slots from club_slots only when a time or "more times" is
- * tapped. That replaces club_day_slots, whose single answer carried every free start of every club (3.7 MB at 100
+ * New database (0129): the listing's order is read once (club_day_order: every club the list shows, in order, ids
+ * only), then pages of 50 from club_day_summary_for (one row per club, its first three start times). Renaming, moving,
+ * publishing or unpublishing clubs while the list is read can no longer skip or repeat a club (§5, 7 Dec): a renamed or
+ * moved club keeps its place in this listing, an unpublished one is left out, a new one is in the next listing. A
+ * database with 0129 but without club_day_order pages club_day_summary by its keyset cursor as before. A club's slots
+ * come from club_slots only when a time or "more times" is tapped. That replaces club_day_slots, whose single answer carried every free start of every club (3.7 MB at 100
  * clubs).
  *
  * Old database (no club_day_summary: PGRST202): club_day_slots as before, turned into the same shape. Unlike the desk's
@@ -29,13 +32,13 @@ export type CourtAt = { id: string; name: string; free: number };
 /** start time (ISO, as the database wrote it) → the courts free then */
 export type Times = Record<string, CourtAt[]>;
 /** One page of the list. `slots`: every club's times, when known (the old call carries them; the new one does not). */
-export type DayPage = { clubs: ClubDay[]; total: number; slots: Record<string, Times> | null };
+export type DayPage = { clubs: ClubDay[]; total: number; slots: Record<string, Times> | null; order?: string[]; read?: number };
 export type Filters = { date: string; sport: string | null; gov: string | null; district: string | null; query: string };
 
 export const PAGE_SIZE = 50;
 /** Near me and a saved town need the whole list (sorting, filtering); at most this many pages are read for them. */
 export const MAX_PAGES = 20;
-export const CARD_TIMES = 6;
+export const CARD_TIMES = 3;
 
 type Rpc = Pick<SupabaseClient, "rpc" | "from">;
 type Res = { data: unknown; error: { code?: string; message?: string } | null };
@@ -71,8 +74,30 @@ export function fromLegacy(rows: DaySlot[]): DayPage {
   return { clubs: [...clubs.values()], total: clubs.size, slots };
 }
 
-/** One page (after the club `after`, or the first). `null` when it could not be read. */
-export async function fetchDayPage(sb: Rpc, f: Filters, after: string | null = null): Promise<DayPage | null> {
+/** More of this listing to read? (A frozen listing: ids not read yet; otherwise fewer clubs than the total.) */
+export const hasMore = (p: DayPage) => (p.order ? (p.read ?? 0) < p.order.length : !p.slots && p.clubs.length < p.total);
+
+/** The first page (prev null) or the next one after `prev`. `null` when it could not be read. */
+export async function fetchDayPage(sb: Rpc, f: Filters, prev: DayPage | null = null): Promise<DayPage | null> {
+  let order = prev?.order;
+  if (!prev) {
+    const o = (await sb.rpc("club_day_order", { p_date: f.date, p_sport: f.sport, p_governorate: f.gov, p_district: f.district, p_query: f.query.trim() || null })) as Res;
+    if (!missing(o.error)) {
+      const row = (Array.isArray(o.data) ? o.data[0] : o.data) as { ids?: string[] } | undefined;
+      if (o.error || !row || !Array.isArray(row.ids)) return null;
+      order = row.ids;
+    }
+  }
+  if (order) {
+    const from = prev?.read ?? 0, ids = order.slice(from, from + PAGE_SIZE);
+    if (ids.length === 0) return { clubs: [], total: order.length, slots: null, order, read: from };
+    const r = (await sb.rpc("club_day_summary_for", {
+      p_date: f.date, p_sport: f.sport, p_governorate: f.gov, p_district: f.district, p_query: f.query.trim() || null, p_ids: ids,
+    })) as Res;
+    if (r.error || !Array.isArray(r.data)) return null;
+    return { clubs: r.data as ClubDay[], total: order.length, slots: null, order, read: from + ids.length };
+  }
+  const after = prev?.clubs.at(-1)?.club_id ?? null;
   const r = (await sb.rpc("club_day_summary", {
     p_date: f.date, p_sport: f.sport, p_governorate: f.gov, p_district: f.district, p_query: f.query.trim() || null, p_limit: PAGE_SIZE, p_after: after,
   })) as Res;
@@ -93,19 +118,20 @@ export function mergePages(a: DayPage, b: DayPage): DayPage {
     clubs: [...a.clubs, ...b.clubs.filter((c) => !seen.has(c.club_id))],
     total: Math.max(b.total, a.total),
     slots: a.slots || b.slots ? { ...(a.slots ?? {}), ...(b.slots ?? {}) } : null,
+    ...(a.order || b.order ? { order: b.order ?? a.order, read: Math.max(a.read ?? 0, b.read ?? 0) } : {}),
   };
 }
 
 /** Every remaining page (Near me, a saved town), at most MAX_PAGES in all. `complete` false if it stopped early. */
 export async function fetchRest(sb: Rpc, f: Filters, start: DayPage, pagesRead = 1): Promise<{ page: DayPage; complete: boolean } | null> {
   let page = start;
-  for (let n = pagesRead; page.clubs.length < page.total && n < MAX_PAGES; n++) {
-    const next = await fetchDayPage(sb, f, page.clubs.at(-1)?.club_id ?? null);
+  for (let n = pagesRead; hasMore(page) && n < MAX_PAGES; n++) {
+    const next = await fetchDayPage(sb, f, page);
     if (!next) return null;
-    if (next.clubs.length === 0) break;
+    if (next.clubs.length === 0 && !next.order) break;
     page = mergePages(page, next);
   }
-  return { page, complete: page.clubs.length >= page.total || page.slots !== null };
+  return { page, complete: !hasMore(page) || page.slots !== null };
 }
 
 /** One club's times for the day (club_slots + the court names), on a tap. `null` when it could not be read. */
