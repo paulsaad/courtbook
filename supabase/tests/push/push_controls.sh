@@ -3,10 +3,11 @@
 #   takeover  another account takes a binding without proof  -> R6 and R8
 #   noclear   a sync only when the count changes             -> B1
 #   noguard   no handler around the dirty mark               -> F3
+#   tokendelete  a token removes another account's registration (0124's rule, 0131 fixes it) -> R12b
 set -u
 cd "$(dirname "$0")/../../.."
 fails=0
-for pair in "takeover:R8 " "noclear:B1 " "noguard:F3 "; do
+for pair in "takeover:R8 " "noclear:B1 " "noguard:F3 " "tokendelete:R12b "; do
   c=${pair%%:*}; want=${pair#*:}
   out=$(CONTROL=$c bash supabase/tests/push/push.sh 2>&1)
   if echo "$out" | grep -q "^FAIL $want"; then echo "ok   CONTROL=$c is caught by ${want% }"; else echo "FAIL CONTROL=$c was NOT caught by ${want% }"; echo "$out" | grep -E "^FAIL|CONTROL" | sed 's/^/     /'; fails=1; fi
