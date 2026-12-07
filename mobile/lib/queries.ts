@@ -42,6 +42,51 @@ export function clubSlotsSearch(info: { isFetched: boolean; isError: boolean; is
   return { search: null, ready: info.isFetched || info.isError || info.isPaused === true };
 }
 
+/** Whether the server's club_day_slots takes p_club (Main's proposal): unknown until asked, then remembered for this run. */
+let clubParam: boolean | null = null;
+export function __resetClubParam() { clubParam = null; }
+export const CLUB_SLOTS_CONTRACT = "club_slots_contract";
+export const CLUB_PARAM_RETRY = "club_param_retry";
+
+/**
+ * One club's slots for its page. With p_club on the server (proposal e2e/db/proposals/club-slots-p-club.proposal.sql):
+ * that club's rows only, and every row must be that club's (anything else is a broken answer: an error, never shown).
+ * On an older server (PGRST202): the narrowing by name above (clubSlotsSearch), as in 0.8.0. The cache key keeps the
+ * "day-slots" prefix, so every refresh after a reservation or a conflict still reaches it.
+ */
+export function useClubDaySlots(clubId: string, date: string, sport: string | null, info: Parameters<typeof clubSlotsSearch>[0]) {
+  const scope = clubSlotsSearch(info);
+  const viaClub = clubParam !== false;
+  return useQuery({
+    queryKey: ["day-slots", date, sport, null, null, null, viaClub ? `club:${clubId}` : scope.search],
+    enabled: !!clubId && (viaClub || scope.ready),
+    queryFn: async () => {
+      if (clubParam !== false) {
+        const { data, error } = await supabase.rpc("club_day_slots", {
+          p_date: date, p_sport: sport, p_governorate: null, p_district: null, p_query: null, p_club: clubId,
+        });
+        if (!error) {
+          const rows = (data ?? []) as DaySlot[];
+          if (rows.some((r) => r.club_id !== clubId)) throw new Error(CLUB_SLOTS_CONTRACT);
+          clubParam = true;
+          return rows;
+        }
+        const e = error as { code?: string; message?: string };
+        if (!(e.code === "PGRST202" || /could not find the function/i.test(e.message ?? ""))) throw error;
+        clubParam = false;
+        // the name is not read yet: never fall back to every club's slots (perf 7 Dec: 33 MB at 500 clubs). The key
+        // changes with clubParam, so the narrowed read starts as soon as the club's name is known.
+        if (!scope.ready) throw new Error(CLUB_PARAM_RETRY);
+      }
+      const { data, error } = await supabase.rpc("club_day_slots", {
+        p_date: date, p_sport: sport, p_governorate: null, p_district: null, p_query: scope.search,
+      });
+      if (error) throw error;
+      return ((data ?? []) as DaySlot[]).filter((r) => r.club_id === clubId);
+    },
+  });
+}
+
 /** The server's price for one court, start and duration — the only price the app shows as a total. */
 export function useQuote(courtId: string | null, start: string | null, minutes: number | null) {
   return useQuery({

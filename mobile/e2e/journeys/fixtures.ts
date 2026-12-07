@@ -23,7 +23,8 @@ export const F = {
 } as const;
 
 /** Renders one screen the way the app does (safe area, a fresh query cache: a fresh screen visit). */
-export async function show(el: React.ReactElement, params: Record<string, unknown> = {}) {
+/** `client`: reuse a cache (perf navigation: coming back to a screen, as the app's one QueryClient does). */
+export async function show(el: React.ReactElement, params: Record<string, unknown> = {}, client?: unknown) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { render } = require("@testing-library/react-native");
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -32,7 +33,7 @@ export async function show(el: React.ReactElement, params: Record<string, unknow
   const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require("./nav").setParams(params);
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const qc = client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const metrics = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
   const R = require("react");
   const r = await render(R.createElement(SafeAreaProvider, { initialMetrics: metrics }, R.createElement(QueryClientProvider, { client: qc }, el)));

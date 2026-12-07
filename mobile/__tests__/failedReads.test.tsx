@@ -36,6 +36,9 @@ jest.mock("../lib/games", () => ({ ...jest.requireActual("../lib/games"), useAre
 jest.mock("../components/PendingReservation", () => ({ PendingReservationBanner: () => null }));
 jest.mock("../lib/bookings", () => ({ ...jest.requireActual("../lib/bookings"), useAgenda: () => mockState.agenda }));
 jest.mock("../lib/clubInfo", () => ({ useClubInfo: () => mockState.info }));
+// Home's free-today count (club_discovery, perf 7 Dec): read fine, nothing free
+jest.mock("../lib/clubDirectory", () => ({ ...jest.requireActual("../lib/clubDirectory"),
+  useHomeDirectory: () => ({ isPending: false, isError: false, isSuccess: true, isFetching: false, isRefetching: false, dataUpdatedAt: Date.now(), refetch: jest.fn(), data: [] }) }));
 jest.mock("../lib/reservation", () => ({
   useReservation: () => ({ locked: false, pending: null, phase: "idle", problem: null, blockedBy: null, clearProblem: jest.fn(), submit: jest.fn(), check: jest.fn() }),
 }));
@@ -43,6 +46,8 @@ jest.mock("../components/game/ClubGames", () => ({ ClubGames: () => null }));
 jest.mock("../lib/queries", () => ({
   ...jest.requireActual("../lib/queries"),
   useDaySlots: () => ({ isPending: false, isError: false, isSuccess: true, isFetching: false, isRefetching: false, dataUpdatedAt: Date.now(), refetch: jest.fn(), data: [] }),
+  // the club page reads one club's slots (useClubDaySlots, 7 Dec); same answer
+  useClubDaySlots: () => ({ isPending: false, isError: false, isSuccess: true, isFetching: false, isRefetching: false, dataUpdatedAt: Date.now(), refetch: jest.fn(), data: [] }),
   useClubMode: () => ({ data: undefined, isPending: false, isSuccess: true }),
   // M12.4: the club screen reads the payment mode through useClubPayment, and any held court
   useClubPayment: () => ({ data: undefined, isPending: false, isSuccess: true }),

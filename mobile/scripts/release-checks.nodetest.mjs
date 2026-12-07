@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { separation, devTools, notificationCapability, migrationLevel, blockerShape } from "./release-checks.mjs";
+import { separation, devTools, notificationCapability, migrationLevel, blockerShape, identity } from "./release-checks.mjs";
 import { resolvedConfig } from "./release-manifest.mjs";
 
 const eas = JSON.parse(fs.readFileSync(new URL("../eas.json", import.meta.url), "utf8")).build;
@@ -52,4 +52,19 @@ test("migration level: 0126 meets 0126; 0123 and an unknown stage fail", () => {
 test("blockers: every real blocker is categorised; a bad category fails", () => {
   assert.deepEqual(blockerShape(req.blockers), []);
   assert.match(blockerShape([{ id: "x", what: "y", owner: "z", category: "later" }]).join(), /not one of/);
+});
+
+const stagingCfg = resolvedConfig("staging");
+test("identity: both real resolved configs pass for 0.8.0", () => {
+  assert.deepEqual(identity(cfg, "live", "0.8.0"), []);
+  assert.deepEqual(identity(stagingCfg, "staging", "0.8.0"), []);
+});
+test("identity: planted faults are each caught", () => {
+  const swap = clone(cfg); swap.ios.bundleIdentifier = "app.matchslot.mobile.staging"; assert.match(identity(swap, "live", "0.8.0").join(), /ios bundle/);
+  const scheme = clone(cfg); scheme.scheme = ["matchslot", "matchslot-staging"]; assert.match(identity(scheme, "live", "0.8.0").join(), /other app's scheme/);
+  const name = clone(stagingCfg); name.name = "CourtBook Staging"; assert.match(identity(name, "staging", "0.8.0").join(), /old brand/);
+  const rt = clone(cfg); rt.runtimeVersion = "0.7.0"; assert.match(identity(rt, "live", "0.8.0").join(), /runtime/);
+  const ver = clone(cfg); ver.version = "0.7.9"; assert.match(identity(ver, "live", "0.8.0").join(), /version 0.7.9/);
+  const upd = clone(cfg); upd.updates = { url: "http://example.com/updates" }; assert.match(identity(upd, "live", "0.8.0").join(), /updates URL/);
+  assert.match(identity(cfg, "staging", "0.8.0").join(), /android package app.matchslot.mobile,/);   // the live config used as staging
 });

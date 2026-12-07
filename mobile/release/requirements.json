@@ -26,7 +26,7 @@
     {
       "id": "backend-on-staging",
       "category": "release-configuration",
-      "what": "Main's 0123\u20130126 (integrated candidate cand/080 449909b6, #314) pass every native check locally (harness 28/28, journeys 61/61 at stage 080int) but are not merged or applied to staging",
+      "what": "Main's 0123–0126 (integrated candidate cand/080 449909b6, #314) pass every native check locally (harness 28/28, journeys 75/75 at stage 080int, candidate 5) but are not merged or applied to staging",
       "owner": "Main, after Paul's authorization",
       "pr": 314
     },
@@ -54,16 +54,16 @@
     {
       "id": "app-prs-review",
       "category": "independent-review",
-      "what": "0.8.0 app work not yet in the candidate: journeys and tooling #313, performance fixes #317 (club page 183\u219210 requests), privacy #320",
+      "what": "0.8.0 app work in candidate 5 awaits independent review: candidate 4 PRs #313 #317 #320, and the 7 Dec PRs #329 routes, #330 club slots, #331 payments harness, #332 notification destinations, #333 docs, #334 lifecycle journeys",
       "owner": "reviewer",
-      "pr": 313
+      "pr": 329
     },
     {
       "id": "server-batch-prices",
       "category": "implementation",
-      "what": "server batch quote_prices and a club parameter for club_day_slots (proposals from the perf campaign); the app works without them, at 100 clubs the Courts list still reads 8.8 MB per day",
+      "what": "server side for the Courts list and club page: quote_prices batch, club_day_slots p_club, and a club_day_summary for the Courts list (contracts on #314). The app works without them; at 500 clubs the Courts list still reads 31.8 MB per day",
       "owner": "Main",
-      "pr": 317
+      "pr": 314
     },
     {
       "id": "device-acceptance",

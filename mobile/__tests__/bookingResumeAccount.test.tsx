@@ -43,6 +43,16 @@ jest.mock("../lib/queries", () => {
         start_at: mockAt, free_minutes: mockCourts.free[id] ?? 120, is_demo: false,
       })),
     }),
+    // the club page reads one club's slots (useClubDaySlots, 7 Dec); same answer
+    useClubDaySlots: () => ({
+      isPending: false, isError: false, isSuccess: true, isFetching: false, isRefetching: false, dataUpdatedAt: mockCourts.tick, refetch: jest.fn(),
+      data: mockCourts.list.map(([id, name]) => ({
+        club_id: "c1", club_name: "Test Club", slug: "test", town: null, district: null, price_from: 20, sports: ["padel", "tennis"],
+        slot_minutes: 30, min_minutes: 60, max_minutes: 120, service_fee_usd: 0, hold_minutes: 10,
+        cancel_cutoff_hours: 6, timezone: "Asia/Beirut", court_id: id, court_name: name, court_sport: name.startsWith("Padel") ? "padel" : "tennis",
+        start_at: mockAt, free_minutes: mockCourts.free[id] ?? 120, is_demo: false,
+      })),
+    }),
     useClubMode: () => ({ data: "at_desk", isPending: false, isSuccess: true }),
     // M12 club screen reads the mode through useClubPayment and checks for an active hold (same shape as a17CourtChoice)
     useClubPayment: () => ({ data: { mode: "at_desk", fee: null, holdMinutes: 10 }, isPending: false, isSuccess: true }),
