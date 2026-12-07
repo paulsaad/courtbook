@@ -40,7 +40,7 @@ while IFS='|' read -r id pass detail; do
   if echo " $GUARDED " | grep -q " $key "; then nguard=$((nguard+1)); [ "$pass" = true ] && bad="$bad $key(passes without the fix)"
   else [ "$pass" = true ] || bad="$bad $key(fails without the fix)"; fi
 done < <(echo "$outB" | grep -E "^[A-Z0-9]+[a-z]? ")
-rep "A' without 0068–0071 exactly the $nguard guarded checks fail" "$([ -z "$bad" ] && [ "$nguard" = 16 ] && echo true)" "$bad"
+rep "A' without 0068–0071 exactly the $nguard guarded checks fail" "$([ -z "$bad" ] && [ "$nguard" = 17 ] && echo true)" "$bad"   # 17 since S5d (8 Dec)
 
 echo "== B. availability seen by players and visitors"
 $PSQL -d $OLD -X -q -At -f supabase/tests/fixes/availability_snapshot.sql > /tmp/cb_snap_old 2>&1

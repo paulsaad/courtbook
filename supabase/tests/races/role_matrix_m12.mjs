@@ -23,7 +23,11 @@ const one = async (sql, args = []) => Object.values((await q(sql, args))[0] ?? {
 // ------------------------------------------------------------------ fixtures (fictional)
 await q("alter database " + (await one("select current_database()")) + " set app.payment_provider = 'whish'");
 const X = await one("select id from clubs where slug = 'batroun'");
+// 0133: a real club takes online fees only once the legacy booking door is closed; this suite drives Model 2 at a real
+// club through hold_slot (the reviewed body), so the guard is lifted for this one fixture statement
+await q("alter table clubs disable trigger clubs_fee_online_needs_enforcement");
 await q("update clubs set is_demo = false, payment_mode = 'fee_online', service_fee_usd = 1, max_upcoming_bookings = 20 where id = $1", [X]);
+await q("alter table clubs enable trigger clubs_fee_online_needs_enforcement");
 const Y = await one("insert into clubs (name, slug, payment_mode, service_fee_usd) values ('Role Club Y', 'role-y', 'at_desk', 0) returning id");
 const courtY = await one("insert into courts (club_id, name, sport) values ($1, 'Y1', 'padel') returning id", [Y]);
 await q("insert into price_rules (club_id, start_time, end_time, price_usd, label) values ($1, '08:00', '23:00', 20, 'all day')", [Y]);

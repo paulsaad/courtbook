@@ -5,11 +5,11 @@ Chrome against `next start` and the local database API (PostgREST). Synthetic cl
 
 | Clubs | Path | Server: answer bytes | Page HTML bytes | Browser: API requests / bytes to list every club | Tap a time: requests / bytes |
 |---|---|---|---|---|---|
-| 10 | new (0129) | 5.6 KB | 47 KB | 0 / 0.0 KB | 2 / 11 KB |
-| 10 | old | 389 KB | 47 KB | 0 / 0.0 KB | 2 / 11 KB |
-| 50 | new (0129) | 28 KB | 139 KB | 0 / 0.0 KB | 2 / 11 KB |
-| 50 | old | 1935 KB | 139 KB | 0 / 0.0 KB | 2 / 11 KB |
-| 100 | new (0129) | 28 KB | 141 KB | 1 / 28 KB | 2 / 11 KB |
-| 100 | old | 3828 KB | 141 KB | 1 / 28 KB | 2 / 11 KB |
-| 500 | new (0129) | 28 KB | 157 KB | 9 / 256 KB | 2 / 11 KB |
-| 500 | old | 19024 KB | 157 KB | 9 / 256 KB | 2 / 11 KB |
+| 10 | new (0129) | 5.6 KB | 47 KB | 0 / 0.0 KB | 2 / 9.8 KB |
+| 10 | old | 395 KB | 47 KB | 0 / 0.0 KB | 2 / 9.8 KB |
+| 50 | new (0129) | 28 KB | 139 KB | 0 / 0.0 KB | 2 / 9.8 KB |
+| 50 | old | 1895 KB | 139 KB | 0 / 0.0 KB | 2 / 9.8 KB |
+| 100 | new (0129) | 28 KB | 141 KB | 1 / 28 KB | 2 / 9.8 KB |
+| 100 | old | 3754 KB | 141 KB | 1 / 28 KB | 2 / 9.8 KB |
+| 500 | new (0129) | 28 KB | 157 KB | 9 / 256 KB | 2 / 9.8 KB |
+| 500 | old | 18952 KB | 157 KB | 9 / 256 KB | 2 / 9.8 KB |

@@ -20,7 +20,11 @@ const one = async (sql, args = []) => Object.values((await q(sql, args))[0] ?? {
 const CLUB = await one("select id from clubs where slug = 'batroun'");
 // a real (non-demo) club taking its fee online through a real provider name, so charges count as collected money
 await q("alter database " + (await one("select current_database()")) + " set app.payment_provider = 'whish'");
+// 0133: a real club may take online fees only once the legacy booking door is closed; this suite tests Model 2 at a
+// real club through hold_slot (the reviewed body), so the guard is lifted for this one fixture statement
+await q("alter table clubs disable trigger clubs_fee_online_needs_enforcement");
 await q("update clubs set is_demo = false, payment_mode = 'fee_online', service_fee_usd = 1, cancel_cutoff_hours = 6, max_upcoming_bookings = 20, hold_minutes = 10 where id = $1", [CLUB]);
+await q("alter table clubs enable trigger clubs_fee_online_needs_enforcement");
 const U = (n) => `af000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const PLAYERS = Array.from({ length: 30 }, (_, i) => U(i + 1));
 const STAFF = [U(101), U(102)], ADMIN = U(200), CLOSER = U(300), CLOSER2 = U(301);

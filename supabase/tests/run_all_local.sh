@@ -52,13 +52,15 @@ done
 # Workflow rehearsals (8 Dec, WS4): each run the way its header says. With LOCAL_PGPASSWORD (the local postgres user's
 # password, TCP on 127.0.0.1) they run as the checkout's owner with PGHOST/PGUSER/PGPASSWORD, which staging-050-steps
 # (writes a planted file into the checkout), live-db-interrupt and live-db-rehearsal (TCP through a cutting proxy) need.
-# Without it they run as postgres, as before, and those three report their own missing-environment error.
+# Every other rehearsal runs as postgres, as before (backup-restore-precheck's initdb refuses root). Without
+# LOCAL_PGPASSWORD those three run as postgres too and report their own missing-environment error.
 # release-tree-evidence.sh is a release-time TOOL (it compares a named release's candidate, deploy and rollback refs with
 # the live branch), not a suite: it is not run here.
 for t in .github/tests/*.sh; do
   [ -f "$t" ] || continue
   case "$(basename "$t")" in release-tree-evidence.sh) continue;; esac
-  if [ -n "${LOCAL_PGPASSWORD:-}" ]; then run "workflow__$(basename "$t" .sh)" env PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD="$LOCAL_PGPASSWORD" PATH="$PATH" bash "$t"
+  case "$(basename "$t")" in staging-050-steps.sh|live-db-interrupt.sh|live-db-rehearsal.sh) tcp=1;; *) tcp=0;; esac
+  if [ $tcp = 1 ] && [ -n "${LOCAL_PGPASSWORD:-}" ]; then run "workflow__$(basename "$t" .sh)" env PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD="$LOCAL_PGPASSWORD" PATH="$PATH" bash "$t"
   else run "workflow__$(basename "$t" .sh)" sudo -u postgres env PATH="$PATH" bash "$t"; fi
 done
 run web__tsc npx tsc --noEmit

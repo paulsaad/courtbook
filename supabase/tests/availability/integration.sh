@@ -214,7 +214,7 @@ expect "B15b ... some were booked and many refused (the occupancy above, the hou
 expect "B15c nothing was left behind: no booking from the attempts" "$(q "select count(*) from bookings where club_id = '$Z' and created_by = '5e000000-0000-4000-8000-0000000000a1'")" "0"
 F=$(anon "select court_id || '|' || start_at from club_slots('$Z', current_date + 2) where free_minutes >= 60 order by start_at limit 1")
 q "insert into blocks (club_id, court_id, start_at, end_at, reason, created_by) values ('$Z', '${F%%|*}', '${F#*|}', '${F#*|}'::timestamptz + interval '1 hour', 'late block', '5e000000-0000-4000-8000-000000000001')" >/dev/null
-r=$(q "begin; select set_config('request.jwt.claim.sub', '5e000000-0000-4000-8000-0000000000a2', true); set local role authenticated; select book_at_desk('${F%%|*}', '${F#*|}', '${F#*|}'::timestamptz + interval '1 hour', gen_random_uuid()); rollback;" | grep -v '^$' | tail -1)
+r=$(q "begin; select set_config('request.jwt.claim.sub', '5e000000-0000-4000-8000-0000000000a2', true); set local role authenticated; select book_at_desk('${F%%|*}', '${F#*|}', '${F#*|}'::timestamptz + interval '1 hour', gen_random_uuid()); rollback;" | grep -m1 -E 'ERROR' || true)   # the error line (8 Dec: 0133's door adds a CONTEXT line after it)
 expect "B15d a start read as free, then blocked by the club: booking it is refused ($r), and the next read no longer shows it" \
   "$(echo "$r" | grep -qiE 'block|taken|closed' && echo refused || echo "$r")/$(anon "select count(*) from club_slots('$Z', current_date + 2) where court_id = '${F%%|*}' and start_at = '${F#*|}'")" "refused/0"
 
