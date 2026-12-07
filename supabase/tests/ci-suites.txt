@@ -57,3 +57,4 @@ m1/served_website.sh
 m1/m1_controls.sh
 # 0129 availability: one rule (equivalence with club_day_slots before 0129), privacy, paging, batch prices
 availability/availability.sh
+availability/integration.sh

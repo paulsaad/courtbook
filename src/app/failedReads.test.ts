@@ -80,7 +80,7 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["admin reports", () => import("./admin/reports/page"), {}, ["rpc:admin_reports", "rpc:is_photo_moderator"]],   // the photo check is optional: no photo schema or not a photo moderator = no photo controls
   ["admin photos", () => import("./admin/photos/page"), {}],
   ["club booking page", () => import("./club/[slug]/page"), { slug: "batroun" }, ["from:occupancy"]],
-  ["courts", () => import("./courts/page"), {}, ["rpc:club_day_slots"]],
+  ["courts", () => import("./courts/page"), {}, ["rpc:club_day_order", "rpc:club_day_summary_for"]],   // §5: the listing's order, then its first page (0129); a failure of either is shown in the page
   ["staff calendar", () => import("./staff/[slug]/page"), { slug: "batroun" }, ["rpc:desk_bookings", "from:blocks"]],   // M1: the day read is desk_bookings
 ];
 
@@ -93,6 +93,7 @@ async function run(load: () => Promise<{ default: unknown }>, params: Record<str
 
 beforeEach(() => { state.reads = []; state.failAt = -1; state.failWith = "outage"; state.noRows = false; });
 
+const OPTIONAL_IN_PAGE = new Set(["rpc:club_day_summary_for"]);   // read only when club_day_order named clubs
 describe("failed reads never look like empty data (W1, audit B2)", () => {
   for (const [label, load, params, inPage = []] of PAGES) {
     it(`${label}: every read checked; successful (even empty) reads never raise LoadError`, async () => {
@@ -102,7 +103,8 @@ describe("failed reads never look like empty data (W1, audit B2)", () => {
       if (ok && !(String((ok as { digest?: string }).digest ?? "").startsWith("NEXT_"))) throw ok;   // only redirect/notFound allowed
       const reads = [...state.reads];
       expect(reads.length, `${label} made no reads`).toBeGreaterThan(0);
-      for (const name of inPage) expect(reads, `${label}: ${name} is not read any more`).toContain(name);
+      // an in-page read that only follows another (courts: club_day_summary_for needs the listing's ids) may be absent here
+      for (const name of inPage.filter((n) => !OPTIONAL_IN_PAGE.has(n))) expect(reads, `${label}: ${name} is not read any more`).toContain(name);
       for (let k = 0; k < reads.length; k++) {
         state.reads = []; state.failAt = k;
         const err = await run(load, params);
