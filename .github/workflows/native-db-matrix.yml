@@ -1,0 +1,46 @@
+# Native ↔ local database matrix (mobile/e2e/db). MANUAL ONLY. Runs entirely on the GitHub runner: its own Postgres,
+# its own PostgREST on 127.0.0.1, synthetic accounts. No secrets, no environment, no staging or live address: the
+# job cannot reach a real database (build.sh refuses non-local targets). Cost: one ordinary runner for a few minutes.
+name: native-db-matrix
+on:
+  workflow_dispatch:
+    inputs:
+      stages: { description: "stages, space separated", default: "0122 0123 0125 0126 0125fix 0126fix", required: false }
+      journey_stage: { description: "stage for the screen journeys", default: "0126fix", required: false }
+permissions: { contents: read }
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - run: mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null
+      - name: matrix (exits 0; the table is the result)
+        env: { STAGES: "${{ inputs.stages }}", PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: mkdir -p /tmp/native-db && chmod 777 /tmp/native-db && bash mobile/e2e/db/matrix.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: native-db-matrix, path: /tmp/native-db/, retention-days: 14 }
+  journeys:
+    # real app screens + the app's real code + this runner's local database (mobile/e2e/journeys); manual only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - run: cd mobile && npm ci --no-audit --no-fund
+      - run: sudo systemctl start postgresql.service
+      - name: journeys (stage 0126fix until Main's owner columns land; then 0126)
+        env: { PSQL: "sudo -u postgres psql" }
+        run: cd mobile && bash e2e/journeys/run.sh "${{ inputs.journey_stage || '0126fix' }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: journeys-report, path: mobile/e2e/journeys/out/, retention-days: 14 }

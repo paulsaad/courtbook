@@ -17,7 +17,7 @@
  * Client filtering is not the security boundary (Paul, 6 Dec): the server functions and, after M1-restrict, the
  * owner-only table policies and the owner-only `cancel_booking` are. This module only makes the app use them.
  */
-import { isMissingFunction } from "./safety";
+import { isMissingFunction } from "./missingFunction";
 
 /**
  * One server function, already bound to its name: the callers pass `(a) => supabase.rpc("my_booking", { p_booking: a.p_booking })`
