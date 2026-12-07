@@ -72,7 +72,9 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["staff index", () => import("./staff/page"), {}],
   ["staff payments", () => import("./staff/[slug]/payments/page"), { slug: "batroun" }],
   ["staff settings", () => import("./staff/[slug]/settings/page"), { slug: "batroun" }],
-  ["admin", () => import("./admin/page"), {}],
+  // D9 dashboard: each count is optional (a failed count hides only its badge); the admin check still stops the page
+  ["admin dashboard", () => import("./admin/page"), {}, ["rpc:admin_reports", "rpc:is_photo_moderator", "rpc:admin_account_deletions", "rpc:escalated_notices"]],
+  ["admin clubs", () => import("./admin/clubs/page"), {}],
   ["admin payments", () => import("./admin/payments/page"), {}],
   ["admin club", () => import("./admin/clubs/[slug]/page"), { slug: "batroun" }],
   ["admin reports", () => import("./admin/reports/page"), {}, ["rpc:admin_reports", "rpc:is_photo_moderator"]],   // the photo check is optional: no photo schema or not a photo moderator = no photo controls

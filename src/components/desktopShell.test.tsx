@@ -109,10 +109,19 @@ describe("staff and admin desktop bar", () => {
     expect(hrefs).toEqual(["/", "/staff/batroun", "/staff/batroun/payments", "/staff/batroun/settings", "/me", "/profile"]);
     expect(screen.getByText("Payments").getAttribute("aria-current")).toBe("page");
   });
-  it("admin: clubs, payments, reports, photos, sports, deletions, notices (0119), the staff calendar, and the player side", () => {
+  it("admin (D9): phones get Dashboard and Profile only; desktop: Dashboard, the seven areas once each, and Profile", () => {
     const { container } = render(<WorkNav area="admin" active="reports" />);
-    const hrefs = [...container.querySelectorAll("a")].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/", "/admin", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices", "/staff", "/me", "/profile"]);
+    const [phone, desktop] = [...container.querySelectorAll("header")];
+    expect(phone.className).toContain("lg:hidden");
+    expect(desktop.className).toContain("lg:block");
+    const hrefs = (h: Element) => [...h.querySelectorAll("a")].map((a) => a.getAttribute("href"));
+    expect(hrefs(phone)).toEqual(["/", "/admin", "/profile"]);
+    expect(hrefs(desktop)).toEqual(["/", "/admin", "/admin/clubs", "/admin/payments", "/admin/reports", "/admin/photos", "/admin/sports", "/admin/deletions", "/admin/notices", "/profile"]);
+    expect(new Set(hrefs(desktop)).size).toBe(hrefs(desktop).length);   // no destination twice
+    expect(screen.getAllByText("Dashboard").every((a) => a.getAttribute("aria-current") === null)).toBe(true);
+    cleanup();
+    render(<WorkNav area="admin" active="dashboard" />);
+    expect(screen.getAllByText("Dashboard").every((a) => a.getAttribute("aria-current") === "page")).toBe(true);
   });
   it("admin: Reports shows the open count when there is one, and no count when unknown or zero", () => {
     render(<WorkNav area="admin" active="clubs" openReports={4} />);
