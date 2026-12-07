@@ -28,7 +28,7 @@ for f in "${FAULTS[@]}"; do
   before=$(sha256sum "$file"); sed -i "$expr" "$file"
   if [ "$(sha256sum "$file")" = "$before" ]; then echo "NOT-PLANTED $name (expression did not match: update the fault)"; rc=1; continue; fi
   # shellcheck disable=SC2086
-  npx jest --silent $tests >/tmp/fault-$name.log 2>&1; code=$?
+  timeout 600 npx jest --silent --forceExit $tests >/tmp/fault-$name.log 2>&1; code=$?
   failed=$(grep -oE "Tests: +[0-9]+ failed" /tmp/fault-$name.log | grep -oE "[0-9]+" | head -1)
   if [ "$code" = 0 ]; then echo "UNDETECTED $name: $tests stayed green"; rc=1
   elif [ -n "$failed" ]; then echo "CAUGHT    $name ($failed failing tests)"
