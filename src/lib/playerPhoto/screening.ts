@@ -11,11 +11,11 @@ import { federatedAccessToken, federationSetting, type AuthFailure, type Federat
  *
  * 1. FAIL CLOSED. A photo passes only on HTTP 200 with a parseable body, no error anywhere, a safeSearchAnnotation, and
  *    each of adult / violence / racy present, one of the five known likelihoods, and below its threshold. Everything
- *    else (missing field, UNKNOWN, an unknown value, malformed JSON, 4xx/5xx, timeout, network error, no key) refuses.
+ *    else (missing field, UNKNOWN, an unknown value, malformed JSON, 4xx/5xx, timeout, network error, not set up) refuses.
  * 2. PRIVACY. Exactly one image and one feature (SAFE_SEARCH_DETECTION) per request; never face detection. The image
  *    sent is an in-memory copy of the same centre crop that is published, at most 640 px, re-encoded (no metadata),
  *    never written anywhere and never logged. The credential goes in a header, never the URL: a short-lived token
- *    from Workload Identity Federation when that is set up (googleAuth.ts; preferred), otherwise the API key. Results carry no image, no
+ *    from Workload Identity Federation (googleAuth.ts); there is no API key (7 Dec, keyless). Results carry no image, no
  *    provider text and no user data, only an outcome code.
  * 3. COST. One request = one image x one feature = one billable unit. The global daily cap
  *    (supabase/drafts/photo_screening_cap.sql, take_photo_screening_unit) must be taken by the caller BEFORE
@@ -69,17 +69,17 @@ export function screeningRequest(image: Buffer): { requests: [{ image: { content
 }
 
 export type ScreenDeps = {
-  key?: string;                                     // PHOTO_SCREENING_KEY; absent or short → not_configured
   fetch?: typeof fetch;
   timeoutMs?: number;
   /** Workload Identity Federation (VISION-AUTH.md, option D): a config, "invalid" (selected but partial or malformed),
-   *  or null (not selected). Default: federationSetting(process.env). When selected, NEVER falls back to the key. */
+   *  or null (not set up). Default: federationSetting(process.env). Keyless (7 Dec, §19): there is no API-key path at all;
+   *  not set up means not configured (uploads stay closed). */
   federation?: FederationConfig | "invalid" | null;
   subjectToken?: string | null;                     // the upload request's Vercel OIDC token header
 };
 
-/** How this call authenticates: federation when selected (preferred; no stored credential; an invalid selection refuses),
- *  else the key, else none. */
+/** How this call authenticates: Workload Identity Federation only (VISION-AUTH.md option D; Paul, 6 Dec). No stored
+ *  credential exists anywhere: an invalid set-up refuses, a missing one is "not configured". Never an API key. */
 async function authHeader(deps: ScreenDeps): Promise<{ header: Record<string, string> } | ScreenOutcome> {
   let fed: FederationConfig | "invalid" | null;
   if (deps.federation !== undefined) fed = deps.federation;
@@ -89,9 +89,7 @@ async function authHeader(deps: ScreenDeps): Promise<{ header: Record<string, st
     const t = await federatedAccessToken(deps.subjectToken, fed, { fetch: deps.fetch });
     return t.ok ? { header: { authorization: `Bearer ${t.token}` } } : { outcome: "unavailable", why: `auth_${t.why}` };
   }
-  const key = (deps.key ?? process.env.PHOTO_SCREENING_KEY ?? "").trim();
-  if (key.length < 20) return { outcome: "not_configured" };
-  return { header: { "x-goog-api-key": key } };
+  return { outcome: "not_configured" };
 }
 
 /**
