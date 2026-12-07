@@ -134,6 +134,11 @@ const SELF = {
   "block_player(uuid)": ["player_blocks"],            // the caller's own block list
   "dismiss_areas_question()": ["player_prefs"],        // the caller's own preference row
   "set_club_favourite(uuid,boolean)": ["club_favourites"],   // the caller's own favourite
+  // 7 Dec (integrated run): self-write functions added since this list was written; each changes only the caller's own
+  // row (the run shows others' rows changed=[] for both attackers). Any change to another person's row still fails.
+  "accept_photo_rules()": ["profiles"],                       // the caller's own photo-rules acceptance (0101)
+  "remove_player_photo()": ["player_photo_epochs"],           // the caller's own photo epoch (0117)
+  "set_push_preferences(boolean,boolean,boolean)": ["push_settings"],   // the caller's own push settings (0124)
 };
 const interesting = results.filter((r) => r.outcome === "ok" && (r.changed.length || r.leak.length));
 const bad = interesting.filter((r) => r.leak.length || r.othersChanged.length
