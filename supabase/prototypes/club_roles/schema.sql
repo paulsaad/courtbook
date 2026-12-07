@@ -20,9 +20,24 @@ create table if not exists club_access_log (
   subject    uuid,
   action     text not null check (action in ('invited', 'invitation_revoked', 'accepted', 'confirmed', 'role_changed', 'removed', 'left',
                                              'transfer_requested', 'transfer_accepted', 'transfer_approved', 'transfer_refused',
-                                             'transfer_cancelled', 'admin_access', 'closed_account')),
-  role_before text, role_after text, ref uuid, reason text
+                                             'transfer_cancelled', 'transfer_expired', 'admin_access', 'owner_assigned', 'closed_account')),
+  role_before text, role_after text, ref uuid, reason text,
+  request_id uuid,                                   -- the caller's x-request-id when it is a UUID (correlation), else null
+  origin     text not null default 'app'             -- app (signed-in call) | admin (MatchSlot staff) | system (no user)
+             check (origin in ('app', 'admin', 'system'))
 );
+create index if not exists club_access_log_club_at on club_access_log (club_id, at desc);
+-- correlation and origin are filled for every row, whoever inserts it
+create or replace function club_access_log_fill() returns trigger language plpgsql security definer set search_path = public as $$
+declare h text := current_setting('request.headers', true);
+begin
+  begin new.request_id := coalesce(new.request_id, (h::json ->> 'x-request-id')::uuid); exception when others then new.request_id := null; end;
+  new.origin := case when auth.uid() is null or (new.actor is null and new.actor_rank = 'system') then 'system'
+                     when new.actor_rank = 'admin' then 'admin' else 'app' end;
+  return new;
+end $$;
+drop trigger if exists club_access_log_fill on club_access_log;
+create trigger club_access_log_fill before insert on club_access_log for each row execute function club_access_log_fill();
 alter table club_access_log enable row level security;
 revoke all on club_access_log from public, anon, authenticated;
 create or replace function club_access_log_immutable() returns trigger language plpgsql as $$ begin raise exception 'access_log_append_only'; end $$;
@@ -145,13 +160,13 @@ revoke all on club_invitations from public, anon, authenticated;
 
 create or replace function create_club_invitation(p_club uuid, p_role text, p_note text) returns text
 language plpgsql security definer set search_path = public as $$
-declare me int := club_rank(p_club); tok text := encode(gen_random_bytes(32), 'hex'); inv uuid;
+declare me int := club_rank(p_club); tok text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''); inv uuid;   -- 244 random bits, built-in only
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if p_role not in ('owner', 'manager', 'receptionist') then raise exception 'bad_role'; end if;
   if not ((me = 3 and p_role in ('manager', 'receptionist')) or (me = 2 and p_role = 'receptionist') or is_admin()) then raise exception 'forbidden'; end if;
   if (select count(*) from club_invitations where club_id = p_club and accepted_at is null and revoked_at is null and expires_at > now()) >= 20 then raise exception 'too_many_invitations'; end if;
-  insert into club_invitations (club_id, role, token_hash, note, created_by) values (p_club, p_role, digest(tok, 'sha256'), left(p_note, 80), auth.uid()) returning id into inv;
+  insert into club_invitations (club_id, role, token_hash, note, created_by) values (p_club, p_role, sha256(convert_to(tok, 'UTF8')), left(p_note, 80), auth.uid()) returning id into inv;
   insert into club_access_log (actor, actor_rank, club_id, action, role_after, ref) values (auth.uid(), case me when 3 then 'owner' when 2 then 'manager' else 'admin' end, p_club, 'invited', p_role, inv);
   return tok;                                   -- shown once; only its hash is stored
 end $$;
@@ -161,7 +176,7 @@ language plpgsql security definer set search_path = public as $$
 declare i club_invitations%rowtype;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
-  select * into i from club_invitations where token_hash = digest(coalesce(p_token, ''), 'sha256') for update;
+  select * into i from club_invitations where token_hash = sha256(convert_to(coalesce(p_token, ''), 'UTF8')) for update;
   if not found or i.revoked_at is not null or i.expires_at <= now() then raise exception 'invitation_invalid'; end if;
   if i.accepted_at is not null then
     if i.accepted_by = auth.uid() then return jsonb_build_object('status', 'awaiting_confirmation', 'club', i.club_id); end if;
@@ -185,7 +200,8 @@ begin
   if not found then raise exception 'not_found'; end if;
   me := club_rank(i.club_id);
   if not ((me = 3 and i.role in ('manager', 'receptionist')) or (me = 2 and i.role = 'receptionist') or is_admin()) then raise exception 'not_found'; end if;
-  if i.accepted_at is null or i.confirmed_at is not null or i.revoked_at is not null then raise exception 'invitation_invalid'; end if;
+  if i.accepted_at is null or i.confirmed_at is not null or i.revoked_at is not null or i.expires_at + interval '7 days' <= now() then raise exception 'invitation_invalid'; end if;
+  if p_confirm and exists (select 1 from account_deletions where subject_id = i.accepted_by and status not in ('done', 'cancelled')) then raise exception 'account_closing'; end if;
   perform lock_club_members(i.club_id);
   if not p_confirm then
     update club_invitations set revoked_at = now() where id = i.id;
@@ -226,11 +242,18 @@ create unique index if not exists one_open_transfer_per_club on club_ownership_t
 alter table club_ownership_transfers enable row level security;
 revoke all on club_ownership_transfers from public, anon, authenticated;
 
+create or replace function expire_ownership_transfers(p_club uuid) returns void language sql security definer set search_path = public as $$
+  with x as (update club_ownership_transfers set status = 'expired', decided_at = now()
+              where club_id = p_club and status in ('requested', 'accepted') and expires_at <= now() returning id, club_id, to_profile)
+  insert into club_access_log (actor, actor_rank, club_id, subject, action, ref) select null, 'system', club_id, to_profile, 'transfer_expired', id from x
+$$;
+
 create or replace function request_ownership_transfer(p_club uuid, p_to uuid, p_keep text) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare t uuid;
 begin
   if club_rank(p_club) < 3 then raise exception 'forbidden'; end if;
+  perform expire_ownership_transfers(p_club);
   if not exists (select 1 from club_staff where club_id = p_club and profile_id = p_to and role <> 'owner') then raise exception 'not_a_member'; end if;
   insert into club_ownership_transfers (club_id, from_owner, to_profile, keep_previous_as) values (p_club, auth.uid(), p_to, p_keep) returning id into t;
   insert into club_access_log (actor, actor_rank, club_id, subject, action, ref) values (auth.uid(), 'owner', p_club, p_to, 'transfer_requested', t);
@@ -267,16 +290,76 @@ begin
   -- the situation may have changed since the request: both must still hold their roles
   perform 1 from club_staff where club_id = x.club_id and profile_id in (x.from_owner, x.to_profile) for update;
   if not exists (select 1 from club_staff where club_id = x.club_id and profile_id = x.from_owner and role = 'owner')
-     or not exists (select 1 from club_staff where club_id = x.club_id and profile_id = x.to_profile) then raise exception 'transfer_stale'; end if;
+     or not exists (select 1 from club_staff where club_id = x.club_id and profile_id = x.to_profile) then
+    -- closed, not left open: an open transfer would block every new request until it expired
+    update club_ownership_transfers set status = 'refused', decided_at = now(), decided_by = auth.uid(), reason = 'stale: ' || p_reason where id = x.id;
+    insert into club_access_log (actor, actor_rank, club_id, subject, action, ref, reason) values (auth.uid(), 'admin', x.club_id, x.to_profile, 'transfer_refused', x.id, 'stale');
+    return 'stale';
+  end if;
   update club_staff set role = 'owner' where club_id = x.club_id and profile_id = x.to_profile;
   if x.keep_previous_as = 'manager' then update club_staff set role = 'manager' where club_id = x.club_id and profile_id = x.from_owner;
   elsif x.keep_previous_as = 'none' then delete from club_staff where club_id = x.club_id and profile_id = x.from_owner; end if;
   update club_ownership_transfers set status = 'approved', decided_at = now(), decided_by = auth.uid(), reason = p_reason where id = x.id;
+  -- D5: the previous owner's open invitations end with their ownership (unless they stay a co-owner)
+  if x.keep_previous_as <> 'owner' then
+    with r as (update club_invitations set revoked_at = now() where club_id = x.club_id and created_by = x.from_owner and confirmed_at is null and revoked_at is null returning id)
+    insert into club_access_log (actor, actor_rank, club_id, action, ref, reason) select auth.uid(), 'admin', x.club_id, 'invitation_revoked', id, 'ownership transferred' from r;
+  end if;
   insert into club_access_log (actor, actor_rank, club_id, subject, action, role_before, role_after, ref, reason)
   values (auth.uid(), 'admin', x.club_id, x.to_profile, 'transfer_approved', null, 'owner', x.id, p_reason);
   return 'approved';
 end $$;
 
+create or replace function cancel_ownership_transfer(p_transfer uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare x club_ownership_transfers%rowtype;
+begin
+  select * into x from club_ownership_transfers where id = p_transfer for update;
+  if not found or not (x.from_owner = auth.uid() or x.to_profile = auth.uid() or is_admin()) then raise exception 'not_found'; end if;
+  if x.status not in ('requested', 'accepted') then return 'unchanged'; end if;
+  update club_ownership_transfers set status = 'cancelled', decided_at = now(), decided_by = auth.uid() where id = x.id;
+  insert into club_access_log (actor, actor_rank, club_id, subject, action, ref)
+  values (auth.uid(), case when is_admin() and auth.uid() not in (x.from_owner, x.to_profile) then 'admin' when auth.uid() = x.from_owner then 'owner' else 'system' end,
+          x.club_id, x.to_profile, 'transfer_cancelled', x.id);
+  return 'cancelled';
+end $$;
+
+-- Recovery (and the first owner of a new club): a MatchSlot admin makes a member, or an account, an owner. Never silent:
+-- a reason is required and the change is in the club's access log with the role before. It removes no one.
+create or replace function admin_set_club_owner(p_club uuid, p_profile uuid, p_reason text) returns text
+language plpgsql security definer set search_path = public as $$
+declare old_role text;
+begin
+  if not is_admin() then raise exception 'forbidden'; end if;
+  if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
+  if not exists (select 1 from profiles where id = p_profile) then raise exception 'not_found'; end if;
+  if exists (select 1 from account_deletions where subject_id = p_profile and status not in ('done', 'cancelled')) then raise exception 'account_closing'; end if;
+  perform lock_club_members(p_club);
+  select role into old_role from club_staff where club_id = p_club and profile_id = p_profile for update;
+  if old_role = 'owner' then return 'unchanged'; end if;
+  insert into club_staff (club_id, profile_id, role, created_by) values (p_club, p_profile, 'owner', auth.uid())
+  on conflict (club_id, profile_id) do update set role = 'owner';
+  insert into club_access_log (actor, actor_rank, club_id, subject, action, role_before, role_after, reason)
+  values (auth.uid(), 'admin', p_club, p_profile, 'owner_assigned', old_role, 'owner', p_reason);
+  return 'assigned';
+end $$;
+
+-- The owner's view of the access log: who did what to whom, by name, newest first; no tokens, no hashes, no e-mails
+create or replace function club_access_log_list(p_club uuid, p_limit int default 50, p_before timestamptz default null)
+returns table (at timestamptz, actor text, actor_rank text, action text, subject text, role_before text, role_after text, reason text, origin text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not club_rank_at_least(p_club, 3) then raise exception 'forbidden'; end if;
+  return query
+  select l.at, coalesce(pa.name, case when l.actor is null then 'MatchSlot' else '(closed account)' end), l.actor_rank, l.action,
+         coalesce(ps.name, case when l.subject is null then null else '(closed account)' end), l.role_before, l.role_after, l.reason, l.origin
+    from club_access_log l
+    left join profiles pa on pa.id = l.actor left join profiles ps on ps.id = l.subject
+   where l.club_id = p_club and (p_before is null or l.at < p_before)   -- MatchSlot support changes included: owners see them
+   order by l.at desc limit least(greatest(coalesce(p_limit, 50), 1), 200);
+end $$;
+
+grant execute on function cancel_ownership_transfer(uuid), admin_set_club_owner(uuid, uuid, text), club_access_log_list(uuid, int, timestamptz) to authenticated;
 grant execute on function club_set_role(uuid, uuid, text), club_remove_member(uuid, uuid), create_club_invitation(uuid, text, text),
   accept_club_invitation(text), confirm_club_invitation(uuid, boolean), revoke_club_invitation(uuid),
   request_ownership_transfer(uuid, uuid, text), accept_ownership_transfer(uuid), approve_ownership_transfer(uuid, boolean, text) to authenticated;

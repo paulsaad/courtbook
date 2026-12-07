@@ -162,7 +162,7 @@ select pg_temp.t('I3 the invitee accepts: waits for confirmation', 'awaiting_con
 select pg_temp.t('I4 accepted but unconfirmed: no access yet', '^ERR forbidden$', pg_temp.book(10, pg_temp.a(), 1, 5, '10:00'));
 select pg_temp.t('I5 another account cannot use the same link', '^ERR invitation_invalid$', pg_temp.r(pg_temp.u(11), format('select accept_club_invitation(%L)::text', pg_temp.got('t1'))));
 select pg_temp.t('I6 the same account accepting again is harmless', 'awaiting_confirmation', pg_temp.r(pg_temp.u(10), format('select accept_club_invitation(%L)::text', pg_temp.got('t1'))));
-select pg_temp.keep('i1', (select id::text from club_invitations where token_hash = digest(pg_temp.got('t1'), 'sha256'))) \g /dev/null
+select pg_temp.keep('i1', (select id::text from club_invitations where token_hash = sha256(convert_to(pg_temp.got('t1'), 'UTF8')))) \g /dev/null
 select pg_temp.t('I7 a receptionist cannot confirm it', '^ERR not_found$', pg_temp.r(pg_temp.u(7), format('select confirm_club_invitation(%L, true)', pg_temp.got('i1'))));
 select pg_temp.t('I8 the owner confirms the person', '^confirmed$', pg_temp.r(pg_temp.u(1), format('select confirm_club_invitation(%L, true)', pg_temp.got('i1'))));
 select pg_temp.t('I9 the new receptionist books', '^[0-9a-f-]{36}$', pg_temp.book(10, pg_temp.a(), 1, 5, '10:00'));
@@ -171,17 +171,17 @@ select pg_temp.t('I11 confirming twice is refused', '^ERR invitation_invalid$', 
 -- wrong account: the link reached someone else; the owner sees a stranger's name and refuses
 select pg_temp.keep('t2', pg_temp.r(pg_temp.u(1), format('select create_club_invitation(%L,%L,%L)', pg_temp.a(), 'manager', 'Nadia'))) \g /dev/null
 select pg_temp.r(pg_temp.u(12), format('select accept_club_invitation(%L)::text', pg_temp.got('t2'))) \g /dev/null
-select pg_temp.keep('i2', (select id::text from club_invitations where token_hash = digest(pg_temp.got('t2'), 'sha256'))) \g /dev/null
+select pg_temp.keep('i2', (select id::text from club_invitations where token_hash = sha256(convert_to(pg_temp.got('t2'), 'UTF8')))) \g /dev/null
 select pg_temp.t('I12 wrong account refused by the inviter', '^revoked$', pg_temp.r(pg_temp.u(1), format('select confirm_club_invitation(%L, false)', pg_temp.got('i2'))));
 select pg_temp.t('I13 the wrong account has no access', '^ERR forbidden$', pg_temp.prices(12, pg_temp.a()));
 select pg_temp.t('I14 a refused link is dead', '^ERR invitation_invalid$', pg_temp.r(pg_temp.u(11), format('select accept_club_invitation(%L)::text', pg_temp.got('t2'))));
 -- expired, revoked, existing member, garbage
 select pg_temp.keep('t3', pg_temp.r(pg_temp.u(1), format('select create_club_invitation(%L,%L,%L)', pg_temp.a(), 'receptionist', 'x'))) \g /dev/null
-update club_invitations set expires_at = now() - interval '1 second' where token_hash = digest(pg_temp.got('t3'), 'sha256');
+update club_invitations set expires_at = now() - interval '1 second' where token_hash = sha256(convert_to(pg_temp.got('t3'), 'UTF8'));
 select pg_temp.t('I15 an expired link is refused', '^ERR invitation_invalid$', pg_temp.r(pg_temp.u(11), format('select accept_club_invitation(%L)::text', pg_temp.got('t3'))));
 select pg_temp.keep('t4', pg_temp.r(pg_temp.u(2), format('select create_club_invitation(%L,%L,%L)', pg_temp.a(), 'receptionist', 'x'))) \g /dev/null
 select pg_temp.t('I16 manager invites a receptionist', '^[0-9a-f]{64}$', pg_temp.got('t4'));
-select pg_temp.t('I17 the inviter revokes it', '^revoked$', pg_temp.r(pg_temp.u(2), format('select revoke_club_invitation(%L)', (select id from club_invitations where token_hash = digest(pg_temp.got('t4'), 'sha256')))));
+select pg_temp.t('I17 the inviter revokes it', '^revoked$', pg_temp.r(pg_temp.u(2), format('select revoke_club_invitation(%L)', (select id from club_invitations where token_hash = sha256(convert_to(pg_temp.got('t4'), 'UTF8'))))));
 select pg_temp.t('I18 a revoked link is refused', '^ERR invitation_invalid$', pg_temp.r(pg_temp.u(11), format('select accept_club_invitation(%L)::text', pg_temp.got('t4'))));
 select pg_temp.keep('t5', pg_temp.r(pg_temp.u(1), format('select create_club_invitation(%L,%L,%L)', pg_temp.a(), 'receptionist', 'x'))) \g /dev/null
 select pg_temp.t('I19 an existing member cannot accept', '^ERR already_member$', pg_temp.r(pg_temp.u(2), format('select accept_club_invitation(%L)::text', pg_temp.got('t5'))));
@@ -206,9 +206,101 @@ select pg_temp.t('T12 an approved transfer cannot be replayed', '^ERR transfer_c
 select pg_temp.keep('x2', pg_temp.r(pg_temp.u(2), format('select request_ownership_transfer(%L,%L,%L)::text', pg_temp.a(), pg_temp.u(7), 'manager'))) \g /dev/null
 select pg_temp.r(pg_temp.u(7), format('select accept_ownership_transfer(%L)', pg_temp.got('x2'))) \g /dev/null
 select pg_temp.r(pg_temp.u(2), format('select club_remove_member(%L,%L)', pg_temp.a(), pg_temp.u(7))) \g /dev/null
-select pg_temp.t('T13 a transfer to someone no longer a member is refused at approval', '^ERR transfer_stale$', pg_temp.r(pg_temp.u(9), format('select approve_ownership_transfer(%L, true, %L)', pg_temp.got('x2'), 'checked')));
-select pg_temp.t('T14 the transfer trail is complete', '^transfer_requested,transfer_accepted,transfer_approved,transfer_requested,transfer_accepted$',
+select pg_temp.t('T13 a transfer to someone no longer a member is closed at approval (stale), not left open', '^stale$', pg_temp.r(pg_temp.u(9), format('select approve_ownership_transfer(%L, true, %L)', pg_temp.got('x2'), 'checked')));
+select pg_temp.t('T14 the transfer trail is complete', '^transfer_requested,transfer_accepted,transfer_approved,transfer_requested,transfer_accepted,transfer_refused$',
   (select string_agg(action, ',' order by id) from club_access_log where club_id = pg_temp.a() and action like 'transfer%'));
+
+
+-- ===== §9 invitations, more cases =====
+-- the inviter loses the right to confirm before the invitee accepts (club A: owner 2, manager 1 since section T)
+select pg_temp.r(pg_temp.u(9), format('select admin_set_club_owner(%L,%L,%L)', pg_temp.b(), pg_temp.u(5), 'test setup')) \g /dev/null
+select pg_temp.keep('t6', pg_temp.r(pg_temp.u(1), format('select create_club_invitation(%L,%L,%L)', pg_temp.a(), 'receptionist', 'Sami'))) \g /dev/null
+select pg_temp.r(pg_temp.u(2), format('select club_set_role(%L,%L,%L)', pg_temp.a(), pg_temp.u(1), 'receptionist')) \g /dev/null
+select pg_temp.r(pg_temp.u(11), format('select accept_club_invitation(%L)::text', pg_temp.got('t6'))) \g /dev/null
+select pg_temp.keep('i6', (select id::text from club_invitations where token_hash = sha256(convert_to(pg_temp.got('t6'), 'UTF8')))) \g /dev/null
+select pg_temp.t('I22 the inviting manager was demoted before confirming: their confirmation is refused', '^ERR not_found$', pg_temp.r(pg_temp.u(1), format('select confirm_club_invitation(%L, true)', pg_temp.got('i6'))));
+select pg_temp.t('I22b the owner can still confirm it (authority is checked at the moment of confirmation)', '^confirmed$', pg_temp.r(pg_temp.u(2), format('select confirm_club_invitation(%L, true)', pg_temp.got('i6'))));
+select pg_temp.r(pg_temp.u(2), format('select club_set_role(%L,%L,%L)', pg_temp.a(), pg_temp.u(1), 'manager')) \g /dev/null
+-- one person invited to two clubs, two roles
+select pg_temp.keep('t7', pg_temp.r(pg_temp.u(5), format('select create_club_invitation(%L,%L,%L)', pg_temp.b(), 'manager', 'Sami at B'))) \g /dev/null
+select pg_temp.r(pg_temp.u(11), format('select accept_club_invitation(%L)::text', pg_temp.got('t7'))) \g /dev/null
+select pg_temp.r(pg_temp.u(5), format('select confirm_club_invitation(%L, true)', (select id from club_invitations where token_hash = sha256(convert_to(pg_temp.got('t7'), 'UTF8'))))) \g /dev/null
+select pg_temp.t('I23 one account, invited to two clubs: receptionist at A, manager at B', '^receptionist,manager$', (select string_agg(role, ',' order by c.slug) from club_staff s join clubs c on c.id = s.club_id where s.profile_id = pg_temp.u(11)));
+-- an account that is being closed cannot be confirmed
+select pg_temp.keep('t8', pg_temp.r(pg_temp.u(2), format('select create_club_invitation(%L,%L,%L)', pg_temp.a(), 'receptionist', 'x'))) \g /dev/null
+select pg_temp.r(pg_temp.u(12), format('select accept_club_invitation(%L)::text', pg_temp.got('t8'))) \g /dev/null
+insert into account_deletions (subject_id, status, requested_via) values (pg_temp.u(12), 'requested', 'app');
+select pg_temp.t('I24 the accepting account started closing: confirmation refused (account_closing)', '^ERR account_closing$', pg_temp.r(pg_temp.u(2), format('select confirm_club_invitation(%L, true)', (select id from club_invitations where token_hash = sha256(convert_to(pg_temp.got('t8'), 'UTF8'))))));
+select pg_temp.t('I25 no invitation secret anywhere in the log (no token, no hash column; no value equal to a token)', '^0$',
+  (select (count(*) filter (where column_name ~ 'token'))::text from information_schema.columns where table_name = 'club_access_log'));
+select pg_temp.t('I25b ... checked by value too', '^0$', (select count(*)::text from club_access_log l where row_to_json(l)::text like '%' || pg_temp.got('t1') || '%' or row_to_json(l)::text like '%' || pg_temp.got('t6') || '%'));
+
+-- ===== §10 transfers, more cases (club A, owner 2 since section T) =====
+select pg_temp.keep('x3', pg_temp.r(pg_temp.u(2), format('select request_ownership_transfer(%L,%L,%L)::text', pg_temp.a(), pg_temp.u(10), 'manager'))) \g /dev/null
+select pg_temp.t('T15 the owner cancels a pending transfer', '^cancelled$', pg_temp.r(pg_temp.u(2), format('select cancel_ownership_transfer(%L)', pg_temp.got('x3'))));
+select pg_temp.t('T15b a cancelled transfer cannot be accepted', '^ERR transfer_closed$', pg_temp.r(pg_temp.u(10), format('select accept_ownership_transfer(%L)', pg_temp.got('x3'))));
+select pg_temp.keep('x4', pg_temp.r(pg_temp.u(2), format('select request_ownership_transfer(%L,%L,%L)::text', pg_temp.a(), pg_temp.u(10), 'manager'))) \g /dev/null
+update club_ownership_transfers set expires_at = now() - interval '1 second' where id = pg_temp.got('x4')::uuid;
+select pg_temp.t('T16 an expired transfer cannot be accepted', '^ERR transfer_closed$', pg_temp.r(pg_temp.u(10), format('select accept_ownership_transfer(%L)', pg_temp.got('x4'))));
+select pg_temp.keep('x5', pg_temp.r(pg_temp.u(2), format('select request_ownership_transfer(%L,%L,%L)::text', pg_temp.a(), pg_temp.u(10), 'manager'))) \g /dev/null
+select pg_temp.t('T16b ... and a new request is possible (the expired one is closed and logged)', '^[0-9a-f-]{36} transfer_expired$', pg_temp.got('x5') || ' ' || (select action from club_access_log where ref = pg_temp.got('x4')::uuid and action = 'transfer_expired'));
+-- the previous owner's open invitations end with the transfer (D5)
+select pg_temp.keep('t9', pg_temp.r(pg_temp.u(2), format('select create_club_invitation(%L,%L,%L)', pg_temp.a(), 'manager', 'open at transfer'))) \g /dev/null
+select pg_temp.r(pg_temp.u(10), format('select accept_ownership_transfer(%L)', pg_temp.got('x5'))) \g /dev/null
+select pg_temp.keep('ap5', pg_temp.r(pg_temp.u(9), format('select approve_ownership_transfer(%L, true, %L)', pg_temp.got('x5'), 'in person'))) \g /dev/null
+select pg_temp.t('T17 transfer approved: 10 owns A, 2 is now a manager', '^approved owner manager$', pg_temp.got('ap5') || ' ' ||
+  (select role from club_staff where club_id = pg_temp.a() and profile_id = pg_temp.u(10)) || ' ' || (select role from club_staff where club_id = pg_temp.a() and profile_id = pg_temp.u(2)));
+select pg_temp.t('T17b the previous owner''s open invitation was revoked by the transfer (D5)', '^ERR invitation_invalid$', pg_temp.r(pg_temp.u(13), format('select accept_club_invitation(%L)::text', pg_temp.got('t9'))));
+select pg_temp.t('T17c the new owner acts as owner at once; the previous one cannot', '^1 / ERR forbidden$', pg_temp.summary_rows(10, pg_temp.a()) || ' / ' || pg_temp.r(pg_temp.u(2), format('select club_set_role(%L,%L,%L)', pg_temp.a(), pg_temp.u(11), 'manager')));
+-- recovery: never silent
+select pg_temp.t('R1 recovery by a MatchSlot admin needs a reason', '^ERR reason_required$', pg_temp.r(pg_temp.u(9), format('select admin_set_club_owner(%L,%L,%L)', pg_temp.a(), pg_temp.u(11), ' ')));
+select pg_temp.t('R2 an owner cannot use the recovery path', '^ERR forbidden$', pg_temp.r(pg_temp.u(10), format('select admin_set_club_owner(%L,%L,%L)', pg_temp.a(), pg_temp.u(11), 'me')));
+select pg_temp.keep('r3', pg_temp.r(pg_temp.u(9), format('select admin_set_club_owner(%L,%L,%L)', pg_temp.a(), pg_temp.u(11), 'lost phone, ID checked'))) \g /dev/null
+select pg_temp.t('R3 recovery is in the club''s own log, with the role before and the reason', '^assigned owner_assigned:receptionist:owner:lost phone, ID checked$',
+  pg_temp.got('r3') || ' ' || (select action || ':' || coalesce(role_before, '') || ':' || role_after || ':' || reason from club_access_log where club_id = pg_temp.a() and action = 'owner_assigned' and subject = pg_temp.u(11)));
+
+-- ===== §11 the audit log =====
+select pg_temp.t('L1 the owner reads the log by name, newest first; the owner assignment is at the top', '^owner_assigned [^ ]', pg_temp.r(pg_temp.u(10), format('select action || %L || actor from club_access_log_list(%L, 1)', ' ', pg_temp.a())));
+select pg_temp.t('L2 a manager, a receptionist and another club''s owner cannot read it', '^ERR forbidden ERR forbidden ERR forbidden$',
+  pg_temp.r(pg_temp.u(2), format('select count(*)::text from club_access_log_list(%L)', pg_temp.a())) || ' ' || pg_temp.r(pg_temp.u(7), format('select count(*)::text from club_access_log_list(%L)', pg_temp.a())) || ' ' ||
+  pg_temp.r(pg_temp.u(5), format('select count(*)::text from club_access_log_list(%L)', pg_temp.a())));
+select pg_temp.t('L3 no client can insert into the log directly', '^ERR permission denied', pg_temp.r(pg_temp.u(10), format('insert into club_access_log (actor_rank, club_id, action) values (%L, %L, %L)', 'owner', pg_temp.a(), 'removed')));
+select pg_temp.keep('lc', (select count(*)::text from club_access_log)) \g /dev/null
+do $$ begin begin
+  perform set_config('request.jwt.claim.sub', 'e2000000-0000-4000-8000-000000000010', true);
+  perform club_remove_member((select id from clubs where slug = 'batroun'), 'e2000000-0000-4000-8000-000000000002');
+  raise exception 'roll back';
+exception when others then null; end; end $$;
+select pg_temp.t('L4 a change whose transaction rolls back leaves neither the change nor a log row', '^manager same$',
+  (select role from club_staff where club_id = pg_temp.a() and profile_id = pg_temp.u(2)) || ' ' || case when (select count(*)::text from club_access_log) = pg_temp.got('lc') then 'same' else 'changed' end);
+select set_config('request.headers', '{"x-request-id":"7d1d6e0a-0000-4000-8000-00000000abcd"}', false) \g /dev/null
+select pg_temp.r(pg_temp.u(10), format('select club_set_role(%L,%L,%L)', pg_temp.a(), pg_temp.u(2), 'receptionist')) \g /dev/null
+select set_config('request.headers', '', false) \g /dev/null
+select pg_temp.t('L5 correlation: a request id sent by the caller (x-request-id) is kept; origin says who', '^7d1d6e0a-0000-4000-8000-00000000abcd app$',
+  (select request_id::text || ' ' || origin from club_access_log where club_id = pg_temp.a() and action = 'role_changed' order by id desc limit 1));
+select pg_temp.t('L5b an admin''s change is marked admin; a system expiry is marked system', '^admin system$',
+  (select origin from club_access_log where action = 'owner_assigned' order by id desc limit 1) || ' ' || (select origin from club_access_log where action = 'transfer_expired' limit 1));
+
+
+-- staff account deleted: the log keeps the event; the name is no longer shown
+select pg_temp.r(pg_temp.u(5), format('select club_remove_member(%L,%L)', pg_temp.b(), pg_temp.u(13))) \g /dev/null
+delete from auth.users where id = pg_temp.u(13);
+select pg_temp.t('L6 a removed staff member''s account is deleted: the log row stays, shown as (closed account), no personal data kept', '^removed \(closed account\)$',
+  pg_temp.r(pg_temp.u(5), format('select action || %L || subject from club_access_log_list(%L, 50) where action = %L', ' ', pg_temp.b(), 'removed')));
+-- volume: 200,000 rows over 200 clubs; one club's latest 50 by index
+insert into club_access_log (actor, actor_rank, club_id, action, reason)
+  select null, 'system', c.id, 'admin_access', 'volume' from clubs c, generate_series(1, 200000 / greatest((select count(*) from clubs), 1)) g;
+analyze club_access_log;
+do $$ declare t0 timestamptz; n int; begin
+  perform set_config('request.jwt.claim.sub', 'e2000000-0000-4000-8000-000000000010', true);
+  t0 := clock_timestamp();
+  begin
+    select count(*) into n from club_access_log_list((select id from clubs where slug = 'batroun'), 50);
+  exception when others then n := -1;   -- reported as a failure below, never an aborted run
+  end;
+  insert into res (name, ok, got) values ('L7 at ' || (select count(*) from club_access_log) || ' log rows, the owner''s page of 50 answers fast (index club_id, at)',
+    n = 50 and clock_timestamp() - t0 < interval '200 milliseconds', n || ' rows in ' || round(extract(epoch from clock_timestamp() - t0) * 1000) || ' ms');
+end $$;
 
 -- ===== no remaining path grants staff power through the old helper =====
 select pg_temp.t('Z1 no function except the old helper still calls is_staff_of', '^$', coalesce((select string_agg(p.proname, ',') from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
