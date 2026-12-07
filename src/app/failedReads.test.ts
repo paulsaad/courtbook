@@ -81,7 +81,7 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["admin photos", () => import("./admin/photos/page"), {}],
   ["club booking page", () => import("./club/[slug]/page"), { slug: "batroun" }, ["from:occupancy"]],
   ["courts", () => import("./courts/page"), {}, ["rpc:club_day_slots"]],
-  ["staff calendar", () => import("./staff/[slug]/page"), { slug: "batroun" }, ["from:bookings", "from:blocks"]],
+  ["staff calendar", () => import("./staff/[slug]/page"), { slug: "batroun" }, ["rpc:desk_bookings", "from:blocks"]],   // M1: the day read is desk_bookings
 ];
 
 /** Runs the page; returns what it threw (or null). Next's redirect/notFound are thrown errors too. */

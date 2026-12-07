@@ -396,7 +396,8 @@ await invariants("C6");
   const court = await newCourt(); const s = await at("16:00", 4), e = await at("17:00", 4);
   const x = await heldAndStarted(nextPlayer(), court, s, e);
   await succeed(x.attempt, `m3-${randomUUID()}`);
-  const cancel = await call(STAFF[0], "select cancel_booking($1, true) as r", [x.booking]);
+  // M1 (0125/0126): the club's desk cancels through club_cancel_booking; cancel_booking is the player's own path only
+  const cancel = await call(STAFF[0], "select club_cancel_booking($1, true) as r", [x.booking]);
   const row = (await q("select to_jsonb(c) j from fee_charges c where payment_id = $1", [x.payment]))[0]?.j ?? {};
   record("M3a", "a staff member's club-caused cancellation records that staff member and the time on the charge owed back",
     { cancel: cancel.rows ? "ok" : cancel, row }, !!cancel.rows && row.disposition === "refund_due" && row.reason === "club_cancelled" && row.club_cancel_by === STAFF[0] && !!row.club_cancel_at);

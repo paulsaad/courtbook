@@ -50,3 +50,8 @@ confirmations/c0123_controls.sh
 push/push.sh
 push/push_undo.sh
 push/push_controls.sh
+# M1 (PR #292 §8.1): 0125 expand / 0126 restrict, the served-website preflight, and the planted-failure controls
+m1/m1.sh
+m1/no_reopen.sh
+m1/served_website.sh
+m1/m1_controls.sh

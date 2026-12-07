@@ -97,17 +97,19 @@ rep("D19 nor into the Tennis 2 block", !(await call(S1, MOVE, [lea, C4, await T(
 rep("D20 nor into the evening closure", !(await call(S1, MOVE, [lea, C3, await T("21:00"), await T("22:00"), ...seenLea])).ok);
 
 // ------------------------------------------------------------------ 5. cancellations and no-shows
-const cc = await call(S1, "select cancel_booking($1, true)", [lea]);
+// M1 (0125/0126): the desk cancels through club_cancel_booking and lists through desk_cancelled_bookings
+const cc = await call(S1, "select club_cancel_booking($1, true)", [lea]);
 rep("D21 the club cancels Lea's booking (court problem: club-caused)", cc.ok, err(cc));
-rep("D22 cancelling it again answers not_confirmed (a retry changes nothing)", refusedWith(await call(S2, "select cancel_booking($1, true)", [lea]), "not_confirmed"));
-const listed = await call(S1, "select id from bookings where club_id = $1 and status = 'cancelled' and start_at >= $2 and start_at < $3", [CLUB, await T("00:00"), await T("23:59")]);
+rep("D22 cancelling it again answers not_confirmed (a retry changes nothing)", refusedWith(await call(S2, "select club_cancel_booking($1, true)", [lea]), "not_confirmed"));
+const listed = await call(S1, "select id from desk_cancelled_bookings($1, $2, $3)", [CLUB, await T("00:00"), await T("23:59")]);
 rep("D23 the List view's read shows the desk the cancelled booking", listed.ok && listed.rows.some((r) => r.id === lea), err(listed));
 rep("D24 a booking that has not started cannot be marked a no-show", refusedWith(await call(S1, "select mark_no_show($1)", [rami]), "not_started"));
 
 // ------------------------------------------------------------------ 6. who can do what
 rep("D25 a player cannot cancel someone else's booking", !(await call(P3, "select cancel_booking($1, false)", [rami])).ok);
 rep("D26 a player cannot make their own cancellation club-caused", !(await call(P1, "select cancel_booking($1, true)", [rami])).ok);
-rep("D27 another club's staff cannot cancel here", !(await call(X, "select cancel_booking($1, true)", [rami])).ok);
+rep("D27 another club's staff cannot cancel here", !(await call(X, "select club_cancel_booking($1, true)", [rami])).ok);
+rep("D27b staff cannot cancel a player's booking through the player's path (M1)", !(await call(S1, "select cancel_booking($1, false)", [rami])).ok);
 rep("D28 another club's staff cannot book a walk-in here", refusedWith(await walkIn(X, C1, await T("16:00"), await T("17:00"), "x", null), "forbidden"));
 rep("D29 another club's staff cannot block a court here", !(await call(X, "select staff_block($1,$2,$3,$4,'x')", [CLUB, C1, await T("16:00"), await T("17:00")])).ok);
 rep("D30 a player cannot move a booking", !(await call(P1, MOVE, [rami, C1, await T("16:00"), await T("17:30"), C2, await T("12:00"), await T("13:30")])).ok);

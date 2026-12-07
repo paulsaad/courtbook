@@ -99,7 +99,7 @@ expect "R10b the phone sends A's stored forget first (O2): 'forgotten'" "$(anon 
 r=$(reg $P2 $S3 $I2 "$TOK2"); SECB=$(secret "$r")
 expect "R10c B binds" "$(q "select profile_id from push_devices where installation = '$I2'")|${#SECB}" "$P2|64"
 expect "R10d A's delayed duplicate forget: 'stale'; B still bound" "$(anon "select forget_push_device('$I2', '$SECA')")|$(q "select profile_id from push_devices where installation = '$I2'")" "stale|$P2"
-B=$(book $P2 $TEN1 3 10:00 11:00); as $STAFF $S1 "select cancel_booking('$B', false)" >/dev/null
+B=$(book $P2 $TEN1 3 10:00 11:00); as $STAFF $S1 "select club_cancel_booking('$B', false)" >/dev/null
 prep >/dev/null
 match "R10e B receives its own later notice on that phone" "$(claim)" "\"p\": \"$P2\""
 okall
@@ -126,7 +126,7 @@ r=$(reg $P1 $S1 $I1 "$TOK1" ios); SEC1=$(secret "$r")
 B=$(book $P1 $TEN1 4 10:00 11:00)
 prep >/dev/null
 expect "N1 the player's OWN booking confirmation: in-app only, no push" "$(jobs $I1 "kind = 'n'")" "-"
-as $STAFF $S1 "select cancel_booking('$B', true)" >/dev/null
+as $STAFF $S1 "select club_cancel_booking('$B', true)" >/dev/null
 NID=$(q "select id from notifications where booking_id = '$B' and kind = 'booking_cancelled'")
 prep >/dev/null
 c=$(claim | grep '"t": "n"')
@@ -314,7 +314,7 @@ echo "== a push problem never fails a booking, cancellation, payment, chat or ma
 q "delete from push_outbox" >/dev/null
 ( q "begin; lock table push_events in access exclusive mode; select pg_sleep(3); commit;" >/dev/null ) & sleep 0.3
 t0=$(date +%s%N); B3=$(book $P1 $TEN2 6 10:00 11:00); ms=$(( ($(date +%s%N) - t0) / 1000000 ))
-t1=$(date +%s%N); as $STAFF $S1 "select cancel_booking('$B3', true)" >/dev/null; ms2=$(( ($(date +%s%N) - t1) / 1000000 )); wait
+t1=$(date +%s%N); as $STAFF $S1 "select club_cancel_booking('$B3', true)" >/dev/null; ms2=$(( ($(date +%s%N) - t1) / 1000000 )); wait
 expect "F1 push_events locked exclusively: the booking and the club's cancellation commit (booking ${ms} ms, cancellation ${ms2} ms)" "$(q "select status from bookings where id = '$B3'")|$( [ $ms -lt 1000 ] && [ $ms2 -lt 1000 ] && echo bounded || echo slow)" "cancelled|bounded"
 ( q "begin; lock table push_events in access exclusive mode; lock table notice_read_audit in access exclusive mode; select pg_sleep(3); commit;" >/dev/null ) & sleep 0.3
 W2=$(mk $P1 booking_changed "'$B'")
@@ -322,7 +322,7 @@ t0=$(date +%s%N); r=$(as $P1 $S1 "select mark_notices_read_v('[{\"id\": \"$W2\",
 expect "F8 two strong locks at once (events and audit): a mark commits; ${ms} ms (each wait ≤ 100 ms per acquisition)" "$r|$( [ $ms -lt 800 ] && echo bounded || echo slow)" "1|bounded"
 q "create function zz_fail() returns trigger language plpgsql as \$\$ begin raise exception 'injected push failure'; end \$\$; create trigger zz_fail before insert on push_events for each row execute function zz_fail();" >/dev/null
 B4=$(book $P1 $TEN2 6 12:00 13:00)
-r=$(as $STAFF $S1 "select cancel_booking('$B4', true)" | tail -1)
+r=$(as $STAFF $S1 "select club_cancel_booking('$B4', true)" | tail -1)
 C3=$(q "insert into matches (club_id, sport, organizer_id, start_at, end_at, players_needed, status, join_mode) values ('$CLUB', 'tennis', '$P1', now() + interval '5 days', now() + interval '5 days 1 hour', 3, 'open', 'open') returning id" | head -1)
 q "insert into match_players (match_id, profile_id, status, joined_at) values ('$C3', '$P2', 'accepted', now() - interval '1 hour')" >/dev/null
 s8=$(as $P2 $S3 "insert into match_messages (match_id, profile_id, body) values ('$C3', '$P2', 'with push broken') returning seq" | tail -1)

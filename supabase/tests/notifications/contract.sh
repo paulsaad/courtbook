@@ -66,7 +66,7 @@ expect "B2 cancelling my own booking notifies nobody" "$(q "select count(*) from
 
 echo "== bookings: the club acts on the player's booking"
 B=$(book $P1 $TEN1 3 12:00 13:00)
-as $STAFF "select cancel_booking('$B', false)" >/dev/null
+as $STAFF "select club_cancel_booking('$B', false)" >/dev/null
 expect "B3x the club cancels it: the player has a notice at all (the 5 Dec gap)" "$(q "select count(*) from notifications where profile_id = '$P1'$NC")" "1"
 expect "B3 the club cancels it: one notice to the player" "$(notices $P1 booking_cancelled "booking_id = '$B'")" "1"
 r=$(q "select coalesce(match_id::text, 'none') || '|' || coalesce(actor_id::text, '') || '|' || body from notifications where profile_id = '$P1' and booking_id = '$B'")
@@ -74,12 +74,12 @@ has "B3b it opens the booking (booking_id), not a game, actor = the desk" "$r" "
 has "B3c it names the club and the time, nothing about anyone else" "$r" "cancelled your booking for .*, 12:00\.$"
 expect "B3d nobody else is told" "$(q "select count(*) from notifications where booking_id = '$B' and profile_id <> '$P1'")" "0"
 B=$(book $P1 $TEN1 4 12:00 13:00)
-as $STAFF "select cancel_booking('$B', true)" >/dev/null
+as $STAFF "select club_cancel_booking('$B', true)" >/dev/null
 expect "B4 a club-caused cancellation: one notice" "$(notices $P1 booking_cancelled "booking_id = '$B'")" "1"
 
 B=$(book $P1 $TEN1 5 10:00 11:00)
 mv() { as $STAFF "select move_booking_priced('$B', '$1', $(at "${4:-5}" "$2"), $(at "${4:-5}" "$3"), quote_price('$1', $(at "${4:-5}" "$2"), $(at "${4:-5}" "$3")),
-         (select court_id from bookings where id = '$B'), (select start_at from bookings where id = '$B'), (select end_at from bookings where id = '$B'))"; }
+         (select court_id from desk_booking('$B')), (select start_at from desk_booking('$B')), (select end_at from desk_booking('$B')))"; }
 mv $TEN1 14:00 15:00 >/dev/null
 expect "B5 the club moves it: one notice" "$(notices $P1 booking_changed "booking_id = '$B'")" "1"
 mv $TEN2 16:00 17:00 >/dev/null
@@ -103,13 +103,13 @@ B=$(book $P1 $TEN1 8 10:00 11:00)
 M=$(as $P1 "select post_match('$CLUB', 'tennis', $(at 8 10:00), $(at 8 11:00), 1, 7, 1, null, '$B', 'approval', gen_random_uuid())" | tail -1)
 mv $TEN2 12:00 13:00 8 >/dev/null
 expect "L1 the club moves a game's booking: booking_moved only" "$(q "select string_agg(kind, ',' order by kind) from notifications where profile_id = '$P1' and (match_id = '$M' or booking_id = '$B')$NC")" "booking_moved"
-as $STAFF "select cancel_booking('$B', false)" >/dev/null
+as $STAFF "select club_cancel_booking('$B', false)" >/dev/null
 expect "L2 the club cancels it: booking_unlinked, no booking_cancelled" "$(q "select string_agg(kind, ',' order by kind) from notifications where profile_id = '$P1' and (match_id = '$M' or booking_id = '$B')$NC")" "booking_moved,booking_unlinked"
 
 echo "== an account being closed gets nothing"
 B=$(book $P2 $TEN1 9 10:00 11:00)
 q "insert into account_deletions (subject_id, requested_via, status, closing_at) values ('$P2', 'app', 'closing', now())" >/dev/null
-as $STAFF "select cancel_booking('$B', false)" >/dev/null
+as $STAFF "select club_cancel_booking('$B', false)" >/dev/null
 expect "D1 no notice to a closing account" "$(notices $P2 booking_cancelled)" "0"
 q "delete from account_deletions where subject_id = '$P2'" >/dev/null
 
@@ -165,7 +165,7 @@ if [ -z "${WITHOUT_DRAFT:-}" ]; then
   echo "== a notice failure never undoes the booking change, and leaves evidence"
   B=$(book $P1 $TEN1 11 10:00 11:00)
   q "alter table notifications add constraint test_block_cancel_notice check (kind <> 'booking_cancelled') not valid" >/dev/null
-  r=$(as $STAFF "select cancel_booking('$B', false)")
+  r=$(as $STAFF "select club_cancel_booking('$B', false)")
   expect "F1 the club's cancellation stands although the notice could not be written" "$(q "select status from bookings where id = '$B'")" "cancelled"
   expect "F1b no notice was written" "$(q "select count(*) from notifications where booking_id = '$B'$NC")" "0"
   expect "F2 the failure is recorded (where, kind, SQLSTATE; no personal data)" "$(last_failure)" "notify_booking_player/booking_cancelled/23514"
@@ -174,7 +174,7 @@ if [ -z "${WITHOUT_DRAFT:-}" ]; then
   q "alter table notifications drop constraint test_block_cancel_notice" >/dev/null
   B=$(book $P1 $TEN1 12 10:00 11:00)
   q "update clubs set timezone = 'Not/A_Zone' where id = '$CLUB'" >/dev/null 2>&1 && {
-    as $STAFF "select cancel_booking('$B', false)" >/dev/null
+    as $STAFF "select club_cancel_booking('$B', false)" >/dev/null
     expect "F4 a failure in the club lookup (outside the old handler) is caught too" "$(q "select status from bookings where id = '$B'")|$(other_failure)" "cancelled|t"
     q "update clubs set timezone = 'Asia/Beirut' where id = '$CLUB'" >/dev/null; }
 
@@ -184,13 +184,13 @@ if [ -z "${WITHOUT_DRAFT:-}" ]; then
   hold() { $PSQL -d $T -X -q -c "begin" -c "select 1 from profiles where id = '$1' for update" -c "select pg_sleep(8)" -c "commit" >/dev/null 2>&1 & HOLDER=$!; sleep 1; }
   B=$(book $P1 $TEN1 13 10:00 11:00)
   hold $P1
-  t0=$(date +%s); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '5s'" -c "select cancel_booking('$B', false)" 2>&1); t1=$(date +%s)
+  t0=$(date +%s); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '5s'" -c "select club_cancel_booking('$B', false)" 2>&1); t1=$(date +%s)
   kill $HOLDER 2>/dev/null; wait $HOLDER 2>/dev/null
   expect "L1 the club's cancellation does not wait for the busy player row and stands" "$(q "select status from bookings where id = '$B'")|$([ $((t1 - t0)) -lt 4 ] && echo fast || echo "waited $((t1 - t0))s: $r")" "cancelled|fast"
   expect "L1b that notice was not written now; recorded (0115) or queued (0119) as a lock conflict (55P03)" "$(q "select count(*) from notifications where booking_id = '$B'$NC")|$(last_failure)" "0|notify_booking_player/booking_cancelled/55P03"
   B=$(book $P1 $TEN1 14 10:00 11:00)
   hold $STAFF
-  t0=$(date +%s); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '5s'" -c "select cancel_booking('$B', false)" 2>&1); t1=$(date +%s)
+  t0=$(date +%s); r=$($PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'; set statement_timeout = '5s'" -c "select club_cancel_booking('$B', false)" 2>&1); t1=$(date +%s)
   kill $HOLDER 2>/dev/null; wait $HOLDER 2>/dev/null
   expect "L2 a busy actor row only drops the actor: the player still gets the notice, without waiting" "$(q "select status from bookings where id = '$B'")|$(q "select count(*) || '/' || count(actor_id) from notifications where booking_id = '$B'$NC")|$([ $((t1 - t0)) -lt 4 ] && echo fast || echo "waited $((t1 - t0))s: $r")" "cancelled|1/0|fast"
 fi

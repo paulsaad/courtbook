@@ -287,7 +287,7 @@ const MOVE = "select move_booking_priced($1,$2,$3,$4,null,$5,$6,$7)";
 for (const mode of MODES) {
   const court = await newCourt(), court2 = await newCourt();
   const id = await walkIn(court, T12, T13); const v = await seen(id);
-  const [rm, rc] = await race(mode, [S1, MOVE, [id, court2, T10, T11, v.court_id, v.start_at, v.end_at]], [S2, "select cancel_booking($1)", [id]]);
+  const [rm, rc] = await race(mode, [S1, MOVE, [id, court2, T10, T11, v.court_id, v.start_at, v.end_at]], [S2, "select club_cancel_booking(\$1)", [id]]);
   const b = (await q("select status, court_id = $2 as on_new from bookings where id = $1", [id, court2]))[0];
   const live = Number(await one("select count(*) from bookings where court_id = any($1) and status in ('confirmed','pending')", [[court, court2]]));
   rep(`S10 staff move versus staff cancellation of the same booking [${mode}]: cancelled, nothing live, a late move refused`,
@@ -433,7 +433,7 @@ async function feeRaces() {
     await q("update payments set provider = 'whish' where id = $1", [h.payment_id]);   // real money
     const a = await attempt(P1, h.payment_id);
     await solo(...result(a, `F9-${mode}-${court}`));
-    await solo(S1, "select cancel_booking($1, true)", [h.booking_id]);                  // club-caused: owed back
+    await solo(S1, "select club_cancel_booking($1, true)", [h.booking_id]);                  // club-caused: owed back
     const c = await one("select id from fee_charges where payment_id = $1", [h.payment_id]);
     const done = (ref) => [ADMIN, "select complete_fee_refund($1, 1, 'provider_portal', $2)", [c, ref]];
     const [ra, rb] = await race(mode, done(`WR-${mode}-${court}`), done(`WR-${mode}-${court}`));
@@ -449,7 +449,7 @@ async function feeRaces() {
     const court = await newCourt();
     const h = await holdAs(P1, court);
     const a = await attempt(P1, h.payment_id);
-    const [ra, rb] = await race(mode, [S1, "select cancel_booking($1, true)", [h.booking_id]], result(a, `F10-${mode}-${court}`));
+    const [ra, rb] = await race(mode, [S1, "select club_cancel_booking($1, true)", [h.booking_id]], result(a, `F10-${mode}-${court}`));
     const st = await state(h.booking_id); const ch = await charges(h.payment_id);
     const ok = ra.ok && st.booking === "cancelled" && ((out(rb) === "late" && ch === "refund_due:not_confirmed") || (out(rb) === "confirmed" && ch === "refund_due:club_cancelled"));
     rep(`F10 the club cancels while the fee succeeds [${mode}]: the fee is always owed back`, ok, `${short(ra)} | ${out(rb)} | ${JSON.stringify(st)} ${ch}`);

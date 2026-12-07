@@ -41,6 +41,10 @@ on:
         description: "apply 0105–0112 or 0114 only: that migration's own authorization, typed exactly: 'apply <number> payments on staging' for 0105–0110 and 0114 (docs/m12/STAGING-STEPS.md), 'apply 0111 photo pre-approval on staging' or 'apply 0112 apple token storage on staging' (docs/release/gates-0111-0112.md). Anything else refuses"
         type: string
         default: ""
+      m1_switch_sha:
+        description: "apply 0126 (M1 restrict) only: the full reviewed switch commit (PR #292 §8.1, stage S). Before applying, the website SERVING staging must answer /api/health/m1 'switched' from a commit containing it"
+        type: string
+        default: ""
       worker_expected:
         description: "m86_worker_check and deployed_accept (required for both): what you expect. active = the schedule should be running (fails on a missing heartbeat, one older than 35 min, a closed gate or deletions needing attention); disabled = the schedule is intentionally off (fails if the worker ran in the last 35 min). unset fails"
         type: choice
@@ -149,6 +153,8 @@ jobs:
         env:
           MIGRATIONS: ${{ inputs.migrations }}
           AUTHORIZE: ${{ inputs.authorize }}
+          M1_SWITCH_SHA: ${{ inputs.m1_switch_sha }}
+          M1_BYPASS: ${{ secrets.VERCEL_BYPASS_STAGING }}
         run: |
           psql "$DB" -At -c "select name from staging_meta.applied" > /tmp/applied.txt
           plan=$(bash .github/scripts/staging-plan.sh apply supabase/migrations /tmp/applied.txt "$MIGRATIONS") \
@@ -206,7 +212,7 @@ jobs:
           # only when EVERY earlier step in this list is recorded and NO later one is. No step can be skipped, and none
           # can run after a later one. Each step block below calls order_check after its own authorization and ordering
           # checks and before its preflight, so those keep their messages; this is the single order they all agree with.
-          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124"
+          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126"
           order_check() {  # <number>
             local num=$1 o before=yes missing= later=
             for o in $ORDER; do
@@ -331,13 +337,42 @@ jobs:
             bash .github/scripts/run-check.sh "$DB" "$pre0111" status \
               || { echo "::error::$mig0111 preflight failed: nothing was applied."; exit 1; }
           fi
+          # M1 (PR #292 §8.1): 0125 EXPAND (functions only), then the website SWITCH is deployed and accepted, then 0126
+          # RESTRICT. Each on its own, with its OWN phrase, in order. 0126 also needs the website half of its preflight:
+          # the website actually SERVING staging must answer /api/health/m1 'switched', three times, from one deployed
+          # commit that contains the reviewed switch commit (m1_switch_sha); a release record alone is not enough
+          # (Paul, 6 Dec). 0125 has an undo only while the switch is not deployed (supabase/rollback/0125_down.sql,
+          # separate approval, never run here); 0126 is forward only (supabase/rollback/0126_forward_fix.md).
+          pre_m1=; post_m1=; mig_m1=
+          if echo "$plan" | grep -qE '^012[56]_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0125 and 0126 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
+            mig_m1=$(echo "$plan" | cut -c1-4)
+            case $mig_m1 in
+              0125) need='^0122_'; phrase='apply 0125 m1 expand on staging'
+                    pre_m1=supabase/live/m1_0125_preflight.sql; post_m1=supabase/live/m1_0125_postcheck.sql ;;
+              0126) need='^0125_'; phrase='apply 0126 m1 restrict on staging'
+                    pre_m1=supabase/live/m1_0126_preflight.sql; post_m1=supabase/live/m1_0126_postcheck.sql ;;
+            esac
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$mig_m1 needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig_m1 needs ${need:1:4} applied first. Nothing was applied."; exit 1; }
+            order_check "$mig_m1"
+            echo "$mig_m1: authorized; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre_m1" status \
+              || { echo "::error::$mig_m1 preflight failed: nothing was applied."; exit 1; }
+            if [ "$mig_m1" = 0126 ]; then
+              echo "0126: the website serving staging must be the switched one"
+              WEB="https://courtbook-staging-git-staging-web-paul-bc50.vercel.app" SWITCH_SHA="$M1_SWITCH_SHA" BYPASS="$M1_BYPASS" \
+                node .github/scripts/m1-served-website.mjs \
+                || { echo "::error::0126 preflight (website serving staging) failed: nothing was applied."; exit 1; }
+            fi
+          fi
           # Every migration from 0099 on needs a reviewed step here (preflight, postcheck, and for 0111/0112 their own
           # authorization). A number without one is refused, so a new migration can never go through the generic apply
           # unchecked. Retired numbers 0094–0098 are refused above; 0103 (#170), 0104 (#190) and M12 (0105–0110, 0114) have their own steps.
           for name in $plan; do
             num=${name:0:4}
             [ "$((10#$num))" -ge 99 ] || continue
-            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124) ;;
+            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126) ;;
               *) echo "::error::$name has no reviewed step in this workflow (read-only preflight, postcheck, authorization): nothing was applied."; exit 1 ;;
             esac
           done
@@ -420,6 +455,20 @@ jobs:
             else undo="Undoing it (undo_0099_0101, supabase/rollback/${mig050}_down.sql) needs separate approval"; fi
             bash .github/scripts/run-check.sh "$DB" "$post050" "$mode050" \
               || { echo "::error::$mig050 IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. $undo."; exit 1; }
+          fi
+          if [ -n "$post_m1" ]; then
+            echo "$mig_m1: applied and recorded (committed); running the postcheck"
+            if [ "$mig_m1" = 0126 ]; then fwd="0126 is forward only (supabase/rollback/0126_forward_fix.md): never reopen the table policies"
+            else fwd="Undoing 0125 (supabase/rollback/0125_down.sql) needs separate approval and only while the switched website is not deployed"; fi
+            bash .github/scripts/run-check.sh "$DB" "$post_m1" status \
+              || { echo "::error::$mig_m1 IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. $fwd."; exit 1; }
+            if [ "$mig_m1" = 0126 ]; then
+              echo "0126: behavioural probes as a temporary staff member, in one transaction that is rolled back"
+              out=$( { echo "begin;"; cat supabase/live/m1_0126_probes.sql; echo "rollback;"; } | psql "$DB" -X -v ON_ERROR_STOP=1 -At -F '|' 2>&1 ) \
+                || { echo "$out"; echo "::error::0126 IS APPLIED but its probes could not run. Stop and report. $fwd."; exit 1; }
+              echo "$out" | grep '|'
+              echo "$out" | grep '|' | grep -qv '|OK$' && { echo "::error::0126 IS APPLIED but a probe failed. Stop and report. $fwd."; exit 1; }
+            fi
           fi
           if [ -n "$post0111" ]; then
             echo "$mig0111: applied and recorded (committed); running the postcheck"

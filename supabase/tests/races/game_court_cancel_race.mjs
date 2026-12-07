@@ -89,7 +89,7 @@ const game = async (O, S, E, B, mode = "open") => one(`insert into matches (club
 const count = (pid, m, kind) => one("select count(*)::int from notifications where profile_id = $1 and match_id = $2 and kind = $3", [pid, m, kind]);
 const status = (m, p) => one("select coalesce((select status::text from match_players where match_id = $1 and profile_id = $2), 'none')", [m, p]);
 const games = [];
-const cancelAsStaff = (B) => [STAFF, "select cancel_booking($1, true)", [B]];
+const cancelAsStaff = (B) => [STAFF, "select club_cancel_booking($1, true)", [B]];
 
 // J — joining while the club cancels
 for (const [i, mode] of MODES.entries()) {
@@ -143,7 +143,7 @@ for (const [i, mode] of MODES.entries()) {
   const B = await book(O, S, E), B2 = await book(O, await at(day, "20:00"), await at(day, "21:30"));
   const M = await game(O, S, E, B); games.push(M);
   await q("insert into match_players (match_id, profile_id, status) values ($1, $2, 'accepted')", [M, A]);
-  const pre = await session(STAFF); const lost = await pre.run("select cancel_booking($1, true)", [B]); await pre.end();   // the court was lost earlier
+  const pre = await session(STAFF); const lost = await pre.run("select club_cancel_booking($1, true)", [B]); await pre.end();   // the court was lost earlier
   const [rl, rc] = await race(mode, [O, "select resolve_court($1, $2)", [M, B2]], cancelAsStaff(B2));
   const tag = `L ${mode}#${i + 1}`;
   const g = (await q(`select m.booking_id, m.court_lost_at is not null as lost, m.status::text, m.closed_reason, b.status::text as linked_status
