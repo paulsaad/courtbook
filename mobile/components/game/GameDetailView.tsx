@@ -273,7 +273,7 @@ function ChoiceRow({ c, onPress }: { c: ResolveChoice; onPress?: () => void }) {
     </>
   );
   return onPress
-    ? <Pressable accessibilityRole="button" accessibilityLabel={c.label} accessibilityHint={c.hint} onPress={onPress} style={styles.choice}>{inner}</Pressable>
+    ? <Pressable accessibilityRole="button" accessibilityLabel={c.label} accessibilityHint={c.hint} onPress={onPress} style={styles.choice} testID={`choice-${c.kind}`}>{inner}</Pressable>
     : <View style={styles.choice} testID={`choice-${c.kind}`}>{inner}</View>;
 }
 

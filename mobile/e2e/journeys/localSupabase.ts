@@ -8,7 +8,48 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 // jest-expo replaces fetch with React Native's XMLHttpRequest polyfill (no network in jest); journeys need real HTTP to
 // the local API, so the client uses undici's fetch (Node's own implementation).
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-export const realFetch: typeof fetch = require("undici").fetch;
+const undiciFetch: typeof fetch = require("undici").fetch;
+/**
+ * The local API, fetched with node:http and the whole body buffered. Under jest-expo, undici delivers the status but never
+ * finishes reading bodies of more than about 1 MB (perf campaign, 7 Dec: club_day_slots for 100 clubs is 8.8 MB; the
+ * read hung for 200 s although node answers in 2.5 s). Only http://127.0.0.1 is ever fetched (env.js refuses the rest).
+ */
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const http = require("node:http") as typeof import("node:http");
+export const realFetch: typeof fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const u = new URL(String(input instanceof Request ? input.url : input));
+  if (u.protocol !== "http:" || u.hostname !== "127.0.0.1") return undiciFetch(input, init);
+  const headers: Record<string, string> = {};
+  new (require("undici").Headers)(init?.headers ?? (input instanceof Request ? input.headers : undefined)).forEach((v: string, k: string) => { headers[k] = v; });
+  const body = init?.body == null ? null : typeof init.body === "string" ? init.body : Buffer.from(init.body as ArrayBuffer);
+  if (init?.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+  const res = await new Promise<import("node:http").IncomingMessage & { buf: Buffer }>((ok, no) => {
+    const rq = http.request(u, { method: init?.method ?? "GET", headers }, (r) => {
+      const parts: Buffer[] = []; r.on("data", (c: Buffer) => parts.push(c)); r.on("end", () => ok(Object.assign(r, { buf: Buffer.concat(parts) }))); r.on("error", no);
+    });
+    rq.on("error", no); init?.signal?.addEventListener?.("abort", () => { rq.destroy(); no(new DOMException("Aborted", "AbortError")); });
+    if (body != null) rq.write(body); rq.end();
+  });
+  const h = new (require("undici").Headers)();
+  for (const [k, v] of Object.entries(res.headers)) if (v != null) h.set(k, Array.isArray(v) ? v.join(", ") : String(v));
+  const text = res.buf.toString("utf8"); const status = res.statusCode ?? 0;
+  return { ok: status >= 200 && status < 300, status, statusText: res.statusMessage ?? "", headers: h, url: u.toString(), redirected: false, type: "basic",
+    text: async () => text, json: async () => JSON.parse(text), arrayBuffer: async () => res.buf.buffer.slice(res.buf.byteOffset, res.buf.byteOffset + res.buf.byteLength),
+    blob: async () => { throw new Error("blob() not supported by the journey fetch"); }, clone() { return this; }, body: null, bodyUsed: false } as unknown as Response;
+}) as typeof fetch;
+/** The phone's network for the app under test: off → every request fails like a lost connection (journeys' net.offline). */
+let networkUp = true;
+export const setNetwork = (up: boolean) => { networkUp = up; };
+/** Every request the app under test made (path only, no headers or bodies): request counts for performance checks. */
+export const requests: string[] = [];
+/** The same requests with method and query (no headers or bodies): duplicate-request detection in the perf journeys. */
+export const calls: { method: string; url: string; at: number }[] = [];
+const phoneFetch: typeof fetch = (input, init) => {
+  const u = new URL(String(input instanceof Request ? input.url : input));
+  requests.push(u.pathname);
+  calls.push({ method: (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(), url: u.pathname + u.search, at: Date.now() });
+  return networkUp ? realFetch(input, init) : Promise.reject(new TypeError("Network request failed"));
+};
 
 const env = (globalThis as unknown as { __journeyEnv: Record<string, string> }).__journeyEnv;
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -20,7 +61,7 @@ export function jwt(claims: Record<string, unknown>): string {
 const ANON = jwt({ role: "anon" });
 let current: { id: string | null; token: string; client: SupabaseClient } = { id: null, token: ANON, client: make(ANON) };
 function make(token: string) {
-  return createClient(env.API_URL, ANON, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: realFetch, headers: { Authorization: `Bearer ${token}` } } });
+  return createClient(env.API_URL, ANON, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: phoneFetch, headers: { Authorization: `Bearer ${token}` } } });
 }
 const listeners = new Set<() => void>();
 export function signIn(id: string | null) {
@@ -29,6 +70,8 @@ export function signIn(id: string | null) {
   for (const l of listeners) l();
 }
 export const currentUser = () => current.id;
+/** The live client's open Realtime channels (perf journeys: listeners left behind). */
+export const channels = () => current.client.getChannels().length;
 export const subscribe = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
 const auth = {
   getSession: async () => ({ data: { session: current.id ? { access_token: current.token, user: { id: current.id } } : null }, error: null }),

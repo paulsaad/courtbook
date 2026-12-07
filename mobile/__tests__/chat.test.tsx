@@ -301,7 +301,7 @@ describe("chat accessibility: actions that touch reaches by long press (release 
     await show(game, [msg("a", "2026-11-20T10:00:00Z"), msg("d", "2026-11-20T10:02:00Z", { profile_id: "me", body: "", deleted: true })]);
     expect(action(await screen.findByTestId("msg-a"))).toBeUndefined();
     expect(action(screen.getByTestId("msg-d"))).toBeUndefined();
-    expect(screen.getByTestId("msg-a").props.accessibilityRole).toBeUndefined();
+    expect(screen.getByTestId("msg-a").props.accessibilityRole).toBe("text");   // read as text, never announced as a button (a11y audit, 7 Dec)
   });
 
   it("a message that failed to send is a button that sends it again", async () => {
