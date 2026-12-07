@@ -93,13 +93,16 @@ Run on the final tree. Every journey passed:
 
 ## 5. Native contract
 
-Aux's #351 (`app/080-p0` 602e7795), every Supabase call, checked against this database at 0130 with 0126 as the reference:
-- 0 missing;
-- 0 regressions;
-- 0 refused;
-- every call that cannot be extracted is covered by Aux's reviewed `manual.json`.
+Aux's latest draft, #354 (`app/080-p0c` 76f7565b), checked against this database at 0130 with 0126 as the reference:
+- every Supabase call: 0 missing, 0 regressions, 0 refused;
+- the calls that cannot be extracted are covered by Aux's reviewed `manual.json`.
 
-**Note:** that app commit does not yet call `booking_quote` or `reserve_quoted`. Until it does, the app books through `hold_slot` and `book_at_desk`, and keeps the price defect (#345 contract posted; #351 in progress).
+It books through `reserve_quoted`:
+- it sends the quote object unchanged;
+- it reads `price_changed` and `ended` strictly;
+- it has no unquoted path.
+
+An earlier draft (#351, 602e7795) did not yet do this and was superseded.
 
 Website stage-compat on this tree at 0130 (reference 0126):
 - 383 calls extracted;

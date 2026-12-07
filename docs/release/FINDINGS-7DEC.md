@@ -27,4 +27,5 @@ Status values:
 | F18 | `rollback/0125_down.sql` left `m1_admin_support` and `admin_support_access` while claiming to restore 0122 | **fixed** | #352, int | `sequence.sh` 0125 R2 |
 | F19 | 0128 and 0129 had no undo | **fixed** (`0128_down.sql`, `0129_down.sql`; `club_day_slots` restored exactly) | int | `sequence.sh` R2 |
 | F20 | A website deployed before its migrations could book without protection | **shown**: fails closed for 0128 and 0130 (legacy flags only by deliberate setting); 0129 falls back (reads only); 0127 must precede | #325, #350, #339 | unit tests; stage-compat |
+| F22 | The app booked through `hold_slot` / `book_at_desk` (the price defect, natively) | **fixed by Aux** in #354: `reserve_quoted` with the quote unchanged, `price_changed` and `ended` handled | #354 | mobile stage-compat on the integrated database: 0 missing, 0 refused |
 | F21 | The authorization fuzz flagged three self-write functions (`accept_photo_rules`, `remove_player_photo`, `set_push_preferences`) that change only the caller's own row | see §9 evidence | int | `authz_fuzz` |
