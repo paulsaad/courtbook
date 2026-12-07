@@ -54,6 +54,7 @@ export const SAFE_MESSAGES = {
   noticeDeliveryFailed: "booking: notice not delivered after every attempt",
   noticesWaiting: "booking: notices waiting more than 30 minutes",
   pushRunFailed: "push: sender run failed",
+  pushRetentionFailed: "push: retention of push data and read provenance failed (15-minute worker)",
   pushSendFailed: "push: Expo refused a notification",
   pushDeviceDisabled: "push: device token no longer registered",
   confirmationRecoveryFailed: "booking: confirmation recovery run failed",
