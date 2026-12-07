@@ -10,11 +10,12 @@ export const BEIRUT = "Asia/Beirut";
  * One day's free starts. An area narrows it: the function filters by governorate or district; a town by name (0088).
  * A search ("Club or town", as on the website's Courts page) is passed to the same function's p_query.
  */
-export function useDaySlots(date: string, sport: string | null, area: PlayingArea | null = null, search: string | null = null) {
+export function useDaySlots(date: string, sport: string | null, area: PlayingArea | null = null, search: string | null = null, enabled = true) {
   const f = areaFilter(area);
   const query = search?.trim() || null;
   return useQuery({
     queryKey: ["day-slots", date, sport, f.p_governorate, f.p_district, f.townName, query],
+    enabled,
     queryFn: async () => {
       const { data, error } = await supabase.rpc("club_day_slots", {
         p_date: date, p_sport: sport, p_governorate: f.p_governorate, p_district: f.p_district, p_query: query,
@@ -24,6 +25,21 @@ export function useDaySlots(date: string, sport: string | null, area: PlayingAre
       return f.townName ? rows.filter((r) => r.town === f.townName) : rows;
     },
   });
+}
+
+/**
+ * The day's slots for ONE club's page. club_day_slots has no club parameter, so the club's own name is passed as the
+ * search (a name always matches itself: ILIKE '%name%'); the page keeps only this club's rows by id, as before. Perf
+ * campaign, 7 Dec: with 100 clubs the unnarrowed answer is 17 500 rows, 8.8 MB, ~2.5 s on the server, for a page that
+ * shows one club. The name is the club's as read from the server (never a link's), so a renamed club is never missed;
+ * until it is read, or if it can't be (unknown club, failed read), or it holds the pattern escape (\\), every club's
+ * slots are read as before. Proposal for Main: a p_club parameter (then this narrowing goes away).
+ */
+export function clubSlotsSearch(info: { isFetched: boolean; isError: boolean; isPaused?: boolean; data?: { club?: { name?: string | null } | null } }): { search: string | null; ready: boolean } {
+  const name = info.data?.club?.name?.trim() ?? "";
+  if (name && !name.includes("\\")) return { search: name, ready: true };
+  // offline before the club is read: the slots read is started too, so the page says "You're offline" (paused), not "Loading"
+  return { search: null, ready: info.isFetched || info.isError || info.isPaused === true };
 }
 
 /** The server's price for one court, start and duration — the only price the app shows as a total. */
@@ -97,6 +113,34 @@ export type TilePrices = Map<string, Map<string, CourtPrice>>; // start (ISO) ->
  * quote_price prefers a court's own rule over the club's, so courts can differ: each free court is
  * quoted, never inferred from another. Calls run a few at a time; one failure marks only its court.
  */
+/** Whether the server has quote_prices: unknown until the first call, then remembered for this app run. */
+let batchQuotes: boolean | null = null;
+export function __resetBatchQuotes() { batchQuotes = null; }
+const BATCH_MAX = 400;
+/** Prices for many triples in as few calls as possible, in the same order; null if the server has no quote_prices
+ *  (or the batch call failed as a whole: the caller then prices each tile, as before). */
+async function quoteBatch(items: { court: string; start: string; end: string }[]): Promise<CourtPrice[] | null> {
+  const out: CourtPrice[] = [];
+  for (let k = 0; k < items.length; k += BATCH_MAX) {
+    const part = items.slice(k, k + BATCH_MAX);
+    const { data, error } = await supabase.rpc("quote_prices", { p_items: part });
+    if (error) {
+      const e = error as { code?: string; message?: string };
+      if (e.code === "PGRST202" || /could not find the function/i.test(e.message ?? "")) batchQuotes = false;
+      return null;
+    }
+    const rows = (data ?? []) as { court_id: string; start_at: string; price: number | string | null; error: string | null }[];
+    if (rows.length !== part.length) return null;                     // never guess which price is whose
+    for (let n = 0; n < part.length; n++) {
+      const r = rows[n];
+      if (r.court_id !== part[n].court || Date.parse(r.start_at) !== Date.parse(part[n].start)) return null;
+      out.push(r.error || r.price == null ? { price: null, error: r.error ?? "no_price" } : { price: Number(r.price), error: null });
+    }
+  }
+  batchQuotes = true;
+  return out;
+}
+
 export function useTilePrices(clubId: string | null, minutes: number | null, tiles: { start: string; freeCourts: { id: string }[] }[]) {
   const pairs = tiles.flatMap((t) => t.freeCourts.map((c) => ({ start: t.start, court: c.id })));
   const signature = pairs.map((p) => `${p.start}/${p.court}`).join(",");
@@ -106,6 +150,16 @@ export function useTilePrices(clubId: string | null, minutes: number | null, til
     staleTime: 60_000,
     queryFn: async () => {
       const out: TilePrices = new Map();
+      const put = (start: string, court: string, v: CourtPrice) => { const row = out.get(start) ?? new Map<string, CourtPrice>(); row.set(court, v); out.set(start, row); };
+      // one call for every tile when the server has quote_prices (proposal for Main, perf campaign 7 Dec: 174 requests
+      // per club day before); each item is priced by quote_price itself. Older servers: one quote_price per tile.
+      if (batchQuotes !== false) {
+        const done = await quoteBatch(pairs.map((p) => {
+          const s = new Date(p.start);
+          return { court: p.court, start: s.toISOString(), end: new Date(s.getTime() + minutes! * 60_000).toISOString() };
+        }));
+        if (done) { done.forEach((v, n) => put(pairs[n].start, pairs[n].court, v)); return out; }
+      }
       let i = 0;
       async function worker() {
         while (i < pairs.length) {

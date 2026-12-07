@@ -183,10 +183,14 @@ export async function fetchScreenNotices(scope: "game" | "booking", id: string):
 }
 /** Read for one account: the account is in the key, and the answer names it (useSeenScreen's `noticesOwner`). */
 export function useScreenNotices(scope: "game" | "booking", id: string | undefined, signedIn: boolean, account: string | null) {
-  const bell = useUnreadCount({ signedIn }).data;
+  const bellQ = useUnreadCount({ signedIn });
+  const bell = bellQ.data;
   return useQuery({
     queryKey: [...screenNoticesKey(scope, id ?? ""), account ?? "", bell ?? -1] as const,
-    enabled: signedIn && !!id && !!account, staleTime: 0, refetchOnWindowFocus: "always",
+    // the first read waits for the Bell's first answer (or its failure): otherwise the list is read twice on every open,
+    // once before the count arrives and once after (perf campaign, 7 Dec). A failed count still reads the list (key -1).
+    enabled: signedIn && !!id && !!account && (bellQ.isFetched || bellQ.isError),
+    staleTime: 0, refetchOnWindowFocus: "always",
     // keeps the previous list while the Bell's count changes, never across accounts
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[4] === (account ?? "") ? prev : undefined),
     queryFn: async () => ({ owner: account, rows: await fetchScreenNotices(scope, id!) }),
