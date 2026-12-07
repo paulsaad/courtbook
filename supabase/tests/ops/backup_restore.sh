@@ -54,7 +54,13 @@ mine=$($PSQL -X -q -At -d $DST -c "begin; set local role authenticated; set loca
 anon=$($PSQL -X -q -At -d $DST -c "begin; set local role anon; select count(*) from payments; rollback;" 2>&1 | grep -v '^$' | tail -1)
 [ "${mine%/*}" = "${mine#*/}" ] && [ "${mine%/*}" -gt 0 ] && { [ "$anon" = 0 ] || echo "$anon" | grep -q "permission denied"; } \
   && ok "R11 row-level security works after restore: a player reads only their own $mine bookings; a visitor reads no payment ($anon)" || bad "R11 RLS" "player $mine, anon $anon"
-h=$(PSQL="$PSQL" DB=$DST bash supabase/tools/health/health.sh 2>&1 | tail -1)
-[ "$h" = "health: 0 failing, 0 warnings" ] && ok "R12 operational health on the restored database: $h" || bad "R12" "$h"
+# 8 Dec: the source is built from courtbook_test, which carries whatever earlier suites left in it (in the full matrix, a
+# notice another suite left pending, which becomes a 15-minute warning later). A restore must reproduce the source's
+# health exactly, never add to it, and nothing may fail: R12 compares the two reports line by line.
+hs=$(PSQL="$PSQL" DB=$SRC bash supabase/tools/health/health.sh 2>&1 | grep -E '^(WARN|FAIL|health:)')
+hd=$(PSQL="$PSQL" DB=$DST bash supabase/tools/health/health.sh 2>&1 | grep -E '^(WARN|FAIL|health:)')
+h=$(echo "$hd" | tail -1)
+[ "$hd" = "$hs" ] && echo "$h" | grep -q "^health: 0 failing," && ok "R12 operational health on the restored database is the source's, nothing failing: $h" \
+  || bad "R12" "source [$hs] restored [$hd]"
 echo; [ $status = 0 ] && echo "BACKUP/RESTORE REHEARSAL: PASS" || echo "BACKUP/RESTORE REHEARSAL: FAIL"
 exit $status
