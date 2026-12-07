@@ -31,6 +31,9 @@ create or replace function auth.uid() returns uuid language sql stable as \$\$
 do \$\$ begin create role authenticator login noinherit; exception when duplicate_object then null; end \$\$;
 alter role authenticator with login noinherit password '$PASS';
 grant anon, authenticated, service_role to authenticator;
+-- 0124's push_sender: on Supabase authenticator exists before any migration, so 0124 grants it there; on a fresh runner
+-- authenticator is only created here, after run.sh applied 0124, so the same grant is made here
+do \$\$ begin if exists (select 1 from pg_roles where rolname = 'push_sender') then execute 'grant push_sender to authenticator'; end if; end \$\$;
 SQL
 mkdir -p /tmp/courtbook-api
 cat > /tmp/courtbook-api/pgrst.conf <<CONF
