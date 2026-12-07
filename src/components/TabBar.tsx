@@ -1,4 +1,5 @@
 "use client";
+import { forgetDeskWalkInsOnSignOut } from "@/app/staff/[slug]/walkInRequest";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -232,7 +233,7 @@ function AccountMenu({ account }: { account: Account | null }) {
           <Link role="menuitem" href="/profile" onClick={() => setOpen(false)} className={item}>My profile</Link>
           <Link role="menuitem" href="/profile#account" onClick={() => setOpen(false)} className={item}>Account settings</Link>
           <div className="my-1 h-px bg-grid" />
-          <form action="/auth/signout" method="post"><button role="menuitem" className={`${item} font-semibold text-cedar`}>Sign out</button></form>
+          <form action="/auth/signout" method="post" onSubmit={forgetDeskWalkInsOnSignOut}><button role="menuitem" className={`${item} font-semibold text-cedar`}>Sign out</button></form>
         </div>
       )}
     </div>

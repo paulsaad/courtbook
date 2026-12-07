@@ -64,6 +64,28 @@ export function beginSubmission(store: Store | null, w: WalkIn, newId: () => str
   return p;
 }
 
+/** WS10 (8 Dec): signing out removes every unconfirmed walk-in this browser holds (every club, every account), so a
+ *  guest's name and phone never outlive the receptionist's session on a shared computer (before, they stayed up to 24
+ *  hours, until another account opened that club's calendar). The trade-off, stated: an uncertain walk-in can then no
+ *  longer be re-sent with its request id from this browser; the calendar (or the database's request record, 7 days)
+ *  still shows whether it was saved. Returns how many lists were removed. */
+export function forgetAllDeskWalkIns(store: Store | null): number {
+  let n = 0;
+  for (const k of [...memory.keys()]) if (k.startsWith(PREFIX)) { memory.delete(k); n++; }
+  try {
+    if (store && typeof store.length === "number" && store.key && store.removeItem) {
+      const keys: string[] = [];
+      for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && k.startsWith(PREFIX)) keys.push(k); }
+      for (const k of keys) { store.removeItem(k); n++; }
+    }
+  } catch { /* storage refused: nothing stored there to remove */ }
+  return n;
+}
+/** For sign-out forms: forgetAllDeskWalkIns on this browser's storage; never throws, never blocks the sign-out. */
+export function forgetDeskWalkInsOnSignOut(): void {
+  try { forgetAllDeskWalkIns(typeof window === "undefined" ? null : window.localStorage); } catch { /* sign-out goes on */ }
+}
+
 /** Removes from this browser every unconfirmed walk-in of this club that belongs to another staff account (and the
  *  pre-§4 unscoped list). Returns how many lists were removed. */
 export function purgeForeign(store: Store | null, club: string, staff: string): number {
