@@ -48,7 +48,7 @@ export function setSignedIn(id: string | null): void { signedInId = id; }
 export const device = new PushDevice({
   store,
   newId: () => Crypto.randomUUID(),
-  register: async (a) => { const { data, error } = await supabase.rpc("register_push_device", { p_installation: a.p_installation, p_token: a.p_token, p_platform: a.p_platform, p_build: a.p_build }); if (error) throw error; return parseRegisterAnswer(data); },
+  register: async (a) => { const { data, error } = await supabase.rpc("register_push_device", { p_installation: a.p_installation, p_token: a.p_token, p_platform: a.p_platform, p_build: a.p_build, p_rotate: a.p_rotate, p_current_secret: a.p_current_secret }); if (error) throw error; return parseRegisterAnswer(data); },
   // only the exact contract answers acknowledge a forget; anything else keeps it pending (overnight review §4.4)
   forget: async (a) => { const { data, error } = await supabase.rpc("forget_push_device", { p_installation: a.p_installation, p_device_secret: a.p_device_secret }); if (error) throw error; return parseForgetAnswer(data); },
   setTimer: (fn, ms) => setTimeout(fn, ms),
