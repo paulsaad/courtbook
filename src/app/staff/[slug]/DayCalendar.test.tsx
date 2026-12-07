@@ -47,6 +47,9 @@ vi.mock("@/lib/supabase/client", () => ({
       if (fn === "desk_occupancy") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, court_id: a.p_courts } });
       if (fn === "desk_cancelled_bookings") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, status: "cancelled" } });
       if (fn === "desk_booking") return lazy({ table: "bookings", filters: { rpc: fn, id: a.p_booking } });
+      // 0128: these tests describe the desk on a database without request ids (staff_book_req does not exist there);
+      // the request-id path has its own tests (DayCalendar.walkInRequest.test.tsx)
+      if (fn === "staff_book_req") return Promise.resolve({ data: null, error: { message: "Could not find the function", code: "PGRST202" } });
       return rpcImpl(fn, args);
     },
     auth: { getUser: async () => ({ data: { user: { id: "staff-1" } } }) },
@@ -54,6 +57,9 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 import DayCalendar, { AddSheet } from "./DayCalendar";
+// these tests describe a desk on a database WITHOUT request ids (before 0128): only a deployment configured for it
+// (NEXT_PUBLIC_DESK_LEGACY_BOOKING=1) may book through the old call; without the flag it refuses (walkInRequest.test.ts)
+process.env.NEXT_PUBLIC_DESK_LEGACY_BOOKING = "1";
 import type { Block, Booking, Club, Court } from "@/lib/types";
 
 const club: Club = {

@@ -47,6 +47,8 @@ vi.mock("@/lib/supabase/client", () => ({
       return b;
     },
     rpc: async (fn: string, args?: Record<string, unknown>) => {
+      // 0128: the database here predates request ids (the request-id path: DayCalendar.walkInRequest.test.tsx)
+      if (fn === "staff_book_req") return { data: null, error: { message: "Could not find the function", code: "PGRST202" } };
       if (["staff_book", "staff_block", "club_cancel_booking", "move_booking_priced", "mark_no_show"].includes(fn)) return db.rpc.shift() ?? { data: null, error: null };
       // M1 (0125): the day read and the landed checks go through the desk functions
       if (fn === "desk_bookings") {
@@ -66,6 +68,9 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 import DayCalendar from "./DayCalendar";
+// these tests describe a desk on a database WITHOUT request ids (before 0128): only a deployment configured for it
+// (NEXT_PUBLIC_DESK_LEGACY_BOOKING=1) may book through the old call; without the flag it refuses (walkInRequest.test.ts)
+process.env.NEXT_PUBLIC_DESK_LEGACY_BOOKING = "1";
 import { DESK_UNCONFIRMED, DESK_UNREACHABLE } from "./landed";
 import type { Block, Booking, Club, Court } from "@/lib/types";
 
@@ -87,7 +92,7 @@ async function addWalkIn(name: string) {
 const sheetOpen = () => screen.queryByLabelText("Customer name") !== null || screen.queryByRole("button", { name: "Confirm cancellation" }) !== null;
 
 beforeEach(() => { db.day = []; db.found = null; db.checks = []; db.dayReads = 0; db.rpc = []; db.dayFail = false; });
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 const notice = () => screen.queryByRole("status")?.textContent ?? null;
 /** never a confident claim about this request: not "saved", not "not saved" */
