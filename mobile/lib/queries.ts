@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { areaFilter, type PlayingArea } from "@shared/places";
 import { supabase } from "./supabase";
 import type { DaySlot } from "./courts";
@@ -42,40 +42,71 @@ export function clubSlotsSearch(info: { isFetched: boolean; isError: boolean; is
   return { search: null, ready: info.isFetched || info.isError || info.isPaused === true };
 }
 
-/** Whether the server's club_day_slots takes p_club (Main's proposal): unknown until asked, then remembered for this run. */
-let clubParam: boolean | null = null;
-export function __resetClubParam() { clubParam = null; }
+/** Whether the server has club_slots (0129, Main #327): unknown until asked, then remembered for this run. */
+let clubSlotsFn: boolean | null = null;
+export function __resetClubParam() { clubSlotsFn = null; }
 export const CLUB_SLOTS_CONTRACT = "club_slots_contract";
 export const CLUB_PARAM_RETRY = "club_param_retry";
 
+/** What the club page already reads about the club (lib/clubInfo.ts): enough to complete club_slots' three columns. */
+export type ClubSlotsInfo = Parameters<typeof clubSlotsSearch>[0] & {
+  data?: {
+    club?: {
+      name?: string | null; timezone?: string; slot_minutes?: number; min_booking_minutes?: number; max_booking_minutes?: number;
+      cancel_cutoff_hours?: number; service_fee_usd?: number | string; is_demo?: boolean | null; town?: { name_en: string } | null;
+    } | null;
+    courts?: { id: string; name: string; sport: string }[];
+  };
+};
+type ClubSlotRow = { court_id: string; start_at: string; free_minutes: number };
+const missingFn = (e: { code?: string; message?: string }) => e.code === "PGRST202" || /could not find the function/i.test(e.message ?? "");
+
 /**
- * One club's slots for its page. With p_club on the server (proposal e2e/db/proposals/club-slots-p-club.proposal.sql):
- * that club's rows only, and every row must be that club's (anything else is a broken answer: an error, never shown).
- * On an older server (PGRST202): the narrowing by name above (clubSlotsSearch), as in 0.8.0. The cache key keeps the
- * "day-slots" prefix, so every refresh after a reservation or a conflict still reaches it.
+ * One club's slots for its page.
+ *  - 0129 server (club_slots): that club's free starts only, three columns per row; the club's own settings and court
+ *    names come from the club's Info read, which the page makes anyway. A row whose court is not one of this club's
+ *    active courts is a broken answer (or a court added since the Info read): an error, never shown, and the Info is
+ *    read again, so the retry sees the new court.
+ *  - older server (PGRST202): club_day_slots narrowed by the club's name (clubSlotsSearch), as in 0.8.0; never
+ *    every club's slots while the name is unknown (perf 7 Dec: 33 MB at 500 clubs).
+ * The cache key keeps the "day-slots" prefix, so every refresh after a reservation or a conflict still reaches it.
  */
-export function useClubDaySlots(clubId: string, date: string, sport: string | null, info: Parameters<typeof clubSlotsSearch>[0]) {
+export function useClubDaySlots(clubId: string, date: string, sport: string | null, info: ClubSlotsInfo) {
+  const qc = useQueryClient();
   const scope = clubSlotsSearch(info);
-  const viaClub = clubParam !== false;
+  const club = info.data?.club ?? null;
+  const courts = info.data?.courts ?? null;
+  const viaClub = clubSlotsFn !== false;
+  // the courts are part of the key: a new court read by Info re-reads the slots
+  const courtKey = courts ? courts.map((k) => k.id).join(",") : null;
   return useQuery({
-    queryKey: ["day-slots", date, sport, null, null, null, viaClub ? `club:${clubId}` : scope.search],
-    enabled: !!clubId && (viaClub || scope.ready),
+    queryKey: ["day-slots", date, sport, null, null, null, viaClub ? `club:${clubId}` : scope.search, viaClub ? courtKey : null],
+    enabled: !!clubId && (viaClub ? !!club && !!courts : scope.ready),
     queryFn: async () => {
-      if (clubParam !== false) {
-        const { data, error } = await supabase.rpc("club_day_slots", {
-          p_date: date, p_sport: sport, p_governorate: null, p_district: null, p_query: null, p_club: clubId,
-        });
+      if (clubSlotsFn !== false && club && courts) {
+        const { data, error } = await supabase.rpc("club_slots", { p_club: clubId, p_date: date, p_sport: sport });
         if (!error) {
-          const rows = (data ?? []) as DaySlot[];
-          if (rows.some((r) => r.club_id !== clubId)) throw new Error(CLUB_SLOTS_CONTRACT);
-          clubParam = true;
-          return rows;
+          const byId = new Map(courts.map((k) => [k.id, k]));
+          const rows = (data ?? []) as ClubSlotRow[];
+          if (rows.some((r) => !byId.has(r.court_id))) {
+            void qc.invalidateQueries({ queryKey: ["club-info", clubId] });
+            throw new Error(CLUB_SLOTS_CONTRACT);
+          }
+          clubSlotsFn = true;
+          const sports = [...new Set(courts.map((k) => k.sport))];
+          return rows.map((r): DaySlot => {
+            const k = byId.get(r.court_id)!;
+            return {
+              club_id: clubId, club_name: club.name ?? "", slug: "", town: club.town?.name_en ?? null, district: null, price_from: null, sports,
+              slot_minutes: club.slot_minutes!, min_minutes: club.min_booking_minutes!, max_minutes: club.max_booking_minutes!,
+              service_fee_usd: Number(club.service_fee_usd ?? 0), hold_minutes: null, cancel_cutoff_hours: club.cancel_cutoff_hours!,
+              timezone: club.timezone!, court_id: r.court_id, court_name: k.name, court_sport: k.sport, start_at: r.start_at,
+              free_minutes: r.free_minutes, is_demo: club.is_demo ?? null,
+            };
+          });
         }
-        const e = error as { code?: string; message?: string };
-        if (!(e.code === "PGRST202" || /could not find the function/i.test(e.message ?? ""))) throw error;
-        clubParam = false;
-        // the name is not read yet: never fall back to every club's slots (perf 7 Dec: 33 MB at 500 clubs). The key
-        // changes with clubParam, so the narrowed read starts as soon as the club's name is known.
+        if (!missingFn(error as { code?: string; message?: string })) throw error;
+        clubSlotsFn = false;
         if (!scope.ready) throw new Error(CLUB_PARAM_RETRY);
       }
       const { data, error } = await supabase.rpc("club_day_slots", {
