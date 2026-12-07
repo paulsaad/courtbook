@@ -16,14 +16,13 @@ import { IconSearch } from "@/components/Icons";
 import BookSheet, { type SheetClub } from "./BookSheet";
 import { placeLine } from "@/app/club/[slug]/ClubHeader";
 import { sportLabel } from "@/lib/labels";
+import { CARD_TIMES, courtsAt, fetchClubTimes, fetchDayPage, fetchRest, fromLegacy, mergePages, sortedTimes, type ClubDay, type CourtAt, type DayPage, type DaySlot, type Filters, type Times } from "./availability";
 
-export type DaySlot = {
-  club_id: string; club_name: string; slug: string; town: string | null; district: string | null; price_from: number | null; sports: string[];
-  slot_minutes: number; min_minutes: number; max_minutes: number; service_fee_usd: number; hold_minutes: number; cancel_cutoff_hours: number; timezone: string;
-  court_id: string; court_name: string; court_sport: string; start_at: string; free_minutes: number; is_demo: boolean | null;
-};
-type Resume = { at: string; court: string; dur: number | null } | null;
-type Sheet = { club: SheetClub; at: string; courts: { id: string; name: string; free: number }[]; courtId: string; minutes: number | null };
+export type { DaySlot } from "./availability";
+type Resume = { at: string; court: string; dur: number | null; club?: SheetClub | null } | null;
+type Sheet = { club: SheetClub; at: string; courts: CourtAt[]; courtId: string; minutes: number | null };
+const sheetClub = (c: ClubDay): SheetClub => ({ id: c.club_id, name: c.club_name, slug: c.slug, slot_minutes: c.slot_minutes, min_minutes: c.min_minutes, max_minutes: c.max_minutes,
+  service_fee_usd: Number(c.service_fee_usd), hold_minutes: c.hold_minutes, cancel_cutoff_hours: c.cancel_cutoff_hours, timezone: c.timezone });
 
 const TZ = "Asia/Beirut";
 const reqKey = (d: string, q: string, p: Prefs) => `${d}|${q}|${p.gov ?? ""}|${p.district ?? ""}|${p.sport ?? ""}`;   // a town narrows the district's answer on the page
@@ -49,7 +48,9 @@ function locate(): Promise<LatLng | "denied" | "unavailable"> {
 }
 
 export default function CourtsDay({ areas, sports, today, date: initialDate, query: initialQuery, initial, initialError, signedIn, resume }: {
-  areas: Governorate[]; sports: Sport[]; today: string; date: string; query: string; initial: DaySlot[]; initialError: boolean; signedIn: boolean; resume: Resume;
+  areas: Governorate[]; sports: Sport[]; today: string; date: string; query: string;
+  /** the server's first answer: a page of the new list, or the old call's rows (a database before 0129) */
+  initial: DayPage | DaySlot[]; initialError: boolean; signedIn: boolean; resume: Resume;
 }) {
   // remembered sport/area are read synchronously on the client so the chips never flash back to the default
   const [prefs, setPrefs] = useState<Prefs>(() => (typeof window === "undefined" ? EMPTY : readPrefs()));
@@ -58,7 +59,12 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
   const [query, setQuery] = useState(initialQuery);
   const [typed, setTyped] = useState(initialQuery);
   // results are tagged with the request they answer; anything else is "loading" and never tappable
-  const [result, setResult] = useState<{ key: string; rows: DaySlot[] | null }>({ key: reqKey(initialDate, initialQuery, EMPTY), rows: initialError ? null : initial });
+  const [result, setResult] = useState<{ key: string; page: DayPage | null }>({ key: reqKey(initialDate, initialQuery, EMPTY),
+    page: initialError ? null : Array.isArray(initial) ? fromLegacy(initial) : initial });
+  // a club's full times for the shown day, read on a tap (club_slots) or carried by the old call; keyed by request
+  const [clubTimes, setClubTimes] = useState<{ key: string; times: Record<string, Times> }>({ key: "", times: {} });
+  const [more, setMore] = useState<"idle" | "loading" | "failed">("idle");
+  const [tapping, setTapping] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -81,8 +87,10 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
   const dayOf = (d: string) => new Date(`${d}T12:00:00+02:00`);
 
   const key = reqKey(date, query, view);
-  const rows: DaySlot[] | null | undefined = result.key === key ? result.rows : undefined;   // undefined = loading, null = failed
-  const loading = rows === undefined;
+  const filters: Filters = { date, sport: view.sport, gov: view.gov, district: view.district, query };
+  const page: DayPage | null | undefined = result.key === key ? result.page : undefined;   // undefined = loading, null = failed
+  const loading = page === undefined;
+  const timesOf = (clubId: string): Times | null => (clubTimes.key === key ? clubTimes.times[clubId] : undefined) ?? page?.slots?.[clubId] ?? null;
 
   useEffect(() => { const t = setTimeout(() => { setPrefs(readPrefs()); setLoaded(true); }, 0); return () => clearTimeout(t); }, []);
   // the account's last area wins over this browser's, once (0088: the player may come from another device)
@@ -137,14 +145,58 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
     let alive = true;
     (async () => {
       setBusy(true);
-      const { data, error } = await createClient().rpc("club_day_slots", { p_date: date, p_sport: view.sport, p_governorate: view.gov, p_district: view.district, p_query: query.trim() || null });
+      const p = await fetchDayPage(createClient(), filters);
       if (!alive) return;
-      setBusy(false);
-      setResult({ key, rows: error ? null : (data as DaySlot[]) });
+      setBusy(false); setMore("idle");
+      setResult({ key, page: p });
     })();
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, loaded, retry]);
+  // Near me sorts and a saved town filters the WHOLE list: read the remaining pages (at most MAX_PAGES) for them
+  const needAll = (near.status === "on" && !!near.origin) || !!view.townName;
+  useEffect(() => {
+    if (!needAll || !page || page.clubs.length >= page.total || page.slots || more === "loading") return;
+    let alive = true;
+    const t = setTimeout(async () => {
+      setMore("loading");
+      const r = await fetchRest(createClient(), filters, page, Math.ceil(page.clubs.length / 50));
+      if (!alive) return;
+      if (!r) { setMore("failed"); return; }
+      setResult((cur) => (cur.key === key ? { key, page: r.page } : cur));
+      setMore("idle");
+    }, 0);
+    return () => { alive = false; clearTimeout(t); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needAll, page, key]);
+  const loadMore = async () => {
+    if (!page || more === "loading") return;
+    setMore("loading");
+    const next = await fetchDayPage(createClient(), filters, page.clubs.at(-1)?.club_id ?? null);
+    if (!next) { setMore("failed"); return; }
+    setResult((cur) => (cur.key === key && cur.page ? { key, page: mergePages(cur.page, next) } : cur));
+    setMore("idle");
+  };
+  /** A club's full times for this day: carried, or read now (club_slots). */
+  const loadTimes = async (clubId: string): Promise<Times | null> => {
+    const known = timesOf(clubId);
+    if (known) return known;
+    const t = await fetchClubTimes(createClient(), clubId, date, view.sport);
+    if (t) setClubTimes((cur) => ({ key, times: { ...(cur.key === key ? cur.times : {}), [clubId]: t } }));
+    return t;
+  };
+  /** A time tapped: the courts free then, read fresh unless the list carries them; a time just taken says so. */
+  const openAt = async (c: ClubDay, at: string) => {
+    if (tapping) return;
+    setTapping(`${c.club_id}|${at}`);
+    const fresh = page?.slots?.[c.club_id] ?? (clubTimes.key === key ? clubTimes.times[c.club_id] : undefined) ?? await fetchClubTimes(createClient(), c.club_id, date, view.sport);
+    setTapping(null);
+    if (!fresh) { setNotice("Could not check that time. Try again."); return; }
+    if (!page?.slots?.[c.club_id]) setClubTimes((cur) => ({ key, times: { ...(cur.key === key ? cur.times : {}), [c.club_id]: fresh } }));
+    const courts = courtsAt(fresh, at);
+    if (!courts.length) { setNotice(`That time at ${c.club_name} was just taken. Its times are updated.`); return; }
+    setSheet({ club: sheetClub(c), at, courts, courtId: courts[0].id, minutes: null });
+  };
   // any change of day / area / sport / search closes an open booking panel
   useEffect(() => { const t = setTimeout(() => setSheet(null), 0); return () => clearTimeout(t); }, [key]);
 
@@ -167,46 +219,39 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
     setNear({ status: "on", origin: r });   // the area is kept (not cleared, not sent to the account); `view` ignores it
   };
 
-  // group by club → distinct start times → courts free at that time
+  // the clubs of the loaded pages (a saved town narrows its district's answer by name), nearest first when asked
   const clubs = useMemo(() => {
-    const m = new Map<string, { club: SheetClub; town: string | null; district: string | null; price_from: number | null; sports: string[]; is_demo: boolean; times: Map<string, { id: string; name: string; free: number }[]> }>();
-    for (const r of rows ?? []) {
-      let c = m.get(r.club_id);
-      if (!c) {
-        c = { club: { id: r.club_id, name: r.club_name, slug: r.slug, slot_minutes: r.slot_minutes, min_minutes: r.min_minutes, max_minutes: r.max_minutes, service_fee_usd: Number(r.service_fee_usd), hold_minutes: r.hold_minutes, cancel_cutoff_hours: r.cancel_cutoff_hours, timezone: r.timezone }, town: r.town, district: r.district, price_from: r.price_from, sports: r.sports, is_demo: r.is_demo ?? false, times: new Map() };
-        m.set(r.club_id, c);
-      }
-      const list = c.times.get(r.start_at) ?? [];
-      list.push({ id: r.court_id, name: r.court_name, free: r.free_minutes });
-      c.times.set(r.start_at, list);
-    }
-    // a saved town narrows its district's answer (club_day_slots filters by district; the town by name)
-    const list = [...m.values()].filter((c) => !view.townName || c.town === view.townName);
+    const list = (page?.clubs ?? []).filter((c) => !view.townName || c.town === view.townName);
     if (near.status !== "on" || !near.origin || !points) return list.map((c) => ({ ...c, km: null as number | null }));
-    return sortByDistance(list.map((c) => ({ ...c, id: c.club.id })), points, near.origin).map(({ item, km }) => ({ ...item, km }));
-  }, [rows, view.townName, near, points]);
-  const sportsPresent = useMemo(() => new Set((rows ?? []).flatMap((r) => r.sports)), [rows]);
+    return sortByDistance(list.map((c) => ({ ...c, id: c.club_id })), points, near.origin).map(({ item, km }) => ({ ...item, km }));
+  }, [page, view.townName, near, points]);
+  const sportsPresent = useMemo(() => new Set((page?.clubs ?? []).flatMap((c) => c.sports)), [page]);
   const chips = sports.filter((s) => sportsPresent.has(s.code) || s.code === prefs.sport || (prefs.sport === null && sportsPresent.size === 0));
 
   // coming back from sign-in: reopen the panel on the slot the player had chosen — once, when the first answer arrives
   const [resumed, setResumed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
-    if (!resume || resumed || rows === undefined) return;
-    const want = Date.parse(resume.at);
-    const t = setTimeout(() => {
+    if (!resume || resumed || page === undefined) return;
+    const t = setTimeout(async () => {
       setResumed(true);
-      if (rows === null) { setNotice("Could not check that slot. Pick a time below."); return; }
-      const r = rows.find((x) => x.court_id === resume.court && Date.parse(x.start_at) === want);
-      const c = clubs.find((x) => x.club.id === r?.club_id);
-      if (r && c) setSheet({ club: c.club, at: r.start_at, courts: c.times.get(r.start_at) ?? [], courtId: r.court_id, minutes: resume.dur });
+      const c = page?.clubs.find((x) => x.club_id === resume.club?.id || Object.values(page?.slots?.[x.club_id] ?? {}).flat().some((k) => k.id === resume.court));
+      const club = c ? sheetClub(c) : resume.club ?? null;
+      if (page === null || !club) { setNotice(page === null ? "Could not check that slot. Pick a time below." : "That slot is no longer free. Pick another time."); return; }
+      const times = await loadTimes(club.id);
+      if (!times) { setNotice("Could not check that slot. Pick a time below."); return; }
+      const at = sortedTimes(times).find((x) => Date.parse(x) === Date.parse(resume.at));
+      const courts = at ? times[at] : [];
+      if (at && courts.some((k) => k.id === resume.court)) setSheet({ club, at, courts, courtId: resume.court, minutes: resume.dur });
       else setNotice("That slot is no longer free. Pick another time.");
     }, 0);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, resumed]);
+  }, [page, resumed]);
 
   const chip = (on: boolean) => `chip ${on ? "chip-on" : ""}`;
+  // how many clubs the list has: the server's total, unless a saved town narrows it here
+  const listed = view.townName || !page ? clubs.length : Math.max(page.total, clubs.length);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-3xl flex-col lg:pt-6">
@@ -246,7 +291,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
       </div>
       <div className="flex items-baseline justify-between px-5 pt-1">
         <div className="text-lg font-bold">{date === today ? "Today" : formatInTimeZone(dayOf(date), TZ, "EEEE, d MMMM")}</div>
-        <div className="text-[13px] text-muted">{loading ? "loading…" : `${prefs.sport ? `${sportName(prefs.sport)} · ` : ""}${clubs.length} club${clubs.length === 1 ? "" : "s"}`}</div>
+        <div className="text-[13px] text-muted">{loading ? "loading…" : `${prefs.sport ? `${sportName(prefs.sport)} · ` : ""}${listed} club${listed === 1 ? "" : "s"}`}</div>
       </div>
       <form onSubmit={(e) => { e.preventDefault(); setQuery(typed.trim()); }} className="mx-5 mt-2 flex items-center gap-2 rounded-full border border-grid bg-white px-4 py-2 text-sm">
         <IconSearch size={18} className="text-muted" />
@@ -264,20 +309,22 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
       {notice && <p className="mx-5 mt-3 flex items-center justify-between rounded-xl bg-sand-soft px-3 py-2 text-sm">{notice}<button onClick={() => setNotice(null)} aria-label="Dismiss" className="px-1 text-muted">✕</button></p>}
 
       <div className={`flex flex-col gap-3.5 px-5 pb-28 pt-3.5 ${busy || loading ? "opacity-60" : ""}`}>
-        {rows === null && <p className="flex items-center justify-between rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">Could not load availability. <button onClick={() => setRetry((n) => n + 1)} className="font-semibold underline">Retry</button></p>}
+        {page === null && <p className="flex items-center justify-between rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">Could not load availability. <button onClick={() => setRetry((n) => n + 1)} className="font-semibold underline">Retry</button></p>}
         {loading && <p className="py-6 text-center text-sm text-muted">Loading availability…</p>}
-        {rows && clubs.length === 0 && <p className="card p-6 text-center text-sm text-muted">No free courts for this day{prefs.sport ? ` in ${sportName(prefs.sport)}` : ""}. Try another day, sport or area.</p>}
+        {page && clubs.length === 0 && <p className="card p-6 text-center text-sm text-muted">No free courts for this day{prefs.sport ? ` in ${sportName(prefs.sport)}` : ""}. Try another day, sport or area.</p>}
         {clubs.map((c) => {
-          const times = [...c.times.keys()].sort();
-          const all = showAll[c.club.id];
-          const shown = all ? times : times.slice(0, 6);
+          const full = timesOf(c.club_id);
+          const times = full ? sortedTimes(full) : c.first_starts;
+          const all = showAll[c.club_id] && !!full;
+          const shown = all ? times : times.slice(0, CARD_TIMES);
+          const hidden = (full ? times.length : c.start_times) - CARD_TIMES;
           return (
-            <article key={c.club.id} className="card overflow-hidden">
+            <article key={c.club_id} className="card overflow-hidden">
               <div className="flex items-center pr-2">
-              <Link href={`/club/${c.club.slug}?date=${date}`} className="flex min-w-0 flex-1 items-center gap-3 p-4">
-                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-turf-soft text-sm font-extrabold text-turf" aria-hidden="true">{c.club.name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>
+              <Link href={`/club/${c.slug}?date=${date}`} className="flex min-w-0 flex-1 items-center gap-3 p-4">
+                <span className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-turf-soft text-sm font-extrabold text-turf" aria-hidden="true">{c.club_name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[17px] font-bold leading-tight">{c.club.name}</div>
+                  <div className="text-[17px] font-bold leading-tight">{c.club_name}</div>
                   {/* Courts is its own list of clubs; the label has to reach it too, in words,
                       the same as Home and the club page. */}
                   {c.is_demo && (
@@ -287,17 +334,28 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
                 </div>
                 <span className="text-muted">›</span>
               </Link>
-              <FavouriteHeart clubId={c.club.id} clubName={c.club.name} slug={c.club.slug} signedIn={signedIn} />
+              <FavouriteHeart clubId={c.club_id} clubName={c.club_name} slug={c.slug} signedIn={signedIn} />
               </div>
               <div className="flex flex-wrap gap-2 border-t border-grid bg-[#fafaf8] px-4 py-3.5">
+                {times.length === 0 && <p className="text-sm text-muted">No free times this day.</p>}
                 {shown.map((at) => (
-                  <button key={at} disabled={loading} onClick={() => setSheet({ club: c.club, at, courts: c.times.get(at)!, courtId: c.times.get(at)![0].id, minutes: null })} className="min-w-[72px] rounded-xl bg-turf-soft px-3 py-3 text-[15px] font-bold text-turf-deep disabled:opacity-50">{formatInTimeZone(new Date(at), c.club.timezone, "HH:mm")}</button>
+                  <button key={at} disabled={loading || tapping !== null} aria-busy={tapping === `${c.club_id}|${at}`} onClick={() => openAt(c, at)} className="min-h-11 min-w-[72px] rounded-xl bg-turf-soft px-3 py-3 text-[15px] font-bold text-turf-deep disabled:opacity-50">{formatInTimeZone(new Date(at), c.timezone, "HH:mm")}</button>
                 ))}
-                {times.length > 6 && <button onClick={() => setShowAll({ ...showAll, [c.club.id]: !all })} className="self-center px-2 text-sm font-semibold text-turf">{all ? "Show fewer" : `${times.length - 6} more times`}</button>}
+                {hidden > 0 && (
+                  <button onClick={async () => { if (!all && !full && !(await loadTimes(c.club_id))) { setNotice("Could not load the other times. Try again."); return; } setShowAll({ ...showAll, [c.club_id]: !all }); }}
+                    className="min-h-11 self-center px-2 text-sm font-semibold text-turf">{all ? "Show fewer" : `${hidden} more time${hidden === 1 ? "" : "s"}`}</button>
+                )}
               </div>
             </article>
           );
         })}
+        {page && !page.slots && page.clubs.length < page.total && !needAll && (
+          <button type="button" onClick={loadMore} disabled={more === "loading"} className="btn-secondary min-h-11 self-center px-5 text-sm font-semibold">
+            {more === "loading" ? "Loading…" : `Show more clubs (${page.clubs.length} of ${page.total})`}
+          </button>
+        )}
+        {more === "loading" && needAll && <p className="text-center text-sm text-muted">Loading every club…</p>}
+        {more === "failed" && <p className="flex items-center justify-between rounded-xl bg-red-50 px-3 py-2 text-sm text-danger">Could not load more clubs. <button onClick={() => (needAll ? setMore("idle") : loadMore())} className="font-semibold underline">Retry</button></p>}
       </div>
 
       {sheet && !loading && <BookSheet club={sheet.club} date={date} at={sheet.at} courts={sheet.courts} initialCourtId={sheet.courtId} initialMinutes={sheet.minutes} signedIn={signedIn} onClose={() => setSheet(null)} />}

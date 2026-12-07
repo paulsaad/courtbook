@@ -64,7 +64,7 @@ expect "A8 a demo club stays hidden from visitors when demo clubs are hidden (as
   "$( [ "$(q "select demo_clubs_hidden()")" = t ] && echo "0/0/club_not_found" || echo "1/$(q "select count(*) from zz_new where club_id = '$C1' and day = current_date + 1 and s is null and q is null")/")"
 q "update clubs set is_demo = false where id = '$C1'" >/dev/null
 has "A9 the internal rule is not callable by visitors or players" "$(q "set role anon; select * from day_free_runs('$C1', current_date + 1)")$(q "set role authenticated; select * from day_free_runs('$C1', current_date + 1)")" "permission denied.*permission denied"
-expect "A10 visitors may call the three public reads" "$(q "select has_function_privilege('anon', 'club_slots(uuid,date,sport)', 'execute') and has_function_privilege('anon', 'club_day_summary(date,sport,text,text,text,int,int)', 'execute') and has_function_privilege('anon', 'quote_prices(jsonb)', 'execute')")" "t"
+expect "A10 visitors may call the three public reads" "$(q "select has_function_privilege('anon', 'club_slots(uuid,date,sport)', 'execute') and has_function_privilege('anon', 'club_day_summary(date,sport,text,text,text,int,int,uuid)', 'execute') and has_function_privilege('anon', 'quote_prices(jsonb)', 'execute')")" "t"
 expect "A11 outside the booking window: nothing; an unknown club: club_not_found" "$(q "select count(*) from club_slots('$C1', current_date + 40)")/$(q "select club_slots(gen_random_uuid(), current_date)" | grep -o club_not_found)" "0/club_not_found"
 # prices: one implementation
 ITEMS=$(q "select jsonb_agg(jsonb_build_object('court', court_id, 'start', start_at, 'end', start_at + make_interval(mins => least(free_minutes, 90)))) from (select * from club_slots('$C1', current_date + 1) limit 40) x")
