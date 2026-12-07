@@ -473,6 +473,9 @@ async function feeRaces() {
     const made2 = Number(await one("select count(*) from payment_attempts where payment_id = $1", [h2.payment_id]));
     rep("F11 the same request twice at once: one attempt, both answers name it", ra.ok && rb.ok && made2 === 1 && ra.rows[0].attempt_id === rb.rows[0].attempt_id,
       `${short(ra)} | ${short(rb)} made=${made2}`);
+    // 0132 (rule P): both payments' attempts are still unresolved and would rightly refuse P1's and P2's next holds
+    // (F12 and F13 reuse them): the provider answers them 'expired' before moving on
+    await q("select record_attempt_result(id, 'expired') from payment_attempts where payment_id in ($1, $2) and status in ('starting', 'open')", [h.payment_id, h2.payment_id]);
   }
   // F12. a tap while the first attempt's provider call is still running (delayed provider): refused, never a second
   //      attempt; once the provider answers "expired", the next tap gets attempt 2
