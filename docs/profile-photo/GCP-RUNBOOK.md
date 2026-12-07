@@ -1,364 +1,304 @@
-# Google Cloud for photo screening: exact configuration runbook (Main, 6 Dec, late night)
+# Google Cloud for photo screening: runbook, revision 2 (Main, 7 Dec)
 
-**Authoritative for the Google Cloud configuration.** It replaces the console steps in `VISION-CONFIG.md` (steps 1–6b)
-and `VISION-AUTH.md` (option D steps 1–6). Those documents remain the reasoning: options compared, costs, and what
-SafeSearch does and does not catch. The 0.8.0 plan (PR #292, §7) points here.
+**Authoritative for the Google Cloud configuration.** Revision 2 replaces revision 1 (6 Dec).
+- It uses the resources **Paul already created** on 6 Dec. Nothing is recreated to match revision 1's names.
+- It adds the hardened cut-off, a reviewed deploy script, the IAM verification, the quota answer, the cost table and the
+  incident procedure.
+- `VISION-CONFIG.md` and `VISION-AUTH.md` remain the reasoning.
 
-**Status.** Nothing in this document is authorized yet, except the read-only checks in step 0. Each later step is a
-configuration change; Paul approves it before running it. No Vision credential, no cut-off, no photo uploads.
+**Status.** Nothing here is authorized except the read-only checks in §1. Every later step is a configuration change
+that Paul approves first. No Vision credential, no armed cut-off, no impersonation grant, no photo uploads.
 
-**What Paul has already done (6 Dec):**
-- the dedicated project `matchslot-photo-screening`;
-- the free trial (3,061 SEK, expires 7 Mar 2027) and its billing account, linked to the project;
-- a monthly **100 SEK** budget, scoped to that project only;
-- e-mail alerts at 50, 90 and 100 % of actual spend.
+## 0. What exists (from Paul's 6 Dec session; §1 verifies it)
 
-## 0. Facts this runbook relies on (checked 6 Dec against Google's documentation)
-
-- **A budget is not a spending cap.** It only measures and notifies. Google's notifications arrive with a delay, and
-  spending continues until the cut-off acts. Google says the cut-off steps do not guarantee you stay within budget.
-- **Google's "spend cap" budgets do not cover Vision.** They exist for Gemini, the Gemini Enterprise Agent Platform,
-  Cloud Run and Cloud Run functions only (GA, Nov 2026). The cut-off below remains the protection for Vision.
-- **The cut-off unlinks billing from one project.** That stops **every** paid service in that project. Google warns
-  resources may eventually be deleted. This project will hold only screening, so that is the intended effect:
-  uploads then answer "screening unavailable" and nothing is published.
-- **Google's own sample grants the function "Billing Account Administrator" on the billing account. We do not.**
-  That role can unlink any project on the account. Ours gets **Project Billing Manager on the screening project only**,
-  which holds the one permission needed (`resourcemanager.projects.deleteBillingAssignment`) for that project and no
-  other.
-- **The free trial is non-billable.** Nothing is charged to the card until Paul upgrades. If the trial ends
-  (7 Mar 2027, or the credit is used up) without an upgrade, Google closes the billing account and stops the project.
-  Screening then fails closed. Upgrading is a separate decision, needed before uploads go live.
-- **During the trial, the credit hides the spend.** With the default budget settings, the trial credit is subtracted
-  from every cost, so the budget sees about 0. Neither the alerts nor the cut-off would ever fire, and nothing could
-  be tested. Step 1 fixes this: the budget measures cost **before** credits.
-- **Vision quotas exist per minute only.** "Requests per minute" (1,800 by default) counts SafeSearch requests.
-  There is no daily Vision quota: our database cap (500 screenings a day) is the daily bound. A request can carry
-  16 images, so a misuse at 10 requests a minute could still cost about $345 a day in SafeSearch, until the cut-off
-  acts. Federation (step 9) makes such a misuse require code running inside our own staging deployment.
-- **The 100 SEK amount.** The first 1,000 images a month are free; then $1.50 per 1,000. So 100 SEK (about $10) is
-  reached at roughly 7,000 screenings in a month. A pilot needs a few hundred. If legitimate use ever approached that,
-  the cut-off would stop screening (fail closed). Raise the budget before raising our daily cap.
-
-## Inputs (none of them is secret; Paul may send them to Main)
-
-| Name | What | Where it comes from |
+| Resource | Value | Revision 1 name (not recreated) |
 |---|---|---|
-| `PROJECT_ID` | the screening project's **ID** (may differ from its name) | step 0.1 |
-| `PROJECT_NUMBER` | its number | step 0.1 |
-| `BILLING_ACCOUNT` | the trial billing account ID, `XXXXXX-XXXXXX-XXXXXX` | step 0.2 |
-| `COURTBOOK_PROJECT` | the existing CourtBook project's ID | step 0.1 |
-| `BUDGET_ID` | the budget's ID | step 2.3 |
-| `VERCEL_TEAM` | the Vercel team slug | step 9 |
+| Project | `matchslot-photo-screening`, number `176901117926`, free trial (about 3,061 SEK, ends 7 Mar 2027), not upgraded | — |
+| Budget | `0e086c2c-cedd-42fe-b1ea-3771627a86c4`. 100 SEK a month, this project only, all services, **credits excluded**. Actual-spend alerts at 50, 90 and 100 %. E-mails to the billing admin and the owner. Topic connected | the 100 % *forecast* alert of revision 1 was not set; optional (§9) |
+| Topic | `matchslot-budget-alerts`, with default subscription `matchslot-budget-alerts-sub` | `billing-alerts` |
+| Cut-off identity | `matchslot-billing-cutoff@matchslot-photo-screening.iam.gserviceaccount.com`. Project Billing Manager and Browser selected; no keys | `billing-cutoff` + `billing-cutoff-trigger` |
+| Cut-off function | **not deployed** (an unsaved console form in `us-central1`, containing Google's sample code, does not exist) | — |
+| Federation | pool `vercel`, provider `vercel` (OIDC, issuer `https://oidc.vercel.com/paul-bc50`, audience `https://vercel.com/paul-bc50`), mapping `google.subject = assertion.sub`, condition `assertion.sub == "owner:paul-bc50:project:courtbook-staging:environment:preview"` | — |
+| Screening identity | `photo-screening-staging@matchslot-photo-screening.iam.gserviceaccount.com`, Service Usage Consumer requested; no keys. **No impersonation grant yet** | — |
+| APIs | Vision, IAM Credentials, STS, Cloud Functions, Cloud Run Admin, Cloud Build, Artifact Registry, Eventarc, Pub/Sub, Logging. Cloud Billing: **to verify** | — |
 
-All commands run in **Cloud Shell**: the `>_` icon at the top right of the Google Cloud console. Paste one block at a
-time. Every command names its project explicitly, so the console's selected project does not matter.
+**Decisions in this revision:**
+- **One identity for the cut-off.** The existing account serves as both the function's runtime identity and its trigger
+  identity. Its only extra right is `run.invoker` on **that one function**, which the deploy script grants. A second
+  account adds nothing: it would hold `run.invoker` on the same function.
+- **Region `europe-west1`**, not the `us-central1` of the unsaved form. Both are tier-1 priced, and the function handles
+  no personal data. The reason is that every MatchSlot resource is in Europe (Vercel `fra1`, Supabase), so data location
+  stays one sentence. The region is a flag in `deploy.sh`.
+- **No Token Creator role for the Pub/Sub service agent.** Google requires it only for projects whose Pub/Sub service
+  agent was enabled on or before 8 April 2021 (Eventarc documentation, "Roles and permissions"). This project is from
+  December 2026. Do **not** use "Grant all".
 
-## Step 0. Read-only checks (no change; may be run now)
+## 1. Read-only checks (may be run now)
 
-**0.1 Project IDs.**
+In **Cloud Shell**, from a clone of the repository at the reviewed commit:
+
 ```bash
-gcloud projects list --format="table(projectId, name, projectNumber)"
+bash ops/gcp/check.sh
 ```
-You should see `matchslot-photo-screening` (its ID and number) and the CourtBook project. Note both IDs and the number.
 
-**0.2 Which projects the trial billing account pays for.** Then set the variables used everywhere below. Replace the
-values in capitals.
+It prints OK, CHECK or STOP per line and changes nothing. It verifies the project number, its billing link, and which
+projects share that billing account (see below). It also checks:
+- that each API above is enabled, including Cloud Billing and Cloud Quotas;
+- the topic and its subscriptions;
+- the budget's amount, currency, topic, scope and credit treatment;
+- both identities: no keys, their exact project roles, and who may act as them;
+- the federation provider;
+- the Vision quotas, with whether each is fixed;
+- that no function is deployed.
+
+**Billing isolation (Paul's question).**
+- The budget screen listed two projects. That only means both are **visible** under the billing account, not that both
+  are **linked**.
+- `check.sh` lists the projects actually linked. If the CourtBook project is also linked to the trial account:
+  - the cut-off still unlinks **only** `matchslot-photo-screening`. Its target is fixed in code, it must equal the
+    project the function runs in, and its identity has billing rights on that project alone (§4);
+  - nothing changes CourtBook's link; that needs Paul's explicit decision.
+
+Send Main the output, with the billing account ID. It is not secret.
+
+## 2. The cut-off function (code: `ops/gcp/billing-cutoff`, reviewed in its own PR)
+
+| Guard | Where |
+|---|---|
+| The target is never taken from the message | `decide.js` |
+| Production mode: target exactly `matchslot-photo-screening`; budget id, billing account, **SEK**, **100**, fixed-amount budget, schema `1.0` | `decide.js` |
+| The target must equal the project the function runs in (metadata server) | `decide.js`, `index.js` |
+| Strict JSON numbers only (no strings, booleans, null, negatives, NaN); strict base64 | `decide.js` |
+| Period policy: the current budget period, plus the previous one only in the first 3 days of the next (late reports of real spend). Older and future periods ignored. `RESUME_PERIOD` ignores the period that caused a cut-off, after an authorized recovery | `decide.js` |
+| Idempotent: billing already off means no write; duplicates are harmless | `index.js` |
+| Never re-enables billing: the only write sets an **empty** billing account (a test checks the source) | `index.js`, `decide.test.js` |
+| Transient Google errors and lost answers are rethrown, so Pub/Sub redelivers. Permanent ones (permission, not found) are logged as `error_permanent`, not retried forever | `index.js` |
+| Dry run is explicit (`DRY_RUN=true` or `false`, nothing else) | `decide.js` |
+
+Tests: `cd ops/gcp/billing-cutoff && node --test`. 27 tests, covering every case in Paul's §17 list.
+
+**Why "notifications several times a day" matters.**
+- Google sends the budget's status several times a day **whatever the spend**, at least once, possibly duplicated or out
+  of order (Google documentation, "Set up programmatic notifications").
+- So the function judges each message on its own content, and the action is idempotent.
+
+## 3. Identities and roles (verify; change only what differs)
+
+| Identity | Exactly these roles | Where | Why |
+|---|---|---|---|
+| `matchslot-billing-cutoff@…` | `roles/billing.projectManager` (Project Billing Manager) | project `matchslot-photo-screening` | `resourcemanager.projects.deleteBillingAssignment`: the unlink |
+| same | `roles/browser` (Browser) | same project | `resourcemanager.projects.get`, needed by `getProjectBillingInfo` (Cloud Billing access-control table); Project Billing Manager does not include it |
+| same | `roles/run.invoker` on the **function only** | the function | the Eventarc trigger delivers to it (granted by `deploy.sh`) |
+| `photo-screening-staging@…` | `roles/serviceusage.serviceUsageConsumer` | project | Vision calls charged to this project (quota project) |
+| Vercel's workload principal | `roles/iam.workloadIdentityUser` on `photo-screening-staging@…` **only** | that account | **not yet**: §6, after spending protection is armed |
+
+**Never grant:**
+- Billing Account Administrator: Google's sample uses it, and it can unlink **any** project on the account;
+- Owner or Editor on anything;
+- any role on the CourtBook project;
+- a service-account key.
+
+To remove an extra role found by `check.sh`:
+
 ```bash
-gcloud billing accounts list
-export PROJECT_ID=THE_SCREENING_PROJECT_ID
-export PROJECT_NUMBER=ITS_NUMBER
-export BILLING_ACCOUNT=THE_ACCOUNT_ID
-export COURTBOOK_PROJECT=THE_COURTBOOK_PROJECT_ID
-export REGION=europe-west1
-gcloud billing projects list --billing-account="$BILLING_ACCOUNT" --format="table(projectId, billingEnabled)"
-gcloud billing projects describe "$COURTBOOK_PROJECT" --format="value(billingAccountName, billingEnabled)"
+gcloud projects remove-iam-policy-binding matchslot-photo-screening \
+  --member=serviceAccount:<ACCOUNT> --role=<ROLE>
 ```
-You should see:
-- the trial account, **open**;
-- under it, **only** the screening project, `billingEnabled True`;
-- for CourtBook, either an empty billing account with `False`, or a **different** account.
 
-**If CourtBook is linked to the same billing account, stop and tell Main.** The design still cannot touch it (see
-step 8), but Main then adds one more safeguard first: the billing-link lock in 8.5.
+## 4. Deploy in dry-run mode (configuration; needs Paul's approval)
 
-Cloud Shell forgets the variables when it closes. Re-run the `export` lines before each later step.
-
-## Step 1. Make the budget measure cost before credits (configuration)
-
-Console → **Billing** → **Budgets & alerts** → the 100 SEK budget → **Edit**.
-
-1. **Scope:**
-   - Projects: **only** the screening project.
-   - Services: **all services**, so the cut-off function's own tiny cost counts too.
-   - **Savings** (older consoles: **Credits**): **untick every box**, including the free-trial or promotional credit.
-     The progress bar should now show the cost before credits.
-2. **Amount:** keep **100 SEK**, "Specified amount", monthly.
-3. **Actions:**
-   - Keep 50 %, 90 % and 100 % on **Actual**.
-   - Add **100 % on Forecasted**: an early e-mail when the month is heading over the amount.
-   - Keep "Email alerts to billing admins and users".
-   - Leave "Connect a Pub/Sub topic" for step 2.3.
-4. **Save.**
-
-## Step 2. Topic and connection (configuration)
-
-**2.1 APIs** (in the screening project only):
 ```bash
-gcloud services enable cloudbilling.googleapis.com pubsub.googleapis.com cloudfunctions.googleapis.com \
-  run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com eventarc.googleapis.com \
-  logging.googleapis.com --project="$PROJECT_ID"
+git clone https://github.com/paulsaad/courtbook && cd courtbook && git checkout <REVIEWED_COMMIT>
+gcloud config set project matchslot-photo-screening
+bash ops/gcp/billing-cutoff/deploy.sh <REVIEWED_COMMIT> <BILLING_ACCOUNT_ID>
 ```
-You should see "Operation … finished successfully".
 
-**2.2 Topic:**
+The script stops at the first failed precondition:
+- the checkout is exactly the reviewed commit, with no local change;
+- the tests pass;
+- gcloud points at the right project, and its number matches;
+- the identity exists, has no key, and has **exactly** the two roles;
+- the topic exists;
+- the project is linked to that billing account;
+- the budget publishes to the topic, and its amount is `100 SEK`.
+
+It then deploys:
+- gen2, Node 22, 256 MiB, 0.167 CPU, 60 s, concurrency 1, 0–1 instances, retry on, no public access;
+- env `DRY_RUN=true`;
+- the commit as a label.
+
+It never deploys anywhere else. **It replaces the console editor**: no copying of files.
+
+## 5. Dry-run tests (each publishes a synthetic message; billing is not changed)
+
 ```bash
-gcloud pubsub topics create billing-alerts --project="$PROJECT_ID"
+P=matchslot-photo-screening; B=0e086c2c-cedd-42fe-b1ea-3771627a86c4; A=<BILLING_ACCOUNT_ID>
+now=$(date -u +%Y-%m-01T08:00:00Z)
+send() { gcloud pubsub topics publish matchslot-budget-alerts --project=$P \
+  --attribute=budgetId=$B,billingAccountId=$A,schemaVersion=1.0 \
+  --message="{\"budgetDisplayName\":\"test\",\"costAmount\":$1,\"budgetAmount\":100,\"currencyCode\":\"SEK\",\"costIntervalStart\":\"$now\",\"budgetAmountType\":\"SPECIFIED_AMOUNT\"}"; }
+send 10      # expect log: action none, below_budget
+send 100     # expect log: result dry_run_would_disable
+send 250     # expect log: result dry_run_would_disable
+gcloud logging read 'resource.type="cloud_run_revision" AND jsonPayload.component="billing-cutoff"' --project=$P --limit=10 --format=json
 ```
-You should see "Created topic [projects/…/topics/billing-alerts]".
 
-**2.3 Connect it to the budget.**
-1. Edit the budget → **Actions** → tick **Connect a Pub/Sub topic to this budget**.
-2. Choose the screening project, then `billing-alerts`. If the console offers to grant the budget permission to
-   publish, accept.
-3. Save, then reopen the budget: **Manage notifications** shows the **budget ID**.
-4. In Cloud Shell:
-   ```bash
-   export BUDGET_ID=THE_BUDGET_ID
+Pass:
+- three log lines with the expected results;
+- billing still enabled (`gcloud billing projects describe $P`);
+- Google's own status messages produce `none` lines several times a day.
+
+## 6. Real disconnection on a disposable project (drill; prepared, **not authorized tonight**)
+
+**Purpose.** Prove that the permission is enough to unlink a real project, without risking the screening project and
+without relaxing production's guards.
+
+**Steps.**
+1. Paul creates `matchslot-cutoff-drill-<4–12 lowercase letters or digits>`.
+2. Link it to the trial account and enable Cloud Billing and Cloud Functions.
+3. Give it a budget of **1 SEK** connected to a topic in that project.
+4. Give a dedicated drill identity in it Project Billing Manager and Browser on that project.
+5. Deploy from the same commit with drill settings:
+
+   ```
+   CUTOFF_MODE=drill
+   TARGET_PROJECT=matchslot-cutoff-drill-…
+   DRILL_BUDGET_AMOUNT=1
+   DRILL_CURRENCY=SEK
+   DRY_RUN=false
    ```
 
-## Step 3. The two service accounts and their only roles (configuration)
+6. Publish one message with `costAmount` 2.
+7. Expect `billing_disabled`, and billing off for that project only.
+8. Delete the drill project.
+
+**Why production is untouched.**
+- Drill mode accepts only `matchslot-cutoff-drill-*` targets.
+- The function acts only on the project it runs in.
+- So a drill deployment cannot touch the real project, and the production checks are unchanged.
+
+## 7. Arm (configuration; needs its own authorization)
 
 ```bash
-gcloud iam service-accounts create billing-cutoff \
-  --display-name="Billing cut-off (photo screening only)" --project="$PROJECT_ID"
-gcloud iam service-accounts create billing-cutoff-trigger \
-  --display-name="Billing cut-off trigger" --project="$PROJECT_ID"
-gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member="serviceAccount:billing-cutoff@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/billing.projectManager --condition=None
+bash ops/gcp/billing-cutoff/deploy.sh <REVIEWED_COMMIT> <BILLING_ACCOUNT_ID> --arm 'arm billing cut-off on matchslot-photo-screening'
 ```
-You should see two "Created service account" lines and the updated policy.
 
-**Grant nothing else to either account.** In particular:
-- no role on the billing account;
-- no role on the CourtBook project;
-- no Owner or Editor;
-- no keys.
+- The same preconditions apply, then `DRY_RUN=false`.
+- Verify: `send 10` → `none`. **Do not** send ≥ 100 on the real project: §6 proved the unlink.
 
-## Step 4. Deploy the function, in dry-run mode (configuration)
+## 8. Proof that the cut-off cannot affect CourtBook
 
-The code is in the public repository at a fixed commit. It has been reviewed and tested, and has never been deployed:
-`ops/gcp/billing-cutoff/` (`decide.js`, `index.js`, 10 tests).
+1. The code: the target is fixed to `matchslot-photo-screening` and must be the function's own project (tests).
+2. IAM: the identity holds billing rights on `matchslot-photo-screening` only (`check.sh` prints them).
+3. Billing: unlinking one project does not touch any other project's link, even on the same billing account.
+4. Read-only confirmation after any cut-off:
 
-What it does with each message:
-- **another budget's ID:** ignored;
-- **cost below the amount:** nothing;
-- **cost at or above the amount:** unlinks billing from `TARGET_PROJECT`. That project is fixed at deployment and is
-  **never** read from the message;
-- **`DRY_RUN=true`:** it only logs what it would do.
+   ```bash
+   gcloud billing projects describe <COURTBOOK_PROJECT>
+   ```
+
+   It must be unchanged.
+
+## 9. Spend before credits, alerts and the default subscription
+
+- The budget already measures **cost before credits** ("credits excluded"). So during the trial it sees the real
+  spend, not about 0.
+- **100 % forecast alert** (optional): an earlier e-mail when Google *forecasts* 100. The cut-off ignores forecasts by
+  design: it acts on actual cost only (`alertThresholdExceeded` and `forecastThresholdExceeded` are not used).
+- **Default subscription `matchslot-budget-alerts-sub`.**
+  - The Eventarc trigger creates its own subscription.
+  - The default one has no reader, so it keeps every status message (several a day) for its retention period, 7 days.
+  - It is harmless and costs nothing at this volume, but it is confusing. Proposal: delete it **after** §4, once the
+    trigger's own subscription is listed. Not done without Paul's approval.
+- **Monitoring.** A log-based alert on `jsonPayload.component="billing-cutoff" AND jsonPayload.result=("billing_disabled" OR "error_permanent" OR "error_transient")`,
+  e-mailing Paul. It is free (Cloud Logging and Monitoring free tier).
+
+## 10. Vision quotas: why the console refused, and the commands
+
+**Cause (Google documentation, Cloud Quotas "Known issues").** The console cannot process quota adjustments for a
+quota with **no prior usage**. The API and `gcloud` can. Paul's project has never called Vision, so every Vision quota
+showed as not adjustable. A quota can also be truly fixed (`isFixed`). `check.sh` prints `isFixed` per quota id, which
+settles that.
+
+**Reduction** (a decrease takes effect immediately; it needs `--allow-high-percentage-quota-decrease` because it cuts
+more than 10 %, and a contact e-mail). Configuration, not run tonight:
 
 ```bash
-cd ~ && rm -rf courtbook && git clone -q https://github.com/paulsaad/courtbook.git && cd courtbook \
-  && git checkout -q d9865b8684f40229752e2539685e608c49af108c && git log -1 --format=%H
-```
-You should see exactly `d9865b8684f40229752e2539685e608c49af108c`. If not, stop.
-
-```bash
-gcloud functions deploy billing-cutoff --project="$PROJECT_ID" --region="$REGION" --gen2 --runtime=nodejs22 \
-  --source=ops/gcp/billing-cutoff --entry-point=stopBilling --trigger-topic=billing-alerts \
-  --service-account="billing-cutoff@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --trigger-service-account="billing-cutoff-trigger@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --max-instances=1 --memory=256Mi --timeout=60s \
-  --set-env-vars="TARGET_PROJECT=${PROJECT_ID},EXPECTED_BUDGET_ID=${BUDGET_ID},DRY_RUN=true"
-gcloud functions add-invoker-policy-binding billing-cutoff --region="$REGION" --project="$PROJECT_ID" \
-  --member="serviceAccount:billing-cutoff-trigger@${PROJECT_ID}.iam.gserviceaccount.com"
-```
-You should see `state: ACTIVE` after a few minutes.
-
-If the deploy fails, send Main the **last error line**. Do not grant roles to fix it. New projects sometimes need a
-build permission, and Main will name the exact one.
-
-## Step 5. Tests in dry-run mode (each publishes a synthetic message; nothing is changed)
-
-After each test, wait about a minute, then read the log:
-```bash
-gcloud functions logs read billing-cutoff --region="$REGION" --project="$PROJECT_ID" --limit=5
+gcloud beta quotas info list --service=vision.googleapis.com --project=matchslot-photo-screening \
+  --format='table(quotaId,isFixed,refreshInterval,dimensionsInfos[0].details.value)'   # read-only: find the ids
+gcloud beta quotas preferences create --service=vision.googleapis.com --project=matchslot-photo-screening \
+  --preference-id=matchslot-vision-rpm --quota-id=<REQUESTS_PER_MINUTE_QUOTA_ID> --preferred-value=10 \
+  --allow-high-percentage-quota-decrease --email=<PAUL_EMAIL> \
+  --justification="Cap screening misuse: one image, one feature per request"
 ```
 
-| Test | Command | Log should show |
+- Repeat for the SafeSearch-specific per-minute quota, and for every other feature quota we do not use: face, label,
+  text, document text, landmark, logo, object localization, web, image properties, crop hints, product search,
+  asynchronous batch.
+- Set the unused features to the lowest value Google accepts (0 if allowed).
+- Verify with `gcloud beta quotas preferences describe` and `gcloud beta quotas info describe`.
+- **If a quota is fixed**, it cannot be lowered. The protection is then §11's other layers.
+
+## 11. Cost exposure (Vision SafeSearch, Google's list price)
+
+Price: the first 1,000 units a month are free; after that **$1.50 per 1,000** (units 1,001–5,000,000). A unit is one
+image × one feature. Our call is one image, SafeSearch only, so one unit per screening. Conversions use about 10.5 SEK
+to the dollar (an assumption; Google bills the trial in SEK).
+
+| Case | Units | Cost |
 |---|---|---|
-| T1 over budget | `gcloud pubsub topics publish billing-alerts --project="$PROJECT_ID" --attribute="budgetId=${BUDGET_ID},schemaVersion=1.0" --message='{"budgetDisplayName":"TEST","costAmount":150,"budgetAmount":100,"currencyCode":"SEK","costIntervalStart":"2026-12-01T00:00:00Z","budgetAmountType":"SPECIFIED_AMOUNT"}'` | `"result":"dry_run_would_disable"` with your project ID |
-| T2 another budget | the same, with `budgetId=not-ours` | `"why":"other_budget"` |
-| T3 below budget | the same as T1 with `"costAmount":10` | `"why":"below_budget"` |
-| T4 real messages | nothing to send: wait some hours | entries with `"why":"below_budget"` and a cost near 0. These come from **Google's budget itself**, which proves the chain budget → topic → function |
+| Pilot, a few hundred screenings a month | under 1,000 | **0** |
+| Our application cap, 500 a day, every day | 15,000 a month | about $21 a month (about 220 SEK). The 100 SEK cut-off fires first, at about 7,300 screenings in a month |
+| Misuse at default quotas, 1,800 requests a minute × up to 16 images each | up to 28,800 a minute | up to about $43 a minute |
+| Misuse at 10 requests a minute × 16 images | 160 a minute | about $0.24 a minute, about $346 a day |
+| Misuse at 10 requests a minute × 1 image | 10 a minute | about $21.6 a day |
 
-After T1:
-```bash
-gcloud billing projects describe "$PROJECT_ID" --format="value(billingEnabled)"
-```
-It must still say `True`.
+**During delayed reporting.**
+- Budget data can lag hours, up to about a day; Google says the cut-off does not guarantee staying within budget.
+- So the overshoot is about the misuse rate × the reporting delay: a few hundred dollars at 10 requests a minute, much
+  more at default quotas. **That is why the quota reduction matters.**
 
-## Step 6. The real cut-off, on a throwaway project (configuration; proves the permission is enough)
+**Free trial.**
+- Nothing is charged to the card until Paul upgrades. During the trial the worst case is losing the trial credit
+  (about 3,061 SEK); Google then stops the project, and screening fails closed.
+- **Do not upgrade as a workaround.** Upgrade only when uploads go live, after §10.
 
-This proves the one thing a dry run cannot: that Project Billing Manager on the project alone is enough to unlink it.
-It runs on a separate, empty project, so the screening project is never cut off by a test.
+**Residual risk after keyless authentication.**
+- Only code running in an authorized Vercel deployment can mint a token.
+- The application's 500-a-day cap does **not** bind such code if it is compromised: it can call Google directly.
+- The bounds are then the Google quotas (§10), the cut-off (§2–§7), and the trial credit.
 
-```bash
-export REAL_PROJECT_ID="$PROJECT_ID"
-export PROJECT_ID="matchslot-cutoff-test-$((RANDOM % 9000 + 1000))"
-gcloud projects create "$PROJECT_ID" --name="cut-off test (delete after)"
-gcloud billing projects link "$PROJECT_ID" --billing-account="$BILLING_ACCOUNT"
-export BUDGET_ID=T5-synthetic
-```
+## 12. When the cut-off fires (incident procedure)
 
-Then repeat **2.1, 2.2, 3 and 4** exactly as written, with two changes:
-- skip 2.3 (no real budget is needed);
-- in the deploy line, write `DRY_RUN=false` instead of `DRY_RUN=true`.
+1. **Detection:**
+   - the log-based alert e-mail (§9);
+   - the budget e-mails;
+   - the website's photo upload answers "screening unavailable" (fails closed; nothing is published);
+   - `check.sh` shows `billingEnabled False`.
+2. **Record:** the log line holds the cost, budget, currency, period and result. Paul copies it into the incident note.
+3. **Decide:** is the spend real misuse? Check the Vision request metrics in the console (APIs & Services → Vision →
+   Metrics). If yes, stop it first: revoke the impersonation grant (§6 of `VISION-AUTH.md`) and lower the quotas.
+4. **Restore billing (Paul only, by hand):**
 
-Then publish T1, read the log, and check every project:
-```bash
-gcloud billing projects describe "$PROJECT_ID" --format="value(billingEnabled)"
-gcloud billing projects describe "$REAL_PROJECT_ID" --format="value(billingEnabled)"
-gcloud billing projects describe "$COURTBOOK_PROJECT" --format="value(billingAccountName, billingEnabled)"
-```
-Expected:
-- the log shows `"result":"billing_disabled"`;
-- the test project: **False**;
-- the screening project: still **True**;
-- CourtBook: **unchanged** from step 0.2.
+   ```bash
+   gcloud billing projects link matchslot-photo-screening --billing-account=<BILLING_ACCOUNT_ID>
+   ```
 
-Then remove the test project and restore the variables:
-```bash
-gcloud projects delete "$PROJECT_ID"
-export PROJECT_ID="$REAL_PROJECT_ID"
-```
+   The function never re-enables billing.
+5. **Avoid an immediate re-cut.** The current period's cost is still ≥ 100 SEK, and Google keeps reporting it. Redeploy
+   with that period ignored:
 
-**If the log shows `PERMISSION_DENIED` instead:** send Main the line. The fallback is **Billing Account User** on
-the billing account. That role can only **link** projects; combined with Project Billing Manager on the screening
-project alone, it still cannot change any other project. **Never** Billing Account Administrator.
+   ```bash
+   gcloud functions deploy matchslot-billing-cutoff --gen2 --project=matchslot-photo-screening --region=europe-west1 \
+     --update-env-vars=RESUME_PERIOD=<the costIntervalStart from the log line>
+   ```
 
-## Step 7. Arm it (configuration)
+   The cut-off is then off for the rest of that period: the budget e-mails remain. It resumes automatically the next
+   period. To keep it on, raise the budget instead. That is a reviewed code change, because production pins 100 SEK.
+6. **Verify screening:** one upload on staging is screened and published, and the function logs `resumed_period` lines.
+7. **Recreate?** Unlinking billing stops services, and Google may eventually delete resources. Re-deploy the function
+   with `deploy.sh` if `gcloud functions describe` shows it missing. The service accounts, pool, provider, topic and
+   budget are free resources and survive.
 
-Re-run the step 4 deploy block for the screening project (variables restored, `BUDGET_ID` = the real budget ID), with
-`DRY_RUN=false`. Then repeat **T3** only: the log shows `below_budget`.
-
-Do **not** repeat T1 once armed: it would really cut off the screening project.
-
-## Step 8. Proof that the cut-off cannot affect CourtBook (read-only checks)
-
-| # | Check | Expected |
-|---|---|---|
-| 8.1 | `gcloud billing projects list --billing-account="$BILLING_ACCOUNT"` | only the screening project (step 0.2) |
-| 8.2 | `gcloud projects get-iam-policy "$COURTBOOK_PROJECT" --format=json \| grep -c "billing-cutoff\|photo-screening"` | `0` |
-| 8.3 | `gcloud billing accounts get-iam-policy "$BILLING_ACCOUNT" --format=json \| grep -c "billing-cutoff\|photo-screening"` | `0` |
-| 8.4 | Console → **IAM & Admin → Policy Troubleshooter**:<br>• principal `billing-cutoff@<PROJECT_ID>.iam.gserviceaccount.com`;<br>• resource `//cloudresourcemanager.googleapis.com/projects/<COURTBOOK_PROJECT>`;<br>• permission `resourcemanager.projects.deleteBillingAssignment` | **access denied** |
-| 8.5 | **Only if CourtBook shares the billing account (0.2):** Billing → Account management → CourtBook → **lock the billing link**. A locked link cannot be removed by anyone until it is unlocked | the lock icon shown |
-| 8.6 | `gcloud functions describe billing-cutoff --region="$REGION" --project="$PROJECT_ID" --format="value(serviceConfig.environmentVariables)"` | `TARGET_PROJECT` is the screening project; `DRY_RUN` is `false` |
-
-Why this holds:
-- The function's identity has **one** role, Project Billing Manager, on **one** project (8.2–8.4).
-- Its code acts only on `TARGET_PROJECT`, fixed at deployment (8.6).
-- The budget watches only the screening project.
-- So no message, and no bug in the code, can change billing on CourtBook.
-
-## Step 9. Vision API, quotas and credentials (configuration; after steps 1–8)
-
-**9.1 Enable Vision, then lower its quotas at once.** Quotas can only be lowered once the API is enabled. With no
-credential yet, nothing can call it except Paul's own account.
-```bash
-gcloud services enable vision.googleapis.com --project="$PROJECT_ID"
-```
-Then: Console → **IAM & Admin → Quotas & system limits** → filter **Service: Cloud Vision API**. For each row below,
-tick it → **Edit quotas** → new value → **Submit**. The free trial forbids raising quotas, not lowering them.
-
-| Quota | Default | New value |
-|---|---|---|
-| Requests per minute (except request types listed below) | 1,800 | **10**, or the lowest accepted |
-| Any "per minute per user" variant, if listed | — | **10** |
-| Label detection requests per minute | 1,800 | **0**, or the lowest accepted |
-| Text detection requests per minute | 1,800 | **0**, or the lowest accepted |
-| Asynchronous image annotation: images in processing | 8,000 | **0**, or the lowest accepted |
-| Asynchronous document text detection: pages in processing | 10,000 | **0**, or the lowest accepted |
-| Celebrity recognition requests per minute | 0 | leave at 0 |
-
-Send Main the values the console accepted.
-
-**9.2 Credentials: Workload Identity Federation, with no key anywhere** (`VISION-AUTH.md` option D, the recommended
-choice). Find the team slug in Vercel: Team Settings → General → **Team URL** (the part after `vercel.com/`).
-```bash
-export VERCEL_TEAM=THE_TEAM_SLUG
-export SUBJECT="owner:${VERCEL_TEAM}:project:courtbook-staging:environment:preview"
-gcloud services enable iamcredentials.googleapis.com sts.googleapis.com --project="$PROJECT_ID"
-gcloud iam workload-identity-pools create vercel --location=global --display-name="Vercel" --project="$PROJECT_ID"
-gcloud iam workload-identity-pools providers create-oidc vercel --location=global --workload-identity-pool=vercel \
-  --issuer-uri="https://oidc.vercel.com/${VERCEL_TEAM}" --allowed-audiences="https://vercel.com/${VERCEL_TEAM}" \
-  --attribute-mapping="google.subject=assertion.sub" \
-  --attribute-condition="assertion.sub == '${SUBJECT}'" --project="$PROJECT_ID"
-gcloud iam service-accounts create photo-screening-staging \
-  --display-name="Photo screening (staging)" --project="$PROJECT_ID"
-gcloud projects add-iam-policy-binding "$PROJECT_ID" \
-  --member="serviceAccount:photo-screening-staging@${PROJECT_ID}.iam.gserviceaccount.com" \
-  --role=roles/serviceusage.serviceUsageConsumer --condition=None
-gcloud iam service-accounts add-iam-policy-binding \
-  "photo-screening-staging@${PROJECT_ID}.iam.gserviceaccount.com" --project="$PROJECT_ID" \
-  --role=roles/iam.workloadIdentityUser \
-  --member="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/vercel/subject/${SUBJECT}"
-```
-
-**9.3 Proof that no stored credential exists (read-only):**
-```bash
-gcloud iam service-accounts keys list --iam-account="photo-screening-staging@${PROJECT_ID}.iam.gserviceaccount.com" --managed-by=user
-gcloud iam service-accounts keys list --iam-account="billing-cutoff@${PROJECT_ID}.iam.gserviceaccount.com" --managed-by=user
-gcloud services api-keys list --project="$PROJECT_ID"
-```
-Each should list **0 items**.
-
-**Fallback, only if federation cannot be made to work** (`VISION-CONFIG.md` step 4):
-- an API key restricted to the **Cloud Vision API** only;
-- stored only as a Sensitive Vercel variable for `staging-web` Preview;
-- never pasted in chat.
-
-An IP restriction is not possible, because Vercel has no fixed addresses. That is why federation is preferred.
-
-The Vercel side (OIDC issuer mode, the four `GCP_*` variables on `staging-web` only) is **staging configuration**, a
-separate approval: plan §7, F3.
-
-## Step 10. Watching spend before credits, during the trial
-
-| What | Where | Shows |
-|---|---|---|
-| The budget (after step 1) | Billing → Budgets & alerts | the month's cost **before** credits against 100 SEK. Alerts and the cut-off act on this figure, so they work during the trial |
-| Cost by service and SKU | Billing → **Reports** → Projects: the screening project → **Savings/Credits: untick all** → Group by: SKU | what each item would cost without the trial credit |
-| Vision requests (minutes, not hours) | APIs & Services → **Cloud Vision API → Metrics** | requests, errors, latency; **by credential** once federation is used. While uploads are paused this must stay at **0** |
-| The cut-off's decisions | `gcloud functions logs read billing-cutoff …` (step 5) | each budget message and what was done |
-
-Optional:
-- a Cloud Monitoring alert on the Vision request count (for example, more than 600 in a day), which arrives in
-  minutes rather than with billing's delay;
-- Main prepares its exact steps if wanted.
-
-## Who holds what, when done
-
-| Principal | Role | On |
-|---|---|---|
-| Paul | Owner; Billing Account Administrator (the trial's creator) | the screening project; the trial billing account |
-| `billing-cutoff@…` (function) | **Project Billing Manager** | the screening project only |
-| `billing-cutoff-trigger@…` | **Cloud Run Invoker** | the `billing-cutoff` function only |
-| Google's budget service | Pub/Sub Publisher (granted by the console at 2.3) | the `billing-alerts` topic |
-| `photo-screening-staging@…` | **Service Usage Consumer** | the screening project only |
-| Vercel `courtbook-staging` Preview deployments | **Workload Identity User** | the `photo-screening-staging` account only |
-
-No service account key and no API key exist.
-
-The project's default compute service account may exist with Editor. It is confined to the screening project, is not
-used to run anything here, and is left alone: removing it can break builds.
-
-## Re-enabling after a cut-off (Paul)
-
-1. Find out why it fired: the function log (step 5), Vision metrics by credential, and Sentry codes.
-2. Fix the cause.
-3. Re-link billing: Billing → **Account management** → link the screening project.
-4. Keep uploads paused until a staging test upload passes.
-
-Google warns that resources may have been deleted meanwhile. If the function is gone, repeat step 4.
+**The 100 SEK budget is not a hard limit.** Reporting delay allows overshoot (§11). The only hard limits are the quotas
+and, during the trial, the credit.
