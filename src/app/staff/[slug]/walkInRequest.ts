@@ -17,25 +17,28 @@ export function requestFor(pending: Pending, w: WalkIn, newId: () => string = ()
 }
 
 type Res = { data: unknown; error: { message: string; code?: string } | null };
-type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<Res>;
+/**
+ * The three calls, written at the call site with literal function names and argument objects (the website ↔ database
+ * stage-compatibility check reads them from the source): staff_book_req (with p_request), staff_book, desk_request_outcome.
+ */
+export type DeskCalls = { bookReq: () => PromiseLike<Res>; bookOld: () => PromiseLike<Res>; outcome: () => PromiseLike<Res> };
 export type Booked = Res & { replayed?: boolean; legacy?: boolean };
 
 /**
  * Book through staff_book_req; where the database predates 0128 (the function does not exist: PostgREST PGRST202),
  * fall back to the old staff_book, so the website may be deployed before or after the migration.
  */
-export async function bookWalkIn(rpc: Rpc, w: WalkIn, requestId: string): Promise<Booked> {
-  const args = { p_club: w.club, p_court: w.court, p_start: w.start, p_end: w.end, p_name: w.name, p_phone: w.phone || null };
-  const r = await rpc("staff_book_req", { ...args, p_request: requestId });
-  if (r.error?.code === "PGRST202") return { ...(await rpc("staff_book", args)), legacy: true };
+export async function bookWalkIn(c: Pick<DeskCalls, "bookReq" | "bookOld">): Promise<Booked> {
+  const r = await c.bookReq();
+  if (r.error?.code === "PGRST202") return { ...(await c.bookOld()), legacy: true };
   const row = Array.isArray(r.data) ? (r.data[0] as { replayed?: boolean } | undefined) : undefined;
   return { ...r, replayed: row?.replayed === true };
 }
 
 /** After a lost answer: did THIS submission land? true / false / null (could not check). Never another desk's booking. */
-export async function requestLanded(rpc: Rpc, club: string, requestId: string): Promise<boolean | null> {
+export async function requestLanded(outcome: DeskCalls["outcome"]): Promise<boolean | null> {
   let r: Res;
-  try { r = await rpc("desk_request_outcome", { p_club: club, p_request: requestId }); } catch { return null; }
+  try { r = await outcome(); } catch { return null; }
   if (r.error?.code === "PGRST202") return null;          // before 0128: unknown
   if (r.error || !Array.isArray(r.data)) return null;
   return r.data.length > 0;

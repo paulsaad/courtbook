@@ -649,13 +649,18 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                   walkInReq.current = req;
                   let legacy = false, replayed = false;
                   return run(async () => {
-                    const r = await bookWalkIn((fn, a) => createClient().rpc(fn as "staff_book", a as never) as unknown as PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>, wi, req.id);
+                    const db = createClient();
+                    type R = PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
+                    const r = await bookWalkIn({
+                      bookReq: () => db.rpc("staff_book_req", { p_club: club.id, p_court: courtId, p_start: s0, p_end: e0, p_name: name, p_phone: phone || null, p_request: req.id }) as unknown as R,
+                      bookOld: () => db.rpc("staff_book", { p_club: club.id, p_court: courtId, p_start: s0, p_end: e0, p_name: name, p_phone: phone || null }) as unknown as R,
+                    });
                     legacy = !!r.legacy; replayed = !!r.replayed;
                     if (!r.error) walkInReq.current = null;
                     return r;
                   }, (m) => { if (m === "request_conflict") { walkInReq.current = null; return REQUEST_CONFLICT; } return friendlyError(m); }, {
                     find: (db) => legacy ? landed.walkIn(db, courtId, s0, e0, name)
-                      : requestLanded((fn, a) => db.rpc(fn as "desk_request_outcome", a) as PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>, club.id, req.id),
+                      : requestLanded(() => db.rpc("desk_request_outcome", { p_club: club.id, p_request: req.id }) as PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>),
                     get mine() { return !legacy; },
                     shows: `a booking for ${name.trim()} on ${anyCourtName(courtId)} at ${hhmm(s0, club.timezone)}`,
                   }).then(() => { if (replayed) setNotice(ALREADY_SAVED); });

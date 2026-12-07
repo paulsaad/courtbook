@@ -96,7 +96,7 @@ control() {   # journey, function to take away, step that must fail (a fresh new
   else echo "CONTROL $1 NOT CAUGHT: the journey did not fail at $3 without $2"; exit 1; fi
 }
 if [ "${WITH_CONTROL:-}" = 1 ]; then
-  control staff_calendar staff_book S2a
+  control staff_calendar staff_book_req S2a   # 0128: the desk books through staff_book_req (staff_book only before 0128)
   control player_booking book_at_desk P4a
   control games join_match G2
   control read_rules mark_notices_read_v R2
