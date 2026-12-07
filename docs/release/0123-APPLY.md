@@ -30,7 +30,30 @@ Answers Paul's assignment of 7 Dec, §10. Each item is reproduced in `supabase/t
 - The worker reports `confirmationsMissed` once for each newly recorded batch.
 - `booking_confirmation_health().missed_7d` counts them (V3, V3b).
 
-**Proposed for review (not implemented): drop the 2-minute grace.**
+**Grace period: investigated 7 Dec (§4), proposal in its own draft PR (`proposal/0123-immediate-recovery`).**
+
+Measured on the final database (0123–0126) by `supabase/tests/confirmations/grace.sh` (#315), at 0 s, 15 s and the
+approved 2 minutes:
+
+| | 0 s | 15 s | 2 min |
+|---|---|---|---|
+| booking starting in 90 s, both paths failed | recovered at once | recovered after 15 s | **never; recorded missed** |
+| desk booking for a player starting in 30 s | recovered at once | **never** (worker every 15 min, poll 30 s) | **never** |
+| ordinary owed booking | at once | after 15 s | after 2 min |
+| queue owns a failed notice (pending) | untouched | untouched | untouched |
+| delivery racing recovery; cancellation racing recovery; six workers; 60 rapid count reads; repeat after success | one confirmation, none after cancellation | same | same |
+| recovery query with nothing owed | about 0.45–0.6 ms | same | same |
+
+Why there is no race to protect against: the commit path writes the ledger row, and on failure the queue row, inside
+the booking's own transaction (a deferred trigger at commit). Nobody else can see the booking before both exist. A
+queued confirmation is excluded from recovery while it is pending (`confirmation_owed`), and the ledger's primary key
+admits exactly one writer. The candidate query runs on every count read whatever the grace, so removing it adds no
+queries; it adds row locks only for bookings that really are owed (both paths failed), which is rare.
+
+**Recommendation: no grace** (remove the condition in recovery, the health count and the missed report). Not applied
+to the reviewed 0123 until approved.
+
+**Earlier note (6 Dec): drop the 2-minute grace.**
 - The commit path and the queue write happen **inside the booking's own transaction**. When recovery can see the booking
   committed, those paths have already either written the ledger, queued the confirmation (excluded from recovery while
   pending), or failed.

@@ -276,8 +276,8 @@ revoke all on function notice_outbox_try(notice_outbox) from public, anon, authe
 -- ------------------------------------------------------------------------------------------------------- path 3: recovery
 -- ONE booking per call (each call is its own short transaction). Returns the booking confirmed, or null when there is
 -- nothing to recover now. p_profile: only that player's bookings (the player's own count read). Owed = confirmed now,
--- a player, starts in the future, created in the last 14 days and over 2 minutes ago (the commit and queue paths go
--- first), no ledger row, not in the baseline, no pending queued confirmation, the player's account not closing.
+-- a player, starts in the future, created in the last 14 days (no grace: the commit and queue paths run inside the
+-- booking's own transaction, so a booking that commits without either is owed at once; proposal 7 Dec), no ledger row, not in the baseline, no pending queued confirmation, the player's account not closing.
 -- The one definition of "owed" beyond the booking's own columns, shared by recovery and the health check so the two
 -- never disagree: no ledger row, not in the baseline, no confirmation waiting in the queue, the account not closing.
 create or replace function confirmation_owed(p_booking uuid, p_player uuid) returns boolean
@@ -300,7 +300,7 @@ begin
     select b.id into v
       from bookings b
      where b.status = 'confirmed' and b.player_id is not null and (p_profile is null or b.player_id = p_profile)
-       and b.start_at > now() and b.created_at > now() - interval '14 days' and b.created_at < now() - interval '2 minutes'
+       and b.start_at > now() and b.created_at > now() - interval '14 days'
        and confirmation_owed(b.id, b.player_id)
        and not exists (select 1 from confirmation_recovery_backoff k where k.booking_id = b.id and k.next_at > now())
      order by b.created_at
@@ -356,7 +356,7 @@ begin
   select count(*) into queued_pending from notice_outbox where source = 'booking' and kind = 'booking_confirmed' and status = 'pending';
   select count(*) into owed_now from bookings b
    where b.status = 'confirmed' and b.player_id is not null and b.start_at > now() and b.created_at > now() - interval '14 days'
-     and b.created_at < now() - interval '2 minutes' and confirmation_owed(b.id, b.player_id);
+     and confirmation_owed(b.id, b.player_id);
   select count(*) into backing_off from confirmation_recovery_backoff where next_at > now();
   select count(*) into missed_7d from confirmation_missed where noted_at > now() - interval '7 days';
 end $$;
@@ -374,7 +374,7 @@ begin
   select b.id, case when b.start_at <= now() then 'started' else 'past_window' end
     from bookings b
    where b.status = 'confirmed' and b.player_id is not null
-     and b.created_at > now() - interval '30 days' and b.created_at < now() - interval '2 minutes'
+     and b.created_at > now() - interval '30 days'
      and (b.start_at <= now() or b.created_at <= now() - interval '14 days')
      and confirmation_owed(b.id, b.player_id)
   on conflict (booking_id) do nothing;
