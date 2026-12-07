@@ -116,7 +116,9 @@ insert into t values
 -- server context (no signed-in user, e.g. a sweeper or the service key): unaffected
 insert into t
   select 'D9 hidden: a server-side write at the demo club is not refused',
-         (select count(*) = 1 from bookings b where b.club_id = pg_temp.demo() and b.guest_name = 'Walk-in'), '';
+         -- 8 Dec: the walk-in D8 made (its slot), not every 'Walk-in' at the demo club: courtbook_test also holds run.sh's
+         (select count(*) = 1 from bookings b where b.club_id = pg_temp.demo() and b.guest_name = 'Walk-in' and b.start_at = pg_temp.at(pg_temp.demo(), 9)),
+         (select count(*)::text || ' Walk-in rows at the demo club' from bookings b where b.club_id = pg_temp.demo() and b.guest_name = 'Walk-in');
 do $$ begin
   perform set_config('request.jwt.claim.sub', '', true);
   update bookings set end_at = end_at where club_id = (select id from clubs where slug = 'batroun') and guest_name = 'Walk-in';

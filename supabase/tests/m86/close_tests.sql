@@ -109,6 +109,7 @@ insert into player_levels (profile_id, sport, level) values (pg_temp.u(1), 'pade
 insert into reports (id, reporter_id, target_kind, profile_id, target_key, reason, legal_hold)
 values (pg_temp.u(401), pg_temp.u(2), 'player', pg_temp.u(5), pg_temp.u(5), 'danger', true);
 insert into coaches (id, profile_id, sports, active) values (pg_temp.u(406), pg_temp.u(6), '{padel}', true);
+set constraints all immediate;   -- 0123: the confirmation trigger is deferred; fire it before ALTER TABLE (pending events)
 alter table bookings disable trigger user;
 insert into bookings (club_id, coach_id, player_id, created_by, start_at, end_at, status, source)
 values (pg_temp.club(), pg_temp.u(406), pg_temp.u(2), pg_temp.u(2), now() + interval '4 days', now() + interval '4 days 1 hour', 'confirmed', 'app');

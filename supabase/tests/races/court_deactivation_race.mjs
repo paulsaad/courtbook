@@ -90,7 +90,7 @@ const kinds = [
     const from = await newCourt(SIM);
     const id = await one(`insert into bookings (club_id, court_id, start_at, end_at, status, source, price_usd, fee_usd, guest_name, created_by)
       values ($1,$2,$3,$4,'confirmed','staff',20,0,'Mover',$5) returning id`, [SIM, from, T10, T11, S_SIM]);
-    return [S_SIM, "select move_booking_priced($1,$2,$3,$4,20,(select court_id from bookings where id = $1), (select start_at from bookings where id = $1), (select end_at from bookings where id = $1))::text as id", [id, court, T10, T11]];
+    return [S_SIM, "select move_booking_priced($1,$2,$3,$4,20,(select court_id from desk_booking($1)), (select start_at from desk_booking($1)), (select end_at from desk_booking($1)))::text as id", [id, court, T10, T11]];
   }],
 ];
 // the move uses F1's call (what the desk saw); on a database without it the move races are skipped and say so

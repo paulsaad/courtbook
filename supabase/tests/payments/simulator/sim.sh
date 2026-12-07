@@ -554,6 +554,27 @@ expect "S43 while unresolved: a \$0-fee booking (pay at the club) is made; the u
 q "update paysim.received set state = 'expired' where attempt = '$A1'" >/dev/null; verify "$A1" >/dev/null
 audit S43
 
+# ================================================================== S44 pay at reception (WS11): MatchSlot moves no money
+# A desk club books at the accepted price (reserve_quoted); the price is frozen on the booking; a later price change does
+# not touch it; a player's cancellation and a club's cancellation leave no payment, attempt, charge or refund obligation
+# in MatchSlot (the club settles at its desk). The auditors see nothing to reconcile.
+nextp; P=$R; n0=$(q "select (select count(*) from payments) || '/' || (select count(*) from payment_attempts) || '/' || (select count(*) from fee_charges)")
+qt=$(as "$P" "select booking_quote('$DESKC', $(at 9 10:00), $(at 9 11:00))::text")
+r=$(as "$P" "select reserve_quoted('$DESKC', $(at 9 10:00), $(at 9 11:00), gen_random_uuid(), '$qt'::jsonb)->>'booking_id'")
+pr=$(q "select price_usd from bookings where id = '$r'")
+q "update price_rules set price_usd = price_usd + 15 where court_id = '$DESKC'" >/dev/null
+q "insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label) select club_id, id, 127, '00:00', '23:59', 40, 'sim44' from courts where id = '$DESKC' and not exists (select 1 from price_rules where court_id = '$DESKC')" >/dev/null
+pr2=$(q "select price_usd from bookings where id = '$r'")
+cb=$(as "$P" "select cancel_booking('$r')::text")
+r2=$(as "$P" "select reserve_quoted('$DESKC', $(at 9 12:00), $(at 9 13:00), gen_random_uuid(), (select booking_quote('$DESKC', $(at 9 12:00), $(at 9 13:00))))->>'booking_id'")
+q "insert into club_staff (club_id, profile_id) select club_id, '$(U 900)' from courts where id = '$DESKC' on conflict do nothing" >/dev/null
+cc=$(as "$(U 900)" "select club_cancel_booking('$r2', true)::text")
+n1=$(q "select (select count(*) from payments) || '/' || (select count(*) from payment_attempts) || '/' || (select count(*) from fee_charges)")
+expect "S44 pay at reception: booked at the accepted price, price frozen after a price change, player and club cancellations: no money record anywhere" \
+  "$([ -n "$r" ] && echo booked) $([ "$pr" = "$pr2" ] && echo frozen) $(q "select status from bookings where id = '$r'") $(q "select status from bookings where id = '$r2'") $([ "$n0" = "$n1" ] && echo no-money-rows)" \
+  "booked frozen cancelled cancelled no-money-rows"
+audit S44
+
 # ================================================================== settle everything, then the strict audit
 sv "select paysim.sweep()" >/dev/null; sv "select paysim.reconcile()" >/dev/null
 audit "SETTLED" 1

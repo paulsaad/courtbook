@@ -90,7 +90,7 @@ insert into t values
   ('E9 unconfirmed staff still book a walk-in at the desk', pg_temp.r(pg_temp.u(3), format($$select staff_book(%L, %L, %L, %L, 'Walk-in', null)::text$$,
        pg_temp.club(), pg_temp.court(), pg_temp.at(7, 2), pg_temp.at(7, 2) + interval '60 min')) not like 'ERR%', '');
 insert into t values
-  ('E9 unconfirmed staff still cancel a booking at their club', pg_temp.r(pg_temp.u(3), format($$select cancel_booking(%L, true)::text$$,
+  ('E9 unconfirmed staff still cancel a booking at their club (M1: club_cancel_booking)', pg_temp.r(pg_temp.u(3), format($$select club_cancel_booking(%L, true)::text$$,
        (select id from bookings where guest_name = 'Walk-in' and court_id = pg_temp.court()))) = 'ok', ''),
   ('E9 ...but no bypass: their own player booking is refused like anyone''s', pg_temp.r(pg_temp.u(3), pg_temp.desk(8, 2)) like 'ERR age_not_confirmed%', ''),
   ('E9 an unconfirmed admin''s own booking is refused too', pg_temp.r(pg_temp.u(4), pg_temp.desk(8, 4)) like 'ERR age_not_confirmed%', ''),
