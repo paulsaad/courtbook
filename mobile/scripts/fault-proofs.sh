@@ -15,7 +15,9 @@ FAULTS=(
   "push-wrong-account~lib/push/payload.ts~s/ || push.p !== signedIn) return { pathname: \"\/\" };/) return { pathname: \"\/\" };/~__tests__/notificationDestinations.test.ts __tests__/pushPayload.test.ts"
   "chat-duplicate-is-sent~lib/chat.ts~s/const dup = (error as { code?: unknown } | null)?.code === \"23505\";/const dup = false;/~__tests__/chat.test.tsx"
   "notifications-offline~app/notifications.tsx~/fetchStatus === \"paused\") return page(<Empty title=\"You.re offline\" body=\"Connect to the internet to see your notification/d~__tests__/routeAudit.test.tsx"
-  "club-slots-foreign-row~lib/queries.ts~s/if (rows.some((r) => r.club_id !== clubId)) throw new Error(CLUB_SLOTS_CONTRACT);//~__tests__/clubSlotsContract.test.tsx"
+  "club-slots-foreign-court~lib/queries.ts~s/if (rows.some((r) => !byId.has(r.court_id))) {/if (false) {/~__tests__/clubSlotsContract.test.tsx"
+  "courts-list-partial-page~lib/courtsList.ts~s/      throw error;                                   \/\/ a failed page fails the read/      return { rows: [...seen.values()], incomplete: false }; \/\/ planted/~__tests__/courtsSummary.test.tsx"
+  "booking-price-change-silent~app/booking/[id].tsx~s/{seenPrice !== null \&\& b.price_usd != null/{false \&\& b.price_usd != null/~__tests__/bookingPriceChanged.test.tsx"
   "batch-price-mismatch~lib/queries.ts~s/if (rows.length !== part.length) return null; /if (false) return null; /; s/if (r.court_id !== part\[n\].court || Date.parse(r.start_at) !== Date.parse(part\[n\].start)) return null;//~__tests__/prices.test.tsx"
 )
 rc=0

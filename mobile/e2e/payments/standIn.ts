@@ -33,7 +33,7 @@ export class PaymentStandIn {
     if (!a) return;
     a.status = outcome;
     if (outcome !== "paid") return;
-    if (this.now() > p.holdEndsAt || p.slotTaken) { p.paymentStatus = "refund_due"; p.bookingStatus = "cancelled"; }
+    if (this.now() > p.holdEndsAt || p.slotTaken) { p.paymentStatus = "refund_due"; p.bookingStatus = "expired"; }   // as the database: a late payment leaves the hold expired (P-09, e2e/payments-db)
     else { p.paymentStatus = "paid"; p.bookingStatus = "confirmed"; }
   }
   refundDone(payId: string) { const p = this.pays.get(payId)!; if (p.paymentStatus === "refund_due") { p.paymentStatus = "refunded"; p.refunded = true; } }
