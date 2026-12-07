@@ -55,3 +55,7 @@ m1/m1.sh
 m1/no_reopen.sh
 m1/served_website.sh
 m1/m1_controls.sh
+# 0130 price acceptance (P0, 7 Dec §1): Q1–Q18 on concurrent sessions, planted-fault controls, undo/re-apply
+price/price.sh
+price/price_controls.sh
+price/price_undo.sh
