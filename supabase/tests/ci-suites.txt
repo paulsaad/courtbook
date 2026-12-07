@@ -59,3 +59,5 @@ m1/m1_controls.sh
 payments/simulator/sim.sh
 payments/simulator/controls.sh
 finance/finance_check.sh
+# WS5: the deterministic synthetic data generator (presets small and busy; stress is local only)
+synth/synth.sh
