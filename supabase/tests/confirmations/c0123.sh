@@ -159,11 +159,16 @@ HP=$(q "$(as $P3) select payment_id from hold_slot('$CLUB', '$C3', $(slot 27), $
 HB=$(q "select booking_id from payments where id = '$HP';")
 r=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; set local test.fail_diag = 'on'; $(svc) select confirm_payment('$HP', 'c16-ref', (select total_usd from payments where id = '$HP'));")
 check "C16c a payment confirmation with all three failing: confirmed and paid, nothing lost" "$r $(q "select status from bookings where id = '$HB';") $(q "select status || ' ' || provider_ref from payments where id = '$HP';")" "^confirmed (WARNING: .*)?confirmed paid c16-ref$"
+backdate $HB   # its confirmation is owed now: recovered here, so no later check meets it (with or without P-316's grace)
+check "C16c2 ... and recovery delivers that payment's confirmation once" "$(q "$(svc) select recover_booking_confirmation(null) = '$HB';") $(nconf $HB)" "^t 1$"
 mode at_desk
 # and a staff cancellation's notice (notify_booking_player): the cancellation stands
 B4=$(desk $P2 $C3 28)
 DF1=$(q "select count(*) from notice_failures;")
-r=$(q "set local test.fail_notice = 'all'; set local test.fail_queue = 'on'; set local test.fail_diag = 'on'; $(as $STAFF) select cancel_booking('$B4', true);")
+# the desk's cancellation call: club_cancel_booking from 0125 on (M1; integration/m1_0123.sh runs this file on that
+# schema, where cancel_booking refuses staff), cancel_booking before it
+CANCEL=$([ "$(q "select to_regproc('club_cancel_booking') is not null;")" = t ] && echo "club_cancel_booking('$B4', false)" || echo "cancel_booking('$B4', true)")
+r=$(q "set local test.fail_notice = 'all'; set local test.fail_queue = 'on'; set local test.fail_diag = 'on'; $(as $STAFF) select $CANCEL;")
 check "C16d a staff cancellation with its notice, the queue and the diagnostic all failing: the cancellation commits, nothing recorded" \
   "$(echo "$r" | grep -q ERR && echo "$r" || echo ok) $(q "select status from bookings where id = '$B4';") $(q "select count(*) from notifications where booking_id = '$B4' and kind = 'booking_cancelled';") $(( $(q "select count(*) from notice_failures;") - DF1 ))" "^ok cancelled 0 0$"
 # Not an error PL/pgSQL can catch (WHEN OTHERS excludes query_canceled): a statement timeout during the commit-time
