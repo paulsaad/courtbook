@@ -109,11 +109,15 @@ export default function MatchActions({ m, participants, hasName = true }: { m: M
         <button disabled={busy} onClick={() => run("leave_match", { p_match: m.match_id })} className={secondary}>Leave</button>
       ) : m.my_status === "pending" ? (
         <>
-          <p className="rounded-xl bg-paper p-3 text-center text-sm">Request sent. Waiting for the organiser.</p>
+          {/* 0.8.0 read rules (§7 review): the waiting requester's status; "full" is said here, the content of their
+              match_full_waiting notice, so the notice is read only where its content is shown */}
+          <SeenZone as="p" zones={["status:waiting"]} label={false} className="rounded-xl bg-paper p-3 text-center text-sm">
+            {m.joined >= m.players_needed ? "This game is full. You're on the waiting list: the organiser can still add you if a place opens." : "Request sent. Waiting for the organiser."}
+          </SeenZone>
           <button disabled={busy} onClick={() => run("leave_match", { p_match: m.match_id })} className="py-2 text-sm text-muted">Withdraw request</button>
         </>
       ) : m.my_status === "declined" ? (
-        <p className="text-sm text-muted">You&apos;re not in this game.</p>
+        <SeenZone as="p" zones={["status:declined"]} label={false} className="text-sm text-muted">You&apos;re not in this game.</SeenZone>
       ) : m.status === "open" ? (
         hasName
           ? <button disabled={busy} onClick={() => run("join_match", { p_match: m.match_id })} className={primary}>{m.join_mode === "approval" ? "Ask to join" : "Join"}</button>

@@ -67,9 +67,7 @@ export default async function MatchPage({ params, searchParams }: { params: Prom
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-5 p-5 pb-24">
       <div className="flex justify-between text-sm"><Link href="/play" className="text-muted">‹ Find a game</Link><Link href={`/club/${m.club_slug}/matches`} className="font-semibold text-turf">Club games ›</Link></div>
       <h1 className="sr-only">Game</h1>
-      <SeenZone zones={["status", "court", ...(m.status === "cancelled" ? ["cancelled"] : [])]}>
-        <GameHero m={m} tz={tz} sportName={(sportRow as { name_en?: string } | null)?.name_en} />
-      </SeenZone>
+      <GameHero m={m} tz={tz} sportName={(sportRow as { name_en?: string } | null)?.name_en} seen />
       <SeenZone as="section" zones={["players"]} className="rounded-2xl border border-grid bg-white p-4">
         <h2 className="mb-2 font-medium">Players {m.joined + 1}/{m.players_needed + 1}</h2>
         {accepted.length > 0 ? (
