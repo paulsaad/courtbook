@@ -1,6 +1,14 @@
 -- Payment journeys (§2): a fee-online club (the court is paid at the club, a $2.00 booking fee online), four courts,
 -- eight synthetic players and one admin (for recording refunds). LOCAL test database only.
 \set ON_ERROR_STOP 1
+-- Main's 0133 (#357): online fees for a real club are refused while the legacy booking door is open. The release order is
+-- the switch first, then online fees (docs/release/LEGACY-BOOKING-0133.md step 3-4), so this LOCAL seed runs the switch
+-- where the stage has it. The club stays a real (non-demo) club: demo holds are exempt from rule P and would test nothing.
+do $$ begin
+  if to_regclass('public.app_settings') is not null and to_regproc('public.hold_slot_core') is not null then
+    update app_settings set value = 'refused' where key = 'legacy_booking';
+  end if;
+end $$;
 insert into auth.users (id, phone) select ('d' || n || '000000-0000-4000-8000-0000000000d' || n)::uuid, '+9617100010' || n from generate_series(1, 8) n;
 insert into auth.users (id, phone) values ('ad000000-0000-4000-8000-0000000000ad', '+96171000199');
 update profiles set name = 'Synthetic Payer ' || substr(id::text, 2, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
@@ -28,3 +36,10 @@ update profiles set name = 'Synthetic Customer', phone = '+96171000184', rules_a
 -- P-23 (same payment, two attempts): a player with no earlier payment
 insert into auth.users (id, phone) values ('f5000000-0000-4000-8000-0000000000f5', '+96171000185');
 update profiles set name = 'Synthetic Payer F5', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = 'f5000000-0000-4000-8000-0000000000f5';
+-- P0A/P0C (overnight 7→8 Dec): one fresh player per story, so rule P (24 h, per player) never couples two stories
+insert into auth.users (id, phone) select ('f' || n || '000000-0000-4000-8000-0000000000f' || n)::uuid, '+9617100018' || n from generate_series(6, 9) n;
+update profiles set name = 'Synthetic Payer F' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
+ where id::text ~ '^f[6-9]000000-0000-4000-8000-0000000000f[6-9]$';
+insert into auth.users (id, phone) select ('e' || n || '000000-0000-4000-8000-0000000000e' || n)::uuid, '+9617100017' || n from generate_series(1, 9) n;
+update profiles set name = 'Synthetic Payer E' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
+ where id::text ~ '^e[1-9]000000-0000-4000-8000-0000000000e[1-9]$';

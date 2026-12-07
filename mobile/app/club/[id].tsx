@@ -255,7 +255,8 @@ export default function Club() {
   async function submitChecked(sel: Selection, who: string) {
     checking.current = true;
     try {
-      if (mode.data && mode.data !== "at_desk") {
+      // pay-at-club and a $0 fee take no money in the app: never refused (0132 rule P); the server checks again anyway
+      if (mode.data && mode.data !== "at_desk" && sel.fee !== 0) {
         const other = await paymentBlock(who);
         if (latestUser.current !== who) return;
         if (other.kind === "unknown") { setDetailsProblem(UNRESOLVED_UNKNOWN); return; }

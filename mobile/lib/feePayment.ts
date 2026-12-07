@@ -196,7 +196,7 @@ export const UNEXPECTED_REFUSAL = "The payment couldn't be started. Tap Check pa
  * While a payment's outcome is unknown. No promise that a second charge is impossible: the system detects and
  * refunds duplicate charges (reconciliation), so the player is told not to pay again and what happens if they were.
  */
-export const CHECKING_MESSAGE = "We don't know yet whether this payment went through. Don't pay again. Check again in a moment. If you were charged more than once, the extra payment will be refunded.";
+export const CHECKING_MESSAGE = "We don't know yet whether this payment went through. Don't pay again. Check again in a moment. If you were charged more than once, the extra payment is recorded as owed to you and MatchSlot refunds it.";
 
 const RETRY_FINAL: Record<string, string> = {
   hold_expired: "Your 10-minute hold has ended, so this booking can no longer be paid. The court is free for others again. You can reserve it again if it is still free.",
@@ -274,6 +274,13 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
       return { ...base, title: "Payment in progress", message: "Finish paying on the payment page, or check whether it has gone through. Don't start a second payment.",
         primary: "continue", primaryLabel: "Continue payment", countdown: true, tone: "warn" };
     case "checking":
+      // Main's 0132 (#357): an attempt CourtBook timed out before the provider answered reads "checking" whether or not
+      // the hold has ended. When the server says the booking is no longer held (or its hold time has passed), the player
+      // is told the court was released AND that the payment is still unknown; Check stays (the server asks the provider).
+      if ((s.bookingStatus && s.bookingStatus !== "pending" && s.bookingStatus !== "confirmed") || (opts.holdLeftMs !== null && opts.holdLeftMs <= 0)) {
+        return { ...base, title: "Hold ended, payment not confirmed yet", message: HOLD_ENDED_UNCERTAIN,
+          primary: "check", primaryLabel: "Check payment", canCheck: false, tone: "bad" };
+      }
       return { ...base, title: "Checking your payment", message: CHECKING_MESSAGE,
         primary: "check", primaryLabel: "Check payment", canCheck: false, tone: "warn" };
     case "confirmed":

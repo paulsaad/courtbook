@@ -552,7 +552,7 @@ describe("payment wording (review 3 Dec, round 4): claims only what the server's
     const v = payView({ state: "checking" } as never, { holdLeftMs: null, online: true, busy: false });
     expect(v.message).toBe(CHECKING_MESSAGE);
     expect(v.message).not.toMatch(/won't be charged twice|cannot be charged twice|never be charged twice/i);
-    expect(v.message).toMatch(/refunded/);
+    expect(v.message).toMatch(/owed to you/);   // recorded, not promised as done (overnight 7→8 Dec)
     expect(v.message).toMatch(/Don't pay again/);
   });
   it("no wording anywhere in the payment texts promises that duplicate charges cannot happen", () => {
@@ -572,5 +572,25 @@ describe("WS1 (7 Dec): never a second attempt while an earlier attempt of the sa
   it("the provider itself said attempt 1 failed (no fee taken): Pay is offered again", () => {
     const v = view({ ...base, attempt: { status: "failed", outcome: null, attemptNo: 1 }, noFeeTaken: true } as never, { holdLeftMs: 300_000, online: true, busy: false });
     expect(v).toMatchObject({ primary: "pay" });
+  });
+});
+
+describe("P0-A (overnight 7→8 Dec, Main's 0132 #357): a timed-out attempt reads 'checking'; the hold's end is said too", () => {
+  const opts = (holdLeftMs: number | null) => ({ holdLeftMs, online: true, busy: false });
+  it("hold live: 'Checking your payment', Check only, never Pay", () => {
+    const v = payView(status({ state: "checking", bookingStatus: "pending" }), opts(300_000));
+    expect([v.title, v.primary]).toEqual(["Checking your payment", "check"]);
+  });
+  it("the server says the booking expired: the court was released AND the payment is unknown; Check stays", () => {
+    const v = payView(status({ state: "checking", bookingStatus: "expired", noFeeTaken: false }), opts(null));
+    expect([v.title, v.primary]).toEqual(["Hold ended, payment not confirmed yet", "check"]);
+    expect(v.message).toMatch(/court was released/);
+    expect(v.message).not.toMatch(/automatic/i);
+  });
+  it("the hold time has passed though the booking still reads pending (before the sweep): the same", () => {
+    expect(payView(status({ state: "checking", bookingStatus: "pending" }), opts(0)).title).toBe("Hold ended, payment not confirmed yet");
+  });
+  it("no wording promises a refund as done or automatic", () => {
+    expect(CHECKING_MESSAGE).not.toMatch(/will be refunded|automatic/i);
   });
 });

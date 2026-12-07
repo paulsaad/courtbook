@@ -407,53 +407,6 @@
         "sha": "6371def70beb14f3b0a5abff92573f248bd7fe39"
       }
     ],
-    "080c5x": [
-      {
-        "file": "supabase/migrations/0123_booking_confirmations.sql",
-        "pr": 326,
-        "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
-      },
-      {
-        "file": "supabase/migrations/0124_push_infrastructure.sql",
-        "pr": 326,
-        "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
-      },
-      {
-        "file": "supabase/migrations/0125_m1_expand.sql",
-        "pr": 326,
-        "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
-      },
-      {
-        "file": "supabase/migrations/0126_m1_restrict.sql",
-        "pr": 326,
-        "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
-      },
-      {
-        "file": "supabase/migrations/0127_booking_cutoff_snapshot.sql",
-        "pr": 326,
-        "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
-      },
-      {
-        "file": "supabase/migrations/0128_staff_book_requests.sql",
-        "pr": 325,
-        "sha": "eb197a5422e16f39c387a0f137a6ebe9f3f5926e"
-      },
-      {
-        "file": "supabase/migrations/0129_availability_api.sql",
-        "pr": 339,
-        "sha": "d12d4d3163e5fa0395eea4482dc3303f67a7063d"
-      },
-      {
-        "file": "supabase/migrations/0130_price_acceptance.sql",
-        "pr": 350,
-        "sha": "6371def70beb14f3b0a5abff92573f248bd7fe39"
-      },
-      {
-        "file": "mobile/e2e/db/proposals/payment-state-0132.proposal.sql",
-        "local": true,
-        "pr": "proposal for Main (P0 payment uncertainty, server side)"
-      }
-    ],
     "080i7": [
       {
         "file": "supabase/migrations/0123_booking_confirmations.sql",
@@ -495,8 +448,60 @@
         "pr": 355,
         "sha": "0472395524d842d1b2120a4770229f9cfd73315a"
       }
+    ],
+    "080i8": [
+      {
+        "file": "supabase/migrations/0123_booking_confirmations.sql",
+        "pr": 357,
+        "sha": "2a5a59b91fe6484851e0eac7e6e892b99475de09"
+      },
+      {
+        "file": "supabase/migrations/0124_push_infrastructure.sql",
+        "pr": 357,
+        "sha": "2a5a59b91fe6484851e0eac7e6e892b99475de09"
+      },
+      {
+        "file": "supabase/migrations/0125_m1_expand.sql",
+        "pr": 357,
+        "sha": "2a5a59b91fe6484851e0eac7e6e892b99475de09"
+      },
+      {
+        "file": "supabase/migrations/0126_m1_restrict.sql",
+        "pr": 357,
+        "sha": "2a5a59b91fe6484851e0eac7e6e892b99475de09"
+      },
+      {
+        "file": "supabase/migrations/0127_booking_cutoff_snapshot.sql",
+        "pr": 357,
+        "sha": "2a5a59b91fe6484851e0eac7e6e892b99475de09"
+      },
+      {
+        "file": "supabase/migrations/0128_staff_book_requests.sql",
+        "pr": 357,
+        "sha": "2a5a59b91fe6484851e0eac7e6e892b99475de09"
+      },
+      {
+        "file": "supabase/migrations/0129_availability_api.sql",
+        "pr": 357,
+        "sha": "2a5a59b91fe6484851e0eac7e6e892b99475de09"
+      },
+      {
+        "file": "supabase/migrations/0130_price_acceptance.sql",
+        "pr": 357,
+        "sha": "2a5a59b91fe6484851e0eac7e6e892b99475de09"
+      },
+      {
+        "file": "supabase/migrations/0132_payment_state.sql",
+        "pr": 357,
+        "sha": "2a5a59b91fe6484851e0eac7e6e892b99475de09"
+      },
+      {
+        "file": "supabase/migrations/0133_legacy_booking_expand.sql",
+        "pr": 357,
+        "sha": "2a5a59b91fe6484851e0eac7e6e892b99475de09"
+      }
     ]
   },
   "_proposals": "Stages ending in 'fix' add a LOCAL proposal file after Main's pinned files: they show what the app needs, they are not Main's code.",
-  "_history": "7 Dec 00:00: e04b3d93 (no owner columns) failed 5 M1 checks; kept as stage 0125-e04b3d93 for the record. 7 Dec 00:22: Main's CONTRACT-080 rev 2 (#294 0f08077a, feat/0124-push 3a00026e)."
+  "_history": "7 Dec 00:00: e04b3d93 (no owner columns) failed 5 M1 checks; kept as stage 0125-e04b3d93 for the record. 7 Dec 00:22: Main's CONTRACT-080 rev 2 (#294 0f08077a, feat/0124-push 3a00026e). 7-8 Dec night: Main's 0132 (#357 2a5a59b9) replaces Aux's proposal; stage 080c5x and e2e/db/proposals/payment-state-0132.proposal.sql removed; stage 080i8 = #357 unmodified (0123-0133)."
 }

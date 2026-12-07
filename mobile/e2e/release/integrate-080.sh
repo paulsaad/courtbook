@@ -59,7 +59,7 @@ PERF_SET=1 bash e2e/perf/run.sh 500 integrate "$stage" >"$log/perf.log" 2>&1 && 
 python3 - "$stage" <<'PY'
 import json, sys
 p = "e2e/db/pins.json"; d = json.load(open(p)); s = sys.argv[1]
-for name, f in [("price", "price-check-broken"), ("payment-state", "payment-state-broken"), ("ownership", "ownership-broken")]:
+for name, f in [("price", "price-check-broken"), ("payment-state", "payment-state-broken"), ("same-payment", "same-payment-broken"), ("ownership", "ownership-broken")]:
     d["stages"][f"control-{name}-{s}"] = d["stages"][s] + [{"file": f"mobile/e2e/db/controls/{f}.control.sql", "local": True, "pr": "negative control"}]
 open(p, "w").write(json.dumps(d, indent=2) + "\n")
 PY
@@ -72,7 +72,9 @@ ctl() { # name, runner, args..., expected failing pattern
 ctl price "PA-|P-1[789]" bash -c "bash e2e/journeys/run.sh control-price-$stage e2e/journeys/price-acceptance.journey.tsx; bash e2e/payments-db/run.sh control-price-$stage --testPathPatterns payments.journey"
 if [[ ",$CAPS," == *",0132,"* ]]; then
   ctl payment-state "P-2[0-3]" bash e2e/payments-db/run.sh "control-payment-state-$stage" --testPathPatterns payments.journey
-else row "control: payment-state" SKIPPED "no payment-state function on this stage (nothing to break)"; fi
+  ctl same-payment "P-23|P0A-" bash e2e/payments-db/run.sh "control-same-payment-$stage" --testPathPatterns payments.journey
+else row "control: payment-state" SKIPPED "no payment-state function on this stage (nothing to break)"
+     row "control: same-payment" SKIPPED "no payment-state function on this stage (nothing to break)"; fi
 ctl ownership "S-" bash e2e/journeys/run.sh "control-ownership-$stage" e2e/journeys/security.journey.tsx
 git checkout -q -- e2e/db/pins.json 2>/dev/null || true
 
