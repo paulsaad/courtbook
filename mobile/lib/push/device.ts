@@ -33,10 +33,22 @@ export type Store = { get: (k: string) => Promise<string | null>; set: (k: strin
 export type RegisterAnswer = { device_secret: string | null; badge: number; g: number };
 export type ForgetAnswer = "forgotten" | "stale";
 export type Owner = { userId: string; generation: number };
+/**
+ * CONTRACT-080 rev 2 §3 (Main, 7 Dec): `p_rotate` asks for a new secret (the phone holds none, or its last register got
+ * no answer); `p_current_secret` is the proof of binding the phone holds (its secret, or the one in its pending forget)
+ * so a binding left by a previous account on this installation can be taken over. Without proof the server refuses
+ * with `installation_bound`.
+ */
+export type RegisterArgs = { p_installation: string; p_token: string; p_platform: "ios" | "android"; p_build: string; p_rotate: boolean; p_current_secret: string | null };
+/** The server refused because another account's binding holds this installation and no proof was given. */
+export const isInstallationBound = (e: unknown): boolean => {
+  const m = (e as { message?: unknown } | null)?.message;
+  return typeof m === "string" && /installation_bound/.test(m);
+};
 export type DeviceDeps = {
   store: Store;
   newId: () => string;
-  register: (a: { p_installation: string; p_token: string; p_platform: "ios" | "android"; p_build: string }) => Promise<RegisterAnswer>;
+  register: (a: RegisterArgs) => Promise<RegisterAnswer>;
   forget: (a: { p_installation: string; p_device_secret: string }) => Promise<ForgetAnswer>;
   setTimer: (fn: () => void, ms: number) => unknown;
   clearTimer: (t: unknown) => void;
@@ -125,11 +137,20 @@ export class PushDevice {
     const run = this.serial(async (): Promise<RegisterResult> => {
       if (!this.d.isCurrent(owner)) return { kind: "obsolete" };            // never sent for a past owner
       const installation = await this.installation();
+      const held = await this.currentSecret();
+      const proof = held ?? (await this.pendingForgetSecret(installation));
+      const rotate = !held || this.conditions.answerLost || this.conditions.heartbeatWithoutSecret;
       let a: RegisterAnswer;
       try {
-        a = await this.d.register({ p_installation: installation, p_token: token, p_platform: platform, p_build: build.slice(0, 40) });
-      } catch {
-        this.conditions.answerLost = true;   // the bind may have happened on the server (see the request on #292)
+        a = await this.d.register({ p_installation: installation, p_token: token, p_platform: platform, p_build: build.slice(0, 40), p_rotate: rotate, p_current_secret: proof });
+      } catch (e) {
+        if (isInstallationBound(e)) {
+          // another account's binding still holds this phone and we have no proof: deliver our pending forget first;
+          // the next trigger registers again (never a loop: one attempt per trigger)
+          void this.sendPendingForget();
+          return { kind: "failed" };
+        }
+        this.conditions.answerLost = true;   // the bind may have happened on the server: the next register rotates
         return { kind: "failed" };
       }
       if (!this.d.isCurrent(owner)) {
@@ -141,6 +162,7 @@ export class PushDevice {
         return { kind: "obsolete" };
       }
       if (a.device_secret) {
+        this.conditions.answerLost = false; this.conditions.heartbeatWithoutSecret = false;   // a fresh secret: recovered
         this.memSecret = a.device_secret;
         if (await this.write(K_SECRET, a.device_secret)) this.memSecret = null;
         await this.remove(K_FORGET);                                         // O12: an older pending forget is obsolete
@@ -153,6 +175,14 @@ export class PushDevice {
     }).finally(() => { this.pendingRegister.delete(key); });
     this.pendingRegister.set(key, run);
     return run;
+  }
+
+  /** The secret in this installation's pending forget (proof of the binding the phone left behind), if any. */
+  private async pendingForgetSecret(installation: string): Promise<string | null> {
+    const raw = await this.read(K_FORGET);
+    if (!raw) return null;
+    try { const p = JSON.parse(raw) as { installation?: unknown; secret?: unknown }; return p.installation === installation && typeof p.secret === "string" && SECRET.test(p.secret) ? p.secret : null; }
+    catch { return null; }
   }
 
   private async setPendingForget(installation: string, secret: string): Promise<void> {
