@@ -153,3 +153,21 @@ export async function serviceUpdate(table: string, filter: string, patch: object
   const r = await realFetch(`${env.API_URL}/rest/v1/${table}?${filter}`, { method: "PATCH", headers: { apikey: t, Authorization: `Bearer ${t}`, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(patch) });
   if (!r.ok) throw new Error(`serviceUpdate ${table}: ${r.status} ${await r.text()}`);
 }
+
+export async function serviceDelete(table: string, filter: string) {
+  const env = (globalThis as unknown as { __journeyEnv: Record<string, string> }).__journeyEnv;
+  const t = serviceToken();
+  const r = await realFetch(`${env.API_URL}/rest/v1/${table}?${filter}`, { method: "DELETE", headers: { apikey: t, Authorization: `Bearer ${t}`, Prefer: "return=minimal" } });
+  if (!r.ok) throw new Error(`serviceDelete ${table}: ${r.status} ${await r.text()}`);
+}
+
+/**
+ * A statement on the LOCAL test database itself, for tables the API never exposes (photo tables): the local socket as
+ * the postgres OS user, like the seeds. Refuses unless the journey's API is this machine's.
+ */
+export function localSql(sql: string) {
+  const env = (globalThis as unknown as { __journeyEnv: Record<string, string> }).__journeyEnv;
+  if (!/^http:\/\/127\.0\.0\.1:/.test(env.API_URL)) throw new Error("localSql: not the local test database");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require("node:child_process").execFileSync("sudo", ["-u", "postgres", "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", "courtbook_api", "-c", sql]);
+}

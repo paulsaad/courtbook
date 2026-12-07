@@ -18,6 +18,7 @@ import { payController, paymentPost } from "../../lib/payments";
 import Pay from "../../app/pay/[id]";
 import { payView, type PaymentStatus } from "../../lib/feePayment";
 import { paymentBlock } from "../../lib/paymentState";
+import * as A11Y from "../journeys/a11y";
 import { fetchQuote, type Quote } from "../../lib/quote";
 import { verifyAndRecord } from "@/lib/payments/attempts";
 import { admin, fault, gw, reconcile, served, startServer, stopServer, sweep } from "./server";
@@ -26,7 +27,7 @@ const CLUB = "cf000000-0000-4000-8000-0000000000cf";
 const COURT = (n: number) => `cf${n}00000-0000-4000-8000-0000000000cf`;
 const P = (n: number) => `d${n}000000-0000-4000-8000-0000000000d${n}`;
 const STAFF = "d9000000-0000-4000-8000-0000000000d9";
-const F1 = "f1000000-0000-4000-8000-0000000000f1", F2 = "f2000000-0000-4000-8000-0000000000f2";
+const F1 = "f1000000-0000-4000-8000-0000000000f1", F2 = "f2000000-0000-4000-8000-0000000000f2", F3 = "f3000000-0000-4000-8000-0000000000f3";
 const ADMIN = "ad000000-0000-4000-8000-0000000000ad";
 const token = (id: string) => jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] });
 const asUser = (id: string) => {
@@ -328,6 +329,19 @@ test("RECON after every story: the provider's own list and the database agree (r
   expect((r as { problems?: unknown[] }).problems ?? []).toEqual([]);
   const unrecorded = await dbRows(`fee_charges?collected=eq.true&disposition=eq.refund_due&select=id`);
   expect(Array.isArray(unrecorded)).toBe(true);
+});
+
+test("A11Y the payment screen, waiting for its fee and while a payment is open: every control has a role, a label, 44 pt (a11y.ts)", async () => {
+  signIn(F3);
+  const h = await hold(F3);
+  await show(<Pay />, { id: h.bookingId });
+  await waitFor(() => expect(texts().join(" ")).toMatch(/Pay the booking fee to confirm/), { timeout: 15000 });
+  expect(A11Y.audit("pay/awaiting")).toEqual([]);
+  expect(A11Y.audited).toBeGreaterThan(1);
+  await app(phone()).start(F3, h.bookingId, h.paymentId);
+  await show(<Pay />, { id: h.bookingId });
+  await waitFor(() => expect(texts().join(" ")).toMatch(/Payment in progress|Checking your payment/), { timeout: 15000 });
+  expect(A11Y.audit("pay/open")).toEqual([]);
 });
 
 test("UI the payment screen on the real database: after a lost Pay answer it opens on 'checking' — no Pay button, 'Don't pay again'; the check then confirms", async () => {
