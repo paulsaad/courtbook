@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { profileTarget, resolvedConfig } from "./release-manifest.mjs";
-import { BLOCKER_CATEGORIES, blockerShape, devTools, migrationLevel, notificationCapability, separation } from "./release-checks.mjs";
+import { BLOCKER_CATEGORIES, blockerShape, devTools, identity, migrationLevel, notificationCapability, separation } from "./release-checks.mjs";
 
 const mobile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -36,9 +36,10 @@ let target, cfg;
 try { target = profileTarget(profile); cfg = resolvedConfig(target.variant); }
 catch (e) { add("profile", "FAIL", String(e.message)); }
 if (cfg) {
-  const want = target.variant === "staging" ? "app.matchslot.mobile.staging" : "app.matchslot.mobile";
-  add("identity", cfg.android?.package === want && cfg.ios?.bundleIdentifier === want ? "PASS" : "FAIL",
-    `profile ${profile} → ${target.variant} app; android ${cfg.android?.package}; ios ${cfg.ios?.bundleIdentifier}; scheme ${cfg.scheme}; name '${cfg.name}'`);
+  const reqv = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8")).version;
+  const idp = identity(cfg, target.variant, reqv);
+  add("identity", idp.length ? "FAIL" : "PASS",
+    idp.join("; ") || `profile ${profile} → ${target.variant} app; android ${cfg.android?.package}; ios ${cfg.ios?.bundleIdentifier}; scheme ${cfg.scheme}; name '${cfg.name}'; updates ${cfg.updates?.url}`);
   const runtime = cfg.runtimeVersion?.policy === "appVersion" ? cfg.version : cfg.runtimeVersion;
   const req = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8"));
   add("version/runtime", cfg.version === req.version && runtime === req.version ? "PASS" : "FAIL", `version ${cfg.version}, runtime ${runtime} (required ${req.version})`);
