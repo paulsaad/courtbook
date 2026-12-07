@@ -41,11 +41,6 @@ safety/coach_reports.sh
 photo/screening_cap.sh
 photo/screening_publish.sh
 payments/refund_backlog.sh
-<<<<<<< ours
-=======
-payments/cutoff_snapshot.sh
-payments/cutoff_snapshot_undo.sh
->>>>>>> theirs
 notifications/retry.sh
 notifications/realtime_0122.sh
 notifications/conversations.sh
@@ -61,3 +56,4 @@ m1/no_reopen.sh
 m1/served_website.sh
 m1/m1_controls.sh
 payments/cutoff_snapshot.sh
+payments/cutoff_snapshot_undo.sh
