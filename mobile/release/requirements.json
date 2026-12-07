@@ -25,27 +25,52 @@
   "blockers": [
     {
       "id": "backend-on-staging",
-      "what": "Main's drafts (#299 8d3e43cc 0123, feat/0124-push 3a00026e 0124, #294 0f08077a 0125/0126) pass every native check locally (matrix + journeys) but are not merged or applied to staging",
+      "category": "release-configuration",
+      "what": "Main's 0123\u20130126 (integrated candidate cand/080 449909b6, #314) pass every native check locally (harness 28/28, journeys 61/61 at stage 080int) but are not merged or applied to staging",
       "owner": "Main, after Paul's authorization",
-      "pr": 294
+      "pr": 314
     },
     {
       "id": "firebase",
-      "what": "Firebase projects not created; approved project IDs not recorded (config/firebase-projects.json)",
+      "category": "release-configuration",
+      "what": "Firebase projects (staging and production, Spark plan, FCM only) not created; project IDs not recorded in config/firebase-projects.json; FCM v1 and APNs keys not in EAS",
       "owner": "Paul",
       "pr": 301
     },
     {
       "id": "notification-icon",
-      "what": "proposed Android notification icon awaits artwork approval",
-      "owner": "Paul",
+      "category": "independent-review",
+      "what": "proposed Android notification icon awaits independent visual review and Paul's approval; it stays inactive until then",
+      "owner": "Paul + reviewer",
       "pr": 302
     },
     {
       "id": "device-id-privacy",
-      "what": "privacy manifest declares DeviceID not linked; 0.8.0 links the push binding to the account (proposed change in the store drafts)",
+      "category": "independent-review",
+      "what": "privacy correction prepared: DeviceID linked (push binding stored with the account); manifest, store package and test in #320, awaiting review",
+      "owner": "reviewer, then Paul",
+      "pr": 320
+    },
+    {
+      "id": "app-prs-review",
+      "category": "independent-review",
+      "what": "0.8.0 app work not yet in the candidate: journeys and tooling #313, performance fixes #317 (club page 183\u219210 requests), privacy #320",
+      "owner": "reviewer",
+      "pr": 313
+    },
+    {
+      "id": "server-batch-prices",
+      "category": "implementation",
+      "what": "server batch quote_prices and a club parameter for club_day_slots (proposals from the perf campaign); the app works without them, at 100 clubs the Courts list still reads 8.8 MB per day",
+      "owner": "Main",
+      "pr": 317
+    },
+    {
+      "id": "device-acceptance",
+      "category": "physical-device",
+      "what": "device acceptance on Galaxy A17 and iPhone 11 (push delivery, badges, tray, status bar, keyboard in chat, photo picker) and device capture of the store screenshots (e2e/screens/maestro)",
       "owner": "Paul",
-      "pr": 305
+      "pr": 308
     }
   ]
 }
