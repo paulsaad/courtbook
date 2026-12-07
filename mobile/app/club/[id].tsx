@@ -20,7 +20,7 @@ import { useClubInfo } from "../../lib/clubInfo";
 import { animate } from "../../lib/motion";
 import { PendingReservationBanner } from "../../components/PendingReservation";
 import { clubsFromSlots, durationLabel, durationOptions, partOfDay, sameInstant, tilesFor } from "../../lib/courts";
-import { BEIRUT, money, tilePriceLabel, useActiveHold, useClubPayment, useDaySlots, useQuote, useTilePrices } from "../../lib/queries";
+import { BEIRUT, clubSlotsSearch, money, tilePriceLabel, useActiveHold, useClubPayment, useDaySlots, useQuote, useTilePrices } from "../../lib/queries";
 import { FEE_PAYMENTS_ON } from "../../lib/payments";
 import { afterReserve, reservableInApp } from "../../lib/feePayment";
 import { useSession } from "../../lib/session";
@@ -59,7 +59,8 @@ export default function Club() {
   const days = useMemo(() => bookingDays(BEIRUT, windowDays + 1), [windowDays, today]);
   const [date, setDate] = useState(p.date ?? days[0].key);
   const sport = p.sport ?? null;
-  const q = useDaySlots(date, sport);
+  const scope = clubSlotsSearch(info);
+  const q = useDaySlots(date, sport, null, scope.search, scope.ready);
   const pullInfo = usePullRefresh(() => info.refetch());   // spinners for a pull only (lib/pullRefresh.ts)
   const pullTimes = usePullRefresh(() => q.refetch());
   const club = useMemo(() => clubsFromSlots(q.data ?? []).find((c) => c.id === p.id), [q.data, p.id]);
@@ -340,7 +341,7 @@ export default function Club() {
         </View>
 
         <View style={styles.status}>
-          <Freshness lastSuccessAt={q.dataUpdatedAt} fetching={q.isFetching} failedSinceSuccess={q.isError && q.dataUpdatedAt > 0} />
+          <Freshness lastSuccessAt={q.dataUpdatedAt} fetching={q.isFetching || (!scope.ready && info.isFetching)} failedSinceSuccess={q.isError && q.dataUpdatedAt > 0} />
           {notice && <Text style={styles.notice} accessibilityRole="alert">{notice}</Text>}
         </View>
         {groups.length > 1 && tiles.length > 12 && (
