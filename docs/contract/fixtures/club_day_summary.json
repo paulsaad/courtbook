@@ -1,0 +1,51 @@
+[
+ {
+  "club_id": "aaa48a7d-093a-4023-bb90-a9127fa54626",
+  "club_name": "Batroun Padel & Tennis Club",
+  "slug": "batroun",
+  "town": "Batroun",
+  "district": "Batroun",
+  "price_from": 15.0,
+  "sports": [
+   "padel",
+   "tennis"
+  ],
+  "slot_minutes": 30,
+  "min_minutes": 60,
+  "max_minutes": 180,
+  "service_fee_usd": 1.0,
+  "hold_minutes": 10,
+  "cancel_cutoff_hours": 6,
+  "timezone": "Asia/Beirut",
+  "is_demo": true,
+  "free_starts": 145,
+  "courts_free": 5,
+  "first_free_at": "2026-12-09T06:00:00+00:00",
+  "longest_free_minutes": 180,
+  "total_clubs": 2
+ },
+ {
+  "club_id": "e099caaf-3a49-493a-87bb-1abd927bb156",
+  "club_name": "Other Club",
+  "slug": "other",
+  "town": null,
+  "district": null,
+  "price_from": 10.0,
+  "sports": [
+   "padel"
+  ],
+  "slot_minutes": 30,
+  "min_minutes": 30,
+  "max_minutes": 180,
+  "service_fee_usd": 1.0,
+  "hold_minutes": 10,
+  "cancel_cutoff_hours": 6,
+  "timezone": "Asia/Beirut",
+  "is_demo": false,
+  "free_starts": 48,
+  "courts_free": 1,
+  "first_free_at": "2026-12-08T22:00:00+00:00",
+  "longest_free_minutes": 180,
+  "total_clubs": 2
+ }
+]

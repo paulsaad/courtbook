@@ -1,0 +1,11 @@
+[
+ {
+  "booking_id": "1a41c498-11f1-4379-ae6a-bff0e14f67ed",
+  "payment_id": "458df3bc-1ed7-473a-a789-d374713e88ce",
+  "amount_usd": 30.0,
+  "fee_usd": 1.0,
+  "total_usd": 31.0,
+  "hold_expires_at": "2026-12-07T09:43:46.408478+00:00",
+  "already": true
+ }
+]
