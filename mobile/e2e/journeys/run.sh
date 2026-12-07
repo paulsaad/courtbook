@@ -7,7 +7,7 @@ cd "$(dirname "$0")/../.."
 stage=${1:-${STAGE:-0126}}
 PSQL=${PSQL:-"sudo -u postgres psql"}
 bash e2e/db/build.sh "$stage" || exit 2
-$PSQL -q -d courtbook_api -f e2e/journeys/seed.sql >/dev/null || { echo "seed failed"; bash ../supabase/tests/api/stop.sh; exit 2; }
+for f in e2e/journeys/seed.sql e2e/journeys/seed-*.sql; do $PSQL -q -d courtbook_api -f "$f" >/dev/null || { echo "seed failed: $f"; bash ../supabase/tests/api/stop.sh; exit 2; }; done
 mkdir -p e2e/journeys/out
 npx jest -c e2e/journeys/jest.config.js --forceExit --json --outputFile=e2e/journeys/out/report-$stage.json "${@:2}"; rc=$?
 bash ../supabase/tests/api/stop.sh >/dev/null 2>&1 || true

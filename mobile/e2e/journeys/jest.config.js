@@ -7,6 +7,7 @@ module.exports = {
   testMatch: ["<rootDir>/e2e/journeys/**/*.journey.tsx"],
   testPathIgnorePatterns: ["/node_modules/"],
   setupFiles: ["<rootDir>/e2e/journeys/env.js"],
+  setupFilesAfterEnv: ["<rootDir>/e2e/journeys/setup.ts"],
   testTimeout: 60000,
   maxWorkers: 1,
 };

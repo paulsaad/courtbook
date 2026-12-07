@@ -1,3 +1,4 @@
+import type React from "react";
 /** IDs of e2e/journeys/seed.sql, and small helpers shared by journeys. */
 import { Alert } from "react-native";
 import { createHmac } from "node:crypto";
@@ -11,7 +12,51 @@ export const F = {
   bookingA: "a1000000-0000-4000-8000-0000000000a1",
   bookingA2: "a2000000-0000-4000-8000-0000000000a2",
   bookingB: "b1000000-0000-4000-8000-0000000000b1",
+  C: "cc000000-0000-4000-8000-0000000000cc",
+  D: "dd000000-0000-4000-8000-0000000000dd",
+  bookingA3: "a3000000-0000-4000-8000-0000000000a3",
+  bookingA4: "a4000000-0000-4000-8000-0000000000a4",
+  bookingA5: "a5000000-0000-4000-8000-0000000000a5",
+  gameOpen: "90000000-0000-4000-8000-0000000000f1",
+  gameApproval: "90000000-0000-4000-8000-0000000000f2",
+  gameCourtLost: "90000000-0000-4000-8000-0000000000f3",
 } as const;
+
+/** Renders one screen the way the app does (safe area, a fresh query cache: a fresh screen visit). */
+export async function show(el: React.ReactElement, params: Record<string, unknown> = {}) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { render } = require("@testing-library/react-native");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { SafeAreaProvider } = require("react-native-safe-area-context");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { QueryClient, QueryClientProvider } = require("@tanstack/react-query");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  require("./nav").setParams(params);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const metrics = { frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 47, left: 0, right: 0, bottom: 34 } };
+  const R = require("react");
+  const r = await render(R.createElement(SafeAreaProvider, { initialMetrics: metrics }, R.createElement(QueryClientProvider, { client: qc }, el)));
+  return { qc, ...r };
+}
+
+/** Every alert the screen raises in this test, answered with the given button text (null: dismissed). */
+export function alerts(answer: (title: string) => string | null) {
+  const seen: { title: string; message?: string }[] = [];
+  jest.spyOn(Alert, "alert").mockImplementation((title, message, buttons) => {
+    seen.push({ title: String(title), message: message ?? undefined });
+    const want = answer(String(title));
+    const b = buttons?.find((x) => x.text === want);
+    if (b) b.onPress?.(); else (buttons?.find((x) => x.style === "cancel")?.onPress ?? (() => {}))();
+  });
+  return seen;
+}
+
+/** Waits until the database satisfies `ok` (the app's write is asynchronous). */
+export async function dbUntil<T>(path: string, ok: (rows: T[]) => boolean, ms = 10000): Promise<T[]> {
+  let rows: T[] = [];
+  for (const until = Date.now() + ms; Date.now() < until;) { rows = await dbRows<T>(path); if (ok(rows)) return rows; await new Promise((r) => setTimeout(r, 120)); }
+  return rows;
+}
 
 /** The person's answer to the next native alert: presses the button with this text. Returns the alert shown. */
 export function alertChoice(text: string) {
