@@ -123,11 +123,32 @@ for (const fn of ["register_push_device", "forget_push_device", "push_preference
   rec(fn, "present", "PASS", (await sig(fn))[0].args);
 }
 if ((await sig("register_push_device")).length) {
-  // the app's own parsers on the real answers (no real token: a synthetic Expo token string, never sent anywhere)
+  // CONTRACT-080 rev 2 §3, with the app's own argument names and parsers; synthetic Expo token strings, never sent
+  const P = await import("../../lib/push/prefsParse.ts");
   const inst = randomUUID();
-  const { data, error } = await cA.rpc("register_push_device", { p_installation: inst, p_token: "ExponentPushToken[synthetic-local]", p_platform: "android", p_app: "0.8.0", p_secret: null });
-  try { D.parseRegisterAnswer(data); rec("register_push_device", "answer parses with the app's parser", error ? "FAIL" : "PASS", error?.message ?? ""); }
-  catch (e) { rec("register_push_device", "answer parses with the app's parser", "FAIL", `${e.message}; answer keys ${Object.keys((Array.isArray(data) ? data[0] : data) ?? {}).join(",")}`); }
+  const reg = async (c, args) => { const { data, error } = await c.rpc("register_push_device", args); if (error) throw error; return D.parseRegisterAnswer(data); };
+  const args = (token, rotate, proof) => ({ p_installation: inst, p_token: token, p_platform: "android", p_build: "0.8.0 (19)", p_rotate: rotate, p_current_secret: proof });
+  let aSecret = null;
+  try { const a = await reg(cA, args("ExponentPushToken[synthetic-A]", true, null)); aSecret = a.device_secret; rec("register_push_device", "A's first bind (rotate): a 64-hex secret, badge and g parse", aSecret ? "PASS" : "FAIL", aSecret ? "" : "no secret"); }
+  catch (e) { rec("register_push_device", "A's first bind (rotate)", "FAIL", e.message); }
+  try { const h = await reg(cA, args("ExponentPushToken[synthetic-A]", false, aSecret)); rec("register_push_device", "A's heartbeat with proof: device_secret null, parses", h.device_secret === null ? "PASS" : "FAIL", JSON.stringify(h)); }
+  catch (e) { rec("register_push_device", "A's heartbeat", "FAIL", e.message); }
+  // A signed out offline (forget not delivered): B registers on the same installation
+  const { error: noProof } = await cB.rpc("register_push_device", args("ExponentPushToken[synthetic-B]", true, null));
+  rec("register_push_device", "B without proof is refused with installation_bound (the app's isInstallationBound)", noProof && /installation_bound/.test(noProof.message) ? "PASS" : "FAIL", noProof?.message ?? "accepted without proof");
+  let bSecret = null;
+  try { const b = await reg(cB, args("ExponentPushToken[synthetic-B]", true, aSecret)); bSecret = b.device_secret; rec("register_push_device", "B with the pending forget's secret as proof takes the installation over", bSecret && bSecret !== aSecret ? "PASS" : "FAIL", ""); }
+  catch (e) { rec("register_push_device", "B with proof takes over", "FAIL", e.message); }
+  const { data: fa } = await cA.rpc("forget_push_device", { p_installation: inst, p_device_secret: aSecret });
+  try { rec("forget_push_device", "A's late forget with its old secret parses as 'stale' (B's binding untouched)", D.parseForgetAnswer(fa) === "stale" ? "PASS" : "FAIL", JSON.stringify(fa)); } catch (e) { rec("forget_push_device", "A's late forget", "FAIL", `${e.message}: ${JSON.stringify(fa)}`); }
+  const { data: fb } = await cB.rpc("forget_push_device", { p_installation: inst, p_device_secret: bSecret });
+  try { rec("forget_push_device", "B's own forget parses as 'forgotten'", D.parseForgetAnswer(fb) === "forgotten" ? "PASS" : "FAIL", JSON.stringify(fb)); } catch (e) { rec("forget_push_device", "B's forget", "FAIL", `${e.message}: ${JSON.stringify(fb)}`); }
+  const pr = await cA.rpc("push_preferences");
+  try { const v = P.parsePrefs(pr.data); rec("push_preferences", "one object {messages, games, bookings} parses", pr.error ? "FAIL" : "PASS", pr.error?.message ?? JSON.stringify(v)); } catch (e) { rec("push_preferences", "parses", "FAIL", `${e.message}: ${JSON.stringify(pr.data)}`); }
+  const sp = await cA.rpc("set_push_preferences", { p_messages: false, p_games: true, p_bookings: true });
+  try { const v = P.parsePrefs(sp.data); rec("set_push_preferences", "the answer is the saved state", !sp.error && v.messages === false && v.games === true ? "PASS" : "FAIL", sp.error?.message ?? JSON.stringify(v)); } catch (e) { rec("set_push_preferences", "parses", "FAIL", `${e.message}: ${JSON.stringify(sp.data)}`); }
+  const after = P.parsePrefs((await cB.rpc("push_preferences")).data);
+  rec("push_preferences", "A's change is not B's (per account)", after.messages === true ? "PASS" : "FAIL", JSON.stringify(after));
 }
 
 const out = { stage, pins: stage, at: new Date().toISOString(), results, summary: Object.fromEntries(["PASS", "FAIL", "UNAVAILABLE", "EXPECTED"].map((s) => [s, results.filter((r) => r.status === s).length])) };

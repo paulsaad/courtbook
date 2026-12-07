@@ -7,40 +7,61 @@
       {
         "file": "supabase/migrations/0123_booking_confirmations.sql",
         "pr": 299,
-        "sha": "fedafa7c1d6c1a0ee52ef7622fb91b2c02c3d6c8"
+        "sha": "8d3e43ccdeb9a00cd69b32d6203bab6c615389d6"
       }
     ],
-    "0124": "not published yet (push devices, preferences, p_read_via): CONTRACT-080 \u00a73; requested on #292",
+    "0124": [
+      {
+        "file": "supabase/migrations/0123_booking_confirmations.sql",
+        "pr": 299,
+        "sha": "8d3e43ccdeb9a00cd69b32d6203bab6c615389d6"
+      },
+      {
+        "file": "supabase/migrations/0124_push_infrastructure.sql",
+        "pr": "feat/0124-push (PR to follow)",
+        "sha": "3a00026e6819c1793def02ec807d91e7a9dc52b1"
+      }
+    ],
     "0125": [
       {
         "file": "supabase/migrations/0123_booking_confirmations.sql",
         "pr": 299,
-        "sha": "fedafa7c1d6c1a0ee52ef7622fb91b2c02c3d6c8"
+        "sha": "8d3e43ccdeb9a00cd69b32d6203bab6c615389d6"
+      },
+      {
+        "file": "supabase/migrations/0124_push_infrastructure.sql",
+        "pr": "feat/0124-push (PR to follow)",
+        "sha": "3a00026e6819c1793def02ec807d91e7a9dc52b1"
       },
       {
         "file": "supabase/migrations/0125_m1_expand.sql",
         "pr": 294,
-        "sha": "e04b3d93aebe7974e8ab8f1fdb7ffd2e26836989"
+        "sha": "0f08077a4a388530dacbc59c158fb637d6f8dc10"
       }
     ],
     "0126": [
       {
         "file": "supabase/migrations/0123_booking_confirmations.sql",
         "pr": 299,
-        "sha": "fedafa7c1d6c1a0ee52ef7622fb91b2c02c3d6c8"
+        "sha": "8d3e43ccdeb9a00cd69b32d6203bab6c615389d6"
+      },
+      {
+        "file": "supabase/migrations/0124_push_infrastructure.sql",
+        "pr": "feat/0124-push (PR to follow)",
+        "sha": "3a00026e6819c1793def02ec807d91e7a9dc52b1"
       },
       {
         "file": "supabase/migrations/0125_m1_expand.sql",
         "pr": 294,
-        "sha": "e04b3d93aebe7974e8ab8f1fdb7ffd2e26836989"
+        "sha": "0f08077a4a388530dacbc59c158fb637d6f8dc10"
       },
       {
         "file": "supabase/migrations/0126_m1_restrict.sql",
         "pr": 294,
-        "sha": "e04b3d93aebe7974e8ab8f1fdb7ffd2e26836989"
+        "sha": "0f08077a4a388530dacbc59c158fb637d6f8dc10"
       }
     ],
-    "0125fix": [
+    "0125-e04b3d93": [
       {
         "file": "supabase/migrations/0123_booking_confirmations.sql",
         "pr": 299,
@@ -50,22 +71,23 @@
         "file": "supabase/migrations/0125_m1_expand.sql",
         "pr": 294,
         "sha": "e04b3d93aebe7974e8ab8f1fdb7ffd2e26836989"
-      },
-      {
-        "file": "mobile/e2e/db/proposals/0125-owner-columns.proposal.sql",
-        "local": true
       }
     ],
     "0126fix": [
       {
         "file": "supabase/migrations/0123_booking_confirmations.sql",
         "pr": 299,
-        "sha": "fedafa7c1d6c1a0ee52ef7622fb91b2c02c3d6c8"
+        "sha": "8d3e43ccdeb9a00cd69b32d6203bab6c615389d6"
+      },
+      {
+        "file": "supabase/migrations/0124_push_infrastructure.sql",
+        "pr": "feat/0124-push (PR to follow)",
+        "sha": "3a00026e6819c1793def02ec807d91e7a9dc52b1"
       },
       {
         "file": "supabase/migrations/0125_m1_expand.sql",
         "pr": 294,
-        "sha": "e04b3d93aebe7974e8ab8f1fdb7ffd2e26836989"
+        "sha": "0f08077a4a388530dacbc59c158fb637d6f8dc10"
       },
       {
         "file": "mobile/e2e/db/proposals/0125-owner-columns.proposal.sql",
@@ -74,9 +96,10 @@
       {
         "file": "supabase/migrations/0126_m1_restrict.sql",
         "pr": 294,
-        "sha": "e04b3d93aebe7974e8ab8f1fdb7ffd2e26836989"
+        "sha": "0f08077a4a388530dacbc59c158fb637d6f8dc10"
       }
     ]
   },
-  "_proposals": "Stages ending in 'fix' add a LOCAL proposal file after Main's pinned files: they show what the app needs, they are not Main's code."
+  "_proposals": "Stages ending in 'fix' add a LOCAL proposal file after Main's pinned files: they show what the app needs, they are not Main's code.",
+  "_history": "7 Dec 00:00: e04b3d93 (no owner columns) failed 5 M1 checks; kept as stage 0125-e04b3d93 for the record. 7 Dec 00:22: Main's CONTRACT-080 rev 2 (#294 0f08077a, feat/0124-push 3a00026e)."
 }
