@@ -17,6 +17,8 @@ create table paysim.charges (ref text primary key, attempt text, amount numeric 
 create table paysim.refunds (ref text primary key, charge_ref text not null references paysim.charges(ref), amount numeric not null,
                              at timestamptz not null default now());
 create sequence paysim.seq;
+-- a provider outage: while a row is here, every status question fails (the server records nothing, as attempts.ts)
+create table paysim.down (since timestamptz primary key default now());
 grant usage on schema paysim to service_role, authenticated;
 grant all on all tables in schema paysim to service_role, authenticated;
 grant usage on all sequences in schema paysim to service_role, authenticated;
@@ -33,6 +35,7 @@ language sql as $$
 create function paysim.status(a uuid, out state text, out ref text, out amount numeric, out currency text)
 language plpgsql as $$
 begin
+  if exists (select 1 from paysim.down) then raise exception 'provider_unavailable'; end if;
   select 'succeeded', c.ref, c.amount, c.currency into state, ref, amount, currency
   from paysim.charges c where c.attempt = a::text order by c.at, c.ref limit 1;
   if found then return; end if;
@@ -65,11 +68,15 @@ begin
   return array_to_string(acc, ',');
 end $$;
 
--- the sweep: every unresolved attempt asked about again
+-- the sweep: every unresolved attempt asked about again. From 0132 an attempt is unresolved while provider_final_at is
+-- null (also after CourtBook's own timeout); before it, only starting / open ones were asked about (attempts_to_check)
 create function paysim.sweep() returns text language plpgsql as $$
 declare a record; r text; acc text[] := '{}';
 begin
-  for a in select id from public.payment_attempts where status in ('starting', 'open') and provider = 'whish' order by created_at loop
+  for a in select x.id from public.payment_attempts x where x.provider = 'whish'
+             and case when to_jsonb(x) ? 'provider_final_at' then to_jsonb(x)->>'provider_final_at' is null
+                      else x.status in ('starting', 'open') end
+           order by x.created_at loop
     begin r := paysim.verify(a.id); exception when others then r := 'ERR ' || sqlerrm; end;
     acc := acc || r;
   end loop;

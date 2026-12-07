@@ -338,10 +338,14 @@ console.log("--- F4 lifecycle (the app killed, reopened, account switched)");
 {
   const x = await hold();
   await pay(x);
-  const y = await hold({ who: x.who });                // a second hold by the same player expires the first (one hold at a time)
+  // 0132 (payment state, rule P): while that page may still take money, a second hold needing an online payment is
+  // refused by name; the first hold and its page are untouched (before 0132 the new hold ended the first one, and the
+  // first page's money, if paid, was owed back)
+  let refused = null;
+  try { await hold({ who: x.who }); } catch (e) { refused = String(e.message); }
   const s = await look(x);
-  rep("N31 a new hold ends the previous one even with its page open: the old one reads checking (never confirmed), the new one awaiting_payment",
-    s.body.state === "checking" && (await row(x)).booking === "expired" && (await look(y)).body.state === "awaiting_payment", s.body);
+  rep("N31 (0132) a new hold while the previous one's page is open is refused (other_payment_unresolved); the first stays payment_open, its hold pending",
+    refused === "hold: other_payment_unresolved" && s.body.state === "payment_open" && (await row(x)).booking === "pending", { refused, s: s.body });
 }
 
 console.log(`\n${oks} ok, ${fails} failed`);

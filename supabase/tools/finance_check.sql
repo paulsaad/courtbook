@@ -13,7 +13,7 @@
 --   FC02 duplicate provider reference                 FC07 invalid booking/payment combination
 --   FC03 incorrect platform fee                       FC08 missing financial record
 --   FC04 duplicate refund                             FC09 unexpected state transition
---   FC05 refund exceeding what is eligible
+--   FC05 refund exceeding what is eligible            FC10 payment state (0132): rules S and P broken, unresolved > 24 h
 \if :{?stale_refund_days} \else \set stale_refund_days 7 \endif
 \if :{?stale_attempt_hours} \else \set stale_attempt_hours 48 \endif
 
@@ -181,5 +181,25 @@ findings(chk, severity, subject, detail) as (
   select 'FC09', 'error', p.id::text, 'payment refunded but its charge is ' || c.disposition
   from payments p join prim c on c.payment_id = p.id and c.attempt_id::text = p.provider_ref
   where p.kind = 'fee_only' and p.status = 'refunded' and c.disposition <> 'refunded'
+  -- ---------------------------------------------------------------- FC10 payment state (0132; skipped before it)
+  -- An attempt is unresolved while provider_final_at is null. Read through to_jsonb so this file still runs on a
+  -- database without the column (then FC10 finds nothing). 24 hours: payment_uncertainty_window() (D1); keep in step.
+  union all
+  select 'FC10', 'error', a2.id::text, 'attempt ' || a2.attempt_no || ' started while attempt ' || a1.attempt_no || ' of the same payment was unresolved'
+  from payment_attempts a1 join payment_attempts a2 on a2.payment_id = a1.payment_id and a2.id <> a1.id and a2.created_at > a1.created_at
+  where to_jsonb(a1) ? 'provider_final_at'
+    and a2.created_at < coalesce((to_jsonb(a1)->>'provider_final_at')::timestamptz, 'infinity')
+  union all
+  select 'FC10', 'error', a2.id::text, 'attempt started while the same player''s attempt ' || a1.id || ' on another payment was unresolved'
+  from payment_attempts a1 join payments p1 on p1.id = a1.payment_id
+  join payments p2 on p2.profile_id = p1.profile_id and p2.id <> p1.id
+  join payment_attempts a2 on a2.payment_id = p2.id and a2.created_at > a1.created_at
+  where to_jsonb(a1) ? 'provider_final_at'
+    and a2.created_at < least(coalesce((to_jsonb(a1)->>'provider_final_at')::timestamptz, 'infinity'), a1.created_at + interval '24 hours')
+  union all
+  select 'FC10', 'warning', a.id::text, 'attempt unresolved for ' || date_trunc('hour', now() - a.created_at)
+         || ' (' || a.status || coalesce(', ' || a.end_reason, '') || '): no final answer from the provider; reconcile with its records'
+  from payment_attempts a
+  where to_jsonb(a) ? 'provider_final_at' and to_jsonb(a)->>'provider_final_at' is null and a.created_at < now() - interval '24 hours'
 )
 select chk as check, severity, subject, detail from findings order by chk, severity, subject;

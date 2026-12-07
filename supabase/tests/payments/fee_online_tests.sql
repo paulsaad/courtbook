@@ -82,8 +82,17 @@ select pg_temp.keep('m_staff', pg_temp.r(pg_temp.u(29), format('select set_club_
 insert into t values ('M2 club staff cannot change the payment mode', pg_temp.got('m_staff') = 'ERR forbidden', pg_temp.got('m_staff'));
 select pg_temp.keep('m_demo', pg_temp.r(pg_temp.u(30), format('select set_club_payment_mode(%L, ''fee_online'')::text', pg_temp.club())));
 insert into t select 'M3 an admin switches the demo club to fee_online', pg_temp.got('m_demo') ~ '^[0-9]+$' and payment_mode = 'fee_online', pg_temp.got('m_demo') from clubs where id = pg_temp.club();
--- a real club set to fee_online behind the admin function's back still never takes a simulated fee
+-- 0133: a real club cannot be put on fee_online while unquoted (legacy) booking is still allowed: the clubs trigger
+-- refuses it even behind the admin function's back
+do $$ begin
+  begin update clubs set payment_mode = 'fee_online' where slug = 'zz-m121-real'; perform pg_temp.keep('m_real_direct', 'updated');
+  exception when raise_exception then perform pg_temp.keep('m_real_direct', 'ERR ' || sqlerrm); end;
+end $$;
+insert into t values ('M3b (0133) a real club cannot be switched to fee_online directly while legacy booking is allowed', pg_temp.got('m_real_direct') = 'ERR legacy_booking_open', pg_temp.got('m_real_direct'));
+-- a real club set to fee_online behind every check (as data from before 0133 could be) still never takes a simulated fee
+alter table clubs disable trigger clubs_fee_online_needs_enforcement;
 update clubs set payment_mode = 'fee_online' where slug = 'zz-m121-real';
+alter table clubs enable trigger clubs_fee_online_needs_enforcement;
 select pg_temp.keep('m_hold_nondemo', pg_temp.r(pg_temp.u(1), format('select booking_id::text from hold_slot(%L,%L,%L,%L)',
   (select id from clubs where slug = 'zz-m121-real'), (select id from courts where club_id = (select id from clubs where slug = 'zz-m121-real') limit 1), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'))));
 insert into t values ('M4 a hold at a real club with the simulated provider is refused (never a simulated fee for real)', pg_temp.got('m_hold_nondemo') = 'ERR payments_not_configured', pg_temp.got('m_hold_nondemo'));
@@ -433,7 +442,7 @@ insert into t select 'I6 still exactly one live booking per slot (no overlap on 
   not exists (select 1 from bookings a join bookings b on a.court_id = b.court_id and a.id < b.id and a.status in ('confirmed', 'pending') and b.status in ('confirmed', 'pending') and a.period && b.period), null;
 
 -- every check above produced its row (a check reading a row that a mistake removed must fail, not vanish)
-insert into t select 'Z1 all 59 checks ran', (select count(*) from t) = 59, (select count(*) from t)::text;
+insert into t select 'Z1 all 60 checks ran (59 + M3b, 0133)', (select count(*) from t) = 60, (select count(*) from t)::text;
 
 select case when coalesce(pass, false) then 'ok   ' else 'FAIL ' end || id || case when coalesce(pass, false) then '' else '  [' || coalesce(detail, '') || ']' end from t order by left(id, 1), (regexp_replace(split_part(id, ' ', 1), '\D', '', 'g'))::int;
 select format('%s checks, %s failed', count(*), count(*) filter (where not coalesce(pass, false))) from t;
