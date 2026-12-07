@@ -5,6 +5,7 @@
  * already made ("Already saved"), and a changed detail is a new submission. The pre-0128 behaviour is kept in
  * DayCalendar.lostAnswer.test.tsx (database without request ids).
  */
+import { DISCARD_SAVED, DISCARD_UNKNOWN } from "./walkInRequest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
@@ -46,7 +47,7 @@ vi.mock("@/lib/supabase/client", () => ({
     },
     rpc: async (fn: string, args?: Record<string, unknown>) => {
       if (fn === "staff_book_req") { db.requests.push(String(args?.p_request)); return db.rpc.shift() ?? { data: [{ booking_id: "b1", replayed: false }], error: null }; }
-      if (fn === "desk_request_outcome") {
+      if (fn === "desk_request_outcome" || fn === "desk_withdraw_request") {
         db.checks.push({ rpc: fn, ...args });
         if (db.found === "fail") return { data: null, error: { message: "TypeError: Failed to fetch" } };
         return { data: db.found ? [{ booking_id: "b1", booking_status: "confirmed" }] : [], error: null };
@@ -82,7 +83,7 @@ const walkIn = (name: string, start = "2026-11-12T08:00:00.000Z", end = "2026-11
   status: "confirmed", source: "staff", credit_tx_id: null, price_usd: 20, fee_usd: 0,
 });
 const view = (bookings: Booking[] = [], date = "2026-11-12") => render(
-  <DayCalendar club={club} courts={[courtA]} bookings={bookings} blocks={[] as Block[]} date={date} view="grid" sport={null} court={null} sportNames={{ padel: "Padel" }} />,
+  <DayCalendar club={club} courts={[courtA]} bookings={bookings} blocks={[] as Block[]} date={date} view="grid" sport={null} court={null} sportNames={{ padel: "Padel" }} staffId="staff-1" />,
 );
 async function addWalkIn(name: string) {
   await act(async () => { screen.getByRole("button", { name: /^Add booking Padel 1 10:00/ }).click(); });
@@ -148,7 +149,7 @@ describe("desk walk-in with a request id (0128)", () => {
 });
 
 describe("unresolved walk-ins after a refresh or a closed browser (0128, browser storage)", () => {
-  const stored = (id: string, at = Date.now()) => localStorage.setItem("matchslot.desk.walkins.club-1", JSON.stringify([{ id, key: "k", at,
+  const stored = (id: string, at = Date.now()) => localStorage.setItem("matchslot.desk.walkins.club-1.staff-1", JSON.stringify([{ id, key: "k", at,
     w: { club: "club-1", court: "court-a", start: "2026-11-12T08:00:00.000Z", end: "2026-11-12T09:00:00.000Z", name: "Walk-in Gus", phone: "" } }]));
   it("the uncertain submission is still there after the page is opened again; Check finds it saved: resolved, no second booking", async () => {
     stored("req-1");
@@ -159,7 +160,7 @@ describe("unresolved walk-ins after a refresh or a closed browser (0128, browser
     await waitFor(() => expect(screen.queryByTestId("pending-walkins")).toBeNull());
     expect(db.checks.at(-1)).toMatchObject({ rpc: "desk_request_outcome", p_request: "req-1" });
     expect(db.requests).toHaveLength(0);                                   // nothing re-sent
-    expect(localStorage.getItem("matchslot.desk.walkins.club-1")).toBe("[]");
+    expect(localStorage.getItem("matchslot.desk.walkins.club-1.staff-1")).toBe("[]");
   });
   it("Check finds it not saved: 'Book it now' re-sends the SAME request id", async () => {
     stored("req-2");
@@ -179,7 +180,7 @@ describe("unresolved walk-ins after a refresh or a closed browser (0128, browser
     const check3 = await screen.findByRole("button", { name: "Check" });
     await act(async () => { check3.click(); });
     await waitFor(() => expect(screen.getByTestId("pending-walkins").textContent).toContain("Couldn't check"));
-    expect(localStorage.getItem("matchslot.desk.walkins.club-1")).toContain("req-3");
+    expect(localStorage.getItem("matchslot.desk.walkins.club-1.staff-1")).toContain("req-3");
   });
   it("older than a day: dropped with a notice to check the calendar", async () => {
     stored("req-4", Date.now() - 25 * 3600_000);
@@ -192,12 +193,75 @@ describe("unresolved walk-ins after a refresh or a closed browser (0128, browser
     db.rpc = [lost]; db.found = "fail";
     await addWalkIn("Walk-in Hal");
     await waitFor(() => expect(db.requests).toHaveLength(1));
-    await waitFor(() => expect(localStorage.getItem("matchslot.desk.walkins.club-1")).toContain(db.requests[0]));
+    await waitFor(() => expect(localStorage.getItem("matchslot.desk.walkins.club-1.staff-1")).toContain(db.requests[0]));
   });
   it("a database without staff_book_req and no legacy flag: refused, nothing booked through the old call", async () => {
     view();
     db.rpc = [{ data: null, error: { message: "Could not find the function", code: "PGRST202" } }];
     await addWalkIn("Walk-in Ivo");
     await waitFor(() => expect(screen.getByText(DESK_UPDATE_REQUIRED)).toBeTruthy());
+  });
+});
+
+
+describe("§4 (7 Dec): stored per staff account; Discard checks first", () => {
+  const W = { club: "club-1", court: "court-a", start: "2026-11-12T08:00:00.000Z", end: "2026-11-12T09:00:00.000Z", name: "Walk-in Guest", phone: "+96170111222" };
+  const put = (k: string, id: string) => localStorage.setItem(k, JSON.stringify([{ id, at: Date.now(), w: W }]));
+  it("another receptionist's unconfirmed walk-ins (a guest's name and phone) are not shown, and leave this browser", async () => {
+    put("matchslot.desk.walkins.club-1.staff-2", "other-1");      // another account, same club, same browser
+    put("matchslot.desk.walkins.club-1", "legacy-1");             // the pre-§4 list (no account)
+    put("matchslot.desk.walkins.club-9.staff-2", "other-club");   // another club: not this calendar's business
+    view();
+    await waitFor(() => expect(localStorage.getItem("matchslot.desk.walkins.club-1.staff-2")).toBeNull());
+    expect(localStorage.getItem("matchslot.desk.walkins.club-1")).toBeNull();
+    expect(localStorage.getItem("matchslot.desk.walkins.club-9.staff-2")).not.toBeNull();
+    expect(screen.queryByTestId("pending-walkins")).toBeNull();
+    expect(document.body.textContent).not.toContain("Walk-in Guest");
+  });
+  it("Discard of a walk-in whose request landed after the check (it was on its way): not discarded, reported saved, so it is not entered twice", async () => {
+    put("matchslot.desk.walkins.club-1.staff-1", "mine-1");
+    view();
+    await screen.findByTestId("pending-walkins");
+    db.found = false;                                                    // Check: not received (so Discard is offered)
+    await act(async () => { screen.getByRole("button", { name: "Check" }).click(); });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy());
+    db.found = true;
+    await act(async () => { screen.getByRole("button", { name: "Discard" }).click(); });
+    await waitFor(() => expect(screen.queryByTestId("pending-walkins")).toBeNull());
+    expect(screen.getAllByRole("status").map((e) => e.textContent).join(" ")).toContain(DISCARD_SAVED);
+    expect(db.checks.at(-1)).toMatchObject({ rpc: "desk_withdraw_request", p_request: "mine-1" });
+  });
+  it("Discard while the outcome cannot be checked (offline): kept", async () => {
+    put("matchslot.desk.walkins.club-1.staff-1", "mine-2");
+    view();
+    await screen.findByTestId("pending-walkins");
+    db.found = false;                                                    // Check: not received (so Discard is offered)
+    await act(async () => { screen.getByRole("button", { name: "Check" }).click(); });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy());
+    db.found = "fail";
+    await act(async () => { screen.getByRole("button", { name: "Discard" }).click(); });
+    await waitFor(() => expect(screen.getAllByRole("status").map((e) => e.textContent).join(" ")).toContain(DISCARD_UNKNOWN));
+    expect(localStorage.getItem("matchslot.desk.walkins.club-1.staff-1")).toContain("mine-2");
+  });
+  it("Discard of one the database never received: discarded, nothing booked", async () => {
+    put("matchslot.desk.walkins.club-1.staff-1", "mine-3");
+    view();
+    await screen.findByTestId("pending-walkins");
+    db.found = false;                                                    // Check: not received (so Discard is offered)
+    await act(async () => { screen.getByRole("button", { name: "Check" }).click(); });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Discard" })).toBeTruthy());
+    db.found = false;
+    await act(async () => { screen.getByRole("button", { name: "Discard" }).click(); });
+    await waitFor(() => expect(screen.queryByTestId("pending-walkins")).toBeNull());
+    expect(db.requests).toHaveLength(0);
+    expect(localStorage.getItem("matchslot.desk.walkins.club-1.staff-1")).toBe("[]");
+  });
+  it("the details are stored once (no second copy in a key)", async () => {
+    view();
+    db.rpc = [lost]; db.found = "fail";
+    await addWalkIn("Walk-in Once");
+    await waitFor(() => expect(localStorage.getItem("matchslot.desk.walkins.club-1.staff-1")).toContain(db.requests[0]));
+    const raw = localStorage.getItem("matchslot.desk.walkins.club-1.staff-1")!;
+    expect(raw.split("Walk-in Once").length - 1).toBe(1);
   });
 });

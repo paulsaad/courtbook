@@ -13,6 +13,9 @@
 //   J8 the receptionist loses access meanwhile: nothing is booked by the stored submission
 //   J9 a double click on Add booking: one booking
 //   J10 a stored submission older than a day: dropped with a notice to check the calendar
+//   J11 another receptionist signs in on the same browser: the first one's unconfirmed walk-in is neither shown nor kept
+//   J12 Discard closes the request id: the request arriving afterwards is refused (request_withdrawn)
+//   J13 Discard of a request that landed although the check said not received: reported saved, one booking
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { jwt, API_URL, API_DB } from "../api/lib.mjs";
@@ -48,7 +51,7 @@ const day = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", mo
 const CLUB = q("select id from clubs where slug = 'batroun'");
 const atLocal = (t) => q(`select ((date '${day}' + time '${t}') at time zone '${TZ}')::text`);
 const cal = `${WEB}/staff/batroun?date=${day}`;
-const SKEY = `matchslot.desk.walkins.${CLUB}`;
+const SKEY = `matchslot.desk.walkins.${CLUB}.${STAFF}`;   // §4: per club AND staff account
 const named = (n) => q(`select count(*) from bookings where club_id = '${CLUB}' and guest_name = '${n}'`);
 const namedConfirmed = (n) => q(`select count(*) from bookings where club_id = '${CLUB}' and guest_name = '${n}' and status = 'confirmed'`);
 const stored = (p) => p.evaluate((k) => localStorage.getItem(k) ?? "[]", SKEY);
@@ -77,7 +80,7 @@ try {
     const on = new Set(slots.filter((s) => s.court === c).map((s) => mins(s.t))); let last = -1e9;
     for (const m of [...on].sort((a, b) => a - b)) if (m - last >= 120 && [0, 30, 60, 90].every((d) => on.has(m + d))) { wins.push({ court: c, t: `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}` }); last = m; }
   }
-  if (wins.length < 7) throw new Error(`only ${wins.length} free two-hour windows on ${day}`);
+  if (wins.length < 10) throw new Error(`only ${wins.length} free two-hour windows on ${day}`);
   console.log(`     ${day}: ${wins.length} windows`);
   /** Click a free cell until its dialog is open (a click before the page has hydrated does nothing; opening is
    *  idempotent, so a second click cannot book twice). */
@@ -210,6 +213,63 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   const shown10 = (await page.locator("[role=status]").allInnerTexts()).join(" | ");
   check(shown10.includes("more than a day ago") && !(await bannerText(page)).includes("Walk-in J10"), "J10 an unresolved walk-in older than a day is dropped, with a notice to check the calendar", shown10.slice(0, 200));
+
+  // ---- J11 another receptionist signs in on the same browser (§4) -----------------------------------------------------
+  const STAFF_B = "e2e00000-0000-4000-8000-000000000021";
+  q(`insert into auth.users (id, email) values ('${STAFF_B}', 'desk2@e2e.test') on conflict do nothing`);
+  q(`update profiles set name = 'Desk Two' where id = '${STAFF_B}'`);
+  q(`insert into club_staff (club_id, profile_id) values ('${CLUB}', '${STAFF_B}') on conflict do nothing`);
+  await page.goto(cal, { waitUntil: "networkidle" });
+  await loseAnswer(ctx, true, true);
+  await addBooking(page, wins[7].court, wins[7].t, "Walk-in J11", "70 999 011");
+  await page.waitForTimeout(2500);
+  await online(ctx);
+  const a11 = await stored(page);
+  await ctx.clearCookies(); await ctx.addCookies(await sessionCookies(STAFF_B));
+  await page.goto(cal, { waitUntil: "networkidle" });
+  await page.waitForTimeout(1000);
+  const leftA = await page.evaluate((k) => localStorage.getItem(k), SKEY);
+  const anyA = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("matchslot.desk.walkins.")).map((k) => localStorage.getItem(k)).join(""));
+  check(a11.includes("Walk-in J11") && !(await bannerText(page)).includes("Walk-in J11") && leftA === null && !anyA.includes("Walk-in J11") && !anyA.includes("999011"),
+    "J11 another receptionist signs in on this browser: the first one's unconfirmed walk-in (guest name and phone) is not shown and is removed from the browser",
+    `before ${a11.length} chars; banner "${(await bannerText(page)).slice(0, 80)}"; left ${leftA}`);
+  check(named("Walk-in J11") === "0", "J11b nothing was booked by it", named("Walk-in J11"));
+  await ctx.clearCookies(); await ctx.addCookies(await sessionCookies(STAFF));
+
+  // ---- J12 Discard closes the request: one still on its way is refused when it arrives (§4) ---------------------------
+  await page.goto(cal, { waitUntil: "networkidle" });
+  await loseAnswer(ctx, true, true);
+  await addBooking(page, wins[8].court, wins[8].t, "Walk-in J12", null);
+  await page.waitForTimeout(2500);
+  const id12 = JSON.parse(await stored(page)).find((p) => p.w.name === "Walk-in J12")?.id;
+  await online(ctx);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Check" }).first().click();
+  await page.getByRole("button", { name: "Discard" }).waitFor();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.waitForTimeout(2000);
+  let late12 = "no id";
+  if (id12) { try { late12 = q(`set role authenticated; set request.jwt.claim.sub = '${STAFF}'; select coalesce((select booking_id::text from staff_book_req('${CLUB}', (select id from courts where club_id = '${CLUB}' and name = '${wins[8].court}'), '${atLocal(wins[8].t)}', '${atLocal(wins[8].t)}'::timestamptz + interval '1 hour', 'Walk-in J12', null, '${id12}')), 'none')`.replace(/\n/g, " ")); } catch (e) { late12 = /request_withdrawn/.test(String(e)) ? "request_withdrawn" : `error: ${String(e).slice(0, 160)}`; } }
+  check(!(await bannerText(page)).includes("Walk-in J12") && named("Walk-in J12") === "0", "J12a Discard of a submission the database never received: gone from the desk, nothing booked", named("Walk-in J12"));
+  check(late12 === "request_withdrawn", "J12b that request arriving afterwards (it was still on its way) is refused: request_withdrawn, nothing booked", late12);
+  check(named("Walk-in J12") === "0", "J12c still nothing booked", named("Walk-in J12"));
+
+  // ---- J13 Discard of a request that DID land although the check said not saved: reported saved, not booked twice ----
+  await page.goto(cal, { waitUntil: "networkidle" });
+  await loseAnswer(ctx, true);                                      // it lands; its answer and the check are lost
+  await addBooking(page, wins[9].court, wins[9].t, "Walk-in J13", null);
+  await page.waitForTimeout(2500);
+  await online(ctx);
+  // the check answers "not received" (as if the request were still on its way when it ran)
+  await ctx.route("**/rest/v1/rpc/desk_request_outcome", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Check" }).first().click();
+  await page.getByRole("button", { name: "Discard" }).waitFor();
+  await page.getByRole("button", { name: "Discard" }).click();
+  await page.waitForTimeout(2000);
+  await online(ctx);
+  const shown13 = (await page.locator("[role=status]").allInnerTexts()).join(" | ");
+  check(shown13.includes("Not discarded: that walk-in was saved") && named("Walk-in J13") === "1", "J13 Discard of one that landed: the desk is told it was saved (not discarded), one booking", `${named("Walk-in J13")} ${shown13.slice(0, 160)}`);
 } catch (e) {
   bad("journey stopped", String(e?.message ?? e).split("\n").slice(0, 4).join(" "));
   const shot = process.env.E2E_SHOT ?? "/tmp/courtbook-api/e2e-failure.png";

@@ -98,6 +98,7 @@ export default async function StaffClubPage({
       sportNames={sportNames}
       explicit={Boolean(view || sport)}
       focusTime={time && /^\d{2}:\d{2}$/.test(time) ? time : null}
+      staffId={user.id}
     />
     </>
   );

@@ -16,19 +16,33 @@ const keyOf = (w: WalkIn) => JSON.stringify([w.club, w.court, w.start, w.end, w.
  * A reload shows them ("may not have been saved") with Check / Book it now / Discard; every tab of the browser shares
  * them, so a second tab re-submitting the same details reuses the same request id. Kept 24 hours here (the database
  * keeps request ids 7 days); an older one is dropped with a notice to check the calendar.
+ *
+ * §4 (7 Dec): stored per club AND per staff account (`scope` = "<club>.<staff id>"), so a front-desk browser shared by
+ * several receptionists never shows one account's unconfirmed walk-ins (a guest's name and phone) to another; opening
+ * the calendar removes every other account's entries for that club from this browser (purgeForeign). The guest's name
+ * and phone are kept only because "Book it now" must re-send exactly what was asked (the database compares a digest);
+ * they are removed as soon as the outcome is known, after 24 hours, or when another account opens the calendar here.
+ * The request is stored once (no second copy of the details).
  */
 export type StoredPending = { id: string; key: string; w: WalkIn; at: number };
-export type Store = Pick<Storage, "getItem" | "setItem">;
+type Kept = { id: string; w: WalkIn; at: number };
+export type Store = Pick<Storage, "getItem" | "setItem"> & Partial<Pick<Storage, "removeItem" | "key" | "length">>;
 export const PENDING_TTL_MS = 24 * 3600_000;
-const slotKey = (club: string) => `matchslot.desk.walkins.${club}`;
+const PREFIX = "matchslot.desk.walkins.";
+const slotKey = (scope: string) => `${PREFIX}${scope}`;
+/** The storage scope of one staff account at one club. */
+export const deskScope = (club: string, staff: string) => `${club}.${staff}`;
 const memory = new Map<string, string>();   // storage refused (private mode): this page only, still one id per submission
 const read = (store: Store | null, club: string): StoredPending[] => {
   let raw: string | null = null;
   try { raw = store ? store.getItem(slotKey(club)) : memory.get(slotKey(club)) ?? null; } catch { raw = memory.get(slotKey(club)) ?? null; }
-  try { const v = JSON.parse(raw ?? "[]"); return Array.isArray(v) ? v.filter((x) => x && typeof x.id === "string" && typeof x.key === "string" && x.w) : []; } catch { return []; }
+  try {
+    const v = JSON.parse(raw ?? "[]");
+    return Array.isArray(v) ? v.filter((x) => x && typeof x.id === "string" && x.w && typeof x.w.name === "string").map((x: Kept) => ({ id: x.id, w: x.w, at: x.at, key: keyOf(x.w) })) : [];
+  } catch { return []; }
 };
 const write = (store: Store | null, club: string, list: StoredPending[]) => {
-  const v = JSON.stringify(list);
+  const v = JSON.stringify(list.map(({ id, w, at }) => ({ id, w, at })));   // the key is derived from w: not stored twice
   memory.set(slotKey(club), v);
   try { store?.setItem(slotKey(club), v); } catch { /* memory copy kept */ }
 };
@@ -40,14 +54,29 @@ export function readPending(store: Store | null, club: string, now = Date.now())
   return { live, expired };
 }
 /** The request id for this submission (reusing an unresolved one with the same details), recorded before sending. */
-export function beginSubmission(store: Store | null, w: WalkIn, newId: () => string = () => crypto.randomUUID(), now = Date.now()): StoredPending {
+export function beginSubmission(store: Store | null, w: WalkIn, newId: () => string = () => crypto.randomUUID(), now = Date.now(), scope = w.club): StoredPending {
   const key = keyOf(w);
-  const { live } = readPending(store, w.club, now);
+  const { live } = readPending(store, scope, now);
   const same = live.find((p) => p.key === key);
   if (same) return same;
   const p: StoredPending = { id: newId(), key, w, at: now };
-  write(store, w.club, [...live, p]);
+  write(store, scope, [...live, p]);
   return p;
+}
+
+/** Removes from this browser every unconfirmed walk-in of this club that belongs to another staff account (and the
+ *  pre-§4 unscoped list). Returns how many lists were removed. */
+export function purgeForeign(store: Store | null, club: string, staff: string): number {
+  const mine = slotKey(deskScope(club, staff)), legacy = slotKey(club), others: string[] = [];
+  for (const k of [...memory.keys()]) if ((k === legacy || k.startsWith(`${legacy}.`)) && k !== mine) { memory.delete(k); others.push(k); }
+  try {
+    if (store && typeof store.length === "number" && store.key && store.removeItem) {
+      const keys: string[] = [];
+      for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k) keys.push(k); }
+      for (const k of keys) if ((k === legacy || k.startsWith(`${legacy}.`)) && k !== mine) { store.removeItem(k); if (!others.includes(k)) others.push(k); }
+    }
+  } catch { /* storage refused: nothing stored there to remove */ }
+  return others.length;
 }
 /** The outcome is known (saved, or refused by the database): the submission is no longer pending. */
 export function resolveSubmission(store: Store | null, club: string, id: string): void {
@@ -101,4 +130,6 @@ export const DESK_UPDATE_REQUIRED = "This desk cannot book safely right now (Mat
 export const PENDING_EXPIRED = "A walk-in entered more than a day ago was never confirmed. Check the calendar for it before booking it again.";
 export const REQUEST_CONFLICT = "This booking request was already used with different details. Check the calendar, then enter the booking again.";
 export const ALREADY_SAVED = "Already saved: an earlier try of this booking went through. Nothing was booked twice.";
+export const DISCARD_SAVED = "Not discarded: that walk-in was saved. It is in the calendar (it may have been moved or cancelled since).";
+export const DISCARD_UNKNOWN = "Couldn't check that walk-in, so it was not discarded. Try again when you're back online.";
 export const SAVED_AFTER_DROP = "Saved. The connection dropped, but this booking is in the calendar.";

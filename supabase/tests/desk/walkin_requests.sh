@@ -151,5 +151,40 @@ breq $R4 8 16:00 Pia $(rid) >/dev/null
   && ok "W8 tidy-up: at most 20 old rows per call; a request whose slot is still ahead is never removed, however old" || bad "W8"
 q "$(as $R2) select staff_book('$CLUB', '$(CT 8)', $(at 18:00), $(at 18:00) + interval '1 hour', 'Quin', null);" | grep -qE '^[0-9a-f-]{36}$' && ok "W9 the old staff_book is unchanged (builds without request ids)" || bad "W9"
 [ "$(q "$(as $R2) select staff_book_payload('$(CT 1)', now(), now(), 'a', null);")" = "ERR permission denied for function staff_book_payload" ] && ok "W10 the digest function is not callable by clients" || bad "W10"
+
+# review §3 (7 Dec): the digest is a JSON array, not '|'-joined text
+d1=$(q "select encode(staff_book_payload('$(CT 1)', now(), now(), 'A|B', 'C'), 'hex') = encode(staff_book_payload('$(CT 1)', now(), now(), 'A', 'B|C'), 'hex');")
+d2=$(q "select encode(staff_book_payload('$(CT 1)', now(), now(), 'A', null), 'hex') = encode(staff_book_payload('$(CT 1)', now(), now(), 'A', ''), 'hex');")
+d3=$(q "select encode(staff_book_payload('$(CT 1)', now(), now(), 'A\",\"B', null), 'hex') = encode(staff_book_payload('$(CT 1)', now(), now(), 'A', 'B'), 'hex');")
+[ "$d1 $d2 $d3" = "f t f" ] && ok "S1 separators inside a name or phone ('|', a quote-comma-quote) never make two requests one; no phone and an empty phone are the same" || bad "S1" "$d1 $d2 $d3"
+q "insert into club_staff (club_id, profile_id) values ('$CLUB', '$R1'), ('$CLUB', '$R4') on conflict do nothing;" >/dev/null
+x=$(rid); f=$(q "$(as $R1) select booking_id from staff_book_req('$CLUB', '$(CT 2)', $(at 19:00), $(at 19:00) + interval '1 hour', 'Ri|ta', '03|111', '$x');")
+r=$(q "$(as $R1) select coalesce(string_agg(booking_id::text, ','), '-') from staff_book_req('$CLUB', '$(CT 2)', $(at 19:00), $(at 19:00) + interval '1 hour', 'Ri', 'ta|03|111', '$x');")
+[ "$r" = "ERR request_conflict" ] && ok "S2 the same id re-sent with the separator moved between name and phone: request_conflict (it was the same digest before)" || bad "S2" "$f / $r"
+
+# §4 (7 Dec): Discard withdraws the request id under the request's own lock
+x=$(rid); w=$(q "$(as $R1) select count(*) from desk_withdraw_request('$CLUB', '$x');")
+late=$(q "$(as $R1) select booking_id from staff_book_req('$CLUB', '$(CT 3)', $(at 19:00), $(at 19:00) + interval '1 hour', 'Late', null, '$x');")
+[ "$w $late" = "0 ERR request_withdrawn" ] && [ "$(q "select count(*) from bookings where guest_name = 'Late';")" = 0 ] \
+  && ok "D1 discarded before its request arrived: the late request is refused (request_withdrawn), nothing booked" || bad "D1" "$w $late"
+x=$(rid); f=$(q "$(as $R1) select booking_id from staff_book_req('$CLUB', '$(CT 3)', $(at 20:00), $(at 20:00) + interval '1 hour', 'Landed', null, '$x');")
+w=$(q "$(as $R1) select booking_id from desk_withdraw_request('$CLUB', '$x');")
+[ "$w" = "$f" ] && [ "$(q "select count(*) from bookings where guest_name = 'Landed' and status = 'confirmed';")" = 1 ] \
+  && ok "D2 Discard of a request that landed: its booking is returned (the desk says saved), nothing withdrawn or cancelled" || bad "D2" "$f / $w"
+# the request is mid-booking (holding its lock) when Discard is pressed: Discard waits and sees it landed
+x=$(rid)
+( printf '%s\n' "begin;" "$(as $R1) select booking_id from staff_book_req('$CLUB', '$(CT 4)', $(at 20:00), $(at 20:00) + interval '1 hour', 'Midway', null, '$x');" "select pg_sleep(1);" "commit;" | $PSQL -d $DB -X -q -At >/dev/null 2>&1 ) &
+sleep 0.4; w=$(q "$(as $R1) select coalesce(booking_id::text, '-') from desk_withdraw_request('$CLUB', '$x');"); wait
+[ -n "$w" ] && [ "$w" != "-" ] && [ "$w" = "$(q "select id from bookings where guest_name = 'Midway';")" ] && ok "D3 Discard while the request is being booked: it waits for it and reports it saved (one booking)" || bad "D3" "$w"
+x=$(rid); q "$(as $R1) select count(*) from desk_withdraw_request('$CLUB', '$x');" >/dev/null
+[ "$(q "$(as $R2) select count(*) from desk_withdraw_request('$CLUB', '$x');")" = "ERR request_conflict" ] && [ "$(q "$(as $R3) select count(*) from desk_withdraw_request('$CLUB', '$x');")" = "ERR forbidden" ] \
+  && [ "$(q "$(as $R1) select count(*) from desk_request_outcome('$CLUB', '$x');")" = 0 ] \
+  && ok "D4 a withdrawn id: another receptionist's withdrawal is refused, another club's staff forbidden, the outcome shows nothing" || bad "D4"
+# §4 the cases a desk meets
+x=$(rid); f=$(breq $R1 5 19:00 Pat $x); r=$(breq $R1 5 19:00 Pat $x); y=$(rid); g=$(breq $R2 5 19:00 Pat $y)
+[ "${f%% *}" = "${r%% *}" ] && [ "$g" = "ERR slot_taken" ] && [ "$(q "select count(*) from bookings where guest_name = 'Pat';")" = 1 ] \
+  && ok "M1 two receptionists enter the same walk-in (each with its own request id): one booking, the second is told the slot is taken" || bad "M1" "$f / $g"
+x=$(rid); f=$(breq $R1 6 19:00 Sam $x); r=$(breq $R1 6 19:00 "Sam Two" $x)
+[ "$r" = "ERR request_conflict" ] && ok "M2 changed input under the same id: request_conflict (a changed form is a new submission with a new id)" || bad "M2" "$r"
 [ $status = 0 ] && echo "walk-in request ids: all checks passed" || echo "walk-in request ids: FAILURES"
 exit $status

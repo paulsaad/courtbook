@@ -16,21 +16,23 @@ create table if not exists staff_book_requests (
   club_id         uuid not null references clubs(id) on delete cascade,
   request_id      uuid not null,
   created_by      uuid not null,
-  payload_sha256  bytea not null,                 -- sha256 of the normalized request (court|start|end|name|phone)
+  payload_sha256  bytea not null,                 -- sha256 of the normalized request (a JSON array: §3, 7 Dec)
   requested_start timestamptz not null,           -- what was asked (kept when the booking later moves): retention
-  booking_id      uuid not null references bookings(id) on delete cascade,
+  booking_id      uuid references bookings(id) on delete cascade,   -- null: WITHDRAWN by the desk (Discard, §4) before it landed
   created_at      timestamptz not null default now(),
   primary key (club_id, request_id)
 );
 alter table staff_book_requests enable row level security;   -- no policy: definer functions only
 revoke all on staff_book_requests from public, anon, authenticated;
 
--- one normalization for the digest: the instant (not its text form), name with inner spaces collapsed, phone trimmed
+-- one normalization for the digest: the instant (not its text form), name with inner spaces collapsed, phone trimmed.
+-- Review §3 (7 Dec): serialized as a JSON array, not joined with '|': a separator inside a guest's name or phone can no
+-- longer make two different requests share a digest ("A|B" + "C" vs "A" + "B|C"); a missing value is JSON null, not ''.
 create or replace function staff_book_payload(p_court uuid, p_start timestamptz, p_end timestamptz, p_name text, p_phone text)
 returns bytea language sql immutable set search_path = public as $$
-  select sha256(convert_to(
-    p_court::text || '|' || extract(epoch from p_start)::text || '|' || extract(epoch from p_end)::text || '|'
-    || coalesce(regexp_replace(btrim(p_name), '\s+', ' ', 'g'), '') || '|' || coalesce(btrim(p_phone), ''), 'UTF8'))
+  select sha256(convert_to(jsonb_build_array(
+    p_court, extract(epoch from p_start), extract(epoch from p_end),
+    nullif(regexp_replace(btrim(p_name), '\s+', ' ', 'g'), ''), nullif(btrim(p_phone), ''))::text, 'UTF8'))
 $$;
 revoke all on function staff_book_payload(uuid, timestamptz, timestamptz, text, text) from public, anon, authenticated;
 
@@ -47,7 +49,9 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('staff_book_req:' || p_club::text || ':' || p_request::text, 0));
   select * into r from staff_book_requests q where q.club_id = p_club and q.request_id = p_request;
   if found then
-    if r.created_by is distinct from auth.uid() or r.payload_sha256 <> pl then raise exception 'request_conflict'; end if;
+    if r.created_by is distinct from auth.uid() then raise exception 'request_conflict'; end if;
+    if r.booking_id is null then raise exception 'request_withdrawn'; end if;   -- §4: discarded by the desk; nothing booked
+    if r.payload_sha256 <> pl then raise exception 'request_conflict'; end if;
     return query select b.id, b.status::text, b.court_id, b.start_at, b.end_at, true from bookings b where b.id = r.booking_id;
     return;
   end if;
@@ -79,3 +83,30 @@ begin
 end $$;
 revoke all on function desk_request_outcome(uuid, uuid) from public, anon;
 grant execute on function desk_request_outcome(uuid, uuid) to authenticated;
+
+-- §4 (7 Dec): Discard, without the risk of a duplicate. The desk shows "Discard" only for a submission the database says
+-- it never received; but an answer can be lost while its request is still on its way. This records the withdrawal under
+-- the same per-request lock staff_book_req holds while booking: if the request already landed, its booking is returned
+-- (not discarded: the desk says so); otherwise the id is closed, and a request arriving later is refused with
+-- request_withdrawn instead of booking a walk-in the receptionist has just re-entered somewhere else. Asker only, staff
+-- of that club only (authorization re-checked).
+create or replace function desk_withdraw_request(p_club uuid, p_request uuid)
+returns table (booking_id uuid, booking_status text, court_id uuid, start_at timestamptz, end_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+declare r staff_book_requests%rowtype;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if p_request is null then raise exception 'request_required'; end if;
+  if not (is_staff_of(p_club) or is_admin()) then raise exception 'forbidden'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('staff_book_req:' || p_club::text || ':' || p_request::text, 0));
+  select * into r from staff_book_requests q where q.club_id = p_club and q.request_id = p_request;
+  if found then
+    if r.created_by is distinct from auth.uid() then raise exception 'request_conflict'; end if;
+    return query select b.id, b.status::text, b.court_id, b.start_at, b.end_at from bookings b where b.id = r.booking_id;
+    return;   -- landed: returned (or already withdrawn: nothing)
+  end if;
+  insert into staff_book_requests (club_id, request_id, created_by, payload_sha256, requested_start, booking_id)
+  values (p_club, p_request, auth.uid(), '\x'::bytea, now(), null);
+end $$;
+revoke all on function desk_withdraw_request(uuid, uuid) from public, anon;
+grant execute on function desk_withdraw_request(uuid, uuid) to authenticated;

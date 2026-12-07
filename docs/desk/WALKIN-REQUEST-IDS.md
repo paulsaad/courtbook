@@ -102,3 +102,47 @@ Multiple receptionists (different accounts) are database scenarios P2 and W4: an
 - `CONTROL=noledger` accepts the id but records nothing: scenarios 2, 4, 5, 6, 7 and P1, P2, W1–W4, W6–W8 fail.
 - The pre-0128 website path is exercised by `DayCalendar.lostAnswer.test.tsx` (with the legacy flag set).
 - Browser: `staff_book_req` revoked → `staff_calendar` fails at S2a; `desk_request_outcome` revoked → `walkin_ids` fails at J2b (`WITH_CONTROL=1`).
+
+## Final verification (7 Dec, §3 and §4)
+
+**Digest (review §3).** The request digest is now SHA-256 of a JSON array `[court, start epoch, end epoch, name, phone]`, not `|`-joined text. Before, a `|` inside a name or phone could make two different requests share a digest: "A|B" + "C" and "A" + "B|C". Tests:
+- **S1:** separators and quotes inside values.
+- **S2:** the same id re-sent with the separator moved now gets `request_conflict`.
+
+**Discard without duplicates (§4).** Discard is offered only after Check says "not received". But an answer can be lost while its request is still travelling. If such a request landed after the Discard and the receptionist re-entered the guest on another court, the guest would be booked twice.
+- Discard now calls `desk_withdraw_request`, under the same per-request lock that `staff_book_req` holds while booking.
+- **D2, D3:** if the request already landed, or is being booked at that moment, its booking is returned. The desk says "Not discarded: that walk-in was saved".
+- **D1:** otherwise the id is closed, and a request arriving later is refused with `request_withdrawn`.
+- **D4:** only the asker can withdraw, and only staff of that club.
+- In the browser: J12 (late request refused) and J13 (one that landed is reported saved).
+
+**No guest data kept for other accounts (§4).**
+- Unconfirmed walk-ins are stored per club **and per staff account** (`matchslot.desk.walkins.<club>.<staff>`).
+- Opening the calendar removes every other account's list for that club, and the pre-§4 unscoped list, from the browser (J11).
+- A guest's name and phone are kept only because "Book it now" must re-send exactly what was asked. They are stored once, and removed:
+  - when the outcome is known;
+  - after 24 hours;
+  - when another account opens the calendar on that browser.
+- Consequence for the first account: its reminder is gone from that browser. Its submission is either in the calendar (it landed) or nowhere. Re-entering it on the same court and time cannot double-book: `slot_taken`.
+
+**Cases and where they are proved.**
+
+| case | database (`desk/walkin_requests.sh`) | browser (`walkin_ids.mjs`) / unit |
+|---|---|---|
+| refresh | — | J2 |
+| tab closed, reopened | — | J3 |
+| browser closed and reopened (storage survives) | — | J3 (new page, same profile), unit "after the page is opened again" |
+| account switching | P2, W4 (another account's id: `request_conflict`) | J11 |
+| staff revoked | P5, W7 | J8 |
+| changed input | P1, M2 (`request_conflict`) | unit `requestFor` (new id) |
+| moved | 7, W2 | J5 |
+| cancelled | W3 | J6 |
+| lost response | 2, 4, 5, W6 | J1, J7 |
+| multiple receptionists | 1, M1 (separate ids: `slot_taken`), W4 | J4 (two tabs) |
+| explicit discard | D1–D4 | J12, J13, unit (Discard saved / offline kept / never received) |
+
+**Migration and compatibility.**
+- **0128 must be applied before this website is deployed.**
+- On a database without 0128, the website refuses walk-ins (`desk_update_required`; nothing booked). The exception is a build with `NEXT_PUBLIC_DESK_LEGACY_BOOKING=1`, which uses the old `staff_book` path without duplicate protection.
+- 0128 changes no existing row, and `staff_book` is unchanged, so the current website keeps working after 0128 (W9).
+- The digest change and `desk_withdraw_request` stay within 0128. It is provisional and applied nowhere, so no stored digest changes meaning.
