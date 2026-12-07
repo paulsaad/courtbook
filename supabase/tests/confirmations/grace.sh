@@ -59,7 +59,9 @@ nconf() { q "select count(*) from notifications where booking_id = '$1' and kind
 rec() { q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');"; }
 set_grace() {
   awk '/^create or replace function recover_booking_confirmation/{p=1} p{print} p&&/^end \$\$;/{exit}' supabase/migrations/0123_booking_confirmations.sql \
-    | sed "s/b.created_at < now() - interval '2 minutes'/b.created_at < now() - interval '$1'/" | $PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null || exit 2
+    | sed -e "s/ and b.created_at < now() - interval '2 minutes'//" \
+          -e "s/^\(       and b.start_at > now() and b.created_at > now() - interval '14 days'\)$/\1 and b.created_at < now() - interval '$1'/" \
+    | $PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null || exit 2   # works on the migration with or without the 2-minute grace (P-316)
   $PSQL -At -d $DB -c "select (prosrc ~ 'interval ''$1''')::text from pg_proc where proname = 'recover_booking_confirmation'"
 }
 drain() { for i in $(seq 1 40); do [ "$(rec)" = none ] && break; done; }
