@@ -74,6 +74,9 @@ select pg_temp.keep('x_own', pg_temp.r(pg_temp.u(8), format('select cancel_booki
 update clubs set payment_mode = 'simulated' where id = pg_temp.club();
 select pg_temp.keep('sim_club_h', pg_temp.r(pg_temp.u(3), format('select booking_id || ''|'' || payment_id || ''|'' || total_usd from hold_slot(%L,%L,%L,%L,%L)', pg_temp.club(), pg_temp.c(2), pg_temp.at(3,'10:00'), pg_temp.at(3,'11:00'), gen_random_uuid())));
 select pg_temp.keep('sim_far_h', pg_temp.r(pg_temp.u(4), format('select booking_id || ''|'' || payment_id || ''|'' || total_usd from hold_slot(%L,%L,%L,%L,%L)', pg_temp.club(), pg_temp.c(2), pg_temp.at(3,'12:00'), pg_temp.at(3,'13:00'), gen_random_uuid())));
+-- sim_near_h is BOOKED under the 1000 h cutoff, so it is "after the cutoff" both with and without 0127 (P-323: a cutoff
+-- raised after booking no longer applies to it)
+update clubs set cancel_cutoff_hours = 1000 where id = pg_temp.club();
 select pg_temp.keep('sim_near_h', pg_temp.r(pg_temp.u(5), format('select booking_id || ''|'' || payment_id || ''|'' || total_usd from hold_slot(%L,%L,%L,%L,%L)', pg_temp.club(), pg_temp.c(2), pg_temp.at(3,'14:00'), pg_temp.at(3,'15:00'), gen_random_uuid())));
 select pg_temp.s(format('select confirm_payment(%L, %L, %s)', split_part(pg_temp.got(k), '|', 2), 'ref-' || k, split_part(pg_temp.got(k), '|', 3))) from unnest(array['sim_club_h','sim_far_h','sim_near_h']) k;
 update clubs set cancel_cutoff_hours = 0 where id = pg_temp.club();
