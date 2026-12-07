@@ -12,11 +12,13 @@ import { jwt, signIn, supabase } from "../journeys/localSupabase";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { dbRows, serviceUpdate, show, texts } from "../journeys/fixtures";
 import { reserve } from "../../lib/reserve";
+import { reserveAsShown } from "../journeys/quoted";
 import { PayController, type StoredPayment } from "../../lib/payController";
 import { payController, paymentPost } from "../../lib/payments";
 import Pay from "../../app/pay/[id]";
 import { payView, type PaymentStatus } from "../../lib/feePayment";
-import { unresolvedPayment } from "../../lib/unresolvedPayment";
+import { paymentBlock } from "../../lib/paymentState";
+import { fetchQuote, type Quote } from "../../lib/quote";
 import { verifyAndRecord } from "@/lib/payments/attempts";
 import { admin, fault, gw, reconcile, served, startServer, stopServer, sweep } from "./server";
 
@@ -24,6 +26,7 @@ const CLUB = "cf000000-0000-4000-8000-0000000000cf";
 const COURT = (n: number) => `cf${n}00000-0000-4000-8000-0000000000cf`;
 const P = (n: number) => `d${n}000000-0000-4000-8000-0000000000d${n}`;
 const STAFF = "d9000000-0000-4000-8000-0000000000d9";
+const F1 = "f1000000-0000-4000-8000-0000000000f1", F2 = "f2000000-0000-4000-8000-0000000000f2";
 const ADMIN = "ad000000-0000-4000-8000-0000000000ad";
 const token = (id: string) => jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] });
 const asUser = (id: string) => {
@@ -51,7 +54,7 @@ async function hold(who: string, at?: { court: number; day: number; hh: number }
   const c = at ?? { court: 1 + (n % 4), day: 2 + Math.floor(n / 16), hh: 9 + Math.floor(n / 4) % 4 * 3 };
   const d = new Date(Date.now() + 2 * 3600_000 + c.day * 86400_000).toISOString().slice(0, 10);
   const start = new Date(`${d}T${String(c.hh).padStart(2, "0")}:00:00+02:00`), end = new Date(start.getTime() + 60 * 60_000);
-  const r = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(c.court), start, end }, { auth: { token: token(who) } });
+  const r = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(c.court), start, end }, { auth: { token: token(who) } });
   if (r.kind !== "reserved") throw new Error(`hold: ${JSON.stringify(r)}`);
   return { bookingId: r.value.bookingId, paymentId: r.value.paymentId!, start, end, court: COURT(c.court) };
 }
@@ -349,64 +352,135 @@ test("UI the payment screen on the real database: after a lost Pay answer it ope
   expect((await attempts(h.paymentId)).length).toBe(1);
 });
 
-test("P-17 P0 the booking fee changes between seeing and reserving: no hold and no payment row until the new fee is accepted; then the payment asks exactly that fee", async () => {
+/** The quote the player was shown at a moment, and a reservation with it (as the club page sends it). */
+const showQuote = async (court: string, start: Date, end: Date) => { const q = await fetchQuote(court, start, end); if (q.kind !== "ok") throw new Error(q.kind); return q.quote; };
+const reserveWith = (who: string, court: string, start: Date, end: Date, quote: Quote) =>
+  reserve({ token: randomUUID(), mode: quote.payment_mode, clubId: CLUB, courtId: court, start, end, quote }, { auth: { token: token(who) } });
+const at = (day: number, hh: number) => { const d = new Date(Date.now() + 2 * 3600_000 + day * 86400_000).toISOString().slice(0, 10); const s = new Date(`${d}T${String(hh).padStart(2, "0")}:00:00+02:00`); return [s, new Date(s.getTime() + 3600_000)] as const; };
+const rowsAt = (court: string, start: Date) => dbRows(`bookings?court_id=eq.${court}&start_at=eq.${encodeURIComponent(start.toISOString())}&select=id`);
+const has0132 = async (who: string) => (await asUser(who).rpc("my_payment_state", {})).error?.code !== "PGRST202";
+
+test("P-17 P0 fee-only change between seeing and reserving: price_changed with the full new quote, no hold and no payment row; accepting it holds at exactly that fee", async () => {
   signIn(P(5));
+  const [start, end] = at(12, 21);
+  const seen = await showQuote(COURT(1), start, end);
+  expect([seen.court_price, seen.platform_fee, seen.online_amount, seen.at_club_amount]).toEqual([30, 2, 2, 30]);
   await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 3 });
   try {
-    const d = new Date(Date.now() + 2 * 3600_000 + 12 * 86400_000).toISOString().slice(0, 10);
-    const start = new Date(`${d}T21:00:00+02:00`), end = new Date(start.getTime() + 3600_000);
     const before = (await dbRows(`payments?profile_id=eq.${P(5)}&select=id`)).length;
-    const r = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(1), start, end, expected: { price: 30, fee: 2 } }, { auth: { token: token(P(5)) } });
-    expect(r).toMatchObject({ kind: "price_changed", now: { price: 30, fee: 3 } });
-    expect((await dbRows(`payments?profile_id=eq.${P(5)}&select=id`)).length).toBe(before);           // no payment row
-    expect(await dbRows(`bookings?court_id=eq.${COURT(1)}&start_at=eq.${encodeURIComponent(start.toISOString())}&select=id`)).toEqual([]);
-    const ok = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(1), start, end, expected: { price: 30, fee: 3 } }, { auth: { token: token(P(5)) } });
+    const r = await reserveWith(P(5), COURT(1), start, end, seen);
+    expect(r).toMatchObject({ kind: "price_changed", quote: { court_price: 30, platform_fee: 3, online_amount: 3, at_club_amount: 30, total: 33, payment_mode: "fee_online" } });
+    expect((await dbRows(`payments?profile_id=eq.${P(5)}&select=id`)).length).toBe(before);
+    expect(await rowsAt(COURT(1), start)).toEqual([]);
+    const ok = await reserveWith(P(5), COURT(1), start, end, (r as { quote: Quote }).quote);
     expect(ok.kind).toBe("reserved");
     const pid = (ok as { value: { paymentId: string } }).value.paymentId;
     const [p] = await dbRows<{ fee_usd: number; total_usd: number; amount_usd: number }>(`payments?id=eq.${pid}&select=fee_usd,total_usd,amount_usd`);
-    expect([Number(p.fee_usd), Number(p.total_usd), Number(p.amount_usd)]).toEqual([3, 3, 0]);      // online: the fee only; the court at the club
+    expect([Number(p.fee_usd), Number(p.total_usd), Number(p.amount_usd)]).toEqual([3, 3, 0]);
     const st = await app(phone()).start(P(5), (ok as { value: { bookingId: string } }).value.bookingId, pid);
-    const att = (st as { url: string }).url.split("/").pop()!;
-    const [a] = await dbRows<{ amount_usd: number }>(`payment_attempts?id=eq.${att}&select=amount_usd`);
+    const [a] = await dbRows<{ amount_usd: number }>(`payment_attempts?id=eq.${attemptOf((st as { url: string }).url)}&select=amount_usd`);
     expect(Number(a.amount_usd)).toBe(3);
   } finally { await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 2 }); }
 });
 
-test("P-18 P0 the club changes its payment model between seeing and reserving: refused by name, nothing created", async () => {
+test("P-18 P0 from no fee to a fee: seen at $0 fee, the club starts charging $2 → price_changed, nothing booked (a $0 quote would have confirmed at once)", async () => {
   signIn(P(6));
-  await serviceUpdate("clubs", `id=eq.${CLUB}`, { payment_mode: "at_desk" });
+  const [start, end] = at(12, 9);
+  await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 0 });
   try {
-    const d = new Date(Date.now() + 2 * 3600_000 + 12 * 86400_000).toISOString().slice(0, 10);
-    const start = new Date(`${d}T20:00:00+02:00`);
-    const r = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(2), start, end: new Date(start.getTime() + 3600_000), expected: { price: 30, fee: 2 } }, { auth: { token: token(P(6)) } });
-    expect(r).toMatchObject({ kind: "refused", failure: { reason: "wrong_payment_mode" } });
-    expect(await dbRows(`bookings?court_id=eq.${COURT(2)}&start_at=eq.${encodeURIComponent(start.toISOString())}&select=id`)).toEqual([]);
-  } finally { await serviceUpdate("clubs", `id=eq.${CLUB}`, { payment_mode: "fee_online" }); }
+    const seen = await showQuote(COURT(2), start, end);
+    expect([seen.platform_fee, seen.online_amount, seen.total]).toEqual([0, 0, 30]);
+    await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 2 });
+    const r = await reserveWith(P(6), COURT(2), start, end, seen);
+    expect(r).toMatchObject({ kind: "price_changed", quote: { platform_fee: 2, online_amount: 2, total: 32 } });
+    expect(await rowsAt(COURT(2), start)).toEqual([]);
+  } finally { await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 2 }); }
 });
 
-test("P-19 P0 the hold ended while the payment's outcome is unknown: the app finds that payment and starts nothing else; with 0130 the database refuses a new hold too; once settled, booking again works", async () => {
-  const s = phone(), c = app(s); signIn(P(7));
-  const d = new Date(Date.now() + 2 * 3600_000 + 13 * 86400_000).toISOString().slice(0, 10);
-  const start = new Date(`${d}T10:00:00+02:00`), end = new Date(start.getTime() + 3600_000);
-  const r1 = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(3), start, end }, { auth: { token: token(P(7)) } });
-  const h1 = (r1 as { value: { bookingId: string; paymentId: string } }).value;
-  const att1 = (((await c.start(P(7), h1.bookingId, h1.paymentId)) as { url: string }).url).split("/").pop()!;
-  gw.statusDown = true;                                                    // the provider cannot say
+test("P-19 P0 court price and fee change at once, then the payment model: each answered with the full new quote; nothing booked until accepted", async () => {
+  signIn(P(6));
+  const [start, end] = at(12, 12);
+  const seen = await showQuote(COURT(2), start, end);
+  await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 4 });
+  await admin().from("price_rules").insert({ club_id: CLUB, court_id: COURT(2), start_time: "11:00", end_time: "14:00", price_usd: 45, label: "P-19" });
   try {
-    await serviceUpdate("bookings", `id=eq.${h1.bookingId}`, { hold_expires_at: new Date(Date.now() - 60_000).toISOString() });
-    const ans = state(await c.check(P(7), h1.paymentId))!;
-    expect(["payment_open", "checking"]).toContain(ans.state);
-    expect(payView(ans, { holdLeftMs: 0, online: true, busy: false }).primary).not.toBe("pay");
-    // the app's own check (club screen and pay screen) finds it, on any server
-    expect(await unresolvedPayment(P(7))).toEqual({ kind: "found", payment: { paymentId: h1.paymentId, bookingId: h1.bookingId } });
-    // the database: with 0130 a new fee hold is refused by name; without it the hold would be made (the app does not ask)
-    const again = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(3), start, end }, { auth: { token: token(P(7)) } });
-    const has0130 = again.kind === "refused" && (again as { failure: { reason?: string } }).failure.reason === "payment_in_progress";
-    console.log(`P-19 database answer to a second hold: ${again.kind}${has0130 ? " (payment_in_progress)" : ""}`);
-    if (has0130) expect(await booking(h1.bookingId)).toBe("pending");        // the first booking is not ended by the attempt
-  } finally { gw.statusDown = false; }
+    const r = await reserveWith(P(6), COURT(2), start, end, seen);
+    expect(r).toMatchObject({ kind: "price_changed", quote: { court_price: 45, platform_fee: 4, online_amount: 4, at_club_amount: 45, total: 49 } });
+    await serviceUpdate("clubs", `id=eq.${CLUB}`, { payment_mode: "at_desk" });
+    const r2 = await reserveWith(P(6), COURT(2), start, end, (r as { quote: Quote }).quote);
+    expect(r2).toMatchObject({ kind: "price_changed", quote: { payment_mode: "at_desk", platform_fee: 0, online_amount: 0, total: 45 } });
+    expect(await rowsAt(COURT(2), start)).toEqual([]);
+  } finally {
+    await serviceUpdate("clubs", `id=eq.${CLUB}`, { payment_mode: "fee_online", service_fee_usd: 2 });
+    await admin().from("price_rules").delete().eq("label", "P-19");
+  }
+});
+
+test("P-20 P0 payment uncertainty (server, 0132): open → active; CourtBook's timeout → still unresolved (a local timeout is not resolution); a second hold and a second payment are refused; the provider's late success → owed back, clear", async () => {
+  if (!(await has0132(P(7)))) { console.log("P-20: no my_payment_state on this server (0132 not applied): the app refuses to start anything new (fail closed)"); return; }
+  const s = phone(), c = app(s); signIn(P(7));
+  const [start, end] = at(13, 10);
+  const r1 = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(3), start, end }, { auth: { token: token(P(7)) } });
+  const h1 = (r1 as { value: { bookingId: string; paymentId: string } }).value;
+  const att1 = attemptOf(((await c.start(P(7), h1.bookingId, h1.paymentId)) as { url: string }).url);
+  expect(await paymentBlock(P(7))).toMatchObject({ kind: "blocked", state: "active", bookingId: h1.bookingId, holdEnded: false });
+  expect(await paymentBlock(P(7), h1.paymentId)).toEqual({ kind: "clear" });                       // its own payment is not "another"
+  const [s2, e2] = at(13, 14);
+  const again = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(4), start: s2, end: e2 }, { auth: { token: token(P(7)) } });
+  expect(again).toMatchObject({ kind: "refused", failure: { reason: "other_payment_unresolved" } });
+  expect(await booking(h1.bookingId)).toBe("pending");                                              // the first hold was not ended by it
+  // CourtBook's own timeout ends the attempt; the hold ends too
+  await admin().rpc("record_attempt_result", { p_attempt: att1, p_result: "unknown_timeout" });
+  await serviceUpdate("bookings", `id=eq.${h1.bookingId}`, { hold_expires_at: new Date(Date.now() - 60_000).toISOString() });
+  await admin().rpc("expire_stale_holds", { p_court: COURT(3) });
+  expect(await booking(h1.bookingId)).toBe("expired");
+  expect(await paymentBlock(P(7))).toMatchObject({ kind: "blocked", state: "unresolved", holdEnded: true });
+  expect(payView(state(await c.check(P(7), h1.paymentId))!, { holdLeftMs: 0, online: true, busy: false })).toMatchObject({ title: "Hold ended, payment not confirmed yet" });
+  expect(await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(4), start: s2, end: e2 }, { auth: { token: token(P(7)) } }))
+    .toMatchObject({ kind: "refused", failure: { reason: "other_payment_unresolved" } });
+  // the sweep keeps asking about it (attempts_to_check) while the provider has no final answer
+  await sweep();
+  expect(await paymentBlock(P(7))).toMatchObject({ state: "unresolved" });
+  // the provider says the money was taken after all: recorded and owed back; then the player is clear
   gw.pay(att1);
-  const settled = state(await c.check(P(7), h1.paymentId))!;
-  expect(["refund_due", "confirmed"]).toContain(settled.state);             // paid after the hold ended: owed back
-  expect(await unresolvedPayment(P(7))).toEqual({ kind: "none" });
+  await sweep();
+  expect((await charges(h1.paymentId)).map((x) => x.disposition)).toEqual(["refund_due"]);
+  expect(await paymentBlock(P(7))).toEqual({ kind: "clear" });
+  const later = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(4), start: s2, end: e2 }, { auth: { token: token(P(7)) } });
+  expect(later.kind).toBe("reserved");
+});
+
+test("P-21 P0 payment uncertainty: the provider's final 'expired' after CourtBook's timeout resolves it (no money); a malformed or missing server answer blocks (fail closed)", async () => {
+  if (!(await has0132(F1))) return;
+  const c = app(phone()); signIn(F1);
+  const [start, end] = at(14, 10);
+  const r1 = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(1), start, end }, { auth: { token: token(F1) } });
+  const h1 = (r1 as { value: { bookingId: string; paymentId: string } }).value;
+  const att1 = attemptOf(((await c.start(F1, h1.bookingId, h1.paymentId)) as { url: string }).url);
+  await admin().rpc("record_attempt_result", { p_attempt: att1, p_result: "unknown_timeout" });
+  expect(await paymentBlock(F1)).toMatchObject({ state: "unresolved" });
+  await admin().rpc("record_attempt_result", { p_attempt: att1, p_result: "expired" });            // the provider's own final answer
+  expect(await paymentBlock(F1)).toEqual({ kind: "clear" });
+  for (const bad of [{ v: 1 }, { v: 2, state: "clear" }, { v: 1, state: "active" }, [], null, "clear"]) {
+    expect(await paymentBlock(F1, null, async () => ({ data: bad, error: null }))).toEqual({ kind: "unknown" });
+  }
+  expect(await paymentBlock(F1, null, async () => ({ data: null, error: { code: "PGRST202" } }))).toEqual({ kind: "unknown" });
+});
+
+test("P-22 P0 a new hold and a payment start at the same moment (two taps, two phones): never an open attempt on one booking AND a live hold on another", async () => {
+  if (!(await has0132(F2))) return;
+  const c = app(phone()); signIn(F2);
+  const [start, end] = at(11, 16);
+  const r1 = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(2), start, end }, { auth: { token: token(F2) } });
+  if (r1.kind !== "reserved") throw new Error(`P-22 first hold: ${JSON.stringify(r1)}`);
+  const h1 = r1.value as { bookingId: string; paymentId: string };
+  const [s2, e2] = at(11, 19);
+  const [st, other] = await Promise.all([
+    c.start(F2, h1.bookingId, h1.paymentId),
+    reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(3), start: s2, end: e2 }, { auth: { token: token(F2) } }),
+  ]);
+  const open = await dbRows<{ payment_id: string }>(`payment_attempts?status=in.(starting,open)&payment_id=eq.${h1.paymentId}&select=payment_id`);
+  const liveHolds = await dbRows<{ id: string }>(`bookings?player_id=eq.${F2}&status=eq.pending&hold_expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id`);
+  console.log(`P-22: start=${st.kind}, second hold=${other.kind}, open attempts=${open.length}, live holds=${liveHolds.length}`);
+  expect(open.length > 0 && liveHolds.some((b) => b.id !== h1.bookingId)).toBe(false);
 });

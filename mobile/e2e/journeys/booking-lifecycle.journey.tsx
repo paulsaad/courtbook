@@ -6,6 +6,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { randomUUID } from "node:crypto";
 import Booking from "../../app/booking/[id]";
 import { reserve, findByToken } from "../../lib/reserve";
+import { reserveAsShown } from "./quoted";
 import { jwt, signIn } from "./localSupabase";
 import { F, alerts, dbRows, dbUntil, net, serviceInsert, serviceUpdate, show, texts } from "./fixtures";
 
@@ -28,8 +29,8 @@ afterEach(() => { jest.restoreAllMocks(); signIn(null); });
 test("competing reservations: A and B reserve the same court and time at the same moment → exactly one booking", async () => {
   const s = slot(10, 9);
   const [ra, rb] = await Promise.all([
-    reserve(attempt(s), { auth: { token: token(E(1)) } }),
-    reserve(attempt(s), { auth: { token: token(E(2)) } }),
+    reserveAsShown(attempt(s), { auth: { token: token(E(1)) } }),
+    reserveAsShown(attempt(s), { auth: { token: token(E(2)) } }),
   ]);
   const won = [ra, rb].filter((r) => r.kind === "reserved");
   expect(won).toHaveLength(1);
@@ -41,8 +42,8 @@ test("competing reservations: A and B reserve the same court and time at the sam
 test("repeated Reserve (a double tap: the same attempt token) → one booking, the second answer is the same booking", async () => {
   const s = slot(10, 11);
   const a = attempt(s);
-  const first = await reserve(a, { auth: { token: token(E(3)) } });
-  const again = await reserve(a, { auth: { token: token(E(3)) } });
+  const first = await reserveAsShown(a, { auth: { token: token(E(3)) } });
+  const again = await reserveAsShown(a, { auth: { token: token(E(3)) } });
   expect(first.kind).toBe("reserved"); expect(again.kind).toBe("reserved");
   if (first.kind === "reserved" && again.kind === "reserved") expect(again.value.bookingId).toBe(first.value.bookingId);
   expect(await bookingsAt(s)).toHaveLength(1);
@@ -51,7 +52,7 @@ test("repeated Reserve (a double tap: the same attempt token) → one booking, t
 test("account switch during a reservation: the attempt carries A's own token, so the booking is A's even if B is signed in when it lands", async () => {
   const s = slot(10, 13);
   signIn(E(4));
-  const pending = reserve(attempt(s), { auth: { token: token(E(4)) } });
+  const pending = reserveAsShown(attempt(s), { auth: { token: token(E(4)) } });
   signIn(F.B);
   const r = await pending;
   expect(r.kind).toBe("reserved");
@@ -62,7 +63,7 @@ test("account switch during a reservation: the attempt carries A's own token, so
 test("lost reservation answer: findByToken recovers exactly that booking for its owner, and nothing for another account", async () => {
   const s = slot(10, 15);
   const a = attempt(s);
-  const r = await reserve(a, { auth: { token: token(E(5)) } });
+  const r = await reserveAsShown(a, { auth: { token: token(E(5)) } });
   expect(r.kind).toBe("reserved");
   const [row] = await bookingsAt(s);
   expect(await findByToken(a.token, { userId: E(5), token: token(E(5)) })).toEqual({ kind: "found", bookingId: row.id, status: "confirmed" });
@@ -85,7 +86,7 @@ test("cancellation inside the cutoff: the screen says so before asking; the data
 
 test("club cancellation: the club cancels B's booking → B's booking screen shows it cancelled, with no Cancel button", async () => {
   const s = slot(11, 10);
-  const r = await reserve(attempt(s), { auth: { token: token(F.B) } });
+  const r = await reserveAsShown(attempt(s), { auth: { token: token(F.B) } });
   if (r.kind !== "reserved") throw new Error(JSON.stringify(r));
   signIn(F.S);
   const { supabase } = jest.requireActual("./localSupabase");
@@ -99,7 +100,7 @@ test("club cancellation: the club cancels B's booking → B's booking screen sho
 
 test("changed court price after booking: the booking keeps the price it was made at", async () => {
   const s = slot(11, 12);
-  const r = await reserve(attempt(s), { auth: { token: token(E(2)) } });
+  const r = await reserveAsShown(attempt(s), { auth: { token: token(E(2)) } });
   if (r.kind !== "reserved") throw new Error(JSON.stringify(r));
   await serviceUpdate("price_rules", `club_id=eq.${F.club}`, { price_usd: 55 });          // the club raises its price
   signIn(E(2)); await show(<Booking />, { id: r.value.bookingId });

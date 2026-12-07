@@ -22,8 +22,8 @@ import { PendingReservationBanner } from "../../components/PendingReservation";
 import { clubsFromSlots, durationLabel, durationOptions, partOfDay, sameInstant, tilesFor } from "../../lib/courts";
 import { BEIRUT, clubSlotsSearch, money, tilePriceLabel, useActiveHold, useClubDaySlots, useClubPayment, useQuote, useTilePrices } from "../../lib/queries";
 import { FEE_PAYMENTS_ON } from "../../lib/payments";
-import { priceChangeText } from "../../lib/priceChange";
-import { UNRESOLVED_BODY, UNRESOLVED_TITLE, UNRESOLVED_UNKNOWN, unresolvedPayment } from "../../lib/unresolvedPayment";
+import { BOOKING_UNAVAILABLE, fetchQuote, matchesShown, priceChangeText, sameQuote, type Quote } from "../../lib/quote";
+import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/paymentState";
 import { afterReserve, reservableInApp } from "../../lib/feePayment";
 import { useSession } from "../../lib/session";
 import { useReservation, type Selection } from "../../lib/reservation";
@@ -244,27 +244,55 @@ export default function Club() {
 
   /**
    * Every reservation from this screen goes through here (Reserve, the return from "Before you book", accepting a new
-   * price). P0 payment uncertainty: no new fee hold while another payment of this player may still take money (a new
-   * hold would end that booking and a second fee could be paid); that payment opens instead.
+   * price).
+   * P0 payment uncertainty: no new hold at a club that takes money in the app while another payment of this player is
+   * still being processed or its outcome is unknown (the server's own answer, my_payment_state; fail closed).
+   * P0 price acceptance: the authoritative quote (booking_quote) is read fresh at the tap. If it says anything other
+   * than what the player was shown (court price, fee, payment model), nothing is sent: the full new breakdown is shown
+   * and only an explicit "Accept" sends it. The accepted quote then goes to reserve_quoted unchanged, which checks it
+   * again inside the reservation transaction.
    */
   async function submitChecked(sel: Selection, who: string) {
-    if (feeClub && fee > 0) {
-      checking.current = true;
-      let other;
-      try { other = await unresolvedPayment(who); } finally { checking.current = false; }
-      if (latestUser.current !== who) return;
-      if (other.kind === "unknown") { setDetailsProblem(UNRESOLVED_UNKNOWN); return; }
-      if (other.kind === "found") {
-        const bookingId = other.payment.bookingId;
-        Alert.alert(UNRESOLVED_TITLE, UNRESOLVED_BODY, [
-          { text: "Not now", style: "cancel" },
-          { text: "Check that payment", onPress: () => router.push({ pathname: "/pay/[id]", params: { id: bookingId } }) },
-        ]);
-        return;
+    checking.current = true;
+    try {
+      if (mode.data && mode.data !== "at_desk") {
+        const other = await paymentBlock(who);
+        if (latestUser.current !== who) return;
+        if (other.kind === "unknown") { setDetailsProblem(UNRESOLVED_UNKNOWN); return; }
+        if (other.kind === "blocked") {
+          const bookingId = other.bookingId;
+          const t = blockedText(other.state);
+          Alert.alert(t.title, t.body, [
+            { text: "Not now", style: "cancel" },
+            ...(bookingId ? [{ text: "Check that payment", onPress: () => router.push({ pathname: "/pay/[id]", params: { id: bookingId } }) }] : []),
+          ]);
+          return;
+        }
       }
-    }
-    seenPrice.current = sel.price;
-    void res.submit(sel, who);
+      const start = new Date(sel.start);
+      const q = await fetchQuote(sel.courtId, start, new Date(start.getTime() + sel.minutes * 60_000));
+      if (latestUser.current !== who) return;
+      if (q.kind === "unavailable") { setDetailsProblem(BOOKING_UNAVAILABLE); return; }
+      if (q.kind === "failed") { setDetailsProblem(q.failure.kind === "network" ? q.failure.message : "Couldn't get the price just now. Nothing was booked. Try again."); return; }
+      const accepted = sel.quote ? sameQuote(sel.quote, q.quote) : matchesShown(q.quote, { price: sel.price, fee: sel.fee ?? 0, mode: sel.mode || null });
+      if (!accepted) { askPrice({ ...sel, quote: sel.quote ?? null }, q.quote, who); return; }
+      seenPrice.current = q.quote.court_price;
+      void res.submit({ ...sel, price: q.quote.court_price, quote: q.quote }, who);
+    } finally { checking.current = false; }
+  }
+
+  /** The full new breakdown; nothing is sent unless the player accepts this exact quote. */
+  function askPrice(sel: Selection, now: Quote, who: string) {
+    const before = sel.quote ?? { court_price: sel.price, platform_fee: sel.fee ?? 0, payment_mode: sel.mode || null };
+    const t = priceChangeText(before, now, sel.minutes);
+    Alert.alert(t.title, t.message, [
+      { text: "Not now", style: "cancel" },
+      { text: t.accept, onPress: () => {
+        if (latestUser.current !== who) return;
+        // accepting is choosing this exact quote; submitChecked reads it again and sends only if it is still the same
+        void submitChecked({ ...sel, price: now.court_price, fee: now.platform_fee, mode: now.payment_mode, quote: now }, who);
+      } },
+    ], { cancelable: true });
   }
 
   async function onReserve() {
@@ -307,26 +335,17 @@ export default function Club() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selKey, myDetails.data, meNow]));
 
-  // P0 price acceptance: the database refused because the price changed; nothing was booked. Ask once per new price;
-  // "Book at …" is a new reservation at exactly the amounts the database named (checked again inside the transaction).
+  // P0 price acceptance: the database refused because the price changed; nothing was booked. Ask once per new quote.
   const askedPrice = useRef<string | null>(null);
   useEffect(() => {
     const pc = res.priceChange;
     if (!pc) { askedPrice.current = null; return; }
-    const k = `${pc.sel.key}|${pc.now.price}|${pc.now.fee}`;
+    const k = `${pc.sel.key}|${JSON.stringify(pc.now)}`;
     if (askedPrice.current === k) return;
     askedPrice.current = k;
-    const t = priceChangeText({ price: pc.sel.price, fee: pc.sel.fee, minutes: pc.sel.minutes }, pc.now);
-    Alert.alert(t.title, t.message, [
-      { text: "Not now", style: "cancel", onPress: () => res.clearPriceChange() },
-      { text: t.accept, onPress: () => {
-        res.clearPriceChange();
-        const who = latestUser.current;
-        if (!who) return;
-        const sel = { ...pc.sel, price: pc.now.price, fee: pc.sel.fee != null ? pc.now.fee : null };
-        void submitChecked(sel, who);
-      } },
-    ], { cancelable: true, onDismiss: () => res.clearPriceChange() });
+    res.clearPriceChange();
+    const who = latestUser.current;
+    if (who) askPrice(pc.sel, pc.now, who);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [res.priceChange]);
 

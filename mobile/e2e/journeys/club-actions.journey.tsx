@@ -10,6 +10,7 @@ import { jwt, signIn, supabase } from "./localSupabase";
 import { dbRows, net, serviceUpdate, show, texts } from "./fixtures";
 import { device } from "./messagingHelpers";
 import { reserve } from "../../lib/reserve";
+import { reserveAsShown } from "./quoted";
 import { noticeTarget } from "../../lib/activity";
 import Booking from "../../app/booking/[id]";
 import Bookings from "../../app/(tabs)/bookings";
@@ -21,7 +22,7 @@ const P = (n: 7 | 8 | 9) => `a${n}000000-0000-4000-8000-0000000000a${n}`;
 const token = (id: string) => jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] });
 const at = (ahead: number, hh: number, mm = 0) => { const d = new Date(Date.now() + 2 * 3600_000 + ahead * 86400_000).toISOString().slice(0, 10); return new Date(`${d}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00+02:00`); };
 async function book(who: string, court: string, start: Date, mins = 60) {
-  const r = await reserve({ token: randomUUID(), mode: "at_desk", clubId: CLUB, courtId: court, start, end: new Date(start.getTime() + mins * 60_000) }, { auth: { token: token(who) } });
+  const r = await reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId: CLUB, courtId: court, start, end: new Date(start.getTime() + mins * 60_000) }, { auth: { token: token(who) } });
   if (r.kind !== "reserved") throw new Error(JSON.stringify(r));
   return r.value.bookingId;
 }

@@ -19,7 +19,7 @@ import { useBooking, usePayment } from "../../lib/bookings";
 import { durationLabel } from "../../lib/courts";
 import { recoverFromAuthFailure } from "../../lib/authRecovery";
 import { FEE_PAYMENTS_ON, payController, releaseHoldFor } from "../../lib/payments";
-import { UNRESOLVED_BODY, UNRESOLVED_TITLE, UNRESOLVED_UNKNOWN, unresolvedPayment } from "../../lib/unresolvedPayment";
+import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/paymentState";
 import { RELEASE_TOO_LATE, TEST_MODE_NOTE, payView, releaseOutcome, startProblem, type PaymentStatus } from "../../lib/feePayment";
 import { color, font, radius, space } from "../../lib/theme";
 import { APP_NAME } from "../../lib/brand";
@@ -153,14 +153,16 @@ export default function Pay() {
     // P0 payment uncertainty: never a fee while another payment of this player may still take money ("continue" is
     // this payment's own open page: allowed). The other payment opens instead.
     if (view.primary === "pay") {
-      const other = await unresolvedPayment(who, paymentId);
+      // the server's answer (my_payment_state); anything but "clear" stops it, including no answer (fail closed)
+      const other = await paymentBlock(who, paymentId);
       if (latestUser.current !== who) return;
-      if (other.kind !== "none") {
+      if (other.kind !== "clear") {
         setBusy(null);
         if (other.kind === "unknown") { setProblem(UNRESOLVED_UNKNOWN); return; }
-        Alert.alert(UNRESOLVED_TITLE, UNRESOLVED_BODY, [
+        const t = blockedText(other.state), bookingId = other.bookingId;
+        Alert.alert(t.title, t.body, [
           { text: "Not now", style: "cancel" },
-          { text: "Check that payment", onPress: () => router.push({ pathname: "/pay/[id]", params: { id: other.payment.bookingId } }) },
+          ...(bookingId ? [{ text: "Check that payment", onPress: () => router.push({ pathname: "/pay/[id]", params: { id: bookingId } }) }] : []),
         ]);
         return;
       }

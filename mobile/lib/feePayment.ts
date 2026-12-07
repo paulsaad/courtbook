@@ -219,6 +219,8 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
   if (a.kind === "refused") {
     if (a.error === "payment_uncertain") return "The payment provider didn't answer in time. You may or may not have been charged. Tap Check payment. Don't pay again.";
     if (a.error === "payment_in_progress") return "A payment for this booking is already in progress. Tap Check payment.";
+    // proposal 0132: another payment of this player is still processing or awaits the provider's answer
+    if (a.error === "other_payment_unresolved") return "A payment for another booking is still being checked, so nothing was started. Check that payment first, to avoid paying twice.";
     // an unexpected refusal is not evidence that nothing was charged: the server's status is
     return RETRY_FINAL[a.error] ?? UNEXPECTED_REFUSAL;
   }
@@ -233,10 +235,11 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
  */
 // 0109 (M1, Paul 26 Nov): "No fee was taken" only when the provider said so (or nothing was sent to it)
 export const HOLD_ENDED_NO_FEE = "Your 10-minute hold ended before a payment arrived. No fee was taken. You can reserve again if the court is still free.";
-// P0 (7 Dec): this state is reached only when no attempt is still open, but one ended without the provider saying
-// nothing was taken (CourtBook's own timeout). Money may still show up: it is refunded automatically. The screen no
-// longer invites a new reservation as if nothing had happened; reserving again is a new booking with its own fee.
-export const HOLD_ENDED_UNCERTAIN = "Your 10-minute hold ended before we could confirm the payment. If you were charged for this booking, the fee will be refunded automatically: don't pay for it again. Reserving again would be a new booking with its own fee.";
+// P0 (7 Dec, ChatGPT on #351): the HOLD ended (the court is released), but the PAYMENT is not resolved: CourtBook's own
+// timeout closed the attempt before the provider said whether money was taken. These are two different facts and the
+// screen says both. No refund is promised as automatic: money that shows up is recorded as owed back and MatchSlot
+// refunds it through the provider. No new payment can start until the provider answers (server: other_payment_unresolved).
+export const HOLD_ENDED_UNCERTAIN = "Your 10-minute hold ended and the court was released. We're still waiting for the payment provider to tell us whether your payment went through. Don't pay for this booking again. If money was taken, it is recorded as owed to you and MatchSlot refunds it; you'll see it here.";
 /** §2 (7 Dec): the refund has been recorded (the provider paid it back and an admin recorded it). */
 export const FEE_REFUNDED = "The booking fee you paid has been refunded.";
 /** §2 (7 Dec): money owed back on a booking that was cancelled (by the club, or released while a payment was open). */
@@ -270,7 +273,7 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
       // §2 (7 Dec, P-14 on the local database): a fee that was refunded is said to be refunded, not "if you were charged…"
       if (s.paymentStatus === "refunded") return { ...base, title: "Hold ended, fee refunded", message: FEE_REFUNDED,
         primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
-      return { ...base, title: "Hold ended", message: s.noFeeTaken ? HOLD_ENDED_NO_FEE : HOLD_ENDED_UNCERTAIN,
+      return { ...base, title: s.noFeeTaken ? "Hold ended" : "Hold ended, payment not confirmed yet", message: s.noFeeTaken ? HOLD_ENDED_NO_FEE : HOLD_ENDED_UNCERTAIN,
         primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
     case "refund_due":
       // §2 (P-13): a cancelled booking (the club cancelled it, or the hold was released while paying) is not a late payment

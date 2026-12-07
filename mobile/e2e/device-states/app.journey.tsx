@@ -5,7 +5,7 @@
  */
 import { signIn, supabase } from "../journeys/localSupabase";
 import { fetchActivity, fetchUnreadCounts, noticeTarget } from "../../lib/activity";
-import { unresolvedPayment } from "../../lib/unresolvedPayment";
+import { paymentBlock } from "../../lib/paymentState";
 
 const DA = "de00000a-0000-4000-8000-0000000000da", DB = "de00000b-0000-4000-8000-0000000000db", DC = "de00000c-0000-4000-8000-0000000000dc";
 afterEach(() => signIn(null));
@@ -42,13 +42,14 @@ test("DS-2 Alpha: the club's cancellation in the Bell opens the booking; Bravo's
   expect([...perGame.values()].sort()).toEqual([1, 2]);   // the approval game (Bravo, Charlie); the notice game (Bravo, accepted)
 });
 
-test("DS-3 payments: Alpha's hold has no attempt yet; Bravo's ended uncertain (nothing open, so the app can say why); Charlie's are refund_due and refunded", async () => {
+test("DS-3 payments: Alpha's hold has no attempt yet; Bravo's is unresolved (the server says so; nothing new may start); Charlie's are refund_due and refunded", async () => {
   signIn(DA);
-  expect(await unresolvedPayment(DA)).toEqual({ kind: "none" });
+  expect(await paymentBlock(DA)).toEqual({ kind: "clear" });                 // a hold with no attempt: nothing in progress
   const [hold] = await tokenOf("de00f001-0000-4000-8000-00000000f001");
   expect(hold.status).toBe("pending");
   signIn(DB);
-  expect(await unresolvedPayment(DB)).toEqual({ kind: "none" });
+  // the server's answer (0132): CourtBook's timeout is not resolution; the hold has ended, the payment is unresolved
+  expect(await paymentBlock(DB)).toMatchObject({ kind: "blocked", state: "unresolved", holdEnded: true });
   expect((await tokenOf("de00f002-0000-4000-8000-00000000f002"))[0].status).toBe("expired");
   signIn(DC);
   const { data } = await supabase.from("payments").select("status, bookings!inner(client_token)").in("bookings.client_token", ["de00f003-0000-4000-8000-00000000f003", "de00f004-0000-4000-8000-00000000f004"]);

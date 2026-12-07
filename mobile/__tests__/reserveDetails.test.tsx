@@ -36,6 +36,13 @@ jest.mock("../lib/reservation", () => ({
   useReservation: (o: unknown) => { mockResOpts.current = o as never; return { priceChange: mockPriceChange.current, clearPriceChange: mockClearPrice, locked: false, pending: null, phase: "idle", problem: null, blockedBy: null, clearProblem: jest.fn(), submit: mockSubmit, check: jest.fn() }; },
 }));
 const mockPriceChange: { current: unknown } = { current: null };
+// P0 (0130): the authoritative quote read at the tap (lib/quote.ts fetchQuote) and the server's payment state
+type MQ = import("../lib/quote").Quote;
+const mockQ = (o: Partial<MQ> = {}): MQ => ({ v: 1, court_id: "k1", start_at: day(8), end_at: day(8), payment_mode: "at_desk", currency: "USD",
+  court_price: 20, platform_fee: 0, online_amount: 0, at_club_amount: 20, total: 20, ...o });
+const mockQuoteRead: { current: () => unknown } = { current: () => ({ kind: "ok", quote: mockQ() }) };
+jest.mock("../lib/quote", () => ({ ...jest.requireActual("../lib/quote"), fetchQuote: async () => mockQuoteRead.current() }));
+jest.mock("../lib/paymentState", () => ({ ...jest.requireActual("../lib/paymentState"), paymentBlock: async () => ({ kind: "clear" }) }));
 const mockClearPrice = jest.fn();
 const mockResOpts: { current: { onReserved: (id: string, status: string) => void } | null } = { current: null };
 jest.mock("../components/game/ClubGames", () => ({ ClubGames: () => null }));
@@ -80,6 +87,7 @@ const show = () => render(
 
 beforeEach(() => {
   mockSubmit.mockClear(); mockPush.mockClear(); mockProfile.refetch.mockReset();
+  mockQuoteRead.current = () => ({ kind: "ok", quote: mockQ() });
   mockProfile.data = { name: "Rana", phone: "+96170123456", sports: [] };
   mockParams = { id: "c1", name: "Test Club", at: day(8) };
   Object.assign(mockRules, { slot: 30, min: 30, max: 180, free: 240 });
@@ -245,26 +253,76 @@ describe("after Reserve: the confirmation is told the price the player saw (§1,
 });
 
 
-describe("P0: the database refused because the price changed (nothing booked)", () => {
-  it("asks once with both amounts; 'Book at $40' submits the same selection at exactly $40; 'Not now' books nothing", async () => {
-    const { Alert } = jest.requireActual("react-native") as typeof import("react-native");
-    const seen: { title: string; message?: string; buttons: { text?: string; onPress?: () => void }[] }[] = [];
-    const spy = jest.spyOn(Alert, "alert").mockImplementation((title, message, buttons) => { seen.push({ title: String(title), message: message ?? undefined, buttons: (buttons ?? []) as never }); });
-    const chosen = { key: "k1|x|60", mode: "at_desk", clubId: "c1", clubName: "Test Club", timezone: "Asia/Beirut", courtId: "k1", courtName: "Court 1", date: "2030-01-15", start: day(8), minutes: 60, price: 25, fee: null };
-    mockPriceChange.current = { sel: chosen, now: { price: 40, fee: 0 } };
+describe("P0 price acceptance (0130): the quote read at the tap, the database's refusal, the full breakdown", () => {
+  const { Alert } = jest.requireActual("react-native") as typeof import("react-native");
+  let seen: { title: string; message?: string; buttons: { text?: string; onPress?: () => void }[] }[] = [];
+  let spy: jest.SpyInstance;
+  beforeEach(() => { seen = []; spy = jest.spyOn(Alert, "alert").mockImplementation((title, message, buttons) => { seen.push({ title: String(title), message: message ?? undefined, buttons: (buttons ?? []) as never }); }); });
+  afterEach(() => { spy.mockRestore(); mockPriceChange.current = null; });
+
+  it("the quote says what was shown: it is sent unchanged with the selection", async () => {
+    await show();
+    await fireEvent.press(screen.getByTestId("reserve-button"));
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    expect(mockSubmit.mock.calls[0][0]).toMatchObject({ courtId: "k1", price: 20, quote: mockQ() });
+    expect(seen).toEqual([]);
+  });
+
+  it("the price moved since it was shown: nothing is sent; the full breakdown; Accept sends exactly the new quote", async () => {
+    const now = mockQ({ court_price: 35, at_club_amount: 35, total: 35 });
+    mockQuoteRead.current = () => ({ kind: "ok", quote: now });
+    await show();
+    await fireEvent.press(screen.getByTestId("reserve-button"));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    expect(mockSubmit).not.toHaveBeenCalled();
+    expect(seen[0].title).toBe("The price has changed");
+    expect(seen[0].message).toContain("(it was $20.00)");
+    expect(seen[0].message).toContain("Court: $35.00, paid at the club");
+    expect(seen[0].message).toContain("Nothing has been booked yet.");
+    await act(async () => { seen[0].buttons.find((b) => b.text === "Not now")!.onPress?.(); });
+    expect(mockSubmit).not.toHaveBeenCalled();
+    await act(async () => { seen[0].buttons.find((b) => b.text === "Accept $35.00 and reserve")!.onPress!(); });
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    expect(mockSubmit.mock.calls[0][0]).toMatchObject({ price: 35, quote: now });
+  });
+
+  it("it moves again while the player accepts: asked again with the newest quote; nothing sent", async () => {
+    let n = 0;
+    const q1 = mockQ({ court_price: 35, at_club_amount: 35, total: 35 }), q2 = mockQ({ court_price: 38, at_club_amount: 38, total: 38 });
+    mockQuoteRead.current = () => ({ kind: "ok", quote: n++ === 0 ? q1 : q2 });
+    await show();
+    await fireEvent.press(screen.getByTestId("reserve-button"));
+    await waitFor(() => expect(seen).toHaveLength(1));
+    await act(async () => { seen[0].buttons.find((b) => b.text === "Accept $35.00 and reserve")!.onPress!(); });
+    await waitFor(() => expect(seen).toHaveLength(2));
+    expect(seen[1].message).toContain("The court now costs $38.00 for 60 min (it was $35.00).");
+    expect(mockSubmit).not.toHaveBeenCalled();
+  });
+
+  it("a server without booking_quote, or no answer: nothing is sent, the screen says why", async () => {
+    mockQuoteRead.current = () => ({ kind: "unavailable" });
+    await show();
+    await fireEvent.press(screen.getByTestId("reserve-button"));
+    expect(await screen.findByText(/Booking is being updated/)).toBeTruthy();
+    mockQuoteRead.current = () => ({ kind: "failed", failure: { kind: "unknown", message: "x" } });
+    await fireEvent.press(screen.getByTestId("reserve-button"));
+    expect(await screen.findByText(/Couldn't get the price just now/)).toBeTruthy();
+    expect(mockSubmit).not.toHaveBeenCalled();
+  });
+
+  it("the database refused (price_changed): asked once with its quote; Accept re-reads and sends that quote", async () => {
+    const chosen = { key: "k1|x|60", mode: "at_desk", clubId: "c1", clubName: "Test Club", timezone: "Asia/Beirut", courtId: "k1", courtName: "Court 1", date: "2030-01-15", start: day(8), minutes: 60, price: 20, fee: 0, quote: mockQ() };
+    const now = mockQ({ court_price: 40, at_club_amount: 40, total: 40 });
+    mockPriceChange.current = { sel: chosen, now };
     const r = await show();
     await waitFor(() => expect(seen).toHaveLength(1));
-    expect(seen[0].title).toBe("The price has changed");
-    expect(seen[0].message).toBe("The court now costs $40 for 60 min (it was $25). Nothing has been booked yet.");
+    expect(seen[0].message).toContain("The court now costs $40.00 for 60 min (it was $20.00).");
     await r.rerender(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><Club /></SafeAreaProvider>);
-    expect(seen).toHaveLength(1);                                         // asked once per new price, not on every render
-    mockSubmit.mockClear();
-    await act(async () => { seen[0].buttons.find((b) => b.text === "Not now")!.onPress!(); });
-    expect(mockSubmit).not.toHaveBeenCalled();
+    expect(seen).toHaveLength(1);                                         // asked once per new quote, not on every render
     expect(mockClearPrice).toHaveBeenCalled();
-    await act(async () => { seen[0].buttons.find((b) => b.text === "Book at $40")!.onPress!(); });
-    expect(mockSubmit).toHaveBeenCalledWith({ ...chosen, price: 40, fee: null }, "me");
-    mockPriceChange.current = null;
-    spy.mockRestore();
+    mockQuoteRead.current = () => ({ kind: "ok", quote: now });
+    await act(async () => { seen[0].buttons.find((b) => b.text === "Accept $40.00 and reserve")!.onPress!(); });
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    expect(mockSubmit.mock.calls[0][0]).toMatchObject({ key: "k1|x|60", price: 40, quote: now });
   });
 });
