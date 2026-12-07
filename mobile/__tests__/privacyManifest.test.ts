@@ -62,6 +62,12 @@ it("game chat is Emails or Text Messages; notes and reports stay Other User Cont
   expect(doc).toMatch(/User Content → Emails or Text Messages \| Yes \| Yes \| App Functionality \| game chat/);
 });
 
+it("Device ID is linked to the player from 0.8.0: push binds the installation and token to the account (7 Dec)", () => {
+  expect(declared.get("DeviceID")).toBe(true);
+  expect(doc).toMatch(/Identifiers → Device ID \| \*\*Yes\*\*[^|]*\| \*\*Yes\*\*/);
+  expect(doc).toMatch(/push_devices\.profile_id/);
+});
+
 it("nothing is used for tracking; every purpose is App Functionality; no tracking domains", () => {
   expect(manifest.NSPrivacyTracking).toBe(false);
   expect(manifest.NSPrivacyTrackingDomains).toEqual([]);

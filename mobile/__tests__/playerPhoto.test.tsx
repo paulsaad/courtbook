@@ -203,6 +203,30 @@ describe("Profile: add, change, remove", () => {
     expect(await screen.findByText(PHOTO_TEXT.tooMany)).toBeTruthy();
     expect(screen.getByText(PHOTO_TEXT.remove)).toBeTruthy();
   });
+  it("a replacement refused by screening (422): the approved photo stays (Change and Remove), the refusal sentence, version read again", async () => {
+    mine(5);
+    const d = deps({ send: jest.fn(async () => ({ status: 422, body: { error: "This photo can't be used." } })) });
+    await render(wrap(<ProfilePhotoActions userId="me" pick={async () => file} deps={() => d} />));
+    await fireEvent.press(await screen.findByText(PHOTO_TEXT.change));
+    expect(await screen.findByText("This photo can't be used.")).toBeTruthy();
+    expect(screen.getByText(PHOTO_TEXT.change)).toBeTruthy();
+    expect(screen.getByText(PHOTO_TEXT.remove)).toBeTruthy();
+    expect(screen.queryByText(PHOTO_TEXT.saved)).toBeNull();
+    expect(screen.queryByText(PHOTO_TEXT.pending)).toBeNull();
+    await waitFor(() => expect(mockRpc.mock.calls.filter((c) => c[0] === "my_photo").length).toBeGreaterThan(1));
+  });
+  it("a removal that fails: said so, the photo is still offered as mine (Remove stays)", async () => {
+    mine(5);
+    const { Alert } = require("react-native");
+    const spy = jest.spyOn(Alert, "alert").mockImplementation((...a: unknown[]) => { (a[2] as { text: string; onPress?: () => void }[] | undefined)?.find((b) => b.text === PHOTO_TEXT.remove)?.onPress?.(); });
+    const remove = jest.fn(async () => ({ status: 500, body: {} }));
+    await render(wrap(<ProfilePhotoActions userId="me" pick={async () => file} deps={deps} removeDeps={() => ({ ...deps(), remove })} />));
+    await fireEvent.press(await screen.findByText(PHOTO_TEXT.remove));
+    expect(await screen.findByText(PHOTO_TEXT.removeFailed)).toBeTruthy();
+    expect(screen.getByText(PHOTO_TEXT.remove)).toBeTruthy();
+    expect(remove).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
   it("an upload with no answer: 'not confirmed', and my version is read again from the server (no retry)", async () => {
     mine(5);
     const d = deps({ send: jest.fn(async () => { throw new TypeError("Network request failed"); }) });

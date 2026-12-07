@@ -33,11 +33,15 @@ import { useMyLevels } from "../lib/games";
 import { useBlockedPlayers, useRecentPlayers } from "../lib/safety";
 import { useConversationList } from "../lib/conversations";
 import { useAgenda } from "../lib/bookings";
+import { useMyPhoto } from "../lib/playerPhoto";
+import { useUnreadCounts } from "../lib/activity";
 
 const session = (id: string) => ({ user: { id }, access_token: `t-${id}` });
 const flush = () => act(async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); });
 
-type Feature = { name: string; fn: string; answer: (who: string) => unknown; Probe: () => React.ReactElement };
+/** `leak`: what A's data looks like for this feature (default: the text markers of A); `old`: the first session's. */
+type Feature = { name: string; fn: string; answer: (who: string) => unknown; Probe: () => React.ReactElement; leak?: RegExp; old?: RegExp };
+const num = (who: string) => (who === "A" ? 4111 : who === "B" ? 4222 : 4999);   // 4999 = the first A session's
 const show = (v: unknown) => <Text testID="shown">{JSON.stringify(v ?? null)}</Text>;
 function me() { const s = useSession(); return s.status === "signed-in" ? s.session.user.id : null; }
 const FEATURES: Feature[] = [
@@ -53,7 +57,13 @@ const FEATURES: Feature[] = [
     Probe: () => { const id = me(); return show(useConversationList(!!id).rows); } },
   { name: "booking agenda", fn: "my_agenda", answer: (w) => [{ id: `booking-of-${w}`, kind: "booking", start_at: "2026-12-09T10:00:00Z", timezone: "Asia/Beirut" }],
     Probe: () => { const id = me(); return show(useAgenda(!!id).data); } },
+  // added 7 Dec (campaign item 9): the player's own photo state, the Bell and Messages counts
+  { name: "my photo", fn: "my_photo", answer: (w) => [{ state: "approved", approved_version: num(w), pending_version: null, declined_version: null }],
+    Probe: () => { const id = me(); return show(useMyPhoto(id).data); }, leak: /4111/, old: /4999/ },
+  { name: "unread counts", fn: "unread_notice_counts", answer: (w) => ({ notices: num(w), messages: num(w) + 1 }),
+    Probe: () => { const id = me(); return show(useUnreadCounts({ signedIn: !!id }).data); }, leak: /4111|4112/, old: /4999|5000/ },
 ];
+const LEAK = /of-A|by-A|Fav A|of A|by A/;
 
 async function mount(Probe: () => React.ReactElement) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -79,8 +89,8 @@ describe.each(FEATURES.map((f) => [f.name, f] as const))("%s", (_n, f) => {
     expect(bReads.length).toBeGreaterThan(0);                   // B's own read starts without any other trigger
     for (const h of bReads) await answer(h, f);                 // B's read answers
     await answer(aRead, f);                                     // A's answers late
-    expect(screen.getByTestId("shown").props.children).not.toMatch(/of-A|by-A|Fav A|of A|by A/);
-    expect(cacheText(qc)).not.toMatch(/of-A|by-A|Fav A|of A|by A/);
+    expect(screen.getByTestId("shown").props.children).not.toMatch(f.leak ?? LEAK);
+    expect(cacheText(qc)).not.toMatch(f.leak ?? LEAK);
   });
 
   test("A → B → A: the second A session never receives the first session's late answer", async () => {
@@ -93,8 +103,8 @@ describe.each(FEATURES.map((f) => [f.name, f] as const))("%s", (_n, f) => {
     // the first session's answer arrives late, carrying a marker the second session's answer doesn't have
     await act(async () => { first.resolve({ data: f.answer("A-OLD-SESSION"), error: null }); }); await flush();
     for (const h of second) await answer(h, f);
-    expect(cacheText(qc)).not.toContain("A-OLD-SESSION");
-    expect(screen.getByTestId("shown").props.children).not.toContain("A-OLD-SESSION");
+    expect(cacheText(qc)).not.toMatch(f.old ?? /A-OLD-SESSION/);
+    expect(screen.getByTestId("shown").props.children).not.toMatch(f.old ?? /A-OLD-SESSION/);
   });
 
   test("sign-out with A's read in flight: nothing of A remains in the cache", async () => {
@@ -102,7 +112,7 @@ describe.each(FEATURES.map((f) => [f.name, f] as const))("%s", (_n, f) => {
     const aRead = held(f, "A")[0];
     await signInAs(null);
     await answer(aRead, f);
-    expect(cacheText(qc)).not.toMatch(/of-A|by-A|Fav A|of A|by A/);
+    expect(cacheText(qc)).not.toMatch(f.leak ?? LEAK);
   });
 });
 

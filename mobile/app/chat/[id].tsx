@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Alert, FlatList, Keyboard, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { onScreen } from "../../lib/push/onScreen";
 import { hhmm } from "@shared/time";
@@ -142,6 +142,16 @@ export default function Chat() {
   const reloadChat = () => { qc.setQueryData<ChatData>(chatKey(id ?? ""), (x) => (x ? { ...x, fullAt: 0 } : x)); void chat.refetch(); };
   const list = useRef<FlatList<ChatRow>>(null);
   const lastCount = useRef(0);
+  // The keyboard shrinks the list from the bottom (KeyboardAware adds padding) without changing its content, so the
+  // newest messages slid under the composer while typing (keyboard obstruction, device reports 5-6 Dec). A reader who
+  // was at the newest message stays there when the keyboard opens; one reading older messages is left where they are.
+  const atBottomNow = useRef(true);
+  atBottomNow.current = atBottom;
+  useEffect(() => {
+    const follow = () => { if (atBottomNow.current) requestAnimationFrame(() => list.current?.scrollToEnd({ animated: true })); };
+    const subs = [Keyboard.addListener("keyboardDidShow", follow), Keyboard.addListener("keyboardDidChangeFrame", follow)];
+    return () => subs.forEach((s) => s.remove());
+  }, []);
   const tz = d?.club_timezone ?? "Asia/Beirut";          // the game's own times (title)
   const msgTz = useMemo(() => deviceTimeZone(tz), [tz]);   // when messages were sent: the phone's time
   const messages = chat.data?.messages ?? [];
@@ -378,7 +388,8 @@ function Bubble({ r, mine, photo, tz, onLong, longAction, onRetry }: { r: Extrac
         accessibilityLabel={spoken}
         // A failed message is a button (tap to resend). Delete, report and block — long press only for touch — are also
         // custom named actions, so TalkBack and VoiceOver users reach them from the actions menu (release pass, 1 Dec).
-        accessibilityRole={m.local === "failed" || longAction ? "button" : undefined}
+        // a message with nothing to do (sending, deleted) is read as text, not as an unnamed control (a11y audit, 7 Dec)
+        accessibilityRole={m.local === "failed" || longAction ? "button" : "text"}
         accessibilityHint={m.local === "failed" ? "Sends it again" : longAction ? `Opens: ${longAction.label}` : undefined}
         accessibilityActions={longAction ? [longAction] : undefined}
         onAccessibilityAction={(e) => { if (longAction && e.nativeEvent.actionName === longAction.name) onLong(m); }}
