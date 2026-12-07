@@ -216,7 +216,7 @@ function AccountMenu({ account }: { account: Account | null }) {
   const item = "flex min-h-11 w-full items-center rounded-xl px-3 text-left text-[15px] font-medium text-ink hover:bg-paper focus-visible:outline-2 focus-visible:outline-turf";
   return (
     <div className="relative">
-      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label="Account" onClick={() => setOpen((o) => !o)}
+      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Account, ${initialsOf(label)}`} onClick={() => setOpen((o) => !o)}
         className="flex h-11 items-center gap-1.5 rounded-full pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
         <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-turf text-sm font-semibold text-white">{initialsOf(label)}</span>
         <IconChevronDown size={18} className="text-muted" />

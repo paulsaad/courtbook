@@ -33,7 +33,7 @@ m12_4_0108_preflight m12_4_0108_postcheck m12_5_0109_preflight m12_5_0109_postch
 preapproval_0111_preflight preapproval_0111_postcheck apple_0112_preflight apple_0112_postcheck m12_7_0114_preflight m12_7_0114_postcheck"
 missing=""; for c in $checks; do [ -f supabase/live/$c.sql ] || missing="$missing $c"; done
 [ -z "$missing" ] && say ok "read-only preflight and postcheck for every step 0099–0112 and 0114 (30 files)" || say FAIL "check files missing:$missing"
-grep -q "0114) needs='^0110_'" .github/workflows/staging-db.yml && grep -qE "0099\|0100\|0101\|0102\|0103\|0104\|0105\|0106\|0107\|0108\|0109\|0110\|0111\|0112\|0114\)" .github/workflows/staging-db.yml \
+grep -q "0114) needs='^0110_'" .github/workflows/staging-db.yml && grep -qE "0099\|0100\|0101\|0102\|0103\|0104\|0105\|0106\|0107\|0108\|0109\|0110\|0111\|0112\|0114[|)]" .github/workflows/staging-db.yml \
   && say ok "staging workflow: every number from 0099 has a reviewed step; 0114 after 0110" || say FAIL "staging workflow allowlist or M12 order changed"
 grep -q "interval '30 days'" supabase/migrations/0101_player_photos.sql && grep -q "photo_hold_release_guard" supabase/migrations/0101_player_photos.sql \
   && grep -q "'table_tennis', 'Table tennis', null, 80, false" supabase/migrations/0100_sports_catalogue.sql \

@@ -49,7 +49,7 @@ describe("player navigation", () => {
     const labels = [...top.querySelectorAll("nav a")].map((a) => a.getAttribute("aria-label") ?? a.textContent);
     expect(labels).toEqual(["MatchSlot home", "Home", "Courts", "Find a game", "Bookings", "Notifications", "Messages"]);
     // Profile, Account settings and Sign out are in the account menu (decision B)
-    expect(top.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-label")).toBe("Account");
+    expect(top.querySelector('button[aria-haspopup="menu"]')?.getAttribute("aria-label")).toMatch(/^Account/);   // a11y (WS11): the visible initials are part of the name
   });
 
   it("Bell and Messages carry their own counts (desktop bar, and the top of Home on a phone); Profile carries none (Paul, 5 Dec)", async () => {
