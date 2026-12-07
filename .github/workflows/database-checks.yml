@@ -88,7 +88,7 @@ jobs:
         run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
       - name: Browser driver for the system Chrome (outside the repository)
         run: |
-          mkdir -p /tmp/pwdeps && cd /tmp/pwdeps && npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1 >/dev/null
+          mkdir -p /tmp/pwdeps && cd /tmp/pwdeps && npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1 axe-core@4 >/dev/null   # axe-core: the WS11 accessibility journey
           /usr/bin/google-chrome --version
       - name: Scratch database (supabase/tests/run.sh)
         env: { PSQL: "sudo -u postgres psql" }
