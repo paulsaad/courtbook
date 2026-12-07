@@ -1,0 +1,16 @@
+{
+  "_about": "What this native release needs from the backend, and what is known to block it. Changed by PR only. The release doctor and the release manifest read this file; nothing here is a secret.",
+  "version": "0.8.0",
+  "backend": {
+    "minMigration": "0126",
+    "contract": { "doc": "docs/notifications/CONTRACT-080.md", "pr": 292, "sha": "17e49078" },
+    "functions": ["my_booking", "my_booking_payment", "my_bookings_money", "my_postable_bookings", "my_booking_by_token",
+                  "register_push_device", "forget_push_device", "push_preferences", "set_push_preferences", "mark_notices_read_v"]
+  },
+  "blockers": [
+    { "id": "M1-owner-columns", "what": "0125's my_* functions lack player_id / profile_id / booking_id: the app refuses their answers (matrix #303)", "owner": "Main", "pr": 294 },
+    { "id": "0124-push", "what": "register/forget push device, push preferences and p_read_via are not published", "owner": "Main", "pr": 292 },
+    { "id": "firebase", "what": "Firebase projects not created; approved project IDs not recorded (config/firebase-projects.json)", "owner": "Paul", "pr": 301 },
+    { "id": "notification-icon", "what": "proposed Android notification icon awaits artwork approval", "owner": "Paul", "pr": 302 }
+  ]
+}

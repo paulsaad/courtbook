@@ -43,6 +43,8 @@ jobs:
         run: bash scripts/check-native-config.sh
       - name: Test-only entry points are absent from release bundles (real export, with a positive control)
         run: bash scripts/check-release-excludes.sh
+      - name: Release manifest and runtime/channel protection (resolved config per profile)
+        run: node --test scripts/release-manifest.nodetest.mjs
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       # The app's MatchSlot artwork is exactly what brand/exports.py makes from the approved originals (no hand edits).
