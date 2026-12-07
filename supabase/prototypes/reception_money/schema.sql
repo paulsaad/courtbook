@@ -77,13 +77,18 @@ language sql stable security definer set search_path = public as $$
              else true                                                                                                          -- confirmed, no-show (RM7), late cancel
            end owes
       from b, l)
-  select d.id, d.club_id, d.status::text, d.price_c,
-         case when d.owes then d.price_c + d.repriced else 0 end,
-         d.paid, d.refunded, d.waived, d.adjusted,
-         greatest(case when d.owes then d.price_c + d.repriced else 0 end - d.paid - d.waived - d.adjusted, 0),
-         greatest(d.paid - d.refunded - case when d.owes then d.price_c + d.repriced else 0 end, 0),
-         d.online_v
-    from d
+  -- WS7 (conservation.sh found it): ONE balance. What the club has kept in money (paid − refunded) and given in credit
+  -- (waived + adjusted) against what is due. Positive: the player still owes it. Negative: owed back, but never more
+  -- money than the club actually kept (a waiver or a credit is not cash to hand back). Before, outstanding ignored
+  -- refunds and refund due ignored credits, so both could be above zero at once (C2) and a refund followed by a
+  -- dearer move was never owed again (C7).
+  , n as (select d.*, case when d.owes then d.price_c + d.repriced else 0 end due_c from d)
+  select n.id, n.club_id, n.status::text, n.price_c, n.due_c,
+         n.paid, n.refunded, n.waived, n.adjusted,
+         greatest(n.due_c - (n.paid - n.refunded) - n.waived - n.adjusted, 0),
+         greatest(least(-(n.due_c - (n.paid - n.refunded) - n.waived - n.adjusted), n.paid - n.refunded), 0),
+         n.online_v
+    from n
 $$;
 revoke all on function booking_money(uuid) from public, anon, authenticated;
 
@@ -138,6 +143,11 @@ begin
   if e.recorded_at < now() - interval '24 hours' then raise exception 'too_late_ask_owner'; end if;
   if e.session_id is not null and not exists (select 1 from cash_sessions where id = e.session_id and closed_at is null) then raise exception 'session_closed_ask_owner'; end if;
   if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
+  -- WS7 (conservation.sh found it): a payment part of which was already handed back cannot be voided at the desk; the
+  -- club would then record handing back money it no longer records receiving. The owner corrects it instead.
+  perform 1 from bookings where id = e.booking_id for update;
+  if exists (select 1 from club_ledger where voids_id = e.id and kind = 'void') then raise exception 'already_voided'; end if;
+  if (select x.paid_cents - e.amount_cents < x.refunded_cents from booking_money(e.booking_id) x) then raise exception 'refunded_ask_owner'; end if;
   insert into club_ledger (club_id, booking_id, kind, method, amount_cents, recorded_by, session_id, voids_id, reason, request_id)
   values (e.club_id, e.booking_id, 'void', e.method, -e.amount_cents, auth.uid(), e.session_id, e.id, p_reason, p_request) returning id into v;
   return v;

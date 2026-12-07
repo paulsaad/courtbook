@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 ../club_roles/build.sh >/dev/null
-S=$(mktemp); chmod 644 "$S"; cp schema.sql "$S"
+S=$(mktemp); chmod 644 "$S"; cp "${SCHEMA:-schema.sql}" "$S"   # SCHEMA: another version, for conservation.sh CONTROL=before
 # CONTROL=nolock: two desks are not serialized on the booking (M1 in conc.sh must FAIL)
 [ "${CONTROL:-}" = nolock ] && sed -i 's/^  perform 1 from bookings where id = p_booking for update;                     -- two desks, one booking: one at a time/  null;/' "$S"
 sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d proto_club_roles -c "set client_min_messages to warning" -f "$S"; rm -f "$S"

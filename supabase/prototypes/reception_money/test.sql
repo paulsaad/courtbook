@@ -124,6 +124,13 @@ select record_price_change(pg_temp.got('p1')::uuid, 20, 30) \g /dev/null
 select pg_temp.t('F12 paid $20, then moved to a $30 slot: $10 owed (RM10)', '^3000/2000/1000/0$', pg_temp.money(pg_temp.got('p1')::uuid));
 select record_price_change(pg_temp.got('p1')::uuid, 30, 15) \g /dev/null
 select pg_temp.t('F12b then to a $15 slot: $5 refund due', '^1500/2000/0/500$', pg_temp.money(pg_temp.got('p1')::uuid));
+-- WS7 (found by conservation.sh): a refund then a dearer move is owed again; a payment partly handed back is not voided
+select pg_temp.r(pg_temp.u(1), format('select owner_money_entry(%L, %L, 500, %L, %L, %L)::text', pg_temp.got('p1'), 'refund', 'cash', 'moved cheaper', gen_random_uuid())) \g /dev/null
+select pg_temp.t('F12c the owner hands back the $5: settled', '^1500/2000/0/0$', pg_temp.money(pg_temp.got('p1')::uuid));
+select record_price_change(pg_temp.got('p1')::uuid, 15, 20) \g /dev/null
+select pg_temp.t('F12d moved back to a $20 slot: the $5 handed back is owed again (before WS7: 0 owed)', '^2000/2000/500/0$', pg_temp.money(pg_temp.got('p1')::uuid));
+select pg_temp.t('F12e the receptionist cannot void the $20 payment now that $5 of it was handed back (before WS7: allowed)', '^ERR refunded_ask_owner$',
+  pg_temp.r(pg_temp.u(3), format('select void_reception_payment(%s, %L, %L)::text', (select id from club_ledger where booking_id = pg_temp.got('p1')::uuid and kind = 'payment'), 'mistake', gen_random_uuid())));
 
 -- ===== rights =====
 delete from club_staff where profile_id = pg_temp.u(4);
