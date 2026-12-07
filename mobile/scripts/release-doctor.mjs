@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { profileTarget, resolvedConfig } from "./release-manifest.mjs";
+import { BLOCKER_CATEGORIES, blockerShape, devTools, migrationLevel, notificationCapability, separation } from "./release-checks.mjs";
 
 const mobile = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -42,13 +43,20 @@ if (cfg) {
   const req = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8"));
   add("version/runtime", cfg.version === req.version && runtime === req.version ? "PASS" : "FAIL", `version ${cfg.version}, runtime ${runtime} (required ${req.version})`);
   add("channel/environment", target.channel && target.environment ? "PASS" : "FAIL", `channel ${target.channel}, EAS environment ${target.environment}`);
+  const eas = JSON.parse(fs.readFileSync(path.join(mobile, "eas.json"), "utf8")).build;
+  const sep = separation(eas);
+  add("staging/production separation", sep.length ? "FAIL" : "PASS", sep.join("; ") || "every profile's app, environment and channel are on one side only");
+  const dev = devTools(eas, JSON.parse(fs.readFileSync(path.join(mobile, "package.json"), "utf8")));
+  add("development tools excluded", dev.length ? "FAIL" : "PASS", dev.join("; ") || "no dev client, dev menu or test switch in store profiles or dependencies");
+  const nc0 = notificationCapability(cfg);
+  add("notification capability", nc0.length ? "FAIL" : "PASS", nc0.join("; ") || "expo-notifications plugin, POST_NOTIFICATIONS allowed, no background fetch");
   const store = ["production", "pilot"].includes(profile);
   add("store profile", store ? (target.environment === "production" && target.variant === "live" ? "PASS" : "FAIL") : "PASS", store ? "store build: live app, production environment" : "internal build");
 }
 
 // --- configuration and dependencies
 const fb = run("node", ["scripts/check-firebase.mjs", "--profile", profile, "--json"]);
-try { const r = JSON.parse(fb.out.trim().split("\n").pop()); add("android push config", r.result, r.checks.filter((c) => c.status !== "PASS").map((c) => `${c.id} ${c.message}`).join("; ") || "PASS"); }
+try { const r = JSON.parse(fb.out.trim().split("\n").pop()); add("android push config (Firebase isolation)", r.result, r.checks.filter((c) => c.status !== "PASS").map((c) => `${c.id} ${c.message}`).join("; ") || "PASS"); }
 catch { add("android push config", "FAIL", fb.out.slice(-400)); }
 const pkg = JSON.parse(fs.readFileSync(path.join(mobile, "package.json"), "utf8"));
 const bundled = JSON.parse(fs.readFileSync(path.join(mobile, "node_modules/expo/bundledNativeModules.json"), "utf8"));
@@ -80,13 +88,27 @@ else {
   const r = JSON.parse(fs.readFileSync(rep, "utf8"));
   const bad = r.results.filter((x) => x.status === "FAIL"), missing = r.results.filter((x) => x.status === "UNAVAILABLE");
   add("backend contract", bad.length ? "FAIL" : missing.length ? "BLOCKED" : "PASS", `stage ${r.stage}: ${bad.length} FAIL, ${missing.length} UNAVAILABLE${bad.length ? ` — ${bad.slice(0, 3).map((x) => `${x.fn}: ${x.cause}`).join("; ")}` : ""}`);
+  const pinsFile = path.join(mobile, "e2e/db/pins.json");
+  const reqm = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8")).backend.minMigration;
+  if (!fs.existsSync(pinsFile)) add("migration level", "BLOCKED", "e2e/db/pins.json not in this tree (the harness branch #303 brings it)");
+  else { const lv = migrationLevel(r.pins ?? r.stage, JSON.parse(fs.readFileSync(pinsFile, "utf8")), reqm); add("migration level", lv.length ? "FAIL" : "PASS", lv.join("; ") || `harness stage ${r.pins ?? r.stage} reaches ${reqm}`); }
 }
 
 // --- known blockers (release/requirements.json, maintained by PR)
 const req = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8"));
-for (const b of req.blockers) add(`blocker ${b.id}`, "BLOCKED", `${b.what} (${b.owner}, #${b.pr})`);
+const shape = blockerShape(req.blockers);
+if (shape.length) add("blocker register", "FAIL", shape.join("; "));
+for (const b of req.blockers) add(`blocker ${b.id}`, "BLOCKED", `[${b.category}] ${b.what} (${b.owner}, #${b.pr})`);
 
 const result = rows.some((r) => r.status === "FAIL") ? "FAIL" : rows.some((r) => r.status === "BLOCKED") ? "BLOCKED" : "PASS";
 if (args.includes("--json")) console.log(JSON.stringify({ profile, commit, tree, result, checks: rows }, null, 2));
-else { for (const r of rows) console.log(`${r.status.padEnd(8)}${r.id}: ${r.message}`); console.log(`\nRESULT for ${profile}: ${result}`); }
+else {
+  for (const r of rows.filter((x) => !x.id.startsWith("blocker "))) console.log(`${r.status.padEnd(8)}${r.id}: ${r.message}`);
+  for (const [cat, label] of Object.entries(BLOCKER_CATEGORIES)) {
+    const bs = req.blockers.filter((b) => b.category === cat);
+    console.log(`\n${label}: ${bs.length || "none"}`);
+    for (const b of bs) console.log(`  BLOCKED ${b.id}: ${b.what} (${b.owner}, #${b.pr})`);
+  }
+  console.log(`\nRESULT for ${profile}: ${result}`);
+}
 process.exit(result === "PASS" ? 0 : result === "FAIL" ? 1 : 2);
