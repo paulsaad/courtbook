@@ -255,10 +255,11 @@ expect "A0 a club move while the player's notices are being rewritten: no wait" 
 expect "A1 and its notice is written or queued, never lost" "$(q "select (select count(*) from notifications where booking_id = '$B'$NC) + (select count(*) from notice_outbox where booking_id = '$B' and status = 'pending' and kind <> 'booking_confirmed')")" "1"
 deliver >/dev/null
 echo "-- everything at once: club changes, devices marking read, players booking, four retry workers"
+# (devices mark through mark_notices_read_v, the only path since 0124 revoked the direct read_at update)
 for i in 1 2 3 4 5 6 7 8; do echo "$(book $P1 $TEN2 $((24 + i / 5)) $(printf '%02d:00' $((8 + (i % 5) * 2))) $(printf '%02d:00' $((9 + (i % 5) * 2))))"; done > /tmp/retry_k.txt
 grep -cE '^[0-9a-f-]{36}$' /tmp/retry_k.txt | grep -qx 8 || { echo "could not book 8: $(head -2 /tmp/retry_k.txt)"; exit 2; }
 ( for b in $(cat /tmp/retry_k.txt); do $PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$STAFF'" -c "select cancel_booking('$b', false)" 2>&1; done ) > /tmp/k_staff.log &
-( for j in $(seq 1 25); do $PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$P1'" -c "update notifications set read_at = now() where profile_id = '$P1' and read_at is null" -c "select unread_notice_count()" 2>&1; done ) > /tmp/k_read.log &
+( for j in $(seq 1 25); do $PSQL -d $T -X -q -At -c "set role authenticated; set request.jwt.claim.sub = '$P1'" -c "select mark_notices_read_v(coalesce((select jsonb_agg(jsonb_build_object('id', id, 'rev', rev)) from notifications where profile_id = auth.uid() and read_at is null), '[]'))" -c "select unread_notice_count()" 2>&1; done ) > /tmp/k_read.log &
 ( for j in $(seq 1 15); do $PSQL -d $T -X -q -c "begin" -c "select 1 from profiles where id = '$P1' for update" -c "select pg_sleep(0.05)" -c "commit" 2>&1; done ) > /tmp/k_hold.log &
 for w in 1 2 3 4; do ( for j in $(seq 1 15); do svc "select delivered from deliver_pending_notices(5)" 2>&1; done ) > /tmp/k_w$w.log & done
 wait

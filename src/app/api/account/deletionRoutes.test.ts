@@ -32,7 +32,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    rpc: async (fn: string, args: Record<string, unknown>) => { calls.push({ client: "service", fn, args }); return { data: null, error: null, ...(serviceRpc[fn]?.(args) ?? (fn === "deliver_pending_notices" || fn === "recover_booking_confirmation" ? BEFORE_0119 : {})) }; },
+    rpc: async (fn: string, args: Record<string, unknown>) => { calls.push({ client: "service", fn, args }); return { data: null, error: null, ...(serviceRpc[fn]?.(args) ?? (fn === "deliver_pending_notices" || fn === "recover_booking_confirmation" || fn === "push_maintenance" ? BEFORE_0119 : {})) }; },
     // 0119's queue probe (the table): absent by default; a test sets queueTable to "present" to model a missing function after 0119
     from: (table: string) => ({ select: async () => { calls.push({ client: "service", fn: `from:${table}`, args: null }); return (table === "booking_confirmations" ? ledgerTable : queueTable) === "present" ? { data: null, count: 0, error: null } : { data: null, count: null, error: { code: "PGRST205", message: "not found" } }; } }),
     auth: { admin: {
@@ -426,6 +426,30 @@ describe("GET|POST /api/internal/deletions/retry", () => {
       expect(calls.findIndex((c) => c.fn === "recover_booking_confirmation")).toBeGreaterThan(calls.findIndex((c) => c.fn === "deliver_pending_notices"));
       expect(calls.find((c) => c.fn === "record_deletion_worker_run")?.args).toEqual({ p_counts: body });
       expect(reported).toEqual([["confirmationsRecovered", "booking", { code: "recovered" }]]);
+    });
+    it("0124 retention (privacy §15): push_maintenance runs on this schedule even with push off; counts under `pushRetention`", async () => {
+      process.env.CRON_SECRET = SECRET;
+      delete process.env.PUSH_ENABLED;
+      serviceRpc.push_maintenance = () => ({ data: { outbox: 0, audit: 12, devices: 0, events: 3 } });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.pushRetention).toEqual({ outbox: 0, audit: 12, devices: 0, events: 3 });
+      expect(calls.filter((c) => c.fn === "push_maintenance" && c.client === "service")).toHaveLength(1);
+      expect(calls.findIndex((c) => c.fn === "push_maintenance")).toBeGreaterThan(calls.findIndex((c) => c.fn === "recover_booking_confirmation"));
+      expect(reported.filter(([k]) => k === "pushRetentionFailed")).toEqual([]);
+    });
+    it("0124 retention: before 0124 (missing function) nothing is added or reported; a failure is reported and never fails the run", async () => {
+      process.env.CRON_SECRET = SECRET;
+      let body = await (await retry.GET(req(`Bearer ${SECRET}`))).json();
+      expect(body.pushRetention).toBeUndefined();
+      expect(reported.filter(([k]) => k === "pushRetentionFailed")).toEqual([]);
+      serviceRpc.push_maintenance = () => ({ error: { code: "55P03", message: "lock" } });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      body = await res.json();
+      expect(body.pushRetention).toBe("failed");
+      expect(reported.filter(([k]) => k === "pushRetentionFailed")).toEqual([["pushRetentionFailed", "push", { code: "error" }]]);
     });
     it("0123: recovery runs even when notice delivery failed, and its failure never fails the run", async () => {
       process.env.CRON_SECRET = SECRET;

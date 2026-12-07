@@ -4,6 +4,7 @@ import { bearerMatches } from "@/lib/deletion/request";
 import { report } from "@/lib/report";
 import { finishRetryCheckIn, startRetryCheckIn } from "@/lib/deletion/monitor";
 import { bounded } from "@/lib/bounded";
+import { isMissingFunction } from "@/lib/missingFunction";
 import { expireTokens } from "@/lib/apple/retention";
 import { deliverNotices, recoverConfirmations, type NoticeRun, type RecoveryRun } from "@/lib/notices/retry";
 
@@ -57,6 +58,8 @@ const APPLE_MS = 8_000;     // Apple token retries per run (each revocation call
 const APPLE_BATCH = 10;
 const NOTICE_MS = 5_000;    // 0119 notice delivery: its own budget, after everything above; never changes this run's status
 const RECOVERY_MS = 4_000;  // 0123 confirmation recovery: its own budget, after notice delivery; never changes this run's status
+const PUSH_MAINT_MS = 2_000; // 0124 retention (push data, read provenance): last, only with time left; never changes this run's status
+const PUSH_MAINT_BEFORE_MS = 55_000;   // a run already this long skips it; the next run (15 min) prunes instead
 
 /** Why a run that got past the due list still answers 500 (codes only, never an account id). */
 type Problem = "records_failed" | "attention_check" | "alert_marking" | "heartbeat" | "apple_tokens";
@@ -158,7 +161,23 @@ async function runAuthorised(): Promise<NextResponse> {
   });
   if (!c.done) await report("confirmationRecoveryFailed", "booking", { code: c.reason });
   const confirmations: RecoveryRun | "failed" | undefined = c.done ? (c.value.run ?? (c.value.skipped ? undefined : "failed")) : "failed";
-  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}), ...(notices ? { notices } : {}), ...(confirmations ? { confirmations } : {}) };
+  // 0124 (7 Dec, privacy §15): the retention of push data and read provenance (outbox 7 d, provenance 30 d, devices
+  // 90 d, unused marks 1 d) runs HERE, on this existing schedule, whether or not push sending is enabled: the sender
+  // has no schedule until push is activated, but provenance is written by every mark from the moment 0124 is applied.
+  // Batched deletes only. Before 0124 the function does not exist: nothing to prune, nothing reported.
+  let pushRetention: Record<string, number> | "failed" | undefined;
+  if (Date.now() - started < PUSH_MAINT_BEFORE_MS) {
+    const pm = await bounded(PUSH_MAINT_MS, async () => {
+      const { createAdminClient } = await import("@/lib/supabase/admin");
+      const r = await createAdminClient({ timeoutMs: PUSH_MAINT_MS }).rpc("push_maintenance", {});
+      if (r.error && isMissingFunction(r.error)) return undefined;
+      if (r.error) throw new Error(r.error.code ?? "error");
+      return (r.data ?? {}) as Record<string, number>;
+    });
+    if (!pm.done) await report("pushRetentionFailed", "push", { code: pm.reason });
+    pushRetention = pm.done ? pm.value : "failed";
+  }
+  const summary = { ...counts, remaining: subjects.length - processed, alerts, promoted: typeof promoted.data === "number" ? promoted.data : 0, ...(apple ? { apple } : {}), ...(notices ? { notices } : {}), ...(confirmations ? { confirmations } : {}), ...(pushRetention ? { pushRetention } : {}) };
   // the heartbeat: only a run that got this far counts (a failing run lets the app's one-step closing pause)
   const beat = await deps.rpc("record_deletion_worker_run", { p_counts: summary });
   if (beat.error) {
