@@ -66,3 +66,26 @@ export function blockerShape(blockers) {
   }
   return out;
 }
+
+/** The approved identity of each app (R6, 4 Dec): IDs, scheme, display name; and one runtime for the release. */
+export const IDENTITY = {
+  live: { id: "app.matchslot.mobile", scheme: "matchslot", name: "MatchSlot" },
+  staging: { id: "app.matchslot.mobile.staging", scheme: "matchslot-staging", name: "MatchSlot Staging" },
+};
+/** The resolved config of one variant is that variant's app, on this release's runtime, with no legacy brand showing. */
+export function identity(cfg, variant, version) {
+  const want = IDENTITY[variant], out = [];
+  if (!want) return [`unknown variant ${variant}`];
+  if (cfg.android?.package !== want.id) out.push(`android package ${cfg.android?.package}, expected ${want.id}`);
+  if (cfg.ios?.bundleIdentifier !== want.id) out.push(`ios bundle ${cfg.ios?.bundleIdentifier}, expected ${want.id}`);
+  const schemes = [].concat(cfg.scheme ?? []);
+  if (schemes[0] !== want.scheme) out.push(`first URL scheme ${schemes[0]}, expected ${want.scheme}`);
+  const other = variant === "live" ? IDENTITY.staging.scheme : IDENTITY.live.scheme;
+  if (schemes.includes(other)) out.push(`the ${variant} app also claims the other app's scheme ${other}`);
+  if (cfg.name !== want.name) out.push(`display name '${cfg.name}', expected '${want.name}'`);
+  if (/courtbook/i.test(cfg.name ?? "")) out.push("the display name shows the old brand");
+  const runtime = cfg.runtimeVersion?.policy === "appVersion" ? cfg.version : cfg.runtimeVersion;
+  if (cfg.version !== version || runtime !== version) out.push(`version ${cfg.version} / runtime ${JSON.stringify(runtime)}, expected ${version}`);
+  if (!cfg.updates?.url || !/^https:\/\/u\.expo\.dev\//.test(cfg.updates.url)) out.push(`updates URL ${cfg.updates?.url}`);
+  return out;
+}
