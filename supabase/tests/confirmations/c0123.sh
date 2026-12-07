@@ -130,10 +130,10 @@ B2=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(a
 check "C2 the booking committed although both failed: no notice, no queue row, no ledger" \
   "$(q "select status from bookings where id = '$B2';") $(nconf $B2) $(q "select count(*) from notice_outbox where booking_id = '$B2';") $(ledger $B2)" "^confirmed 0 0 none$"
 H0=$(q "select md5(string_agg(b::text, ',' order by b.id)) from bookings b; select md5(coalesce(string_agg(p::text, ',' order by p.id), '')) from payments p;" | tr '\n' ' ')
-check "C2b within the 2-minute grace, recovery leaves it (the other paths go first)" "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');")" "^none$"
-backdate $B2
+# proposal (7 Dec, §4): no grace. Both earlier paths failed inside the booking's own transaction, so the booking is owed
+# the moment it commits; recovery takes it at once (the commit and queue paths never race it: see grace.sh on #315)
 H1=$(q "select md5(string_agg(b::text, ',' order by b.id)) from bookings b; select md5(coalesce(string_agg(p::text, ',' order by p.id), '')) from payments p;" | tr '\n' ' ')
-check "C2c after the grace, recovery creates exactly one, via recovery" "$(q "$(svc) select recover_booking_confirmation(null) = '$B2';") $(nconf $B2) $(ledger $B2)" "^t 1 recovery$"
+check "C2b immediately after commit (no grace), recovery creates exactly one, via recovery" "$(q "$(svc) select recover_booking_confirmation(null) = '$B2';") $(nconf $B2) $(ledger $B2)" "^t 1 recovery$"
 H2=$(q "select md5(string_agg(b::text, ',' order by b.id)) from bookings b; select md5(coalesce(string_agg(p::text, ',' order by p.id), '')) from payments p;" | tr '\n' ' ')
 check "C2d recovery changed no booking and no payment (row digests identical)" "$([ "$H1" = "$H2" ] && echo same || echo "changed: $H1 / $H2")" "^same$"
 check "C2e nothing more to recover" "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');")" "^none$"
