@@ -6,6 +6,7 @@
 # CONTROL=takeover   register lets another account take a binding without proof: R7/R8 must FAIL
 # CONTROL=noclear    the badge pass sends a sync only when the count changes: B1 must FAIL
 # CONTROL=noguard    the dirty-mark trigger has no exception handler: F3 must FAIL
+# CONTROL=tokendelete register removes every installation holding the token, as 0124 did (0131): R12b must FAIL
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; T=courtbook_push
@@ -21,6 +22,7 @@ case "${CONTROL:-}" in
   takeover) fn register_push_device | sed 's/      raise exception '"'"'installation_bound'"'"';/      null;/' | $PSQL -q -d $T >/dev/null; echo "CONTROL: take-over without proof" ;;
   noclear)  fn push_prepare | sed 's/if dev.badge_sent is distinct from cnt or jsonb_array_length(items) > 0 then/if dev.badge_sent is distinct from cnt then/' | $PSQL -q -d $T >/dev/null; echo "CONTROL: sync only on a count change" ;;
   noguard)  fn push_mark_notices | sed 's/  exception when others then null;   -- never the user.s problem; the sweep re-derives//' | $PSQL -q -d $T >/dev/null; echo "CONTROL: no handler around the dirty mark" ;;
+  tokendelete) $PSQL -q -d $T -v ON_ERROR_STOP=1 -f supabase/rollback/0131_down.sql >/dev/null; echo "CONTROL: a token removes another account's registration (0124)" ;;
   *) echo "unknown CONTROL"; exit 2 ;;
 esac
 
@@ -106,8 +108,37 @@ okall
 expect "R10f duplicate forget with B's secret: 'forgotten' then 'stale'" "$(anon "select forget_push_device('$I2', '$SECB')")|$(anon "select forget_push_device('$I2', '$SECB')")" "forgotten|stale"
 reg $P1 $S1 $I2 "$TOK2" >/dev/null; q "update push_devices set last_seen = now() - interval '31 days' where installation = '$I2'" >/dev/null
 expect "R11 a binding whose lease ended (no heartbeat for 30 days) can be taken over" "$(reg $P2 $S3 $I2 "$TOK2" | grep -c device_secret)|$(q "select profile_id from push_devices where installation = '$I2'")" "1|$P2"
-r=$(reg $P3 $S2 $I3 "$TOK2")
-expect "R12 the same Expo token on another installation (reinstall): one row per token" "$(q "select string_agg(installation::text, ',') from push_devices where token = '$TOK2'")" "$I3"
+# R12 (0131, review §3 7 Dec): the same Expo token on another installation. Before 0131 ANY account could remove another
+# account's registration by presenting its token. Now: the caller's own installations are replaced (reinstall); another
+# account's is only paused and resumes on its own next registration.
+I4=bbbbbbbb-0000-4000-8000-000000000004; I5=bbbbbbbb-0000-4000-8000-000000000005
+r=$(reg $P2 $S3 $I3 "$TOK2")
+expect "R12 the same account reinstalls (new installation, same token): the old installation is replaced, one row" \
+  "$(q "select string_agg(installation::text || ':' || profile_id, ',') from push_devices where token = '$TOK2'")" "$I3:$P2"
+q "delete from push_devices" >/dev/null
+SECV=$(secret "$(reg $P1 $S1 $I1 "$TOK1")")
+B=$(book $P1 $TEN1 4 10:00 11:00); as $STAFF $S1 "select club_cancel_booking('$B', false)" >/dev/null; prep >/dev/null
+QUEUED=$(q "select count(*) from push_outbox where installation = '$I1' and status = 'pending'")
+r=$(reg $P3 $S2 $I4 "$TOK1")
+expect "R12b an UNRELATED account presenting P1's token: P1's registration is kept (same owner, same secret), not removed" \
+  "$(q "select profile_id || '/' || (secret_hash = sha256(convert_to('$SECV', 'UTF8')))::text from push_devices where installation = '$I1'")" "$P1/true"
+expect "R12c ... it is paused ('token_moved') and its queued pushes ($QUEUED before) dropped, so P1's notices never reach the claimant" \
+  "$(q "select disabled_reason from push_devices where installation = '$I1'")|$(q "select count(*) from push_outbox where installation = '$I1' and status = 'pending'")" "token_moved|0"
+B=$(book $P1 $TEN1 4 12:00 13:00); as $STAFF $S1 "select club_cancel_booking('$B', false)" >/dev/null; prep >/dev/null
+match "R12d while paused nothing of P1's is sent to that token" "$(claim | grep -c "\"p\": \"$P1\"")|$(jobs $I1)" "^0\|"
+okall
+reg $P1 $S1 $I1 "$TOK1" >/dev/null
+expect "R12e P1's own next heartbeat (its session) resumes it and pauses the claimant's installation in turn" \
+  "$(q "select coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I1'")|$(q "select coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I4'")" "enabled|token_moved"
+for i in 1 2 3; do reg $P3 $S2 $I5 "$TOK1" >/dev/null; reg $P3 $S2 $I4 "$TOK1" >/dev/null; done
+expect "R12f repeated claims from other installations never remove P1's row or change its owner or secret" \
+  "$(q "select count(*) || '/' || min(profile_id::text) || '/' || bool_and(secret_hash = sha256(convert_to('$SECV', 'UTF8'))) from push_devices where installation = '$I1'")" "1/$P1/true"
+reg $P1 $S1 $I1 'ExponentPushToken[device-one-ROTATED-aa]' >/dev/null
+expect "R12g token rotation still works for the owner (a heartbeat with a new token resumes and replaces it)" \
+  "$(q "select token || '/' || coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I1'")" "ExponentPushToken[device-one-ROTATED-aa]/enabled"
+SECA=$(secret "$(reg $P2 $S3 $I2 "$TOK3")"); r=$(reg $P3 $S2 $I3 "$TOK3")
+expect "R12h a phone reinstalled and signed in to ANOTHER account (the old installation never comes back): the new one is bound; the old account's pushes stop at once" \
+  "$(q "select coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I3'")|$(q "select disabled_reason from push_devices where installation = '$I2'")" "enabled|token_moved"
 # two sessions of one account register at once: one row, and exactly one secret (the last bind's) is valid
 q "delete from push_devices" >/dev/null
 for s in $S1 $S2 $S1 $S2; do ( reg $P1 $s $I1 "$TOK1" > /tmp/push_conc_${s}_$RANDOM ) & done; wait
