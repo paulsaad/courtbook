@@ -535,8 +535,10 @@ unless("0132")("PM-1 Main's final rules (#338 S25–S28, no my_payment_state): a
   // another court and time: allowed (Main: an unrelated reservation is never blocked)
   const [s2, e2] = at(9, 18);
   expect((await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(3), start: s2, end: e2 }, { auth: { token: token(F5) } })).kind).toBe("reserved");
-  // the late success of attempt 1: recorded once
+  // the late success of attempt 1: the sweep no longer asks about a closed attempt (Main: attempts_to_check lists
+  // starting/open only); the provider's report finds it (reconciliation, #338 S27): recorded once
   gw.pay(att1);
-  await sweep(); await sweep();
+  await sweep();
+  await reconcile(); await reconcile();
   expect((await charges(h.paymentId)).length).toBe(1);
 });
