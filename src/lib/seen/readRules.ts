@@ -4,19 +4,31 @@
  * opened. This module holds the pure parts: which content shows which notice, and the exact versions to mark.
  */
 
-/** The game page's zones. `request:<requester id>` is one row in "Want to join". */
-export type GameZone = "status" | "players" | "cancelled" | "court" | `request:${string}`;
+/** The game page's zones (7 Dec review, §7): each is the element that SHOWS the notice's content, rendered as a zone only
+ *  while it shows it. `request:<requester id>` is one row in "Want to join". */
+export type GameZone = "status:accepted" | "status:declined" | "status:waiting" | "players" | "cancelled" | "court" | `request:${string}`;
 
-/** The §2.2 per-kind map for the game page. A kind not in this map is NEVER marked read by the game page: it is read
- *  only when its own row is seen on the Bell page, until a mapping (with a test) is added here. */
-export const GAME_KIND_ZONE: Readonly<Record<string, "status" | "players" | "cancelled" | "court" | "request">> = Object.freeze({
+/**
+ * Notice kind -> the content that must have been seen (recipient in brackets):
+ *  - join_accepted (requester): "you're in" on the header's organiser line, only while the player is in;
+ *  - join_declined, player_removed (requester / removed player; both are stored as declined): "You're not in this
+ *    game." in the actions, only while declined;
+ *  - match_full_waiting (the WAITING requester, not the organiser): "This game is full. You're on the waiting list"
+ *    in the actions, only while still pending;
+ *  - player_joined, player_left (organiser): the players section;
+ *  - match_cancelled: the header's status pill, only when the game is cancelled;
+ *  - booking_moved, booking_unlinked, court_resolved, court_lost: the header's time and court block (it always shows
+ *    the current time and court; court_lost is in the category list but no function sends it today).
+ * A kind not in this map is NEVER marked read by the game page.
+ */
+export const GAME_KIND_ZONE: Readonly<Record<string, "status:accepted" | "status:declined" | "status:waiting" | "players" | "cancelled" | "court" | "request">> = Object.freeze({
   join_request: "request",
-  join_accepted: "status",
-  join_declined: "status",
-  player_removed: "status",
+  join_accepted: "status:accepted",
+  join_declined: "status:declined",
+  player_removed: "status:declined",
+  match_full_waiting: "status:waiting",
   player_joined: "players",
   player_left: "players",
-  match_full_waiting: "players",
   match_cancelled: "cancelled",
   booking_moved: "court",
   booking_unlinked: "court",
