@@ -129,9 +129,9 @@ describe("federatedAccessToken", () => {
 
 describe("screenPhoto with federation", () => {
   const img = Buffer.from("image-bytes");
-  it("when set up, Vision gets the short-lived Bearer token and NEVER the API key, even if one exists", async () => {
+  it("when set up, Vision gets the short-lived Bearer token and never an API key", async () => {
     const g = google();
-    expect(await S.screenPhoto(img, { federation: CFG, subjectToken: SUBJECT, key: "AIza-a-long-enough-api-key-123", fetch: g.f })).toEqual({ outcome: "pass" });
+    expect(await S.screenPhoto(img, { federation: CFG, subjectToken: SUBJECT, fetch: g.f })).toEqual({ outcome: "pass" });
     const vision = g.calls.find((c) => c.url === S.SCREENING_ENDPOINT)!;
     const h = vision.init.headers as Record<string, string>;
     expect(h.authorization).toBe("Bearer sa-token-1");
@@ -142,9 +142,9 @@ describe("screenPhoto with federation", () => {
     expect(await S.screenPhoto(img, { federation: CFG, subjectToken: SUBJECT, fetch: g.f })).toEqual({ outcome: "unavailable", why: "auth_sts_refused" });
     expect(g.calls.some((c) => c.url === S.SCREENING_ENDPOINT)).toBe(false);
   });
-  it("selected but invalid (partial or malformed settings): refused, and the API key is NOT used instead; nothing is sent", async () => {
+  it("selected but invalid (partial or malformed settings): refused, and nothing is sent (a leftover key changes nothing)", async () => {
     const g = google();
-    expect(await S.screenPhoto(img, { federation: "invalid", key: "AIza-a-long-enough-api-key-123", fetch: g.f })).toEqual({ outcome: "unavailable", why: "auth_config_invalid" });
+    expect(await S.screenPhoto(img, { federation: "invalid", fetch: g.f })).toEqual({ outcome: "unavailable", why: "auth_config_invalid" });
     expect(g.calls).toHaveLength(0);
     const saved = { ...process.env };
     try {
@@ -155,11 +155,10 @@ describe("screenPhoto with federation", () => {
       expect(g.calls).toHaveLength(0);
     } finally { process.env = saved; }
   });
-  it("not set up: the key path is unchanged; neither set up: not_configured", async () => {
+  it("not set up: not_configured, and nothing is sent (there is no API-key path)", async () => {
     const g = google();
-    expect(await S.screenPhoto(img, { federation: null, key: "AIza-a-long-enough-api-key-123", fetch: g.f })).toEqual({ outcome: "pass" });
-    expect(g.calls.map((c) => c.url)).toEqual([S.SCREENING_ENDPOINT]);
-    expect(await S.screenPhoto(img, { federation: null, key: "", fetch: g.f })).toEqual({ outcome: "not_configured" });
+    expect(await S.screenPhoto(img, { federation: null, fetch: g.f })).toEqual({ outcome: "not_configured" });
+    expect(g.calls).toHaveLength(0);
   });
 });
 
