@@ -1,0 +1,5 @@
+{
+  "_comment": "Approved Firebase project IDs (not secret). One project per app. null = not created yet: Android release builds refuse until set. Set by PR after Paul creates the projects.",
+  "staging": null,
+  "live": null
+}

@@ -37,6 +37,8 @@ jobs:
         run: node --test scripts/check-legal-pages.nodetest.mjs
       - name: Store artwork gate, its own tests (no network)
         run: node --test scripts/check-store-artwork.nodetest.mjs
+      - name: Android push configuration preflight (unit tests)
+        run: node --test scripts/check-firebase.nodetest.mjs
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       # The app's MatchSlot artwork is exactly what brand/exports.py makes from the approved originals (no hand edits).
