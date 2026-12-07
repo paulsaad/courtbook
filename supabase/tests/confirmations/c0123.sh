@@ -65,11 +65,19 @@ eval $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 $QUIET -f supabase/migrations/0123_bo
 # test-only fault injection
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null <<'SQL' || exit 2
 create function pg_temp_fail_notice() returns trigger language plpgsql as $$ begin
-  if current_setting('test.fail_notice', true) = 'on' and new.kind = 'booking_confirmed' then raise exception 'injected notice failure'; end if; return new; end $$;
+  if (current_setting('test.fail_notice', true) = 'on' and new.kind = 'booking_confirmed') or current_setting('test.fail_notice', true) = 'all' then
+    raise exception 'injected notice failure'; end if; return new; end $$;
 create trigger zz_test_fail_notice before insert on notifications for each row execute function pg_temp_fail_notice();
 create function pg_temp_fail_queue() returns trigger language plpgsql as $$ begin
   if current_setting('test.fail_queue', true) = 'on' then raise exception 'injected queue failure'; end if; return new; end $$;
 create trigger zz_test_fail_queue before insert on notice_outbox for each row execute function pg_temp_fail_queue();
+-- review §3 (7 Dec): the diagnostic record of a failure can fail too (notice_failures)
+create function pg_temp_fail_diag() returns trigger language plpgsql as $$ begin
+  if current_setting('test.fail_diag', true) = 'on' then raise exception 'injected diagnostic failure'; end if; return new; end $$;
+create trigger zz_test_fail_diag before insert on notice_failures for each row execute function pg_temp_fail_diag();
+create function pg_temp_slow_notice() returns trigger language plpgsql as $$ begin
+  if current_setting('test.slow_notice', true) = 'on' then perform pg_sleep(1); end if; return new; end $$;
+create trigger zz_test_slow_notice before insert on notifications for each row execute function pg_temp_slow_notice();
 -- the moment a booking's status actually became cancelled (bookings.cancelled_at is its transaction's START: a
 -- cancellation that waited for recovery's lock started before the confirmation was written, yet changed the row after)
 create table zz_test_cancel_clock (booking_id uuid primary key, at timestamptz not null);
@@ -137,6 +145,42 @@ check "C2c after the grace, recovery creates exactly one, via recovery" "$(q "$(
 H2=$(q "select md5(string_agg(b::text, ',' order by b.id)) from bookings b; select md5(coalesce(string_agg(p::text, ',' order by p.id), '')) from payments p;" | tr '\n' ' ')
 check "C2d recovery changed no booking and no payment (row digests identical)" "$([ "$H1" = "$H2" ] && echo same || echo "changed: $H1 / $H2")" "^same$"
 check "C2e nothing more to recover" "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');")" "^none$"
+
+echo "--- review §3 (7 Dec): the notice, the queue AND the diagnostic record all fail at commit"
+DF0=$(q "select count(*) from notice_failures;")
+B3=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; set local test.fail_diag = 'on'; $(as $P4) select booking_id from book_at_desk('$C2', $(slot 26), $(slot 26) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$|ERR')
+check "C16 the booking committed although all three failed (no error reached the booking): confirmed, nothing queued or recorded" \
+  "$(q "select status from bookings where id = '$B3';") $(nconf $B3) $(q "select count(*) from notice_outbox where booking_id = '$B3';") $(ledger $B3) $(( $(q "select count(*) from notice_failures;") - DF0 ))" "^confirmed 0 0 none 0$"
+backdate $B3
+check "C16b recovery still delivers exactly one confirmation afterwards" "$(q "$(svc) select recover_booking_confirmation(null) = '$B3';") $(nconf $B3) $(ledger $B3)" "^t 1 recovery$"
+# the same for a payment confirmation (the booking confirmed inside confirm_payment's transaction): the money record stands
+mode simulated
+HP=$(q "$(as $P3) select payment_id from hold_slot('$CLUB', '$C3', $(slot 27), $(slot 27) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+HB=$(q "select booking_id from payments where id = '$HP';")
+r=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; set local test.fail_diag = 'on'; $(svc) select confirm_payment('$HP', 'c16-ref', (select total_usd from payments where id = '$HP'));")
+check "C16c a payment confirmation with all three failing: confirmed and paid, nothing lost" "$r $(q "select status from bookings where id = '$HB';") $(q "select status || ' ' || provider_ref from payments where id = '$HP';")" "^confirmed (WARNING: .*)?confirmed paid c16-ref$"
+backdate $HB   # its confirmation is owed now: recovered here, so no later check meets it (with or without P-316's grace)
+check "C16c2 ... and recovery delivers that payment's confirmation once" "$(q "$(svc) select recover_booking_confirmation(null) = '$HB';") $(nconf $HB)" "^t 1$"
+mode at_desk
+# and a staff cancellation's notice (notify_booking_player): the cancellation stands
+B4=$(desk $P2 $C3 28)
+DF1=$(q "select count(*) from notice_failures;")
+# the desk's cancellation call: club_cancel_booking from 0125 on (M1; integration/m1_0123.sh runs this file on that
+# schema, where cancel_booking refuses staff), cancel_booking before it
+CANCEL=$([ "$(q "select to_regproc('club_cancel_booking') is not null;")" = t ] && echo "club_cancel_booking('$B4', false)" || echo "cancel_booking('$B4', true)")
+r=$(q "set local test.fail_notice = 'all'; set local test.fail_queue = 'on'; set local test.fail_diag = 'on'; $(as $STAFF) select $CANCEL;")
+check "C16d a staff cancellation with its notice, the queue and the diagnostic all failing: the cancellation commits, nothing recorded" \
+  "$(echo "$r" | grep -q ERR && echo "$r" || echo ok) $(q "select status from bookings where id = '$B4';") $(q "select count(*) from notifications where booking_id = '$B4' and kind = 'booking_cancelled';") $(( $(q "select count(*) from notice_failures;") - DF1 ))" "^ok cancelled 0 0$"
+# Not an error PL/pgSQL can catch (WHEN OTHERS excludes query_canceled): a statement timeout during the commit-time
+# confirmation. It cannot happen: PostgreSQL disarms statement_timeout before COMMIT runs deferred triggers, so a slow
+# confirmation (1 s here, under a 300 ms timeout) neither fails nor half-writes the booking. Only an explicit
+# pg_cancel_backend could interrupt it, and that rolls the whole transaction back (no booking without its records).
+TK=$(q "select gen_random_uuid();")
+r=$(q "set local statement_timeout = '300ms'; set local test.slow_notice = 'on'; $(as $P4) select booking_id from book_at_desk('$C1', $(slot 29), $(slot 29) + interval '1 hour', '$TK');")
+check "C17 a slow commit-time confirmation under a short statement timeout: booked, with exactly one confirmation" \
+  "$(echo "$r" | grep -c 'statement timeout') $(q "select count(*) from bookings where client_token = '$TK' and status = 'confirmed';") $(nconf "$(q "select id from bookings where client_token = '$TK';")")" "^0 1 1$"
+check "C17b the client's retry with the same token returns that booking (already), still one" \
+  "$(q "$(as $P4) select (book_at_desk('$C1', $(slot 29), $(slot 29) + interval '1 hour', '$TK')).already;") $(q "select count(*) from bookings where client_token = '$TK';")" "^t 1$"
 
 echo "--- deletion, uniqueness and concurrency"
 q "$(as $P4) select delete_notification(id) from notifications where booking_id = '$B2';" >/dev/null   # Activity: delete one (0042)
