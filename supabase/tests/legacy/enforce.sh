@@ -80,6 +80,14 @@ expect "L10 once closed, an admin may switch a real club to online fees (only th
   "$(q "update clubs set is_demo = false where id = '$FEE'") $(q "select payment_mode || ':' || is_demo from clubs where id = '$FEE'")" " fee_online:false"
 q "update clubs set is_demo = true where id = '$FEE'" >/dev/null   # back to the demo club (no real provider here)
 
+# 0093 travels with the cores. Found 8 Dec by sequence.sh R2: book_at_desk_core had been copied from 0053, losing 0093's
+# early refusal (checked before the courts are locked: the lock-order fix). R2 proves the body is 0093's; this checks the behaviour.
+q "update app_settings set value = 'allowed' where key = 'legacy_booking'" >/dev/null
+P3=$(U 4); q "insert into auth.users (id, phone) values ('$P3', '+96170880004'); update profiles set rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = '$P3'" >/dev/null
+as "$P3" "select request_account_deletion('web')" >/dev/null
+expect "L16 a closing account cannot book through either door or reserve_quoted (0093's check is in both cores)" \
+  "$(hold "$P3" "$FC" 9 16:00)|$(desk "$P3" "$DC" 9 16:00)|$(rq "$P3" "$DC" 9 18:00)" "ERR account_closed|ERR account_closed|ERR account_closed"
+
 # ---------------------------------------------------------------- restrict (0134, staged) and rollbacks
 q "update app_settings set value = 'allowed' where key = 'legacy_booking'" >/dev/null
 $PSQL -q -X -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/staged/0134_legacy_booking_restrict.sql >/dev/null 2>&1 || bad "L11 0134 applies"

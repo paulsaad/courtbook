@@ -27,7 +27,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function legacy_booking_allowed() from public, anon, authenticated;
 
--- ------------------------------------------------------------------ the reviewed bodies (0132's hold_slot, 0053's book_at_desk)
+-- ------------------------------------------------------------------ the reviewed bodies (0132's hold_slot, 0093's book_at_desk)
 create or replace function hold_slot_core(p_club uuid, p_court uuid, p_start timestamptz, p_end timestamptz, p_token uuid default null)
 returns table (booking_id uuid, payment_id uuid, amount_usd numeric, fee_usd numeric, total_usd numeric,
                hold_expires_at timestamptz, already boolean)
@@ -163,9 +163,12 @@ exception
 end $$;
 revoke all on function hold_slot_core(uuid, uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated, service_role;
 
-create or replace function book_at_desk_core(p_court uuid, p_start timestamptz, p_end timestamptz, p_token uuid)
-returns table (booking_id uuid, price_usd numeric, already boolean)
-language plpgsql security definer set search_path = public as $$
+CREATE OR REPLACE FUNCTION public.book_at_desk_core(p_court uuid, p_start timestamp with time zone, p_end timestamp with time zone, p_token uuid)
+ RETURNS TABLE(booking_id uuid, price_usd numeric, already boolean)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
 declare
   v_player uuid := auth.uid();
   c clubs%rowtype;
@@ -206,6 +209,13 @@ begin
     return;
   end if;
 
+  -- An account being closed or deleted is refused HERE, holding its own profile row and no court yet. The deletion
+  -- (delete_account_data) locks the courts first, then waits for that row: without this check the refusal came only at
+  -- the first write, after this function had queued for those courts while holding the row — a deadlock that aborted
+  -- the deletion run (supabase/tests/races/closed_account_booking.sh). Every closing path takes the profile row before
+  -- writing, so a closure is either visible here or waits for this booking. After the retry-token answer (which writes
+  -- nothing), so a retry is answered exactly as before; the refusal is the write guard's (account_closed).
+  if deletion_requested(v_player) then raise exception 'account_closed'; end if;
   perform lock_courts(array[p_court]);
   perform expire_stale_holds(p_court);
   perform assert_valid_court_slot(v_club, p_court, p_start, p_end);
@@ -230,7 +240,7 @@ exception
       raise exception 'token_reused';
     end if;
     return query select e.id, e.price_usd, true;
-end $$;
+end $function$;
 revoke all on function book_at_desk_core(uuid, timestamptz, timestamptz, uuid) from public, anon, authenticated, service_role;
 
 -- ------------------------------------------------------------------ the public doors
