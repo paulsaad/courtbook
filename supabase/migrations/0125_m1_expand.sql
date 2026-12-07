@@ -15,8 +15,17 @@
 --     staff/admin branch from the TABLE policies without breaking the desk. Narrowing them by role is PR #287, not M1.
 
 -- ------------------------------------------------------------------------------------------------ L4: player, own only
+-- Every personal row carries its owner (player_id / profile_id) so the app can refuse a row that is not the signed-in
+-- account's (defence in depth; the server remains the boundary). Return types grew after review: dropped first, so a
+-- re-application of 0125 recreates them (grants re-applied at the end).
+drop function if exists my_booking(uuid);
+drop function if exists my_postable_bookings();
+drop function if exists my_booking_payment(uuid);
+drop function if exists my_bookings_money(uuid[]);
+drop function if exists my_booking_by_token(uuid);
+
 create or replace function my_booking(p_booking uuid)
-returns table (id uuid, club_id uuid, status text, start_at timestamptz, end_at timestamptz, hold_expires_at timestamptz,
+returns table (id uuid, player_id uuid, club_id uuid, court_id uuid, status text, start_at timestamptz, end_at timestamptz, hold_expires_at timestamptz,
                price_usd numeric, fee_usd numeric, club_name text, club_slug text, club_timezone text,
                club_cancel_cutoff_hours int, club_location_url text, club_payment_mode text, club_lat numeric,
                club_lng numeric, court_name text, court_sport text)
@@ -24,7 +33,7 @@ language plpgsql stable security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   return query
-    select b.id, b.club_id, b.status::text, b.start_at, b.end_at, b.hold_expires_at, b.price_usd, b.fee_usd,
+    select b.id, b.player_id, b.club_id, b.court_id, b.status::text, b.start_at, b.end_at, b.hold_expires_at, b.price_usd, b.fee_usd,
            c.name, c.slug, c.timezone, c.cancel_cutoff_hours, c.location_url, c.payment_mode, c.lat, c.lng,
            ct.name, ct.sport::text
       from bookings b
@@ -34,13 +43,14 @@ begin
 end $$;
 
 create or replace function my_postable_bookings()
-returns table (id uuid, club_id uuid, start_at timestamptz, end_at timestamptz, club_name text, club_timezone text,
-               court_name text, court_sport text)
+returns table (id uuid, player_id uuid, club_id uuid, start_at timestamptz, end_at timestamptz, club_name text, club_timezone text,
+               court_name text, court_sport text, game_id uuid)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   return query
-    select b.id, b.club_id, b.start_at, b.end_at, c.name, c.timezone, ct.name, ct.sport::text
+    select b.id, b.player_id, b.club_id, b.start_at, b.end_at, c.name, c.timezone, ct.name, ct.sport::text,
+           (select m.id from matches m where m.booking_id = b.id and m.status <> 'cancelled' order by m.created_at desc limit 1)
       from bookings b
       join clubs c on c.id = b.club_id
       left join courts ct on ct.id = b.court_id
@@ -49,26 +59,26 @@ begin
 end $$;
 
 create or replace function my_booking_payment(p_booking uuid)
-returns table (id uuid, status text, total_usd numeric, kind text, provider text)
+returns table (id uuid, booking_id uuid, profile_id uuid, status text, total_usd numeric, kind text, provider text)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   return query
-    select p.id, p.status::text, p.total_usd, p.kind, p.provider
+    select p.id, p.booking_id, p.profile_id, p.status::text, p.total_usd, p.kind, p.provider
       from payments p
       join bookings b on b.id = p.booking_id
-     where b.id = p_booking and b.player_id = auth.uid();
+     where b.id = p_booking and b.player_id = auth.uid() and p.profile_id = auth.uid();
 end $$;
 
 create or replace function my_bookings_money(p_ids uuid[])
-returns table (id uuid, price_usd numeric, fee_usd numeric, cancel_cutoff_hours int, payment_kind text,
+returns table (id uuid, player_id uuid, price_usd numeric, fee_usd numeric, cancel_cutoff_hours int, payment_kind text,
                payment_status text)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if p_ids is null or cardinality(p_ids) > 200 then raise exception 'bad_input'; end if;
   return query
-    select b.id, b.price_usd, b.fee_usd, c.cancel_cutoff_hours, p.kind, p.status::text
+    select b.id, b.player_id, b.price_usd, b.fee_usd, c.cancel_cutoff_hours, p.kind, p.status::text
       from bookings b
       join clubs c on c.id = b.club_id
       left join payments p on p.booking_id = b.id
@@ -76,13 +86,41 @@ begin
 end $$;
 
 create or replace function my_booking_by_token(p_token uuid)
-returns table (id uuid, status text)
+returns table (id uuid, player_id uuid, status text)
 language plpgsql stable security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   return query
-    select b.id, b.status::text from bookings b where b.client_token = p_token and b.player_id = auth.uid();
+    select b.id, b.player_id, b.status::text from bookings b where b.client_token = p_token and b.player_id = auth.uid();
 end $$;
+
+-- ------------------------------------------------------------------------- admin support access: recorded IN the database
+-- (Paul, 7 Dec, §8). An administrator reading a booking through these functions for a club they do not staff is a support
+-- lookup: it is recorded here, in the same transaction, by the function itself. A direct RPC call cannot skip it, and a
+-- failure to record fails the lookup (no unrecorded access). Minimal data: who, when, which function, which club or
+-- booking; never the booking's contents. Closed: no policy, no grants; read by the service role only.
+create table if not exists admin_support_access (
+  id        bigint generated always as identity primary key,
+  at        timestamptz not null default now(),
+  admin_id  uuid not null,                  -- no foreign key: the record outlives the admin's account
+  action    text not null check (action in ('admin_booking_summary', 'desk_bookings', 'desk_cancelled_bookings', 'desk_occupancy',
+                                            'desk_booking', 'desk_payment_states', 'club_cancel_booking')),
+  club_id   uuid,
+  booking_id uuid
+);
+create index if not exists admin_support_access_at_idx on admin_support_access (at);
+alter table admin_support_access enable row level security;
+revoke all on admin_support_access from public, anon, authenticated;
+
+-- true when the caller reaches this club only as an administrator (not as its staff): such a read must be recorded
+create or replace function m1_admin_support(p_action text, p_club uuid, p_booking uuid default null) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if is_admin() and not exists (select 1 from club_staff where club_id = p_club and profile_id = auth.uid()) then
+    insert into admin_support_access (admin_id, action, club_id, booking_id) values (auth.uid(), p_action, p_club, p_booking);
+  end if;
+end $$;
+revoke all on function m1_admin_support(text, uuid, uuid) from public, anon, authenticated;
 
 -- ------------------------------------------------------------------------- L1: staff calendar (that club's staff or admin)
 -- The day / one-court-week read: the columns of STAFF_BOOKING_COLUMNS (src/lib/types.ts) plus cancelled_at, for the
@@ -91,13 +129,14 @@ create or replace function desk_bookings(p_club uuid, p_from timestamptz, p_to t
 returns table (id uuid, court_id uuid, player_id uuid, guest_name text, guest_phone text, start_at timestamptz,
                end_at timestamptz, status text, source text, credit_tx_id uuid, price_usd numeric, fee_usd numeric,
                hold_expires_at timestamptz, cancelled_at timestamptz)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if p_club is null or not is_staff_of(p_club) then raise exception 'forbidden'; end if;
   if p_from is null or p_to is null or p_to <= p_from or p_to - p_from > interval '8 days' then
     raise exception 'bad_input';
   end if;
+  perform m1_admin_support('desk_bookings', p_club);
   return query
     select b.id, b.court_id, b.player_id, b.guest_name, b.guest_phone, b.start_at, b.end_at, b.status::text,
            b.source::text, b.credit_tx_id, b.price_usd, b.fee_usd, b.hold_expires_at, b.cancelled_at
@@ -111,11 +150,12 @@ end $$;
 -- The List view's cancelled rows (F3): the name only, never phone, price or payment, as the desk reads them today.
 create or replace function desk_cancelled_bookings(p_club uuid, p_from timestamptz, p_to timestamptz)
 returns table (id uuid, court_id uuid, guest_name text, start_at timestamptz, end_at timestamptz, cancelled_at timestamptz)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if p_club is null or not is_staff_of(p_club) then raise exception 'forbidden'; end if;
   if p_from is null or p_to is null or p_to <= p_from or p_to - p_from > interval '8 days' then raise exception 'bad_input'; end if;
+  perform m1_admin_support('desk_cancelled_bookings', p_club);
   return query
     select b.id, b.court_id, b.guest_name, b.start_at, b.end_at, b.cancelled_at
       from bookings b
@@ -127,7 +167,7 @@ end $$;
 -- The All-courts week (I-2c): when each court is taken, nothing about who (no id, name, phone or price).
 create or replace function desk_occupancy(p_club uuid, p_from timestamptz, p_to timestamptz, p_courts uuid[])
 returns table (court_id uuid, start_at timestamptz, end_at timestamptz, status text, hold_expires_at timestamptz)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if p_club is null or not is_staff_of(p_club) then raise exception 'forbidden'; end if;
@@ -135,6 +175,7 @@ begin
      or p_courts is null or cardinality(p_courts) > 100 then
     raise exception 'bad_input';
   end if;
+  perform m1_admin_support('desk_occupancy', p_club);
   return query
     select b.court_id, b.start_at, b.end_at, b.status::text, b.hold_expires_at
       from bookings b
@@ -148,9 +189,10 @@ create or replace function desk_booking(p_booking uuid)
 returns table (id uuid, court_id uuid, player_id uuid, guest_name text, guest_phone text, start_at timestamptz,
                end_at timestamptz, status text, source text, credit_tx_id uuid, price_usd numeric, fee_usd numeric,
                hold_expires_at timestamptz, cancelled_at timestamptz)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  perform m1_admin_support('desk_booking', b.club_id, b.id) from bookings b where b.id = p_booking;
   return query
     select b.id, b.court_id, b.player_id, b.guest_name, b.guest_phone, b.start_at, b.end_at, b.status::text,
            b.source::text, b.credit_tx_id, b.price_usd, b.fee_usd, b.hold_expires_at, b.cancelled_at
@@ -173,10 +215,11 @@ end $$;
 -- The desk's payment states (src/lib/staffPayments.ts): only payments of clubs the caller staffs.
 create or replace function desk_payment_states(p_bookings uuid[])
 returns table (booking_id uuid, status text, kind text)
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if p_bookings is null or cardinality(p_bookings) > 500 then raise exception 'bad_input'; end if;
+  perform m1_admin_support('desk_payment_states', x.club_id) from (select distinct p.club_id from payments p where p.booking_id = any(p_bookings)) x;
   return query
     select p.booking_id, p.status::text, p.kind from payments p
      where p.booking_id = any(p_bookings) and is_staff_of(p.club_id);
@@ -185,11 +228,14 @@ end $$;
 -- ------------------------------------------------------------------------------------------- L1: admin fault lookup
 -- The shape of PlatformFault's former embedded select (src/lib/platformFault.ts FaultBooking). Admins only.
 create or replace function admin_booking_summary(p_booking uuid) returns jsonb
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql volatile security definer set search_path = public as $$
 declare r jsonb;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if not is_admin() then raise exception 'forbidden'; end if;
+  -- every admin lookup is recorded, found or not (an id probed is itself the support action)
+  insert into admin_support_access (admin_id, action, club_id, booking_id)
+  values (auth.uid(), 'admin_booking_summary', (select club_id from bookings where id = p_booking), p_booking);
   select jsonb_build_object(
            'id', b.id, 'status', b.status, 'start_at', b.start_at, 'end_at', b.end_at, 'fee_usd', b.fee_usd,
            'clubs', (select jsonb_build_object('name', c.name, 'timezone', c.timezone) from clubs c where c.id = b.club_id),
@@ -220,15 +266,16 @@ begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
 
   select court_id, club_id into v_court, v_club from bookings where id = p_booking;
-  if not found then raise exception 'not_found'; end if;
-  if not is_staff_of(v_club) then raise exception 'forbidden'; end if;     -- before any lock: refuse without waiting
+  -- a booking that does not exist and one outside the caller's clubs answer the same (no existence disclosure, §9)
+  if not found or not is_staff_of(v_club) then raise exception 'not_found'; end if;   -- before any lock
+  perform m1_admin_support('club_cancel_booking', v_club, p_booking);
   -- the lock order of cancel_booking: court -> booking -> payment
   if v_court is not null then perform 1 from courts where id = v_court for update; end if;
   select * into b from bookings where id = p_booking for update;
   perform 1 from payments where booking_id = p_booking for update;
 
   if b.status not in ('confirmed', 'pending') then raise exception 'not_confirmed'; end if;
-  if not is_staff_of(b.club_id) then raise exception 'forbidden'; end if;  -- re-checked under the lock
+  if not is_staff_of(b.club_id) then raise exception 'not_found'; end if;  -- re-checked under the lock
   if p_club_caused and b.player_id = auth.uid() then raise exception 'forbidden'; end if;
 
   perform settle_payment_on_cancel(p_booking, case when p_club_caused then 'club' else 'player' end);

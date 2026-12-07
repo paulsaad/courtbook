@@ -105,14 +105,44 @@ check "E14 admin_booking_summary: admin gets the booking with its payment; SA is
   "^paid .+ ERR forbidden$"
 check "E15 desk_walk_in_landed is false for an app booking and for another club's staff" \
   "$(q "$(as $SA) select desk_walk_in_landed('$COURT1', '$FROM'::timestamptz + interval '1 hour', '$FROM'::timestamptz + interval '2 hour', 'x');")" "^f$"
-check "E16 club_cancel_booking: a player is refused, and nothing changes" \
-  "$(qr "$(as $P) select club_cancel_booking('$BQ', false);") $(q "select status from bookings where id = '$BQ';")" "^ERR forbidden confirmed$"
+check "E16 club_cancel_booking: a player is refused (not_found, as for a booking that does not exist), and nothing changes" \
+  "$(qr "$(as $P) select club_cancel_booking('$BQ', false);") $(q "select status from bookings where id = '$BQ';")" "^ERR not_found confirmed$"
 check "E17 club_cancel_booking: SA cancels Q's booking as 'player asked' (rolled back)" \
   "$(qr "$(as $SA) select club_cancel_booking('$BQ', false); select status from bookings where id = '$BQ';")" "cancelled$"
 check "E18 club_cancel_booking, club-caused: SA cancels Q's paid booking; its payment follows the 0105 rule (rolled back)" \
   "$(qr "$(as $SA) select club_cancel_booking('$BQ', true); select b.status || ' ' || p.status from bookings b join payments p on p.booking_id = b.id where b.id = '$BQ';")" "cancelled refund_due$"
 check "E19 club_cancel_booking club-caused on the caller's OWN booking: refused" \
   "$(qr "$(as $SA) select club_cancel_booking('$BSA', true);")" "ERR forbidden"
+BB=$(U 17)
+q "insert into bookings (id, club_id, court_id, player_id, start_at, end_at, status, source, created_by, price_usd, fee_usd)
+   select '$BB', c.club_id, c.id, '$QP', '$FROM'::timestamptz + interval '10 hours', '$FROM'::timestamptz + interval '11 hours', 'confirmed', 'app', '$QP', 20, 1 from courts c where c.name = 'M1 Other 1';" | grep ERR
+check "E20 club_cancel_booking: another club's booking and a booking that does not exist answer the same (§9, no existence disclosure)" \
+  "$(qr "$(as $SA) select club_cancel_booking('$BB', false);") $(qr "$(as $SA) select club_cancel_booking(gen_random_uuid(), false);") $(q "select status from bookings where id = '$BB';")" "^ERR not_found ERR not_found confirmed$"
+check "E21 owner columns (Aux, §7): my_booking has player_id and court_id; my_booking_payment booking_id and profile_id; money and token rows player_id" \
+  "$(q "$(as $P) select (player_id = '$P')::text || '/' || (court_id = '$COURT1')::text from my_booking('$BP');") $(q "$(as $P) select (booking_id = '$BP' and profile_id = '$P')::text from my_booking_payment('$BP');") $(q "$(as $P) select bool_and(player_id = '$P')::text from my_bookings_money(array['$BP','$BQ']::uuid[]);") $(q "$(as $P) select (player_id = '$P')::text from my_booking_by_token('e1000000-0000-4000-8000-000000000001');")" \
+  "^true/true true true true$"
+GM=$(U 18)
+q "insert into matches (id, club_id, sport, organizer_id, start_at, end_at, players_needed, status, join_mode, booking_id)
+   select '$GM', b.club_id, 'padel', '$P', b.start_at, b.end_at, 3, 'open', 'open', b.id from bookings b where b.id = '$BP';" >/dev/null
+check "E22 my_postable_bookings: player_id, and game_id = the live game on that booking (null without one)" \
+  "$(q "$(as $P) select (player_id = '$P')::text || '/' || coalesce(game_id::text, 'null') from my_postable_bookings() order by start_at;")" "^true/$GM$"
+check "E22b ...a cancelled game is not reported" \
+  "$(qr "update matches set status = 'cancelled' where id = '$GM'; $(as $P) select coalesce(game_id::text, 'null') from my_postable_bookings();")" "^null$"
+A0=$(q "select count(*) from admin_support_access;")
+q "$(as $AD) select admin_booking_summary('$BQ') is not null;" >/dev/null
+q "$(as $AD) select count(*) from desk_bookings('$CLUB', '$FROM', '$TO');" >/dev/null
+q "$(as $SA) select count(*) from desk_bookings('$CLUB', '$FROM', '$TO');" >/dev/null
+q "$(as $SAB) select count(*) from desk_booking('$BQ');" >/dev/null
+check "E23 admin support access is recorded by the database itself: the admin's summary and desk reads (2 rows); the club's own staff none" \
+  "$(( $(q "select count(*) from admin_support_access;") - A0 )) $(q "select string_agg(action, ',' order by id) from (select * from admin_support_access order by id desc limit 2) x;") $(q "select count(*) from admin_support_access where admin_id <> '$AD';")" \
+  "^2 admin_booking_summary,desk_bookings 0$"
+check "E24 the record holds who, when, what, which club or booking: no contents" \
+  "$(q "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_name = 'admin_support_access';")" "^id,at,admin_id,action,club_id,booking_id$"
+check "E25 players, staff and visitors cannot read or change the record" \
+  "$(q "$(as $SA) select count(*) from admin_support_access;") $(q "$(as $AD) delete from admin_support_access;") $(q "$(anon) select count(*) from admin_support_access;")" \
+  "^ERR permission denied.* ERR permission denied.* ERR permission denied"
+check "E26 if the record cannot be written, the admin lookup fails (never an unrecorded access)" \
+  "$(qr "create function zz_no() returns trigger language plpgsql as \$\$ begin raise exception 'audit down'; end \$\$; create trigger zz_no before insert on admin_support_access for each row execute function zz_no(); $(as $AD) select admin_booking_summary('$BQ');")" "ERR audit down"
 
 echo "=== stage R: apply 0126 to this database (rehearsal of the real step)"
 eval $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 $QUIET -f supabase/migrations/0126_m1_restrict.sql >/dev/null || { echo "FAIL 0126 did not apply"; exit 1; }
