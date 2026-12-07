@@ -162,3 +162,58 @@ test('the source never re-enables billing: the only billing write sets an EMPTY 
   assert.match(writes[0], /billingAccountName: ''/);
   assert.doesNotMatch(src, /billingAccountName:\s*['"`][^'"`]/);
 });
+
+// ------------------------------------------------------------------ WS7 (8 Dec): the cases not yet covered above
+test('concurrent invocations (two deliveries at once, both see billing on): both write the SAME empty account; never a re-enable', () => quiet(async () => {
+  let enabled = true; const writes = [];
+  let release; const gate = new Promise((r) => { release = r; });
+  const billing = {
+    getProjectBillingInfo: async () => { const seen = enabled; await gate; return [{ billingEnabled: seen }]; },
+    updateProjectBillingInfo: async (a) => { writes.push(a.projectBillingInfo.billingAccountName); enabled = false; return [{}]; },
+  };
+  const d = { billing, ownProject: async () => OWN, now: () => NOW };
+  const both = Promise.all([handle(msg(at(150)), env, d), handle(msg(at(150)), env, d)]);
+  release(); const r = await both;
+  assert.deepEqual(r.map((x) => x.result), ['billing_disabled', 'billing_disabled']);
+  assert.deepEqual(writes, ['', '']);           // idempotent at Google: unlinking an unlinked project changes nothing
+}));
+test('a message for another budget on the same topic (e.g. a budget made later for My First Project): ignored, no Google call', () => quiet(async () => {
+  const f = fake();
+  const r = await handle(msg(at(10_000), { budgetId: '11111111-2222-4333-8444-555555555555' }), env, deps(f));
+  assert.deepEqual([r.action, r.why, f.calls.length], ['ignore', 'other_budget', 0]);
+}));
+test('a message naming another project in its data never moves the target (Firebase push projects, My First Project, CourtBook)', () => {
+  for (const p of ['matchslot-staging', 'matchslot-production', 'project-ffef8a87-d2aa-4660-ab9', 'courtbook-staging']) {
+    const d = go(msg(at(150, { projectId: p, project: p, budgetDisplayName: p })));
+    assert.equal(d.project, 'matchslot-photo-screening');
+  }
+});
+test('a function deployed in a Firebase project (or any other) can never act, even with a valid message', () => {
+  for (const own of ['matchslot-staging', 'matchslot-production', 'project-ffef8a87-d2aa-4660-ab9']) {
+    assert.deepEqual([go(msg(at(150)), env, NOW, own).action, go(msg(at(150)), env, NOW, own).why], ['ignore', 'not_own_project']);
+  }
+});
+test('production settings cannot name any project but the screening one', () => {
+  for (const t of ['matchslot-staging', 'matchslot-production', 'project-ffef8a87-d2aa-4660-ab9', 'matchslot-photo-screening-2', '']) {
+    assert.equal(settings({ ...env, TARGET_PROJECT: t }).why, 'config_target_project');
+  }
+});
+test('a forged but well-formed message (someone able to publish to the topic): the worst it can do is stop screening (fail-safe), never spend or re-enable', () => quiet(async () => {
+  const f = fake();
+  const r = await handle(msg(at(100)), env, deps(f));
+  assert.equal(r.result, 'billing_disabled');
+  assert.ok(f.calls.every((c) => c[0] === 'get' || (c[0] === 'update' && c[1].projectBillingInfo.billingAccountName === '')));
+}));
+test('overspend reported late (cost far above the budget, the previous month inside its 3 late days): still disables', () => {
+  const late = go(msg(at(950, { costIntervalStart: '2026-11-01T08:00:00Z' })), env, new Date('2026-12-02T10:00:00Z'));
+  assert.equal(late.action, 'disable');
+});
+test('deploy.sh never prompts and deploys only matchslot-photo-screening with one instance, no public access', () => {
+  const src = fs.readFileSync(require.resolve('./deploy.sh'), 'utf8');
+  assert.match(src, /CLOUDSDK_CORE_DISABLE_PROMPTS=1/);
+  assert.match(src, /^P=matchslot-photo-screening$/m);
+  assert.match(src, /--no-allow-unauthenticated/);
+  assert.match(src, /--max-instances=1/);
+  assert.match(src, /DRY_RUN=\$DRY/);
+  assert.doesNotMatch(src, /--allow-unauthenticated(?!\S)/);
+});

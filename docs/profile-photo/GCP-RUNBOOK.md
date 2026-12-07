@@ -1,4 +1,4 @@
-# Google Cloud for photo screening: runbook, revision 2 (Main, 7 Dec)
+# Google Cloud for photo screening: runbook, revision 3 (Main, 8 Dec)
 
 **Authoritative for the Google Cloud configuration.** Revision 2 replaces revision 1 (6 Dec).
 - It uses the resources **Paul already created** on 6 Dec. Nothing is recreated to match revision 1's names.
@@ -9,7 +9,39 @@
 **Status.** Nothing here is authorized except the read-only checks in §1. Every later step is a configuration change
 that Paul approves first. No Vision credential, no armed cut-off, no impersonation grant, no photo uploads.
 
-## 0. What exists (from Paul's 6 Dec session; §1 verifies it)
+## Revision 3 (8 Dec): what changed
+
+- §0 records the configuration **Paul and ChatGPT verified on 7 Dec**. Do not repeat any of it.
+- §1 uses the rev 2 read-only check. `ops/gcp/check.sh` is retired: it could print a failed read as "none".
+- §8.5 is new: the shared billing account, the Firebase push projects, and the project billing lock.
+- §11 is recomputed with the application cap, and recommends a lower cap (decision G2).
+- §13 is new: the minimum remaining manual actions, with links and expected results.
+- `deploy.sh` never prompts (`CLOUDSDK_CORE_DISABLE_PROMPTS=1`, stdin closed).
+- The cut-off tests are now 35 (concurrency, forged messages, Firebase and other-project isolation, late overspend).
+
+Unchanged:
+- the function (`decide.js`, `index.js`);
+- the region (`europe-west1`, not yet deployed anywhere);
+- every authorization gate. Nothing in this revision changes Google Cloud.
+
+## 0. What exists (verified by Paul and ChatGPT, 7 Dec)
+
+| Resource | Verified 7 Dec |
+|---|---|
+| Project | `matchslot-photo-screening`, number `176901117926`; free trial active; billing enabled |
+| Billing account | Also pays for `project-ffef8a87-d2aa-4660-ab9` ("My First Project", created 6 Dec 2026). Its inventory is **not verified**: the Cloud Asset API is off and was deliberately not turned on. Nothing was deleted or disconnected. |
+| Budget | `0e086c2c-cedd-42fe-b1ea-3771627a86c4`, 100 SEK monthly. Scope: `matchslot-photo-screening` only (My First Project explicitly excluded). All services, savings excluded. Actual-spend alerts at 50/90/100 %, e-mailed to billing admins, billing users and project owners. Pub/Sub notifications on. **Alerts only: not a cap.** |
+| Pub/Sub | Topic `matchslot-budget-alerts`. Pull subscription `matchslot-budget-alerts-sub`, active and linked. `billing-budget-alert@system.gserviceaccount.com` holds `roles/pubsub.publisher` on the topic. |
+| APIs enabled | Vision, Cloud Billing, Cloud Functions, Cloud Build, Cloud Run, Artifact Registry, Pub/Sub, Eventarc, IAM Credentials, STS. Do not enable again. |
+| Cut-off identity | `matchslot-billing-cutoff@…`: `roles/billing.projectManager`, `roles/browser` |
+| Screening identity | `photo-screening-staging@…`: `roles/serviceusage.serviceUsageConsumer`. No direct bindings. **Vercel is not granted impersonation** (withheld). |
+| Keys | The two identities above and the default Compute and App Engine accounts: zero user-managed keys. API keys: zero. |
+| Federation | Pool `vercel` and provider `vercel`, both ACTIVE. Issuer `https://oidc.vercel.com/paul-bc50`, audience `https://vercel.com/paul-bc50`, mapping `google.subject = assertion.sub`, condition `assertion.sub == "owner:paul-bc50:project:courtbook-staging:environment:preview"`. |
+| Not done | No Cloud Function deployed: **the automatic cut-off is not active**. The Vision quota reduction was not available in the console. Vercel impersonation and environment configuration are withheld. Profile uploads stay paused. |
+
+**#344's report that two CourtBook-related projects have "no billing link" is not evidence.** Its script read billing with errors discarded (`2>/dev/null`), so a refused read printed as "none". Rev 2 reports that case as NOT VERIFIED. Treat those two projects' billing as unverified until a rev 2 run, or the console, shows it.
+
+## 0a. Revision 2's table (6 Dec session, kept for reference)
 
 | Resource | Value | Revision 1 name (not recreated) |
 |---|---|---|
@@ -199,6 +231,31 @@ bash ops/gcp/billing-cutoff/deploy.sh <REVIEWED_COMMIT> <BILLING_ACCOUNT_ID> --a
 
    It must be unchanged.
 
+## 8.5 Isolation: the shared billing account, the push projects, the billing lock
+
+**Is the shared billing account a technical blocker? No.**
+- The cut-off unlinks **one project** from its billing account (`updateProjectBillingInfo` on `projects/matchslot-photo-screening`). It does not act on the billing account.
+- Its target is fixed in the code and must be the project it runs in. Its identity has billing rights on that project only.
+- My First Project stays linked whatever the cut-off does (tests: "a message naming another project…", "production settings cannot name…").
+
+**It is an operational isolation requirement** (decision G1 for Paul), for three reasons:
+1. My First Project's spend is outside the 100 SEK budget and outside the cut-off. Nothing caps it.
+2. During the free trial, both projects draw on the **same** trial credit. If My First Project used it up, Google would close the trial account and stop **both** projects. For screening that fails closed: uploads stop. It costs no money.
+3. After an upgrade to a paid account, both projects' charges reach the same card.
+
+**Recommendation.** Before uploads go live, read My First Project's spend in Billing → Reports, grouped by project (read-only; no API needed).
+- If it is empty: either unlink it from this billing account, or leave it. That is Paul's choice.
+- Do **not** delete it without evidence of what it holds.
+
+**Push projects** `matchslot-staging` and `matchslot-production` (Firebase, Spark plan) have no billing account. No budget event and no cut-off can reach them:
+- the budget's scope is the screening project;
+- the function acts only on its own project;
+- the push projects' FCM and APNs credentials are not in Google Cloud billing.
+
+The rev 2 check reports each push project's billing link (item 4).
+
+**Project billing lock.** Google cannot disable billing on a project that is *locked* to its billing account ("Secure the link between a project and its billing account"). Nobody has locked it, but the lock is not yet verified. Expected: **not locked**. Check it in Billing → Account management → `matchslot-photo-screening`. A locked project would make the cut-off fail as `error_permanent` (logged and alerted, §9), never silently.
+
 ## 9. Spend before credits, alerts and the default subscription
 
 - The budget already measures **cost before credits** ("credits excluded"). So during the trial it sees the real
@@ -268,6 +325,19 @@ to the dollar (an assumption; Google bills the trial in SEK).
 - The application's 500-a-day cap does **not** bind such code if it is compromised: it can call Google directly.
 - The bounds are then the Google quotas (§10), the cut-off (§2–§7), and the trial credit.
 
+**Recomputed 8 Dec with the application's own cap.**
+- `take_photo_screening_unit` (0117) is atomic: one row per UTC day, incremented only while under the cap.
+- Today's cap is `SCREENINGS_PER_DAY = 500`. At that cap, a full month is 15,000 units, about $21. That is **above** the budget. So the cut-off is the only bound for honest heavy use, and its notification delay adds to the spend.
+- **Decision G2 for Paul: lower the cap to 200 a day.**
+  - A full month is then 6,000 units. After the 1,000 free units that is 5,000 × $1.50 / 1,000 = **$7.50**, about 79 SEK at the assumed rate.
+  - The application alone then keeps honest use under the 100 SEK budget, with or without the cut-off and whatever the reporting delay.
+  - The cut-off and the quotas remain for compromised code. The cap is one constant (`src/app/api/player-photo/route.ts`).
+- **100 SEK is not a guaranteed maximum.**
+  - The budget only sends alerts.
+  - The cut-off acts on Google's delayed cost data. Google: "There's a delay between incurring costs and receiving budget notifications."
+  - A compromised Vercel deployment can call Vision directly, outside the application's cap.
+- Real money is exposed only after an upgrade to a paid account. During the free trial nothing is charged; the worst case is the trial credit.
+
 ## 12. When the cut-off fires (incident procedure)
 
 1. **Detection:**
@@ -302,3 +372,19 @@ to the dollar (an assumption; Google bills the trial in SEK).
 
 **The 100 SEK budget is not a hard limit.** Reporting delay allows overshoot (§11). The only hard limits are the quotas
 and, during the trial, the credit.
+
+## 13. Minimum remaining manual actions (8 Dec; none authorized by this document)
+
+Each step needs Paul's separate approval, in this order. Nothing here repeats the 7 Dec configuration.
+
+| # | Action | Where | Expected result |
+|---|---|---|---|
+| M1 | Confirm the project is **not** locked to its billing account | console.cloud.google.com/billing/projects → `matchslot-photo-screening` | No "locked" indicator |
+| M2 | Read My First Project's spend (read-only) | console.cloud.google.com/billing → Reports → group by Project | 0, or a known amount; then decision G1 |
+| M3 | (Optional) run the rev 2 read-only check | docs/photos/GCLOUD-READONLY-CHECK.md | 0 ATTENTION. Any NOT VERIFIED item is looked at in the console page it names. |
+| M4 | Deploy the cut-off in **dry-run** (§4) | Cloud Shell: `bash ops/gcp/billing-cutoff/deploy.sh <REVIEWED_COMMIT> <BILLING_ACCOUNT_ID>` | "All preconditions hold"; function `matchslot-billing-cutoff` ACTIVE in `europe-west1`, `DRY_RUN=true` |
+| M5 | Synthetic dry-run messages (§5) | §5 | Logs `dry_run_would_disable` for the over-budget message and `ignore` for the others; billing still enabled |
+| M6 | Lower the Vision quotas (§10) | Cloud Shell `gcloud beta quotas preferences create …` | `preferences describe` shows the new values; fixed quotas are noted |
+| M7 | Arm (§7), separately authorized | `deploy.sh … --arm '<phrase>'` | `DRY_RUN=false` |
+
+Not in this list, and still withheld: granting Vercel impersonation, Vercel environment variables, and resuming uploads. Those follow the keyless runbook (VISION-AUTH.md, #312 rev 2) and the upload decision.
