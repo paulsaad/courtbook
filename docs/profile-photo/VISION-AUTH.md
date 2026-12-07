@@ -29,7 +29,18 @@ database and every secret there, so the Vision bill is then the lesser harm, and
 - **Every Preview deployment of `courtbook-staging` can obtain a token**, not only `staging-web`: Vercel's token names
   the project and environment, **not the branch**. Only people with push access can create a Preview deployment
   (Vercel does not build fork pull requests without authorization). Mitigation: the IDs are set as variables for
-  `staging-web` only, and the daily caps (section 3) still apply to every caller because they live in the database.
+  `staging-web` only. **Correction (8 Dec):** the daily caps (section 3) bind only callers that go through our upload
+  route, because the route takes the unit from the database before it calls Vision. Code running in *any* Preview
+  deployment of `courtbook-staging` (any branch) can mint a token and call Vision directly, outside the caps. What
+  bounds that case: Google's own quotas (runbook §10), the budget cut-off (runbook §2–§7, after its delay) and,
+  during the free trial, the trial credit. Narrower alternatives, if wanted: a separate Vercel project used only for
+  screening (the subject names the project), or a Production-only condition once production has its own Google
+  project. Neither is configured; both are a decision for Paul.
+- **Verified 7 Dec** (Paul and ChatGPT): pool and provider `vercel` ACTIVE; issuer `https://oidc.vercel.com/paul-bc50`;
+  audience `https://vercel.com/paul-bc50`; mapping `google.subject = assertion.sub`; condition
+  `assertion.sub == "owner:paul-bc50:project:courtbook-staging:environment:preview"`. The screening identity has no
+  direct bindings: **Vercel is not yet allowed to impersonate it**, and no Vercel variable is set. Steps 7–8 below are
+  therefore still pending, and still need Paul's approval.
 - Google's budget notifications arrive with a delay, so the kill switch acts after some spend (section 3, item 7).
 - Two extra HTTPS calls per new token (Google STS, then IAM Credentials). The token is cached in the function's memory
   for up to 50 minutes; on a cold start the upload waits for both, with their own 3-second timeout. A failure is
