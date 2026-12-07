@@ -16,7 +16,7 @@ export const F = {
 export function alertChoice(text: string) {
   let shown: { title: string; message?: string } | null = null;
   jest.spyOn(Alert, "alert").mockImplementation((title, message, buttons) => {
-    shown = { title, message: message ?? undefined };
+    shown = { title: String(title), message: message ?? undefined };
     buttons?.find((b) => b.text === text)?.onPress?.();
   });
   return () => shown;
