@@ -15,6 +15,7 @@ import OpenToPlayers, { type BookingMatch } from "./OpenToPlayers";
 import { Ticket, TicketRow } from "@/components/Ticket";
 import { sportLabel } from "@/lib/labels";
 import { courtAmount, knownPrice } from "@/lib/courtPrice";
+import { effectiveCutoff } from "@/lib/cutoff";
 
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ new?: string }> }) {
   const { id } = await params;
@@ -25,7 +26,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
 
   const read = await supabase
     .from("bookings")
-    .select("id, club_id, status, start_at, end_at, price_usd, fee_usd, cancelled_at, clubs(name, slug, timezone, cancel_cutoff_hours, location_url, payment_mode, lat, lng), courts!bookings_court_id_fkey(name, sport)")
+    .select("id, club_id, status, start_at, end_at, price_usd, fee_usd, cancelled_at, cancel_cutoff_hours, clubs(name, slug, timezone, cancel_cutoff_hours, location_url, payment_mode, lat, lng), courts!bookings_court_id_fkey(name, sport)")
     .eq("id", id)
     .eq("player_id", user.id)
     .single();
@@ -42,7 +43,9 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   ]), "this booking");
   const match = ((bm ?? []) as NonNullable<BookingMatch>[])[0] ?? null;
   const sportNames = new Map(((sportRows ?? []) as { code: string; name_en: string }[]).map((x) => [x.code, x.name_en]));
-  const club = b.clubs as unknown as { name: string; slug: string; timezone: string; cancel_cutoff_hours: number; location_url: string | null; payment_mode: string | null; lat: number | string | null; lng: number | string | null };
+  const clubRow = b.clubs as unknown as { name: string; slug: string; timezone: string; cancel_cutoff_hours: number; location_url: string | null; payment_mode: string | null; lat: number | string | null; lng: number | string | null };
+  // 0127: the rule this booking was made under, unless the club has since lowered it
+  const club = { ...clubRow, cancel_cutoff_hours: effectiveCutoff((b as { cancel_cutoff_hours?: number | null }).cancel_cutoff_hours, clubRow.cancel_cutoff_hours) };
   const directions = directionsUrl(club.lat, club.lng, club.location_url);
   // What was paid through CourtBook decides the wording, not the club's mode today (it may have changed since):
   //   no payment row — desk booking, pay-at-the-desk club or a $0 fee: everything is paid at the club;

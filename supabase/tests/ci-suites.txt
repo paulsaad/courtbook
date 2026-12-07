@@ -55,3 +55,5 @@ m1/m1.sh
 m1/no_reopen.sh
 m1/served_website.sh
 m1/m1_controls.sh
+payments/cutoff_snapshot.sh
+payments/cutoff_snapshot_undo.sh
