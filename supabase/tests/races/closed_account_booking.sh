@@ -26,7 +26,13 @@ PY
   *) echo "CONTROL must be all or rad"; exit 2;;
 esac
 # the test gate (scratch copy only)
-for sig in 'book_at_desk(uuid,timestamptz,timestamptz,uuid)' 'hold_slot(uuid,uuid,timestamptz,timestamptz,uuid)'; do
+# 0133 (8 Dec): the reviewed bodies are hold_slot_core / book_at_desk_core (the public names are doors that call them):
+# the gate goes where the profile lock is. pipefail: a gate that cannot be placed now stops the suite (before, an empty
+# pipe was applied silently and every ordered check then failed for lack of a gate).
+set -o pipefail
+core() { [ -n "${CONTROL:-}" ] && { echo "$1$2"; return; }   # CONTROL rolls 0093 back into the public names themselves
+  $PSQL -At -d $DB -c "select coalesce(to_regprocedure('$1_core$2')::text, '$1$2')"; }
+for sig in "$(core book_at_desk '(uuid,timestamptz,timestamptz,uuid)')" "$(core hold_slot '(uuid,uuid,timestamptz,timestamptz,uuid)')"; do
   $PSQL -At -d $DB -c "select pg_get_functiondef('$sig'::regprocedure)" | MUTANT="${MUTANT:-}" python3 -c '
 import sys
 s=sys.stdin.read()

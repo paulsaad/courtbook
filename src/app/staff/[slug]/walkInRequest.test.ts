@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALREADY_SAVED, PENDING_TTL_MS, beginSubmission, bookWalkIn, legacyBookingAllowed, readPending, requestFor, requestLanded, resolveSubmission, type Store, type WalkIn } from "./walkInRequest";
+import { ALREADY_SAVED, PENDING_TTL_MS, beginSubmission, forgetAllDeskWalkIns, bookWalkIn, legacyBookingAllowed, readPending, requestFor, requestLanded, resolveSubmission, type Store, type WalkIn } from "./walkInRequest";
 
 const w: WalkIn = { club: "c", court: "k", start: "2026-12-09T08:00:00.000Z", end: "2026-12-09T09:00:00.000Z", name: "Ali  Haddad", phone: "" };
 let n = 0; const id = () => `id-${++n}`;
@@ -92,5 +92,30 @@ describe("unresolved submissions survive refresh, closing and other tabs (browse
   it("a corrupted stored value is ignored, never trusted", () => {
     const st = mem(); st.data.set("matchslot.desk.walkins.c", "{not json");
     expect(readPending(st, "c", 1).live).toEqual([]);
+  });
+});
+
+describe("WS10: sign-out removes every unconfirmed walk-in from this browser", () => {
+  const mapStore = () => {
+    const m = new Map<string, string>();
+    return { m, store: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); },
+      key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size; } } as unknown as Store };
+  };
+  it("every club and every account's list goes (guest names and phones), other keys stay", () => {
+    const { m, store } = mapStore();
+    beginSubmission(store, { ...w, phone: "70123456" }, id, 1, "c.staffA");
+    beginSubmission(store, { ...w, club: "c2", name: "Rana" }, id, 1, "c2.staffB");
+    m.set("courtbook:calendar:slug", "{\"view\":\"day\"}");
+    m.set("matchslot.desk.walkins.c", "[]");                       // the pre-§4 unscoped list
+    expect(forgetAllDeskWalkIns(store)).toBeGreaterThanOrEqual(3);   // + this page's memory copies from earlier tests
+    expect([...m.keys()]).toEqual(["courtbook:calendar:slug"]);
+    expect([...m.values()].join()).not.toMatch(/70123456|Rana|Ali/);
+    expect(readPending(store, "c.staffA", 1).live).toEqual([]);
+  });
+  it("storage refused (private mode): the memory copy goes too, and nothing throws", () => {
+    beginSubmission(null, w, id, 1, "c.staffZ");
+    expect(readPending(null, "c.staffZ", 1).live.length).toBe(1);
+    expect(forgetAllDeskWalkIns(null)).toBeGreaterThanOrEqual(1);
+    expect(readPending(null, "c.staffZ", 1).live).toEqual([]);
   });
 });

@@ -473,6 +473,9 @@ async function feeRaces() {
     const made2 = Number(await one("select count(*) from payment_attempts where payment_id = $1", [h2.payment_id]));
     rep("F11 the same request twice at once: one attempt, both answers name it", ra.ok && rb.ok && made2 === 1 && ra.rows[0].attempt_id === rb.rows[0].attempt_id,
       `${short(ra)} | ${short(rb)} made=${made2}`);
+    // 0132 (rule P): both payments' attempts are still unresolved and would rightly refuse P1's and P2's next holds
+    // (F12 and F13 reuse them): the provider answers them 'expired' before moving on
+    await q("select record_attempt_result(id, 'expired') from payment_attempts where payment_id in ($1, $2) and status in ('starting', 'open')", [h.payment_id, h2.payment_id]);
   }
   // F12. a tap while the first attempt's provider call is still running (delayed provider): refused, never a second
   //      attempt; once the provider answers "expired", the next tap gets attempt 2
@@ -487,6 +490,9 @@ async function feeRaces() {
     const next = await solo(P2, "select attempt_no from start_payment_attempt($1, $2)", [h.payment_id, newKey()]);
     rep(`F12 a second tap while the provider is slow [${mode}]: refused, one attempt; after the provider says expired, attempt 2`,
       !ra.ok && /attempt_in_progress/.test(ra.err) && rb.ok && made === 1 && next.ok && next.rows[0].attempt_no === 2, `${short(ra)} | ${short(rb)} made=${made} next=${short(next)}`);
+    // 0132 (rule P): attempt 2 is left unresolved here, and it would rightly refuse this player's next hold (the next
+    // round reuses P2): the provider answers it 'expired' before moving on
+    await q("select record_attempt_result(id, 'expired') from payment_attempts where payment_id = $1 and status in ('starting', 'open')", [h.payment_id]);
   }
   // F13. the provider's transaction records and its callback race on the same unpaid attempt with two different charges
   for (const mode of MODES) {

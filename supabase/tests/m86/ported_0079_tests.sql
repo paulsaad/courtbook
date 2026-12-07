@@ -60,6 +60,7 @@ insert into f select 'b_past', pg_temp.bk(pg_temp.u(1), 9, 4, 'confirmed');     
 select pg_temp.pay((select id from f where k = 'b_out'), pg_temp.u(1), 'paid'), pg_temp.pay((select id from f where k = 'b_in'), pg_temp.u(1), 'paid'),
        pg_temp.pay((select id from f where k = 'b_hold'), pg_temp.u(1), 'pending'), pg_temp.pay((select id from f where k = 'b_past'), pg_temp.u(1), 'paid');
 insert into f select 'b_now', pg_temp.bk(pg_temp.u(1), 9, 6, 'confirmed');      -- moved to "being played now" below
+set constraints all immediate;   -- 0123: the confirmation trigger is deferred; fire it before ALTER TABLE (pending events)
 alter table bookings disable trigger user;      -- history and an ongoing booking: written directly
 update bookings set start_at = now() - interval '2 days', end_at = now() - interval '2 days' + interval '60 min' where id = (select id from f where k = 'b_past');
 update bookings set start_at = now() - interval '30 min', end_at = now() + interval '30 min' where id = (select id from f where k = 'b_now');

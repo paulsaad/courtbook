@@ -14,7 +14,7 @@ out=$(echo "$out" | grep "|" | grep -vE "^(t|f)\|")
 fin=$(PSQL="$PSQL" DB="$DB" bash supabase/tools/finance_check.sh 2>&1 >/dev/null | tail -1)
 ferr=$(echo "$fin" | grep -oE '[0-9]+ errors' | grep -oE '[0-9]+'); fwarn=$(echo "$fin" | grep -oE '[0-9]+ warnings' | grep -oE '[0-9]+')
 fs=ok; [ "${fwarn:-0}" -gt 0 ] && fs=warn; [ "${ferr:-1}" -gt 0 ] && fs=fail
-out=$(printf '%s\nfinance|records consistent (finance_check)|%s|%s errors, %s warnings|FC01–FC09\n' "$out" "$fs" "${ferr:-?}" "${fwarn:-?}")
+out=$(printf '%s\nfinance|records consistent (finance_check)|%s|%s errors, %s warnings|FC01–FC10\n' "$out" "$fs" "${ferr:-?}" "${fwarn:-?}")
 echo "$out" | sort -t'|' -k3,3 -s | awk -F'|' '{ printf "%-5s %-14s %-44s %-8s %s\n", toupper($3) == "N/A" ? "n/a" : toupper($3), $1, $2, $4, $5 }'
 fails=$(echo "$out" | awk -F'|' '$3 == "fail"' | grep -c .)
 echo "health: $fails failing, $(echo "$out" | awk -F'|' '$3 == "warn"' | grep -c .) warnings" >&2

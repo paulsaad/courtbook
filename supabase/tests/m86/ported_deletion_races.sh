@@ -78,7 +78,7 @@ rep "RD1: the work was done once (2 bookings cancelled, 2 refunds due, one data_
 
 echo "== RD2 staff cancel one booking (club-caused) while the deletion starts"
 setup
-race "$S" "select cancel_booking('$B2', true)" "$A" "$DEL"
+race "$S" "select club_cancel_booking('$B2', true)" "$A" "$DEL"
 common RD2
 rep "RD2: the staff cancellation stands (club-caused refund); the deletion cancelled only the other booking" \
     "$([ "$(q "select note from payments where booking_id = '$B2'")" = "club-caused cancellation" ] \
@@ -87,7 +87,7 @@ rep "RD2: the staff cancellation stands (club-caused refund); the deletion cance
 
 echo "== RD3 staff move a booking from court 2 to court 1 while the deletion starts (two courts, opposite order)"
 setup
-race "$S" "select (case when move_booking_priced('$B2', '$C1', $(at 6 4), $(at 6 4) + interval '60 min', null, (select court_id from bookings where id = '$B2'), (select start_at from bookings where id = '$B2'), (select end_at from bookings where id = '$B2')) is not null then ''::text end)" "$A" "$DEL"
+race "$S" "select (case when move_booking_priced('$B2', '$C1', $(at 6 4), $(at 6 4) + interval '60 min', null, (select court_id from desk_booking('$B2')), (select start_at from desk_booking('$B2')), (select end_at from desk_booking('$B2'))) is not null then ''::text end)" "$A" "$DEL"
 common RD3
 rep "RD3: the moved booking was cancelled at its new place" \
     "$([ "$(q "select status || '@' || (court_id = '$C1') from bookings where id = '$B2'")" = "cancelled@true" ] && echo true)" \

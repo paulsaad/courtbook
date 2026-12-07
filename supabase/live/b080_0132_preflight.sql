@@ -1,0 +1,6 @@
+-- 0132 payment state preflight, read only (8 Dec; prepared for staging-db.yml, never run). Rows: item|detail|OK or STOP.
+select '0130 applied first', coalesce((select name from staging_meta.applied where name like '0130_%'), 'not applied'), case when exists (select 1 from staging_meta.applied where name like '0130_%') then 'OK' else 'STOP' end
+union all select 'my_payment_state not there yet', '', case when to_regprocedure('my_payment_state(uuid)') is null then 'OK' else 'STOP' end
+union all select 'payment_attempts rows fit the 0132 shape (every status/end_reason known)', count(*)::text || ' rows outside', case when count(*) = 0 then 'OK' else 'STOP' end from payment_attempts where not (status in ('starting', 'open', 'succeeded') or (status in ('failed', 'expired') and end_reason in ('provider_failed', 'provider_expired', 'abandoned', 'unknown_timeout')))
+union all select 'attempts still unresolved (information: they will block their player for up to 24 h)', count(*)::text, 'OK' from payment_attempts where status in ('starting', 'open') or (status = 'expired' and end_reason = 'unknown_timeout')
+union all select 'real payments off: no real club takes online fees', count(*)::text || ' real clubs fee_online', case when count(*) = 0 then 'OK' else 'STOP' end from clubs where payment_mode = 'fee_online' and not is_demo;

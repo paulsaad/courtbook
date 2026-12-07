@@ -1,5 +1,6 @@
 "use client";
 
+import { forgetDeskWalkInsOnSignOut } from "@/app/staff/[slug]/walkInRequest";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -30,7 +31,7 @@ export default function AgeForm({ next, email = null }: { next: string; email?: 
   }
 
   const signedInAs = (
-    <form action="/auth/signout" method="post" className="text-[14px] text-muted">
+    <form action="/auth/signout" method="post" onSubmit={forgetDeskWalkInsOnSignOut} className="text-[14px] text-muted">
       {email ? <>Signed in as <span className="font-medium text-ink">{email}</span> · </> : null}Not you?{" "}
       <button className="min-h-11 font-semibold text-cedar underline-offset-2 hover:underline">Sign out</button>
     </form>
@@ -46,7 +47,7 @@ export default function AgeForm({ next, email = null }: { next: string; email?: 
           <div className="mx-auto flex w-full max-w-[420px] flex-col gap-4">
             <h1 className="text-[26px] font-bold tracking-[-0.02em] lg:text-[30px]">Accounts are for ages 18 and over</h1>
             <p className="text-[15px] leading-relaxed text-muted lg:text-[16px]">You can&apos;t book courts, join games or chat with this account. We did not record this answer. The account you signed in with (your email address) stays until you delete it.</p>
-            <form action="/auth/signout" method="post"><button className="btn btn-signout">Sign out</button></form>
+            <form action="/auth/signout" method="post" onSubmit={forgetDeskWalkInsOnSignOut}><button className="btn btn-signout">Sign out</button></form>
             <button type="button" onClick={() => setUnder(false)} className="min-h-11 text-[15px] font-semibold text-turf">I answered by mistake</button>
             <Link href="/profile#account" className="flex min-h-11 items-center justify-center text-[15px] font-semibold text-danger">Delete my account</Link>
             <LegalLinks current="/delete-account" className="justify-center" />

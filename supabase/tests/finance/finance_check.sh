@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Positive and negative fixtures for the read-only finance check (campaign WS4, supabase/tools/finance_check.sql).
-#   negative: the records the payment simulator leaves behind (24 scenarios, settled) give no finding;
+#   negative: the records the payment simulator leaves behind (S01–S43, settled) give no finding;
 #   positive: each check is shown one deliberate corruption, made inside a transaction that is rolled back, and must
 #             name it;
 #   read-only: the tool cannot write (a write slipped into its query fails, nothing changes), and it leaves every money
@@ -57,7 +57,17 @@ expect "P06b a payment still pending while its booking has expired" \
   "update payments set status = 'pending' where id = (select p.id from payments p join bookings b on b.id = p.booking_id where b.status = 'expired' and p.status = 'refund_due' limit 1);
    update fee_charges set disposition = 'kept', reason = null, refund_due_at = null where false;" FC06 error
 expect "P06c an attempt unresolved for three days (warning)" \
-  "update payment_attempts set status = 'open', finished_at = null, created_at = now() - interval '3 days' where id = (select id from payment_attempts where status = 'expired' limit 1);" FC06 warning
+  "update payment_attempts set status = 'open', finished_at = null, provider_final_at = null, created_at = now() - interval '3 days' where id = (select id from payment_attempts where status = 'expired' limit 1);" FC06 warning
+expect "P10a (0132) a second attempt of a payment started while its first was unresolved" \
+  "update payment_attempts a set provider_final_at = (select max(created_at) + interval '1 minute' from payment_attempts x where x.payment_id = a.payment_id) where a.id = (select a1.id from payment_attempts a1 join payment_attempts a2 on a2.payment_id = a1.payment_id and a2.attempt_no = 2 where a1.attempt_no = 1 and a1.provider_final_at is not null limit 1);" FC10 error
+expect "P10b (0132) an attempt started while the same player's other payment had an unresolved attempt" \
+  "update payment_attempts set status = 'expired', end_reason = 'unknown_timeout', outcome = null, provider_ref = null, provider_final_at = null
+   where id = (select a1.id from payment_attempts a1 join payments p1 on p1.id = a1.payment_id
+               join payments p2 on p2.profile_id = p1.profile_id and p2.id <> p1.id
+               join payment_attempts a2 on a2.payment_id = p2.id and a2.created_at > a1.created_at and a2.created_at < a1.created_at + interval '24 hours'
+               order by a1.created_at limit 1);" FC10 error
+expect "P10c (0132) an attempt the provider never answered, older than the 24 h window (warning)" \
+  "update payment_attempts set status = 'expired', end_reason = 'unknown_timeout', provider_final_at = null, outcome = null, provider_ref = null, created_at = now() - interval '30 hours' where id = (select id from payment_attempts where status = 'expired' and end_reason = 'provider_expired' limit 1);" FC10 warning
 expect "P07 a payment attached to a desk booking" \
   "update bookings set source = 'staff' where id = (select booking_id from payments where id = $PAID);" FC07 error
 expect "P07b a confirmed booking whose fee is still unpaid" \

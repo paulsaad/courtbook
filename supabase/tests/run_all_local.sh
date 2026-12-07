@@ -32,7 +32,11 @@ run() { local name=$1; shift; local t0; t0=$(date +%s); total=$((total+1))
   [ $rc = 0 ] || fails=$((fails+1))
   printf "%-36s %-4s %4ss  %s\n" "$name" "$([ $rc = 0 ] && echo ok || echo FAIL)" "$(( $(date +%s) - t0 ))" \
     "$(grep -v '^\s*$' "$OUT/$name.log" | tail -1 | cut -c1-100)" | tee -a "$OUT/summary.txt"; }
-skip='^supabase/tests/(run\.sh|run_all_local\.sh|audit/(build_db|run_audit)\.sh|m86/pipeline_e2e\.sh|api/.*|launch1/rehearsal.*|.*staging_.*|.*live_blocks.*)$'
+# 8 Dec (WS4): helpers that need arguments are not suites: photo/pre0117.sh (called by races/photo_races.sh and
+# races/photo_preapproval.sh with their scratch database) and chat_privacy/volume.sh (run below with a stated volume).
+# candidate/run.sh is HISTORICAL (its header: the 0.5.0 set, it applies the retired 0094-0098); retired from the matrix,
+# its coverage is the individual suites here plus candidate/release_set.sh (now the 0.8.0 set).
+skip='^supabase/tests/(run\.sh|run_all_local\.sh|audit/(build_db|run_audit)\.sh|m86/pipeline_e2e\.sh|api/.*|launch1/rehearsal.*|.*staging_.*|.*live_blocks.*|photo/pre0117\.sh|chat_privacy/volume\.sh|candidate/run\.sh)$'
 
 run run.sh bash supabase/tests/run.sh                                       # builds courtbook_test, the base of the others
 for f in $(find supabase/tests -name "*.sh" | sort | grep -vE "$skip"); do
@@ -40,11 +44,25 @@ for f in $(find supabase/tests -name "*.sh" | sort | grep -vE "$skip"); do
 done
 [ -f supabase/tests/races/booking_races.sh ] && run races__booking_races_fee env FEE=1 bash supabase/tests/races/booking_races.sh
 run m86__pipeline_e2e bash supabase/tests/m86/pipeline_e2e.sh
+run chat_privacy__volume_small env PGHOST=/var/run/postgresql PGUSER=postgres NODE_PATH=$PG_MODULE sudo -E -u postgres bash supabase/tests/chat_privacy/volume.sh 2000 2000 200
 run audit__run_audit_HEAD bash supabase/tests/audit/run_audit.sh HEAD
 for s in journey security native gateway gateway2 ledger; do
   [ -f "supabase/tests/api/$s.mjs" ] && run "api__$s" env SCRIPT=$s.mjs bash supabase/tests/api/journey.sh
 done
-for t in .github/tests/*.sh; do [ -f "$t" ] && run "workflow__$(basename "$t" .sh)" sudo -u postgres bash "$t"; done
+# Workflow rehearsals (8 Dec, WS4): each run the way its header says. With LOCAL_PGPASSWORD (the local postgres user's
+# password, TCP on 127.0.0.1) they run as the checkout's owner with PGHOST/PGUSER/PGPASSWORD, which staging-050-steps
+# (writes a planted file into the checkout), live-db-interrupt and live-db-rehearsal (TCP through a cutting proxy) need.
+# Every other rehearsal runs as postgres, as before (backup-restore-precheck's initdb refuses root). Without
+# LOCAL_PGPASSWORD those three run as postgres too and report their own missing-environment error.
+# release-tree-evidence.sh is a release-time TOOL (it compares a named release's candidate, deploy and rollback refs with
+# the live branch), not a suite: it is not run here.
+for t in .github/tests/*.sh; do
+  [ -f "$t" ] || continue
+  case "$(basename "$t")" in release-tree-evidence.sh) continue;; esac
+  case "$(basename "$t")" in staging-050-steps.sh|live-db-interrupt.sh|live-db-rehearsal.sh) tcp=1;; *) tcp=0;; esac
+  if [ $tcp = 1 ] && [ -n "${LOCAL_PGPASSWORD:-}" ]; then run "workflow__$(basename "$t" .sh)" env PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD="$LOCAL_PGPASSWORD" PATH="$PATH" bash "$t"
+  else run "workflow__$(basename "$t" .sh)" sudo -u postgres env PATH="$PATH" bash "$t"; fi
+done
 run web__tsc npx tsc --noEmit
 run web__vitest npx vitest run
 run app__tsc bash -c "cd mobile && npx tsc --noEmit -p ."

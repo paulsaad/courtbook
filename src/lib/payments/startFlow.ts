@@ -46,18 +46,27 @@ export type FlowDeps = {
 const ok = (body: Record<string, unknown>, status = 200): FlowResult => ({ status, body });
 /** No attempt is unresolved after these: the caller may forget its key. */
 export const FINAL = new Set(["bad_request", "not_authenticated", "not_found", "token_required", "wrong_payment_mode", "not_payable",
-  "hold_expired", "attempts_exhausted", "payments_not_configured", "gateway_error", "account_closed"]);   // account_closed: 0108 (#64)
+  "hold_expired", "attempts_exhausted", "payments_not_configured", "gateway_error", "account_closed",   // account_closed: 0108 (#64)
+  // 0132: refused before any attempt was made for this request (the unresolved one is another attempt, asked about by the
+  // sweep and the status page); this key may be forgotten
+  "other_payment_unresolved"]);
 export const fail = (error: string, status: number, extra: Record<string, unknown> = {}): FlowResult => ({ status, body: { error, final: FINAL.has(error), ...extra } });
 
 const STATUS: Record<string, number> = {
   not_authenticated: 401, not_found: 404, token_required: 400, wrong_payment_mode: 409, not_payable: 409,
   hold_expired: 409, attempts_exhausted: 409, payments_not_configured: 503, attempt_in_progress: 409,
   account_closed: 403,   // 0108 (#64): a closing or closed account starts no new payment
+  other_payment_unresolved: 409,   // 0132
 };
 
 type AttemptRow = { attempt_id: string; attempt_no: number; provider: string; amount_usd: number | string; currency: string; status: string; session_url: string | null; already: boolean };
 type Unresolved = { id: string; status: string; session_url: string | null; outcome: string | null; created_at?: string | null };
 const UNRESOLVED = ["starting", "open"];
+/** 0132: an attempt is unresolved while the provider has not given its final answer — starting, open, or closed by
+ *  CourtBook's own timeout (expired / unknown_timeout; the database turns that into provider_failed / provider_expired
+ *  when the provider answers). Read from end_reason, which every stage since 0109 has, so this works before 0132 too. */
+export const isUnresolved = (a: { status: string; end_reason?: string | null }) =>
+  UNRESOLVED.includes(a.status) || (a.status === "expired" && a.end_reason === "unknown_timeout");
 
 async function readAttempt(admin: AdminDb, id: string): Promise<Unresolved | null> {
   const { data } = await admin.from("payment_attempts").select("id, status, session_url, outcome, created_at").eq("id", id).single();
@@ -90,6 +99,20 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
   for (let round = 0; round < 2 && !a; round++) {
     const { data, error } = await player.rpc("start_payment_attempt", { p_payment: paymentId, p_request: requestKey });
     if (!error) { a = (Array.isArray(data) ? data[0] : data) as AttemptRow | undefined; break; }
+    if (error.message === "other_payment_unresolved") {
+      // 0132: either an earlier try of THIS payment that CourtBook timed out before the provider answered (ask the
+      // provider once: its answer may resolve it, or show it was paid), or another payment of this player (refused as
+      // is). Ownership was checked by the database before this refusal.
+      const { data: mine } = await admin.from("payment_attempts").select("id, status, session_url, outcome, provider, created_at")
+        .eq("payment_id", paymentId).eq("status", "expired").eq("end_reason", "unknown_timeout")
+        .order("attempt_no", { ascending: false }).limit(1).maybeSingle();
+      if (round === 0 && mine && mine.provider === provider.name) {
+        const now = await settle(admin, provider, mine.id, mine.created_at);
+        if (now?.status === "succeeded") return answerFor(now);          // it had been paid after all
+        continue;                                                          // resolved or not: one more round decides
+      }
+      return fail("other_payment_unresolved", STATUS.other_payment_unresolved);
+    }
     if (error.message !== "attempt_in_progress") {
       const code = paymentCode(error, "payment_start_failed");
       if (code === "payment_start_failed") await report("paymentStart", "payment", { code: error.code });
@@ -217,7 +240,8 @@ export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "p
   };
   let read = await attemptsOf();
   if ("error" in read) return unavailable("attempts", read.error);
-  const open = read.rows.find((x) => UNRESOLVED.includes(x.status));
+  // 0132: also an attempt CourtBook timed out before the provider answered: asking may resolve it now
+  const open = read.rows.find(isUnresolved);
   if (open && open.provider === provider.name) {
     await settle(admin, provider, open.id, open.created_at);
     mine = await readMine();
@@ -230,7 +254,7 @@ export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "p
   const p = mine.data!;
   const b = p.bookings;
   const latest = attempts[0] ?? null;
-  const unresolved = attempts.find((x) => UNRESOLVED.includes(x.status)) ?? null;
+  const unresolved = attempts.find(isUnresolved) ?? null;   // 0132: a timed-out attempt is not resolved
   // refund obligations on this payment (charges are admin-only: counted here for the owner, nothing else returned)
   const charges = await admin.from("fee_charges").select("id", { count: "exact", head: true }).eq("payment_id", p.id).eq("disposition", "refund_due");
   if (charges.error || typeof charges.count !== "number") return unavailable("charges", charges.error?.code);

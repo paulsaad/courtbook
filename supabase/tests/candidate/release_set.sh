@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Release-set guard for the 4 Dec staging release (LOCAL; reads the checkout only; changes nothing).
-# Replaces the 0.5.0 guard (0001–0103 only), which by design failed on every M12 candidate (Aux, 4 Dec).
-# The branch must carry exactly 0001–0093, 0099–0112 and 0114 as migrations:
+# Release-set guard (LOCAL; reads the checkout only; changes nothing). 8 Dec: moved from the 4 Dec staging set
+# (0001–0093, 0099–0112, 0114: it failed on every later candidate by design) to the 0.8.0 set, keeping every 4 Dec check
+# that still applies. The branch must carry exactly 0001–0093, 0099–0112, 0114–0119, 0121–0130, 0132 and 0133:
+#   - 0120 and 0131 are retired numbers; 0134 is staged (supabase/staged), never in the folder;
 #   - the retired payment numbers 0094–0098 are absent (the workflows also refuse them by file, name and record);
 #   - 0113 does not exist (a number with no reviewed step is refused by the staging allowlist);
 #   - every migration from 0099 has its reviewed undo or recovery file, or is documented as forward only (0109);
@@ -13,8 +14,8 @@ cd "$(dirname "$0")/../../.."
 fail=0
 say() { printf '%-4s %s\n' "$1" "$2"; [ "$1" = ok ] || fail=1; }
 nums=$(ls supabase/migrations/*.sql | xargs -n1 basename | cut -c1-4)
-expected=$( (seq -f '%04g' 1 93; seq -f '%04g' 99 112; echo 0114) )
-[ "$nums" = "$expected" ] && say ok "migrations are exactly 0001–0093, 0099–0112 and 0114 ($(echo "$nums" | wc -l | tr -d ' ') files)" \
+expected=$( (seq -f '%04g' 1 93; seq -f '%04g' 99 112; seq -f '%04g' 114 119; seq -f '%04g' 121 130; echo 0132; echo 0133) )
+[ "$nums" = "$expected" ] && say ok "migrations are exactly 0001–0093, 0099–0112, 0114–0119, 0121–0130, 0132, 0133 ($(echo "$nums" | wc -l | tr -d ' ') files)" \
   || say FAIL "migration set differs: $(diff <(echo "$expected") <(echo "$nums") | grep '^[<>]' | tr '\n' ' ')"
 [ "$(ls supabase/migrations | cut -c1-4 | sort | uniq -d)" = "" ] && say ok "no migration number is used twice" || say FAIL "a migration number is used twice"
 ls supabase/migrations | grep -qE '^009[4-8]' && say FAIL "a retired payment migration (0094–0098) is on this branch" || say ok "no 0094–0098 file"
@@ -39,5 +40,21 @@ grep -q "interval '30 days'" supabase/migrations/0101_player_photos.sql && grep 
   && grep -q "'table_tennis', 'Table tennis', null, 80, false" supabase/migrations/0100_sports_catalogue.sql \
   && say ok "review corrections present: I-1 (table tennis inactive), I-2 (30 days), I-3 (release guard)" || say FAIL "a #108 review correction is missing"
 grep -q "photo_uploads_paused" supabase/migrations/0111_photo_preapproval.sql && say ok "0111 carries the upload hold (it lands held)" || say FAIL "0111 has no upload hold"
+# ---- 0.8.0 (8 Dec): the later steps
+ls supabase/migrations | grep -qE '^01(20|31|34)_' && say FAIL "a retired (0120, 0131) or staged (0134) number is in the folder" || say ok "no 0120, 0131 or 0134 file in the folder"
+[ -f supabase/staged/0134_legacy_booking_restrict.sql ] && [ -f supabase/staged/0134_down.sql ] && say ok "0134 restrict is staged with its undo" || say FAIL "0134 is not staged as expected"
+missing=""
+for n in 0115 0116 0118 0119 0121 0122 0123 0124 0125 0127 0128 0129 0130 0132 0133; do [ -f supabase/rollback/${n}_down.sql ] || missing="$missing ${n}_down"; done
+[ -f supabase/rollback/0126_forward_fix.md ] && [ ! -f supabase/rollback/0126_down.sql ] || missing="$missing 0126_forward_fix(or a 0126_down present)"
+[ ! -f supabase/rollback/0117_down.sql ] || missing="$missing (0117_down present: 0117 is forward only, uploads stay paused)"
+[ -z "$missing" ] && say ok "undo files: 0115–0116, 0118–0119, 0121–0125, 0127–0130, 0132–0133; 0126 forward fix only; 0117 forward only" || say FAIL "undo files wrong:$missing"
+missing=""
+for c in notices_0115 reports_0116 photos_0117 payments_0118 notices_0119 conversations_0121 realtime_0122 confirmations_0123 push_0124 m1_0125 m1_0126 \
+         b080_0127 b080_0128 b080_0129 b080_0130 b080_0132 b080_0133 b080_switch; do
+  for k in preflight postcheck; do [ -f supabase/live/${c}_$k.sql ] || missing="$missing ${c}_$k"; done
+done
+[ -z "$missing" ] && say ok "read-only preflight and postcheck for every step 0115–0133 and the legacy switch" || say FAIL "check files missing:$missing"
+for m in 0127 0128 0129 0130 0132 0133; do grep -q "$m) need='^" .github/workflows/staging-db.yml || { say FAIL "staging-db.yml has no reviewed step for $m"; break; }; done
+grep -q "0127) need='^0126_'" .github/workflows/staging-db.yml && say ok "staging workflow: 0127–0133 each have their own step, 0127 after 0126" || say FAIL "staging workflow 0.8.0 B steps missing"
 [ $fail = 0 ] && echo "RELEASE SET: PASS" || echo "RELEASE SET: FAIL"
 exit $fail

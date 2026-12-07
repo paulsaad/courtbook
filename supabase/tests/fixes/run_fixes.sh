@@ -30,7 +30,8 @@ outA=$($PSQL -d $NEW -X -q -At -v fee_default="$fee_default" -v fee_batroun="$fe
 echo "$outA" | grep -E "^(ERROR|psql)" && fails=$((fails+1))
 while IFS='|' read -r id pass detail; do rep "$id" "$pass" "$detail"; done < <(echo "$outA" | grep -E "^[A-Z0-9]+[a-z]? ")
 echo "== A'. the same checks on 0001–0066 (live today): each guarded item must fail, the rest must pass"
-GUARDED="D1a D1b D1c D1d D3a D3c R2a R2d R2f S1a S1b S1c S5a S5b S5c S5g"
+# S5d (8 Dec): now "a direct read_at update is refused", which holds only from 0124 on, so it fails on 0001–0066 too
+GUARDED="D1a D1b D1c D1d D3a D3c R2a R2d R2f S1a S1b S1c S5a S5b S5c S5d S5g"
 outB=$($PSQL -d $OLD -X -q -At -v fee_default="$fee_default" -v fee_batroun="$fee_batroun" -f supabase/tests/fixes/checks.sql 2>&1)
 echo "$outB" | grep -E "^(ERROR|psql)" && fails=$((fails+1))
 bad=""; nguard=0
@@ -39,7 +40,7 @@ while IFS='|' read -r id pass detail; do
   if echo " $GUARDED " | grep -q " $key "; then nguard=$((nguard+1)); [ "$pass" = true ] && bad="$bad $key(passes without the fix)"
   else [ "$pass" = true ] || bad="$bad $key(fails without the fix)"; fi
 done < <(echo "$outB" | grep -E "^[A-Z0-9]+[a-z]? ")
-rep "A' without 0068–0071 exactly the $nguard guarded checks fail" "$([ -z "$bad" ] && [ "$nguard" = 16 ] && echo true)" "$bad"
+rep "A' without 0068–0071 exactly the $nguard guarded checks fail" "$([ -z "$bad" ] && [ "$nguard" = 17 ] && echo true)" "$bad"   # 17 since S5d (8 Dec)
 
 echo "== B. availability seen by players and visitors"
 $PSQL -d $OLD -X -q -At -f supabase/tests/fixes/availability_snapshot.sql > /tmp/cb_snap_old 2>&1

@@ -37,7 +37,7 @@ check "N1 with a real provider configured, a demo club's court-and-fee hold is a
 check "N2 …and confirming it records simulated money only (collected = false)" \
   "$(q $D "$setup $as_p1 $hold $confirm $row")" "confirmed .*simulated\|court_and_fee\|true\|paid\|false$"
 check "N3 Model 2 is unchanged: a fee-only payment at a real fee-online club takes the real provider" \
-  "$(q $D "$setup update clubs set is_demo = false, payment_mode = 'fee_online' where slug = 'batroun'; $as_p1 $hold $row")" \
+  "$(q $D "$setup alter table clubs disable trigger clubs_fee_online_needs_enforcement; update clubs set is_demo = false, payment_mode = 'fee_online' where slug = 'batroun'; alter table clubs enable trigger clubs_fee_online_needs_enforcement; $as_p1 $hold $row")" \
   "whish\|fee_only\|false\|pending\|false$"
 done
 

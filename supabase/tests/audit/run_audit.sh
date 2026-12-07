@@ -91,7 +91,10 @@ insert into r select 'CAT4f tables postgres creates later give players and visit
   '$G1', (select string_agg(defaclacl::text, ' ') from pg_default_acl where defaclnamespace = 'public'::regnamespace and defaclobjtype = 'r');
 -- 0078 (M7): club_readable_by_me, club_id_readable_by_me, club_id_visible_to_me added (RLS helpers, boolean only); clubs admin, courts staff and price_rules staff FOR ALL split into INSERT/UPDATE/DELETE
 insert into r select 'CAT5 anonymous visitors can run exactly the public-browse functions',
-  string_agg(p.proname, ',' order by p.proname) = 'areas,club_day_slots,club_discovery,club_id_readable_by_me,club_id_visible_to_me,club_readable_by_me,club_sports,next_free_slot,quote_price', 'pass',
+  -- 8 Dec: + 0129 availability (club_slots, club_day_summary, club_day_order, club_day_summary_for, quote_prices) and 0130's
+  -- booking_quote (all public browse: prices and free times, nothing personal), + 0124's forget_push_device (a signed-out
+  -- app forgets its own device: needs the installation id AND its device secret, whose hash only is stored)
+  string_agg(p.proname, ',' order by p.proname) = 'areas,booking_quote,club_day_order,club_day_slots,club_day_summary,club_day_summary_for,club_discovery,club_id_readable_by_me,club_id_visible_to_me,club_readable_by_me,club_slots,club_sports,forget_push_device,next_free_slot,quote_price,quote_prices', 'pass',
   string_agg(p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
   where n.nspname = 'public' and p.prosecdef and has_function_privilege('anon', p.oid, 'execute');
 insert into r select 'CAT6 anonymous visitors can read nothing from personal or money tables',
@@ -188,9 +191,13 @@ reset role;
 -- ===== booking rules worth pinning =====
 update bookings set hold_expires_at = now() - interval '1 minute' where id = (select booking_id from h);
 set role authenticated; select set_config('request.jwt.claim.sub', '$SA', false) \\g /dev/null
-do \$\$ begin perform move_booking_priced((select id from w), (select id from courts where name = 'Padel 1'), $(AT 2 18:00), $(AT 2 19:30), quote_price((select id from courts where name = 'Padel 1'), $(AT 2 18:00), $(AT 2 19:30)), (select court_id from bookings where id = (select id from w)), (select start_at from bookings where id = (select id from w)), (select end_at from bookings where id = (select id from w)));   -- 0091: confirmed price
-  insert into r select 'BOOK1 a staff move onto an expired (unswept) hold succeeds and the hold is expired', (select status from bookings where id = (select booking_id from h)) = 'expired', 'pass', '';
+-- M1 (0126): the desk reads the booking it moves through desk_booking; the hold's state is checked as the test (below)
+do \$\$ begin perform move_booking_priced((select id from w), (select id from courts where name = 'Padel 1'), $(AT 2 18:00), $(AT 2 19:30), quote_price((select id from courts where name = 'Padel 1'), $(AT 2 18:00), $(AT 2 19:30)), (select court_id from desk_booking((select id from w))), (select start_at from desk_booking((select id from w))), (select end_at from desk_booking((select id from w))));   -- 0091: confirmed price
 exception when others then insert into r values ('BOOK1 a staff move onto an expired (unswept) hold succeeds and the hold is expired', false, 'pass', sqlerrm); end \$\$;
+reset role;
+insert into r select 'BOOK1 a staff move onto an expired (unswept) hold succeeds and the hold is expired', (select status from bookings where id = (select booking_id from h)) = 'expired', 'pass', ''
+  where not exists (select 1 from r where r.id like 'BOOK1 %');
+set role authenticated; select set_config('request.jwt.claim.sub', '$SA', false) \\g /dev/null
 do \$\$ begin perform staff_book((select id from clubs where slug = 'batroun'), (select id from courts where name = 'Padel 2'), $(AT -1 10:00), $(AT -1 11:00), 'Past', null);
   insert into r values ('BOOK2 a desk booking that started more than 2 hours ago is refused (decision D3)', false, '$D3', 'allowed');
 exception when others then insert into r values ('BOOK2 a desk booking that started more than 2 hours ago is refused (decision D3)', sqlerrm = 'walk_in_too_old', '$D3', sqlerrm); end \$\$;
@@ -247,7 +254,7 @@ report "RACE1 desk walk-in vs player hold, same slot: one booking, the other tol
 WB=$(as "$SA" "select staff_book($CLUBQ, $(K 'Padel 2'), $(AT 7 10:00), $(AT 7 11:30), 'To move', null);" | q | grep -E '^[0-9a-f-]{36}$')
 as "$P2" "begin; select booking_id from hold_slot($CLUBQ, $(K 'Padel 3'), $(AT 7 18:00), $(AT 7 19:30), gen_random_uuid()); select pg_sleep(1.5); commit;" | q > /tmp/aud_r2a.log &
 sleep 0.5
-as "$SA" "select move_booking_priced('$WB', $(K 'Padel 3'), $(AT 7 18:00), $(AT 7 19:30), quote_price($(K 'Padel 3'), $(AT 7 18:00), $(AT 7 19:30)), (select court_id from bookings where id = '$WB'), (select start_at from bookings where id = '$WB'), (select end_at from bookings where id = '$WB'));" | q > /tmp/aud_r2b.log   # 0091: confirmed price
+as "$SA" "select move_booking_priced('$WB', $(K 'Padel 3'), $(AT 7 18:00), $(AT 7 19:30), quote_price($(K 'Padel 3'), $(AT 7 18:00), $(AT 7 19:30)), (select court_id from desk_booking('$WB')), (select start_at from desk_booking('$WB')), (select end_at from desk_booking('$WB')));" | q > /tmp/aud_r2b.log   # 0091: confirmed price; M1: what the desk sees
 wait
 n=$(active_at 'Padel 3' "$(AT 7 18:00)" "$(AT 7 19:30)"); e=$(errof /tmp/aud_r2b.log)
 still=$(q -c "select court_id = $(K 'Padel 2') and status = 'confirmed' from bookings where id = '$WB'")

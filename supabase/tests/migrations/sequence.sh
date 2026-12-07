@@ -7,6 +7,7 @@
 #   A (0.8.0 core):          0123 confirmations (immediate recovery) -> 0124 push (token rule folded in) -> 0125 M1 expand
 #                            -> [website switch: a deployment, gated by 0126's served-website preflight] -> 0126 M1 restrict
 #   B (pilot safety):        0127 cutoff -> 0128 walk-in ids -> 0129 availability -> 0130 price acceptance
+#                            -> 0132 payment state -> 0133 legacy booking expand (8 Dec; 0131 retired; 0134 staged)
 # For each migration M, from the database at M-1:
 #   I1 interrupted at its end (a planted error after its last statement): rolled back as a whole: schema fingerprint and
 #      data digest identical to before; not recorded
@@ -14,13 +15,14 @@
 #   R1 applied: succeeds; the data digest of rows it must not touch is unchanged
 #   R2 undone (supabase/rollback/M_down.sql, where one exists): schema back to M-1 exactly, data kept; then re-applied:
 #      the same schema as R1. 0126 has no undo (forward fix only: rollback/0126_forward_fix.md): recorded as such.
-# G  no workflow can apply an unapproved migration: staging-db.yml and live-db.yml refuse every number without a
-#    reviewed step, and 0127-0130 have none yet.
+# G  no workflow can apply an unapproved migration: staging-db.yml refuses every number without a reviewed step and
+#    takes 0127-0133 only one at a time with their own phrases (8 Dec; rehearsed by .github/tests/staging-080b-steps.sh);
+#    0131 and 0134 have no step; live-db.yml still stops at 0112.
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; DB=courtbook_seq; status=0; n=0
 ok() { n=$((n + 1)); echo "ok   $1"; }; bad() { n=$((n + 1)); echo "FAIL $1${2:+: $2}"; status=1; }
-SEQ="0123 0124 0125 0126 0127 0128 0129 0130"
+SEQ="0123 0124 0125 0126 0127 0128 0129 0130 0132 0133"
 file() { ls supabase/migrations/$1_*.sql 2>/dev/null | head -1; }
 for m in $SEQ; do [ -n "$(file $m)" ] || { echo "missing migration $m"; exit 2; }; done
 
@@ -71,17 +73,19 @@ for m in $SEQ; do
     [ -f supabase/rollback/${m}_forward_fix.md ] && ok "$m R2 no undo by design: forward fix documented (rollback/${m}_forward_fix.md)" || bad "$m R2 no undo and no forward fix documented"
   fi
 done
-echo "     at 0130: $($PSQL -At -X -d $DB -c "select (select count(*) from bookings) || ' bookings, ' || (select count(*) from payments) || ' payments'")"
+echo "     at 0133: $($PSQL -At -X -d $DB -c "select (select count(*) from bookings) || ' bookings, ' || (select count(*) from payments) || ' payments'")"
 
 # G: no workflow applies a migration without its own reviewed step
 wf=.github/workflows/staging-db.yml
+b_steps_ok() { local m; for m in 0127 0128 0129 0130 0132 0133; do grep -q "$m) need='^" $wf || return 1; done; }
 reviewed=$(grep -oE 'case \$num in [0-9|]+' $wf | head -1)
-grep -q "has no reviewed step in this workflow" $wf && ! echo "$reviewed" | grep -qE '0127|0128|0129|0130' \
-  && ok "G staging-db.yml refuses any migration without a reviewed step; 0127-0130 have none yet (nothing can apply them)" || bad "G staging-db.yml" "$reviewed"
+grep -q "has no reviewed step in this workflow" $wf && ! echo "$reviewed" | grep -qE '0131|0134' \
+  && b_steps_ok \
+  && ok "G staging-db.yml refuses any migration without a reviewed step; 0127-0133 each have their own phrase and order; 0131 and 0134 none" || bad "G staging-db.yml" "$reviewed"
 wf=.github/workflows/live-db.yml
 steps=$(grep -A6 'description: "' $wf | grep -m1 -oE 'options: \[launch1[^]]*\]')
-[ -n "$steps" ] && ! echo "$steps" | grep -qE '012[3-9]|0130' \
-  && ok "G live-db.yml applies only its listed steps (up to 0112): none of 0123-0130 can reach live" || bad "G live-db.yml" "$steps"
+[ -n "$steps" ] && ! echo "$steps" | grep -qE '012[3-9]|013[0-4]' \
+  && ok "G live-db.yml applies only its listed steps (up to 0112): none of 0123-0134 can reach live" || bad "G live-db.yml" "$steps"
 echo
 [ $status = 0 ] && echo "migration sequence: all $n checks passed" || echo "migration sequence: FAILURES"
 exit $status

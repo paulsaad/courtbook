@@ -69,8 +69,9 @@ async function herd(calls) {
 const as = async (who, sql, args = []) => (await herd([[who, sql, args]]))[0];
 
 // ------------------------------------------------------------------ error classification
+// 8 Dec: other_payment_unresolved (0132, rule P) is a business refusal: a player whose earlier payment is unresolved cannot hold again
 const errors = new Map();
-const EXPECTED = /booking_changed_elsewhere|attempt_evidence_conflict|block_overlaps_booking|overlaps_existing_block|not_confirmed|slot_taken|slot_blocked|hold_expired|attempt_in_progress|not_payable|already_|not_found|forbidden|account_closed|account_deletion_requested|too_many_upcoming|wrong_payment_mode|booking_not_pending|cannot_cancel|not_cancellable|attempts_exhausted|not_refund_due|refund_reference_used|token_reused|no_open_request|booking_started|not_pending|price_changed|court_inactive|court_not_found|club_not_found|outside_|beyond_booking_window|slot_in_past|payments_not_configured|not_held|bad_|closed_|booking_not_found|not_your_booking|invalid_slot|staff_only|in_the_past/;
+const EXPECTED = /booking_changed_elsewhere|attempt_evidence_conflict|block_overlaps_booking|overlaps_existing_block|not_confirmed|slot_taken|slot_blocked|hold_expired|attempt_in_progress|other_payment_unresolved|not_payable|already_|not_found|forbidden|account_closed|account_deletion_requested|too_many_upcoming|wrong_payment_mode|booking_not_pending|cannot_cancel|not_cancellable|attempts_exhausted|not_refund_due|refund_reference_used|token_reused|no_open_request|booking_started|not_pending|price_changed|court_inactive|court_not_found|club_not_found|outside_|beyond_booking_window|slot_in_past|payments_not_configured|not_held|bad_|closed_|booking_not_found|not_your_booking|invalid_slot|staff_only|in_the_past/;
 // 0099 (F1, integrated before M12): a staff move states what the desk saw; the old 4-argument move_booking now always
 // refuses (move_needs_reload). The desk here saw the booking as it is. A desk whose view is out of date by the time
 // its move runs is told so (booking_changed_elsewhere): a business refusal.
