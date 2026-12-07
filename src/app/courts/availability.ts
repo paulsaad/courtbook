@@ -83,8 +83,10 @@ export async function fetchDayPage(sb: Rpc, f: Filters, prev: DayPage | null = n
   if (!prev) {
     const o = (await sb.rpc("club_day_order", { p_date: f.date, p_sport: f.sport, p_governorate: f.gov, p_district: f.district, p_query: f.query.trim() || null })) as Res;
     if (!missing(o.error)) {
+      // exactly one row (one listing): anything else is a failed read, shown as such, never a partial list
+      if (o.error || (Array.isArray(o.data) && o.data.length !== 1)) return null;
       const row = (Array.isArray(o.data) ? o.data[0] : o.data) as { ids?: string[] } | undefined;
-      if (o.error || !row || !Array.isArray(row.ids)) return null;
+      if (!row || !Array.isArray(row.ids) || row.ids.some((i) => typeof i !== "string")) return null;
       order = row.ids;
     }
   }

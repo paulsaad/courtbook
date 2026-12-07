@@ -162,3 +162,14 @@ describe("Courts list read as one frozen listing (club_day_order, §5 7 Dec)", (
     expect(calls("club_day_summary")).toHaveLength(0);
   });
 });
+
+describe("club_day_order answers exactly one listing (fail closed)", () => {
+  it("two rows, or ids that are not text, are a failed read (shown as such), never a partial list", async () => {
+    const { fetchDayPage } = await import("./availability");
+    const f = { date: "2026-12-08", sport: null, gov: null, district: null, query: "" };
+    const two = { rpc: async () => ({ data: [{ ids: ["a"] }, { ids: ["b"] }], error: null }) } as never;
+    const bad = { rpc: async () => ({ data: [{ ids: [1, 2] }], error: null }) } as never;
+    expect(await fetchDayPage(two, f)).toBeNull();
+    expect(await fetchDayPage(bad, f)).toBeNull();
+  });
+});
