@@ -39,3 +39,24 @@ test("malformed, wrong account, signed out: Home, nothing of the payload shown",
   expect(pushTarget(parsePush({ v: 1, t: "c", m: G, s: 1, p: "someone-else", g: 1 }), ME)).toEqual({ pathname: "/" });
   expect(pushTarget(parsePush({ v: 1, t: "c", m: G, s: 1, p: ME, g: 1 }), null)).toEqual({ pathname: "/" });
 });
+
+describe("P1 (Paul, 7 Dec): booking notices open the booking from the Bell AND from a push; game notices open the game", () => {
+  const G = "game-1", B = "booking-1";
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { noticeTarget } = require("../lib/activity");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { pushTarget } = require("../lib/push/payload");
+  const push = (k: string, ids: { m?: string; b?: string }) => pushTarget({ t: "n", id: "n1", p: "me", k, ...ids }, "me");
+  it.each(["booking_confirmed", "booking_changed", "booking_cancelled"])("%s of a game's booking: the booking, from both", (k) => {
+    expect(noticeTarget({ kind: k, match_id: G, booking_id: B })).toMatchObject({ pathname: "/booking/[id]", params: { id: B } });
+    expect(push(k, { m: G, b: B })).toEqual({ pathname: "/booking/[id]", params: { id: B } });
+  });
+  it.each(["booking_confirmed", "booking_changed", "booking_cancelled"])("%s without its booking id (before 0115): Bookings from both, never the game", (k) => {
+    expect(noticeTarget({ kind: k, match_id: G })).toMatchObject({ pathname: "/bookings" });
+    expect(push(k, { m: G })).toEqual({ pathname: "/bookings" });
+  });
+  it.each(["join_request", "join_accepted", "match_cancelled", "court_lost", "match_full_waiting"])("%s (a game notice, even carrying a booking id): the game, from both", (k) => {
+    expect(noticeTarget({ kind: k, match_id: G, booking_id: B })).toMatchObject({ pathname: "/game/[id]", params: { id: G } });
+    expect(push(k, { m: G, b: B })).toMatchObject({ pathname: "/game/[id]", params: { id: G } });
+  });
+});

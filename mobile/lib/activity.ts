@@ -230,8 +230,13 @@ export function noticeTarget(n: Pick<Notice, "kind" | "match_id"> & { booking_id
   // the player's own booking changed by the club or confirmed by the server (0115, contract §2): Bookings until the
   // notice's booking_id is read (it needs 0115's column); a booking notice of a game has match_id and opens the game
   // 0115: a notice with booking_id opens that booking (the screen re-checks access); without it, Bookings
+  // P1 (Paul, 7 Dec; B10 closed): a booking confirmation, change or cancellation opens THAT BOOKING, from the Bell and
+  // from a push alike, also when the booking belongs to a game (it carries the game's match_id too). Without the
+  // notice's booking_id (before 0115) it opens Bookings, never the game.
+  if (BOOKING_NOTICE_KINDS.has(n.kind)) return n.booking_id
+    ? { pathname: "/booking/[id]", params: { id: n.booking_id }, hint: "Opens the booking" }
+    : { pathname: "/bookings", params: {}, hint: "Opens your bookings" };
   if (n.booking_id && !n.match_id) return { pathname: "/booking/[id]", params: { id: n.booking_id }, hint: "Opens the booking" };
-  if (BOOKING_NOTICE_KINDS.has(n.kind) && !n.match_id) return { pathname: "/bookings", params: {}, hint: "Opens your bookings" };
   if ((PHOTO_NOTICE_KINDS as readonly string[]).includes(n.kind)) return { pathname: "/profile", params: {}, hint: "Opens your profile" };
   if (!n.match_id) return null;
   if (n.kind === "match_message") return { pathname: "/chat/[id]", params: { id: n.match_id }, hint: "Opens the chat" };
