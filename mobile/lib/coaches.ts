@@ -66,6 +66,15 @@ export function coachesAt(rows: CoachRow[] | undefined, clubId?: string | null):
   return (rows ?? []).filter((r) => !clubId || r.club_id === clubId);
 }
 
+/** The sports the listed coaches teach, each once, in the catalogue's name order (next milestone: coach sport filter). */
+export function coachSports(rows: readonly CoachRow[], nameOf: (code: string) => string = sportName): string[] {
+  return [...new Set(rows.flatMap((r) => r.sports))].sort((a, b) => nameOf(a).localeCompare(nameOf(b)));
+}
+/** The coaches who teach `sport` (all of them when no sport is chosen). */
+export function withSport(rows: readonly CoachRow[], sport: string | null): CoachRow[] {
+  return sport ? rows.filter((r) => r.sports.includes(sport)) : [...rows];
+}
+
 /** "Padel, Tennis" from sport codes; the catalogue's names where known. */
 export function sportsLine(codes: readonly string[], nameOf: (code: string) => string = sportName): string {
   return codes.map(nameOf).join(", ");

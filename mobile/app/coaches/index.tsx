@@ -1,5 +1,5 @@
-import { type ReactNode } from "react";
-import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
+import { type ReactNode, useState } from "react";
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Text } from "../../components/Text";
@@ -8,7 +8,9 @@ import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { useSession } from "../../lib/session";
 import { nameOf, useSports } from "../../lib/sports";
-import { OFFLINE_BODY, coachesAt, priceLine, sportsLine, useCoaches, type CoachRow } from "../../lib/coaches";
+import { OFFLINE_BODY, coachSports, coachesAt, priceLine, sportsLine, useCoaches, withSport, type CoachRow } from "../../lib/coaches";
+import { Chip } from "../../components/Chip";
+import { SportMark } from "../../components/SportMark";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
 import { APP_NAME } from "../../lib/brand";
 
@@ -23,8 +25,14 @@ export default function Coaches() {
   const q = useCoaches({ signedIn });
   const pull = usePullRefresh(() => q.refetch());
   const sports = useSports();
-  const rows = coachesAt(q.data, club);
-  const clubName = club ? rows[0]?.club_name : undefined;
+  const atClub = coachesAt(q.data, club);
+  const clubName = club ? atClub[0]?.club_name : undefined;
+  // Sport filter (next milestone): shown only when the listed coaches teach more than one sport; a sport that leaves the
+  // list (pull to refresh) falls back to all sports rather than an empty list the player did not ask for.
+  const offered = coachSports(atClub, (s) => nameOf(s, sports));
+  const [picked, setPicked] = useState<string | null>(null);
+  const sport = picked && offered.includes(picked) ? picked : null;
+  const rows = withSport(atClub, sport);
   const page = (body: ReactNode) => (
     <View style={styles.page}>
       <Stack.Screen options={{ title: clubName ? `Coaches at ${clubName}` : "Coaches" }} />
@@ -38,8 +46,15 @@ export default function Coaches() {
   if (q.isPending && q.fetchStatus === "paused") return page(<Empty title="You're offline" body={OFFLINE_BODY} />);
   if (q.isPending) return page(<Loading label="Loading coaches" />);
   if (q.isError && !q.data) return page(<ErrorState error={q.error} onRetry={() => void q.refetch()} />);
+  const filters = offered.length > 1 ? (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} testID="coach-sport-chips">
+      <Chip tone="sport" label="All sports" selected={sport === null} onPress={() => setPicked(null)} />
+      {offered.map((s) => <Chip key={s} tone="sport" label={nameOf(s, sports)} selected={sport === s} onPress={() => setPicked(s)} icon={<SportMark sport={s} size={20} />} testID={`coach-sport-${s}`} />)}
+    </ScrollView>
+  ) : null;
   return page(
     <FlatList
+      ListHeaderComponent={filters ?? undefined}
       data={rows}
       keyExtractor={(c) => `${c.coach_id}-${c.club_id}`}
       contentContainerStyle={styles.list}
@@ -75,6 +90,7 @@ export function CoachListRow({ c, sportsText }: { c: CoachRow; sportsText: strin
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
+  chips: { gap: 8, paddingBottom: space.md },
   list: { padding: space.lg, paddingBottom: 48, flexGrow: 1 },
   sep: { height: space.sm },
   row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 16, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
