@@ -1,0 +1,159 @@
+// Native ↔ database integration harness (overnight campaign §14–§16). LOCAL ONLY.
+// Runs the APP'S OWN code (mobile/lib/myBookings.ts parsers, reserve.ts reserve()/findByToken, push/device.ts answer
+// parsers) against the REAL local database API (PostgREST on 127.0.0.1, built by build.sh at one migration stage),
+// with synthetic accounts signed in by their own tokens. Writes mobile/e2e/db/out/<stage>.json and prints one line per
+// check: PASS / FAIL / UNAVAILABLE (function not in this stage) with the exact cause (function, field, error code).
+//   bash mobile/e2e/db/build.sh 0125 && bash mobile/e2e/db/run.sh 0125
+import { createRequire } from "node:module";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { API_URL, API_DB, asUser, jwt } from "../../../supabase/tests/api/lib.mjs";
+
+const stage = process.argv[2] ?? "unknown";
+if (!/^http:\/\/127\.0\.0\.1:\d+/.test(API_URL) || API_DB !== "courtbook_api") { console.error(`refusing: API ${API_URL} / ${API_DB} is not the local test API`); process.exit(2); }
+const require = createRequire(import.meta.url);
+const { Client } = require(`${process.env.PG_MODULE ?? "/tmp/pgdeps/node_modules"}/pg`);
+const db = new Client({ connectionString: `postgresql:///${API_DB}?host=/var/run/postgresql` }); await db.connect();
+const q = async (sql, a = []) => (await db.query(sql, a)).rows;
+
+const M = await import("../../lib/myBookings.ts");
+const R = await import("../../lib/reserve.ts");
+const D = await import("../../lib/push/device.ts");
+
+const A = randomUUID(), B = randomUUID(), S = randomUUID();
+await q(`insert into auth.users (id, phone) values ($1,'+96170000001'),($2,'+96170000002'),($3,'+96170000003')`, [A, B, S]);
+await q(`update profiles set name = case id when $1 then 'Synthetic A' when $2 then 'Synthetic B' else 'Synthetic Staff' end where id in ($1,$2,$3)`, [A, B, S]).catch(() => {});
+// a synthetic pay-at-the-club club (the seed's demo club is 'simulated'), three padel courts, S on its staff
+const slug = `synthetic-desk-${A.slice(0, 8)}`;
+await q(`insert into clubs (name, slug, payment_mode, timezone, cancel_cutoff_hours) values ('Synthetic Pay-at-Club', $1, 'at_desk', 'Asia/Beirut', 6)`, [slug]);
+const club = (await q(`select id, timezone from clubs where slug=$1`, [slug]))[0];
+for (const n of ["Synthetic 1", "Synthetic 2", "Synthetic 3"]) await q(`insert into courts (club_id, name, sport) values ($1,$2,'padel')`, [club.id, n]);
+await q(`insert into club_staff (club_id, profile_id) values ($1,$2)`, [club.id, S]);
+await q(`insert into price_rules (club_id, start_time, end_time, price_usd, label) values ($1,'08:00','17:00',30,'Day'),($1,'17:00','23:00',40,'Evening')`, [club.id]);
+const courts = (await q(`select id, name from courts where club_id=$1 order by name`, [club.id]));
+const demo = (await q(`select c.id, (select id from courts where club_id=c.id order by name limit 1) court from clubs c where slug='batroun'`))[0];
+// deterministic slots: day + 2 at 10:00 and 12:00 club time (inside opening hours, on the 30-min grid, within 14 days)
+const slot = async (dayOffset, hhmm, mins) => {
+  const [r] = await q(`select ((current_date + $1::int + $2::time) at time zone $3) s, ((current_date + $1::int + $2::time + make_interval(mins => $4)) at time zone $3) e`, [dayOffset, hhmm, club.timezone, mins]);
+  return { start: new Date(r.s), end: new Date(r.e) };
+};
+
+const results = [];
+const rec = (fn, check, status, cause = "") => { results.push({ fn, check, status, cause }); console.log(`${status.padEnd(12)}${fn}: ${check}${cause ? `  [${cause}]` : ""}`); };
+const sig = async (fn) => (await q(`select pg_get_function_identity_arguments(p.oid) args, pg_get_function_result(p.oid) result from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname=$1`, [fn]));
+/** For a cause: the columns a set-returning function actually returns. */
+const columns = async (fn) => { const s = await sig(fn); const m = s[0]?.result.match(/^TABLE\((.*)\)$/); return m ? m[1].split(",").map((c) => c.trim().split(" ")[0]) : []; };
+const tokenOf = (id) => jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }], session_id: randomUUID() });
+const asApp = (id) => { const c = asUser(id); globalThis.__sb = c; return c; };   // the app's own `supabase` = this account
+
+/** Runs one app reader; classifies the outcome with the exact cause. `need` = fields the reader requires (for causes). */
+async function reader(fn, check, run, expectOk, need = []) {
+  if ((await sig(fn)).length === 0) return rec(fn, check, "UNAVAILABLE", `function ${fn} is not in stage ${stage}`);
+  try {
+    const v = await run();
+    const ok = expectOk(v);
+    rec(fn, check, ok === true ? "PASS" : "FAIL", ok === true ? "" : String(ok));
+  } catch (e) {
+    const cols = await columns(fn);
+    const missing = need.filter((f) => !cols.includes(f));
+    const cause = e?.name === "OwnerReadError"
+      ? `app refused the answer (${e.message ?? e.reason ?? "unreadable"})${missing.length ? `; returned columns lack: ${missing.join(", ")}` : ""}`
+      : `${e?.code ?? ""} ${e?.message ?? e}`.trim();
+    rec(fn, check, "FAIL", cause);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------- booking setup
+// A: a pay-at-club booking through the app's own reserve() (book_at_desk), and a simulated-online hold (hold_slot)
+asApp(A);
+const s1 = await slot(2, "10:00", 90), s2 = await slot(2, "12:00", 60), s3 = await slot(3, "10:00", 60);
+const resA = await R.reserve({ token: randomUUID(), mode: "at_desk", clubId: club.id, courtId: courts[0].id, start: s1.start, end: s1.end }, { auth: { token: tokenOf(A) } });
+const bookingA = resA.kind === "reserved" ? resA.value.bookingId ?? resA.value.booking_id ?? resA.value.id : null;
+rec("book_at_desk", "A books pay-at-club through the app's reserve()", bookingA ? "PASS" : "FAIL", bookingA ? "" : JSON.stringify(resA).slice(0, 200));
+if (!bookingA) { console.error("setup failed: no booking for A"); process.exit(1); }
+// lost answer (journey B4): the hold succeeds in the database but the app never sees the answer; the app's recovery
+// (findByToken via my_booking_by_token) must find exactly that booking, and only for its owner
+const lostToken = randomUUID();
+await asUser(A).rpc("hold_slot", { p_club: demo.id, p_court: demo.court, p_start: s2.start.toISOString(), p_end: s2.end.toISOString(), p_token: lostToken });
+const heldRows = await q(`select id from bookings where client_token=$1`, [lostToken]);
+// B: a booking of B's own (the foreign booking for A's checks)
+asApp(B);
+const resB = await R.reserve({ token: randomUUID(), mode: "at_desk", clubId: club.id, courtId: courts[2].id, start: s3.start, end: s3.end }, { auth: { token: tokenOf(B) } });
+const bookingB = resB.kind === "reserved" ? resB.value.bookingId ?? resB.value.booking_id ?? resB.value.id : null;
+const rpcOf = (c, fn) => (a) => c.rpc(fn, a);
+
+// --------------------------------------------------------------------------------------------- M1: the five readers
+const cA = asApp(A), cB = asUser(B), cS = asUser(S);
+const NEED_BOOKING = ["id", "player_id", "club_id", "status", "start_at", "end_at", "club_timezone", "club_cancel_cutoff_hours"];
+await reader("my_booking", "A reads A's booking (owner field checked)", () => M.fetchMyBooking(rpcOf(cA, "my_booking"), A, bookingA), (v) => v?.id === bookingA || `got ${JSON.stringify(v)?.slice(0, 120)}`, NEED_BOOKING);
+await reader("my_booking", "A asks for B's booking → null (same as missing)", () => M.fetchMyBooking(rpcOf(cA, "my_booking"), A, bookingB), (v) => v === null || "returned a foreign booking");
+await reader("my_booking", "staff of the club asks for B's booking → null (M1)", () => M.fetchMyBooking(rpcOf(cS, "my_booking"), S, bookingB), (v) => v === null || "staff saw a player's booking");
+await reader("my_booking_payment", "A reads A's payment (or none)", () => M.fetchMyPayment(rpcOf(cA, "my_booking_payment"), A, bookingA), () => true, ["id", "profile_id", "booking_id", "status", "total_usd", "kind", "provider"]);
+if (heldRows.length) {
+  const hasPay = (await q(`select count(*)::int n from payments where booking_id=$1`, [heldRows[0].id]))[0].n;
+  if (hasPay) await reader("my_booking_payment", "A reads the payment of A's online hold (owner and booking fields checked)", () => M.fetchMyPayment(rpcOf(cA, "my_booking_payment"), A, heldRows[0].id), (v) => (v && v.id) ? true : `got ${JSON.stringify(v)}`, ["id", "profile_id", "booking_id", "status", "total_usd", "kind", "provider"]);
+  else rec("my_booking_payment", "A reads the payment of A's online hold", "FAIL", "setup: the simulated hold created no payment row");
+}
+await reader("my_booking_payment", "B asks for A's payment → null", () => M.fetchMyPayment(rpcOf(cB, "my_booking_payment"), B, bookingA), (v) => v === null || "foreign payment returned");
+await reader("my_bookings_money", "A reads money for [A's, B's] → only A's row", () => M.fetchMyBookingsMoney(rpcOf(cA, "my_bookings_money"), A, [bookingA, bookingB]), (v) => (v.length === 1 && v[0].id === bookingA) || `rows ${JSON.stringify(v).slice(0, 120)}`, ["id", "player_id", "price_usd", "fee_usd", "cancel_cutoff_hours", "payment_kind", "payment_status"]);
+await reader("my_postable_bookings", "A's postable list contains A's confirmed booking only", () => M.fetchMyPostable(rpcOf(cA, "my_postable_bookings"), A), (v) => (v.every((r) => r.id !== bookingB) && v.some((r) => r.id === bookingA)) || `ids ${v.map((r) => r.id).join(",")}`, ["id", "player_id", "start_at", "end_at", "club_name", "club_timezone"]);
+await reader("my_booking_by_token", "B4 lost answer: A recovers exactly the held booking by token", () => M.fetchMyBookingByToken(rpcOf(cA, "my_booking_by_token"), A, lostToken), (v) => (heldRows.length === 1 && v?.id === heldRows[0].id) || `db rows ${heldRows.length}, app got ${JSON.stringify(v)}`, ["id", "status", "player_id"]);
+await reader("my_booking_by_token", "B4: B cannot recover A's booking by A's token", () => M.fetchMyBookingByToken(rpcOf(cB, "my_booking_by_token"), B, lostToken), (v) => v === null || "foreign booking recovered");
+
+// ------------------------------------------------------------------------------------------- cancellation (owner only)
+if ((await sig("cancel_booking")).length && bookingA && bookingB) {
+  const { error: eB } = await cB.rpc("cancel_booking", { p_booking: bookingA, p_club_caused: false });
+  const stillA = (await q(`select status::text s from bookings where id=$1`, [bookingA]))[0].s;
+  rec("cancel_booking", "B cannot cancel A's booking", eB && stillA === "confirmed" ? "PASS" : "FAIL", eB ? `answer ${eB.message}` : "no error");
+  const { error: eS } = await cS.rpc("cancel_booking", { p_booking: bookingB, p_club_caused: false });
+  const stillB = (await q(`select status::text s from bookings where id=$1`, [bookingB]))[0].s;
+  rec("cancel_booking", "club staff cannot cancel B's booking through the player path (0126: owner only)", eS && stillB === "confirmed" ? "PASS" : stage === "0126" ? "FAIL" : "EXPECTED", eS ? `answer ${eS.message}` : `no error; status ${stillB}${stage === "0126" ? "" : " (allowed before 0126 by design; restricted in 0126)"}`);
+}
+
+// ------------------------------------------------------------------------------------------------ notices and reads
+await reader("unread_notice_counts", "A's counts answer has the fields the app reads", async () => { const { data, error } = await cA.rpc("unread_notice_counts"); if (error) throw error; return Array.isArray(data) ? data[0] : data; }, (v) => (v && typeof v === "object") || `answer ${JSON.stringify(v)}`);
+{
+  const has = (await sig("mark_notices_read_v"))[0]?.args ?? "";
+  rec("mark_notices_read_v", "accepts p_read_via (else the app falls back without it, PGRST202)", has.includes("p_read_via") ? "PASS" : has ? "UNAVAILABLE" : "UNAVAILABLE", has ? `args: ${has}` : "function missing");
+}
+
+// --------------------------------------------------------------------------------------------- push (CONTRACT-080 §3)
+for (const fn of ["register_push_device", "forget_push_device", "push_preferences", "set_push_preferences"]) {
+  if ((await sig(fn)).length === 0) { rec(fn, "present", "UNAVAILABLE", `function ${fn} is not in stage ${stage} (0124 pending)`); continue; }
+  rec(fn, "present", "PASS", (await sig(fn))[0].args);
+}
+if ((await sig("register_push_device")).length) {
+  // CONTRACT-080 rev 2 §3, with the app's own argument names and parsers; synthetic Expo token strings, never sent
+  const P = await import("../../lib/push/prefsParse.ts");
+  const inst = randomUUID();
+  const reg = async (c, args) => { const { data, error } = await c.rpc("register_push_device", args); if (error) throw error; return D.parseRegisterAnswer(data); };
+  const args = (token, rotate, proof) => ({ p_installation: inst, p_token: token, p_platform: "android", p_build: "0.8.0 (19)", p_rotate: rotate, p_current_secret: proof });
+  let aSecret = null;
+  try { const a = await reg(cA, args("ExponentPushToken[synthetic-A]", true, null)); aSecret = a.device_secret; rec("register_push_device", "A's first bind (rotate): a 64-hex secret, badge and g parse", aSecret ? "PASS" : "FAIL", aSecret ? "" : "no secret"); }
+  catch (e) { rec("register_push_device", "A's first bind (rotate)", "FAIL", e.message); }
+  try { const h = await reg(cA, args("ExponentPushToken[synthetic-A]", false, aSecret)); rec("register_push_device", "A's heartbeat with proof: device_secret null, parses", h.device_secret === null ? "PASS" : "FAIL", JSON.stringify(h)); }
+  catch (e) { rec("register_push_device", "A's heartbeat", "FAIL", e.message); }
+  // A signed out offline (forget not delivered): B registers on the same installation
+  const { error: noProof } = await cB.rpc("register_push_device", args("ExponentPushToken[synthetic-B]", true, null));
+  rec("register_push_device", "B without proof is refused with installation_bound (the app's isInstallationBound)", noProof && /installation_bound/.test(noProof.message) ? "PASS" : "FAIL", noProof?.message ?? "accepted without proof");
+  let bSecret = null;
+  try { const b = await reg(cB, args("ExponentPushToken[synthetic-B]", true, aSecret)); bSecret = b.device_secret; rec("register_push_device", "B with the pending forget's secret as proof takes the installation over", bSecret && bSecret !== aSecret ? "PASS" : "FAIL", ""); }
+  catch (e) { rec("register_push_device", "B with proof takes over", "FAIL", e.message); }
+  const { data: fa } = await cA.rpc("forget_push_device", { p_installation: inst, p_device_secret: aSecret });
+  try { rec("forget_push_device", "A's late forget with its old secret parses as 'stale' (B's binding untouched)", D.parseForgetAnswer(fa) === "stale" ? "PASS" : "FAIL", JSON.stringify(fa)); } catch (e) { rec("forget_push_device", "A's late forget", "FAIL", `${e.message}: ${JSON.stringify(fa)}`); }
+  const { data: fb } = await cB.rpc("forget_push_device", { p_installation: inst, p_device_secret: bSecret });
+  try { rec("forget_push_device", "B's own forget parses as 'forgotten'", D.parseForgetAnswer(fb) === "forgotten" ? "PASS" : "FAIL", JSON.stringify(fb)); } catch (e) { rec("forget_push_device", "B's forget", "FAIL", `${e.message}: ${JSON.stringify(fb)}`); }
+  const pr = await cA.rpc("push_preferences");
+  try { const v = P.parsePrefs(pr.data); rec("push_preferences", "one object {messages, games, bookings} parses", pr.error ? "FAIL" : "PASS", pr.error?.message ?? JSON.stringify(v)); } catch (e) { rec("push_preferences", "parses", "FAIL", `${e.message}: ${JSON.stringify(pr.data)}`); }
+  const sp = await cA.rpc("set_push_preferences", { p_messages: false, p_games: true, p_bookings: true });
+  try { const v = P.parsePrefs(sp.data); rec("set_push_preferences", "the answer is the saved state", !sp.error && v.messages === false && v.games === true ? "PASS" : "FAIL", sp.error?.message ?? JSON.stringify(v)); } catch (e) { rec("set_push_preferences", "parses", "FAIL", `${e.message}: ${JSON.stringify(sp.data)}`); }
+  const after = P.parsePrefs((await cB.rpc("push_preferences")).data);
+  rec("push_preferences", "A's change is not B's (per account)", after.messages === true ? "PASS" : "FAIL", JSON.stringify(after));
+}
+
+const out = { stage, pins: stage, at: new Date().toISOString(), results, summary: Object.fromEntries(["PASS", "FAIL", "UNAVAILABLE", "EXPECTED"].map((s) => [s, results.filter((r) => r.status === s).length])) };
+const dir = process.env.OUT ?? "/tmp/native-db"; mkdirSync(dir, { recursive: true });
+writeFileSync(`${dir}/${stage}.json`, JSON.stringify(out, null, 2));
+console.log(`\nstage ${stage}: ${JSON.stringify(out.summary)}`);
+await db.end();
+process.exit(out.summary.FAIL ? 1 : 0);

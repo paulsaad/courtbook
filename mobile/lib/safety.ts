@@ -21,11 +21,8 @@ export const safetyKey = ["safety"] as const;
 export type SafetyState = { available: boolean; suspended: boolean };
 export const SAFETY_OFF: SafetyState = { available: false, suspended: false };
 
-/** PostgREST's answer for a function that is not in the database (before 0074, or after a rollback). */
-export function isMissingFunction(error: unknown): boolean {
-  const e = (error ?? {}) as { code?: unknown; message?: unknown; status?: unknown };
-  return e.code === "PGRST202" || e.code === "42883" || (typeof e.message === "string" && /could not find the function/i.test(e.message));
-}
+import { isMissingFunction } from "./missingFunction";
+export { isMissingFunction };
 
 export async function fetchSafety(rpc: Rpc = defaultRpc): Promise<SafetyState> {
   const { data, error } = await rpc("my_account_status", {});
