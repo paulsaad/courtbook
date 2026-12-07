@@ -328,7 +328,7 @@ export default function CourtsDay({ areas, sports, today, date: initialDate, que
                   {/* Courts is its own list of clubs; the label has to reach it too, in words,
                       the same as Home and the club page. */}
                   {c.is_demo && (
-                    <span className="mt-0.5 inline-block rounded-full bg-sand-soft px-2 py-0.5 text-[11px] font-semibold text-sand">Fictional demo club</span>
+                    <span className="mt-0.5 inline-block rounded-full bg-sand-soft px-2 py-0.5 text-[11px] font-semibold text-sand-deep">Fictional demo club</span>
                   )}
                   <div className="text-sm text-muted">{c.km != null && <span aria-label={distanceLabel(c.km).a11y}>{distanceLabel(c.km).text} · </span>}{placeLine(c.town, c.district)}{c.price_from != null ? ` · from $${Number(c.price_from).toFixed(0)}/h` : ""}{!prefs.sport && c.sports.length > 1 ? ` · ${c.sports.map(sportName).join(", ")}` : ""}</div>
                 </div>

@@ -921,7 +921,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                       return (
                         <button key={id} {...common}
                           onClick={() => { if (openSheet({ kind: "block", block: k })) returnTo.current = { kind: "cell", courtId: c.id, row: it.row }; }}
-                          aria-label={`${k.reason ?? "Blocked"}, ${c.name}, ${range}, blocked`}
+                          aria-label={`${k.reason ?? "Blocked"}, ${range}, ${c.name}, blocked`}
                           className="hatch absolute inset-x-1 rounded-md border border-grid bg-slate-soft px-2 py-1 text-left text-xs text-muted focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-turf lg:text-sm">
                           {k.reason ?? "Blocked"}
                         </button>
@@ -935,11 +935,11 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                     return (
                       <button key={id} {...common}
                         onClick={() => { if (openSheet({ kind: "booking", booking: b })) returnTo.current = { kind: "cell", courtId: c.id, row: it.row }; }}
-                        aria-label={`${who}, ${c.name}, ${range}, ${pending ? "being paid" : app ? "app booking" : "desk booking"}${phone ? `, ${phone}` : ""}`}
+                        aria-label={`${pending ? "Paying…" : who}, ${range}, ${pending ? "being paid" : app ? "app booking" : "desk booking"}${phone ? `, ${phone}` : ""}${pending ? `, ${who}` : ""}, ${c.name}`}
                         aria-current={sheet?.kind === "booking" && sheet.booking.id === b.id ? "true" : undefined}
                         className={`absolute inset-x-1 overflow-hidden rounded-md border-l-4 px-2 py-1 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-turf lg:text-sm ${sheet?.kind === "booking" && sheet.booking.id === b.id ? "ring-2 ring-ink" : foundIds.has(b.id) ? "ring-2 ring-turf" : ""} ${pending ? "border-dashed border-turf bg-white" : app ? "border-turf bg-turf-soft" : "border-sand bg-sand-soft"}`}>
-                        <div className="truncate text-sm font-medium lg:text-[15px]">{pending ? "Paying…" : who}</div>
-                        <div className="text-muted">{range}<span className="hidden lg:inline"> · {pending ? "being paid" : app ? "app" : "desk"}</span></div>
+                        <div className="truncate text-sm font-medium lg:text-[15px]">{pending ? "Paying…" : who}</div>{" "}
+                        <div className="text-muted">{range}<span className="hidden lg:inline"> · {pending ? "being paid" : app ? "app booking" : "desk booking"}</span></div>
                         {phone && <div className="hidden truncate text-muted lg:block">{phone}</div>}
                       </button>
                     );
