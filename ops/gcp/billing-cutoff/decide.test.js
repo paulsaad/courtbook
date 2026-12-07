@@ -27,7 +27,8 @@ test('cost above: disable the configured project, never one named in the message
 });
 test('wrong or missing currency: ignored', () => {
   assert.equal(go(msg(at(500, { currencyCode: 'USD' }))).why, 'wrong_currency');
-  const { currencyCode, ...noCur } = at(500);
+  const noCur = { ...at(500) };
+  delete noCur.currencyCode;
   assert.equal(go(msg(noCur)).why, 'wrong_currency');
 });
 test('wrong budget amount (the budget was changed): ignored, a person looks', () => assert.equal(go(msg(at(500, { budgetAmount: 1000 }))).why, 'wrong_budget_amount'));

@@ -16,6 +16,11 @@ const eslintConfig = defineConfig([
     // the Next.js config would report rules that do not apply to it.
     "mobile/**",
   ]),
+  {
+    // Google Cloud functions (ops/gcp): CommonJS for the Node runtime, deployed on their own, not part of the website
+    files: ["ops/gcp/**/*.js"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
 ]);
 
 export default eslintConfig;
