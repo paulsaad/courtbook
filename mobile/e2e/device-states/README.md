@@ -25,10 +25,10 @@ Clubs: Device Desk Club (pay at club), Device Fee Club (fee online, $2.00). Ever
 
 ## Run (local only)
 
-    bash e2e/device-states/load.sh 080c4                 # every scenario, then verify.sql checks each state
-    bash e2e/device-states/load.sh 080c4 payment chat    # some scenarios
-    bash e2e/device-states/app-check.sh 080c4            # the same states through the app's own reads (DS-1..DS-4)
-    bash e2e/device-states/selftest.sh 080c4             # each scenario alone, all together, refusals, a damaged state
+    bash e2e/device-states/load.sh 080c5x                 # every scenario, then verify.sql checks each state
+    bash e2e/device-states/load.sh 080c5x payment chat    # some scenarios
+    bash e2e/device-states/app-check.sh 080c5x            # the same states through the app's own reads (DS-1..DS-4)
+    bash e2e/device-states/selftest.sh 080c5x             # each scenario alone, all together, refusals, a damaged state
 
 `load.sh` rebuilds the disposable local database (`e2e/db/build.sh`) and leaves the local API on 127.0.0.1:54329.
 Times are relative to the moment of loading (Beirut). Load between 06:00 and 20:00 so "in 2–3 hours" stays inside the day.

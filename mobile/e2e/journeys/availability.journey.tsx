@@ -10,10 +10,12 @@ import { renderHook, screen, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { calls, jwt, signIn, supabase } from "./localSupabase";
 import { dbRows, net, serviceInsert, show, texts } from "./fixtures";
-import { readSummary, SummaryContractError, useCourtsList } from "../../lib/courtsList";
+import { readOrdered, readSummary, SummaryContractError, useCourtsList } from "../../lib/courtsList";
+import { serviceUpdate } from "./fixtures";
 import { useClubDaySlots } from "../../lib/queries";
 import { useClubInfo } from "../../lib/clubInfo";
 import { reserve } from "../../lib/reserve";
+import { reserveAsShown } from "./quoted";
 import type { DaySlot } from "../../lib/courts";
 import Booking from "../../app/booking/[id]";
 
@@ -35,6 +37,8 @@ async function truth(date: string, sport: string | null): Promise<DaySlot[]> {
 }
 const key = (r: { court_id: string; start_at: string; free_minutes: number }) => `${r.court_id}@${new Date(r.start_at).toISOString()}/${r.free_minutes}`;
 const has = (fn: string) => calls.some((c) => c.url.includes(`/rpc/${fn}`));
+/** Whether this stage's server takes quoted reservations (0130). */
+const quoted = async () => (await supabase.rpc("booking_quote", { p_court: K1, p_start: new Date(Date.now() + 86400_000).toISOString(), p_end: new Date(Date.now() + 90000_000).toISOString() })).error?.code !== "PGRST202";
 /** What this stage's server has: Main's final summary (p_after), an earlier draft of it, or none (0.8.0). */
 async function summaryKind(): Promise<"final" | "draft" | "none"> {
   const a = await supabase.rpc("club_day_summary", { p_date: beirutDay(2), p_limit: 1, p_after: null });
@@ -98,6 +102,7 @@ test("AV-2 Courts list: this club's card says what the 0.8.0 function says (free
 });
 
 test("AV-3 availability changes while browsing: another player takes a shown time; the list re-reads without it; the stale tap is refused; one booking", async () => {
+  if (!(await quoted())) return;                    // booking needs 0130 (reserve_quoted): a server without it books nothing (PA-0)
   signIn(P(8));
   const date = beirutDay(4);
   const info = await renderHook(() => useClubInfo(CLUB), { wrapper });
@@ -106,18 +111,19 @@ test("AV-3 availability changes while browsing: another player takes a shown tim
   await waitFor(() => expect(h.result.current.isSuccess).toBe(true), { timeout: 15000 });
   const pick = h.result.current.data!.find((r) => r.court_id === K1 && r.free_minutes >= 60)!;
   const start = new Date(pick.start_at), end = new Date(start.getTime() + 60 * 60_000);
-  const other = await reserve({ token: randomUUID(), mode: "at_desk", clubId: CLUB, courtId: K1, start, end }, { auth: { token: token(P(9)) } });
+  const other = await reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId: CLUB, courtId: K1, start, end }, { auth: { token: token(P(9)) } });
   expect(other.kind).toBe("reserved");
   await h.result.current.refetch();
   await waitFor(() => expect(h.result.current.data!.some((r) => r.court_id === K1 && Date.parse(r.start_at) === start.getTime())).toBe(false));
-  const stale = await reserve({ token: randomUUID(), mode: "at_desk", clubId: CLUB, courtId: K1, start, end }, { auth: { token: token(P(8)) } });
+  const stale = await reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId: CLUB, courtId: K1, start, end }, { auth: { token: token(P(8)) } });
   expect(stale.kind).toBe("refused");
   const live = await dbRows<{ player_id: string }>(`bookings?court_id=eq.${K1}&start_at=eq.${encodeURIComponent(start.toISOString())}&status=neq.cancelled&select=player_id`);
   expect(live.map((b) => b.player_id)).toEqual([P(9)]);
 });
 
-test("AV-5 Main's final 0129 on the real server: first_starts (≤ 6, distinct, ascending), start_times, keyset cursor, bad_cursor", async () => {
+test("AV-5 Main's 0129 on the real server: first_starts (≤ 3 with §5, ≤ 6 before; distinct, ascending), start_times, keyset cursor, bad_cursor", async () => {
   if ((await summaryKind()) !== "final") return;     // older stages: AV-2 covers them
+  const cap = (await supabase.rpc("club_day_order", { p_date: beirutDay(2) })).error?.code === "PGRST202" ? 6 : 3;
   signIn(P(7));
   const args = { p_date: beirutDay(2), p_sport: null, p_governorate: null, p_district: null, p_query: null };
   const all = await supabase.rpc("club_day_summary", { ...args, p_limit: 500, p_after: null });
@@ -126,8 +132,8 @@ test("AV-5 Main's final 0129 on the real server: first_starts (≤ 6, distinct, 
   expect(rows.length).toBeGreaterThan(1);
   for (const r of rows) {
     expect(Array.isArray(r.first_starts)).toBe(true);
-    expect(r.first_starts.length).toBeLessThanOrEqual(6);
-    expect(r.first_starts.length).toBe(Math.min(6, r.start_times));
+    expect(r.first_starts.length).toBeLessThanOrEqual(cap);
+    expect(r.first_starts.length).toBe(Math.min(cap, r.start_times));
     const t = r.first_starts.map((x) => Date.parse(x));
     expect([...t].sort((a, b) => a - b)).toEqual(t);
     expect(new Set(t).size).toBe(t.length);
@@ -151,14 +157,41 @@ test("AV-5 Main's final 0129 on the real server: first_starts (≤ 6, distinct, 
   expect(got!.rows.map((r) => r.club_id)).toEqual(rows.map((r) => r.club_id));
 });
 
+test("AV-6 §5 frozen listing on the real server: pages of one id; a club renamed between pages keeps its place; nothing skipped or repeated", async () => {
+  const has = (await supabase.rpc("club_day_order", { p_date: beirutDay(2) })).error?.code !== "PGRST202";
+  if (!has) return;
+  signIn(P(7));
+  const args = { p_date: beirutDay(2), p_sport: null, p_governorate: null, p_district: null, p_query: null };
+  const { data } = await supabase.rpc("club_day_order", args);
+  const ids = ((Array.isArray(data) ? data[0] : data) as { ids: string[] }).ids;
+  expect(ids.length).toBeGreaterThan(2);
+  const last = ids[ids.length - 1];
+  const [{ name: original }] = await dbRows<{ name: string }>(`clubs?id=eq.${last}&select=name`);
+  let pages = 0;
+  const rpc = async (fn: string, a: Record<string, unknown>) => {
+    const r = await supabase.rpc(fn, a);
+    // after the first page, the club at the END of the listing is renamed so that it would sort first
+    if (fn === "club_day_summary_for" && ++pages === 1) await serviceUpdate("clubs", `id=eq.${ids[ids.length - 1]}`, { name: "AAA Synthetic renamed while reading" });
+    return r as { data: unknown; error: { code?: string; message?: string } | null };
+  };
+  try {
+    const got = (await readOrdered(args, undefined, rpc, 1))!;
+    expect(got.rows.map((r) => r.club_id)).toEqual(ids);
+    expect(pages).toBe(ids.length);
+  } finally {
+    await serviceUpdate("clubs", `id=eq.${last}`, { name: original });
+  }
+});
+
 test("AV-4 the price changes between what the player saw and the booking: the booking keeps the database's price, and the booking screen says it changed", async () => {
+  if (!(await quoted())) return;                    // booking needs 0130 (reserve_quoted): a server without it books nothing (PA-0)
   signIn(P(7));
   const date = beirutDay(5);
   const start = new Date(`${date}T10:00:00+02:00`), end = new Date(start.getTime() + 60 * 60_000);
   const { data: seen } = await supabase.rpc("quote_price", { p_court: K1, p_start: start.toISOString(), p_end: end.toISOString() });
   expect(Number(seen)).toBe(25);
   await serviceInsert("price_rules", [{ club_id: CLUB, court_id: K1, start_time: "09:00", end_time: "12:00", price_usd: 40, label: "Changed" }]);
-  const r = await reserve({ token: randomUUID(), mode: "at_desk", clubId: CLUB, courtId: K1, start, end }, { auth: { token: token(P(7)) } });
+  const r = await reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId: CLUB, courtId: K1, start, end }, { auth: { token: token(P(7)) } });
   expect(r.kind).toBe("reserved");
   const id = (r as { value: { bookingId: string } }).value.bookingId;
   const [b] = await dbRows<{ price_usd: number }>(`bookings?id=eq.${id}&select=price_usd`);

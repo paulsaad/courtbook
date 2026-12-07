@@ -5,6 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { reserve } from "../../lib/reserve";
+import { reserveAsShown } from "./quoted";
 import { jwt } from "./localSupabase";
 import { F, dbRows, net } from "./fixtures";
 
@@ -15,7 +16,7 @@ const ALLDAY = { club: "c9000000-0000-4000-8000-0000000000c9", court: "c9100000-
 // club time Asia/Beirut = UTC+2 in December
 const at = (daysAhead: number, hh: number, mm = 0) => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() + daysAhead); return new Date(d.getTime() + ((hh - 2) * 60 + mm) * 60000); };
 const book = (who: string, clubId: string, courtId: string, start: Date, mins: number) =>
-  reserve({ token: randomUUID(), mode: "at_desk", clubId, courtId, start, end: new Date(start.getTime() + mins * 60000) }, { auth: { token: token(who) } });
+  reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId, courtId, start, end: new Date(start.getTime() + mins * 60000) }, { auth: { token: token(who) } });
 type B = { start_at: string; end_at: string; player_id: string };
 const live = (court: string, from: Date, to: Date) => dbRows<B>(`bookings?court_id=eq.${court}&status=neq.cancelled&start_at=gte.${encodeURIComponent(from.toISOString())}&start_at=lt.${encodeURIComponent(to.toISOString())}&select=start_at,end_at,player_id`);
 const overlaps = (rows: B[]) => rows.some((a, i) => rows.some((b, j) => i < j && Date.parse(a.start_at) < Date.parse(b.end_at) && Date.parse(b.start_at) < Date.parse(a.end_at)));

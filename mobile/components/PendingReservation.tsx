@@ -72,9 +72,9 @@ export function foundTitle(status: string): { title: string; ok: boolean } {
 }
 
 /** Why nothing was booked. P0: a price change is said with the new amount; the club screen asks to accept it. */
-export function notBookedText(o: { kind: "not-booked"; message: string } | { kind: "price-changed"; now: { price: number } }): string {
+export function notBookedText(o: { kind: "not-booked"; message: string } | { kind: "price-changed"; now: { total: number } }): string {
   return o.kind === "price-changed"
-    ? `The price changed to ${money(o.now.price)} before anything was booked. Nothing was booked. Open the club to book at the new price.`
+    ? `The price changed to ${money(o.now.total)} in all before anything was booked. Nothing was booked. Open the club to check the new price.`
     : o.message;
 }
 

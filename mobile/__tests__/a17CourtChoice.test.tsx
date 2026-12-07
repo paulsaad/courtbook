@@ -13,6 +13,11 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+// P0 (0130): the authoritative quote read at the tap says what was shown (its own tests: reserveDetails, priceAcceptance)
+jest.mock("../lib/quote", () => ({ ...jest.requireActual("../lib/quote"),
+  fetchQuote: async (court: string, s: Date, e: Date) => ({ kind: "ok", quote: { v: 1, court_id: court, start_at: s.toISOString(), end_at: e.toISOString(), payment_mode: "at_desk", currency: "USD", court_price: 20, platform_fee: 0, online_amount: 0, at_club_amount: 20, total: 20 } }),
+  matchesShown: () => true }));
+jest.mock("../lib/paymentState", () => ({ ...jest.requireActual("../lib/paymentState"), paymentBlock: async () => ({ kind: "clear" }) }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 const mockAt = new Date(Date.UTC(2030, 0, 15, 9, 0)).toISOString();   // 11:00 in Beirut
 jest.mock("expo-router", () => ({

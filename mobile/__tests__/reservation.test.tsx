@@ -33,7 +33,12 @@ void from;
 const sel = (key = "court|16:30|90", clubId = "club"): Selection => ({
   key, mode: "at_desk", clubId, clubName: "Batroun Padel", timezone: "Asia/Beirut", courtId: "court", courtName: "Padel 1",
   date: "2026-11-15", start: "2026-11-15T14:30:00.000Z", minutes: 90, price: 45,
+  quote: { v: 1, court_id: "court", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z", payment_mode: "at_desk", currency: "USD",
+    court_price: 45, platform_fee: 0, online_amount: 0, at_club_amount: 45, total: 45 },
 });
+/** reserve_quoted's answer for a booking (Main's 0130 shape); ids are uuids */
+const U = (b: string) => `${b.padEnd(8, "0")}-0000-4000-8000-000000000000`;
+const booked = (b: string) => ({ data: { result: "booked", booking_id: U(b), payment_id: null, hold_expires_at: null, replayed: false, status: "confirmed" }, error: null });
 const flush = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
 
 let clock = 1_000_000;
@@ -71,9 +76,9 @@ it("locks while the request is out: a second tap sends nothing", async () => {
   expect(view.result.current.pending?.key).toBe(sel().key);
   await act(async () => { void view.result.current.submit(sel("other|17:00|60"), "u1"); });
   expect(rpc).toHaveBeenCalledTimes(1);
-  await act(async () => { release({ data: [{ booking_id: "b1", already: false }], error: null }); });
+  await act(async () => { release(booked("b1")); });
   await flush();
-  expect(onReserved).toHaveBeenCalledWith("b1", "confirmed");
+  expect(onReserved).toHaveBeenCalledWith(U("b1"), "confirmed");
   expect(view.result.current.locked).toBe(false);
 });
 
@@ -130,11 +135,11 @@ it("no answer, and later the database has no such booking: unlocks, and trying a
   await act(async () => { await view.result.current.check(); });
   expect(view.result.current.phase).toBe("idle");
   expect(view.result.current.problem).toBe(MESSAGES.absent);
-  rpc.mockResolvedValueOnce({ data: [{ booking_id: "b8", already: false }], error: null });
+  rpc.mockResolvedValueOnce(booked("b8"));
   await act(async () => { await view.result.current.submit(sel(), "u1"); });
   await flush();
   expect(new Set(rpc.mock.calls.map((c) => c[1].p_token))).toEqual(new Set(["tok-1"]));
-  expect(onReserved).toHaveBeenCalledWith("b8", "confirmed");
+  expect(onReserved).toHaveBeenCalledWith(U("b8"), "confirmed");
 }, 15_000);
 
 it("a refusal is final, unlocks, and a different selection gets a new token", async () => {
@@ -143,7 +148,7 @@ it("a refusal is final, unlocks, and a different selection gets a new token", as
   await act(async () => { await view.result.current.submit(sel(), "u1"); });
   expect(view.result.current.phase).toBe("idle");
   expect(view.result.current.problem).toBe("That slot was just taken.");
-  rpc.mockResolvedValueOnce({ data: [{ booking_id: "b2" }], error: null });
+  rpc.mockResolvedValueOnce(booked("b2"));
   await act(async () => { await view.result.current.submit(sel("court|17:00|90"), "u1"); });
   expect(rpc.mock.calls.map((c) => c[1].p_token)).toEqual(["tok-1", "tok-2"]);
 });

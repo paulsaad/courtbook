@@ -23,6 +23,8 @@ import { createClient } from "@supabase/supabase-js";
 import { jwt, signIn, supabase } from "../journeys/localSupabase";
 import { dbRows, serviceUpdate } from "../journeys/fixtures";
 import { reserve } from "../../lib/reserve";
+import { reserveAsShown } from "../journeys/quoted";
+import { fetchQuote } from "../../lib/quote";
 import { PayController } from "../../lib/payController";
 import { paymentPost } from "../../lib/payments";
 import { rpcFor } from "../../lib/gameActions";
@@ -138,7 +140,7 @@ async function day(d: number) {
     if (at) wanted.push({ who: pick(active()), club, at });
   }
   if (wanted.length > 1) wanted.push({ ...wanted[0], who: pick(active()) });       // a second player on the same time
-  const results = await Promise.all(wanted.map((w) => reserve({ token: randomUUID(), mode: w.club === DESK ? "at_desk" : "fee_online", clubId: w.club, courtId: w.at.court, start: w.at.start, end: new Date(w.at.start.getTime() + 3600_000) }, { auth: { token: tok(w.who) } })));
+  const results = await Promise.all(wanted.map((w) => reserveAsShown({ token: randomUUID(), mode: w.club === DESK ? "at_desk" : "fee_online", clubId: w.club, courtId: w.at.court, start: w.at.start, end: new Date(w.at.start.getTime() + 3600_000) }, { auth: { token: tok(w.who) } })));
   const confirmedDesk: { who: string; booking: string }[] = [];
   for (let i = 0; i < wanted.length; i++) {
     const r = results[i], w = wanted[i];
@@ -238,7 +240,7 @@ async function stress(d: number, did: Log, inc: (k: string, n?: number) => void,
     if (at) {
       await proxyFault({ match: "rpc/book_at_desk", mode: "lose_response", count: 1 });
       const token = randomUUID();
-      const r = await reserve({ token, mode: "at_desk", clubId: DESK, courtId: at.court, start: at.start, end: end(at.start) }, { auth: { token: tok(who) } });
+      const r = await reserveAsShown({ token, mode: "at_desk", clubId: DESK, courtId: at.court, start: at.start, end: end(at.start) }, { auth: { token: tok(who) } });
       await proxyFault({ clear: true });
       const rows = await dbRows(`bookings?client_token=eq.${token}&select=id`);
       if (r.kind === "reserved" && rows.length === 1) inc("lostRecovered");
@@ -250,16 +252,15 @@ async function stress(d: number, did: Log, inc: (k: string, n?: number) => void,
   {
     const who = pick(active()), club = pick([DESK, FEE]), at = await freeStart(club, 2 + Math.floor(rnd() * 5));
     if (at) {
-      const c = as(who);
-      const { data: q } = await c.rpc("quote_price", { p_court: at.court, p_start: at.start.toISOString(), p_end: end(at.start).toISOString() });
-      const { data: fee } = await c.from("clubs").select("service_fee_usd").eq("id", club).single();
+      const seen = await fetchQuote(at.court, at.start, end(at.start), tok(who));          // what the player was shown
+      const q = seen.kind === "ok" ? seen.quote.court_price : NaN;
       const beirut = new Date(at.start.getTime() + 2 * 3600_000).toISOString().slice(11, 16);
       const { data: rule, error: re } = await service().from("price_rules").insert({ club_id: club, court_id: at.court, start_time: beirut, end_time: new Date(at.start.getTime() + 2 * 3600_000 + 3600_000).toISOString().slice(11, 16), price_usd: Number(q) + 7, label: `Sim change ${d}` }).select("id").single();
       if (re) err(`S2 rule: ${re.message}`);
       else {
         const r = await reserve({ token: randomUUID(), mode: club === DESK ? "at_desk" : "fee_online", clubId: club, courtId: at.court, start: at.start, end: end(at.start),
-          expected: { price: Number(q), fee: club === FEE ? Number((fee as { service_fee_usd: number }).service_fee_usd) : null } }, { auth: { token: tok(who) } });
-        if (r.kind === "price_changed" && r.now.price === Number(q) + 7) { inc("priceRefused"); refusedAtPrice.push({ who, court: at.court, start: at.start.toISOString() }); }
+          quote: seen.kind === "ok" ? seen.quote : null }, { auth: { token: tok(who) } });
+        if (r.kind === "price_changed" && r.quote.court_price === Number(q) + 7) { inc("priceRefused"); refusedAtPrice.push({ who, court: at.court, start: at.start.toISOString() }); }
         else if (r.kind !== "refused") err(`S2 price change: ${r.kind}`);
         await service().from("price_rules").delete().eq("id", (rule as { id: string }).id);
       }
@@ -270,7 +271,7 @@ async function stress(d: number, did: Log, inc: (k: string, n?: number) => void,
   for (const late of [false, true]) {
     const who = pick(active()), at = await freeStart(FEE, 1 + Math.floor(rnd() * 6));
     if (!at) continue;
-    const r = await reserve({ token: randomUUID(), mode: "fee_online", clubId: FEE, courtId: at.court, start: at.start, end: end(at.start) }, { auth: { token: tok(who) } });
+    const r = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: FEE, courtId: at.court, start: at.start, end: end(at.start) }, { auth: { token: tok(who) } });
     if (r.kind !== "reserved") { inc("refused"); continue; }
     signIn(who);
     const s = await phone(who).start(who, r.value.bookingId, r.value.paymentId!);
@@ -417,7 +418,7 @@ const CHECKS: Check[] = [
     for (const p of closed) {
       const at = await freeStart(DESK, 5);
       if (!at) continue;
-      const r = await reserve({ token: randomUUID(), mode: "at_desk", clubId: DESK, courtId: at.court, start: at.start, end: new Date(at.start.getTime() + 3600_000) }, { auth: { token: tok(p) } });
+      const r = await reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId: DESK, courtId: at.court, start: at.start, end: new Date(at.start.getTime() + 3600_000) }, { auth: { token: tok(p) } });
       if (r.kind === "reserved") return `closed account ${p} booked ${r.value.bookingId}`;
     }
     return null;

@@ -6,8 +6,8 @@ import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
 import { __setFaultsAvailableForTests, currentFault, faultsAvailable, setFault, withLookupFault, withReserveFault } from "../lib/testFaults";
 import { PendingReservations, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
 
-const a: Attempt = { token: "tok-1", mode: "at_desk", clubId: "club", courtId: "court", start: new Date("2026-11-15T14:30:00Z"), end: new Date("2026-11-15T16:00:00Z") };
-const booked: ReserveResult = { kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } };
+const a: Attempt = { token: "tok-1", mode: "at_desk", clubId: "club", courtId: "court", start: new Date("2026-11-15T14:30:00Z"), end: new Date("2026-11-15T16:00:00Z"), quote: null };
+const booked: ReserveResult = { kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null } };
 
 afterEach(() => { __setFaultsAvailableForTests(true); setFault("off"); });
 
@@ -56,7 +56,7 @@ describe("test faults", () => {
     const sent: string[] = [];
     const deps: Deps = {
       storage: { getItem: async (k) => disk.get(k) ?? null, setItem: async (k, v) => { disk.set(k, v); }, removeItem: async (k) => { disk.delete(k); } },
-      reserve: (x) => withReserveFault(async (y) => { sent.push(y.token); db.set(y.token, db.get(y.token) ?? `b-${db.size + 1}`); return { kind: "reserved", value: { bookingId: db.get(y.token)!, paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }; }, x),
+      reserve: (x) => withReserveFault(async (y) => { sent.push(y.token); db.set(y.token, db.get(y.token) ?? `b-${db.size + 1}`); return { kind: "reserved", value: { bookingId: db.get(y.token)!, paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null } }; }, x),
       lookup: (t) => withLookupFault(async (u) => (db.has(u) ? { kind: "found", bookingId: db.get(u)!, status: "confirmed" } : { kind: "absent" }), t),
       newAttempt: (x) => ({ ...x, token: "tok-1" }),
       session: async () => ({ userId: "u1", token: "jwt-u1" }),
