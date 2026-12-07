@@ -111,4 +111,4 @@ The 33 "other verdict changes" are the new functions of 0127–0130, which do no
 
 ## 6. Tree
 
-Integrated head: see the PR. The migration file hashes are in `080-RELEASE-7DEC.md`.
+Integrated head 62ed6a1a (tree 79974e0cd3cc). The documents commit changes no code or test. The migration file hashes are in `080-RELEASE-7DEC.md`.
