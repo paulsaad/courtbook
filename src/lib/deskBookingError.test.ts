@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { deskBookingErrorText, friendlyError } from "./types";
+import { deskBookingErrorText } from "./deskErrors";
+import { friendlyError } from "./types";
 
 // M1 (0125): club_cancel_booking answers not_found both for a missing booking and for one at a club the caller does not
 // staff. The desk must not show the payment-hold wording of the generic not_found.
