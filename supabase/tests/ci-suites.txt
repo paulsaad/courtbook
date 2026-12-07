@@ -80,3 +80,5 @@ price/price_controls.sh
 price/price_undo.sh
 # WS10: the Google Cloud read-only check (offline, fake gcloud)
 tools/gcloud_readonly.sh
+# 0128 desk walk-in request ids: the 7 reproductions of #319 and the request lifecycle
+desk/walkin_requests.sh

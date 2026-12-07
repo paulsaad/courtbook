@@ -18,7 +18,7 @@ type Q = { eq: (c: string, v: unknown) => Q; maybeSingle: () => PromiseLike<Res>
  */
 export type Reader = {
   from: (t: "blocks") => { select: (c: string) => Q };
-  rpc: (fn: "desk_booking" | "desk_walk_in_landed", args: Record<string, unknown>) => PromiseLike<Res>;
+  rpc: (fn: "desk_booking" | "desk_walk_in_landed" | "desk_request_outcome", args: Record<string, unknown>) => PromiseLike<Res>;
 };
 
 const one = async (q: Q): Promise<boolean | null> => {
