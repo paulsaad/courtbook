@@ -76,6 +76,13 @@ async function act(page, action) {
   if (action === "slot" || action === "reserve") {
     // a free evening time when there is one (the grid scrolls to it), otherwise the first free time
     const free = page.locator('button[aria-label$=", free"]');
+    // 8 Dec: late in Beirut's evening today has no free time left (every slot has passed), and the run timed out
+    // waiting for one: the grid then shows tomorrow (?date=), which always has free times
+    if (!(await free.count())) {
+      const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(new Date(Date.now() + 86400000));
+      await page.goto(`${page.url().split("?")[0]}?date=${tomorrow}`, { waitUntil: "networkidle", timeout: 45000 });
+      await page.waitForTimeout(500);
+    }
     const evening = page.locator('button[aria-label*=", 19:00, free"], button[aria-label*=", 20:00, free"]');
     await ((await evening.count()) ? evening.first() : free.first()).click();
     await page.getByRole("dialog", { name: "Book this time" }).waitFor();
