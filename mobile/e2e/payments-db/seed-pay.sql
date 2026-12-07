@@ -50,3 +50,14 @@ update profiles set name = 'Synthetic Payer E' || right(id::text, 1), rules_acce
 insert into auth.users (id, phone) select ('aa000000-0000-4000-8000-0000000000a' || n)::uuid, '+9617100016' || n from generate_series(1, 9) n;
 update profiles set name = 'Synthetic Phone A' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
  where id::text ~ '^aa000000-0000-4000-8000-0000000000a[1-9]$';
+-- WS4 booking-safety stress (overnight 7→8 Dec): its own pay-at-club club (4 courts, 30-day window, the maximum upcoming cap of 20 per player)
+-- spread over 24 players so the cap never hides a race), staffed by Synthetic Fee Staff, and 24 players S01–S24 with nothing booked
+insert into clubs (id, name, slug, payment_mode, timezone, cancel_cutoff_hours, max_upcoming_bookings)
+  values ('dd000000-0000-4000-8000-0000000000dd', 'Synthetic Stress Club', 'synthetic-stress', 'at_desk', 'Asia/Beirut', 6, 20);
+update clubs set booking_window_days = 30 where id = 'dd000000-0000-4000-8000-0000000000dd';
+insert into courts (id, club_id, name, sport) select ('dd' || n || '00000-0000-4000-8000-0000000000dd')::uuid, 'dd000000-0000-4000-8000-0000000000dd', 'Stress Court ' || n, 'padel' from generate_series(1, 4) n;
+insert into price_rules (club_id, start_time, end_time, price_usd, label) values ('dd000000-0000-4000-8000-0000000000dd', '06:00', '23:00', 30, 'Stress all day');
+insert into club_staff (club_id, profile_id) values ('dd000000-0000-4000-8000-0000000000dd', 'd9000000-0000-4000-8000-0000000000d9');
+insert into auth.users (id, phone) select ('cc0000' || lpad(n::text, 2, '0') || '-0000-4000-8000-0000000000cc')::uuid, '+961710002' || lpad(n::text, 2, '0') from generate_series(1, 24) n;
+update profiles set name = 'Synthetic Stress ' || substr(id::text, 5, 2), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
+ where id::text ~ '^cc0000[0-9]{2}-0000-4000-8000-0000000000cc$';

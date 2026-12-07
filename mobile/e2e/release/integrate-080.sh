@@ -13,7 +13,14 @@ log=e2e/journeys/out/integrate-$stage; mkdir -p "$log"
 rows=(); bad=0
 row() { rows+=("$(printf '%-34s %-8s %s' "$1" "$2" "$3")"); [ "$2" = PASS ] || [ "$2" = CAUGHT ] || bad=1; }
 # the suites' own SKIPPED lines, with their reason (the journey's name says what it needs), into the summary
-skips() { grep '^SKIPPED' "$1" | cut -c9-120 | sed 's/^/    skipped: /'; }
+# WS17 (overnight 7→8 Dec): every skip is classified. NOT-APPLICABLE: the test proves how the app behaves on a server
+# WITHOUT an interface ("a server without …"); on a stage that has it, it cannot run and is expected not to, and it does
+# not block. Every other skip is a missing prerequisite: BLOCKED (a mandatory test that did not run).
+NA='server (without|WITHOUT)'
+skips() { grep '^SKIPPED' "$1" | cut -c9- | while IFS= read -r t; do
+  if echo "$t" | grep -qE "$NA"; then echo "    skipped (not applicable, expected, not blocking): ${t:0:110}"
+  else echo "    skipped (BLOCKED: prerequisite missing on this stage, blocks candidate 7): ${t:0:110}"; fi; done; }
+blocking_skips() { grep '^SKIPPED' "$1" | grep -cvE "$NA"; }
 count() { grep -E "^stage .*: [0-9]+ passed" "$1" | tail -1 | sed -E 's/^stage [^:]*: //'; }
 
 python3 - "$stage" <<'PY' || { echo "no such stage"; exit 2; }
@@ -37,14 +44,17 @@ row "unit (jest)" $([ $rc = 0 ] && echo PASS || echo FAIL) "$(grep -E '^Tests:' 
 
 # 2. every app journey, booking and price acceptance included; availability (AV-1..AV-6); photo lifecycle; a11y
 bash e2e/journeys/run.sh "$stage" >"$log/journeys.log" 2>&1; rc=$?
-sk=$(grep -c '^SKIPPED' "$log/journeys.log"); row "app journeys" $([ $rc = 0 ] && { [ "$sk" -le 1 ] && echo PASS || echo BLOCKED; } || echo FAIL) "$(count "$log/journeys.log")"
-# 3. the integrated payment suite (website engine + fake gateway), commercial journeys, simulation seed 7
-bash e2e/payments-db/run.sh "$stage" >"$log/payments.log" 2>&1; rc=$?
-sk=$(grep -c '^SKIPPED' "$log/payments.log"); row "payments + commercial" $([ $rc = 0 ] && { [ "$sk" -le 1 ] && echo PASS || echo BLOCKED; } || echo FAIL) "$(count "$log/payments.log")"
-# 4. pilot simulations, more seeds
+sk=$(blocking_skips "$log/journeys.log"); row "app journeys" $([ $rc = 0 ] && { [ "$sk" -eq 0 ] && echo PASS || echo BLOCKED; } || echo FAIL) "$(count "$log/journeys.log")"
+# 3. the integrated payment suite (website engine + fake gateway): payments, commercial, recovery concurrency (WS2),
+#    booking-safety stress (WS4) and the pilot simulation, all at seed 7
+STRESS_SEED=7 bash e2e/payments-db/run.sh "$stage" >"$log/payments.log" 2>&1; rc=$?
+sk=$(blocking_skips "$log/payments.log"); row "payments+commercial+recovery+stress" $([ $rc = 0 ] && { [ "$sk" -eq 0 ] && echo PASS || echo BLOCKED; } || echo FAIL) "$(count "$log/payments.log"); $(grep -o 'STRESS seed=.*' "$log/payments.log" | head -1 | cut -c1-90)"
+# 4. pilot simulations and booking-safety stress, the other agreed seeds (seed 7 ran in step 3)
 for cfg in "42 5" "1001 6"; do set -- $cfg
   SIM_SEED=$1 SIM_DAYS=$2 bash e2e/payments-db/run.sh "$stage" --testPathPatterns pilot-sim >"$log/sim-$1.log" 2>&1; rc=$?
   row "simulation seed $1 ($2 days)" $([ $rc = 0 ] && echo PASS || echo FAIL) "$(count "$log/sim-$1.log")"
+  STRESS_SEED=$1 bash e2e/payments-db/run.sh "$stage" --testPathPatterns stress >"$log/stress-$1.log" 2>&1; rc=$?
+  row "stress seed $1" $([ $rc = 0 ] && echo PASS || echo FAIL) "$(grep -o 'STRESS seed=.*' "$log/stress-$1.log" | head -1 | cut -c1-100)"
 done
 # 5. device starting states (local)
 bash e2e/device-states/selftest.sh "$stage" >"$log/states.log" 2>&1 && row "device states selftest" PASS "$(grep -c '^PASS' "$log/states.log") checks" || row "device states selftest" FAIL "$log/states.log"
@@ -59,7 +69,7 @@ PERF_SET=1 bash e2e/perf/run.sh 500 integrate "$stage" >"$log/perf.log" 2>&1 && 
 python3 - "$stage" <<'PY'
 import json, sys
 p = "e2e/db/pins.json"; d = json.load(open(p)); s = sys.argv[1]
-for name, f in [("price", "price-check-broken"), ("payment-state", "payment-state-broken"), ("same-payment", "same-payment-broken"), ("ownership", "ownership-broken")]:
+for name, f in [("price", "price-check-broken"), ("payment-state", "payment-state-broken"), ("same-payment", "same-payment-broken"), ("ownership", "ownership-broken"), ("overlap", "overlap-broken")]:
     d["stages"][f"control-{name}-{s}"] = d["stages"][s] + [{"file": f"mobile/e2e/db/controls/{f}.control.sql", "local": True, "pr": "negative control"}]
 open(p, "w").write(json.dumps(d, indent=2) + "\n")
 PY
@@ -76,6 +86,9 @@ if [[ ",$CAPS," == *",0132,"* ]]; then
 else row "control: payment-state" SKIPPED "no payment-state function on this stage (nothing to break)"
      row "control: same-payment" SKIPPED "no payment-state function on this stage (nothing to break)"; fi
 ctl ownership "S-" bash e2e/journeys/run.sh "control-ownership-$stage" e2e/journeys/security.journey.tsx
+# WS4: the stress suite's own audit must catch a removed double-booking guard and a removed accepted-price check
+ctl overlap "ST-" bash -c "STRESS_SEED=7 bash e2e/payments-db/run.sh control-overlap-$stage --testPathPatterns stress"
+ctl stress-price "ST-" bash -c "STRESS_SEED=7 bash e2e/payments-db/run.sh control-price-$stage --testPathPatterns stress"
 git checkout -q -- e2e/db/pins.json 2>/dev/null || true
 
 # 8. the native release manifest: the working tree is the reviewed candidate, for its profile and backend
