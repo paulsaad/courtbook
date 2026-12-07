@@ -17,8 +17,9 @@ echo "$out" | grep -qE "^(FAIL|psql)|ERROR" && status=FAIL
 
 echo "== mutation checks (each mutant must make the suite fail)"
 # Each mutant changes ONE function as its latest migration defines it (or runs one statement), in a scratch copy.
-# X1 and X2 (8 Dec): record_attempt_result and hold_slot are now defined last by 0132 (before: 0108 and 0105 were named
-# here although 0109 and 0110 had replaced them, so those mutants loaded an outdated body as well as the mutation).
+# X1, X2, X6 (8 Dec): record_attempt_result is defined last by 0132, hold_slot's and book_at_desk's bodies by 0133 (the
+# cores). Before, 0108, 0105 and 0053 were named here although 0109, 0110 and 0093 had replaced them, so those mutants
+# loaded an outdated body as well as the mutation.
 T=courtbook_opt_mut
 fresh() { $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null || { echo "could not make the scratch copy"; exit 2; }; }
 trap '$PSQL -q -d postgres -c "drop database if exists courtbook_opt_mut" >/dev/null 2>&1' EXIT
@@ -29,7 +30,7 @@ MUTANTS=(
   "X3 a real club may take fees online with no provider|supabase/migrations/0105_fee_online_payments.sql|set_club_payment_mode|    raise exception 'payments_not_configured';|    null;"
   "X4 new clubs default to online fees|||alter table clubs alter column payment_mode set default 'fee_online';|"
   "X5 the readiness check needs an online provider|supabase/migrations/0089_publish_needs_map_point.sql|club_readiness_rows|  item := 'payment'; ok := c.payment_mode = 'at_desk' or c.is_demo;|  item := 'payment'; ok := c.payment_mode = 'fee_online' or c.is_demo;"
-  "X6 a desk booking also opens a payment|supabase/migrations/0053_at_desk_review_2.sql|book_at_desk|  values (v_id, v_club, p_court, v_player, p_start, p_end, 'confirmed', 'app', v_player, v_price, 0, p_token);|  values (v_id, v_club, p_court, v_player, p_start, p_end, 'confirmed', 'app', v_player, v_price, 0, p_token);\n  insert into payments (booking_id, club_id, provider, kind, amount_usd, fee_usd, total_usd, status) values (v_id, v_club, 'simulated', 'full', v_price, 0, v_price, 'paid');"
+  "X6 a desk booking also opens a payment|supabase/migrations/0133_legacy_booking_expand.sql|book_at_desk_core|  values (v_id, v_club, p_court, v_player, p_start, p_end, 'confirmed', 'app', v_player, v_price, 0, p_token);|  values (v_id, v_club, p_court, v_player, p_start, p_end, 'confirmed', 'app', v_player, v_price, 0, p_token);\n  insert into payments (booking_id, club_id, provider, kind, amount_usd, fee_usd, total_usd, status) values (v_id, v_club, 'simulated', 'full', v_price, 0, v_price, 'paid');"
 )
 caught=0; total=0
 for m in "${MUTANTS[@]}"; do
