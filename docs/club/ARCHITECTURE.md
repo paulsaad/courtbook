@@ -312,3 +312,145 @@ Numbers assume 0127 is the next free number after 0.8.0. Each step needs its own
 - Refunds are decided with `least(recorded, club's current)`, so a later change can only help a player who has already booked.
 - This is safe for every installed app, because none of them shows a cutoff more generous than the one applied.
 - Tests: 13/13. The control reproduces today's retroactive loss.
+
+---
+
+# Addendum, 7 Dec campaign §8–§11 (prototype extended, `test.sql` 130/130, races 23/23, 5 controls caught)
+
+## A. Why 38, 33 and 15 differ (they count different things)
+
+| Count | What it counts | Source |
+|---|---|---|
+| **41** functions gated today | 34 functions whose body calls `is_staff_of` (33 + `assert_club_editor` itself), plus 7 that go through `assert_club_editor(_as)`: `set_club_venue`, `set_club_image`, `add_club_gallery`, `remove_club_media`, `reorder_club_gallery`, `set_gallery_caption`, `record_media_orphan` | catalogue query, candidate 2 |
+| **33** in the rewrite map | the 34 above minus `assert_club_editor`, which is redefined as `require_club_rank(club, 2)`. The 7 media/venue functions therefore follow it without a rewrite | `rewrite.sql` `rank_map` |
+| **15** policies on 9 tables | `availability_rules`/`availability_exceptions` read, `blocks` read and delete, `club_payouts` read ×2 (S5 duplicate), `club_staff` read, `coach_clubs` read, `courts` insert/update/delete, `matches` read, `price_rules` insert/update/delete | `pg_policies` |
+| **38** operations | what a person does (inventory rows). One operation may use several functions (the calendar: 4 desk reads + the blocks policy), only a policy (block removal: direct DELETE), an admin-only path (#24 payment mode, #33 publish), a path not built yet (#15, #16, #19: reception money), or a new function (#29–#32, #34: staff administration, transfer, log) | §3 |
+
+**Completeness is checked mechanically.** After the rewrite no function except `is_staff_of` itself, and no policy, still uses `is_staff_of` (Z1, Z2). Every staff gate is therefore covered by a rank.
+
+## B. Final role-permission matrix (all six actors)
+
+| Operation group | Visitor | Player | Receptionist | Manager | Owner | MatchSlot admin |
+|---|---|---|---|---|---|---|
+| Club and court discovery, availability, prices | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Own bookings, payments, cancellations | — | ✔ own only (M1) | ✔ own only | ✔ own only | ✔ own only | ✔ own only (support reads: logged) |
+| Desk: calendar, walk-ins, moves, cancellations, blocks, no-shows, guest contact, payment status | — | — | ✔ | ✔ | ✔ | ✔ logged (`admin_access`, `m1_admin_support`) |
+| Close for a period | — | — | — | ✔ (D1) | ✔ | ✔ logged |
+| Courts, prices, hours, booking rules, club info, photos, public contact, coaches | — | — | — | ✔ | ✔ | ✔ logged |
+| Cancellation cutoff | — | — | — | ✔ after #323 (D2) | ✔ | ✔ logged |
+| Financial reports, payments list and CSV, balances, payouts | — | — | — | — | ✔ | ✔ (admin pages) |
+| Refund settlement; reception-money corrections of others; waive | — | — | — | — | ✔ | ✔ logged |
+| Invite / remove receptionists | — | — | — | ✔ | ✔ | ✔ logged |
+| Invite / remove managers; change roles | — | — | — | — | ✔ | ✔ logged |
+| Ownership transfer | — | accept if named | accept if named | accept if named | request, cancel | approve or refuse (reason required) |
+| Owner recovery or first owner | — | — | — | — | — | ✔ `admin_set_club_owner`, reason required, logged |
+| Access log | — | — | — | — | ✔ (by name) | ✔ |
+| Payment mode, service fee, publish/unpublish, verification, moderation | — | — | — | — | — | ✔ |
+| Leave the club | — | — | ✔ | ✔ | ✔ unless last owner | — |
+
+**Rule for sensitive operations.** Every write above is one database function. It checks the rank with `club_can` in its own transaction, so hiding a button is never the control.
+- The exceptions are the direct table writes in §D, which RLS checks per statement.
+
+## C. Decisions D1–D6: recommendation, alternative, implication
+
+| # | Recommendation | Alternative | Implication of the recommendation |
+|---|---|---|---|
+| D1 managers close for a period | **Yes** | owners only | `close_club` blocks free time and refuses if bookings exist, so no money moves; a manager covers the day-to-day |
+| D2 cutoff for managers | **Yes, once #323 is merged** | owner only | without #323, raising the cutoff retroactively removes refunds; with it, a change can only help existing bookings |
+| D3 inviter confirms the person | **Yes** | bind at acceptance (forwarded links work for whoever opens them first) | one extra tap per new staff member; the only reliable binding for Apple relay and phone accounts (§E) |
+| D4 admin reads outside the desk not logged per call | **Accept** | log every admin read (a stable function cannot write; would need volatile reads) | admin changes and desk reads are logged; report reads by admins are not |
+| D5 transfer ends the previous owner's open invitations | **Yes** (implemented: T17b) | keep them | no access granted later in the old owner's name |
+| D6 courts and prices by direct table writes | **Move to RPCs in C1** (changed from 6 Dec, see §D) | keep RLS | about one day of work; gives audit and race-free revocation |
+
+## D. Direct table writes for courts and prices: assessment
+
+| Concern | Direct write under RLS (today) | Function with `club_can` |
+|---|---|---|
+| Authorization | correct per statement (`club_rank_at_least`, R12–R14, X7) | correct, the same rank |
+| Revocation race | a statement that began before a removal committed can commit just after it (milliseconds, one statement) | **ordered**: the removal waits (C1, C3) |
+| Audit | **none**: no actor or before/after on `courts` or `price_rules` | each change logged with actor, before and after |
+| Validation | spread over CHECK constraints and triggers; partial edits possible (a court renamed without its prices) | one place; several rows in one transaction (bulk §21) |
+| Concurrency with bookings | courts deactivation races are covered by an existing trigger (`court_deactivation_race.sh`) | same trigger, unchanged |
+
+**Conclusion.** The weakness is **audit, not authorization**. Prices change money, so an owner must be able to see who changed a price. Recommendation: `set_court(…)`, `deactivate_court(…)` and `set_price_rules(court, rules[])` (rank 2, logged), and revoke the direct `insert/update/delete` grants in the same migration (0128+ roles step).
+
+## E. Invitations (§9), every case
+
+| Case | Behaviour | Check |
+|---|---|---|
+| Owner invites manager; owner or manager invites receptionist | allowed; a manager inviting a manager is refused | I1, I16, M10 |
+| Duplicate invitation (two links for one person) | harmless: the second becomes `already_member` once the first is confirmed | I19 |
+| Expired | refused after 72 h; confirmation allowed up to 7 days after expiry, then refused | I15 |
+| Revoked | refused | I17, I18 |
+| Accepted twice | the same account: harmless; another account: refused | I5, I6 |
+| Forwarded, or the wrong account accepts | the inviter sees the accepting account and refuses it; the link is dead | I12–I14 |
+| Existing staff invited again | `already_member`; roles change through `club_set_role` | I19 |
+| Inviter loses rights before acceptance | their confirmation is refused; an owner can still confirm | I22, I22b |
+| Ownership transfer with invitations pending | the previous owner's open invitations are revoked | T17b |
+| Multiple clubs | independent: one account can be a receptionist at A and a manager at B | I23, MC1–MC4 |
+| Google, Apple, Apple private relay, phone | the binding is the **account** (`auth.uid()`), never an e-mail; confirmation shows name, sign-in method, masked contact and account age | I3, I8 (design §5) |
+| Deleted or closing account | accept: `account_closing`; confirm: `account_closing` | I24 |
+| Secrets | the token is shown once and only its SHA-256 is stored (built-in `sha256`, no extension); the log has no token or hash column and no token value | I2, I25, I25b |
+| Access before confirmation | none | I4 |
+
+**Owner's view (plain words), Settings → Staff:**
+1. **Add staff:** choose *Receptionist* or *Manager* and type a note ("Rami, evenings"). MatchSlot shows a link to send by WhatsApp. It works once, for 3 days.
+2. **Waiting for you:** "Rami Haddad (signed in with Apple, phone ••• 21, account 2 days old) accepted your link for **Receptionist**." Buttons: **Yes, that's Rami** / **No, not this person**.
+3. **Team:** the list with each person's role, plus **Change role** and **Remove**.
+
+## F. Ownership transfer (§10), every case
+
+| Case | Behaviour | Check |
+|---|---|---|
+| To an existing manager | request → accept → admin approves with a reason → atomic | T1–T9 |
+| To a newly invited person | invite (manager), accept, confirm, then transfer. One identity flow | T18 path = I1–I9 + T1–T9 |
+| Cancellation | by the requester, the recipient or an admin | T15, T15b |
+| Expiry | 7 days; the expired transfer is closed and logged, and a new request is allowed | T16, T16b |
+| Concurrent requests | one open transfer per club (unique index) | T2 |
+| Recipient removed meanwhile | approval closes it as `stale` (not left open) | T13 |
+| Either account deleted | owners and staff cannot start an account deletion (`staff_role`); a closing account cannot be confirmed or assigned | I24, R-rules |
+| Last owner | cannot leave or be removed (commit-time check) | O5 |
+| Previous owner afterwards | manager, removed, or co-owner (`keep_previous_as`) | T9, T17 |
+| Previous owner's open invitations | revoked | T17b |
+| Immediate enforcement, stale sessions | the next call with the same sign-in sees the new role | T10, T17c, V2–V7 |
+| Concurrent booking operations | approval does not wait on reports, and bookings never wait on roles | C5, C6 |
+
+**Recovery.**
+- An active club always has an owner (commit-time check).
+- If the only owner loses access (lost phone, left the business), a MatchSlot admin runs `admin_set_club_owner(club, person, reason)`.
+  - It requires a reason; it removes no one; it refuses a closing account.
+  - It is written to the club's own log with the role before (R1–R3).
+  - Nothing bypasses this path silently. The prototype offers no direct `club_staff` writes to clients (R18).
+
+## G. Staff audit trail (§11)
+
+**Record** (`club_access_log`): time, actor, actor's rank (owner, manager, receptionist, admin, system), club, subject, action, role before and after, reference (invitation or transfer), reason, `request_id` and `origin`.
+- `request_id` is the caller's `x-request-id` when it is a UUID (correlation, L5).
+- `origin` is `app`, `admin` or `system` (L5b).
+
+**No personal data is copied into the log.** People are ids, and names are joined at read time, so a deleted account shows as "(closed account)" (L6).
+
+**Who reads it.**
+- Owners, through `club_access_log_list(club, limit, before)`: by name, newest first, 50 per page, at most 200 (L1).
+- Admins, through admin tools.
+- Managers, receptionists and other clubs are refused (L2).
+- Nobody reads the table directly (R16).
+
+**Integrity.**
+- No client can insert (L3) or read directly.
+- UPDATE and DELETE are refused for **every** role by a trigger, including the table owner (A3, A4).
+- A rolled-back change leaves no log row (L4): the row is written in the change's own transaction.
+
+**Trust boundary.**
+- A database superuser can disable the trigger; the application roles cannot.
+- Tamper evidence beyond the database would need an external copy: daily export to storage with a hash chain. That is proposed, not built.
+
+**Volume and retention.**
+- At 200,046 rows, an owner's page of 50 answers in milliseconds (`club_id, at` index; L7).
+- Proposal: keep 24 months online. After that, monthly export to cold storage, then delete through a maintenance function that is itself logged as a `system` row. Paul's decision.
+
+**Views planned for the owner's screen:**
+- "Team changes": role changes, joins and removals.
+- "MatchSlot support access": admin actions, grouped by day.
+- "Transfers".
+- A raw event list only on request.
