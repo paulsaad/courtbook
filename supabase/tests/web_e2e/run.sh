@@ -81,7 +81,7 @@ WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
 export WEB_URL=http://127.0.0.1:$PORT
 fail=0
-for j in ${JOURNEYS:-staff_calendar player_booking courts_list games read_rules admin_layout price_acceptance}; do
+for j in ${JOURNEYS:-staff_calendar player_booking courts_list games read_rules admin_layout price_acceptance route_access}; do
   echo "== $j"
   node "supabase/tests/web_e2e/$j.mjs" || fail=1
 done
@@ -95,7 +95,18 @@ control() {   # journey, function to take away, step that must fail (a fresh new
   if [ $crc != 0 ] && echo "$out" | grep -q "^FAIL $3 "; then echo "CONTROL $1: caught"
   else echo "CONTROL $1 NOT CAUGHT: the journey did not fail at $3 without $2"; exit 1; fi
 }
+control_sql() {   # journey, SQL that opens a hole in the scratch database, pattern of the FAIL line that must appear
+  $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 -c "$2" >/dev/null || { echo "control setup failed"; exit 2; }
+  $PSQL -q -d "$API_DB" -c "notify pgrst, 'reload schema'" >/dev/null; sleep 1
+  echo "== CONTROL $1: $2"
+  out=$(ROUTE_DAY=9 node "supabase/tests/web_e2e/$1.mjs" 2>&1); crc=$?
+  echo "$out" | grep -E "^(FAIL|summary)" | head -4
+  if [ $crc != 0 ] && echo "$out" | grep -qE "^FAIL $3"; then echo "CONTROL $1: caught"; else echo "CONTROL $1 NOT CAUGHT"; exit 1; fi
+}
 if [ "${WITH_CONTROL:-}" = 1 ]; then
+  # a privilege change: another player becomes an admin (as a broken profile update would allow): the matrix must see it
+  # (an RLS hole on bookings alone is NOT visible there: the booking page also filters on the signed-in player, by design)
+  control_sql route_access "update profiles set roles = '{player,admin}' where id = 'e2e00000-0000-4000-8000-000000000005'" "/admin as other"
   control staff_calendar staff_book S2a
   control player_booking reserve_quoted P4a     # 0130: the website books through reserve_quoted (book_at_desk inside it)
   control games join_match G2
