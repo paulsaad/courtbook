@@ -3,7 +3,7 @@ import { ChunkedSecureStore } from "./secureStorage";
 import { recoverFromAuthFailure } from "./authRecovery";
 import { supabase } from "./supabase";
 import { withLookupFault, withReserveFault } from "./testFaults";
-import { CALL_TIMEOUT_MS, RESERVE_ATTEMPTS, RESERVE_WAITS_MS, findByToken, newAttempt, reserve, type Attempt, type Lookup, type ReserveResult } from "./reserve";
+import { CALL_TIMEOUT_MS, RESERVE_ATTEMPTS, RESERVE_WAITS_MS, findByToken, newAttempt, reserve, type Attempt, type Expect, type Lookup, type ReserveResult } from "./reserve";
 import { sameQuote, type Quote } from "./quote";
 
 /**
@@ -137,7 +137,7 @@ export type Deps = {
    * Reads `owner`'s own booking for the token, as `owner`: with owner's token and filtered to owner's bookings
    * (review of #197, round 4). When the stored session is not owner's, nothing is read: { kind: "not-asked" }.
    */
-  lookup: (token: string, owner: string) => Promise<Lookup | NotAsked>;
+  lookup: (token: string, owner: string, expect?: Expect) => Promise<Lookup | NotAsked>;
   newAttempt: (a: Omit<Attempt, "token">) => Attempt;
   isOnline: () => boolean;
   now: () => number;
@@ -347,7 +347,7 @@ export class PendingReservations {
     this.set({ phase: "checking", note: MESSAGES.checking });
     // The read goes out only as the attempt's owner (review of #197, round 4): "not booked" can only ever come from
     // the owner's own bookings, read with the owner's own token.
-    const r = await this.deps.lookup(p.token, o.userId);
+    const r = await this.deps.lookup(p.token, o.userId, { clubId: p.clubId, start: p.start, end: p.end, quote: p.sel.quote ?? null });
     this.release(o);
     // Another epoch, or another attempt by now: this answer is not applied (the record stays for its owner).
     if (!this.live(o) || this.mine()?.token !== p.token) return;
@@ -469,12 +469,12 @@ export class PendingReservations {
  */
 export function ownerBoundLookup(
   session: () => Promise<Authorized | null>,
-  find: (token: string, auth: Authorized) => Promise<Lookup>,
-): (token: string, owner: string) => Promise<Lookup | NotAsked> {
-  return async (token, owner) => {
+  find: (token: string, auth: Authorized, expect?: Expect) => Promise<Lookup>,
+): (token: string, owner: string, expect?: Expect) => Promise<Lookup | NotAsked> {
+  return async (token, owner, expect) => {
     const auth = await session().catch(() => null);
     if (!auth || auth.userId !== owner || !auth.token) return { kind: "not-asked" };
-    return find(token, auth);
+    return find(token, auth, expect);
   };
 }
 
@@ -488,7 +488,7 @@ export const realDeps: Deps = {
   // Test builds can drop connections on purpose (Profile → Test tools); production passes straight through.
   reserve: (a, auth) => withReserveFault((x) => reserve(x, { auth }), a),
   session: realSession,
-  lookup: (token, owner) => ownerBoundLookup(realSession, (t, auth) => withLookupFault((x) => findByToken(x, auth), t))(token, owner),
+  lookup: (token, owner, expect) => ownerBoundLookup(realSession, (t, auth, e) => withLookupFault((x) => findByToken(x, auth, e), t))(token, owner, expect),
   newAttempt,
   isOnline: () => connectivity.reachableNow(), // strict: never waits for the display's foreground grace
   now: () => Date.now(),

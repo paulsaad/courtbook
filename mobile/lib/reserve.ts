@@ -1,7 +1,7 @@
 import * as Crypto from "expo-crypto";
 import { supabase } from "./supabase";
 import { classify, type Failure } from "./errors";
-import { fetchMyBookingByToken } from "./myBookings";
+import { fetchMyBooking, fetchMyBookingByToken } from "./myBookings";
 import { BOOKING_UNAVAILABLE, parseQuote, sameQuote, type Quote } from "./quote";
 
 /** The recorded amounts are the accepted ones (a $0 fee at a fee_online club is recorded with no payment row: reads back as at_desk). */
@@ -189,16 +189,41 @@ export type Lookup =
  * filtered to its own bookings (player_id), never with whatever session supabase-js holds. A wrong session can then
  * never read "absent" for another account's attempt; row-level security still applies on top.
  */
-export async function findByToken(token: string, auth: { userId: string; token: string }): Promise<Lookup> {
+/** What the recovered booking must be: the reservation this token was sent for, at the amounts the player accepted. */
+export type Expect = { clubId: string; start: string; end: string; quote: Quote | null };
+
+export async function findByToken(token: string, auth: { userId: string; token: string }, expect?: Expect): Promise<Lookup> {
   // M1: through my_booking_by_token (own bookings only, server-filtered), sent with THIS account's token; the answer's
   // owner is checked as well. Any failure, including the function missing, is "unreachable": never "absent".
+  let row: { id: string; status: string } | null;
   try {
-    const row = await fetchMyBookingByToken(
+    row = await fetchMyBookingByToken(
       (a) => limited(supabase.rpc("my_booking_by_token", { p_token: a.p_token }).setHeader("Authorization", `Bearer ${auth.token}`)),
       auth.userId, token,
     );
-    return row ? { kind: "found", bookingId: row.id, status: row.status } : { kind: "absent" };
   } catch (error) {
     return classify(error).kind === "auth" ? { kind: "unreachable", auth: true } : { kind: "unreachable" };
   }
+  if (!row) return { kind: "absent" };
+  if (!expect) return { kind: "found", bookingId: row.id, status: row.status };
+  // (review of #354, WS2) a recovered booking is checked against the reservation it was sent for — club, start, end,
+  // and the court price and fee it was recorded at — before anything proceeds from it (the payment screen above all).
+  // A booking that differs, or cannot be read, is still the player's booking and is never said not to exist: it is
+  // opened on the booking screen ("unverified": the server's own details), never sent to payment.
+  try {
+    const b = await fetchMyBooking(
+      (a) => limited(supabase.rpc("my_booking", { p_booking: a.p_booking }).setHeader("Authorization", `Bearer ${auth.token}`)),
+      auth.userId, row.id,
+    );
+    return { kind: "found", bookingId: row.id, status: b && matchesExpect(b, expect) ? row.status : "unverified" };
+  } catch {
+    return { kind: "found", bookingId: row.id, status: "unverified" };
+  }
+}
+
+const cents = (n: number | null | undefined) => (n == null ? null : Math.round(n * 100));
+export function matchesExpect(b: { club_id: string; start_at: string; end_at: string; price_usd: number | null; fee_usd: number | null }, e: Expect): boolean {
+  if (b.club_id !== e.clubId || Date.parse(b.start_at) !== Date.parse(e.start) || Date.parse(b.end_at) !== Date.parse(e.end)) return false;
+  if (!e.quote) return true;
+  return cents(b.price_usd) === cents(e.quote.court_price) && (cents(b.fee_usd) ?? 0) === cents(e.quote.platform_fee);
 }

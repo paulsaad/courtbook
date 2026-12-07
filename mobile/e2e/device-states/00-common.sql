@@ -44,8 +44,12 @@ on conflict do nothing;
 -- t(day, 'HH:MM'): a time in Beirut, `day` days from today
 create or replace function pg_temp.t(d int, hm text) returns timestamptz language sql as
   $$ select ((current_date + d) + hm::time) at time zone 'Asia/Beirut' $$;
--- h(n): the whole hour n hours from now (a state "in two hours" whenever it is loaded)
-create or replace function pg_temp.h(n int) returns timestamptz language sql as $$ select date_trunc('hour', now()) + make_interval(hours => n) $$;
+-- h(n): the whole hour n hours from now (a state "in two hours" whenever it is loaded), as the START of a 1-hour slot:
+-- a slot may not cross midnight in Beirut (the clubs close 23:59), so a 23:00 start moves to 00:00 (still inside the
+-- 6 h cutoff). Callers end the slot at h(n) + 1 hour, never at h(n + 1). (Failed when loaded at 20:xx Beirut, 7 Dec.)
+create or replace function pg_temp.h(n int) returns timestamptz language sql as $$
+  select b + case when extract(hour from b at time zone 'Asia/Beirut') = 23 then interval '1 hour' else interval '0' end
+    from (select date_trunc('hour', now()) + make_interval(hours => n) b) x $$;
 -- psql macros: act as one synthetic account (as the app or the website would), then back to the loader
 \set as_da 'select set_config(''request.jwt.claims'', ''{"sub":"de00000a-0000-4000-8000-0000000000da","role":"authenticated"}'', false); set role authenticated;'
 \set as_db 'select set_config(''request.jwt.claims'', ''{"sub":"de00000b-0000-4000-8000-0000000000db","role":"authenticated"}'', false); set role authenticated;'

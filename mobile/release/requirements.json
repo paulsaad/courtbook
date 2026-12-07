@@ -2,7 +2,7 @@
   "_about": "What this native release needs from the backend, and what is known to block it. Changed by PR only. The release doctor and the release manifest read this file; nothing here is a secret.",
   "version": "0.8.0",
   "backend": {
-    "minMigration": "0126",
+    "minMigration": "0130",
     "contract": {
       "doc": "docs/notifications/CONTRACT-080.md",
       "pr": 292,
@@ -19,7 +19,9 @@
       "forget_push_device",
       "push_preferences",
       "set_push_preferences",
-      "mark_notices_read_v"
+      "mark_notices_read_v",
+      "booking_quote",
+      "reserve_quoted"
     ],
     "optional": {
       "_about": "Server changes the app uses when present and falls back without (verified on local stages; mobile/e2e/db/pins.json)",
@@ -32,29 +34,31 @@
         "pr": 325
       },
       "0129": {
-        "what": "availability API: club_slots, club_day_summary (paged), quote_prices",
-        "pr": 327
+        "what": "availability: club_day_order + club_day_summary_for (frozen listing, first three times), keyset club_day_summary before it; club_day_slots only on a server without any summary",
+        "pr": 339,
+        "sha": "d12d4d31"
       },
-      "0129+": {
-        "what": "first_starts / distinct_starts on club_day_summary (Aux proposal: e2e/db/proposals/club-day-summary-first-starts.proposal.sql)",
-        "pr": 342
+      "my_payment_state": {
+        "what": "authoritative payment state (Aux proposal 0132, not in Main's #355). Absent: the server's own rules decide (#338 S25-S29)",
+        "pr": 354
       }
-    }
+    },
+    "required_note": "0130 (#350 6371def7, integrated in #355 04723955): the app books only through reserve_quoted; without it nothing is booked."
   },
   "blockers": [
     {
       "id": "backend-on-staging",
       "category": "release-configuration",
-      "what": "Main's 0123–0129 (cand/080-2 cba52661 + 0128 #325 + 0129 #327) pass every native check locally (harness 28/28, journeys 88/88, payment journeys 18/18, pilot simulation, at stages 080c3 and 080int) but are not merged or applied to staging",
+      "what": "Main's release A (0123-0126) and B (0127-0130) from #355 04723955 pass the native suites locally (stage 080i7) but are not applied to staging; the app needs 0130 to book",
       "owner": "Main, after Paul's authorization",
-      "pr": 314
+      "pr": 355
     },
     {
-      "id": "firebase",
-      "category": "release-configuration",
-      "what": "Firebase projects (staging and production, Spark plan, FCM only) not created; project IDs not recorded in config/firebase-projects.json; FCM v1 and APNs keys not in EAS",
-      "owner": "Paul",
-      "pr": 301
+      "id": "payment-state",
+      "category": "implementation",
+      "what": "Main's authoritative payment-state implementation is not published (my_payment_state, same-payment attempts); candidate 7 waits for it",
+      "owner": "Main",
+      "pr": 350
     },
     {
       "id": "notification-icon",
@@ -73,16 +77,9 @@
     {
       "id": "app-prs-review",
       "category": "independent-review",
-      "what": "0.8.0 app work in candidate 6 awaits independent review: #313 #317 #320 (candidate 4), #329–#334 (candidate 5), #342 (availability, payment journeys, refund wording, Arabic-Indic digits, security controls)",
+      "what": "0.8.0 app work in candidate 6 awaits independent review: #313 #317 #320 (candidate 4), #329\u2013#334 (candidate 5), #342 (availability, payment journeys, refund wording, Arabic-Indic digits, security controls)",
       "owner": "reviewer",
       "pr": 329
-    },
-    {
-      "id": "availability-on-staging",
-      "category": "implementation",
-      "what": "availability API 0129 (#327) is delivered in draft and adopted by the app with fallbacks (#342); until it is on staging, the Courts list reads every club's slots (measured locally at 500 clubs: 24 MB, 15 s; with 0129: 0.24 MB). first_starts/distinct_starts requested on #327",
-      "owner": "Main",
-      "pr": 327
     },
     {
       "id": "device-acceptance",
@@ -91,5 +88,101 @@
       "owner": "Paul",
       "pr": 308
     }
-  ]
+  ],
+  "external": {
+    "_about": "External push and signing requirements, each with WHERE its status comes from. verified-local: checked by this repository's scripts; verified-remote: read from Expo/Apple/Google by a script (none: no credentials in this environment); reported-by-paul: Paul's account, not verified by a script; unverified: required, nothing reported yet; blocked: known not done. A file variable existing is never taken as proof that its content is right: the build validates the content.",
+    "items": [
+      {
+        "id": "firebase-projects",
+        "profiles": [
+          "staging",
+          "production",
+          "pilot"
+        ],
+        "provenance": "verified-local",
+        "what": "approved project IDs committed: staging matchslot-staging, live matchslot-production (config/firebase-projects.json); builds refuse any other project, package, or a service-account key"
+      },
+      {
+        "id": "firebase-android-staging-file",
+        "profiles": [
+          "staging"
+        ],
+        "provenance": "reported-by-paul",
+        "what": "EAS file variable MATCHSLOT_FIREBASE_ANDROID_STAGING, environment development, secret (google-services.json of matchslot-staging for app.matchslot.mobile.staging). Content validated only when an authorized build runs"
+      },
+      {
+        "id": "fcm-v1-staging",
+        "profiles": [
+          "staging"
+        ],
+        "provenance": "reported-by-paul",
+        "what": "FCM v1 service account matchslot-push-staging@matchslot-staging associated in Expo with app.matchslot.mobile.staging (visually verified by Paul). Role intended: Firebase Cloud Messaging API Admin (not verified)"
+      },
+      {
+        "id": "firebase-android-live-file",
+        "profiles": [
+          "production",
+          "pilot"
+        ],
+        "provenance": "reported-by-paul",
+        "what": "EAS file variable MATCHSLOT_FIREBASE_ANDROID_LIVE, environment production, secret (matchslot-production, app.matchslot.mobile)"
+      },
+      {
+        "id": "fcm-v1-production",
+        "profiles": [
+          "production",
+          "pilot"
+        ],
+        "provenance": "blocked",
+        "what": "production FCM v1 key uploaded to Expo but NOT associated with app.matchslot.mobile (it was first attached to the legacy app.courtbook.mobile and removed; app.matchslot.mobile is not in Expo's credentials list yet). Needs a production app identity in Expo, then the association: separate authorization"
+      },
+      {
+        "id": "apns-staging",
+        "profiles": [
+          "staging"
+        ],
+        "provenance": "reported-by-paul",
+        "what": "APNs key T4VCL5CQXQ (team scoped, sandbox and production) associated in Expo with app.matchslot.mobile.staging (visually verified by Paul)"
+      },
+      {
+        "id": "apns-production",
+        "profiles": [
+          "production",
+          "pilot"
+        ],
+        "provenance": "blocked",
+        "what": "APNs key not associated with app.matchslot.mobile"
+      },
+      {
+        "id": "ios-push-entitlement",
+        "profiles": [
+          "staging",
+          "production",
+          "pilot"
+        ],
+        "provenance": "verified-local",
+        "what": "aps-environment and Sign in with Apple entitlements in both apps' resolved config (scripts/check-ios-push.mjs)"
+      },
+      {
+        "id": "ios-provisioning-push",
+        "profiles": [
+          "staging",
+          "production",
+          "pilot"
+        ],
+        "provenance": "unverified",
+        "what": "the App IDs' Push Notifications capability and provisioning profiles that include aps-environment: synced/regenerated by EAS at the first authorized iOS build (interactive Apple sign-in); an existing profile may predate the capability"
+      },
+      {
+        "id": "server-push-sending",
+        "profiles": [
+          "staging",
+          "production",
+          "pilot"
+        ],
+        "provenance": "blocked",
+        "what": "server-side push sending is not activated (Main's push worker, staging: after release A); no push can be delivered until then"
+      }
+    ]
+  }
 }

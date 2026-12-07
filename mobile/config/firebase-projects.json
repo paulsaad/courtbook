@@ -1,5 +1,5 @@
 {
-  "_comment": "Approved Firebase project IDs (not secret). One project per app. null = not created yet: Android release builds refuse until set. Set by PR after Paul creates the projects.",
-  "staging": null,
-  "live": null
+  "_comment": "Approved Firebase project IDs (not secret). One project per app. Release builds refuse a client file from any other project. Set 7 Dec 2026 from the projects Paul created: MatchSlot Staging (app.matchslot.mobile.staging) and MatchSlot Production (app.matchslot.mobile).",
+  "staging": "matchslot-staging",
+  "live": "matchslot-production"
 }

@@ -453,6 +453,48 @@
         "local": true,
         "pr": "proposal for Main (P0 payment uncertainty, server side)"
       }
+    ],
+    "080i7": [
+      {
+        "file": "supabase/migrations/0123_booking_confirmations.sql",
+        "pr": 355,
+        "sha": "0472395524d842d1b2120a4770229f9cfd73315a"
+      },
+      {
+        "file": "supabase/migrations/0124_push_infrastructure.sql",
+        "pr": 355,
+        "sha": "0472395524d842d1b2120a4770229f9cfd73315a"
+      },
+      {
+        "file": "supabase/migrations/0125_m1_expand.sql",
+        "pr": 355,
+        "sha": "0472395524d842d1b2120a4770229f9cfd73315a"
+      },
+      {
+        "file": "supabase/migrations/0126_m1_restrict.sql",
+        "pr": 355,
+        "sha": "0472395524d842d1b2120a4770229f9cfd73315a"
+      },
+      {
+        "file": "supabase/migrations/0127_booking_cutoff_snapshot.sql",
+        "pr": 355,
+        "sha": "0472395524d842d1b2120a4770229f9cfd73315a"
+      },
+      {
+        "file": "supabase/migrations/0128_staff_book_requests.sql",
+        "pr": 355,
+        "sha": "0472395524d842d1b2120a4770229f9cfd73315a"
+      },
+      {
+        "file": "supabase/migrations/0129_availability_api.sql",
+        "pr": 355,
+        "sha": "0472395524d842d1b2120a4770229f9cfd73315a"
+      },
+      {
+        "file": "supabase/migrations/0130_price_acceptance.sql",
+        "pr": 355,
+        "sha": "0472395524d842d1b2120a4770229f9cfd73315a"
+      }
     ]
   },
   "_proposals": "Stages ending in 'fix' add a LOCAL proposal file after Main's pinned files: they show what the app needs, they are not Main's code.",

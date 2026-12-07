@@ -755,7 +755,7 @@ describe("review of #197 (round 4): recovery reads are the owner's own", () => {
     const find = jest.fn(async () => ({ kind: "absent" as const }));
     const as = (id: string | null) => async () => (id ? { userId: id, token: `jwt-${id}` } : null);
     await expect(ownerBoundLookup(as("u1"), find)("tok", "u1")).resolves.toEqual({ kind: "absent" });
-    expect(find).toHaveBeenCalledWith("tok", { userId: "u1", token: "jwt-u1" });
+    expect(find).toHaveBeenCalledWith("tok", { userId: "u1", token: "jwt-u1" }, undefined);
     find.mockClear();
     await expect(ownerBoundLookup(as("u2"), find)("tok", "u1")).resolves.toEqual({ kind: "not-asked" });
     await expect(ownerBoundLookup(as(null), find)("tok", "u1")).resolves.toEqual({ kind: "not-asked" });

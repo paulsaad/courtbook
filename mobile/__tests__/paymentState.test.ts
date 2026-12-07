@@ -23,8 +23,7 @@ it.each([
   ["an unknown state", { v: 1, state: "maybe" }], ["blocked without hold_ended", { v: 1, state: "active", payment_id: P, booking_id: B }],
 ])("a malformed answer (%s) is unknown: nothing new starts", (_n, d) => expect(readPaymentState(d)).toEqual({ kind: "unknown" }));
 
-it("an error, the function missing (a server without 0132), or a throw: unknown (fail closed)", async () => {
-  expect(await paymentBlock("me", null, ans(null, { code: "PGRST202" }))).toEqual({ kind: "unknown" });
+it("an error or a throw: unknown (fail closed); the function missing is Main's contract (below)", async () => {
   expect(await paymentBlock("me", null, ans(null, { message: "network" }))).toEqual({ kind: "unknown" });
   expect(await paymentBlock("me", null, async () => { throw new Error("offline"); })).toEqual({ kind: "unknown" });
 });
@@ -44,4 +43,12 @@ it("the words: an ended hold is not a resolved payment; no automatic refund is p
     expect(t).not.toMatch(/automatic/i);
     expect(t).not.toMatch(/never charged twice/i);
   }
+});
+
+describe("WS1 (7 Dec): Main's final backend has no my_payment_state; its own rules decide (#338 S25–S29)", () => {
+  it("the function missing is 'server_rules' (the app adds no rule of its own); any other failure still blocks", async () => {
+    expect(await paymentBlock("me", null, ans(null, { code: "PGRST202", message: "Could not find the function" }))).toEqual({ kind: "server_rules" });
+    expect(await paymentBlock("me", null, ans(null, { code: "42501", message: "denied" }))).toEqual({ kind: "unknown" });
+    expect(await paymentBlock("me", null, ans({ v: 1, state: "weird" }))).toEqual({ kind: "unknown" });
+  });
 });
