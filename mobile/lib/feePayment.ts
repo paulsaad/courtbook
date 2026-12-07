@@ -234,6 +234,10 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
 // 0109 (M1, Paul 26 Nov): "No fee was taken" only when the provider said so (or nothing was sent to it)
 export const HOLD_ENDED_NO_FEE = "Your 10-minute hold ended before a payment arrived. No fee was taken. You can reserve again if the court is still free.";
 export const HOLD_ENDED_UNCERTAIN = "Your 10-minute hold ended. We couldn't confirm the payment. If you were charged, the fee will be refunded. You can reserve again if the court is still free.";
+/** §2 (7 Dec): the refund has been recorded (the provider paid it back and an admin recorded it). */
+export const FEE_REFUNDED = "The booking fee you paid has been refunded.";
+/** §2 (7 Dec): money owed back on a booking that was cancelled (by the club, or released while a payment was open). */
+export const REFUND_DUE_CANCELLED = "This booking was cancelled. The booking fee you paid is due back to you; it shows as refunded once the refund has been completed.";
 /** The shared wording (shared/checkoutTerms.ts): the website and the app say it the same way. */
 export { NOT_CONFIRMED_NOTE };
 
@@ -260,13 +264,20 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
     case "confirmed":
       return { ...base, title: "Court booked", message: "Your booking fee is paid. Pay the court price at the club.", primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "good" };
     case "hold_expired":
+      // §2 (7 Dec, P-14 on the local database): a fee that was refunded is said to be refunded, not "if you were charged…"
+      if (s.paymentStatus === "refunded") return { ...base, title: "Hold ended, fee refunded", message: FEE_REFUNDED,
+        primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
       return { ...base, title: "Hold ended", message: s.noFeeTaken ? HOLD_ENDED_NO_FEE : HOLD_ENDED_UNCERTAIN,
         primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
     case "refund_due":
+      // §2 (P-13): a cancelled booking (the club cancelled it, or the hold was released while paying) is not a late payment
+      if (s.bookingStatus === "cancelled") return { ...base, title: "Booking cancelled, refund due", message: REFUND_DUE_CANCELLED,
+        primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "bad" };
       return { ...base, title: "Booking not confirmed, refund due",
         message: "Your payment arrived after the booking could no longer be confirmed. The booking fee is due back to you; it shows as refunded once the refund has been completed.", primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
     case "cancelled":
-      return { ...base, title: "Booking cancelled", message: null, primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "bad" };
+      return { ...base, title: "Booking cancelled", message: s.paymentStatus === "refunded" ? FEE_REFUNDED : null,
+        primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "bad" };
   }
 }
 

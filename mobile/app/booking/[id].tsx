@@ -39,7 +39,7 @@ import { bookingCancelRow } from "../../lib/cancellationText";
  */
 export default function Booking() {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
-  const p = useLocalSearchParams<{ id: string; new?: string }>();
+  const p = useLocalSearchParams<{ id: string; new?: string; seen?: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const q = useBooking(signedIn ? p.id : undefined);
@@ -100,6 +100,10 @@ export default function Booking() {
   const cutoffLabel = formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm");
   const isNew = p.new === "1" && b.status === "confirmed";
   const price = Number(b.price_usd ?? 0);
+  // The price on the club page when the player tapped Reserve (passed by the club page). The booking keeps the
+  // database's price; if a club changed its prices in between, the player is told here, on the confirmation, with
+  // both amounts (§1, 7 Dec: the change was silent). Only on the confirmation right after booking.
+  const seenPrice = p.seen != null && p.seen !== "" && Number.isFinite(Number(p.seen)) ? Number(p.seen) : null;
   // A missing price is never shown as "$0" (review, 4 Dec): the words say to pay at the club without an amount.
   const priceKnown = b.price_usd != null && Number.isFinite(price) && price > 0;
   const payAtClub = priceKnown ? `Pay ${money(price)} at the club.` : "Pay at the club.";
@@ -151,6 +155,11 @@ export default function Booking() {
               : feeOnly ? `${pay.data?.status === "paid" ? "Booking fee paid." : "Reservation confirmed."} ${payAtClub}`
               : paid.label === "Paid" ? "Booked and paid." : "Booked."}
           </Text>
+          {seenPrice !== null && b.price_usd != null && Number.isFinite(price) && Math.abs(price - seenPrice) >= 0.005 && (
+            <Text style={styles.priceChanged} accessibilityRole="alert" testID="booking-price-changed">
+              {`The club's price changed while you were booking: this booking is ${money(price)}, not the ${money(seenPrice)} shown before. Its cancellation conditions are below.`}
+            </Text>
+          )}
         </View>
       )}
 
@@ -247,6 +256,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.lg, paddingBottom: 48 },
   hero: { alignItems: "flex-start", gap: 6, marginBottom: 4 },
+  priceChanged: { fontFamily: font.semibold, fontSize: 15, lineHeight: 21, color: color.warnInk },
   tick: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", marginBottom: 6 },
   problem: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
   pending: { fontFamily: font.semibold, fontSize: 15, color: color.warnInk },

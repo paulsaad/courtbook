@@ -18,8 +18,9 @@ import { useClubCovers } from "../../lib/clubInfo";
 import { fade } from "../../lib/motion";
 import { Freshness } from "../../components/Freshness";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
-import { clubsFromSlots, type ClubDay } from "../../lib/courts";
-import { BEIRUT, useDaySlots } from "../../lib/queries";
+import { type ClubDay } from "../../lib/courts";
+import { BEIRUT } from "../../lib/queries";
+import { useCourtsList } from "../../lib/courtsList";
 import { bookingDays } from "../../lib/days";
 import { FavouriteHeart } from "../../components/FavouriteHeart";
 import { useSession } from "../../lib/session";
@@ -32,7 +33,7 @@ import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/the
 
 /**
  * Courts: which clubs have free times on a day, compared without opening each one (approved
- * design 2). Reads club_day_slots, the same function as the website; visitors can browse.
+ * design 2). Reads club_day_summary (0129), one row per club, or club_day_slots on older servers; visitors can browse.
  * Signed in (0088): the player's saved areas are one-tap chips, and the area they browsed last — on any device — is
  * where the tab opens. Hearts save favourite clubs (0087).
  */
@@ -76,9 +77,9 @@ export default function Courts() {
   // "Club or town" (the website's Courts search): typed, then searched on the keyboard's Search key
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState("");
-  const q = useDaySlots(date, sport, browseArea, search);
+  const q = useCourtsList(date, sport, browseArea, search);
   const pull = usePullRefresh(() => q.refetch());   // spinner for a pull only (lib/pullRefresh.ts)
-  const clubs = useMemo(() => clubsFromSlots(q.data ?? []), [q.data]);
+  const clubs = q.data?.clubs ?? [];
   const free = clubs.filter((c) => c.starts.length > 0);
   // Near me: nearest first by straight-line distance; clubs without a map point keep their order after the others
   // "Nearest first" is only said when the list really is sorted: the club points may still be loading or have failed
@@ -87,7 +88,14 @@ export default function Courts() {
     ? sortByDistance(free, points.data, near.state.point).map(({ item, km }) => ({ ...item, km }))
     : free.map((c) => ({ ...c, km: null as number | null }));
   const note = locationNote(near.state);
-  const covers = useClubCovers(open.map((c) => c.id));
+  // At 500 clubs the list is long: cards are drawn 50 at a time (the order still covers every club); a new day, sport,
+  // area, search or Near me starts again at the top 50.
+  const [limit, setLimit] = useState(CARD_PAGE);
+  const listKey = [date, sport, browseArea ? areaKey(browseArea) : "", search, nearOn].join("|");
+  useEffect(() => { setLimit(CARD_PAGE); }, [listKey]);
+  const visible = open.slice(0, limit);
+  const left = open.length - visible.length;
+  const covers = useClubCovers(visible.map((c) => c.id));
 
   return (
     <ScrollView
@@ -159,6 +167,7 @@ export default function Courts() {
             {open.length === 0 ? (areaShown ? `No free courts in ${areaShown}` : "No free courts") : `${open.length} ${open.length === 1 ? "club" : "clubs"} with free times`}
           </Text>
         )}
+        {q.data?.incomplete && <Text variant="secondary" testID="courts-incomplete">Showing the first 2,000 clubs. Search or choose an area to narrow the list.</Text>}
         <Freshness lastSuccessAt={q.dataUpdatedAt} fetching={q.isFetching} failedSinceSuccess={q.isError && q.dataUpdatedAt > 0} />
       </View>
 
@@ -180,7 +189,12 @@ export default function Courts() {
         )
       ) : (
         <View style={styles.list}>
-          {open.map((c) => <ClubCard key={c.id} club={c} date={date} sport={sport} cover={covers.data?.get(c.id) ?? null} userId={userId} km={c.km} />)}
+          {visible.map((c) => <ClubCard key={c.id} club={c} date={date} sport={sport} cover={covers.data?.get(c.id) ?? null} userId={userId} km={c.km} />)}
+          {left > 0 && (
+            <Pressable accessibilityRole="button" onPress={() => setLimit((n) => n + CARD_PAGE)} style={styles.showMore} testID="courts-show-more">
+              <Text style={styles.moreText}>{`Show ${Math.min(CARD_PAGE, left)} more ${Math.min(CARD_PAGE, left) === 1 ? "club" : "clubs"} (${left} left)`}</Text>
+            </Pressable>
+          )}
         </View>
       )}
     </ScrollView>
@@ -192,6 +206,9 @@ export default function Courts() {
  * the column beside the price is too narrow and words break mid-word ("Batr/oun", F1, 18 Nov).
  */
 export const PRICE_BESIDE_NAME_MAX_SCALE = 1.3;
+
+/** Club cards drawn at a time on the Courts list (perf, 7 Dec: 500 clubs). */
+export const CARD_PAGE = 50;
 
 /**
  * Also by width (Android test, 5 Dec): beside the price and the heart, a 360–410 dp phone left the name about 100 dp
@@ -215,12 +232,13 @@ export function ClubCard({ club, date, sport, cover, userId = null, km = null }:
   const go = (at?: string) =>
     router.push({ pathname: "/club/[id]", params: { id: club.id, name: club.name, date, ...(sport ? { sport } : {}), ...(at ? { at } : {}) } });
   const shown = club.starts.slice(0, 3);
+  // startCount null: the server said only the first free time (summary without first_starts): "More times", no number
   // club_day_slots' price_from is the cheapest rule across the whole club, every sport. It is only
   // honest as "from" when no sport is chosen; with a sport, the exact prices are on the club screen.
   const from = sport ? null : club.priceFrom;
   // Only courts with at least one free start that day come back, so this counts free courts.
   const courts = `${club.courtCount} ${sport ? `${sportLabel(sport).toLowerCase()} ` : ""}${club.courtCount === 1 ? "court" : "courts"} free`;
-  const more = club.starts.length - shown.length;
+  const more = club.startCount === null ? null : (club.startCount ?? club.starts.length) - shown.length;
   return (
     <View style={styles.card}>
       {/* the heart sits beside the card's button, not inside it: VoiceOver reads a button as one element */}
@@ -255,9 +273,9 @@ export function ClubCard({ club, date, sport, cover, userId = null, km = null }:
             <Text style={styles.timeText}>{hhmm(s, club.timezone)}</Text>
           </Pressable>
         ))}
-        {more > 0 && (
-          <Pressable accessibilityRole="button" onPress={() => go()} style={styles.more}>
-            <Text style={styles.moreText}>+{more} more</Text>
+        {(more === null || more > 0) && (
+          <Pressable accessibilityRole="button" accessibilityLabel={more === null ? `More times at ${club.name}` : `${more} more times at ${club.name}`} onPress={() => go()} style={styles.more}>
+            <Text style={styles.moreText}>{more === null ? "More times" : `+${more} more`}</Text>
           </Pressable>
         )}
       </View>
@@ -290,5 +308,6 @@ const styles = StyleSheet.create({
   timeText: { fontFamily: font.score, fontSize: 18, color: color.cedarDeep },
   pointsError: { flexDirection: "row", alignItems: "center", gap: 8 },
   more: { minHeight: 44, justifyContent: "center", paddingHorizontal: 8 },
+  showMore: { minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: radius.pill, borderWidth: 1.5, borderColor: color.cedar, backgroundColor: color.card },
   moreText: { fontFamily: font.semibold, fontSize: 15, color: color.cedarDeep },
 });

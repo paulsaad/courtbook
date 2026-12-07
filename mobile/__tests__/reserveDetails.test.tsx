@@ -33,8 +33,9 @@ jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/myProfile", () => ({ ...jest.requireActual("../lib/myProfile"), useMyProfile: () => mockProfile }));
 jest.mock("../lib/clubInfo", () => ({ useClubInfo: () => ({ data: undefined, isRefetching: false, refetch: jest.fn() }) }));
 jest.mock("../lib/reservation", () => ({
-  useReservation: () => ({ locked: false, pending: null, phase: "idle", problem: null, blockedBy: null, clearProblem: jest.fn(), submit: mockSubmit, check: jest.fn() }),
+  useReservation: (o: unknown) => { mockResOpts.current = o as never; return { locked: false, pending: null, phase: "idle", problem: null, blockedBy: null, clearProblem: jest.fn(), submit: mockSubmit, check: jest.fn() }; },
 }));
+const mockResOpts: { current: { onReserved: (id: string, status: string) => void } | null } = { current: null };
 jest.mock("../components/game/ClubGames", () => ({ ClubGames: () => null }));
 const mockRules = { slot: 30, min: 30, max: 180, free: 240 };
 jest.mock("../lib/queries", () => {
@@ -225,5 +226,18 @@ describe("default length: 1 h wherever the club's rules allow it (Paul, 26 Nov)"
     let node: Node | null = screen.getByText("1 h") as unknown as Node;
     while (node && node.props.accessibilityState?.selected === undefined) node = node.parent;
     expect(node?.props.accessibilityState?.selected).toBe(true);
+  });
+});
+
+describe("after Reserve: the confirmation is told the price the player saw (§1, 7 Dec)", () => {
+  it("a confirmed booking: /booking/[id] with new=1 and seen = the price shown at the tap", async () => {
+    await show();
+    await fireEvent.press(screen.getByTestId("reserve-button"));
+    await waitFor(() => expect(mockSubmit).toHaveBeenCalledTimes(1));
+    expect(mockSubmit.mock.calls[0][0]).toMatchObject({ price: 20 });
+    const { router } = jest.requireMock("expo-router") as { router: { replace: jest.Mock } };
+    router.replace.mockClear();
+    await act(async () => { mockResOpts.current!.onReserved("bk-1", "confirmed"); });
+    expect(router.replace).toHaveBeenCalledWith({ pathname: "/booking/[id]", params: { id: "bk-1", new: "1", seen: "20" } });
   });
 });
