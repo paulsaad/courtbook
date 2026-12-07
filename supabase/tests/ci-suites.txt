@@ -62,3 +62,12 @@ integration/m1_0123.sh
 integration/m1_0123_controls.sh
 # P-316 (optional): recovery without the 2-minute grace, 14 scenarios; CONTROL=grace shows the defect
 confirmations/immediate.sh
+# WS1/WS4 (7 Dec campaign): provider-independent payment simulator, its controls, and the read-only finance check
+payments/simulator/sim.sh
+payments/simulator/controls.sh
+finance/finance_check.sh
+# WS5: the deterministic synthetic data generator (presets small and busy; stress is local only)
+synth/synth.sh
+# WS9: operational health checks (failure injection) and the local backup/restore rehearsal
+ops/health.sh
+ops/backup_restore.sh
