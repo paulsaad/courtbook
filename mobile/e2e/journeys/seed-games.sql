@@ -29,3 +29,8 @@ insert into match_players (match_id, profile_id, status) values
   ('90000000-0000-4000-8000-0000000000c1', 'b0000000-0000-4000-8000-00000000000b', 'accepted'),
   ('90000000-0000-4000-8000-0000000000c1', 'cc000000-0000-4000-8000-0000000000cc', 'accepted'),
   ('90000000-0000-4000-8000-0000000000c2', 'b0000000-0000-4000-8000-00000000000b', 'accepted');
+-- one court per ACTIVE sport of the catalogue at the synthetic club (padel already has two; table tennis is inactive in
+-- the seed catalogue, so the database refuses a court for it), for posting games of every sport
+insert into courts (club_id, name, sport)
+select 'c0000000-0000-4000-8000-00000000000c', initcap(replace(s, '_', ' ')) || ' court', s::sport
+  from unnest(array['tennis','squash','badminton','basketball','football','volleyball','other']) s;

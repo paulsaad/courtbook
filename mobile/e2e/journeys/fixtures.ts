@@ -120,9 +120,11 @@ function set(up: boolean) {
  */
 export function tap(el: { children?: unknown[] }) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { fireEvent } = require("@testing-library/react-native");
+  const { fireEvent, within } = require("@testing-library/react-native");
+  // the first text inside (where a finger lands on a row or a chip), else the first child, else the element
+  const label = within(el).queryAllByText(/\S/)[0];
   const child = el.children?.find((c) => c && typeof c === "object");
-  fireEvent.press(child ?? el);
+  fireEvent.press(label ?? child ?? el);
 }
 
 /** All text on screen (for failure evidence; never asserted on as a whole). */
