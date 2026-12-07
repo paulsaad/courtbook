@@ -74,3 +74,7 @@ ops/backup_restore.sh
 # 0129 availability: one rule (equivalence with club_day_slots before 0129), privacy, paging, batch prices
 availability/availability.sh
 availability/integration.sh
+# 0130 price acceptance (P0, 7 Dec §1): Q1–Q18 on concurrent sessions, planted-fault controls, undo/re-apply
+price/price.sh
+price/price_controls.sh
+price/price_undo.sh
