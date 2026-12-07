@@ -9,7 +9,7 @@ cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; T=courtbook_fixtures; OUT=docs/contract/fixtures
 $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T template courtbook_test" >/dev/null
 trap '$PSQL -q -d postgres -c "drop database if exists courtbook_fixtures" >/dev/null 2>&1' EXIT
-for ref in "origin/fix/walkin-request-id:supabase/migrations/0128_staff_book_requests.sql" "origin/feat/availability-api:supabase/migrations/0129_availability_api.sql"; do
+for ref in "origin/fix/walkin-request-id:supabase/migrations/0128_staff_book_requests.sql" "origin/feat/availability-web:supabase/migrations/0129_availability_api.sql"; do
   git show "$ref" > /tmp/fx_mig.sql 2>/dev/null && chmod 644 /tmp/fx_mig.sql && $PSQL -q -d $T -v ON_ERROR_STOP=1 -1 -c "set client_min_messages to warning" -f /tmp/fx_mig.sql >/dev/null
 done
 q() { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "$1"; }

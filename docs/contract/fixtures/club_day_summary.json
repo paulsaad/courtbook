@@ -1,6 +1,6 @@
 [
  {
-  "club_id": "aaa48a7d-093a-4023-bb90-a9127fa54626",
+  "club_id": "c96c0c8d-bf14-4e20-823d-56ff99b421e7",
   "club_name": "Batroun Padel & Tennis Club",
   "slug": "batroun",
   "town": "Batroun",
@@ -22,10 +22,19 @@
   "courts_free": 5,
   "first_free_at": "2026-12-09T06:00:00+00:00",
   "longest_free_minutes": 180,
-  "total_clubs": 2
+  "total_clubs": 2,
+  "first_starts": [
+   "2026-12-09T06:00:00+00:00",
+   "2026-12-09T06:30:00+00:00",
+   "2026-12-09T07:00:00+00:00",
+   "2026-12-09T07:30:00+00:00",
+   "2026-12-09T08:00:00+00:00",
+   "2026-12-09T08:30:00+00:00"
+  ],
+  "start_times": 29
  },
  {
-  "club_id": "e099caaf-3a49-493a-87bb-1abd927bb156",
+  "club_id": "53619401-3784-4e20-be6e-e68fe527e6ea",
   "club_name": "Other Club",
   "slug": "other",
   "town": null,
@@ -46,6 +55,15 @@
   "courts_free": 1,
   "first_free_at": "2026-12-08T22:00:00+00:00",
   "longest_free_minutes": 180,
-  "total_clubs": 2
+  "total_clubs": 2,
+  "first_starts": [
+   "2026-12-08T22:00:00+00:00",
+   "2026-12-08T22:30:00+00:00",
+   "2026-12-08T23:00:00+00:00",
+   "2026-12-08T23:30:00+00:00",
+   "2026-12-09T00:00:00+00:00",
+   "2026-12-09T00:30:00+00:00"
+  ],
+  "start_times": 48
  }
 ]

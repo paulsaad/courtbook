@@ -38,7 +38,7 @@
 | Answer | rows: `club_id, name, slug, town, district, governorate, district_code, governorate_code, sports[], price_from, next_free_at, next_free_court, next_free_court_id, cover_url, location_url, open_time, close_time, is_demo` (`fixtures/club_discovery.json`) |
 | Errors | none |
 | Privacy | club facts only. Demo clubs are hidden from visitors |
-| Courts list for a day | **PROPOSED** `club_day_summary(p_date, p_sport?, p_governorate?, p_district?, p_query?, p_limit=50 (max 100), p_offset=0)`: one row per club with `free_starts, courts_free, first_free_at, longest_free_minutes, total_clubs` (`fixtures/club_day_summary.json`). It replaces the per-slot download (`club_day_slots`: 3.7 MB at 100 clubs, versus 22 KB per page). Fallback: `club_day_slots` |
+| Courts list for a day | **PROPOSED** `club_day_summary(p_date, p_sport?, p_governorate?, p_district?, p_query?, p_limit=50 (max 100), p_offset=0, p_after?)`: one row per club with `free_starts, courts_free, first_free_at, longest_free_minutes, total_clubs, first_starts` (the first six distinct start times) `, start_times` (how many distinct times) (`fixtures/club_day_summary.json`). **Page with `p_after` = the last `club_id` of the previous page** (keyset; offset misses or repeats a club when one is published or unpublished between two pages: #339 B4). An unknown cursor raises `bad_cursor`: start again from the first page. The club's courts at a time and its other times: `club_slots` on a tap. (Added 7 Dec in #339, additive.) It replaces the per-slot download (`club_day_slots`: 3.7 MB at 100 clubs, versus 22 KB per page). Fallback: `club_day_slots` |
 
 ## 2. Slot availability
 
