@@ -62,6 +62,18 @@ check "setup: one confirmed booking and one pending hold exist before 0123" "$(q
 
 echo "--- apply 0123"
 eval $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 $QUIET -f supabase/migrations/0123_booking_confirmations.sql >/dev/null || { echo "FAIL 0123 did not apply"; exit 1; }
+# INTEGRATED=1 (review item 10.10, 7 Dec): the same checks on the FINAL database: 0124, 0125 and 0126 (M1 restrict:
+# owner-only bookings, cancel_booking owner-only) applied right after 0123, in the release order. Staff then cancel
+# through club_cancel_booking, the only staff path after 0126.
+STAFF_CANCEL=cancel_booking
+if [ "${INTEGRATED:-}" = 1 ]; then
+  for f in $(ls supabase/migrations/*.sql | sort); do
+    [ "$(basename $f | cut -c1-4)" \> "0123" ] || continue
+    eval $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 $QUIET -f "$f" >/dev/null || { echo "FAIL $f did not apply after 0123"; exit 1; }
+  done
+  STAFF_CANCEL=club_cancel_booking
+  echo "INTEGRATED: $(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename) applied; staff cancel through $STAFF_CANCEL"
+fi
 # test-only fault injection
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null <<'SQL' || exit 2
 create function pg_temp_fail_notice() returns trigger language plpgsql as $$ begin
@@ -200,7 +212,7 @@ for r in 1 2 3 4; do   # four recovery runs, five calls each, each call its own 
 done
 for i in "${!SB[@]}"; do   # every booking is cancelled at the same moment: half by the player, half by the club
   ( if [ $((i % 2)) = 0 ]; then r=$(q "$(as ${SP[$i]}) select cancel_booking('${SB[$i]}', false);");
-    else r=$(q "$(as $STAFF) select cancel_booking('${SB[$i]}', true);"); fi
+    else r=$(q "$(as $STAFF) select $STAFF_CANCEL('${SB[$i]}', true);"); fi
     echo "${r:-done}" >> /tmp/c0123_s_can ) &
 done
 wait
@@ -295,7 +307,9 @@ check "V4 notice, queue AND the failure record all fail: the booking commits; re
 LB=$(owed $P3 $T2 9)
 ( printf '%s\n' "begin;" "$(as $P3) select notices from unread_notice_counts();" "select pg_sleep(1.2);" "commit;" | $PSQL -d $DB -X -q >/dev/null 2>&1 ) &
 sleep 0.3
-t0=$(date +%s%N); c=$(q "$(as $STAFF) select cancel_booking('$LB', true); select status from bookings where id = '$LB';" | tail -1); ms=$(( ($(date +%s%N) - t0) / 1000000 )); wait
+# the status is read afterwards with full rights: after 0126 (INTEGRATED) the desk can no longer read bookings directly
+t0=$(date +%s%N); q "$(as $STAFF) select $STAFF_CANCEL('$LB', true);" >/dev/null; ms=$(( ($(date +%s%N) - t0) / 1000000 )); wait
+c=$(q "select status from bookings where id = '$LB';")
 check "V5 a count read that recovers and then stays open 1.2 s holds the booking for that long: a cancellation waits for it, then commits (10.4: measured ${ms} ms)" \
   "$c $(within $ms 600 2500) $(nconf $LB)" "^cancelled in_time 1$"
 t0=$(date +%s%N); for i in 1 2 3 4 5 6 7 8 9 10; do q "$(as $P3) select notices from unread_notice_counts();" >/dev/null; done; ms=$(( ($(date +%s%N) - t0) / 10000000 ))
