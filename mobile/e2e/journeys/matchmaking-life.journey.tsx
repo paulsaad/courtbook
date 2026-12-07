@@ -6,6 +6,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import Game from "../../app/game/[id]";
 import { signIn, supabase } from "./localSupabase";
+import { device } from "./messagingHelpers";
 import { F, alerts, dbRows, dbUntil, net, serviceInsert, serviceUpdate, show, texts } from "./fixtures";
 
 const E = (n: number) => `e${n}000000-0000-4000-8000-0000000000e${n}`;
@@ -48,7 +49,8 @@ test("L-2 stale screen, game cancelled meanwhile: Join is refused by the databas
 test("L-3 stale screen, last place taken meanwhile: Join refused ('just filled up'); no second player in the database", async () => {
   await open(E(4), L(3));
   const join = await screen.findByTestId("game-primary", {}, { timeout: 15000 });
-  signIn(E(5)); await supabase.rpc("join_match", { p_match: L(3) }); signIn(E(4));   // another phone takes the place
+  const other = await device(E(5)).rpc("join_match", { p_match: L(3) });   // another phone (its own client) takes the place
+  expect(other.error).toBeNull();
   const seen = alerts((t) => (t === "Before you go ahead" ? "Join" : null));
   await act(async () => { fireEvent.press(join); });
   await waitFor(() => expect([...seen.map((a) => `${a.title} ${a.message ?? ""}`), ...texts()].join(" ")).toMatch(/filled up|full|no longer open/i), { timeout: 15000 });
