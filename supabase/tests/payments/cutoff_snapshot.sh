@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# 0127 (finding F1): a later change of a club's cancellation cutoff can only help a player who has already booked.
+# 0127 (finding F1): a club RAISING its cancellation cutoff never applies to a booking already made. The rule applied is
+# least(recorded at booking, club's current): the more favourable of the two at the moment of cancellation. A reduction
+# helps while it is in force; it is not retained if the club raises the cutoff again (L4c).
 # On a scratch copy of courtbook_test; applies 0127 if the copy predates it. LOCAL and CI.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/payments/cutoff_snapshot.sh
 #   CONTROL=norecord  recording removed (today's behaviour): K1 K3 K5 K7 K8 L1 L3 L4 L5b L6 L7 L10 L12 must FAIL
@@ -63,7 +65,7 @@ expect "K11 re-applying 0127 is harmless" "$($PSQL -q -d $T -X -v ON_ERROR_STOP=
 
 echo "--- lifecycle (campaign §3): a booking that starts in about 9 hours, cancelled by the player unless stated"
 q "update clubs set payment_mode = 'simulated', cancel_cutoff_hours = 6 where id = '$CLUB'" >/dev/null
-q "insert into courts (club_id, name, sport, sort) select '$CLUB', 'zz-L-' || n, 'padel', 995 + n from generate_series(1, 16) n" >/dev/null
+q "insert into courts (club_id, name, sport, sort) select '$CLUB', 'zz-L-' || n, 'padel', 995 + n from generate_series(1, 17) n" >/dev/null
 q "insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label) select '$CLUB', id, 127, '00:00', '23:59', 25, 'L' from courts where name like 'zz-L-%'" >/dev/null
 LC() { q "select id from courts where name = 'zz-L-$1'"; }
 norecord
@@ -84,6 +86,11 @@ setcut 6; L4=$(Lpaid 4 4); in9 $L4 '9 hours'; setcut 24; setcut 6; setcut 24; ca
 expect "L4 changed and restored, then changed again (6 -> 24 -> 6 -> 24): owed back" "$(pay "$L4")" "refund_due"
 setcut 24; L4b=$(Lpaid 4 5); in9 $L4b '9 hours'; setcut 6; cancel 4 $L4b
 expect "L4b booked while 24 h, restored to 6 h, cancelled 9 h before: owed back (least)" "$(pay "$L4b")" "refund_due"
+# review §3 (7 Dec): least(recorded, current) is the more favourable of the two NOW; an intermediate reduction is not
+# kept. Booked under 24 h, lowered to 6 h, then raised to 12 h: cancelled 9 h before -> 12 h applies -> kept
+setcut 24; L4c=$(Lpaid 4 17); in9 $L4c '9 hours'; setcut 6; setcut 12; cancel 4 $L4c
+expect "L4c booked under 24 h, lowered to 6 h, raised to 12 h, cancelled 9 h before: kept (12 h applies; the 6 h in between is not retained)" "$(pay "$L4c")" "paid"
+expect "L4d ... and the player was shown that 12 h, not 6 h" "$(as "$(U 4)" "select club_cancel_cutoff_hours from my_booking('$L4c')" | tail -1)" "12"
 # before 0127: a row without a record (as every row was before the migration), then 0127 applied
 setcut 6; L5=$(Lpaid 5 6); in9 $L5 '9 hours'
 q "update bookings set cancel_cutoff_hours = null, cancel_cutoff_source = null where id = '$L5'" >/dev/null

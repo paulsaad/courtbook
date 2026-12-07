@@ -1,11 +1,13 @@
--- 0127 (number provisional; assigned at integration): a later change of a club's cancellation cutoff can only help a
--- player who has already booked (finding F1, docs/club/ARCHITECTURE.md §9).
+-- 0127 (number provisional; assigned at integration): a club raising its cancellation cutoff never applies to a booking
+-- already made (finding F1, docs/club/ARCHITECTURE.md §9). The rule applied is the more favourable of the cutoff
+-- recorded at booking and the club's current one; a reduction helps while in force and is NOT retained after a later
+-- raise (review §3, 7 Dec; test L4c).
 -- Before: every refund decision read clubs.cancel_cutoff_hours at the moment of cancellation, so a club that raised its
 -- cutoff after a player paid (online court payment, or credits) could turn "cancelled in time, refunded" into "too late,
 -- kept", retroactively.
 -- After: the cutoff in force when the booking was made is recorded on it, and every refund decision uses
 --   least(recorded, club's current)   (least() ignores NULL: rows without a record use the club's value)
--- so a raised cutoff does not apply to existing bookings and a lowered one does. Why least() and not the recorded value
+-- so a raised cutoff does not apply to existing bookings and a lowered one does, for as long as it stays lowered. Why least() and not the recorded value
 -- alone: the website and every installed app show the club's CURRENT cutoff; with least() the decision is never worse for
 -- the player than what any client shows, so no client change is required for correctness (clients may later show
 -- least() too; my_booking and my_bookings_money already return it).

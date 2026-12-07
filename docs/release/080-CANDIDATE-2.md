@@ -13,7 +13,7 @@ Nothing here is approved. Each patch is its own commit, and each **OPTIONAL** co
 | 2 | 6fbb3465 | grace experiment `grace.sh` (local only, not CI), now valid with or without P-316 | #315 | for review |
 | 3 | 14eb04f8 | **OPTIONAL P-316**: 0123 recovery without the 2-minute grace, plus `confirmations/immediate.sh` (14 scenarios) | #316 (11968db6) | **needs Paul** |
 | 4 | a349e201 | P-318: read rules, game notices read only where their content is shown; waiting-list text | #318 (0c8aca1f) | for review |
-| 5 | 8f8088f3 | **OPTIONAL P-323**: 0127 cutoff changes can only help existing bookings, with undo and rehearsal | #323 (8813c8f2) | **needs Paul** |
+| 5 | 8f8088f3 | **OPTIONAL P-323**: 0127 a raised cutoff never applies to existing bookings (the more favourable of recorded and current; a reduction is not retained after a later raise), with undo and rehearsal | #323 (8813c8f2) | **needs Paul** |
 
 - **Head:** `8f8088f3039bd8be3534af4cab295efe7b08f22c`
 - **Tree:** `229f693cca961c03da88326c0c1ab1f33e3e38df`
