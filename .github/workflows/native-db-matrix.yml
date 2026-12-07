@@ -5,8 +5,8 @@ name: native-db-matrix
 on:
   workflow_dispatch:
     inputs:
-      stages: { description: "stages, space separated", default: "0122 0123 0125 0126 0125fix 0126fix", required: false }
-      journey_stage: { description: "stage for the screen journeys", default: "0126fix", required: false }
+      stages: { description: "stages, space separated", default: "0122 0123 0124 0125 0126", required: false }
+      journey_stage: { description: "stage for the screen journeys", default: "0126", required: false }
 permissions: { contents: read }
 jobs:
   matrix:
@@ -38,9 +38,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: cd mobile && npm ci --no-audit --no-fund
       - run: sudo systemctl start postgresql.service
-      - name: journeys (stage 0126fix until Main's owner columns land; then 0126)
+      - name: journeys (default stage 0126, Main's CONTRACT-080 rev 2)
         env: { PSQL: "sudo -u postgres psql" }
-        run: cd mobile && bash e2e/journeys/run.sh "${{ inputs.journey_stage || '0126fix' }}"
+        run: cd mobile && bash e2e/journeys/run.sh "${{ inputs.journey_stage || '0126' }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: journeys-report, path: mobile/e2e/journeys/out/, retention-days: 14 }

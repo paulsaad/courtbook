@@ -5,7 +5,11 @@ set -u
 cd "$(dirname "$0")/../../.."
 stages=${STAGES:-"0122 0123 0124 0125 0126"}
 for s in $stages; do
-  if bash mobile/e2e/db/build.sh "$s" > /tmp/native-db-build-$s.log 2>&1; then bash mobile/e2e/db/run.sh "$s" > /tmp/native-db-run-$s.log 2>&1; else echo "{\"stage\":\"$s\",\"unavailable\":\"$(tail -1 /tmp/native-db-build-$s.log)\"}" > /tmp/native-db/$s.json; fi
+  rm -f /tmp/native-db/$s.json      # never report an earlier run's result for this stage
+  if bash mobile/e2e/db/build.sh "$s" > /tmp/native-db-build-$s.log 2>&1; then
+    bash mobile/e2e/db/run.sh "$s" > /tmp/native-db-run-$s.log 2>&1
+    [ -s /tmp/native-db/$s.json ] || echo "{\"stage\":\"$s\",\"unavailable\":\"harness did not complete: $(grep -m1 -E 'Error|refusing' /tmp/native-db-run-$s.log | tr -d '\"')\"}" > /tmp/native-db/$s.json
+  else echo "{\"stage\":\"$s\",\"unavailable\":\"$(tail -1 /tmp/native-db-build-$s.log | tr -d '\"')\"}" > /tmp/native-db/$s.json; fi
 done
 python3 - $stages <<'PY'
 import json, sys, os
