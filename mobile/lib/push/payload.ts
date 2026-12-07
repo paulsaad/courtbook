@@ -13,6 +13,7 @@ export type SyncPush = { t: "r"; p: string; g: number; badge: number; clear: Cle
 export type Push = NoticePush | ChatPush | SyncPush;
 
 export const CLEAR_MAX = 50;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const str = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 64;
 const int = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0;
 /** Android delivers data values as strings: "12" is accepted as 12, nothing else. */
@@ -67,7 +68,11 @@ export type PushTarget =
  */
 export function pushTarget(push: Push | null, signedIn: string | null): PushTarget {
   if (!push || push.t === "r" || !signedIn || push.p !== signedIn) return { pathname: "/" };
-  if (push.t === "c") return { pathname: "/chat/[id]", params: { id: push.m } };
+  // WS9 (overnight 7→8 Dec): ids the server sends are UUIDs; anything else (a malformed or crafted payload) never
+  // becomes a route parameter. A chat without one opens Home; a notice without a usable id opens the Bell.
+  if (push.t === "c") return UUID.test(push.m) ? { pathname: "/chat/[id]", params: { id: push.m } } : { pathname: "/" };
+  if (push.b !== null && !UUID.test(push.b)) push = { ...push, b: null };
+  if (push.m !== null && !UUID.test(push.m)) push = { ...push, m: null };
   if (push.k === "booking_cancelled_platform") return { pathname: "/bookings" };
   // P1 (7 Dec): booking notices open the booking, also a game's booking; without its id, Bookings (never the game)
   if (BOOKING_KINDS.has(push.k)) return push.b ? { pathname: "/booking/[id]", params: { id: push.b } } : { pathname: "/bookings" };

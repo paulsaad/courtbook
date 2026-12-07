@@ -35,7 +35,7 @@ afterEach(() => { expect(mockRpc).not.toHaveBeenCalled(); expect(mockFrom).not.t
 
 test("chat, game and booking pushes for this account show a banner and ask for a count read", async () => {
   const refresh = jest.fn();
-  for (const i of [{ kind: "chat", match: G1, seq: 3, owner: A }, { kind: "game", id: "n1", rev: 1, match: G1, owner: A }, { kind: "booking", id: "n2", rev: 1, booking: "b1", owner: A }] as const) {
+  for (const i of [{ kind: "chat", match: G1, seq: 3, owner: A }, { kind: "game", id: "n1", rev: 1, match: G1, owner: A }, { kind: "booking", id: "n2", rev: 1, booking: "00000000-0000-4000-8000-0000000000b1", owner: A }] as const) {
     expect(await injectReceived(i, A, refresh)).toEqual({ shown: true });
   }
   expect(refresh).toHaveBeenCalledTimes(3);
@@ -90,13 +90,13 @@ test("taps navigate to the right screen; a duplicate response navigates once", (
   const chat = injectTap({ kind: "chat", match: G1, seq: 1, owner: A }, A, nav);
   expect(nav).toHaveBeenLastCalledWith(chat.target);
   expect(String(JSON.stringify(chat.target))).toContain(G1);
-  injectTap({ kind: "booking", id: "n3", rev: 1, booking: "b1", owner: A }, A, nav);
-  expect(nav).toHaveBeenLastCalledWith({ pathname: "/booking/[id]", params: { id: "b1" } });
+  injectTap({ kind: "booking", id: "n3", rev: 1, booking: "00000000-0000-4000-8000-0000000000b1", owner: A }, A, nav);
+  expect(nav).toHaveBeenLastCalledWith({ pathname: "/booking/[id]", params: { id: "00000000-0000-4000-8000-0000000000b1" } });
   expect(injectTap({ kind: "chat", match: G1, seq: 1, owner: A }, A, nav, chat.response).target).toBeNull();
   expect(nav).toHaveBeenCalledTimes(2);
 });
 
 test("a tap on another account's notification opens Home, never the content", () => {
-  injectTap({ kind: "booking", id: "n3", rev: 1, booking: "b1", owner: B }, A, nav);
+  injectTap({ kind: "booking", id: "n3", rev: 1, booking: "00000000-0000-4000-8000-0000000000b1", owner: B }, A, nav);
   expect(nav).toHaveBeenLastCalledWith({ pathname: "/" });
 });

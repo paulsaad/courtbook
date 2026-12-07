@@ -9,13 +9,13 @@ import { __resetTaps, handleTap } from "../lib/push/taps";
 const ME = "u-me";
 const resp = (data: unknown, id = "notif-1", action = "expo.modules.notifications.actions.DEFAULT", date = 1_700_000_000) =>
   ({ notification: { request: { identifier: id, content: { data } }, date }, actionIdentifier: action });
-const n = (o: Record<string, unknown> = {}) => ({ v: 1, t: "n", id: "n1", r: 1, k: "join_request", m: "g1", p: ME, g: 1, ...o });
+const n = (o: Record<string, unknown> = {}) => ({ v: 1, t: "n", id: "n1", r: 1, k: "join_request", m: "00000000-0000-4000-8000-0000000000a1", p: ME, g: 1, ...o });
 
 beforeEach(() => __resetTaps());
 
 it("the listener and the cold-start API deliver the same response: one navigation; the stored response is cleared", () => {
   const nav = jest.fn(), clear = jest.fn();
-  expect(handleTap(resp(n()), ME, nav, clear)).toEqual({ pathname: "/game/[id]", params: { id: "g1", focus: "requests" } });
+  expect(handleTap(resp(n()), ME, nav, clear)).toEqual({ pathname: "/game/[id]", params: { id: "00000000-0000-4000-8000-0000000000a1", focus: "requests" } });
   expect(handleTap(resp(n()), ME, nav, clear)).toBeNull();
   expect(nav).toHaveBeenCalledTimes(1);
   expect(clear).toHaveBeenCalledTimes(2);
@@ -30,7 +30,7 @@ it("rapid repeated taps on the same notification: one navigation", () => {
 it("two different notifications: each navigates once", () => {
   const nav = jest.fn();
   handleTap(resp(n(), "a"), ME, nav, () => {});
-  handleTap(resp(n({ k: "booking_confirmed", b: "b1", m: null }), "b"), ME, nav, () => {});
+  handleTap(resp(n({ k: "booking_confirmed", b: "00000000-0000-4000-8000-0000000000b1", m: null }), "b"), ME, nav, () => {});
   expect(nav.mock.calls.map((c) => c[0].pathname)).toEqual(["/game/[id]", "/booking/[id]"]);
 });
 
@@ -51,8 +51,8 @@ it("an old notification tapped after an account switch opens Home (the destinati
 
 it("a deleted game or booking: the tap only opens the screen, which shows its own 'not available' state", () => {
   const nav = jest.fn();
-  handleTap(resp(n({ k: "booking_changed", b: "gone", m: null })), ME, nav, () => {});
-  expect(nav).toHaveBeenCalledWith({ pathname: "/booking/[id]", params: { id: "gone" } });
+  handleTap(resp(n({ k: "booking_changed", b: "00000000-0000-4000-8000-00000000dead", m: null })), ME, nav, () => {});
+  expect(nav).toHaveBeenCalledWith({ pathname: "/booking/[id]", params: { id: "00000000-0000-4000-8000-00000000dead" } });
 });
 
 describe("static: push code never acts and never logs", () => {

@@ -34,14 +34,14 @@ test("unknown kind: a game notice opens the game; with nothing to open, the Bell
 });
 test("malformed, wrong account, signed out: Home, nothing of the payload shown", () => {
   for (const raw of [null, {}, { v: 2, t: "c", m: G, s: 1, p: ME, g: 1 }, { v: 1, t: "c", m: "", s: 1, p: ME, g: 1 }, { v: 1, t: "c", m: G, s: -1, p: ME, g: 1 },
-    { v: 1, t: "n", id: "x", r: 1, k: "join_request", m: { evil: 1 }, p: ME, g: 1 }, { v: 1, t: "c", m: "x".repeat(65), s: 1, p: ME, g: 1 }])
+    { v: 1, t: "n", id: "x", r: 1, k: "join_request", m: { evil: 1 }, p: ME, g: 1 }, { v: 1, t: "c", m: "00000000-0000-4000-8000-0000000000ff".repeat(65), s: 1, p: ME, g: 1 }])
     expect(pushTarget(parsePush(raw), ME)).toEqual({ pathname: "/" });
   expect(pushTarget(parsePush({ v: 1, t: "c", m: G, s: 1, p: "someone-else", g: 1 }), ME)).toEqual({ pathname: "/" });
   expect(pushTarget(parsePush({ v: 1, t: "c", m: G, s: 1, p: ME, g: 1 }), null)).toEqual({ pathname: "/" });
 });
 
 describe("P1 (Paul, 7 Dec): booking notices open the booking from the Bell AND from a push; game notices open the game", () => {
-  const G = "game-1", B = "booking-1";
+  const G = "33333333-3333-4333-8333-333333333333", B = "44444444-4444-4444-8444-444444444444";
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { noticeTarget } = require("../lib/activity");
   // eslint-disable-next-line @typescript-eslint/no-require-imports
