@@ -293,7 +293,7 @@ Numbers assume 0127 is the next free number after 0.8.0. Each step needs its own
 | # | Question | Recommendation |
 |---|---|---|
 | D1 | May managers close the club for a period? (`close_club` only blocks free time; it refuses if bookings exist, so no money moves) | Yes, as in the 6 Dec matrix |
-| D2 | Is the cancellation cutoff a manager setting? | Yes, **provided F1 is fixed first**; otherwise owner only |
+| D2 | Is the cancellation cutoff a manager setting? | Yes, **provided F1 (#323) is merged first**; otherwise owner only |
 | D3 | Inviter confirms the accepting account (one extra tap) | Yes: the only reliable binding with Apple relay and phone accounts |
 | D4 | Admin reads outside the desk not logged per call | Accept: admins read through admin pages; changes are logged |
 | D5 | On an approved transfer, cancel the previous owner's open invitations | Yes (C1 item) |
@@ -307,8 +307,8 @@ Numbers assume 0127 is the next free number after 0.8.0. Each step needs its own
 - **Today it affects only `court_and_fee`:** online court payment, demo clubs only.
 - **It matters before any real online court payment** (Whish).
 
-**Fix:**
-- record the cutoff on the booking at hold time (`bookings.cancel_cutoff_hours`);
-- `settle_payment_on_cancel` uses it, with a fallback to the club value for old rows.
-
-This is a small migration with tests. It is proposed separately as a payment correction, not part of the role work.
+**Fix: draft PR #323 (0127, isolated).**
+- The cutoff is recorded on each booking when it is created.
+- Refunds are decided with `least(recorded, club's current)`, so a later change can only help a player who has already booked.
+- This is safe for every installed app, because none of them shows a cutoff more generous than the one applied.
+- Tests: 13/13. The control reproduces today's retroactive loss.
