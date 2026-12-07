@@ -149,7 +149,7 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
         <section className="card overflow-hidden">
           <h2 className="eyebrow px-4 pb-1.5 pt-3.5">You manage</h2>
           {manage.staffHref && row("Staff calendar", manage.staffHref)}
-          {manage.isAdmin && row("Admin: clubs & payments", "/admin")}
+          {manage.isAdmin && row("Admin dashboard", "/admin")}
           {manage.isCoach && row("Coach profile", "/coach")}
         </section>
       )}
