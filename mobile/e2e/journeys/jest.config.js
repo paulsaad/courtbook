@@ -10,4 +10,5 @@ module.exports = {
   setupFilesAfterEnv: ["<rootDir>/e2e/journeys/setup.ts"],
   testTimeout: 60000,
   maxWorkers: 1,
+  testSequencer: "<rootDir>/e2e/journeys/sequencer.js",
 };

@@ -218,7 +218,7 @@ describe("Profile: add, change, remove", () => {
   it("a removal that fails: said so, the photo is still offered as mine (Remove stays)", async () => {
     mine(5);
     const { Alert } = require("react-native");
-    const spy = jest.spyOn(Alert, "alert").mockImplementation((_t: unknown, _b: unknown, buttons?: { text: string; onPress?: () => void }[]) => { buttons?.find((b) => b.text === PHOTO_TEXT.remove)?.onPress?.(); });
+    const spy = jest.spyOn(Alert, "alert").mockImplementation((...a: unknown[]) => { (a[2] as { text: string; onPress?: () => void }[] | undefined)?.find((b) => b.text === PHOTO_TEXT.remove)?.onPress?.(); });
     const remove = jest.fn(async () => ({ status: 500, body: {} }));
     await render(wrap(<ProfilePhotoActions userId="me" pick={async () => file} deps={deps} removeDeps={() => ({ ...deps(), remove })} />));
     await fireEvent.press(await screen.findByText(PHOTO_TEXT.remove));
