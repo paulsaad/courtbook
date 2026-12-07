@@ -34,3 +34,15 @@ insert into match_players (match_id, profile_id, status) values
 insert into courts (club_id, name, sport)
 select 'c0000000-0000-4000-8000-00000000000c', initcap(replace(s, '_', ' ')) || ' court', s::sport
   from unnest(array['tennis','squash','badminton','basketball','football','volleyball','other']) s;
+-- booking-lifecycle players (each player's own limit of upcoming bookings is respected, never relaxed) and an
+-- all-day club so a booking a few hours ahead fits its hours whatever time the suite runs
+insert into auth.users (id, phone) values
+  ('e1000000-0000-4000-8000-0000000000e1', '+96171000011'), ('e2000000-0000-4000-8000-0000000000e2', '+96171000012'),
+  ('e3000000-0000-4000-8000-0000000000e3', '+96171000013'), ('e4000000-0000-4000-8000-0000000000e4', '+96171000014'),
+  ('e5000000-0000-4000-8000-0000000000e5', '+96171000015'), ('e6000000-0000-4000-8000-0000000000e6', '+96171000016');
+update profiles set name = 'Synthetic E' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
+ where id::text like 'e_000000-0000-4000-8000-0000000000e_';
+insert into clubs (id, name, slug, payment_mode, timezone, cancel_cutoff_hours, open_time, close_time)
+  values ('c9000000-0000-4000-8000-0000000000c9', 'Synthetic All-Day Club', 'synthetic-allday', 'at_desk', 'Asia/Beirut', 6, '00:00', '23:59');
+insert into courts (id, club_id, name, sport) values ('c9100000-0000-4000-8000-0000000000c9', 'c9000000-0000-4000-8000-0000000000c9', 'All-Day Court', 'padel');
+insert into price_rules (club_id, start_time, end_time, price_usd, label) values ('c9000000-0000-4000-8000-0000000000c9', '00:00', '23:59', 30, 'All day');

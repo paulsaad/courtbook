@@ -144,3 +144,11 @@ export async function serviceInsert(table: string, rows: object[]) {
     if (!r.ok) throw new Error(`serviceInsert ${table}: ${r.status} ${await r.text()}`);
   }
 }
+
+/** Updates rows as the service (a club changing its prices, a sweeper expiring holds): never a phone's view. */
+export async function serviceUpdate(table: string, filter: string, patch: object) {
+  const env = (globalThis as unknown as { __journeyEnv: Record<string, string> }).__journeyEnv;
+  const t = serviceToken();
+  const r = await realFetch(`${env.API_URL}/rest/v1/${table}?${filter}`, { method: "PATCH", headers: { apikey: t, Authorization: `Bearer ${t}`, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(patch) });
+  if (!r.ok) throw new Error(`serviceUpdate ${table}: ${r.status} ${await r.text()}`);
+}
