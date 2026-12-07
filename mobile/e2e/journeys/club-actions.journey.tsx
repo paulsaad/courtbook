@@ -27,7 +27,8 @@ async function book(who: string, court: string, start: Date, mins = 60) {
 }
 type Notice = { id: string; kind: string; booking_id: string | null; match_id: string | null; body: string };
 const notices = (who: string, booking: string) => dbRows<Notice>(`notifications?profile_id=eq.${who}&booking_id=eq.${booking}&select=id,kind,booking_id,match_id,body`);
-const hasCutoffSnapshot = async () => (await dbRows(`bookings?select=cancel_cutoff_hours&limit=1`).then(() => true, () => false));
+/** 0127 records each booking's cutoff: the column exists (PostgREST answers an error object, not a list, when it does not). */
+const hasCutoffSnapshot = async () => Array.isArray(await dbRows(`bookings?select=cancel_cutoff_source&limit=1`));
 
 beforeEach(() => net.online());
 afterEach(() => signIn(null));
@@ -50,7 +51,8 @@ test("W-1 a desk walk-in (no account) takes a time: players no longer see it fre
 test("W-2 the club moves a booking: the player's notice opens that booking, which shows the new court and time", async () => {
   const start = at(8, 10), to = at(8, 14);
   const id = await book(P(8), K1, start);
-  const { data: price } = await supabase.rpc("quote_price", { p_court: K2, p_start: to.toISOString(), p_end: new Date(to.getTime() + 3600_000).toISOString() });
+  // a player's booking moved at the same length keeps its own price (move_price_plan): the desk confirms that price
+  const [{ price_usd: price }] = await dbRows<{ price_usd: number }>(`bookings?id=eq.${id}&select=price_usd`);
   const { error } = await device(STAFF).rpc("move_booking_priced", { p_booking: id, p_court: K2, p_start: to.toISOString(), p_end: new Date(to.getTime() + 3600_000).toISOString(),
     p_expected_price: price, p_seen_court: K1, p_seen_start: start.toISOString(), p_seen_end: new Date(start.getTime() + 3600_000).toISOString() });
   expect(error).toBeNull();
