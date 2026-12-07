@@ -65,6 +65,36 @@
 | 30 | Owner workload | **D** + scripts that exist | P2 | §30 below | — | — | — |
 | 31 | Final evidence | this register + the handover in the project | — | — | — | — | — |
 
+## Second assignment, 7 Dec (WS1–WS12): what was built, and its state
+
+**Status classes.**
+- **IT**: implemented and tested (local; CI green on the PR).
+- **Partial**: some parts implemented and tested, some only designed.
+- **Design**: written, not built.
+- **Blocked**: waits on an exact external dependency.
+
+Nothing was merged, migrated remotely, deployed, configured externally, published or activated. #314 is still at `449909b6`; #326 is still at `cba52661`.
+
+| WS | Workstream | State | PR, head | Base | Evidence | Defects demonstrated → fixed | Still needs |
+|---|---|---|---|---|---|---|---|
+| 1 | Payment simulator | **IT** | #338 `1144a8f5` | `cand/080` | `payments/simulator/sim.sh`: 24 scenarios. After **every** scenario, the finance check and a provider-ledger audit; then a strict settled audit (money balances). `controls.sh`: `noguard` and `norefundcheck` both caught | none in 0105–0114 | Whish's real states and refund path (**Blocked**: questionnaire 8–15) |
+| 2 | Availability on the website | **IT** | #339 `2eb23f7a` | #327 | `availability/integration.sh` 41 checks: pages over 10/50/100/500 clubs, filters, hours, holds, blocks, prices, publication, demo; **B15: 192 grid attempts book exactly what the reads show free**. Journey `courts_list` C1–C5. `web_measure.sh`: at 500 clubs the page goes from 4,888 KB to 165 KB | **offset paging missed or repeated a club** across a publication change → keyset cursor (`CONTROL=offset` caught) | Paul: listing clubs with nothing free; Aux: adopt the cursor (#328 updated) |
+| 3 | Walk-in idempotency | **IT** | #325 `5ace2303` | `cand/080` | Journey `walkin_ids` J1–J10 with database assertions: refresh, reopen, second tab, moved, cancelled, never sent, staff removed, double click, expiry. vitest 189 (staff) | **the id was lost on refresh or reopen** → stored before sending; **a missing RPC silently fell back** → refuses unless `NEXT_PUBLIC_DESK_LEGACY_BOOKING=1` | approval; release before the pilot |
+| 4 | Read-only finance check | **IT** | #338 | `cand/080` | `supabase/tools/finance_check.{sql,sh}` FC01–FC09; fixtures N1–N2 (clean), P01–P09b (each corruption named), R1–R4 (read-only, unchanged tables, exit codes, local only) | — | running it against staging or production: Paul |
+| 5 | Synthetic data generator | **IT** | #340 `4dedd6aa` | #338 | small / busy / stress presets; deterministic checksum; S1–S9 (finance check clean on generated money, refuses non-local, staging-named, hosted or real-looking databases) | — | — |
+| 6 | Club onboarding rehearsal | **IT** + docs | #343 `be12bc04` | `cand/080` | Journey `club_onboarding` O1–O11: create → checklist → publish (refused before, by the page and the database) → visitor → player books → new desk sees it. Form, templates, staff guide | none found | choosing and contacting a club: Paul |
+| 7 | Roles and money review package | **P** + **Design** | #335 `24c88509` (and #321) | `proto/club-roles` | `conservation.sh`: 600 random operations, C1–C7 every 50; 8 seeds pass; `CONTROL=before` fails. test.sql 54/54 | **outstanding ignored refunds, and refund due ignored credits; a payment partly refunded could be voided** → one balance; void refused (prototype only) | Paul: D1–D6, RM0–RM10; no production migration until then |
+| 8 | Route review | **IT** | #347 `7bcac8a2` | `cand/080` | Journey `route_access`: 38 routes × 6 people against a reviewed matrix, private pages checked for leaks; 18 API routes not signed in (never 200, database unchanged). 265/265. Role-escalation control caught | none (4 findings, no leak) | — |
+| 9 | Health checks, backup/restore | **IT** (local) | #341 `757fb315` | #340 | `ops/health.sh`: H0 clean, H1–H11 injected failures caught, read-only, local only. `ops/backup_restore.sh`: dump and restore of the busy dataset; schema, RLS, effective grants, rows, money, markers, constraints, triggers, sequences identical; exclusion and RLS still enforced | an owner-only ACL comes back as the default ACL (same effect; noted) | any remote restore drill: **Blocked** on Paul's approval and a throwaway project |
+| 10 | Google Cloud read-only check | **IT** (offline) | #344 `463e123d` | `cand/080` | One Cloud Shell paste. `ro()` refuses any non-read verb. Offline test with a fake `gcloud` (T1–T9). #306 and #312 untouched | — | Paul runs it and sends the report |
+| 11 | Performance, accessibility, responsive | **IT** | #348 `d4ae74b4` | `cand/080` | Journey `a11y_responsive`: 15 pages × 3 widths, axe WCAG 2.1 AA, overflow, names, screenshots. 135/135, **0 violations** | **24 serious violations** (contrast, ARIA, keyboard, label in name) → fixed | a manual screen-reader pass on a phone |
+| 12 | Launch readiness | **Design** (docs) | #349 | `cand/080` | Whish questionnaire (20), dependencies P1–P12, onboarding, training, support, incidents, critical path, M-Pilot-1 | — | Paul sends the questionnaire, chooses a club, approves releases |
+
+**Merge-order notes for whoever integrates:**
+- #348 (labels in `DayCalendar.tsx`, `TabBar.tsx`) and #325 (walk-in path in `DayCalendar.tsx`) touch the same file in different places. Expect a small conflict.
+- #338 → #340 → #341 are stacked, as are #327 → #339.
+- `ci-suites.txt` and `web_e2e/run.sh` gain lines in several PRs. Keep all of them.
+
 ## Dependency graph (§1)
 
 ```
