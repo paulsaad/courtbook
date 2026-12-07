@@ -154,7 +154,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     await settle();
     expect(w.lookups.length).toBe(lookupsBefore);
     // u2 may reserve; u1's attempt stays stored
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b-u2", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null } }));
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b-u2", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
     expect(await s.submit(sel("other|18:00|60"), "u2")).toBe("sent");
     expect(w.disk.has(storageKey("u1"))).toBe(true);
     w.db.bookings.set("tok-1", { id: "b-u1", status: "confirmed" });
@@ -230,7 +230,7 @@ describe("4 — checking again is safe", () => {
     w.tick(QUIET_MS);
     await s.check();
     expect(s.getState().outcome).toMatchObject({ kind: "not-booked" });
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b2", paymentId: null, holdExpiresAt: null, already: true, confirmed: true, recorded: null } }));
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b2", paymentId: null, holdExpiresAt: null, already: true, confirmed: true, recorded: null as never } }));
     await s.submit(sel(), "u1");
     expect(w.reserveCalls.map((a) => a.token)).toEqual(["tok-1", "tok-1"]);
     s.dispose();
@@ -303,7 +303,7 @@ describe("6 — cleared only when the outcome is established", () => {
     const w = world();
     const s = w.store();
     await s.setUser("u1");
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null } }));
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
     await s.submit(sel(), "u1");
     expect(s.mine()).toBeNull();
     expect(w.disk.size).toBe(0);
@@ -332,7 +332,7 @@ describe("6 — cleared only when the outcome is established", () => {
     w.tick(QUIET_MS);
     await s.check();
     expect(w.disk.size).toBe(0);
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b9", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null } }));
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b9", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
     expect(await s.submit(sel("k9|18:00|60", "club-2"), "u1")).toBe("sent");
   });
 
@@ -360,7 +360,7 @@ describe("review corrections (2026-11-14)", () => {
     expect(s.getState().notice).toEqual({ clubId: "club", message: MESSAGES.notSaved });
     // storage works again → the same tap goes through normally
     w.failWrites(false);
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null } }));
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
     expect(await s.submit(sel(), "u1")).toBe("sent");
     expect(w.reserveCalls).toHaveLength(1);
   });
@@ -824,7 +824,7 @@ describe("P0 price acceptance (Main's 0130): the database refused because the pr
     const answers: ReserveResult[] = [
       { kind: "price_changed", quote: Q(60) },
       { kind: "price_changed", quote: Q(55, 2) },
-      { kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null } },
+      { kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } },
     ];
     w.onReserve(async () => answers.shift()!);
     await s.submit({ ...sel(), quote: Q(45) }, "u1");

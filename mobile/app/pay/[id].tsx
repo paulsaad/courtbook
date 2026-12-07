@@ -159,7 +159,7 @@ export default function Pay() {
       if (other.kind !== "clear") {
         setBusy(null);
         if (other.kind === "unknown") { setProblem(UNRESOLVED_UNKNOWN); return; }
-        const t = blockedText(other.state), bookingId = other.bookingId;
+        const t = blockedText(other.state, other.holdEnded), bookingId = other.bookingId;
         Alert.alert(t.title, t.body, [
           { text: "Not now", style: "cancel" },
           ...(bookingId ? [{ text: "Check that payment", onPress: () => router.push({ pathname: "/pay/[id]", params: { id: bookingId } }) }] : []),

@@ -18,6 +18,7 @@ import { payController, paymentPost } from "../../lib/payments";
 import Pay from "../../app/pay/[id]";
 import { payView, type PaymentStatus } from "../../lib/feePayment";
 import { paymentBlock } from "../../lib/paymentState";
+import { when } from "../journeys/caps";
 import * as A11Y from "../journeys/a11y";
 import { fetchQuote, type Quote } from "../../lib/quote";
 import { verifyAndRecord } from "@/lib/payments/attempts";
@@ -27,7 +28,7 @@ const CLUB = "cf000000-0000-4000-8000-0000000000cf";
 const COURT = (n: number) => `cf${n}00000-0000-4000-8000-0000000000cf`;
 const P = (n: number) => `d${n}000000-0000-4000-8000-0000000000d${n}`;
 const STAFF = "d9000000-0000-4000-8000-0000000000d9";
-const F1 = "f1000000-0000-4000-8000-0000000000f1", F2 = "f2000000-0000-4000-8000-0000000000f2", F3 = "f3000000-0000-4000-8000-0000000000f3";
+const F1 = "f1000000-0000-4000-8000-0000000000f1", F2 = "f2000000-0000-4000-8000-0000000000f2", F3 = "f3000000-0000-4000-8000-0000000000f3", F5 = "f5000000-0000-4000-8000-0000000000f5";
 const ADMIN = "ad000000-0000-4000-8000-0000000000ad";
 const token = (id: string) => jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] });
 const asUser = (id: string) => {
@@ -372,7 +373,6 @@ const reserveWith = (who: string, court: string, start: Date, end: Date, quote: 
   reserve({ token: randomUUID(), mode: quote.payment_mode, clubId: CLUB, courtId: court, start, end, quote }, { auth: { token: token(who) } });
 const at = (day: number, hh: number) => { const d = new Date(Date.now() + 2 * 3600_000 + day * 86400_000).toISOString().slice(0, 10); const s = new Date(`${d}T${String(hh).padStart(2, "0")}:00:00+02:00`); return [s, new Date(s.getTime() + 3600_000)] as const; };
 const rowsAt = (court: string, start: Date) => dbRows(`bookings?court_id=eq.${court}&start_at=eq.${encodeURIComponent(start.toISOString())}&select=id`);
-const has0132 = async (who: string) => (await asUser(who).rpc("my_payment_state", {})).error?.code !== "PGRST202";
 
 test("P-17 P0 fee-only change between seeing and reserving: price_changed with the full new quote, no hold and no payment row; accepting it holds at exactly that fee", async () => {
   signIn(P(5));
@@ -430,8 +430,7 @@ test("P-19 P0 court price and fee change at once, then the payment model: each a
   }
 });
 
-test("P-20 P0 payment uncertainty (server, 0132): open → active; CourtBook's timeout → still unresolved (a local timeout is not resolution); a second hold and a second payment are refused; the provider's late success → owed back, clear", async () => {
-  if (!(await has0132(P(7)))) { console.log("P-20: no my_payment_state on this server (0132 not applied): the app refuses to start anything new (fail closed)"); return; }
+when("0132")("P-20 P0 payment uncertainty (server, 0132): open → active; CourtBook's timeout → still unresolved (a local timeout is not resolution); a second hold and a second payment are refused; the provider's late success → owed back, clear", async () => {
   const s = phone(), c = app(s); signIn(P(7));
   const [start, end] = at(13, 10);
   const r1 = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(3), start, end }, { auth: { token: token(P(7)) } });
@@ -464,8 +463,7 @@ test("P-20 P0 payment uncertainty (server, 0132): open → active; CourtBook's t
   expect(later.kind).toBe("reserved");
 });
 
-test("P-21 P0 payment uncertainty: the provider's final 'expired' after CourtBook's timeout resolves it (no money); a malformed or missing server answer blocks (fail closed)", async () => {
-  if (!(await has0132(F1))) return;
+when("0132")("P-21 P0 payment uncertainty: the provider's final 'expired' after CourtBook's timeout resolves it (no money); a malformed or missing server answer blocks (fail closed)", async () => {
   const c = app(phone()); signIn(F1);
   const [start, end] = at(14, 10);
   const r1 = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(1), start, end }, { auth: { token: token(F1) } });
@@ -481,8 +479,7 @@ test("P-21 P0 payment uncertainty: the provider's final 'expired' after CourtBoo
   expect(await paymentBlock(F1, null, async () => ({ data: null, error: { code: "PGRST202" } }))).toEqual({ kind: "unknown" });
 });
 
-test("P-22 P0 a new hold and a payment start at the same moment (two taps, two phones): never an open attempt on one booking AND a live hold on another", async () => {
-  if (!(await has0132(F2))) return;
+when("0132")("P-22 P0 a new hold and a payment start at the same moment (two taps, two phones): never an open attempt on one booking AND a live hold on another", async () => {
   const c = app(phone()); signIn(F2);
   const [start, end] = at(11, 16);
   const r1 = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(2), start, end }, { auth: { token: token(F2) } });
@@ -497,4 +494,28 @@ test("P-22 P0 a new hold and a payment start at the same moment (two taps, two p
   const liveHolds = await dbRows<{ id: string }>(`bookings?player_id=eq.${F2}&status=eq.pending&hold_expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id`);
   console.log(`P-22: start=${st.kind}, second hold=${other.kind}, open attempts=${open.length}, live holds=${liveHolds.length}`);
   expect(open.length > 0 && liveHolds.some((b) => b.id !== h1.bookingId)).toBe(false);
+});
+
+when("0132")("P-23 P0 the SAME payment: attempt 1 timed out by CourtBook (hold still live) → attempt 2 with another request id is refused; the provider's delayed success of attempt 1 confirms the booking: ONE charge, kept, nothing paid twice", async () => {
+  const c = app(phone()); signIn(F5);
+  const [start, end] = at(10, 21);
+  const r = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(4), start, end }, { auth: { token: token(F5) } });
+  if (r.kind !== "reserved") throw new Error(`P-23 hold: ${JSON.stringify(r)}`);
+  const h = r.value as { bookingId: string; paymentId: string };
+  const att1 = attemptOf(((await c.start(F5, h.bookingId, h.paymentId)) as { url: string }).url);
+  await admin().rpc("record_attempt_result", { p_attempt: att1, p_result: "unknown_timeout" });          // CourtBook's own timeout
+  expect(await booking(h.bookingId)).toBe("pending");                                                      // the hold is still live
+  expect(await paymentBlock(F5, h.paymentId)).toMatchObject({ kind: "blocked", state: "unresolved", holdEnded: false });
+  const second = await asUser(F5).rpc("start_payment_attempt", { p_payment: h.paymentId, p_request: randomUUID() });
+  expect(second.error?.message).toBe("other_payment_unresolved");
+  expect((await attempts(h.paymentId)).length).toBe(1);                                                    // no second attempt row
+  // the provider's delayed success for attempt 1 (the sweep keeps asking about it): the booking's one payment
+  gw.pay(att1);
+  await sweep(); await sweep();
+  expect(await booking(h.bookingId)).toBe("confirmed");
+  expect(await payment(h.paymentId)).toBe("paid");
+  expect((await charges(h.paymentId)).map((x) => x.disposition)).toEqual(["kept"]);
+  expect(await paymentBlock(F5, h.paymentId)).toEqual({ kind: "clear" });
+  const again = await c.start(F5, h.bookingId, h.paymentId);
+  expect(again.kind).not.toBe("redirect");                                                                 // nothing more to pay
 });

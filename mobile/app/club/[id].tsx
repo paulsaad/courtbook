@@ -261,7 +261,7 @@ export default function Club() {
         if (other.kind === "unknown") { setDetailsProblem(UNRESOLVED_UNKNOWN); return; }
         if (other.kind === "blocked") {
           const bookingId = other.bookingId;
-          const t = blockedText(other.state);
+          const t = blockedText(other.state, other.holdEnded);
           Alert.alert(t.title, t.body, [
             { text: "Not now", style: "cancel" },
             ...(bookingId ? [{ text: "Check that payment", onPress: () => router.push({ pathname: "/pay/[id]", params: { id: bookingId } }) }] : []),

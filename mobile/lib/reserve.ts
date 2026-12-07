@@ -2,7 +2,14 @@ import * as Crypto from "expo-crypto";
 import { supabase } from "./supabase";
 import { classify, type Failure } from "./errors";
 import { fetchMyBookingByToken } from "./myBookings";
-import { BOOKING_UNAVAILABLE, parseQuote, type Quote } from "./quote";
+import { BOOKING_UNAVAILABLE, parseQuote, sameQuote, type Quote } from "./quote";
+
+/** The recorded amounts are the accepted ones (a $0 fee at a fee_online club is recorded with no payment row: reads back as at_desk). */
+export function sameMoney(recorded: Quote, accepted: Quote): boolean {
+  if (sameQuote(recorded, accepted)) return true;
+  return accepted.payment_mode === "fee_online" && recorded.payment_mode === "at_desk" && Math.round(accepted.platform_fee * 100) === 0
+    && sameQuote({ ...recorded, payment_mode: "fee_online" }, accepted);
+}
 
 /**
  * One reservation attempt, safe to retry.
@@ -27,7 +34,7 @@ import { BOOKING_UNAVAILABLE, parseQuote, type Quote } from "./quote";
  * answer was lost comes back as itself ('replayed'), at the price it was recorded at.
  */
 export type Attempt = { token: string; mode: "at_desk" | "simulated" | string; clubId: string; courtId: string; start: Date; end: Date; quote: Quote | null };
-export type Reserved = { bookingId: string; paymentId: string | null; holdExpiresAt: string | null; already: boolean; confirmed: boolean; recorded: Quote | null };
+export type Reserved = { bookingId: string; paymentId: string | null; holdExpiresAt: string | null; already: boolean; confirmed: boolean; recorded: Quote };
 export type ReserveResult =
   | { kind: "reserved"; value: Reserved }
   | { kind: "refused"; failure: Failure }
@@ -80,9 +87,12 @@ export function readAnswer(data: unknown): Answer {
   const paymentId = d.payment_id == null ? null : uuidLike(d.payment_id) ? d.payment_id : undefined;
   if (paymentId === undefined) return null;
   if (d.result === "held" && !paymentId) return null;                    // a hold always has its payment
+  // the amounts the booking was RECORDED at: without them a success is not verified (never continued to payment)
+  const recorded = parseQuote(d.quote);
+  if (!recorded) return null;
   return { kind: "reserved", value: {
     bookingId: d.booking_id, paymentId, holdExpiresAt: typeof d.hold_expires_at === "string" ? d.hold_expires_at : null,
-    already: d.replayed === true, confirmed: d.result === "booked", recorded: parseQuote(d.quote),
+    already: d.replayed === true, confirmed: d.result === "booked", recorded,
   } };
 }
 
@@ -112,6 +122,16 @@ export async function reserve(a: Attempt, opts: { attempts?: number; waitMs?: (n
   const attempts = opts.attempts ?? RESERVE_ATTEMPTS;
   const wait = opts.waitMs ?? defaultWait;
   let last: Failure = { kind: "unknown", message: "Something went wrong. Try again." };
+  // Once a call of this attempt went unanswered (or its answer could not be verified), the reservation MAY have
+  // committed. From then on no answer to a retry proves otherwise: a refusal, a missing function (PGRST202: a schema
+  // cache or deployment hiccup), a price change — the original call may have committed, or may still be committing on
+  // the server. The result is "uncertain" and the token is reconciled against the database (findByToken, after the
+  // quiet period: lib/pendingReservation.ts), never "not booked".
+  let mayHaveCommitted = false;
+  const settledAs = (r: ReserveResult): ReserveResult =>
+    mayHaveCommitted && (r.kind === "refused" || r.kind === "price_changed")
+      ? { kind: "uncertain", failure: r.kind === "refused" ? r.failure : { kind: "unknown", message: "Something went wrong. Try again." } }
+      : r;
 
   for (let n = 0; n < attempts; n++) {
     let data: unknown = null;
@@ -123,26 +143,32 @@ export async function reserve(a: Attempt, opts: { attempts?: number; waitMs?: (n
     }
     if (error) {
       // the function was not run at all: no reservation on this server without price protection (fail closed)
-      if (missingFn(error)) return { kind: "refused", failure: { kind: "refused", message: BOOKING_UNAVAILABLE, reason: "booking_unavailable" } };
+      if (missingFn(error)) return settledAs({ kind: "refused", failure: { kind: "refused", message: BOOKING_UNAVAILABLE, reason: "booking_unavailable" } });
       const msg = String((error as { message?: unknown }).message ?? "");
       const own = Object.keys(QUOTE_REFUSALS).find((k) => msg === k);
-      if (own) return { kind: "refused", failure: { kind: "refused", message: QUOTE_REFUSALS[own], reason: own } };
+      if (own) return settledAs({ kind: "refused", failure: { kind: "refused", message: QUOTE_REFUSALS[own], reason: own } });
     } else {
       const ans = readAnswer(data);
-      if (ans?.kind === "reserved" || ans?.kind === "price_changed" || ans?.kind === "ended") return ans;
+      // a success counts only with the amounts it was recorded at, and only if they are the ones accepted (a $0 fee
+      // recorded without a payment row reads back as pay-at-club: same money). Otherwise: not verified, asked again
+      // with the same token (a committed reservation comes back as itself), then uncertain → reconciled by token.
+      if (ans?.kind === "reserved" && sameMoney(ans.value.recorded, quote)) return ans;
+      if (ans?.kind === "ended") return ans;
+      if (ans?.kind === "price_changed") return settledAs(ans);
       if (ans?.kind === "unreadable_price") {
         // the database said nothing was booked, but its new price cannot be read: ask the player to start again
-        return { kind: "refused", failure: { kind: "refused", message: "The price has changed. Nothing was booked. Check the price and try again.", reason: "price_changed" } };
+        return settledAs({ kind: "refused", failure: { kind: "refused", message: "The price has changed. Nothing was booked. Check the price and try again.", reason: "price_changed" } });
       }
     }
-    last = classify(error ?? { message: "empty response" });
-    if (last.kind === "refused") return { kind: "refused", failure: last };
+    last = classify(error ?? { message: "unverified response" });
+    if (last.kind === "refused") return settledAs({ kind: "refused", failure: last });
     if (last.kind === "auth") {
       // A rejected session on the first call means the database never ran it. On a retry it proves
       // nothing: an earlier call of this attempt got no answer and may have committed. Keep the token
       // and leave it to be looked up once the player has signed in again.
       return n === 0 ? { kind: "refused", failure: last } : { kind: "uncertain", failure: last };
     }
+    mayHaveCommitted = true;
     if (n < attempts - 1) await new Promise((r) => setTimeout(r, wait(n)));
   }
   return { kind: "uncertain", failure: last };

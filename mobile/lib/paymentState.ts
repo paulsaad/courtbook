@@ -46,7 +46,11 @@ export async function paymentBlock(_who: string, exceptPaymentId: string | null 
  * The words: an expired booking hold is not a resolved payment, and no refund is promised as automatic (refunds of
  * money owed back are made by MatchSlot through the provider; the app shows them on the booking when done).
  */
-export function blockedText(state: "active" | "unresolved"): { title: string; body: string } {
+export function blockedText(state: "active" | "unresolved", holdEnded = true): { title: string; body: string } {
+  if (state === "unresolved" && !holdEnded) {
+    return { title: "We're still confirming your earlier payment attempt",
+      body: "The payment provider hasn't told us yet whether your earlier attempt went through. Until it does, no new payment can start. Check again in a moment." };
+  }
   return state === "active"
     ? { title: "A payment is still in progress",
         body: "Your payment for another booking is still being processed. Finish or check it before starting another payment, to avoid paying twice." }
