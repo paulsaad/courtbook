@@ -1,0 +1,396 @@
+#!/usr/bin/env bash
+# Provider-independent payment simulator (campaign WS1). Drives MatchSlot's real payment functions against a simulated
+# provider (provider.sql: generic gateway behaviour, NOT Whish) in a SCRATCH copy of courtbook_test, scenario by
+# scenario, and after EVERY scenario audits the authoritative records twice:
+#   * supabase/tools/finance_check.sql — MatchSlot's own records agree with each other (WS4, read-only);
+#   * provider_audit.sql — MatchSlot's records agree with what the provider actually did.
+# At the end everything is settled (sweep + reconciliation) and audited strictly: every provider charge recorded
+# exactly once, every recorded refund paid by the provider, and the money balances.
+#
+#   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh
+#   PSQL="sudo -u postgres psql" bash supabase/tests/payments/simulator/sim.sh
+#   CONTROL=noguard  recording without the locks, idempotency and unique references → S01, S10 and every audit must FAIL
+#   CONTROL=norefundcheck  complete_fee_refund records any amount and any second refund → S13c, S14b must FAIL
+set -u
+cd "$(dirname "$0")/../../../.."
+PSQL=${PSQL:-psql}; DB=courtbook_paysim; status=0; T=supabase/tests/payments/simulator
+# a scratch copy of the local test database only: never a remote one
+where=$($PSQL -At -X -d courtbook_test -c "select current_database()||'@'||coalesce(host(inet_server_addr()),'local-socket')" 2>/dev/null)
+case "$where" in courtbook_test@local-socket|courtbook_test@127.0.0.1|courtbook_test@::1) ;; *) echo "refusing: needs the local courtbook_test (got '$where')"; exit 2;; esac
+$PSQL -q -X -d postgres -c "drop database if exists $DB" -c "create database $DB template courtbook_test" >/dev/null 2>&1 || { echo "needs courtbook_test (run supabase/tests/run.sh)"; exit 2; }
+[ "${KEEP_DB:-}" = 1 ] || trap '$PSQL -q -X -d postgres -c "drop database if exists $DB" >/dev/null' EXIT   # KEEP_DB=1: kept for the finance-check fixtures
+$PSQL -q -X -d $DB -v ON_ERROR_STOP=1 -f $T/provider.sql >/dev/null || exit 2
+
+q()  { printf '%s\n' "\\set VERBOSITY terse" "begin;" "$1;" "commit;" | $PSQL -d $DB -X -q -At -v ON_ERROR_STOP=0 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -v '^$' | tail -1; }
+sv() { q "set local role service_role; $1"; }
+as() { q "set local role authenticated; set local request.jwt.claim.sub = '$1'; $2"; }
+ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; [ -n "${2:-}" ] && echo "     $2"; status=1; }
+expect() { [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected '$3', got '$2'"; }
+U() { printf 'e7000000-0000-4000-8000-%012d' "$1"; }
+ADMIN=$(U 999)
+CLUB=$(q "select id from clubs where slug = 'batroun'")
+at() { echo "(((current_date + $1)::timestamp + '$2'::time) at time zone 'Asia/Beirut')"; }
+
+q "insert into auth.users (id, phone) select ('e7000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, '+9617077' || lpad(n::text, 4, '0') from generate_series(1, 80) n;
+   insert into auth.users (id, phone) values ('$ADMIN', '+96170779999');
+   update profiles set rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id::text like 'e7000000-%';
+   update profiles set roles = '{player,admin}' where id = '$ADMIN';
+   update clubs set payment_mode = 'fee_online', service_fee_usd = 1, hold_minutes = 10, max_upcoming_bookings = 20, cancel_cutoff_hours = 6 where id = '$CLUB';
+   insert into courts (club_id, name, sport, sort) select '$CLUB', 'zz-sim-' || n, 'padel', 970 + n from generate_series(1, 40) n;
+   insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label)
+     select '$CLUB', id, 127, '00:00', '23:59', 25, 'sim' from courts where name like 'zz-sim-%';" >/dev/null
+
+if [ "${CONTROL:-}" = noguard ]; then
+  # the guard removed: a success is recorded without checking whether this attempt (or its reference) already has one
+  q "alter table fee_charges drop constraint fee_charges_provider_provider_ref_key; drop index fee_charges_one_per_attempt; drop index fee_charges_one_kept;
+     alter table payment_attempts drop constraint payment_attempts_provider_provider_ref_key;
+     create or replace function paysim.verify(a uuid) returns text language plpgsql as \$\$
+     declare s record; p uuid; begin
+       select * into s from paysim.status(a);
+       if s.state <> 'succeeded' then return 'pending'; end if;
+       select payment_id into p from public.payment_attempts where id = a;
+       perform pg_sleep(0.05);
+       insert into public.fee_charges (provider, provider_ref, attempt_id, payment_id, club_id, amount, currency, collected, disposition)
+         select 'whish', s.ref, a, p, club_id, s.amount, s.currency, true, 'kept' from public.payments where id = p;
+       update public.payment_attempts set status = 'succeeded', outcome = 'confirmed', provider_ref = s.ref, finished_at = now() where id = a;
+       update public.payments set status = 'paid', paid_at = now(), collected = true, provider_ref = a::text where id = p;
+       update public.bookings set status = 'confirmed', hold_expires_at = null where id = (select booking_id from public.payments where id = p);
+       return 'confirmed'; end \$\$;" >/dev/null
+  echo "CONTROL noguard: recording without locks, idempotency or unique references"
+elif [ "${CONTROL:-}" = norefundcheck ]; then
+  q "drop index fee_charges_refund_reference; alter table fee_charges drop constraint if exists fee_charges_check4;
+     create or replace function complete_fee_refund(p_charge uuid, p_amount numeric, p_method text, p_reference text) returns text
+     language plpgsql security definer set search_path = public as \$\$
+     begin
+       if not is_admin() then raise exception 'forbidden'; end if;
+       update fee_charges set disposition = 'refunded', refunded_at = now(), refunded_by = auth.uid(), refund_method = p_method,
+              refund_reference = p_reference, refund_amount = p_amount where id = p_charge;
+       update payments set status = 'refunded', refunded_at = now() where id = (select payment_id from fee_charges where id = p_charge);
+       return 'refunded'; end \$\$;" >/dev/null
+  # the refund_amount = amount check is a table constraint: keep its name generic and drop whatever enforces it
+  for c in $($PSQL -At -X -d $DB -c "select conname from pg_constraint where conrelid = 'fee_charges'::regclass and pg_get_constraintdef(oid) like '%refund_amount = amount%'"); do
+    q "alter table fee_charges drop constraint $c" >/dev/null; done
+  echo "CONTROL norefundcheck: refunds recorded without amount or repetition checks"
+elif [ -n "${CONTROL:-}" ]; then echo "unknown CONTROL"; exit 2; fi
+
+# ------------------------------------------------------------------ operations
+pN=0; cN=0
+# a fresh player / court in R (not in a subshell, so the counters advance)
+nextp() { pN=$((pN + 1)); R=$(U $pN); }
+nextc() { cN=$((cN + 1)); R=$(q "select id from courts where name = 'zz-sim-$cN'"); }
+# hold as a player on a court, tomorrow+d at hh:mm for an hour: "booking payment" (the deployment's provider is the simulated gateway)
+hold() {  # player court [day] [hh:mm]
+  local r; r=$(as "$1" "select booking_id || ' ' || payment_id from hold_slot('$CLUB', '$2', $(at "${3:-3}" "${4:-10:00}"), $(at "${3:-3}" "${4:-10:00}") + interval '1 hour', gen_random_uuid())")
+  q "update payments set provider = 'whish' where id = '${r#* }'" >/dev/null; echo "$r"; }
+start() { as "$1" "select attempt_id from start_payment_attempt('$2', '${3:-$(q "select gen_random_uuid()")}')"; }   # player payment [request key]
+recv()  { q "insert into paysim.received (attempt) values ('$1') on conflict do nothing" >/dev/null; }   # the provider got the start
+pay()   { q "select paysim.pay('$1', ${2:-null}, '${3:-USD}', ${4:-null})"; }                            # the player pays: provider reference
+verify(){ sv "select paysim.verify('$1')"; }                                                              # a callback / return page / sweep check
+raw()   { sv "select record_attempt_result('$1', '$2', ${3:-null}, ${4:-null}, ${5:-null})"; }           # a stale or out-of-order provider answer
+bstat() { q "select status from bookings where id = '$1'"; }
+pstat() { q "select status from payments where id = '$1'"; }
+astat() { q "select status || coalesce(':' || outcome, '') from payment_attempts where id = '$1'"; }
+charges() { q "select coalesce(string_agg(disposition || coalesce(':' || reason, ''), ',' order by received_at, provider_ref), '') from fee_charges where payment_id = '$1'"; }
+chargeid() { q "select id from fee_charges where provider = 'whish' and provider_ref = '$1'"; }
+prefund() { q "insert into paysim.refunds (ref, charge_ref, amount) values ('$2', '$1', ${3:-(select amount from paysim.charges where ref = '$1')}) returning ref"; }   # the provider pays back
+record_refund() { as "$ADMIN" "select complete_fee_refund('$1', ${3:-(select amount from fee_charges where id = '$1')}, 'provider_portal', '$2')"; }
+age() { q "update bookings set hold_expires_at = hold_expires_at - interval '$1' where hold_expires_at is not null;
+           update payment_attempts set created_at = created_at - interval '$1', hold_deadline = hold_deadline - interval '$1';
+           update paysim.received set at = at - interval '$1'" >/dev/null; }
+
+audit() {   # after every scenario: both auditors, non-strict; any error fails the scenario
+  local a b
+  a=$(PGOPTIONS="-c default_transaction_read_only=on" $PSQL -X -q -At -F'|' -d $DB -v ON_ERROR_STOP=1 -c "begin read only" -f supabase/tools/finance_check.sql -c rollback 2>&1 | grep -vE '^(BEGIN|ROLLBACK)$' | awk -F'|' '$2 != "warning"')
+  b=$(PGOPTIONS="-c default_transaction_read_only=on" $PSQL -X -q -At -F'|' -d $DB -v ON_ERROR_STOP=1 -v strict="${2:-0}" -c "begin read only" -f $T/provider_audit.sql -c rollback 2>&1 | grep -vE '^(BEGIN|ROLLBACK)$' | awk -F'|' '$2 != "warning"')
+  if [ -z "$a$b" ]; then ok "$1 authoritative records consistent (finance check + provider ledger)"; else bad "$1 authoritative records" "$(printf '%s\n%s' "$a" "$b" | grep . | head -6)"; fi
+}
+
+# ================================================================== S01 duplicate callbacks
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; G=$(pay "$A")
+r1=$(verify "$A"); r2=$(verify "$A"); r3=$(verify "$A")
+expect "S01a duplicate callbacks: first confirms, the next two change nothing" "$r1 $r2 $r3" "confirmed already_recorded already_recorded"
+expect "S01b one kept charge, booking confirmed, payment paid" "$(charges "$Y") $(bstat "$B") $(pstat "$Y")" "kept confirmed paid"
+audit S01
+
+# ================================================================== S02 out-of-order callbacks
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; G=$(pay "$A")
+r1=$(verify "$A"); r2=$(raw "$A" pending); r3=$(raw "$A" expired)
+expect "S02 success, then a stale 'pending' and a stale 'expired' answer: the success stands" "$r1 $r2 $r3 $(astat "$A") $(bstat "$B")" "confirmed pending ignored succeeded:confirmed confirmed"
+audit S02
+
+# ================================================================== S03 success after failure
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"
+q "update paysim.received set state = 'failed' where attempt = '$A'" >/dev/null
+r1=$(verify "$A"); G=$(pay "$A"); r2=$(verify "$A")
+expect "S03a the provider said failed, then took the money: the closed attempt is never revived — owed back" "$r1 $r2 $(charges "$Y")" "failed late refund_due:not_confirmed"
+expect "S03b the hold is still the player's (pending) and the payment still pending: they can pay again" "$(bstat "$B") $(pstat "$Y")" "pending pending"
+A2=$(start "$P" "$Y"); recv "$A2"; pay "$A2" >/dev/null; r3=$(verify "$A2")
+expect "S03c the second attempt confirms; the late charge stays owed back" "$r3 $(charges "$Y") $(bstat "$B")" "confirmed refund_due:not_confirmed,kept confirmed"
+audit S03
+
+# ================================================================== S04 failure after success
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; pay "$A" >/dev/null; verify "$A" >/dev/null
+q "update paysim.received set state = 'failed' where attempt = '$A'" >/dev/null
+r1=$(raw "$A" failed); r2=$(verify "$A")
+expect "S04 a failure reported after the success: ignored; the provider's evidence still says succeeded" "$r1 $r2 $(astat "$A") $(pstat "$Y")" "ignored already_recorded succeeded:confirmed paid"
+audit S04
+
+# ================================================================== S05 delayed success after the hold expired
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"
+q "update bookings set hold_expires_at = now() - interval '1 minute' where id = '$B'; update payment_attempts set hold_deadline = now() - interval '1 minute' where id = '$A'" >/dev/null
+pay "$A" >/dev/null; r=$(verify "$A")
+expect "S05a paid after the deadline, slot still free: late, owed back, the hold ended (never confirmed late)" "$r $(bstat "$B") $(pstat "$Y") $(charges "$Y")" "late expired refund_due refund_due:not_confirmed"
+# the slot was taken by someone else after the deadline, then the first player's money arrives
+nextp; P1=$R; nextp; P2=$R; nextc; C=$R; read -r B1 Y1 < <(hold "$P1" "$C"); A1=$(start "$P1" "$Y1"); recv "$A1"
+q "update bookings set hold_expires_at = now() - interval '1 minute' where id = '$B1'; update payment_attempts set hold_deadline = now() - interval '1 minute' where id = '$A1'" >/dev/null
+read -r B2 Y2 < <(hold "$P2" "$C"); A2=$(start "$P2" "$Y2"); recv "$A2"; pay "$A2" >/dev/null; r2=$(verify "$A2")
+pay "$A1" >/dev/null; r1=$(verify "$A1")
+expect "S05b the slot went to another player: theirs confirmed; the late money owed back; one confirmed booking on the slot" \
+  "$r2 $r1 $(bstat "$B2") $(charges "$Y1") $(q "select count(*) from bookings where court_id = '$C' and status = 'confirmed'")" "confirmed late confirmed refund_due:not_confirmed 1"
+audit S05
+
+# ================================================================== S06 lost callbacks
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; pay "$A" >/dev/null
+expect "S06a paid, callback lost: nothing recorded yet" "$(bstat "$B") $(charges "$Y")" "pending "
+sw=$(sv "select paysim.sweep()")
+expect "S06b the sweep asks the provider: confirmed once" "$(echo "$sw" | tr ',' '\n' | grep -c confirmed) $(bstat "$B") $(charges "$Y")" "1 confirmed kept"
+audit S06
+
+# ================================================================== S07 lost responses
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); K=$(q "select gen_random_uuid()")
+A=$(start "$P" "$Y" "$K"); A_again=$(start "$P" "$Y" "$K")
+expect "S07a the pay request's answer was lost; the retry with the same key gets the same attempt (no second)" "$A_again $(q "select count(*) from payment_attempts where payment_id = '$Y'")" "$A 1"
+recv "$A"; pay "$A" >/dev/null; verify "$A" >/dev/null   # committed; the server never saw the answer
+r=$(verify "$A")
+expect "S07b recording committed but its answer was lost: the retry says already recorded; one charge" "$r $(charges "$Y")" "already_recorded kept"
+audit S07
+
+# ================================================================== S08 invalid callback authentication
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"
+r1=$(verify "$A")      # a forged "paid" callback for a real attempt: the server asks the provider, which has no charge
+r2=$(as "$P" "select record_attempt_result('$A', 'succeeded', 'FORGED-1', 1, 'USD')")
+r3=$(q "set local role anon; select record_attempt_result('$A', 'succeeded', 'FORGED-2', 1, 'USD')")
+r4=$(sv "select paysim.verify('$(q "select gen_random_uuid()")')")
+expect "S08a a forged success callback: the provider says pending, nothing recorded" "$r1 $(bstat "$B") $(charges "$Y")" "pending pending "
+expect "S08b a player or an anonymous caller cannot record a result" "${r2:0:28}|${r3:0:28}" "ERR permission denied for fu|ERR permission denied for fu"
+expect "S08c a callback naming an attempt that is not ours: refused, nothing recorded" "$r4" "ERR attempt_not_found"
+audit S08
+
+# ================================================================== S09 repeated payment references
+nextp; P1=$R; nextp; P2=$R; nextc; C1=$R; nextc; C2=$R
+read -r B1 Y1 < <(hold "$P1" "$C1"); A1=$(start "$P1" "$Y1"); recv "$A1"; read -r B2 Y2 < <(hold "$P2" "$C2"); A2=$(start "$P2" "$Y2"); recv "$A2"
+q "insert into paysim.charges (ref, attempt, amount, currency) values ('G-DUP-1', '$A1', 1, 'USD') on conflict do nothing" >/dev/null
+r1=$(verify "$A1"); r2=$(raw "$A2" succeeded "'G-DUP-1'" 1 "'USD'")
+expect "S09 the provider reuses one reference for a second attempt: refused by name; the second booking unchanged" "$r1 $r2 $(bstat "$B2") $(charges "$Y2")" "confirmed ERR duplicate_provider_ref pending "
+audit S09
+
+# ================================================================== S10 concurrent confirmation
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; pay "$A" >/dev/null
+rm -f /tmp/paysim_c_*; for i in 1 2 3 4 5 6 7 8; do (verify "$A" > /tmp/paysim_c_$i) & done
+for i in 1 2 3 4; do (sv "select paysim.reconcile()" > /tmp/paysim_r_$i) & done; wait
+expect "S10a 8 callbacks and 4 reconciliation runs at once: exactly one of the twelve confirmed, one charge, no errors" \
+  "$(cat /tmp/paysim_c_* /tmp/paysim_r_* | tr ',' '\n' | grep -cE '^(confirmed|[^=]+=confirmed)$') $(q "select count(*) from fee_charges where payment_id = '$Y'") $(cat /tmp/paysim_c_* /tmp/paysim_r_* | grep -c ERR)" "1 1 0"
+expect "S10b the booking confirmed once" "$(bstat "$B") $(pstat "$Y")" "confirmed paid"
+audit S10
+
+# ================================================================== S11 cancellation during payment
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"
+rl=$(as "$P" "select release_hold('$B')"); pay "$A" >/dev/null; r=$(verify "$A")
+expect "S11a the player released the hold while paying; the money arrived after: owed back, booking stays released" "$rl $r $(bstat "$B") $(charges "$Y")" "released late expired refund_due:not_confirmed"
+# a race between the release and the success: whichever wins, the records agree
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; pay "$A" >/dev/null
+(as "$P" "select release_hold('$B')" > /tmp/paysim_rel) & (verify "$A" > /tmp/paysim_ver) & wait
+pair="$(cat /tmp/paysim_rel) $(cat /tmp/paysim_ver) $(bstat "$B") $(charges "$Y")"
+case "$pair" in "released late expired refund_due:not_confirmed"|"already_confirmed confirmed confirmed kept") ok "S11b release and payment at the same moment: one consistent outcome ($pair)";; *) bad "S11b race" "$pair";; esac
+# the club cancels a confirmed, paid booking: fee owed back; the player's own cancellation keeps it (D1)
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; pay "$A" >/dev/null; verify "$A" >/dev/null
+q "insert into auth.users (id, phone) values ('$(U 900)', '+96170779900') on conflict do nothing; insert into club_staff (club_id, profile_id) values ('$CLUB', '$(U 900)') on conflict do nothing" >/dev/null
+cc=$(as "$(U 900)" "select club_cancel_booking('$B', true)")
+expect "S11c the club cancels a paid booking: the fee is owed back as club_cancelled" "$(bstat "$B") $(pstat "$Y") $(charges "$Y")" "cancelled refund_due refund_due:club_cancelled"
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; pay "$A" >/dev/null; verify "$A" >/dev/null
+pc=$(as "$P" "select cancel_booking('$B')")
+expect "S11d the player cancels their paid booking: the fee is kept (D1)" "$(bstat "$B") $(pstat "$Y") $(charges "$Y")" "cancelled paid kept"
+audit S11
+
+# ================================================================== S12 refund success   (on S11c's club-cancelled charge)
+CC=$(q "select c.id from fee_charges c join payments p on p.id = c.payment_id join bookings b on b.id = p.booking_id where c.reason = 'club_cancelled' limit 1")
+CREF=$(q "select provider_ref from fee_charges where id = '$CC'"); CY=$(q "select payment_id from fee_charges where id = '$CC'")
+prefund "$CREF" RF-12 >/dev/null; r=$(record_refund "$CC" RF-12)
+expect "S12 the provider paid back, the admin records it: refunded, the payment refunded" "$r $(q "select disposition from fee_charges where id = '$CC'") $(pstat "$CY")" "refunded refunded refunded"
+audit S12
+
+# ================================================================== S13 refund failure
+# S03's late charge is owed back; the provider refuses the refund (nothing paid back)
+LC=$(q "select id from fee_charges where reason = 'not_confirmed' order by received_at limit 1")
+nextp; r1=$(as "$R" "select complete_fee_refund('$LC', 1, 'provider_portal', 'RF-13-X')")
+expect "S13a a refund the provider refused is not recorded; a non-admin cannot record one anyway" "${r1} $(q "select disposition from fee_charges where id = '$LC'")" "ERR forbidden refund_due"
+r2=$(record_refund "$LC" RF-13-Y 0.50)
+expect "S13b a partial or different amount is refused (the whole charge is owed)" "$r2" "ERR refund_amount_mismatch"
+r3=$(record_refund "$LC" RF-13-Z 2.00)
+expect "S13c a refund larger than the charge is refused" "$r3" "ERR refund_amount_mismatch"
+expect "S13d the charge is still owed back and still in the admin's queue" "$(q "select disposition from fee_charges where id = '$LC'") $(as "$ADMIN" "select count(*) from fee_refunds_due() where charge_id = '$LC'")" "refund_due 1"
+audit S13
+
+# ================================================================== S14 duplicate refund callbacks
+LREF=$(q "select provider_ref from fee_charges where id = '$LC'")
+prefund "$LREF" RF-14 >/dev/null
+r1=$(record_refund "$LC" RF-14); r2=$(record_refund "$LC" RF-14); r3=$(record_refund "$LC" RF-14-OTHER)
+expect "S14a the same refund recorded again: already_refunded; a different reference for the same charge: refused" "$r1 $r2 $r3" "refunded already_refunded ERR already_refunded"
+OC=$(q "select id from fee_charges where disposition = 'refund_due' and collected and id <> '$LC' order by received_at limit 1")
+r4=$(record_refund "$OC" RF-14)
+expect "S14b one provider refund cannot settle two charges" "$r4 $(q "select disposition from fee_charges where id = '$OC'")" "ERR refund_reference_used refund_due"
+audit S14
+
+# ================================================================== S15 delayed refund callbacks
+OREF=$(q "select provider_ref from fee_charges where id = '$OC'"); OY=$(q "select payment_id from fee_charges where id = '$OC'"); OB=$(q "select booking_id from payments where id = '$OY'")
+prefund "$OREF" RF-15 >/dev/null
+q "alter table bookings disable trigger user; update bookings set start_at = start_at - interval '10 days', end_at = end_at - interval '10 days' where id = '$OB'; alter table bookings enable trigger user;
+   update fee_charges set refund_due_at = refund_due_at - interval '10 days', received_at = received_at - interval '10 days' where id = '$OC'" >/dev/null
+w=$(PSQL="$PSQL" DB=$DB bash supabase/tools/finance_check.sh 2>/dev/null | grep -c "^FC06 *warning *$OC")
+r=$(record_refund "$OC" RF-15)
+expect "S15 a refund confirmed ten days late (after the court time): flagged as late until recorded, then recorded once" "$w $r $(q "select disposition from fee_charges where id = '$OC'")" "1 refunded refunded"
+audit S15
+
+# ================================================================== S16 lost refund responses
+NC=$(q "select id from fee_charges where disposition = 'refund_due' and collected order by received_at limit 1")
+prefund "$(q "select provider_ref from fee_charges where id = '$NC'")" RF-16 >/dev/null
+record_refund "$NC" RF-16 >/dev/null; r=$(record_refund "$NC" RF-16)
+expect "S16 the recording committed but its answer was lost: the retry says already_refunded; one refund" "$r $(q "select count(*) from fee_charges where refund_reference = 'RF-16'")" "already_refunded 1"
+audit S16
+
+# ================================================================== S17 refund retry
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; rl=$(as "$P" "select release_hold('$B')"); G=$(pay "$A"); verify "$A" >/dev/null
+RC=$(chargeid "$G")
+# first provider refund failed (nothing paid back, nothing recorded); the retry succeeds under a new reference
+r=$(prefund "$G" RF-17-B >/dev/null; record_refund "$RC" RF-17-B)
+expect "S17 a failed refund retried under a new reference: recorded once, with the reference that succeeded" "$r $(q "select refund_reference from fee_charges where id = '$RC'")" "refunded RF-17-B"
+audit S17
+
+# ================================================================== S18 account deletion with an outstanding payment
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"
+d1=$(as "$P" "select request_account_deletion('web')->>'status'"); d2=$(sv "select delete_account_data('$P')->>'bookings_cancelled'")
+pay "$A" >/dev/null; r=$(verify "$A"); s=$(as "$P" "select attempt_id from start_payment_attempt('$Y', gen_random_uuid())")
+expect "S18 account closed with a payment open; the money arrives afterwards: owed back, booking not revived, no new attempt" \
+  "$d2 $r $(bstat "$B") $(charges "$Y") ${s:0:14}" "1 late cancelled refund_due:not_confirmed ERR account_cl"
+audit S18
+
+# ================================================================== S19 account deletion with an outstanding refund
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; rl=$(as "$P" "select release_hold('$B')"); G=$(pay "$A"); verify "$A" >/dev/null
+RC=$(chargeid "$G")
+as "$P" "select request_account_deletion('web')" >/dev/null; sv "select delete_account_data('$P')" >/dev/null
+expect "S19a account deleted while a fee is owed back: the charge stays owed back and in the admin's queue" \
+  "$(q "select disposition from fee_charges where id = '$RC'") $(as "$ADMIN" "select count(*) from fee_refunds_due() where charge_id = '$RC'")" "refund_due 1"
+prefund "$G" RF-19 >/dev/null; r=$(record_refund "$RC" RF-19)
+expect "S19b the refund is recorded after the deletion" "$r" "refunded"
+audit S19
+
+# ================================================================== S20 concurrent refund recording
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; rl=$(as "$P" "select release_hold('$B')"); G=$(pay "$A"); verify "$A" >/dev/null
+RC=$(chargeid "$G"); prefund "$G" RF-20 >/dev/null
+rm -f /tmp/paysim_f_*; for i in 1 2 3 4 5 6 7 8; do (record_refund "$RC" RF-20 > /tmp/paysim_f_$i) & done; wait
+expect "S20 the same refund recorded eight times at once (two admins, retries): one refund, the rest already_refunded" \
+  "$(cat /tmp/paysim_f_* | grep -c '^refunded$') $(cat /tmp/paysim_f_* | grep -c '^already_refunded$') $(q "select refund_reference from fee_charges where id = '$RC'")" "1 7 RF-20"
+audit S20
+
+# ================================================================== S21–S23 money the provider took that was not asked for
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; pay "$A" >/dev/null; verify "$A" >/dev/null
+G2=$(pay "$A"); r=$(sv "select paysim.reconcile()" | tr ',' '\n' | grep "^$G2=")
+expect "S21 the provider charged the same attempt twice: the second is an extra charge owed back; booking untouched" "$r $(charges "$Y") $(bstat "$B")" "$G2=extra_charge kept,refund_due:extra_charge confirmed"
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; pay "$A" 3 >/dev/null; r=$(verify "$A")
+expect "S22a the provider took a different amount: owed back, booking not confirmed" "$r $(bstat "$B") $(charges "$Y")" "wrong_amount pending refund_due:wrong_amount"
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y"); recv "$A"; pay "$A" 1 LBP >/dev/null; r=$(verify "$A")
+expect "S22b the provider took another currency: owed back, booking not confirmed" "$r $(bstat "$B") $(charges "$Y")" "wrong_currency pending refund_due:wrong_currency"
+q "insert into paysim.charges (ref, attempt, amount, currency) values ('G-FOREIGN-1', 'not-ours', 1, 'USD')" >/dev/null
+r=$(sv "select paysim.reconcile()" | tr ',' '\n' | grep "^G-FOREIGN-1=")
+expect "S23 a charge with a reference that is not ours: recorded as unmatched, owed back" "$r $(q "select disposition || ':' || reason from fee_charges where provider_ref = 'G-FOREIGN-1'")" "G-FOREIGN-1=unmatched refund_due:unmatched"
+audit S23
+
+# ================================================================== S24 hold expired with the provider never told (start lost)
+nextp; P=$R; nextc; C=$R; read -r B Y < <(hold "$P" "$C"); A=$(start "$P" "$Y")     # never reached the provider
+r1=$(verify "$A"); age "40 minutes"; r2=$(sv "select record_attempt_result('$A', 'unknown_timeout')")
+expect "S24 a start the provider never received: pending while unknown, then closed by CourtBook's own timeout; no money" "$r1 $r2 $(astat "$A") $(charges "$Y")" "pending unknown_timeout expired "
+audit S24
+
+# ================================================================== S25–S29 the hold ended with the payment outcome unknown
+# §2 (7 Dec, with Aux): the app's HOLD_ENDED_UNCERTAIN ("We couldn't confirm the payment. If you were charged, the fee
+# will be refunded. You can reserve again if the court is still free.") is shown when the server's state is hold_expired
+# and not every attempt is known to have taken nothing: an attempt CourtBook closed itself (unknown_timeout) after the
+# provider had received it. Established here on the real functions: what the player can do next, and what happens to
+# the money if the provider did take it after all.
+uncertain() {   # player court → "booking payment attempt key": a hold whose attempt reached the provider, then closed unknown
+  local b y k a; read -r b y < <(hold "$1" "$2" "${3:-3}" "${4:-10:00}"); k=$(q "select gen_random_uuid()"); a=$(start "$1" "$y" "$k"); recv "$a"
+  q "update bookings set hold_expires_at = now() - interval '1 minute' where id = '$b';
+     update payment_attempts set hold_deadline = now() - interval '1 minute', created_at = now() - interval '40 minutes' where id = '$a'" >/dev/null
+  sv "select record_attempt_result('$a', 'unknown_timeout')" >/dev/null
+  echo "$b $y $a $k"; }
+nextp; P=$R; nextc; C=$R; read -r B1 Y1 A1 K1 < <(uncertain "$P" "$C")
+expect "S25a the state the app shows HOLD_ENDED_UNCERTAIN for: hold over, attempt closed by CourtBook (unknown_timeout), nothing owed yet" \
+  "$(bstat "$B1") $(astat "$A1") $(q "select end_reason from payment_attempts where id = '$A1'") $(charges "$Y1")" "pending expired unknown_timeout "
+s1=$(start "$P" "$Y1" "$K1"); s2=$(start "$P" "$Y1")
+expect "S25b the same payment cannot be tried again: the same request returns the closed attempt, a new one is refused; still one attempt" \
+  "$s1 ${s2:0:16} $(q "select count(*) from payment_attempts where payment_id = '$Y1'")" "$A1 ERR hold_expired 1"
+read -r B2 Y2 < <(hold "$P" "$C")
+expect "S25c reserving again (a new reservation) is allowed: a new hold and payment on the same slot; the first hold is closed" \
+  "$(bstat "$B2") $(pstat "$Y2") $(bstat "$B1") $(pstat "$Y1")" "pending pending expired expired"
+G1=$(pay "$A1"); r1=$(verify "$A1")
+expect "S25d the first payment turns out to have gone through: recorded once, owed back; the first booking is not revived; the new hold untouched" \
+  "$r1 $(charges "$Y1") $(bstat "$B1") $(bstat "$B2")" "late refund_due:not_confirmed expired pending"
+A2=$(start "$P" "$Y2"); recv "$A2"; pay "$A2" >/dev/null; r2=$(verify "$A2")
+expect "S25e the new hold is paid and confirmed; on the slot: one confirmed booking, one kept fee, one fee owed back" \
+  "$r2 $(q "select count(*) from bookings where court_id = '$C' and status = 'confirmed'") $(q "select string_agg(c.disposition, ',' order by c.disposition) from fee_charges c join payments y on y.id = c.payment_id where y.profile_id = '$P'")" \
+  "confirmed 1 kept,refund_due"
+expect "S25f the first payment's money is in the admin's refund queue" "$(as "$ADMIN" "select count(*) from fee_refunds_due() where charge_id = '$(chargeid "$G1")'")" "1"
+audit S25
+
+# S26 the other order: the new hold is paid first, the first payment's money arrives afterwards
+nextp; P=$R; nextc; C=$R; read -r B1 Y1 A1 K1 < <(uncertain "$P" "$C")
+read -r B2 Y2 < <(hold "$P" "$C"); A2=$(start "$P" "$Y2"); recv "$A2"; pay "$A2" >/dev/null; r2=$(verify "$A2")
+G1=$(pay "$A1"); r1=$(verify "$A1")
+expect "S26 new hold paid first, then the first payment arrives: owed back; the confirmed booking is the new one, once" \
+  "$r2 $r1 $(bstat "$B2") $(bstat "$B1") $(charges "$Y1") $(charges "$Y2") $(q "select count(*) from bookings where court_id = '$C' and status = 'confirmed'")" \
+  "confirmed late confirmed expired refund_due:not_confirmed kept 1"
+audit S26
+
+# S27 the provider's success callback never comes: only its transaction report shows the charge (reconciliation)
+nextp; P=$R; nextc; C=$R; read -r B1 Y1 A1 K1 < <(uncertain "$P" "$C")
+read -r B2 Y2 < <(hold "$P" "$C"); A2=$(start "$P" "$Y2"); recv "$A2"; pay "$A2" >/dev/null; verify "$A2" >/dev/null
+G1=$(pay "$A1"); r=$(sv "select paysim.reconcile()" | tr ',' '\n' | grep "^$G1=")
+expect "S27 the first payment's charge found only in the provider's report: recorded, owed back; nothing else changes" \
+  "${r#*=} $(charges "$Y1") $(bstat "$B1") $(bstat "$B2")" "late refund_due:not_confirmed expired confirmed"
+audit S27
+
+# S28 an unrelated reservation is not blocked while the outcome is unknown (attempt still unresolved)
+nextp; P=$R; nextc; C=$R; nextc; C2=$R; read -r B1 Y1 < <(hold "$P" "$C"); A1=$(start "$P" "$Y1"); recv "$A1"
+q "update bookings set hold_expires_at = now() - interval '1 minute' where id = '$B1'; update payment_attempts set hold_deadline = now() - interval '1 minute' where id = '$A1'" >/dev/null
+read -r B3 Y3 < <(hold "$P" "$C2" 4 "16:00"); A3=$(start "$P" "$Y3"); recv "$A3"; pay "$A3" >/dev/null; r3=$(verify "$A3")
+expect "S28 another court and time while the first payment is still unresolved: reserved and paid; the first is still unresolved (starting)" \
+  "$r3 $(bstat "$B3") $(astat "$A1")" "confirmed confirmed starting"
+sv "select record_attempt_result('$A1', 'failed')" >/dev/null
+expect "S28b the first then fails at the provider: nothing taken, nothing owed (the app may say no fee was taken)" \
+  "$(astat "$A1") $(q "select end_reason from payment_attempts where id = '$A1'") $(charges "$Y1")" "failed provider_failed "
+audit S28
+
+# S29 the reservation itself retried with its original token after the hold ended: the ended hold, never a second one
+nextp; P=$R; nextc; C=$R; TK=$(q "select gen_random_uuid()")
+B1=$(as "$P" "select booking_id from hold_slot('$CLUB', '$C', $(at 3 10:00), $(at 3 10:00) + interval '1 hour', '$TK')")
+q "update bookings set hold_expires_at = now() - interval '1 minute' where id = '$B1'" >/dev/null
+read -r B2 Y2 < <(hold "$(U 999)" "$C") 2>/dev/null; q "update bookings set status = 'expired' where id = '$B2'; update payments set status = 'expired' where id = '$Y2'" >/dev/null
+r=$(as "$P" "select booking_id || ' ' || already from hold_slot('$CLUB', '$C', $(at 3 10:00), $(at 3 10:00) + interval '1 hour', '$TK')")
+expect "S29 the same reservation token after its hold ended: the ended hold is returned (already), no new hold or payment" \
+  "$r $(bstat "$B1") $(q "select count(*) from bookings where player_id = '$P'")" "$B1 true expired 1"
+audit S29
+
+# ================================================================== settle everything, then the strict audit
+sv "select paysim.sweep()" >/dev/null; sv "select paysim.reconcile()" >/dev/null
+audit "SETTLED" 1
+pv5=$($PSQL -X -q -At -F'|' -d $DB -v strict=1 -f $T/provider_audit.sql 2>/dev/null | grep -c '^PV5')
+expect "SETTLED every refund the provider paid is recorded (none waiting for the admin)" "$pv5" "0"
+
+# ================================================================== the auditors see a provider double refund
+q "insert into paysim.refunds (ref, charge_ref, amount) select 'RF-DOUBLE', charge_ref, amount from paysim.refunds where ref = 'RF-12'" >/dev/null
+d=$($PSQL -X -q -At -F'|' -d $DB -v strict=1 -f $T/provider_audit.sql 2>/dev/null | cut -d'|' -f1 | sort -u | tr '\n' ' ')
+expect "AUD the provider paying one charge back twice is caught (PV3) and the unrecorded money shows (PV5)" "$d" "PV3 PV5 "
+q "delete from paysim.refunds where ref = 'RF-DOUBLE'" >/dev/null
+
+echo; [ $status = 0 ] && echo "PAYMENT SIMULATOR: PASS" || echo "PAYMENT SIMULATOR: FAIL"
+exit $status
