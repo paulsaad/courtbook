@@ -3,7 +3,7 @@
 **Prepared only. Nothing here has been applied, deployed or published.** Each numbered step needs its own
 authorization from Paul (his phrase in the workflow, or his "go" for a deploy). Production is out of scope.
 
-Candidate branch `cand/080` (draft PR #313 or the next number; see the PR). It combines:
+Candidate branch `cand/080`, draft PR #314. It combines:
 - #299, 0123 (booking confirmations);
 - #307, 0124 (push infrastructure and sender, inert);
 - #310 (website read rules);
