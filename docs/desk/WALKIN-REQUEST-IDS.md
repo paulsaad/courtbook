@@ -23,12 +23,15 @@ Scenario 7 holds two courts for one customer, so one slot is lost to other playe
 
 | Question | Rule | Check |
 |---|---|---|
-| Identity | One UUID per **submission**, made by the browser. Every retry of that submission reuses it. Any changed detail (court, start, end, name, phone, club) makes a new id. Spacing inside the name is not a change | W1, website `requestFor` tests |
+| Identity | One UUID per **submission**, made by the browser and **written to the browser's storage before the request is sent**. Every retry reuses it, including after a refresh, closing and reopening the tab, or from another tab of the same browser (same club, same details). Any changed detail (court, start, end, name, phone, club) makes a new id. Spacing inside the name is not a change | W1, website `requestFor` tests |
 | Ownership | The row records the account that asked. A replay from another account gets `request_conflict`, and the booking is not revealed | P2, W4 |
 | Scope | Per club. The same id in another club is a different request | W5 |
 | Payload consistency | SHA-256 of the normalized request: court, start and end instants, name, phone. The same id with other details gets `request_conflict` and nothing is booked | P1 |
 | Repeated or concurrent requests | An advisory lock on (club, request): the second call waits, then returns the first's booking. 6 concurrent calls give 1 booking | W6 |
-| Lost answer after commit | The desk asks `desk_request_outcome(club, request)`, which serves the asker only. If the request landed, it **says "Saved"**, because it is this request's own booking | website test 1; P3, P4 |
+| Lost answer after commit | The desk asks `desk_request_outcome(club, request)`, which serves the asker only. If the request landed, it **says "Saved"**, because it is this request's own booking | website test 1; P3, P4; browser J1–J3 |
+| Refresh, close/reopen, second tab | The stored id is reused; Check or a resubmission returns the same booking ("Already saved") | browser J2, J3, J4 |
+| Never sent (network down) | Check says not saved; Book it now sends the same id once | browser J7 |
+| Double click | One booking | browser J9 |
 | Cancellation, rescheduling | A replay returns the booking as it is now (cancelled, or moved). It is **never re-created** | 4, 7 |
 | Refused attempt | Nothing is recorded, so the retry of that submission may book once the slot is free | W3 |
 | Role or account changes | Authorization is checked on **every** call, replays included. Removed staff get `forbidden`; re-added staff get the same booking, never a second one | P5, W7 |
@@ -47,8 +50,16 @@ Scenario 7 holds two courts for one customer, so one slot is lost to other playe
 
 **Website.**
 - `walkInRequest.ts` and the walk-in path in `DayCalendar.tsx` use the new call.
-- If the function does not exist yet (`PGRST202`, the database predates 0128), the website falls back to the old call and the old check.
-- **The website may therefore be deployed before or after the migration.** Old-path tests: 172. New-path tests: 5 component tests and 7 unit tests.
+- **No silent fallback.** If the function is missing (`PGRST202`), the desk refuses to book and says "This desk cannot book safely right now (MatchSlot's database needs an update). Nothing was booked." The old call is used only when the build sets `NEXT_PUBLIC_DESK_LEGACY_BOOKING=1`, which is meant only for a website deployed in front of a pre-0128 database, and is removed once 0128 is applied. So a deployment mismatch on a database expected to support ids cannot quietly switch the protection off.
+- **Deployment order:** apply 0128 first, then deploy the website without the flag. (Website first is possible only with the flag set, and then the protection is off until the flag is removed.)
+
+**Unresolved submissions on the desk.**
+- An uncertain submission stays in the browser (key `matchslot.desk.walkins.<club>`) until it is resolved.
+- On every load the calendar shows "Not confirmed yet: a walk-in for … — Check / Book it now / Discard".
+  - **Check** asks `desk_request_outcome`: saved → resolved; not saved → offers **Book it now**, which re-sends the **same** id (it can never book twice); network down → stays.
+  - **Discard** drops it (the receptionist decides it is not wanted).
+- Entries older than 24 hours are dropped with a notice to check the calendar before re-entering; the server keeps the request row for 7 days, so within a day a retry is always a replay.
+- Storage that is unavailable or corrupted falls back to memory for that tab (the old protection within one page; noted as a limit).
 
 **Native app (Aux).** No desk features, so it is not affected.
 
@@ -67,7 +78,27 @@ Scenario 7 holds two courts for one customer, so one slot is lost to other playe
 - Scenarios 1, 3 and 4 make the desk misattribute bookings.
 - **Recommendation:** release 0128 with the website before any club operates the desk for real. It is outside the 0.8.0 scope (confirmations, push, M1), so it is not in candidate 2. It is independent of 0.8.0 and can follow it directly.
 
+## Browser journeys (`supabase/tests/web_e2e/walkin_ids.mjs`, real website + database)
+
+Lost answers are made by letting the request reach the database and dropping its answer.
+
+| Step | Scenario | Database assertion |
+|---|---|---|
+| J1 | lost answer, calendar unreadable | 1 booking; submission kept in storage |
+| J2 | reload → Check | still 1 booking; resolved |
+| J3 | close the tab, open a new one → Check | 1 booking |
+| J4 | second tab with its sheet open submits the same details | 1 booking, 1 request row, "Already saved" |
+| J5 | moved by someone else before the check | 1 booking (the moved one) |
+| J6 | cancelled before the check | 1 booking, cancelled; not re-created |
+| J7 | never reached the server → Check → Book it now | 1 booking under the **stored** request id |
+| J8 | receptionist removed before the retry | 0 bookings |
+| J9 | several rapid clicks | 1 booking |
+| J10 | stored submission older than a day | dropped with a notice |
+
+Multiple receptionists (different accounts) are database scenarios P2 and W4: another account's reuse is `request_conflict`; two receptionists entering the same customer separately get two ids, and the court's exclusion constraint refuses the second (`slot_taken`). Retention expiry is W8.
+
 ## Controls (each must fail; proves the tests can see the defect)
 
 - `CONTROL=noledger` accepts the id but records nothing: scenarios 2, 4, 5, 6, 7 and P1, P2, W1–W4, W6–W8 fail.
-- The pre-0128 website path is exercised by `DayCalendar.lostAnswer.test.tsx` (unchanged).
+- The pre-0128 website path is exercised by `DayCalendar.lostAnswer.test.tsx` (with the legacy flag set).
+- Browser: `staff_book_req` revoked → `staff_calendar` fails at S2a; `desk_request_outcome` revoked → `walkin_ids` fails at J2b (`WITH_CONTROL=1`).

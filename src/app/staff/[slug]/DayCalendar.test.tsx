@@ -57,6 +57,9 @@ vi.mock("@/lib/supabase/client", () => ({
 }));
 
 import DayCalendar, { AddSheet } from "./DayCalendar";
+// these tests describe a desk on a database WITHOUT request ids (before 0128): only a deployment configured for it
+// (NEXT_PUBLIC_DESK_LEGACY_BOOKING=1) may book through the old call; without the flag it refuses (walkInRequest.test.ts)
+process.env.NEXT_PUBLIC_DESK_LEGACY_BOOKING = "1";
 import type { Block, Booking, Club, Court } from "@/lib/types";
 
 const club: Club = {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALREADY_SAVED, bookWalkIn, requestFor, requestLanded, type WalkIn } from "./walkInRequest";
+import { ALREADY_SAVED, PENDING_TTL_MS, beginSubmission, bookWalkIn, legacyBookingAllowed, readPending, requestFor, requestLanded, resolveSubmission, type Store, type WalkIn } from "./walkInRequest";
 
 const w: WalkIn = { club: "c", court: "k", start: "2026-12-09T08:00:00.000Z", end: "2026-12-09T09:00:00.000Z", name: "Ali  Haddad", phone: "" };
 let n = 0; const id = () => `id-${++n}`;
@@ -25,10 +25,21 @@ describe("bookWalkIn", () => {
     expect(calls).toEqual(["staff_book_req"]);
     expect(r.replayed).toBe(true); expect(ALREADY_SAVED).toMatch(/Nothing was booked twice/);
   });
-  it("falls back to staff_book only when the function does not exist (before 0128)", async () => {
+  it("a missing staff_book_req is an ERROR unless this deployment is configured for the old call (never a silent fallback)", async () => {
     const fns: string[] = [];
-    const r = await bookWalkIn({ bookReq: async () => { fns.push("staff_book_req"); return { data: null, error: { message: "not found", code: "PGRST202" } }; }, bookOld: async () => { fns.push("staff_book"); return { data: "b", error: null }; } });
-    expect(fns).toEqual(["staff_book_req", "staff_book"]); expect(r.legacy).toBe(true); expect(r.error).toBeNull();
+    const calls = { bookReq: async () => { fns.push("staff_book_req"); return { data: null, error: { message: "not found", code: "PGRST202" } }; }, bookOld: async () => { fns.push("staff_book"); return { data: "b", error: null }; } };
+    const refused = await bookWalkIn(calls, false);
+    expect(fns).toEqual(["staff_book_req"]); expect(refused.error?.message).toBe("desk_update_required");
+    fns.length = 0;
+    const legacy = await bookWalkIn(calls, true);
+    expect(fns).toEqual(["staff_book_req", "staff_book"]); expect(legacy.legacy).toBe(true); expect(legacy.error).toBeNull();
+  });
+  it("the flag is read from NEXT_PUBLIC_DESK_LEGACY_BOOKING and is off unless exactly '1'", () => {
+    for (const [v, want] of [[undefined, false], ["0", false], ["true", false], ["1", true]] as const) {
+      if (v === undefined) delete process.env.NEXT_PUBLIC_DESK_LEGACY_BOOKING; else process.env.NEXT_PUBLIC_DESK_LEGACY_BOOKING = v;
+      expect(legacyBookingAllowed()).toBe(want);
+    }
+    delete process.env.NEXT_PUBLIC_DESK_LEGACY_BOOKING;
   });
   it("never falls back on a refusal (slot_taken, forbidden, request_conflict)", async () => {
     for (const m of ["slot_taken", "forbidden", "request_conflict"]) {
@@ -46,5 +57,40 @@ describe("requestLanded: only this submission, never another desk's booking", ()
     expect(await requestLanded(async () => ({ data: null, error: { message: "x" } }))).toBeNull();
     expect(await requestLanded(async () => { throw new Error("offline"); })).toBeNull();
     expect(await requestLanded(async () => ({ data: null, error: { message: "nf", code: "PGRST202" } }))).toBeNull();
+  });
+});
+
+describe("unresolved submissions survive refresh, closing and other tabs (browser storage)", () => {
+  const mem = (): Store & { data: Map<string, string> } => { const data = new Map<string, string>(); return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => { data.set(k, v); } }; };
+  it("the id is recorded BEFORE sending, and the same details reuse it (another tab, or after a reload)", () => {
+    const st = mem();
+    const a = beginSubmission(st, w, id, 1000);
+    expect(readPending(st, "c", 1000).live.map((p) => p.id)).toEqual([a.id]);
+    const again = beginSubmission(st, { ...w, name: " Ali Haddad " }, id, 2000);   // a second tab, a reloaded page
+    expect(again.id).toBe(a.id);
+    expect(readPending(st, "c", 2000).live).toHaveLength(1);
+  });
+  it("different details are a separate submission; resolving one keeps the other", () => {
+    const st = mem();
+    const a = beginSubmission(st, w, id, 1000), b = beginSubmission(st, { ...w, court: "k2" }, id, 1000);
+    expect(a.id).not.toBe(b.id);
+    resolveSubmission(st, "c", a.id);
+    expect(readPending(st, "c", 1000).live.map((p) => p.id)).toEqual([b.id]);
+  });
+  it("older than 24 hours: dropped from the list and reported once as expired", () => {
+    const st = mem();
+    const a = beginSubmission(st, w, id, 0);
+    const r = readPending(st, "c", PENDING_TTL_MS + 1);
+    expect(r.live).toHaveLength(0); expect(r.expired.map((p) => p.id)).toEqual([a.id]);
+    expect(readPending(st, "c", PENDING_TTL_MS + 2).expired).toHaveLength(0);
+  });
+  it("storage refused (private mode): still one id per submission within the page", () => {
+    const broken: Store = { getItem: () => { throw new Error("denied"); }, setItem: () => { throw new Error("denied"); } };
+    const a = beginSubmission(broken, { ...w, club: "z" }, id, 1), b = beginSubmission(broken, { ...w, club: "z" }, id, 2);
+    expect(b.id).toBe(a.id);
+  });
+  it("a corrupted stored value is ignored, never trusted", () => {
+    const st = mem(); st.data.set("matchslot.desk.walkins.c", "{not json");
+    expect(readPending(st, "c", 1).live).toEqual([]);
   });
 });

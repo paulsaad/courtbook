@@ -17,7 +17,7 @@ import { matchBookings, readPrefs, writePrefs } from "./findBooking";
 import { paymentsByBooking } from "@/lib/staffPayments";
 import { isNetworkFailure } from "@/lib/actionError";
 import { DESK_UNCONFIRMED, DESK_UNREACHABLE, deskStateShown, landed, type Reader } from "./landed";
-import { ALREADY_SAVED, REQUEST_CONFLICT, SAVED_AFTER_DROP, bookWalkIn, requestFor, requestLanded, type Pending } from "./walkInRequest";
+import { ALREADY_SAVED, DESK_UPDATE_REQUIRED, PENDING_EXPIRED, REQUEST_CONFLICT, SAVED_AFTER_DROP, beginSubmission, bookWalkIn, readPending, requestLanded, resolveSubmission, type StoredPending } from "./walkInRequest";
 import { changedElsewhere, describeChange, type Current } from "./changed";
 import { moveBooking } from "./moveBooking";
 import { sportLabel } from "@/lib/labels";
@@ -94,7 +94,12 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   const isDesktop = useIsDesktop();
   // Typed but unsaved booking details: switching slot, changing day or closing the panel asks first.
   const addDirty = useRef(false);
-  const walkInReq = useRef<Pending>(null);   // 0128: the walk-in submission in progress (its request id survives retries)
+  // 0128: unresolved walk-in submissions, kept in this browser's storage until their outcome is known (walkInRequest.ts)
+  const deskStore = () => { try { return typeof window === "undefined" ? null : window.localStorage; } catch { return null; } };
+  const [pendingWalkIns, setPendingWalkIns] = useState<StoredPending[]>([]);
+  const [pendingState, setPendingState] = useState<Record<string, "checking" | "not_saved" | "unknown">>({});
+  const [activeWalkIn, setActiveWalkIn] = useState<string | null>(null);   // the submission tied to the open sheet (not listed separately)
+  const refreshPending = useCallback(() => setPendingWalkIns(readPending(deskStore(), club.id).live), [club.id]);
   // phones (S1): the court names live in the sticky header and follow the grid's sideways scroll
   const namesRef = useRef<HTMLDivElement>(null);
   const confirmDiscard = useCallback(() =>
@@ -107,6 +112,14 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   const [notice, setNotice] = useState<string | null>(null);
   const viewRef = useRef(view);
   useEffect(() => { viewRef.current = view; }, [view]);
+  useEffect(() => {   // browser storage exists only after hydration: read it once mounted (a task, not during the effect)
+    const t = setTimeout(() => {
+      const { live, expired } = readPending(deskStore(), club.id);
+      setPendingWalkIns(live);
+      if (expired.length) setNotice(PENDING_EXPIRED);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [club.id]);
   /** Opens a sheet, unless saving is in progress or the desk keeps its unsaved details. True if it opened. */
   const openSheet = useCallback((next: Sheet) => {
     if (busy) return false;
@@ -607,6 +620,32 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
 
   // any court of the club, including one the sport filter hides (a move can go to another sport's court)
   const anyCourtName = (id: string | null) => allCourts.find((c) => c.id === id)?.name ?? "the court";
+  // 0128: an unresolved walk-in from before a refresh, a closed tab or another tab: check it, re-send it, or discard it
+  async function checkPending(p: StoredPending) {
+    setPendingState((x) => ({ ...x, [p.id]: "checking" }));
+    const db = createClient();
+    const f = await requestLanded(() => db.rpc("desk_request_outcome", { p_club: club.id, p_request: p.id }) as PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>);
+    if (f === true) {
+      resolveSubmission(deskStore(), club.id, p.id); refreshPending();
+      setNotice(`Saved: the booking for ${p.w.name.trim()} on ${anyCourtName(p.w.court)} at ${hhmm(p.w.start, club.timezone)} is in the calendar (it may have been moved or cancelled since).`);
+      await reload(); setRefresh((n) => n + 1);
+    } else setPendingState((x) => ({ ...x, [p.id]: f === false ? "not_saved" : "unknown" }));
+  }
+  async function bookPendingNow(p: StoredPending) {
+    setPendingState((x) => ({ ...x, [p.id]: "checking" }));
+    const db = createClient();
+    type R = PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>;
+    const r = await bookWalkIn({
+      bookReq: () => db.rpc("staff_book_req", { p_club: club.id, p_court: p.w.court, p_start: p.w.start, p_end: p.w.end, p_name: p.w.name, p_phone: p.w.phone || null, p_request: p.id }) as unknown as R,
+      bookOld: () => db.rpc("staff_book", { p_club: club.id, p_court: p.w.court, p_start: p.w.start, p_end: p.w.end, p_name: p.w.name, p_phone: p.w.phone || null }) as unknown as R,
+    });
+    if (r.error && isNetworkFailure(r.error.message)) { setPendingState((x) => ({ ...x, [p.id]: "unknown" })); return; }
+    resolveSubmission(deskStore(), club.id, p.id); refreshPending();
+    setNotice(r.error ? (r.error.message === "request_conflict" ? REQUEST_CONFLICT : r.error.message === "desk_update_required" ? DESK_UPDATE_REQUIRED : explainBookingError(r.error.message, r.error.code, friendlyError(r.error.message)))
+      : r.replayed ? ALREADY_SAVED : `Saved: ${p.w.name.trim()} on ${anyCourtName(p.w.court)} at ${hhmm(p.w.start, club.timezone)}.`);
+    await reload(); setRefresh((n) => n + 1);
+  }
+  function discardPending(p: StoredPending) { resolveSubmission(deskStore(), club.id, p.id); refreshPending(); }
 
 
   /** What a sheet holds — the same on phones (bottom sheet) and desktop (side panel). */
@@ -642,11 +681,12 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                   const s0 = start.toISOString();
                   const e0 = new Date(start.getTime() + slots * club.slot_minutes * 60000).toISOString();
                   // the database checks staff rights, the court, the hours, the grid and the duration, and prices it
-                  // 0128: one request id per submission, reused by its retries (walkInRequest.ts); a database without
-                  // 0128 gets the old call and the old after-failure check
+                  // 0128: one request id per submission, reused by its retries and kept across refreshes (walkInRequest.ts).
+                  // The old call is used only on a deployment configured for it (NEXT_PUBLIC_DESK_LEGACY_BOOKING=1)
                   const wi = { club: club.id, court: courtId, start: s0, end: e0, name, phone: phone || "" };
-                  const req = requestFor(walkInReq.current, wi);
-                  walkInReq.current = req;
+                  const store = deskStore();
+                  const req = beginSubmission(store, wi);   // written BEFORE sending: survives refresh and closing
+                  setActiveWalkIn(req.id);
                   let legacy = false, replayed = false;
                   return run(async () => {
                     const db = createClient();
@@ -656,14 +696,20 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                       bookOld: () => db.rpc("staff_book", { p_club: club.id, p_court: courtId, p_start: s0, p_end: e0, p_name: name, p_phone: phone || null }) as unknown as R,
                     });
                     legacy = !!r.legacy; replayed = !!r.replayed;
-                    if (!r.error) walkInReq.current = null;
+                    // resolved: saved, or a refusal from the database (nothing booked). Kept: no answer (outcome unknown)
+                    // a legacy booking has no request id on the server, so there is nothing to check later: not kept
+                    if (r.legacy || !r.error || !isNetworkFailure(r.error.message)) resolveSubmission(store, club.id, req.id);
                     return r;
-                  }, (m) => { if (m === "request_conflict") { walkInReq.current = null; return REQUEST_CONFLICT; } return friendlyError(m); }, {
-                    find: (db) => legacy ? landed.walkIn(db, courtId, s0, e0, name)
-                      : requestLanded(() => db.rpc("desk_request_outcome", { p_club: club.id, p_request: req.id }) as PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>),
+                  }, (m) => m === "request_conflict" ? REQUEST_CONFLICT : m === "desk_update_required" ? DESK_UPDATE_REQUIRED : friendlyError(m), {
+                    find: async (db) => {
+                      const f = legacy ? await landed.walkIn(db, courtId, s0, e0, name)
+                        : await requestLanded(() => db.rpc("desk_request_outcome", { p_club: club.id, p_request: req.id }) as PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>);
+                      if (f === true && !legacy) resolveSubmission(store, club.id, req.id);
+                      return f;
+                    },
                     get mine() { return !legacy; },
                     shows: `a booking for ${name.trim()} on ${anyCourtName(courtId)} at ${hhmm(s0, club.timezone)}`,
-                  }).then(() => { if (replayed) setNotice(ALREADY_SAVED); });
+                  }).then(() => { if (replayed) setNotice(ALREADY_SAVED); refreshPending(); });
                 }}
               />
             )}
@@ -849,6 +895,22 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         </div>
       )}
 
+      {pendingWalkIns.filter((p) => !(sheet && p.id === activeWalkIn)).length > 0 && (
+        <div role="status" data-testid="pending-walkins" className="mx-4 mt-3 flex flex-col gap-2 rounded-xl border border-sand bg-sand-soft px-3 py-2 text-sm">
+          {pendingWalkIns.filter((p) => !(sheet && p.id === activeWalkIn)).map((p) => (
+            <div key={p.id} className="flex flex-wrap items-center gap-2">
+              <span className="flex-1">
+                {pendingState[p.id] === "not_saved" ? "Not saved: " : "Not confirmed yet: "}a walk-in for {p.w.name.trim()} on {anyCourtName(p.w.court)}, {bookingDate(p.w.start, club.timezone)} at {hhmm(p.w.start, club.timezone)}.
+                {pendingState[p.id] === "unknown" && " Couldn't check: try again when the connection is back."}
+              </span>
+              {pendingState[p.id] === "not_saved"
+                ? <><button onClick={() => void bookPendingNow(p)} className="min-h-11 rounded-lg border border-grid bg-white px-3">Book it now</button>
+                    <button onClick={() => discardPending(p)} className="min-h-11 rounded-lg border border-grid bg-white px-3">Discard</button></>
+                : <button disabled={pendingState[p.id] === "checking"} onClick={() => void checkPending(p)} className="min-h-11 rounded-lg border border-grid bg-white px-3">Check</button>}
+            </div>
+          ))}
+        </div>
+      )}
       {notice && (
         <div role="status" className="mx-4 mt-3 flex items-center gap-3 rounded-xl border border-sand bg-sand-soft px-3 py-2 text-sm">
           <span className="flex-1">{notice}</span>

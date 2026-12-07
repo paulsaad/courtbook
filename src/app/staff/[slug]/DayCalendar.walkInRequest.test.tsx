@@ -71,7 +71,7 @@ vi.mock("@/lib/supabase/client", () => ({
 
 import DayCalendar from "./DayCalendar";
 import { DESK_UNCONFIRMED } from "./landed";
-import { ALREADY_SAVED, REQUEST_CONFLICT, SAVED_AFTER_DROP } from "./walkInRequest";
+import { ALREADY_SAVED, DESK_UPDATE_REQUIRED, PENDING_EXPIRED, REQUEST_CONFLICT, SAVED_AFTER_DROP } from "./walkInRequest";
 import type { Block, Booking, Club, Court } from "@/lib/types";
 
 const club: Club = { id: "club-1", name: "Batroun", slug: "batroun", timezone: "Asia/Beirut", slot_minutes: 30, cancel_cutoff_hours: 6, open_time: "08:00", close_time: "23:00", min_booking_minutes: 60, max_booking_minutes: 180 };
@@ -92,7 +92,7 @@ async function addWalkIn(name: string) {
 const sheetOpen = () => screen.queryByLabelText("Customer name") !== null || screen.queryByRole("button", { name: "Confirm cancellation" }) !== null;
 
 beforeEach(() => { db.day = []; db.found = null; db.checks = []; db.dayReads = 0; db.rpc = []; db.dayFail = false; db.requests = []; });
-afterEach(cleanup);
+afterEach(() => { cleanup(); localStorage.clear(); });
 
 const notice = () => screen.queryByRole("status")?.textContent ?? null;
 describe("desk walk-in with a request id (0128)", () => {
@@ -144,5 +144,60 @@ describe("desk walk-in with a request id (0128)", () => {
     await addWalkIn("Walk-in Eva");
     await waitFor(() => expect(db.requests).toHaveLength(2));
     expect(db.requests[1]).not.toBe(db.requests[0]);
+  });
+});
+
+describe("unresolved walk-ins after a refresh or a closed browser (0128, browser storage)", () => {
+  const stored = (id: string, at = Date.now()) => localStorage.setItem("matchslot.desk.walkins.club-1", JSON.stringify([{ id, key: "k", at,
+    w: { club: "club-1", court: "court-a", start: "2026-11-12T08:00:00.000Z", end: "2026-11-12T09:00:00.000Z", name: "Walk-in Gus", phone: "" } }]));
+  it("the uncertain submission is still there after the page is opened again; Check finds it saved: resolved, no second booking", async () => {
+    stored("req-1");
+    view();
+    expect((await screen.findByTestId("pending-walkins")).textContent).toContain("Not confirmed yet: a walk-in for Walk-in Gus on Padel 1");
+    db.found = true;
+    await act(async () => { screen.getByRole("button", { name: "Check" }).click(); });
+    await waitFor(() => expect(screen.queryByTestId("pending-walkins")).toBeNull());
+    expect(db.checks.at(-1)).toMatchObject({ rpc: "desk_request_outcome", p_request: "req-1" });
+    expect(db.requests).toHaveLength(0);                                   // nothing re-sent
+    expect(localStorage.getItem("matchslot.desk.walkins.club-1")).toBe("[]");
+  });
+  it("Check finds it not saved: 'Book it now' re-sends the SAME request id", async () => {
+    stored("req-2");
+    view();
+    db.found = false;
+    const check2 = await screen.findByRole("button", { name: "Check" });
+    await act(async () => { check2.click(); });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Book it now" })).toBeTruthy());
+    await act(async () => { screen.getByRole("button", { name: "Book it now" }).click(); });
+    await waitFor(() => expect(screen.queryByTestId("pending-walkins")).toBeNull());
+    expect(db.requests).toEqual(["req-2"]);
+  });
+  it("Check while still offline: it stays, and says so", async () => {
+    stored("req-3");
+    view();
+    db.found = "fail";
+    const check3 = await screen.findByRole("button", { name: "Check" });
+    await act(async () => { check3.click(); });
+    await waitFor(() => expect(screen.getByTestId("pending-walkins").textContent).toContain("Couldn't check"));
+    expect(localStorage.getItem("matchslot.desk.walkins.club-1")).toContain("req-3");
+  });
+  it("older than a day: dropped with a notice to check the calendar", async () => {
+    stored("req-4", Date.now() - 25 * 3600_000);
+    view();
+    await waitFor(() => expect(screen.getAllByRole("status").map((e) => e.textContent).join(" ")).toContain(PENDING_EXPIRED));
+    expect(screen.queryByTestId("pending-walkins")).toBeNull();
+  });
+  it("an uncertain submission (no answer, calendar unreadable) is kept for after a refresh", async () => {
+    view();
+    db.rpc = [lost]; db.found = "fail";
+    await addWalkIn("Walk-in Hal");
+    await waitFor(() => expect(db.requests).toHaveLength(1));
+    await waitFor(() => expect(localStorage.getItem("matchslot.desk.walkins.club-1")).toContain(db.requests[0]));
+  });
+  it("a database without staff_book_req and no legacy flag: refused, nothing booked through the old call", async () => {
+    view();
+    db.rpc = [{ data: null, error: { message: "Could not find the function", code: "PGRST202" } }];
+    await addWalkIn("Walk-in Ivo");
+    await waitFor(() => expect(screen.getByText(DESK_UPDATE_REQUIRED)).toBeTruthy());
   });
 });
