@@ -40,6 +40,11 @@ select 'Q6 the direct read_at update is gone; marking only through mark_notices_
   case when not has_column_privilege('authenticated', 'public.notifications', 'read_at', 'update')
         and to_regprocedure('public.mark_notices_read_v(jsonb)') is null and to_regprocedure('public.mark_notices_read_v(jsonb,text)') is not null then 'OK' else 'STOP' end
 union all
+select 'Q8 push_sender carries its own time limits (statement 10s, lock 1s): PostgREST applies them per request',
+  coalesce((select array_to_string(setconfig, ', ') from pg_db_role_setting s join pg_roles r on r.oid = s.setrole where r.rolname = 'push_sender' and s.setdatabase = 0), 'none'),
+  case when (select setconfig from pg_db_role_setting s join pg_roles r on r.oid = s.setrole where r.rolname = 'push_sender' and s.setdatabase = 0)
+            @> array['statement_timeout=10s', 'lock_timeout=1s'] then 'OK' else 'STOP' end
+union all
 select 'Q7 read provenance: nothing older than 31 days (retention)',
   (select count(*)::text from notice_read_audit where read_at < now() - interval '31 days'),
   case when not exists (select 1 from notice_read_audit where read_at < now() - interval '31 days') then 'OK' else 'STOP' end;

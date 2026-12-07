@@ -28,6 +28,13 @@ do $$ begin
   if exists (select 1 from pg_roles where rolname = 'authenticator') then execute 'grant push_sender to authenticator'; end if;
 end $$;
 grant usage on schema public to push_sender;
+-- The sender's limits (§3.10 B4). A function-level SET statement_timeout does NOT bound the function: the timer is armed
+-- when the top-level statement starts, with the value then in force (tested in supabase/tests/push/push.sh T1). PostgREST
+-- applies the impersonated role's own settings at the start of each request, so the bound is set on the role.
+-- Function-level lock_timeout does work (it is read at each lock wait) and stays on the functions.
+alter role push_sender set statement_timeout = '10s';
+alter role push_sender set lock_timeout = '1s';
+alter role push_sender set idle_in_transaction_session_timeout = '15s';
 
 -- ------------------------------------------------------------------------------------------------------- tables
 create table if not exists push_devices (
@@ -471,7 +478,7 @@ grant execute on function notice_read_trace(uuid) to service_role;
 create or replace function push_prepare(p_accounts int default 200)
 returns table (events int, notice_jobs int, chat_jobs int, syncs int, busy boolean)
 language plpgsql security definer set search_path = public
-  set lock_timeout = '1s' set statement_timeout = '10s' as $$
+  set lock_timeout = '1s' as $$
 declare top bigint; acc record; dev record; cnt int; newg bigint; items jsonb; ids bigint[]; jid bigint;
 begin
   events := 0; notice_jobs := 0; chat_jobs := 0; syncs := 0; busy := false;
@@ -583,7 +590,7 @@ grant execute on function push_prepare(int) to push_sender, service_role;
 create or replace function claim_push_work(p_limit int default 100)
 returns table (job_id bigint, token text, platform text, title text, body text, data jsonb, ttl int, collapse text, badge int)
 language plpgsql security definer set search_path = public
-  set lock_timeout = '1s' set statement_timeout = '10s' as $$
+  set lock_timeout = '1s' as $$
 declare j record; d push_devices%rowtype; n notifications%rowtype; why text; cnt int; newg bigint; u record; pref push_settings%rowtype;
 begin
   for j in
@@ -669,7 +676,7 @@ grant execute on function claim_push_work(int) to push_sender, service_role;
 -- retry. DeviceNotRegistered disables the device. A sync's ok marks its clear items cleared.
 create or replace function record_push_results(p_results jsonb) returns int
 language plpgsql security definer set search_path = public
-  set lock_timeout = '1s' set statement_timeout = '10s' as $$
+  set lock_timeout = '1s' as $$
 declare r jsonb; j push_outbox%rowtype; n int := 0; err text;
 begin
   if jsonb_typeof(p_results) <> 'array' then raise exception 'bad_input'; end if;
@@ -714,7 +721,7 @@ revoke all on function push_receipts_due(int) from public, anon, authenticated;
 grant execute on function push_receipts_due(int) to push_sender, service_role;
 
 create or replace function record_push_receipts(p_receipts jsonb) returns int
-language plpgsql security definer set search_path = public set lock_timeout = '1s' set statement_timeout = '10s' as $$
+language plpgsql security definer set search_path = public set lock_timeout = '1s' as $$
 declare r jsonb; n int := 0; inst uuid;
 begin
   if jsonb_typeof(p_receipts) <> 'array' then raise exception 'bad_input'; end if;
@@ -736,7 +743,7 @@ grant execute on function record_push_receipts(jsonb) to push_sender, service_ro
 
 -- maintenance (the sender's run, and the 15-minute worker): batched deletes only, never TRUNCATE (§3.10 B3)
 create or replace function push_maintenance() returns jsonb
-language plpgsql security definer set search_path = public set lock_timeout = '1s' set statement_timeout = '10s' as $$
+language plpgsql security definer set search_path = public set lock_timeout = '1s' as $$
 declare a int; b int; c int; e int;
 begin
   delete from push_outbox where id in (select id from push_outbox where created_at < now() - interval '7 days' limit 5000);

@@ -54,7 +54,10 @@ drop table if exists notice_read_audit;
 -- The role push_sender is kept: roles belong to the whole cluster, not to this database (it owns nothing and has no right
 -- here any more once the functions are gone). Only its schema usage is removed.
 do $$ begin
-  if exists (select 1 from pg_roles where rolname = 'push_sender') then execute 'revoke usage on schema public from push_sender'; end if;
+  if exists (select 1 from pg_roles where rolname = 'push_sender') then
+    execute 'revoke usage on schema public from push_sender';
+    execute 'alter role push_sender reset all';
+  end if;
 end $$;
 
 -- 0121's mark_notices_read_v (items only), verbatim, and 0069's column grant that 0124 revoked

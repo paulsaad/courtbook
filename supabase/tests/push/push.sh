@@ -348,6 +348,15 @@ echo "info F6 latency, book + cancel (p50/p95 ms): push marks on $on, off $off"
 p95on=${on#*/}; p95off=${off#*/}
 expect "F6 the push marks add little to a booking + cancellation (p95 difference under 5 ms)" "$(awk -v a="$p95on" -v b="$p95off" 'BEGIN { print (a - b < 5) ? "small" : "large" }')" "small"
 
+echo "== time limits (Paul 7 Dec 4.9, 10.5): what bounds the sender"
+q "create or replace function zz_st() returns int language plpgsql set statement_timeout = '500ms' as \$\$ begin perform pg_sleep(1.2); return 1; end \$\$" >/dev/null
+t0=$(date +%s%N); r=$(q "select zz_st()"); ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+expect "T1 a function-level statement_timeout does NOT bound the function (it ran ${ms} ms past a 500 ms setting): the bound must come from the role" "$r|$( [ $ms -ge 1100 ] && echo unbounded || echo bounded)" "1|unbounded"
+expect "T2 push_sender's own role settings: statement_timeout 10s, lock_timeout 1s, idle in transaction 15s (PostgREST applies them per request)" \
+  "$(q "select array_to_string(setconfig, ',') from pg_db_role_setting s join pg_roles r on r.oid = s.setrole where r.rolname = 'push_sender' and s.setdatabase = 0")" \
+  "statement_timeout=10s,lock_timeout=1s,idle_in_transaction_session_timeout=15s"
+expect "T3 no 0124 function claims a statement_timeout of its own" "$(q "select count(*) from pg_proc where proname like '%push%' and array_to_string(proconfig, ',') like '%statement_timeout%'")" "0"
+
 echo "== account closing (§3.2)"
 reg $P2 $S3 $I3 "$TOK3" >/dev/null; mk $P2 booking_changed "'$B'" >/dev/null; prep >/dev/null
 q "insert into notice_read_audit (notice_id, profile_id, via) values (gen_random_uuid(), '$P2', 'web-bell')" >/dev/null
