@@ -7,6 +7,8 @@
 #   bash ops/gcp/billing-cutoff/deploy.sh <REVIEWED_COMMIT> <BILLING_ACCOUNT_ID> --arm 'arm billing cut-off on matchslot-photo-screening'
 # Stops at the first failed precondition. Never deploys anywhere but matchslot-photo-screening. Creates no key.
 set -euo pipefail
+export CLOUDSDK_CORE_DISABLE_PROMPTS=1   # never wait for an answer nobody sees (rev 1 of the read-only check stalled on one)
+exec </dev/null
 P=matchslot-photo-screening
 REGION=europe-west1
 FN=matchslot-billing-cutoff
