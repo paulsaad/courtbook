@@ -594,3 +594,10 @@ describe("P0-A (overnight 7→8 Dec, Main's 0132 #357): a timed-out attempt read
     expect(CHECKING_MESSAGE).not.toMatch(/will be refunded|automatic/i);
   });
 });
+
+describe("R7 (overnight 7→8 Dec): a contradictory status never offers Pay", () => {
+  it("'awaiting_payment' while the latest attempt SUCCEEDED (a racing read on the website) → Check, never Pay", () => {
+    const v = payView(status({ state: "awaiting_payment", attempt: { status: "succeeded", outcome: "confirmed", attemptNo: 1 } as never, noFeeTaken: false }), { holdLeftMs: 300_000, online: true, busy: false });
+    expect([v.title, v.primary]).toEqual(["Checking your payment", "check"]);
+  });
+});

@@ -261,6 +261,13 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
         return { ...base, title: "Checking your earlier payment", message: EARLIER_ATTEMPT_UNKNOWN,
           primary: "check", primaryLabel: "Check payment", canCheck: false, countdown: true, tone: "warn" };
       }
+      // Overnight 7→8 Dec (recovery.journey R7, Main's status read): under concurrency the website can combine a booking
+      // read before a success was recorded with attempts read after it, and answer "awaiting payment" while the latest
+      // attempt SUCCEEDED. Contradictory: never Pay from it; Check reads again (the next answer is consistent).
+      if (s.attempt && s.attempt.status === "succeeded") {
+        return { ...base, title: "Checking your payment", message: CHECKING_MESSAGE,
+          primary: "check", primaryLabel: "Check payment", canCheck: false, tone: "warn" };
+      }
       const out = s.attemptsLeft <= 0;
       const late = opts.holdLeftMs !== null && opts.holdLeftMs <= 0;
       return {
