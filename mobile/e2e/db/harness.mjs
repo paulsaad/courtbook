@@ -18,6 +18,7 @@ const q = async (sql, a = []) => (await db.query(sql, a)).rows;
 
 const M = await import("../../lib/myBookings.ts");
 const R = await import("../../lib/reserve.ts");
+const Qt = await import("../journeys/quoted.ts");
 const D = await import("../../lib/push/device.ts");
 
 const A = randomUUID(), B = randomUUID(), S = randomUUID();
@@ -67,7 +68,7 @@ async function reader(fn, check, run, expectOk, need = []) {
 // A: a pay-at-club booking through the app's own reserve() (book_at_desk), and a simulated-online hold (hold_slot)
 asApp(A);
 const s1 = await slot(2, "10:00", 90), s2 = await slot(2, "12:00", 60), s3 = await slot(3, "10:00", 60);
-const resA = await R.reserve({ token: randomUUID(), mode: "at_desk", clubId: club.id, courtId: courts[0].id, start: s1.start, end: s1.end }, { auth: { token: tokenOf(A) } });
+const resA = await Qt.reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId: club.id, courtId: courts[0].id, start: s1.start, end: s1.end }, { auth: { token: tokenOf(A) } });
 const bookingA = resA.kind === "reserved" ? resA.value.bookingId ?? resA.value.booking_id ?? resA.value.id : null;
 rec("book_at_desk", "A books pay-at-club through the app's reserve()", bookingA ? "PASS" : "FAIL", bookingA ? "" : JSON.stringify(resA).slice(0, 200));
 if (!bookingA) { console.error("setup failed: no booking for A"); process.exit(1); }
@@ -78,7 +79,7 @@ await asUser(A).rpc("hold_slot", { p_club: demo.id, p_court: demo.court, p_start
 const heldRows = await q(`select id from bookings where client_token=$1`, [lostToken]);
 // B: a booking of B's own (the foreign booking for A's checks)
 asApp(B);
-const resB = await R.reserve({ token: randomUUID(), mode: "at_desk", clubId: club.id, courtId: courts[2].id, start: s3.start, end: s3.end }, { auth: { token: tokenOf(B) } });
+const resB = await Qt.reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId: club.id, courtId: courts[2].id, start: s3.start, end: s3.end }, { auth: { token: tokenOf(B) } });
 const bookingB = resB.kind === "reserved" ? resB.value.bookingId ?? resB.value.booking_id ?? resB.value.id : null;
 const rpcOf = (c, fn) => (a) => c.rpc(fn, a);
 
@@ -149,6 +150,46 @@ if ((await sig("register_push_device")).length) {
   try { const v = P.parsePrefs(sp.data); rec("set_push_preferences", "the answer is the saved state", !sp.error && v.messages === false && v.games === true ? "PASS" : "FAIL", sp.error?.message ?? JSON.stringify(v)); } catch (e) { rec("set_push_preferences", "parses", "FAIL", `${e.message}: ${JSON.stringify(sp.data)}`); }
   const after = P.parsePrefs((await cB.rpc("push_preferences")).data);
   rec("push_preferences", "A's change is not B's (per account)", after.messages === true ? "PASS" : "FAIL", JSON.stringify(after));
+
+  // WS6 (7 Dec): a malicious second account repeatedly claims A's Expo token from ITS OWN installation. The token is
+  // not proof of identity: B may never remove or take A's binding, A's queued notices may never reach the token's new
+  // holder, at most one account's row may be live for a token at any moment, and A's own heartbeat restores A.
+  const tok = `ExponentPushToken[ws6-victim-${randomUUID().slice(0, 8)}]`;
+  const instA = randomUUID(), instB = randomUUID();
+  const rowOf = async (i) => (await q(`select profile_id, encode(secret_hash,'hex') h, binding_id, disabled_at, disabled_reason from push_devices where installation=$1`, [i]))[0];
+  const live = async () => (await q(`select installation, profile_id from push_devices where token=$1 and disabled_at is null`, [tok]));
+  const regAt = (c, i, rotate, proof) => reg(c, { p_installation: i, p_token: tok, p_platform: "android", p_build: "0.8.0 (19)", p_rotate: rotate, p_current_secret: proof });
+  try {
+    const a0 = await regAt(cA, instA, true, null);
+    const bound = await rowOf(instA);
+    let ok = true; const why = [];
+    for (let round = 1; round <= 5; round++) {
+      await q(`insert into push_outbox (installation, profile_id, kind, notice_id, rev) values ($1,$2,'n',$3,1)`, [instA, A, randomUUID()]);
+      await regAt(cB, instB, round === 1, null);                       // B's claim (first a bind, then heartbeats)
+      const ra = await rowOf(instA), l1 = await live();
+      const pendingA = (await q(`select count(*)::int n from push_outbox where installation=$1 and status='pending'`, [instA]))[0].n;
+      if (ra.profile_id !== A || ra.h !== bound.h || ra.binding_id !== bound.binding_id) { ok = false; why.push(`r${round}: A's binding changed`); }
+      if (ra.disabled_reason !== "token_moved") { ok = false; why.push(`r${round}: A not paused (${ra.disabled_reason})`); }
+      if (pendingA !== 0) { ok = false; why.push(`r${round}: ${pendingA} of A's notices still queued for the token's holder`); }
+      if (l1.length !== 1 || l1[0].profile_id !== B) { ok = false; why.push(`r${round}: live rows after B ${JSON.stringify(l1)}`); }
+      await regAt(cA, instA, false, a0.device_secret);                  // A's next heartbeat (launch / foreground)
+      const l2 = await live(), rb = await rowOf(instB);
+      if (l2.length !== 1 || l2[0].installation !== instA) { ok = false; why.push(`r${round}: live rows after A ${JSON.stringify(l2)}`); }
+      if (rb.disabled_reason !== "token_moved") { ok = false; why.push(`r${round}: B not paused by A's heartbeat`); }
+    }
+    rec("register_push_device", "WS6: B claims A's token 5x from its own installation: A's binding kept, A's queue dropped, one live row, A's heartbeat restores A", ok ? "PASS" : "FAIL", why.join("; "));
+    const { error: steal } = await cB.rpc("register_push_device", { p_installation: instA, p_token: tok, p_platform: "android", p_build: "x", p_rotate: true, p_current_secret: null });
+    rec("register_push_device", "WS6: B cannot take A's installation with the token alone (installation_bound)", steal && /installation_bound/.test(steal.message) ? "PASS" : "FAIL", steal?.message ?? "accepted");
+    const { error: guess } = await cB.rpc("register_push_device", { p_installation: instA, p_token: tok, p_platform: "android", p_build: "x", p_rotate: true, p_current_secret: "0".repeat(64) });
+    rec("register_push_device", "WS6: a guessed secret is refused", guess && /installation_bound/.test(guess.message) ? "PASS" : "FAIL", guess?.message ?? "accepted");
+    const { data: fg } = await cB.rpc("forget_push_device", { p_installation: instA, p_device_secret: "0".repeat(64) });
+    rec("forget_push_device", "WS6: B cannot forget A's installation without A's secret ('stale', row kept)", fg === "stale" && (await rowOf(instA)) ? "PASS" : "FAIL", JSON.stringify(fg));
+    // RESIDUAL (reported to Main, not a defect of this contract): between B's claim and A's next heartbeat A receives
+    // nothing on that phone, and B's own notices go to the token's device. Measured, not asserted away:
+    await regAt(cB, instB, false, null);
+    const paused = (await rowOf(instA)).disabled_reason;
+    rec("register_push_device", "WS6 residual: after B's claim A stays paused until A's own next launch/foreground", paused === "token_moved" ? "EXPECTED" : "FAIL", `A disabled_reason=${paused}`);
+  } catch (e) { rec("register_push_device", "WS6 malicious token claims", "FAIL", e.message); }
 }
 
 const out = { stage, pins: stage, at: new Date().toISOString(), results, summary: Object.fromEntries(["PASS", "FAIL", "UNAVAILABLE", "EXPECTED"].map((s) => [s, results.filter((r) => r.status === s).length])) };

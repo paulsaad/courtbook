@@ -72,6 +72,8 @@ test("lost reservation answer: findByToken recovers exactly that booking for its
 
 test("cancellation inside the cutoff: the screen says so before asking; the database cancels; no refund is promised", async () => {
   const start = new Date(Date.now() + 3 * 3600000); start.setUTCMinutes(0, 0, 0);
+  // a 1-hour slot may not cross midnight in Beirut (the all-day club closes 23:59): a 23:00 start moves to 00:00, still inside the cutoff
+  if (new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Beirut", hour: "2-digit", hourCycle: "h23" }).format(start) === "23") start.setTime(start.getTime() + 3600000);
   const id = randomUUID();
   await serviceInsert("bookings", [{ id, club_id: ALLDAY.club, court_id: ALLDAY.court, player_id: E(6), start_at: start.toISOString(), end_at: new Date(start.getTime() + 3600000).toISOString(), status: "confirmed", source: "app", price_usd: 30, fee_usd: 0 }]);
   const seen = alerts((t) => (t === "Cancel this booking?" ? "Yes, cancel" : null));

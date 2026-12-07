@@ -49,6 +49,9 @@ done
 # 5. device starting states (local)
 bash e2e/device-states/selftest.sh "$stage" >"$log/states.log" 2>&1 && row "device states selftest" PASS "$(grep -c '^PASS' "$log/states.log") checks" || row "device states selftest" FAIL "$log/states.log"
 bash e2e/device-states/app-check.sh "$stage" >"$log/states-app.log" 2>&1 && row "device states app-check" PASS "$(grep -E 'Tests:' "$log/states-app.log")" || row "device states app-check" FAIL "$log/states-app.log"
+# 5b. native ↔ database harness: the app's own parsers and reserve() against the API; push token claims (WS6)
+(bash e2e/db/build.sh "$stage" >/dev/null 2>&1 && cd .. && bash mobile/e2e/db/run.sh "$stage") >"$log/harness.log" 2>&1 \
+  && row "native-db harness" PASS "$(grep -E '^stage ' "$log/harness.log" | tail -1 | cut -d' ' -f3-)" || row "native-db harness" FAIL "$log/harness.log"
 # 6. availability measurement at 500 clubs
 PERF_SET=1 bash e2e/perf/run.sh 500 integrate "$stage" >"$log/perf.log" 2>&1 && row "availability perf (500 clubs)" PASS "$(grep '^courts' "$log/perf.log" | tr -s ' ' | cut -c1-80)" || row "availability perf (500 clubs)" FAIL "$log/perf.log"
 
