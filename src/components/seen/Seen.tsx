@@ -90,12 +90,13 @@ export function halfSeen(e: Pick<IntersectionObserverEntry, "intersectionRatio" 
  * header shows the player's status and the court; when cancelled, the cancellation too). An item still unread when the
  * page was rendered gets the "New" mark for this visit.
  */
-export function SeenZone({ zones, as, className, children, label = true }: {
+export function SeenZone({ zones, as, className, children, label = true, testId }: {
   zones: string[];
   as?: ElementType;
   className?: string;
   children: ReactNode;
   label?: boolean;
+  testId?: string;
 }) {
   const { tracker, byZone } = useContext(SeenContext);
   const ref = useRef<HTMLElement>(null);
@@ -120,7 +121,7 @@ export function SeenZone({ zones, as, className, children, label = true }: {
   }, [tracker, byZone, key]);
   const Tag = (as ?? "div") as ElementType;
   return (
-    <Tag ref={ref} data-seen-zone={key} data-seen-new={isNew ? "true" : undefined}
+    <Tag ref={ref} data-seen-zone={key} data-seen-new={isNew ? "true" : undefined} data-testid={testId}
       className={`${className ?? ""}${isNew ? " seen-new relative" : ""}`.trim()}>
       {isNew && label && <span className="pointer-events-none absolute -top-2 left-3 z-10 rounded-full bg-turf px-2 py-0.5 text-[11px] font-bold uppercase tracking-[0.04em] text-white">New</span>}
       {children}

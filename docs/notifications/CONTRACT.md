@@ -55,18 +55,22 @@ was opened or rendered.
    - for about 1 s without interruption;
    - the page or app in the foreground;
    - the browser or phone signed in to the account the screen was opened for, re-checked before each send.
-2. **Which content shows which notice (game page):**
+2. **Which content shows which notice (game page; revised 7 Dec after checking the rendered content):** a zone exists
+   only while its element shows the notice's content.
 
-   | Kinds | Content |
-   |---|---|
-   | `join_request` | that requester's row in the requests (matched by `actor_id`) |
-   | `join_accepted`, `join_declined`, `player_removed` | the player's status (website: the game's header card) |
-   | `player_joined`, `player_left`, `match_full_waiting` | the players section |
-   | `match_cancelled` | the cancellation (website: the header card of a cancelled game) |
-   | `booking_moved`, `booking_unlinked`, `court_resolved`, `court_lost` | the court and time (website: the header card) |
+   | Kinds (recipient) | Content that must have been seen | Website element |
+   |---|---|---|
+   | `join_request` (organiser) | that requester's row in the requests (matched by `actor_id`) | the row in "Want to join" |
+   | `join_accepted` (requester) | that they are in | the header's "· you're in" line, only while `my_status = accepted` |
+   | `join_declined`, `player_removed` (stored as declined) | that they are not in | "You're not in this game.", only while declined |
+   | `match_full_waiting` (**the waiting requester**, not the organiser) | the game is full and they are waiting | "This game is full. You're on the waiting list…", only while pending |
+   | `player_joined`, `player_left` (organiser) | who is playing now | the players section |
+   | `match_cancelled` | the game is cancelled | the header's status pill, only when cancelled |
+   | `booking_moved`, `booking_unlinked`, `court_resolved`, `court_lost` | the current time and court | the header's dark block (time, court line) |
 
    Any other kind is never marked by the game page: only when its own row is seen in the list (Bell, Activity). A new kind
    gets a row here, with a test, first. The chat view of a game (opened from Messages) marks none of the game's notices.
+   `court_lost` is in the push category list but no function sends it today.
 3. **Lists** (website Bell page, app Activity): only rows that were on screen. Opening the list clears nothing else.
 4. **Exact versions:**
    - every mark is `mark_notices_read_v(p_items [{id, rev}], p_read_via)`, with the version shown;
