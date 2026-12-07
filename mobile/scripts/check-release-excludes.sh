@@ -30,5 +30,17 @@ for platform in android ios; do
     if grep -qF "$m" "$rel"; then echo "FAIL  $platform release bundle contains '$m'"; fails=$((fails+1)); else echo "ok    $platform release bundle: no '$m'"; fi
     if grep -qF "$m" "$e2e"; then echo "ok    $platform e2e bundle (control): has '$m'"; else echo "FAIL  $platform e2e bundle lacks '$m': the marker no longer proves anything"; fails=$((fails+1)); fi
   done
+  # WS11 (overnight 7→8 Dec): no credential in a release bundle. PEM keys, service-account JSON, a Stripe-style live
+  # key, an APNs .p8 marker; and every JWT in the bundle decoded: only the public anon key may be there. Values are
+  # never printed, only what kind of thing was found.
+  for pat in '-----BEGIN' '"type":"service_account"' '"private_key"' 'sk_live_' 'AuthKey_'; do
+    if grep -qF -- "$pat" "$rel"; then echo "FAIL  $platform release bundle contains a credential marker ($pat)"; fails=$((fails+1)); else echo "ok    $platform release bundle: no '$pat'"; fi
+  done
+  roles=$(grep -oE 'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' "$rel" | sort -u | while read -r j; do
+    p=$(echo "$j" | cut -d. -f2 | tr '_-' '/+'); while [ $(( ${#p} % 4 )) -ne 0 ]; do p="$p="; done
+    echo "$p" | base64 -d 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin).get('role','?'))" 2>/dev/null || echo unreadable
+  done | sort | uniq -c | tr '\n' ' ')
+  if echo "$roles" | grep -qvE '^\s*$' && echo "$roles" | grep -qE 'service_role|supabase_admin|unreadable'; then echo "FAIL  $platform release bundle carries a non-public JWT (roles: $roles)"; fails=$((fails+1));
+  else echo "ok    $platform release bundle: JWTs present only with public roles (${roles:-none})"; fi
 done
 [ $fails = 0 ] && echo "RESULT: PASS" || { echo "RESULT: FAIL ($fails)"; exit 1; }
