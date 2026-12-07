@@ -8,10 +8,12 @@
 set -u
 cd "$(dirname "$0")/../.."
 stage=${1:?stage pinned to the final backend}; manifest=${2:-}
-REQUIRED_CAPS="0130,0132,summary,summary_after,order"
+REQUIRED_CAPS=${REQUIRED_CAPS:-"0130,0132,summary,summary_after,order"}   # 0132: an authoritative payment state (Main)
 log=e2e/journeys/out/integrate-$stage; mkdir -p "$log"
 rows=(); bad=0
 row() { rows+=("$(printf '%-34s %-8s %s' "$1" "$2" "$3")"); [ "$2" = PASS ] || [ "$2" = CAUGHT ] || bad=1; }
+# the suites' own SKIPPED lines, with their reason (the journey's name says what it needs), into the summary
+skips() { grep '^SKIPPED' "$1" | cut -c9-120 | sed 's/^/    skipped: /'; }
 count() { grep -E "^stage .*: [0-9]+ passed" "$1" | tail -1 | sed -E 's/^stage [^:]*: //'; }
 
 python3 - "$stage" <<'PY' || { echo "no such stage"; exit 2; }
@@ -65,7 +67,9 @@ ctl() { # name, runner, args..., expected failing pattern
   [ "$n" -gt 0 ] && row "control: $name" CAUGHT "$n expected failures" || row "control: $name" FAIL "not caught ($log/control-$name.log)"
 }
 ctl price "PA-|P-1[789]" bash -c "bash e2e/journeys/run.sh control-price-$stage e2e/journeys/price-acceptance.journey.tsx; bash e2e/payments-db/run.sh control-price-$stage --testPathPatterns payments.journey"
-ctl payment-state "P-2[0-3]" bash e2e/payments-db/run.sh "control-payment-state-$stage" --testPathPatterns payments.journey
+if [[ ",$CAPS," == *",0132,"* ]]; then
+  ctl payment-state "P-2[0-3]" bash e2e/payments-db/run.sh "control-payment-state-$stage" --testPathPatterns payments.journey
+else row "control: payment-state" SKIPPED "no payment-state function on this stage (nothing to break)"; fi
 ctl ownership "S-" bash e2e/journeys/run.sh "control-ownership-$stage" e2e/journeys/security.journey.tsx
 git checkout -q -- e2e/db/pins.json 2>/dev/null || true
 
@@ -77,5 +81,6 @@ if [ -n "$manifest" ]; then
   else row "release manifest" FAIL "$log/manifest.log"; fi
 else row "release manifest" BLOCKED "no manifest given (generated when candidate 7 is cut)"; fi
 
+for f in journeys payments; do [ -f "$log/$f.log" ] && rows+=("$(skips "$log/$f.log")"); done
 echo; echo "integration of stage $stage ($(date -u +%FT%TZ)), logs: $log"; printf '%s\n' "${rows[@]}" | tee "$log/summary.txt"
 exit $bad
