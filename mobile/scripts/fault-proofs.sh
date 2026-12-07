@@ -7,20 +7,20 @@ set -u
 cd "$(dirname "$0")/.."
 git diff --quiet -- . || { echo "uncommitted changes in mobile/: commit or stash first"; exit 2; }
 only=${1:-}
-# name | file | sed expression (must change the file) | tests that must fail
+# name ~ file ~ sed expression (must change the file) ~ tests that must fail   (~ because expressions contain |)
 FAULTS=(
-  "payment-key-reuse|lib/payController.ts|s/if (mine) { mine.requestKey = mine.requestKey ?? fresh;/if (mine) { mine.requestKey = fresh;/; s/      let key = (await this.entry(userId, paymentId))?.requestKey ?? null;/      let key = null as string | null;/|e2e/payments/payments.harness.test.ts"
-  "account-cache-clear|lib/session.tsx|s/if (cacheOwnerChanged(previous, next)) { queryClient.clear(); nextCacheGeneration(); }/if (false) { queryClient.clear(); nextCacheGeneration(); }/|__tests__/accountIsolation.test.tsx"
-  "read-after-1s|lib/seenTracker.ts|s/export const SEEN_MS = 1_000;/export const SEEN_MS = 0;/|__tests__/seenTracker.test.ts"
-  "push-wrong-account|lib/push/payload.ts|s/ || push.p !== signedIn) return { pathname: \"\/\" };/) return { pathname: \"\/\" };/|__tests__/notificationDestinations.test.ts __tests__/pushPayload.test.ts"
-  "chat-duplicate-is-sent|lib/chat.ts|s/const dup = (error as { code?: unknown } | null)?.code === \"23505\";/const dup = false;/|__tests__/chat.test.tsx"
-  "notifications-offline|app/notifications.tsx|/fetchStatus === \"paused\") return page(<Empty title=\"You.re offline\" body=\"Connect to the internet to see your notification/d|__tests__/routeAudit.test.tsx"
-  "club-slots-foreign-row|lib/queries.ts|s/if (rows.some((r) => r.club_id !== clubId)) throw new Error(CLUB_SLOTS_CONTRACT);//|__tests__/clubSlotsContract.test.tsx"
-  "batch-price-mismatch|lib/queries.ts|s/if (rows.length !== part.length) return null; /if (false) return null; /; s/if (r.court_id !== part\[n\].court || Date.parse(r.start_at) !== Date.parse(part\[n\].start)) return null;//|__tests__/prices.test.tsx"
+  "payment-key-reuse~lib/payController.ts~s/if (mine) { mine.requestKey = mine.requestKey ?? fresh;/if (mine) { mine.requestKey = fresh;/; s/      let key = (await this.entry(userId, paymentId))?.requestKey ?? null;/      let key = null as string | null;/~e2e/payments/payments.harness.test.ts"
+  "account-cache-clear~lib/session.tsx~s/if (cacheOwnerChanged(previous, next)) { queryClient.clear(); nextCacheGeneration(); }/if (false) { queryClient.clear(); nextCacheGeneration(); }/~__tests__/accountIsolation.test.tsx"
+  "read-after-1s~lib/seenTracker.ts~s/export const SEEN_MS = 1_000;/export const SEEN_MS = 0;/~__tests__/seenTracker.test.ts"
+  "push-wrong-account~lib/push/payload.ts~s/ || push.p !== signedIn) return { pathname: \"\/\" };/) return { pathname: \"\/\" };/~__tests__/notificationDestinations.test.ts __tests__/pushPayload.test.ts"
+  "chat-duplicate-is-sent~lib/chat.ts~s/const dup = (error as { code?: unknown } | null)?.code === \"23505\";/const dup = false;/~__tests__/chat.test.tsx"
+  "notifications-offline~app/notifications.tsx~/fetchStatus === \"paused\") return page(<Empty title=\"You.re offline\" body=\"Connect to the internet to see your notification/d~__tests__/routeAudit.test.tsx"
+  "club-slots-foreign-row~lib/queries.ts~s/if (rows.some((r) => r.club_id !== clubId)) throw new Error(CLUB_SLOTS_CONTRACT);//~__tests__/clubSlotsContract.test.tsx"
+  "batch-price-mismatch~lib/queries.ts~s/if (rows.length !== part.length) return null; /if (false) return null; /; s/if (r.court_id !== part\[n\].court || Date.parse(r.start_at) !== Date.parse(part\[n\].start)) return null;//~__tests__/prices.test.tsx"
 )
 rc=0
 for f in "${FAULTS[@]}"; do
-  IFS='|' read -r name file expr tests <<<"$f"
+  IFS='~' read -r name file expr tests <<<"$f"
   [ -n "$only" ] && [[ "$name" != *"$only"* ]] && continue
   [ -f "$file" ] || { echo "SKIP      $name ($file not in this tree)"; continue; }
   missing=0; for t in $tests; do case "$t" in --*) ;; *) [ -e "$t" ] || missing=1;; esac; done

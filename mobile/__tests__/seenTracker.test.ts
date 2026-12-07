@@ -25,6 +25,15 @@ function harness(owner = "me") {
 }
 const N = (id: string, rev = 1, region: string | null = "request:p1") => ({ id, rev, region });
 
+it("the rule is one second, written as a number here so a change to the constant cannot pass unnoticed (L47)", async () => {
+  expect(SEEN_MS).toBe(1000);
+  const h = harness();
+  h.t.setNotices([N("n1")]); h.t.setActive(true);
+  h.t.setRegion("request:p1", 1);
+  expect(h.timers.map((x) => x.ms)).toEqual([1000]);         // the timer the tracker asks for is 1000 ms, not SEEN_MS
+  expect(h.sends).toEqual([]);                               // nothing is sent before the timer fires
+});
+
 it("opening the screen marks nothing: the content must be at least half visible for 1 s", async () => {
   const h = harness();
   h.t.setNotices([N("n1")]);
