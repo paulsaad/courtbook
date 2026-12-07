@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
+import { Alert, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -22,9 +22,11 @@ import { PendingReservationBanner } from "../../components/PendingReservation";
 import { clubsFromSlots, durationLabel, durationOptions, partOfDay, sameInstant, tilesFor } from "../../lib/courts";
 import { BEIRUT, clubSlotsSearch, money, tilePriceLabel, useActiveHold, useClubDaySlots, useClubPayment, useQuote, useTilePrices } from "../../lib/queries";
 import { FEE_PAYMENTS_ON } from "../../lib/payments";
+import { priceChangeText } from "../../lib/priceChange";
+import { UNRESOLVED_BODY, UNRESOLVED_TITLE, UNRESOLVED_UNKNOWN, unresolvedPayment } from "../../lib/unresolvedPayment";
 import { afterReserve, reservableInApp } from "../../lib/feePayment";
 import { useSession } from "../../lib/session";
-import { useReservation } from "../../lib/reservation";
+import { useReservation, type Selection } from "../../lib/reservation";
 import { feeOnlineNote, joinParts, timeRange, unit } from "../../lib/panelText";
 import { reserveButton } from "../../lib/reserveButton";
 import { useOnline } from "../../lib/online";
@@ -225,18 +227,45 @@ export default function Club() {
     return {
       key: selKey, mode: mode.data ?? "", clubId: club.id, clubName: club.name, timezone: club.timezone,
       courtId: court.id, courtName: court.name, date, start: tile.start, minutes: dur, price: livePrice ?? null,
+      // P0: the online fee shown with it (fee_online); the database checks both inside the reservation
+      fee: feeClub ? fee : null,
     };
   }
   function submitNow(forUser: string) {
     const sel = selection();
     // M12.4: never while a held court waits for its fee (read from the latest render: the focus effect below is memoised
     // and would otherwise see the button as it was when the player left); #197: reserved for the account that chose it.
-    if (sel && !reserveDisabled.current) { seenPrice.current = sel.price; void res.submit(sel, forUser); }
+    if (sel && !reserveDisabled.current) void submitChecked(sel, forUser);
   }
   // The selection as of the latest render, so a check that finishes later can see whether the player changed it.
   const latestKey = useRef(selKey);
   latestKey.current = selKey;
   const checking = useRef(false);
+
+  /**
+   * Every reservation from this screen goes through here (Reserve, the return from "Before you book", accepting a new
+   * price). P0 payment uncertainty: no new fee hold while another payment of this player may still take money (a new
+   * hold would end that booking and a second fee could be paid); that payment opens instead.
+   */
+  async function submitChecked(sel: Selection, who: string) {
+    if (feeClub && fee > 0) {
+      checking.current = true;
+      let other;
+      try { other = await unresolvedPayment(who); } finally { checking.current = false; }
+      if (latestUser.current !== who) return;
+      if (other.kind === "unknown") { setDetailsProblem(UNRESOLVED_UNKNOWN); return; }
+      if (other.kind === "found") {
+        const bookingId = other.payment.bookingId;
+        Alert.alert(UNRESOLVED_TITLE, UNRESOLVED_BODY, [
+          { text: "Not now", style: "cancel" },
+          { text: "Check that payment", onPress: () => router.push({ pathname: "/pay/[id]", params: { id: bookingId } }) },
+        ]);
+        return;
+      }
+    }
+    seenPrice.current = sel.price;
+    void res.submit(sel, who);
+  }
 
   async function onReserve() {
     // Frozen at the tap: only this exact selection may be booked, whatever happens while the details are read.
@@ -265,8 +294,7 @@ export default function Club() {
       return;
     }
     if (latestUser.current !== who) return; // another account by now: nothing is reserved
-    seenPrice.current = sel.price;
-    void res.submit(sel, who);
+    void submitChecked(sel, who);
   }
   // Back from "Before you book": details saved → reserve the very selection the player chose (only if it is unchanged
   // and still on screen); closed without saving → nothing happens, and Reserve asks again next time.
@@ -278,6 +306,29 @@ export default function Club() {
     if (resume.key === selKey && myDetails.data && missingForBooking(myDetails.data).length === 0) submitNow(resume.userId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selKey, myDetails.data, meNow]));
+
+  // P0 price acceptance: the database refused because the price changed; nothing was booked. Ask once per new price;
+  // "Book at …" is a new reservation at exactly the amounts the database named (checked again inside the transaction).
+  const askedPrice = useRef<string | null>(null);
+  useEffect(() => {
+    const pc = res.priceChange;
+    if (!pc) { askedPrice.current = null; return; }
+    const k = `${pc.sel.key}|${pc.now.price}|${pc.now.fee}`;
+    if (askedPrice.current === k) return;
+    askedPrice.current = k;
+    const t = priceChangeText({ price: pc.sel.price, fee: pc.sel.fee, minutes: pc.sel.minutes }, pc.now);
+    Alert.alert(t.title, t.message, [
+      { text: "Not now", style: "cancel", onPress: () => res.clearPriceChange() },
+      { text: t.accept, onPress: () => {
+        res.clearPriceChange();
+        const who = latestUser.current;
+        if (!who) return;
+        const sel = { ...pc.sel, price: pc.now.price, fee: pc.sel.fee != null ? pc.now.fee : null };
+        void submitChecked(sel, who);
+      } },
+    ], { cancelable: true, onDismiss: () => res.clearPriceChange() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [res.priceChange]);
 
   const atDesk = mode.data === "at_desk";
   // M12.4 fee_online (this build pays in the app): a $0 fee confirms at once like the desk; a fee needs payment.

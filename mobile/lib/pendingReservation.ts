@@ -3,7 +3,7 @@ import { ChunkedSecureStore } from "./secureStorage";
 import { recoverFromAuthFailure } from "./authRecovery";
 import { supabase } from "./supabase";
 import { withLookupFault, withReserveFault } from "./testFaults";
-import { CALL_TIMEOUT_MS, RESERVE_ATTEMPTS, RESERVE_WAITS_MS, findByToken, newAttempt, reserve, type Attempt, type Lookup, type ReserveResult } from "./reserve";
+import { CALL_TIMEOUT_MS, RESERVE_ATTEMPTS, RESERVE_WAITS_MS, findByToken, newAttempt, reserve, type Attempt, type Lookup, type PriceNow, type ReserveResult } from "./reserve";
 
 /**
  * The player's one unresolved reservation, kept until the database says what became of it.
@@ -38,6 +38,8 @@ export type Selection = {
   start: string;
   minutes: number;
   price: number | null;
+  /** P0 price acceptance: the online booking fee shown (fee_online clubs); null where no fee is shown (pay at the club). */
+  fee?: number | null;
 };
 
 /**
@@ -58,6 +60,8 @@ export const MESSAGES = {
   blocked: "Your earlier booking isn't confirmed yet. Nothing else can be reserved until we know.",
   notSaved: "Your phone couldn't save this reservation safely, so nothing was sent. Try again. If it keeps happening, restart the app.",
   signIn: "Your sign-in expired before we could confirm this booking. Sign in again and we'll check it straight away.",
+  // P0 (7 Dec): the database refused a new hold because another payment of this player may still take money (0130)
+  paymentInProgress: "A payment for another booking is still being checked, so nothing was reserved. Open your bookings and check that payment first, so you are never charged twice.",
 } as const;
 
 /**
@@ -97,7 +101,9 @@ export type Stored = {
 
 export type Outcome =
   | { kind: "booked"; userId: string; sel: Selection; bookingId: string; status: string }
-  | { kind: "not-booked"; userId: string; sel: Selection; message: string };
+  | { kind: "not-booked"; userId: string; sel: Selection; message: string }
+  /** P0: the database refused because the price changed; nothing was booked. The player is asked again at `now`. */
+  | { kind: "price-changed"; userId: string; sel: Selection; now: PriceNow };
 
 export type State = {
   userId: string | null; // who is signed in now
@@ -254,7 +260,9 @@ export class PendingReservations {
     const start = new Date(sel.start);
     const attempt = this.retry && this.retry.key === sel.key
       ? this.retry.attempt
-      : this.deps.newAttempt({ mode: sel.mode, clubId: sel.clubId, courtId: sel.courtId, start, end: new Date(start.getTime() + sel.minutes * 60_000) });
+      : this.deps.newAttempt({ mode: sel.mode, clubId: sel.clubId, courtId: sel.courtId, start, end: new Date(start.getTime() + sel.minutes * 60_000),
+          // P0: the price the player accepted travels with the attempt and is checked inside the reservation transaction
+          ...(sel.price !== null ? { expected: { price: sel.price, fee: sel.fee ?? null } } : {}) });
     const pending: Stored = {
       v: 1, userId: o.userId, sel, token: attempt.token, mode: attempt.mode, clubId: attempt.clubId, courtId: attempt.courtId,
       start: attempt.start.toISOString(), end: attempt.end.toISOString(),
@@ -291,9 +299,14 @@ export class PendingReservations {
       await this.settle(o, pending, { kind: "booked", userId: o.userId, sel, bookingId: r.value.bookingId, status: r.value.confirmed ? "confirmed" : "pending" });
       return "sent";
     }
+    if (r.kind === "price_changed") {
+      if (this.live(o)) this.retry = null; // nothing was written; accepting the new price is a new attempt
+      await this.settle(o, pending, { kind: "price-changed", userId: o.userId, sel, now: r.now });
+      return "sent";
+    }
     if (r.kind === "refused") {
       if (this.live(o)) this.retry = null; // the database said no; a new tap is a new attempt
-      await this.settle(o, pending, { kind: "not-booked", userId: o.userId, sel, message: r.failure.message });
+      await this.settle(o, pending, { kind: "not-booked", userId: o.userId, sel, message: r.failure.reason === "payment_in_progress" ? MESSAGES.paymentInProgress : r.failure.message });
       return "sent";
     }
     // No answer: the booking may exist. The stored record keeps the later quiet time (if it is still this attempt's);
@@ -357,7 +370,7 @@ export class PendingReservations {
   dismiss(clubId: string) {
     const { outcome, notice } = this.state;
     const patch: Partial<State> = {};
-    if (outcome?.kind === "not-booked" && outcome.sel.clubId === clubId) patch.outcome = null;
+    if ((outcome?.kind === "not-booked" || outcome?.kind === "price-changed") && outcome.sel.clubId === clubId) patch.outcome = null;
     if (notice?.clubId === clubId) patch.notice = null;
     if (Object.keys(patch).length) this.set(patch);
   }

@@ -3,10 +3,10 @@
 exports[`a push tap's destination for every kind (game id / booking id / both / none) 1`] = `
 {
   "booking_cancelled": [
-    "/game/[id] G",
+    "/bookings",
     "/booking/[id] B",
     "/booking/[id] B",
-    "/activity",
+    "/bookings",
   ],
   "booking_cancelled_platform": [
     "/bookings",
@@ -15,16 +15,16 @@ exports[`a push tap's destination for every kind (game id / booking id / both / 
     "/bookings",
   ],
   "booking_changed": [
-    "/game/[id] G",
+    "/bookings",
     "/booking/[id] B",
     "/booking/[id] B",
-    "/activity",
+    "/bookings",
   ],
   "booking_confirmed": [
-    "/game/[id] G",
+    "/bookings",
     "/booking/[id] B",
     "/booking/[id] B",
-    "/activity",
+    "/bookings",
   ],
   "booking_moved": [
     "/game/[id] G",
@@ -122,9 +122,9 @@ exports[`a push tap's destination for every kind (game id / booking id / both / 
 exports[`the Bell's destination for every kind (game id / booking id / both / none) 1`] = `
 {
   "booking_cancelled": [
-    "/game/[id] G",
+    "/bookings",
     "/booking/[id] B",
-    "/game/[id] G",
+    "/booking/[id] B",
     "/bookings",
   ],
   "booking_cancelled_platform": [
@@ -134,15 +134,15 @@ exports[`the Bell's destination for every kind (game id / booking id / both / no
     "/bookings",
   ],
   "booking_changed": [
-    "/game/[id] G",
+    "/bookings",
     "/booking/[id] B",
-    "/game/[id] G",
+    "/booking/[id] B",
     "/bookings",
   ],
   "booking_confirmed": [
-    "/game/[id] G",
+    "/bookings",
     "/booking/[id] B",
-    "/game/[id] G",
+    "/booking/[id] B",
     "/bookings",
   ],
   "booking_moved": [

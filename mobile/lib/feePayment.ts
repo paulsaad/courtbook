@@ -233,7 +233,10 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
  */
 // 0109 (M1, Paul 26 Nov): "No fee was taken" only when the provider said so (or nothing was sent to it)
 export const HOLD_ENDED_NO_FEE = "Your 10-minute hold ended before a payment arrived. No fee was taken. You can reserve again if the court is still free.";
-export const HOLD_ENDED_UNCERTAIN = "Your 10-minute hold ended. We couldn't confirm the payment. If you were charged, the fee will be refunded. You can reserve again if the court is still free.";
+// P0 (7 Dec): this state is reached only when no attempt is still open, but one ended without the provider saying
+// nothing was taken (CourtBook's own timeout). Money may still show up: it is refunded automatically. The screen no
+// longer invites a new reservation as if nothing had happened; reserving again is a new booking with its own fee.
+export const HOLD_ENDED_UNCERTAIN = "Your 10-minute hold ended before we could confirm the payment. If you were charged for this booking, the fee will be refunded automatically: don't pay for it again. Reserving again would be a new booking with its own fee.";
 /** §2 (7 Dec): the refund has been recorded (the provider paid it back and an admin recorded it). */
 export const FEE_REFUNDED = "The booking fee you paid has been refunded.";
 /** §2 (7 Dec): money owed back on a booking that was cancelled (by the club, or released while a payment was open). */

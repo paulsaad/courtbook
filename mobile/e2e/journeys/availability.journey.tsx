@@ -10,7 +10,7 @@ import { renderHook, screen, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { calls, jwt, signIn, supabase } from "./localSupabase";
 import { dbRows, net, serviceInsert, show, texts } from "./fixtures";
-import { useCourtsList } from "../../lib/courtsList";
+import { readSummary, SummaryContractError, useCourtsList } from "../../lib/courtsList";
 import { useClubDaySlots } from "../../lib/queries";
 import { useClubInfo } from "../../lib/clubInfo";
 import { reserve } from "../../lib/reserve";
@@ -35,6 +35,13 @@ async function truth(date: string, sport: string | null): Promise<DaySlot[]> {
 }
 const key = (r: { court_id: string; start_at: string; free_minutes: number }) => `${r.court_id}@${new Date(r.start_at).toISOString()}/${r.free_minutes}`;
 const has = (fn: string) => calls.some((c) => c.url.includes(`/rpc/${fn}`));
+/** What this stage's server has: Main's final summary (p_after), an earlier draft of it, or none (0.8.0). */
+async function summaryKind(): Promise<"final" | "draft" | "none"> {
+  const a = await supabase.rpc("club_day_summary", { p_date: beirutDay(2), p_limit: 1, p_after: null });
+  if (!a.error) return "final";
+  const b = await supabase.rpc("club_day_summary", { p_date: beirutDay(2), p_limit: 1 });
+  return b.error?.code === "PGRST202" ? "none" : "draft";
+}
 
 beforeEach(() => net.online());
 afterEach(() => signIn(null));
@@ -63,8 +70,15 @@ test("AV-1 club page: the app's read of one club equals the 0.8.0 function's, fo
 test("AV-2 Courts list: this club's card says what the 0.8.0 function says (free courts, first time); one read per 100 clubs", async () => {
   signIn(P(7));
   const date = beirutDay(2);
+  const kind = await summaryKind();
   calls.length = 0;
   const h = await renderHook(() => useCourtsList(date, null, null, null), { wrapper });
+  if (kind === "draft") {                            // not the reviewed contract: an error, never the expensive legacy read
+    await waitFor(() => expect(h.result.current.isError).toBe(true), { timeout: 20000 });
+    expect(h.result.current.error).toBeInstanceOf(SummaryContractError);
+    expect(has("club_day_slots")).toBe(false);
+    return;
+  }
   await waitFor(() => expect(h.result.current.isSuccess).toBe(true), { timeout: 20000 });
   const appCalls = [...calls];                       // before the yardstick's own read below
   const card = h.result.current.data!.clubs.find((c) => c.id === CLUB)!;
@@ -73,7 +87,10 @@ test("AV-2 Courts list: this club's card says what the 0.8.0 function says (free
   expect(card.courtCount).toBe(new Set(rows.map((r) => r.court_id)).size);
   expect(card.starts[0]).toBe(starts[0]);
   if (card.startCount != null) { expect(card.startCount).toBe(starts.length); expect(card.starts.slice(0, 3)).toEqual(starts.slice(0, 3)); }
+  expect(h.result.current.data!.source).toBe(kind === "final" ? "summary" : "slots");
   if (h.result.current.data!.source === "summary") {
+    expect(card.startCount).toBe(starts.length);     // Main's start_times
+    expect(card.starts).toEqual(starts.slice(0, 3));
     const pages = appCalls.filter((c) => c.url.includes("/rpc/club_day_summary")).length;
     expect(pages).toBe(Math.ceil(h.result.current.data!.clubs.length / 100) || 1);
     expect(appCalls.some((c) => c.url.includes("/rpc/club_day_slots"))).toBe(false);
@@ -97,6 +114,41 @@ test("AV-3 availability changes while browsing: another player takes a shown tim
   expect(stale.kind).toBe("refused");
   const live = await dbRows<{ player_id: string }>(`bookings?court_id=eq.${K1}&start_at=eq.${encodeURIComponent(start.toISOString())}&status=neq.cancelled&select=player_id`);
   expect(live.map((b) => b.player_id)).toEqual([P(9)]);
+});
+
+test("AV-5 Main's final 0129 on the real server: first_starts (≤ 6, distinct, ascending), start_times, keyset cursor, bad_cursor", async () => {
+  if ((await summaryKind()) !== "final") return;     // older stages: AV-2 covers them
+  signIn(P(7));
+  const args = { p_date: beirutDay(2), p_sport: null, p_governorate: null, p_district: null, p_query: null };
+  const all = await supabase.rpc("club_day_summary", { ...args, p_limit: 500, p_after: null });
+  expect(all.error).toBeNull();
+  const rows = all.data as { club_id: string; first_starts: string[]; start_times: number; free_starts: number; total_clubs: number }[];
+  expect(rows.length).toBeGreaterThan(1);
+  for (const r of rows) {
+    expect(Array.isArray(r.first_starts)).toBe(true);
+    expect(r.first_starts.length).toBeLessThanOrEqual(6);
+    expect(r.first_starts.length).toBe(Math.min(6, r.start_times));
+    const t = r.first_starts.map((x) => Date.parse(x));
+    expect([...t].sort((a, b) => a - b)).toEqual(t);
+    expect(new Set(t).size).toBe(t.length);
+    expect(r.total_clubs).toBe(rows.length);
+  }
+  // pages of one, joined by the cursor: the same clubs in the same order
+  const paged: string[] = [];
+  let after: string | null = null;
+  for (let i = 0; i < rows.length + 1; i++) {
+    const { data, error }: { data: unknown; error: unknown } = await supabase.rpc("club_day_summary", { ...args, p_limit: 1, p_after: after });
+    expect(error).toBeNull();
+    if (!(data as unknown[]).length) break;
+    after = (data as { club_id: string }[])[0].club_id;
+    paged.push(after);
+  }
+  expect(paged).toEqual(rows.map((r) => r.club_id));
+  const bad = await supabase.rpc("club_day_summary", { ...args, p_limit: 1, p_after: randomUUID() });
+  expect(bad.error?.message).toMatch(/bad_cursor/);
+  // the app's reader on the same server: every club, once
+  const got = await readSummary(args);
+  expect(got!.rows.map((r) => r.club_id)).toEqual(rows.map((r) => r.club_id));
 });
 
 test("AV-4 the price changes between what the player saw and the booking: the booking keeps the database's price, and the booking screen says it changed", async () => {

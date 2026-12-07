@@ -8,6 +8,9 @@ const mockRows: { booking: Record<string, unknown> | null; payment: Record<strin
 /** Rows of other bookings, by booking id (screen switching). */
 const mockOther = new Map<string, { booking: Record<string, unknown>; payment: Record<string, unknown> }>();
 const mockParams = { current: { id: "bk-1" } as Record<string, string> };
+// P0 (7 Dec): no other payment of this player is unresolved (the check itself: unresolvedPayment.test.tsx)
+const mockUnresolved: { current: unknown } = { current: { kind: "none" } };
+jest.mock("../lib/unresolvedPayment", () => ({ ...jest.requireActual("../lib/unresolvedPayment"), unresolvedPayment: async () => mockUnresolved.current }));
 jest.mock("../lib/supabase", () => ({
   supabase: {
     rpc: jest.fn(async () => ({ data: null, error: null })),
@@ -82,7 +85,7 @@ async function open() {
   await flush();
 }
 
-beforeEach(() => { mockUser.id = "me"; mockServer.sent = []; mockServer.answers = []; mockOpen.mockClear(); mockRouter.replace.mockClear(); mockParams.current = { id: "bk-1" }; mockOther.clear(); });
+beforeEach(() => { mockUser.id = "me"; mockServer.sent = []; mockServer.answers = []; mockOpen.mockClear(); mockRouter.replace.mockClear(); mockParams.current = { id: "bk-1" }; mockOther.clear(); mockUnresolved.current = { kind: "none" }; });
 
 it("a held court: the fee to pay, the court price paid at the club, the approved terms — never 'Court booked'", async () => {
   held();
@@ -206,3 +209,32 @@ it("review of PR #37 — reopening the first booking after visiting another: Con
   expect(entriesIn(store).map((e) => e.paymentId).sort()).toEqual(["pay-1", "pay-2"]);
 });
 
+
+
+describe("P0 payment uncertainty (7 Dec): another payment of this player may still take money", () => {
+  it("Pay starts nothing; the player is sent to that payment; this one's key is not even made", async () => {
+    const { Alert } = jest.requireActual("react-native") as typeof import("react-native");
+    const seen: { title: string; buttons: { text?: string; onPress?: () => void }[] }[] = [];
+    const spy = jest.spyOn(Alert, "alert").mockImplementation((title, _m, buttons) => { seen.push({ title: String(title), buttons: (buttons ?? []) as never }); });
+    mockUnresolved.current = { kind: "found", payment: { paymentId: "pay-0", bookingId: "bk-0" } };
+    held();
+    mockServer.answers = [status("awaiting_payment")];
+    await open();
+    await act(async () => { fireEvent.press(screen.getByTestId("pay-primary")); });
+    await flush();
+    expect(mockServer.sent.map((x) => x.path)).not.toContain("/api/native/pay/start");   // nothing started
+    expect(seen[0].title).toBe("A payment is still being checked");
+    expect(seen[0].buttons.map((b) => b.text)).toEqual(["Not now", "Check that payment"]);
+    spy.mockRestore();
+  });
+  it("the check cannot be made (offline read): nothing is started, and the screen says why", async () => {
+    mockUnresolved.current = { kind: "unknown" };
+    held();
+    mockServer.answers = [status("awaiting_payment")];
+    await open();
+    await act(async () => { fireEvent.press(screen.getByTestId("pay-primary")); });
+    await flush();
+    expect(mockServer.sent.map((x) => x.path)).not.toContain("/api/native/pay/start");
+    expect(screen.getByText(/couldn't check your earlier payments/)).toBeTruthy();
+  });
+});

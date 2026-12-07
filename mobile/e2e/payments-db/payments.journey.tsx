@@ -16,6 +16,7 @@ import { PayController, type StoredPayment } from "../../lib/payController";
 import { payController, paymentPost } from "../../lib/payments";
 import Pay from "../../app/pay/[id]";
 import { payView, type PaymentStatus } from "../../lib/feePayment";
+import { unresolvedPayment } from "../../lib/unresolvedPayment";
 import { verifyAndRecord } from "@/lib/payments/attempts";
 import { admin, fault, gw, reconcile, served, startServer, stopServer, sweep } from "./server";
 
@@ -212,21 +213,21 @@ test("P-09 success after the hold expired: the money is owed back; the app says 
   expect((await charges(h.paymentId)).map((x) => x.disposition)).toEqual(["refund_due"]);
 });
 
-test("P-10 success after another player reserved the court: theirs stands, the late money is owed back, one confirmed booking on the slot", async () => {
-  const c = app(phone()); signIn(P(2));
-  const h = await hold(P(2), { court: 4, day: 6, hh: 20 });
-  const att = attemptOf(((await c.start(P(2), h.bookingId, h.paymentId)) as { url: string }).url);
+test("P-10 success after another player reserved the court (players with no open payment: 0130 refuses a hold while one is open): theirs stands, the late money is owed back, one confirmed booking on the slot", async () => {
+  const c = app(phone()); signIn(P(5));
+  const h = await hold(P(5), { court: 4, day: 6, hh: 20 });
+  const att = attemptOf(((await c.start(P(5), h.bookingId, h.paymentId)) as { url: string }).url);
   await serviceUpdate("bookings", `id=eq.${h.bookingId}`, { hold_expires_at: new Date(Date.now() - 60_000).toISOString() });
-  signIn(P(3));
-  const other = await hold(P(3), { court: 4, day: 6, hh: 20 });
+  signIn(P(6));
+  const other = await hold(P(6), { court: 4, day: 6, hh: 20 });
   const c3 = app(phone());
-  const oatt = attemptOf(((await c3.start(P(3), other.bookingId, other.paymentId)) as { url: string }).url);
+  const oatt = attemptOf(((await c3.start(P(6), other.bookingId, other.paymentId)) as { url: string }).url);
   gw.pay(oatt); await callback(oatt);
-  signIn(P(2));
+  signIn(P(5));
   gw.pay(att); await callback(att);                                         // the first player's money arrives late
-  expect(state(await c.check(P(2), h.paymentId))?.state).toBe("refund_due");
+  expect(state(await c.check(P(5), h.paymentId))?.state).toBe("refund_due");
   const onSlot = await dbRows<{ player_id: string }>(`bookings?court_id=eq.${h.court}&start_at=eq.${encodeURIComponent(h.start.toISOString())}&status=eq.confirmed&select=player_id`);
-  expect(onSlot.map((b) => b.player_id)).toEqual([P(3)]);
+  expect(onSlot.map((b) => b.player_id)).toEqual([P(6)]);
 });
 
 test("P-11 the app is killed during payment: started again, it finds the payment and its key, and the check confirms it", async () => {
@@ -288,18 +289,18 @@ test("P-14 refund completed: an admin records the provider's refund; the app say
 });
 
 test("P-15 refund failure: a wrong amount or a non-admin is refused; the charge stays refund_due and the app still says a refund is due", async () => {
-  const c = app(phone()); signIn(P(8));
-  const h = await hold(P(8));
-  const att = attemptOf(((await c.start(P(8), h.bookingId, h.paymentId)) as { url: string }).url);
+  const c = app(phone()); signIn(P(7));
+  const h = await hold(P(7));
+  const att = attemptOf(((await c.start(P(7), h.bookingId, h.paymentId)) as { url: string }).url);
   gw.pay(att); await callback(att);
   await asUser(STAFF).rpc("club_cancel_booking", { p_booking: h.bookingId, p_club_caused: true });
   const [ch] = await charges(h.paymentId);
   const wrong = await asUser(ADMIN).rpc("complete_fee_refund", { p_charge: ch.id, p_amount: Number(ch.amount) + 1, p_method: "provider_portal", p_reference: "R-wrong" });
   expect(wrong.error?.message).toMatch(/refund_amount_mismatch/);
-  const notAdmin = await asUser(P(8)).rpc("complete_fee_refund", { p_charge: ch.id, p_amount: ch.amount, p_method: "provider_portal", p_reference: "R-self" });
+  const notAdmin = await asUser(P(7)).rpc("complete_fee_refund", { p_charge: ch.id, p_amount: ch.amount, p_method: "provider_portal", p_reference: "R-self" });
   expect(notAdmin.error?.message).toMatch(/forbidden/);
   expect((await charges(h.paymentId)).map((x) => x.disposition)).toEqual(["refund_due"]);
-  expect(state(await c.check(P(8), h.paymentId))?.state).toBe("refund_due");
+  expect(state(await c.check(P(7), h.paymentId))?.state).toBe("refund_due");
 });
 
 test("P-16 account switching during payment: nothing is sent for A while B is signed in; B cannot read A's payment; A's key survives", async () => {
@@ -346,4 +347,66 @@ test("UI the payment screen on the real database: after a lost Pay answer it ope
   await waitFor(() => expect(texts().join(" ")).toMatch(/Court booked/), { timeout: 15000 });
   expect(await booking(h.bookingId)).toBe("confirmed");
   expect((await attempts(h.paymentId)).length).toBe(1);
+});
+
+test("P-17 P0 the booking fee changes between seeing and reserving: no hold and no payment row until the new fee is accepted; then the payment asks exactly that fee", async () => {
+  signIn(P(5));
+  await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 3 });
+  try {
+    const d = new Date(Date.now() + 2 * 3600_000 + 12 * 86400_000).toISOString().slice(0, 10);
+    const start = new Date(`${d}T21:00:00+02:00`), end = new Date(start.getTime() + 3600_000);
+    const before = (await dbRows(`payments?profile_id=eq.${P(5)}&select=id`)).length;
+    const r = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(1), start, end, expected: { price: 30, fee: 2 } }, { auth: { token: token(P(5)) } });
+    expect(r).toMatchObject({ kind: "price_changed", now: { price: 30, fee: 3 } });
+    expect((await dbRows(`payments?profile_id=eq.${P(5)}&select=id`)).length).toBe(before);           // no payment row
+    expect(await dbRows(`bookings?court_id=eq.${COURT(1)}&start_at=eq.${encodeURIComponent(start.toISOString())}&select=id`)).toEqual([]);
+    const ok = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(1), start, end, expected: { price: 30, fee: 3 } }, { auth: { token: token(P(5)) } });
+    expect(ok.kind).toBe("reserved");
+    const pid = (ok as { value: { paymentId: string } }).value.paymentId;
+    const [p] = await dbRows<{ fee_usd: number; total_usd: number; amount_usd: number }>(`payments?id=eq.${pid}&select=fee_usd,total_usd,amount_usd`);
+    expect([Number(p.fee_usd), Number(p.total_usd), Number(p.amount_usd)]).toEqual([3, 3, 0]);      // online: the fee only; the court at the club
+    const st = await app(phone()).start(P(5), (ok as { value: { bookingId: string } }).value.bookingId, pid);
+    const att = (st as { url: string }).url.split("/").pop()!;
+    const [a] = await dbRows<{ amount_usd: number }>(`payment_attempts?id=eq.${att}&select=amount_usd`);
+    expect(Number(a.amount_usd)).toBe(3);
+  } finally { await serviceUpdate("clubs", `id=eq.${CLUB}`, { service_fee_usd: 2 }); }
+});
+
+test("P-18 P0 the club changes its payment model between seeing and reserving: refused by name, nothing created", async () => {
+  signIn(P(6));
+  await serviceUpdate("clubs", `id=eq.${CLUB}`, { payment_mode: "at_desk" });
+  try {
+    const d = new Date(Date.now() + 2 * 3600_000 + 12 * 86400_000).toISOString().slice(0, 10);
+    const start = new Date(`${d}T20:00:00+02:00`);
+    const r = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(2), start, end: new Date(start.getTime() + 3600_000), expected: { price: 30, fee: 2 } }, { auth: { token: token(P(6)) } });
+    expect(r).toMatchObject({ kind: "refused", failure: { reason: "wrong_payment_mode" } });
+    expect(await dbRows(`bookings?court_id=eq.${COURT(2)}&start_at=eq.${encodeURIComponent(start.toISOString())}&select=id`)).toEqual([]);
+  } finally { await serviceUpdate("clubs", `id=eq.${CLUB}`, { payment_mode: "fee_online" }); }
+});
+
+test("P-19 P0 the hold ended while the payment's outcome is unknown: the app finds that payment and starts nothing else; with 0130 the database refuses a new hold too; once settled, booking again works", async () => {
+  const s = phone(), c = app(s); signIn(P(7));
+  const d = new Date(Date.now() + 2 * 3600_000 + 13 * 86400_000).toISOString().slice(0, 10);
+  const start = new Date(`${d}T10:00:00+02:00`), end = new Date(start.getTime() + 3600_000);
+  const r1 = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(3), start, end }, { auth: { token: token(P(7)) } });
+  const h1 = (r1 as { value: { bookingId: string; paymentId: string } }).value;
+  const att1 = (((await c.start(P(7), h1.bookingId, h1.paymentId)) as { url: string }).url).split("/").pop()!;
+  gw.statusDown = true;                                                    // the provider cannot say
+  try {
+    await serviceUpdate("bookings", `id=eq.${h1.bookingId}`, { hold_expires_at: new Date(Date.now() - 60_000).toISOString() });
+    const ans = state(await c.check(P(7), h1.paymentId))!;
+    expect(["payment_open", "checking"]).toContain(ans.state);
+    expect(payView(ans, { holdLeftMs: 0, online: true, busy: false }).primary).not.toBe("pay");
+    // the app's own check (club screen and pay screen) finds it, on any server
+    expect(await unresolvedPayment(P(7))).toEqual({ kind: "found", payment: { paymentId: h1.paymentId, bookingId: h1.bookingId } });
+    // the database: with 0130 a new fee hold is refused by name; without it the hold would be made (the app does not ask)
+    const again = await reserve({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(3), start, end }, { auth: { token: token(P(7)) } });
+    const has0130 = again.kind === "refused" && (again as { failure: { reason?: string } }).failure.reason === "payment_in_progress";
+    console.log(`P-19 database answer to a second hold: ${again.kind}${has0130 ? " (payment_in_progress)" : ""}`);
+    if (has0130) expect(await booking(h1.bookingId)).toBe("pending");        // the first booking is not ended by the attempt
+  } finally { gw.statusDown = false; }
+  gw.pay(att1);
+  const settled = state(await c.check(P(7), h1.paymentId))!;
+  expect(["refund_due", "confirmed"]).toContain(settled.state);             // paid after the hold ended: owed back
+  expect(await unresolvedPayment(P(7))).toEqual({ kind: "none" });
 });

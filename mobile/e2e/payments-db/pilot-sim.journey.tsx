@@ -9,6 +9,11 @@
  *   SIM_SEED=42 SIM_DAYS=7 bash e2e/payments-db/run.sh 080c3 --testPathPatterns pilot-sim
  *
  * Report: e2e/journeys/out/sim-<seed>.json (what happened each day, and every invariant's result).
+ *
+ * Stress, every day (P1, 7 Dec evening): a reservation whose answer is lost (the proxy drops it after the commit), a
+ * price change between the quote and the reservation, simultaneous payment operations on one attempt, a payment that
+ * arrives after the hold ended, two staff cancelling the same booking at once, players racing for a game's last place,
+ * and the payment worker interrupted (one attempt per run, resumed). Invariants I8–I10 cover them.
  */
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -35,7 +40,11 @@ const chance = (p: number) => rnd() < p;
 const DESK = "ce000000-0000-4000-8000-0000000000ce", FEE = "cf000000-0000-4000-8000-0000000000cf";
 const DESK_COURTS = [1, 2, 3].map((n) => `ce${n}00000-0000-4000-8000-0000000000ce`);
 const FEE_COURTS = [1, 2, 3, 4].map((n) => `cf${n}00000-0000-4000-8000-0000000000cf`);
-const STAFF = "d9000000-0000-4000-8000-0000000000d9";
+const STAFF = "d9000000-0000-4000-8000-0000000000d9", STAFF2 = "db000000-0000-4000-8000-0000000000db";
+const API = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const proxyFault = (f: Record<string, unknown>) => fetch(`${API}/__fault`, { method: "POST", body: JSON.stringify(f) });
+/** Times a price change refused: nothing may be booked there by the player who was refused (I10). */
+const refusedAtPrice: { who: string; court: string; start: string }[] = [];
 const SIM = Array.from({ length: 20 }, (_, i) => `5e${(i + 1).toString(16).padStart(2, "0")}0000-0000-4000-8000-00000000005e`);
 const tok = (id: string) => jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] });
 const as = (id: string) => createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${tok(id)}` } } });
@@ -62,6 +71,9 @@ const beirutDate = (ahead: number) => new Date(Date.now() + 2 * 3600_000 + ahead
 beforeAll(async () => {
   onlineManager.setOnline(true);
   await startServer();
+  // this file's gateway is a new instance: start its charge references past any earlier file's in the same database
+  // (G-1 again would be a duplicate provider reference, which the database rightly refuses)
+  (gw as unknown as { seq: number }).seq = 1_000_000;
   const { error } = await service().rpc("initialise_reconciliation_watermark", { p_provider: "whish", p_from: new Date(Date.now() - 3600_000).toISOString() });
   if (error && !/already/.test(error.message)) throw error;
 });
@@ -72,6 +84,7 @@ afterAll(async () => {
 });
 
 const registered: string[] = [];
+const simStart = new Date().toISOString();
 const closed = new Set<string>();
 const active = () => registered.filter((p) => !closed.has(p));
 
@@ -109,7 +122,8 @@ async function freeStart(club: string, day: number): Promise<{ court: string; st
 
 async function day(d: number) {
   const did: Log = { registered: 0, reservations: 0, refused: 0, paid: 0, declined: 0, abandoned: 0, games: 0, privateGames: 0, joins: 0, joinRefused: 0,
-    accepted: 0, declinedReq: 0, messages: 0, playerCancels: 0, clubCancels: 0, closedAccounts: 0, startRefusals: [], errors: [] };
+    accepted: 0, declinedReq: 0, messages: 0, playerCancels: 0, clubCancels: 0, closedAccounts: 0, startRefusals: [], errors: [],
+    lostRecovered: 0, priceRefused: 0, racedPayments: 0, latePayments: 0, staffRaces: 0, lastPlaceRaces: 0, workerSlices: 0 };
   const err = (s: string) => (did.errors as string[]).push(s);
   const inc = (k: string, n = 1) => { did[k] = (did[k] as number) + n; };
 
@@ -203,6 +217,8 @@ async function day(d: number) {
   // the sweep the scheduler runs: every unresolved payment asked about
   await sweepOpenAttempts(service(), gw, { minAgeSeconds: 0, maxAgeHours: 24, limit: 100 });
 
+  await stress(d, did, inc, err);
+
   // 7. on the last day, one player closes their account in the app
   if (d === DAYS) {
     await service().rpc("record_deletion_worker_run", { p_counts: null });
@@ -211,6 +227,103 @@ async function day(d: number) {
     if (error) err(`close: ${error.message}`); else { closed.add(who); inc("closedAccounts"); }
   }
   return did;
+}
+
+// ------------------------------------------------------------------------------------------------- stress
+async function stress(d: number, did: Log, inc: (k: string, n?: number) => void, err: (s: string) => void) {
+  const end = (t: Date) => new Date(t.getTime() + 3600_000);
+  // S1 a lost answer: the reservation commits, the answer is dropped; the app retries with the same token → one booking
+  {
+    const who = pick(active()), at = await freeStart(DESK, 1 + Math.floor(rnd() * 6));
+    if (at) {
+      await proxyFault({ match: "rpc/book_at_desk", mode: "lose_response", count: 1 });
+      const token = randomUUID();
+      const r = await reserve({ token, mode: "at_desk", clubId: DESK, courtId: at.court, start: at.start, end: end(at.start) }, { auth: { token: tok(who) } });
+      await proxyFault({ clear: true });
+      const rows = await dbRows(`bookings?client_token=eq.${token}&select=id`);
+      if (r.kind === "reserved" && rows.length === 1) inc("lostRecovered");
+      else if (r.kind !== "reserved" && rows.length === 0) inc("refused");
+      else err(`S1 lost answer: ${r.kind}, ${rows.length} bookings for one token`);
+    }
+  }
+  // S2 the price changes between the quote the player saw and the reservation: nothing is booked, the new price is said
+  {
+    const who = pick(active()), club = pick([DESK, FEE]), at = await freeStart(club, 2 + Math.floor(rnd() * 5));
+    if (at) {
+      const c = as(who);
+      const { data: q } = await c.rpc("quote_price", { p_court: at.court, p_start: at.start.toISOString(), p_end: end(at.start).toISOString() });
+      const { data: fee } = await c.from("clubs").select("service_fee_usd").eq("id", club).single();
+      const beirut = new Date(at.start.getTime() + 2 * 3600_000).toISOString().slice(11, 16);
+      const { data: rule, error: re } = await service().from("price_rules").insert({ club_id: club, court_id: at.court, start_time: beirut, end_time: new Date(at.start.getTime() + 2 * 3600_000 + 3600_000).toISOString().slice(11, 16), price_usd: Number(q) + 7, label: `Sim change ${d}` }).select("id").single();
+      if (re) err(`S2 rule: ${re.message}`);
+      else {
+        const r = await reserve({ token: randomUUID(), mode: club === DESK ? "at_desk" : "fee_online", clubId: club, courtId: at.court, start: at.start, end: end(at.start),
+          expected: { price: Number(q), fee: club === FEE ? Number((fee as { service_fee_usd: number }).service_fee_usd) : null } }, { auth: { token: tok(who) } });
+        if (r.kind === "price_changed" && r.now.price === Number(q) + 7) { inc("priceRefused"); refusedAtPrice.push({ who, court: at.court, start: at.start.toISOString() }); }
+        else if (r.kind !== "refused") err(`S2 price change: ${r.kind}`);
+        await service().from("price_rules").delete().eq("id", (rule as { id: string }).id);
+      }
+    }
+  }
+  // S3 simultaneous payment operations on one attempt: the return check, the callback and the sweep at the same moment
+  // S4 a payment that arrives after the hold ended (the player came back late): refund owed, booking not confirmed
+  for (const late of [false, true]) {
+    const who = pick(active()), at = await freeStart(FEE, 1 + Math.floor(rnd() * 6));
+    if (!at) continue;
+    const r = await reserve({ token: randomUUID(), mode: "fee_online", clubId: FEE, courtId: at.court, start: at.start, end: end(at.start) }, { auth: { token: tok(who) } });
+    if (r.kind !== "reserved") { inc("refused"); continue; }
+    signIn(who);
+    const s = await phone(who).start(who, r.value.bookingId, r.value.paymentId!);
+    signIn(null);
+    if (s.kind !== "redirect") { (did.startRefusals as string[]).push(s.kind === "refused" ? s.error : s.kind); continue; }
+    const att = (s as { url: string }).url.split("/").pop()!;
+    if (late) {
+      await serviceUpdate("bookings", `id=eq.${r.value.bookingId}`, { hold_expires_at: new Date(Date.now() - 60_000).toISOString() });
+      await service().rpc("expire_stale_holds", { p_court: at.court });
+      gw.pay(att);
+      await sweepOpenAttempts(service(), gw, { minAgeSeconds: 0, maxAgeHours: 24, limit: 100 });
+      const [b] = await dbRows<{ status: string }>(`bookings?id=eq.${r.value.bookingId}&select=status`);
+      if (b.status === "confirmed") err(`S4 late payment confirmed ${r.value.bookingId}`); else inc("latePayments");
+    } else {
+      gw.pay(att);
+      const all = await Promise.allSettled([verifyAndRecord(service(), gw, att), verifyAndRecord(service(), gw, att),
+        sweepOpenAttempts(service(), gw, { minAgeSeconds: 0, maxAgeHours: 24, limit: 100 })]);
+      if (all.some((x) => x.status === "rejected")) err(`S3 raced payment: ${all.map((x) => x.status === "rejected" ? String(x.reason) : "ok").join(" | ")}`);
+      else inc("racedPayments");
+    }
+  }
+  // S5 two members of staff cancel the same booking at the same moment: it is cancelled once
+  {
+    const [b] = await dbRows<{ id: string }>(`bookings?status=eq.confirmed&club_id=eq.${DESK}&start_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id&order=created_at.desc&limit=1`);
+    if (b) {
+      const both = await Promise.all([as(STAFF).rpc("club_cancel_booking", { p_booking: b.id, p_club_caused: true }), as(STAFF2).rpc("club_cancel_booking", { p_booking: b.id, p_club_caused: false })]);
+      const [row] = await dbRows<{ status: string }>(`bookings?id=eq.${b.id}&select=status`);
+      if (row.status !== "cancelled") err(`S5 staff race: ${row.status}; ${both.map((x) => x.error?.message ?? "ok").join(" | ")}`);
+      else { inc("staffRaces"); inc("clubCancels"); }
+    }
+  }
+  // S6 four players race for an open game's last place
+  {
+    const owner = pick(active()), at = await freeStart(DESK, 2 + Math.floor(rnd() * 4));
+    if (at) {
+      const { data: g, error } = await as(owner).rpc("post_match", { p_club: DESK, p_sport: "padel", p_start: at.start.toISOString(), p_end: new Date(at.start.getTime() + 5400_000).toISOString(), p_booking: null, p_level_min: null, p_level_max: null, p_players_needed: 1, p_note: `Sim race ${d}`, p_join_mode: "open" });
+      if (error) err(`S6 post: ${error.message}`);
+      else {
+        const racers = active().filter((p) => p !== owner).sort(() => rnd() - 0.5).slice(0, 4);
+        const a = rpcFor(g as string, { kind: "join" });
+        await Promise.all(racers.map((j) => as(j).rpc(a.fn, a.args)));
+        const acc = await dbRows(`match_players?match_id=eq.${g}&status=eq.accepted&select=profile_id`);
+        if (acc.length !== 1) err(`S6 last place: ${acc.length} accepted for 1`); else inc("lastPlaceRaces");
+      }
+    }
+  }
+  // S7 the payment worker interrupted: one attempt per run (as if stopped after each), resumed until nothing is open
+  for (let i = 0; i < 10; i++) {
+    const open = await dbRows(`payment_attempts?status=in.(starting,open)&select=id`);
+    if (!open.length) break;
+    await sweepOpenAttempts(service(), gw, { minAgeSeconds: 0, maxAgeHours: 24, limit: 1 });
+    inc("workerSlices");
+  }
 }
 
 // ---------------------------------------------------------------------------------------------- invariants
@@ -276,6 +389,30 @@ const CHECKS: Check[] = [
     }
     return null;
   }],
+  ["I8 every confirmed app booking has exactly one booking confirmation for its player (none lost, none doubled by a retry)", async () => {
+    const rows = await dbRows<{ id: string; player_id: string }>(`bookings?status=eq.confirmed&source=eq.app&player_id=not.is.null&created_at=gt.${encodeURIComponent(simStart)}&select=id,player_id`);
+    for (const b of rows) {
+      const n = await dbRows(`notifications?booking_id=eq.${b.id}&kind=eq.booking_confirmed&profile_id=eq.${b.player_id}&select=id`);
+      if (n.length !== 1) return `booking ${b.id}: ${n.length} confirmations`;
+    }
+    return null;
+  }],
+  ["I9 after the worker's runs, an attempt is open only while the provider still says pending; no payment is both paid and owed back", async () => {
+    const open = await dbRows<{ id: string }>(`payment_attempts?status=in.(starting,open)&created_at=gt.${encodeURIComponent(simStart)}&select=id`);
+    for (const a of open) {
+      const st = await gw.attemptStatus(a.id);
+      if ((st as { state: string }).state !== "pending") return `attempt ${a.id} still open, the provider says ${JSON.stringify(st)}`;
+    }
+    const both = await dbRows<{ id: string }>(`payments?status=eq.paid&select=id,fee_charges!inner(disposition)&fee_charges.disposition=eq.refund_due`);
+    return both.length ? `payment ${both[0].id} is paid and owed back` : null;
+  }],
+  ["I10 a player refused for a price change was not booked at that time anyway", async () => {
+    for (const x of refusedAtPrice) {
+      const rows = await dbRows(`bookings?player_id=eq.${x.who}&court_id=eq.${x.court}&start_at=eq.${encodeURIComponent(x.start)}&status=in.(confirmed,pending)&select=id`);
+      if (rows.length) return `${x.who} booked ${x.court} at ${x.start} after a refusal`;
+    }
+    return null;
+  }],
   ["I7 a closed account starts nothing new", async () => {
     for (const p of closed) {
       const at = await freeStart(DESK, 5);
@@ -299,7 +436,8 @@ test(`pilot simulation: ${DAYS} days, seed ${SEED}; every invariant holds after 
   const totals = report.days.reduce((t: Record<string, number>, x) => { for (const [k, v] of Object.entries(x.did)) if (typeof v === "number") t[k] = (t[k] ?? 0) + v; return t; }, {});
   console.log(`SIM totals: ${JSON.stringify(totals)}`);
   // the simulation must actually exercise what it claims (a run where nothing happened proves nothing)
-  for (const k of ["registered", "reservations", "paid", "games", "joins", "messages", "playerCancels"]) expect([k, totals[k] > 0]).toEqual([k, true]);
+  for (const k of ["registered", "reservations", "paid", "games", "joins", "messages", "playerCancels", "lostRecovered", "priceRefused", "racedPayments", "latePayments", "staffRaces", "lastPlaceRaces"])
+    expect([k, totals[k] > 0]).toEqual([k, true]);
   expect(report.days.flatMap((x) => x.did.errors as string[])).toEqual([]);
   expect(broken).toEqual([]);
 }, 600_000);

@@ -327,6 +327,85 @@
     "local": true,
     "pr": "NEGATIVE CONTROL: ownership deliberately broken (local only)"
    }
+  ],
+  "080c4": [
+   {
+    "file": "supabase/migrations/0123_booking_confirmations.sql",
+    "pr": 326,
+    "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
+   },
+   {
+    "file": "supabase/migrations/0124_push_infrastructure.sql",
+    "pr": 326,
+    "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
+   },
+   {
+    "file": "supabase/migrations/0125_m1_expand.sql",
+    "pr": 326,
+    "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
+   },
+   {
+    "file": "supabase/migrations/0126_m1_restrict.sql",
+    "pr": 326,
+    "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
+   },
+   {
+    "file": "supabase/migrations/0127_booking_cutoff_snapshot.sql",
+    "pr": 326,
+    "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
+   },
+   {
+    "file": "supabase/migrations/0128_staff_book_requests.sql",
+    "pr": 325,
+    "sha": "5ace230359ad76b902c7c56ab885c0c6d4e47007"
+   },
+   {
+    "file": "supabase/migrations/0129_availability_api.sql",
+    "pr": 339,
+    "sha": "2eb23f7a8920730c2c1dd32dc3e88820df3f527a"
+   }
+  ],
+  "080c4p": [
+   {
+    "file": "supabase/migrations/0123_booking_confirmations.sql",
+    "pr": 326,
+    "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
+   },
+   {
+    "file": "supabase/migrations/0124_push_infrastructure.sql",
+    "pr": 326,
+    "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
+   },
+   {
+    "file": "supabase/migrations/0125_m1_expand.sql",
+    "pr": 326,
+    "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
+   },
+   {
+    "file": "supabase/migrations/0126_m1_restrict.sql",
+    "pr": 326,
+    "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
+   },
+   {
+    "file": "supabase/migrations/0127_booking_cutoff_snapshot.sql",
+    "pr": 326,
+    "sha": "cba52661457eb84262e0c71c584f7b734193b05f"
+   },
+   {
+    "file": "supabase/migrations/0128_staff_book_requests.sql",
+    "pr": 325,
+    "sha": "5ace230359ad76b902c7c56ab885c0c6d4e47007"
+   },
+   {
+    "file": "supabase/migrations/0129_availability_api.sql",
+    "pr": 339,
+    "sha": "2eb23f7a8920730c2c1dd32dc3e88820df3f527a"
+   },
+   {
+    "file": "mobile/e2e/db/proposals/price-acceptance-0130.proposal.sql",
+    "local": true,
+    "pr": "proposal for Main (P0 price acceptance)"
+   }
   ]
  },
  "_proposals": "Stages ending in 'fix' add a LOCAL proposal file after Main's pinned files: they show what the app needs, they are not Main's code.",

@@ -69,7 +69,8 @@ export function pushTarget(push: Push | null, signedIn: string | null): PushTarg
   if (!push || push.t === "r" || !signedIn || push.p !== signedIn) return { pathname: "/" };
   if (push.t === "c") return { pathname: "/chat/[id]", params: { id: push.m } };
   if (push.k === "booking_cancelled_platform") return { pathname: "/bookings" };
-  if (BOOKING_KINDS.has(push.k) && push.b) return { pathname: "/booking/[id]", params: { id: push.b } };
+  // P1 (7 Dec): booking notices open the booking, also a game's booking; without its id, Bookings (never the game)
+  if (BOOKING_KINDS.has(push.k)) return push.b ? { pathname: "/booking/[id]", params: { id: push.b } } : { pathname: "/bookings" };
   if (push.m) return push.k === "join_request"
     ? { pathname: "/game/[id]", params: { id: push.m, focus: "requests" } }
     : { pathname: "/game/[id]", params: { id: push.m } };
