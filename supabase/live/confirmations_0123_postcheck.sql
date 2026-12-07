@@ -50,7 +50,15 @@ select 'Q8 function rights: recovery for the worker only; the writer for nobody;
         and not has_function_privilege('anon', 'public.confirm_booking_notice(uuid, text)', 'execute')
         and not has_function_privilege('anon', 'public.booking_confirmation_health()', 'execute') then 'OK' else 'STOP' end
 union all
-select 'Q9 recovery skips busy bookings (SKIP LOCKED) and never waits long (lock and statement timeouts)',
+select 'Q9 recovery skips busy bookings (SKIP LOCKED) and bounds each lock wait (lock_timeout 100ms); no ineffective statement_timeout',
   (select array_to_string(proconfig, ' ') from pg_proc where oid = 'public.recover_booking_confirmation(uuid)'::regprocedure),
   case when (select prosrc from pg_proc where oid = 'public.recover_booking_confirmation(uuid)'::regprocedure) like '%for no key update of b skip locked%'
-        and (select proconfig from pg_proc where oid = 'public.recover_booking_confirmation(uuid)'::regprocedure) @> array['lock_timeout=100ms', 'statement_timeout=5s'] then 'OK' else 'STOP' end;
+        and (select proconfig from pg_proc where oid = 'public.recover_booking_confirmation(uuid)'::regprocedure) @> array['lock_timeout=100ms']
+        and array_to_string((select proconfig from pg_proc where oid = 'public.recover_booking_confirmation(uuid)'::regprocedure), ',') not like '%statement_timeout%' then 'OK' else 'STOP' end
+union all
+select 'Q10 nothing owed is silent: the missed and back-off records exist and are closed',
+  concat_ws(', ', 'missed ' || (to_regclass('public.confirmation_missed') is not null)::text, 'backoff ' || (to_regclass('public.confirmation_recovery_backoff') is not null)::text),
+  case when to_regclass('public.confirmation_missed') is not null and to_regclass('public.confirmation_recovery_backoff') is not null
+        and not has_table_privilege('authenticated', 'public.confirmation_missed', 'select') and not has_table_privilege('authenticated', 'public.confirmation_recovery_backoff', 'select')
+        and has_function_privilege('service_role', 'public.note_missed_confirmations()', 'execute')
+        and not has_function_privilege('authenticated', 'public.note_missed_confirmations()', 'execute') then 'OK' else 'STOP' end;

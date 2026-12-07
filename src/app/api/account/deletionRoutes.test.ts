@@ -416,10 +416,11 @@ describe("GET|POST /api/internal/deletions/retry", () => {
       const owed = ["c1230000-0000-4000-8000-000000000001", "c1230000-0000-4000-8000-000000000002"];
       serviceRpc.recover_booking_confirmation = () => ({ data: owed.shift() ?? null });
       serviceRpc.booking_confirmation_health = () => ({ data: [{ recovered_24h: 2, queued_pending: 0, owed_now: 0 }] });
+      serviceRpc.note_missed_confirmations = () => ({ data: 0 });
       const res = await retry.GET(req(`Bearer ${SECRET}`));
       expect(res.status).toBe(200);
       const body = await res.json();
-      expect(body.confirmations).toEqual({ recovered: 2, owed: 0 });
+      expect(body.confirmations).toEqual({ recovered: 2, owed: 0, missed: 0 });
       expect(calls.filter((c) => c.fn === "recover_booking_confirmation")).toHaveLength(3);
       expect(calls.find((c) => c.fn === "recover_booking_confirmation")?.args).toEqual({ p_profile: null });
       expect(calls.findIndex((c) => c.fn === "recover_booking_confirmation")).toBeGreaterThan(calls.findIndex((c) => c.fn === "deliver_pending_notices"));
@@ -441,9 +442,10 @@ describe("GET|POST /api/internal/deletions/retry", () => {
       serviceRpc.deliver_pending_notices = () => ({ data: [RUN] });
       serviceRpc.recover_booking_confirmation = () => ({ data: null });
       serviceRpc.booking_confirmation_health = () => ({ data: [{ recovered_24h: 0, queued_pending: 0, owed_now: 1 }] });
+      serviceRpc.note_missed_confirmations = () => ({ data: 0 });
       const res = await retry.GET(req(`Bearer ${SECRET}`));
       expect(res.status).toBe(200);
-      expect((await res.json()).confirmations).toEqual({ recovered: 0, owed: 1 });
+      expect((await res.json()).confirmations).toEqual({ recovered: 0, owed: 1, missed: 0 });
       expect(reported).toEqual([["confirmationsOwed", "booking", { code: "owed" }]]);
     });
     it("0123: with the ledger table present, a missing recovery function is a fault", async () => {

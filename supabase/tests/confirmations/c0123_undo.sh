@@ -11,7 +11,7 @@ cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}
 A=courtbook_c123a; B=courtbook_c123b; FAILS=0; MIG=supabase/migrations/0123_booking_confirmations.sql; DOWN=supabase/rollback/0123_down.sql
 ok() { if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; FAILS=$((FAILS+1)); fi; }
-trap '$PSQL -q -d postgres -c "drop database if exists $A" -c "drop database if exists $B" >/dev/null 2>&1' EXIT
+trap '$PSQL -q -d postgres -c "drop database if exists $A" -c "drop database if exists $B" -c "drop database if exists ${A}c" >/dev/null 2>&1' EXIT
 $PSQL -q -d postgres -c "drop database if exists $A" -c "drop database if exists $B" -c "create database $A" >/dev/null 2>&1
 $PSQL -q -d $A -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null 2>&1 || exit 2
 for f in $(ls supabase/migrations/*.sql | sort); do
@@ -61,5 +61,32 @@ before=$(fp $B | md5sum)
 out=$($PSQL -q -d $B -v ON_ERROR_STOP=1 -1 -f $DOWN 2>&1)
 echo "$out" | grep -q "refused: 1 booking confirmation(s) still waiting in notice_outbox"; ok "with a confirmation waiting in the queue the undo refuses" $?
 [ "$(fp $B | md5sum)" = "$before" ]; ok "...and nothing changed" $?
+# review 7 Dec 10.8: a RE-application never turns an owed confirmation into a "historical" one
+$PSQL -q -d $B -v ON_ERROR_STOP=1 >/dev/null <<SQL
+delete from notice_outbox;
+alter table bookings disable trigger bookings_confirmation;
+insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source, created_by, price_usd, fee_usd, created_at)
+select c.club_id, c.id, '$P', $T0 + interval '20 days', $T0 + interval '20 days 1 hour', 'confirmed', 'app', '$P', 20, 0, now() - interval '10 minutes'
+  from courts c where c.name = 'Padel 2';
+alter table bookings enable trigger bookings_confirmation;
+SQL
+OWED=$($PSQL -At -d $B -c "select id from bookings where start_at = $T0 + interval '20 days' and status = 'confirmed'")
+$PSQL -q -d $B -v ON_ERROR_STOP=1 -1 -f $MIG >/dev/null 2>&1; ok "0123 re-applied on top of itself" $?
+[ "$($PSQL -At -d $B -c "select count(*) from confirmation_baseline where booking_id = '$OWED'")" = 0 ] \
+  && [ "$($PSQL -At -d $B -c "set role service_role; select recover_booking_confirmation(null) = '$OWED'" | tail -1)" = t ]
+ok "the re-application did not put the owed booking into the baseline; recovery still confirms it (10.8)" $?
+# review 10.9: the migration's lock on bookings is bounded (5 s); behind a long booking transaction it fails and changes nothing
+$PSQL -q -d postgres -c "drop database if exists ${A}c" -c "create database ${A}c template $A" >/dev/null
+C=${A}c
+( printf '%s\n' "begin;" "update bookings set price_usd = price_usd where id = '$PRE';" "select pg_sleep(8);" "commit;" | $PSQL -d $C -X -q >/dev/null 2>&1 ) &
+sleep 0.5
+t0=$(date +%s%N); out=$($PSQL -q -d $C -v ON_ERROR_STOP=1 -1 -f $MIG 2>&1); rc=$?; ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+[ $rc != 0 ] && echo "$out" | grep -q "lock timeout" && [ $ms -lt 7000 ] && [ "$($PSQL -At -d $C -c "select to_regclass('public.booking_confirmations') is null")" = t ]
+ok "behind an 8 s booking transaction the migration gives up after its 5 s lock timeout (${ms} ms) and changes nothing" $?
+wait
+t0=$(date +%s%N); $PSQL -q -d $C -v ON_ERROR_STOP=1 -1 -f $MIG >/dev/null 2>&1; rc=$?; ms=$(( ($(date +%s%N) - t0) / 1000000 ))
+[ $rc = 0 ]; ok "once that transaction ended it applies; the whole migration (the lock's lifetime) took ${ms} ms on this database" $?
+$PSQL -q -d postgres -c "drop database if exists $C" >/dev/null 2>&1
+
 echo "RESULT: $([ $FAILS = 0 ] && echo PASS || echo FAIL)"
 [ $FAILS = 0 ]

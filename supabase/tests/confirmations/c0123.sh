@@ -8,6 +8,7 @@
 # CONTROL=noledger  the ledger is not unique and the writer does not rely on it: C3b must FAIL.
 # CONTROL=keyshare  recovery takes FOR KEY SHARE (does not exclude another recovery run): C3 must FAIL.
 # CONTROL=noskip    recovery waits for a busy booking instead of skipping it: C11a must FAIL.
+# CONTROL=starve    recovery as reviewed at fedafa7c (one candidate, no back-off): V2 must FAIL (review 10.3).
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}
@@ -88,6 +89,9 @@ case "${CONTROL:-}" in
   keyshare) sed -e 's/for no key update of b skip locked;/for key share of b skip locked;/' supabase/migrations/0123_booking_confirmations.sql \
             | awk '/^create or replace function recover_booking_confirmation/{p=1} p{print} p&&/^end \$\$;/{exit}' | $PSQL -q -d $DB >/dev/null
           echo "CONTROL: recovery runs do not exclude each other" ;;
+  starve) awk '/^create or replace function recover_booking_confirmation/{p=1} p{print} p&&/^end \$\$;/{exit}' supabase/migrations/0123_booking_confirmations.sql \
+            | sed -e '/confirmation_recovery_backoff k where k.booking_id = b.id/d' -e 's/^      continue;$/      return null;/' | $PSQL -q -d $DB >/dev/null
+          echo "CONTROL: recovery as reviewed at fedafa7c (stops at a failing candidate, no back-off)" ;;
   *) echo "unknown CONTROL=$CONTROL"; exit 2 ;;
 esac
 
@@ -219,7 +223,8 @@ sleep 0.3
 t0=$(date +%s%N); r=$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');"); ms=$(( ($(date +%s%N) - t0) / 1000000 ))
 wait
 check "C7 the player's profile row is busy: recovery gives up within its lock timeout and records nothing" "$r $(within $ms 0 1000) $(nconf $B9) $(ledger $B9)" "^none in_time 0 none$"
-check "C7b the next run delivers it" "$(q "$(svc) select recover_booking_confirmation(null) = '$B9';") $(nconf $B9)" "^t 1$"
+q "update confirmation_recovery_backoff set next_at = now() - interval '1 second' where booking_id = '$B9';" >/dev/null   # its short wait is over
+check "C7b the next run (after its short back-off) delivers it" "$(q "$(svc) select recover_booking_confirmation(null) = '$B9';") $(nconf $B9)" "^t 1$"
 B10=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P2) select booking_id from book_at_desk('$C3', $(slot 1), $(slot 1) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
 backdate $B10
 $PSQL -q -d $DB -c "alter table bookings disable trigger user; update bookings set start_at = now() - interval '3 hours', end_at = now() - interval '2 hours' where id = '$B10'; alter table bookings enable trigger user;" >/dev/null
@@ -234,6 +239,96 @@ check "C8 recovery and the writer never write bookings, payments, credits, fees 
 check "C8b players and visitors cannot touch the ledger or the baseline" \
   "$(q "$(as $P) select count(*) from booking_confirmations;") $(q "$(as $P) select count(*) from confirmation_baseline;")" "^ERR permission denied.* ERR permission denied"
 check "C8c recovery is not callable by players (worker and the count read only)" "$(q "$(as $P) select recover_booking_confirmation(null);")" "ERR permission denied"
+
+echo "--- independent review, 7 Dec (10.1-10.9)"
+owed() {  # <player> <court> <hour>: a booking whose confirmation AND queue both failed, created 10 minutes ago
+  local id; id=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $1) select booking_id from book_at_desk('$2', $(slot $3), $(slot $3) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+  [ -n "$id" ] || return 1
+  backdate $id; echo $id
+}
+q "$(svc) select recover_booking_confirmation(null);" >/dev/null   # nothing else owed before this section
+mode at_desk
+# 10.7: the fee line only says "paid" when the payment is paid
+FB=$(owed $P4 $T1 5)
+for st in paid pending refunded failed; do
+  e=$(q "alter table payments disable trigger user; delete from payments where booking_id = '$FB'; insert into payments (booking_id, club_id, profile_id, provider, kind, amount_usd, fee_usd, total_usd, currency, status) values ('$FB', '$CLUB', '$P4', 'whish', 'fee_only', 0, 1.5, 1.5, 'USD', '$st'); alter table payments enable trigger user;"); [ -z "$e" ] || echo "V1 setup: $e"
+  echo "$st:$(q "select booking_confirmation_text('$FB');")" >> /tmp/c0123_fee
+done
+check "V1 fee-only payment: 'Service fee \$1.50 paid' only when paid; pending, refunded, failed never say paid (10.7)" \
+  "$(grep -c '^paid:.*Service fee \$1\.50 paid; pay \$[0-9]* at the club\.$' /tmp/c0123_fee) $(grep -v '^paid:' /tmp/c0123_fee | grep -c 'paid')" "^1 0$"
+rm -f /tmp/c0123_fee
+q "update bookings set price_usd = null where id = '$FB'; alter table payments disable trigger user; delete from payments where booking_id = '$FB'; alter table payments enable trigger user;" >/dev/null
+check "V1b no payment and no price: a plain confirmation, never a null text" "$(q "select booking_confirmation_text('$FB') like '%is confirmed.';")" "^t$"
+drain() { while [ "$(q "$(svc) select recover_booking_confirmation(null) is not null;")" = t ]; do :; done; }
+drain
+# 10.3: the oldest owed booking fails every time; the others are still recovered, in the same call
+S1=$(owed $P2 $T1 6); S2=$(owed $P2 $T2 6); S3=$(owed $P4 $T2 7)
+q "update bookings set created_at = now() - interval '20 minutes' where id = '$S1';" >/dev/null
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null <<SQL
+create function zz_fail_one() returns trigger language plpgsql as \$\$ begin
+  if new.booking_id = '$S1' and new.kind = 'booking_confirmed' then raise exception 'injected: always fails for this one'; end if; return new; end \$\$;
+create trigger zz_fail_one before insert on notifications for each row execute function zz_fail_one();
+SQL
+r1=$(q "$(svc) select recover_booking_confirmation(null);"); r2=$(q "$(svc) select recover_booking_confirmation(null);"); r3=$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');")
+check "V2 the oldest candidate always fails: the next call recovers the others anyway, then nothing is left (10.3, no starvation)" \
+  "$(echo "$r1 $r2" | grep -c "$S2") $(echo "$r1 $r2" | grep -c "$S3") $r3 $(nconf $S1)" "^1 1 none 0$"
+check "V2b the failing one is backed off (retried later), its failures recorded, and shown in the health check" \
+  "$(q "select attempts >= 1 and next_at > now() from confirmation_recovery_backoff where booking_id = '$S1';") $(q "$(svc) select backing_off from booking_confirmation_health();")" "^t 1$"
+q "drop trigger zz_fail_one on notifications; drop function zz_fail_one(); update confirmation_recovery_backoff set next_at = now() - interval '1 second';" >/dev/null
+check "V2c once the fault is gone and its wait is over, it is recovered and its backoff cleared" \
+  "$(q "$(svc) select recover_booking_confirmation(null) = '$S1';") $(q "select count(*) from confirmation_recovery_backoff where booking_id = '$S1';")" "^t 0$"
+# 10.1: an owed booking that starts before recovery, and one past the 14-day window: never confirmed, reported once
+drain; q "$(svc) select note_missed_confirmations();" >/dev/null   # earlier sections' started bookings noted first
+M1b=$(owed $P2 $C3 8); M2b=$(owed $P4 $C3 9)
+q "alter table bookings disable trigger user; update bookings set start_at = now() - interval '1 hour', end_at = now() where id = '$M1b'; update bookings set created_at = now() - interval '15 days' where id = '$M2b'; alter table bookings enable trigger user;" >/dev/null
+check "V3 owed but started / past the 14-day window: recovery never confirms them; they are recorded once (started, past_window) (10.1)" \
+  "$(q "$(svc) select coalesce(recover_booking_confirmation(null)::text, 'none');") $(q "$(svc) select note_missed_confirmations();") $(q "$(svc) select note_missed_confirmations();") $(q "select string_agg(reason, ',' order by reason) from confirmation_missed where booking_id in ('$M1b', '$M2b');") $(nconf $M1b)$(nconf $M2b)" \
+  "^none 2 0 past_window,started 00$"
+check "V3b the health check shows them (missed in 7 days)" "$(q "$(svc) select missed_7d >= 2 from booking_confirmation_health();")" "^t$"
+# 10.6: record_notice_failure itself fails, together with the notice and the queue: the booking still commits
+q "create function zz_fail_rec() returns trigger language plpgsql as \$\$ begin raise exception 'injected: failures table down'; end \$\$; create trigger zz_fail_rec before insert on notice_failures for each row execute function zz_fail_rec();" >/dev/null
+EB=$(q "set local test.fail_notice = 'on'; set local test.fail_queue = 'on'; $(as $P2) select booking_id from book_at_desk('$T1', $(slot 8), $(slot 8) + interval '1 hour', gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+q "drop trigger zz_fail_rec on notice_failures; drop function zz_fail_rec();" >/dev/null
+check "V4 notice, queue AND the failure record all fail: the booking commits; recovery delivers later (10.6)" \
+  "$(q "select status from bookings where id = '$EB';") $(backdate $EB; q "$(svc) select recover_booking_confirmation(null) = '$EB';") $(nconf $EB)" "^confirmed t 1$"
+# 10.4: the recovery row lock lives as long as the ENCLOSING transaction (the player's count read)
+LB=$(owed $P3 $T2 9)
+( printf '%s\n' "begin;" "$(as $P3) select notices from unread_notice_counts();" "select pg_sleep(1.2);" "commit;" | $PSQL -d $DB -X -q >/dev/null 2>&1 ) &
+sleep 0.3
+t0=$(date +%s%N); c=$(q "$(as $STAFF) select cancel_booking('$LB', true); select status from bookings where id = '$LB';" | tail -1); ms=$(( ($(date +%s%N) - t0) / 1000000 )); wait
+check "V5 a count read that recovers and then stays open 1.2 s holds the booking for that long: a cancellation waits for it, then commits (10.4: measured ${ms} ms)" \
+  "$c $(within $ms 600 2500) $(nconf $LB)" "^cancelled in_time 1$"
+t0=$(date +%s%N); for i in 1 2 3 4 5 6 7 8 9 10; do q "$(as $P3) select notices from unread_notice_counts();" >/dev/null; done; ms=$(( ($(date +%s%N) - t0) / 10000000 ))
+echo "info V5b a plain count read (recovery included, psql start-up included) takes about ${ms} ms"
+# 10.5: no function claims a statement_timeout it cannot enforce
+check "V6 no 0123 function sets statement_timeout (it would not bound the function; 10.5)" \
+  "$(q "select count(*) from pg_proc where proname in ('recover_booking_confirmation','confirm_booking_notice','booking_confirmation_at_commit','note_missed_confirmations') and array_to_string(proconfig, ',') like '%statement_timeout%';")" "^0$"
+# 10.2: capacity, measured. N confirmed bookings whose confirmation never happened (the commit trigger switched off while
+# they are written), on distinct days and hours of Tennis 2, all created 10 minutes ago.
+cap() {  # <n>: owed bookings created, then recovered one per call inside ONE session; prints calls/ms
+  q "alter table bookings disable trigger bookings_confirmation;
+     insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source, created_by, price_usd, fee_usd, created_at)
+     select '$CLUB', '$T2', case when g % 2 = 0 then '$P' else '$P2' end::uuid,
+            $(slot 0) + make_interval(days => 3 + g / 12, hours => g % 12), $(slot 0) + make_interval(days => 3 + g / 12, hours => g % 12 + 1),
+            'confirmed', 'staff', '$STAFF', 20, 0, now() - interval '10 minutes'
+       from generate_series(0, $1 - 1) g;
+     alter table bookings enable trigger bookings_confirmation;" >/dev/null
+  $PSQL -d $DB -X -q -At -c "set role service_role" -c "
+    do \$\$ declare t timestamptz := clock_timestamp(); k int := 0; begin
+      while recover_booking_confirmation(null) is not null loop k := k + 1; end loop;
+      raise notice 'CAP %/%', k, round(extract(epoch from clock_timestamp() - t) * 1000);
+    end \$\$" 2>&1 | sed -n 's/.*CAP //p'
+  q "delete from notifications where booking_id in (select id from bookings where court_id = '$T2' and created_by = '$STAFF' and source = 'staff');
+     delete from booking_confirmations where booking_id in (select id from bookings where court_id = '$T2' and created_by = '$STAFF' and source = 'staff');
+     alter table bookings disable trigger user; delete from bookings where court_id = '$T2' and created_by = '$STAFF' and source = 'staff'; alter table bookings enable trigger user;" >/dev/null
+}
+drain
+for n in 1 20 21 50 100; do
+  r=$(cap $n); k=${r%/*}; ms=${r#*/}
+  echo "info V7 capacity: $n owed -> recovered $k, ${ms} ms in the database ($(awk -v m="$ms" -v k="$k" 'BEGIN { printf "%.1f", (k > 0 ? m / k : 0) }') ms per booking); worker runs needed at 50 per run: $(( (n + 49) / 50 ))"
+  [ "$k" = "$n" ] && ok_cap="${ok_cap:-}ok" || ok_cap="${ok_cap:-}x$n"
+done
+check "V7 1, 20, 21, 50 and 100 owed: every one recovered, one per call (10.2)" "${ok_cap}" "^(ok){5}$"
 
 [ $status = 0 ] && echo "0123: all checks passed" || echo "0123: FAILURES"
 exit $status

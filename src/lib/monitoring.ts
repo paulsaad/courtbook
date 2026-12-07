@@ -56,6 +56,7 @@ export const SAFE_MESSAGES = {
   confirmationRecoveryFailed: "booking: confirmation recovery run failed",
   confirmationsRecovered: "booking: confirmation recovered after both earlier paths failed",
   confirmationsOwed: "booking: confirmation still owed after the recovery run",
+  confirmationsMissed: "booking: a confirmation could not be delivered before the booking started",
   testServer: "CourtBook monitoring test (server)",
   testBrowser: "CourtBook monitoring test (browser)",
 } as const;

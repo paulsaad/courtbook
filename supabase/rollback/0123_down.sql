@@ -16,6 +16,7 @@ end $$;
 drop trigger if exists bookings_confirmation on bookings;
 drop function if exists booking_confirmation_at_commit();
 drop function if exists booking_confirmation_health();
+drop function if exists note_missed_confirmations();
 drop function if exists recover_booking_confirmation(uuid);
 drop function if exists confirmation_owed(uuid, uuid);
 drop function if exists confirm_booking_notice(uuid, text);
@@ -23,6 +24,8 @@ drop function if exists booking_confirmation_text(uuid);
 drop function if exists confirmation_money(numeric, text);
 drop table if exists booking_confirmations;
 drop table if exists confirmation_baseline;
+drop table if exists confirmation_recovery_backoff;
+drop table if exists confirmation_missed;
 
 -- 0119's notify_booking_player (with its pending -> confirmed branch), verbatim
 create or replace function notify_booking_player() returns trigger

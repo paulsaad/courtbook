@@ -77,13 +77,15 @@ export async function deliverNotices(admin: Admin, report: Report): Promise<{ ok
  *   confirmationRecoveryFailed  the recovery or the health read failed or answered something malformed
  *                               (code: the database or PostgREST code, or function_missing / bad_result / probe_failed);
  *   confirmationsRecovered      this run wrote at least one (code: recovered): both earlier paths had failed for it;
- *   confirmationsOwed           a confirmation is still owed after the run (code: owed).
+ *   confirmationsOwed           a confirmation is still owed after the run (code: owed);
+ *   confirmationsMissed         a booking became impossible to confirm (it started, or left the 14-day window) while
+ *                               still owed: recorded once by note_missed_confirmations, so reported once (code: missed).
  * Before 0123 (function AND ledger table missing): nothing to do, no report.
  */
-export const RECOVERY_MAX = 20;
+export const RECOVERY_MAX = 50;   // measured: about 1-2 ms of database time per booking (c0123 V7); the 4 s budget bounds the network side
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type RecoveryReport = (key: "confirmationRecoveryFailed" | "confirmationsRecovered" | "confirmationsOwed", code?: string) => Promise<void>;
-export type RecoveryRun = { recovered: number; owed: number };
+type RecoveryReport = (key: "confirmationRecoveryFailed" | "confirmationsRecovered" | "confirmationsOwed" | "confirmationsMissed", code?: string) => Promise<void>;
+export type RecoveryRun = { recovered: number; owed: number; missed: number };
 
 export async function recoverConfirmations(admin: Admin, report: RecoveryReport, until: number, now: () => number = Date.now):
   Promise<{ ok: boolean; run?: RecoveryRun; skipped?: true }> {
@@ -118,5 +120,12 @@ export async function recoverConfirmations(admin: Admin, report: RecoveryReport,
     return { ok: false };
   }
   if (owed > 0) await report("confirmationsOwed", "owed");
-  return { ok: true, run: { recovered, owed } };
+  const m = await admin.rpc("note_missed_confirmations", {});
+  const missed = typeof m.data === "number" && Number.isInteger(m.data) && m.data >= 0 ? m.data : null;
+  if (m.error || missed === null) {
+    await report("confirmationRecoveryFailed", m.error?.code ?? "bad_result");
+    return { ok: false };
+  }
+  if (missed > 0) await report("confirmationsMissed", "missed");
+  return { ok: true, run: { recovered, owed, missed } };
 }

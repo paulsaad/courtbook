@@ -68,10 +68,10 @@ describe("recoverConfirmations (0123, called by the scheduled worker after deliv
   const ID = (n: number) => `c1230000-0000-4000-8000-${String(n).padStart(12, "0")}`;
   const HEALTH_OK = { data: [{ recovered_24h: 1, queued_pending: 0, owed_now: 0 }], error: null };
   // answers recover_booking_confirmation from `seq` in order (then null), and booking_confirmation_health with `health`
-  const recovering = (seq: A[], health: A = HEALTH_OK, probe: A = { data: null, count: null, error: { code: "PGRST205" } }) => {
+  const recovering = (seq: A[], health: A = HEALTH_OK, probe: A = { data: null, count: null, error: { code: "PGRST205" } }, missed: A = { data: 0, error: null }) => {
     let i = 0;
     return {
-      rpc: vi.fn(async (fn: string) => fn === "booking_confirmation_health" ? health : (seq[i++] ?? { data: null, error: null })),
+      rpc: vi.fn(async (fn: string) => fn === "booking_confirmation_health" ? health : fn === "note_missed_confirmations" ? missed : (seq[i++] ?? { data: null, error: null })),
       from: vi.fn(() => ({ select: vi.fn(async () => probe) })),
     };
   };
@@ -79,15 +79,15 @@ describe("recoverConfirmations (0123, called by the scheduled worker after deliv
   it("loops one booking per call until nothing is owed, then reads the health once", async () => {
     const c = recovering([{ data: ID(1), error: null }, { data: ID(2), error: null }]);
     const report = vi.fn(async () => {});
-    expect(await recoverConfirmations(c, report, far())).toEqual({ ok: true, run: { recovered: 2, owed: 0 } });
-    expect(c.rpc.mock.calls.map((x) => x[0])).toEqual(["recover_booking_confirmation", "recover_booking_confirmation", "recover_booking_confirmation", "booking_confirmation_health"]);
+    expect(await recoverConfirmations(c, report, far())).toEqual({ ok: true, run: { recovered: 2, owed: 0, missed: 0 } });
+    expect(c.rpc.mock.calls.map((x) => x[0])).toEqual(["recover_booking_confirmation", "recover_booking_confirmation", "recover_booking_confirmation", "booking_confirmation_health", "note_missed_confirmations"]);
     expect(c.rpc).toHaveBeenCalledWith("recover_booking_confirmation", { p_profile: null });
     expect(report).toHaveBeenCalledWith("confirmationsRecovered", "recovered");
     expect(report).toHaveBeenCalledTimes(1);
   });
   it("nothing owed: no report", async () => {
     const report = vi.fn(async () => {});
-    expect(await recoverConfirmations(recovering([]), report, far())).toEqual({ ok: true, run: { recovered: 0, owed: 0 } });
+    expect(await recoverConfirmations(recovering([]), report, far())).toEqual({ ok: true, run: { recovered: 0, owed: 0, missed: 0 } });
     expect(report).not.toHaveBeenCalled();
   });
   it("stops at RECOVERY_MAX per run", async () => {
@@ -99,14 +99,14 @@ describe("recoverConfirmations (0123, called by the scheduled worker after deliv
   it("starts no call once its time is up", async () => {
     let t = 0;
     const c = recovering(Array.from({ length: 10 }, (_, n) => ({ data: ID(n), error: null })));
-    c.rpc.mockImplementation(async (fn: string) => { t += 400; return fn === "booking_confirmation_health" ? HEALTH_OK : { data: ID(t), error: null }; });
+    c.rpc.mockImplementation(async (fn: string) => { t += 400; return fn === "booking_confirmation_health" ? HEALTH_OK : fn === "note_missed_confirmations" ? { data: 0, error: null } : { data: ID(t), error: null }; });
     const r = await recoverConfirmations(c, vi.fn(async () => {}), 1_000, () => t);
     expect(r.run?.recovered).toBe(3);   // t = 0, 400, 800 start; 1200 does not
   });
   it("a confirmation still owed after the run is reported (a stuck booking is never silent)", async () => {
     const report = vi.fn(async () => {});
     const r = await recoverConfirmations(recovering([], { data: [{ recovered_24h: 0, queued_pending: 0, owed_now: 2 }], error: null }), report, far());
-    expect(r).toEqual({ ok: true, run: { recovered: 0, owed: 2 } });
+    expect(r).toEqual({ ok: true, run: { recovered: 0, owed: 2, missed: 0 } });
     expect(report).toHaveBeenCalledWith("confirmationsOwed", "owed");
   });
   it("before 0123 (function AND ledger table missing): nothing to do, no report, no health read", async () => {
@@ -138,6 +138,18 @@ describe("recoverConfirmations (0123, called by the scheduled worker after deliv
       const report = vi.fn(async () => {});
       expect(await recoverConfirmations(recovering([], h), report, far())).toEqual({ ok: false });
       expect(report).toHaveBeenCalledWith("confirmationRecoveryFailed", h.error?.code ?? "bad_result");
+    }
+  });
+  it("a booking that could no longer be confirmed (it started) is reported once, as recorded by the database", async () => {
+    const report = vi.fn(async () => {});
+    expect(await recoverConfirmations(recovering([], HEALTH_OK, undefined, { data: 2, error: null }), report, far())).toEqual({ ok: true, run: { recovered: 0, owed: 0, missed: 2 } });
+    expect(report).toHaveBeenCalledWith("confirmationsMissed", "missed");
+  });
+  it("noting missed confirmations fails or answers garbage: a failure, never zero", async () => {
+    for (const m of [{ data: null, error: { code: "42501" } }, { data: "2", error: null }]) {
+      const report = vi.fn(async () => {});
+      expect(await recoverConfirmations(recovering([], HEALTH_OK, undefined, m), report, far())).toEqual({ ok: false });
+      expect(report).toHaveBeenCalledWith("confirmationRecoveryFailed", m.error?.code ?? "bad_result");
     }
   });
 });
