@@ -212,7 +212,7 @@ jobs:
           # only when EVERY earlier step in this list is recorded and NO later one is. No step can be skipped, and none
           # can run after a later one. Each step block below calls order_check after its own authorization and ordering
           # checks and before its preflight, so those keep their messages; this is the single order they all agree with.
-          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126"
+          ORDER="0099 0100 0101 0102 0103 0104 0105 0106 0107 0108 0109 0110 0111 0112 0114 0115 0116 0117 0118 0119 0121 0122 0123 0124 0125 0126 0127 0128 0129 0130 0132 0133"
           order_check() {  # <number>
             local num=$1 o before=yes missing= later=
             for o in $ORDER; do
@@ -366,13 +366,39 @@ jobs:
                 || { echo "::error::0126 preflight (website serving staging) failed: nothing was applied."; exit 1; }
             fi
           fi
+          # 0.8.0 B (docs/release/080-RELEASE-8DEC.md, prepared 8 Dec, never run): 0127 cutoff snapshot, 0128 walk-in
+          # request ids, 0129 availability, 0130 price acceptance, 0132 payment state, 0133 legacy booking expand. Each on
+          # its own, with its OWN phrase, after 0126 (the M1 restrict), in order; read-only preflight before, postcheck
+          # after. 0131 is a retired number (folded into 0124). 0134 (restrict) is staged, not in the folder, so nothing
+          # here can apply it. Undo files exist for each (supabase/rollback/<n>_down.sql); never run by this workflow.
+          pre_b=; post_b=; mig_b=
+          if echo "$plan" | grep -qE '^01(2[789]|3[0-3])_'; then
+            [ "$(echo "$plan" | wc -l)" = 1 ] || { echo "::error::apply 0127 to 0133 one at a time, each on its own (migrations: one number): nothing was applied."; exit 1; }
+            mig_b=$(echo "$plan" | cut -c1-4)
+            case $mig_b in
+              0127) need='^0126_'; phrase='apply 0127 booking cutoff snapshot on staging' ;;
+              0128) need='^0127_'; phrase='apply 0128 walk-in request ids on staging' ;;
+              0129) need='^0128_'; phrase='apply 0129 availability api on staging' ;;
+              0130) need='^0129_'; phrase='apply 0130 price acceptance on staging' ;;
+              0132) need='^0130_'; phrase='apply 0132 payment state on staging' ;;
+              0133) need='^0132_'; phrase='apply 0133 legacy booking expand on staging' ;;
+              *) echo "::error::$mig_b has no reviewed step (0131 is retired): nothing was applied."; exit 1 ;;
+            esac
+            pre_b=supabase/live/b080_${mig_b}_preflight.sql; post_b=supabase/live/b080_${mig_b}_postcheck.sql
+            [ "$AUTHORIZE" = "$phrase" ] || { echo "::error::$mig_b needs its own authorization: authorize must be exactly '$phrase'. Nothing was applied."; exit 1; }
+            grep -qE "$need" /tmp/applied.txt || { echo "::error::$mig_b needs ${need:1:4} applied first. Nothing was applied."; exit 1; }
+            order_check "$mig_b"
+            echo "$mig_b: authorized; running the preflight before applying"
+            bash .github/scripts/run-check.sh "$DB" "$pre_b" status \
+              || { echo "::error::$mig_b preflight failed: nothing was applied."; exit 1; }
+          fi
           # Every migration from 0099 on needs a reviewed step here (preflight, postcheck, and for 0111/0112 their own
           # authorization). A number without one is refused, so a new migration can never go through the generic apply
           # unchecked. Retired numbers 0094–0098 are refused above; 0103 (#170), 0104 (#190) and M12 (0105–0110, 0114) have their own steps.
           for name in $plan; do
             num=${name:0:4}
             [ "$((10#$num))" -ge 99 ] || continue
-            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126) ;;
+            case $num in 0099|0100|0101|0102|0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114|0115|0116|0117|0118|0119|0121|0122|0123|0124|0125|0126|0127|0128|0129|0130|0132|0133) ;;
               *) echo "::error::$name has no reviewed step in this workflow (read-only preflight, postcheck, authorization): nothing was applied."; exit 1 ;;
             esac
           done
@@ -469,6 +495,11 @@ jobs:
               echo "$out" | grep '|'
               echo "$out" | grep '|' | grep -qv '|OK$' && { echo "::error::0126 IS APPLIED but a probe failed. Stop and report. $fwd."; exit 1; }
             fi
+          fi
+          if [ -n "$post_b" ]; then
+            echo "$mig_b: applied and recorded (committed); running the postcheck"
+            bash .github/scripts/run-check.sh "$DB" "$post_b" status \
+              || { echo "::error::$mig_b IS APPLIED (committed and recorded in staging_meta.applied) but its postcheck failed. Stop: report the state shown above. Undoing it (supabase/rollback/${mig_b}_down.sql) needs separate approval; never run here."; exit 1; }
           fi
           if [ -n "$post0111" ]; then
             echo "$mig0111: applied and recorded (committed); running the postcheck"
