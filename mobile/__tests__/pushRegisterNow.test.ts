@@ -14,8 +14,8 @@ const mockKv = new Map<string, string>();
 jest.mock("expo-secure-store", () => ({ getItemAsync: async (k: string) => mockKv.get(k) ?? null, setItemAsync: async (k: string, v: string) => { mockKv.set(k, v); }, deleteItemAsync: async (k: string) => { mockKv.delete(k); } }));
 jest.mock("../lib/connectivityLive", () => ({ connectivity: { subscribeReachable: () => () => {} } }));
 import { nextCacheGeneration } from "../lib/cacheGeneration";
-import { registerNow, setSignedIn, onSync } from "../lib/push/PushRoot";
-import { __setTrayDeps, setAccount } from "../lib/push/tray";
+import { badgeTask, registerNow, setSignedIn, onSync } from "../lib/push/PushRoot";
+import { __setTrayDeps, setAccount, trayAccount } from "../lib/push/tray";
 
 const mockNative = (jest.requireMock("../lib/push/native") as { nativePush: { permission: jest.Mock; token: jest.Mock } }).nativePush;
 const SA = "a".repeat(64);
@@ -83,4 +83,46 @@ it("syncs (foreground or the Android background task) apply only to the signed-i
   expect(badges).toEqual([]);
   await onSync({ v: 1, t: "r", p: "A", g: 5, badge: 4, clear: [] }, "A");
   expect(badges).toEqual([4]);
+});
+
+it("§19: A's 'denied' permission answer arriving after a switch to B never unbinds B's binding", async () => {
+  // A's permission read is slow; meanwhile the person switches to B, notifications are allowed, and B binds.
+  let givePermA!: (p: string) => void;
+  mockNative.permission.mockReturnValueOnce(new Promise((r) => { givePermA = r; }));
+  const runA = registerNow(); await flush();
+  setSignedIn("B"); nextCacheGeneration(); setAccount("B");
+  mockKv.set("push.secret", SA);                                   // B's binding, stored by B's own registration
+  givePermA("denied"); await runA; await flush();                  // A's stale answer
+  expect(mockRpc.mock.calls.some((c) => c[0] === "forget_push_device")).toBe(false);
+  expect(mockKv.get("push.secret")).toBe(SA);
+  expect(mockKv.has("push.forget")).toBe(false);
+});
+
+describe("§19 Android background task (badgeTask)", () => {
+  const sync = (owner: string, g: number, badge: number) => ({ data: { v: "1", t: "r", p: owner, g: String(g), badge: String(badge), clear: "[]" } });
+  it("closed app: the stored session's account gets its badge", async () => {
+    setSignedIn(null); setAccount(null);
+    await badgeTask(sync("A", 3, 2), async () => "A");
+    expect(badges).toEqual([2]);
+  });
+  it("the owner changes while the stored session is read (sign-out in the opened app): nothing is applied", async () => {
+    setSignedIn(null); setAccount(null);
+    let give!: (id: string | null) => void;
+    const run = badgeTask(sync("A", 4, 7), () => new Promise((r) => { give = r; }));
+    await flush();
+    nextCacheGeneration(); setAccount(null);                       // the app opened and signed out meanwhile
+    give("A"); await run; await flush();
+    expect(badges).toEqual([]);
+    expect(trayAccount()).toBeNull();
+  });
+  it("another account signed in meanwhile: A's stale task never sets the tray to A", async () => {
+    setSignedIn(null); setAccount(null);
+    let give!: (id: string | null) => void;
+    const run = badgeTask(sync("A", 5, 9), () => new Promise((r) => { give = r; }));
+    await flush();
+    setSignedIn("B"); nextCacheGeneration(); setAccount("B");
+    give("A"); await run; await flush();
+    expect(badges).toEqual([]);
+    expect(trayAccount()).toBe("B");
+  });
 });

@@ -69,7 +69,9 @@ export async function registerNow(): Promise<void> {
   const platform = nativePush.platform();
   if (!owner || !platform || !nativePush.available()) return;
   const permission = await nativePush.permission();
-  if (permission !== "granted") { if (permission === "denied") await device.unbind(); return; }
+  // a 'denied' that answers after an account change belongs to the previous owner: it must not unbind the next one
+  // (§19, 7 Dec); the switch itself already forgot the previous owner's binding (beforeSignOut)
+  if (permission !== "granted") { if (permission === "denied" && isCurrentOwner(owner)) await device.unbind(); return; }
   const token = await nativePush.token(projectId());
   if (!token || !isCurrentOwner(owner)) return;
   const r = await device.register(token, platform, build(), owner);
@@ -84,19 +86,32 @@ export async function onSync(data: unknown, me: string | null): Promise<void> {
   await clearRead(p.clear, me);
 }
 
+/**
+ * The Android background task's body (exported for tests). A closed app starts with no state: the account is the
+ * stored session's, and the tray state is set for it. If the owner changes while the stored session is being read
+ * (the app opened and someone signed out or switched: the cache generation moves), the late answer is stale and
+ * nothing is applied (§19, 7 Dec).
+ */
+export async function badgeTask(data: unknown, storedSessionUser: () => Promise<string | null>): Promise<void> {
+  const raw = (data as { data?: unknown; notification?: { data?: unknown } } | undefined);
+  const payload = raw?.data ?? raw?.notification?.data;
+  const parsed = typeof payload === "string" ? (() => { try { return JSON.parse(payload); } catch { return null; } })() : payload;
+  let me = signedInId;
+  if (!me) {
+    const gen = cacheGeneration();
+    const stored = await storedSessionUser().catch(() => null);
+    if (gen !== cacheGeneration() || signedInId !== null) return;   // the owner changed meanwhile: not this task's to apply
+    me = stored;
+  }
+  if (me && trayAccount() === null) setAccount(me);
+  await onSync(parsed, me);
+}
+
 // Android: data-only badge syncs reach a closed app through a background task (best effort: [V4]).
 const TaskManager = (() => { try { return require("expo-task-manager") as typeof import("expo-task-manager"); } catch { return null; } })();
 if (TaskManager && Platform.OS === "android") {
   try {
-    TaskManager.defineTask(BADGE_TASK, async ({ data }) => {
-      const raw = (data as { data?: unknown; notification?: { data?: unknown } } | undefined);
-      const payload = raw?.data ?? raw?.notification?.data;
-      const parsed = typeof payload === "string" ? (() => { try { return JSON.parse(payload); } catch { return null; } })() : payload;
-      // a closed app starts with no state: the account is the stored session's, and the tray state is set for it
-      const me = signedInId ?? (await supabase.auth.getSession()).data.session?.user.id ?? null;
-      if (me && trayAccount() === null) setAccount(me);
-      await onSync(parsed, me);
-    });
+    TaskManager.defineTask(BADGE_TASK, async ({ data }) => badgeTask(data, async () => (await supabase.auth.getSession()).data.session?.user.id ?? null));
   } catch { /* defined once */ }
 }
 
