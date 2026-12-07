@@ -1,0 +1,76 @@
+{
+  "_about": "What this native release needs from the backend, and what is known to block it. Changed by PR only. The release doctor and the release manifest read this file; nothing here is a secret.",
+  "version": "0.8.0",
+  "backend": {
+    "minMigration": "0126",
+    "contract": {
+      "doc": "docs/notifications/CONTRACT-080.md",
+      "pr": 292,
+      "sha": "0da9bf08",
+      "revision": 2
+    },
+    "functions": [
+      "my_booking",
+      "my_booking_payment",
+      "my_bookings_money",
+      "my_postable_bookings",
+      "my_booking_by_token",
+      "register_push_device",
+      "forget_push_device",
+      "push_preferences",
+      "set_push_preferences",
+      "mark_notices_read_v"
+    ]
+  },
+  "blockers": [
+    {
+      "id": "backend-on-staging",
+      "category": "release-configuration",
+      "what": "Main's 0123\u20130126 (integrated candidate cand/080 449909b6, #314) pass every native check locally (harness 28/28, journeys 61/61 at stage 080int) but are not merged or applied to staging",
+      "owner": "Main, after Paul's authorization",
+      "pr": 314
+    },
+    {
+      "id": "firebase",
+      "category": "release-configuration",
+      "what": "Firebase projects (staging and production, Spark plan, FCM only) not created; project IDs not recorded in config/firebase-projects.json; FCM v1 and APNs keys not in EAS",
+      "owner": "Paul",
+      "pr": 301
+    },
+    {
+      "id": "notification-icon",
+      "category": "independent-review",
+      "what": "proposed Android notification icon awaits independent visual review and Paul's approval; it stays inactive until then",
+      "owner": "Paul + reviewer",
+      "pr": 302
+    },
+    {
+      "id": "device-id-privacy",
+      "category": "independent-review",
+      "what": "privacy correction prepared: DeviceID linked (push binding stored with the account); manifest, store package and test in #320, awaiting review",
+      "owner": "reviewer, then Paul",
+      "pr": 320
+    },
+    {
+      "id": "app-prs-review",
+      "category": "independent-review",
+      "what": "0.8.0 app work not yet in the candidate: journeys and tooling #313, performance fixes #317 (club page 183\u219210 requests), privacy #320",
+      "owner": "reviewer",
+      "pr": 313
+    },
+    {
+      "id": "server-batch-prices",
+      "category": "implementation",
+      "what": "server batch quote_prices and a club parameter for club_day_slots (proposals from the perf campaign); the app works without them, at 100 clubs the Courts list still reads 8.8 MB per day",
+      "owner": "Main",
+      "pr": 317
+    },
+    {
+      "id": "device-acceptance",
+      "category": "physical-device",
+      "what": "device acceptance on Galaxy A17 and iPhone 11 (push delivery, badges, tray, status bar, keyboard in chat, photo picker) and device capture of the store screenshots (e2e/screens/maestro)",
+      "owner": "Paul",
+      "pr": 308
+    }
+  ]
+}
