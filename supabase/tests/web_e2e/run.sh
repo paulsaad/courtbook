@@ -81,7 +81,7 @@ WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
 export WEB_URL=http://127.0.0.1:$PORT
 fail=0
-for j in staff_calendar player_booking games read_rules admin_layout; do
+for j in ${JOURNEYS:-staff_calendar player_booking courts_list games read_rules admin_layout}; do
   echo "== $j"
   node "supabase/tests/web_e2e/$j.mjs" || fail=1
 done

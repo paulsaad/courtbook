@@ -80,7 +80,7 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["admin reports", () => import("./admin/reports/page"), {}, ["rpc:admin_reports", "rpc:is_photo_moderator"]],   // the photo check is optional: no photo schema or not a photo moderator = no photo controls
   ["admin photos", () => import("./admin/photos/page"), {}],
   ["club booking page", () => import("./club/[slug]/page"), { slug: "batroun" }, ["from:occupancy"]],
-  ["courts", () => import("./courts/page"), {}, ["rpc:club_day_slots"]],
+  ["courts", () => import("./courts/page"), {}, ["rpc:club_day_summary"]],   // WS2: the first page of clubs (0129); a failure is shown in the page
   ["staff calendar", () => import("./staff/[slug]/page"), { slug: "batroun" }, ["rpc:desk_bookings", "from:blocks"]],   // M1: the day read is desk_bookings
 ];
 

@@ -71,3 +71,6 @@ synth/synth.sh
 # WS9: operational health checks (failure injection) and the local backup/restore rehearsal
 ops/health.sh
 ops/backup_restore.sh
+# 0129 availability: one rule (equivalence with club_day_slots before 0129), privacy, paging, batch prices
+availability/availability.sh
+availability/integration.sh
