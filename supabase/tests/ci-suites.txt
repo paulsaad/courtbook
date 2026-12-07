@@ -55,3 +55,5 @@ m1/m1.sh
 m1/no_reopen.sh
 m1/served_website.sh
 m1/m1_controls.sh
+# WS10: the Google Cloud read-only check (offline, fake gcloud)
+tools/gcloud_readonly.sh
