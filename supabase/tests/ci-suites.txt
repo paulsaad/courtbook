@@ -61,3 +61,6 @@ payments/simulator/controls.sh
 finance/finance_check.sh
 # WS5: the deterministic synthetic data generator (presets small and busy; stress is local only)
 synth/synth.sh
+# WS9: operational health checks (failure injection) and the local backup/restore rehearsal
+ops/health.sh
+ops/backup_restore.sh
