@@ -70,6 +70,9 @@
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/__tests__/fixtures/"
+    ],
+    "setupFiles": [
+      "<rootDir>/jest.setup-env.js"
     ]
   }
 }

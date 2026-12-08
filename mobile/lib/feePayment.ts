@@ -1,3 +1,4 @@
+import { isAllowedPaymentPage, normaliseHosts } from "./paymentPage";
 import { BUNDLE_ID, variantFromAppId, type Variant } from "./variant";
 import { NOT_CONFIRMED_NOTE } from "@shared/checkoutTerms";
 import { APP_NAME } from "./brand";
@@ -97,6 +98,9 @@ export type StartAnswer =
   | { kind: "refused"; error: string; final: boolean }  // a named answer from the server
   | { kind: "auth" }                                    // the session was rejected: sign in again
   | { kind: "unknown" }
+  /** WS1: the server answered with a page address that is not an authorised provider page: NOT opened. The attempt may
+   *  exist at the provider (the server asked it to start one), so it stays unresolved: key kept, Check payment asks. */
+  | { kind: "unsafe-page" }
   | { kind: "account-changed" };                        // another account (or none) is signed in now: nothing was sent
 
 export type StatusAnswer =
@@ -108,16 +112,19 @@ export type StatusAnswer =
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** A payment page must be https before the app opens it (the server checks too). */
-export function safePaymentPage(url: unknown): url is string {
-  if (typeof url !== "string" || url.length > 2048) return false;
-  try { const u = new URL(url); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; }
+/**
+ * The provider page hosts this build may open (WS1): EXPO_PUBLIC_PAYMENT_PAGE_HOSTS, comma-separated exact host names,
+ * read as a static dotted property so Expo inlines it. Unset (every distributed build today) → none: no page is opened.
+ */
+export const PAYMENT_PAGE_HOSTS: readonly string[] = normaliseHosts(process.env.EXPO_PUBLIC_PAYMENT_PAGE_HOSTS);
+export function safePaymentPage(url: unknown, hosts: readonly string[] = PAYMENT_PAGE_HOSTS): url is string {
+  return isAllowedPaymentPage(url, hosts);
 }
 
-export function readStart(httpStatus: number, body: unknown): StartAnswer {
+export function readStart(httpStatus: number, body: unknown, hosts: readonly string[] = PAYMENT_PAGE_HOSTS): StartAnswer {
   if (httpStatus === 401) return { kind: "auth" };
   if (!isObj(body)) return { kind: "unknown" };
-  if (typeof body.redirect === "string") return safePaymentPage(body.redirect) ? { kind: "redirect", url: body.redirect } : { kind: "unknown" };
+  if ("redirect" in body) return safePaymentPage(body.redirect, hosts) ? { kind: "redirect", url: body.redirect as string } : { kind: "unsafe-page" };
   if (typeof body.attempt === "string" && "outcome" in body) return { kind: "finished", outcome: typeof body.outcome === "string" ? body.outcome : null };
   if (typeof body.attempt === "string" && typeof body.state === "string") return { kind: "ended", state: body.state };
   if (typeof body.error === "string" && /^[a-z_]{1,40}$/.test(body.error)) return { kind: "refused", error: body.error, final: body.final === true };
@@ -158,6 +165,7 @@ export function keepKeyAfterStart(a: StartAnswer): boolean {
   switch (a.kind) {
     case "redirect": return true;
     case "unknown": return true;
+    case "unsafe-page": return true;   // the attempt may exist at the provider: never treated as over
     case "auth": return true;
     case "refused": return !a.final;
     case "finished": return false;
@@ -211,7 +219,9 @@ const RETRY_FINAL: Record<string, string> = {
 };
 
 /** One message for an answer to "Pay" that did not open a page. */
+export const UNSAFE_PAGE = "The payment page we were given isn't one we trust, so it wasn't opened. A payment may still have been started. Tap Check payment, and don't pay again until it says what happened.";
 export function startProblem(a: StartAnswer, online: boolean): string | null {
+  if (a.kind === "unsafe-page") return UNSAFE_PAGE;
   if (a.kind === "unknown") return online
     ? `We couldn't reach ${APP_NAME} to confirm the payment started. Nothing will be tried again on its own. Tap Check payment.`
     : "You're offline. Nothing was sent. Reconnect, then tap Check payment.";

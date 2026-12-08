@@ -46,3 +46,10 @@ GoogleService-Info*.plist
 *service-account*.json
 *firebase-adminsdk*.json
 AuthKey_*.p8
+# WS14 (8 Dec): EAS local credentials (keystore passwords) and other signing material; EAS uploads what Git does not
+# ignore (no .easignore exists; if one is added it must repeat every rule here: __tests__/noCredentials.test.ts)
+credentials.json
+credentials/
+*.keystore
+*.cer
+*.certSigningRequest

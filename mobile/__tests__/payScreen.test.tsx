@@ -341,3 +341,18 @@ describe("WS1 (8 Dec): the W3 contradiction is defended AND reported, not hidden
     expect(mockDiagnose).not.toHaveBeenCalled();
   });
 });
+
+describe("WS1 (8 Dec): a payment page on a host this build does not authorise", () => {
+  it("is never opened; the player is told a payment may have started and to Check, never to pay again", async () => {
+    (jest.requireMock("../lib/payments") as { mockStore: Map<string, string> }).mockStore.clear();   // no earlier test's payments remembered
+    held();
+    mockServer.answers = [status("awaiting_payment"), { status: 200, body: { redirect: "https://pay.example.evil.test/s/1" } }, status("payment_open", { attempt: { status: "open", outcome: null, attemptNo: 1 }, attemptsLeft: 2 })];
+    await open();
+    await act(async () => { fireEvent.press(screen.getByTestId("pay-primary")); });
+    await flush();
+    expect(mockOpen).not.toHaveBeenCalled();
+    expect(mockServer.sent.map((s) => s.path)).toEqual(["/api/native/pay/status", "/api/native/pay/start", "/api/native/pay/status"]);
+    expect(screen.getByText(/isn't one we trust, so it wasn't opened/)).toBeTruthy();
+    expect(screen.queryByText("Pay booking fee")).toBeNull();          // the attempt is open: Continue/Check, never a new Pay
+  });
+});

@@ -65,3 +65,11 @@ update profiles set name = 'Synthetic Stress ' || substr(id::text, 5, 2), rules_
 insert into auth.users (id, phone) select ('ab000000-0000-4000-8000-0000000000b' || n)::uuid, '+9617100015' || n from generate_series(1, 9) n;
 update profiles set name = 'Synthetic Payer X' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
  where id::text ~ '^ab000000-0000-4000-8000-0000000000b[1-9]$';
+-- 8 Dec (redirect security stories, redirect.journey): players R1–R4, nothing booked, one per story
+insert into auth.users (id, phone) select ('ac000000-0000-4000-8000-0000000000c' || n)::uuid, '+9617100014' || n from generate_series(1, 4) n;
+update profiles set name = 'Synthetic Payer R' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
+ where id::text ~ '^ac000000-0000-4000-8000-0000000000c[1-4]$';
+-- 8 Dec (authority SA-6, SA-7): players X10, X11 (ids ab…ba, ab…bb)
+insert into auth.users (id, phone) values ('ab000000-0000-4000-8000-0000000000ba', '+96171000138'), ('ab000000-0000-4000-8000-0000000000bb', '+96171000139');
+update profiles set name = 'Synthetic Payer X' || right(id::text, 2), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
+ where id in ('ab000000-0000-4000-8000-0000000000ba', 'ab000000-0000-4000-8000-0000000000bb');

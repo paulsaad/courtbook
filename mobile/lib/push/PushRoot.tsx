@@ -161,7 +161,14 @@ export function PushRoot() {
 }
 
 function PushRootOff(): null {
-  useEffect(() => { void retireWhenOff(); }, []);
+  // at launch, and again on every return to the app and every reconnect, until nothing is left to retire: a forget that
+  // failed (offline, an error, an unexpected answer) stays pending and is never taken as done
+  useEffect(() => {
+    void retireWhenOff();
+    const sub = AppState.addEventListener("change", (s) => { if (s === "active") void retireWhenOff(); });
+    const reconnect = connectivity.subscribeReachable((online) => { if (online) void retireWhenOff(); });
+    return () => { sub.remove(); reconnect(); };
+  }, []);
   return null;
 }
 

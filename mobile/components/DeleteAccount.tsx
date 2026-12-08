@@ -15,6 +15,8 @@ import { nativeAppleDeletionDeps } from "../lib/appleDeletionNative";
 import { verifyCodeSameAccount } from "../lib/sameAccount";
 import { AlertText } from "./Text";
 import { APP_NAME } from "../lib/brand";
+import { useSession } from "../lib/session";
+import { forgetAccountOnPhone } from "../lib/forgetOnPhone";
 
 /**
  * Profile → Delete account (M2, 0086; Apple and Google require deletion inside the app). One confirmation; the account
@@ -30,6 +32,9 @@ type Mine = { status?: string; requested_at?: string; closed?: boolean } | null;
 const rpc = (fn: string, a: Record<string, unknown>) => supabase.rpc(fn, a);
 
 export function DeleteAccount() {
+  const session = useSession();
+  // the account being closed, captured while it is signed in (the close signs it out)
+  const closing = session.status === "signed-in" ? session.session.user.id : null;
   const [mine, setMine] = useState<Mine | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -64,14 +69,16 @@ export function DeleteAccount() {
     setCodeSent(!("message" in sent));
     if ("message" in sent) setProblem(sent.message);
   };
+  const who = closing;
   const done = async (r: CloseResult) => {
-    if (r.ok) { setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, CLOSED_TEXT); return; }
+    if (r.ok) { if (who) void forgetAccountOnPhone(who); setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, CLOSED_TEXT); return; }
     if ("reauth" in r) { await askReauth(); return; }
     setProblem(r.message);
   };
   const appleDone = async (o: AppleDeletionOutcome) => {
     switch (o.kind) {
       case "closed":
+        if (who) void forgetAccountOnPhone(who);
         setCodeFor(null); setFallbackIntent(null);
         Alert.alert(CLOSED_TITLE, o.revocation === "done" ? CLOSED_TEXT : `${CLOSED_TEXT}\n\n${REVOCATION_NOTE}`); return;
       case "use_fallback": {

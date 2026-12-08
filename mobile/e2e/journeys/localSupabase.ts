@@ -72,7 +72,8 @@ export function jwt(claims: Record<string, unknown>): string {
 const ANON = jwt({ role: "anon" });
 let current: { id: string | null; token: string; client: SupabaseClient } = { id: null, token: ANON, client: make(ANON) };
 function make(token: string) {
-  return createClient(env.API_URL, ANON, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: phoneFetch, headers: { Authorization: `Bearer ${token}` } } });
+  // db.retry false: as the app's own client (lib/supabase.ts, WS9 8 Dec), one retry layer for reads (React Query's)
+  return createClient(env.API_URL, ANON, { db: { retry: false }, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: phoneFetch, headers: { Authorization: `Bearer ${token}` } } });
 }
 const listeners = new Set<() => void>();
 export function signIn(id: string | null) {

@@ -154,3 +154,55 @@ it("static audit: every path to the OS permission, a token, registration or a ch
   // (lib/crash.ts only lists function NAMES for scrubbing crash-report URLs; it calls nothing)
   expect(hits.sort()).toEqual(["app/booking/[id].tsx", "app/game/[id].tsx", "app/notifications.tsx", "lib/crash.ts", "lib/push/PushRoot.tsx", "lib/push/device.ts", "lib/push/prompt.ts"]);
 });
+
+describe("push OFF cleanup never claims what did not happen (WS2, 8 Dec)", () => {
+  it.each([
+    ["a server error", async () => ({ data: null, error: { message: "internal", code: "XX000" } })],
+    ["an unexpected answer", async () => ({ data: "maybe", error: null })],
+    ["an empty answer", async () => ({ data: null, error: null })],
+  ])("%s: the forget stays pending (never 'removed'), and is sent again later", async (_l, answer) => {
+    mockKv.set("push.installation", "33333333-3333-4333-8333-333333333333"); mockKv.set("push.secret", SECRET);
+    mockRpc.mockImplementationOnce(answer as never);
+    await retireWhenOff();
+    expect(mockKv.has("push.secret")).toBe(false);          // no longer this phone's current binding
+    expect(mockKv.has("push.forget")).toBe(true);           // but NOT forgotten: kept until the server says so
+    await retireWhenOff();
+    expect(mockKv.has("push.forget")).toBe(false);          // 'forgotten' on the retry
+  });
+
+  it("the server says 'stale' (the binding was already replaced or removed): done, nothing left pending", async () => {
+    mockKv.set("push.installation", "33333333-3333-4333-8333-333333333333"); mockKv.set("push.secret", SECRET);
+    mockRpc.mockImplementationOnce(async () => ({ data: "stale", error: null }));
+    await retireWhenOff();
+    expect(mockKv.has("push.forget")).toBe(false);
+  });
+
+  it("returning to the app after a long suspension retries a pending forget; nothing else is called", async () => {
+    mockKv.set("push.installation", "33333333-3333-4333-8333-333333333333"); mockKv.set("push.secret", SECRET);
+    mockRpc.mockImplementationOnce(async () => { throw new Error("Network request failed"); });
+    const { AppState } = require("react-native");
+    const listeners: Array<(s: string) => void> = [];
+    const spy = jest.spyOn(AppState, "addEventListener").mockImplementation(((_e: string, fn: (s: string) => void) => { listeners.push(fn); return { remove: jest.fn() }; }) as never);
+    await render(<PushRoot />);
+    await act(flush);
+    expect(mockKv.has("push.forget")).toBe(true);
+    await act(async () => { listeners.forEach((f) => f("active")); await flush(); });
+    expect(mockKv.has("push.forget")).toBe(false);
+    expect(mockRpc.mock.calls.every((c) => c[0] === "forget_push_device")).toBe(true);
+    expect(nativeCalls()).toBe(0);
+    spy.mockRestore();
+  });
+
+  it("several accounts used this phone: one installation, one binding; its forget needs no session and is sent whoever is signed in", async () => {
+    mockKv.set("push.installation", "33333333-3333-4333-8333-333333333333"); mockKv.set("push.secret", SECRET);
+    setSignedIn(null);
+    await retireWhenOff();
+    expect(mockRpc.mock.calls.map((c) => c[0])).toEqual(["forget_push_device"]);
+    expect(mockKv.has("push.forget")).toBe(false);
+  });
+
+  it("cleared storage (reinstall without keychain): nothing stored, nothing sent; the server's orphan row is never delivered to (delivery OFF, lease 30 days)", async () => {
+    await retireWhenOff();
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+});

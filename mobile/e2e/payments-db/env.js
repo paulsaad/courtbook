@@ -10,6 +10,7 @@ const sign = (claims) => {
 };
 process.env.PAYDB_PORT = process.env.PAYDB_PORT || "54391";
 process.env.EXPO_PUBLIC_FEE_PAYMENTS = "1";
+process.env.EXPO_PUBLIC_PAYMENT_PAGE_HOSTS = "gateway.example";   // Main's fake gateway (src/lib/payments/testing), a placeholder host
 process.env.EXPO_PUBLIC_PAYMENT_DEV_SERVER = `http://127.0.0.1:${process.env.PAYDB_PORT}`;
 process.env.NEXT_PUBLIC_SUPABASE_URL = env.API_URL;
 process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = sign({ role: "anon" });

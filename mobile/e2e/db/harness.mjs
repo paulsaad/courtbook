@@ -157,6 +157,48 @@ if ((await sig("register_push_device")).length) {
   // P-801 (Main's 0135): a cross-account claim of a LIVE holder's token waits for possession proof (token_proven false)
   const proofMode = (await sig("confirm_push_token")).length > 0;
   const LIVE = proofMode ? "disabled_at is null and token_proven" : "disabled_at is null";
+
+  // PUSH-OFF, server side (Main's 0135 rev 9 Dec: app_settings 'push_delivery', owner-only, 'off' by default). Every
+  // check below is a direct RPC or SQL call, as a modified or old client (or a misconfigured sender) would make it.
+  const hasSwitch = (await q(`select 1 from pg_proc where proname = 'push_delivery_on'`)).length > 0;
+  if (hasSwitch) {
+    const setting = async () => (await q(`select value from app_settings where key = 'push_delivery'`))[0]?.value ?? null;
+    rec("push_delivery", "PO-a delivery is OFF by default", (await setting()) === "off" ? "PASS" : "FAIL", `value=${await setting()}`);
+    // PO-b nobody but the database owner can switch it on: a signed-in player (API), the service role and the sender role
+    const viaApi = await cA.from("app_settings").update({ value: "on" }).eq("key", "push_delivery").select();
+    const asRole = async (role) => { try { await q(`set role ${role}`); await q(`update app_settings set value = 'on' where key = 'push_delivery'`); return "changed"; } catch (e) { return e.message; } finally { await q(`reset role`); } };
+    const svc = await asRole("service_role"), snd = await asRole("push_sender");
+    rec("push_delivery", "PO-b a player (API), the service role and the sender role cannot switch delivery on",
+      (await setting()) === "off" && svc !== "changed" && snd !== "changed" && (viaApi.error || (viaApi.data ?? []).length === 0) ? "PASS" : "FAIL",
+      JSON.stringify({ api: viaApi.error?.code ?? (viaApi.data ?? []).length, service_role: svc.slice(0, 40), push_sender: snd.slice(0, 40) }));
+    // PO-c a live, proven device with a pending notice: the sender is handed nothing
+    const tOff = `ExponentPushToken[pushoff-${randomUUID().slice(0, 8)}]`, iOff = randomUUID();
+    await reg(cA, { p_installation: iOff, p_token: tOff, p_platform: "android", p_build: "0.8.0 (20)", p_rotate: true, p_current_secret: null });
+    await q(`insert into push_outbox (installation, profile_id, kind, notice_id, rev) values ($1,$2,'n',$3,1)`, [iOff, A, randomUUID()]);
+    const handed = await q(`select * from claim_push_work(500)`);
+    const stillPending = (await q(`select count(*)::int n from push_outbox where installation=$1 and status='pending'`, [iOff]))[0].n;
+    rec("claim_push_work", "PO-c delivery OFF: nothing is handed to any sender (the job stays queued, not marked sent)", handed.length === 0 && stillPending === 1 ? "PASS" : "FAIL", JSON.stringify({ handed: handed.length, stillPending }));
+    // PO-d a contested claim while OFF: no challenge, no silent push queued, no ledger entry; the holder untouched
+    const iClaim = randomUUID();
+    const claim = await reg(cB, { p_installation: iClaim, p_token: tOff, p_platform: "android", p_build: "x", p_rotate: true, p_current_secret: null });
+    const ch = (await q(`select count(*)::int n from push_token_challenges where installation=$1`, [iClaim]))[0].n;
+    const vq = (await q(`select count(*)::int n from push_outbox where installation=$1 and kind='v'`, [iClaim]))[0].n;
+    const led = (await q(`select count(*)::int n from push_challenge_ledger where installation=$1`, [iClaim]))[0].n;
+    const holder = (await q(`select disabled_at, token_proven from push_devices where installation=$1`, [iOff]))[0];
+    rec("register_push_device", "PO-d delivery OFF: a contested claim issues no challenge (no silent push, no ledger entry); the holder stays live",
+      claim.proof === "pending" && ch === 0 && vq === 0 && led === 0 && holder.disabled_at === null && holder.token_proven === true ? "PASS" : "FAIL", JSON.stringify({ proof: claim.proof, ch, vq, led, holder }));
+    // PO-e a direct confirm with a guessed nonce while OFF changes nothing
+    const { data: conf } = await cB.rpc("confirm_push_token", { p_installation: iClaim, p_device_secret: claim.device_secret, p_nonce: "1".repeat(64) });
+    const after = (await q(`select disabled_at, token_proven from push_devices where installation=$1`, [iOff]))[0];
+    rec("confirm_push_token", "PO-e delivery OFF: a direct confirm with a guessed nonce changes nothing", conf !== "proven" && after.disabled_at === null ? "PASS" : "FAIL", JSON.stringify({ conf, after }));
+    // PO-f (recorded, not asserted): registration itself is still accepted while delivery is OFF (installation id and
+    // token stored with the account). The 0.8.0 app never calls it with push OFF (lib/push/switch); a modified client can.
+    rec("register_push_device", "PO-f delivery OFF: registration is still ACCEPTED (stores installation id + token with the account)", "EXPECTED",
+      "server keeps collecting from a modified client; proposed to Main: refuse push_disabled while OFF");
+    // the P-801 checks below need challenges: delivery ON, as the database owner, for this disposable database only
+    await q(`update app_settings set value = 'on' where key = 'push_delivery'`);
+    await q(`delete from push_outbox where installation=$1`, [iOff]);
+  }
   const tok = `ExponentPushToken[ws6-victim-${randomUUID().slice(0, 8)}]`;
   const instA = randomUUID(), instB = randomUUID();
   const rowOf = async (i) => (await q(`select profile_id, encode(secret_hash,'hex') h, binding_id, disabled_at, disabled_reason from push_devices where installation=$1`, [i]))[0];
@@ -325,6 +367,27 @@ if ((await sig("register_push_device")).length) {
       rec("register_push_device", "P3a 4 claims from one installation: one challenge sent to the owner's phone", sameInst === 1 ? "PASS" : "FAIL", `challenges delivered ${sameInst}`);
       rec("register_push_device", "P3b 8 claims from fresh installations in an hour: at most 3 challenges reach the owner's phone (3/token, 5/account)",
         delivered <= 3 ? "PASS" : "FAIL", JSON.stringify({ delivered, answers, finding: delivered > 3 ? "limit evaded: each claim deletes the claimant's previous installation and its challenges (cascade), so the hourly counts restart" : undefined }));
+
+      // P3c the per-TOKEN limit holds across accounts: three fresh accounts, each claiming from fresh installations
+      const t3c = T(), iA3c = randomUUID();
+      await regT(cA, iA3c, t3c, true);
+      const xs = [randomUUID(), randomUUID(), randomUUID()];
+      await q(`insert into auth.users (id, phone) values ($1,'+96170000021'),($2,'+96170000022'),($3,'+96170000023')`, xs);
+      let delivered3c = 0;
+      for (const x of xs) for (let k = 0; k < 3; k++) { await regT(asUser(x), randomUUID(), t3c, true); delivered3c += (await challengesTo(t3c)).length; }
+      rec("register_push_device", "P3c 9 claims of one token by 3 accounts from fresh installations: at most 3 challenges reach the owner's phone", delivered3c <= 3 ? "PASS" : "FAIL", `delivered ${delivered3c}`);
+
+      // P7 legitimate account switch on ONE installation: A signs out (forget with its secret), B signs in there: B is
+      // bound at once with no challenge (nobody else holds the token), and nothing of A's is queued for the phone
+      const t7s = T(), i7s = randomUUID();
+      const a7s = await regT(cA, i7s, t7s, true);
+      await q(`insert into push_outbox (installation, profile_id, kind, notice_id, rev) values ($1,$2,'n',$3,1)`, [i7s, A, randomUUID()]);
+      const { data: f7s } = await cA.rpc("forget_push_device", { p_installation: i7s, p_device_secret: a7s.device_secret });
+      const b7s = await regT(cB, i7s, t7s, true);
+      const row7s = await rowAt(i7s);
+      const left7s = (await q(`select count(*)::int n from push_outbox where installation=$1 and profile_id=$2 and status='pending'`, [i7s, A]))[0].n;
+      rec("register_push_device", "P7 account switch on one installation: A forgotten, B bound and proven at once (no challenge), nothing of A's queued",
+        f7s === "forgotten" && !b7s.proof && row7s.profile_id === B && row7s.token_proven === true && left7s === 0 ? "PASS" : "FAIL", JSON.stringify({ f7s, proof: b7s.proof ?? null, owner: row7s.profile_id === B ? "B" : row7s.profile_id, left7s }));
 
       // P4 concurrently: C's answer vs A's heartbeat vs B's hostile claim vs dispatch: at most one live row
       const t4 = T(), iA4 = randomUUID(), iC4 = randomUUID(), iB4 = randomUUID();
