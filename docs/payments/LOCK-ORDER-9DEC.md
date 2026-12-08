@@ -115,3 +115,14 @@ after each scenario.
 - Paths the scenarios do not drive: club configuration changes beyond prices, court blocks while paying, the
   platform-fault admin action, and coach bookings.
 - Their lock sequences are in §2 and follow the documented order, but they have no real-session test yet.
+
+## Rule added 9 Dec (WS9): no re-locking after a rolled-back subtransaction
+
+Never take row locks again, in the same transaction, after rolling back a subtransaction that held them.
+
+**Why.** A waiter that checks the rolled-back subtransaction just before its abort is visible waits on the parent transaction instead. If the parent then queues for the same row behind that waiter, the result is `40P01`. It was observed with a test shim that called `reserve_quoted` twice in one transaction (`stress_m12` X1, 20 players on one slot).
+
+**Where the rule stands today.**
+- `reserve_quoted` follows it: after `price_changed` it only reads (`booking_quote`) and returns.
+- Clients retry in a new transaction.
+- The shim now makes one pass (`docs/release/LEGACY-CLOSED-MATRIX-9DEC.md`).
