@@ -1,0 +1,129 @@
+// Staging device fixtures: project identity and the five fixture sign-ins (Main, 8 Dec; reviewed with #378).
+//   node accounts.mjs identity   positive proof that the database, the API address and the service key are ALL the
+//                                 staging project pwznauyioqykdwodwpvx, and that the database and the API are the same
+//                                 project (one existing account read from the database must come back from the API)
+//   node accounts.mjs ensure     the five fixture accounts, as staging email/password accounts with their fixed ids
+//                                 (Supabase Auth admin API, email confirmed, no email or SMS sent, no phone)
+//   node accounts.mjs delete     delete the five fixture accounts (admin API; their profile goes with them)
+// The password is the GitHub secret STAGING_DEVICE_PASSWORD (Paul sets it); it is never printed.
+// Env: DB (= STAGING_DB_URL), STAGING_SUPABASE_URL, STAGING_SERVICE_ROLE_KEY, STAGING_DEVICE_PASSWORD (ensure only).
+// Rehearsal only: FX_REHEARSAL=1 with a LOCAL database sends the API calls to FX_API_BASE (a local stand-in) and skips
+// the database-address check; every other check runs unchanged. The workflow never sets it.
+import { execFileSync } from "node:child_process";
+
+const STAGING_REF = "pwznauyioqykdwodwpvx";
+const LIVE_REF = "lgujfbwunokobjxlvpuf";
+export const ACCOUNTS = [
+  ["de00000a-0000-4000-8000-0000000000da", "device.alpha@courtbook.test"],    // Galaxy A17
+  ["de00000b-0000-4000-8000-0000000000db", "device.bravo@courtbook.test"],    // iPhone 11
+  ["de00000c-0000-4000-8000-0000000000dc", "device.charlie@courtbook.test"],  // account switching
+  ["de00000d-0000-4000-8000-0000000000dd", "device.staff@courtbook.test"],    // club staff (fixture clubs only)
+  ["de00000e-0000-4000-8000-0000000000de", "device.admin@courtbook.test"],    // no admin role on staging
+];
+const NS = /^de00000[a-e]-0000-4000-8000-0000000000d[a-e]$/;
+
+let changed = false;   // after the first account change, a failure says so instead of "nothing was changed"
+const die = (m) => {
+  console.error(`::error::${m} ${changed ? "Some fixture accounts were already changed: run device_fixtures_remove to clean up." : "Nothing was changed."}`);
+  process.exit(1);
+};
+const { DB, STAGING_SUPABASE_URL: URL_, STAGING_SERVICE_ROLE_KEY: KEY, STAGING_DEVICE_PASSWORD: PASSWORD } = process.env;
+const mode = process.argv[2];
+if (!["identity", "ensure", "delete"].includes(mode)) die("mode must be identity, ensure or delete.");
+for (const [k, v] of Object.entries({ DB, STAGING_SUPABASE_URL: URL_, STAGING_SERVICE_ROLE_KEY: KEY })) if (!v) die(`${k} is not set.`);
+if ((DB + URL_ + KEY).includes(LIVE_REF)) die("a setting mentions the LIVE project.");
+
+// --- 1. the addresses, positively ---------------------------------------------------------------------------------
+let db;
+try { db = new URL(DB.trim()); } catch { die("the database address cannot be read."); }
+const localDb = ["127.0.0.1", "localhost", "[::1]"].includes(db.hostname);
+const rehearsal = process.env.FX_REHEARSAL === "1" && localDb;
+if (!rehearsal) {
+  const pooler = decodeURIComponent(db.username) === `postgres.${STAGING_REF}` && /^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$/.test(db.hostname);
+  const direct = decodeURIComponent(db.username) === "postgres" && db.hostname === `db.${STAGING_REF}.supabase.co`;
+  if (!["postgres:", "postgresql:"].includes(db.protocol) || !(pooler || direct)) die(`the database address is not the staging project ${STAGING_REF}.`);
+}
+let api;
+try { api = new URL(URL_.trim()); } catch { die("the API address cannot be read."); }
+if (api.protocol !== "https:" || api.host !== `${STAGING_REF}.supabase.co` || (api.pathname !== "/" && api.pathname !== "")) {
+  die(`the API address is not https://${STAGING_REF}.supabase.co.`);
+}
+const parts = KEY.trim().split(".");
+if (parts.length === 3) {
+  let claims;
+  try { claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")); } catch { die("the service key cannot be read."); }
+  if (claims.ref !== STAGING_REF || claims.role !== "service_role") die("the service key is not the staging project's service key.");
+} else if (!/^sb_secret_[A-Za-z0-9_-]+$/.test(KEY.trim())) {
+  die("the service key is neither a project JWT nor a secret key.");
+}
+const base = rehearsal && process.env.FX_API_BASE ? process.env.FX_API_BASE.replace(/\/$/, "") : api.origin;
+const headers = { apikey: KEY.trim(), authorization: `Bearer ${KEY.trim()}`, "content-type": "application/json" };
+const call = async (method, path, body) => {
+  let r;
+  try { r = await fetch(`${base}/auth/v1/admin/users${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }); }
+  catch { die(`the staging API did not answer (${method}).`); }
+  return r;
+};
+const sql = (q, ...vars) => execFileSync("psql", [DB, "-X", "-v", "ON_ERROR_STOP=1", "-At", "-F", "\t", ...vars.flatMap((v, i) => ["-v", `v${i}=${v}`]), "-c", q],
+  { encoding: "utf8" }).trim();
+const sqlf = (q, ...vars) => execFileSync("psql", [DB, "-X", "-v", "ON_ERROR_STOP=1", "-At", "-F", "\t", ...vars.flatMap((v, i) => ["-v", `v${i}=${v}`])],
+  { encoding: "utf8", input: q }).trim();
+
+// --- 2. the key opens this project's API, and the database and the API are the same project ----------------------
+{
+  const r = await call("GET", "?page=1&per_page=1");
+  if (r.status !== 200) die(`the service key was refused by the staging API (HTTP ${r.status}).`);
+  const ref = sql("select id::text || chr(9) || lower(email) from auth.users where email is not null and email <> '' and id::text not like 'de00000_-0000-4000-8000-0000000000d_' order by created_at, id limit 1");
+  if (!ref) die("no existing account to compare the database with the API (run the 'tester' action first).");
+  const [id, email] = ref.split("\t");
+  const u = await call("GET", `/${id}`);
+  const got = u.status === 200 ? String((await u.json()).email || "").toLowerCase() : "";
+  if (got !== email) die("the database and the API are not the same project (one account differs).");
+}
+if (mode === "identity") { console.log(`staging project ${STAGING_REF}: database, API address and service key verified, and the same project`); process.exit(0); }
+
+// --- 3. the fixture accounts ---------------------------------------------------------------------------------------
+const row = (id) => sqlf("select coalesce(email, '') || chr(9) || coalesce(phone, '') from auth.users where id = :'v0'::uuid", id);
+const byEmail = (email) => sqlf("select id from auth.users where lower(email) = lower(:'v0')", email);
+
+if (mode === "ensure") {
+  if (!PASSWORD || PASSWORD.length < 12) die("STAGING_DEVICE_PASSWORD must be set, at least 12 characters.");
+  for (const [id, email] of ACCOUNTS) {               // refuse before changing any account
+    const owner = byEmail(email);
+    if (owner && owner !== id) die(`another account already uses ${email}.`);
+    const cur = row(id);
+    if (cur) { const [e] = cur.split("\t"); if (e && e.toLowerCase() !== email) die(`fixture id ${id.slice(0, 8)} has another email.`); }
+  }
+  for (const [id, email] of ACCOUNTS) {
+    const exists = !!row(id);
+    changed = true;
+    const r = exists
+      ? await call("PUT", `/${id}`, { email, password: PASSWORD, email_confirm: true })
+      : await call("POST", "", { id, email, password: PASSWORD, email_confirm: true });
+    if (!r.ok) die(`account ${email}: ${exists ? "update" : "create"} failed (HTTP ${r.status}).`);
+    console.log(`account ${email}: ${exists ? "existed, password set from the secret" : "created"}`);
+  }
+  for (const [id, email] of ACCOUNTS) {
+    const ok = sqlf("select (lower(email) = lower(:'v1') and email_confirmed_at is not null and coalesce(phone, '') = '')::text from auth.users where id = :'v0'::uuid", id, email);
+    if (ok !== "true") die(`account ${email} is not a confirmed email account without a phone.`);
+  }
+  console.log("fixture accounts ready: 5 email/password accounts (password from STAGING_DEVICE_PASSWORD, not printed)");
+}
+
+if (mode === "delete") {
+  const ids = sql("select id from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_' order by id").split("\n").filter(Boolean);
+  for (const id of ids) {
+    const want = ACCOUNTS.find(([i]) => i === id);
+    if (!NS.test(id) || !want) die(`an unexpected account ${id.slice(0, 8)} is in the fixture namespace.`);
+    const [e] = row(id).split("\t");
+    if (e && e.toLowerCase() !== want[1]) die(`fixture id ${id.slice(0, 8)} has another email.`);
+  }
+  for (const id of ids) {
+    changed = true;
+    const r = await call("DELETE", `/${id}`);
+    if (!r.ok) die(`deleting fixture account ${id.slice(0, 8)} failed (HTTP ${r.status}); the fixture data was already removed.`);
+  }
+  const left = sql("select count(*) from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_'");
+  if (left !== "0") die(`${left} fixture account(s) remain.`);
+  console.log(`fixture accounts deleted: ${ids.length}`);
+}

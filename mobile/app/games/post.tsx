@@ -24,6 +24,9 @@ import { color, radius, space } from "../../lib/theme";
 import { useSports } from "../../lib/sports";
 import { useSportName } from "../../lib/sportNames";
 import { NO_COURT } from "../../lib/gameFormat";
+import { recoverFromAuthFailure } from "../../lib/authRecovery";
+import { cacheGeneration } from "../../lib/cacheGeneration";
+import { useAccountKey } from "../../lib/accountKey";
 
 const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed");
 
@@ -33,7 +36,12 @@ const playersUnit = (n: number) => (n === 1 ? "player needed" : "players needed"
  * (post_match): this screen collects the choices, shows its answer, and after a lost answer only
  * checks — it never posts twice (lib/postGame.ts).
  */
+// The content belongs to one account: another account signing in over this screen gets a fresh one (lib/accountKey.ts).
 export default function PostGame() {
+  return <PostGameScreen key={useAccountKey()} />;
+}
+
+function PostGameScreen() {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const params = useLocalSearchParams<{ booking?: string; club?: string }>();
   const session = useSession();
@@ -105,17 +113,21 @@ export default function PostGame() {
     if (!retry && !nameGate.check("post")) return;
     if (retry) setPending(null);
     const args = postArgs(d, club, booking, POST_TOKEN_AVAILABLE ? key.current : undefined);
+    const gen = cacheGeneration();
     const out = await post(args);
+    if (gen !== cacheGeneration()) return;   // another account now (5 Dec review): no navigation, no message, no sign-out
     if (out.kind === "done") { router.replace({ pathname: "/game/[id]", params: { id: out.gameId } }); return; }
     if (out.kind === "existing") { router.replace({ pathname: "/game/[id]", params: { id: out.gameId } }); return; }
-    if (out.kind === "signed-out") { router.push("/sign-in"); return; }
+    if (out.kind === "signed-out") { void recoverFromAuthFailure(gen); return; }   // nothing posted; the form stays
     if (out.kind === "uncertain") setPending({ args, since: out.since });
     setProblem(out.failure.message);
   };
   const checkAgain = async () => {
     if (!pending) return;
     setChecking(true);
+    const gen = cacheGeneration();
     const out = await check(pending.args, pending.since);
+    if (gen !== cacheGeneration()) return;
     setChecking(false);
     if (out.kind === "done") { router.replace({ pathname: "/game/[id]", params: { id: out.gameId } }); return; }
     if (out.kind === "none") { setPending(null); setProblem("Your game wasn't posted. You can post it now."); return; }

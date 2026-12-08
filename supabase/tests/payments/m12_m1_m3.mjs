@@ -25,7 +25,11 @@ const one = async (sql, args = []) => Object.values((await q(sql, args))[0] ?? {
 const CLUB = await one("select id from clubs where slug = 'batroun'");
 // a real (non-demo) club taking its fee online through a real provider name, so charges count as collected money
 await q("alter database " + (await one("select current_database()")) + " set app.payment_provider = 'whish'");
+// 0133: a real club may take online fees only once the legacy booking door is closed; this suite tests Model 2 at a
+// real club through hold_slot (the reviewed body), so the guard is lifted for this one fixture statement
+await q("alter table clubs disable trigger clubs_fee_online_needs_enforcement");
 await q("update clubs set is_demo = false, payment_mode = 'fee_online', service_fee_usd = 1, cancel_cutoff_hours = 6, max_upcoming_bookings = 20, hold_minutes = 10 where id = $1", [CLUB]);
+await q("alter table clubs enable trigger clubs_fee_online_needs_enforcement");
 const U = (n) => `ad000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const PLAYERS = Array.from({ length: 30 }, (_, i) => U(i + 1));
 const STAFF = [U(101), U(102)], ADMIN = U(200), CLOSER = U(300), CLOSER2 = U(301);
@@ -72,7 +76,7 @@ const call = async (who, sql, args = []) => (await herd([[who, sql, args]]))[0];
 const errorsIn = (rs) => rs.filter((r) => r.error).map((r) => r.error);
 
 // ------------------------------------------------------------------ building blocks
-const HOLD = "select booking_id, payment_id, already from hold_slot($1, $2, $3, $4, $5)";
+const HOLD = "select booking_id, payment_id, already from t_hold_slot($1, $2, $3, $4, $5)";
 const hold = (who, court, s, e, token = null) => call(who, HOLD, [CLUB, court, s, e, token]);
 const START = "select attempt_id, already from start_payment_attempt($1, $2)";
 const RESULT = "select record_attempt_result($1, $2, $3, $4, $5) as r";
@@ -396,7 +400,8 @@ await invariants("C6");
   const court = await newCourt(); const s = await at("16:00", 4), e = await at("17:00", 4);
   const x = await heldAndStarted(nextPlayer(), court, s, e);
   await succeed(x.attempt, `m3-${randomUUID()}`);
-  const cancel = await call(STAFF[0], "select cancel_booking($1, true) as r", [x.booking]);
+  // M1 (0125/0126): the club's desk cancels through club_cancel_booking; cancel_booking is the player's own path only
+  const cancel = await call(STAFF[0], "select club_cancel_booking($1, true) as r", [x.booking]);
   const row = (await q("select to_jsonb(c) j from fee_charges c where payment_id = $1", [x.payment]))[0]?.j ?? {};
   record("M3a", "a staff member's club-caused cancellation records that staff member and the time on the charge owed back",
     { cancel: cancel.rows ? "ok" : cancel, row }, !!cancel.rows && row.disposition === "refund_due" && row.reason === "club_cancelled" && row.club_cancel_by === STAFF[0] && !!row.club_cancel_at);

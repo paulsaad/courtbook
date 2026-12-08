@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { classify, type Failure } from "./errors";
+import { recoverFromAuthFailure } from "./authRecovery";
 
 /**
  * Favourite clubs (docs/favourites/README.md §A). Linked to the account, so they follow the player
@@ -46,11 +47,13 @@ function missingFunction(error: unknown): boolean {
   return !!e && (e.code === "PGRST202" || (typeof e.message === "string" && /could not find the function/i.test(e.message)));
 }
 
-/** Club ids, most recently added first; only clubs that are active now. */
-export async function fetchFavourites(available: boolean = FAVOURITES_AVAILABLE): Promise<string[]> {
+/** Club ids, most recently added first; only clubs that are active now. `rows`, if given, receives the full rows of the
+ *  same answer (perf campaign, 7 Dec: Home read my_favourite_clubs twice, once for the hearts and once for the row). */
+export async function fetchFavourites(available: boolean = FAVOURITES_AVAILABLE, rows?: (r: FavouriteClubRow[]) => void): Promise<string[]> {
   if (!available) throw new FavouritesUnavailable();
   const { data, error } = await supabase.rpc("my_favourite_clubs");
   if (error) throw missingFunction(error) ? new FavouritesUnavailable() : error;
+  rows?.((data ?? []) as FavouriteClubRow[]);
   return ((data ?? []) as { club_id: string }[]).map((r) => r.club_id);
 }
 
@@ -63,12 +66,14 @@ export async function saveFavourite(clubId: string, favourite: boolean, availabl
 }
 
 export function useFavourites(userId: string | null, available: boolean = FAVOURITES_AVAILABLE) {
+  const qc = useQueryClient();
   return useQuery({
     queryKey: favouriteKeys.mine(userId ?? ""),
     enabled: !!userId && available,
     staleTime: 60_000,
     retry: (n, e) => !(e instanceof FavouritesUnavailable) && classify(e).kind === "network" && n < 2,
-    queryFn: () => fetchFavourites(available),
+    // the same answer fills Home's "Your clubs" rows for this account (one read, not two)
+    queryFn: () => fetchFavourites(available, (r) => { if (userId) qc.setQueryData(["favourite-clubs", userId], r); }),
   });
 }
 
@@ -174,6 +179,8 @@ export function createFavouriteSync(o: {
         set(club, confirmed.get(club) ?? false);
         const failure = favouriteFailure(error);
         if (failure.kind === "network" || failure.kind === "unknown") resync = true;
+        // the session ended: nothing saved; sign in again over this screen (as every read does)
+        if (failure.kind === "auth") void recoverFromAuthFailure();
         touched = true;
         result = { ok: false, failure };
         break;

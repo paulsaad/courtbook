@@ -88,7 +88,7 @@ jobs:
         run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
       - name: Browser driver for the system Chrome (outside the repository)
         run: |
-          mkdir -p /tmp/pwdeps && cd /tmp/pwdeps && npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1 >/dev/null
+          mkdir -p /tmp/pwdeps && cd /tmp/pwdeps && npm init -y >/dev/null && npm install --no-audit --no-fund playwright-core@1 axe-core@4 >/dev/null   # axe-core: the WS11 accessibility journey
           /usr/bin/google-chrome --version
       - name: Scratch database (supabase/tests/run.sh)
         env: { PSQL: "sudo -u postgres psql" }
@@ -96,6 +96,15 @@ jobs:
       - name: Browser journeys in Chrome (staff calendar, player first booking), with their controls
         env: { PSQL: "sudo -u postgres psql", PW_MODULE: /tmp/pwdeps/node_modules, WITH_CONTROL: "1", E2E_SHOT: /tmp/e2e-failure.png }
         run: bash supabase/tests/web_e2e/run.sh
+      - name: Let the postgres OS user read the checkout (push_api.sh runs node as postgres; /home/runner is 750)
+        run: |
+          d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
+          sudo -u postgres test -r "$GITHUB_WORKSPACE/supabase/tests/api/register.mjs"
+      - name: The pg driver for push_api.mjs (outside the repository; as the database job installs it)
+        run: mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null
+      - name: 0124 answer shapes through PostgREST (register, forget, preferences, mark, push_sender's reach)
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
+        run: bash supabase/tests/api/push_api.sh
       - name: Screenshot of the step that stopped (on failure)
         if: failure()
         uses: actions/upload-artifact@v4

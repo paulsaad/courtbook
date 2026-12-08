@@ -30,6 +30,9 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { supabase } from "../lib/supabase";
 import Courts from "../app/(tabs)/courts";
+import { __setSummaryFn } from "../lib/courtsList";
+// an older server (before 0129): the Courts list reads club_day_slots; the summary path is courtsSummary.test.tsx
+beforeEach(() => __setSummaryFn(false));
 
 const rpc = supabase.rpc as jest.Mock;
 const from = supabase.from as jest.Mock;
