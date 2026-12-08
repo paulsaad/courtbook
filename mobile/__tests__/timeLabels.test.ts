@@ -94,3 +94,35 @@ describe("updatedPhrase and the freshness line: stale data, clock changes, futur
     expect(updatedPhrase(Number.NaN, t0, "Asia/Beirut")).toBe("earlier");
   });
 });
+
+describe("WS5 (8 Dec): exact boundaries, hours, and cached dates", () => {
+  const t0 = Date.parse("2026-12-08T12:00:00Z");   // 14:00 in Beirut (winter, UTC+2)
+  it("seconds: under a minute is 'less than a minute ago' up to 59.999 s; 60 s is '1 minute ago'", () => {
+    expect(updatedPhrase(t0, t0, "Asia/Beirut")).toBe("less than a minute ago");
+    expect(updatedPhrase(t0, t0 + 59_999, "Asia/Beirut")).toBe("less than a minute ago");
+    expect(updatedPhrase(t0, t0 + 60_000, "Asia/Beirut")).toBe("1 minute ago");
+    expect(updatedPhrase(t0, t0 + 119_999, "Asia/Beirut")).toBe("1 minute ago");
+    expect(updatedPhrase(t0, t0 + 120_000, "Asia/Beirut")).toBe("2 minutes ago");
+  });
+  it("the hour boundary: 59:59 is relative, 60:00 is the Beirut clock of the read (not of now)", () => {
+    expect(updatedPhrase(t0, t0 + 3_599_999, "Asia/Beirut")).toBe("59 minutes ago");
+    expect(updatedPhrase(t0, t0 + 3_600_000, "Asia/Beirut")).toBe("at 14:00");
+    expect(updatedPhrase(t0, t0 + 5 * 3_600_000, "Europe/Stockholm")).toBe("at 14:00 Beirut time");
+  });
+  it("summer (UTC+3) and across Beirut's October change: the clock is the read's own Beirut time", () => {
+    const summer = Date.parse("2026-07-15T09:30:00Z");                         // 12:30 Beirut
+    expect(updatedPhrase(summer, summer + 2 * 3_600_000, "Asia/Beirut")).toBe("at 12:30");
+    const beforeChange = Date.parse("2026-10-24T20:30:00Z");                   // 23:30 Beirut, UTC+3
+    expect(updatedPhrase(beforeChange, beforeChange + 6 * 3_600_000, "Asia/Beirut")).toBe("at 23:30");
+  });
+  // the club page passes each date's own query dataUpdatedAt (app/club/[id].tsx Freshness), so a cached date shows its own read time
+  it("two cached dates read at different moments keep their own ages (switching dates quickly never borrows a newer stamp)", () => {
+    const today = t0 + 50 * 60_000, tomorrow = t0;                               // tomorrow's slots were read 50 min earlier
+    const now = t0 + 55 * 60_000;
+    expect(updatedPhrase(today, now, "Asia/Beirut")).toBe("5 minutes ago");
+    expect(updatedPhrase(tomorrow, now, "Asia/Beirut")).toBe("55 minutes ago");
+    for (let i = 0; i < 20; i++) {                                              // back and forth, same answers each time
+      expect(updatedPhrase(i % 2 ? today : tomorrow, now, "Asia/Beirut")).toBe(i % 2 ? "5 minutes ago" : "55 minutes ago");
+    }
+  });
+});
