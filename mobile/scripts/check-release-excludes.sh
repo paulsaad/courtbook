@@ -33,7 +33,7 @@ for platform in android ios; do
   # WS11 (overnight 7→8 Dec): no credential in a release bundle. PEM keys, service-account JSON, a Stripe-style live
   # key, an APNs .p8 marker; and every JWT in the bundle decoded: only the public anon key may be there. Values are
   # never printed, only what kind of thing was found.
-  for pat in '-----BEGIN' '"type":"service_account"' '"private_key"' 'sk_live_' 'AuthKey_'; do
+  for pat in '-----BEGIN' '"type":"service_''account"' '"private_key"' 'sk_live_' 'AuthKey_'; do
     if grep -qF -- "$pat" "$rel"; then echo "FAIL  $platform release bundle contains a credential marker ($pat)"; fails=$((fails+1)); else echo "ok    $platform release bundle: no '$pat'"; fi
   done
   roles=$(grep -oE 'eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' "$rel" | sort -u | while read -r j; do

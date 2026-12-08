@@ -864,3 +864,62 @@ test("P0 payment uncertainty: a hold refused because another payment is unresolv
   expect(s.getState().outcome).toMatchObject({ kind: "not-booked", message: MESSAGES.paymentInProgress });
   s.dispose();
 });
+
+describe("WS2 (8 Dec): an unverified recovery is recorded before the attempt record goes", () => {
+  test("found but unverified: the mark is written (for the owner, the booking, what was accepted) BEFORE the attempt is removed", async () => {
+    const w = world();
+    const order: string[] = [];
+    const marks: Array<[string, string, unknown]> = [];
+    w.deps.markUnverified = async (u, b, e) => { order.push(w.disk.has(storageKey(u)) ? "mark-while-stored" : "mark-after-removal"); marks.push([u, b, e]); };
+    const first = w.store();
+    await first.setUser("u1");
+    w.onReserve(() => new Promise(() => {}));
+    void first.submit(sel(), "u1");
+    await settle();
+    first.dispose();
+    w.onLookup(async () => ({ kind: "found", bookingId: "b1", status: "unverified" }));
+    const next = w.store();
+    await next.setUser("u1");
+    await settle();
+    expect(order).toEqual(["mark-while-stored"]);
+    expect(marks[0][0]).toBe("u1");
+    expect(marks[0][1]).toBe("b1");
+    expect(marks[0][2]).toMatchObject({ clubId: sel().clubId, courtId: sel().courtId });
+    expect(next.getState().outcome).toMatchObject({ kind: "booked", bookingId: "b1", status: "unverified" });
+    expect(w.disk.has(storageKey("u1"))).toBe(false);
+  });
+
+  test("a verified recovery writes no mark; a mark that can't be written still settles (the screen's own flag remains)", async () => {
+    const w = world();
+    let calls = 0;
+    w.deps.markUnverified = async () => { calls++; throw new Error("keychain"); };
+    const s = w.store();
+    await s.setUser("u1");
+    w.onReserve(() => new Promise(() => {}));
+    void s.submit(sel(), "u1");
+    await settle();
+    s.dispose();
+    w.db.bookings.set("tok-1", { id: "b1", status: "pending" });
+    const ok = w.store();
+    await ok.setUser("u1");
+    await settle();
+    expect(calls).toBe(0);
+    expect(ok.getState().outcome).toMatchObject({ kind: "booked", status: "pending" });
+  });
+
+  test("unverified, and the mark can't be written: the outcome still settles as unverified (never as a plain booking)", async () => {
+    const w = world();
+    w.deps.markUnverified = async () => { throw new Error("keychain"); };
+    const s = w.store();
+    await s.setUser("u1");
+    w.onReserve(() => new Promise(() => {}));
+    void s.submit(sel(), "u1");
+    await settle();
+    s.dispose();
+    w.onLookup(async () => ({ kind: "found", bookingId: "b1", status: "unverified" }));
+    const n2 = w.store();
+    await n2.setUser("u1");
+    await settle();
+    expect(n2.getState().outcome).toMatchObject({ kind: "booked", status: "unverified" });
+  });
+});
