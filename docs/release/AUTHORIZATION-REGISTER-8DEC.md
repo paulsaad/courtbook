@@ -20,7 +20,7 @@ docs branch into `int/080-r` before the cut would move #374's head; do not, unle
 
 Real online payments are off. The review fixes in `bfcdbc13` (a stored page re-checked, one status snapshot) are mandatory before online payment activation. In the pilot they change no screen.
 
-## 2a. Open before merge M (found 8 Dec night, CI on #381)
+## 0a. Open before merge M (found 8 Dec night, CI on #381)
 
 - **Shared copies:** the integrated tree fails `check:shared` in two files, in opposite directions.
   - `phone.ts`: Aux's Arabic-Indic digits (`c6678ec4`) are not in #374's `src/lib`. Main's proposal is `fix/080-phone-shared` `b5890f7c`, shown green on that check in #382. It changes the website only and needs Paul's decision, because the backend is frozen.
@@ -75,7 +75,7 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 |---|---|---|---|
 | A | `staging-db` environment secret `STAGING_DEVICE_PASSWORD` (12+ characters; needed only at row 18) | Paul | listed under the environment's secrets, not as a repository secret |
 | B | Temporary `staging-backup` branch rule for `ops/080-staging-preflight` (as on 4 Dec for `ops/staging-backup-keep`); `STAGING_BACKUP_PASSPHRASE` present there (set 4 Dec) | Paul | the rule listed |
-| M | **One merge into `int/pilot-26nov-staging`: #381** (`cand/080-staging-int` `54a4a995`, pinned), after Paul's "int merge authorized" | Main | #381 = the qualified pair tree `ac1e9651` (#374 `6c7e7190` + `mobile/` from #377 `fb4794c5`) + #380 with #378 (`.github/` and `docs/` only); `src`, `supabase/migrations`, `supabase/staged`, `mobile` byte-identical to the pair; int is an ancestor; CI green on #381 at that exact commit; push CI green. **Not yet:** on 8 Dec night #381's mobile `checks` (shared copies: `phone.ts` and `types.ts`) and `layout` are red (see §2a) |
+| M | **One merge into `int/pilot-26nov-staging`: #381** (`cand/080-staging-int` `54a4a995`, pinned), after Paul's "int merge authorized" | Main | #381 = the qualified pair tree `ac1e9651` (#374 `6c7e7190` + `mobile/` from #377 `fb4794c5`) + #380 with #378 (`.github/` and `docs/` only); `src`, `supabase/migrations`, `supabase/staged`, `mobile` byte-identical to the pair; int is an ancestor; CI green on #381 at that exact commit; push CI green. **Not yet:** on 8 Dec night #381's mobile `checks` (shared copies: `phone.ts` and `types.ts`) and `layout` are red (see §0a) |
 
 | # | Action | Authorization phrase (typed exactly) | Preflight / postcheck | Must show | Recovery |
 |---|---|---|---|---|---|
