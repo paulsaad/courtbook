@@ -4,7 +4,7 @@
 //
 //   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh
 //   PSQL="sudo -u postgres psql" bash supabase/tests/api/start.sh
-//   sudo -u postgres env PG_MODULE=/tmp/pgdeps/node_modules node --experimental-strip-types --no-warnings \
+//   sudo -u postgres env PG_MODULE=/tmp/pgdeps/node_modules node --experimental-transform-types --no-warnings \
 //     --import ./supabase/tests/api/register.mjs supabase/tests/api/journey.mjs
 //   bash supabase/tests/api/stop.sh
 import { createRequire } from "node:module";

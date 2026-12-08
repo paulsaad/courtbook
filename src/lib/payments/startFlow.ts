@@ -4,7 +4,9 @@ import { report } from "@/lib/report";
 import { PaymentStartRefused, type PaymentProvider } from "./provider";
 import { paymentCode, recordEvidence, verifyAndRecord } from "./attempts";
 import { chargeCoverage } from "./coverage";
-import { isSafeRedirect, isUuid, providerCallbackUrl } from "./urls";
+import { isUuid, providerCallbackUrl } from "./urls";
+import { isAllowedPaymentPage } from "../paymentPage";
+import { pageHostsForProvider } from "./pageHosts";
 
 /**
  * The one server-side payment engine for the CourtBook booking fee (M12.1 rules, 0105), shared by the website
@@ -91,8 +93,15 @@ async function settle(admin: AdminDb, provider: PaymentProvider, attemptId: stri
  *  starting attempt (payment_in_progress, not final: the client keeps its request key and asks again), never as the
  *  state 'expired', which website and app both read as "this tap is over". Only a provider-final end is answered as a
  *  state. `end_reason` must be read with the row for this (readAttempt does). */
-export function answerFor(a: Unresolved): FlowResult {
-  if (a.status === "open" && a.session_url) return ok({ redirect: a.session_url });
+export function answerFor(a: Unresolved, pageHosts: readonly string[]): FlowResult {
+  // 8 Dec (independent review): a page stored earlier is checked again against the provider's CURRENT reviewed hosts
+  // before it is handed out (the list may have been narrowed since, or the row written under another configuration).
+  // A refused page answers like a refused new page: the outcome is unknown (payment_uncertain, not final); the attempt
+  // stays as it is, never abandoned, and is settled by asking the provider.
+  if (a.status === "open" && a.session_url) {
+    if (isAllowedPaymentPage(a.session_url, pageHosts)) return ok({ redirect: a.session_url });
+    return fail("payment_uncertain", 502);
+  }
   if (isUnresolved(a)) return fail("payment_in_progress", 409);   // starting, open with no usable page, or CourtBook's own timeout
   if (a.status === "succeeded") return ok({ attempt: a.id, outcome: a.outcome });
   return ok({ attempt: a.id, state: a.status });                  // failed / expired by the provider: this tap is over
@@ -102,6 +111,7 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
   const { paymentId, requestKey } = input;
   if (!isUuid(paymentId) || !isUuid(requestKey)) return fail("bad_request", 400);
   const { player, admin, provider } = d;
+  const hosts = pageHostsForProvider(provider);   // A2 + 8 Dec review: also for pages stored earlier (answerFor)
   const sleep = d.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
 
   let a: AttemptRow | undefined;
@@ -117,7 +127,7 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
         .order("attempt_no", { ascending: false }).limit(1).maybeSingle();
       if (round === 0 && mine && mine.provider === provider.name) {
         const now = await settle(admin, provider, mine.id, mine.created_at);
-        if (now?.status === "succeeded") return answerFor(now);          // it had been paid after all
+        if (now?.status === "succeeded") return answerFor(now, hosts);    // it had been paid after all
         continue;                                                          // resolved or not: one more round decides
       }
       return fail("other_payment_unresolved", STATUS.other_payment_unresolved);
@@ -133,8 +143,8 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
       .eq("payment_id", paymentId).in("status", UNRESOLVED).order("attempt_no", { ascending: false }).limit(1).maybeSingle();
     if (!open) continue;                                                  // it ended meanwhile
     const now = open.provider === provider.name ? await settle(admin, provider, open.id, open.created_at) : (open as Unresolved);
-    if (now && isUnresolved(now)) return answerFor(now);                 // still unresolved: its page, or "in progress"
-    if (now?.status === "succeeded") return answerFor(now);              // it had been paid
+    if (now && isUnresolved(now)) return answerFor(now, hosts);          // still unresolved: its page (re-checked), or "in progress"
+    if (now?.status === "succeeded") return answerFor(now, hosts);       // it had been paid
     // failed or expired: loop once more and start the next attempt
   }
   if (!a) return fail("payment_in_progress", 409);
@@ -148,7 +158,7 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
     }
     if (row?.status === "starting") row = await settle(admin, provider, a.attempt_id);   // its start timed out: ask the provider
     else if (row && row.status !== "open") row = await readAttempt(admin, a.attempt_id);
-    return row ? answerFor(row) : fail("payment_in_progress", 409);
+    return row ? answerFor(row, hosts) : fail("payment_in_progress", 409);
   }
 
   const attempt = a;
@@ -191,7 +201,8 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
 
   // 9 Dec (WS1): the provider HAS created a page here, so it may still take money: never closed by CourtBook. The
   // guard already turns such an answer into an unknown outcome before this point; this is the same rule if it did not.
-  if (!isSafeRedirect(started.url)) { await report("paymentProvider", "payment", { code: "unsafe_page_url" }); return fail("payment_uncertain", 502); }
+  // A2 (8 Dec): the same exact-host rule as the app (src/lib/paymentPage.ts), with the provider's reviewed hosts.
+  if (!isAllowedPaymentPage(started.url, hosts)) { await report("paymentProvider", "payment", { code: "unsafe_page_url" }); return fail("payment_uncertain", 502); }
   const { error: openError } = await admin.rpc("open_payment_attempt", { p_attempt: attempt.attempt_id, p_session_url: started.url, p_provider_session: started.session });
   if (openError) {
     // the page exists at the provider but is not stored: the attempt stays 'starting' and is settled by asking
@@ -244,34 +255,41 @@ export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "p
     await report("paymentLookup", "payment", { code: code ?? what });
     return fail("payment_status_unavailable", 503);
   };
-  let mine = await readMine();
+  // Ownership first, with the PLAYER's own read (row-level security, and profile_id = the token's user).
+  const mine = await readMine();
   if (mine.error) return unavailable("payment", mine.error.code);
   if (!mine.data) return fail("not_found", 404);                              // not this player's (or does not exist)
   if (mine.data.kind !== "fee_only") return fail("wrong_payment_mode", 409);
 
-  const attemptsOf = (m: Mine): { rows: AttemptRead[] } | { error: string } =>
-    Array.isArray(m.payment_attempts) ? { rows: [...m.payment_attempts].sort((x, y) => y.attempt_no - x.attempt_no) } : { error: "attempts" };
-  let read = attemptsOf(mine.data);
-  if ("error" in read) return unavailable("attempts", read.error);
+  const attemptsOf = (rows: AttemptRead[] | null | undefined): { rows: AttemptRead[] } | { error: string } =>
+    Array.isArray(rows) ? { rows: [...rows].sort((x, y) => y.attempt_no - x.attempt_no) } : { error: "attempts" };
+  const first = attemptsOf(mine.data.payment_attempts);
+  if ("error" in first) return unavailable("attempts", first.error);
   // 0132: also an attempt CourtBook timed out before the provider answered: asking may resolve it now
-  const open = read.rows.find(isUnresolved);
-  if (open && open.provider === provider.name) {
-    await settle(admin, provider, open.id, open.created_at);
-    mine = await readMine();
-    if (mine.error) return unavailable("payment", mine.error.code);
-    if (!mine.data) return fail("not_found", 404);
-    read = attemptsOf(mine.data);
-    if ("error" in read) return unavailable("attempts", read.error);
-  }
+  const open = first.rows.find(isUnresolved);
+  if (open && open.provider === provider.name) await settle(admin, provider, open.id, open.created_at);
+
+  // 8 Dec (independent review): the answer comes from ONE statement that reads the payment, its booking, its attempts
+  // AND its refund obligations together, so one snapshot: before, fee_charges was a separate later read. Charges are
+  // service-role only, so this read uses the service key, after ownership was established above, and repeats the
+  // ownership filter (profile_id) itself. Nothing but these rows is read.
+  type Snap = Omit<Mine, "kind"> & { kind: string; fee_charges: { disposition: string }[] | null };
+  const snapRes = await admin.from("payments")
+    .select("id, kind, status, booking_id, bookings!inner(status, hold_expires_at), payment_attempts(id, status, outcome, attempt_no, provider, created_at, end_reason), fee_charges(disposition)")
+    .eq("id", paymentId).eq("profile_id", d.userId).maybeSingle();
+  if (snapRes.error) return unavailable("payment", snapRes.error.code);
+  const snap = snapRes.data as Snap | null;
+  if (!snap) return unavailable("payment", "snapshot_missing");               // it was there a moment ago: never "not found" now
+  const read = attemptsOf(snap.payment_attempts);
+  if ("error" in read) return unavailable("attempts", read.error);
+  if (!Array.isArray(snap.fee_charges)) return unavailable("charges");
   const attempts = read.rows;
-  const p = mine.data!;
+  const p = snap;
   const b = p.bookings;
   const latest = attempts[0] ?? null;
   const unresolved = attempts.find(isUnresolved) ?? null;   // 0132: a timed-out attempt is not resolved
-  // refund obligations on this payment (charges are admin-only: counted here for the owner, nothing else returned)
-  const charges = await admin.from("fee_charges").select("id", { count: "exact", head: true }).eq("payment_id", p.id).eq("disposition", "refund_due");
-  if (charges.error || typeof charges.count !== "number") return unavailable("charges", charges.error?.code);
-  const refundsDue = charges.count;
+  // refund obligations on this payment, from the same snapshot (counted here for the owner, nothing else returned)
+  const refundsDue = snap.fee_charges.filter((c) => c.disposition === "refund_due").length;
   const holdLive = b.status === "pending" && !!b.hold_expires_at && Date.parse(b.hold_expires_at) > Date.now();
 
   const state =
