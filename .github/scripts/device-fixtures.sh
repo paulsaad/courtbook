@@ -9,8 +9,8 @@
 #           rows removed → Aux's reviewed files → his verify.sql → no link to a real row, every real row unchanged,
 #           exactly the five email accounts. Loading again gives one fresh copy.
 #   remove  1. identity  2. ONE transaction: guard → lock → refused if linked to real rows → snapshot → every fixture
-#           row removed (fixture profiles stay) → every real row unchanged  3. the five accounts deleted through the
-#           admin API  4. read-only proof that no fixture row is left
+#           row removed → the five accounts deleted (auth.users, same transaction: no interval in which a new
+#           relationship could appear) → every real row unchanged  3. read-only proof that no fixture row is left
 # The fixture SQL is Aux's (mobile/e2e/device-states), taken from the native commit FIXTURE_REF and accepted only if
 # every file's sha256 matches the reviewed list .github/scripts/device-fixtures/files.sha256.
 # Env: DB, STAGING_SUPABASE_URL, STAGING_SERVICE_ROLE_KEY, STAGING_DEVICE_PASSWORD (load), OP, AUTHORIZE, FIXTURE_REF.
@@ -90,13 +90,16 @@ if [ "$OP" = load ]; then
 else
   args+=(-f "$here/end-remove.sql")
 fi
+# rehearsal only (a local database): hold the transaction open before its commit, to show what other sessions see
+if [ "${FX_REHEARSAL:-}" = 1 ] && [[ "$DB" =~ @(127\.0\.0\.1|localhost)[:/] ]] && [[ "${FX_PAUSE_SECONDS:-}" =~ ^[0-9]+$ ]]; then
+  args+=(-c "select pg_sleep($FX_PAUSE_SECONDS)")
+fi
 if ! psql "$DB" "${args[@]}" > "$work/out.txt" 2>&1; then
   grep -E 'ERROR|refusing' "$work/out.txt" | head -5
-  if [ "$OP" = load ]; then echo "::error::the load transaction failed and was rolled back: no fixture data was written. The five fixture accounts exist (run device_fixtures_remove to delete them)."; exit 1; fi
+  if [ "$OP" = load ]; then echo "::error::the load transaction failed and was rolled back: no fixture data was written. The fixture accounts made before it exist (device_fixtures_remove deletes them)."; exit 1; fi
   die "the remove transaction failed and was rolled back."
 fi
 if [ "$OP" = remove ]; then
-  node "$here/accounts.mjs" delete || exit 1
   left=$(psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "begin" -f "$here/closure.sql" -c "select pg_temp.fx_build()" -c "rollback" 2>/dev/null | grep -E '^[0-9]+$' | tail -1)
   [ "$left" = 0 ] || { echo "::error::fixture rows remain after remove ($left)."; exit 1; }
 fi

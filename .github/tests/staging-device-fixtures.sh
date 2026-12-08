@@ -5,7 +5,7 @@
 #   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=<local> FIXTURE_SRC=<Aux's 8 files as they are> FIXTURE_PATCHED=<the
 #   same files with the proposed staging mode> bash .github/tests/staging-device-fixtures.sh
 # Groups: I identity · F refusals, load, remove, idempotency, local rule · X cross-boundary isolation · R partial failure
-# of the admin API (one call per account) and recovery.
+# of the admin API (one call per account) and recovery · C concurrency during remove.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 S=courtbook_fx_staging; FAILS=0; n=0; PORT=54999
@@ -169,18 +169,40 @@ s1=$(st); ok "R2 check shows the part-way state and what to do" "$(echo "$s1" | 
 out=$(ld); ok "R3 load again finishes it: 5 accounts, fixture data, state loaded" "$(echo "$out" | grep -q "load: done" && [ "$(fxacc)" = 5 ] && [ "$(st)" = loaded ]; echo $?)"
 mock "fail:PUT:0"; out=$(ld); mock ""
 ok "R4 a reload whose password update fails: nothing of the earlier copy is lost (still loaded), real rows unchanged" "$(echo "$out" | grep -q "update failed" && [ "$(st)" = loaded ] && [ "$(realsum)" = "$REAL0" ]; echo $?)"
-mock "fail:DELETE:2"; out=$(run remove "$R"); mock ""
-ok "R5 remove, the API down after 2 of 5 deletions: fails and says so; fixture data gone, 3 accounts left, real rows unchanged" "$(echo "$out" | grep -q "Run device_fixtures_remove again" && [ "$(fxacc)" = 3 ] && [ "$(fxdata)" = "0 0 0" ] && [ "$(realsum)" = "$REAL0" ]; echo $?)"
-ok "R6 check shows it part way" "$(st | grep -q "PART WAY: 3 of 5"; echo $?)"
-out=$(run remove "$R"); ok "R7 remove again finishes it: every table exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(st)" = none ]; echo $?)"
+out=$(run remove "$R"); ok "R5 remove deletes the data and the five accounts in ONE transaction (no admin API call): every table exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(st)" = none ]; echo $?)"
 mock "lost:POST:1"; out=$(ld); mock ""
-ok "R8 load where 4 of 5 create answers are lost after Supabase made them: finished in one run (each account confirmed from the database)" "$(echo "$out" | grep -q "load: done" && [ "$(echo "$out" | grep -c "answer was lost")" = 4 ] && [ "$(st)" = loaded ]; echo $?)"
-mock "lost:DELETE:0"; out=$(run remove "$R"); mock ""
-ok "R9 remove where every delete answer is lost after the delete: finished in one run; every table as at the start" "$(echo "$out" | grep -q "remove: done" && [ "$(echo "$out" | grep -c "answer was lost")" = 5 ] && same; echo $?)"
-mock "fail:POST:3"; out=$(ld); mock ""
-out=$(run remove "$R"); ok "R10 accounts left by a failed load are removed by remove alone (no load first): every table as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(st)" = none ]; echo $?)"
+ok "R6 load where 4 of 5 create answers are lost after Supabase made them: finished in one run (each account confirmed from the database)" "$(echo "$out" | grep -q "load: done" && [ "$(echo "$out" | grep -c "answer was lost")" = 4 ] && [ "$(st)" = loaded ]; echo $?)"
 mock "fail:DELETE:0"; out=$(run remove "$R"); mock ""
-ok "R11 remove with nothing to remove and the API down: harmless, nothing changed" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
+ok "R7 remove with the admin API refusing every delete: unaffected (it deletes in the database); every table as at the start" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
+mock "fail:POST:3"; out=$(ld); mock ""
+out=$(run remove "$R"); ok "R8 accounts left by a failed load are removed by remove alone (no load first): every table as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(st)" = none ]; echo $?)"
+out=$(run remove "$R"); ok "R9 remove with nothing to remove: harmless, nothing changed" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
+
+# ---- C: concurrency. The remove transaction is held open just before its commit (rehearsal hook); other sessions try
+#      to write meanwhile. Every public table is locked against writers from the start of the transaction, and the
+#      accounts are deleted inside it: a write that would link a real row to a fixture account waits, then fails its
+#      foreign key; an unrelated real write waits, then succeeds. Nothing real is lost or linked.
+RP=11111111-2222-4333-8444-555555555555; FA=de00000a-0000-4000-8000-0000000000da
+out=$(ld); [ "$(st)" = loaded ] || echo "SETUP: load before C failed"
+( FX_PAUSE_SECONDS=6 run remove "$R" > "$TMP/c-remove.out" 2>&1 ) & RMPID=$!
+sleep 3
+( psql -X -q -d $S -c "insert into player_blocks (blocker_id, blocked_id) values ('$RP', '$FA')" > "$TMP/c1.out" 2>&1; echo "rc=$?" >> "$TMP/c1.out" ) & C1=$!
+( psql -X -q -d $S -c "insert into player_blocks (blocker_id, blocked_id) values ('$FA', '$RP')" > "$TMP/c3.out" 2>&1; echo "rc=$?" >> "$TMP/c3.out" ) & C3=$!
+( psql -X -q -d $S -c "update profiles set name = 'Real Person (renamed meanwhile)' where id = '$RP'" > "$TMP/c2.out" 2>&1; echo "rc=$?" >> "$TMP/c2.out" ) & C2=$!
+sleep 1
+waiting=$(q "select count(*) from pg_stat_activity where datname = '$S' and wait_event_type = 'Lock'")
+wait $RMPID $C1 $C2 $C3
+cp "$TMP/c-remove.out" "$TMP/last.out"
+ok "C1 while remove is in progress, the other writes wait for it (3 sessions waiting on its locks)" "$( [ "$waiting" -ge 3 ]; echo $?)"
+ok "C2 remove completes: no fixture row, no fixture account" "$(grep -q "remove: done" "$TMP/c-remove.out" && [ "$(st)" = none ] && [ "$(fxacc)" = 0 ]; echo $?)"
+cp "$TMP/c1.out" "$TMP/last.out"
+ok "C3 a real player's block of a fixture account, sent meanwhile: refused by its foreign key after the commit; nothing stored" "$(grep -q "violates foreign key constraint" "$TMP/c1.out" && [ "$(q "select count(*) from player_blocks")" = 0 ]; echo $?)"
+cp "$TMP/c3.out" "$TMP/last.out"
+ok "C4 a write by the fixture account itself, sent meanwhile: refused the same way" "$(grep -q "violates foreign key constraint" "$TMP/c3.out"; echo $?)"
+cp "$TMP/c2.out" "$TMP/last.out"
+ok "C5 an unrelated real write, sent meanwhile: waited, then kept (not lost)" "$(grep -q "rc=0" "$TMP/c2.out" && [ "$(q "select name from profiles where id = '$RP'")" = "Real Person (renamed meanwhile)" ]; echo $?)"
+q "update profiles set name = 'Real Person' where id = '$RP'" >/dev/null
+same; ok "C6 afterwards every table's row count and the real rows are exactly as at the start" $?
 
 lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'local-disposable'" -f "$FIXTURE_PATCHED/00-common.sql" 2>&1)
 ok "F21 the patched common file with the LOCAL mark on a database that is not courtbook_api: refused (local rule unchanged)" "$(echo "$lc" | grep -q "refusing"; echo $?)"

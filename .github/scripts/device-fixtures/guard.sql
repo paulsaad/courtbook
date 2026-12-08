@@ -19,6 +19,10 @@ begin
   -- the staging database, and only it
   if to_regclass('staging_meta.applied') is null then raise exception 'refusing: not the staging database (no staging marker)'; end if;
   if current_database() = 'courtbook_api' then raise exception 'refusing: the local disposable database is not staging'; end if;
+  -- remove deletes the accounts in the same transaction as their data; never create accounts that cannot be removed so
+  if not has_table_privilege('auth.users', 'DELETE') then
+    raise exception 'refusing: this database role cannot delete from auth.users (remove deletes the accounts with their data, in one transaction)';
+  end if;
   if op = 'load' then
     -- the release state the fixtures are written for: 0135 applied, push off, the legacy doors closed (S1)
     if not exists (select 1 from staging_meta.applied where name like '0135\_%') then

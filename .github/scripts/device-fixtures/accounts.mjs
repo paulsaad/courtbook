@@ -4,7 +4,6 @@
 //                                 project (one existing account read from the database must come back from the API)
 //   node accounts.mjs ensure     the five fixture accounts, as staging email/password accounts with their fixed ids
 //                                 (Supabase Auth admin API, email confirmed, no email or SMS sent, no phone)
-//   node accounts.mjs delete     delete the five fixture accounts (admin API; their profile goes with them)
 // The password is the GitHub secret STAGING_DEVICE_PASSWORD (Paul sets it); it is never printed.
 // Env: DB (= STAGING_DB_URL), STAGING_SUPABASE_URL, STAGING_SERVICE_ROLE_KEY, STAGING_DEVICE_PASSWORD (ensure only).
 // Rehearsal only: FX_REHEARSAL=1 with a LOCAL database sends the API calls to FX_API_BASE (a local stand-in) and skips
@@ -20,16 +19,15 @@ export const ACCOUNTS = [
   ["de00000d-0000-4000-8000-0000000000dd", "device.staff@courtbook.test"],    // club staff (fixture clubs only)
   ["de00000e-0000-4000-8000-0000000000de", "device.admin@courtbook.test"],    // no admin role on staging
 ];
-const NS = /^de00000[a-e]-0000-4000-8000-0000000000d[a-e]$/;
 
 let changed = false;   // after the first account change, a failure says so instead of "nothing was changed"
 const die = (m) => {
-  console.error(`::error::${m} ${changed ? "Some fixture accounts were already changed (the admin API is one call per account, never all or nothing): run the same action again to finish, or device_fixtures_remove to clean up; both are safe to repeat." : "Nothing was changed."}`);
+  console.error(`::error::${m} ${changed ? "Some fixture accounts were already changed (the admin API is one call per account, never all or nothing): run the same action again to finish, or device_fixtures_remove to delete them with any fixture data, in one transaction; both are safe to repeat." : "Nothing was changed."}`);
   process.exit(1);
 };
 const { DB, STAGING_SUPABASE_URL: URL_, STAGING_SERVICE_ROLE_KEY: KEY, STAGING_DEVICE_PASSWORD: PASSWORD } = process.env;
 const mode = process.argv[2];
-if (!["identity", "ensure", "delete"].includes(mode)) die("mode must be identity, ensure or delete.");
+if (!["identity", "ensure"].includes(mode)) die("mode must be identity or ensure.");
 for (const [k, v] of Object.entries({ DB, STAGING_SUPABASE_URL: URL_, STAGING_SERVICE_ROLE_KEY: KEY })) if (!v) die(`${k} is not set.`);
 if ((DB + URL_ + KEY).includes(LIVE_REF)) die("a setting mentions the LIVE project.");
 
@@ -115,23 +113,4 @@ if (mode === "ensure") {
   }
   console.log("fixture accounts ready: 5 email/password accounts (password from STAGING_DEVICE_PASSWORD, not printed)");
 }
-
-if (mode === "delete") {
-  const ids = sql("select id from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_' order by id").split("\n").filter(Boolean);
-  for (const id of ids) {
-    const want = ACCOUNTS.find(([i]) => i === id);
-    if (!NS.test(id) || !want) die(`an unexpected account ${id.slice(0, 8)} is in the fixture namespace.`);
-    const [e] = row(id).split("\t");
-    if (e && e.toLowerCase() !== want[1]) die(`fixture id ${id.slice(0, 8)} has another email.`);
-  }
-  for (const id of ids) {
-    changed = true;
-    const r = await call("DELETE", `/${id}`);
-    // an answer lost after the delete happened: the account is gone, which is what was asked
-    if (!r.ok && row(id)) die(`deleting fixture account ${id.slice(0, 8)} failed (HTTP ${r.status}); the fixture data was already removed. Run device_fixtures_remove again.`);
-    if (!r.ok) console.log(`fixture account ${id.slice(0, 8)}: deleted (the answer was lost; the account is gone)`);
-  }
-  const left = sql("select count(*) from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_'");
-  if (left !== "0") die(`${left} fixture account(s) remain.`);
-  console.log(`fixture accounts deleted: ${ids.length}`);
-}
+// The accounts are deleted by remove itself, in the same database transaction as their data (end-remove.sql).
