@@ -148,3 +148,9 @@ test("no file left under assets/ is a placeholder or superseded artwork; STG fil
     if (STAGING_ONLY.has(h)) assert.ok(f.startsWith("assets/staging/"), `${f} is STG artwork outside assets/staging/`);
   }
 });
+
+test("the notification icon is gated like every other artwork file", () => {
+  const cfg = { icon: "./assets/icon.png", plugins: [["expo-notifications", { icon: "./assets/notification-icon.png", defaultChannel: "games" }]] };
+  assert.deepEqual(artworkOf(cfg).map(([l]) => l), ["icon", "expo-notifications.icon"]);
+  assert.deepEqual(artworkOf({ icon: "./assets/icon.png", plugins: [["expo-notifications", { defaultChannel: "games" }]] }).map(([l]) => l), ["icon"]);
+});

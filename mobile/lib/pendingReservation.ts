@@ -3,7 +3,9 @@ import { ChunkedSecureStore } from "./secureStorage";
 import { recoverFromAuthFailure } from "./authRecovery";
 import { supabase } from "./supabase";
 import { withLookupFault, withReserveFault } from "./testFaults";
-import { CALL_TIMEOUT_MS, RESERVE_ATTEMPTS, RESERVE_WAITS_MS, findByToken, newAttempt, reserve, type Attempt, type Lookup, type ReserveResult } from "./reserve";
+import { CALL_TIMEOUT_MS, RESERVE_ATTEMPTS, RESERVE_WAITS_MS, findByToken, newAttempt, reserve, type Attempt, type Expect, type Lookup, type ReserveResult } from "./reserve";
+import { sameQuote, type Quote } from "./quote";
+import { unverifiedBookings } from "./unverifiedBookings";
 
 /**
  * The player's one unresolved reservation, kept until the database says what became of it.
@@ -38,6 +40,13 @@ export type Selection = {
   start: string;
   minutes: number;
   price: number | null;
+  /** P0 price acceptance: the online booking fee shown (fee_online clubs); null where no fee is shown (pay at the club). */
+  fee?: number | null;
+  /**
+   * The authoritative quote the player accepted (booking_quote, 0130): sent unchanged with every send of this attempt
+   * and stored with it, so a retry after a lost answer carries the same quote. Without it nothing is sent.
+   */
+  quote?: Quote | null;
 };
 
 /**
@@ -58,6 +67,8 @@ export const MESSAGES = {
   blocked: "Your earlier booking isn't confirmed yet. Nothing else can be reserved until we know.",
   notSaved: "Your phone couldn't save this reservation safely, so nothing was sent. Try again. If it keeps happening, restart the app.",
   signIn: "Your sign-in expired before we could confirm this booking. Sign in again and we'll check it straight away.",
+  // P0 (7 Dec): the database refused a new hold because another payment of this player may still take money (0130)
+  paymentInProgress: "A payment for another booking is still being checked, so nothing was reserved. Open your bookings and check that payment first, to avoid paying twice.",
 } as const;
 
 /**
@@ -97,7 +108,9 @@ export type Stored = {
 
 export type Outcome =
   | { kind: "booked"; userId: string; sel: Selection; bookingId: string; status: string }
-  | { kind: "not-booked"; userId: string; sel: Selection; message: string };
+  | { kind: "not-booked"; userId: string; sel: Selection; message: string }
+  /** P0: the database refused because the price changed; nothing was booked. The player is asked again at `now`. */
+  | { kind: "price-changed"; userId: string; sel: Selection; now: Quote };
 
 export type State = {
   userId: string | null; // who is signed in now
@@ -125,15 +138,17 @@ export type Deps = {
    * Reads `owner`'s own booking for the token, as `owner`: with owner's token and filtered to owner's bookings
    * (review of #197, round 4). When the stored session is not owner's, nothing is read: { kind: "not-asked" }.
    */
-  lookup: (token: string, owner: string) => Promise<Lookup | NotAsked>;
+  lookup: (token: string, owner: string, expect?: Expect) => Promise<Lookup | NotAsked>;
   newAttempt: (a: Omit<Attempt, "token">) => Attempt;
   isOnline: () => boolean;
   now: () => number;
   /** The session was rejected: sign out on this phone and open sign-in. The attempt stays stored. */
   onAuthLost: () => void;
+  /** WS2: record a recovered booking that could not be verified (per account, kept across restarts). */
+  markUnverified?: (userId: string, bookingId: string, expect: Expect) => Promise<void>;
 };
 
-const toAttempt = (p: Stored): Attempt => ({ token: p.token, mode: p.mode, clubId: p.clubId, courtId: p.courtId, start: new Date(p.start), end: new Date(p.end) });
+const toAttempt = (p: Stored): Attempt => ({ token: p.token, mode: p.mode, clubId: p.clubId, courtId: p.courtId, start: new Date(p.start), end: new Date(p.end), quote: p.sel.quote ?? null });
 
 function parse(raw: string | null): Stored | null {
   if (!raw) return null;
@@ -252,9 +267,11 @@ export class PendingReservations {
       return "offline";
     }
     const start = new Date(sel.start);
-    const attempt = this.retry && this.retry.key === sel.key
+    // the same token again only with the same accepted quote (a retry of what may have committed); otherwise a new attempt
+    const attempt = this.retry && this.retry.key === sel.key && this.retry.attempt.quote && sel.quote && sameQuote(this.retry.attempt.quote, sel.quote)
       ? this.retry.attempt
-      : this.deps.newAttempt({ mode: sel.mode, clubId: sel.clubId, courtId: sel.courtId, start, end: new Date(start.getTime() + sel.minutes * 60_000) });
+      // P0: the quote the player accepted travels with the attempt and is checked inside the reservation transaction
+      : this.deps.newAttempt({ mode: sel.mode, clubId: sel.clubId, courtId: sel.courtId, start, end: new Date(start.getTime() + sel.minutes * 60_000), quote: sel.quote ?? null });
     const pending: Stored = {
       v: 1, userId: o.userId, sel, token: attempt.token, mode: attempt.mode, clubId: attempt.clubId, courtId: attempt.courtId,
       start: attempt.start.toISOString(), end: attempt.end.toISOString(),
@@ -291,9 +308,19 @@ export class PendingReservations {
       await this.settle(o, pending, { kind: "booked", userId: o.userId, sel, bookingId: r.value.bookingId, status: r.value.confirmed ? "confirmed" : "pending" });
       return "sent";
     }
+    if (r.kind === "ended") {
+      // a replayed token whose booking has since ended: open it; it shows its real state (never "booked")
+      await this.settle(o, pending, { kind: "booked", userId: o.userId, sel, bookingId: r.bookingId, status: "ended" });
+      return "sent";
+    }
+    if (r.kind === "price_changed") {
+      if (this.live(o)) this.retry = null; // nothing was written; accepting the new price is a new attempt
+      await this.settle(o, pending, { kind: "price-changed", userId: o.userId, sel, now: r.quote });
+      return "sent";
+    }
     if (r.kind === "refused") {
       if (this.live(o)) this.retry = null; // the database said no; a new tap is a new attempt
-      await this.settle(o, pending, { kind: "not-booked", userId: o.userId, sel, message: r.failure.message });
+      await this.settle(o, pending, { kind: "not-booked", userId: o.userId, sel, message: r.failure.reason === "other_payment_unresolved" ? MESSAGES.paymentInProgress : r.failure.message });
       return "sent";
     }
     // No answer: the booking may exist. The stored record keeps the later quiet time (if it is still this attempt's);
@@ -323,7 +350,8 @@ export class PendingReservations {
     this.set({ phase: "checking", note: MESSAGES.checking });
     // The read goes out only as the attempt's owner (review of #197, round 4): "not booked" can only ever come from
     // the owner's own bookings, read with the owner's own token.
-    const r = await this.deps.lookup(p.token, o.userId);
+    const expect: Expect = { clubId: p.clubId, courtId: p.sel.courtId, start: p.start, end: p.end, quote: p.sel.quote ?? null };
+    const r = await this.deps.lookup(p.token, o.userId, expect);
     this.release(o);
     // Another epoch, or another attempt by now: this answer is not applied (the record stays for its owner).
     if (!this.live(o) || this.mine()?.token !== p.token) return;
@@ -333,6 +361,11 @@ export class PendingReservations {
       return this.schedule(o, RECHECK_MS);
     }
     if (r.kind === "found") {
+      // WS2 (8 Dec): a booking found but not verified is recorded for this account BEFORE the attempt record goes, so
+      // every way back to payment (Bookings, a deep link, payment-return, a restart) still knows (lib/unverifiedBookings).
+      if (r.status === "unverified" && this.deps.markUnverified) {
+        try { await this.deps.markUnverified(p.userId, r.bookingId, expect); } catch { /* the screen's own flag still holds; the payment screen re-checks the fee */ }
+      }
       return this.settle(o, p, { kind: "booked", userId: p.userId, sel: p.sel, bookingId: r.bookingId, status: r.status });
     }
     const now = this.deps.now();
@@ -357,7 +390,7 @@ export class PendingReservations {
   dismiss(clubId: string) {
     const { outcome, notice } = this.state;
     const patch: Partial<State> = {};
-    if (outcome?.kind === "not-booked" && outcome.sel.clubId === clubId) patch.outcome = null;
+    if ((outcome?.kind === "not-booked" || outcome?.kind === "price-changed") && outcome.sel.clubId === clubId) patch.outcome = null;
     if (notice?.clubId === clubId) patch.notice = null;
     if (Object.keys(patch).length) this.set(patch);
   }
@@ -445,12 +478,12 @@ export class PendingReservations {
  */
 export function ownerBoundLookup(
   session: () => Promise<Authorized | null>,
-  find: (token: string, auth: Authorized) => Promise<Lookup>,
-): (token: string, owner: string) => Promise<Lookup | NotAsked> {
-  return async (token, owner) => {
+  find: (token: string, auth: Authorized, expect?: Expect) => Promise<Lookup>,
+): (token: string, owner: string, expect?: Expect) => Promise<Lookup | NotAsked> {
+  return async (token, owner, expect) => {
     const auth = await session().catch(() => null);
     if (!auth || auth.userId !== owner || !auth.token) return { kind: "not-asked" };
-    return find(token, auth);
+    return find(token, auth, expect);
   };
 }
 
@@ -464,11 +497,12 @@ export const realDeps: Deps = {
   // Test builds can drop connections on purpose (Profile → Test tools); production passes straight through.
   reserve: (a, auth) => withReserveFault((x) => reserve(x, { auth }), a),
   session: realSession,
-  lookup: (token, owner) => ownerBoundLookup(realSession, (t, auth) => withLookupFault((x) => findByToken(x, auth), t))(token, owner),
+  lookup: (token, owner, expect) => ownerBoundLookup(realSession, (t, auth, e) => withLookupFault((x) => findByToken(x, auth, e), t))(token, owner, expect),
   newAttempt,
   isOnline: () => connectivity.reachableNow(), // strict: never waits for the display's foreground grace
   now: () => Date.now(),
   onAuthLost: () => { void recoverFromAuthFailure(); },
+  markUnverified: (userId, bookingId, expect) => unverifiedBookings().mark(userId, bookingId, expect),
 };
 
 let store = new PendingReservations(realDeps);
