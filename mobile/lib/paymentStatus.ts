@@ -22,7 +22,7 @@ export function paymentRow(read: PaymentRead, payment: { status: string; total_u
   // The earlier explanation ("Refund due", "not confirmed yet") stays, with the warning after it (review, 2 Dec).
   if (read === "stale") {
     const was = paymentRow("ready", payment, amounts);
-    return { ...was, note: [was.note, `couldn't refresh · as of ${asOf ?? "earlier"}`].filter(Boolean).join(" · "), retry: true };
+    return { ...was, note: [was.note, `couldn't refresh · updated ${asOf ?? "earlier"}`].filter(Boolean).join(" · "), retry: true };
   }
   // missing, pending, failed and expired describe CourtBook's record only: they never claim that no money was charged (#147 review)
   if (!payment) return { label: "Payment", value: "No payment on record" };

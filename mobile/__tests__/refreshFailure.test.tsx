@@ -55,7 +55,7 @@ describe("Bookings tab", () => {
     await act(async () => { await qc.refetchQueries({ queryKey: ["my-agenda"] }); });
     // React Query tells the screen on its next tick: wait for what the player should see, then check the rest
     const note = await screen.findByTestId("stale-note");
-    expect(note.props.children).toMatch(/^Couldn't refresh · bookings as of \d\d:\d\d$/);
+    expect(note.props.children).toMatch(/^Couldn't refresh · bookings updated (less than a minute ago|\d+ minutes? ago|at \d\d:\d\d( Beirut time)?)$/);
     expect(screen.getByText("Batroun Padel Club")).toBeTruthy();          // not replaced by an error page
     expect(screen.queryByText("Try again")).toBeNull();
 
@@ -100,7 +100,7 @@ describe("Booking page", () => {
     expect(await screen.findByText("Batroun Padel Club")).toBeTruthy();
     await act(async () => { await qc.refetchQueries({ queryKey: ["booking", "b1"] }); });
     const note = await screen.findByTestId("stale-note");
-    expect(note.props.children).toMatch(/^Couldn't refresh · booking as of \d\d:\d\d$/);
+    expect(note.props.children).toMatch(/^Couldn't refresh · booking updated (less than a minute ago|\d+ minutes? ago|at \d\d:\d\d( Beirut time)?)$/);
     expect(screen.getByText("Batroun Padel Club")).toBeTruthy();
     expect(screen.getByText("Cancel booking")).toBeTruthy();
     expect(screen.queryByText("Try again")).toBeNull();

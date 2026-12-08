@@ -32,6 +32,7 @@ import { APP_NAME } from "../../lib/brand";
 import { useUnverifiedMark } from "../../lib/useUnverifiedMark";
 import { matchesExpect } from "../../lib/reserve";
 import { bookingCancelRow } from "../../lib/cancellationText";
+import { deviceTimeZone, updatedPhrase } from "../../lib/timeLabels";
 
 /**
  * One of the player's bookings: the confirmation right after reserving (?new=1) and the detail
@@ -140,7 +141,7 @@ export default function Booking() {
   }
 
   // Not current: said once. While a cancellation is unresolved its own message says more, so this stays quiet.
-  const stale = q.isError && cancel.phase === "idle" && !cancel.problem ? `Couldn't refresh · booking as of ${clock(q.dataUpdatedAt)}` : null;
+  const stale = q.isError && cancel.phase === "idle" && !cancel.problem ? `Couldn't refresh · booking updated ${updatedPhrase(q.dataUpdatedAt, Date.now(), deviceTimeZone())}` : null;
 
   const statusLine =
     b.status === "cancelled" ? "Cancelled" : b.status === "no_show" ? "Marked as a no-show"
@@ -150,7 +151,7 @@ export default function Booking() {
   const refunds = pay.data
     ? refundRows(moneyQ.isError || (moneyQ.isPending && moneyQ.fetchStatus === "paused") ? "failed" : moneyQ.isPending ? "loading" : "ready", moneyQ.data)
     : [];
-  const { retry: payRetry, ...paid } = paymentRow(payRead, pay.data, { court: price, fee: Number(b.fee_usd ?? 0) }, clock(pay.dataUpdatedAt));
+  const { retry: payRetry, ...paid } = paymentRow(payRead, pay.data, { court: price, fee: Number(b.fee_usd ?? 0) }, updatedPhrase(pay.dataUpdatedAt, Date.now(), deviceTimeZone()));
 
   return (
     // The last line must clear the phone's navigation bar (Android draws the app behind it).
@@ -281,8 +282,3 @@ const styles = StyleSheet.create({
   cancelBox: { gap: 6, marginTop: space.md, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color.line, borderRadius: radius.md },
 });
 
-/** "HH:MM" of a past successful read, on the phone's clock (as the Games list's "games as of"). */
-function clock(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}

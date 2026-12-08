@@ -15,7 +15,7 @@ describe("describeFreshness", () => {
   it("never claims a refresh happened when the last one failed", () => {
     const r = f({ now: T + 2_000, failedSinceSuccess: true });
     expect(r.tone).toBe("failed");
-    expect(r.text).toMatch(/^Couldn't refresh · times as of \d\d:\d\d$/);
+    expect(r.text).toMatch(/^Couldn't refresh · times updated (less than a minute ago|\d+ minutes? ago|at \d\d:\d\d( Beirut time)?)$/);
     expect(r.text).not.toMatch(/just now/);
   });
 
@@ -37,7 +37,7 @@ describe("describeFreshness offline", () => {
     for (const now of [T, T + 30_000, T + 3 * 60_000, T + 6 * 60_000]) {
       const r = f({ now, offline: true });
       expect(r.tone).toBe("stale");
-      expect(r.text).toMatch(/^Offline · times as of \d\d:\d\d$/);
+      expect(r.text).toMatch(/^Offline · times updated (less than a minute ago|\d+ minutes? ago|at \d\d:\d\d( Beirut time)?)$/);
       expect(r.text).not.toMatch(/Checked|pull to refresh/);
     }
   });

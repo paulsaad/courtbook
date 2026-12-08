@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { describeFreshness } from "../lib/freshness";
@@ -15,7 +15,9 @@ export function Freshness({ lastSuccessAt, fetching, failedSinceSuccess }: { las
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 5000);
-    return () => clearInterval(id);
+    // back in front after a while: the words age at once, not 5 s later (resume)
+    const sub = AppState.addEventListener("change", (s) => { if (s === "active") setNow(Date.now()); });
+    return () => { clearInterval(id); sub.remove(); };
   }, []);
   const f = describeFreshness({ lastSuccessAt, now, fetching, failedSinceSuccess, offline: !online });
   const tint = f.tone === "ok" ? color.cedarDeep : f.tone === "failed" ? color.danger : color.muted;

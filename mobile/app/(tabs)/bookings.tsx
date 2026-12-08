@@ -15,6 +15,7 @@ import { Segmented } from "../../components/Segmented";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { color, font, radius, space } from "../../lib/theme";
+import { deviceTimeZone, updatedPhrase } from "../../lib/timeLabels";
 
 type View_ = "upcoming" | "past";
 type Filter = "all" | "booking" | "match";
@@ -58,7 +59,7 @@ export default function Bookings() {
   // Only a first load that failed is an error page. A refresh that fails keeps the list the player already has
   // (React Query keeps the data) and says it is not current, as Games does (overnight audit, 30 Nov).
   if (q.isError && !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  const stale = q.isError ? `Couldn't refresh · bookings as of ${clock(q.dataUpdatedAt)}` : null;
+  const stale = q.isError ? `Couldn't refresh · bookings updated ${updatedPhrase(q.dataUpdatedAt, Date.now(), deviceTimeZone())}` : null;
 
   const { upcoming, past } = splitAgenda(q.data.filter((r) => filter === "all" || r.kind === filter));
   const shown = view === "upcoming" ? upcoming : past;
@@ -181,8 +182,3 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: font.semibold, fontSize: 12, textAlign: "center" },
 });
 
-/** "HH:MM" of a past successful read, on the phone's clock (as the Games list's "games as of"). */
-function clock(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
