@@ -134,3 +134,22 @@ cd mobile && node scripts/release-manifest.mjs verify <path>/manifest-080-c7.jso
 ```
 
 Not done (each needs its own authorization): Main's staging migration, EAS staging build, staging fixtures, device sitting. Nothing built, published, deployed or migrated.
+
+---
+
+## Successor to candidate 7 (#381 CI findings), qualified 8 Dec night. NOT cut; needs Paul's authorization
+
+Candidate 7 `cand/080-app-7` `4cc1d65a` is preserved as cut.
+
+| Item | Value |
+|---|---|
+| Successor (CI evidence) | #384 `cand/080-successor` `56c55b2fbfa8007bd9c7d45f1529719ed7c2ea26`, tree `c57b957ea4d49c1b75a25106b5221f03d5c05731` |
+| Content | candidate 7, plus the phone `src` half (`be8a159a`), plus the CI `pg` driver (`4b0c2d51`), plus `mobile/` from `app/080-p0j` `eed139f3` (mobile tree `8222dbcd`) |
+| Pair | backend `46b92d9b`, native `eed139f3` |
+| Native changes vs candidate 7 | `shared/types.ts` (the #374 messages `update_required` and `other_payment_unresolved`), `check-shared.sh` (reports every difference), layout harness on the 0129 contract, and `check-pending` counting `reserve_quoted` |
+| Native fingerprint | `f9a193d7…`, unchanged from candidate 7 (JavaScript and test files only) |
+| GitHub checks at `56c55b2f` | all success: web ×2, checks ×2, layout ×2, stage-compat ×3, credentials, browser-journeys, database-regression, Vercel |
+| Integration (080t) with trial manifest | all PASS or CAUGHT; manifest row PASS (`evidence/integrate-successor-56c55b2f-8-dec.txt`) |
+| Stage-compat / release excludes | 0 missing, 0 regression / PASS |
+
+The trial manifest is not the release manifest. That one is generated and committed only after the cut is authorized.
