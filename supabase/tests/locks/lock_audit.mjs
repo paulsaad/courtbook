@@ -381,6 +381,27 @@ if (process.env.INJECT !== "0") {
   }
   noDeadlock(S); await invariants(S);
 }
+// 9b. the stamp of a new attempt (WS6 seed 42): its transaction begins BEFORE the provider's failure of the previous
+//     attempt is recorded, waits for the payment while that is recorded, then starts attempt 2. created_at must be the
+//     moment it was decided (after the resolution), or the history reads as two unresolved attempts at once.
+{
+  const S = "L09b attempt stamped after the resolution it waited for";
+  const court = await newCourt();
+  const h = await reserveSolo(P1, court); const a1 = await attemptSolo(P1, h.payment);
+  const sStart = await session(P1);                                     // begins now (now() of this transaction)
+  await sleep(50);
+  const sFail = await session("service");
+  const rf = await sFail.run("select record_attempt_result($1, 'failed') as r", [a1]);   // holds the payment row
+  const pStart = sStart.run("select attempt_id from start_payment_attempt($1,$2)", [h.payment, uuid()]);   // waits
+  await sleep(250);
+  await sFail.end();
+  const rs = await pStart; await sStart.end();
+  note(S, "window", [rf, rs]);
+  const t = (await q("select a2.created_at > a1.provider_final_at as later from payment_attempts a1, payment_attempts a2 where a1.id = $1 and a2.id = $2", [a1, rs.ok ? rs.rows[0].attempt_id : a1]))[0];
+  rep(`${S}: attempt 2 made, stamped after attempt 1's resolution (${short(rf)} | ${short(rs)})`, rf.ok && rs.ok && t?.later === true, JSON.stringify(t));
+  await clean();
+  await invariants(S);
+}
 // 10. concurrent reconciliation workers: two sweeps record the same provider success; and the callback with them
 {
   const S = "L10 concurrent reconciliation workers";

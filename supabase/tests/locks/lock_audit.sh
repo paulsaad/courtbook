@@ -20,5 +20,12 @@ if [ "${CONTROL:-}" = norecheck ]; then
   echo "$def" | awk '/if deletion_requested\(v_player\)/ { if (++k == 2) next } { print }' | $PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null || exit 2
   echo "CONTROL: start_payment_attempt without the recheck under the player lock"
 fi
+# CONTROL=nowstamp: attempts stamped with the transaction's start (now()) instead of the moment decided: L09b must FAIL
+if [ "${CONTROL:-}" = nowstamp ]; then
+  def=$($PSQL -At -d $DB -c "select pg_get_functiondef('public.start_payment_attempt(uuid,uuid)'::regprocedure)")
+  echo "$def" | grep -q "b.hold_expires_at, clock_timestamp())" || { echo "CONTROL nowstamp: stamp not found"; exit 2; }
+  echo "$def" | sed 's/b.hold_expires_at, clock_timestamp())/b.hold_expires_at, now())/' | $PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null || exit 2
+  echo "CONTROL: start_payment_attempt stamps attempts with now()"
+fi
 sudo -u postgres env SIMS="${SIMS:-6}" INJECT="${INJECT:-1}" LOG="${LOG:-}" PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" \
   DB="postgresql:///$DB?host=/var/run/postgresql" node supabase/tests/locks/lock_audit.mjs

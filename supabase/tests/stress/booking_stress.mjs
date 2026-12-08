@@ -82,8 +82,8 @@ async function call(c, who, sql, args) {
 const classify = (r) => (r.ok ? "done" : ["P0001", "23P01"].includes(r.code) ? "refused" : "UNEXPECTED");
 const reserveSql = "select reserve_quoted($1,$2,$3,$4,booking_quote($1,$2,$3)) as r";
 
-async function runOp(c, o) {
-  const s0 = await slotAt(o.day, o.startMin), e0 = await slotAt(o.day, o.startMin + o.mins);
+async function runOp(c, o, L) {
+  const s0 = await L.slotAt(o.day, o.startMin), e0 = await L.slotAt(o.day, o.startMin + o.mins);
   switch (o.kind) {
     case "reserve": case "reserve_compete": {
       if (o.kind === "reserve_compete") {   // a second player for the same slot, at the same instant
@@ -97,29 +97,29 @@ async function runOp(c, o) {
     case "walkin": return [await call(c, o.staff, "select staff_book_req($1,$2,$3,$4,'Walk-in','+96170000000',$5) as r", [o.club, o.court, s0, e0, o.token])];
     case "block": return [await call(c, o.staff, "select staff_block($1,$2,$3,$4,'stress') as r", [o.club, o.court, s0, e0])];
     case "move": {
-      const b = (await q("select id, court_id, start_at, end_at from bookings where club_id = $1 and status = 'confirmed' and start_at > now() order by md5(id::text || $2) limit 1", [o.club, o.token]))[0];
+      const b = (await L.q("select id, court_id, start_at, end_at from bookings where club_id = $1 and status = 'confirmed' and start_at > now() order by md5(id::text || $2) limit 1", [o.club, o.token]))[0];
       if (!b) return [{ ok: true, rows: [], skipped: true }];
-      const qp = await one("select (booking_quote($1,$2,$3))->>'court_price'", [o.court, s0, e0]).catch(() => null);
+      const qp = await L.one("select (booking_quote($1,$2,$3))->>'court_price'", [o.court, s0, e0]).catch(() => null);
       return [await call(c, o.staff, "select move_booking_priced($1,$2,$3,$4,$5,$6,$7,$8) as r", [b.id, o.court, s0, e0, qp, b.court_id, b.start_at, b.end_at])];
     }
     case "player_cancel": {
-      const b = (await q("select id, status from bookings where player_id = $1 and status in ('confirmed','pending') order by md5(id::text || $2) limit 1", [o.player, o.token]))[0];
+      const b = (await L.q("select id, status from bookings where player_id = $1 and status in ('confirmed','pending') order by md5(id::text || $2) limit 1", [o.player, o.token]))[0];
       if (!b) return [{ ok: true, rows: [], skipped: true }];
       return [await call(c, o.player, b.status === "pending" ? "select release_hold($1) as r" : "select cancel_booking($1)", [b.id])];
     }
     case "staff_cancel": {
-      const b = (await q("select id from bookings where club_id = $1 and status = 'confirmed' and start_at > now() order by md5(id::text || $2) limit 1", [o.club, o.token]))[0];
+      const b = (await L.q("select id from bookings where club_id = $1 and status = 'confirmed' and start_at > now() order by md5(id::text || $2) limit 1", [o.club, o.token]))[0];
       if (!b) return [{ ok: true, rows: [], skipped: true }];
       return [await call(c, o.staff, "select club_cancel_booking($1, $2)", [b.id, o.r < 0.5])];
     }
     case "expire": {
-      const b = (await q("select id, court_id from bookings where status = 'pending' order by md5(id::text || $1) limit 1", [o.token]))[0];
+      const b = (await L.q("select id, court_id from bookings where status = 'pending' order by md5(id::text || $1) limit 1", [o.token]))[0];
       if (!b) return [{ ok: true, rows: [], skipped: true }];
-      await q("update bookings set hold_expires_at = now() - interval '1 second' where id = $1 and status = 'pending'", [b.id]);
+      await L.q("update bookings set hold_expires_at = now() - interval '1 second' where id = $1 and status = 'pending'", [b.id]);
       return [await call(c, "service", "select expire_stale_holds($1)", [b.court_id])];
     }
     case "pay_success": case "pay_unknown": {
-      const p = (await q("select p.id, p.profile_id from payments p join bookings b on b.id = p.booking_id where p.status = 'pending' and b.status = 'pending' and p.kind = 'fee_only' order by md5(p.id::text || $1) limit 1", [o.token]))[0];
+      const p = (await L.q("select p.id, p.profile_id from payments p join bookings b on b.id = p.booking_id where p.status = 'pending' and b.status = 'pending' and p.kind = 'fee_only' order by md5(p.id::text || $1) limit 1", [o.token]))[0];
       if (!p) return [{ ok: true, rows: [], skipped: true }];
       const a = await call(c, p.profile_id, "select attempt_id from start_payment_attempt($1,$2)", [p.id, o.token]);
       if (!a.ok) return [a];
@@ -129,7 +129,7 @@ async function runOp(c, o) {
       return [a, r];
     }
     case "late_callback": {
-      const a = (await q("select id from payment_attempts where provider_final_at is null order by md5(id::text || $1) limit 1", [o.token]))[0];
+      const a = (await L.q("select id from payment_attempts where provider_final_at is null order by md5(id::text || $1) limit 1", [o.token]))[0];
       if (!a) return [{ ok: true, rows: [], skipped: true }];
       return [await call(c, "service", "select record_attempt_result($1,'succeeded',$2,1,'USD') as r", [a.id, o.ref])];
     }
@@ -137,13 +137,13 @@ async function runOp(c, o) {
       if (o.club !== FEE || !RULES.length) return [{ ok: true, rows: [], skipped: true }];
       return [await call(c, o.staff, "update price_rules set price_usd = greatest(5, price_usd + $2) where id = $1", [pick(RULES), o.r < 0.5 ? 1 : -1])];
     }
-    case "club_close": return [await call(c, o.staff, "select close_club($1,$2,$3,'stress closure') as r", [o.club, s0, await slotAt(o.day, o.startMin + 30)])];
+    case "club_close": return [await call(c, o.staff, "select close_club($1,$2,$3,'stress closure') as r", [o.club, s0, await L.slotAt(o.day, o.startMin + 30)])];
     case "court_toggle": return [await call(c, o.staff, "update courts set active = not active where id = $1", [o.court])];
     case "dup_token": {
       // the token of an earlier reservation, sent again with another slot: never a second booking under one token
-      const prev = (await q("select client_token, id from bookings where client_token is not null and player_id is not null order by md5(id::text || $1) limit 1", [o.token]))[0];
+      const prev = (await L.q("select client_token, id from bookings where client_token is not null and player_id is not null order by md5(id::text || $1) limit 1", [o.token]))[0];
       if (!prev) return [{ ok: true, rows: [], skipped: true }];
-      const owner = await one("select player_id from bookings where id = $1", [prev.id]);
+      const owner = await L.one("select player_id from bookings where id = $1", [prev.id]);
       const r = await call(c, owner, reserveSql, [o.court, s0, e0, prev.client_token]);
       tokens.dupes.push({ token: prev.client_token, first: prev.id, answer: r.ok ? r.rows[0].r : null });
       return [r];
@@ -154,7 +154,7 @@ async function runOp(c, o) {
       const pid = (await ci.query("select pg_backend_pid() p")).rows[0].p;
       await ci.query("begin"); await asWho(ci, o.player);
       try { await ci.query(reserveSql, [o.court, s0, e0, o.token]); } catch {}
-      await q("select pg_terminate_backend($1)", [pid]).catch(() => {});
+      await L.q("select pg_terminate_backend($1)", [pid]).catch(() => {});
       await ci.end().catch(() => {});
       tokens.interrupted.push(o.token);
       return [{ ok: true, rows: [] }];
@@ -174,14 +174,19 @@ function sUuidFrom(t) { return t.slice(0, 24) + t.slice(24).split("").reverse().
 let next = 0;
 async function worker() {
   const c = new Client({ connectionString: DB }); await c.connect();
+  // this worker's own owner connection for lookups (one shared client would queue every worker behind it)
+  const lc = new Client({ connectionString: DB }); await lc.connect();
+  const L = { q: async (sql, args = []) => (await lc.query(sql, args)).rows };
+  L.one = async (sql, args = []) => Object.values((await L.q(sql, args))[0] ?? {})[0];
+  L.slotAt = async (day, minutes) => L.one(`select ((current_date + ${day})::timestamp + make_interval(mins => $1)) at time zone 'Asia/Beirut'`, [minutes]);
   for (;;) {
     const i = next++; if (i >= ops.length) break;
     const o = ops[i]; const st = Date.now();
     let rs;
-    try { rs = await runOp(c, o); } catch (e) { rs = [{ ok: false, code: e.code ?? "HARNESS", msg: e.message }]; }
+    try { rs = await runOp(c, o, L); } catch (e) { rs = [{ ok: false, code: e.code ?? "HARNESS", msg: e.message }]; }
     for (const r of rs) results.push({ i, kind: o.kind, outcome: r.skipped ? "skipped" : classify(r), code: r.code ?? null, msg: r.ok ? null : (r.msg ?? "").slice(0, 120), ms: Date.now() - st });
   }
-  await c.end();
+  await c.end(); await lc.end();
 }
 await Promise.all(Array.from({ length: WORKERS }, worker));
 const elapsed = Date.now() - t0;

@@ -290,8 +290,12 @@ begin
   if payment_state_for(v_player, p.id)->>'state' <> 'clear' then raise exception 'other_payment_unresolved'; end if;
 
   -- 0109 (M1): the attempt keeps the deadline it was started under; a hold extended later never stretches it
-  insert into payment_attempts (payment_id, club_id, attempt_no, request_key, provider, amount_usd, currency, hold_deadline)
-  values (p.id, p.club_id, v_n + 1, p_request, p.provider, p.total_usd, p.currency, b.hold_expires_at)
+  -- 9 Dec (WS6 stress, seed 42): created_at is the moment the attempt was decided, under the locks above
+  -- (clock_timestamp), not the start of this transaction (now()). A start that waited for the lock while another
+  -- transaction resolved the earlier attempt would otherwise carry a time BEFORE that resolution, and every later
+  -- reading of the order (the finance check's rule S/P history, the 24-hour window) would see an overlap that never was.
+  insert into payment_attempts (payment_id, club_id, attempt_no, request_key, provider, amount_usd, currency, hold_deadline, created_at)
+  values (p.id, p.club_id, v_n + 1, p_request, p.provider, p.total_usd, p.currency, b.hold_expires_at, clock_timestamp())
   returning * into a;
   return query select a.id, a.attempt_no, a.provider, a.amount_usd, a.currency, a.status, a.session_url, b.hold_expires_at, false;
 end $$;
