@@ -20,13 +20,19 @@ docs branch into `int/080-r` before the cut would move #374's head; do not, unle
 
 Real online payments are off. The review fixes in `bfcdbc13` (a stored page re-checked, one status snapshot) are mandatory before online payment activation. In the pilot they change no screen.
 
-## 0a. Open before merge M (found 8 Dec night, CI on #381)
+## 0a. Corrected successor (8 Dec night; replaces the open items found on #381)
 
-- **Shared copies:** the integrated tree fails `check:shared` in two files, in opposite directions.
-  - `phone.ts`: Aux's Arabic-Indic digits (`c6678ec4`) are not in #374's `src/lib`. Main's proposal is `fix/080-phone-shared` `b5890f7c`, shown green on that check in #382. It changes the website only and needs Paul's decision, because the backend is frozen.
-  - `types.ts`: two `ERRORS` entries from #374 (`update_required`, `other_payment_unresolved`) are not in #377's `mobile/shared`. Aux decides; a native change would change the cut sentence.
-- **Layout check:** `layout` (`check-panel.mjs`, waiting for the 21:00 tile) fails on #377's own head and on #381. It passes with #374's older `mobile/`. Aux diagnoses.
-- **Fixed in #380:** `browser-journeys` was red on #374 because `push_api.sh` could not find the `pg` driver (after every journey passed). It is green on #380 and #381.
+Candidate 7 (`cand/080-app-7` `4cc1d65a`) is preserved unchanged. Proposed successor pair, **every GitHub check green on
+draft #384** (`cand/080-successor` `7ebd0a13`, tree `12158c31`): candidate 7 + three commits.
+
+| | Revision | Change from candidate 7 |
+|---|---|---|
+| Backend | `fix/080-phone-shared` **`46b92d9b`** | `src/lib/phone.ts` + test from Aux's `c6678ec4`, byte for byte (Paul approved); `browser-journeys` installs the `pg` driver for `push_api.sh` (CI wiring). `supabase/` unchanged; migration fingerprints unchanged |
+| Native | `app/080-p0j` **`d1d5030d`** (mobile tree `3e21106e`) | Aux: `shared/types.ts` parity, `check-shared.sh` reports every difference, layout harness on the 0129 club page |
+
+To be done before it replaces candidate 7: Aux's qualification and manifest on #384's tree, a new cut sentence naming
+the successor, and Paul's authorization. Until then the pair named in §0 and candidate 7 stand. Merge M (§3) then uses
+#384's tree plus #380, not #381.
 
 ## 1. Expected migration fingerprints (sha256, first 16; unchanged since `5ec5fdbc`, re-checked on `6c7e7190`)
 
