@@ -104,3 +104,33 @@ The order after the cut:
 2. The EAS staging build (a separate authorization).
 3. Main loads the fixtures.
 4. The phone sitting.
+
+---
+
+## Cut record (8 Dec, 21:2x UTC) — authorized by Paul
+
+Authorization: "I authorize cutting MatchSlot 0.8.0 candidate 7 from native `app/080-p0j` at `fb4794c5…` (mobile tree `5aa03c30`) with backend #374 at `6c7e7190`, push OFF, in-app payment OFF, photos paused. Generate and commit the release manifest. No build, OTA, deployment or migration."
+
+| Item | Value |
+|---|---|
+| Candidate branch | `cand/080-app-7` |
+| Candidate commit | `4cc1d65a9ae6c748c8e88cc34ff7aef81524bc16` |
+| Candidate tree | `ac1e96513ac8cfeb9609be800f7218b8624b745b` (identical to the qualified tree) |
+| `mobile/` tree | `5aa03c303c5c1d7efe4768ab0513c780417116f4` |
+| Backend base | #374 `6c7e7190`; `supabase/`, `src/`, `docs/` unchanged by the cut |
+| Backend contract (stage 080t) | `2aaac88a` (migrations byte-identical to `6c7e7190`) |
+| Manifest | `docs/native/release/manifest-080-c7.json` (this branch; kept outside the candidate tree so its HEAD check holds) |
+| Native fingerprint | `f9a193d7365639b9fae1c5a6c9509c276b8f74ce` |
+| Target | profile staging, channel staging, environment development, variant staging |
+| Integration with manifest | all rows PASS or CAUGHT, release-manifest row PASS — `docs/native/evidence/integrate-c7-cut-8-dec.txt` |
+| Post-cut checks on the candidate | clean tree; stage-compat 0 missing / 0 regression; release excludes PASS; manifest verify PASS |
+
+Verify before any build (clean checkout of the candidate):
+
+```
+git checkout cand/080-app-7 && git status --short   # must be empty
+cd mobile && node scripts/release-manifest.mjs verify <path>/manifest-080-c7.json --profile staging --backend-contract 2aaac88a
+# expect: PASS  this is the reviewed candidate 4cc1d65a9ae6 for staging
+```
+
+Not done (each needs its own authorization): Main's staging migration, EAS staging build, staging fixtures, device sitting. Nothing built, published, deployed or migrated.

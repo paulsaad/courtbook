@@ -8,7 +8,7 @@ Nothing here has been run on a physical phone yet.
 
 | # | What | Who | Done when |
 |---|---|---|---|
-| P1 | Candidate 7 cut: `app/080-p0i` `90be1b6d` (mobile tree `64f1c957`) with Main's #374 `2aaac88a` | Aux, on Paul's word | manifest committed |
+| P1 | Candidate 7 cut: `cand/080-app-7` `4cc1d65a` (tree `ac1e9651`, mobile tree `5aa03c30`) from `app/080-p0j` `fb4794c5` with Main's #374 `6c7e7190` (contract `2aaac88a`) | Aux, on Paul's word | DONE 8 Dec — manifest `docs/native/release/manifest-080-c7.json` |
 | P2 | EAS **staging** build of candidate 7, both platforms, internal distribution. **App version 0.8.0**, build number as EAS assigns. No OTA. | Paul | install links |
 | P3 | Staging database at #374's 0123–0135 (0135 `6dde2a6eceffd4bf`), `push_delivery` **off** (0135 default; registration refused while off), the legacy door switched per Main | Main | Main's postcheck PASS |
 | P4 | The fixture request below, loaded 06:00–20:00 Beirut, right before the sitting | Main | the loader prints "verified" |
