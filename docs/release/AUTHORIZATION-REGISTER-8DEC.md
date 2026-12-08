@@ -20,6 +20,14 @@ docs branch into `int/080-r` before the cut would move #374's head; do not, unle
 
 Real online payments are off. The review fixes in `bfcdbc13` (a stored page re-checked, one status snapshot) are mandatory before online payment activation. In the pilot they change no screen.
 
+## 2a. Open before merge M (found 8 Dec night, CI on #381)
+
+- **Shared copies:** the integrated tree fails `check:shared` in two files, in opposite directions.
+  - `phone.ts`: Aux's Arabic-Indic digits (`c6678ec4`) are not in #374's `src/lib`. Main's proposal is `fix/080-phone-shared` `b5890f7c`, shown green on that check in #382. It changes the website only and needs Paul's decision, because the backend is frozen.
+  - `types.ts`: two `ERRORS` entries from #374 (`update_required`, `other_payment_unresolved`) are not in #377's `mobile/shared`. Aux decides; a native change would change the cut sentence.
+- **Layout check:** `layout` (`check-panel.mjs`, waiting for the 21:00 tile) fails on #377's own head and on #381. It passes with #374's older `mobile/`. Aux diagnoses.
+- **Fixed in #380:** `browser-journeys` was red on #374 because `push_api.sh` could not find the `pg` driver (after every journey passed). It is green on #380 and #381.
+
 ## 1. Expected migration fingerprints (sha256, first 16; unchanged since `5ec5fdbc`, re-checked on `6c7e7190`)
 
 | File | sha256 |
@@ -59,7 +67,7 @@ The app needs 0130 to book, and 0132 for the payment-state rules. So candidate 7
 ## 3. Staging, in order (each row: its own authorization; preflight before, postcheck after)
 
 Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Every Staging database run is from
-`int/pilot-26nov-staging` (the only branch `staging-db` allows for this), as for 0.7.0.
+`int/pilot-26nov-staging` (the branch `staging-db` allows), as for 0.7.0, after merge M below.
 
 **Before row 0 (Paul; each its own go; nothing here changes staging):**
 
@@ -67,8 +75,7 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 |---|---|---|---|
 | A | `staging-db` environment secret `STAGING_DEVICE_PASSWORD` (12+ characters; needed only at row 18) | Paul | listed under the environment's secrets, not as a repository secret |
 | B | Temporary `staging-backup` branch rule for `ops/080-staging-preflight` (as on 4 Dec for `ops/staging-backup-keep`); `STAGING_BACKUP_PASSPHRASE` present there (set 4 Dec) | Paul | the rule listed |
-| M1 | Merge #374 into `int/pilot-26nov-staging`, pinned `sha=6c7e7190…` ("M1 merge authorized") | Main | int is an ancestor of `6c7e7190`: new int tree **`0cb50976`**, `git diff 6c7e7190 origin/int/pilot-26nov-staging` empty; push CI green |
-| M2 | Merge #380 (it contains #378) into `int/pilot-26nov-staging` ("M2 merge authorized"; base retargeted to int) | Main | the diff from `6c7e7190` touches only `.github/` and `docs/`: `src`, `supabase/migrations`, `mobile/` byte-identical; push CI green |
+| M | **One merge into `int/pilot-26nov-staging`: #381** (`cand/080-staging-int` `54a4a995`, pinned), after Paul's "int merge authorized" | Main | #381 = the qualified pair tree `ac1e9651` (#374 `6c7e7190` + `mobile/` from #377 `fb4794c5`) + #380 with #378 (`.github/` and `docs/` only); `src`, `supabase/migrations`, `supabase/staged`, `mobile` byte-identical to the pair; int is an ancestor; CI green on #381 at that exact commit; push CI green. **Not yet:** on 8 Dec night #381's mobile `checks` (shared copies: `phone.ts` and `types.ts`) and `layout` are red (see §2a) |
 
 | # | Action | Authorization phrase (typed exactly) | Preflight / postcheck | Must show | Recovery |
 |---|---|---|---|---|---|
