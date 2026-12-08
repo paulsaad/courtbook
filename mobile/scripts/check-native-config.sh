@@ -64,11 +64,12 @@ print(' '.join(sorted(t['NSPrivacyAccessedAPIType'].replace('NSPrivacyAccessedAP
       "$([ "$got" = "DiskSpace:E174.1 FileTimestamp:C617.1 SystemBootTime:35F9.1 UserDefaults:CA92.1 False 0" ] && echo true)" "$got"
     # Collected data (1 Dec): store-package §2, one entry per "Yes" row; L = linked, - = not linked; none tracking,
     # all App Functionality. mobile/__tests__/privacyManifest.test.ts keeps app.json and §2 in step.
+    # 8 Dec (Paul): Device ID collected, NOT linked, App Functionality + Analytics for the push-OFF build.
     collected=$(plist "$priv" | python3 -c "
 import json,sys
 m=json.load(sys.stdin)
 print(' '.join(sorted(t['NSPrivacyCollectedDataType'].replace('NSPrivacyCollectedDataType','')+':'+('L' if t['NSPrivacyCollectedDataTypeLinked'] else '-')+('T' if t['NSPrivacyCollectedDataTypeTracking'] else '')+':'+','.join(p.replace('NSPrivacyCollectedDataTypePurpose','') for p in t['NSPrivacyCollectedDataTypePurposes']) for t in m.get('NSPrivacyCollectedDataTypes',[]))))")
-    want="CoarseLocation:-:AppFunctionality CrashData:-:AppFunctionality CustomerSupport:L:AppFunctionality DeviceID:L:AppFunctionality EmailAddress:L:AppFunctionality EmailsOrTextMessages:L:AppFunctionality Name:L:AppFunctionality OtherDataTypes:L:AppFunctionality OtherUserContent:L:AppFunctionality PhoneNumber:L:AppFunctionality PhotosorVideos:L:AppFunctionality PurchaseHistory:L:AppFunctionality UserID:L:AppFunctionality"
+    want="CoarseLocation:-:AppFunctionality CrashData:-:AppFunctionality CustomerSupport:L:AppFunctionality DeviceID:-:AppFunctionality,Analytics EmailAddress:L:AppFunctionality EmailsOrTextMessages:L:AppFunctionality Name:L:AppFunctionality OtherDataTypes:L:AppFunctionality OtherUserContent:L:AppFunctionality PhoneNumber:L:AppFunctionality PhotosorVideos:L:AppFunctionality PurchaseHistory:L:AppFunctionality UserID:L:AppFunctionality"
     chk "I1 $variant: declares the collected data of store-package §2 (13 types), none for tracking" "$([ "$collected" = "$want" ] && echo true)" "$collected"
   fi
   pkg=$(grep -o 'package="[^"]*"' "$man" | head -1); grep -q 'applicationId' "$d/android/app/build.gradle" && pkg=$(grep -o "applicationId '[^']*'" "$d/android/app/build.gradle")
