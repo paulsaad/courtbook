@@ -73,9 +73,9 @@ The next table gives what each step depends on.
 | 0129 | `0129_availability_api.sql` (58b21fe57054eae9) | 0128 | B | any (falls back) |
 | 0130 | `0130_price_acceptance.sql` (d9eda83114a499e2) | 0129 | B | 0.8.0 |
 | 0132 | `0132_payment_state.sql` (542da5b63ee645df) | 0130 | B | 0.8.0 |
-| 0133 | `0133_legacy_booking_expand.sql` | 0132 | B | 0.7.x keeps booking (door open) |
+| 0133 | `0133_legacy_booking_expand.sql` (9936889a3da9f4b1) | 0132 | B | 0.7.x keeps booking (door open) |
 | 0134 | `0134_lock_order_fixes.sql` (053a6a591cf2b36d) | 0133 | any | any |
-| 0135 | `0135_push_token_possession.sql` (6edf5fd6fe341e61) | 0134 | any | 0.8.0 |
+| 0135 | `0135_push_token_possession.sql` (ac08feef177eb576; changed 9 Dec for R24) | 0134 | any | 0.8.0 |
 | S1 | the switch (no file) | 0133 | B | 0.7.x refused |
 | 0136 | staged | after S1 is accepted | B | 0.8.0 only |
 
