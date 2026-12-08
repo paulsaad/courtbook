@@ -57,7 +57,7 @@ if [ "$OP" = load ]; then
   grep -qvE '^[[:space:]]*(#|$)' "$list" 2>/dev/null || die "no reviewed fixture files are listed ($list is empty): the staging mode of Aux's files is not reviewed yet."
   if [ -n "${FIXTURE_DIR:-}" ]; then cp "$FIXTURE_DIR"/*.sql "$work/"
   else
-    [[ "${FIXTURE_REF:-}" =~ ^[0-9a-f]{40}$ ]] || die "fixture_ref must be the full native commit sha."
+    [[ "${FIXTURE_REF:-}" =~ ^[0-9a-f]{40}$ ]] || die "evidence must be the full native commit sha (40 hex characters)."
     git fetch -q --depth=1 origin "$FIXTURE_REF" || die "cannot fetch $FIXTURE_REF."
     for f in 00-common verify $SCENARIOS; do git show "$FIXTURE_REF:mobile/e2e/device-states/$f.sql" > "$work/$f.sql" || die "missing $f.sql at $FIXTURE_REF."; done
   fi

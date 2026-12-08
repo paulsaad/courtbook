@@ -50,8 +50,8 @@ on:
         type: choice
         options: [unset, active, disabled]
         default: unset
-      fixture_ref:
-        description: "device_fixtures_load only: the FULL native commit whose mobile/e2e/device-states files are loaded; every file must match .github/scripts/device-fixtures/files.sha256 (the reviewed list)"
+      evidence:
+        description: "device_fixtures_load: the FULL native commit whose mobile/e2e/device-states files are loaded (every file must match .github/scripts/device-fixtures/files.sha256, the reviewed list). rel080_preflight: the kept staging backup, as '<backup run id> <sha256 of the kept file>'"
         type: string
         default: ""
       known_gaps:
@@ -744,14 +744,14 @@ jobs:
       # sign-ins are staging email/password accounts (admin API; password from STAGING_DEVICE_PASSWORD; no SMS).
       # Then ONE transaction: guard (marker, 0135, push off, doors closed, fixture phones and emails unused) → every
       # public table locked against writers → fixture rows found; refused if any is linked to a real row → every real
-      # row hashed → fixture rows removed → (load) Aux's reviewed files from fixture_ref, his verify → no link to a real
+      # row hashed → fixture rows removed → (load) Aux's reviewed files from the commit in 'evidence', his verify → no link to a real
       # row and every real row unchanged. Remove then deletes the five accounts and proves no fixture row is left.
       - name: Device fixtures (device_fixtures_check / _load / _remove)
         if: startsWith(inputs.action, 'device_fixtures_')
         env:
           OP: ${{ inputs.action == 'device_fixtures_load' && 'load' || inputs.action == 'device_fixtures_remove' && 'remove' || 'check' }}
           AUTHORIZE: ${{ inputs.authorize }}
-          FIXTURE_REF: ${{ inputs.fixture_ref }}
+          FIXTURE_REF: ${{ inputs.evidence }}
           STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
           STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
           STAGING_DEVICE_PASSWORD: ${{ secrets.STAGING_DEVICE_PASSWORD }}
