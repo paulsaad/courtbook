@@ -41,6 +41,8 @@ export const SAFE_MESSAGES = new Set<string>([
   "CourtBook privacy probe",
   // Google sign-in came back unusable (#196): which case only, never the address, a code or anything about the person
   "Google sign-in: return without a code", "Google sign-in: return to another address",
+  // WS1 (8 Dec): the server answered "awaiting payment" with a succeeded attempt (no ids, no amounts)
+  "Payment status: awaiting payment after a succeeded attempt",
 ]);
 /** Platform messages with no personal content (connection failures). */
 const NETWORK_MESSAGES = new Set(["Network request failed", "Network request timed out", "Aborted", "The operation was aborted.", "Load failed"]);
@@ -102,7 +104,7 @@ export const API_SEGMENTS = new Set([
   // notification read state and the Messages inbox (Main's contract, #199, 5 Dec night)
   "unread_notice_counts", "mark_conversation_read", "mark_notices_read_v", "my_conversations", "conversation_messages",
   // 0.8.0 push (CONTRACT-080 §3): names only, never a token, installation id or secret
-  "register_push_device", "forget_push_device", "push_preferences", "set_push_preferences",
+  "register_push_device", "forget_push_device", "confirm_push_token", "push_preferences", "set_push_preferences",
   // M1 (0.8.0, CONTRACT-080 §1): the player's own bookings through owner-only functions
   "my_booking", "my_postable_bookings", "my_booking_payment", "my_bookings_money", "my_booking_by_token",
 ]);
@@ -296,7 +298,12 @@ function logForTests(event: unknown) {
  * the returned address is sent.
  */
 export function reportDiagnostic(d: Diagnostic) {
-  Sentry.captureMessage(d === "google_return_no_code" ? "Google sign-in: return without a code" : "Google sign-in: return to another address", "warning");
+  const text: Record<Diagnostic, string> = {
+    google_return_no_code: "Google sign-in: return without a code",
+    google_return_wrong_place: "Google sign-in: return to another address",
+    payment_status_contradiction: "Payment status: awaiting payment after a succeeded attempt",
+  };
+  Sentry.captureMessage(text[d], "warning");
 }
 
 /** For the Test tools: a handled test error, so a report can be checked end to end. */

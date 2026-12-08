@@ -5,6 +5,7 @@ import { supabase } from "./supabase";
 import { withLookupFault, withReserveFault } from "./testFaults";
 import { CALL_TIMEOUT_MS, RESERVE_ATTEMPTS, RESERVE_WAITS_MS, findByToken, newAttempt, reserve, type Attempt, type Expect, type Lookup, type ReserveResult } from "./reserve";
 import { sameQuote, type Quote } from "./quote";
+import { unverifiedBookings } from "./unverifiedBookings";
 
 /**
  * The player's one unresolved reservation, kept until the database says what became of it.
@@ -143,6 +144,8 @@ export type Deps = {
   now: () => number;
   /** The session was rejected: sign out on this phone and open sign-in. The attempt stays stored. */
   onAuthLost: () => void;
+  /** WS2: record a recovered booking that could not be verified (per account, kept across restarts). */
+  markUnverified?: (userId: string, bookingId: string, expect: Expect) => Promise<void>;
 };
 
 const toAttempt = (p: Stored): Attempt => ({ token: p.token, mode: p.mode, clubId: p.clubId, courtId: p.courtId, start: new Date(p.start), end: new Date(p.end), quote: p.sel.quote ?? null });
@@ -347,7 +350,8 @@ export class PendingReservations {
     this.set({ phase: "checking", note: MESSAGES.checking });
     // The read goes out only as the attempt's owner (review of #197, round 4): "not booked" can only ever come from
     // the owner's own bookings, read with the owner's own token.
-    const r = await this.deps.lookup(p.token, o.userId, { clubId: p.clubId, courtId: p.sel.courtId, start: p.start, end: p.end, quote: p.sel.quote ?? null });
+    const expect: Expect = { clubId: p.clubId, courtId: p.sel.courtId, start: p.start, end: p.end, quote: p.sel.quote ?? null };
+    const r = await this.deps.lookup(p.token, o.userId, expect);
     this.release(o);
     // Another epoch, or another attempt by now: this answer is not applied (the record stays for its owner).
     if (!this.live(o) || this.mine()?.token !== p.token) return;
@@ -357,6 +361,11 @@ export class PendingReservations {
       return this.schedule(o, RECHECK_MS);
     }
     if (r.kind === "found") {
+      // WS2 (8 Dec): a booking found but not verified is recorded for this account BEFORE the attempt record goes, so
+      // every way back to payment (Bookings, a deep link, payment-return, a restart) still knows (lib/unverifiedBookings).
+      if (r.status === "unverified" && this.deps.markUnverified) {
+        try { await this.deps.markUnverified(p.userId, r.bookingId, expect); } catch { /* the screen's own flag still holds; the payment screen re-checks the fee */ }
+      }
       return this.settle(o, p, { kind: "booked", userId: p.userId, sel: p.sel, bookingId: r.bookingId, status: r.status });
     }
     const now = this.deps.now();
@@ -493,6 +502,7 @@ export const realDeps: Deps = {
   isOnline: () => connectivity.reachableNow(), // strict: never waits for the display's foreground grace
   now: () => Date.now(),
   onAuthLost: () => { void recoverFromAuthFailure(); },
+  markUnverified: (userId, bookingId, expect) => unverifiedBookings().mark(userId, bookingId, expect),
 };
 
 let store = new PendingReservations(realDeps);

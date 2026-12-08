@@ -552,6 +552,68 @@
         "pr": 362,
         "sha": "2bfd7390535ddced3d84b0afbd07dadc29d6246d"
       }
+    ],
+    "080j": [
+      {
+        "file": "supabase/migrations/0123_booking_confirmations.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0124_push_infrastructure.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0125_m1_expand.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0126_m1_restrict.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0127_booking_cutoff_snapshot.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0128_staff_book_requests.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0129_availability_api.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0130_price_acceptance.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0132_payment_state.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0133_legacy_booking_expand.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0134_lock_order_fixes.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      },
+      {
+        "file": "supabase/migrations/0135_push_token_possession.sql",
+        "pr": 365,
+        "sha": "8875717687202d4c535c2cdaa095d80d9e2fb450"
+      }
     ]
   },
   "_proposals": "Stages ending in 'fix' add a LOCAL proposal file after Main's pinned files: they show what the app needs, they are not Main's code.",

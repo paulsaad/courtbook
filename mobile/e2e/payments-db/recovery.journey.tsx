@@ -15,13 +15,16 @@
 import { randomUUID } from "node:crypto";
 import { onlineManager } from "@tanstack/react-query";
 import { jwt, realFetch, signIn, supabase } from "../journeys/localSupabase";
-import { dbRows, serviceUpdate } from "../journeys/fixtures";
+import { dbRows, expireHolds, serviceUpdate } from "../journeys/fixtures";
 import { findByToken, reserve, type ReserveResult } from "../../lib/reserve";
 import { fetchQuote, type Quote } from "../../lib/quote";
 import { PayController } from "../../lib/payController";
 import { paymentPost } from "../../lib/payments";
 import { afterReserve, payView, type PaymentStatus } from "../../lib/feePayment";
 import { when } from "../journeys/caps";
+import { paymentBlock } from "../../lib/paymentState";
+import { payGate } from "../../lib/payGate";
+import { fetchMyBooking, fetchMyPayment } from "../../lib/myBookings";
 import { admin, fault, gw, startServer, stopServer, sweep } from "./server";
 import { verifyAndRecord } from "@/lib/payments/attempts";
 
@@ -69,7 +72,7 @@ const live = (s: ReturnType<typeof slot>) => dbRows<{ id: string }>(`bookings?co
 const statusOf = (a: unknown) => ((a as { kind: string }).kind === "status" ? (a as { status: PaymentStatus }).status : null);
 const endHold = async (booking: string, court: string) => {
   await serviceUpdate("bookings", `id=eq.${booking}`, { hold_expires_at: new Date(Date.now() - 1000).toISOString() });
-  await admin().rpc("expire_stale_holds", { p_court: court });
+  expireHolds(court);
 };
 /** Where the app goes from a recovery answer, and whether that can reach a payment. */
 const route = (status: string) => afterReserve(status);
@@ -321,3 +324,47 @@ describe("reconnecting after the hold has expired (time moved on the server's ow
 
 function attemptIdOf(r: unknown) { return ((r as { url?: string }).url ?? "").split("/").pop() ?? null; }
 void supabase;
+
+describe("WS1/WS2 (8 Dec): what the phone forgets, the server still knows", () => {
+  when("0132")("R9 the app's storage is cleared (or reinstalled) during a payment: the fresh install reopens the SAME attempt, the server blocks a second fee hold, and nothing is started twice", async () => {
+    const s = slot(23, 13, 2), s2 = slot(23, 15, 2), a = phone(A(8)), tok = randomUUID();
+    signIn(A(8));
+    const q = await quoteFor(s);
+    const r = await send(a, s, q, tok);
+    const { bookingId, paymentId } = (r as Extract<ReserveResult, { kind: "reserved" }>).value as { bookingId: string; paymentId: string };
+    const att = attemptIdOf(await a.ctl.start(A(8), bookingId, paymentId))!;
+    const fresh = phone(A(8));                                               // new session, EMPTY secure storage
+    const seen = statusOf(await fresh.ctl.check(A(8), paymentId))!;
+    expect(seen.state).toBe("payment_open");
+    expect(payView(seen, { holdLeftMs: 300_000, online: true, busy: false }).primary).toBe("continue");   // never a new Pay
+    const again = await fresh.ctl.start(A(8), bookingId, paymentId);
+    if (again.kind === "redirect") expect(attemptIdOf(again)).toBe(att);
+    expect((await attempts(paymentId)).length).toBe(1);
+    // the app's own check for another fee (my_payment_state), with nothing remembered on the phone: not clear
+    expect((await paymentBlock(A(8))).kind).not.toBe("clear");
+    // and the server refuses the second fee hold itself (rule P), whatever the app does
+    const q2 = await quoteFor(s2);
+    expect(await send(fresh, s2, q2, randomUUID())).toMatchObject({ kind: "refused", failure: { reason: "other_payment_unresolved" } });
+    expect(await live(s2)).toHaveLength(0);
+    await invariants(tok);
+  });
+
+  when("0132")("R10 a recovered booking that differs from what was accepted is refused payment by the payment screen's own gate, on the real rows (any route)", async () => {
+    const s = slot(23, 17, 2), a = phone(A(9)), tok = randomUUID();
+    signIn(A(9));
+    const q = await quoteFor(s);
+    const r = await send(a, s, q, tok);
+    const { bookingId } = (r as Extract<ReserveResult, { kind: "reserved" }>).value as { bookingId: string };
+    const rpcAs = (fn: string) => (args: Record<string, string>) => as(a.token).rpc(fn, args);
+    const b = (await fetchMyBooking(rpcAs("my_booking"), A(9), bookingId))!;
+    const p = (await fetchMyPayment(rpcAs("my_booking_payment"), A(9), bookingId))!;
+    // as recorded by recovery: what was accepted. The real booking matches it: open.
+    expect(payGate(b, p, { kind: "read", mark: { v: 1, bookingId, at: Date.now(), expect: expectOf(s, q) } })).toEqual({ ok: true, clearMark: true });
+    // accepted on another court (or at another price): the same real booking is refused payment
+    expect(payGate(b, p, { kind: "read", mark: { v: 1, bookingId, at: Date.now(), expect: { ...expectOf(s, q), courtId: COURT(1) } } })).toEqual({ ok: false, reason: "not-verified" });
+    expect(payGate(b, p, { kind: "read", mark: { v: 1, bookingId, at: Date.now(), expect: expectOf(s, { ...q, court_price: q.court_price + 5 }) } })).toEqual({ ok: false, reason: "not-verified" });
+    // the real fee and its payment agree, in cents (the server creates them equal)
+    expect(Math.round((p.total_usd ?? -1) * 100)).toBe(Math.round((b.fee_usd ?? -2) * 100));
+    await invariants(tok);
+  });
+});

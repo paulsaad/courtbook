@@ -36,6 +36,8 @@ const mockUser = { id: "me" };
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: mockUser.id } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/authRecovery", () => ({ recoverFromAuthFailure: jest.fn() }));
+const mockDiagnose = jest.fn();
+jest.mock("../lib/diagnostics", () => ({ diagnose: (d: string) => mockDiagnose(d) }));
 const mockOpen = jest.fn(async (_url: string, _back: string) => ({ type: "dismiss" }));
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: (u: string, b: string) => mockOpen(u, b) }));
 jest.mock("expo-linking", () => ({ createURL: (p: string) => `courtbook://${p}` }));
@@ -238,5 +240,104 @@ describe("P0 payment uncertainty (7 Dec): another payment of this player may sti
     await flush();
     expect(mockServer.sent.map((x) => x.path)).not.toContain("/api/native/pay/start");
     expect(screen.getByText(/couldn't check your earlier payments/)).toBeTruthy();
+  });
+});
+
+// WS2 (8 Dec): the payment screen does not trust how it was reached (deep link, payment-return, Bookings, a restart).
+// A booking this account recorded as recovered-but-unverified gets no Pay here unless, read again now, it matches.
+describe("WS2: an unverified recovered booking, reached directly", () => {
+  const { UnverifiedBookings, __useUnverifiedForTests } = jest.requireActual("../lib/unverifiedBookings");
+  const mem = new Map<string, string>();
+  let failReads = false;
+  const store = new UnverifiedBookings({
+    getItem: async (k: string) => { if (failReads) throw new Error("keystore"); return mem.get(k) ?? null; },
+    setItem: async (k: string, v: string) => { mem.set(k, v); }, removeItem: async (k: string) => { mem.delete(k); },
+  });
+  // what the player accepted: the fixture's own booking (club-fixture, no court on the row), at court price and fee
+  const accepted = (over: Record<string, unknown> = {}) => ({ clubId: "club-fixture", courtId: null, start: "2026-12-01T16:00:00Z", end: "2026-12-01T17:30:00Z", quote: null, ...over });
+  beforeEach(() => { mem.clear(); failReads = false; __useUnverifiedForTests(store); });
+  afterAll(() => __useUnverifiedForTests(null));
+
+  it("recorded and still different (another start time): no Pay, the reason said, nothing started; Release and Check stay", async () => {
+    held();
+    await store.mark("me", "bk-1", accepted({ start: "2026-12-01T15:00:00Z" }));
+    mockServer.answers = [status("awaiting_payment")];
+    await open();
+    expect(screen.queryByTestId("pay-primary")).toBeNull();
+    expect(screen.getByText(/isn't the one you chose/)).toBeTruthy();
+    expect(screen.getByTestId("pay-abandon")).toBeTruthy();
+    expect(screen.getByTestId("pay-check")).toBeTruthy();
+    expect(mockServer.sent.every((s) => s.path === "/api/native/pay/status")).toBe(true);   // only reads
+    expect(mockBlockArgs).toHaveLength(0);
+  });
+
+  it("an open payment page of such a booking is not reopened (Continue becomes Check)", async () => {
+    held();
+    await store.mark("me", "bk-1", accepted({ clubId: "another-club" }));
+    mockServer.answers = [status("payment_open", { attempt: { status: "open", outcome: null, attemptNo: 1 }, attemptsLeft: 2 })];
+    await open();
+    expect(screen.queryByText("Continue payment")).toBeNull();
+    expect(screen.getByTestId("pay-primary").props.accessibilityLabel ?? "").not.toMatch(/Continue/);
+    expect(screen.getByText("Check payment")).toBeTruthy();
+  });
+
+  it("recorded, but read again it matches (the earlier read had only failed): Pay works and the record is cleared", async () => {
+    held();
+    await store.mark("me", "bk-1", accepted());
+    mockServer.answers = [status("awaiting_payment"), { status: 200, body: { redirect: "https://pay.example/s/1" } }, status("payment_open", { attempt: { status: "open", outcome: null, attemptNo: 1 }, attemptsLeft: 2 })];
+    await open();
+    await act(async () => { fireEvent.press(screen.getByTestId("pay-primary")); });
+    await flush();
+    expect(mockServer.sent.map((s) => s.path)).toContain("/api/native/pay/start");
+    expect(await store.get("me", "bk-1")).toBeNull();
+  });
+
+  it("the record can't be read: no Pay (fail closed), the reason said", async () => {
+    held();
+    failReads = true;
+    mockServer.answers = [status("awaiting_payment")];
+    await open();
+    await waitFor(() => expect(screen.getByText(/couldn't read this booking's check/)).toBeTruthy());
+    expect(screen.queryByTestId("pay-primary")).toBeNull();
+  });
+
+  it("another account's record does not affect this account", async () => {
+    held();
+    await store.mark("someone-else", "bk-1", accepted({ start: "2026-12-01T15:00:00Z" }));
+    mockServer.answers = [status("awaiting_payment")];
+    await open();
+    expect(screen.getByTestId("pay-primary")).toBeTruthy();
+  });
+
+  it("the fee and its payment disagree (a server inconsistency): no Pay, said plainly", async () => {
+    held();
+    (mockRows.payment as Record<string, unknown>).total_usd = 2;
+    mockServer.answers = [status("awaiting_payment")];
+    await open();
+    expect(screen.queryByTestId("pay-primary")).toBeNull();
+    expect(screen.getByText(/fee doesn't match its payment/)).toBeTruthy();
+  });
+});
+
+describe("WS1 (8 Dec): the W3 contradiction is defended AND reported, not hidden", () => {
+  beforeEach(() => mockDiagnose.mockClear());
+  it("awaiting payment with a succeeded attempt: Check (never Pay), and one diagnostic however many reads", async () => {
+    held();
+    const contradiction = () => status("awaiting_payment", { attempt: { status: "succeeded", outcome: "confirmed", attemptNo: 1 }, attemptsLeft: 2 });
+    mockServer.answers = [contradiction(), contradiction(), contradiction()];
+    await open();
+    expect(screen.getByTestId("pay-primary")).toBeTruthy();
+    expect(screen.getByText("Check payment")).toBeTruthy();
+    expect(screen.queryByText("Pay booking fee")).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId("pay-primary")); });
+    await flush();
+    expect(mockServer.sent.every((x) => x.path === "/api/native/pay/status")).toBe(true);
+    expect(mockDiagnose.mock.calls).toEqual([["payment_status_contradiction"]]);
+  });
+  it("an ordinary awaiting payment reports nothing", async () => {
+    held();
+    mockServer.answers = [status("awaiting_payment")];
+    await open();
+    expect(mockDiagnose).not.toHaveBeenCalled();
   });
 });

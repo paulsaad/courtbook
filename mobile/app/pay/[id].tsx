@@ -21,8 +21,11 @@ import { recoverFromAuthFailure } from "../../lib/authRecovery";
 import { FEE_PAYMENTS_ON, payController, releaseHoldFor } from "../../lib/payments";
 import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/paymentState";
 import { RELEASE_TOO_LATE, TEST_MODE_NOTE, payView, releaseOutcome, startProblem, type PaymentStatus } from "../../lib/feePayment";
+import { gatedView, payGate } from "../../lib/payGate";
+import { useUnverifiedMark } from "../../lib/useUnverifiedMark";
 import { color, font, radius, space } from "../../lib/theme";
 import { APP_NAME } from "../../lib/brand";
+import { diagnose } from "../../lib/diagnostics";
 
 /**
  * Paying the CourtBook booking fee for a held court (M12.4, fee_online clubs). The court price is paid at the club;
@@ -47,6 +50,9 @@ export default function Pay() {
   const b = q.data;
   const pay = usePayment(signedIn && b ? b.id : undefined);
   const ctl = payController();
+  // WS2 (8 Dec): was this booking recovered without being verified? Read from this phone's per-account record, whatever
+  // way this screen was reached. A record that can't be read stops payment (lib/payGate.ts).
+  const { read: markRead, clear: clearMark } = useUnverifiedMark(userId, p.id);
 
   const [status, setStatus] = useState<PaymentStatus | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -55,6 +61,7 @@ export default function Pay() {
   const feeOnly = pay.data?.kind === "fee_only";
   const paymentId = feeOnly ? pay.data!.id : null;
 
+  const contradictionSeen = useRef(false);
   const check = useCallback(async (quiet = false) => {
     if (!userId || !paymentId) return;
     const who = userId;
@@ -64,6 +71,12 @@ export default function Pay() {
     setBusy((x) => (x === "check" ? null : x));
     if (r.kind === "status") {
       setStatus(r.status);
+      // WS1 (8 Dec): the W3 contradiction is shown as Check (payView) AND reported once per screen, so a server-side
+      // inconsistency is visible to support instead of being absorbed by the app's defence
+      if (r.status.state === "awaiting_payment" && r.status.attempt?.status === "succeeded" && !contradictionSeen.current) {
+        contradictionSeen.current = true;
+        diagnose("payment_status_contradiction");
+      }
       if (!quiet) setProblem(null);   // a quiet look (after a start, on resume) keeps what the player was just told
       if (r.status.state !== "payment_open" && r.status.state !== "awaiting_payment") {
         void queryClient.invalidateQueries({ queryKey: ["booking", p.id] });
@@ -137,7 +150,8 @@ export default function Pay() {
   const fee = Number(b.fee_usd ?? 0);
   const holdAt = status?.holdExpiresAt ?? b.hold_expires_at ?? null;
   const holdLeftMs = holdAt ? Date.parse(holdAt) - now : null;
-  const view = payView(status, { holdLeftMs, online, busy: busy !== null });
+  const gate = payGate(b, pay.data, markRead);
+  const view = gatedView(payView(status, { holdLeftMs, online, busy: busy !== null }), gate);
   const simulated = pay.data.provider === "simulated";
   // What the player pays, where, and on what conditions: the same words as the website (shared/checkoutTerms.ts).
   const terms = feeOnlyCheckout({ price, fee, cutoffHours: b.club.cancel_cutoff_hours, clubName: b.club.name });
@@ -147,7 +161,10 @@ export default function Pay() {
     if (view.primary === "check") return void check();
     if (view.primary === "view-booking") return router.replace({ pathname: "/booking/[id]", params: { id: b!.id } });
     if (view.primary !== "pay" && view.primary !== "continue") return;
+    // the gate again, at the moment of the tap (the view above already hides Pay when it is closed)
+    if (!gate.ok) return;
     const who = userId;
+    if (gate.clearMark) clearMark();
     setBusy("pay");
     setProblem(null);
     // P0 payment uncertainty: never a fee while another payment of this player may still take money ("continue" is

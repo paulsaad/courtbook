@@ -9,8 +9,9 @@ select open_payment_attempt(:'r_att', 'https://pay.invalid/device-session-r', 'd
 select record_attempt_result(:'r_att', 'unknown_timeout', null, null, null);
 :back
 update bookings set hold_expires_at = now() - interval '1 minute' where id = :'r_book';
-:as_service
+-- 0134: expiry is the database's own (no client role may call it): run as the loader, then back to the service role
 select expire_stale_holds('de0001c2-0000-4000-8000-0000000000c2');
+:as_service
 select record_attempt_result(:'r_att', 'succeeded', 'device-late-ref-r', 2.00, 'USD');
 :back
 :as_dc
@@ -22,8 +23,9 @@ select open_payment_attempt(:'r2_att', 'https://pay.invalid/device-session-r2', 
 select record_attempt_result(:'r2_att', 'unknown_timeout', null, null, null);
 :back
 update bookings set hold_expires_at = now() - interval '1 minute' where id = :'r2_book';
-:as_service
+-- 0134: expiry is the database's own (no client role may call it): run as the loader, then back to the service role
 select expire_stale_holds('de0002c2-0000-4000-8000-0000000000c2');
+:as_service
 select record_attempt_result(:'r2_att', 'succeeded', 'device-late-ref-r2', 2.00, 'USD');
 :back
 -- the completed refund: recorded as the website's admin page does (Device Admin; a synthetic reference)

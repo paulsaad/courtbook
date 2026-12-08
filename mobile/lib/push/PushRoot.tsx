@@ -11,10 +11,10 @@ import { supabase } from "../supabase";
 import { connectivity } from "../connectivityLive";
 import { refreshCounts } from "../activity";
 import { nativePush, notifications } from "./native";
-import { parsePush } from "./payload";
+import { parseProofPush, parsePush } from "./payload";
 import { handleTap } from "./taps";
 import { applyBadge, clearOtherAccounts, clearRead, resetTray, setAccount, trayAccount } from "./tray";
-import { PushDevice, parseForgetAnswer, parseRegisterAnswer, type Owner } from "./device";
+import { PushDevice, parseConfirmAnswer, parseForgetAnswer, parseRegisterAnswer, type Owner } from "./device";
 import { cacheGeneration } from "../cacheGeneration";
 import { showInForeground } from "./foreground";
 import { onScreen } from "./onScreen";
@@ -54,6 +54,8 @@ export const device = new PushDevice({
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
   isCurrent: isCurrentOwner,
+  // P-801 (0135): the challenge answer; a database without it (PGRST202) answers nothing (confirmToken reports nothing)
+  confirm: async (a) => { const { data, error } = await supabase.rpc("confirm_push_token", { p_installation: a.p_installation, p_device_secret: a.p_device_secret, p_nonce: a.p_nonce }); if (error) throw error; return parseConfirmAnswer(data); },
 });
 
 const projectId = () => (Constants.expoConfig?.extra as { eas?: { projectId?: string } } | undefined)?.eas?.projectId ?? "";
@@ -87,6 +89,14 @@ export function onForeground(data: unknown, me: string | null, refresh: () => vo
   const show = showInForeground(p, me, { chat: onScreen.chat(), game: onScreen.game() });
   if (p && p.t !== "r" && p.p === me) refresh();       // the counts are the server's: read again
   return show;
+}
+
+/** P-801 (0135): a challenge naming THIS installation is answered for the signed-in account; anything else is ignored. */
+export async function onProof(data: unknown, me: string | null): Promise<void> {
+  const v = parseProofPush(data);
+  const owner = currentOwner();
+  if (!v || !me || !owner || owner.userId !== me) return;
+  await device.confirmToken(v.i, v.n, owner);
 }
 
 /** A sync (also from the Android background task): for the current account only; the badge if newer, the clears always. */
@@ -148,7 +158,10 @@ export function PushRoot(): null {
       },
     });
     if (TaskManager && Platform.OS === "android") void n.registerTaskAsync(BADGE_TASK).catch(() => {});
-    const received = n.addNotificationReceivedListener((notice) => { void onSync(notice.request.content.data, meRef.current); });
+    const received = n.addNotificationReceivedListener((notice) => {
+      void onSync(notice.request.content.data, meRef.current);
+      void onProof(notice.request.content.data, meRef.current);
+    });
     // only navigates: nothing is marked, reserved, cancelled or paid; each response once (lib/push/taps.ts)
     const tapped = n.addNotificationResponseReceivedListener((r) => {
       handleTap(r as never, meRef.current, (t) => router.push(t as never), () => { void n.clearLastNotificationResponseAsync?.().catch(() => {}); });

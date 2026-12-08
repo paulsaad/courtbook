@@ -30,7 +30,14 @@ const K_SECRET = "push.secret";
 const K_FORGET = "push.forget";
 
 export type Store = { get: (k: string) => Promise<string | null>; set: (k: string, v: string) => Promise<void>; del: (k: string) => Promise<void> };
-export type RegisterAnswer = { device_secret: string | null; badge: number; g: number };
+/**
+ * `proof` (0135, P-801): present only when the token is held by another account's live installation and waits for this
+ * phone to prove it receives pushes for it ('pending': a challenge is on its way; 'limited': the challenges are spent
+ * for now). Absent otherwise, and on databases before 0135.
+ */
+export type RegisterAnswer = { device_secret: string | null; badge: number; g: number; proof?: "pending" | "limited" };
+/** 0135 confirm_push_token: 'proven' moves the token; the others change nothing. */
+export type ConfirmAnswer = "proven" | "not_pending" | "expired" | "mismatch";
 export type ForgetAnswer = "forgotten" | "stale";
 export type Owner = { userId: string; generation: number };
 /**
@@ -54,6 +61,8 @@ export type DeviceDeps = {
   clearTimer: (t: unknown) => void;
   /** whether this owner is still the signed-in account in the same session generation */
   isCurrent: (o: Owner) => boolean;
+  /** P-801 (0135): answer a token-possession challenge. Absent, or the function missing on the server: nothing reported. */
+  confirm?: (a: { p_installation: string; p_device_secret: string; p_nonce: string }) => Promise<ConfirmAnswer>;
 };
 
 const SECRET = /^[0-9a-f]{64}$/;
@@ -70,7 +79,16 @@ export function parseRegisterAnswer(data: unknown): RegisterAnswer {
   if (!(secret === null || (typeof secret === "string" && SECRET.test(secret))) || badge === null || g === null) {
     throw new Error("register_push_device: unexpected answer");
   }
-  return { device_secret: secret as string | null, badge, g };
+  if (!(r.proof === undefined || r.proof === null || r.proof === "pending" || r.proof === "limited")) throw new Error("register_push_device: unexpected answer");
+  return { device_secret: secret as string | null, badge, g, ...(r.proof ? { proof: r.proof as "pending" | "limited" } : {}) };
+}
+
+/** confirm_push_token (0135): one of its four words (a one-element list, or {confirm_push_token}, accepted). Else refused. */
+export function parseConfirmAnswer(data: unknown): ConfirmAnswer {
+  const v = Array.isArray(data) && data.length === 1 ? data[0] : data;
+  const text = typeof v === "string" ? v : v && typeof v === "object" ? (v as Record<string, unknown>).confirm_push_token : undefined;
+  if (text === "proven" || text === "not_pending" || text === "expired" || text === "mismatch") return text;
+  throw new Error("confirm_push_token: unexpected answer");
 }
 
 /** CONTRACT-080 §3: the text 'forgotten' or 'stale' (a one-element list of it is accepted). Anything else is refused. */
@@ -82,7 +100,7 @@ export function parseForgetAnswer(data: unknown): ForgetAnswer {
 }
 
 export type RegisterResult =
-  | { kind: "bound" | "heartbeat"; badge: number; g: number }
+  | { kind: "bound" | "heartbeat"; badge: number; g: number; proof?: "pending" | "limited" }
   | { kind: "obsolete" }                  // the owner signed out or switched: nothing applied to the current state
   | { kind: "failed" };                   // no answer, or an unexpected one: tried again at the next trigger
 
@@ -168,10 +186,10 @@ export class PushDevice {
         await this.remove(K_FORGET);                                         // O12: an older pending forget is obsolete
         this.forgetFailures = 0;
         if (this.retryTimer !== null) { this.d.clearTimer(this.retryTimer); this.retryTimer = null; }
-        return { kind: "bound", badge: a.badge, g: a.g };
+        return { kind: "bound", badge: a.badge, g: a.g, ...(a.proof ? { proof: a.proof } : {}) };
       }
       if (!(await this.currentSecret())) this.conditions.heartbeatWithoutSecret = true;
-      return { kind: "heartbeat", badge: a.badge, g: a.g };
+      return { kind: "heartbeat", badge: a.badge, g: a.g, ...(a.proof ? { proof: a.proof } : {}) };
     }).finally(() => { this.pendingRegister.delete(key); });
     this.pendingRegister.set(key, run);
     return run;
@@ -243,4 +261,24 @@ export class PushDevice {
   }
 
   async hasPendingForget(): Promise<boolean> { return (await this.read(K_FORGET)) !== null; }
+
+  /**
+   * P-801 (0135): this phone received a challenge naming installation `forInstallation`. Answered only when that is THIS
+   * phone's installation and `owner` is still the signed-in account, in the queue, with the CURRENT secret only (never a
+   * pending forget's: that binding is being left). Nothing for a past owner, another installation, a malformed nonce or
+   * without a stored secret. The nonce is never stored or logged; failures are not retried (the next registration
+   * issues a new challenge).
+   */
+  confirmToken(forInstallation: string, nonce: string, owner: Owner): Promise<ConfirmAnswer | "not-sent"> {
+    return this.serial(async () => {
+      if (!this.d.confirm || !this.d.isCurrent(owner) || !/^[0-9a-f]{64}$/.test(nonce)) return "not-sent";
+      const installation = await this.read(K_INSTALLATION);
+      const secret = await this.currentSecret();
+      if (!installation || !secret || installation.toLowerCase() !== forInstallation.toLowerCase()) return "not-sent";
+      try {
+        const a = await this.d.confirm({ p_installation: installation, p_device_secret: secret, p_nonce: nonce });
+        return this.d.isCurrent(owner) ? a : "not-sent";
+      } catch { return "not-sent"; }
+    });
+  }
 }

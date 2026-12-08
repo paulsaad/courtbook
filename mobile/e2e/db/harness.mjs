@@ -154,10 +154,13 @@ if ((await sig("register_push_device")).length) {
   // WS6 (7 Dec): a malicious second account repeatedly claims A's Expo token from ITS OWN installation. The token is
   // not proof of identity: B may never remove or take A's binding, A's queued notices may never reach the token's new
   // holder, at most one account's row may be live for a token at any moment, and A's own heartbeat restores A.
+  // P-801 (Main's 0135): a cross-account claim of a LIVE holder's token waits for possession proof (token_proven false)
+  const proofMode = (await sig("confirm_push_token")).length > 0;
+  const LIVE = proofMode ? "disabled_at is null and token_proven" : "disabled_at is null";
   const tok = `ExponentPushToken[ws6-victim-${randomUUID().slice(0, 8)}]`;
   const instA = randomUUID(), instB = randomUUID();
   const rowOf = async (i) => (await q(`select profile_id, encode(secret_hash,'hex') h, binding_id, disabled_at, disabled_reason from push_devices where installation=$1`, [i]))[0];
-  const live = async () => (await q(`select installation, profile_id from push_devices where token=$1 and disabled_at is null`, [tok]));
+  const live = async () => (await q(`select installation, profile_id from push_devices where token=$1 and ${LIVE}`, [tok]));
   const regAt = (c, i, rotate, proof) => reg(c, { p_installation: i, p_token: tok, p_platform: "android", p_build: "0.8.0 (19)", p_rotate: rotate, p_current_secret: proof });
   try {
     const a0 = await regAt(cA, instA, true, null);
@@ -169,15 +172,26 @@ if ((await sig("register_push_device")).length) {
       const ra = await rowOf(instA), l1 = await live();
       const pendingA = (await q(`select count(*)::int n from push_outbox where installation=$1 and status='pending'`, [instA]))[0].n;
       if (ra.profile_id !== A || ra.h !== bound.h || ra.binding_id !== bound.binding_id) { ok = false; why.push(`r${round}: A's binding changed`); }
-      if (ra.disabled_reason !== "token_moved") { ok = false; why.push(`r${round}: A not paused (${ra.disabled_reason})`); }
-      if (pendingA !== 0) { ok = false; why.push(`r${round}: ${pendingA} of A's notices still queued for the token's holder`); }
-      if (l1.length !== 1 || l1[0].profile_id !== B) { ok = false; why.push(`r${round}: live rows after B ${JSON.stringify(l1)}`); }
+      if (proofMode) {
+        // P-801: B's unproven claim changes nothing for A: A live, A's queue kept, B held for proof
+        if (ra.disabled_at !== null) { ok = false; why.push(`r${round}: A paused (${ra.disabled_reason})`); }
+        if (pendingA < round) { ok = false; why.push(`r${round}: A's queue dropped (${pendingA})`); }
+        if (l1.length !== 1 || l1[0].profile_id !== A) { ok = false; why.push(`r${round}: live rows after B ${JSON.stringify(l1)}`); }
+        if ((await q(`select token_proven from push_devices where installation=$1`, [instB]))[0].token_proven !== false) { ok = false; why.push(`r${round}: B not held for proof`); }
+      } else {
+        if (ra.disabled_reason !== "token_moved") { ok = false; why.push(`r${round}: A not paused (${ra.disabled_reason})`); }
+        if (pendingA !== 0) { ok = false; why.push(`r${round}: ${pendingA} of A's notices still queued for the token's holder`); }
+        if (l1.length !== 1 || l1[0].profile_id !== B) { ok = false; why.push(`r${round}: live rows after B ${JSON.stringify(l1)}`); }
+      }
       await regAt(cA, instA, false, a0.device_secret);                  // A's next heartbeat (launch / foreground)
       const l2 = await live(), rb = await rowOf(instB);
       if (l2.length !== 1 || l2[0].installation !== instA) { ok = false; why.push(`r${round}: live rows after A ${JSON.stringify(l2)}`); }
-      if (rb.disabled_reason !== "token_moved") { ok = false; why.push(`r${round}: B not paused by A's heartbeat`); }
+      if (!proofMode && rb.disabled_reason !== "token_moved") { ok = false; why.push(`r${round}: B not paused by A's heartbeat`); }
+      if (proofMode && (await live()).some((r) => r.installation === instB)) { ok = false; why.push(`r${round}: B live without proof`); }
     }
-    rec("register_push_device", "WS6: B claims A's token 5x from its own installation: A's binding kept, A's queue dropped, one live row, A's heartbeat restores A", ok ? "PASS" : "FAIL", why.join("; "));
+    rec("register_push_device", proofMode
+      ? "WS6 (P-801 proof): B claims A's token 5x: A never paused, A's queue kept, B held for proof, one live row (A)"
+      : "WS6: B claims A's token 5x from its own installation: A's binding kept, A's queue dropped, one live row, A's heartbeat restores A", ok ? "PASS" : "FAIL", why.join("; "));
     const { error: steal } = await cB.rpc("register_push_device", { p_installation: instA, p_token: tok, p_platform: "android", p_build: "x", p_rotate: true, p_current_secret: null });
     rec("register_push_device", "WS6: B cannot take A's installation with the token alone (installation_bound)", steal && /installation_bound/.test(steal.message) ? "PASS" : "FAIL", steal?.message ?? "accepted");
     const { error: guess } = await cB.rpc("register_push_device", { p_installation: instA, p_token: tok, p_platform: "android", p_build: "x", p_rotate: true, p_current_secret: "0".repeat(64) });
@@ -188,7 +202,8 @@ if ((await sig("register_push_device")).length) {
     // nothing on that phone, and B's own notices go to the token's device. Measured, not asserted away:
     await regAt(cB, instB, false, null);
     const paused = (await rowOf(instA)).disabled_reason;
-    rec("register_push_device", "WS6 residual: after B's claim A stays paused until A's own next launch/foreground", paused === "token_moved" ? "EXPECTED" : "FAIL", `A disabled_reason=${paused}`);
+    if (proofMode) rec("register_push_device", "WS6 residual closed (P-801 proof): after B's claim A is NOT paused", paused == null ? "PASS" : "FAIL", `A disabled_reason=${paused}`);
+    else rec("register_push_device", "WS6 residual: after B's claim A stays paused until A's own next launch/foreground", paused === "token_moved" ? "EXPECTED" : "FAIL", `A disabled_reason=${paused}`);
   } catch (e) { rec("register_push_device", "WS6 malicious token claims", "FAIL", e.message); }
 
   // WS7 (overnight 7→8 Dec): the residual QUANTIFIED over a simulated day, on Main's real functions. The pause is a
@@ -216,7 +231,8 @@ if ((await sig("register_push_device")).length) {
     }
     if (aLive) liveMin += 1440 - liveSince;
     const pct = (100 * liveMin / 1440).toFixed(1);
-    rec("register_push_device", "WS7 residual measured: attacker claims A's token every 10 min for 24 h, A opens the app 6x/day", "EXPECTED",
+    if (proofMode) rec("register_push_device", "WS7 (P-801 proof): attacker claims A's token every 10 min for 24 h: A reachable all day", liveMin === 1440 ? "PASS" : "FAIL", `A reachable ${liveMin} of 1440 min (${pct}%)`);
+    else rec("register_push_device", "WS7 residual measured: attacker claims A's token every 10 min for 24 h, A opens the app 6x/day", "EXPECTED",
       `A reachable ${liveMin} of 1440 min (${pct}%); attacker needs A's push token string; achieves: A's pushes suppressed, B's own (generic) alerts shown on A's phone; never A's content, never A's binding`);
     // the same day with no attacker: A always reachable (control for the measurement)
   } catch (e) { rec("register_push_device", "WS7 residual measurement", "FAIL", e.message); }
@@ -234,11 +250,147 @@ if ((await sig("register_push_device")).length) {
       cB.rpc("register_push_device", { p_installation: iB, p_token: tok3, p_platform: "ios", p_build: "x", p_rotate: true, p_current_secret: null }),
       cA.rpc("register_push_device", { p_installation: iA, p_token: tok3 + "x", p_platform: "ios", p_build: "x", p_rotate: false, p_current_secret: a0.device_secret }),
     ]);
-    const liveRows = await q(`select token, count(*)::int n from push_devices where token in ($1,$2) and disabled_at is null group by token`, [tok3, tok3 + "x"]);
+    const liveRows = await q(`select token, count(*)::int n from push_devices where token in ($1,$2) and ${LIVE} group by token`, [tok3, tok3 + "x"]);
     const owners = await q(`select installation, profile_id from push_devices where installation in ($1,$2)`, [iA, iB]);
     const ok = liveRows.every((r) => r.n <= 1) && owners.every((o) => (o.installation === iA ? o.profile_id === A : o.profile_id === B));
     rec("register_push_device", "WS7 race: register vs forget vs the other account's claim vs token refresh, concurrently", ok ? "PASS" : "FAIL", JSON.stringify({ liveRows, owners }));
   } catch (e) { rec("register_push_device", "WS7 races", "FAIL", e.message); }
+
+  // P-801 (Main's 0135): possession proof. The "phone holding the token" is simulated by WHO receives the sender's
+  // challenge (claim_push_work kind 'v'): only that phone can answer. The app's own parsers read every answer, and the
+  // app's own rule (lib/push/payload parseProofPush: answer only a challenge naming ITS installation) is applied.
+  if (proofMode) {
+    const C = randomUUID(), Dd = randomUUID(), E = randomUUID();
+    await q(`insert into auth.users (id, phone) values ($1,'+96170000009'),($2,'+96170000010'),($3,'+96170000011')`, [C, Dd, E]);
+    // D and E: fresh accounts, so a test's result never depends on how many challenges an earlier test spent (5/h/account)
+    const cC = asUser(C), cD = asUser(Dd), cE = asUser(E);
+    const Pr = await import("../../lib/push/payload.ts");
+    const confirm = async (c, args) => { const { data, error } = await c.rpc("confirm_push_token", args); if (error) throw error; return D.parseConfirmAnswer(data); };
+    const challengesTo = async (token) => (await q(`select * from claim_push_work(500)`)).filter((j) => j.token === token && j.data?.t === "v");
+    const rowAt = async (i) => (await q(`select profile_id, disabled_at, disabled_reason, token_proven from push_devices where installation=$1`, [i]))[0];
+    const liveOn = async (t) => (await q(`select installation, profile_id from push_devices where token=$1 and ${LIVE}`, [t]));
+    const regT = (c, i, t, rotate, secret = null) => reg(c, { p_installation: i, p_token: t, p_platform: "android", p_build: "0.8.0 (20)", p_rotate: rotate, p_current_secret: secret });
+    const T = () => `ExponentPushToken[p801-${randomUUID().slice(0, 12)}]`;
+    // the app on the phone that holds the token: answers only a challenge naming its own installation
+    const phoneAnswers = (job, myInstallation) => { const v = Pr.parseProofPush(job.data); return v !== null && v.i === myInstallation.toLowerCase(); };
+    try {
+      // P1 legitimate handover: A's phone is sold to C. C's registration waits; the challenge reaches the token's phone
+      // (C's now) naming C's installation; C answers; only then is A paused and A's queue dropped.
+      const t1 = T(), iA = randomUUID(), iC = randomUUID();
+      await regT(cA, iA, t1, true);
+      await q(`insert into push_outbox (installation, profile_id, kind, notice_id, rev) values ($1,$2,'n',$3,1)`, [iA, A, randomUUID()]);
+      const c1 = await regT(cC, iC, t1, true);
+      const before = await rowAt(iA);
+      const jobs = await challengesTo(t1);
+      const silent = jobs.length === 1 && jobs[0].title === null && jobs[0].body === null && jobs[0].ttl === 600 && Object.keys(jobs[0].data).sort().join() === "i,n,t,v";
+      const ans = phoneAnswers(jobs[0], iC) ? await confirm(cC, { p_installation: iC, p_device_secret: c1.device_secret, p_nonce: jobs[0].data.n }) : "not answered";
+      const after = await rowAt(iA), l = await liveOn(t1);
+      const qA = (await q(`select count(*)::int n from push_outbox where installation=$1 and status='pending' and kind='n'`, [iA]))[0].n;
+      rec("confirm_push_token", "P1 handover: C waits (A untouched), the challenge is data-only {v,t,i,n}, C's app answers → 'proven', A paused, A's queue dropped, C live",
+        c1.proof === "pending" && before.disabled_at === null && silent && ans === "proven" && after.disabled_reason === "token_moved" && qA === 0 && l.length === 1 && l[0].installation === iC ? "PASS" : "FAIL",
+        JSON.stringify({ proof: c1.proof, before: before.disabled_reason, silent, ans, after: after.disabled_reason, qA, live: l }));
+
+      // P2 hostile replay: B holds A's token string. The challenge goes to the token's phone (A's), names B's
+      // installation, and A's app ignores it. B never sees the nonce: a guess, A's installation, another account's row
+      // and an expired challenge all change nothing. A stays live throughout.
+      const t2 = T(), iA2 = randomUUID(), iB2 = randomUUID();
+      const a2 = await regT(cA, iA2, t2, true);
+      const b2 = await regT(cB, iB2, t2, true);
+      const j2 = await challengesTo(t2);
+      const ignoredOnA = j2.length === 1 && !phoneAnswers(j2[0], iA2);
+      const tries = [
+        await confirm(cB, { p_installation: iB2, p_device_secret: b2.device_secret, p_nonce: "0".repeat(64) }),     // guessed
+        await confirm(cB, { p_installation: iA2, p_device_secret: b2.device_secret, p_nonce: j2[0].data.n }),       // A's installation
+        await confirm(cA, { p_installation: iB2, p_device_secret: a2.device_secret, p_nonce: j2[0].data.n }),       // B's row, as A
+      ];
+      await q(`update push_token_challenges set expires_at = now() - interval '1 second' where installation=$1`, [iB2]);
+      tries.push(await confirm(cB, { p_installation: iB2, p_device_secret: b2.device_secret, p_nonce: j2[0].data.n }));   // expired, right nonce
+      const l2 = await liveOn(t2);
+      rec("confirm_push_token", "P2 hostile replay: the challenge names B so A's phone ignores it; guessed/foreign answers 'mismatch', expired 'expired'; A live",
+        ignoredOnA && tries.slice(0, 3).every((x) => x === "mismatch") && tries[3] === "expired" && l2.length === 1 && l2[0].installation === iA2 ? "PASS" : "FAIL",
+        JSON.stringify({ ignoredOnA, tries, live: l2 }));
+
+      // P3 repeated hostile claims within the hour. (a) from ONE installation: one pending challenge at a time. (b) from a
+      // NEW installation each time (installation ids are the client's to choose): the limits are 3 per token and 5 per
+      // account an hour, counted in push_token_challenges, whose rows are deleted with the claimant's previous
+      // installation (0135 deletes the caller's other installations with the token on each claim; FK cascade).
+      const t3 = T(), iA3 = randomUUID(), iB3 = randomUUID();
+      await regT(cA, iA3, t3, true);
+      for (let k = 0; k < 4; k++) await regT(cB, iB3, t3, k === 0);
+      const sameInst = (await challengesTo(t3)).length;
+      const t3b = T(), iA3b = randomUUID();
+      await regT(cA, iA3b, t3b, true);
+      const answers = []; let delivered = 0;
+      for (let k = 0; k < 8; k++) { answers.push((await regT(cE, randomUUID(), t3b, true)).proof); delivered += (await challengesTo(t3b)).length; }
+      rec("register_push_device", "P3a 4 claims from one installation: one challenge sent to the owner's phone", sameInst === 1 ? "PASS" : "FAIL", `challenges delivered ${sameInst}`);
+      rec("register_push_device", "P3b 8 claims from fresh installations in an hour: at most 3 challenges reach the owner's phone (3/token, 5/account)",
+        delivered <= 3 ? "PASS" : "FAIL", JSON.stringify({ delivered, answers, finding: delivered > 3 ? "limit evaded: each claim deletes the claimant's previous installation and its challenges (cascade), so the hourly counts restart" : undefined }));
+
+      // P4 concurrently: C's answer vs A's heartbeat vs B's hostile claim vs dispatch: at most one live row
+      const t4 = T(), iA4 = randomUUID(), iC4 = randomUUID(), iB4 = randomUUID();
+      const a4 = await regT(cA, iA4, t4, true);
+      const c4 = await regT(cC, iC4, t4, true);
+      const j4 = await challengesTo(t4);
+      await Promise.allSettled([
+        confirm(cC, { p_installation: iC4, p_device_secret: c4.device_secret, p_nonce: j4[0].data.n }),
+        regT(cA, iA4, t4, false, a4.device_secret),
+        regT(cB, iB4, t4, true),
+        q(`select * from claim_push_work(500)`),
+      ]);
+      const l4 = await liveOn(t4);
+      rec("confirm_push_token", "P4 concurrent answer, owner heartbeat, hostile claim and dispatch: at most one live row", l4.length <= 1 ? "PASS" : "FAIL", JSON.stringify(l4));
+      // P4b the same, in sequence: C proves the token (A paused 'token_moved'), THEN a heartbeat from A's installation
+      // with the same token (a delayed or replayed request of A's app). Expected: A stays paused — C proved the phone.
+      const t4b = T(), iA4b = randomUUID(), iC4b = randomUUID();
+      const a4b = await regT(cA, iA4b, t4b, true);
+      const c4b = await regT(cC, iC4b, t4b, true);
+      const j4b = await challengesTo(t4b);
+      const p4b = await confirm(cC, { p_installation: iC4b, p_device_secret: c4b.device_secret, p_nonce: j4b[0].data.n });
+      await regT(cA, iA4b, t4b, false, a4b.device_secret);
+      const l4b = await liveOn(t4b);
+      rec("register_push_device", "P4b after C proved the token, a heartbeat of A's installation with that token does not make A live again", p4b === "proven" && l4b.length === 1 && l4b[0].installation === iC4b ? "PASS" : "FAIL",
+        JSON.stringify({ p4b, live: l4b.map((r) => r.installation === iC4b ? "C" : r.installation === iA4b ? "A" : r.installation), finding: l4b.length > 1 ? "0131's heartbeat re-enables a 'token_moved' row with no proof: two accounts live on one token, A's notices go to C's phone" : undefined }));
+
+      // P5 dispatch: nothing of the unproven claimant's reaches the token ('unproven'); a withdrawn claim leaves nothing
+      const t5 = T(), iA5 = randomUUID(), iB5 = randomUUID();
+      await regT(cA, iA5, t5, true);
+      const b5 = await regT(cB, iB5, t5, true);
+      await challengesTo(t5);                                                         // the challenge goes out first
+      await q(`insert into push_outbox (installation, profile_id, kind, notice_id, rev) values ($1,$2,'n',$3,1)`, [iB5, B, randomUUID()]);
+      const sent5 = (await q(`select * from claim_push_work(500)`)).filter((j) => j.token === t5 && j.data?.t !== "v");
+      const skipped = (await q(`select skip_reason from push_outbox where installation=$1 and kind='n'`, [iB5]))[0]?.skip_reason;
+      await cB.rpc("forget_push_device", { p_installation: iB5, p_device_secret: b5.device_secret });
+      const left5 = (await q(`select count(*)::int n from push_token_challenges where installation=$1`, [iB5]))[0].n;
+      rec("claim_push_work", "P5 nothing of B's reaches the token while unproven; a withdrawn claim leaves no challenge",
+        sent5.length === 0 && skipped === "unproven" && left5 === 0 ? "PASS" : "FAIL", JSON.stringify({ sent: sent5.length, skipped, left5 }));
+
+      // P6 lifecycle: the owner's token refresh stays proven and live; a claim whose holder has since died still proves
+      // itself on its own phone; deleting the claim's row removes its challenges
+      const t6 = T(), t6b = T(), iA6 = randomUUID();
+      const a6 = await regT(cA, iA6, t6, true);
+      await regT(cA, iA6, t6b, false, a6.device_secret);                                   // FCM/APNs token refresh
+      const refreshed = await rowAt(iA6);
+      const t7 = T(), iA7 = randomUUID(), iD7 = randomUUID();
+      await regT(cA, iA7, t7, true);
+      const d7 = await regT(cD, iD7, t7, true);
+      await challengesTo(t7);
+      await q(`update push_devices set disabled_at = now(), disabled_reason = 'device_not_registered' where installation=$1`, [iA7]);
+      await q(`update push_token_challenges set expires_at = now() - interval '1 second' where installation=$1`, [iD7]);
+      const again = await regT(cD, iD7, t7, false, d7.device_secret);
+      const j7 = await challengesTo(t7);
+      const ans7 = j7.length && phoneAnswers(j7[0], iD7) ? await confirm(cD, { p_installation: iD7, p_device_secret: d7.device_secret, p_nonce: j7[0].data.n }) : "none";
+      const freed = await rowAt(iD7);
+      const iB8 = randomUUID();
+      await regT(cD, iB8, t6b, true);
+      await q(`delete from push_devices where installation=$1`, [iB8]);
+      const orphan = (await q(`select count(*)::int n from push_token_challenges where installation=$1`, [iB8]))[0].n;
+      rec("register_push_device", "P6 token refresh keeps the owner proven and live; a claim outliving its holder proves itself; a deleted row leaves no challenge",
+        refreshed.disabled_at === null && refreshed.token_proven === true && again.proof === "pending" && ans7 === "proven" && freed.token_proven === true && orphan === 0 ? "PASS" : "FAIL",
+        JSON.stringify({ refreshed: refreshed.token_proven, again: again.proof, ans7, freed: freed.token_proven, orphan }));
+    } catch (e) { rec("confirm_push_token", "P-801 proof checks", "FAIL", e.message); }
+  } else {
+    rec("confirm_push_token", "P-801 possession proof", "UNAVAILABLE", `function confirm_push_token is not in stage ${stage} (0135)`);
+  }
 }
 
 const out = { stage, pins: stage, at: new Date().toISOString(), results, summary: Object.fromEntries(["PASS", "FAIL", "UNAVAILABLE", "EXPECTED"].map((s) => [s, results.filter((r) => r.status === s).length])) };

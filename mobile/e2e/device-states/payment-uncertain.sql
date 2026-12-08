@@ -10,6 +10,5 @@ select open_payment_attempt(:'u_att', 'https://pay.invalid/device-session-u', 'd
 select record_attempt_result(:'u_att', 'unknown_timeout', null, null, null);
 :back
 update bookings set hold_expires_at = now() - interval '1 minute' where id = :'u_book';
-:as_service
+-- 0134: expiry is the database's own (no client role may call it): run as the loader, then back to the service role
 select expire_stale_holds('de0002c2-0000-4000-8000-0000000000c2');
-:back

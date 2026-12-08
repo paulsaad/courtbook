@@ -5,7 +5,7 @@ import { useScreenNotices } from "../../lib/activity";
 import { SeenProvider, SeenRegion, useSeenScreen } from "../../lib/seenScreen";
 import { bookingRegion } from "../../lib/seenMap";
 import { askForPushAtMoment } from "../../lib/push/prompt";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
@@ -29,6 +29,8 @@ import { UNVERIFIED_RECOVERY, feeCancelNote, feeLine } from "../../lib/feePaymen
 import { color, font, radius, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { APP_NAME } from "../../lib/brand";
+import { useUnverifiedMark } from "../../lib/useUnverifiedMark";
+import { matchesExpect } from "../../lib/reserve";
 import { bookingCancelRow } from "../../lib/cancellationText";
 
 /**
@@ -57,6 +59,13 @@ export default function Booking() {
   // (review of #199, round 7, as the website): a club that later moves from fee_online to at_desk does not hide a paid
   // fee or a refund still owed on an earlier booking. No payment record (read successfully) = paid at the club.
   const pay = usePayment(signedIn && b ? b.id : undefined);
+  // WS2 (8 Dec): a recovered booking recorded as unverified on this phone stays so on every way back here (Bookings,
+  // a link, a restart), not only when opened with ?unverified=1; read again, a booking that now matches is cleared.
+  const { read: markRead, clear: clearMark } = useUnverifiedMark(owner, p.id);
+  const mark = markRead.kind === "read" ? markRead.mark : null;
+  const markStale = !!b && !!mark && matchesExpect(b, mark.expect);
+  const [verifiedHere, setVerifiedHere] = useState(false);
+  useEffect(() => { if (markStale) { setVerifiedHere(true); clearMark(); } }, [markStale, clearMark]);
   const atDesk = pay.isSuccess && !pay.data;
   // M12.1/M12.4 Model 2: the court is paid at the club and only the booking fee online ('fee_only'). A fee_online
   // booking with a $0 fee has no payment row at all and is shown like a desk booking. Model 1 (court and fee online,
@@ -99,7 +108,9 @@ export default function Booking() {
   const upcoming = b.status === "confirmed" && Date.parse(b.end_at) > Date.now();
   const cutoffLabel = formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm");
   // WS3: recovered after a lost answer, but not matched to what the player chose: no Pay, no "booked" moment from here
-  const unverified = p.unverified === "1";
+  const unverified = mark ? !markStale : p.unverified === "1" && !verifiedHere;
+  // Pay is offered only once the record has been read (the payment screen checks again, and stops on its own)
+  const payOffered = !unverified && markRead.kind === "read";
   const isNew = p.new === "1" && b.status === "confirmed" && !unverified;
   const price = Number(b.price_usd ?? 0);
   // The price on the club page when the player tapped Reserve (passed by the club page). The booking keeps the
@@ -216,7 +227,7 @@ export default function Booking() {
       )}
 
       <View style={styles.actions}>
-        {feeOnly && b.status === "pending" && !unverified && (
+        {feeOnly && b.status === "pending" && payOffered && (
           <Button label="Pay booking fee" testID="booking-pay" onPress={() => router.push({ pathname: "/pay/[id]", params: { id: b.id } })} />
         )}
         {isNew && <Button label="See it in Bookings" onPress={() => router.dismissTo("/bookings")} />}

@@ -21,7 +21,7 @@ import { join } from "node:path";
 import { onlineManager } from "@tanstack/react-query";
 import { createClient } from "@supabase/supabase-js";
 import { jwt, signIn, supabase } from "../journeys/localSupabase";
-import { dbRows, serviceUpdate } from "../journeys/fixtures";
+import { dbRows, expireHolds, serviceUpdate } from "../journeys/fixtures";
 import { reserve } from "../../lib/reserve";
 import { reserveAsShown } from "../journeys/quoted";
 import { fetchQuote } from "../../lib/quote";
@@ -280,7 +280,7 @@ async function stress(d: number, did: Log, inc: (k: string, n?: number) => void,
     const att = (s as { url: string }).url.split("/").pop()!;
     if (late) {
       await serviceUpdate("bookings", `id=eq.${r.value.bookingId}`, { hold_expires_at: new Date(Date.now() - 60_000).toISOString() });
-      await service().rpc("expire_stale_holds", { p_court: at.court });
+      expireHolds(at.court);
       gw.pay(att);
       await sweepOpenAttempts(service(), gw, { minAgeSeconds: 0, maxAgeHours: 24, limit: 100 });
       const [b] = await dbRows<{ status: string }>(`bookings?id=eq.${r.value.bookingId}&select=status`);
