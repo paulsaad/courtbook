@@ -5,9 +5,10 @@
     "minMigration": "0132",
     "contract": {
       "doc": "docs/notifications/CONTRACT-080.md",
-      "pr": 292,
-      "sha": "0da9bf08",
-      "revision": 2
+      "pr": 374,
+      "sha": "5ec5fdbc7274938b349c0158d7526700075991c1",
+      "revision": 2,
+      "_note": "the backend commit this native release was qualified on (Main's final successor, 8 Dec); was PR 292 0da9bf08, which no stage pins any more, so the manifest check at the cut could never pass"
     },
     "functions": [
       "my_booking",
@@ -74,7 +75,7 @@
     {
       "id": "app-prs-review",
       "category": "independent-review",
-      "what": "0.8.0 app work in candidate 6 awaits independent review: #313 #317 #320 (candidate 4), #329–#334 (candidate 5), #342 (availability, payment journeys, refund wording, Arabic-Indic digits, security controls)",
+      "what": "0.8.0 app work in candidate 6 awaits independent review: #313 #317 #320 (candidate 4), #329\u2013#334 (candidate 5), #342 (availability, payment journeys, refund wording, Arabic-Indic digits, security controls)",
       "owner": "reviewer",
       "pr": 329
     },

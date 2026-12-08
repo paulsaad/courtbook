@@ -26,12 +26,12 @@ test("the wrong environment or channel is detected", () => {
   assert.match(diff({ target: { ...now.target, environment: "production" } }).join(), /target/);
 });
 test("a backend below the required migration is detected", () => {
-  assert.match(verify(m, { now, backendMigration: "0123" }).join(), /needs 0126/);
-  assert.deepEqual(verify(m, { now, backendMigration: "0126" }), []);
+  assert.match(verify(m, { now, backendMigration: "0123" }).join(), /needs 0132/);
+  assert.deepEqual(verify(m, { now, backendMigration: "0132" }), []);   // release/requirements.json minMigration
 });
 test("the wrong backend contract is detected", () => {
   assert.match(verify(m, { now, backendContract: "abcdef12" }).join(), /contract/);
-  assert.deepEqual(verify(m, { now, backendContract: "0da9bf08" }), []);
+  assert.deepEqual(verify(m, { now, backendContract: "5ec5fdbc7274938b349c0158d7526700075991c1" }), []);
 });
 
 // ------------------------------------------------------------------ §48 old-runtime and environment protection
