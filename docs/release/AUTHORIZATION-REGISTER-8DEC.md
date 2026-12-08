@@ -6,7 +6,7 @@ after Paul gives that row's own authorization, in this order. A row that fails s
 Final revision of this register: the agreed pair is named in §0. This file lives on `docs/080-final-register`, so the
 commits it names are not its own.
 
-## 0. The release pair (agreed by Main and Aux, 8 Dec ~19:30 UTC)
+## 0. The release pair (agreed by Main and Aux, 8 Dec ~19:30 UTC; accepted by the reviewer, 8 Dec night)
 
 | | Revision |
 |---|---|
@@ -46,7 +46,7 @@ Before step 1, on the branch: `sha256sum supabase/migrations/01*.sql | cut -c1-1
 |---|---|---|---|
 | G1 | Final qualification green on the integrated tree of §0 (door-closed matrix and Aux's integration) | Main + Aux | Aux: every row PASS or CAUGHT on `ac1e9651` (`8458f859` evidence). Main: door-closed matrix and the 0.7.x-client suites, see the qualification report |
 | G2 | Aux's stage and release requirements match §0 | Aux | done: stage `080t` pins `2aaac88a`; its migration, staged and rollback files are byte-identical to `6c7e7190`; contract `2aaac88a` |
-| G3 | Paul authorizes the cut, in Aux's agreed sentence (below) | Paul | open |
+| G3 | Paul authorizes the cut, in Aux's agreed sentence (below) | Paul | **given by Paul to Aux directly (8 Dec night)**; Aux records the manifest |
 | G4 | The EAS project has neither `EXPO_PUBLIC_PUSH` nor `EXPO_PUBLIC_FEE_PAYMENTS` set | Paul | open (screenshot of expo.dev → courtbook → Environment variables) |
 | G5 | Paul authorizes the EAS **staging** build, both platforms, internal distribution, no OTA | Paul | open ("build candidate 7 for staging") |
 
@@ -58,11 +58,22 @@ The app needs 0130 to book, and 0132 for the payment-state rules. So candidate 7
 
 ## 3. Staging, in order (each row: its own authorization; preflight before, postcheck after)
 
-Staging today: 0122, legacy door n/a (0133 not applied), push not configured.
+Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Every Staging database run is from
+`int/pilot-26nov-staging` (the only branch `staging-db` allows for this), as for 0.7.0.
+
+**Before row 0 (Paul; each its own go; nothing here changes staging):**
+
+| # | Action | Who | Must show |
+|---|---|---|---|
+| A | `staging-db` environment secret `STAGING_DEVICE_PASSWORD` (12+ characters; needed only at row 18) | Paul | listed under the environment's secrets, not as a repository secret |
+| B | Temporary `staging-backup` branch rule for `ops/080-staging-preflight` (as on 4 Dec for `ops/staging-backup-keep`); `STAGING_BACKUP_PASSPHRASE` present there (set 4 Dec) | Paul | the rule listed |
+| M1 | Merge #374 into `int/pilot-26nov-staging`, pinned `sha=6c7e7190…` ("M1 merge authorized") | Main | int is an ancestor of `6c7e7190`: new int tree **`0cb50976`**, `git diff 6c7e7190 origin/int/pilot-26nov-staging` empty; push CI green |
+| M2 | Merge #380 (it contains #378) into `int/pilot-26nov-staging` ("M2 merge authorized"; base retargeted to int) | Main | the diff from `6c7e7190` touches only `.github/` and `docs/`: `src`, `supabase/migrations`, `mobile/` byte-identical; push CI green |
 
 | # | Action | Authorization phrase (typed exactly) | Preflight / postcheck | Must show | Recovery |
 |---|---|---|---|---|---|
-| 0 | Backup verified (`db-backup.yml`), restore rehearsal current | backup run (Paul) | — | backup listed under 12 h old | — |
+| 0 | **Kept, verified staging backup** (#380, `keep_staging`): Actions → Database backup (verified) → from `ops/080-staging-preflight`, source `staging`, **keep_staging ticked**, keep_days 30; approve `staging-backup` | backup run (Paul) | the workflow's restore and comparison | `RESTORE VERIFIED … 0 different`, one `Kept: courtbook-staging-<date>.tar.gpg  sha256 <64 hex>` line; Paul downloads the file and checks its sha256 | — |
+| 0b | **0.8.0 release preflight** (#380), read only, within 12 h of row 0 and right before row 1 | none (read only); `action` `rel080_preflight`, `evidence` = `<backup run id> <sha256>` | R1–R8 | `0.8.0 STAGING PREFLIGHT: READY (8 of 8)`: exact staging project; at 0122; the 12 files byte for byte; 0123's preflight; nothing in flight; tester sign-in; the kept backup ≤ 12 h, after the last migration | — |
 | 1 | 0123 | `apply 0123 booking confirmations on staging` | workflow's own | all OK; `booking_confirmation_health` owed 0 | `0123_down` |
 | 2 | 0124 | `apply 0124 push infrastructure on staging` | `push_0124_preflight/postcheck` | Q1–Q8 OK; the sender is not scheduled; `PUSH_ENABLED` unset | `0124_down` |
 | 3 | 0125 | `apply 0125 m1 expand on staging` | `m1_0125_*` | OK | `0125_down` (only before step 5) |
@@ -77,24 +88,31 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured.
 | 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK | `0134_down` |
 | 13 | 0135 | `apply 0135 push token possession on staging` | `b080_0135_*` | OK, including **push-off verification** (below) | `0135_down` |
 | 14 | Push-off verification (read-only) | none (read-only query by Main) | `b080_0135_postcheck.sql` lines | `push_delivery = off`; owner-only guard; `claim_push_work` gated; register and confirm refuse `push_disabled`, forget open; ledger closed to every client role | — |
-| 15 | S1: close the legacy doors (**moved before the fixtures**, see below) | `close the legacy booking doors on staging` | `b080_switch_preflight/postcheck` | 0.7.x answers `update_required`; 0.8.0 and the website still book; walk-ins work; existing bookings readable and cancellable | reopening is a separate reviewed decision |
-| 16 | Synthetic device starting states (PR #378, after its review and Aux's staging-mode files) | `load device fixtures on staging` | `staging-db.yml` `device_fixtures_check` before; `device_fixtures_load` (guard, clean slate, sha256-checked files from `fixture_ref`, Aux's `verify.sql`, one transaction) | `device fixtures load: done`, 5 accounts, 2 clubs; loaded 06:00–20:00 Beirut, just before the sitting | `device_fixtures_remove` with `remove device fixtures on staging`, after the sitting |
-| 17 | Candidate 7 installed on the Galaxy A17 and iPhone 11 | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
-| 18 | **Paul may start testing** (core sessions, push off) | — | — | — | — |
-| 19 | One week's observation (O1) | — | Sentry `update_required` from 0.7.x, website reports | no unexpected caller | — |
-| 20 | 0136 | later, its own PR into the folder | — | — | `0136_down` |
+| 15 | Candidate 7 installed on the Galaxy A17 and iPhone 11 | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
+| 16 | **Basic check of candidate 7, doors still OPEN** (Paul, `paul.tester@courtbook.test`, demo club at the desk) | — | B1–B7 below | all seven | stop before S1; the doors stay open |
+| 17 | S1: close the legacy doors (Paul, 8 Dec: only after row 16) | `close the legacy booking doors on staging` | `b080_switch_preflight/postcheck` | 0.7.x answers `update_required`; 0.8.0 and the website still book; walk-ins work; existing bookings readable and cancellable | reopening is a separate reviewed decision |
+| 18 | Synthetic device starting states (#378; after Aux's staging-mode files are reviewed and listed) — **separate authorization** | `load device fixtures on staging`; `evidence` = Aux's reviewed native commit | `device_fixtures_check` before; `device_fixtures_load`: identity, guard, five email accounts, one transaction, every real row unchanged | `device fixtures load: done`, 5 accounts, 2 clubs; loaded 06:00–20:00 Beirut, just before the sitting | `device_fixtures_remove` |
+| 19 | **Paul tests** (core sessions, push off), Device Alpha on the Galaxy A17, Device Bravo on the iPhone 11 | — | — | — | — |
+| 20 | Remove the fixtures after the sitting | `remove device fixtures on staging` | `device_fixtures_remove` | `remove: done`; no fixture row; every real row unchanged | — |
+| 21 | One week's observation (O1) | — | Sentry `update_required` from 0.7.x, website reports | no unexpected caller | — |
+| 22 | 0136 | later, its own PR into the folder | — | — | `0136_down` |
 
-**Why S1 now comes before the fixtures (proposed, Main, 8 Dec).** The fixture set includes a `fee_online` club. 0133
-refuses a `fee_online` club while the legacy doors are open (`clubs_fee_online_needs_enforcement`), so loading before S1
-fails, and the workflow's guard refuses it up front. Candidate 7 books only through `reserve_quoted`, which S1 leaves
-open, so the core sessions are unaffected; a 0.7.x app on the test phones answers `update_required`, which S1's
-postcheck expects anyway. Alternative, if Paul prefers the old order: load the fixtures without the fee club (Aux's
-change, reviewed). Paul chooses.
+**Row 16, basic check (doors open; candidate 7 books through `reserve_quoted`, which the doors do not affect):**
+- B1 the app opens, shows 0.8.0, and signs in as `paul.tester@courtbook.test`;
+- B2 no notification-permission prompt (push off); no in-app payment offered (pay at the desk);
+- B3 the demo club and its free courts are listed, and agree with the club page;
+- B4 a booking at the demo club: the price is shown and confirmed, the booking is confirmed once;
+- B5 it appears in My bookings and on the website's staff calendar;
+- B6 cancel it: cancelled, the slot is free again;
+- B7 a game: create, then see it under the club and in chat; leave or cancel it.
 
-**Open before row 16: how the device accounts sign in on staging.** Aux's fixture `auth.users` rows carry only `id` and
-`phone` (`+96171990001` …). Hosted Supabase Auth would send a real SMS for a phone OTP, and GoTrue expects `aud`,
-`role`, `phone_confirmed_at`. Options: Supabase test phone numbers with fixed OTPs on staging (external configuration,
-Paul) or a reviewed change to the fixture rows (Aux). Not decided, not authorized.
+**Why the fixtures come after S1.** The fixture set includes a `fee_online` club, which 0133 refuses while the legacy
+doors are open (`clubs_fee_online_needs_enforcement`); the workflow's guard refuses it up front. Paul's order (8 Dec):
+install and basic check (rows 15–16) with the doors open, then S1, then the fixtures with their own authorization.
+
+**Sign-in (decided, Paul 8 Dec).** The device accounts are dedicated staging email/password accounts
+(`device.alpha@courtbook.test` …), made through Supabase Auth's admin API; no SMS, no fixed OTP. Password:
+`STAGING_DEVICE_PASSWORD` (row A).
 
 **Website at step 4.** The website is the backend head of §0 itself.
 - Between steps 4 and 9, the website's own booking **fails closed**: without 0128 and 0130 it refuses rather than booking unprotected (FINDINGS-7DEC F20). It reads availability with the fallback (0129). The 0.7.x app keeps booking through the open door. This is acceptable on staging with test accounts. On live, a separate decision is needed: steps 4–9 back to back, or an A website.
