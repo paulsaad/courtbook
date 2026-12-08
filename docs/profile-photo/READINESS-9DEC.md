@@ -118,9 +118,9 @@ Never with a key.
 | R5 | App rules screen and immediate result (Aux, `API-CONTRACT.md`) | Aux | Per the 0.8.0 plan |
 | R6 | Admin pages: hide the retired "Photos to review" queue; link `photo_reported` notices to Reports | Main | Open (`SCREENING-BUILD-STATUS.md` "Not built" 2) |
 | R7 | Calibration on staging with uploads on for the test only, then off | Paul + Main | Open |
-| R8 | Moderator guide current (below), and `MODERATION.md` marked as the retired pre-approval process | Main | **Finding F-20** |
+| R8 | Moderator guide current (below), and `MODERATION.md` marked as the retired pre-approval process | Main | Done 10 Dec |
 
-**Finding F-20 (documentation; no product change).** `MODERATION.md` still describes the 0111 pre-approval queue:
+**Finding F-20 (documentation; no product change). Resolved 10 Dec:** the ordinary-photo policy was already approved; `MODERATION.md` is now marked superseded. `MODERATION.md` still describes the 0111 pre-approval queue:
 - every photo checked by a moderator before publication;
 - "no automatic image analysis";
 - the decline reason `not_a_portrait` (objects, animals, logos).
@@ -142,7 +142,7 @@ Paul confirms that "ordinary photos are allowed" is the approved policy. This do
    - graphic violence;
    - political propaganda.
 
-   Ordinary photos stay, unless Paul decides otherwise under F-20.
+   Ordinary photos stay (approved policy: animals, logos, cars and sports included).
 3. **Never decide on identity**, and never decline because you think the photo shows someone else. Impersonation is a report about the account, handled under the reports process.
 4. **Removal** keeps the evidence copy and logs who removed it.
 5. **Evidence:**

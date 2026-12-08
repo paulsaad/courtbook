@@ -60,16 +60,20 @@ const STATUS: Record<string, number> = {
 };
 
 type AttemptRow = { attempt_id: string; attempt_no: number; provider: string; amount_usd: number | string; currency: string; status: string; session_url: string | null; already: boolean };
-type Unresolved = { id: string; status: string; session_url: string | null; outcome: string | null; created_at?: string | null };
+type Unresolved = { id: string; status: string; session_url: string | null; outcome: string | null; created_at?: string | null; end_reason?: string | null };
 const UNRESOLVED = ["starting", "open"];
+const PROVIDER_FINAL_ENDS = ["provider_failed", "provider_expired", "abandoned"];
 /** 0132: an attempt is unresolved while the provider has not given its final answer — starting, open, or closed by
  *  CourtBook's own timeout (expired / unknown_timeout; the database turns that into provider_failed / provider_expired
  *  when the provider answers). Read from end_reason, which every stage since 0109 has, so this works before 0132 too. */
 export const isUnresolved = (a: { status: string; end_reason?: string | null }) =>
-  UNRESOLVED.includes(a.status) || (a.status === "expired" && a.end_reason === "unknown_timeout");
+  UNRESOLVED.includes(a.status)
+  // 10 Dec (review #357 C): fail closed. The database requires an end reason on every failed or expired row, so a
+  // missing one means the reason was not read: never taken as final. Same rule as the website's PayPanel.
+  || ((a.status === "expired" || a.status === "failed") && !PROVIDER_FINAL_ENDS.includes(a.end_reason ?? ""));
 
 async function readAttempt(admin: AdminDb, id: string): Promise<Unresolved | null> {
-  const { data } = await admin.from("payment_attempts").select("id, status, session_url, outcome, created_at").eq("id", id).single();
+  const { data } = await admin.from("payment_attempts").select("id, status, session_url, outcome, created_at, end_reason").eq("id", id).single();
   return (data as Unresolved | null) ?? null;
 }
 
@@ -81,12 +85,17 @@ async function settle(admin: AdminDb, provider: PaymentProvider, attemptId: stri
   return readAttempt(admin, attemptId);
 }
 
-/** What to tell the caller about an attempt that already exists. */
-function answerFor(a: Unresolved): FlowResult {
+/** What to tell the caller about an attempt that already exists.
+ *  10 Dec (review #357 C): an attempt CourtBook closed by its OWN timeout (status 'expired', end_reason
+ *  'unknown_timeout') is unresolved: the provider has not answered and may still take the money. It is answered like a
+ *  starting attempt (payment_in_progress, not final: the client keeps its request key and asks again), never as the
+ *  state 'expired', which website and app both read as "this tap is over". Only a provider-final end is answered as a
+ *  state. `end_reason` must be read with the row for this (readAttempt does). */
+export function answerFor(a: Unresolved): FlowResult {
   if (a.status === "open" && a.session_url) return ok({ redirect: a.session_url });
-  if (UNRESOLVED.includes(a.status)) return fail("payment_in_progress", 409);   // starting, or open with no usable page
+  if (isUnresolved(a)) return fail("payment_in_progress", 409);   // starting, open with no usable page, or CourtBook's own timeout
   if (a.status === "succeeded") return ok({ attempt: a.id, outcome: a.outcome });
-  return ok({ attempt: a.id, state: a.status });                                // failed / expired: this tap is over
+  return ok({ attempt: a.id, state: a.status });                  // failed / expired by the provider: this tap is over
 }
 
 export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; requestKey: unknown }): Promise<FlowResult> {
@@ -103,7 +112,7 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
       // 0132: either an earlier try of THIS payment that CourtBook timed out before the provider answered (ask the
       // provider once: its answer may resolve it, or show it was paid), or another payment of this player (refused as
       // is). Ownership was checked by the database before this refusal.
-      const { data: mine } = await admin.from("payment_attempts").select("id, status, session_url, outcome, provider, created_at")
+      const { data: mine } = await admin.from("payment_attempts").select("id, status, session_url, outcome, provider, created_at, end_reason")
         .eq("payment_id", paymentId).eq("status", "expired").eq("end_reason", "unknown_timeout")
         .order("attempt_no", { ascending: false }).limit(1).maybeSingle();
       if (round === 0 && mine && mine.provider === provider.name) {
@@ -120,11 +129,11 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
     }
     // Another attempt of this payment is unresolved. The database has already checked the payment is this player's.
     // Ask the provider about it: if it has ended, this tap may start the next attempt (one more round).
-    const { data: open } = await admin.from("payment_attempts").select("id, status, session_url, outcome, provider, created_at")
+    const { data: open } = await admin.from("payment_attempts").select("id, status, session_url, outcome, provider, created_at, end_reason")
       .eq("payment_id", paymentId).in("status", UNRESOLVED).order("attempt_no", { ascending: false }).limit(1).maybeSingle();
     if (!open) continue;                                                  // it ended meanwhile
     const now = open.provider === provider.name ? await settle(admin, provider, open.id, open.created_at) : (open as Unresolved);
-    if (now && UNRESOLVED.includes(now.status)) return answerFor(now);   // still live: its page, or "in progress"
+    if (now && isUnresolved(now)) return answerFor(now);                 // still unresolved: its page, or "in progress"
     if (now?.status === "succeeded") return answerFor(now);              // it had been paid
     // failed or expired: loop once more and start the next attempt
   }
@@ -132,7 +141,7 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
 
   // The same tap again: never call the provider a second time for one attempt.
   if (a.already) {
-    let row: Unresolved | null = { id: a.attempt_id, status: a.status, session_url: a.session_url, outcome: null };
+    let row: Unresolved | null = { id: a.attempt_id, status: a.status, session_url: a.session_url, outcome: null, end_reason: null };
     for (let i = 0; i < 6 && row?.status === "starting"; i++) {       // the first request may still be talking to the provider
       await sleep(500);
       row = await readAttempt(admin, a.attempt_id);

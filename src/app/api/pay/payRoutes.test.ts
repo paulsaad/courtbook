@@ -12,7 +12,7 @@ let calls: Call[];
 let user: { id: string } | null;
 let userRpc: Record<string, Answer | Answer[]>;
 let serviceRpc: Record<string, (args: Record<string, unknown>) => Answer>;
-let attemptRow: { id?: string; status: string; session_url: string | null; outcome?: string | null } | null;
+let attemptRow: { id?: string; status: string; session_url: string | null; outcome?: string | null; end_reason?: string | null } | null;
 let attemptReads: Array<typeof attemptRow>;     // successive reads of one attempt (each read takes the next; the last repeats)
 let unresolvedRow: Record<string, unknown> | null;
 let paymentLookup: Answer;
@@ -234,12 +234,32 @@ describe("POST /api/pay/start", () => {
     it("the provider says it expired: recorded, and only then the next attempt is started", async () => {
       userRpc.start_payment_attempt = [inProgress, attempt({ attempt_no: 2 })];
       unresolvedRow = { id: OPEN, status: "open", session_url: "https://pay.whish.example/s/0", outcome: null, provider: "whish" };
-      attemptReads = [{ id: OPEN, status: "expired", session_url: "https://pay.whish.example/s/0" }];
+      // as the database records it: the provider's own expiry carries its end reason (0132's shape constraint)
+      attemptReads = [{ id: OPEN, status: "expired", session_url: "https://pay.whish.example/s/0", end_reason: "provider_expired" }];
       provider.attemptStatus = vi.fn(async () => ({ state: "expired" }));
       const res = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
       expect(await res.json()).toEqual({ redirect: "https://pay.whish.example/s/1" });
       expect(calls.map((c) => c.fn)).toEqual(["start_payment_attempt", "record_attempt_result", "start_payment_attempt", "open_payment_attempt"]);
       expect(calls.find((c) => c.fn === "record_attempt_result")?.args).toEqual({ p_attempt: OPEN, p_result: "expired" });
+    });
+    it("review #357 C: the provider's answer leaves it CourtBook's own timeout (expired, unknown_timeout): in progress, not final, no new attempt", async () => {
+      userRpc.start_payment_attempt = [inProgress];
+      unresolvedRow = { id: OPEN, status: "open", session_url: null, outcome: null, provider: "whish" };
+      attemptReads = [{ id: OPEN, status: "expired", session_url: null, end_reason: "unknown_timeout" }];
+      provider.attemptStatus = vi.fn(async () => ({ state: "unknown" }));
+      const res = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+      expect([res.status, await res.json()]).toEqual([409, { error: "payment_in_progress", final: false }]);
+      expect(provider.startAttempt).not.toHaveBeenCalled();
+      expect(calls.filter((c) => c.fn === "start_payment_attempt").length).toBe(1);
+    });
+    it("review #357 C: an expired row read without its end reason is never answered as final (fail closed)", async () => {
+      userRpc.start_payment_attempt = [inProgress];
+      unresolvedRow = { id: OPEN, status: "open", session_url: null, outcome: null, provider: "whish" };
+      attemptReads = [{ id: OPEN, status: "expired", session_url: null }];
+      provider.attemptStatus = vi.fn(async () => ({ state: "expired" }));
+      const res = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+      expect([res.status, await res.json()]).toEqual([409, { error: "payment_in_progress", final: false }]);
+      expect(provider.startAttempt).not.toHaveBeenCalled();
     });
     it("the provider says it was paid: the outcome is shown, no new attempt", async () => {
       userRpc.start_payment_attempt = [inProgress];

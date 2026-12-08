@@ -63,7 +63,7 @@ done
 run m86__pipeline_e2e bash supabase/tests/m86/pipeline_e2e.sh
 run chat_privacy__volume_small env PGHOST=/var/run/postgresql PGUSER=postgres NODE_PATH=$PG_MODULE sudo -E -u postgres bash supabase/tests/chat_privacy/volume.sh 2000 2000 200
 run audit__run_audit_HEAD bash supabase/tests/audit/run_audit.sh HEAD
-for s in journey security native gateway gateway2 ledger; do
+for s in journey security native gateway gateway2 ledger review357 push_api; do   # 10 Dec: review #357 A/B/C; 0124 shapes
   [ -f "supabase/tests/api/$s.mjs" ] && run "api__$s" env SCRIPT=$s.mjs bash supabase/tests/api/journey.sh
 done
 # Workflow rehearsals (8 Dec, WS4): each run the way its header says. With LOCAL_PGPASSWORD (the local postgres user's

@@ -335,7 +335,9 @@ describe("POST /api/native/pay/status", () => {
       attemptRows = [row];
       const b = await (await ask()).json();
       // 0132: CourtBook's own timeout is not a resolution: the outcome is still being checked
-      expect([b.state, b.noFeeTaken]).toEqual([row.end_reason === "unknown_timeout" ? "checking" : "hold_expired", want]);
+      // 10 Dec (review #357 C): a failed/expired row without its end reason (impossible in the database) is read as
+      // unresolved, fail closed: "checking", never "hold_expired"
+      expect([b.state, b.noFeeTaken]).toEqual([row.end_reason === "unknown_timeout" || row.end_reason === null ? "checking" : "hold_expired", want]);
     }
     attemptRows = [ended("provider_expired")]; refundCount = 1;
     expect((await (await ask()).json()).noFeeTaken).toBe(false);
