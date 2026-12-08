@@ -9,7 +9,7 @@ online payments stay OFF.
 |---|---|
 | Backend | Main's #374 `int/080-r` **`2aaac88ada2a1edec86fae7616ea12f15716f9cd`**; files used unchanged; 0132 `542da5b6` · 0133 `9936889a` · 0134 `053a6a59` · 0135 `6dde2a6e`. **Main's freeze confirmation is still awaited** (asked on #374 at 17:45 and 18:06; #374 is still at `2aaac88a`). The cut waits for it |
 | Native code | `app/080-p0j` **`b83c412acf52959e4970c9ce6a6225e816eb775a`**: the reviewed `90be1b6d` + review fixes 1–3 (`7e386dfd`) + the two night points (§2b); `mobile/` tree **`5aa03c303c5c1d7efe4768ab0513c780417116f4`** |
-| Native commit with the evidence | `app/080-p0j` **EVIDENCE2** (docs only on top of `b83c412a`; same `mobile/` tree `5aa03c30`) |
+| Native commit with the evidence | `app/080-p0j` **`fb4794c5ef96e1debb4db211a2e681c68c7f5ee8`** (docs only on top of `b83c412a`; same `mobile/` tree `5aa03c30`) |
 | Integrated tree | local commit `44fc4679`, tree **`272794389ece6867bf76e24c941d75734095383a`** = `2aaac88a` + `mobile/` and `manual.json` from `b83c412a` (the full matrix below ran on the `7e386dfd` tree `4139f7f0`; see §3 for what was rerun) |
 | Payment page rule | website `src/lib/paymentPage.ts` = app `mobile/lib/paymentPage.ts` (`cmp`) |
 
@@ -67,7 +67,7 @@ Still to confirm on the screenshot at build time (`EAS-STAGING-CONFIG-CHECKLIST-
 
 ## 6. Authorization sentence
 
-> **"I authorize cutting MatchSlot 0.8.0 candidate 7 from native `app/080-p0j` at `ef9cf531ba59a5ded1aaf922a7ee0fcf002f4566` (mobile tree
+> **"I authorize cutting MatchSlot 0.8.0 candidate 7 from native `app/080-p0j` at `fb4794c5ef96e1debb4db211a2e681c68c7f5ee8` (mobile tree
 > `5aa03c30`) with backend #374 at `2aaac88a`, push OFF, in-app payment OFF, photos paused. Generate and commit the
 > release manifest. No build, OTA, deployment or migration."**
 
