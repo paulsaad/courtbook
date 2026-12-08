@@ -56,7 +56,7 @@ describe("paymentRow", () => {
     }
   });
   it("stale: the earlier status and its explanation kept, the warning added, Try again; never a status it didn't have", () => {
-    const w = "couldn't refresh · as of 14:05";
+    const w = "couldn't refresh · updated 14:05";
     expect(paymentRow("stale", pay("paid"), AMOUNTS, "14:05")).toEqual({ label: "Paid", value: "$31", note: `Court $30 + fee $1 · ${w}`, retry: true });
     expect(paymentRow("stale", pay("refund_due"), AMOUNTS, "14:05")).toEqual({ label: "Paid", value: "$31", note: `Refund due · ${w}`, retry: true });
     expect(paymentRow("stale", pay("pending"), AMOUNTS, "14:05")).toEqual({ label: "Payment", value: "Waiting for payment", note: `$31 · not confirmed yet · ${w}`, retry: true });
@@ -150,7 +150,7 @@ describe("booking page at a club that takes payment in the app", () => {
     expect(screen.queryByTestId("payment-retry")).toBeNull();
     await act(async () => { await qc.refetchQueries({ predicate: (q) => JSON.stringify(q.queryKey).includes("pay") }); });
     // the last answer and its explanation, marked as not current
-    expect(await screen.findByText(/^Court \$30 \+ fee \$1 · couldn't refresh · as of \d\d:\d\d$/)).toBeTruthy();
+    expect(await screen.findByText(/^Court \$30 \+ fee \$1 · couldn't refresh · updated (less than a minute ago|\d+ minutes? ago|at \d\d:\d\d( Beirut time)?)$/)).toBeTruthy();
     expect(screen.getByText("Paid")).toBeTruthy();
     fireEvent.press(screen.getByTestId("payment-retry"));
     expect(await screen.findByText("Refund due")).toBeTruthy();

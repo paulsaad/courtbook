@@ -4,7 +4,8 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
-import { clockLabel, relativeAge, updatedLabel } from "../lib/timeLabels";
+import { clockLabel, relativeAge, updatedLabel, updatedPhrase } from "../lib/timeLabels";
+import { describeFreshness } from "../lib/freshness";
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -49,7 +50,7 @@ describe("relativeAge and updatedLabel", () => {
   });
 });
 
-describe("audit: clocks shown in the PHONE's zone today (each must move to clockLabel if the proposal is adopted)", () => {
+describe("audit: no clock is shown in the PHONE's zone (app/080-freshness)", () => {
   it("exactly these files format a clock with the device zone", () => {
     const root = join(__dirname, "..");
     const hits: string[] = [];
@@ -62,6 +63,66 @@ describe("audit: clocks shown in the PHONE's zone today (each must move to clock
       }
     };
     for (const d of ["app", "components", "lib"]) walk(join(root, d));
-    expect(hits.sort()).toEqual(["app/(tabs)/bookings.tsx", "app/booking/[id].tsx", "components/game/FindAGameScreen.tsx", "lib/freshness.ts"]);
+    // app/080-freshness: the four phone-zone clocks are replaced by updatedPhrase (relative, else Beirut time, labelled)
+    expect(hits.sort()).toEqual([]);
+  });
+});
+
+describe("updatedPhrase and the freshness line: stale data, clock changes, future stamps, resume", () => {
+  const t0 = Date.parse("2026-12-08T12:00:00Z");
+  it("stale data: relative for the first hour, then the Beirut clock, labelled only away from Lebanon", () => {
+    expect(updatedPhrase(t0, t0 + 30_000, "Asia/Beirut")).toBe("less than a minute ago");
+    expect(updatedPhrase(t0, t0 + 59 * 60_000, "Asia/Beirut")).toBe("59 minutes ago");
+    expect(updatedPhrase(t0, t0 + 3 * 3_600_000, "Asia/Beirut")).toBe("at 14:00");
+    expect(updatedPhrase(t0, t0 + 3 * 3_600_000, "Europe/London")).toBe("at 14:00 Beirut time");
+  });
+  it("a read stamped in the future (the phone's clock moved back): the newest wording, never a negative age", () => {
+    expect(updatedPhrase(t0 + 10 * 60_000, t0, "Asia/Beirut")).toBe("less than a minute ago");
+    expect(describeFreshness({ lastSuccessAt: t0 + 10 * 60_000, now: t0, fetching: false, failedSinceSuccess: false, deviceTz: "Asia/Beirut" }).text).toBe("Checked just now");
+  });
+  it("the phone's clock jumps forward a day: the absolute Beirut time of the read, which stays true", () => {
+    expect(updatedPhrase(t0, t0 + 86_400_000, "Asia/Beirut")).toBe("at 14:00");
+    expect(describeFreshness({ lastSuccessAt: t0, now: t0 + 86_400_000, fetching: false, failedSinceSuccess: false, deviceTz: "Asia/Beirut" }).text).toBe("Times updated at 14:00 · pull to refresh");
+  });
+  it("resume after an hour in the background: the next render ages the label (no stale 'just now')", () => {
+    const before = describeFreshness({ lastSuccessAt: t0, now: t0 + 5_000, fetching: false, failedSinceSuccess: false, deviceTz: "Asia/Beirut" }).text;
+    const after = describeFreshness({ lastSuccessAt: t0, now: t0 + 61 * 60_000, fetching: false, failedSinceSuccess: false, deviceTz: "Asia/Beirut" }).text;
+    expect([before, after]).toEqual(["Checked just now", "Times updated at 14:00 · pull to refresh"]);
+  });
+  it("no successful read recorded: 'earlier', never an invented time", () => {
+    expect(updatedPhrase(0, t0, "Asia/Beirut")).toBe("earlier");
+    expect(updatedPhrase(Number.NaN, t0, "Asia/Beirut")).toBe("earlier");
+  });
+});
+
+describe("WS5 (8 Dec): exact boundaries, hours, and cached dates", () => {
+  const t0 = Date.parse("2026-12-08T12:00:00Z");   // 14:00 in Beirut (winter, UTC+2)
+  it("seconds: under a minute is 'less than a minute ago' up to 59.999 s; 60 s is '1 minute ago'", () => {
+    expect(updatedPhrase(t0, t0, "Asia/Beirut")).toBe("less than a minute ago");
+    expect(updatedPhrase(t0, t0 + 59_999, "Asia/Beirut")).toBe("less than a minute ago");
+    expect(updatedPhrase(t0, t0 + 60_000, "Asia/Beirut")).toBe("1 minute ago");
+    expect(updatedPhrase(t0, t0 + 119_999, "Asia/Beirut")).toBe("1 minute ago");
+    expect(updatedPhrase(t0, t0 + 120_000, "Asia/Beirut")).toBe("2 minutes ago");
+  });
+  it("the hour boundary: 59:59 is relative, 60:00 is the Beirut clock of the read (not of now)", () => {
+    expect(updatedPhrase(t0, t0 + 3_599_999, "Asia/Beirut")).toBe("59 minutes ago");
+    expect(updatedPhrase(t0, t0 + 3_600_000, "Asia/Beirut")).toBe("at 14:00");
+    expect(updatedPhrase(t0, t0 + 5 * 3_600_000, "Europe/Stockholm")).toBe("at 14:00 Beirut time");
+  });
+  it("summer (UTC+3) and across Beirut's October change: the clock is the read's own Beirut time", () => {
+    const summer = Date.parse("2026-07-15T09:30:00Z");                         // 12:30 Beirut
+    expect(updatedPhrase(summer, summer + 2 * 3_600_000, "Asia/Beirut")).toBe("at 12:30");
+    const beforeChange = Date.parse("2026-10-24T20:30:00Z");                   // 23:30 Beirut, UTC+3
+    expect(updatedPhrase(beforeChange, beforeChange + 6 * 3_600_000, "Asia/Beirut")).toBe("at 23:30");
+  });
+  // the club page passes each date's own query dataUpdatedAt (app/club/[id].tsx Freshness), so a cached date shows its own read time
+  it("two cached dates read at different moments keep their own ages (switching dates quickly never borrows a newer stamp)", () => {
+    const today = t0 + 50 * 60_000, tomorrow = t0;                               // tomorrow's slots were read 50 min earlier
+    const now = t0 + 55 * 60_000;
+    expect(updatedPhrase(today, now, "Asia/Beirut")).toBe("5 minutes ago");
+    expect(updatedPhrase(tomorrow, now, "Asia/Beirut")).toBe("55 minutes ago");
+    for (let i = 0; i < 20; i++) {                                              // back and forth, same answers each time
+      expect(updatedPhrase(i % 2 ? today : tomorrow, now, "Asia/Beirut")).toBe(i % 2 ? "5 minutes ago" : "55 minutes ago");
+    }
   });
 });

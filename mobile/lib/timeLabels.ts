@@ -1,5 +1,6 @@
 /**
- * WS6 (8 Dec) — PROPOSAL, not used by any screen yet (the approved interface is unchanged until Paul decides).
+ * WS6 (8 Dec) — the freshness labels. On branch app/080-freshness (pending Paul's approval) they replace the four
+ * phone-zone clocks; on the core candidate they are unused.
  *
  * Today four "as of" clocks use the PHONE's zone (lib/freshness.ts, booking/[id], (tabs)/bookings, FindAGameScreen),
  * while every court time, hold and cancellation deadline is shown in the CLUB's zone (Asia/Beirut). On a phone set
@@ -36,4 +37,22 @@ export function relativeAge(ms: number, now: number): string | null {
 export function updatedLabel(ms: number, now: number, deviceTz: string, offline = false): string {
   const rel = offline ? null : relativeAge(ms, now);
   return rel ?? `Updated at ${clockLabel(ms, deviceTz)}`;
+}
+
+/** The phone's time zone (IANA name), or "" when the platform does not say (then every clock is labelled). */
+export function deviceTimeZone(): string {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone ?? ""; } catch { return ""; }
+}
+
+/**
+ * The words after "updated": "just now", "2 minutes ago", or "at 14:05" / "at 14:05 Beirut time" beyond an hour.
+ * A read stamped in the future (the phone's clock moved back) is "just now"; a clock moved forward makes it older,
+ * so it falls back to the absolute Beirut clock, which is always true.
+ */
+export function updatedPhrase(ms: number, now: number, deviceTz: string): string {
+  if (!Number.isFinite(ms) || ms <= 0) return "earlier";   // no successful read recorded: never an invented time
+  const age = Math.max(0, now - ms);
+  if (age < 60_000) return "less than a minute ago";   // never "just now": a failed refresh must not read as a fresh one
+  if (age < 60 * 60_000) { const m = Math.floor(age / 60_000); return `${m} minute${m === 1 ? "" : "s"} ago`; }
+  return `at ${clockLabel(ms, deviceTz)}`;
 }

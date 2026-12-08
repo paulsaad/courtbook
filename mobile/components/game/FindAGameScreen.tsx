@@ -22,6 +22,7 @@ import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
 import { GameBanner } from "./GameBanner";
 import { SUSPENDED_TEXT, SUSPENDED_TITLE, useSafety } from "../../lib/safety";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
+import { deviceTimeZone, updatedPhrase } from "../../lib/timeLabels";
 
 const WHEN: { key: When; label: string }[] = [
   { key: "today", label: "Today" },
@@ -29,11 +30,6 @@ const WHEN: { key: When; label: string }[] = [
   { key: "any", label: "Any time" },
 ];
 
-/** "18:42" in the phone's clock, for "Updated 18:42". */
-function clock(ms: number): string {
-  const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
 
 /**
  * Find a game (approved Stitch export 14; docs/m3/04-ux-spec.md §4.3, journey J1). Every game shown
@@ -95,7 +91,7 @@ export default function FindAGame() {
         <View style={[styles.pad, styles.meta]} accessibilityLiveRegion="polite">
           <View style={styles.metaLeft}>
             <View style={[styles.dot, { backgroundColor: board.load.stale ? color.muted : color.cedar }]} />
-            <Text variant="caption">{!online ? `Offline · games as of ${clock(board.updatedAt)}` : board.load.stale ? `Couldn't refresh · games as of ${clock(board.updatedAt)}` : `Updated ${clock(board.updatedAt)}`}</Text>
+            <Text variant="caption">{!online ? `Offline · games updated ${updatedPhrase(board.updatedAt, Date.now(), deviceTimeZone())}` : board.load.stale ? `Couldn't refresh · games updated ${updatedPhrase(board.updatedAt, Date.now(), deviceTimeZone())}` : `Updated ${updatedPhrase(board.updatedAt, Date.now(), deviceTimeZone())}`}</Text>
           </View>
           <Text variant="caption">{board.rows.length === 1 ? "1 open game" : `${board.rows.length} open games`}</Text>
         </View>
