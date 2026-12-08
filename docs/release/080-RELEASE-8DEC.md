@@ -22,7 +22,7 @@ The integrated candidate is `int/080-8dec`. It is #355 plus #357 (0132, 0133) pl
 | **Switch** | close the legacy doors | none: a reviewed `app_settings` step | — | 0.7.x can no longer book | any real club on `fee_online` |
 | **C** | photo activation | none | — | — | uploads (still paused); Google Cloud M1–M7 (runbook rev 3 §13) |
 | **D** | club management (#321, #335) | not integrated | — | — | its own decisions |
-| later | 0134 restrict | staged (`supabase/staged/`) | — | — | after the switch is accepted and the suites are moved to `reserve_quoted` |
+| later | 0136 restrict | staged (`supabase/staged/`) | — | — | after the switch is accepted and the suites are moved to `reserve_quoted` |
 
 **Is any B item mandatory before A is used by pilot clubs?**
 
@@ -54,7 +54,7 @@ The integrated candidate is `int/080-8dec`. It is #355 plus #357 (0132, 0133) pl
 | B8 | 0.8.0 app build and its acceptance | staging | Aux; build authorization (Paul) | OTA or the previous build |
 | S1 | **switch** (`legacy_booking = refused`) | staging | its own phrase (workflow step to add, §6) between `b080_switch_preflight` and `_postcheck` | set `allowed` again (reviewed step) |
 | S2 | real club on `fee_online` | staging, then live | only after S1, a real provider, and decisions G1/G2 | `set_club_payment_mode(at_desk)` |
-| R1 | 0134 | later | its own PR into the folder | `0134_down` (does not reopen the door) |
+| R1 | 0136 | later | its own PR into the folder | `0136_down` (does not reopen the door) |
 
 Live repeats A, B and S **after** staging acceptance, with live phrases. `live-db.yml` has no steps above 0112 yet (§6).
 
@@ -77,7 +77,7 @@ Live repeats A, B and S **after** staging acceptance, with live phrases. `live-d
 3. Real staff accounts before A5.
 4. A real club on `fee_online` before S1 (refused by the database) or before 0132.
 5. `NEXT_PUBLIC_UNQUOTED_BOOKING=1` or `NEXT_PUBLIC_DESK_LEGACY_BOOKING=1` on any deployment after B7.
-6. 0134 before S1 has been accepted.
+6. 0136 before S1 has been accepted.
 7. Rolling back 0132 while any real club takes online fees.
 8. Re-applying 0132 after 0133: it would replace the `hold_slot` door with the full function. Migrations are never re-run by the workflow (B9 refuses an applied number).
 9. Push activation, profile-upload resumption, or a real payment provider, as a side effect of any step here: none is part of A, B or S.
@@ -85,10 +85,10 @@ Live repeats A, B and S **after** staging acceptance, with live phrases. `live-d
 ## 6. Workflow entries (prepared locally, not applied)
 
 - `staging-db.yml`: 0127–0133 each take one number, their own phrase, the order after 0126, a read-only preflight before and a postcheck after (`supabase/live/b080_<n>_{preflight,postcheck}.sql`).
-  - 0131 and 0134 are refused.
-  - Rehearsed locally by `.github/tests/staging-080b-steps.sh` (B1–B10: together refused, missing phrase, another step's phrase, wrong order, 0131, 0134, apply all six, re-apply refused).
+  - 0131 and 0136 are refused.
+  - Rehearsed locally by `.github/tests/staging-080b-steps.sh` (B1–B10: together refused, missing phrase, another step's phrase, wrong order, 0131, 0136, apply all six, re-apply refused).
 - The switch: check files `b080_switch_preflight.sql` and `_postcheck.sql`, and the statement `supabase/recovery/b080_legacy_switch_close.sql`. **Its workflow step is not written yet**: an action with its own phrase, `close legacy booking on staging`. It is listed for review.
-- `live-db.yml`: unchanged, still up to 0112. Live is many releases behind staging. Its 0113–0133 entries follow staging acceptance and are a separate piece of work. `sequence.sh` G checks that none of 0123–0134 can reach live.
+- `live-db.yml`: unchanged, still up to 0112. Live is many releases behind staging. Its 0113–0133 entries follow staging acceptance and are a separate piece of work. `sequence.sh` G checks that none of 0123–0136 can reach live.
 
 ## 7. Interruption, recovery and forward repair
 

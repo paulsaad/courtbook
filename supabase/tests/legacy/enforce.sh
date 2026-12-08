@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# WS3 legacy-client protection (0133 expand, the switch, 0134 restrict): direct calls to hold_slot / book_at_desk cannot
+# WS3 legacy-client protection (0133 expand, the switch, 0136 restrict): direct calls to hold_slot / book_at_desk cannot
 # get round accepted-price booking once the switch is on; existing installs keep working until then; staff walk-ins,
 # cancellations and reads keep working; real clubs cannot take online fees while the door is open. Runs on a scratch
 # copy of the local courtbook_test (run supabase/tests/run.sh first). CONTROL=nodoor: the doors' check removed → L4 fails.
@@ -88,15 +88,15 @@ as "$P3" "select request_account_deletion('web')" >/dev/null
 expect "L16 a closing account cannot book through either door or reserve_quoted (0093's check is in both cores)" \
   "$(hold "$P3" "$FC" 9 16:00)|$(desk "$P3" "$DC" 9 16:00)|$(rq "$P3" "$DC" 9 18:00)" "ERR account_closed|ERR account_closed|ERR account_closed"
 
-# ---------------------------------------------------------------- restrict (0134, staged) and rollbacks
+# ---------------------------------------------------------------- restrict (0136, staged) and rollbacks
 q "update app_settings set value = 'allowed' where key = 'legacy_booking'" >/dev/null
-$PSQL -q -X -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/staged/0134_legacy_booking_restrict.sql >/dev/null 2>&1 || bad "L11 0134 applies"
+$PSQL -q -X -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/staged/0136_legacy_booking_restrict.sql >/dev/null 2>&1 || bad "L11 0136 applies"
 q "insert into app_settings (key, value) values ('legacy_booking', 'allowed') on conflict (key) do update set value = 'allowed'" >/dev/null
-expect "L11 after 0134 the doors are closed whatever the setting says ('allowed' set again on purpose)" "$(hold "$P" "$FC" 9 10:00)|$(desk "$P" "$DC" 9 10:00)" "ERR update_required|ERR update_required"
-expect "L12 after 0134 accepted-price booking still works" "$(rq "$P2" "$FC" 9 12:00)" "held"
-$PSQL -q -X -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/staged/0134_down.sql >/dev/null 2>&1 || bad "L13 0134_down applies"
+expect "L11 after 0136 the doors are closed whatever the setting says ('allowed' set again on purpose)" "$(hold "$P" "$FC" 9 10:00)|$(desk "$P" "$DC" 9 10:00)" "ERR update_required|ERR update_required"
+expect "L12 after 0136 accepted-price booking still works" "$(rq "$P2" "$FC" 9 12:00)" "held"
+$PSQL -q -X -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/staged/0136_down.sql >/dev/null 2>&1 || bad "L13 0136_down applies"
 q "delete from app_settings where key = 'legacy_booking'" >/dev/null
-expect "L13 0134 rolled back: the setting decides again, and with none the door stays closed (never reopened by a rollback)" "$(hold "$P" "$FC" 10 10:00)" "ERR update_required"
+expect "L13 0136 rolled back: the setting decides again, and with none the door stays closed (never reopened by a rollback)" "$(hold "$P" "$FC" 10 10:00)" "ERR update_required"
 $PSQL -q -X -d $DB -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0133_down.sql >/dev/null 2>&1 || bad "L14 0133_down applies"
 expect "L14 0133 rolled back: hold_slot is the reviewed function again (books), no core left" \
   "$(isid "$(hold "$P" "$FC" 10 12:00)") $(q "select count(*) from pg_proc where proname in ('hold_slot_core', 'book_at_desk_core', 'legacy_booking_allowed')")" "id 0"

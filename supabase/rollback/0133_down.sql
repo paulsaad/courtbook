@@ -1,7 +1,7 @@
 -- Rollback of 0133: hold_slot and book_at_desk become the reviewed functions again (0132's and 0093's bodies),
 -- reserve_quoted calls them (0130), and the cores, the switch, its setting and the fee_online trigger go. After this,
 -- any signed-in client may book without an accepted quote again: never roll 0133 back while a real club takes online
--- fees (none can: the trigger refused it while the door was open, and 0134 must be rolled back first).
+-- fees (none can: the trigger refused it while the door was open, and 0136 must be rolled back first).
 drop trigger if exists clubs_fee_online_needs_enforcement on clubs;
 drop function if exists clubs_fee_online_needs_enforcement();
 

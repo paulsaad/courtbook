@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Release-set guard (LOCAL; reads the checkout only; changes nothing). 8 Dec: moved from the 4 Dec staging set
 # (0001–0093, 0099–0112, 0114: it failed on every later candidate by design) to the 0.8.0 set, keeping every 4 Dec check
-# that still applies. The branch must carry exactly 0001–0093, 0099–0112, 0114–0119, 0121–0130, 0132 and 0133:
-#   - 0120 and 0131 are retired numbers; 0134 is staged (supabase/staged), never in the folder;
+# that still applies. The branch must carry exactly 0001–0093, 0099–0112, 0114–0119, 0121–0130, 0132, 0133 and 0134 (9 Dec):
+#   - 0120 and 0131 are retired numbers; 0136 is staged (supabase/staged; renumbered from 0134 on 9 Dec), never in the folder;
 #   - the retired payment numbers 0094–0098 are absent (the workflows also refuse them by file, name and record);
 #   - 0113 does not exist (a number with no reviewed step is refused by the staging allowlist);
 #   - every migration from 0099 has its reviewed undo or recovery file, or is documented as forward only (0109);
@@ -14,8 +14,8 @@ cd "$(dirname "$0")/../../.."
 fail=0
 say() { printf '%-4s %s\n' "$1" "$2"; [ "$1" = ok ] || fail=1; }
 nums=$(ls supabase/migrations/*.sql | xargs -n1 basename | cut -c1-4)
-expected=$( (seq -f '%04g' 1 93; seq -f '%04g' 99 112; seq -f '%04g' 114 119; seq -f '%04g' 121 130; echo 0132; echo 0133) )
-[ "$nums" = "$expected" ] && say ok "migrations are exactly 0001–0093, 0099–0112, 0114–0119, 0121–0130, 0132, 0133 ($(echo "$nums" | wc -l | tr -d ' ') files)" \
+expected=$( (seq -f '%04g' 1 93; seq -f '%04g' 99 112; seq -f '%04g' 114 119; seq -f '%04g' 121 130; echo 0132; echo 0133; echo 0134) )
+[ "$nums" = "$expected" ] && say ok "migrations are exactly 0001–0093, 0099–0112, 0114–0119, 0121–0130, 0132–0134 ($(echo "$nums" | wc -l | tr -d ' ') files)" \
   || say FAIL "migration set differs: $(diff <(echo "$expected") <(echo "$nums") | grep '^[<>]' | tr '\n' ' ')"
 [ "$(ls supabase/migrations | cut -c1-4 | sort | uniq -d)" = "" ] && say ok "no migration number is used twice" || say FAIL "a migration number is used twice"
 ls supabase/migrations | grep -qE '^009[4-8]' && say FAIL "a retired payment migration (0094–0098) is on this branch" || say ok "no 0094–0098 file"
@@ -41,13 +41,13 @@ grep -q "interval '30 days'" supabase/migrations/0101_player_photos.sql && grep 
   && say ok "review corrections present: I-1 (table tennis inactive), I-2 (30 days), I-3 (release guard)" || say FAIL "a #108 review correction is missing"
 grep -q "photo_uploads_paused" supabase/migrations/0111_photo_preapproval.sql && say ok "0111 carries the upload hold (it lands held)" || say FAIL "0111 has no upload hold"
 # ---- 0.8.0 (8 Dec): the later steps
-ls supabase/migrations | grep -qE '^01(20|31|34)_' && say FAIL "a retired (0120, 0131) or staged (0134) number is in the folder" || say ok "no 0120, 0131 or 0134 file in the folder"
-[ -f supabase/staged/0134_legacy_booking_restrict.sql ] && [ -f supabase/staged/0134_down.sql ] && say ok "0134 restrict is staged with its undo" || say FAIL "0134 is not staged as expected"
+ls supabase/migrations | grep -qE '^01(20|31|36)_' && say FAIL "a retired (0120, 0131) or staged (0136) number is in the folder" || say ok "no 0120, 0131 or 0136 file in the folder"
+[ -f supabase/staged/0136_legacy_booking_restrict.sql ] && [ -f supabase/staged/0136_down.sql ] && say ok "0136 restrict is staged with its undo" || say FAIL "0136 is not staged as expected"
 missing=""
-for n in 0115 0116 0118 0119 0121 0122 0123 0124 0125 0127 0128 0129 0130 0132 0133; do [ -f supabase/rollback/${n}_down.sql ] || missing="$missing ${n}_down"; done
+for n in 0115 0116 0118 0119 0121 0122 0123 0124 0125 0127 0128 0129 0130 0132 0133 0134; do [ -f supabase/rollback/${n}_down.sql ] || missing="$missing ${n}_down"; done
 [ -f supabase/rollback/0126_forward_fix.md ] && [ ! -f supabase/rollback/0126_down.sql ] || missing="$missing 0126_forward_fix(or a 0126_down present)"
 [ ! -f supabase/rollback/0117_down.sql ] || missing="$missing (0117_down present: 0117 is forward only, uploads stay paused)"
-[ -z "$missing" ] && say ok "undo files: 0115–0116, 0118–0119, 0121–0125, 0127–0130, 0132–0133; 0126 forward fix only; 0117 forward only" || say FAIL "undo files wrong:$missing"
+[ -z "$missing" ] && say ok "undo files: 0115–0116, 0118–0119, 0121–0125, 0127–0130, 0132–0134; 0126 forward fix only; 0117 forward only" || say FAIL "undo files wrong:$missing"
 missing=""
 for c in notices_0115 reports_0116 photos_0117 payments_0118 notices_0119 conversations_0121 realtime_0122 confirmations_0123 push_0124 m1_0125 m1_0126 \
          b080_0127 b080_0128 b080_0129 b080_0130 b080_0132 b080_0133 b080_switch; do

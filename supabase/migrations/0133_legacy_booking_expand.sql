@@ -14,7 +14,7 @@
 --   * a real (non-demo) club cannot be switched to online fees ('fee_online') while the door is open
 --     ('legacy_booking_open'): commercial online payment cannot start before enforcement.
 -- The SWITCH is a reviewed workflow step that sets 'legacy_booking' to 'refused' (docs/release/080-RELEASE-8DEC.md);
--- the RESTRICT step is 0134, which closes the door for good. Adoption figures never open or close it.
+-- the RESTRICT step is 0136, which closes the door for good. Adoption figures never open or close it.
 -- Not touched: staff walk-ins (staff_book_req / staff_book), cancellation, release, reads of existing bookings.
 -- Same signatures, return types and grants for the public functions, so PostgREST and existing clients see no change
 -- while the door is open.

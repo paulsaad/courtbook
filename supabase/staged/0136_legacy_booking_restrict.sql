@@ -1,4 +1,4 @@
--- 0134 (draft, 8 Dec; local only, applied nowhere remote): legacy booking clients — RESTRICT step (campaign WS3).
+-- 0136 (draft, 8 Dec; local only, applied nowhere remote): legacy booking clients — RESTRICT step (campaign WS3).
 -- After 0133 (expand) and the reviewed switch (app_settings 'legacy_booking' = 'refused'), the public hold_slot and
 -- book_at_desk doors close for good: legacy_booking_allowed() is false whatever any setting says, so a direct call
 -- answers 'update_required' and books nothing. Accepted-price booking (reserve_quoted) is unaffected; so are staff

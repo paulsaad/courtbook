@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rehearses the staging-db.yml gates for 0.8.0 B (0127 cutoff snapshot, 0128 walk-in request ids, 0129 availability,
-# 0130 price acceptance, 0132 payment state, 0133 legacy booking expand) LOCALLY: the workflow's own step script against a
+# 0130 price acceptance, 0132 payment state, 0133 legacy booking expand, 0134 club closure lock order) LOCALLY: the workflow's own step script against a
 # scratch database at 0126 + the demo seed. Never touches staging. Prepared 8 Dec; nothing applied anywhere remote.
 #   sudo -u postgres env PATH=$PATH bash .github/tests/staging-080b-steps.sh
 set -u
@@ -17,7 +17,8 @@ applied() { psql -At -d $S -c "select coalesce(string_agg(left(name,4), ' ' orde
 fp() { psql -At -d $S -f supabase/tests/schema_fingerprint.sql | md5sum | cut -c1-12; }
 phrase() { case $1 in 0127) echo "apply 0127 booking cutoff snapshot on staging";; 0128) echo "apply 0128 walk-in request ids on staging";;
   0129) echo "apply 0129 availability api on staging";; 0130) echo "apply 0130 price acceptance on staging";;
-  0132) echo "apply 0132 payment state on staging";; 0133) echo "apply 0133 legacy booking expand on staging";; esac; }
+  0132) echo "apply 0132 payment state on staging";; 0133) echo "apply 0133 legacy booking expand on staging";;
+  0134) echo "apply 0134 club closure lock order on staging";; esac; }
 
 psql -q -d postgres -c "drop database if exists $S" -c "create database $S" >/dev/null
 psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null || exit 2
@@ -35,13 +36,13 @@ out=$(run_step "$APPLY" MIGRATIONS="0127"); [ $? != 0 ] && echo "$out" | grep -q
 out=$(run_step "$APPLY" MIGRATIONS="0127" AUTHORIZE="apply 0126 m1 restrict on staging"); [ $? != 0 ] && [ "$(fp)" = "$base" ]; ok "B3 0127 with another step's phrase: refused" $?
 out=$(run_step "$APPLY" MIGRATIONS="0128" AUTHORIZE="$(phrase 0128)"); [ $? != 0 ] && echo "$out" | grep -q "needs 0127 applied first" && [ "$(fp)" = "$base" ]; ok "B4 0128 before 0127: refused" $?
 out=$(run_step "$APPLY" MIGRATIONS="0131"); [ $? != 0 ] && [ "$(fp)" = "$base" ]; ok "B5 0131 (retired) refused" $?
-out=$(run_step "$APPLY" MIGRATIONS="0134"); [ $? != 0 ] && [ "$(fp)" = "$base" ]; ok "B6 0134 (staged, not in the folder) refused" $?
-for m in 0127 0128 0129 0130 0132 0133; do
+out=$(run_step "$APPLY" MIGRATIONS="0136"); [ $? != 0 ] && [ "$(fp)" = "$base" ]; ok "B6 0136 (staged, not in the folder) refused" $?
+for m in 0127 0128 0129 0130 0132 0133 0134; do
   out=$(run_step "$APPLY" MIGRATIONS="$m" AUTHORIZE="$(phrase $m)"); rc=$?
   [ $rc = 0 ] && echo "$out" | grep -q "$m: authorized; running the preflight" && echo "$out" | grep -q "b080_${m}_postcheck.sql: every required check ok"
   ok "B7 apply $m with its phrase: preflight, applied, postcheck passed" $?; [ $rc = 0 ] || echo "$out" | tail -8
 done
-[ "$(applied)" = "0127 0128 0129 0130 0132 0133" ]; ok "B8 all six recorded, in order" $?
+[ "$(applied)" = "0127 0128 0129 0130 0132 0133 0134" ]; ok "B8 all seven recorded, in order" $?
 out=$(run_step "$APPLY" MIGRATIONS="0132" AUTHORIZE="$(phrase 0132)"); [ $? != 0 ]; ok "B9 0132 again: refused" $?
 psql -At -d $S -c "select value from app_settings where key = 'legacy_booking'" | grep -qx allowed; ok "B10 after 0133 the legacy door is open (existing installs keep working until the switch)" $?
 echo; [ $FAILS = 0 ] && echo "STAGING 0.8.0 B STEPS: PASS" || echo "STAGING 0.8.0 B STEPS: $FAILS FAILED"
