@@ -3,6 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { signOutIfClosed } from "./accountClosing";
+import { forgetAccountOnPhone } from "./forgetOnPhone";
 import { nextCacheGeneration } from "./cacheGeneration";
 
 export type SessionState =
@@ -52,7 +53,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // its refresh fails. Only when the person changes, so a token refresh asks nothing.
       if (next && next !== previous) {
         void Promise.resolve()
-          .then(() => signOutIfClosed((fn, a) => supabase.rpc(fn, a), (o) => supabase.auth.signOut(o)))
+          .then(() => signOutIfClosed((fn, a) => supabase.rpc(fn, a), (o) => supabase.auth.signOut(o), () => forgetAccountOnPhone(next)))
           .catch(() => {});
       }
     }

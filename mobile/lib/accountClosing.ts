@@ -134,10 +134,16 @@ export async function verifyAndClose(otp: CodeAuth, rpc: Rpc, auth: CloseAuth, e
   return closeMyAccount(rpc, auth);
 }
 
-/** At sign-in and cold start: a session for an account that is already closed (another device closed it) is ended. */
-export async function signOutIfClosed(rpc: Rpc, signOut: SignOut): Promise<boolean> {
+/**
+ * At sign-in and cold start: a session for an account that is already closed (another device closed it, or this phone's
+ * close answer was lost) is ended. WS7 (8 Dec): the closed account's own records are then removed from this phone too
+ * (`forget`, lib/forgetOnPhone.ts), as after a close confirmed on screen. Only once the server SAYS closed: an open
+ * account (or an unreadable status) keeps its unresolved reservation and payment records.
+ */
+export async function signOutIfClosed(rpc: Rpc, signOut: SignOut, forget?: () => Promise<void>): Promise<boolean> {
   const { data, error } = await rpc("my_account_deletion", {});
   if (error || !isClosed(data)) return false;
   await signOut({ scope: "local" });
+  if (forget) { try { await forget(); } catch { /* best effort: only that account's key can read it */ } }
   return true;
 }

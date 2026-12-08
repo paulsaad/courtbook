@@ -209,10 +209,24 @@ describe("signOutIfClosed (cold start, sign-in)", () => {
   });
   it("an open account, no record, 0079's shape (no 'closed') or an error: nothing happens", async () => {
     const signOut = jest.fn();
+    const forget = jest.fn(async () => {});
     for (const r of [ok(null), ok({ status: "requested", requested_at: "x" }), err("PGRST202")]) {
-      await expect(signOutIfClosed(async () => r, signOut)).resolves.toBe(false);
+      await expect(signOutIfClosed(async () => r, signOut, forget)).resolves.toBe(false);
     }
     expect(signOut).not.toHaveBeenCalled();
+    expect(forget).not.toHaveBeenCalled();   // WS7: an open (or unreadable) account keeps its unresolved records
+  });
+  it("WS7: closed elsewhere, or this phone's close answer was lost: signed out, then that account's records removed", async () => {
+    const order: string[] = [];
+    const signOut = jest.fn(async () => { order.push("signOut"); return { error: null }; });
+    const forget = jest.fn(async () => { order.push("forget"); });
+    await expect(signOutIfClosed(async () => ok({ status: "closed", closed: true }), signOut, forget)).resolves.toBe(true);
+    expect(order).toEqual(["signOut", "forget"]);
+  });
+  it("WS7: a failing cleanup does not undo the sign-out", async () => {
+    const signOut = jest.fn(async () => ({ error: null }));
+    await expect(signOutIfClosed(async () => ok({ status: "closed", closed: true }), signOut, async () => { throw new Error("storage"); })).resolves.toBe(true);
+    expect(signOut).toHaveBeenCalled();
   });
 });
 
