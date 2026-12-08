@@ -3,6 +3,28 @@
 Not authorized and not done: cut, build, merge, OTA, migration, deployment, activation. Push, profile photos and real
 online payments stay OFF.
 
+> **Update, 8 Dec ~19:30 UTC — FINAL PAIR: Main's #374 `6c7e7190` + native `app/080-p0j` `fb4794c5` (mobile tree `5aa03c30`).**
+> Main named `6c7e7190` as his final revision. It changes only his authorization register and his API-journey runner;
+> `supabase/migrations` and `src` are byte-identical to `2aaac88a` (empty diff). The app's `release/requirements.json` contract
+> therefore stays `2aaac88a` (the last commit that changed the backend surface), and the reviewed mobile tree `5aa03c30` is
+> preserved unchanged.
+>
+> - **Integrated tree:** `6c7e7190` + `mobile/` and `manual.json` from `fb4794c5` → local commit `0b5458db`,
+>   tree **`ac1e96513ac8cfeb9609be800f7218b8624b745b`**. 0132 `542da5b6` · 0133 `9936889a` · 0134 `053a6a59` ·
+>   0135 `6dde2a6e`; website and app payment page rule identical (`cmp`).
+> - **Results** (`evidence/*6c7e7190-c7-8-dec*`): every row PASS or CAUGHT. Unit 2650, journeys 147, payments 74,
+>   stress and simulations, device states 19+5, harness 57/0, all controls caught. Stage check 0135 vs 0130 MISSING 0 /
+>   REGRESSION 0. Release exclusions PASS. Release doctor no FAIL.
+> - **Trial manifest** (not committed): commit `0b5458db`, tree `ac1e9651`, contract `2aaac88a` → verify **PASS**.
+> - **Main's own suites on this tree:** `supabase/tests/run.sh` 404 checks, 0 failures. `api/journey.sh` A6–A14 fail
+>   with `quote_required`: the legacy-client journey calls the app's `reserve()` without an accepted quote, which the 0.8.0
+>   app correctly refuses (0130). Raised with Main on #374; not an app defect.
+> - **Agreed sentence** (sent to Main for his register G3):
+>
+> > **"I authorize cutting MatchSlot 0.8.0 candidate 7 from native `app/080-p0j` at `fb4794c5ef96e1debb4db211a2e681c68c7f5ee8`
+> > (mobile tree `5aa03c30`) with backend #374 at `6c7e7190`, push OFF, in-app payment OFF, photos paused. Generate and
+> > commit the release manifest. No build, OTA, deployment or migration."**
+
 ## 1. The pair to cut
 
 | | |
