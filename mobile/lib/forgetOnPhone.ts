@@ -61,18 +61,26 @@ async function writeIndex(s: MarkerStore, ids: string[]): Promise<void> {
   if (ids.length) await s.set(CLOSING_INDEX, JSON.stringify(ids)); else await s.del(CLOSING_INDEX);
 }
 
+// Review 8 Dec night: the index is a read-modify-write of one key, so every index update runs in ONE queue: two updates
+// (two deletions, a deletion and a cleanup) can never interleave and drop each other's entry. The app is one process,
+// so an in-process queue is the whole of the concurrency.
+let indexQueue: Promise<unknown> = Promise.resolve();
+function serial<T>(task: () => Promise<T>): Promise<T> {
+  const run = indexQueue.then(task, task);
+  indexQueue = run.then(() => undefined, () => undefined);
+  return run;
+}
+
 export async function markClosing(userId: string, now = Date.now(), s: MarkerStore = realMarker): Promise<void> {
   try {
     await s.set(closingKey(userId), JSON.stringify({ userId, at: now } satisfies Marker));
-    const ids = await readIndex(s);
-    if (!ids.includes(userId)) await writeIndex(s, [...ids, userId]);
+    await serial(async () => { const ids = await readIndex(s); if (!ids.includes(userId)) await writeIndex(s, [...ids, userId]); });
   } catch { /* best effort */ }
 }
 export async function clearClosing(userId: string, s: MarkerStore = realMarker): Promise<void> {
   try {
     await s.del(closingKey(userId));
-    const ids = await readIndex(s);
-    if (ids.includes(userId)) await writeIndex(s, ids.filter((x) => x !== userId));
+    await serial(async () => { const ids = await readIndex(s); if (ids.includes(userId)) await writeIndex(s, ids.filter((x) => x !== userId)); });
   } catch { /* best effort */ }
 }
 export async function readClosing(userId: string, s: MarkerStore = realMarker): Promise<Marker | null> {

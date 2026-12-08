@@ -97,4 +97,17 @@ describe("final release gate 5 + review 8 Dec: per-account cleanup markers", () 
     expect(forget).not.toHaveBeenCalled();
     expect(await F.readClosing("A", store)).not.toBeNull();
   });
+  it("review 8 Dec night: concurrent index updates (several deletions and a cleanup at once, slow storage) lose no account", async () => {
+    // storage that yields between a read and the write that follows it: an unqueued read-modify-write would drop entries
+    const m = new Map<string, string>();
+    const tick = () => new Promise((r) => setTimeout(r, Math.floor(Math.random() * 5)));
+    const store = { get: async (k: string) => { await tick(); return m.get(k) ?? null; }, set: async (k: string, v: string) => { await tick(); m.set(k, v); }, del: async (k: string) => { await tick(); m.delete(k); } };
+    for (let round = 0; round < 10; round++) {
+      m.clear();
+      await F.markClosing("Z", T0, store);
+      await Promise.all([F.markClosing("A", T0, store), F.markClosing("B", T0, store), F.markClosing("C", T0, store), F.clearClosing("Z", store), F.markClosing("D", T0, store)]);
+      expect((await F.pendingClosings(null, store)).map((x) => x.userId).sort()).toEqual(["A", "B", "C", "D"]);
+      expect(JSON.parse(m.get(F.CLOSING_INDEX) ?? "[]").sort()).toEqual(["A", "B", "C", "D"]);
+    }
+  });
 });

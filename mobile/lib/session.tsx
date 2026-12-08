@@ -63,8 +63,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (!token) return Promise.resolve({ data: null, error: { message: "account_token_unavailable" } });
           const call = (supabase.rpc as any)(fn, a) as Answer & { setHeader?: (k: string, v: string) => Answer };
           if (typeof call.setHeader !== "function") {
-            // supabase-js builders are lazy (nothing is sent until awaited); anything else is ignored, never trusted
-            Promise.resolve(call).then(() => undefined, () => undefined);
+            // review 8 Dec night: the unbound request is never awaited, resolved or then'ed (a lazy supabase-js builder
+            // would execute on resolution, with whatever credentials the client holds); the check answers "unknown"
             return Promise.resolve({ data: null, error: { message: "account_token_unbound" } });
           }
           return call.setHeader("Authorization", `Bearer ${token}`);

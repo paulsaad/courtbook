@@ -3,11 +3,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Text } from "react-native";
 
 type Listener = (event: string, session: unknown) => void;
-const mockAuth = { listener: null as Listener | null, initial: null as unknown, deletion: null as unknown, signOut: jest.fn(async (..._a: unknown[]) => ({ error: null })), rpc: jest.fn(async (..._a: unknown[]) => ({ data: null as unknown, error: null })), headers: [] as string[], bare: false };
+const mockAuth = { listener: null as Listener | null, initial: null as unknown, deletion: null as unknown, signOut: jest.fn(async (..._a: unknown[]) => ({ error: null })), rpc: jest.fn(async (..._a: unknown[]) => ({ data: null as unknown, error: null })), headers: [] as string[], bare: false, lazyThen: null as null | jest.Mock };
 jest.mock("../lib/supabase", () => ({
   supabase: {
     // a PostgREST builder: lazy, with setHeader (review finding 3: the app requires it); `mockAuth.bare` returns a plain promise
     rpc: (...a: unknown[]) => {
+      if (mockAuth.lazyThen) return { then: mockAuth.lazyThen };   // a lazy builder WITHOUT setHeader: runs only if then'ed
       if (mockAuth.bare) return mockAuth.rpc(...a);
       let sent: Promise<unknown> | null = null;
       const run = () => (sent ??= mockAuth.rpc(...a) as Promise<unknown>);
@@ -181,5 +182,16 @@ describe("final release gate 5 (8 Dec evening): a delayed 'closed' answer never 
     await mount({ user: { id: "A" }, access_token: "token-A" });
     await act(async () => {});
     expect(mockForget.mark.mock.calls).toEqual([["A"]]);
+  });
+  it("review 8 Dec night: an unbound lazy request is never executed (never then'ed or resolved)", async () => {
+    const lazy = jest.fn();
+    mockAuth.lazyThen = lazy;
+    mockForget.forget.mockClear();
+    await mount({ user: { id: "A" }, access_token: "token-A" });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    mockAuth.lazyThen = null;
+    expect(lazy).not.toHaveBeenCalled();
+    expect(mockAuth.signOut).not.toHaveBeenCalled();
+    expect(mockForget.forget).not.toHaveBeenCalled();
   });
 });
