@@ -9,7 +9,7 @@ online payments stay OFF.
 |---|---|
 | Backend | Main's #374 `int/080-r` **`2aaac88ada2a1edec86fae7616ea12f15716f9cd`**; files used unchanged; 0132 `542da5b6` · 0133 `9936889a` · 0134 `053a6a59` · 0135 `6dde2a6e`. Freeze confirmation requested from Main on #374 |
 | Native code | `app/080-p0j` **`7e386dfd244c3c039c06cea638e6d9c529da9bc5`**: the reviewed `90be1b6d` plus the three review fixes; `mobile/` tree **`ad35230d24fe27ee4132ba9c19aa8455c8743182`** |
-| Native commit with this package and evidence | `app/080-p0j` **EVIDENCE_COMMIT** (docs only on top of `7e386dfd`; same `mobile/` tree) |
+| Native commit with the evidence | `app/080-p0j` **`ef9cf531ba59a5ded1aaf922a7ee0fcf002f4566`** (docs only on top of `7e386dfd`; same `mobile/` tree; this package text is in the next commit) |
 | Integrated tree | local commit `b480e4fd`, tree **`4139f7f06a008aa6345864f37a6e0a1d99e539a6`** = `2aaac88a` + `mobile/` and `manual.json` from `7e386dfd` |
 | Payment page rule | website `src/lib/paymentPage.ts` = app `mobile/lib/paymentPage.ts` (`cmp`) |
 
@@ -58,7 +58,7 @@ Still to confirm on the screenshot at build time (`EAS-STAGING-CONFIG-CHECKLIST-
 
 ## 6. Authorization sentence
 
-> **"I authorize cutting MatchSlot 0.8.0 candidate 7 from native `app/080-p0j` at `EVIDENCE_COMMIT` (mobile tree
+> **"I authorize cutting MatchSlot 0.8.0 candidate 7 from native `app/080-p0j` at `ef9cf531ba59a5ded1aaf922a7ee0fcf002f4566` (mobile tree
 > `ad35230d`) with backend #374 at `2aaac88a`, push OFF, in-app payment OFF, photos paused. Generate and commit the
 > release manifest. No build, OTA, deployment or migration."**
 
