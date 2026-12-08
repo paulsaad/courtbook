@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALREADY_SAVED, PENDING_TTL_MS, beginSubmission, forgetAllDeskWalkIns, bookWalkIn, legacyBookingAllowed, readPending, requestFor, requestLanded, resolveSubmission, type Store, type WalkIn } from "./walkInRequest";
+import { ALREADY_SAVED, PENDING_TTL_MS, beginSubmission, forgetAllDeskWalkIns, purgeNotOwnedBy, bookWalkIn, legacyBookingAllowed, readPending, requestFor, requestLanded, resolveSubmission, type Store, type WalkIn } from "./walkInRequest";
 
 const w: WalkIn = { club: "c", court: "k", start: "2026-12-09T08:00:00.000Z", end: "2026-12-09T09:00:00.000Z", name: "Ali  Haddad", phone: "" };
 let n = 0; const id = () => `id-${++n}`;
@@ -117,5 +117,37 @@ describe("WS10: sign-out removes every unconfirmed walk-in from this browser", (
     expect(readPending(null, "c.staffZ", 1).live.length).toBe(1);
     expect(forgetAllDeskWalkIns(null)).toBeGreaterThanOrEqual(1);
     expect(readPending(null, "c.staffZ", 1).live).toEqual([]);
+  });
+});
+
+describe("WS23: on every page, only the signed-in account's unconfirmed walk-ins stay in this browser", () => {
+  const mapStore = () => {
+    const m = new Map<string, string>();
+    return { m, store: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v); }, removeItem: (k: string) => { m.delete(k); },
+      key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size; } } as unknown as Store };
+  };
+  it("another account signs in (any page, any club): the previous account's guest names and phones go; its own stay", () => {
+    const { m, store } = mapStore();
+    beginSubmission(store, { ...w, phone: "70111111" }, id, 1, "c.staffA");
+    beginSubmission(store, { ...w, club: "c2", name: "Rana" }, id, 1, "c2.staffA");
+    beginSubmission(store, { ...w, name: "Mine", phone: "70222222" }, id, 1, "c.staffB");
+    m.set("matchslot.desk.walkins.c", "[{\"id\":\"x\",\"w\":{\"name\":\"Old\"}}]");   // the pre-§4 unscoped list
+    m.set("courtbook:calendar:slug", "{}");
+    expect(purgeNotOwnedBy(store, "staffB")).toBeGreaterThanOrEqual(3);
+    expect([...m.keys()].sort()).toEqual(["courtbook:calendar:slug", "matchslot.desk.walkins.c.staffB"]);
+    expect([...m.values()].join()).not.toMatch(/70111111|Rana|Old/);
+    expect(readPending(store, "c.staffB", 1).live.map((p) => p.w.name)).toEqual(["Mine"]);
+  });
+  it("nobody signed in (a session that expired, a forced sign-out): every list goes", () => {
+    const { m, store } = mapStore();
+    beginSubmission(store, { ...w, phone: "70333333" }, id, 1, "c.staffA");
+    expect(purgeNotOwnedBy(store, null)).toBeGreaterThanOrEqual(1);
+    expect([...m.keys()]).toEqual([]);
+  });
+  it("an account id that merely ends like another's is not taken for it (the whole id after the club is compared)", () => {
+    const { m, store } = mapStore();
+    beginSubmission(store, { ...w }, id, 1, "c.xstaffB");
+    purgeNotOwnedBy(store, "staffB");
+    expect([...m.keys()]).toEqual([]);
   });
 });

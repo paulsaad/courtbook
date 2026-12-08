@@ -1,5 +1,5 @@
 "use client";
-import { forgetDeskWalkInsOnSignOut } from "@/app/staff/[slug]/walkInRequest";
+import { forgetDeskWalkInsOnSignOut, purgeDeskWalkInsNotOwnedBy } from "@/app/staff/[slug]/walkInRequest";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -78,6 +78,7 @@ export default function TabBar() {
         if (!current()) return true;
         setSignedIn(!!user);
         const id = user?.id ?? null;
+        purgeDeskWalkInsNotOwnedBy(id);   // WS23: no other account's (or a signed-out session's) walk-in guest data stays here
         if (id !== shownFor.current) { shownFor.current = id; setCounts({ notices: 0, messages: 0 }); setAccount(user ? { id: user.id, email: user.email ?? "", name: null } : null); }
         if (!user) return true;
         const [countRes, me] = await Promise.all([
