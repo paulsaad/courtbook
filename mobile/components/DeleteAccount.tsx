@@ -3,7 +3,7 @@ import { Alert, Platform, StyleSheet, Text, TextInput, View } from "react-native
 import { Button } from "./Button";
 import { supabase } from "../lib/supabase";
 import {
-  closeMyAccount, legacyRequestText, passwordAndClose, REAUTH_TEXT, REAUTH_UNREACHABLE, sendReauthCode, verifyAndClose,
+  CLOSE_FAILED, closeMyAccount, legacyRequestText, passwordAndClose, REAUTH_TEXT, REAUTH_UNREACHABLE, sendReauthCode, verifyAndClose,
   CLOSED_TEXT, CLOSED_TITLE, CONFIRM_TEXT, CONFIRM_TITLE, type CloseResult,
 } from "../lib/accountClosing";
 import { color, font, radius, space, text, MAX_FONT_SCALE } from "../lib/theme";
@@ -16,7 +16,7 @@ import { verifyCodeSameAccount } from "../lib/sameAccount";
 import { AlertText } from "./Text";
 import { APP_NAME } from "../lib/brand";
 import { useSession } from "../lib/session";
-import { forgetAccountOnPhone } from "../lib/forgetOnPhone";
+import { clearClosing, forgetAccountOnPhone, markClosing } from "../lib/forgetOnPhone";
 
 /**
  * Profile → Delete account (M2, 0086; Apple and Google require deletion inside the app). One confirmation; the account
@@ -71,14 +71,16 @@ export function DeleteAccount() {
   };
   const who = closing;
   const done = async (r: CloseResult) => {
-    if (r.ok) { if (who) void forgetAccountOnPhone(who); setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, CLOSED_TEXT); return; }
+    if (r.ok) { if (who) { await forgetAccountOnPhone(who); await clearClosing(); } setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, CLOSED_TEXT); return; }
+    // gate 5: nothing was written (refused, a fresh sign-in needed) → the marker goes; an unknown outcome keeps it
+    if ("reauth" in r || r.message !== CLOSE_FAILED) await clearClosing();
     if ("reauth" in r) { await askReauth(); return; }
     setProblem(r.message);
   };
   const appleDone = async (o: AppleDeletionOutcome) => {
     switch (o.kind) {
       case "closed":
-        if (who) void forgetAccountOnPhone(who);
+        if (who) { await forgetAccountOnPhone(who); await clearClosing(); }
         setCodeFor(null); setFallbackIntent(null);
         Alert.alert(CLOSED_TITLE, o.revocation === "done" ? CLOSED_TEXT : `${CLOSED_TEXT}\n\n${REVOCATION_NOTE}`); return;
       case "use_fallback": {
@@ -88,9 +90,9 @@ export function DeleteAccount() {
         return;
       }
       case "not_configured": await done(await closeMyAccount(rpc, supabase.auth)); return;   // the existing flow
-      case "account_mismatch": setProblem(MISMATCH_TEXT); return;
-      case "unknown": setProblem(UNKNOWN_TEXT); return;
-      case "refused": setProblem(o.message); return;
+      case "account_mismatch": await clearClosing(); setProblem(MISMATCH_TEXT); return;
+      case "unknown": setProblem(UNKNOWN_TEXT); return;   // outcome unknown: the closing marker stays (gate 5)
+      case "refused": await clearClosing(); setProblem(o.message); return;
     }
   };
   // review 30 Nov: every action ends the busy state, even if a sign-in or network call throws; the person can retry
@@ -99,6 +101,7 @@ export function DeleteAccount() {
     try { await action(); } catch { setProblem(REAUTH_UNREACHABLE); } finally { setBusy(false); }
   };
   const close = () => step(async () => {
+    if (who) await markClosing(who);   // gate 5: written before the close is sent; settled at the next start if the app dies
     const deps = appleOn ? nativeAppleDeletionDeps() : null;
     if (deps) await appleDone(await deleteWithApple(deps));
     else await done(await closeMyAccount(rpc, supabase.auth));
@@ -106,6 +109,7 @@ export function DeleteAccount() {
   const confirmCode = async () => {
     if (!codeFor) return;
     await step(async () => {
+      if (who) await markClosing(who);
       const deps = fallbackIntent ? nativeAppleDeletionDeps() : null;
       if (deps && fallbackIntent) {
         // the fallback: the email code gives the app's own session a recent sign-in, then the same server call with the
@@ -120,7 +124,7 @@ export function DeleteAccount() {
   };
   const confirmPassword = async () => {
     if (!codeFor || !password) return;
-    await step(async () => { await done(await passwordAndClose(supabase.auth, rpc, supabase.auth, codeFor, password)); });
+    await step(async () => { if (who) await markClosing(who); await done(await passwordAndClose(supabase.auth, rpc, supabase.auth, codeFor, password)); });
   };
   const keep = () => step(async () => {
     const { error } = await supabase.rpc("cancel_account_deletion");

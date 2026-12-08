@@ -2,8 +2,8 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { signOutIfClosed } from "./accountClosing";
-import { forgetAccountOnPhone } from "./forgetOnPhone";
+import { accountStatus, signOutIfClosed } from "./accountClosing";
+import { forgetAccountOnPhone, settleClosing } from "./forgetOnPhone";
 import { nextCacheGeneration } from "./cacheGeneration";
 
 export type SessionState =
@@ -51,10 +51,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setState(session ? { status: "signed-in", session } : { status: "signed-out" });
       // M2 (0086): an account closed on another device is signed out here too (cold start or sign-in), not only when
       // its refresh fails. Only when the person changes, so a token refresh asks nothing.
-      if (next && next !== previous) {
+      if (next && next !== previous && session) {
+        // Final release gate 5: every check below asks about `next` with ITS OWN token, so an answer that arrives after a
+        // switch to another account is still about `next`, and is never applied to whoever is signed in by then.
+        const token = session.access_token;
+        type Answer = PromiseLike<{ data: unknown; error: { message?: string } | null }>;
+        const rpcAs = (fn: string, a: Record<string, unknown>): Answer => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const call = (supabase.rpc as any)(fn, a) as Answer & { setHeader?: (k: string, v: string) => Answer };
+          return typeof call.setHeader === "function" ? call.setHeader("Authorization", `Bearer ${token}`) : call;
+        };
+        const stillCurrent = () => owner.current === next;
         void Promise.resolve()
-          .then(() => signOutIfClosed((fn, a) => supabase.rpc(fn, a), (o) => supabase.auth.signOut(o), () => forgetAccountOnPhone(next)))
+          .then(() => signOutIfClosed(rpcAs, (o) => supabase.auth.signOut(o), () => forgetAccountOnPhone(next), stillCurrent))
+          .then(() => settleClosing(next, () => accountStatus(rpcAs)))
           .catch(() => {});
+      } else if (!next) {
+        // nobody signed in (the close revoked the session, or a sign-out): an old closing marker may be settled by age
+        void settleClosing(null, async () => "unknown").catch(() => {});
       }
     }
 

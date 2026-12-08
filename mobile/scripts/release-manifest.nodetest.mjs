@@ -31,7 +31,7 @@ test("a backend below the required migration is detected", () => {
 });
 test("the wrong backend contract is detected", () => {
   assert.match(verify(m, { now, backendContract: "abcdef12" }).join(), /contract/);
-  assert.deepEqual(verify(m, { now, backendContract: "5ec5fdbc7274938b349c0158d7526700075991c1" }), []);
+  assert.deepEqual(verify(m, { now, backendContract: "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c" }), []);
 });
 
 // ------------------------------------------------------------------ §48 old-runtime and environment protection

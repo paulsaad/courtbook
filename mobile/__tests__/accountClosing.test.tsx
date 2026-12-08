@@ -223,6 +223,13 @@ describe("signOutIfClosed (cold start, sign-in)", () => {
     await expect(signOutIfClosed(async () => ok({ status: "closed", closed: true }), signOut, forget)).resolves.toBe(true);
     expect(order).toEqual(["signOut", "forget"]);
   });
+  it("gate 5: the person switched accounts while the answer was on its way: nobody is signed out, only the checked account's records go", async () => {
+    const signOut = jest.fn(async () => ({ error: null }));
+    const forget = jest.fn(async () => {});
+    await expect(signOutIfClosed(async () => ok({ status: "closed", closed: true }), signOut, forget, () => false)).resolves.toBe(false);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(forget).toHaveBeenCalledTimes(1);
+  });
   it("WS7: a failing cleanup does not undo the sign-out", async () => {
     const signOut = jest.fn(async () => ({ error: null }));
     await expect(signOutIfClosed(async () => ok({ status: "closed", closed: true }), signOut, async () => { throw new Error("storage"); })).resolves.toBe(true);
