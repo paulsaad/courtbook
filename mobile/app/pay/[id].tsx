@@ -25,6 +25,7 @@ import { gatedView, payGate } from "../../lib/payGate";
 import { useUnverifiedMark } from "../../lib/useUnverifiedMark";
 import { color, font, radius, space } from "../../lib/theme";
 import { APP_NAME } from "../../lib/brand";
+import { diagnose } from "../../lib/diagnostics";
 
 /**
  * Paying the CourtBook booking fee for a held court (M12.4, fee_online clubs). The court price is paid at the club;
@@ -60,6 +61,7 @@ export default function Pay() {
   const feeOnly = pay.data?.kind === "fee_only";
   const paymentId = feeOnly ? pay.data!.id : null;
 
+  const contradictionSeen = useRef(false);
   const check = useCallback(async (quiet = false) => {
     if (!userId || !paymentId) return;
     const who = userId;
@@ -69,6 +71,12 @@ export default function Pay() {
     setBusy((x) => (x === "check" ? null : x));
     if (r.kind === "status") {
       setStatus(r.status);
+      // WS1 (8 Dec): the W3 contradiction is shown as Check (payView) AND reported once per screen, so a server-side
+      // inconsistency is visible to support instead of being absorbed by the app's defence
+      if (r.status.state === "awaiting_payment" && r.status.attempt?.status === "succeeded" && !contradictionSeen.current) {
+        contradictionSeen.current = true;
+        diagnose("payment_status_contradiction");
+      }
       if (!quiet) setProblem(null);   // a quiet look (after a start, on resume) keeps what the player was just told
       if (r.status.state !== "payment_open" && r.status.state !== "awaiting_payment") {
         void queryClient.invalidateQueries({ queryKey: ["booking", p.id] });

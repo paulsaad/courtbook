@@ -36,6 +36,8 @@ const mockUser = { id: "me" };
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: mockUser.id } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/authRecovery", () => ({ recoverFromAuthFailure: jest.fn() }));
+const mockDiagnose = jest.fn();
+jest.mock("../lib/diagnostics", () => ({ diagnose: (d: string) => mockDiagnose(d) }));
 const mockOpen = jest.fn(async (_url: string, _back: string) => ({ type: "dismiss" }));
 jest.mock("expo-web-browser", () => ({ openAuthSessionAsync: (u: string, b: string) => mockOpen(u, b) }));
 jest.mock("expo-linking", () => ({ createURL: (p: string) => `courtbook://${p}` }));
@@ -314,5 +316,28 @@ describe("WS2: an unverified recovered booking, reached directly", () => {
     await open();
     expect(screen.queryByTestId("pay-primary")).toBeNull();
     expect(screen.getByText(/fee doesn't match its payment/)).toBeTruthy();
+  });
+});
+
+describe("WS1 (8 Dec): the W3 contradiction is defended AND reported, not hidden", () => {
+  beforeEach(() => mockDiagnose.mockClear());
+  it("awaiting payment with a succeeded attempt: Check (never Pay), and one diagnostic however many reads", async () => {
+    held();
+    const contradiction = () => status("awaiting_payment", { attempt: { status: "succeeded", outcome: "confirmed", attemptNo: 1 }, attemptsLeft: 2 });
+    mockServer.answers = [contradiction(), contradiction(), contradiction()];
+    await open();
+    expect(screen.getByTestId("pay-primary")).toBeTruthy();
+    expect(screen.getByText("Check payment")).toBeTruthy();
+    expect(screen.queryByText("Pay booking fee")).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByTestId("pay-primary")); });
+    await flush();
+    expect(mockServer.sent.every((x) => x.path === "/api/native/pay/status")).toBe(true);
+    expect(mockDiagnose.mock.calls).toEqual([["payment_status_contradiction"]]);
+  });
+  it("an ordinary awaiting payment reports nothing", async () => {
+    held();
+    mockServer.answers = [status("awaiting_payment")];
+    await open();
+    expect(mockDiagnose).not.toHaveBeenCalled();
   });
 });
