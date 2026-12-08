@@ -1,4 +1,6 @@
 /** Accessibility audit of the tab screens and lists, with real data from the local database (a11y.ts). */
+// the Notifications screen is audited as it is when push is ON (0.8.0 core ships OFF: it then shows one line, pushOffScreens)
+jest.mock("../../lib/push/switch", () => ({ pushOn: () => true }));
 import type React from "react";
 import { act, waitFor } from "@testing-library/react-native";
 import { signIn } from "./localSupabase";

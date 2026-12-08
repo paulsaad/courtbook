@@ -47,7 +47,12 @@ const bookingOf = async (id: string) => (await dbRows<{ status: string; fee_usd:
 const paymentOf = async (id: string) => (await dbRows<{ status: string; total_usd: number }>(`payments?id=eq.${id}&select=status,total_usd`))[0];
 const bodyOf = (r: unknown) => JSON.stringify((r as { body?: unknown } | null)?.body ?? r);
 
-beforeAll(startServer);
+beforeAll(async () => {
+  await startServer();
+  // provider references are unique in the database: this file's fake gateway numbers its own from its own range
+  // (payments 1, pilot-sim 1e6, commercial 2e6, recovery 3e6, stress 4e6 + seed × 1e4)
+  (gw as unknown as { seq: number }).seq = 900_000_000;
+});
 afterAll(stopServer);
 beforeEach(() => { onlineManager.setOnline(true); });
 
