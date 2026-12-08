@@ -260,9 +260,10 @@ if ((await sig("register_push_device")).length) {
   // challenge (claim_push_work kind 'v'): only that phone can answer. The app's own parsers read every answer, and the
   // app's own rule (lib/push/payload parseProofPush: answer only a challenge naming ITS installation) is applied.
   if (proofMode) {
-    const C = randomUUID(), Dd = randomUUID();
-    await q(`insert into auth.users (id, phone) values ($1,'+96170000009'),($2,'+96170000010')`, [C, Dd]);
-    const cC = asUser(C), cD = asUser(Dd);   // D: a fresh account for P6 (B's hourly challenges are spent by P2–P5)
+    const C = randomUUID(), Dd = randomUUID(), E = randomUUID();
+    await q(`insert into auth.users (id, phone) values ($1,'+96170000009'),($2,'+96170000010'),($3,'+96170000011')`, [C, Dd, E]);
+    // D and E: fresh accounts, so a test's result never depends on how many challenges an earlier test spent (5/h/account)
+    const cC = asUser(C), cD = asUser(Dd), cE = asUser(E);
     const Pr = await import("../../lib/push/payload.ts");
     const confirm = async (c, args) => { const { data, error } = await c.rpc("confirm_push_token", args); if (error) throw error; return D.parseConfirmAnswer(data); };
     const challengesTo = async (token) => (await q(`select * from claim_push_work(500)`)).filter((j) => j.token === token && j.data?.t === "v");
@@ -320,7 +321,7 @@ if ((await sig("register_push_device")).length) {
       const t3b = T(), iA3b = randomUUID();
       await regT(cA, iA3b, t3b, true);
       const answers = []; let delivered = 0;
-      for (let k = 0; k < 8; k++) { answers.push((await regT(cB, randomUUID(), t3b, true)).proof); delivered += (await challengesTo(t3b)).length; }
+      for (let k = 0; k < 8; k++) { answers.push((await regT(cE, randomUUID(), t3b, true)).proof); delivered += (await challengesTo(t3b)).length; }
       rec("register_push_device", "P3a 4 claims from one installation: one challenge sent to the owner's phone", sameInst === 1 ? "PASS" : "FAIL", `challenges delivered ${sameInst}`);
       rec("register_push_device", "P3b 8 claims from fresh installations in an hour: at most 3 challenges reach the owner's phone (3/token, 5/account)",
         delivered <= 3 ? "PASS" : "FAIL", JSON.stringify({ delivered, answers, finding: delivered > 3 ? "limit evaded: each claim deletes the claimant's previous installation and its challenges (cascade), so the hourly counts restart" : undefined }));
