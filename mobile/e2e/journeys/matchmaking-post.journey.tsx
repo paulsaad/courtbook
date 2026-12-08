@@ -25,8 +25,8 @@ afterEach(() => { jest.restoreAllMocks(); signIn(null); });
 async function fillNoCourt(sport: string) {
   await screen.findByTestId("post-game", {}, { timeout: 20000 }).catch(() => { throw new Error(`no form; screen: ${texts().slice(0, 30).join(" | ")}`); });
   const none = screen.queryByTestId("booking-none");                // shown only to a player who has bookings
-  if (none) { tap(none); await settle(); }
-  tap(await screen.findByTestId(`sport-${sport}`, {}, { timeout: 10000 }));      // the form asks the sport first,
+  if (none) { await tap(none); await settle(); }
+  await tap(await screen.findByTestId(`sport-${sport}`, {}, { timeout: 10000 }));      // the form asks the sport first,
   await settle();
   await screen.findByTestId(`club-${F.club}`, {}, { timeout: 10000 }).catch(() => { throw new Error(`no club row; screen: ${texts().slice(0, 40).join(" | ")}`); });
   // the club comes from the club's own "Post a game" entry (params.club, as the club page opens this screen); pressing
@@ -42,7 +42,7 @@ async function fillNoCourt(sport: string) {
 async function post() {
   const submit = await screen.findByTestId("post-submit");
   await waitFor(() => expect(submit.props.accessibilityState?.disabled).not.toBe(true), { timeout: 10000 }).catch(() => { throw new Error(`Post stays disabled; screen: ${texts().slice(-30).join(" | ")}`); });
-  tap(submit);
+  await tap(submit);
 }
 
 /*
@@ -84,8 +84,8 @@ test("make private (Manage → Make private): the game is closed in the database
   const g = (await mine(F.D)).find((m) => m.sport === "squash" && m.status === "open")!;
   alerts((t) => (t === "Make this game private?" ? "Make private" : null));
   signIn(F.D); await show(<Game />, { id: g.id });
-  tap(await screen.findByText("Manage game", {}, { timeout: 20000 }));
-  tap(await screen.findByText("Make private", {}, { timeout: 10000 }));
+  await tap(await screen.findByText("Manage game", {}, { timeout: 20000 }));
+  await tap(await screen.findByText("Make private", {}, { timeout: 10000 }));
   await dbUntil<M>(`matches?id=eq.${g.id}&select=status`, (r) => r[0]?.status === "closed");
   signIn(F.B);
   const { data } = await supabase.rpc("open_matches", { p_sport: "squash" } as never).then((r) => r, () => ({ data: null }));

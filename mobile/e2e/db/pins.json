@@ -676,6 +676,192 @@
         "pr": 369,
         "sha": "1995f5ef16166704b81fb441844694049f8e4715"
       }
+    ],
+    "080r": [
+      {
+        "file": "supabase/migrations/0123_booking_confirmations.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0124_push_infrastructure.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0125_m1_expand.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0126_m1_restrict.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0127_booking_cutoff_snapshot.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0128_staff_book_requests.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0129_availability_api.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0130_price_acceptance.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0132_payment_state.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0133_legacy_booking_expand.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0134_lock_order_fixes.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      },
+      {
+        "file": "supabase/migrations/0135_push_token_possession.sql",
+        "pr": 374,
+        "sha": "5ec5fdbc7274938b349c0158d7526700075991c1"
+      }
+    ],
+    "080s": [
+      {
+        "file": "supabase/migrations/0123_booking_confirmations.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0124_push_infrastructure.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0125_m1_expand.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0126_m1_restrict.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0127_booking_cutoff_snapshot.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0128_staff_book_requests.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0129_availability_api.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0130_price_acceptance.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0132_payment_state.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0133_legacy_booking_expand.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0134_lock_order_fixes.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      },
+      {
+        "file": "supabase/migrations/0135_push_token_possession.sql",
+        "pr": 374,
+        "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c"
+      }
+    ],
+    "080t": [
+      {
+        "file": "supabase/migrations/0123_booking_confirmations.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0124_push_infrastructure.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0125_m1_expand.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0126_m1_restrict.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0127_booking_cutoff_snapshot.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0128_staff_book_requests.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0129_availability_api.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0130_price_acceptance.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0132_payment_state.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0133_legacy_booking_expand.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0134_lock_order_fixes.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      },
+      {
+        "file": "supabase/migrations/0135_push_token_possession.sql",
+        "pr": 374,
+        "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd"
+      }
     ]
   },
   "_proposals": "Stages ending in 'fix' add a LOCAL proposal file after Main's pinned files: they show what the app needs, they are not Main's code.",

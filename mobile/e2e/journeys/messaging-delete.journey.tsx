@@ -13,7 +13,7 @@ test("delete own message: tap → 'Delete this message?' → Delete → deleted 
   const id = await say(F.B, GC, "to be deleted");
   alerts((t) => (t === "Delete this message?" ? "Delete" : null));
   await openChat(F.B, GC);
-  tap(await screen.findByTestId(`msg-${id}`, {}, { timeout: 20000 }));
+  await tap(await screen.findByTestId(`msg-${id}`, {}, { timeout: 20000 }));
   await dbUntil<Msg>(`match_messages?id=eq.${id}&select=id,deleted_at`, (r) => !!r[0]?.deleted_at);
   expect((await dbRows<Msg>(`match_messages?id=eq.${id}&select=deleted_at`))[0].deleted_at).not.toBeNull();
 });
@@ -22,6 +22,6 @@ test("message actions: a TAP on another player's message (not only a long press)
   const id = await say(F.A, GC, "tap me");
   const seen = alerts(() => "Cancel");
   await openChat(F.B, GC);
-  tap(await screen.findByTestId(`msg-${id}`, {}, { timeout: 20000 }));
+  await tap(await screen.findByTestId(`msg-${id}`, {}, { timeout: 20000 }));
   await waitFor(() => expect(seen.map((a) => a.title)).toContain("Synthetic Alex"));
 });

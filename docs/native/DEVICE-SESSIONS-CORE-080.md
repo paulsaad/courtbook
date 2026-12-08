@@ -1,4 +1,4 @@
-# 0.8.0 core device acceptance: one sitting, Galaxy A17 and iPhone 11 (Aux, revised 8 Dec)
+# 0.8.0 core device acceptance: one sitting, Galaxy A17 and iPhone 11 (Aux, final 8 Dec afternoon)
 
 **Scope:** push OFF, in-app payment OFF, photos paused. Push, real-payment and photo tests are separate sessions and are not part of this sitting. Rows are only those where a physical phone adds assurance. Everything else is already proven by automated tests (listed at the end), so Paul is not asked to repeat it.
 
@@ -8,9 +8,9 @@ Nothing here has been run on a physical phone yet.
 
 | # | What | Who | Done when |
 |---|---|---|---|
-| P1 | Candidate 7 cut: `app/080-p0h` (or its successor) with Main's #369 | Aux, on Paul's word | manifest committed |
+| P1 | Candidate 7 cut: `app/080-p0i` `90be1b6d` (mobile tree `64f1c957`) with Main's #374 `2aaac88a` | Aux, on Paul's word | manifest committed |
 | P2 | EAS **staging** build of candidate 7, both platforms, internal distribution. **App version 0.8.0**, build number as EAS assigns. No OTA. | Paul | install links |
-| P3 | Staging database at #369's 0123–0135, `push_delivery` **off** (0135 default), the legacy door switched per Main | Main | Main's postcheck PASS |
+| P3 | Staging database at #374's 0123–0135 (0135 `6dde2a6eceffd4bf`), `push_delivery` **off** (0135 default; registration refused while off), the legacy door switched per Main | Main | Main's postcheck PASS |
 | P4 | The fixture request below, loaded 06:00–20:00 Beirut, right before the sitting | Main | the loader prints "verified" |
 | P5 | Neither `EXPO_PUBLIC_PUSH` nor `EXPO_PUBLIC_FEE_PAYMENTS` is set in the EAS project's environment variables (expo.dev → courtbook → Environment variables) | Paul | screenshot |
 
@@ -23,6 +23,10 @@ Nothing here has been run on a physical phone yet.
 **Evidence:**
 - one screenshot or 10-second recording per row, named `<row>-<A17|iP>`, in one shared folder;
 - Main reads the **expected database result** with a read-only query after the sitting (the "Database" column).
+
+**One-line request for Main (starting states):** "Load `booking cancellation account-switching game-creation join-requests chat` on staging (0123–0135, push_delivery off) for Alpha/Bravo/Charlie/Staff, 06:00–20:00 Beirut, right before Paul's sitting; reply 'verified'." Paul configures nothing during the sitting.
+
+**How to read the last column:** **yes** = release-blocking: stop that section, send the evidence, carry on with the next section. **no (S2)** = usability: note it with a screenshot and continue.
 
 **Stop at once** and send the evidence if any of these appears:
 - two bookings for one tap;

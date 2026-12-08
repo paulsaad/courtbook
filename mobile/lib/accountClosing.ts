@@ -134,10 +134,28 @@ export async function verifyAndClose(otp: CodeAuth, rpc: Rpc, auth: CloseAuth, e
   return closeMyAccount(rpc, auth);
 }
 
-/** At sign-in and cold start: a session for an account that is already closed (another device closed it) is ended. */
-export async function signOutIfClosed(rpc: Rpc, signOut: SignOut): Promise<boolean> {
-  const { data, error } = await rpc("my_account_deletion", {});
-  if (error || !isClosed(data)) return false;
-  await signOut({ scope: "local" });
-  return true;
+/** The SIGNED-IN account's closing status, asked with that account's own token (`rpc` is bound to it by the caller). */
+export async function accountStatus(rpc: Rpc): Promise<"closed" | "open" | "unknown"> {
+  try {
+    const { data, error } = await rpc("my_account_deletion", {});
+    if (error) return "unknown";
+    return isClosed(data) ? "closed" : "open";
+  } catch { return "unknown"; }
+}
+
+/**
+ * At sign-in and cold start: a session for an account that is already closed (another device closed it, or this
+ * phone's close answer was lost) is ended, and that account's phone records are removed (`forget`). Only once the server
+ * SAYS closed: an open (or unreadable) account keeps its unresolved reservation and payment records.
+ *
+ * Final release gate 5 (8 Dec evening): the answer can arrive after the person switched to another account. `rpc` must be
+ * bound to the checked account's own token (lib/session.tsx), so the answer is about THAT account; `stillCurrent` says
+ * whether it is still the signed-in one. If it is not, nobody is signed out (the local sign-out would end the OTHER
+ * account's session) and only the checked account's records are removed.
+ */
+export async function signOutIfClosed(rpc: Rpc, signOut: SignOut, forget?: () => Promise<void>, stillCurrent: () => boolean = () => true): Promise<boolean> {
+  if ((await accountStatus(rpc)) !== "closed") return false;
+  if (stillCurrent()) await signOut({ scope: "local" });
+  if (forget) { try { await forget(); } catch { /* best effort: only that account's key can read it */ } }
+  return stillCurrent();
 }

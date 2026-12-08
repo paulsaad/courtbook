@@ -1,4 +1,4 @@
-import { act, render } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Text } from "react-native";
 
@@ -16,6 +16,12 @@ jest.mock("../lib/supabase", () => ({
       }),
     },
   },
+}));
+
+const mockForget = { forget: jest.fn(async (_id: string) => {}), settle: jest.fn(async (..._a: unknown[]) => "none") };
+jest.mock("../lib/forgetOnPhone", () => ({
+  forgetAccountOnPhone: (id: string) => mockForget.forget(id),
+  settleClosing: (...a: unknown[]) => mockForget.settle(...a),
 }));
 
 import { cacheOwnerChanged, SessionProvider, useSession } from "../lib/session";
@@ -113,5 +119,41 @@ describe("SessionProvider signs out an account closed elsewhere (M2, 0086)", () 
     await mount(session("u1"));
     await act(async () => {});
     expect(mockAuth.signOut).not.toHaveBeenCalled();
+  });
+});
+
+describe("final release gate 5 (8 Dec evening): a delayed 'closed' answer never acts on the account signed in since", () => {
+  beforeEach(() => { mockAuth.signOut.mockClear(); mockAuth.rpc.mockReset(); mockForget.forget.mockClear(); mockForget.settle.mockClear(); });
+  it("A's check is still in flight when B signs in; A's answer 'closed' arrives: B stays signed in, only A's records are removed, the question went out with A's token", async () => {
+    const tokens: string[] = [];
+    let answerA: (v: unknown) => void = () => {};
+    mockAuth.rpc.mockImplementation((() => {
+      // a PostgREST builder: the header is set on it, then it is awaited
+      const pending = new Promise((r) => { answerA = r; });
+      return { setHeader: (_k: string, v: string) => { tokens.push(v); return pending; }, then: pending.then.bind(pending) };
+    }) as never);
+    const { emit } = await mount({ user: { id: "A" }, access_token: "token-A" });
+    await act(async () => {});
+    mockAuth.rpc.mockImplementation(async () => ({ data: null, error: null }));   // B's own check: open
+    await emit("SIGNED_IN", { user: { id: "B" }, access_token: "token-B" });
+    await act(async () => { answerA({ data: { status: "closed", closed: true }, error: null }); });
+    await act(async () => {});
+    expect(tokens[0]).toBe("Bearer token-A");
+    expect(mockAuth.signOut).not.toHaveBeenCalled();                 // B is not signed out by A's answer
+    expect(screen.getByText("signed-in")).toBeTruthy();
+    expect(mockForget.forget.mock.calls).toEqual([["A"]]);           // A's records only, never B's
+  });
+  it("no switch: A's 'closed' answer signs A out and removes A's records", async () => {
+    mockAuth.rpc.mockImplementation(async () => ({ data: { status: "closed", closed: true }, error: null }));
+    await mount({ user: { id: "A" }, access_token: "token-A" });
+    await act(async () => {});
+    expect(mockAuth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mockForget.forget.mock.calls).toEqual([["A"]]);
+  });
+  it("signed out at start (the close revoked the session): the closing marker is settled by age only, nothing asked", async () => {
+    await mount(null);
+    await act(async () => {});
+    expect(mockForget.settle).toHaveBeenCalledWith(null, expect.any(Function));
+    expect(mockAuth.rpc).not.toHaveBeenCalled();
   });
 });

@@ -28,7 +28,7 @@ describe("open game (2 places, linked court)", () => {
     await open(F.B, F.gameOpen);
     const p = await primary();
     expect(screen.getByText("Join")).toBeTruthy();
-    fireEvent.press(p);
+    await fireEvent.press(p);
     expect(await dbUntil<MP>(`match_players?match_id=eq.${F.gameOpen}&select=profile_id,status`, (r) => r.some((x) => x.profile_id === F.B && x.status === "accepted"))).toEqual(expect.arrayContaining([{ profile_id: F.B, status: "accepted" }]));
     expect(seen.filter((a) => a.title === "Not done")).toEqual([]);
     expect(await screen.findByText("Chat", {}, { timeout: 15000 })).toBeTruthy();   // B is now a member
@@ -57,7 +57,7 @@ describe("open game (2 places, linked court)", () => {
   test("G-open-4 B leaves: confirmed in a dialog, B's place is released in the database", async () => {
     alerts(() => "Leave");
     await open(F.B, F.gameOpen);
-    fireEvent.press(await screen.findByText("Leave game", {}, { timeout: 15000 }));
+    await fireEvent.press(await screen.findByText("Leave game", {}, { timeout: 15000 }));
     await dbUntil<MP>(`match_players?match_id=eq.${F.gameOpen}&select=profile_id,status`, (r) => !r.some((x) => x.profile_id === F.B && x.status === "accepted"));
     expect(await statusOf(F.gameOpen, F.B)).not.toBe("accepted");
   });
@@ -69,7 +69,7 @@ describe("approval game (1 place, no court)", () => {
     await open(F.B, F.gameApproval);
     const p = await primary();
     expect(screen.getAllByText("Ask to join").length).toBeGreaterThan(0);
-    fireEvent.press(p);
+    await fireEvent.press(p);
     await dbUntil<MP>(`match_players?match_id=eq.${F.gameApproval}&select=profile_id,status`, (r) => r.some((x) => x.profile_id === F.B));
     expect(seen.some((a) => /No court is booked/.test(a.message ?? ""))).toBe(true);   // GR-10: warned before asking
     expect(await statusOf(F.gameApproval, F.B)).toBe("pending");
@@ -79,14 +79,14 @@ describe("approval game (1 place, no court)", () => {
   test("G-appr-2 C asks too; A (organiser) sees both requests and accepts B, declines C", async () => {
     alerts((t) => (t === "Before you go ahead" ? "Ask to join" : null));
     await open(F.C, F.gameApproval);
-    fireEvent.press(await primary());
+    await fireEvent.press(await primary());
     await dbUntil<MP>(`match_players?match_id=eq.${F.gameApproval}&select=profile_id,status`, (r) => r.some((x) => x.profile_id === F.C));
     signIn(null);
     alerts(() => null);
     await open(F.A, F.gameApproval);
     const rowB = await screen.findByTestId(`request-${F.B}`, {}, { timeout: 15000 });
     expect(screen.getByTestId(`request-${F.C}`)).toBeTruthy();
-    fireEvent.press(within(rowB).getByText("Accept"));
+    await fireEvent.press(within(rowB).getByText("Accept"));
     await dbUntil<MP>(`match_players?match_id=eq.${F.gameApproval}&select=profile_id,status`, (r) => r.some((x) => x.profile_id === F.B && x.status === "accepted"));
     // one place: accepting B fills the game; C's request is no longer waiting as accepted
     expect(await statusOf(F.gameApproval, F.B)).toBe("accepted");
@@ -126,11 +126,11 @@ describe("court cancelled by the club, replacement booking", () => {
   test("G-court-2 A links another of A's bookings: the game carries the new booking and is joinable again", async () => {
     alerts(() => null);
     await open(F.A, F.gameCourtLost);
-    fireEvent.press(await primary());                                  // "Choose what to do"
-    fireEvent.press(await screen.findByTestId("choice-link", {}, { timeout: 10000 }));
+    await fireEvent.press(await primary());                                  // "Choose what to do"
+    await fireEvent.press(await screen.findByTestId("choice-link", {}, { timeout: 10000 }));
     const pick = await screen.findByTestId(`pick-${F.bookingA5}`, {}, { timeout: 15000 }).catch(() => null)
       ?? (await screen.findAllByText(/Court Two/, {}, { timeout: 15000 }))[0];
-    fireEvent.press(pick);
+    await fireEvent.press(pick);
     await dbUntil<{ booking_id: string }>(`matches?id=eq.${F.gameCourtLost}&select=booking_id`, (r) => r[0]?.booking_id === F.bookingA5);
     const m = await matchRow(F.gameCourtLost);
     expect(m.booking_id).toBe(F.bookingA5); expect(m.court_lost_at).toBeNull();
@@ -140,10 +140,10 @@ describe("court cancelled by the club, replacement booking", () => {
 describe("organiser cancellation, report", () => {
   test("G-report C reports a game C can see (the approval game) from its menu: the report is in the database, from C", async () => {
     await open(F.C, F.gameApproval);
-    fireEvent.press(await screen.findByTestId("report-game", {}, { timeout: 15000 }));
+    await fireEvent.press(await screen.findByTestId("report-game", {}, { timeout: 15000 }));
     await screen.findByTestId("reason-spam", {}, { timeout: 10000 });
-    await act(async () => { fireEvent.press(screen.getByText("Spam")); });
-    fireEvent.press(screen.getByTestId("report-send"));
+    await act(async () => { await fireEvent.press(screen.getByText("Spam")); });
+    await fireEvent.press(screen.getByTestId("report-send"));
     const rows = await dbUntil<{ reporter_id: string }>(`reports?match_id=eq.${F.gameApproval}&select=reporter_id`, (r) => r.length > 0);
     expect(rows.map((r) => r.reporter_id)).toContain(F.C);
   });
@@ -151,8 +151,8 @@ describe("organiser cancellation, report", () => {
   test("G-cancel A cancels the game (Manage → Cancel): cancelled in the database; nobody can join", async () => {
     alerts((t) => (t === "Cancel this game?" ? "Cancel game" : null));
     await open(F.A, F.gameCourtLost);
-    fireEvent.press(await screen.findByText("Manage game", {}, { timeout: 15000 }));
-    fireEvent.press(await screen.findByText("Cancel this game"));
+    await fireEvent.press(await screen.findByText("Manage game", {}, { timeout: 15000 }));
+    await fireEvent.press(await screen.findByText("Cancel this game"));
     await dbUntil<{ status: string }>(`matches?id=eq.${F.gameCourtLost}&select=status`, (r) => r[0]?.status === "cancelled");
     expect((await matchRow(F.gameCourtLost)).status).toBe("cancelled");
     signIn(null);

@@ -68,11 +68,41 @@ test("deliberate-fault controls: each detector catches a planted credential buil
   expect(privilegedJwt(`const k = "${fakeJwt("anon")}";`)).toBe(false);
   expect(PEM.test(["-----BEGIN", "PRIVATE KEY-----"].join(" "))).toBe(true);
   expect(SA.test(JSON.stringify({ type: ["service", "account"].join("_") }))).toBe(true);
+  // WS9: the whole-repository rule needs the key id too; a log line naming the type alone is not a key
+  const saKey = JSON.stringify({ type: ["service", "account"].join("_"), [["private", "key", "id"].join("_")]: "x" });
+  expect(SA.test(saKey) && /"private_key_id"\s*:/.test(saKey)).toBe(true);
+  expect(/"private_key_id"\s*:/.test("ok    release bundle: no '\"type\":\"service_account\"'")).toBe(false);
 });
 
-test("if a .easignore is ever added, it repeats every sensitive rule (EAS would otherwise stop reading .gitignore)", () => {
-  const easignore = path.join(root, ".easignore");
-  if (!fs.existsSync(easignore)) return;   // today: none; .gitignore governs the upload
-  const rules = fs.readFileSync(easignore, "utf8");
-  for (const r of [".env*", "*.p8", "*.p12", "*.jks", "*.keystore", "credentials.json", "google-services*.json", "GoogleService-Info*.plist", "*service-account*.json", "*.pem"]) expect([r, rules.includes(r)]).toEqual([r, true]);
+// WS9 (8 Dec afternoon), Expo's .easignore page: in a monorepo EAS reads .easignore ONLY at the Git repository root, and
+// uploads from that root; without one it applies every .gitignore, and files not in source control are left out.
+const repoRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd: root, encoding: "utf8" }).trim();
+test("if a .easignore is ever added (repository root, or mobile/), it repeats every sensitive rule (EAS would otherwise stop reading .gitignore)", () => {
+  for (const easignore of [path.join(repoRoot, ".easignore"), path.join(root, ".easignore")]) {
+    if (!fs.existsSync(easignore)) continue;   // today: none; the .gitignore files govern the upload
+    const rules = fs.readFileSync(easignore, "utf8");
+    for (const r of [".env*", "*.p8", "*.p12", "*.jks", "*.keystore", "credentials.json", "google-services*.json", "GoogleService-Info*.plist", "*service-account*.json", "*.pem", "out/"]) expect([easignore, r, rules.includes(r)]).toEqual([easignore, r, true]);
+  }
+});
+
+test("WS9: the WHOLE repository EAS uploads (website, database, docs too) holds no private key, service-account key or privileged JWT", () => {
+  const all = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: repoRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).split("\0").filter(Boolean);
+  const hits: string[] = [];
+  for (const f of all) {
+    const p = path.join(repoRoot, f);
+    if (!fs.existsSync(p) || !fs.statSync(p).isFile() || fs.statSync(p).size > 2_000_000) continue;
+    const t = fs.readFileSync(p, "utf8");
+    // a real service-account key carries its key id; a log line naming the type (release-excludes evidence) does not
+    if (PEM.test(t) || (SA.test(t) && /"private_key_id"\s*:/.test(t)) || privilegedJwt(t)) hits.push(f);
+  }
+  expect(all.length).toBeGreaterThan(500);   // the scan really covered the repository
+  expect(hits).toEqual([]);
+});
+
+test("WS9: local reports, outputs and temporary env files are ignored wherever they appear", () => {
+  for (const name of ["mobile/e2e/journeys/out/report.json", "mobile/e2e/db/out/native-db.json", ".env", "mobile/.env.staging", "supabase/.env", ".env.production.local"]) {
+    let ignored = true;
+    try { execFileSync("git", ["check-ignore", "-q", "--no-index", name], { cwd: repoRoot }); } catch { ignored = false; }
+    expect([name, ignored]).toEqual([name, true]);
+  }
 });

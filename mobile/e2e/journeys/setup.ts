@@ -41,3 +41,7 @@ jest.mock("react-native/Libraries/Lists/FlatList", () => {
 
 // Crash reporting is off in journeys (nothing may leave the machine); its ESM build does not load in this renderer.
 jest.mock("@sentry/react-native", () => new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : k === "wrap" ? (c: unknown) => c : () => undefined) }));
+
+// WS1 (8 Dec): fail the test that leaves a React act() scope open (an un-awaited event), not the blank test after it
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+require("../actGuard").installActGuard();

@@ -4,10 +4,11 @@
   "backend": {
     "minMigration": "0132",
     "contract": {
-      "doc": "docs/notifications/CONTRACT-080.md",
-      "pr": 292,
-      "sha": "0da9bf08",
-      "revision": 2
+      "doc": "docs/notifications/CONTRACT-080.md (rev 2) + #374 A1/A2",
+      "pr": 374,
+      "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd",
+      "revision": 2,
+      "_note": "the exact backend commit this native release is qualified on (Main's #374 head); the release manifest's --backend-contract check compares the stage pin with this sha. Replaced 0da9bf08 (PR 292), which no stage pins."
     },
     "functions": [
       "my_booking",
@@ -40,68 +41,61 @@
         "sha": "d12d4d31"
       }
     },
-    "required_note": "0130 (price acceptance) and 0132 (payment state) from Main's #357 2a5a59b9 (local stage 080i8): the app books only through reserve_quoted and starts online payments only after my_payment_state says clear; without 0132 it fails closed (no online fee hold, no new online attempt)."
+    "required_note": "0130 (price acceptance), 0132 (payment state), 0133 (legacy door), 0134 (lock order) and 0135 (push possession proof; registration refused while push_delivery is off) from Main's #374 (local stage 080r/080s): the app books only through reserve_quoted and starts online payments only after my_payment_state says clear (in-app payment is OFF in 0.8.0 builds); without 0132 it fails closed."
   },
   "blockers": [
     {
+      "id": "candidate-cut",
+      "category": "release-configuration",
+      "what": "candidate 7 (native app/080-p0i + backend #374) is qualified locally but NOT cut: the release manifest is generated and committed only on Paul's written authorization",
+      "owner": "Paul (authorization), Aux (cut)",
+      "pr": 376
+    },
+    {
       "id": "backend-on-staging",
       "category": "release-configuration",
-      "what": "Main's 0123-0133 (#357 2a5a59b9, on #355) pass the native suites locally (stage 080i8) but are applied to no remote database; staging needs them (and 0133's reviewed switch before online fees)",
+      "what": "#374's 0123-0135 are applied to no remote database; the staging database must reach 0135 with push_delivery 'off' (its default) before the staging build is tested",
       "owner": "Main, after Paul's authorization",
-      "pr": 357
-    },
-    {
-      "id": "payment-state",
-      "category": "implementation",
-      "what": "Main's 0132 (#357) is published as a draft and verified locally against the app (P0A/P0C, controls caught); it must be finalized, reviewed and applied with the release (Main, Paul's authorization)",
-      "owner": "Main",
-      "pr": 357
-    },
-    {
-      "id": "notification-icon",
-      "category": "independent-review",
-      "what": "no Android notification small icon is configured on the app branch (#302 not approved; alternatives A/B/C in docs/native/img/notification-icon-options): without one Android shows a white square; decide before push is activated on Android",
-      "owner": "Paul + reviewer",
-      "pr": 302
+      "pr": 374
     },
     {
       "id": "device-id-privacy",
-      "category": "independent-review",
-      "what": "privacy correction prepared: DeviceID linked (push binding stored with the account); manifest, store package and test in #320, awaiting review",
-      "owner": "reviewer, then Paul",
-      "pr": 320
+      "category": "release-configuration",
+      "what": "Device ID: collected, NOT linked, purposes App Functionality + Analytics for the push-OFF build (Paul, 8 Dec). app.json says so; docs/m5/store-package.md §2 (Main) must say the same in the integrated tree (privacyManifest.test.ts), and App Store Connect / Play Data safety are entered by Paul to match",
+      "owner": "Main (doc), Paul (store forms)",
+      "pr": 374
     },
     {
-      "id": "app-prs-review",
+      "id": "app-review",
       "category": "independent-review",
-      "what": "0.8.0 app work in candidate 6 awaits independent review: #313 #317 #320 (candidate 4), #329–#334 (candidate 5), #342 (availability, payment journeys, refund wording, Arabic-Indic digits, security controls)",
+      "what": "independent source review of the 0.8.0 native changes since #368: act-scope guard and awaited events (e2e), signOutIfClosed/session cleanup, db.retry false, payment page rule, credential scanner, privacy manifest (#371, #376)",
       "owner": "reviewer",
-      "pr": 329
+      "pr": 376
     },
     {
       "id": "device-acceptance",
       "category": "physical-device",
-      "what": "device acceptance on Galaxy A17 and iPhone 11 (push delivery, badges, tray, status bar, keyboard in chat, photo picker) and device capture of the store screenshots (e2e/screens/maestro)",
+      "what": "core device sitting on Galaxy A17 and iPhone 11 (docs/native/DEVICE-SESSIONS-CORE-080.md): booking, recovery, cancellation, account isolation, push genuinely off, games, chat, slow network, accessibility. Push delivery, profile photos and real payments are separate, gated sessions",
       "owner": "Paul",
-      "pr": 308
+      "pr": 376
     },
     {
-      "id": "push-token-proof",
+      "id": "push-confirm-concurrency",
       "category": "implementation",
-      "what": "repeated cross-account claims of a push token suppress the victim's pushes indefinitely (measured 2.4% reachability over a simulated day); possession-proof or a per-token limit proposed to Main (#357)",
-      "owner": "Main (design), Aux (app handler)",
-      "pr": 357
+      "what": "P8f (push only; push is OFF): two claimants confirming one token at the same instant both receive 'proven' but the later row stays disabled (nobody live; fails closed). Open until Main corrects confirm_push_token",
+      "owner": "Main",
+      "pr": 374
     },
     {
-      "id": "privacy-doc-integration",
-      "category": "release-configuration",
-      "what": "the integrated release tree must carry docs/m5/store-package.md from app commit 869f94c0 (Device ID linked); privacyManifest.test.ts fails without it",
-      "owner": "Main",
-      "pr": 357
+      "id": "notification-icon",
+      "category": "independent-review",
+      "what": "push only: no Android notification small icon configured; alternatives A/B/C in docs/native/img/notification-icon-options kept for Paul's approval before push is activated",
+      "owner": "Paul",
+      "pr": 302
     }
   ],
   "external": {
-    "_about": "External push and signing requirements, each with WHERE its status comes from. verified-local: checked by this repository's scripts; verified-remote: read from Expo/Apple/Google by a script (none: no credentials in this environment); reported-by-paul: Paul's account, not verified by a script; unverified: required, nothing reported yet; blocked: known not done. A file variable existing is never taken as proof that its content is right: the build validates the content.",
+    "_about": "PUSH ACTIVATION ONLY (push is OFF in every 0.8.0 build; none of these gates the core release). External push and signing requirements, each with WHERE its status comes from. verified-local: checked by this repository's scripts; verified-remote: read from Expo/Apple/Google by a script (none: no credentials in this environment); reported-by-paul: Paul's account, not verified by a script; unverified: required, nothing reported yet; blocked: known not done. A file variable existing is never taken as proof that its content is right: the build validates the content.",
     "items": [
       {
         "id": "firebase-projects",

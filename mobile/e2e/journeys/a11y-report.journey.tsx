@@ -22,7 +22,7 @@ test("report sheet (reason choices) on a game", async () => {
   signIn(F.B); await show(<Game />, { id: GC });                  // B plays in this game
   await ready(/Report this game/);
   const { fireEvent } = jest.requireActual("@testing-library/react-native");
-  await act(async () => { fireEvent.press(screen.getByText("Report this game")); });
+  await act(async () => { await fireEvent.press(screen.getByText("Report this game")); });
   await ready(/Spam/);
   expect(audit("report sheet")).toEqual([]);
 });

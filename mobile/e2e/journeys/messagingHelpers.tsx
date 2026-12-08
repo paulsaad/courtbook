@@ -15,7 +15,7 @@ export const counts = async (who: string) => { const { data, error } = await dev
 export const say = async (who: string, game: string, body: string) => { const id = crypto.randomUUID(); const { error } = await device(who).from("match_messages").insert({ id, match_id: game, profile_id: who, body }); if (error) throw error; return id; };
 export const openChat = async (who: string, game: string) => { signIn(who); return show(<Chat />, { id: game }); };
 /** Typing, then letting React apply it (this renderer commits state asynchronously). */
-export const type = async (text: string) => { fireEvent.changeText(screen.getByTestId("chat-input"), text); await act(async () => { await Promise.resolve(); }); };
+export const type = async (text: string) => { await fireEvent.changeText(screen.getByTestId("chat-input"), text); await act(async () => { await Promise.resolve(); }); };
 
 /** Waits for a text; on timeout the error carries what WAS on screen (failure evidence). */
 export async function seeText(t: string, ms = 20000) {

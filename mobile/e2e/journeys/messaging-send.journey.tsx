@@ -14,7 +14,7 @@ test("send: B types and sends → one row in the database with the typed text; t
   await openChat(F.B, GC);
   await seeText("send-test anchor");
   await type("See you at six");
-  tap(screen.getByTestId("chat-send"));
+  await tap(screen.getByTestId("chat-send"));
   const rows = await dbUntil<Msg>(`match_messages?match_id=eq.${GC}&body=eq.See you at six&select=id,profile_id,body,deleted_at`, (r) => r.length > 0);
   expect(rows).toHaveLength(1); expect(rows[0].profile_id).toBe(F.B);
   expect(await screen.findByText("See you at six")).toBeTruthy();

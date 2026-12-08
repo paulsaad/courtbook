@@ -25,12 +25,12 @@ test("connection lost DURING a send: the message is kept as failed; a tap resend
   await seeText("drop-test anchor");
   await type("Sent as the line drops");
   jest.requireActual("./localSupabase").setNetwork(false);           // the request itself fails; the phone still shows online
-  tap(screen.getByTestId("chat-send"));
+  await tap(screen.getByTestId("chat-send"));
   await act(async () => { await new Promise((r) => setTimeout(r, 1500)); });
   expect((await msgs(GC)).filter((m) => m.body === "Sent as the line drops")).toHaveLength(0);
   jest.requireActual("./localSupabase").setNetwork(true);
   const failed = await seeText("Sent as the line drops");
-  fireEvent.press(failed); fireEvent.press(failed);
+  await fireEvent.press(failed); await fireEvent.press(failed);
   await dbUntil<Msg>(`match_messages?match_id=eq.${GC}&body=eq.Sent as the line drops&select=id`, (r) => r.length > 0);
   await act(async () => { await new Promise((r) => setTimeout(r, 1000)); });
   expect((await msgs(GC)).filter((m) => m.body === "Sent as the line drops")).toHaveLength(1);
