@@ -62,6 +62,16 @@ beforeAll(async () => {
 afterAll(stopServer);
 beforeEach(() => { onlineManager.setOnline(true); });
 
+/**
+ * The unauthorised page is refused by the WEBSITE (Main #374 A2: the server's host contract answers payment_uncertain,
+ * not final, and never hands the page over) or, on a server without that contract, by the APP (unsafe-page). Either
+ * way the attempt stays open and nothing is opened; what follows is asserted the same for both.
+ */
+const pageRefused = (r: unknown) => {
+  const x = r as { kind?: string; error?: string; final?: boolean };
+  return x?.kind === "unsafe-page" || (x?.kind === "refused" && x.error === "payment_uncertain" && x.final === false);
+};
+
 when("0132")("RD-1 the provider hands back an http page: payment_uncertain (not final), nothing opened, key kept, no second attempt; the late success confirms", async () => {
   const h = await hold(R(1), at(29, 9, 3));
   const app = phone(R(1));
@@ -86,7 +96,7 @@ when("0132")("RD-2 the provider hands back https on an unauthorised host: the ap
   const app = phone(R(2));
   offHostOnce();
   const first = await app.start(R(2), h.bookingId, h.paymentId);
-  expect(first).toEqual({ kind: "unsafe-page" });
+  expect(pageRefused(first)).toBe(true);
   const [a] = await attempts(h.paymentId);
   expect(a.provider_final_at).toBeNull();
   const second = await app.start(R(2), h.bookingId, h.paymentId);       // the stored session page is the same unsafe one
@@ -101,7 +111,7 @@ when("0132")("RD-3 the same, but the hold ends before the money arrives: never c
   const h = await hold(R(3), at(29, 15, 3));
   const app = phone(R(3));
   offHostOnce();
-  expect(await app.start(R(3), h.bookingId, h.paymentId)).toEqual({ kind: "unsafe-page" });
+  expect(pageRefused(await app.start(R(3), h.bookingId, h.paymentId))).toBe(true);
   const [a] = await attempts(h.paymentId);
   gw.pay(a.id);
   await serviceUpdate("bookings", `id=eq.${h.bookingId}`, { hold_expires_at: new Date(Date.now() - 60_000).toISOString() });
