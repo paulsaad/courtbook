@@ -3,7 +3,7 @@ import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
 import { accountStatus, signOutIfClosed } from "./accountClosing";
-import { forgetAccountOnPhone, settleClosing } from "./forgetOnPhone";
+import { forgetAccountOnPhone, markClosing, settleClosing } from "./forgetOnPhone";
 import { nextCacheGeneration } from "./cacheGeneration";
 
 export type SessionState =
@@ -58,12 +58,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         type Answer = PromiseLike<{ data: unknown; error: { message?: string } | null }>;
         const rpcAs = (fn: string, a: Record<string, unknown>): Answer => {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          // Review 8 Dec (finding 3): FAIL CLOSED. If the account's own token cannot be put on the request, the request is
+          // not sent at all (it could go out with another account's credentials); the check answers "unknown".
+          if (!token) return Promise.resolve({ data: null, error: { message: "account_token_unavailable" } });
           const call = (supabase.rpc as any)(fn, a) as Answer & { setHeader?: (k: string, v: string) => Answer };
-          return typeof call.setHeader === "function" ? call.setHeader("Authorization", `Bearer ${token}`) : call;
+          if (typeof call.setHeader !== "function") {
+            // supabase-js builders are lazy (nothing is sent until awaited); anything else is ignored, never trusted
+            Promise.resolve(call).then(() => undefined, () => undefined);
+            return Promise.resolve({ data: null, error: { message: "account_token_unbound" } });
+          }
+          return call.setHeader("Authorization", `Bearer ${token}`);
         };
         const stillCurrent = () => owner.current === next;
         void Promise.resolve()
-          .then(() => signOutIfClosed(rpcAs, (o) => supabase.auth.signOut(o), () => forgetAccountOnPhone(next), stillCurrent))
+          .then(() => signOutIfClosed(rpcAs, (o) => supabase.auth.signOut(o), async () => { if (!(await forgetAccountOnPhone(next))) await markClosing(next); }, stillCurrent))   // a failed removal leaves a marker: retried
           .then(() => settleClosing(next, () => accountStatus(rpcAs)))
           .catch(() => {});
       } else if (!next) {

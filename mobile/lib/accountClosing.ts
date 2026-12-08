@@ -153,7 +153,7 @@ export async function accountStatus(rpc: Rpc): Promise<"closed" | "open" | "unkn
  * whether it is still the signed-in one. If it is not, nobody is signed out (the local sign-out would end the OTHER
  * account's session) and only the checked account's records are removed.
  */
-export async function signOutIfClosed(rpc: Rpc, signOut: SignOut, forget?: () => Promise<void>, stillCurrent: () => boolean = () => true): Promise<boolean> {
+export async function signOutIfClosed(rpc: Rpc, signOut: SignOut, forget?: () => Promise<unknown>, stillCurrent: () => boolean = () => true): Promise<boolean> {
   if ((await accountStatus(rpc)) !== "closed") return false;
   if (stillCurrent()) await signOut({ scope: "local" });
   if (forget) { try { await forget(); } catch { /* best effort: only that account's key can read it */ } }

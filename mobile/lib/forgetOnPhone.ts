@@ -21,15 +21,18 @@ export function accountKeys(userId: string) {
   };
 }
 
-export async function forgetAccountOnPhone(userId: string, r: Removers = real): Promise<void> {
+/** Removes the account's records; resolves true only if EVERY removal succeeded (a failure leaves a cleanup marker for retry). */
+export async function forgetAccountOnPhone(userId: string, r: Removers = real): Promise<boolean> {
   const k = accountKeys(userId);
-  for (const key of k.chunked) { try { await r.chunked(key); } catch { /* best effort */ } }
-  for (const key of k.plain) { try { await r.plain(key); } catch { /* best effort */ } }
+  let all = true;
+  for (const key of k.chunked) { try { await r.chunked(key); } catch { all = false; } }
+  for (const key of k.plain) { try { await r.plain(key); } catch { all = false; } }
+  return all;
 }
 
 /**
  * Final release gate 5 (8 Dec evening): durable cleanup when the app dies between the server committing a close and the
- * phone hearing about it. A phone-level marker { userId, at } is written BEFORE the close is sent and removed when the
+ * phone hearing about it. A per-account marker { userId, at } is written BEFORE the close is sent and removed when the
  * outcome is known. At every start and sign-in, settleClosing() finishes the job:
  *   - the marked account is the signed-in one: ask the server. Closed → its records are removed; open → the marker is
  *     dropped and the records are KEPT (an unresolved reservation of a live account is never deleted); unreadable → wait.
@@ -38,36 +41,76 @@ export async function forgetAccountOnPhone(userId: string, r: Removers = real): 
  *     being confirmed, a payment being checked, unverified marks, the welcome flag) and the server stays authoritative
  *     for all of them, so an open account that signs in later loses nothing it cannot read again.
  */
-export const CLOSING_KEY = "courtbook.closing.v1";
+// Review 8 Dec (findings 1, 2): ONE MARKER PER ACCOUNT (`courtbook.closing.v1.<id>`), found through an index of account
+// ids (`courtbook.closing-index.v1`), so consecutive deletions on one phone never overwrite each other; a marker is
+// cleared only after the account's records were ALL removed, otherwise it stays for the next start.
+export const CLOSING_PREFIX = "courtbook.closing.v1.";
+export const CLOSING_INDEX = "courtbook.closing-index.v1";
 export const STALE_MS = 24 * 3600_000;
 export type Marker = { userId: string; at: number };
 export type MarkerStore = { get: (k: string) => Promise<string | null>; set: (k: string, v: string) => Promise<void>; del: (k: string) => Promise<void> };
 const realMarker: MarkerStore = { get: (k) => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: (k) => SecureStore.deleteItemAsync(k) };
+const safeId = (id: string) => id.replace(/[^A-Za-z0-9._-]/g, "");
+export const closingKey = (userId: string) => `${CLOSING_PREFIX}${safeId(userId)}`;
+
+async function readIndex(s: MarkerStore): Promise<string[]> {
+  try { const v = JSON.parse((await s.get(CLOSING_INDEX)) ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; }
+  catch { return []; }
+}
+async function writeIndex(s: MarkerStore, ids: string[]): Promise<void> {
+  if (ids.length) await s.set(CLOSING_INDEX, JSON.stringify(ids)); else await s.del(CLOSING_INDEX);
+}
 
 export async function markClosing(userId: string, now = Date.now(), s: MarkerStore = realMarker): Promise<void> {
-  try { await s.set(CLOSING_KEY, JSON.stringify({ userId, at: now } satisfies Marker)); } catch { /* best effort */ }
-}
-export async function clearClosing(s: MarkerStore = realMarker): Promise<void> {
-  try { await s.del(CLOSING_KEY); } catch { /* best effort */ }
-}
-export async function readClosing(s: MarkerStore = realMarker): Promise<Marker | null> {
   try {
-    const v = JSON.parse((await s.get(CLOSING_KEY)) ?? "null") as Partial<Marker> | null;
-    return v && typeof v.userId === "string" && typeof v.at === "number" ? { userId: v.userId, at: v.at } : null;
+    await s.set(closingKey(userId), JSON.stringify({ userId, at: now } satisfies Marker));
+    const ids = await readIndex(s);
+    if (!ids.includes(userId)) await writeIndex(s, [...ids, userId]);
+  } catch { /* best effort */ }
+}
+export async function clearClosing(userId: string, s: MarkerStore = realMarker): Promise<void> {
+  try {
+    await s.del(closingKey(userId));
+    const ids = await readIndex(s);
+    if (ids.includes(userId)) await writeIndex(s, ids.filter((x) => x !== userId));
+  } catch { /* best effort */ }
+}
+export async function readClosing(userId: string, s: MarkerStore = realMarker): Promise<Marker | null> {
+  try {
+    const v = JSON.parse((await s.get(closingKey(userId))) ?? "null") as Partial<Marker> | null;
+    return v && v.userId === userId && typeof v.at === "number" ? { userId, at: v.at } : null;
   } catch { return null; }
 }
-/** `statusOf` asks the server about the SIGNED-IN account only (its own token); never called for another account. */
+/** Every pending marker on the phone (index), plus the signed-in account's own key even if the index was lost. */
+export async function pendingClosings(current: string | null, s: MarkerStore = realMarker): Promise<Marker[]> {
+  const ids = new Set(await readIndex(s));
+  if (current) ids.add(current);
+  const out: Marker[] = [];
+  for (const id of ids) { const m = await readClosing(id, s); if (m) out.push(m); }
+  return out;
+}
+
+type Settled = "forgotten" | "kept" | "waiting" | "retry";
+/**
+ * Settles every pending marker. The signed-in account: asked with ITS OWN token (`statusOf`): closed → records removed,
+ * open → marker dropped and records KEPT, unreadable → wait. Any other account: never asked with someone else's token;
+ * its records are removed after STALE_MS. A marker is cleared only when the removal fully succeeded ("retry" otherwise).
+ */
 export async function settleClosing(current: string | null, statusOf: () => Promise<"closed" | "open" | "unknown">,
-  d: { now?: number; store?: MarkerStore; forget?: (id: string) => Promise<void> } = {}): Promise<"none" | "forgotten" | "kept" | "waiting"> {
+  d: { now?: number; store?: MarkerStore; forget?: (id: string) => Promise<boolean> } = {}): Promise<Record<string, Settled>> {
   const store = d.store ?? realMarker, forget = d.forget ?? ((id: string) => forgetAccountOnPhone(id));
-  const m = await readClosing(store);
-  if (!m) return "none";
-  if (current === m.userId) {
-    const s = await statusOf();
-    if (s === "closed") { await forget(m.userId); await clearClosing(store); return "forgotten"; }
-    if (s === "open") { await clearClosing(store); return "kept"; }
-    return "waiting";
+  const out: Record<string, Settled> = {};
+  for (const m of await pendingClosings(current, store)) {
+    let remove = false;
+    if (m.userId === current) {
+      const st = await statusOf();
+      if (st === "open") { await clearClosing(m.userId, store); out[m.userId] = "kept"; continue; }
+      remove = st === "closed";
+    } else remove = (d.now ?? Date.now()) - m.at > STALE_MS;
+    if (!remove) { out[m.userId] = "waiting"; continue; }
+    let ok = false;
+    try { ok = await forget(m.userId); } catch { ok = false; }
+    if (ok) { await clearClosing(m.userId, store); out[m.userId] = "forgotten"; } else out[m.userId] = "retry";
   }
-  if ((d.now ?? Date.now()) - m.at > STALE_MS) { await forget(m.userId); await clearClosing(store); return "forgotten"; }
-  return "waiting";
+  return out;
 }
