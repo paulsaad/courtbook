@@ -12,7 +12,7 @@ let calls: Call[];
 let user: { id: string } | null;
 let userRpc: Record<string, Answer | Answer[]>;
 let serviceRpc: Record<string, (args: Record<string, unknown>) => Answer>;
-let attemptRow: { id?: string; status: string; session_url: string | null; outcome?: string | null } | null;
+let attemptRow: { id?: string; status: string; session_url: string | null; outcome?: string | null; end_reason?: string | null } | null;
 let attemptReads: Array<typeof attemptRow>;     // successive reads of one attempt (each read takes the next; the last repeats)
 let unresolvedRow: Record<string, unknown> | null;
 let paymentLookup: Answer;
