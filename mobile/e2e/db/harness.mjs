@@ -450,6 +450,75 @@ if ((await sig("register_push_device")).length) {
       rec("register_push_device", "P6 token refresh keeps the owner proven and live; a claim outliving its holder proves itself; a deleted row leaves no challenge",
         refreshed.disabled_at === null && refreshed.token_proven === true && again.proof === "pending" && ans7 === "proven" && freed.token_proven === true && orphan === 0 ? "PASS" : "FAIL",
         JSON.stringify({ refreshed: refreshed.token_proven, again: again.proof, ans7, freed: freed.token_proven, orphan }));
+      // P8 (8 Dec afternoon, WS4): the remaining P-801 regression cases, on fresh accounts (each has its own hourly budget)
+      const nu = async (n) => { const ids = Array.from({ length: n }, () => randomUUID());
+        for (const [k, id] of ids.entries()) await q(`insert into auth.users (id, phone) values ($1,$2)`, [id, `+9617001${String(Date.now() % 10000).padStart(4, "0")}${k}`]);
+        return ids; };
+      const [O8, X8, Y8, Z8] = await nu(4);
+      const cO = asUser(O8), cX = asUser(X8), cY = asUser(Y8), cZ = asUser(Z8);
+      // P8a duplicate confirmation: X proves once; the same answer again changes nothing
+      const t8a = T(), iO8a = randomUUID(), iX8a = randomUUID();
+      await regT(cO, iO8a, t8a, true);
+      const x8a = await regT(cX, iX8a, t8a, true);
+      const j8a = await challengesTo(t8a);
+      const first8a = j8a.length ? await confirm(cX, { p_installation: iX8a, p_device_secret: x8a.device_secret, p_nonce: j8a[0].data.n }) : "none";
+      const second8a = j8a.length ? await confirm(cX, { p_installation: iX8a, p_device_secret: x8a.device_secret, p_nonce: j8a[0].data.n }) : "none";
+      const l8a = await liveOn(t8a);
+      rec("confirm_push_token", "P8a duplicate confirmation: the second identical answer changes nothing (one live owner)",
+        first8a === "proven" && second8a !== "proven" && l8a.length === 1 && l8a[0].installation === iX8a ? "PASS" : "FAIL", JSON.stringify({ first8a, second8a, live: l8a.length }));
+      // P8b challenge expiration: an answer after the challenge expired proves nothing; the owner stays live
+      const t8b = T(), iO8b = randomUUID(), iY8b = randomUUID();
+      await regT(cO, iO8b, t8b, true);
+      const y8b = await regT(cY, iY8b, t8b, true);
+      const j8b = await challengesTo(t8b);
+      await q(`update push_token_challenges set expires_at = now() - interval '1 second' where installation=$1`, [iY8b]);
+      const ans8b = j8b.length ? await confirm(cY, { p_installation: iY8b, p_device_secret: y8b.device_secret, p_nonce: j8b[0].data.n }) : "none";
+      const l8b = await liveOn(t8b);
+      rec("confirm_push_token", "P8b an expired challenge proves nothing; the owner stays the only live row",
+        ans8b === "expired" && l8b.length === 1 && l8b[0].installation === iO8b ? "PASS" : "FAIL", JSON.stringify({ ans8b, live: l8b.map((r) => r.installation === iO8b ? "owner" : "other") }));
+      // P8c lost installation credential. (i) The SAME account on the same phone lost its secret: it may re-register its
+      // own installation (the recovery path; a new secret is issued, the row stays its own). (ii) ANOTHER account
+      // presenting that installation id with a wrong secret is refused (installation_bound) and cannot forget it (stale).
+      const t8c = T(), iO8c = randomUUID();
+      const o8c = await regT(cO, iO8c, t8c, true);
+      const again8c = await regT(asUser(O8), iO8c, t8c, false, null);                  // new session, no secret
+      let other8c; try { other8c = await regT(cX, iO8c, T(), false, "0".repeat(64)); } catch (e) { other8c = { error: String(e.message ?? e.code) }; }
+      const { data: forget8c } = await cX.rpc("forget_push_device", { p_installation: iO8c, p_device_secret: "0".repeat(64) });
+      const row8c = await q(`select token, profile_id from push_devices where installation=$1`, [iO8c]);
+      rec("register_push_device", "P8c lost secret: the same account recovers its own installation (new secret); another account with a wrong secret is refused and cannot forget it",
+        !!o8c.device_secret && !!again8c.device_secret && again8c.device_secret !== o8c.device_secret && /installation_bound/.test(other8c?.error ?? "") && forget8c !== "forgotten" && row8c[0]?.profile_id === O8 && row8c[0]?.token === t8c ? "PASS" : "FAIL",
+        JSON.stringify({ recovered: !!again8c.device_secret, other8c: other8c?.error ?? other8c, forget8c, owner: row8c[0]?.profile_id === O8 }));
+      // P8d reinstall of the same account (new installation id, same token): never two live rows on the token
+      const t8d = T(), iZ8d = randomUUID(), iZ8d2 = randomUUID();
+      await regT(cZ, iZ8d, t8d, true);
+      const z8d2 = await regT(cZ, iZ8d2, t8d, true);
+      const j8d = await challengesTo(t8d);
+      const ans8d = j8d.length && phoneAnswers(j8d[0], iZ8d2) ? await confirm(cZ, { p_installation: iZ8d2, p_device_secret: z8d2.device_secret, p_nonce: j8d[0].data.n }) : "no challenge";
+      const l8d = await liveOn(t8d);
+      rec("register_push_device", "P8d reinstall (new installation, same account and token): at most one live row, never another account's",
+        l8d.length <= 1 && l8d.every((r) => r.profile_id === Z8) ? "PASS" : "FAIL", JSON.stringify({ proof: z8d2.proof, ans8d, live: l8d.length }));
+      // P8e a notice queued for the old owner is not delivered to the token after the transfer
+      const t8e = T(), iO8e = randomUUID(), iX8e = randomUUID();
+      await regT(cO, iO8e, t8e, true);
+      await q(`insert into push_outbox (installation, profile_id, kind, notice_id, rev) values ($1,$2,'n',$3,1)`, [iO8e, O8, randomUUID()]);
+      const x8e = await regT(cX, iX8e, t8e, true);
+      const j8e = await challengesTo(t8e);
+      const ans8e = j8e.length ? await confirm(cX, { p_installation: iX8e, p_device_secret: x8e.device_secret, p_nonce: j8e[0].data.n }) : "none";
+      const sent8e = (await q(`select * from claim_push_work(500)`)).filter((j) => j.token === t8e && j.data?.t !== "v");
+      rec("claim_push_work", "P8e after a transfer, the old owner's queued notice never reaches the token",
+        ans8e === "proven" && sent8e.length === 0 ? "PASS" : "FAIL", JSON.stringify({ ans8e, sent: sent8e.length }));
+      // P8f concurrent transfer: two claimants answer at the same moment: at most one live row
+      const t8f = T(), iO8f = randomUUID(), iY8f = randomUUID(), iZ8f = randomUUID();
+      await regT(cO, iO8f, t8f, true);
+      const y8f = await regT(cY, iY8f, t8f, true), z8f = await regT(cZ, iZ8f, t8f, true);
+      const j8f = await challengesTo(t8f);
+      const nonceFor = (i) => j8f.find((j) => phoneAnswers(j, i))?.data.n;
+      const both = await Promise.all([
+        nonceFor(iY8f) ? confirm(cY, { p_installation: iY8f, p_device_secret: y8f.device_secret, p_nonce: nonceFor(iY8f) }) : "none",
+        nonceFor(iZ8f) ? confirm(cZ, { p_installation: iZ8f, p_device_secret: z8f.device_secret, p_nonce: nonceFor(iZ8f) }) : "none"]);
+      const l8f = await liveOn(t8f);
+      rec("confirm_push_token", "P8f concurrent transfer: two claimants answer together; at most one live row on the token",
+        l8f.length <= 1 ? "PASS" : "FAIL", JSON.stringify({ both, live: l8f.length, rows: (await q(`select installation, disabled_reason, token_proven, (disabled_at is null) enabled from push_devices where token=$1`, [t8f])).map((r) => ({ who: r.installation === iO8f ? "O" : r.installation === iY8f ? "Y" : "Z", ...r, installation: undefined })) }));
     } catch (e) { rec("confirm_push_token", "P-801 proof checks", "FAIL", e.message); }
   } else {
     rec("confirm_push_token", "P-801 possession proof", "UNAVAILABLE", `function confirm_push_token is not in stage ${stage} (0135)`);
