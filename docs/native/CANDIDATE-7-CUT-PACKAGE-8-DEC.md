@@ -7,10 +7,10 @@ online payments stay OFF.
 
 | | |
 |---|---|
-| Backend | Main's #374 `int/080-r` **`2aaac88ada2a1edec86fae7616ea12f15716f9cd`**; files used unchanged; 0132 `542da5b6` · 0133 `9936889a` · 0134 `053a6a59` · 0135 `6dde2a6e`. Freeze confirmation requested from Main on #374 |
-| Native code | `app/080-p0j` **`7e386dfd244c3c039c06cea638e6d9c529da9bc5`**: the reviewed `90be1b6d` plus the three review fixes; `mobile/` tree **`ad35230d24fe27ee4132ba9c19aa8455c8743182`** |
-| Native commit with the evidence | `app/080-p0j` **`ef9cf531ba59a5ded1aaf922a7ee0fcf002f4566`** (docs only on top of `7e386dfd`; same `mobile/` tree; this package text is in the next commit) |
-| Integrated tree | local commit `b480e4fd`, tree **`4139f7f06a008aa6345864f37a6e0a1d99e539a6`** = `2aaac88a` + `mobile/` and `manual.json` from `7e386dfd` |
+| Backend | Main's #374 `int/080-r` **`2aaac88ada2a1edec86fae7616ea12f15716f9cd`**; files used unchanged; 0132 `542da5b6` · 0133 `9936889a` · 0134 `053a6a59` · 0135 `6dde2a6e`. **Main's freeze confirmation is still awaited** (asked on #374 at 17:45 and 18:06; #374 is still at `2aaac88a`). The cut waits for it |
+| Native code | `app/080-p0j` **`b83c412acf52959e4970c9ce6a6225e816eb775a`**: the reviewed `90be1b6d` + review fixes 1–3 (`7e386dfd`) + the two night points (§2b); `mobile/` tree **`5aa03c303c5c1d7efe4768ab0513c780417116f4`** |
+| Native commit with the evidence | `app/080-p0j` **EVIDENCE2** (docs only on top of `b83c412a`; same `mobile/` tree `5aa03c30`) |
+| Integrated tree | local commit `44fc4679`, tree **`272794389ece6867bf76e24c941d75734095383a`** = `2aaac88a` + `mobile/` and `manual.json` from `b83c412a` (the full matrix below ran on the `7e386dfd` tree `4139f7f0`; see §3 for what was rerun) |
 | Payment page rule | website `src/lib/paymentPage.ts` = app `mobile/lib/paymentPage.ts` (`cmp`) |
 
 ## 2. Review findings (8 Dec) and fixes
@@ -21,12 +21,19 @@ online payments stay OFF.
 | 2 | a marker cleared although removing the records failed | `forgetAccountOnPhone` reports success. A marker is cleared only after every record was removed (otherwise `retry` at the next start). A closed account found at start whose removal fails gets a marker | partial failure, thrown failure, then retry clears; Delete card keeps the marker on failure; session leaves a marker |
 | 3 | `rpcAs` fell back to the client's own credentials when the header could not be set | no token, or no `setHeader`: the request is not used and the check answers "unknown". Nobody is signed out and nothing is removed | fails without the fix; no-token case |
 
+## 2b. Review, 8 Dec night (two points, fixed in `b83c412a`)
+
+| Point | Fix | Regression test (fails without the fix) |
+|---|---|---|
+| `rpcAs` resolved the unbound request (`Promise.resolve(call)`), and a lazy supabase-js builder runs when resolved | removed: without `setHeader` the request is never touched; the check answers "unknown" | session: a lazy builder without `setHeader` is never then'ed; nobody signed out, nothing removed |
+| concurrent read-modify-write of the marker index could drop an account | every index update runs in one in-process queue (the app is one process) | forgetOnPhone: 5 concurrent marks/clears × 10 rounds on storage that yields between read and write: no account lost |
+
 ## 3. Evidence on the pair (`evidence/integrate-080t-c7-final-8-dec.txt` and siblings)
 
 | Suite | Result |
 |---|---|
 | Backend interfaces, typecheck | PASS |
-| Unit and component | **2648/2648** |
+| Unit and component | **2648/2648** on `7e386dfd`; **rerun on `b83c412a`: 2650/2650** in the integrated tree `27279438`, typecheck clean (`evidence/unit-080t-c7-b83c412a-8-dec.txt`) |
 | App journeys | **147 PASS**, 1 skip (not applicable); 0 "overlapping act" warnings |
 | Payments, commercial, recovery, stress, authority, redirect | **74 PASS**, 2 skips (not applicable) |
 | Stress 42 / 1001, simulations | PASS (8,744 and 8,361 invariant checks, 0 violations) |
@@ -37,9 +44,11 @@ online payments stay OFF.
 | App ↔ database 0135 vs 0130 | MISSING 0, REGRESSION 0 |
 | Release-bundle exclusions, push OFF in every profile | PASS |
 | Release doctor (staging) | no FAIL. BLOCKED only for: the Firebase file variable (an EAS build reads it; Paul confirmed it is present), server push sending (push OFF), and the blocker register |
-| Trial manifest | generated on the integrated tree (in /tmp, not committed): commit `b480e4fd`, tree `4139f7f0`, clean, 0.8.0 / 0.8.0, backend contract `2aaac88a`. The cut's verify command answers **`PASS this is the reviewed candidate`** |
+| Trial manifest | on the `7e386dfd` tree (in /tmp, not committed): commit `b480e4fd`, tree `4139f7f0`, clean, 0.8.0 / 0.8.0, backend contract `2aaac88a`. The cut's verify command answers **`PASS this is the reviewed candidate`** |
 | Skips | PA-0, CJ-0, PM-1: tests for an older server without 0130 or 0132; not applicable here |
 | Clock matrix | 52/52 earlier today; no time code changed since |
+
+**Why the database suites were not rerun for `b83c412a`:** the change since `7e386dfd` is `lib/session.tsx`, `lib/forgetOnPhone.ts` and their unit tests only (`git diff --stat 7e386dfd b83c412a`). Every journey replaces `lib/session` with its own (`e2e/journeys/setup.ts`), and no journey or payment suite loads `lib/forgetOnPhone`. Their results on `7e386dfd` therefore stand for `b83c412a`. The trial manifest is regenerated at the cut on the final tree, as always.
 
 ## 4. Expo dashboard (Paul, 8 Dec)
 - `EXPO_PUBLIC_PUSH`: absent.
@@ -59,7 +68,7 @@ Still to confirm on the screenshot at build time (`EAS-STAGING-CONFIG-CHECKLIST-
 ## 6. Authorization sentence
 
 > **"I authorize cutting MatchSlot 0.8.0 candidate 7 from native `app/080-p0j` at `ef9cf531ba59a5ded1aaf922a7ee0fcf002f4566` (mobile tree
-> `ad35230d`) with backend #374 at `2aaac88a`, push OFF, in-app payment OFF, photos paused. Generate and commit the
+> `5aa03c30`) with backend #374 at `2aaac88a`, push OFF, in-app payment OFF, photos paused. Generate and commit the
 > release manifest. No build, OTA, deployment or migration."**
 
 Then, and nothing more:
