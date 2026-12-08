@@ -8,7 +8,7 @@
 #                            -> [website switch: a deployment, gated by 0126's served-website preflight] -> 0126 M1 restrict
 #   B (pilot safety):        0127 cutoff -> 0128 walk-in ids -> 0129 availability -> 0130 price acceptance
 #                            -> 0132 payment state -> 0133 legacy booking expand (8 Dec; 0131 retired)
-#                            -> 0134 lock order fixes (9 Dec; the restrict step is staged as 0136)
+#                            -> 0134 lock order fixes -> 0135 push token possession (9 Dec; the restrict step is staged as 0136)
 # For each migration M, from the database at M-1:
 #   I1 interrupted at its end (a planted error after its last statement): rolled back as a whole: schema fingerprint and
 #      data digest identical to before; not recorded
@@ -23,7 +23,7 @@ set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; DB=courtbook_seq; status=0; n=0
 ok() { n=$((n + 1)); echo "ok   $1"; }; bad() { n=$((n + 1)); echo "FAIL $1${2:+: $2}"; status=1; }
-SEQ="0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134"
+SEQ="0123 0124 0125 0126 0127 0128 0129 0130 0132 0133 0134 0135"
 file() { ls supabase/migrations/$1_*.sql 2>/dev/null | head -1; }
 for m in $SEQ; do [ -n "$(file $m)" ] || { echo "missing migration $m"; exit 2; }; done
 
@@ -74,15 +74,15 @@ for m in $SEQ; do
     [ -f supabase/rollback/${m}_forward_fix.md ] && ok "$m R2 no undo by design: forward fix documented (rollback/${m}_forward_fix.md)" || bad "$m R2 no undo and no forward fix documented"
   fi
 done
-echo "     at 0134: $($PSQL -At -X -d $DB -c "select (select count(*) from bookings) || ' bookings, ' || (select count(*) from payments) || ' payments'")"
+echo "     at 0135: $($PSQL -At -X -d $DB -c "select (select count(*) from bookings) || ' bookings, ' || (select count(*) from payments) || ' payments'")"
 
 # G: no workflow applies a migration without its own reviewed step
 wf=.github/workflows/staging-db.yml
-b_steps_ok() { local m; for m in 0127 0128 0129 0130 0132 0133 0134; do grep -q "$m) need='^" $wf || return 1; done; }
+b_steps_ok() { local m; for m in 0127 0128 0129 0130 0132 0133 0134 0135; do grep -q "$m) need='^" $wf || return 1; done; }
 reviewed=$(grep -oE 'case \$num in [0-9|]+' $wf | head -1)
 grep -q "has no reviewed step in this workflow" $wf && ! echo "$reviewed" | grep -qE '0131|0136' \
   && b_steps_ok \
-  && ok "G staging-db.yml refuses any migration without a reviewed step; 0127-0134 each have their own phrase and order; 0131 and 0136 none" || bad "G staging-db.yml" "$reviewed"
+  && ok "G staging-db.yml refuses any migration without a reviewed step; 0127-0135 each have their own phrase and order; 0131 and 0136 none" || bad "G staging-db.yml" "$reviewed"
 wf=.github/workflows/live-db.yml
 steps=$(grep -A6 'description: "' $wf | grep -m1 -oE 'options: \[launch1[^]]*\]')
 [ -n "$steps" ] && ! echo "$steps" | grep -qE '012[3-9]|013[0-6]' \

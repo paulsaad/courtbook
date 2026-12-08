@@ -7,6 +7,7 @@
 # CONTROL=noclear    the badge pass sends a sync only when the count changes: B1 must FAIL
 # CONTROL=noguard    the dirty-mark trigger has no exception handler: F3 must FAIL
 # CONTROL=tokendelete register removes every installation holding the token, as 0124 did (0131): R12b must FAIL
+# CONTROL=noproof    register as before 0135 (a claim pauses the live owner and binds the claimant): R12c must FAIL
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; T=courtbook_push
@@ -23,6 +24,7 @@ case "${CONTROL:-}" in
   noclear)  fn push_prepare | sed 's/if dev.badge_sent is distinct from cnt or jsonb_array_length(items) > 0 then/if dev.badge_sent is distinct from cnt then/' | $PSQL -q -d $T >/dev/null; echo "CONTROL: sync only on a count change" ;;
   noguard)  fn push_mark_notices | sed 's/  exception when others then null;   -- never the user.s problem; the sweep re-derives//' | $PSQL -q -d $T >/dev/null; echo "CONTROL: no handler around the dirty mark" ;;
   tokendelete) $PSQL -q -d $T -v ON_ERROR_STOP=1 -f supabase/tests/push/fixtures/register_push_device_0124_original.sql >/dev/null; echo "CONTROL: a token removes another account's registration (0124)" ;;
+  noproof) $PSQL -q -d $T -v ON_ERROR_STOP=1 -f supabase/tests/push/fixtures/register_push_device_0131.sql >/dev/null; echo "CONTROL: a claim pauses the live owner and binds the claimant (before 0135)" ;;
   *) echo "unknown CONTROL"; exit 2 ;;
 esac
 
@@ -122,23 +124,54 @@ QUEUED=$(q "select count(*) from push_outbox where installation = '$I1' and stat
 r=$(reg $P3 $S2 $I4 "$TOK1")
 expect "R12b an UNRELATED account presenting P1's token: P1's registration is kept (same owner, same secret), not removed" \
   "$(q "select profile_id || '/' || (secret_hash = sha256(convert_to('$SECV', 'UTF8')))::text from push_devices where installation = '$I1'")" "$P1/true"
-expect "R12c ... it is paused ('token_moved') and its queued pushes ($QUEUED before) dropped, so P1's notices never reach the claimant" \
-  "$(q "select disabled_reason from push_devices where installation = '$I1'")|$(q "select count(*) from push_outbox where installation = '$I1' and status = 'pending'")" "token_moved|0"
+# 0135 (P-801): a token is proved by receiving a push. P1 (alive) is NOT paused; the claimant waits for its proof.
+expect "R12c 0135: P1 is NOT paused and keeps its $QUEUED queued pushes; the claimant's installation is bound UNPROVEN and told 'proof: pending'" \
+  "$(q "select coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I1'")|$(q "select count(*) from push_outbox where installation = '$I1' and status = 'pending'")|$(q "select token_proven from push_devices where installation = '$I4'")|$(echo "$r" | grep -o '"proof": "[a-z]*"')" \
+  "enabled|$QUEUED|f|\"proof\": \"pending\""
+B=$(book $P3 $TEN2 4 12:00 13:00); as $STAFF $S1 "select club_cancel_booking('$B', false)" >/dev/null
 B=$(book $P1 $TEN1 4 12:00 13:00); as $STAFF $S1 "select club_cancel_booking('$B', false)" >/dev/null; prep >/dev/null
-match "R12d while paused nothing of P1's is sent to that token" "$(claim | grep -c "\"p\": \"$P1\"")|$(jobs $I1)" "^0\|"
+CL=$(claim)
+match "R12d P1's notices still go to P1's phone; nothing of the claimant's (P3) is sent anywhere but its challenge" \
+  "$(echo "$CL" | grep -c "\"p\": \"$P1\"")|$(echo "$CL" | grep -c "\"p\": \"$P3\"")|$(echo "$CL" | grep -c '"t": "v"')|$(jobs $I4 "kind <> 'v'")" "^[1-9][0-9]*\|0\|1\|.*skipped:unproven"
+NONCE=$(echo "$CL" | grep '"t": "v"' | sed -n 's/.*"n": "\([0-9a-f]*\)".*/\1/p')
+match "R12d2 the challenge is data-only (no title, no body, 10 minutes), to P1's token, naming the claimant's installation and a 64-hex nonce" \
+  "$(echo "$CL" | grep '"t": "v"' | cut -d'|' -f3,4,6)|$(echo "$CL" | grep '"t": "v"' | grep -c "\"i\": \"$I4\"")|${#NONCE}" "^-\|-\|600\|1\|64$"
 okall
-reg $P1 $S1 $I1 "$TOK1" >/dev/null
-expect "R12e P1's own next heartbeat (its session) resumes it and pauses the claimant's installation in turn" \
-  "$(q "select coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I1'")|$(q "select coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I4'")" "enabled|token_moved"
-for i in 1 2 3; do reg $P3 $S2 $I5 "$TOK1" >/dev/null; reg $P3 $S2 $I4 "$TOK1" >/dev/null; done
-expect "R12f repeated claims from other installations never remove P1's row or change its owner or secret" \
-  "$(q "select count(*) || '/' || min(profile_id::text) || '/' || bool_and(secret_hash = sha256(convert_to('$SECV', 'UTF8'))) from push_devices where installation = '$I1'")" "1/$P1/true"
+expect "R12e P1's own heartbeat changes nothing for anyone (P1 enabled; the claimant still unproven, not paused)" \
+  "$(reg $P1 $S1 $I1 "$TOK1" >/dev/null; q "select coalesce(disabled_reason, 'enabled') || '/' || token_proven from push_devices where installation = '$I1'")|$(q "select coalesce(disabled_reason, 'enabled') || '/' || token_proven from push_devices where installation = '$I4'")" "enabled/true|enabled/false"
+SEC4=$(secret "$r")
+expect "R14a the claimant cannot prove without the nonce (a guess: mismatch, counted)" \
+  "$(as $P3 $S2 "select confirm_push_token('$I4', '$SEC4', repeat('a', 64))")|$(q "select failed_answers from push_token_challenges where installation = '$I4' order by created_at desc limit 1")|$(q "select token_proven from push_devices where installation = '$I4'")" "mismatch|1|f"
+expect "R14b the victim's app, if it answered with its own installation, proves nothing (its installation has no pending challenge)" \
+  "$(as $P1 $S1 "select confirm_push_token('$I1', '$SECV', '$NONCE')")|$(q "select token_proven from push_devices where installation = '$I4'")|$(q "select coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I1'")" "not_pending|f|enabled"
+expect "R14c another account holding the nonce cannot use the claimant's installation (owner and secret must match)" \
+  "$(as $P2 $S3 "select confirm_push_token('$I4', '$SEC4', '$NONCE')")|$(as $P3 $S2 "select confirm_push_token('$I4', repeat('b', 64), '$NONCE')")" "mismatch|mismatch"
+expect "R14d visitors cannot call it" "$(anon "select confirm_push_token('$I4', '$SEC4', '$NONCE')" | grep -c 'permission denied')" "1"
+q "update push_token_challenges set expires_at = now() - interval '1 second' where installation = '$I4'" >/dev/null
+expect "R14e an expired challenge proves nothing ('expired'), even with its nonce" "$(as $P3 $S2 "select confirm_push_token('$I4', '$SEC4', '$NONCE')")|$(q "select token_proven from push_devices where installation = '$I4'")" "expired|f"
+for i in 1 2 3; do r=$(reg $P3 $S2 $I4 "$TOK1"); q "update push_token_challenges set expires_at = now() - interval '1 second' where installation = '$I4'" >/dev/null; done
+expect "R14f repeated claims of one token: at most 3 challenges an hour, then 'proof: limited' and nothing more is sent to that phone" \
+  "$(echo "$r" | grep -o '"proof": "[a-z]*"')|$(q "select count(*) from push_token_challenges where token = '$TOK1' and created_at > now() - interval '1 hour'")" "\"proof\": \"limited\"|3"
+expect "R12f repeated claims from other installations never remove, pause or rebind P1" \
+  "$(q "select count(*) || '/' || min(profile_id::text) || '/' || bool_and(secret_hash = sha256(convert_to('$SECV', 'UTF8'))) || '/' || coalesce(min(disabled_reason), 'enabled') from push_devices where installation = '$I1'")" "1/$P1/true/enabled"
 reg $P1 $S1 $I1 'ExponentPushToken[device-one-ROTATED-aa]' >/dev/null
-expect "R12g token rotation still works for the owner (a heartbeat with a new token resumes and replaces it)" \
-  "$(q "select token || '/' || coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I1'")" "ExponentPushToken[device-one-ROTATED-aa]/enabled"
-SECA=$(secret "$(reg $P2 $S3 $I2 "$TOK3")"); r=$(reg $P3 $S2 $I3 "$TOK3")
-expect "R12h a phone reinstalled and signed in to ANOTHER account (the old installation never comes back): the new one is bound; the old account's pushes stop at once" \
-  "$(q "select coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I3'")|$(q "select disabled_reason from push_devices where installation = '$I2'")" "enabled|token_moved"
+expect "R12g token rotation still works for the owner (a heartbeat with a new token replaces it; proven: it is the owner's own installation)" \
+  "$(q "select token || '/' || coalesce(disabled_reason, 'enabled') || '/' || token_proven from push_devices where installation = '$I1'")" "ExponentPushToken[device-one-ROTATED-aa]/enabled/true"
+# R12h: the legitimate case. A phone reinstalled and signed in to ANOTHER account: the challenge reaches that very phone,
+# whose app is the claimant's, so it proves at once; then the old account's installation stops.
+SECA=$(secret "$(reg $P2 $S3 $I2 "$TOK3")"); r=$(reg $P3 $S2 $I3 "$TOK3"); SEC3=$(secret "$r")
+prep >/dev/null; CL=$(claim); N3=$(echo "$CL" | grep '"t": "v"' | grep "\"i\": \"$I3\"" | sed -n 's/.*"n": "\([0-9a-f]*\)".*/\1/p'); okall
+expect "R12h a phone reinstalled and signed in to ANOTHER account: its challenge is answered by its own app: proven; only now the old account's installation stops" \
+  "$(q "select coalesce(disabled_reason, 'enabled') from push_devices where installation = '$I2'")|$(as $P3 $S2 "select confirm_push_token('$I3', '$SEC3', '$N3')")|$(q "select token_proven from push_devices where installation = '$I3'")|$(q "select disabled_reason from push_devices where installation = '$I2'")" \
+  "enabled|proven|t|token_moved"
+B=$(book $P3 $TEN2 5 12:00 13:00); as $STAFF $S1 "select club_cancel_booking('$B', false)" >/dev/null; prep >/dev/null
+match "R12i after the proof the new account's notices reach that phone" "$(claim)" "\"p\": \"$P3\""
+okall
+expect "R12j the proof is single-use: the same nonce again is 'not_pending'" "$(as $P3 $S2 "select confirm_push_token('$I3', '$SEC3', '$N3')")" "not_pending"
+q "update push_devices set last_seen = now() - interval '31 days' where installation = '$I3'" >/dev/null
+r=$(reg $P1 $S1 $I5 "$TOK3")
+expect "R12k a DEAD holder (no heartbeat for 30 days) protects nobody: the claim is proven at once, the old one paused" \
+  "$(q "select token_proven from push_devices where installation = '$I5'")|$(q "select disabled_reason from push_devices where installation = '$I3'")|$(echo "$r" | grep -c proof)" "t|token_moved|0"
 # two sessions of one account register at once: one row, and exactly one secret (the last bind's) is valid
 q "delete from push_devices" >/dev/null
 for s in $S1 $S2 $S1 $S2; do ( reg $P1 $s $I1 "$TOK1" > /tmp/push_conc_${s}_$RANDOM ) & done; wait

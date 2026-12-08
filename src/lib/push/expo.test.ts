@@ -18,6 +18,14 @@ describe("toExpoMessage (D10 texts, TTL, collapse)", () => {
     expect(m.badge).toBeUndefined();
     expect(m.channelId).toBe("default");
   });
+  it("0135: a token challenge is data-only (no title, body, sound or badge) with its own TTL; text on it is refused", () => {
+    const v = job(3, { title: null, body: null, ttl: 600, collapse: null, badge: null, data: { v: 1, t: "v", i: "inst", n: "a".repeat(64) } });
+    expect(toExpoMessage(v)).toEqual({ to: v.token, data: v.data, priority: "high", ttl: 600, ...(v.platform === "ios" ? { _contentAvailable: true } : {}) });
+    const va = { ...v, platform: "android" as const };
+    expect(toExpoMessage(va)).toEqual({ to: va.token, data: va.data, priority: "high", ttl: 600 });
+    expect(() => toExpoMessage({ ...v, title: "MatchSlot", body: "You have a booking update." })).toThrow("push_text_refused");
+    expect(() => toExpoMessage({ ...v, badge: 2 })).toThrow("push_text_refused");
+  });
   it("a badge sync: no title or body, TTL 0; iOS carries the badge, Android only data", () => {
     expect(toExpoMessage(sync(2))).toEqual({ to: sync(2).token, data: sync(2).data, priority: "high", ttl: 0, badge: 1 });
     expect(toExpoMessage(sync(2, "android"))).toEqual({ to: sync(2).token, data: sync(2, "android").data, priority: "high", ttl: 0 });
