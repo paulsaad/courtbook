@@ -4,8 +4,10 @@ import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
 import ActivityList, { type Note } from "./ActivityList";
 
-// The Bell's list (Paul, 5-6 Dec): every notice except chat messages (Messages has its own inbox, /messages). Shown
-// notices are marked read with the version shown (mark_notices_read_v, 0121): one refreshed in place since stays unread.
+// The Bell's list (Paul, 5-6 Dec): every notice except chat messages (Messages has its own inbox, /messages).
+// 0.8.0 read rules (plan §2.2 rule 3, §2.4): rendering this page marks NOTHING. Each unread row is marked, with the exact
+// version shown, only once that row has been on screen for about a second (ActivityList, SeenZone): rows below the fold
+// stay unread until scrolled into view.
 export default async function NotificationsPage({ searchParams }: { searchParams?: Promise<{ show?: string }> }) {
   if ((await searchParams)?.show === "messages") redirect("/messages");   // the earlier Messages link (#284)
   const supabase = await createClient();
@@ -17,13 +19,10 @@ export default async function NotificationsPage({ searchParams }: { searchParams
   const read = await supabase.from("notifications").select("id, kind, match_id, booking_id, body, created_at, read_at, rev").eq("profile_id", user.id).neq("kind", "match_message").order("created_at", { ascending: false }).limit(50);
   const { data } = loaded(read, "your activity");
   const rows = (data ?? []) as Note[];
-  const unread = rows.filter((r) => !r.read_at && Number.isInteger(r.rev)).map((r) => ({ id: r.id, rev: r.rev as number }));
-  // best effort: a failure leaves them unread, and the next visit marks them
-  if (unread.length) await supabase.rpc("mark_notices_read_v", { p_items: unread }).then(() => undefined, () => undefined);
   return (
     <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-4 p-5 pt-8 lg:py-12">
       <Link href="/profile" className="text-sm text-muted">‹ Profile</Link>
-      <ActivityList initial={rows} />
+      <ActivityList initial={rows} userId={user.id} />
     </main>
   );
 }

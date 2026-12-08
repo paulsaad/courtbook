@@ -5,7 +5,9 @@
  * Returns null when invalid.
  */
 export function normalizePhone(raw: string): string | null {
-  const s = raw.trim().replace(/[\s().-]/g, "");
+  // Arabic-Indic (٠-٩) and Eastern Arabic-Indic (۰-۹) digits, as an Arabic keyboard or a pasted contact gives them, are
+  // the same digits (Lebanese pilot, 7 Dec): read as 0-9, so "٠٣ ١٢٣ ٤٥٦" is 03 123 456. Nothing else changes.
+  const s = toAsciiDigits(raw).trim().replace(/[\s().-]/g, "");
   if (!s) return null;
   let digits: string;
   if (s.startsWith("+")) digits = s.slice(1);
@@ -21,6 +23,11 @@ export function normalizePhone(raw: string): string | null {
   if (/^9610\d{7,8}$/.test(digits)) digits = "961" + digits.slice(4);
   if (!/^\d{8,15}$/.test(digits)) return null;
   return "+" + digits;
+}
+
+/** ٠-٩ (U+0660–0669) and ۰-۹ (U+06F0–06F9) → 0-9. */
+export function toAsciiDigits(s: string): string {
+  return s.replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (c) => String((c.charCodeAt(0) & 0xf) % 10));
 }
 
 export function waNumber(e164: string): string {

@@ -45,7 +45,7 @@ async function holdAndStart(opts = {}) {
   const who = players[playerN++];
   const p = asUser(who);
   const court = opts.court ?? await newCourt();
-  const { data: h, error } = await p.rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: await at(3, opts.start ?? "10:00"), p_end: await at(3, opts.end ?? "11:00"), p_token: randomUUID() });
+  const { data: h, error } = await p.rpc("t_hold_slot", { p_club: CLUB, p_court: court, p_start: await at(3, opts.start ?? "10:00"), p_end: await at(3, opts.end ?? "11:00"), p_token: randomUUID() });
   if (error) throw new Error(`hold: ${error.message}`);
   await q("update payments set provider = 'whish' where id = $1", [h[0].payment_id]);
   const { data: a, error: e2 } = await p.rpc("start_payment_attempt", { p_payment: h[0].payment_id, p_request: randomUUID() });

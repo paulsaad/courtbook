@@ -116,7 +116,9 @@ insert into r select 'S5a a user cannot rewrite the text of their notice', pg_te
 insert into r select 'S5b ...nor put it back in the email queue', pg_temp.err($$update notifications set emailed_at = null, email_claimed_at = null where id = 'f0000000-0000-4000-8000-00000000ee01'$$) like 'permission denied%', '';
 insert into r select 'S5c ...nor change kind, match or recipient', pg_temp.err($$update notifications set kind = 'x' where id = 'f0000000-0000-4000-8000-00000000ee01'$$) like 'permission denied%'
   and pg_temp.err($$update notifications set profile_id = 'f0000000-0000-4000-8000-0000000000a1' where id = 'f0000000-0000-4000-8000-00000000ee01'$$) like 'permission denied%', '';
-insert into r select 'S5d marking read still works (direct read_at update)', pg_temp.err($$update notifications set read_at = now() where id = 'f0000000-0000-4000-8000-00000000ee01'$$) = 'no error', '';
+-- 0124 (read provenance): the direct update(read_at) grant is revoked; marking read goes through the version-safe
+-- function only (S5f checks that path). So the direct update is now refused, like every other column (S5a-S5c).
+insert into r select 'S5d (0124) marking read by a direct read_at update is refused; the function is the way', pg_temp.err($$update notifications set read_at = now() where id = 'f0000000-0000-4000-8000-00000000ee01'$$) like 'permission denied%', '';
 select set_config('request.jwt.claim.sub', 'f0000000-0000-4000-8000-0000000000a1', false) \g /dev/null
 select pg_temp.err($$update notifications set read_at = now() where id = 'f0000000-0000-4000-8000-00000000ee02'$$) \g /dev/null
 select set_config('request.jwt.claim.sub', 'f0000000-0000-4000-8000-0000000000a2', false) \g /dev/null
@@ -149,9 +151,11 @@ create temp table h on commit drop as select * from hold_slot((select id from cl
 select set_config('request.jwt.claim.sub', 'f0000000-0000-4000-8000-0000000000d1', false) \g /dev/null
 -- (an action and its check are separate statements: a statement does not see what a function it calls has written)
 create temp table sw on commit drop as select set_club_payment_mode((select id from clubs where slug = 'batroun'), 'at_desk') as released;
+reset role;   -- M1 (0126): bookings and payments are readable by their owner only, admins included: the check reads as the test
 insert into r select 'D1f demo club: simulated → at the desk still releases the live hold', (select released from sw) = 1
   and (select b.status::text || '/' || p.status::text from bookings b join payments p on p.booking_id = b.id where b.id = (select booking_id from h)) = 'expired/expired',
   (select released from sw)::text;
+set role authenticated;
 create temp table sw2 on commit drop as select pg_temp.err($$select set_club_payment_mode((select id from clubs where slug = 'batroun'), 'simulated')$$) as e;
 insert into r select 'D1g demo club: at the desk → simulated is still allowed', (select e from sw2) = 'no error'
   and (select payment_mode from clubs where slug = 'batroun') = 'simulated', (select e from sw2);
@@ -170,8 +174,10 @@ insert into r select 'D3a staff cannot enter a desk booking that started yesterd
   pg_temp.err($$select staff_book((select id from clubs where slug = 'batroun'), (select id from courts where name = 'Padel 2'), pg_temp.at(-1, '10:00'), pg_temp.at(-1, '11:00'), 'Old', null)$$) = 'walk_in_too_old', '';
 insert into r select 'D3b staff still book ahead as before',
   pg_temp.err($$select staff_book((select id from clubs where slug = 'batroun'), (select id from courts where name = 'Padel 2'), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'), 'Ahead', null)$$) = 'no error', '';
+-- M1 (0126): the desk no longer reads bookings rows; it finds the booking and what it saw through its 0125 functions
 insert into r select 'D3c a future booking cannot be moved to yesterday',
-  pg_temp.err($$select (case when move_booking_priced((select id from bookings where guest_name = 'Ahead'), (select id from courts where name = 'Padel 2'), pg_temp.at(-1, '10:00'), pg_temp.at(-1, '11:00'), null, (select court_id from bookings where id = (select id from bookings where guest_name = 'Ahead')), (select start_at from bookings where id = (select id from bookings where guest_name = 'Ahead')), (select end_at from bookings where id = (select id from bookings where guest_name = 'Ahead'))) is not null then ''::text end)$$) = 'move_into_past', '';
+  pg_temp.err($$select (case when move_booking_priced((select id from desk_bookings((select id from clubs where slug = 'batroun'), now() + interval '1 day', now() + interval '3 days') where guest_name = 'Ahead'), (select id from courts where name = 'Padel 2'), pg_temp.at(-1, '10:00'), pg_temp.at(-1, '11:00'), null, (select court_id from desk_booking((select id from desk_bookings((select id from clubs where slug = 'batroun'), now() + interval '1 day', now() + interval '3 days') where guest_name = 'Ahead'))), (select start_at from desk_booking((select id from desk_bookings((select id from clubs where slug = 'batroun'), now() + interval '1 day', now() + interval '3 days') where guest_name = 'Ahead'))), (select end_at from desk_booking((select id from desk_bookings((select id from clubs where slug = 'batroun'), now() + interval '1 day', now() + interval '3 days') where guest_name = 'Ahead')))) is not null then ''::text end)$$) = 'move_into_past', '';
+reset role;   -- M1 (0126): the desk reads bookings through desk_bookings / desk_booking (above); the state is checked as the test
 insert into r select 'D3d ...and stays where it was', (select start_at from bookings where guest_name = 'Ahead') = pg_temp.at(2, '10:00'), '';
 reset role;
 

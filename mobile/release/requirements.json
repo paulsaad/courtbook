@@ -1,0 +1,193 @@
+{
+  "_about": "What this native release needs from the backend, and what is known to block it. Changed by PR only. The release doctor and the release manifest read this file; nothing here is a secret.",
+  "version": "0.8.0",
+  "backend": {
+    "minMigration": "0132",
+    "contract": {
+      "doc": "docs/notifications/CONTRACT-080.md (rev 2) + #374 A1/A2",
+      "pr": 374,
+      "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd",
+      "revision": 2,
+      "_note": "the exact backend commit this native release is qualified on (Main's #374 head); the release manifest's --backend-contract check compares the stage pin with this sha. Replaced 0da9bf08 (PR 292), which no stage pins."
+    },
+    "functions": [
+      "my_booking",
+      "my_booking_payment",
+      "my_bookings_money",
+      "my_postable_bookings",
+      "my_booking_by_token",
+      "register_push_device",
+      "forget_push_device",
+      "push_preferences",
+      "set_push_preferences",
+      "mark_notices_read_v",
+      "booking_quote",
+      "reserve_quoted",
+      "my_payment_state"
+    ],
+    "optional": {
+      "_about": "Server changes the app uses when present and falls back without (verified on local stages; mobile/e2e/db/pins.json)",
+      "0127": {
+        "what": "per-booking cancellation cutoff (least of booked and current), read through my_booking / my_bookings_money",
+        "pr": 323
+      },
+      "0128": {
+        "what": "desk walk-in request ids (website only; no app change)",
+        "pr": 325
+      },
+      "0129": {
+        "what": "availability: club_day_order + club_day_summary_for (frozen listing, first three times), keyset club_day_summary before it; club_day_slots only on a server without any summary",
+        "pr": 339,
+        "sha": "d12d4d31"
+      }
+    },
+    "required_note": "0130 (price acceptance), 0132 (payment state), 0133 (legacy door), 0134 (lock order) and 0135 (push possession proof; registration refused while push_delivery is off) from Main's #374 (local stage 080r/080s): the app books only through reserve_quoted and starts online payments only after my_payment_state says clear (in-app payment is OFF in 0.8.0 builds); without 0132 it fails closed."
+  },
+  "blockers": [
+    {
+      "id": "candidate-cut",
+      "category": "release-configuration",
+      "what": "candidate 7 (native app/080-p0i + backend #374) is qualified locally but NOT cut: the release manifest is generated and committed only on Paul's written authorization",
+      "owner": "Paul (authorization), Aux (cut)",
+      "pr": 376
+    },
+    {
+      "id": "backend-on-staging",
+      "category": "release-configuration",
+      "what": "#374's 0123-0135 are applied to no remote database; the staging database must reach 0135 with push_delivery 'off' (its default) before the staging build is tested",
+      "owner": "Main, after Paul's authorization",
+      "pr": 374
+    },
+    {
+      "id": "device-id-privacy",
+      "category": "release-configuration",
+      "what": "Device ID: collected, NOT linked, purposes App Functionality + Analytics for the push-OFF build (Paul, 8 Dec). app.json says so; docs/m5/store-package.md §2 (Main) must say the same in the integrated tree (privacyManifest.test.ts), and App Store Connect / Play Data safety are entered by Paul to match",
+      "owner": "Main (doc), Paul (store forms)",
+      "pr": 374
+    },
+    {
+      "id": "app-review",
+      "category": "independent-review",
+      "what": "independent source review of the 0.8.0 native changes since #368: act-scope guard and awaited events (e2e), signOutIfClosed/session cleanup, db.retry false, payment page rule, credential scanner, privacy manifest (#371, #376)",
+      "owner": "reviewer",
+      "pr": 376
+    },
+    {
+      "id": "device-acceptance",
+      "category": "physical-device",
+      "what": "core device sitting on Galaxy A17 and iPhone 11 (docs/native/DEVICE-SESSIONS-CORE-080.md): booking, recovery, cancellation, account isolation, push genuinely off, games, chat, slow network, accessibility. Push delivery, profile photos and real payments are separate, gated sessions",
+      "owner": "Paul",
+      "pr": 376
+    },
+    {
+      "id": "push-confirm-concurrency",
+      "category": "implementation",
+      "what": "P8f (push only; push is OFF): two claimants confirming one token at the same instant both receive 'proven' but the later row stays disabled (nobody live; fails closed). Open until Main corrects confirm_push_token",
+      "owner": "Main",
+      "pr": 374
+    },
+    {
+      "id": "notification-icon",
+      "category": "independent-review",
+      "what": "push only: no Android notification small icon configured; alternatives A/B/C in docs/native/img/notification-icon-options kept for Paul's approval before push is activated",
+      "owner": "Paul",
+      "pr": 302
+    }
+  ],
+  "external": {
+    "_about": "PUSH ACTIVATION ONLY (push is OFF in every 0.8.0 build; none of these gates the core release). External push and signing requirements, each with WHERE its status comes from. verified-local: checked by this repository's scripts; verified-remote: read from Expo/Apple/Google by a script (none: no credentials in this environment); reported-by-paul: Paul's account, not verified by a script; unverified: required, nothing reported yet; blocked: known not done. A file variable existing is never taken as proof that its content is right: the build validates the content.",
+    "items": [
+      {
+        "id": "firebase-projects",
+        "profiles": [
+          "staging",
+          "production",
+          "pilot"
+        ],
+        "provenance": "verified-local",
+        "what": "approved project IDs committed: staging matchslot-staging, live matchslot-production (config/firebase-projects.json); builds refuse any other project, package, or a service-account key"
+      },
+      {
+        "id": "firebase-android-staging-file",
+        "profiles": [
+          "staging"
+        ],
+        "provenance": "reported-by-paul",
+        "what": "EAS file variable MATCHSLOT_FIREBASE_ANDROID_STAGING, environment development, secret (google-services.json of matchslot-staging for app.matchslot.mobile.staging). Content validated only when an authorized build runs"
+      },
+      {
+        "id": "fcm-v1-staging",
+        "profiles": [
+          "staging"
+        ],
+        "provenance": "reported-by-paul",
+        "what": "FCM v1 service account matchslot-push-staging@matchslot-staging associated in Expo with app.matchslot.mobile.staging (visually verified by Paul). Role intended: Firebase Cloud Messaging API Admin (not verified)"
+      },
+      {
+        "id": "firebase-android-live-file",
+        "profiles": [
+          "production",
+          "pilot"
+        ],
+        "provenance": "reported-by-paul",
+        "what": "EAS file variable MATCHSLOT_FIREBASE_ANDROID_LIVE, environment production, secret (matchslot-production, app.matchslot.mobile)"
+      },
+      {
+        "id": "fcm-v1-production",
+        "profiles": [
+          "production",
+          "pilot"
+        ],
+        "provenance": "blocked",
+        "what": "production FCM v1 key uploaded to Expo but NOT associated with app.matchslot.mobile (it was first attached to the legacy app.courtbook.mobile and removed; app.matchslot.mobile is not in Expo's credentials list yet). Needs a production app identity in Expo, then the association: separate authorization"
+      },
+      {
+        "id": "apns-staging",
+        "profiles": [
+          "staging"
+        ],
+        "provenance": "reported-by-paul",
+        "what": "APNs key T4VCL5CQXQ (team scoped, sandbox and production) associated in Expo with app.matchslot.mobile.staging (visually verified by Paul)"
+      },
+      {
+        "id": "apns-production",
+        "profiles": [
+          "production",
+          "pilot"
+        ],
+        "provenance": "blocked",
+        "what": "APNs key not associated with app.matchslot.mobile"
+      },
+      {
+        "id": "ios-push-entitlement",
+        "profiles": [
+          "staging",
+          "production",
+          "pilot"
+        ],
+        "provenance": "verified-local",
+        "what": "aps-environment and Sign in with Apple entitlements in both apps' resolved config (scripts/check-ios-push.mjs)"
+      },
+      {
+        "id": "ios-provisioning-push",
+        "profiles": [
+          "staging",
+          "production",
+          "pilot"
+        ],
+        "provenance": "unverified",
+        "what": "the App IDs' Push Notifications capability and provisioning profiles that include aps-environment: synced/regenerated by EAS at the first authorized iOS build (interactive Apple sign-in); an existing profile may predate the capability"
+      },
+      {
+        "id": "server-push-sending",
+        "profiles": [
+          "staging",
+          "production",
+          "pilot"
+        ],
+        "provenance": "blocked",
+        "what": "server-side push sending is not activated (Main's push worker, staging: after release A); no push can be delivered until then"
+      }
+    ]
+  }
+}

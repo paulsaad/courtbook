@@ -9,7 +9,9 @@ UP=supabase/migrations/0103_table_privileges.sql; DOWN=supabase/rollback/0103_do
 $PSQL -q -d postgres -c "drop database if exists $DB" -c "create database $DB" >/dev/null || exit 2
 trap '$PSQL -q -d postgres -c "drop database if exists $DB" >/dev/null' EXIT
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null || exit 2
-for f in $(ls supabase/migrations/*.sql | grep -v /0103_ | sort); do $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>&1 || { echo "BUILD FAILED: $f"; exit 2; }; done
+# Only 0001–0102: this rehearses the 0103 step at its point in history. Later migrations change the measured state on
+# purpose (0124 revokes the notifications.read_at column grant), so they are not part of this rehearsal.
+for f in $(ls supabase/migrations/*.sql | sort | awk -F/ '$NF < "0103_"'); do $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>&1 || { echo "BUILD FAILED: $f"; exit 2; }; done
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/seed.sql >/dev/null || exit 2
 status=0; ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; [ -n "${2:-}" ] && echo "$2" | sed 's/^/     /'; status=1; }
 notok() { $PSQL -d $DB -X -At -F'|' -v ON_ERROR_STOP=1 -f "$1" 2>&1 | awk -F'|' '$2 != "t" {print $1}'; }

@@ -34,7 +34,7 @@ export default function ClubHeader({ club, tab, signedIn = false }: { club: Club
         {/* Said in words, at the size it is read at. The cover's own badge disappears into three
             pixels once a listing scales it down, so it cannot be what carries this. */}
         {club.is_demo && (
-          <p className="mt-2 inline-block rounded-full bg-sand-soft px-3 py-1 text-xs font-semibold text-sand">
+          <p className="mt-2 inline-block rounded-full bg-sand-soft px-3 py-1 text-xs font-semibold text-sand-deep">
             Fictional demo club: this venue does not exist
           </p>
         )}

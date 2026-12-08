@@ -168,6 +168,14 @@ describe("refunds owed back for too long (0118, payment readiness)", () => {
   it("none overdue: no such problem", async () => {
     expect((await run({ data: [{ refunds_overdue: 0, oldest_refund_due: null }] })).problems).not.toContain("refunds_overdue");
   });
+  it("D1 (c), 10 Dec: an attempt unresolved for 24 hours is asked about as overdue (the administrator alert); refunds keep 48", async () => {
+    const { rpc, calls } = db((fn) => (fn === "payment_reconciliation_health" ? { data: [{ ...clean, overdue_attempts: 1 }] } : fn === "attempts_to_check" ? { data: [] }
+      : fn === "payment_refund_backlog" ? { data: [{ refunds_overdue: 0, oldest_refund_due: null }] } : { data: "t" }));
+    const s = await runPaymentReconciliation(rpc, new FakeGateway(), { now: new Date() });
+    expect(calls.find((c) => c.fn === "payment_reconciliation_health")?.args).toEqual({ p_provider: "whish", p_overdue: "24 hours" });
+    expect(calls.find((c) => c.fn === "payment_refund_backlog")?.args).toEqual({ p_overdue: "48 hours" });
+    expect(s.problems).toContain("overdue_attempts");
+  });
   it("the backlog cannot be read (an error, no row, a database before 0118): a problem, never a silent skip", async () => {
     expect((await run({ error: { message: "function payment_refund_backlog does not exist" } })).problems).toContain("refund_backlog_unknown");
     expect((await run({ data: [] })).problems).toContain("refund_backlog_unknown");

@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, View } from "react-native";
-import { router, Stack, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Button } from "../../components/Button";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
@@ -14,11 +14,18 @@ import { useGamePeople } from "../../lib/games";
 import { useNameGate } from "../../components/NameSheet";
 import { useSession } from "../../lib/session";
 import { useGameScreen } from "../../lib/gameScreens";
-import { useActivity, useMarkRead } from "../../lib/activity";
+import { useScreenNotices } from "../../lib/activity";
+import { SeenProvider, useSeenScreen } from "../../lib/seenScreen";
+import { gameRegion } from "../../lib/seenMap";
+import { haptic } from "../../lib/haptics";
+import { onScreen } from "../../lib/push/onScreen";
+import { askForPushAtMoment } from "../../lib/push/prompt";
 import type { ActionOutcome, GameAction } from "../../lib/gameActions";
 import { NOT_AVAILABLE, organiserActions } from "../../lib/gameState";
 import { color, space } from "../../lib/theme";
 import { NO_COURT } from "../../lib/gameFormat";
+import { recoverFromAuthFailure } from "../../lib/authRecovery";
+import { cacheGeneration } from "../../lib/cacheGeneration";
 
 /** Asks each sentence in turn (GR-10: no court, level outside the range); resolves true only if all are accepted. */
 function confirmAll(sentences: string[], okLabel: string): Promise<boolean> {
@@ -50,13 +57,33 @@ export default function GameScreen() {
   const screen = useGameScreen(id, { signedIn });
   const photos = useMatchPhotoVersions(id, signedIn);
   // Opening a game marks its notices read (§5.7), as the website's Activity does.
-  const activity = useActivity({ signedIn });
-  useMarkRead(screen.load.kind === "ready" ? activity.data : undefined, id);
+  // every unread notice of this game, on the server (not only the newest 50 loaded here), and the bell's count after
+  // only while this screen is visible, and only after reading the game again (review 5 Dec)
+  // 0.8.0 read rules (Option A): opening the game marks nothing. Each notice is read when ITS content has been on screen
+  // (lib/seenMap.ts): a join request by its requester's row, a status change by the status card, and so on.
+  const screenNotices = useScreenNotices("game", id, signedIn && screen.load.kind === "ready", me);
+  const seenNotices = useMemo(() => screenNotices.data?.rows.map((n) => ({ id: n.id, rev: n.rev, region: gameRegion(n) })), [screenNotices.data]);
+  const seen = useSeenScreen({ notices: seenNotices, noticesOwner: screenNotices.data?.owner, readVia: "app-game", scope: "game" });
+  // a light haptic when a NEW join request arrives while the game is open (not for the ones there on opening)
+  const requestsNew = [...seen.ctx.newRegions].filter((r) => r.startsWith("request:")).length;
+  const shownRequests = useRef<number | null>(null);
+  useEffect(() => {
+    if (shownRequests.current !== null && requestsNew > shownRequests.current) haptic.select();
+    shownRequests.current = requestsNew;
+  }, [requestsNew]);
   const nameGate = useNameGate(me);   // a name before joining (decision D/F); never performs the join itself
   const [picking, setPicking] = useState(false);
   const [managing, setManaging] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [photoOf, setPhotoOf] = useState<{ profile_id: string; name: string | null } | null>(null);
+  // foreground pushes: no banner for a join request of the game on screen (it is highlighted here instead), and
+  // only while the game itself is in view: a sheet over it (manage, report, booking picker) or a blur clears it
+  const covered = picking || managing || reporting || photoOf !== null;
+  useFocusEffect(useCallback(() => { onScreen.setGame(covered ? null : id ?? null); return () => onScreen.setGame(null); }, [id, covered]));
+  // P5 (5 Dec): every sheet opened here belongs to the account that opened it. Another account signing in over the
+  // screen closes them, and the report sheets start again (key) so a note typed by one account is never sent by another.
+  const [sheetsFor, setSheetsFor] = useState(me);
+  if (sheetsFor !== me) { setSheetsFor(me); setPicking(false); setManaging(false); setReporting(false); setPhotoOf(null); }
   const d = screen.detail;
   // M3-S: tell the blocker when someone they blocked is in this game (names are visible to members only)
   const blocked = useBlockedPlayers(screen.safety.available);
@@ -86,7 +113,14 @@ export default function GameScreen() {
   if (!d || !screen.sections) return null;
 
   // ---- actions: only built when the switch is on (M3-H approved and applied) ----
-  const run = async (a: GameAction) => report(await screen.actions.run(a));
+  // 5 Dec review: an answer that arrives after the account changed (cache generation) tells this screen nothing:
+  // no alert about another account's game, and no sign-out of the new session
+  const run = async (a: GameAction) => {
+    const gen = cacheGeneration(); const o = await screen.actions.run(a);
+    if (gen !== cacheGeneration()) return;
+    report(o, gen);
+    if (a.kind === "join" && o.kind === "done") void askForPushAtMoment();   // a meaningful moment (§3.3), never at launch
+  };
   const handlers: DetailHandlers = {
     onOpenClub: d.club_id && d.status !== "cancelled" ? () => router.push({ pathname: "/club/[id]", params: { id: d.club_id!, name: d.club_name ?? "", tab: "info" } }) : undefined,
   };
@@ -124,9 +158,9 @@ export default function GameScreen() {
   }
 
   return page(
-    <>
+    <SeenProvider value={seen.ctx}>
       <GameDetailView key={id} sections={screen.sections} me={me} pendingCount={d.i_organize ? d.pending ?? 0 : null} handlers={handlers} notice={notice} photos={photos.data}
-                      refreshing={screen.refreshing} onRefresh={screen.refetch} />
+                      refreshing={screen.refreshing} onRefresh={screen.onRefresh} />
       {nameGate.sheet}
       {SCREEN_FEATURES.writes && d.i_organize ? (
         <ManageSheet visible={managing} actions={organiserActions(d)} onClose={() => setManaging(false)}
@@ -139,26 +173,26 @@ export default function GameScreen() {
                      }} />
       ) : null}
       {SCREEN_FEATURES.report && !d.i_organize ? (
-        <ReportSheet visible={reporting} what="game" onClose={() => setReporting(false)}
+        <ReportSheet key={`report-game-${me}`} visible={reporting} what="game" onClose={() => setReporting(false)}
                      onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("game", d.match_id, a.reason, a.note))?.message ?? null; }} />
       ) : null}
       {SCREEN_FEATURES.report ? (
         // B3: a co-player's picture, from the players list. The existing player report (no new moderation path): the
         // server keeps a copy of that player's picture with every player report (0101).
-        <ReportSheet visible={!!photoOf} what={`${photoOf?.name ?? "this player"}'s photo`} reasons={[PHOTO_REPORT]} onClose={() => setPhotoOf(null)}
+        <ReportSheet key={`report-photo-${me}`} visible={!!photoOf} what={`${photoOf?.name ?? "this player"}'s photo`} reasons={[PHOTO_REPORT]} onClose={() => setPhotoOf(null)}
                      onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("player", photoOf!.profile_id, a.reason, a.note))?.message ?? null; }} />
       ) : null}
       {SCREEN_FEATURES.writes && d.i_organize ? (
         <BookingPicker visible={picking} sport={d.sport} onClose={() => setPicking(false)}
                        onPick={async (bookingId) => { setPicking(false); await run({ kind: "resolveCourt", bookingId }); }} />
       ) : null}
-    </>,
+    </SeenProvider>,
   );
 }
 
 /** What the person is told after an action. "Done" needs no message: the refreshed game shows it. */
-function report(o: ActionOutcome) {
+function report(o: ActionOutcome, gen: number) {
   if (o.kind === "refused") Alert.alert("Not done", o.failure.message);
   if (o.kind === "uncertain") Alert.alert("Couldn't confirm", "The connection dropped. Check the game before trying again.");
-  if (o.kind === "signed-out") router.push("/sign-in");
+  if (o.kind === "signed-out") void recoverFromAuthFailure(gen);   // sign out here, then sign in over this game
 }

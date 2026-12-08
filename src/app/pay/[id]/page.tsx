@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
 import { isMalformedId } from "@/lib/ids";
 import PayPanel from "./PayPanel";
+import { effectiveCutoff } from "@/lib/cutoff";
 
 export default async function PayPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -12,7 +13,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
 
   const read = await supabase
     .from("bookings")
-    .select("id, status, start_at, end_at, hold_expires_at, price_usd, fee_usd, clubs(name, slug, timezone, cancel_cutoff_hours), courts!bookings_court_id_fkey(name)")
+    .select("id, status, start_at, end_at, hold_expires_at, price_usd, fee_usd, cancel_cutoff_hours, clubs(name, slug, timezone, cancel_cutoff_hours), courts!bookings_court_id_fkey(name)")
     .eq("id", id)
     .eq("player_id", user.id)
     .single();
@@ -29,7 +30,8 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
     : { data: [] as { status: string; outcome: string | null; attempt_no: number }[] };
   const last = (attempts ?? [])[0] ?? null;
 
-  const club = b.clubs as unknown as { name: string; slug: string; timezone: string; cancel_cutoff_hours: number };
+  const clubRow = b.clubs as unknown as { name: string; slug: string; timezone: string; cancel_cutoff_hours: number };
+  const club = { ...clubRow, cancel_cutoff_hours: effectiveCutoff((b as { cancel_cutoff_hours?: number | null }).cancel_cutoff_hours, clubRow.cancel_cutoff_hours) };   // 0127
   const court = b.courts as unknown as { name: string };
 
   return (

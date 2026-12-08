@@ -16,6 +16,7 @@ import {
   checkDetails, detailsPatch, missingForBooking, NAME_MAX, PHONE_HELP, PHONE_PRIVACY, saveProblem, useMyProfile, useSaveDetails, type Field,
 } from "../lib/myProfile";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme";
+import { useAccountKey } from "../lib/accountKey";
 
 /**
  * Your details. Two uses:
@@ -24,7 +25,12 @@ import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../lib/theme"
  *  - from Profile: edit name, phone and (optional) sports at any time.
  * Browsing never needs this. The phone is the player's own answer: not checked, not assumed to be WhatsApp.
  */
+// The content belongs to one account: another account signing in over this screen gets a fresh one (lib/accountKey.ts).
 export default function MyDetails() {
+  return <MyDetailsScreen key={useAccountKey()} />;
+}
+
+function MyDetailsScreen() {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
   const p = useLocalSearchParams<{ for?: string }>();
   const forBooking = p.for === "booking";

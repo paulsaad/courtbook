@@ -1,0 +1,33 @@
+# DEVICE capture of the store scenes (scenes.mjs ids), on a simulator or phone with the STAGING test build, after
+# _sign-in.yaml. Not run in this repository's CI; NOT executed yet (no simulator in the development environment).
+# Inputs: E2E_CLUB (a staging test club), E2E_DATE, E2E_GAME (a game of the test account), DEVICE (file prefix,
+# e.g. iphone-6.9). Images land in shots/store/<DEVICE>/<scene>.png for review; nothing is uploaded anywhere.
+# Before capture: status bar clean (iOS: xcrun simctl status_bar booted override --time 9:41 --batteryState charged
+# --batteryLevel 100 --cellularBars 4; Android: demo mode), light mode, English, default text size.
+appId: app.matchslot.mobile.staging
+---
+- launchApp
+- extendedWaitUntil: { visible: "Book a court", timeout: 120000 }
+- takeScreenshot: shots/store/${DEVICE}/01-home
+- tapOn: "Courts"
+- extendedWaitUntil: { visible: "All sports", timeout: 20000 }
+- takeScreenshot: shots/store/${DEVICE}/02-courts
+- openLink: "matchslot-staging://club/${E2E_CLUB}?date=${E2E_DATE}"
+- extendedWaitUntil: { visible: { id: "time-.*" }, timeout: 30000 }
+- tapOn: { id: "time-.*", index: 0 }
+- takeScreenshot: shots/store/${DEVICE}/03-club-book
+- openLink: "matchslot-staging://bookings"
+- extendedWaitUntil: { visible: "Upcoming", timeout: 20000 }
+- takeScreenshot: shots/store/${DEVICE}/05-bookings
+- openLink: "matchslot-staging://games"
+- extendedWaitUntil: { visible: "All sports", timeout: 20000 }
+- takeScreenshot: shots/store/${DEVICE}/07-games
+- openLink: "matchslot-staging://game/${E2E_GAME}"
+- extendedWaitUntil: { visible: "Players", timeout: 20000, optional: true }
+- takeScreenshot: shots/store/${DEVICE}/08-game
+- openLink: "matchslot-staging://chat/${E2E_GAME}"
+- extendedWaitUntil: { visible: { id: "chat-send" }, timeout: 20000, optional: true }
+- takeScreenshot: shots/store/${DEVICE}/09-chat
+- openLink: "matchslot-staging://profile"
+- extendedWaitUntil: { visible: "Edit profile", timeout: 20000, optional: true }
+- takeScreenshot: shots/store/${DEVICE}/13-profile

@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Rehearsal of the staging device-fixture step (.github/scripts/device-fixtures.sh), LOCALLY, on a scratch database
+# built like staging (every migration, the seed, a staging_meta marker, Supabase's auth.uid()) and a local stand-in for
+# Supabase Auth's admin API (fake-auth-admin.mjs). Never touches staging.
+#   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=<local> FIXTURE_SRC=<Aux's 8 files as they are> FIXTURE_PATCHED=<the
+#   same files with the proposed staging mode> bash .github/tests/staging-device-fixtures.sh
+# Groups: I identity · F refusals, load, remove, idempotency, local rule · X cross-boundary isolation.
+set -u
+cd "$(dirname "$0")/../.." || exit 2
+S=courtbook_fx_staging; FAILS=0; n=0; PORT=54999
+TMP=$(mktemp -d)
+cleanup() { [ -n "${MOCK:-}" ] && kill "$MOCK" 2>/dev/null; rm -rf "$TMP" "/tmp/fake-auth-$PORT.mode"; psql -q -d postgres -c "drop database if exists $S" >/dev/null 2>&1; }
+trap cleanup EXIT
+ok() { n=$((n+1)); if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; FAILS=$((FAILS+1)); sed 's/^/        | /' "$TMP/last.out" 2>/dev/null | tail -6; fi; }
+q() { psql -X -At -d $S -c "$1" 2>&1; }
+DBL="postgresql://$PGUSER:$PGPASSWORD@127.0.0.1:5432/$S?sslmode=disable"
+b64() { printf '%s' "$1" | base64 -w0 | tr '+/' '-_' | tr -d '='; }
+KEY_OK="$(b64 '{"alg":"HS256"}').$(b64 '{"ref":"pwznauyioqykdwodwpvx","role":"service_role"}').c2ln"
+KEY_OTHER="$(b64 '{"alg":"HS256"}').$(b64 '{"ref":"abcdefghijklmnopqrst","role":"service_role"}').c2ln"
+KEY_ANON="$(b64 '{"alg":"HS256"}').$(b64 '{"ref":"pwznauyioqykdwodwpvx","role":"anon"}').c2ln"
+API=https://pwznauyioqykdwodwpvx.supabase.co
+mock() { printf '%s' "$1" > "/tmp/fake-auth-$PORT.mode"; }
+# run OP PHRASE [FIXTURE_DIR] [FIXTURE_LIST]; overrides through the environment: XDB, XAPI, XKEY, XREH
+run() { env DB="${XDB:-$DBL}" STAGING_SUPABASE_URL="${XAPI:-$API}" STAGING_SERVICE_ROLE_KEY="${XKEY:-$KEY_OK}" STAGING_DEVICE_PASSWORD=rehearsal-password-1 \
+          FX_REHEARSAL="${XREH-1}" FX_API_BASE="http://127.0.0.1:$PORT" OP="$1" AUTHORIZE="${2:-}" FIXTURE_DIR="${3:-}" FIXTURE_LIST="${4:-}" \
+          bash .github/scripts/device-fixtures.sh 2>&1 | tee "$TMP/last.out"; }
+census() { psql -X -At -d $S -c "select string_agg(format('%s.%s=%s', schemaname, relname, n), ',' order by schemaname, relname) from (
+  select schemaname, relname, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', schemaname, relname), false, true, '')))[1]::text::int n
+    from pg_stat_user_tables where schemaname in ('public', 'auth')) t"; }
+# a checksum of every row of the real person, the real club and its courts and bookings (and the real person's account)
+realsum() { q "select md5(concat_ws('|',
+  (select string_agg(b::text, '|' order by b.id) from bookings b where b.club_id::text not like 'de0000c_-%' or b.player_id = '11111111-2222-4333-8444-555555555555'),
+  (select string_agg(c::text, '|' order by c.id) from clubs c where c.id::text not like 'de0000c_-%'),
+  (select string_agg(c::text, '|' order by c.id) from courts c where c.club_id::text not like 'de0000c_-%'),
+  (select string_agg(p::text, '|' order by p.id) from profiles p where p.id::text not like 'de00000_-%'),
+  (select string_agg(u::text, '|' order by u.id) from auth.users u where u.id::text not like 'de00000_-%')))"; }
+fxdata() { q "select (select count(*) from clubs where id::text like 'de0000c_-%') || ' ' || (select count(*) from bookings where club_id::text like 'de0000c_-%') || ' ' || (select count(*) from matches where organizer_id::text like 'de00000_-%')"; }
+fxacc() { q "select count(*) from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_'"; }
+
+# ---- build: like staging; a real person with an email account, a real booking on the real club
+psql -q -d postgres -c "drop database if exists $S" -c "create database $S" >/dev/null || exit 2
+psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null || exit 2
+q "alter table auth.users add column email_confirmed_at timestamptz, add column created_at timestamptz default now(), add column encrypted_password text" >/dev/null
+q "create schema staging_meta; create table staging_meta.applied (name text primary key, sha text, applied_at timestamptz default now())" >/dev/null
+for f in supabase/migrations/*.sql; do
+  psql -q -d $S -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>"$TMP/b.err" || { echo "SETUP build failed at $(basename "$f"): $(grep -m1 ERROR "$TMP/b.err")"; exit 2; }
+  q "insert into staging_meta.applied (name, sha) values ('$(basename "$f")', 'rehearsal')" >/dev/null
+  [ "$(basename "$f" | cut -c1-4)" = 0077 ] && { psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/seed.sql >/dev/null || exit 2; }
+done
+q "create or replace function auth.uid() returns uuid language sql stable as \$\$ select coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''), (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid \$\$" >/dev/null
+q "insert into auth.users (id, phone, email, email_confirmed_at, created_at) values ('11111111-2222-4333-8444-555555555555', '+96170111222', 'real.person@example.test', now(), '2020-01-01')" >/dev/null
+q "update profiles set name = 'Real Person', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = '11111111-2222-4333-8444-555555555555'" >/dev/null
+q "insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source, price_usd, fee_usd) select c.club_id, c.id, '11111111-2222-4333-8444-555555555555', (((now() at time zone 'Asia/Beirut')::date + 1) + time '18:00') at time zone 'Asia/Beirut', (((now() at time zone 'Asia/Beirut')::date + 1) + time '19:00') at time zone 'Asia/Beirut', 'confirmed', 'app', 30, 0 from courts c where c.club_id::text not like 'de0000c_-%' order by c.id limit 1" >/dev/null
+[ "$(q "select count(*) from bookings")" = 1 ] || { echo "SETUP: the real booking was not created"; exit 2; }
+q "update app_settings set value = 'refused' where key = 'legacy_booking'" >/dev/null   # S1 done (the precondition)
+REAL0=$(realsum); CENSUS0=$(census)
+node .github/tests/fake-auth-admin.mjs $PORT "$DBL" "$KEY_OK" & MOCK=$!; sleep 1; mock ""
+
+for f in 00-common verify booking cancellation account-switching game-creation join-requests chat; do sha256sum "$FIXTURE_PATCHED/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/patched.sha256"
+for f in 00-common verify booking cancellation account-switching game-creation join-requests chat; do sha256sum "$FIXTURE_SRC/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/orig.sha256"
+L="load device fixtures on staging"; R="remove device fixtures on staging"
+same() {   # on a difference, the tables whose row count changed are added to the shown output
+  local c; c=$(census)
+  [ "$c" = "$CENSUS0" ] || diff <(tr ',' '\n' <<<"$CENSUS0") <(tr ',' '\n' <<<"$c") | grep '^[<>]' >> "$TMP/last.out"
+  [ "$c" = "$CENSUS0" ] && [ "$(realsum)" = "$REAL0" ]; }
+
+# ---- I: the exact staging project, positively
+out=$(XAPI=https://abcdefghijklmnopqrst.supabase.co run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "I1 the API address of another project is refused; nothing changed" "$(echo "$out" | grep -q "API address is not" && same; echo $?)"
+out=$(XAPI=https://lgujfbwunokobjxlvpuf.supabase.co run check); ok "I2 the live project anywhere is refused" "$(echo "$out" | grep -q "LIVE project"; echo $?)"
+out=$(XKEY=$KEY_OTHER run check); ok "I3 a service key of another project is refused" "$(echo "$out" | grep -q "not the staging project's service key"; echo $?)"
+out=$(XKEY=$KEY_ANON run check); ok "I4 an anon key in place of the service key is refused" "$(echo "$out" | grep -q "not the staging project's service key"; echo $?)"
+out=$(XREH='' XDB="postgresql://postgres.abcdefghijklmnopqrst:x@aws-0-eu-central-1.pooler.supabase.com:5432/postgres" run check); ok "I5 a database address of another project is refused before connecting" "$(echo "$out" | grep -q "database address is not the staging project"; echo $?)"
+out=$(XDB="postgresql://postgres.abcdefghijklmnopqrst:x@aws-0-eu-central-1.pooler.supabase.com:5432/postgres" run check); ok "I6 the rehearsal switch does not relax a non-local database address" "$(echo "$out" | grep -q "database address is not the staging project"; echo $?)"
+mock other-project; out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); mock ""; ok "I7 the database and the API are different projects: refused; nothing changed" "$(echo "$out" | grep -q "not the same project" && same; echo $?)"
+mock refuse-key; out=$(run check); mock ""; ok "I8 the API refuses the key: refused" "$(echo "$out" | grep -q "refused by the staging API"; echo $?)"
+out=$(run check); ok "I9 check: identity verified (database, API, key, same project), read only" "$(echo "$out" | grep -q "verified, and the same project" && same; echo $?)"
+
+# ---- F: refusals, load, remove, idempotency
+out=$(run load "" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F1 load without the phrase is refused; nothing changed" "$(echo "$out" | grep -q "needs authorize" && same; echo $?)"
+out=$(run load "$R" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F2 load with the remove phrase is refused" "$(echo "$out" | grep -q "needs authorize"; echo $?)"
+out=$(run load "$L" "$FIXTURE_PATCHED" ""); ok "F3 the committed reviewed list is empty: load is refused until Aux's staging mode is reviewed" "$(echo "$out" | grep -q "no reviewed fixture files"; echo $?)"
+q "alter table staging_meta.applied rename to applied_x" >/dev/null
+out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F4 a database without the staging marker is refused" "$(echo "$out" | grep -q "no staging marker"; echo $?)"
+q "alter table staging_meta.applied_x rename to applied" >/dev/null
+q "update staging_meta.applied set name = 'x' || name where name like '0135%'" >/dev/null
+out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F5 0135 not applied: refused before any account is made; nothing changed" "$(echo "$out" | grep -q "0135 is not applied" && same; echo $?)"
+q "update staging_meta.applied set name = substr(name, 2) where name like 'x0135%'" >/dev/null
+q "update app_settings set value = 'allowed' where key = 'legacy_booking'" >/dev/null
+out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F6 the legacy doors open: refused (S1 first); nothing changed" "$(echo "$out" | grep -q "doors are open" && [ "$(fxacc)" = 0 ]; echo $?)"
+q "update app_settings set value = 'refused' where key = 'legacy_booking'" >/dev/null
+q "update app_settings set value = 'on' where key = 'push_delivery'" >/dev/null
+out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F7 push delivery on: refused" "$(echo "$out" | grep -q "push delivery is not off" && [ "$(fxacc)" = 0 ]; echo $?)"
+q "update app_settings set value = 'off' where key = 'push_delivery'" >/dev/null
+out=$(run load "$L" "$FIXTURE_SRC" "$TMP/patched.sha256"); ok "F8 a file that is not the reviewed one (sha256) is refused before anything runs" "$(echo "$out" | grep -q "is not the reviewed file" && same; echo $?)"
+q "insert into auth.users (id, phone) values ('22222222-2222-4333-8444-555555555555', '+96171990002')" >/dev/null
+out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F9 a real account on a fixture phone: refused before any account is made" "$(echo "$out" | grep -q "fixture phone" && [ "$(fxacc)" = 0 ]; echo $?)"
+q "update auth.users set phone = null, email = 'DEVICE.bravo@courtbook.test' where id = '22222222-2222-4333-8444-555555555555'" >/dev/null
+out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F10 a real account on a fixture email: refused before any account is made" "$(echo "$out" | grep -q "fixture email" && [ "$(fxacc)" = 0 ]; echo $?)"
+q "delete from auth.users where id = '22222222-2222-4333-8444-555555555555'" >/dev/null
+same; ok "F11 after the refusals: every table exactly as at the start" $?
+out=$(run load "$L" "$FIXTURE_SRC" "$TMP/orig.sha256"); ok "F12 Aux's CURRENT files (local-only guard) are refused by their own guard: no fixture data written" "$(echo "$out" | grep -q "rolled back: no fixture data" && [ "$(fxdata)" = "0 0 0" ]; echo $?)"
+out=$(run remove "$R"); ok "F13 ...and remove deletes the five accounts made before that refusal: every table as at the start" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
+out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); A=$(fxdata)
+ok "F14 load: five staging email accounts (confirmed, no phone, no admin role), Aux's verify, 2 clubs" "$(echo "$out" | grep -q "load: done" && [ "$(fxacc)" = 5 ] && [ "$(echo "$A" | cut -d' ' -f1)" = 2 ] \
+  && [ "$(q "select count(*) from auth.users where id::text like 'de00000_-%' and email like 'device.%@courtbook.test' and email_confirmed_at is not null and phone is null")" = 5 ] \
+  && [ "$(q "select count(*) from profiles where id::text like 'de00000_-%' and 'admin' = any (roles)")" = 0 ]; echo $?)"
+[ "$(realsum)" = "$REAL0" ]; ok "F15 the real person, club, courts and booking are unchanged" $?
+out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F16 load again: idempotent (one fresh copy, same counts, accounts kept)" "$(echo "$out" | grep -q "load: done" && [ "$(fxdata)" = "$A" ] && [ "$(fxacc)" = 5 ]; echo $?)"
+C1=$(census); out=$(run check); ok "F17 check is read only and reports no link to a real row" "$(echo "$out" | grep -q "links to real rows: none" && [ "$(census)" = "$C1" ]; echo $?)"
+out=$(run remove "$L"); ok "F18 remove with the load phrase is refused" "$(echo "$out" | grep -q "needs authorize" && [ "$(census)" = "$C1" ]; echo $?)"
+
+# ---- X: cross-boundary isolation (fixtures loaded). Each link is planted, remove AND load must refuse and change
+#      nothing (every table's row count and the real rows), then the link is taken away again.
+RP=11111111-2222-4333-8444-555555555555; FA=de00000a-0000-4000-8000-0000000000da
+FC=$(q "select id from courts where club_id::text like 'de0000c1-%' order by id limit 1"); RC=$(q "select id from courts where club_id::text not like 'de0000c_-%' order by id limit 1")
+PE0=$(q "select coalesce(max(id), 0) from push_events")   # planting real-side rows makes the app write its own side rows
+FG=$(q "select id from matches where organizer_id::text like 'de00000_-%' order by id limit 1"); FB=$(q "select id from bookings where club_id::text like 'de0000c_-%' order by id limit 1")
+cross() {   # name, plant SQL, unplant SQL, expected table in the refusal
+  q "$2" > "$TMP/plant.out"; grep -q ERROR "$TMP/plant.out" && { echo "FAIL  $1 (setup: $(head -1 "$TMP/plant.out"))"; n=$((n+1)); FAILS=$((FAILS+1)); return; }
+  local c r1 r2; c=$(census); r1=$(realsum)
+  out=$(run remove "$R"); local a=$?; r2=$(echo "$out" | grep -c "refusing (before): fixture rows are linked to real rows.*$4")
+  out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); local r3; r3=$(echo "$out" | grep -c "refusing (before).*$4")
+  ok "$1" "$( [ "$r2" -ge 1 ] && [ "$r3" -ge 1 ] && [ "$(census)" = "$c" ] && [ "$(realsum)" = "$r1" ]; echo $?)"; : "$a"
+  q "$3" >/dev/null
+}
+cross "X1 a real player's booking on a fixture court" \
+  "insert into bookings (id, club_id, court_id, player_id, start_at, end_at, status, source, price_usd, fee_usd) select 'aaaaaaaa-0000-4000-8000-000000000001', club_id, id, '$RP', (((now() at time zone 'Asia/Beirut')::date + 3) + time '19:00') at time zone 'Asia/Beirut', (((now() at time zone 'Asia/Beirut')::date + 3) + time '20:00') at time zone 'Asia/Beirut', 'confirmed', 'app', 30, 0 from courts where id = '$FC'" \
+  "delete from bookings where id = 'aaaaaaaa-0000-4000-8000-000000000001'" "bookings"
+cross "X2 a fixture account's booking on a real court" \
+  "insert into bookings (id, club_id, court_id, player_id, start_at, end_at, status, source, price_usd, fee_usd) select 'aaaaaaaa-0000-4000-8000-000000000002', club_id, id, '$FA', (((now() at time zone 'Asia/Beirut')::date + 4) + time '19:00') at time zone 'Asia/Beirut', (((now() at time zone 'Asia/Beirut')::date + 4) + time '20:00') at time zone 'Asia/Beirut', 'confirmed', 'app', 30, 0 from courts where id = '$RC'" \
+  "delete from bookings where id = 'aaaaaaaa-0000-4000-8000-000000000002'" "bookings"
+cross "X3 a real player's favourite of a fixture club" \
+  "insert into club_favourites (profile_id, club_id) values ('$RP', 'de0000c1-0000-4000-8000-0000000000c1')" "delete from club_favourites where profile_id = '$RP'" "club_favourites"
+cross "X4 a real player in a fixture game" \
+  "insert into match_players (match_id, profile_id) values ('$FG', '$RP')" "delete from match_players where profile_id = '$RP'" "match_players"
+cross "X5 a block between a real player and a fixture account" \
+  "insert into player_blocks (blocker_id, blocked_id) values ('$RP', '$FA')" "delete from player_blocks where blocker_id = '$RP'" "player_blocks"
+cross "X6 a real player's notification caused by a fixture account" \
+  "insert into notifications (profile_id, actor_id, kind, body) values ('$RP', '$FA', 'join_request', 'x')" "delete from notifications where profile_id = '$RP' and actor_id = '$FA'" "notifications"
+cross "X7 a real admin's action on a fixture booking, held by value (no foreign key)" \
+  "insert into admin_support_access (admin_id, booking_id, action) values ('$RP', '$FB', 'desk_booking')" "delete from admin_support_access where admin_id = '$RP'" "admin_support_access"
+cross "X8 a real account as staff of a fixture club" \
+  "insert into club_staff (club_id, profile_id) values ('de0000c1-0000-4000-8000-0000000000c1', '$RP')" "delete from club_staff where profile_id = '$RP'" "club_staff"
+# take away what the plants' own triggers wrote on the real side (confirmations of the planted bookings, push marks
+# naming only real rows); marks naming fixtures stay, for remove to take
+q "delete from booking_confirmations where booking_id in ('aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002')" >/dev/null
+q "delete from push_events where id > $PE0 and coalesce(profile_id::text, '') not like 'de00000_-%' and coalesce(match_id::text, '') not in (select id::text from matches where organizer_id::text like 'de00000_-%')" >/dev/null
+# the load itself may not link a fixture to a real row, nor change a real row (tampered copies, listed as reviewed)
+mkdir -p "$TMP/t1" "$TMP/t2"; cp "$FIXTURE_PATCHED"/*.sql "$TMP/t1/"; cp "$FIXTURE_PATCHED"/*.sql "$TMP/t2/"
+echo "insert into match_players (match_id, profile_id) select id, '$RP' from matches where organizer_id::text like 'de00000_-%' order by id limit 1;" >> "$TMP/t1/chat.sql"
+echo "update profiles set name = 'Changed' where id = '$RP';" >> "$TMP/t2/chat.sql"
+for t in t1 t2; do for f in 00-common verify booking cancellation account-switching game-creation join-requests chat; do sha256sum "$TMP/$t/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/$t.sha256"; done
+c=$(census); out=$(run load "$L" "$TMP/t1" "$TMP/t1.sha256"); ok "X9 a load that would link a fixture game to a real player is rolled back" "$(echo "$out" | grep -q "refusing (after loading).*match_players" && [ "$(census)" = "$c" ] && [ "$(realsum)" = "$REAL0" ]; echo $?)"
+c=$(census); out=$(run load "$L" "$TMP/t2" "$TMP/t2.sha256"); ok "X10 a load that would change a real row is rolled back" "$(echo "$out" | grep -q "real rows changed in profiles" && [ "$(census)" = "$c" ] && [ "$(realsum)" = "$REAL0" ]; echo $?)"
+out=$(run check); ok "X11 after the links are taken away: check reports none" "$(echo "$out" | grep -q "links to real rows: none"; echo $?)"
+
+# ---- remove, and the local rule
+out=$(run remove "$R"); ok "F19 remove: fixture data and the five accounts gone; every table's row count and the real rows exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(fxacc)" = 0 ]; echo $?)"
+out=$(run remove "$R"); ok "F20 remove again: harmless" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
+lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'local-disposable'" -f "$FIXTURE_PATCHED/00-common.sql" 2>&1)
+ok "F21 the patched common file with the LOCAL mark on a database that is not courtbook_api: refused (local rule unchanged)" "$(echo "$lc" | grep -q "refusing"; echo $?)"
+lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'staging-reviewed'" -f "$FIXTURE_PATCHED/00-common.sql" 2>&1)
+ok "F22 the patched common file with the staging mark but without the load phrase: refused" "$(echo "$lc" | grep -q "refusing"; echo $?)"
+same; ok "F23 at the end: every table exactly as at the start" $?
+echo
+if [ "$FAILS" = 0 ]; then echo "STAGING DEVICE FIXTURES REHEARSAL: PASS ($n checks)"; else echo "STAGING DEVICE FIXTURES REHEARSAL: FAIL ($FAILS of $n)"; exit 1; fi
