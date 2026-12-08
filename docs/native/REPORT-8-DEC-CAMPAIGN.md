@@ -43,7 +43,7 @@ Nothing failing is described as passing. The only BLOCKED row is the release man
 | Negative controls | all CAUGHT: price 8, payment-state 4, same-payment 2, ownership 2, overlap 15, stress-price 9 |
 | App ↔ database stage check, 0135 vs 0130 | MISSING 0, REGRESSION 0 (`evidence/stage-compat-0135-0130-final-8-dec.txt`) |
 | Release-bundle exclusions, both platforms, push OFF in every profile | PASS (`evidence/release-excludes-final-8-dec.txt`) |
-| Clock and time-zone matrix | CLOCK_RESULT |
+| Clock and time-zone matrix (52 rows: Beirut hours, month and year end, both DST changes × Beirut, Stockholm, UTC, New York) | **52 of 52, 1,244/1,244 each** (`evidence/clock-matrix-final-8-dec.txt`) |
 | Release manifest | BLOCKED by design (generated at the cut) |
 
 Skips, all "not applicable" (tests for a server WITHOUT 0130 or 0132; they cannot run on a server that has them): PA-0, CJ-0, PM-1. No skip is a missing prerequisite. No test failed.
