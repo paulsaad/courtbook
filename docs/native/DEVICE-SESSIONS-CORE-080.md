@@ -8,9 +8,9 @@ Nothing here has been run on a physical phone yet.
 
 | # | What | Who | Done when |
 |---|---|---|---|
-| P1 | Candidate 7 cut: `app/080-p0i` with Main's frozen #369 `1995f5ef` | Aux, on Paul's word | manifest committed |
+| P1 | Candidate 7 cut: `app/080-p0i` `90be1b6d` (mobile tree `64f1c957`) with Main's #374 `2aaac88a` | Aux, on Paul's word | manifest committed |
 | P2 | EAS **staging** build of candidate 7, both platforms, internal distribution. **App version 0.8.0**, build number as EAS assigns. No OTA. | Paul | install links |
-| P3 | Staging database at #369's 0123–0135, `push_delivery` **off** (0135 default), the legacy door switched per Main | Main | Main's postcheck PASS |
+| P3 | Staging database at #374's 0123–0135 (0135 `6dde2a6eceffd4bf`), `push_delivery` **off** (0135 default; registration refused while off), the legacy door switched per Main | Main | Main's postcheck PASS |
 | P4 | The fixture request below, loaded 06:00–20:00 Beirut, right before the sitting | Main | the loader prints "verified" |
 | P5 | Neither `EXPO_PUBLIC_PUSH` nor `EXPO_PUBLIC_FEE_PAYMENTS` is set in the EAS project's environment variables (expo.dev → courtbook → Environment variables) | Paul | screenshot |
 
