@@ -100,8 +100,10 @@ jobs:
         run: |
           d="$GITHUB_WORKSPACE"; while [ "$d" != / ]; do sudo chmod o+x "$d"; d=$(dirname "$d"); done
           sudo -u postgres test -r "$GITHUB_WORKSPACE/supabase/tests/api/register.mjs"
+      - name: The pg driver for push_api.mjs (outside the repository; as the database job installs it)
+        run: mkdir -p /tmp/pgdeps && cd /tmp/pgdeps && npm init -y >/dev/null && npm install --no-audit --no-fund pg@8 >/dev/null
       - name: 0124 answer shapes through PostgREST (register, forget, preferences, mark, push_sender's reach)
-        env: { PSQL: "sudo -u postgres psql" }
+        env: { PSQL: "sudo -u postgres psql", PG_MODULE: /tmp/pgdeps/node_modules }
         run: bash supabase/tests/api/push_api.sh
       - name: Screenshot of the step that stopped (on failure)
         if: failure()
