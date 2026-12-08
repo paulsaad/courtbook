@@ -371,3 +371,23 @@ revoke all on function clubs_fee_online_needs_enforcement() from public, anon, a
 drop trigger if exists clubs_fee_online_needs_enforcement on clubs;
 create trigger clubs_fee_online_needs_enforcement before insert or update of payment_mode, is_demo on clubs
   for each row execute function clubs_fee_online_needs_enforcement();
+
+-- ------------------------------------------------------------------ only the database owner moves the switch (9 Dec, WS7)
+-- The setting is the switch. app_settings is writable by the server key (service_role) for other settings, and no
+-- client role has write rights at all; this guard makes 'legacy_booking' writable only by the database owner (the
+-- reviewed workflow step, the migrations): a leaked server key, an admin page or any function running with a client's
+-- rights cannot reopen the doors. (Functions running with the owner's rights could; none does.)
+create or replace function legacy_booking_setting_guard() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if current_user in ('anon', 'authenticated', 'service_role', 'push_sender')
+     and (case when tg_op = 'INSERT' then new.key when tg_op = 'DELETE' then old.key else old.key end = 'legacy_booking'
+          or (tg_op = 'UPDATE' and new.key = 'legacy_booking')) then
+    raise exception 'legacy_booking_owner_only' using errcode = '42501';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+revoke all on function legacy_booking_setting_guard() from public, anon, authenticated;
+drop trigger if exists app_settings_legacy_booking_guard on app_settings;
+create trigger app_settings_legacy_booking_guard before insert or update or delete on app_settings
+  for each row execute function legacy_booking_setting_guard();

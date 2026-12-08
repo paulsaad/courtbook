@@ -305,4 +305,6 @@ grant execute on function reserve_quoted(uuid, timestamptz, timestamptz, uuid, j
 drop function if exists hold_slot_core(uuid, uuid, timestamptz, timestamptz, uuid);
 drop function if exists book_at_desk_core(uuid, timestamptz, timestamptz, uuid);
 drop function if exists legacy_booking_allowed();
+drop trigger if exists app_settings_legacy_booking_guard on app_settings;
+drop function if exists legacy_booking_setting_guard();
 delete from app_settings where key = 'legacy_booking';

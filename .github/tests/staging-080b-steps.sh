@@ -45,5 +45,16 @@ done
 [ "$(applied)" = "0127 0128 0129 0130 0132 0133 0134 0135" ]; ok "B8 all eight recorded, in order" $?
 out=$(run_step "$APPLY" MIGRATIONS="0132" AUTHORIZE="$(phrase 0132)"); [ $? != 0 ]; ok "B9 0132 again: refused" $?
 psql -At -d $S -c "select value from app_settings where key = 'legacy_booking'" | grep -qx allowed; ok "B10 after 0133 the legacy door is open (existing installs keep working until the switch)" $?
+# S1 (9 Dec): the switch step
+SW="Legacy booking switch, close the doors (legacy_switch_close)"
+out=$(run_step "$SW" AUTHORIZE="close the doors"); [ $? != 0 ] && echo "$out" | grep -q "needs authorize exactly" \
+  && psql -At -d $S -c "select value from app_settings where key = 'legacy_booking'" | grep -qx allowed; ok "B11 the switch without its exact phrase: refused, the door stays open" $?
+out=$(run_step "$SW" AUTHORIZE="close the legacy booking doors on staging"); rc=$?
+[ $rc = 0 ] && echo "$out" | grep -q "b080_switch_preflight.sql: every required check ok" && echo "$out" | grep -q "b080_switch_postcheck.sql: every required check ok" \
+  && psql -At -d $S -c "select value from app_settings where key = 'legacy_booking'" | grep -qx refused; ok "B12 with its phrase: preflight, closed, postcheck" $?; [ $rc = 0 ] || echo "$out" | tail -6
+out=$(run_step "$SW" AUTHORIZE="close the legacy booking doors on staging"); [ $? != 0 ] && echo "$out" | grep -q "switch preflight failed"; ok "B13 a second run: the preflight stops it (the door is already closed), nothing changed" $?
+psql -q -d $S -c "delete from app_settings where key = 'legacy_booking'"
+out=$(run_step "$SW" AUTHORIZE="close the legacy booking doors on staging"); [ $? != 0 ] && echo "$out" | grep -q "switch preflight failed" \
+  && [ -z "$(psql -At -d $S -c "select value from app_settings where key = 'legacy_booking'")" ]; ok "B14 a missing setting: the preflight stops it and no row is invented (missing = closed already)" $?
 echo; [ $FAILS = 0 ] && echo "STAGING 0.8.0 B STEPS: PASS" || echo "STAGING 0.8.0 B STEPS: $FAILS FAILED"
 exit $([ $FAILS = 0 ] && echo 0 || echo 1)
