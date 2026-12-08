@@ -8,7 +8,10 @@
  *        payment model books nothing;
  *   SA-3 amount: a provider success for another amount or currency never confirms the booking;
  *   SA-4 current payable state: a confirmed, released or expired booking cannot start a payment;
- *   SA-5 no client write: a player cannot change a booking's or payment's amount or status directly.
+ *   SA-5 no client write: a player cannot change a booking's or payment's amount or status directly;
+ *   SA-6 the club cancels the hold while the player's payment screen is open: the next Pay starts nothing;
+ *   SA-7 the club cannot move a held (unpaid) booking (not_confirmed, 0099 staff moves): the hold and its payment
+ *        stay exactly as accepted.
  */
 import { randomUUID } from "node:crypto";
 import { onlineManager } from "@tanstack/react-query";
@@ -25,6 +28,8 @@ import { admin, gw, startServer, stopServer } from "./server";
 const CLUB = "cf000000-0000-4000-8000-0000000000cf";
 const COURT = (n: number) => `cf${n}00000-0000-4000-8000-0000000000cf`;
 const X = (n: number) => `ab000000-0000-4000-8000-0000000000b${n}`;
+const X10 = "ab000000-0000-4000-8000-0000000000ba", X11 = "ab000000-0000-4000-8000-0000000000bb";
+const STAFF = "d9000000-0000-4000-8000-0000000000d9";
 const token = (id: string) => jwt({ sub: id, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }] });
 const asUser = (id: string) => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -139,4 +144,26 @@ when("0132")("SA-5 no client write: a player cannot change a booking's or paymen
   const w3 = await me.from("payment_attempts").insert({ payment_id: h[0].id, status: "succeeded" }).select();
   for (const w of [w1, w2, w3]) expect(w.error !== null || (Array.isArray(w.data) && w.data.length === 0)).toBe(true);
   expect([await bookingOf(h[0].booking_id), await paymentOf(h[0].id)]).toEqual(before);
+});
+
+when("0132")("SA-6 the club cancels the hold while the payment screen is open: Pay then starts nothing (route and RPC)", async () => {
+  const h = await hold(X10, at(26, 15, 4));
+  const { error } = await asUser(STAFF).rpc("club_cancel_booking", { p_booking: h.bookingId, p_club_caused: true });
+  expect(error).toBeNull();
+  expect((await bookingOf(h.bookingId)).status).toBe("cancelled");
+  expect(bodyOf(await start(X10, h.paymentId))).not.toMatch(/"redirect"/);
+  expect((await asUser(X10).rpc("start_payment_attempt", { p_payment: h.paymentId, p_request: randomUUID() })).error).toBeTruthy();
+  expect(await attemptsOf(h.paymentId)).toEqual([]);
+});
+
+when("0132")("SA-7 the club cannot move a held booking (not_confirmed): the hold and its payment stay as accepted", async () => {
+  const s = at(27, 18, 4), to = at(28, 18, 4);
+  const h = await hold(X11, s);
+  const before = await bookingOf(h.bookingId);
+  const mv = await asUser(STAFF).rpc("move_booking_priced", { p_booking: h.bookingId, p_court: to.court, p_start: to.start.toISOString(), p_end: to.end.toISOString(),
+    p_expected_price: Number(before.price_usd), p_seen_court: s.court, p_seen_start: s.start.toISOString(), p_seen_end: s.end.toISOString() });
+  expect(mv.error?.message).toMatch(/not_confirmed/);
+  const b = await bookingOf(h.bookingId), p = await paymentOf(h.paymentId);
+  expect(Math.round(Number(p.total_usd) * 100)).toBe(Math.round(Number(b.fee_usd) * 100));   // whatever happened, fee = payment
+  expect(b.status).toBe("pending");
 });
