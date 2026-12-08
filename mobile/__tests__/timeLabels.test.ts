@@ -81,8 +81,8 @@ describe("updatedPhrase and the freshness line: stale data, clock changes, futur
     expect(describeFreshness({ lastSuccessAt: t0 + 10 * 60_000, now: t0, fetching: false, failedSinceSuccess: false, deviceTz: "Asia/Beirut" }).text).toBe("Checked just now");
   });
   it("the phone's clock jumps forward a day: the absolute Beirut time of the read, which stays true", () => {
-    expect(updatedPhrase(t0, t0 + 86_400_000, "Asia/Beirut")).toBe("at 14:00");
-    expect(describeFreshness({ lastSuccessAt: t0, now: t0 + 86_400_000, fetching: false, failedSinceSuccess: false, deviceTz: "Asia/Beirut" }).text).toBe("Times updated at 14:00 · pull to refresh");
+    expect(updatedPhrase(t0, t0 + 86_400_000, "Asia/Beirut")).toBe("on 8 Dec at 14:00");   // WS6: another day carries its date
+    expect(describeFreshness({ lastSuccessAt: t0, now: t0 + 86_400_000, fetching: false, failedSinceSuccess: false, deviceTz: "Asia/Beirut" }).text).toBe("Times updated on 8 Dec at 14:00 · pull to refresh");
   });
   it("resume after an hour in the background: the next render ages the label (no stale 'just now')", () => {
     const before = describeFreshness({ lastSuccessAt: t0, now: t0 + 5_000, fetching: false, failedSinceSuccess: false, deviceTz: "Asia/Beirut" }).text;
@@ -113,7 +113,7 @@ describe("WS5 (8 Dec): exact boundaries, hours, and cached dates", () => {
     const summer = Date.parse("2026-07-15T09:30:00Z");                         // 12:30 Beirut
     expect(updatedPhrase(summer, summer + 2 * 3_600_000, "Asia/Beirut")).toBe("at 12:30");
     const beforeChange = Date.parse("2026-10-24T20:30:00Z");                   // 23:30 Beirut, UTC+3
-    expect(updatedPhrase(beforeChange, beforeChange + 6 * 3_600_000, "Asia/Beirut")).toBe("at 23:30");
+    expect(updatedPhrase(beforeChange, beforeChange + 6 * 3_600_000, "Asia/Beirut")).toBe("on 24 Oct at 23:30");
   });
   // the club page passes each date's own query dataUpdatedAt (app/club/[id].tsx Freshness), so a cached date shows its own read time
   it("two cached dates read at different moments keep their own ages (switching dates quickly never borrows a newer stamp)", () => {
@@ -124,5 +124,22 @@ describe("WS5 (8 Dec): exact boundaries, hours, and cached dates", () => {
     for (let i = 0; i < 20; i++) {                                              // back and forth, same answers each time
       expect(updatedPhrase(i % 2 ? today : tomorrow, now, "Asia/Beirut")).toBe(i % 2 ? "5 minutes ago" : "55 minutes ago");
     }
+  });
+});
+
+describe("WS6 (8 Dec afternoon): midnight and older than a day", () => {
+  const late = Date.parse("2026-12-08T21:58:00Z");   // 23:58 Beirut
+  it("a read at 23:58 seen at 00:30 the next Beirut day: relative within the hour, then dated", () => {
+    expect(updatedPhrase(late, late + 32 * 60_000, "Asia/Beirut")).toBe("32 minutes ago");
+    expect(updatedPhrase(late, late + 62 * 60_000, "Asia/Beirut")).toBe("on 8 Dec at 23:58");
+    expect(updatedPhrase(late, late + 62 * 60_000, "Europe/Stockholm")).toBe("on 8 Dec at 23:58 Beirut time");
+  });
+  it("same Beirut day: no date; the phone's own (other) day does not matter", () => {
+    const morning = Date.parse("2026-12-08T06:00:00Z");   // 08:00 Beirut
+    expect(updatedPhrase(morning, morning + 5 * 3_600_000, "Asia/Beirut")).toBe("at 08:00");
+    expect(updatedPhrase(morning, morning + 5 * 3_600_000, "America/New_York")).toBe("at 08:00 Beirut time");
+  });
+  it("offline line older than a day is dated", () => {
+    expect(updatedLabel(late, late + 3 * 86_400_000, "Asia/Beirut", true)).toBe("Updated on 8 Dec at 23:58");
   });
 });
