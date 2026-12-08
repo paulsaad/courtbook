@@ -166,6 +166,12 @@ async function invariants(label) {
        and a.created_at - o.created_at < interval '24 hours'`));
   bad.l1 = Number(await one(`select count(*) from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`));
   rep(`${label}: invariants I1-I3, I6-I9, rule P, no session left waiting`, Object.values(bad).every((v) => v === 0), JSON.stringify(bad));
+  // WS5: the independent finance check after every scenario (errors only; warnings are lateness, not contradiction)
+  const { execFileSync } = await import("node:child_process");
+  const out = execFileSync("psql", ["-X", "-q", "-At", "-F|", "-d", DB, "-v", "stale_refund_days=7", "-v", "stale_attempt_hours=48",
+    "-f", "supabase/tools/finance_check.sql"], { encoding: "utf8" });
+  const errs = out.split("\n").filter((l) => l.split("|")[1] === "error");
+  rep(`${label}: finance check finds no contradiction`, errs.length === 0, errs.slice(0, 3).join(" ; "));
 }
 const MODES = ["ab", "ba", ...Array.from({ length: SIMS }, (_, i) => `sim${i}`)];
 const noDeadlock = (scn) => rep(`${scn}: no deadlock (40P01) in any interleaving`, !deadlocks.some((d) => d.scn === scn), JSON.stringify(deadlocks.filter((d) => d.scn === scn)).slice(0, 300));
