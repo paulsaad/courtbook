@@ -180,11 +180,14 @@ export default function Profile() {
                         onPress={() => setLevelFor(sp)} testID={`level-chip-${sp}`} />
                 ))}
               </View>
+            ) : details.isError && !details.data ? (
+              // WS9 (8 Dec): a failed read is not "no sports" — say it could not be read (my-details re-reads before editing)
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} testID="profile-levels-unread">Couldn't load your sports just now. Check your connection.</Text>
             ) : (
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Add the sports you play, then a level for each. Optional. It helps you find games that suit you.</Text>
             )}
             {/* P3 (device test, 5 Dec): an outlined button, not plain text, so it reads as something to tap */}
-            <Button label={details.data?.sports.length ? "Change sports" : "Add sports"} variant="secondary" onPress={() => router.push("/my-details")} testID="profile-sports" />
+            <Button label={details.data?.sports.length ? "Change sports" : details.isError && !details.data ? "Open sports" : "Add sports"} variant="secondary" onPress={() => router.push("/my-details")} testID="profile-sports" />
           </View>
           <LevelSheet sport={levelFor} sportName={levelFor ? sportLabel(levelFor) : ""} current={levelFor ? levels.data?.[levelFor] ?? null : null} onClose={() => setLevelFor(null)} />
         </>
