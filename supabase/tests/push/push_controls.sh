@@ -7,6 +7,7 @@
 #   noproof      a claim pauses the live owner and binds the claimant (before 0135) -> R12c
 #   p801.sh oldlimits  limits counted in cascade-deleted challenge rows (F-801-A)  -> F1
 #   push_off.sh nogate claim_push_work without the delivery switch                -> O2
+#   push_off.sh regopen register_push_device accepting while off (A1, as #369)     -> O4
 #   p801.sh oldmove    a moved token stays proven (F-801-B)                         -> F2a
 set -u
 cd "$(dirname "$0")/../../.."
@@ -18,6 +19,8 @@ for pair in "takeover:R8 " "noclear:B1 " "noguard:F3 " "tokendelete:R12b " "nopr
 done
 out=$(CONTROL=nogate bash supabase/tests/push/push_off.sh 2>&1)
 if echo "$out" | grep -q "^FAIL O2 "; then echo "ok   push_off CONTROL=nogate is caught by O2"; else echo "FAIL push_off CONTROL=nogate was NOT caught by O2"; fails=$((fails + 1)); fi
+out=$(CONTROL=regopen bash supabase/tests/push/push_off.sh 2>&1)
+if echo "$out" | grep -q "^FAIL O4 "; then echo "ok   push_off CONTROL=regopen is caught by O4"; else echo "FAIL push_off CONTROL=regopen was NOT caught by O4"; fails=$((fails + 1)); fi
 for pair in "oldlimits:F1 " "oldmove:F2a "; do
   c=${pair%%:*}; want=${pair#*:}
   out=$(CONTROL=$c bash supabase/tests/push/p801.sh 2>&1)

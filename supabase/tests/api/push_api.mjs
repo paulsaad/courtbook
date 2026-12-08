@@ -3,7 +3,12 @@
 //   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh && PSQL="sudo -u postgres psql" bash supabase/tests/api/push_api.sh
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
-import { API_URL, ANON_KEY, jwt, asAnon } from "./lib.mjs";
+import { createRequire } from "node:module";
+import { API_URL, ANON_KEY, API_DB, jwt, asAnon } from "./lib.mjs";
+const require = createRequire(import.meta.url);
+const { Client } = require(`${process.env.PG_MODULE ?? "/tmp/pgdeps/node_modules"}/pg`);
+const db = new Client({ connectionString: `postgresql:///${API_DB}?host=/var/run/postgresql` }); await db.connect();
+const delivery = async (v) => db.query("update app_settings set value = $1 where key = 'push_delivery'", [v]);   // the database owner only
 
 let fails = 0, n = 0;
 const ok = (name, cond, detail = "") => { n++; if (cond) console.log(`ok   ${name}`); else { fails++; console.log(`FAIL ${name}${detail ? `: ${detail}` : ""}`); } };
@@ -14,6 +19,15 @@ const P1 = "11111111-1111-1111-1111-111111111111", P2 = "22222222-2222-2222-2222
 const inst = randomUUID(), tok = "ExponentPushToken[api-shape-test-0001]";
 
 const a = session(P1, randomUUID());
+// A1 (8 Dec): while delivery is off (0135's default), registration is refused with the code the app reads, nothing is
+// stored, and unregister still answers
+await delivery("off");
+const r0 = await a.rpc("register_push_device", { p_installation: inst, p_token: tok, p_platform: "android", p_build: "0.8.0" });
+const stored0 = (await db.query("select count(*)::int c from push_devices where installation = $1", [inst])).rows[0].c;
+ok("API0 delivery off: register answers the error message 'push_disabled' (the code) and stores nothing", r0.error?.message === "push_disabled" && stored0 === 0, JSON.stringify([r0, stored0]));
+const f0 = await asAnon().rpc("forget_push_device", { p_installation: inst, p_device_secret: "0".repeat(64) });
+ok("API0b delivery off: unregister still answers (the plain string 'stale' for a device that is not there)", !f0.error && f0.data === "stale", JSON.stringify(f0));
+await delivery("on");   // the 0124 shapes below are what the app reads once push is activated
 const r1 = await a.rpc("register_push_device", { p_installation: inst, p_token: tok, p_platform: "android", p_build: "0.8.0" });
 ok("API1 register (bind): a JSON object {device_secret: 64-hex string, badge: integer, g: integer}",
    !r1.error && r1.data && Object.keys(r1.data).sort().join() === "badge,device_secret,g" && /^[0-9a-f]{64}$/.test(r1.data.device_secret)
@@ -49,5 +63,6 @@ const bk = await sp.rpc("t_book_at_desk", { p_court: randomUUID(), p_start: new 
 const rd = await sp.from("bookings").select("id").limit(1);
 const pay = await sp.from("payments").select("id").limit(1);
 ok("API12 push_sender is refused a booking function and the bookings and payments tables", !!bk.error && !!rd.error && !!pay.error, JSON.stringify([bk.error?.code, rd.error?.code, pay.error?.code]));
+await delivery("off"); await db.end();
 console.log(fails === 0 ? `PASSED ${n} of ${n}` : `FAILED ${fails} of ${n}`);
 process.exit(fails === 0 ? 0 : 1);

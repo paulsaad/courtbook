@@ -6,6 +6,7 @@
 # On a scratch copy of courtbook_test. LOCAL ONLY.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/push/push_off.sh
 #   CONTROL=nogate  claim_push_work without the switch check: O2 must FAIL
+#   CONTROL=regopen register_push_device without the A1 refusal (as #369): O4–O4g must FAIL
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}
@@ -26,6 +27,10 @@ expect() { [ "$2" = "$3" ] && ok "$1" || bad "$1" "wanted [$3], got [$2]"; }
 if [ "${CONTROL:-}" = nogate ]; then
   q "select pg_get_functiondef('claim_push_work(integer)'::regprocedure)" | sed '/if not push_delivery_on() then return; end if;/d' | (cat; echo ';') | $PSQL -q -d $T -v ON_ERROR_STOP=1 >/dev/null
   echo "CONTROL: claim_push_work without the switch"
+fi
+if [ "${CONTROL:-}" = regopen ]; then
+  q "select pg_get_functiondef('register_push_device(uuid,text,text,text,boolean,text)'::regprocedure)" | sed "/if not push_delivery_on() then raise exception 'push_disabled'; end if;/d" | (cat; echo ';') | $PSQL -q -d $T -v ON_ERROR_STOP=1 >/dev/null
+  echo "CONTROL: register_push_device without the A1 refusal"
 fi
 
 U() { echo "0ff00000-0000-4000-8000-$(printf %012d "$1")"; }
@@ -50,7 +55,12 @@ expect "O1c even the owner can only set 'on' or 'off'" "$(q "update app_settings
 expect "O1d no role but the owner can call the switch's reader (clients, the service key, the sender)" "$(role authenticated "select push_delivery_on()" | grep -c "permission denied")|$(role anon "select push_delivery_on()" | grep -c "permission denied")|$(role service_role "select push_delivery_on()" | grep -c "permission denied")|$(role push_sender "select push_delivery_on()" | grep -c "permission denied")" "1|1|1|1"
 
 echo "== nothing is delivered"
+# A device registered by an earlier build while delivery was on (the owner switches it on only to set this up)
+q "update app_settings set value = 'on' where key = 'push_delivery'" >/dev/null
 SECA=$(secret "$(reg $A $SA $IA "$TOK" true)")
+IC=$(q "select gen_random_uuid()"); TOKC='ExponentPushToken[push-off-second-phone1]'
+SECC=$(secret "$(reg $A $SA $IC "$TOKC" true)")
+q "update app_settings set value = 'off' where key = 'push_delivery'" >/dev/null
 NID=$(q "insert into notifications (profile_id, kind, body) values ('$A', 'booking_changed', 'x') returning id" | head -1)
 q "insert into push_outbox (installation, profile_id, kind, notice_id, rev) select '$IA', '$A', 'n', id, rev from notifications where id = '$NID';
    insert into push_outbox (installation, profile_id, kind, g) values ('$IA', '$A', 'r', 1)" >/dev/null
@@ -64,18 +74,38 @@ done
 expect "O3b the outbox, devices, challenges and ledger are unreadable and unwritable by clients" \
   "$(as $A $SA "select count(*) from push_outbox" | grep -c 'permission denied')|$(as $A $SA "select count(*) from push_devices" | grep -c 'permission denied')|$(as $A $SA "select count(*) from push_token_challenges" | grep -c 'permission denied')|$(as $A $SA "select count(*) from push_challenge_ledger" | grep -c 'permission denied')|$(as $A $SA "insert into push_outbox (installation, profile_id, kind, g) values ('$IA', '$A', 'r', 2)" | grep -c 'permission denied')" "1|1|1|1|1"
 
-echo "== no silent challenge, and registration reaches or pauses no one"
-r=$(reg $B $SB $IB "$TOK" true); SECB=$(secret "$r")
-expect "O4 another account presents the owner's token while off: told 'proof: pending'; NO challenge row, NO queued silent push, NO ledger entry" \
-  "$(echo "$r" | grep -o '"proof": "[a-z]*"')|$(q "select count(*) from push_token_challenges")|$(q "select count(*) from push_outbox where kind = 'v'")|$(q "select count(*) from push_challenge_ledger")" '"proof": "pending"|0|0|0'
-expect "O4b the owner is untouched (enabled, proven); the claimant is unproven and can prove nothing ('not_pending': there is no challenge to answer)" \
-  "$(q "select coalesce(disabled_reason, 'enabled') || '/' || token_proven from push_devices where installation = '$IA'")|$(q "select token_proven from push_devices where installation = '$IB'")|$(as $B $SB "select confirm_push_token('$IB', '$SECB', repeat('a', 64))")" "enabled/true|f|not_pending"
-expect "O4c the claimant cannot take the owner's installation (installation_bound) nor forget it without its secret (stale)" \
-  "$(reg $B $SB $IA "$TOK" true)|$(as $B $SB "select forget_push_device('$IA', repeat('b', 64))")|$(q "select count(*) from push_devices where installation = '$IA' and profile_id = '$A'")" "ERR installation_bound|stale|1"
+echo "== registration is refused while off, and stores nothing (A1, 8 Dec; Aux PO-f)"
+snap() { q "select count(*) || '/' || coalesce(string_agg(installation::text || ':' || profile_id::text || ':' || token || ':' || token_proven || ':' || coalesce(disabled_reason, '-'), ',' order by installation), '') from push_devices"; }
+quiet() { q "select (select count(*) from push_token_challenges) || '|' || (select count(*) from push_outbox where kind = 'v') || '|' || (select count(*) from push_challenge_ledger)"; }
+S0=$(snap)
+IN=$(q "select gen_random_uuid()")
+expect "O4 a new device (new installation, own token) is refused 'push_disabled'; nothing stored, no challenge, no silent push, no ledger entry" \
+  "$(reg $A $SA $IN 'ExponentPushToken[push-off-brand-new-1]' true)|$(q "select count(*) from push_devices where installation = '$IN'")|$(quiet)" "ERR push_disabled|0|0|0|0"
+expect "O4a a token refresh (the same installation, a new token, with its secret) is refused; the stored row is unchanged" \
+  "$(reg $A $SA $IA 'ExponentPushToken[push-off-refreshed-1]' false "'$SECA'")|$(snap)" "ERR push_disabled|$S0"
+expect "O4b a transfer (another account presents the owner's token) is refused; the owner is untouched, nothing of the claimant is stored" \
+  "$(reg $B $SB $IB "$TOK" true)|$(q "select count(*) from push_devices where profile_id = '$B'")|$(snap)|$(quiet)" "ERR push_disabled|0|$S0|0|0|0"
+expect "O4c another account on the owner's installation id is refused the same way (not even 'installation_bound' is learned)" \
+  "$(reg $B $SB $IA "$TOK" true)|$(snap)" "ERR push_disabled|$S0"
+expect "O4d a reused stale installation secret (rotation with the old secret, and a new session) is refused; nothing changes" \
+  "$(reg $A $SA $IA "$TOK" true "'$SECA'")|$(reg $A "$(q "select gen_random_uuid()")" $IA "$TOK" false "'$SECA'")|$(snap)" "ERR push_disabled|ERR push_disabled|$S0"
+expect "O4e challenge confirmation is refused 'push_disabled', with the right secret and with a guessed one" \
+  "$(as $A $SA "select confirm_push_token('$IA', '$SECA', repeat('a', 64))")|$(as $B $SB "select confirm_push_token('$IB', repeat('c', 64), repeat('a', 64))")|$(snap)" "ERR push_disabled|ERR push_disabled|$S0"
+expect "O4f older and unknown app versions are refused the same way (the build string changes nothing)" \
+  "$(as $A $SA "select register_push_device('$IN', '$TOK', 'ios', '0.7.4 (12)')")|$(as $A $SA "select register_push_device('$IN', '$TOK', 'android', null)")|$(snap)" "ERR push_disabled|ERR push_disabled|$S0"
 for k in 1 2 3 4 5 6 7 8 9 10; do reg $B $SB "$(q "select gen_random_uuid()")" "$TOK" true >/dev/null; done
-expect "O4d ten more claims from fresh installations while off: still no challenge, no silent push, no ledger entry (nothing is spent while off)" \
-  "$(q "select count(*) from push_token_challenges")|$(q "select count(*) from push_outbox where kind = 'v'")|$(q "select count(*) from push_challenge_ledger")" "0|0|0"
-expect "O4e visitors cannot register at all" "$(role anon "select register_push_device('$IB', '$TOK', 'android', 'x')" | grep -c 'permission denied')" "1"
+expect "O4g ten more claims from fresh installations while off: nothing stored, no challenge, no silent push, no ledger entry" "$(snap)|$(quiet)" "$S0|0|0|0"
+expect "O4h visitors cannot register at all" "$(role anon "select register_push_device('$IB', '$TOK', 'android', 'x')" | grep -c 'permission denied')" "1"
+expect "O4i unregister stays available while off: without the secret 'stale' (nothing removed); with it, signed in, 'forgotten'" \
+  "$(as $B $SB "select forget_push_device('$IC', repeat('b', 64))")|$(as $A $SA "select forget_push_device('$IC', '$SECC')")|$(q "select count(*) from push_devices where installation = '$IC'")" "stale|forgotten|0"
+IE=$(q "select gen_random_uuid()")
+q "update app_settings set value = 'on' where key = 'push_delivery'" >/dev/null
+SECE=$(secret "$(reg $A $SA $IE 'ExponentPushToken[push-off-signed-out-1]' true)")
+q "update app_settings set value = 'off' where key = 'push_delivery'" >/dev/null
+expect "O4j a signed-out phone (anon) can still remove its own earlier registration with its secret" \
+  "$(role anon "select forget_push_device('$IE', '$SECE')")|$(q "select count(*) from push_devices where installation = '$IE'")" "forgotten|0"
+expect "O4k account preferences stay readable and settable while off (they hold no device or token)" \
+  "$(as $A $SA "select messages from set_push_preferences(true, true, true)")" "t"
 
 echo "== nothing stored while off goes out stale when delivery is switched on later"
 q "update push_outbox set created_at = now() - interval '25 hours' where installation = '$IA'" >/dev/null

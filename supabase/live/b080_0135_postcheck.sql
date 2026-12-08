@@ -17,4 +17,8 @@ union all select 'F-801-A: the challenge ledger is present, row-level security o
 union all select 'PUSH-OFF: delivery is off', coalesce((select value from app_settings where key = 'push_delivery'), 'missing'), case when (select value from app_settings where key = 'push_delivery') = 'off' then 'OK' else 'STOP' end
 union all select 'PUSH-OFF: only the owner can switch delivery (guard trigger), and claim_push_work checks the switch first', '',
   case when exists (select 1 from pg_trigger where tgname = 'app_settings_push_delivery_guard' and not tgisinternal)
-        and position('push_delivery_on()' in pg_get_functiondef('claim_push_work(integer)'::regprocedure)) > 0 then 'OK' else 'STOP' end;
+        and position('push_delivery_on()' in pg_get_functiondef('claim_push_work(integer)'::regprocedure)) > 0 then 'OK' else 'STOP' end
+union all select 'A1: while off, registration and confirmation are refused (push_disabled); unregister stays open', '',
+  case when position('push_disabled' in pg_get_functiondef('register_push_device(uuid,text,text,text,boolean,text)'::regprocedure)) > 0
+        and position('push_disabled' in pg_get_functiondef('confirm_push_token(uuid,text,text)'::regprocedure)) > 0
+        and position('push_disabled' in pg_get_functiondef('forget_push_device(uuid,text)'::regprocedure)) = 0 then 'OK' else 'STOP' end;

@@ -22,7 +22,8 @@
 -- take-over needs that installation's secret (0124); a dead holder (disabled, lease over, session gone) is paused at
 -- once as before; forget_push_device needs the installation's secret.
 -- PUSH-OFF (9 Dec): delivery has its own owner-only switch, 'off' by default (below): while off nothing is handed to
--- any sender and no challenge is issued.
+-- any sender and no challenge is issued. A1 (8 Dec): while off, register_push_device and confirm_push_token refuse with
+-- 'push_disabled' and store nothing; forget_push_device (unregister) keeps working.
 -- App contract (Aux): register_push_device may answer 'proof': 'pending' or 'limited'; a data-only push {t:'v', i, n}
 -- whose i is the app's own installation id is answered with confirm_push_token(i, its device secret, n). Push stays OFF.
 -- Reverse: supabase/rollback/0135_down.sql.
@@ -120,6 +121,11 @@ declare
   contested boolean; ch uuid; proof text := null;
 begin
   if me is null then raise exception 'not_authenticated'; end if;
+  -- A1 (8 Dec, Aux PO-f): while delivery is off, push is off for registration too. Nothing is stored (no installation,
+  -- no token, no account link), no challenge, no ledger entry: a new device, a token refresh, a transfer between
+  -- accounts and a reused stale installation secret are all refused the same way. forget_push_device stays open, so a
+  -- phone can always remove what an earlier build registered.
+  if not push_delivery_on() then raise exception 'push_disabled'; end if;
   if p_installation is null or p_platform is null or p_platform not in ('ios', 'android')
      or p_token is null or char_length(p_token) > 200 or p_token !~ '^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{8,180}\]$'
      or (p_build is not null and char_length(p_build) > 40) then
@@ -343,6 +349,7 @@ as $function$
 declare me uuid := auth.uid(); d push_devices%rowtype; ch push_token_challenges%rowtype;
 begin
   if me is null then raise exception 'not_authenticated'; end if;
+  if not push_delivery_on() then raise exception 'push_disabled'; end if;   -- A1 (8 Dec): nothing is proven while off
   if p_installation is null or p_device_secret is null or p_device_secret !~ '^[0-9a-f]{64}$'
      or p_nonce is null or p_nonce !~ '^[0-9a-f]{64}$' then return 'mismatch'; end if;
   -- F-801 (9 Dec): the token's lock first, as register_push_device takes it (account, then token): a proof and a claim
