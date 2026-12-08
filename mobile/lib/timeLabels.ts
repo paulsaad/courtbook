@@ -33,10 +33,23 @@ export function relativeAge(ms: number, now: number): string | null {
   return null;
 }
 
+/**
+ * WS6 (8 Dec afternoon): a read from another Beirut day carries its date ("on 7 Dec at 23:58"), so a cached line seen
+ * after midnight, or after a day in the background, never reads as today's. The date is absolute (Beirut calendar), not
+ * "yesterday", so it stays true even when the phone's own clock is wrong.
+ */
+function dayIn(ms: number, tz: string): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: tz, day: "numeric", month: "short" }).format(new Date(ms));
+}
+export function atLabel(ms: number, now: number, deviceTz: string): string {
+  const sameDay = dayIn(ms, REFERENCE_TZ) === dayIn(Math.max(ms, now), REFERENCE_TZ);
+  return sameDay ? `at ${clockLabel(ms, deviceTz)}` : `on ${dayIn(ms, REFERENCE_TZ)} at ${clockLabel(ms, deviceTz)}`;
+}
+
 /** The proposed freshness line: relative first, then the labelled clock. */
 export function updatedLabel(ms: number, now: number, deviceTz: string, offline = false): string {
   const rel = offline ? null : relativeAge(ms, now);
-  return rel ?? `Updated at ${clockLabel(ms, deviceTz)}`;
+  return rel ?? `Updated ${atLabel(ms, now, deviceTz)}`;
 }
 
 /** The phone's time zone (IANA name), or "" when the platform does not say (then every clock is labelled). */
@@ -54,5 +67,5 @@ export function updatedPhrase(ms: number, now: number, deviceTz: string): string
   const age = Math.max(0, now - ms);
   if (age < 60_000) return "less than a minute ago";   // never "just now": a failed refresh must not read as a fresh one
   if (age < 60 * 60_000) { const m = Math.floor(age / 60_000); return `${m} minute${m === 1 ? "" : "s"} ago`; }
-  return `at ${clockLabel(ms, deviceTz)}`;
+  return atLabel(ms, now, deviceTz);
 }
