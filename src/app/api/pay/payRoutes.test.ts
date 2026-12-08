@@ -200,6 +200,26 @@ describe("POST /api/pay/start", () => {
     expect(serviceCalls()).toEqual([]);
     provider.testPageHosts = ["pay.whish.example"];
   });
+  // 8 Dec (independent review): a page stored earlier is re-checked against the provider's CURRENT hosts
+  it("review: a stored page on a host that is no longer authorised is never handed out; uncertain, nothing abandoned, provider not asked again", async () => {
+    userRpc.start_payment_attempt = attempt({ status: "open", session_url: "https://pay.whish.example/s/1", already: true });
+    provider.testPageHosts = ["pay2.whish.example"];        // the list was narrowed since the page was stored
+    const r = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+    expect(r.status).toBe(502);
+    expect(await r.json()).toMatchObject({ error: "payment_uncertain", final: false });
+    expect(provider.startAttempt).not.toHaveBeenCalled();
+    expect(serviceCalls()).toEqual([]);
+    provider.testPageHosts = ["pay.whish.example"];
+  });
+  it("review: a stored page with an unsafe shape (http, credentials) is refused the same way", async () => {
+    for (const url of ["http://pay.whish.example/s/1", "https://u:p@pay.whish.example/s/1", "https://pay.whish.example:8443/s/1"]) {
+      userRpc.start_payment_attempt = attempt({ status: "open", session_url: url, already: true });
+      const r = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+      expect(r.status).toBe(502);
+      expect(await r.json()).toMatchObject({ error: "payment_uncertain", final: false });
+      expect(serviceCalls()).toEqual([]);
+    }
+  });
   it("the same tap again: the stored payment page, and the provider is NOT asked a second time", async () => {
     userRpc.start_payment_attempt = attempt({ status: "open", session_url: "https://pay.whish.example/s/1", already: true });
     expect(await (await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }))).json()).toEqual({ redirect: "https://pay.whish.example/s/1" });

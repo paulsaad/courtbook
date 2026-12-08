@@ -99,8 +99,8 @@ for (const [label, provider] of [["through the provider guard (as deployed)", nu
   }
   rep("B1 30 payments, each with its success recorded while four status reads run: never 'awaiting_payment', never an ended state, only open / checking / confirmed",
     bad.length === 0, bad.slice(0, 5));
-  rep("B2 the payment, its booking and its attempts are read in one statement (embedded select); refund obligations after it (only ever newer)",
-    /bookings!inner\(status, hold_expires_at\), payment_attempts\(/.test((await import("node:fs")).readFileSync(new URL("../../../src/lib/payments/startFlow.ts", import.meta.url), "utf8")));
+  rep("B2 (8 Dec review) the payment, its booking, its attempts AND its refund obligations are read in one statement (embedded select)",
+    /bookings!inner\(status, hold_expires_at\), payment_attempts\([^)]*\), fee_charges\(disposition\)/.test((await import("node:fs")).readFileSync(new URL("../../../src/lib/payments/startFlow.ts", import.meta.url), "utf8")));
 }
 
 // ------------------------------------------------------------------ C: CourtBook's own timeout is not a final answer
@@ -129,6 +129,55 @@ for (const [label, provider] of [["through the provider guard (as deployed)", nu
   const st2 = await feePaymentStatus({ ...deps(x, gw), userId: x.who }, { paymentId: x.payment });
   rep("C3 the status read now shows the new page open, and 'no fee taken' is not claimed while an attempt is open",
     st2.body.state === "payment_open" && st2.body.noFeeTaken === false, st2.body);
+}
+
+// ------------------------------------------------------------------ D (8 Dec review): a STORED page is re-checked
+{
+  const x = await hold();
+  const calls0 = gw.startCalls;
+  const s0 = await startFeePayment(deps(x, gw), { paymentId: x.payment, requestKey: randomUUID() });
+  const [att] = await attempts(x);
+  // a page stored under another configuration (or before the list was narrowed): not on the gateway's host
+  await q("update payment_attempts set session_url = 'https://evil.example/pay/1' where id = $1", [att.id]);
+  const again = await startFeePayment(deps(x, gw), { paymentId: x.payment, requestKey: randomUUID() });
+  const a1 = await attempts(x);
+  rep("D1 a stored page on a host that is not authorised is never handed out: 'payment_uncertain' (not final), no second attempt, no second provider call, the attempt still unresolved",
+    !!s0.body.redirect && again.status === 502 && again.body.error === "payment_uncertain" && again.body.final === false && !again.body.redirect
+    && a1.length === 1 && a1[0].unresolved && gw.startCalls === calls0 + 1, { again, a1, calls: gw.startCalls - calls0 });
+  gw.pay(att.id);
+  const st = await feePaymentStatus({ ...deps(x, gw), userId: x.who }, { paymentId: x.payment });
+  const f = await facts(x);
+  rep("D2 reconciliation still settles it: the payment made on that page confirms the booking once",
+    st.body.state === "confirmed" && f.booking === "confirmed" && f.charges === 1, { st: st.body, f });
+}
+
+// ------------------------------------------------------------------ E (8 Dec review): refund obligations in the same snapshot
+{
+  const bad = [];
+  for (let round = 0; round < 15; round++) {
+    const x = await hold();
+    const started = await startFeePayment(deps(x, gw), { paymentId: x.payment, requestKey: randomUUID() });
+    if (!started.body.redirect) { bad.push({ round, started: started.body }); continue; }
+    const [att] = await attempts(x);
+    await q("update bookings set hold_expires_at = now() - interval '1 minute' where id = $1", [x.booking]);   // the hold ended
+    gw.pay(att.id);                                                  // ... and then the money arrived: owed back (0109)
+    const reads = await Promise.all([
+      verifyAndRecord(service, gw, att.id).then(() => null),
+      ...Array.from({ length: 4 }, () => feePaymentStatus({ ...deps(x, { ...gw, name: "other" }), userId: x.who }, { paymentId: x.payment })),
+    ]);
+    for (const r of reads.slice(1)) {
+      const b = r.body;
+      if (b.error) { bad.push({ round, error: b.error }); continue; }
+      // one snapshot: a payment already marked refund_due always shows its charge; money owed back never says "no fee taken"
+      if (b.paymentStatus === "refund_due" && b.refundsDue === 0) bad.push({ round, torn: b });
+      if (b.refundsDue > 0 && b.noFeeTaken) bad.push({ round, contradictory: b });
+      if (b.state === "confirmed") bad.push({ round, confirmed: b });
+    }
+    const f = await facts(x);
+    if (!(f.booking !== "confirmed" && f.charges === 1)) bad.push({ round, facts: f });
+  }
+  rep("E1 15 late payments recorded while four status reads run: never a refund_due payment without its charge, never 'no fee taken' with money owed back, never confirmed; one charge each",
+    bad.length === 0, bad.slice(0, 5));
 }
 
 console.log(`\nsummary: ${oks} ok, ${fails} FAIL`);
