@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MatchSlot · Club owner · prototype (synthetic data)</title>
+<style>
+:root{--ink:#0f1f19;--muted:#5b6a63;--line:#dde5e1;--bg:#f4f7f5;--card:#fff;--brand:#0b5d43;--brand-d:#002a19;--accent:#18a374;--amber:#8a5300;--amber-bg:#fff6e6;--red:#a12a2a;--blue:#1f5f99}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--brand-d);color:#fff}
+.bar{max-width:1240px;margin:0 auto;padding:12px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.logo{height:34px;width:auto;display:block}
+.club{font-weight:600;opacity:.95}.role{font-size:12px;background:rgba(255,255,255,.14);padding:3px 8px;border-radius:999px}
+nav.tabs{margin-left:auto;display:flex;gap:4px}nav.tabs a{color:#d8efe6;text-decoration:none;padding:8px 10px;border-radius:8px;font-size:14px}nav.tabs a[aria-current]{background:rgba(255,255,255,.14);color:#fff;font-weight:600}
+main{max-width:1240px;margin:0 auto;padding:16px 20px 40px}
+.top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:6px 0 14px}
+h1{font-size:22px;margin:0}.sub{color:var(--muted);font-size:13px;margin-top:2px}
+.period{display:flex;gap:6px;flex-wrap:wrap}.period button{min-height:40px;padding:0 12px;border:1px solid var(--line);background:var(--card);border-radius:8px;font:inherit;font-size:14px}
+.period button[aria-pressed=true]{border-color:var(--brand);color:var(--brand);font-weight:600;background:#eef7f3}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,1fr)}.g2{grid-template-columns:1.25fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.card h2{font-size:14px;margin:0;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.card .why{color:var(--muted);font-size:12.5px;margin:2px 0 10px}
+.kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px}.kpi .d{font-size:12.5px;color:var(--muted)}
+.tag{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px}
+.t-book{background:#eaf1fb;color:var(--blue)}.t-play{background:#e7f6ef;color:var(--brand)}.t-money{background:#e9f7ef;color:#11643f}.t-owed{background:var(--amber-bg);color:var(--amber)}.t-ref{background:#fbecec;color:var(--red)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}
+.amt{font-variant-numeric:tabular-nums;font-weight:600}.neg{color:var(--red)}.owed{color:var(--amber)}
+.note{margin:14px 0;padding:10px 12px;border-left:3px solid var(--accent);background:#eef8f3;font-size:13px;border-radius:0 8px 8px 0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{padding:7px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}th:first-child,td:first-child{text-align:left}
+thead th{font-size:12px;color:var(--muted);font-weight:600}
+.bar-h{height:8px;border-radius:999px;background:#e8eeeb;overflow:hidden;min-width:60px}.bar-h i{display:block;height:100%;background:var(--accent)}
+.heat{display:grid;grid-template-columns:52px repeat(16,1fr);gap:3px;font-size:11px;color:var(--muted)}
+.heat div{height:22px;border-radius:4px}.heat .l{height:auto;display:flex;align-items:center}
+.sched li{display:flex;gap:10px;padding:7px 0;border-top:1px solid var(--line);list-style:none}.sched{margin:0;padding:0}.sched li:first-child{border-top:0}
+.sched .tm{width:52px;font-variant-numeric:tabular-nums;font-weight:600}.sched .ct{color:var(--muted);width:72px}
+.pill{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+.p-paid{background:#e9f7ef;border-color:#bfe6d1;color:#11643f}.p-owed{background:var(--amber-bg);border-color:#f0d6a4;color:var(--amber)}.p-online{background:#eaf1fb;border-color:#c8dbf3;color:var(--blue)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+svg text{font:11px system-ui;fill:#5b6a63}
+footer{color:var(--muted);font-size:12px;margin-top:18px}
+@media (max-width:1060px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g3{grid-template-columns:1fr}nav.tabs{display:none}}
+@media (max-width:560px){main{padding:12px}.g4{grid-template-columns:1fr 1fr}.kpi .v{font-size:21px}.hide-s{display:none}.heat{grid-template-columns:44px repeat(8,1fr)}.heat .x{display:none}h1{font-size:19px}}
+</style></head><body>
+<header><div class="bar"><img class="logo" src="matchslot-website-logo-a.png" alt="MatchSlot" height="34"><div class="club">Cedar Padel &amp; Tennis · Tripoli</div><span class="role">Owner</span>
+<nav class="tabs" aria-label="Club"><a href="#">Calendar</a><a href="#" aria-current="page">Dashboard</a><a href="#">Money</a><a href="#">Reports</a><a href="#">Staff</a><a href="#">Settings</a></nav></div></header>
+<main>
+<div class="top"><div><h1>Dashboard</h1><div class="sub">Tuesday 8 December · Beirut time · synthetic data (prototype)</div></div>
+<div class="period" role="group" aria-label="Period"><button aria-pressed="true">Today</button><button aria-pressed="false">This week</button><button aria-pressed="false">This month</button><button aria-pressed="false">Choose…</button></div></div>
+
+<section class="grid g4" aria-label="Today at a glance">
+ <div class="card kpi"><h2>Booked for today <span class="tag t-book">bookings</span></h2><div class="v" id="k-booked"></div><div class="d" id="k-booked-d"></div></div>
+ <div class="card kpi"><h2>Courts in use today <span class="tag t-play">played</span></h2><div class="v" id="k-util"></div><div class="d">of open court-hours, so far today</div></div>
+ <div class="card kpi"><h2>Received today <span class="tag t-money">money</span></h2><div class="v" id="k-recv"></div><div class="d" id="k-recv-d"></div></div>
+ <div class="card kpi"><h2>Still to collect <span class="tag t-owed">owed</span></h2><div class="v owed" id="k-owed"></div><div class="d">played or past bookings not fully paid</div></div>
+</section>
+
+<p class="note"><b>Four different things, never added together.</b> A <b>booking</b> is a court reserved (not money). <b>Played</b> is a court used: revenue is earned on that day. <b>Received</b> is money actually taken: cash, card, transfer or online, on the day it came in. <b>Refunds</b> and <b>MatchSlot payouts</b> are shown on the day they happen.</p>
+
+<section class="grid g2">
+ <div class="card"><h2>Today's courts <span class="tag t-book">schedule</span></h2><p class="why">Next bookings across all courts, with what each still owes at the desk</p><ul class="sched" id="sched"></ul></div>
+ <div class="card"><h2>Money received today <span class="tag t-money">money</span></h2><p class="why">By method, as recorded by reception (cash drawer closes at 23:00)</p><div id="methods"></div></div>
+</section>
+
+<section class="grid g2" style="margin-top:14px">
+ <div class="card"><h2>Occupancy by hour, last 4 weeks <span class="tag t-play">played</span></h2><p class="why">Share of open courts in use, per hour of the day (darker = busier). Closed hours are blank, not zero.</p><div class="heat" id="heat"></div>
+  <div class="legend"><span>0%</span><span style="display:inline-block;width:120px;height:10px;border-radius:4px;background:linear-gradient(90deg,#e8eeeb,#18a374,#073b2b)"></span><span>100%</span></div></div>
+ <div class="card"><h2>Next 7 days <span class="tag t-book">bookings</span></h2><p class="why">Court-hours already booked; not money until played and paid</p><div id="upcoming"></div></div>
+</section>
+
+<section class="grid g3" style="margin-top:14px">
+ <div class="card" style="grid-column:span 2"><h2>Court revenue, last 8 weeks <span class="tag t-play">played</span></h2><p class="why">Earned on the day played, at the price agreed. Received money is shown separately on the right.</p><svg id="trend" viewBox="0 0 640 170" width="100%" role="img" aria-label="Weekly court revenue and money received"></svg>
+  <div class="legend"><span><b style="color:#0b5d43">■</b> Court revenue (played)</span><span><b style="color:#1f5f99">■</b> Money received</span></div></div>
+ <div class="card"><h2>This month so far <span class="tag t-money">money</span></h2><p class="why">1–8 December</p><div id="month"></div></div>
+</section>
+
+<section class="card" style="margin-top:14px"><h2>By court, this month <span class="tag t-play">played</span></h2><p class="why">Occupancy = court-hours played ÷ open court-hours. Revenue = earned on played bookings. A court closed for repairs shows its closed hours, not 0%.</p>
+<div style="overflow-x:auto"><table aria-label="By court"><thead><tr><th>Court</th><th class="hide-s">Sport</th><th>Occupancy</th><th class="hide-s"></th><th>Hours played</th><th class="hide-s">No-shows</th><th class="hide-s">Cancelled</th><th>Revenue</th><th class="hide-s">Avg per hour</th></tr></thead><tbody id="courts"></tbody></table></div></section>
+
+<section class="grid g3" style="margin-top:14px">
+ <div class="card"><h2>Refunds <span class="tag t-ref">refunds</span></h2><p class="why">Owed to players and handed back</p><div id="refunds"></div></div>
+ <div class="card"><h2>Online payments <span class="tag t-money">money</span></h2><p class="why">Held by MatchSlot until paid out to you</p><div id="online"></div></div>
+ <div class="card"><h2>Reports <span class="tag t-book">files</span></h2><p class="why">Daily close, weekly and monthly, as CSV or PDF</p><div class="row"><span>Daily close · yesterday</span><a href="#">Open</a></div><div class="row"><span>Week 49</span><a href="#">CSV</a></div><div class="row"><span>November 2026</span><a href="#">PDF</a></div></div>
+</section>
+<footer>Prototype · synthetic data · amounts in US dollars, kept in whole cents · not connected to any database.</footer>
+</main>
+<script>
+// synthetic, deterministic data; integer cents throughout
+const $=c=>(c/100).toLocaleString('en-US',{style:'currency',currency:'USD',minimumFractionDigits:2});
+const pct=x=>Math.round(x*100)+'%';
+const today={booked:31,bookedHours:38,openCourtHours:6*16,playedSoFar:17,openSoFar:6*9,
+ received:{cash:41000,card:16000,transfer:6000,online:4000},refundsHanded:2000,owed:9000};
+document.getElementById('k-booked').textContent=today.booked;
+document.getElementById('k-booked-d').textContent=today.bookedHours+' court-hours of '+today.openCourtHours+' open';
+document.getElementById('k-util').textContent=pct(today.playedSoFar/today.openSoFar);
+const recv=today.received.cash+today.received.card+today.received.transfer+today.received.online;
+document.getElementById('k-recv').textContent=$(recv-today.refundsHanded);
+document.getElementById('k-recv-d').textContent='net of '+$(today.refundsHanded)+' handed back';
+document.getElementById('k-owed').textContent=$(today.owed);
+const S=[["17:00","Padel 1","Karim H.","paid"],["17:00","Padel 2","Walk-in · Rami","owed",2500],["17:30","Tennis 1","Nour A.","online"],["18:00","Padel 1","Ziad M.","owed",3000],["18:00","Padel 3","Academy (block)","block"],["18:30","Tennis 2","Maya K.","paid"],["19:00","Padel 2","Hadi S.","owed",3000]];
+document.getElementById('sched').innerHTML=S.map(([t,c,n,s,o])=>`<li><span class="tm">${t}</span><span class="ct">${c}</span><span style="flex:1">${n}</span>${s==='paid'?'<span class="pill p-paid">Paid</span>':s==='online'?'<span class="pill p-online">Paid online</span>':s==='owed'?`<span class="pill p-owed">To collect ${$(o)}</span>`:'<span class="pill">Blocked</span>'}</li>`).join('');
+const M=[["Cash at the desk",today.received.cash],["Card",today.received.card],["Bank transfer",today.received.transfer],["Online (held by MatchSlot)",today.received.online],["Refunds handed back",-today.refundsHanded]];
+document.getElementById('methods').innerHTML=M.map(([l,v])=>`<div class="row"><span>${l}</span><span class="amt ${v<0?'neg':''}">${$(v)}</span></div>`).join('')+`<div class="row"><span><b>Net received</b></span><span class="amt" style="font-size:18px">${$(recv-today.refundsHanded)}</span></div><div class="row"><span>Cash drawer</span><span class="amt">open · expected ${$(15000+today.received.cash)}</span></div>`;
+// occupancy heat: 07:00..22:00 (16 hours), 7 weekdays; null = closed
+const days=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const base=[.10,.12,.15,.20,.18,.15,.14,.18,.25,.38,.55,.72,.86,.92,.81,.55];
+let h='<div class="l"></div>'+Array.from({length:16},(_,i)=>`<div class="l ${i%2?'x':''}" style="height:auto">${String(7+i).padStart(2,'0')}</div>`).join('');
+days.forEach((d,di)=>{h+=`<div class="l">${d}</div>`;base.forEach((b,i)=>{const closed=(di===6&&i<2);const v=closed?null:Math.min(1,b*(di>=4?1.18:1)+(di===2&&i>12?-.2:0));h+=`<div class="${i%2?'x':''}" title="${d} ${7+i}:00 ${closed?'closed':pct(v)}" style="background:${closed?'transparent;border:1px dashed #dde5e1':`color-mix(in srgb,#073b2b ${Math.round(v*100)}%,#e8eeeb)`}"></div>`})});
+document.getElementById('heat').innerHTML=h;
+const U=[["Wed 9",44,96],["Thu 10",51,96],["Fri 11",63,96],["Sat 12",77,104],["Sun 13",58,90],["Mon 14",22,96],["Tue 15",12,96]];
+document.getElementById('upcoming').innerHTML=U.map(([d,b,o])=>`<div class="row"><span style="width:62px">${d}</span><span class="bar-h" style="flex:1;align-self:center"><i style="width:${Math.round(b/o*100)}%"></i></span><span class="amt" style="width:96px;text-align:right">${b} of ${o} h</span></div>`).join('');
+// weekly trend (cents)
+const W=[[431000,402000],[455500,447000],[398000,384500],[472000,465000],[501500,488000],[486000,479500],[523000,501000],[540500,522500]];
+const max=600000, sx=i=>40+i*80, sy=v=>150-v/max*130;
+let svg='';[0,200000,400000,600000].forEach(v=>{svg+=`<line x1="36" x2="630" y1="${sy(v)}" y2="${sy(v)}" stroke="#e8eeeb"/><text x="0" y="${sy(v)+4}">${'$'+v/100000+'k'}</text>`});
+svg+=`<polyline fill="none" stroke="#0b5d43" stroke-width="2.5" points="${W.map((w,i)=>sx(i)+','+sy(w[0])).join(' ')}"/>`;
+svg+=`<polyline fill="none" stroke="#1f5f99" stroke-width="2" stroke-dasharray="5 4" points="${W.map((w,i)=>sx(i)+','+sy(w[1])).join(' ')}"/>`;
+W.forEach((w,i)=>{svg+=`<text x="${sx(i)-12}" y="166">W${42+i}</text>`});
+document.getElementById('trend').innerHTML=svg;
+const MO=[["Court revenue (played)",1402500,""],["Received: cash",893000,""],["Received: card",301000,""],["Received: bank transfer",82000,""],["Received: online",64000,""],["Refunds handed back",-22000,"neg"],["Still to collect",41500,"owed"],["Paid to you by MatchSlot",50000,""]];
+document.getElementById('month').innerHTML=MO.map(([l,v,c])=>`<div class="row"><span>${l}</span><span class="amt ${c}">${$(v)}</span></div>`).join('');
+const C=[["Padel 1","Padel",.71,91,2,3,364000],["Padel 2","Padel",.66,85,1,4,340000],["Padel 3","Padel",.58,62,0,2,248000,"closed 2–3 Dec (repairs): 32 h not counted"],["Tennis 1","Tennis",.47,61,1,1,183000],["Tennis 2","Tennis",.39,50,3,2,150000],["Squash","Squash",.31,39,0,1,117000]];
+document.getElementById('courts').innerHTML=C.map(([n,s,o,h,ns,cx,r,note])=>`<tr><td>${n}${note?`<div class="sub">${note}</div>`:''}</td><td class="hide-s">${s}</td><td>${pct(o)}</td><td class="hide-s"><div class="bar-h"><i style="width:${o*100}%"></i></div></td><td>${h}</td><td class="hide-s">${ns}</td><td class="hide-s">${cx}</td><td class="amt">${$(r)}</td><td class="hide-s">${$(Math.round(r/h))}</td></tr>`).join('');
+document.getElementById('refunds').innerHTML=[["Owed to players now",4000,"owed"],["Handed back this month",-22000,"neg"],["Refunds of online payments (by MatchSlot)",0,""]].map(([l,v,c])=>`<div class="row"><span>${l}</span><span class="amt ${c}">${$(v)}</span></div>`).join('');
+document.getElementById('online').innerHTML=[["Received online this month",64000,""],["MatchSlot booking fees (paid by players)",0,""],["Paid to you (1 Dec)",50000,""],["Held, to be paid to you",14000,""]].map(([l,v,c])=>`<div class="row"><span>${l}</span><span class="amt ${c}">${$(v)}</span></div>`).join('')+'<div class="row"><span class="sub">Amounts here are synthetic. In the free pilot (pay at the club) online payments are off and this section stays empty.</span></div>';
+</script></body></html>

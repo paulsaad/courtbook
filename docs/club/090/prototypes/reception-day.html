@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MatchSlot · Reception · today (prototype, synthetic data)</title>
+<style>
+:root{--ink:#0f1f19;--muted:#5b6a63;--line:#dde5e1;--bg:#f4f7f5;--card:#fff;--brand:#0b5d43;--brand-d:#002a19;--accent:#18a374;--amber:#8a5300;--amber-bg:#fff6e6;--blue:#1f5f99;--blue-bg:#eaf1fb;--grey:#eef0ed}
+*{box-sizing:border-box}body{margin:0;font:14px/1.4 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header{background:var(--brand-d);color:#fff}.bar{display:flex;align-items:center;gap:12px;padding:10px 16px;flex-wrap:wrap}
+.logo{height:30px;width:auto;display:block}.role{font-size:12px;background:rgba(255,255,255,.14);padding:3px 8px;border-radius:999px}
+.bar .sp{flex:1}.search{min-width:260px;flex:0 1 360px;height:38px;border-radius:8px;border:0;padding:0 12px;font:inherit}
+.toolbar{display:flex;gap:8px;align-items:center;padding:10px 16px;flex-wrap:wrap;background:#fff;border-bottom:1px solid var(--line)}
+.toolbar h1{font-size:17px;margin:0 8px 0 0}.btn{min-height:38px;padding:0 12px;border:1px solid var(--line);background:#fff;border-radius:8px;font:inherit}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff;font-weight:600}.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}.seg button{border:0;background:#fff;padding:0 12px;min-height:36px;font:inherit}.seg button[aria-pressed=true]{background:#eef7f3;color:var(--brand);font-weight:600}
+.layout{display:grid;grid-template-columns:300px 1fr;gap:0}
+aside{background:#fff;border-right:1px solid var(--line);padding:14px;min-height:calc(100vh - 110px)}
+aside h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:14px 0 6px}aside h2:first-child{margin-top:0}
+.free{display:flex;flex-wrap:wrap;gap:6px}.free span{background:#e7f6ef;color:var(--brand);border-radius:999px;padding:3px 9px;font-weight:600;font-size:13px}
+.li{display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line)}.li:first-of-type{border-top:0}.li .t{width:44px;font-weight:600;font-variant-numeric:tabular-nums}.li .c{color:var(--muted);width:64px}
+.owe{color:var(--amber);font-weight:600;font-variant-numeric:tabular-nums}
+.cal{overflow:auto;padding:12px 16px}
+.grid{display:grid;grid-template-columns:56px repeat(6,minmax(130px,1fr));position:relative;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.hd{position:sticky;top:0;background:#fff;border-bottom:1px solid var(--line);padding:8px;font-weight:600;z-index:2}.hd small{display:block;color:var(--muted);font-weight:400}
+.tc{border-top:1px solid var(--line);height:44px;font-size:12px;color:var(--muted);padding:2px 6px;font-variant-numeric:tabular-nums}
+.cell{border-top:1px solid var(--line);border-left:1px solid var(--line);height:44px}
+.cell.past{background:var(--grey)}
+.ev{position:absolute;border-radius:8px;padding:4px 7px;font-size:12.5px;overflow:hidden;border:1px solid;line-height:1.25}
+.ev b{display:block;font-size:13px}.ev .s{font-size:11.5px}
+.e-paid{background:#e9f7ef;border-color:#9fd8bb}.e-owed{background:var(--amber-bg);border-color:#efcf91}.e-online{background:var(--blue-bg);border-color:#b8cff0}.e-hold{background:#fff;border:1.5px dashed #9aa7a1;color:var(--muted)}.e-block{background:repeating-linear-gradient(135deg,#f1f3f2,#f1f3f2 6px,#e5e9e7 6px,#e5e9e7 12px);border-color:#cfd6d2;color:#3d4a44}
+.now{position:absolute;left:56px;right:0;height:2px;background:#d1453b;z-index:3}.now::before{content:"16:40";position:absolute;left:-50px;top:-8px;font-size:11px;color:#d1453b;font-weight:700}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:10px}.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:4px;border:1px solid}
+.sync{font-size:12px;color:var(--muted)}.sync b{color:var(--brand)}
+@media (max-width:820px){.layout{grid-template-columns:1fr}aside{min-height:0;border-right:0;border-bottom:1px solid var(--line)}.search{min-width:0;flex:1 1 100%}.grid{grid-template-columns:44px repeat(6,120px)}.hide-s{display:none}}
+</style></head><body>
+<header><div class="bar"><img class="logo" src="matchslot-website-logo-a.png" alt="MatchSlot" height="34"><span>Cedar Padel &amp; Tennis</span><span class="role">Reception · Rana</span><span class="sp"></span><input class="search" placeholder="Find a customer or booking: name or phone, any day" aria-label="Find a customer or booking"></div></header>
+<div class="toolbar"><h1>Today · Tue 8 Dec</h1><button class="btn">‹</button><button class="btn">Today</button><button class="btn">›</button>
+<div class="seg" role="group" aria-label="View"><button aria-pressed="true">Day</button><button aria-pressed="false">Week</button><button aria-pressed="false">List</button></div>
+<div class="seg hide-s" role="group" aria-label="Sport"><button aria-pressed="true">All</button><button>Padel</button><button>Tennis</button><button>Squash</button></div>
+<span class="sp" style="flex:1"></span><span class="sync">Live · updated <b>now</b></span><button class="btn">Block / close</button><button class="btn primary">+ Walk-in</button></div>
+<div class="layout">
+<aside aria-label="Right now">
+ <h2>Free now (16:40)</h2><div class="free"><span>Padel 1 until 17:00</span><span>Padel 2 until 17:00</span><span>Padel 3 until 18:00</span><span>Tennis 2 until 17:30</span><span>Squash all evening</span></div>
+ <h2>Arriving next</h2>
+ <div class="li"><span class="t">17:00</span><span class="c">Padel 1</span><span style="flex:1">Karim H.</span><span>Paid</span></div>
+ <div class="li"><span class="t">17:00</span><span class="c">Padel 2</span><span style="flex:1">Rami (walk-in)</span><span class="owe">$25</span></div>
+ <div class="li"><span class="t">17:30</span><span class="c">Tennis 1</span><span style="flex:1">Nour A.</span><span>Online</span></div>
+ <h2>To collect today</h2>
+ <div class="li"><span class="t">15:00</span><span class="c">Padel 1</span><span style="flex:1">Ali T. · played</span><span class="owe">$30</span></div>
+ <div class="li"><span class="t">17:00</span><span class="c">Padel 2</span><span style="flex:1">Rami</span><span class="owe">$25</span></div>
+ <div class="li"><span class="t">18:00</span><span class="c">Padel 1</span><span style="flex:1">Ziad M.</span><span class="owe">$30</span></div>
+ <h2>Needs attention</h2>
+ <div class="li"><span class="t">14:00</span><span class="c">Tennis 2</span><span style="flex:1">Maya K. · not checked in</span><span>No-show?</span></div>
+ <div class="li"><span class="t">—</span><span class="c">Cash</span><span style="flex:1">Drawer open since 08:00</span><span>$560</span></div>
+</aside>
+<section class="cal"><div class="grid" id="grid"></div>
+<div class="legend"><span><i style="background:#e9f7ef;border-color:#9fd8bb"></i>Paid</span><span><i style="background:#fff6e6;border-color:#efcf91"></i>To collect at the desk</span><span><i style="background:#eaf1fb;border-color:#b8cff0"></i>Paid online</span><span><i style="border:1.5px dashed #9aa7a1"></i>Being booked online (held)</span><span><i style="background:#e5e9e7;border-color:#cfd6d2"></i>Blocked / closed</span></div></section>
+</div>
+<script>
+const courts=[["Padel 1","Padel"],["Padel 2","Padel"],["Padel 3","Padel"],["Tennis 1","Tennis · clay"],["Tennis 2","Tennis · hard"],["Squash","Squash"]];
+const start=13,end=22,rowH=44; // 13:00..22:00, 30-min rows
+const rows=(end-start)*2;
+let h='<div class="hd"></div>'+courts.map(([n,s])=>`<div class="hd">${n}<small>${s}</small></div>`).join('');
+for(let r=0;r<rows;r++){const t=start*60+r*30;h+=`<div class="tc">${r%2===0?String(Math.floor(t/60)).padStart(2,'0')+':00':''}</div>`+courts.map(()=>`<div class="cell ${t+30<=16*60+40?'past':''}"></div>`).join('')}
+const E=[[0,"15:00","16:30","owed","Ali T.","played · $30 to collect"],[0,"17:00","18:00","paid","Karim H.","Paid cash"],[0,"18:00","19:30","owed","Ziad M.","$30 to collect"],[1,"13:30","15:00","paid","Lina S.","Paid card"],[1,"17:00","18:00","owed","Rami (walk-in)","$25 to collect"],[1,"19:00","20:30","online","Hadi S.","Paid online"],[2,"18:00","20:00","block","Academy","Blocked · coaching"],[3,"16:00","17:30","paid","Omar F.","Paid transfer"],[3,"17:30","19:00","online","Nour A.","Paid online"],[4,"14:00","15:00","owed","Maya K.","not checked in"],[4,"17:30","18:30","hold","Being booked","held 4 min"],[5,"20:00","21:00","paid","Sami R.","Paid cash"]];
+const y=t=>{const [hh,mm]=t.split(':').map(Number);return 41+((hh-start)*60+mm)/30*rowH};
+const g=document.getElementById('grid');g.innerHTML=h;
+const W=g.getBoundingClientRect().width,colW=(W-(innerWidth<=820?44:56))/6,left=innerWidth<=820?44:56;
+E.forEach(([c,a,b,k,n,s])=>{const d=document.createElement('div');d.className='ev e-'+k;d.style.top=y(a)+'px';d.style.height=(y(b)-y(a)-3)+'px';
+ const cw=g.querySelectorAll('.hd')[1].getBoundingClientRect().width;d.style.left=(left+c*cw+3)+'px';d.style.width=(cw-6)+'px';d.innerHTML=`<b>${n}</b><span class="s">${a}–${b} · ${s}</span>`;g.appendChild(d)});
+const nl=document.createElement('div');nl.className='now';nl.style.top=y("16:40")+'px';g.appendChild(nl);
+</script></body></html>
