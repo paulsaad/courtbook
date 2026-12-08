@@ -737,17 +737,23 @@ jobs:
             || { echo "::error::switch postcheck failed: the doors may be closed but the postcheck did not confirm it. Do not reopen by hand; investigate."; exit 1; }
           echo "legacy booking doors closed on staging"
 
-      # Synthetic device starting states (Main, 8 Dec; reviewed separately from the 0.8.0 pair; never run without Paul's
-      # written authorization). check = read only. load / remove = ONE transaction each, only with their own phrase:
-      # guard (staging marker, not the local database, 0135 applied, push off, doors closed, no real account on a
-      # fixture phone) → remove earlier fixture rows → Aux's reviewed files from fixture_ref (sha256-checked) → verify.
-      # Loading twice gives one fresh copy; remove leaves no fixture row and touches nothing else.
+      # Synthetic device starting states (Main, 8 Dec; PR #378; never run without Paul's written authorization).
+      # check = read only. load / remove only with their own phrase. First, positively, the staging project: database,
+      # API address and service key all name it, and the database and the API answer as the same project. The five
+      # sign-ins are staging email/password accounts (admin API; password from STAGING_DEVICE_PASSWORD; no SMS).
+      # Then ONE transaction: guard (marker, 0135, push off, doors closed, fixture phones and emails unused) → every
+      # public table locked against writers → fixture rows found; refused if any is linked to a real row → every real
+      # row hashed → fixture rows removed → (load) Aux's reviewed files from fixture_ref, his verify → no link to a real
+      # row and every real row unchanged. Remove then deletes the five accounts and proves no fixture row is left.
       - name: Device fixtures (device_fixtures_check / _load / _remove)
         if: startsWith(inputs.action, 'device_fixtures_')
         env:
           OP: ${{ inputs.action == 'device_fixtures_load' && 'load' || inputs.action == 'device_fixtures_remove' && 'remove' || 'check' }}
           AUTHORIZE: ${{ inputs.authorize }}
           FIXTURE_REF: ${{ inputs.fixture_ref }}
+          STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+          STAGING_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SERVICE_ROLE_KEY }}
+          STAGING_DEVICE_PASSWORD: ${{ secrets.STAGING_DEVICE_PASSWORD }}
         run: bash .github/scripts/device-fixtures.sh
 
       - name: Demo club at the desk only (demo_at_desk)
