@@ -1,0 +1,84 @@
+# native-db harness, 8 Dec. 080i9 = Main's #362 2bfd7390; 080i9pp = 080i9 + P-801 proposal (local only)
+## 080i9
+PASS        book_at_desk: A books pay-at-club through the app's reserve()
+PASS        my_booking: A reads A's booking (owner field checked)
+PASS        my_booking: A asks for B's booking → null (same as missing)
+PASS        my_booking: staff of the club asks for B's booking → null (M1)
+PASS        my_booking_payment: A reads A's payment (or none)
+PASS        my_booking_payment: A reads the payment of A's online hold (owner and booking fields checked)
+PASS        my_booking_payment: B asks for A's payment → null
+PASS        my_bookings_money: A reads money for [A's, B's] → only A's row
+PASS        my_postable_bookings: A's postable list contains A's confirmed booking only
+PASS        my_booking_by_token: B4 lost answer: A recovers exactly the held booking by token
+PASS        my_booking_by_token: B4: B cannot recover A's booking by A's token
+PASS        cancel_booking: B cannot cancel A's booking  [answer not_found]
+PASS        cancel_booking: club staff cannot cancel B's booking through the player path (0126: owner only)  [answer not_found]
+PASS        unread_notice_counts: A's counts answer has the fields the app reads
+PASS        mark_notices_read_v: accepts p_read_via (else the app falls back without it, PGRST202)  [args: p_items jsonb, p_read_via text]
+PASS        register_push_device: present  [p_installation uuid, p_token text, p_platform text, p_build text, p_rotate boolean, p_current_secret text]
+PASS        forget_push_device: present  [p_installation uuid, p_device_secret text]
+PASS        push_preferences: present  [OUT messages boolean, OUT games boolean, OUT bookings boolean]
+PASS        set_push_preferences: present  [p_messages boolean, p_games boolean, p_bookings boolean, OUT messages boolean, OUT games boolean, OUT bookings boolean]
+PASS        register_push_device: A's first bind (rotate): a 64-hex secret, badge and g parse
+PASS        register_push_device: A's heartbeat with proof: device_secret null, parses  [{"device_secret":null,"badge":1,"g":2}]
+PASS        register_push_device: B without proof is refused with installation_bound (the app's isInstallationBound)  [installation_bound]
+PASS        register_push_device: B with the pending forget's secret as proof takes the installation over
+PASS        forget_push_device: A's late forget with its old secret parses as 'stale' (B's binding untouched)  ["stale"]
+PASS        forget_push_device: B's own forget parses as 'forgotten'  ["forgotten"]
+PASS        push_preferences: one object {messages, games, bookings} parses  [{"messages":true,"games":true,"bookings":true}]
+PASS        set_push_preferences: the answer is the saved state  [{"messages":false,"games":true,"bookings":true}]
+PASS        push_preferences: A's change is not B's (per account)  [{"messages":true,"games":true,"bookings":true}]
+PASS        register_push_device: WS6: B claims A's token 5x from its own installation: A's binding kept, A's queue dropped, one live row, A's heartbeat restores A
+PASS        register_push_device: WS6: B cannot take A's installation with the token alone (installation_bound)  [installation_bound]
+PASS        register_push_device: WS6: a guessed secret is refused  [installation_bound]
+PASS        forget_push_device: WS6: B cannot forget A's installation without A's secret ('stale', row kept)  ["stale"]
+EXPECTED    register_push_device: WS6 residual: after B's claim A stays paused until A's own next launch/foreground  [A disabled_reason=token_moved]
+EXPECTED    register_push_device: WS7 residual measured: attacker claims A's token every 10 min for 24 h, A opens the app 6x/day  [A reachable 35 of 1440 min (2.4%); attacker needs A's push token string; achieves: A's pushes suppressed, B's
+PASS        register_push_device: WS7 race: register vs forget vs the other account's claim vs token refresh, concurrently  [{"liveRows":[{"token":"ExponentPushToken[ws7-race-e9c55d3c]","n":1}],"owners":[{"installation":"95fe011a-006a-4d1c-
+UNAVAILABLE confirm_push_token: P-801 possession proof  [function confirm_push_token is not in stage 080i9 (proposal stage: 080i9pp)]
+stage 080i9: {"PASS":33,"FAIL":0,"UNAVAILABLE":1,"EXPECTED":2}
+
+## 080i9pp
+PASS        book_at_desk: A books pay-at-club through the app's reserve()
+PASS        my_booking: A reads A's booking (owner field checked)
+PASS        my_booking: A asks for B's booking → null (same as missing)
+PASS        my_booking: staff of the club asks for B's booking → null (M1)
+PASS        my_booking_payment: A reads A's payment (or none)
+PASS        my_booking_payment: A reads the payment of A's online hold (owner and booking fields checked)
+PASS        my_booking_payment: B asks for A's payment → null
+PASS        my_bookings_money: A reads money for [A's, B's] → only A's row
+PASS        my_postable_bookings: A's postable list contains A's confirmed booking only
+PASS        my_booking_by_token: B4 lost answer: A recovers exactly the held booking by token
+PASS        my_booking_by_token: B4: B cannot recover A's booking by A's token
+PASS        cancel_booking: B cannot cancel A's booking  [answer not_found]
+PASS        cancel_booking: club staff cannot cancel B's booking through the player path (0126: owner only)  [answer not_found]
+PASS        unread_notice_counts: A's counts answer has the fields the app reads
+PASS        mark_notices_read_v: accepts p_read_via (else the app falls back without it, PGRST202)  [args: p_items jsonb, p_read_via text]
+PASS        register_push_device: present  [p_installation uuid, p_token text, p_platform text, p_build text, p_rotate boolean, p_current_secret text]
+PASS        forget_push_device: present  [p_installation uuid, p_device_secret text]
+PASS        push_preferences: present  [OUT messages boolean, OUT games boolean, OUT bookings boolean]
+PASS        set_push_preferences: present  [p_messages boolean, p_games boolean, p_bookings boolean, OUT messages boolean, OUT games boolean, OUT bookings boolean]
+PASS        register_push_device: A's first bind (rotate): a 64-hex secret, badge and g parse
+PASS        register_push_device: A's heartbeat with proof: device_secret null, parses  [{"device_secret":null,"badge":1,"g":2}]
+PASS        register_push_device: B without proof is refused with installation_bound (the app's isInstallationBound)  [installation_bound]
+PASS        register_push_device: B with the pending forget's secret as proof takes the installation over
+PASS        forget_push_device: A's late forget with its old secret parses as 'stale' (B's binding untouched)  ["stale"]
+PASS        forget_push_device: B's own forget parses as 'forgotten'  ["forgotten"]
+PASS        push_preferences: one object {messages, games, bookings} parses  [{"messages":true,"games":true,"bookings":true}]
+PASS        set_push_preferences: the answer is the saved state  [{"messages":false,"games":true,"bookings":true}]
+PASS        push_preferences: A's change is not B's (per account)  [{"messages":true,"games":true,"bookings":true}]
+PASS        register_push_device: WS6 (P-801 proof): B claims A's token 5x: A never paused, A's queue kept, B held for proof, one live row (A)
+PASS        register_push_device: WS6: B cannot take A's installation with the token alone (installation_bound)  [installation_bound]
+PASS        register_push_device: WS6: a guessed secret is refused  [installation_bound]
+PASS        forget_push_device: WS6: B cannot forget A's installation without A's secret ('stale', row kept)  ["stale"]
+PASS        register_push_device: WS6 residual closed (P-801 proof): after B's claim A is NOT paused  [A disabled_reason=null]
+PASS        register_push_device: WS7 (P-801 proof): attacker claims A's token every 10 min for 24 h: A reachable all day  [A reachable 1440 of 1440 min (100.0%)]
+PASS        register_push_device: WS7 race: register vs forget vs the other account's claim vs token refresh, concurrently  [{"liveRows":[{"token":"ExponentPushToken[ws7-race-c52d64c0]","n":1}],"owners":[{"installation":"de4cf606-7e89-429d-
+PASS        confirm_push_token: P1 handover: C waits (A untouched), the silent proof carries no text, C confirms → A paused, A's queue dropped, C live  [{"proof":"pending","before":null,"jobs":1,"ans":"confirmed","after":"token_moved","qA
+PASS        confirm_push_token: P2 hostile replay: the proof names B so A's phone ignores it; guessed, foreign and expired answers are 'stale'; A live  [{"ignoredOnA":true,"tries":["stale","stale","stale","stale"],"live":[{"installation":"b
+PASS        register_push_device: P3 8 hostile claims in an hour: 3 proofs issued, the rest 'limited'; A live  [{"issued":3,"answers":["pending","pending","pending","limited","limited","limited","limited","limited"]}]
+PASS        confirm_push_token: P4 concurrent proof answer, owner heartbeat, hostile claim and dispatch: at most one live row  [[{"installation":"dcf7ee3e-ac9d-4a99-aaa9-8a8414866d46","profile_id":"d402315e-2221-4873-bd83-f757bf51e770"}]]
+PASS        claim_push_work: P5 nothing of B's reaches the token while unproven (device_disabled); a withdrawn claim leaves no proof to send  [{"sent":0,"skipped":"device_disabled","proofsLeft":0}]
+PASS        register_push_device: P6 token refresh keeps the owner live; a claim with no live conflict left is enabled; a deleted row leaves no proof  [{"refreshed":null,"freed":null,"b6":"pending","orphan":0}]
+PASS        register_push_device: P-801 summary: suppression and cross-account delivery both closed under this proposal (see WS6/WS7 above)
+stage 080i9pp: {"PASS":42,"FAIL":0,"UNAVAILABLE":0,"EXPECTED":0}

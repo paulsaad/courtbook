@@ -56,6 +56,20 @@ export function parsePush(raw: unknown): Push | null {
   return null;
 }
 
+/**
+ * P-801 (proposal, 8 Dec): a token-possession proof {v:1, t:"v", n: 64-hex nonce, p}. Silent: no title, no body. It is
+ * deliberately NOT a `Push`: parsePush returns null for it, so it is never shown, counted, cleared or routed anywhere;
+ * only parseProofPush reads it, and only to answer confirm_push_token for the signed-in account it names.
+ */
+export type ProofPush = { t: "v"; n: string; p: string };
+const NONCE = /^[0-9a-f]{64}$/;
+export function parseProofPush(raw: unknown): ProofPush | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const d = raw as Record<string, unknown>;
+  if (num(d.v) !== 1 || d.t !== "v" || !str(d.p) || !UUID.test(d.p) || typeof d.n !== "string" || !NONCE.test(d.n)) return null;
+  return { t: "v", n: d.n, p: d.p };
+}
+
 /** Booking kinds open the booking; game kinds the game (a join request with its requests in view); unknown → the Bell. */
 const BOOKING_KINDS = new Set(["booking_confirmed", "booking_changed", "booking_cancelled", "booking_cancelled_platform"]);
 export type PushTarget =

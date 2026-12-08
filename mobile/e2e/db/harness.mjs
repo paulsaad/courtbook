@@ -154,6 +154,8 @@ if ((await sig("register_push_device")).length) {
   // WS6 (7 Dec): a malicious second account repeatedly claims A's Expo token from ITS OWN installation. The token is
   // not proof of identity: B may never remove or take A's binding, A's queued notices may never reach the token's new
   // holder, at most one account's row may be live for a token at any moment, and A's own heartbeat restores A.
+  // P-801 proposal (stage 080i9pp): a cross-account claim waits for possession proof instead of pausing the owner
+  const proofMode = (await sig("confirm_push_token")).length > 0;
   const tok = `ExponentPushToken[ws6-victim-${randomUUID().slice(0, 8)}]`;
   const instA = randomUUID(), instB = randomUUID();
   const rowOf = async (i) => (await q(`select profile_id, encode(secret_hash,'hex') h, binding_id, disabled_at, disabled_reason from push_devices where installation=$1`, [i]))[0];
@@ -169,15 +171,26 @@ if ((await sig("register_push_device")).length) {
       const ra = await rowOf(instA), l1 = await live();
       const pendingA = (await q(`select count(*)::int n from push_outbox where installation=$1 and status='pending'`, [instA]))[0].n;
       if (ra.profile_id !== A || ra.h !== bound.h || ra.binding_id !== bound.binding_id) { ok = false; why.push(`r${round}: A's binding changed`); }
-      if (ra.disabled_reason !== "token_moved") { ok = false; why.push(`r${round}: A not paused (${ra.disabled_reason})`); }
-      if (pendingA !== 0) { ok = false; why.push(`r${round}: ${pendingA} of A's notices still queued for the token's holder`); }
-      if (l1.length !== 1 || l1[0].profile_id !== B) { ok = false; why.push(`r${round}: live rows after B ${JSON.stringify(l1)}`); }
+      if (proofMode) {
+        // P-801: B's unproven claim changes nothing for A: A live, A's queue kept, B held for proof
+        if (ra.disabled_at !== null) { ok = false; why.push(`r${round}: A paused (${ra.disabled_reason})`); }
+        if (pendingA < round) { ok = false; why.push(`r${round}: A's queue dropped (${pendingA})`); }
+        if (l1.length !== 1 || l1[0].profile_id !== A) { ok = false; why.push(`r${round}: live rows after B ${JSON.stringify(l1)}`); }
+        if ((await rowOf(instB)).disabled_reason !== "pending_token_proof") { ok = false; why.push(`r${round}: B not held for proof`); }
+      } else {
+        if (ra.disabled_reason !== "token_moved") { ok = false; why.push(`r${round}: A not paused (${ra.disabled_reason})`); }
+        if (pendingA !== 0) { ok = false; why.push(`r${round}: ${pendingA} of A's notices still queued for the token's holder`); }
+        if (l1.length !== 1 || l1[0].profile_id !== B) { ok = false; why.push(`r${round}: live rows after B ${JSON.stringify(l1)}`); }
+      }
       await regAt(cA, instA, false, a0.device_secret);                  // A's next heartbeat (launch / foreground)
       const l2 = await live(), rb = await rowOf(instB);
       if (l2.length !== 1 || l2[0].installation !== instA) { ok = false; why.push(`r${round}: live rows after A ${JSON.stringify(l2)}`); }
-      if (rb.disabled_reason !== "token_moved") { ok = false; why.push(`r${round}: B not paused by A's heartbeat`); }
+      if (!proofMode && rb.disabled_reason !== "token_moved") { ok = false; why.push(`r${round}: B not paused by A's heartbeat`); }
+      if (proofMode && rb.disabled_at === null) { ok = false; why.push(`r${round}: B live without proof`); }
     }
-    rec("register_push_device", "WS6: B claims A's token 5x from its own installation: A's binding kept, A's queue dropped, one live row, A's heartbeat restores A", ok ? "PASS" : "FAIL", why.join("; "));
+    rec("register_push_device", proofMode
+      ? "WS6 (P-801 proof): B claims A's token 5x: A never paused, A's queue kept, B held for proof, one live row (A)"
+      : "WS6: B claims A's token 5x from its own installation: A's binding kept, A's queue dropped, one live row, A's heartbeat restores A", ok ? "PASS" : "FAIL", why.join("; "));
     const { error: steal } = await cB.rpc("register_push_device", { p_installation: instA, p_token: tok, p_platform: "android", p_build: "x", p_rotate: true, p_current_secret: null });
     rec("register_push_device", "WS6: B cannot take A's installation with the token alone (installation_bound)", steal && /installation_bound/.test(steal.message) ? "PASS" : "FAIL", steal?.message ?? "accepted");
     const { error: guess } = await cB.rpc("register_push_device", { p_installation: instA, p_token: tok, p_platform: "android", p_build: "x", p_rotate: true, p_current_secret: "0".repeat(64) });
@@ -188,7 +201,8 @@ if ((await sig("register_push_device")).length) {
     // nothing on that phone, and B's own notices go to the token's device. Measured, not asserted away:
     await regAt(cB, instB, false, null);
     const paused = (await rowOf(instA)).disabled_reason;
-    rec("register_push_device", "WS6 residual: after B's claim A stays paused until A's own next launch/foreground", paused === "token_moved" ? "EXPECTED" : "FAIL", `A disabled_reason=${paused}`);
+    if (proofMode) rec("register_push_device", "WS6 residual closed (P-801 proof): after B's claim A is NOT paused", paused == null ? "PASS" : "FAIL", `A disabled_reason=${paused}`);
+    else rec("register_push_device", "WS6 residual: after B's claim A stays paused until A's own next launch/foreground", paused === "token_moved" ? "EXPECTED" : "FAIL", `A disabled_reason=${paused}`);
   } catch (e) { rec("register_push_device", "WS6 malicious token claims", "FAIL", e.message); }
 
   // WS7 (overnight 7→8 Dec): the residual QUANTIFIED over a simulated day, on Main's real functions. The pause is a
@@ -216,7 +230,8 @@ if ((await sig("register_push_device")).length) {
     }
     if (aLive) liveMin += 1440 - liveSince;
     const pct = (100 * liveMin / 1440).toFixed(1);
-    rec("register_push_device", "WS7 residual measured: attacker claims A's token every 10 min for 24 h, A opens the app 6x/day", "EXPECTED",
+    if (proofMode) rec("register_push_device", "WS7 (P-801 proof): attacker claims A's token every 10 min for 24 h: A reachable all day", liveMin === 1440 ? "PASS" : "FAIL", `A reachable ${liveMin} of 1440 min (${pct}%)`);
+    else rec("register_push_device", "WS7 residual measured: attacker claims A's token every 10 min for 24 h, A opens the app 6x/day", "EXPECTED",
       `A reachable ${liveMin} of 1440 min (${pct}%); attacker needs A's push token string; achieves: A's pushes suppressed, B's own (generic) alerts shown on A's phone; never A's content, never A's binding`);
     // the same day with no attacker: A always reachable (control for the measurement)
   } catch (e) { rec("register_push_device", "WS7 residual measurement", "FAIL", e.message); }
@@ -239,6 +254,117 @@ if ((await sig("register_push_device")).length) {
     const ok = liveRows.every((r) => r.n <= 1) && owners.every((o) => (o.installation === iA ? o.profile_id === A : o.profile_id === B));
     rec("register_push_device", "WS7 race: register vs forget vs the other account's claim vs token refresh, concurrently", ok ? "PASS" : "FAIL", JSON.stringify({ liveRows, owners }));
   } catch (e) { rec("register_push_device", "WS7 races", "FAIL", e.message); }
+
+  // P-801 (proposal, stage 080i9pp): possession proof. The "phone holding the token" is simulated by WHO receives the
+  // sender's proof job (claim_push_proofs): only that phone can answer. The app's own parsers read every answer.
+  if (proofMode) {
+    const C = randomUUID();
+    await q(`insert into auth.users (id, phone) values ($1,'+96170000009')`, [C]);
+    const cC = asUser(C);
+    const confirm = async (c, args) => { const { data, error } = await c.rpc("confirm_push_token", args); if (error) throw error; return D.parseConfirmAnswer(data); };
+    const proofsFor = async (token) => (await q(`select * from claim_push_proofs(200)`)).filter((j) => j.token === token);
+    const rowAt = async (i) => (await q(`select profile_id, disabled_at, disabled_reason from push_devices where installation=$1`, [i]))[0];
+    const liveOn = async (t) => (await q(`select installation, profile_id from push_devices where token=$1 and disabled_at is null`, [t]));
+    const regT = (c, i, t, rotate, secret = null) => reg(c, { p_installation: i, p_token: t, p_platform: "android", p_build: "0.8.0 (20)", p_rotate: rotate, p_current_secret: secret });
+    const T = () => `ExponentPushToken[p801-${randomUUID().slice(0, 12)}]`;
+    try {
+      // P1 legitimate handover: A's phone is sold to C. C's registration waits; the proof reaches the token's phone (C's
+      // now); C answers; only then is A paused and A's queue dropped.
+      const t1 = T(), iA = randomUUID(), iC = randomUUID();
+      await regT(cA, iA, t1, true);
+      await q(`insert into push_outbox (installation, profile_id, kind, notice_id, rev) values ($1,$2,'n',$3,1)`, [iA, A, randomUUID()]);
+      const c1 = await regT(cC, iC, t1, true);
+      const before = await rowAt(iA);
+      const jobs = await proofsFor(t1);
+      const ok1 = c1.proof === "pending" && before.disabled_at === null && jobs.length === 1 && jobs[0].data.t === "v" && jobs[0].data.p === C && !("title" in jobs[0]) && jobs[0].ttl === 600;
+      const ans = await confirm(cC, { p_installation: iC, p_device_secret: c1.device_secret, p_nonce: jobs[0].data.n });
+      const after = await rowAt(iA), l = await liveOn(t1);
+      const qA = (await q(`select count(*)::int n from push_outbox where installation=$1 and status='pending'`, [iA]))[0].n;
+      rec("confirm_push_token", "P1 handover: C waits (A untouched), the silent proof carries no text, C confirms → A paused, A's queue dropped, C live",
+        ok1 && ans === "confirmed" && after.disabled_reason === "token_moved" && qA === 0 && l.length === 1 && l[0].installation === iC ? "PASS" : "FAIL",
+        JSON.stringify({ proof: c1.proof, before: before.disabled_reason, jobs: jobs.length, ans, after: after.disabled_reason, qA, live: l }));
+
+      // P2 hostile replay: B holds A's token string. The proof goes to the token's phone (A's): the app there ignores a
+      // proof naming another account (onProof: p must be the signed-in account). B never sees the nonce: a guess, an
+      // expired proof, A's secret or another installation are all 'stale'. A stays live throughout.
+      const t2 = T(), iA2 = randomUUID(), iB2 = randomUUID();
+      const a2 = await regT(cA, iA2, t2, true);
+      const b2 = await regT(cB, iB2, t2, true);
+      const j2 = await proofsFor(t2);
+      const Pr = await import("../../lib/push/payload.ts");
+      const ignoredOnA = (() => { const v = Pr.parseProofPush(j2[0].data); return v !== null && v.p !== A; })();
+      const tries = [
+        await confirm(cB, { p_installation: iB2, p_device_secret: b2.device_secret, p_nonce: "0".repeat(64) }),
+        await confirm(cB, { p_installation: iA2, p_device_secret: b2.device_secret, p_nonce: j2[0].data.n }),       // A's installation
+        await confirm(cA, { p_installation: iB2, p_device_secret: a2.device_secret, p_nonce: j2[0].data.n }),       // another account's row
+      ];
+      await q(`update push_devices set proof_until = now() - interval '1 second' where installation=$1`, [iB2]);
+      tries.push(await confirm(cB, { p_installation: iB2, p_device_secret: b2.device_secret, p_nonce: j2[0].data.n }));   // expired (even with the right nonce)
+      const l2 = await liveOn(t2);
+      rec("confirm_push_token", "P2 hostile replay: the proof names B so A's phone ignores it; guessed, foreign and expired answers are 'stale'; A live",
+        ignoredOnA && tries.every((x) => x === "stale") && l2.length === 1 && l2[0].installation === iA2 ? "PASS" : "FAIL", JSON.stringify({ ignoredOnA, tries, live: l2 }));
+
+      // P3 repeated conflicting claims within the hour: at most 3 proofs per token (the victim's phone gets at most 3
+      // silent, empty pushes an hour); later claims answer 'limited' and send nothing
+      const t3 = T(), iA3 = randomUUID();
+      await regT(cA, iA3, t3, true);
+      const answers = [];
+      for (let k = 0; k < 8; k++) answers.push((await regT(cB, randomUUID(), t3, true)).proof);
+      const issued = (await q(`select count(*)::int n from push_token_proof_log where token=$1`, [t3]))[0].n;
+      rec("register_push_device", "P3 8 hostile claims in an hour: 3 proofs issued, the rest 'limited'; A live", issued === 3 && answers.filter((x) => x === "limited").length === 5 && (await liveOn(t3)).length === 1 ? "PASS" : "FAIL", JSON.stringify({ issued, answers }));
+
+      // P4 concurrently: C's proof answer vs A's heartbeat vs B's hostile claim vs the sender: one live row, owned right
+      const t4 = T(), iA4 = randomUUID(), iC4 = randomUUID(), iB4 = randomUUID();
+      const a4 = await regT(cA, iA4, t4, true);
+      const c4 = await regT(cC, iC4, t4, true);
+      const j4 = await proofsFor(t4);
+      await Promise.allSettled([
+        confirm(cC, { p_installation: iC4, p_device_secret: c4.device_secret, p_nonce: j4[0].data.n }),
+        regT(cA, iA4, t4, false, a4.device_secret),
+        regT(cB, iB4, t4, true),
+        q(`select * from claim_push_proofs(200)`),
+      ]);
+      const l4 = await liveOn(t4);
+      rec("confirm_push_token", "P4 concurrent proof answer, owner heartbeat, hostile claim and dispatch: at most one live row", l4.length <= 1 ? "PASS" : "FAIL", JSON.stringify(l4));
+
+      // P5 dispatch: a claim waiting for proof receives nothing (its own queued jobs skipped); the sender's proof job is
+      // dropped once the claim is withdrawn (forget) or the token changes
+      const t5 = T(), iA5 = randomUUID(), iB5 = randomUUID();
+      await regT(cA, iA5, t5, true);
+      const b5 = await regT(cB, iB5, t5, true);
+      await q(`insert into push_outbox (installation, profile_id, kind, notice_id, rev) values ($1,$2,'n',$3,1)`, [iB5, B, randomUUID()]);
+      const sent5 = (await q(`select * from claim_push_work(500)`)).filter((j) => j.token === t5);
+      const skipped = (await q(`select skip_reason from push_outbox where installation=$1`, [iB5]))[0]?.skip_reason;
+      await cB.rpc("forget_push_device", { p_installation: iB5, p_device_secret: b5.device_secret });
+      const after5 = await proofsFor(t5);
+      rec("claim_push_work", "P5 nothing of B's reaches the token while unproven (device_disabled); a withdrawn claim leaves no proof to send",
+        sent5.every((j) => j.data?.p !== B) && skipped === "device_disabled" && after5.length === 0 ? "PASS" : "FAIL", JSON.stringify({ sent: sent5.length, skipped, proofsLeft: after5.length }));
+
+      // P6 lifecycle: token refresh by the owner (no conflict) stays live; a claim whose conflict has gone (the owner's
+      // row disabled: DeviceNotRegistered) is enabled on its next registration; account deletion removes the row and its
+      // proofs (cascade)
+      const t6 = T(), t6b = T(), iA6 = randomUUID(), iB6 = randomUUID();
+      const a6 = await regT(cA, iA6, t6, true);
+      await regT(cA, iA6, t6b, false, a6.device_secret);                                   // FCM/APNs token refresh
+      const refreshed = await rowAt(iA6);
+      const t7 = T(), iA7 = randomUUID(), iB7 = randomUUID();
+      await regT(cA, iA7, t7, true);
+      const b7 = await regT(cB, iB7, t7, true);
+      await q(`update push_devices set disabled_at = now(), disabled_reason = 'device_not_registered' where installation=$1`, [iA7]);
+      await regT(cB, iB7, t7, false, b7.device_secret);
+      const freed = await rowAt(iB7);
+      await q(`delete from push_devices where installation=$1`, [iB6]).catch(() => {});
+      const regB6 = await regT(cB, iB6, t6b, true);
+      await q(`delete from push_devices where installation=$1`, [iB6]);
+      const orphan = (await q(`select count(*)::int n from push_token_proofs where installation=$1`, [iB6]))[0].n;
+      rec("register_push_device", "P6 token refresh keeps the owner live; a claim with no live conflict left is enabled; a deleted row leaves no proof",
+        refreshed.disabled_at === null && freed.disabled_at === null && regB6.proof === "pending" && orphan === 0 ? "PASS" : "FAIL",
+        JSON.stringify({ refreshed: refreshed.disabled_reason, freed: freed.disabled_reason, b6: regB6.proof, orphan }));
+
+    } catch (e) { rec("confirm_push_token", "P-801 proof checks", "FAIL", e.message); }
+  } else {
+    rec("confirm_push_token", "P-801 possession proof", "UNAVAILABLE", `function confirm_push_token is not in stage ${stage} (proposal stage: 080i9pp)`);
+  }
 }
 
 const out = { stage, pins: stage, at: new Date().toISOString(), results, summary: Object.fromEntries(["PASS", "FAIL", "UNAVAILABLE", "EXPECTED"].map((s) => [s, results.filter((r) => r.status === s).length])) };
