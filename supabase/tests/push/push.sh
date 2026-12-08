@@ -50,7 +50,7 @@ prep() { sender "select events || '/' || notice_jobs || '/' || chat_jobs || '/' 
 claim() { sender "select job_id || '|' || platform || '|' || coalesce(title, '-') || '|' || coalesce(body, '-') || '|' || data::text || '|' || ttl || '|' || coalesce(collapse, '-') || '|' || coalesce(badge::text, '-') from claim_push_work(100)"; }
 okall() { local js; js=$(q "select coalesce(jsonb_agg(jsonb_build_object('job', id, 'ok', true, 'ticket', 'T' || id)), '[]') from push_outbox where status = 'pending' and claimed_until > now()"); sender "select record_push_results('$js')" >/dev/null; }   # Expo accepted every claimed job
 jobs() { q "select coalesce(string_agg(kind || ':' || status || coalesce(':' || skip_reason, ''), ',' order by id), '-') from push_outbox where installation = '$1'${2:+ and $2}"; }
-book() { as "$1" "$S1" "select (book_at_desk('$2', $(at "$3" "$4"), $(at "$3" "$5"), gen_random_uuid())).booking_id" | tail -1; }
+book() { as "$1" "$S1" "select (t_book_at_desk('$2', $(at "$3" "$4"), $(at "$3" "$5"), gen_random_uuid())).booking_id" | tail -1; }
 at() { echo "(date_trunc('day', now() at time zone 'Asia/Beirut') + interval '$1 days' + time '$2') at time zone 'Asia/Beirut'"; }
 
 CLUB=$(q "select id from clubs where slug = 'batroun'")
@@ -369,7 +369,7 @@ expect "S1 push_sender can execute exactly the seven sender functions (every fun
 expect "S2 push_sender has no right on any table or view" "$(q "select count(*) from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'v', 'm', 'p')
    and (has_table_privilege('push_sender', c.oid, 'select') or has_table_privilege('push_sender', c.oid, 'insert') or has_table_privilege('push_sender', c.oid, 'update') or has_table_privilege('push_sender', c.oid, 'delete'))")" "0"
 match "S3 as push_sender: booking, cancellation, payment confirmation and refund calls are refused" \
-  "$(sender "select book_at_desk('$TEN1', now() + interval '2 days', now() + interval '2 days 1 hour', gen_random_uuid())")|$(sender "select cancel_booking('$B', true)")|$(sender "select confirm_payment(gen_random_uuid(), 'x', 1)")|$(sender "update bookings set status = 'cancelled'")|$(sender "select * from payments")" \
+  "$(sender "select t_book_at_desk('$TEN1', now() + interval '2 days', now() + interval '2 days 1 hour', gen_random_uuid())")|$(sender "select cancel_booking('$B', true)")|$(sender "select confirm_payment(gen_random_uuid(), 'x', 1)")|$(sender "update bookings set status = 'cancelled'")|$(sender "select * from payments")" \
   "ERR permission denied.*\|ERR permission denied.*\|ERR permission denied.*\|ERR permission denied.*\|ERR permission denied"
 expect "S4 the sender's functions never write a booking or money table (static, function bodies)" "$(q "select count(*) from pg_proc where proname in ('push_prepare','claim_push_work','record_push_results','push_receipts_due','record_push_receipts','push_maintenance','push_health')
    and prosrc ~* '(update|insert into|delete from)\s+(bookings|payments|credit_transactions|fee_charges|club_payouts|payment_attempts|refunds?)\M'")" "0"
@@ -398,7 +398,7 @@ lat() {  # <on|off>: p50/p95 of book_at_desk + cancel in ms, 40 rounds, one sess
     do \$\$ declare t timestamptz; d float8[] := '{}'; b uuid; i int; begin
       for i in 1..40 loop
         t := clock_timestamp();
-        select booking_id into b from book_at_desk('$TEN2', $(at 8 08:00) + make_interval(hours => (i % 14)), $(at 8 08:00) + make_interval(hours => (i % 14) + 1), gen_random_uuid());
+        select booking_id into b from t_book_at_desk('$TEN2', $(at 8 08:00) + make_interval(hours => (i % 14)), $(at 8 08:00) + make_interval(hours => (i % 14) + 1), gen_random_uuid());
         perform cancel_booking(b, false);
         d := d || extract(epoch from clock_timestamp() - t) * 1000;
       end loop;
@@ -434,7 +434,8 @@ prep >/dev/null
 c=$(claim | grep '"t": "n"')
 expect "L4 a notice whose own text names a person, club, court, time and amount: the alert says only the fixed words" \
   "$(echo "$c" | cut -d'|' -f3,4)" "MatchSlot|You have a booking update."
-expect "L4b nothing of that text is in the payload either" "$(echo "$c" | grep -ciE 'maya|haddad|batroun|tennis|18:00|usd|25')" "0"
+# words only: digits such as 25 or 18 occur inside ids by chance; L5 proves every payload value is an id, a number or the kind
+expect "L4b nothing of that text is in the payload either (names, club, court, currency)" "$(echo "$c" | grep -ciE 'maya|haddad|batroun|tennis|usd')" "0"
 L5=$(echo "$c" | cut -d'|' -f5)
 expect "L5 payload values are ids, revisions and the kind only (every value a uuid, an integer or a known kind)" \
   "$(q "select count(*) from jsonb_each_text('$L5'::jsonb) e where not (e.value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' or e.value ~ '^[0-9]+$' or e.value in ('n', 'booking_changed'))")" "0"
@@ -455,6 +456,27 @@ q "insert into notice_read_audit (notice_id, profile_id, via) values (gen_random
 q "insert into account_deletions (subject_id, requested_via) values ('$P2', 'app')" >/dev/null
 expect "D1 closing starts: the account's devices, queued pushes and read provenance are gone at once" "$(q "select count(*) from push_devices where profile_id = '$P2'")|$(q "select count(*) from push_outbox where profile_id = '$P2'")|$(q "select count(*) from notice_read_audit where profile_id = '$P2'")" "0|0|0"
 expect "D2 a closing account cannot register again" "$(reg $P2 $S3 $I3 "$TOK3")" "ERR forbidden"
+
+echo "== retention (WS24 R24-1, R24-2): push_maintenance prunes spent challenges and what a closing account still has"
+q "delete from push_devices where profile_id = '$P1'" >/dev/null; reg $P1 $S1 $I1 "$TOK1" ios >/dev/null
+q "insert into push_token_challenges (installation, profile_id, token, nonce, created_at, expires_at)
+   select '$I1'::uuid, '$P1'::uuid, '$TOK1', repeat('a', 64), now() - interval '2 days', now() - interval '2 days' + interval '10 minutes' union all
+   select '$I1'::uuid, '$P1'::uuid, '$TOK1', repeat('b', 64), now() - interval '5 minutes', now() + interval '5 minutes'" >/dev/null
+m=$(q "select push_maintenance()")
+expect "M1 a challenge older than a day is pruned, a fresh one is kept (R24-1)" \
+  "$(q "select count(*) filter (where nonce = repeat('a', 64)) || '/' || count(*) filter (where nonce = repeat('b', 64)) from push_token_challenges where installation = '$I1'")|$(echo "$m" | grep -o '"challenges": [0-9]*')" '0/1|"challenges": 1'
+# a device row left behind by a closing account (the immediate removal at closing is best effort): put back by the owner
+q "alter table push_devices disable trigger closed_account_lockout" >/dev/null
+q "insert into push_devices (installation, profile_id, binding_id, token, platform, build, session_id, secret_hash, last_seen, owner_since, token_proven)
+   select gen_random_uuid(), '$P2', gen_random_uuid(), 'ExponentPushToken[left-behind-closing-dd]', 'ios', '0.8.0', '$S3', sha256('x'), now(), now(), true" >/dev/null
+q "alter table push_devices enable trigger closed_account_lockout" >/dev/null
+left=$(q "select count(*) from push_devices where profile_id = '$P2'")
+q "insert into notice_read_audit (notice_id, profile_id, via) values (gen_random_uuid(), '$P2', 'web-bell')" >/dev/null
+m=$(q "select push_maintenance()")
+expect "M2 the next maintenance removes a closing account's leftover device and read provenance (R24-2)" \
+  "$left|$(q "select count(*) from push_devices where profile_id = '$P2'")/$(q "select count(*) from notice_read_audit where profile_id = '$P2'")" "1|0/0"
+expect "M3 an account that is not closing keeps its device" \
+  "$(q "select count(*) from push_devices where profile_id = '$P1'")" "1"
 
 echo
 [ $status = 0 ] && echo "PASSED $n of $n" || echo "FAILED (see above)"

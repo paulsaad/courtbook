@@ -1,5 +1,6 @@
 -- Reverse of 0135: register_push_device and claim_push_work as they were (catalogue of a database at 0134, byte for
--- byte), confirm_push_token, the challenge table and the outbox column dropped, the outbox checks as before. Any
+-- byte), push_maintenance as 0124 defined it (9 Dec, R24), confirm_push_token, the challenge table and the outbox
+-- column dropped, the outbox checks as before. Any
 -- unproven installation is removed with its queued work (it never received anything), and pending challenge jobs go.
 delete from push_outbox where kind = 'v';
 delete from push_devices where not token_proven;
@@ -9,6 +10,29 @@ alter table push_outbox drop constraint push_outbox_kind_check;
 alter table push_outbox drop column challenge;
 alter table push_outbox add constraint push_outbox_kind_check check (kind = any (array['n'::text, 'c'::text, 'r'::text]));
 alter table push_outbox add constraint push_outbox_check check ((((kind = 'n'::text) and (notice_id is not null) and (rev is not null)) or ((kind = 'c'::text) and (match_id is not null) and (seq is not null)) or ((kind = 'r'::text) and (g is not null))));
+-- push_maintenance as 0124 defined it (catalogue of a database at 0134, byte for byte), same grants
+CREATE OR REPLACE FUNCTION public.push_maintenance()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+ SET lock_timeout TO '1s'
+AS $function$
+declare a int; b int; c int; e int;
+begin
+  delete from push_outbox where id in (select id from push_outbox where created_at < now() - interval '7 days' limit 5000);
+  get diagnostics a = row_count;
+  delete from notice_read_audit where id in (select id from notice_read_audit where read_at < now() - interval '30 days' limit 5000);
+  get diagnostics b = row_count;
+  delete from push_devices where installation in (select installation from push_devices where last_seen < now() - interval '90 days' limit 1000);
+  get diagnostics c = row_count;
+  delete from push_events where id in (select id from push_events where at < now() - interval '1 day' limit 5000);   -- never consumed (sender off)
+  get diagnostics e = row_count;
+  return jsonb_build_object('outbox', a, 'audit', b, 'devices', c, 'events', e);
+end $function$;
+revoke all on function public.push_maintenance() from public, anon, authenticated;
+grant execute on function public.push_maintenance() to push_sender, service_role;
+
 drop table push_token_challenges;
 CREATE OR REPLACE FUNCTION public.register_push_device(p_installation uuid, p_token text, p_platform text, p_build text, p_rotate boolean DEFAULT false, p_current_secret text DEFAULT NULL::text)
  RETURNS jsonb

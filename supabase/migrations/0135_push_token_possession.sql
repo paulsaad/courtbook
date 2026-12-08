@@ -297,3 +297,38 @@ begin
 end $function$;
 revoke all on function public.confirm_push_token(uuid, text, text) from public, anon;
 grant execute on function public.confirm_push_token(uuid, text, text) to authenticated, service_role;
+
+-- ------------------------------------------------------------------ retention (WS24 R24-1, R24-2; 9 Dec)
+-- push_maintenance (0124), which the deletion-retry schedule runs whether or not push is activated, also:
+--   R24-1 prunes possession challenges older than a day (they are spent after 10 minutes; before, they stayed for as
+--         long as the device lived), and
+--   R24-2 removes the devices (cascading to their outbox rows and challenges) and the read provenance of any account
+--         whose closure has started or finished. push_forget_closing does this at once when an account starts
+--         closing, but best effort (it swallows a lock timeout so that the closure never fails because of push).
+-- Batched like the rest. Same signature, owner, grants; two more counts in the answer (callers read it as a map).
+create or replace function push_maintenance() returns jsonb
+language plpgsql security definer set search_path = public set lock_timeout = '1s' as $$
+declare a int; b int; c int; e int; f int; g int; h int;
+begin
+  delete from push_outbox where id in (select id from push_outbox where created_at < now() - interval '7 days' limit 5000);
+  get diagnostics a = row_count;
+  delete from notice_read_audit where id in (select id from notice_read_audit where read_at < now() - interval '30 days' limit 5000);
+  get diagnostics b = row_count;
+  delete from push_devices where installation in (select installation from push_devices where last_seen < now() - interval '90 days' limit 1000);
+  get diagnostics c = row_count;
+  delete from push_events where id in (select id from push_events where at < now() - interval '1 day' limit 5000);   -- never consumed (sender off)
+  get diagnostics e = row_count;
+  delete from push_token_challenges where id in (select id from push_token_challenges where created_at < now() - interval '1 day' limit 5000);
+  get diagnostics f = row_count;
+  delete from push_devices where installation in (
+    select d.installation from push_devices d
+     where exists (select 1 from account_deletions x where x.subject_id = d.profile_id and x.status <> 'cancelled') limit 1000);
+  get diagnostics g = row_count;
+  delete from notice_read_audit where id in (
+    select r.id from notice_read_audit r
+     where exists (select 1 from account_deletions x where x.subject_id = r.profile_id and x.status <> 'cancelled') limit 5000);
+  get diagnostics h = row_count;
+  return jsonb_build_object('outbox', a, 'audit', b, 'devices', c, 'events', e, 'challenges', f, 'closing_devices', g, 'closing_audit', h);
+end $$;
+revoke all on function push_maintenance() from public, anon, authenticated;
+grant execute on function push_maintenance() to push_sender, service_role;
