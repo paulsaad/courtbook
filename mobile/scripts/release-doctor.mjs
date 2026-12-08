@@ -59,7 +59,18 @@ if (cfg) {
 
 // --- configuration and dependencies
 const fb = run("node", ["scripts/check-firebase.mjs", "--profile", profile, "--json"]);
-try { const r = JSON.parse(fb.out.trim().split("\n").pop()); add("android push config (Firebase isolation)", r.result, r.checks.filter((c) => c.status !== "PASS").map((c) => `${c.id} ${c.message}`).join("; ") || "PASS"); }
+try {
+  const r = JSON.parse(fb.out.trim().split("\n").pop());
+  // WS14 (overnight 7→8 Dec): a Firebase file that lives in EAS (reported set by Paul) is not visible to a local check;
+  // the row then says so instead of asking for configuration already done.
+  const reqs = JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8"));
+  const reported = new Set(((reqs.external ?? {}).items ?? []).filter((x) => x.provenance === "reported-by-paul").map((x) => x.id));
+  const msgs = r.checks.filter((c) => c.status !== "PASS").map((c) =>
+    /is not set\. Add/.test(c.message) && reported.has(`firebase-android-${profile === "staging" ? "staging" : "live"}-file`)
+      ? `${c.id} the file variable is set in EAS (reported by Paul, row below); a local check cannot see it. It is validated when an authorized build runs`
+      : `${c.id} ${c.message}`);
+  add("android push config (Firebase isolation)", r.result, msgs.join("; ") || "PASS");
+}
 catch { add("android push config", "FAIL", fb.out.slice(-400)); }
 const pkg = JSON.parse(fs.readFileSync(path.join(mobile, "package.json"), "utf8"));
 const bundled = JSON.parse(fs.readFileSync(path.join(mobile, "node_modules/expo/bundledNativeModules.json"), "utf8"));

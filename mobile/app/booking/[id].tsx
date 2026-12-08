@@ -25,7 +25,7 @@ import { durationLabel } from "../../lib/courts";
 import { useCancellation } from "../../lib/cancel";
 import { ClubContactAction } from "../../components/ClubContactAction";
 import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
-import { feeCancelNote, feeLine } from "../../lib/feePayment";
+import { UNVERIFIED_RECOVERY, feeCancelNote, feeLine } from "../../lib/feePayment";
 import { color, font, radius, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { APP_NAME } from "../../lib/brand";
@@ -39,7 +39,7 @@ import { bookingCancelRow } from "../../lib/cancellationText";
  */
 export default function Booking() {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
-  const p = useLocalSearchParams<{ id: string; new?: string; seen?: string }>();
+  const p = useLocalSearchParams<{ id: string; new?: string; seen?: string; unverified?: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const q = useBooking(signedIn ? p.id : undefined);
@@ -98,7 +98,9 @@ export default function Booking() {
   const freeCancel = b.status === "confirmed" && free;
   const upcoming = b.status === "confirmed" && Date.parse(b.end_at) > Date.now();
   const cutoffLabel = formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm");
-  const isNew = p.new === "1" && b.status === "confirmed";
+  // WS3: recovered after a lost answer, but not matched to what the player chose: no Pay, no "booked" moment from here
+  const unverified = p.unverified === "1";
+  const isNew = p.new === "1" && b.status === "confirmed" && !unverified;
   const price = Number(b.price_usd ?? 0);
   // The price on the club page when the player tapped Reserve (passed by the club page). The booking keeps the
   // database's price; if a club changed its prices in between, the player is told here, on the confirmation, with
@@ -209,8 +211,12 @@ export default function Booking() {
         <Text style={cancel.phase === "idle" ? styles.problem : styles.pending} accessibilityRole="alert" accessibilityLiveRegion="polite">{cancel.problem}</Text>
       )}
 
+      {unverified && (
+        <Text style={styles.problem} accessibilityRole="alert" testID="booking-unverified">{UNVERIFIED_RECOVERY}</Text>
+      )}
+
       <View style={styles.actions}>
-        {feeOnly && b.status === "pending" && (
+        {feeOnly && b.status === "pending" && !unverified && (
           <Button label="Pay booking fee" testID="booking-pay" onPress={() => router.push({ pathname: "/pay/[id]", params: { id: b.id } })} />
         )}
         {isNew && <Button label="See it in Bookings" onPress={() => router.dismissTo("/bookings")} />}

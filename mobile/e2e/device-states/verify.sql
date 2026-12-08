@@ -33,6 +33,11 @@ begin
     if exists (select 1 from payment_attempts a join payments p on p.id = a.payment_id where p.profile_id = DB and a.status in ('starting', 'open')) then
       raise exception 'payment-uncertain: an attempt is still open'; end if;
   end if;
+  if 'same-payment' = any(s) then
+    select b.status, b.hold_expires_at > now() as live, a.status as att, a.end_reason into r
+      from bookings b join payments p on p.booking_id = b.id join payment_attempts a on a.payment_id = p.id where b.client_token = 'de00f005-0000-4000-8000-00000000f005';
+    if r is null or r.status <> 'pending' or not r.live or r.att <> 'expired' or r.end_reason <> 'unknown_timeout' then raise exception 'same-payment: %', r; end if;
+  end if;
   if 'refund' = any(s) then
     select string_agg(p.status::text, ',' order by b.client_token) into r from bookings b join payments p on p.booking_id = b.id where b.client_token in ('de00f003-0000-4000-8000-00000000f003', 'de00f004-0000-4000-8000-00000000f004');
     if r.string_agg is distinct from 'refund_due,refunded' then raise exception 'refund: payments %, want refund_due,refunded', r.string_agg; end if;

@@ -121,6 +121,7 @@ export default function Club() {
       const next = afterReserve(status);
       if (next === "booking-new") haptic.success();
       if (next === "pay") router.replace({ pathname: "/pay/[id]", params: { id: bookingId } });
+      else if (next === "booking-unverified") router.replace({ pathname: "/booking/[id]", params: { id: bookingId, unverified: "1" } });
       else {
         const seen = seenPrice.current != null ? { seen: String(seenPrice.current) } : {};
         router.replace({ pathname: "/booking/[id]", params: next === "booking-new" ? { id: bookingId, new: "1", ...seen } : { id: bookingId } });
@@ -255,7 +256,8 @@ export default function Club() {
   async function submitChecked(sel: Selection, who: string) {
     checking.current = true;
     try {
-      if (mode.data && mode.data !== "at_desk") {
+      // pay-at-club and a $0 fee take no money in the app: never refused (0132 rule P); the server checks again anyway
+      if (mode.data && mode.data !== "at_desk" && sel.fee !== 0) {
         const other = await paymentBlock(who);
         if (latestUser.current !== who) return;
         if (other.kind === "unknown") { setDetailsProblem(UNRESOLVED_UNKNOWN); return; }

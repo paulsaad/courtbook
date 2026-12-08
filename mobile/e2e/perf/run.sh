@@ -9,6 +9,12 @@ PSQL=${PSQL:-"sudo -u postgres psql"}
 bash e2e/db/build.sh "$stage" || exit 2
 for f in e2e/journeys/seed.sql e2e/journeys/seed-games.sql e2e/journeys/seed-load.sql; do $PSQL -q -d courtbook_api -f "$f" >/dev/null || { echo "seed failed: $f"; exit 2; }; done
 $PSQL -q -d courtbook_api -v clubs="$clubs" -f e2e/perf/seed-perf.sql >/dev/null || { echo "seed failed: perf"; exit 2; }
+# WS12 (overnight 7→8 Dec): PERF_DELAY_MS adds that latency to EVERY request through the local fault proxy (a slow
+# network), so request counts, duplicates and time to usable can be compared with a run without it.
+if [ -n "${PERF_DELAY_MS:-}" ]; then
+  api=$(grep -E '^API_URL=' /tmp/courtbook-api/env 2>/dev/null | cut -d= -f2-); api=${api:-http://127.0.0.1:54329}
+  curl -s -X POST "$api/__fault" -d "{\"match\":\"/\",\"mode\":\"delay\",\"ms\":$PERF_DELAY_MS,\"count\":100000000}" >/dev/null && echo "latency: +${PERF_DELAY_MS} ms on every request"
+fi
 rm -f "e2e/journeys/out/perf-$label-$clubs.json"; rc=0
 n=$(grep -c '^  \["' e2e/perf/perf.journey.tsx)
 # PERF_SET="1 2 nav": only those (screen indexes, nav, switch); default every screen, nav and switch

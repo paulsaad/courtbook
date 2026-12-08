@@ -190,7 +190,7 @@ export type Lookup =
  * never read "absent" for another account's attempt; row-level security still applies on top.
  */
 /** What the recovered booking must be: the reservation this token was sent for, at the amounts the player accepted. */
-export type Expect = { clubId: string; start: string; end: string; quote: Quote | null };
+export type Expect = { clubId: string; courtId?: string | null; start: string; end: string; quote: Quote | null };
 
 export async function findByToken(token: string, auth: { userId: string; token: string }, expect?: Expect): Promise<Lookup> {
   // M1: through my_booking_by_token (own bookings only, server-filtered), sent with THIS account's token; the answer's
@@ -222,8 +222,17 @@ export async function findByToken(token: string, auth: { userId: string; token: 
 }
 
 const cents = (n: number | null | undefined) => (n == null ? null : Math.round(n * 100));
-export function matchesExpect(b: { club_id: string; start_at: string; end_at: string; price_usd: number | null; fee_usd: number | null }, e: Expect): boolean {
+export function matchesExpect(b: { club_id: string; court_id?: string | null; start_at: string; end_at: string; price_usd: number | null; fee_usd: number | null; club?: { payment_mode: string | null } }, e: Expect): boolean {
   if (b.club_id !== e.clubId || Date.parse(b.start_at) !== Date.parse(e.start) || Date.parse(b.end_at) !== Date.parse(e.end)) return false;
+  // WS3 (overnight 7→8 Dec): the same club, times and price on ANOTHER court is another booking. The court chosen is
+  // always known to the app (the attempt and the quote carry it); a booking without one, or on another, is not verified.
+  const court = e.courtId ?? e.quote?.court_id ?? null;
+  if (court !== null && b.court_id !== court) return false;
   if (!e.quote) return true;
-  return cents(b.price_usd) === cents(e.quote.court_price) && (cents(b.fee_usd) ?? 0) === cents(e.quote.platform_fee);
+  if (e.quote.court_id !== court) return false;
+  // the payment model the player accepted; a club that changed its model since is not the reservation accepted
+  if (b.club && b.club.payment_mode != null && b.club.payment_mode !== e.quote.payment_mode) return false;
+  const price = cents(b.price_usd), fee = cents(b.fee_usd) ?? 0;
+  if (price === null || price < 0 || fee < 0) return false;
+  return price === cents(e.quote.court_price) && fee === cents(e.quote.platform_fee);
 }

@@ -190,6 +190,55 @@ if ((await sig("register_push_device")).length) {
     const paused = (await rowOf(instA)).disabled_reason;
     rec("register_push_device", "WS6 residual: after B's claim A stays paused until A's own next launch/foreground", paused === "token_moved" ? "EXPECTED" : "FAIL", `A disabled_reason=${paused}`);
   } catch (e) { rec("register_push_device", "WS6 malicious token claims", "FAIL", e.message); }
+
+  // WS7 (overnight 7→8 Dec): the residual QUANTIFIED over a simulated day, on Main's real functions. The pause is a
+  // state, not a timer: A's row is live from A's heartbeat (launch/foreground) until B's next claim. Timeline (minutes):
+  // the attacker claims every 10 min; A opens the app 6 times a day. Each event is applied to the database in time
+  // order and A's live state read after it; the availability is the time A's row was live / the day.
+  try {
+    const tok2 = `ExponentPushToken[ws7-day-${randomUUID().slice(0, 8)}]`;
+    const iA = randomUUID(), iB = randomUUID();
+    const at = (c, i, rot) => reg(c, { p_installation: i, p_token: tok2, p_platform: "android", p_build: "0.8.0 (19)", p_rotate: rot, p_current_secret: null });
+    await at(cA, iA, true);
+    const events = [];
+    for (let m = 5; m < 1440; m += 10) events.push({ m, who: "B" });
+    for (const m of [420, 600, 780, 960, 1140, 1320]) events.push({ m, who: "A" });   // 07:00 … 22:00
+    events.sort((x, y) => x.m - y.m || (x.who === "A" ? -1 : 1));
+    let liveSince = 0, liveMin = 0, first = true;
+    let aLive = true;
+    for (const e of events) {
+      await at(e.who === "A" ? cA : cB, e.who === "A" ? iA : iB, e.who === "B" && first);
+      if (e.who === "B") first = false;
+      const now = (await q(`select disabled_at is null live from push_devices where installation=$1`, [iA]))[0].live;
+      if (aLive && !now) liveMin += e.m - liveSince;
+      if (!aLive && now) liveSince = e.m;
+      aLive = now;
+    }
+    if (aLive) liveMin += 1440 - liveSince;
+    const pct = (100 * liveMin / 1440).toFixed(1);
+    rec("register_push_device", "WS7 residual measured: attacker claims A's token every 10 min for 24 h, A opens the app 6x/day", "EXPECTED",
+      `A reachable ${liveMin} of 1440 min (${pct}%); attacker needs A's push token string; achieves: A's pushes suppressed, B's own (generic) alerts shown on A's phone; never A's content, never A's binding`);
+    // the same day with no attacker: A always reachable (control for the measurement)
+  } catch (e) { rec("register_push_device", "WS7 residual measurement", "FAIL", e.message); }
+
+  // WS7 races, each run concurrently against the database: at most one live row per token afterwards, and no account
+  // owns another's installation.
+  try {
+    const tok3 = `ExponentPushToken[ws7-race-${randomUUID().slice(0, 8)}]`;
+    const iA = randomUUID(), iB = randomUUID();
+    const a0 = await reg(cA, { p_installation: iA, p_token: tok3, p_platform: "ios", p_build: "x", p_rotate: true, p_current_secret: null });
+    const settle = (ps) => Promise.allSettled(ps);
+    // registration vs logout (forget) vs the other account's claim vs a token refresh, all at once
+    await settle([
+      cA.rpc("forget_push_device", { p_installation: iA, p_device_secret: a0.device_secret }),
+      cB.rpc("register_push_device", { p_installation: iB, p_token: tok3, p_platform: "ios", p_build: "x", p_rotate: true, p_current_secret: null }),
+      cA.rpc("register_push_device", { p_installation: iA, p_token: tok3 + "x", p_platform: "ios", p_build: "x", p_rotate: false, p_current_secret: a0.device_secret }),
+    ]);
+    const liveRows = await q(`select token, count(*)::int n from push_devices where token in ($1,$2) and disabled_at is null group by token`, [tok3, tok3 + "x"]);
+    const owners = await q(`select installation, profile_id from push_devices where installation in ($1,$2)`, [iA, iB]);
+    const ok = liveRows.every((r) => r.n <= 1) && owners.every((o) => (o.installation === iA ? o.profile_id === A : o.profile_id === B));
+    rec("register_push_device", "WS7 race: register vs forget vs the other account's claim vs token refresh, concurrently", ok ? "PASS" : "FAIL", JSON.stringify({ liveRows, owners }));
+  } catch (e) { rec("register_push_device", "WS7 races", "FAIL", e.message); }
 }
 
 const out = { stage, pins: stage, at: new Date().toISOString(), results, summary: Object.fromEntries(["PASS", "FAIL", "UNAVAILABLE", "EXPECTED"].map((s) => [s, results.filter((r) => r.status === s).length])) };

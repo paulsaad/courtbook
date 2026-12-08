@@ -36,6 +36,8 @@ export class OwnerReadError extends Error {
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+/** WS3: identifiers from the server are UUIDs; anything else is a malformed answer. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function call<A extends Record<string, unknown>>(rpc: Call<A>, fn: string, args: A): Promise<unknown> {
   const { data, error } = await rpc(args);
@@ -125,6 +127,8 @@ function unique<T extends { id: string }>(rows: T[], fn: string): T[] {
 export type MyBooking = {
   id: string; club_id: string; status: string; start_at: string; end_at: string; price_usd: number | null; fee_usd: number | null;
   hold_expires_at?: string | null;
+  /** WS3: the court, so a recovered booking is matched to the COURT chosen, not only the club */
+  court_id?: string | null;
   club: { name: string; slug: string; timezone: string; cancel_cutoff_hours: number; location_url: string | null; payment_mode: string | null; lat?: number | string | null; lng?: number | string | null };
   court: { name: string; sport: string } | null;
 };
@@ -137,9 +141,11 @@ export async function fetchMyBooking(rpc: Call<{ p_booking: string }>, userId: s
   const r = owned(row, "player_id", userId, fn);
   // status: any non-empty word (actions are offered only for exact known statuses, so a new one shows no action)
   if (str(r.id) !== bookingId || !str(r.status) || !str(r.club_id)) bad(fn);
+  if (r.court_id != null && !(typeof r.court_id === "string" && UUID.test(r.court_id))) bad(fn);
   const { start, end } = span(r, fn);
   return {
     id: bookingId, club_id: String(r.club_id), status: String(r.status), start_at: start, end_at: end,
+    court_id: (r.court_id as string | null | undefined) ?? null,
     hold_expires_at: optionalTime(r.hold_expires_at, fn),
     price_usd: money(r.price_usd, fn), fee_usd: money(r.fee_usd, fn),
     club: {
@@ -216,7 +222,7 @@ export async function fetchMyBookingByToken(rpc: Call<{ p_token: string }>, user
   const row = oneRow(await call(rpc, fn, { p_token: token }), fn);
   if (row == null) return null;
   const r = owned(row, "player_id", userId, fn);
-  if (!str(r.id) || !str(r.status)) bad(fn);
+  if (!str(r.id) || !UUID.test(String(r.id)) || !str(r.status)) bad(fn);
   return { id: String(r.id), status: String(r.status) };
 }
 

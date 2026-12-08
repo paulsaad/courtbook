@@ -69,9 +69,9 @@ function world() {
 }
 
 const sel = (key = "court|16:30|90", clubId = "club"): Selection => ({
-  key, mode: "at_desk", clubId, clubName: "Batroun Padel", timezone: "Asia/Beirut", courtId: "court", courtName: "Padel 1",
+  key, mode: "at_desk", clubId, clubName: "Batroun Padel", timezone: "Asia/Beirut", courtId: "c0000000-0000-4000-8000-00000000c0c0", courtName: "Padel 1",
   date: "2026-11-15", start: "2026-11-15T14:30:00.000Z", minutes: 90, price: 45,
-  quote: { v: 1, court_id: "court", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z", payment_mode: "at_desk", currency: "USD",
+  quote: { v: 1, court_id: "c0000000-0000-4000-8000-00000000c0c0", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z", payment_mode: "at_desk", currency: "USD",
     court_price: 45, platform_fee: 0, online_amount: 0, at_club_amount: 45, total: 45 },
 });
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
@@ -664,7 +664,7 @@ describe("review of #197 (round 3): one ownership invariant across every asynchr
     const a = s.submit(sel(), "u1");
     await settle();
     // B has an unresolved attempt of its own, and its lookup is in flight
-    w.disk.set(storageKey("u2"), JSON.stringify({ v: 1, userId: "u2", sel: sel("b|1|60"), token: "tok-b", mode: "at_desk", clubId: "club", courtId: "court", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T15:30:00.000Z", quietAfter: 0 }));
+    w.disk.set(storageKey("u2"), JSON.stringify({ v: 1, userId: "u2", sel: sel("b|1|60"), token: "tok-b", mode: "at_desk", clubId: "club", courtId: "c0000000-0000-4000-8000-00000000c0c0", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T15:30:00.000Z", quietAfter: 0 }));
     w.onLookup(() => new Promise<Lookup>(() => {}));
     await s.setUser("u2");
     await settle();
@@ -719,7 +719,7 @@ describe("review of #197 (round 3): one ownership invariant across every asynchr
     let calls = 0;
     // the first read takes its value now and answers late (a slow keychain)
     w.deps.storage.getItem = async (k) => { const v = await read(k); if (++calls === 1) await new Promise<void>((r) => { release = r; }); return v; };
-    w.disk.set(storageKey("u1"), JSON.stringify({ v: 1, userId: "u1", sel: sel(), token: "old", mode: "at_desk", clubId: "club", courtId: "court", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T16:00:00.000Z", quietAfter: 0 }));
+    w.disk.set(storageKey("u1"), JSON.stringify({ v: 1, userId: "u1", sel: sel(), token: "old", mode: "at_desk", clubId: "club", courtId: "c0000000-0000-4000-8000-00000000c0c0", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T16:00:00.000Z", quietAfter: 0 }));
     const s = w.store();
     void s.setUser("u1");                  // read #1 held
     await settle();
@@ -801,7 +801,7 @@ describe("review of #197 (round 4): recovery reads are the owner's own", () => {
 });
 
 describe("P0 price acceptance (Main's 0130): the database refused because the price changed", () => {
-  const Q = (court_price: number, fee = 0): Quote => ({ v: 1, court_id: "court", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z",
+  const Q = (court_price: number, fee = 0): Quote => ({ v: 1, court_id: "c0000000-0000-4000-8000-00000000c0c0", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z",
     payment_mode: fee ? "fee_online" : "at_desk", currency: "USD", court_price, platform_fee: fee, online_amount: fee, at_club_amount: court_price, total: court_price + fee });
   test("the accepted quote travels with the attempt (and is stored with it); a refusal ends it with nothing pending and the new quote named", async () => {
     const w = world();

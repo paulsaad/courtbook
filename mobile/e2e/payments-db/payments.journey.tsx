@@ -476,7 +476,7 @@ when("0132")("P-21 P0 payment uncertainty: the provider's final 'expired' after 
   for (const bad of [{ v: 1 }, { v: 2, state: "clear" }, { v: 1, state: "active" }, [], null, "clear"]) {
     expect(await paymentBlock(F1, null, async () => ({ data: bad, error: null }))).toEqual({ kind: "unknown" });
   }
-  expect(await paymentBlock(F1, null, async () => ({ data: null, error: { code: "PGRST202" } }))).toEqual({ kind: "server_rules" });
+  expect(await paymentBlock(F1, null, async () => ({ data: null, error: { code: "PGRST202" } }))).toEqual({ kind: "unknown" });
 });
 
 when("0132")("P-22 P0 a new hold and a payment start at the same moment (two taps, two phones): never an open attempt on one booking AND a live hold on another", async () => {
@@ -520,7 +520,7 @@ when("0132")("P-23 P0 the SAME payment: attempt 1 timed out by CourtBook (hold s
   expect(again.kind).not.toBe("redirect");                                                                 // nothing more to pay
 });
 
-unless("0132")("PM-1 Main's final rules (#338 S25–S28, no my_payment_state): attempt 1 timed out by CourtBook with the hold still waiting → the app offers NO second attempt; another court can be reserved; the late success is recorded once, owed back", async () => {
+unless("0132")("PM-1 a server WITHOUT 0132 (#355): attempt 1 timed out by CourtBook with the hold still waiting → the app offers NO second attempt and starts nothing that takes money (fail closed, P0-B); the late success is recorded once", async () => {
   const c = app(phone()); signIn(F5);
   const [start, end] = at(9, 21);
   const r = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(4), start, end }, { auth: { token: token(F5) } });
@@ -528,17 +528,133 @@ unless("0132")("PM-1 Main's final rules (#338 S25–S28, no my_payment_state): a
   const h = r.value as { bookingId: string; paymentId: string };
   const att1 = attemptOf(((await c.start(F5, h.bookingId, h.paymentId)) as { url: string }).url);
   await admin().rpc("record_attempt_result", { p_attempt: att1, p_result: "unknown_timeout" });
-  expect(await paymentBlock(F5, h.paymentId)).toEqual({ kind: "server_rules" });
+  expect(await paymentBlock(F5, h.paymentId)).toEqual({ kind: "unknown" });
   const v = payView(state(await c.check(F5, h.paymentId))!, { holdLeftMs: 300_000, online: true, busy: false });
   console.log(`PM-1 server state after the timeout, hold waiting: ${JSON.stringify(state(await c.check(F5, h.paymentId)))}`);
   expect(v.primary).not.toBe("pay");                                         // never a second attempt while attempt 1 is unknown
-  // another court and time: allowed (Main: an unrelated reservation is never blocked)
-  const [s2, e2] = at(9, 18);
-  expect((await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(3), start: s2, end: e2 }, { auth: { token: token(F5) } })).kind).toBe("reserved");
   // the late success of attempt 1: the sweep no longer asks about a closed attempt (Main: attempts_to_check lists
   // starting/open only); the provider's report finds it (reconciliation, #338 S27): recorded once
   gw.pay(att1);
   await sweep();
   await reconcile(); await reconcile();
   expect((await charges(h.paymentId)).length).toBe(1);
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Overnight 7→8 Dec (WS1). Every entry point that could start a SECOND charge on one unresolved logical payment, against
+// Main's real 0132 (#357) and the website's real start flow (server.ts runs src/lib/payments/startFlow.ts). Hiding the
+// button is not the protection: each entry point below bypasses the app's view on purpose.
+const Fx = (n: number) => `f${n}000000-0000-4000-8000-0000000000f${n}`;
+const E = (n: number) => `e${n}000000-0000-4000-8000-0000000000e${n}`;
+const providerCharges = (att: string) => (gw as unknown as { pages: Map<string, { charges: unknown[] }> }).pages.get(att)?.charges.length ?? 0;
+const noNewPage = (r: { kind: string; url?: string }, att1: string) => r.kind !== "redirect" || attemptOf(r.url!) === att1;
+
+when("0132")("P0A-1 the provider took the money but its answer was lost; CourtBook's wait ended with the hold live → a second attempt is refused from the same phone, after a restart with cleared storage, from a second phone, through the website's start flow and by a direct API call; the late success confirms: ONE provider charge, ONE kept", async () => {
+  const W = Fx(6); signIn(W);
+  const s1 = phone(), c1 = app(s1);
+  const h = await hold(W, { court: 1, day: 12, hh: 9 });
+  const att1 = attemptOf(((await c1.start(W, h.bookingId, h.paymentId)) as { url: string }).url);
+  gw.pay(att1); gw.statusFailFor.add(att1);                                       // charged at the provider; every status answer lost
+  await admin().rpc("record_attempt_result", { p_attempt: att1, p_result: "unknown_timeout" });   // the local wait expired
+  expect(await booking(h.bookingId)).toBe("pending");
+  // the view the server's status gives: Check only
+  expect(payView(state(await c1.check(W, h.paymentId))!, { holdLeftMs: 300_000, online: true, busy: false }).primary).toBe("check");
+  // (5) the same phone, a forced start with its stored key
+  expect(noNewPage(await c1.start(W, h.bookingId, h.paymentId) as never, att1)).toBe(true);
+  // (6) the app restarted after its storage was cleared (or reinstalled): a new request key
+  expect(noNewPage(await app(phone()).start(W, h.bookingId, h.paymentId) as never, att1)).toBe(true);
+  // (7) a second phone of the same player
+  expect(noNewPage(await app(phone()).start(W, h.bookingId, h.paymentId) as never, att1)).toBe(true);
+  // (8) the website's /api/pay/start runs the same startFeePayment as the app's route: a raw request with a new key
+  const web = await paymentPost("/api/native/pay/start", { paymentId: h.paymentId, requestKey: randomUUID() }, token(W));
+  expect(JSON.stringify(web)).toMatch(/other_payment_unresolved/);
+  // (8b) a direct API call
+  expect((await asUser(W).rpc("start_payment_attempt", { p_payment: h.paymentId, p_request: randomUUID() })).error?.message).toBe("other_payment_unresolved");
+  // and a new online hold elsewhere (rule P)
+  const [s2, e2] = at(12, 14);
+  expect(await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: COURT(2), start: s2, end: e2 }, { auth: { token: token(W) } }))
+    .toMatchObject({ kind: "refused", failure: { reason: "other_payment_unresolved" } });
+  expect((await attempts(h.paymentId)).length).toBe(1);
+  // (9) the provider's answer arrives late
+  gw.statusFailFor.delete(att1);
+  await callback(att1); await callback(att1);
+  expect(await booking(h.bookingId)).toBe("confirmed");
+  expect((await charges(h.paymentId)).map((x) => x.disposition)).toEqual(["kept"]);
+  expect(providerCharges(att1)).toBe(1);
+  expect((await attempts(h.paymentId)).length).toBe(1);
+  expect(state(await app(phone()).check(W, h.paymentId))?.state).toBe("confirmed");   // every phone converges
+});
+
+when("0132")("P0A-2 the same, but the provider answers only after the hold ended: no attempt anywhere; the booking is never revived; the late money is recorded once and owed back; the app says the court was released, never 'confirmed', never a refund as done", async () => {
+  const W = Fx(7); signIn(W);
+  const c1 = app(phone());
+  const h = await hold(W, { court: 2, day: 12, hh: 11 });
+  const att1 = attemptOf(((await c1.start(W, h.bookingId, h.paymentId)) as { url: string }).url);
+  gw.statusFailFor.add(att1);
+  await admin().rpc("record_attempt_result", { p_attempt: att1, p_result: "unknown_timeout" });
+  await serviceUpdate("bookings", `id=eq.${h.bookingId}`, { hold_expires_at: new Date(Date.now() - 60_000).toISOString() });
+  await admin().rpc("expire_stale_holds", { p_court: h.court });
+  const v = payView(state(await c1.check(W, h.paymentId))!, { holdLeftMs: 0, online: true, busy: false });
+  expect([v.title, v.primary]).toEqual(["Hold ended, payment not confirmed yet", "check"]);
+  for (const c of [c1, app(phone())]) expect(noNewPage(await c.start(W, h.bookingId, h.paymentId) as never, att1)).toBe(true);
+  expect((await asUser(W).rpc("start_payment_attempt", { p_payment: h.paymentId, p_request: randomUUID() })).error?.message).toMatch(/hold_expired|other_payment_unresolved|not_payable/);
+  gw.pay(att1); gw.statusFailFor.delete(att1);
+  await callback(att1); await sweep();
+  expect(await booking(h.bookingId)).not.toBe("confirmed");
+  expect((await charges(h.paymentId)).map((x) => x.disposition)).toEqual(["refund_due"]);
+  const after = state(await c1.check(W, h.paymentId))!;
+  expect(after.state).toBe("refund_due");
+  expect(payView(after, { holdLeftMs: 0, online: true, busy: false }).message).not.toMatch(/has been refunded|automatic/i);
+  expect(await paymentBlock(W)).toEqual({ kind: "clear" });
+});
+
+when("0132")("P0C-1 late success after the PLAYER released the hold while the page was open: recorded once, owed back, the booking stays cancelled; the slot is free for someone else", async () => {
+  const W = Fx(8); signIn(W);
+  const c = app(phone());
+  const h = await hold(W, { court: 3, day: 12, hh: 13 });
+  const att = attemptOf(((await c.start(W, h.bookingId, h.paymentId)) as { url: string }).url);
+  const rel = await asUser(W).rpc("release_hold", { p_booking: h.bookingId });
+  expect(rel.error).toBeNull();
+  expect(await booking(h.bookingId)).not.toBe("pending");
+  signIn(E(1));
+  const other = await reserveAsShown({ token: randomUUID(), mode: "fee_online", clubId: CLUB, courtId: h.court, start: h.start, end: h.end }, { auth: { token: token(E(1)) } });
+  expect(other.kind).toBe("reserved");
+  signIn(W);
+  gw.pay(att); await callback(att); await callback(att);
+  expect(await booking(h.bookingId)).not.toBe("confirmed");
+  expect((await charges(h.paymentId)).map((x) => x.disposition)).toEqual(["refund_due"]);
+  expect(state(await c.check(W, h.paymentId))?.state).toBe("refund_due");
+});
+
+when("0132")("P0C-2 late success after STAFF cancelled the held booking: never revived, owed back once", async () => {
+  const W = Fx(9); signIn(W);
+  const c = app(phone());
+  const h = await hold(W, { court: 4, day: 12, hh: 15 });
+  const att = attemptOf(((await c.start(W, h.bookingId, h.paymentId)) as { url: string }).url);
+  const can = await asUser(STAFF).rpc("club_cancel_booking", { p_booking: h.bookingId, p_club_caused: true });
+  expect(can.error).toBeNull();
+  gw.pay(att); await callback(att); await sweep();
+  expect(await booking(h.bookingId)).toBe("cancelled");
+  expect((await charges(h.paymentId)).map((x) => x.disposition)).toEqual(["refund_due"]);
+  const v = payView(state(await c.check(W, h.paymentId))!, { holdLeftMs: null, online: true, busy: false });
+  expect(v.title).toMatch(/refund due/i);
+});
+
+when("0132")("P0C-3 an at-club booking is never refused while an online payment is unresolved (rule P never blocks pay-at-club); viewing and Check keep working", async () => {
+  const W = E(2); signIn(W);
+  const c = app(phone());
+  const h = await hold(W, { court: 1, day: 13, hh: 9 });
+  const att = attemptOf(((await c.start(W, h.bookingId, h.paymentId)) as { url: string }).url);
+  gw.statusFailFor.add(att);
+  await admin().rpc("record_attempt_result", { p_attempt: att, p_result: "unknown_timeout" });
+  expect(await paymentBlock(W)).toMatchObject({ kind: "blocked", state: "unresolved" });
+  const { data: desk } = await admin().from("clubs").select("id").eq("payment_mode", "at_desk").limit(1).maybeSingle();
+  if (desk) {
+    const { data: ct } = await admin().from("courts").select("id").eq("club_id", desk.id).eq("active", true).limit(1).maybeSingle();
+    const [s, e] = at(13, 11);
+    const r = await reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId: desk.id, courtId: ct!.id, start: s, end: e }, { auth: { token: token(W) } });
+    expect(r.kind).toBe("reserved");
+  } else throw new Error("no at-desk club in the seed");
+  expect(state(await c.check(W, h.paymentId))?.state).toBe("checking");
+  gw.statusFailFor.delete(att);
 });

@@ -347,7 +347,7 @@ export class PendingReservations {
     this.set({ phase: "checking", note: MESSAGES.checking });
     // The read goes out only as the attempt's owner (review of #197, round 4): "not booked" can only ever come from
     // the owner's own bookings, read with the owner's own token.
-    const r = await this.deps.lookup(p.token, o.userId, { clubId: p.clubId, start: p.start, end: p.end, quote: p.sel.quote ?? null });
+    const r = await this.deps.lookup(p.token, o.userId, { clubId: p.clubId, courtId: p.sel.courtId, start: p.start, end: p.end, quote: p.sel.quote ?? null });
     this.release(o);
     // Another epoch, or another attempt by now: this answer is not applied (the record stays for its owner).
     if (!this.live(o) || this.mine()?.token !== p.token) return;

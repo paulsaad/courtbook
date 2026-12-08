@@ -10,17 +10,13 @@ import { supabase } from "./supabase";
  * The database refuses a new hold or payment in both cases too ('other_payment_unresolved', under a per-player lock), so
  * two taps at once cannot both pass. Here: anything that is not exactly a well-formed answer — an error, the function
  * missing (a server without it), a malformed or unknown state — is "unknown", and nothing new is started (fail closed).
+ * Overnight 7→8 Dec (P0-B): #356 briefly read the function missing as "the server's own rules decide". Reverted: missing
+ * infrastructure is not an answer that nothing is unresolved. Scope of the block: only a new hold that needs an ONLINE fee
+ * (fee above $0) and a new online attempt. Pay-at-club and $0-fee bookings, viewing, cancelling and Check never consult
+ * it (Main's 0132 rule P: pay-at-club is never refused).
  */
 export type PaymentState =
   | { kind: "clear" }
-  /**
-   * The server has no my_payment_state (Main's final backend, #355): the server's own rules decide, as Main established
-   * them on the real functions (#338 S25–S29): the same payment cannot be paid again once its hold ended; a NEW
-   * reservation is allowed (an unrelated one is never blocked); a late success is recorded once and owed back. The app
-   * then adds no rule of its own here (a commercial decision that is Main's and Paul's, not the app's); it still never
-   * offers a second attempt on a payment whose earlier attempt is unknown (feePayment.ts payView).
-   */
-  | { kind: "server_rules" }
   | { kind: "blocked"; state: "active" | "unresolved"; paymentId: string | null; bookingId: string | null; holdEnded: boolean }
   | { kind: "unknown" };
 
@@ -46,7 +42,6 @@ export function readPaymentState(data: unknown): PaymentState {
 export async function paymentBlock(_who: string, exceptPaymentId: string | null = null, rpc: Rpc = defaultRpc): Promise<PaymentState> {
   try {
     const { data, error } = await rpc(exceptPaymentId);
-    if (error && (error as { code?: unknown }).code === "PGRST202") return { kind: "server_rules" };
     return error ? { kind: "unknown" } : readPaymentState(data);
   } catch { return { kind: "unknown" }; }
 }

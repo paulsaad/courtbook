@@ -156,7 +156,7 @@ export default function Pay() {
       // the server's answer (my_payment_state); anything but "clear" stops it, including no answer (fail closed)
       const other = await paymentBlock(who, paymentId);
       if (latestUser.current !== who) return;
-      if (other.kind !== "clear" && other.kind !== "server_rules") {
+      if (other.kind !== "clear") {
         setBusy(null);
         if (other.kind === "unknown") { setProblem(UNRESOLVED_UNKNOWN); return; }
         const t = blockedText(other.state, other.holdEnded), bookingId = other.bookingId;
@@ -197,7 +197,7 @@ export default function Pay() {
     // the time Release is pressed, or while it is sent, nothing is released, forgotten or opened.
     const who = userId, bookingId = b.id, pid = paymentId;
     // 0109 (M1): "nothing has been charged" only when every earlier attempt is known to have taken nothing
-    Alert.alert("Release this court?", `Your hold ends now and the court is free for others. ${status?.noFeeTaken ? "Nothing has been charged." : "If you were charged, the fee will be refunded."}`, [
+    Alert.alert("Release this court?", `Your hold ends now and the court is free for others. ${status?.noFeeTaken ? "Nothing has been charged." : "If you were charged, the fee is recorded as owed to you and MatchSlot refunds it."}`, [
       { text: "Keep it", style: "cancel" },
       {
         text: "Release", style: "destructive", onPress: async () => {

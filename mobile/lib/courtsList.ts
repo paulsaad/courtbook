@@ -71,6 +71,8 @@ export function sortClubs(clubs: ClubDay[]): ClubDay[] {
   });
 }
 
+// D9 (Main, 8 Dec): every call below names its parameters in an object literal, so the app↔database stage check
+// (.github/tests/mobile-stage-compat, manual.json entry for this file) can verify each one against the migrations.
 type Filters = { p_date: string; p_sport: string | null; p_governorate: string | null; p_district: string | null; p_query: string | null };
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
 const call: Rpc = (fn, args) => supabase.rpc(fn, args) as unknown as PromiseLike<{ data: unknown; error: { code?: string; message?: string } | null }>;
@@ -105,7 +107,7 @@ export const ORDER_PAGE = 100;
  */
 export async function readOrdered(args: Filters, signal?: AbortSignal, rpc: Rpc = call, pageSize = ORDER_PAGE): Promise<{ rows: SummaryRow[]; incomplete: boolean } | null> {
   aborted(signal);
-  const { data, error } = await rpc("club_day_order", args);
+  const { data, error } = await rpc("club_day_order", { p_date: args.p_date, p_sport: args.p_sport, p_governorate: args.p_governorate, p_district: args.p_district, p_query: args.p_query });
   aborted(signal);
   if (error) { if (missingFn(error)) return null; throw error; }
   const o = (Array.isArray(data) ? data[0] : data) as { ids?: unknown; total?: unknown } | null;
@@ -116,7 +118,7 @@ export async function readOrdered(args: Filters, signal?: AbortSignal, rpc: Rpc 
   const got = new Map<string, SummaryRow>();
   for (let i = 0; i < want.length; i += pageSize) {
     const page = want.slice(i, i + pageSize);
-    const r = await rpc("club_day_summary_for", { ...args, p_ids: page });
+    const r = await rpc("club_day_summary_for", { p_date: args.p_date, p_sport: args.p_sport, p_governorate: args.p_governorate, p_district: args.p_district, p_query: args.p_query, p_ids: page });
     aborted(signal);
     if (r.error) throw missingFn(r.error) ? new SummaryContractError("club_day_summary_for missing") : r.error;   // never a partial list
     for (const row of checkRows(r.data, false)) if (page.includes(row.club_id) && !got.has(row.club_id)) got.set(row.club_id, row);
@@ -134,14 +136,14 @@ export async function readSummary(args: Filters, signal?: AbortSignal, rpc: Rpc 
     let restart = false;
     for (let page = 0; page < SUMMARY_MAX_PAGES; page++) {
       aborted(signal);
-      const { data, error } = await rpc("club_day_summary", { ...args, p_limit: SUMMARY_PAGE, p_after: after });
+      const { data, error } = await rpc("club_day_summary", { p_date: args.p_date, p_sport: args.p_sport, p_governorate: args.p_governorate, p_district: args.p_district, p_query: args.p_query, p_limit: SUMMARY_PAGE, p_after: after });
       aborted(signal);
       if (error) {
         if (/bad_cursor/.test(error.message ?? "")) { restart = true; break; }
         if (missingFn(error)) {
           if (summaryFn === true || page > 0) throw new SummaryContractError("club_day_summary disappeared");
           // absent, or present without p_after (not Main's final 0129)? Ask without the new parameters.
-          const probe = await rpc("club_day_summary", { ...args, p_limit: 1 });
+          const probe = await rpc("club_day_summary", { p_date: args.p_date, p_sport: args.p_sport, p_governorate: args.p_governorate, p_district: args.p_district, p_query: args.p_query, p_limit: 1 });
           aborted(signal);
           if (probe.error && missingFn(probe.error)) return null;
           throw new SummaryContractError(probe.error ? `probe ${probe.error.code ?? "?"}` : "no p_after");
@@ -181,7 +183,7 @@ export function useCourtsList(date: string, sport: string | null, area: PlayingA
         }
         summaryFn = false;
       }
-      const { data, error } = await supabase.rpc("club_day_slots", args);
+      const { data, error } = await supabase.rpc("club_day_slots", { p_date: args.p_date, p_sport: args.p_sport, p_governorate: args.p_governorate, p_district: args.p_district, p_query: args.p_query });
       if (error) throw error;
       const rows = (data ?? []) as DaySlot[];
       return { clubs: clubsFromSlots(f.townName ? rows.filter((r) => r.town === f.townName) : rows), incomplete: false, source: "slots" };

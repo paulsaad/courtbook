@@ -1,7 +1,7 @@
 /**
- * P0 payment uncertainty: the server's answer (my_payment_state, proposal 0132) decides; anything not exactly a
+ * P0 payment uncertainty: the server's answer (my_payment_state, Main's 0132, #357) decides; anything not exactly a
  * well-formed answer blocks (fail closed). The words separate an ended hold from a resolved payment and promise no
- * automatic refund. Real database: e2e/payments-db P-20–P-22 (stage 080c5x).
+ * automatic refund. Real database: e2e/payments-db P-20–P-22 (stage 080i8).
  */
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn() } }));
 import { supabase } from "../lib/supabase";
@@ -45,9 +45,9 @@ it("the words: an ended hold is not a resolved payment; no automatic refund is p
   }
 });
 
-describe("WS1 (7 Dec): Main's final backend has no my_payment_state; its own rules decide (#338 S25–S29)", () => {
-  it("the function missing is 'server_rules' (the app adds no rule of its own); any other failure still blocks", async () => {
-    expect(await paymentBlock("me", null, ans(null, { code: "PGRST202", message: "Could not find the function" }))).toEqual({ kind: "server_rules" });
+describe("P0-B (overnight 7→8 Dec): a server without my_payment_state is NOT an answer that nothing is unresolved", () => {
+  it("the function missing is 'unknown' (fail closed), like any other failure", async () => {
+    expect(await paymentBlock("me", null, ans(null, { code: "PGRST202", message: "Could not find the function" }))).toEqual({ kind: "unknown" });
     expect(await paymentBlock("me", null, ans(null, { code: "42501", message: "denied" }))).toEqual({ kind: "unknown" });
     expect(await paymentBlock("me", null, ans({ v: 1, state: "weird" }))).toEqual({ kind: "unknown" });
   });

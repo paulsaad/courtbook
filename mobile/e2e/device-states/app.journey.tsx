@@ -3,7 +3,9 @@
  * phones after loading. Run by app-check.sh after load.sh (every scenario). Local only; proves the states and the
  * app's reads of them, not a deployed backend.
  */
-import { signIn, supabase } from "../journeys/localSupabase";
+import { jwt, signIn, supabase } from "../journeys/localSupabase";
+import { reserveAsShown } from "../journeys/quoted";
+import { randomUUID } from "node:crypto";
 import { fetchActivity, fetchUnreadCounts, noticeTarget } from "../../lib/activity";
 import { paymentBlock } from "../../lib/paymentState";
 import { when } from "../journeys/caps";
@@ -63,4 +65,24 @@ test("DS-4 account switching: Charlie sees only Charlie's booking and none of Br
   expect(new Set((data as { player_id: string }[]).map((b) => b.player_id))).toEqual(new Set([DC]));
   const rows = await fetchActivity();
   expect(rows.some((r) => r.kind === "join_accepted" || r.kind === "booking_cancelled")).toBe(false);
+});
+
+when("0132")("DS-5 same-payment (session C-2/C-4/C-5): Charlie's attempt ended by CourtBook's timeout with the hold live: the server blocks a new payment, even on this same payment; a new FEE hold is refused, a pay-at-club booking is not", async () => {
+  signIn(DC);
+  const [held] = await tokenOf("de00f005-0000-4000-8000-00000000f005");
+  expect(held.status).toBe("pending");
+  const { data: pay } = await supabase.from("payments").select("id").eq("booking_id", held.id).single();
+  // another payment would be refused (rule P) and so would a second attempt on THIS one (rule S): not "clear" either way
+  expect(await paymentBlock(DC)).toMatchObject({ kind: "blocked", state: "unresolved", holdEnded: false });
+  expect(await paymentBlock(DC, (pay as { id: string }).id)).toMatchObject({ kind: "blocked", state: "unresolved" });
+  const at = (court: string, hh: string) => {
+    const d = new Date(Date.now() + 2 * 3600_000 + 6 * 86400_000).toISOString().slice(0, 10);
+    const s = new Date(`${d}T${hh}:00+02:00`); return { court, s, e: new Date(s.getTime() + 3600_000) };
+  };
+  const auth = { auth: { token: jwt({ sub: DC, role: "authenticated" }) } };
+  // A new FEE hold for Charlie is refused by rule P (proven on the real payment flow: payments-db P-20, P0A-1). It is not
+  // re-tried here: the fixture loader names the payment provider for its own session only, so through the local API a
+  // fee hold is refused earlier (payments_not_configured), which would prove nothing about rule P.
+  const desk = at("de0001c1-0000-4000-8000-0000000000c1", "07");
+  expect((await reserveAsShown({ token: randomUUID(), mode: "at_desk", clubId: "de0000c1-0000-4000-8000-0000000000c1", courtId: desk.court, start: desk.s, end: desk.e }, auth)).kind).toBe("reserved");
 });

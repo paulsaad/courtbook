@@ -32,6 +32,8 @@ describe("the quote (Main's real answers)", () => {
     ["online + club ≠ total", { ...QS.fee_online, at_club_amount: 21 }], ["online amount wrong for the model", { ...QS.fee_online, online_amount: 21, at_club_amount: 0 }],
     ["unknown model", { ...QS.at_desk, payment_mode: "credit" }], ["a fee at a desk club", { ...QS.at_desk, platform_fee: 1, total: 21, at_club_amount: 21 }],
     ["bad date", { ...QS.at_desk, start_at: "soon" }],
+    // WS3 (overnight 7→8 Dec)
+    ["an unsupported currency", { ...QS.at_desk, currency: "LBP" }], ["a malformed court id", { ...QS.at_desk, court_id: "court-1" }],
   ])("a malformed quote (%s) is not a quote", (_n, q) => expect(parseQuote(q)).toBeNull());
   it("sameQuote compares money in cents, model and currency; matchesShown needs a known price", () => {
     expect(sameQuote(QS.fee_online, { ...QS.fee_online, court_price: 20.0 })).toBe(true);
