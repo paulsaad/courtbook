@@ -48,6 +48,7 @@ U() { echo "f8010000-0000-4000-8000-$(printf %012d "$1")"; }
 A=$(U 1); C=$(U 2); B=$(U 3); E=$(U 4); D=$(U 5)
 q "insert into auth.users (id, phone) select ('f8010000-0000-4000-8000-' || lpad(g::text, 12, '0'))::uuid, '+96176' || lpad(g::text, 6, '0') from generate_series(1, 40) g on conflict do nothing" >/dev/null
 q "update profiles set name = 'P801 ' || right(id::text, 2), age_confirmed_at = now(), age_confirmed_via = 'app', rules_accepted_at = now() where id::text like 'f8010000-%'" >/dev/null
+q "update app_settings set value = 'on' where key = 'push_delivery'" >/dev/null   # delivery on in this copy only (owner)
 q "delete from push_devices; delete from push_outbox; delete from push_token_challenges; delete from push_challenge_ledger" >/dev/null
 SA=$(q "select gen_random_uuid()"); SC=$(q "select gen_random_uuid()"); SB=$(q "select gen_random_uuid()"); SE=$(q "select gen_random_uuid()"); SD=$(q "select gen_random_uuid()")
 reg() { as "$1" "$2" "select register_push_device('$3', '$4', 'android', '0.8.0 (20)', ${5:-false}, ${6:-null})"; }   # profile session inst token [rotate] [secret]

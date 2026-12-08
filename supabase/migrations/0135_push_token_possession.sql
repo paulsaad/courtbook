@@ -21,6 +21,8 @@
 -- Unchanged: the same account's reinstall (its other installation with the token is replaced at once); an installation
 -- take-over needs that installation's secret (0124); a dead holder (disabled, lease over, session gone) is paused at
 -- once as before; forget_push_device needs the installation's secret.
+-- PUSH-OFF (9 Dec): delivery has its own owner-only switch, 'off' by default (below): while off nothing is handed to
+-- any sender and no challenge is issued.
 -- App contract (Aux): register_push_device may answer 'proof': 'pending' or 'limited'; a data-only push {t:'v', i, n}
 -- whose i is the app's own installation id is answered with confirm_push_token(i, its device secret, n). Push stays OFF.
 -- Reverse: supabase/rollback/0135_down.sql.
@@ -80,6 +82,31 @@ alter table push_outbox drop constraint if exists push_outbox_check;
 alter table push_outbox add constraint push_outbox_check check (
      (kind = 'n' and notice_id is not null and rev is not null) or (kind = 'c' and match_id is not null and seq is not null)
   or (kind = 'r' and g is not null) or (kind = 'v' and challenge is not null));
+
+-- PUSH-OFF (9 Dec, qualification): delivery has its own switch in the database, 'off' until an owner-run, separately
+-- authorized step. While off: claim_push_work hands nothing to any sender (whatever the deployment's settings), and
+-- register_push_device issues no possession challenge (no silent push queued, no ledger entry; the app is told
+-- 'proof: pending' as it would be until its challenge arrives). Only the database owner can change the setting: the
+-- website's service key, the sender's role and every client role are refused, as for 'legacy_booking' (0133).
+insert into app_settings (key, value) values ('push_delivery', 'off') on conflict (key) do nothing;
+create or replace function push_delivery_on() returns boolean
+language sql stable security definer set search_path = public as $$
+  select coalesce((select value from app_settings where key = 'push_delivery'), 'off') = 'on' $$;
+revoke all on function push_delivery_on() from public, anon, authenticated, service_role;
+-- no grant: only the owner's functions (claim_push_work, register_push_device) read it
+create or replace function push_delivery_setting_guard() returns trigger language plpgsql set search_path = public as $$
+begin
+  if (tg_op <> 'INSERT' and old.key = 'push_delivery') or (tg_op <> 'DELETE' and new.key = 'push_delivery') then
+    if current_user in ('anon', 'authenticated', 'service_role', 'push_sender') then
+      raise exception 'push_delivery_owner_only' using errcode = '42501';
+    end if;
+    if tg_op <> 'DELETE' and new.value not in ('on', 'off') then raise exception 'push_delivery_value'; end if;
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+drop trigger if exists app_settings_push_delivery_guard on app_settings;
+create trigger app_settings_push_delivery_guard before insert or update or delete on app_settings
+  for each row execute function push_delivery_setting_guard();
 
 CREATE OR REPLACE FUNCTION public.register_push_device(p_installation uuid, p_token text, p_platform text, p_build text, p_rotate boolean DEFAULT false, p_current_secret text DEFAULT NULL::text)
  RETURNS jsonb
@@ -177,8 +204,8 @@ begin
   -- (a hostile account cannot use this to flood someone's phone with silent pushes)
   if exists (select 1 from push_devices where installation = p_installation and not token_proven) then
     proof := 'pending';
-    if not exists (select 1 from push_token_challenges c where c.installation = p_installation and c.token = p_token
-                     and c.confirmed_at is null and c.expires_at > now()) then
+    if push_delivery_on() and not exists (select 1 from push_token_challenges c where c.installation = p_installation and c.token = p_token
+                     and c.confirmed_at is null and c.expires_at > now()) then   -- PUSH-OFF: no challenge while delivery is off
       -- F-801-A: counted in the ledger (no claimant action deletes it). Per token: 3 an hour, 10 a day (the phone that
       -- holds it, whoever claims). Per account: 5 an hour, 20 a day. Per installation: 3 an hour. All accounts: 300 an hour.
       if (select count(*) from push_challenge_ledger l where l.token_hash = sha256(convert_to(p_token, 'UTF8')) and l.created_at > now() - interval '1 hour') >= 3
@@ -218,6 +245,7 @@ AS $function$
 declare j record; d push_devices%rowtype; n notifications%rowtype; why text; cnt int; newg bigint; u record; pref push_settings%rowtype;
   ch push_token_challenges%rowtype;
 begin
+  if not push_delivery_on() then return; end if;   -- PUSH-OFF: nothing is handed to any sender while delivery is off
   for j in
     select * from push_outbox o
      where o.status = 'pending' and o.next_attempt_at <= now() and o.not_before <= now()

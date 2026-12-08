@@ -59,7 +59,7 @@ for s in "update profiles set name = coalesce(name, 'Player ' || left(id::text, 
          "update clubs set active = true, max_upcoming_bookings = 20, booking_window_days = 30, payment_mode = 'at_desk' where id = '$CLUB'" "update courts set active = true where id in ('$TEN1', '$TEN2')" \
          "update matches set status = 'cancelled'" "update bookings set status = 'cancelled', cancelled_at = now() where status in ('confirmed', 'pending') and start_at > now()" \
          "delete from blocks where end_at > now()" "delete from notifications" "delete from account_deletions where subject_id in ('$P1', '$P2', '$P3')" "delete from account_suspensions" \
-         "delete from player_blocks" "delete from push_events" "delete from push_devices" "delete from push_accounts" "delete from push_settings"; do
+         "update app_settings set value = 'on' where key = 'push_delivery'" "delete from player_blocks" "delete from push_events" "delete from push_devices" "delete from push_accounts" "delete from push_settings"; do
   r=$(q "$s") || { echo "setup failed: $s: $r"; exit 2; }
 done
 
