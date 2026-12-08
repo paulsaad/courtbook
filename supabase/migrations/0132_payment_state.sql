@@ -252,6 +252,11 @@ begin
   -- 0132: the player row, in the documented order (club → profile → court → booking → payment → attempts), as hold_slot
   -- takes it: every new hold that needs an online payment and every new attempt of this player is decided one at a time
   perform 1 from profiles where id = v_player for update;
+  -- 9 Dec (lock audit WS2, L07i): checked again under the player lock, as hold_slot and book_at_desk do. The check above
+  -- ran unlocked: an account closed after it (close_account_internal takes this row first) would otherwise let this call
+  -- go on to the court while the deletion data step holds the court and waits for this row: a deadlock, and an attempt
+  -- started for a closing account.
+  if deletion_requested(v_player) then raise exception 'account_closed'; end if;
   select court_id into v_court from bookings where id = p.booking_id;
   if v_court is not null then perform 1 from courts where id = v_court for update; end if;
   select * into b from bookings where id = p.booking_id for update;
