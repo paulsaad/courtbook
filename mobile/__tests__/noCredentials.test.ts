@@ -32,9 +32,47 @@ test("no tracked Firebase client file, service-account file or Apple key file", 
 });
 
 test("the ignore rules cover them (a stray file in the folder cannot be added by accident)", () => {
-  for (const name of ["google-services.json", "google-services-live.json", "GoogleService-Info.plist", "matchslot-push-staging-service-account.json", "x-firebase-adminsdk-1.json", "AuthKey_T4VCL5CQXQ.p8"]) {
+  for (const name of ["google-services.json", "google-services-live.json", "GoogleService-Info.plist", "matchslot-push-staging-service-account.json", "x-firebase-adminsdk-1.json", "AuthKey_T4VCL5CQXQ.p8",
+    // WS14: EAS local credentials, signing material and env files
+    "credentials.json", "credentials/android/keystore.jks", "release.keystore", "upload.jks", "dist.p12", "ios.cer", "a.mobileprovision", ".env", ".env.production", ".env.local", "secret.pem"]) {
     let ignored = true;
     try { execFileSync("git", ["check-ignore", "-q", name], { cwd: root }); } catch { ignored = false; }
     expect([name, ignored]).toEqual([name, true]);
   }
+});
+
+
+// WS14 (8 Dec). EAS uploads the project folder minus what .gitignore (or, if present, .easignore INSTEAD of it) excludes.
+const SA_ROLE = /eyJ[A-Za-z0-9_-]{10,}\.(eyJ[A-Za-z0-9_-]{10,})\.[A-Za-z0-9_-]{10,}/g;
+function privilegedJwt(text: string): boolean {
+  for (const m of text.matchAll(SA_ROLE)) {
+    try { const role = JSON.parse(Buffer.from(m[1], "base64url").toString("utf8")).role; if (role && role !== "anon" && role !== "authenticated") return true; } catch { /* not a JWT */ }
+  }
+  return false;
+}
+
+test("no uploadable file holds a Supabase service-role (or any privileged) JWT", () => {
+  const hits: string[] = [];
+  for (const f of tracked) {
+    const p = path.join(root, f);
+    if (!fs.existsSync(p) || fs.statSync(p).size > 2_000_000) continue;
+    if (privilegedJwt(fs.readFileSync(p, "utf8"))) hits.push(f);
+  }
+  expect(hits).toEqual([]);
+});
+
+test("deliberate-fault controls: each detector catches a planted credential built at run time (never written to disk)", () => {
+  const b = (o: object) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const fakeJwt = (role: string) => [b({ alg: "HS256", typ: "JWT" }), b({ role, iss: "supabase" }), "x".repeat(43)].join(".");
+  expect(privilegedJwt(`const k = "${fakeJwt("service_role")}";`)).toBe(true);
+  expect(privilegedJwt(`const k = "${fakeJwt("anon")}";`)).toBe(false);
+  expect(PEM.test(["-----BEGIN", "PRIVATE KEY-----"].join(" "))).toBe(true);
+  expect(SA.test(JSON.stringify({ type: ["service", "account"].join("_") }))).toBe(true);
+});
+
+test("if a .easignore is ever added, it repeats every sensitive rule (EAS would otherwise stop reading .gitignore)", () => {
+  const easignore = path.join(root, ".easignore");
+  if (!fs.existsSync(easignore)) return;   // today: none; .gitignore governs the upload
+  const rules = fs.readFileSync(easignore, "utf8");
+  for (const r of [".env*", "*.p8", "*.p12", "*.jks", "*.keystore", "credentials.json", "google-services*.json", "GoogleService-Info*.plist", "*service-account*.json", "*.pem"]) expect([r, rules.includes(r)]).toEqual([r, true]);
 });
