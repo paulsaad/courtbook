@@ -447,7 +447,10 @@ begin
     end;
   end if;
 
-  update payment_attempts set status = 'succeeded', outcome = v_outcome, provider_ref = v_ref, provider_final_at = now(),
+  -- 9 Dec (WS6 stress, seed 42, 10,000 operations): the FIRST final answer's time is kept. A success reported after the
+  -- provider had already said failed or expired (T11) must not move provider_final_at later: a second attempt started in
+  -- between was started after a resolution, and the record must still say so (the finance check reads this order).
+  update payment_attempts set status = 'succeeded', outcome = v_outcome, provider_ref = v_ref, provider_final_at = coalesce(provider_final_at, now()),
          finished_at = now(), last_checked_at = now(), checks = checks + 1, note = coalesce(v_note, note)
   where id = a.id;
   insert into fee_charges (provider, provider_ref, attempt_id, payment_id, club_id, amount, currency, collected,

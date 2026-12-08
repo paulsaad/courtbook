@@ -27,5 +27,12 @@ if [ "${CONTROL:-}" = nowstamp ]; then
   echo "$def" | sed 's/b.hold_expires_at, clock_timestamp())/b.hold_expires_at, now())/' | $PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null || exit 2
   echo "CONTROL: start_payment_attempt stamps attempts with now()"
 fi
+# CONTROL=refinal: a late success moves provider_final_at to its own time again: L09c must FAIL
+if [ "${CONTROL:-}" = refinal ]; then
+  def=$($PSQL -At -d $DB -c "select pg_get_functiondef('public.record_attempt_result(uuid,text,text,numeric,text)'::regprocedure)")
+  echo "$def" | grep -q "provider_final_at = coalesce(provider_final_at, now())" || { echo "CONTROL refinal: not found"; exit 2; }
+  echo "$def" | sed 's/provider_final_at = coalesce(provider_final_at, now())/provider_final_at = now()/' | $PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null || exit 2
+  echo "CONTROL: record_attempt_result overwrites provider_final_at on a late success"
+fi
 sudo -u postgres env SIMS="${SIMS:-6}" INJECT="${INJECT:-1}" LOG="${LOG:-}" PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" \
   DB="postgresql:///$DB?host=/var/run/postgresql" node supabase/tests/locks/lock_audit.mjs

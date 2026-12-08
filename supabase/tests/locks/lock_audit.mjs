@@ -402,6 +402,21 @@ if (process.env.INJECT !== "0") {
   await clean();
   await invariants(S);
 }
+// 9c. a provider's contradiction after a second attempt: attempt 1 failed (resolved), attempt 2 started, then the
+//     provider reports attempt 1 succeeded after all (T11). The record keeps the first resolution's time, so the history
+//     still shows attempt 2 started after attempt 1 was resolved (WS6 seed 42, 10,000 operations).
+{
+  const S = "L09c late success keeps the first resolution time";
+  const court = await newCourt();
+  const h = await reserveSolo(P1, court); const a1 = await attemptSolo(P1, h.payment);
+  await q("select record_attempt_result($1, 'failed')", [a1]);
+  const a2 = await attemptSolo(P1, h.payment);
+  const r = await one("select record_attempt_result($1, 'succeeded', $2, 1, 'USD')", [a1, `lk-${++refN}`]);
+  const t = (await q("select a1.provider_final_at < a2.created_at as ordered from payment_attempts a1, payment_attempts a2 where a1.id = $1 and a2.id = $2", [a1, a2]))[0];
+  rep(`${S}: the contradiction is recorded (${r}) and attempt 1's resolution still precedes attempt 2`, r === "late" && t?.ordered === true, `${r} ${JSON.stringify(t)}`);
+  await clean();
+  await invariants(S);
+}
 // 10. concurrent reconciliation workers: two sweeps record the same provider success; and the callback with them
 {
   const S = "L10 concurrent reconciliation workers";
