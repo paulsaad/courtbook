@@ -102,3 +102,23 @@
 - Receptionists: none (the drawer close is theirs).
 
 **Not done:** the Next.js page wired to a deployed function. That needs RM0 and the ledger migration first.
+
+## WS27 (9 Dec): the dashboard's pure logic (separate draft branch `club/reception-reporting`; not in 0.8.0)
+
+`src/lib/club/financeReport.ts` (22 tests): strict parsing of `club_period_report` rows, the three groups kept apart,
+integer-cent formatting, the CSV and the §14 role ranges. Still not wired: that needs RM0 and the ledger migration.
+
+**Integer cents end to end:**
+- Every field must be a safe integer. Only owner adjustments may be negative.
+- Days must be real, unique and ascending.
+- Anything else is refused, never coerced.
+
+**CSV:**
+- One line per day, CRLF.
+- Plain decimals, so spreadsheets read numbers.
+- Every cell is checked to be a day, an integer or a decimal, so no cell can be read as a formula.
+
+**Access (same rule as the database's F14–F14d):**
+- Owners: up to 93 days, ending no later than today.
+- Managers: today and yesterday.
+- Receptionists: none.
