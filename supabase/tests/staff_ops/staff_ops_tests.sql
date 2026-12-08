@@ -53,7 +53,7 @@ insert into t select 'O1 the desk enters a phone booking: confirmed, priced by t
   pg_temp.got('w1') from (select 1) one left join bookings b on b.id::text = pg_temp.got('w1');
 select pg_temp.keep('w1_again', pg_temp.r(pg_temp.u(1), format('select staff_book(%L,%L,%L,%L,''WhatsApp: Joe'',null)::text', pg_temp.club(), pg_temp.c(1), pg_temp.at(2,'10:30'), pg_temp.at(2,'11:30'))));
 insert into t values ('O2 the same court at an overlapping time is refused (slot_taken)', pg_temp.got('w1_again') = 'ERR slot_taken', pg_temp.got('w1_again'));
-select pg_temp.keep('hold_over', pg_temp.r(pg_temp.u(3), format('select booking_id::text from hold_slot(%L,%L,%L,%L)', pg_temp.club(), pg_temp.c(1), pg_temp.at(2,'10:00'), pg_temp.at(2,'11:00'))));
+select pg_temp.keep('hold_over', pg_temp.r(pg_temp.u(3), format('select booking_id::text from t_hold_slot(%L,%L,%L,%L)', pg_temp.club(), pg_temp.c(1), pg_temp.at(2,'10:00'), pg_temp.at(2,'11:00'))));
 insert into t values ('O3 ...and a player cannot book over it in the app', pg_temp.got('hold_over') ~ '^ERR (slot_taken|wrong_payment_mode)', pg_temp.got('hold_over'));
 select pg_temp.keep('no_name', pg_temp.r(pg_temp.u(1), format('select staff_book(%L,%L,%L,%L,''  '',null)::text', pg_temp.club(), pg_temp.c(2), pg_temp.at(2,'10:00'), pg_temp.at(2,'11:00'))));
 insert into t values ('O4 a booking needs a name', pg_temp.got('no_name') = 'ERR name_required', pg_temp.got('no_name'));
@@ -125,7 +125,7 @@ insert into t values ('O10b another club''s desk can neither quote nor move', pg
 
 -- an app booking PAID through CourtBook: the amount is never changed
 update clubs set payment_mode = 'simulated' where id = pg_temp.club();
-select pg_temp.keep('app', pg_temp.r(pg_temp.u(4), format('select booking_id::text from hold_slot(%L,%L,%L,%L)', pg_temp.club(), pg_temp.c(1), pg_temp.at(3,'10:00'), pg_temp.at(3,'11:00'))));
+select pg_temp.keep('app', pg_temp.r(pg_temp.u(4), format('select booking_id::text from t_hold_slot(%L,%L,%L,%L)', pg_temp.club(), pg_temp.c(1), pg_temp.at(3,'10:00'), pg_temp.at(3,'11:00'))));
 set local role service_role;
 do $$ begin perform confirm_payment(p.id, 'ops-ref-1', p.total_usd) from payments p where p.booking_id::text = (select v from kept where k = 'app'); end $$;
 reset role;
@@ -144,7 +144,7 @@ insert into t values ('O11b a paid app booking''s LENGTH cannot change (the amou
 update clubs set payment_mode = 'at_desk' where id = pg_temp.club();
 
 -- an app booking at a club that takes payment at its desk (book_at_desk: no payment row)
-select pg_temp.keep('desk', pg_temp.r(pg_temp.u(3), format('select booking_id::text from book_at_desk(%L,%L,%L,gen_random_uuid())', pg_temp.c(1), pg_temp.at(4,'14:00'), pg_temp.at(4,'15:00'))));
+select pg_temp.keep('desk', pg_temp.r(pg_temp.u(3), format('select booking_id::text from t_book_at_desk(%L,%L,%L,gen_random_uuid())', pg_temp.c(1), pg_temp.at(4,'14:00'), pg_temp.at(4,'15:00'))));
 select pg_temp.keep('desk_q_same', pg_temp.q(1, pg_temp.got('desk'), pg_temp.c(1), pg_temp.at(4,'19:00'), pg_temp.at(4,'20:00')));
 select pg_temp.keep('desk_mv_same', pg_temp.r(pg_temp.u(1), format('select (case when move_booking_priced(%1$L,%2$L,%3$L,%4$L,null,(select court_id from desk_booking(%1$L)),(select start_at from desk_booking(%1$L)),(select end_at from desk_booking(%1$L))) is not null then ''''::text end)::text', pg_temp.got('desk'), pg_temp.c(1), pg_temp.at(4,'19:00'), pg_temp.at(4,'20:00'))));
 insert into t select 'O12a a desk-paid app booking moved (same length, into the peak) keeps the price the player saw',

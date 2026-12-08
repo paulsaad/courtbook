@@ -81,7 +81,7 @@ const call = async (who, sql, args = []) => (await herd([[who, sql, args]]))[0];
 const errorsIn = (rs) => rs.filter((r) => r.error).map((r) => r.error);
 
 // ------------------------------------------------------------------ building blocks
-const HOLD = "select booking_id, payment_id, already from hold_slot($1, $2, $3, $4, $5)";
+const HOLD = "select booking_id, payment_id, already from t_hold_slot($1, $2, $3, $4, $5)";
 const hold = (who, court, s, e, token = null) => call(who, HOLD, [CLUB, court, s, e, token]);
 const START = "select attempt_id, already from start_payment_attempt($1, $2)";
 const RESULT = "select record_attempt_result($1, $2, $3, $4, $5) as r";

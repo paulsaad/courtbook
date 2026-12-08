@@ -84,7 +84,7 @@ async function invariants(label) {
   rep(`${label}: invariants hold`, Object.values(bad).every((v) => v === 0), JSON.stringify(bad));
 }
 const MODES = ["ab", "ba", "sim", "sim", "sim"];
-const desk = (court, s, e, token) => ["select booking_id, already from book_at_desk($1,$2,$3,$4)", [court, s, e, token]];
+const desk = (court, s, e, token) => ["select booking_id, already from t_book_at_desk($1,$2,$3,$4)", [court, s, e, token]];
 const tokenRows = async (player, token) => q("select id, status from bookings where player_id = $1 and client_token = $2", [player, token]);
 const uuid = () => crypto.randomUUID();
 
@@ -162,7 +162,7 @@ await invariants("K4");
 await q("update clubs set payment_mode = 'simulated' where id = $1", [CLUB]);
 for (const mode of MODES) {
   const court = await newCourt(), t = uuid();
-  const h = ["select booking_id, already from hold_slot($1,$2,$3,$4,$5)", [CLUB, court, T10, T11, t]];
+  const h = ["select booking_id, already from t_hold_slot($1,$2,$3,$4,$5)", [CLUB, court, T10, T11, t]];
   const [ra, rb] = await race(mode, [P2, ...h], [P2, ...h]);
   const rows = await tokenRows(P2, t);
   rep(`K5 hold_slot retried concurrently with the same token [${mode}]: one hold`, ra.ok && rb.ok && rows.length === 1 && rows[0].status === "pending",

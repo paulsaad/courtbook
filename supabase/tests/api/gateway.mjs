@@ -45,7 +45,7 @@ async function holdAndStart(mode = "ok", opts = {}) {
   const who = opts.who ?? players[playerN++];
   const p = asUser(who);
   const court = opts.court ?? await newCourt();
-  const { data: h, error } = await p.rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: await at(3, opts.start ?? "10:00"), p_end: await at(3, opts.end ?? "11:00"), p_token: randomUUID() });
+  const { data: h, error } = await p.rpc("t_hold_slot", { p_club: CLUB, p_court: court, p_start: await at(3, opts.start ?? "10:00"), p_end: await at(3, opts.end ?? "11:00"), p_token: randomUUID() });
   if (error) throw new Error(`hold: ${error.message}`);
   // the deployment's provider is the gateway (on a real deployment: app.payment_provider and PAYMENT_PROVIDER)
   await q("update payments set provider = 'whish' where id = $1", [h[0].payment_id]);
@@ -200,7 +200,7 @@ const HOLD = Number(await one("select hold_minutes from clubs where id = $1", [C
   const x = await holdAndStart();
   await elapse(HOLD + 1);
   const other = asUser(players[playerN++]);
-  const taken = await other.rpc("hold_slot", { p_club: CLUB, p_court: x.court, p_start: await at(3, "10:00"), p_end: await at(3, "11:00"), p_token: randomUUID() });
+  const taken = await other.rpc("t_hold_slot", { p_club: CLUB, p_court: x.court, p_start: await at(3, "10:00"), p_end: await at(3, "11:00"), p_token: randomUUID() });
   gw.pages.get(x.attempt).created = Date.now();      // the player kept the page open and paid it late (the page was still valid)
   gw.pay(x.attempt);
   await run();

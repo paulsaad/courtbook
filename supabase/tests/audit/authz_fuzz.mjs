@@ -54,6 +54,7 @@ const fns = await q(`
   from pg_proc p
   where p.pronamespace = 'public'::regnamespace and p.prosecdef and p.prokind = 'f'
     and has_function_privilege('authenticated', p.oid, 'execute') and p.prorettype <> 'trigger'::regtype
+    and p.proname not like 't\\_%'   -- test shims (fixtures/legacy_shims.sql): never in a migration
   order by 1`);
 
 const ts = async (h) => one(`select ((current_date + 3)::timestamp + $1::time) at time zone 'Asia/Beirut'`, [h]);

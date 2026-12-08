@@ -3,7 +3,7 @@
 -- proves it.
 --
 -- Everything goes in through the real schema with its triggers ON (slot validation, blocks, age checks, chat guards,
--- confirmation ledger, notices), and the money through the real functions (hold_slot, start_payment_attempt,
+-- confirmation ledger, notices), and the money through the real functions (reserve_quoted, start_payment_attempt,
 -- record_attempt_result), so the result obeys the same rules as production data: the read-only finance check
 -- (supabase/tools/finance_check.sql) must find nothing in it.
 --
@@ -110,12 +110,12 @@ select x.club, x.court, x.st, x.st + make_interval(mins => x.mins), 'confirmed',
 on conflict do nothing;   -- candidates never overlap, and desk and player bookings take different candidates
 
 -- ------------------------------------------------------------------ money: fee-online clubs, through the real functions
--- :paid holds per fee club: hold_slot as the player, start_payment_attempt, the simulated provider's success recorded by
+-- :paid holds per fee club: reserve_quoted as the player, start_payment_attempt, the simulated provider's success recorded by
 -- record_attempt_result; one in five is released before paying (expired payment, nothing taken). Fee clubs are demo
 -- clubs, as the rules require for simulated money (a real club takes fees online only with a real provider, 0105):
 -- the simulated provider collects nothing (collected = false).
 do $$
-declare r record; v_b uuid; v_p uuid; v_a uuid; i int := 0;
+declare r record; v_b uuid; v_p uuid; v_a uuid; v_q jsonb; i int := 0;
 begin
   for r in select x.*, pg_temp.sid('player', 1 + pg_temp.h('fpl', x.key, (select count(*)::int from profiles where name like 'Synth Player %'))) p
              from synth_cands x join clubs c on c.id = x.club
@@ -126,7 +126,12 @@ begin
     begin
       perform set_config('request.jwt.claim.sub', r.p::text, true);
       if exists (select 1 from bookings where player_id = r.p and status = 'pending') then continue; end if;
-      select booking_id, payment_id into v_b, v_p from hold_slot(r.club, r.court, r.st, r.st + make_interval(mins => r.mins), md5('synth:hold:' || r.key)::uuid);
+      -- 9 Dec (WS9): the accepted-price path (booking_quote → reserve_quoted), as every supported client books, so the
+      -- generator works with the legacy door closed; reserve_quoted runs the same reviewed core as hold_slot did
+      v_q := reserve_quoted(r.court, r.st, r.st + make_interval(mins => r.mins), md5('synth:hold:' || r.key)::uuid,
+                            booking_quote(r.court, r.st, r.st + make_interval(mins => r.mins)));
+      if v_q->>'result' <> 'held' then continue; end if;
+      v_b := (v_q->>'booking_id')::uuid; v_p := (v_q->>'payment_id')::uuid;
       if v_p is null then continue; end if;
       if pg_temp.h('rel', r.key, 5) = 0 then perform release_hold(v_b); i := i + 1; continue; end if;
       select attempt_id into v_a from start_payment_attempt(v_p, md5('synth:pay:' || r.key)::uuid);

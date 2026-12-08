@@ -1595,6 +1595,16 @@ check $ADMIN "108k a desk booking 15:30-16:30 between blocks is saved"          
 check $ADMIN "108l a block over that booking is refused: block_overlaps_booking"     "$(err "perform staff_block('$CLUB','$COURT', $(bt 16:00), $(bt 17:00), 'x')")" "block_overlaps_booking"
 check $ADMIN "108m a 30-minute block in the gap after it (16:30-17:00) is saved"     "select (staff_block('$CLUB','$COURT', $(bt 16:30), $(bt 17:00), 'gap') is not null)::text;" true
 check service "108n the day holds exactly those five blocks and one booking, none overlapping" "select (select count(*) from blocks where court_id='$COURT' and start_at >= $(bt 00:00) and start_at < $(bt 23:59))||'/'||(select count(*) from bookings where court_id='$COURT' and status='confirmed' and start_at >= $(bt 00:00) and start_at < $(bt 23:59));" "5/1"
+# WS9 (9 Dec): the test-only accepted-price shims the later suites use instead of the legacy doors (fixtures/legacy_shims.sql).
+# Installed after this suite's own checks, so these see exactly the migrations. LEGACY_CLOSED=1 then closes the legacy
+# door in courtbook_test, as the reviewed switch does, so every suite built on it runs with legacy closed.
+# (an older revision checked out in a throwaway worktree has no fixture: nothing to install there)
+if [ -f supabase/tests/fixtures/legacy_shims.sql ]; then
+  $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/legacy_shims.sql >/dev/null || { echo "legacy shims not installed"; FAILS=$((FAILS+1)); }
+fi
+if [ "${LEGACY_CLOSED:-}" = 1 ]; then
+  $PSQL -q -d $DB -v ON_ERROR_STOP=1 -c "update app_settings set value = 'refused' where key = 'legacy_booking'" >/dev/null && echo "legacy door CLOSED in $DB"
+fi
 echo
 echo "checks: $CHECKS, failures: $FAILS"
 [ "$FAILS" -eq 0 ] || { echo "SUITE FAILED"; exit 1; }

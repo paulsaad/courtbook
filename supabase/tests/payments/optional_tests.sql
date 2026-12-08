@@ -52,7 +52,7 @@ create function pg_temp.bk(k text) returns uuid language sql as $$ select pg_tem
 create function pg_temp.py(k text) returns uuid language sql as $$ select pg_temp.uid(pg_temp.part(k, 2)) $$;
 -- a hold at the demo club as the website makes it (no token unless given): 'booking|payment' or 'ERR …'
 create function pg_temp.hold(n int, court int, d int, s text, e text, tok uuid default null) returns text language sql as $$
-  select pg_temp.r(pg_temp.u(n), format('select booking_id || ''|'' || coalesce(payment_id::text, '''') from hold_slot(%L,%L,%L,%L,%L)',
+  select pg_temp.r(pg_temp.u(n), format('select booking_id || ''|'' || coalesce(payment_id::text, '''') from t_hold_slot(%L,%L,%L,%L,%L)',
     pg_temp.demo(), pg_temp.c(court), pg_temp.at(d, s), pg_temp.at(d, e), tok)) $$;
 create function pg_temp.att(n int, pay uuid, key int) returns text language sql as $$
   select pg_temp.r(pg_temp.u(n), format('select attempt_id::text from start_payment_attempt(%L,%L)', pay, pg_temp.k(key))) $$;
@@ -90,13 +90,13 @@ insert into t select 'O3 with no provider, an admin cannot switch a real club to
   pg_temp.got('o_fee') = 'ERR payments_not_configured' and payment_mode = 'at_desk', pg_temp.got('o_fee') from clubs where id = pg_temp.desk();
 
 select pg_temp.keep('o_before', pg_temp.money_rows());
-select pg_temp.keep('o_book', pg_temp.r(pg_temp.u(1), format('select booking_id::text from book_at_desk(%L,%L,%L,%L)', pg_temp.c(1), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'), pg_temp.k(1))));
+select pg_temp.keep('o_book', pg_temp.r(pg_temp.u(1), format('select booking_id::text from t_book_at_desk(%L,%L,%L,%L)', pg_temp.c(1), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'), pg_temp.k(1))));
 insert into t select 'O4 a player books at the desk with no provider: confirmed at once, court price frozen, no fee, and no payment, attempt or charge row anywhere',
   b.status = 'confirmed' and b.price_usd = 25 and b.fee_usd = 0 and b.hold_expires_at is null and pg_temp.money_rows() = pg_temp.got('o_before'),
   pg_temp.got('o_book') || ' rows ' || pg_temp.got('o_before') || ' -> ' || pg_temp.money_rows()
 from bookings b where b.id = pg_temp.uid(pg_temp.got('o_book'));
 
-select pg_temp.keep('o_hold', pg_temp.r(pg_temp.u(2), format('select booking_id::text from hold_slot(%L,%L,%L,%L)', pg_temp.desk(), pg_temp.c(2), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'))));
+select pg_temp.keep('o_hold', pg_temp.r(pg_temp.u(2), format('select booking_id::text from t_hold_slot(%L,%L,%L,%L)', pg_temp.desk(), pg_temp.c(2), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'))));
 insert into t values ('O5 the online-payment path cannot be entered at a desk club (hold_slot refused)', pg_temp.got('o_hold') = 'ERR wrong_payment_mode', pg_temp.got('o_hold'));
 
 select pg_temp.keep('o_cancel', pg_temp.r(pg_temp.u(1), format('select cancel_booking(%L)::text', pg_temp.uid(pg_temp.got('o_book')))));

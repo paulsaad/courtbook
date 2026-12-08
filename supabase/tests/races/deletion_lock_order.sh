@@ -20,7 +20,7 @@ if [ "${MUTANT:-}" = close_without_profile_lock ]; then
   echo "MUTANT: close_account_internal without its profile lock"
 fi
 if [ -n "${CONTROL:-}" ]; then
-  for f in 'hold_slot(uuid,uuid,timestamptz,timestamptz,uuid)' 'book_at_desk(uuid,timestamptz,timestamptz,uuid)'; do
+  for f in 'hold_slot_core(uuid,uuid,timestamptz,timestamptz,uuid)' 'book_at_desk_core(uuid,timestamptz,timestamptz,uuid)'; do   # 0133: the reviewed bodies
     def=$($PSQL -At -d $DB -c "select pg_get_functiondef('$f'::regprocedure)")
     [ "$(echo "$def" | grep -c "if deletion_requested(v_player) then raise exception 'account_closed'; end if;")" = 1 ] || { echo "CONTROL: refusal line not found once in $f"; exit 2; }
     echo "$def" | sed "/if deletion_requested(v_player) then raise exception 'account_closed'; end if;/d" | $PSQL -q -d $DB -v ON_ERROR_STOP=1 >/dev/null || exit 2

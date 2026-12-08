@@ -49,13 +49,13 @@ const CLUB = q("select id from clubs where slug = 'batroun'");
 const COURT = q(`select id from courts where club_id = '${CLUB}' and active order by sort limit 1`);
 // Rana's booking (at the desk) and a hold with a payment at a simulated club, both on day +8
 const at = (h) => q(`select ((current_date + ${Number(process.env.ROUTE_DAY ?? 8)})::timestamp + time '${h}') at time zone 'Asia/Beirut'`);
-const BOOKING = q(`select set_config('request.jwt.claim.sub', '${P}', false); select (book_at_desk('${COURT}', '${at("09:00")}', '${at("10:00")}', gen_random_uuid())).booking_id`).split("\n").pop();
+const BOOKING = q(`select set_config('request.jwt.claim.sub', '${P}', false); select (t_book_at_desk('${COURT}', '${at("09:00")}', '${at("10:00")}', gen_random_uuid())).booking_id`).split("\n").pop();
 const OTHER = q("select id from clubs where slug = 'other-club-e2e'");
 q(`update clubs set payment_mode = 'simulated', is_demo = true where id = '${OTHER}'`);
 q(`insert into courts (club_id, name, sport, sort) select '${OTHER}', 'Route court', 'padel', 1 where not exists (select 1 from courts where club_id = '${OTHER}')`);
 q(`insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label) select '${OTHER}', null, 127, '00:00', '23:59', 20, 'r' where not exists (select 1 from price_rules where club_id = '${OTHER}')`);
 const OCOURT = q(`select id from courts where club_id = '${OTHER}' limit 1`);
-const PAYMENT = q(`select set_config('request.jwt.claim.sub', '${P}', false); select booking_id from hold_slot('${OTHER}', '${OCOURT}', '${at("12:00")}', '${at("13:00")}', gen_random_uuid())`).split("\n").pop();
+const PAYMENT = q(`select set_config('request.jwt.claim.sub', '${P}', false); select booking_id from t_hold_slot('${OTHER}', '${OCOURT}', '${at("12:00")}', '${at("13:00")}', gen_random_uuid())`).split("\n").pop();
 q(`update bookings set hold_expires_at = now() + interval '2 hours' where id = '${PAYMENT}'`);   // the pay page of a live hold (/pay/<booking>)
 const GAME = q(`select set_config('request.jwt.claim.sub', '${P}', false); select post_match('${CLUB}', 'padel', '${at("09:00")}', '${at("10:00")}', null, null, 3, 'route test', '${BOOKING}', 'open', null)`).split("\n").pop();
 const COACH = q("select id from coaches order by created_at limit 1") || "00000000-0000-4000-8000-000000000000";

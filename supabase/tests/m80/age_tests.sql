@@ -27,7 +27,7 @@ create function pg_temp.court() returns uuid language sql as $$ select 'd8000000
 create function pg_temp.at(d int, h int) returns timestamptz language sql as $$
   select ((current_date + d)::timestamp + c.open_time + make_interval(hours => h)) at time zone c.timezone from clubs c where c.id = pg_temp.club() $$;
 create function pg_temp.desk(d int, h int) returns text language sql as $$
-  select format($q$select book_at_desk(%L, %L, %L, gen_random_uuid())::text$q$, pg_temp.court(), pg_temp.at(d, h), pg_temp.at(d, h) + interval '60 min') $$;
+  select format($q$select t_book_at_desk(%L, %L, %L, gen_random_uuid())::text$q$, pg_temp.court(), pg_temp.at(d, h), pg_temp.at(d, h) + interval '60 min') $$;
 create function pg_temp.post(note text) returns text language sql as $$
   select format($q$select post_match(%L, 'padel', now() + interval '5 days', now() + interval '5 days 90 min', null, null, 3, %L, null, 'open', gen_random_uuid())::text$q$, pg_temp.club(), note) $$;
 

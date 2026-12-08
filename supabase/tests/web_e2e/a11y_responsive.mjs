@@ -43,7 +43,7 @@ for (const u of [P, S]) q(`select set_config('request.jwt.claim.sub', '${u}', fa
 const CLUB = q("select id from clubs where slug = 'batroun'");
 const COURT = q(`select id from courts where club_id = '${CLUB}' and active order by sort limit 1`);
 const day = q("select to_char(current_date + 9, 'YYYY-MM-DD')");
-const BOOKING = q(`select set_config('request.jwt.claim.sub', '${P}', false); select (book_at_desk('${COURT}', ((current_date + 9)::timestamp + time '18:00') at time zone 'Asia/Beirut', ((current_date + 9)::timestamp + time '19:00') at time zone 'Asia/Beirut', gen_random_uuid())).booking_id`).split("\n").pop();
+const BOOKING = q(`select set_config('request.jwt.claim.sub', '${P}', false); select (t_book_at_desk('${COURT}', ((current_date + 9)::timestamp + time '18:00') at time zone 'Asia/Beirut', ((current_date + 9)::timestamp + time '19:00') at time zone 'Asia/Beirut', gen_random_uuid())).booking_id`).split("\n").pop();
 const PAGES = [
   ["home", null, "/"], ["courts", null, `/courts?date=${day}`], ["club", null, `/club/batroun?date=${day}`], ["club-info", null, "/club/batroun/info"],
   ["login", null, "/login"], ["privacy", null, "/privacy"],

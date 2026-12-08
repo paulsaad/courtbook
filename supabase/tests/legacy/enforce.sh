@@ -17,6 +17,9 @@ ok() { echo "ok   $1"; }; bad() { echo "FAIL $1"; [ -n "${2:-}" ] && echo "     
 expect() { [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected '$3', got '$2'"; }
 at() { echo "(((current_date + $1)::timestamp + '$2'::time) at time zone 'Asia/Beirut')"; }
 U() { printf 'e8000000-0000-4000-8000-%012d' "$1"; }
+# The suite starts from 0133 as applied (door open). courtbook_test may already have the door closed (LEGACY_CLOSED=1,
+# WS9), so the copy is put back to 0133's own starting state; every transition below is then the suite's own.
+q "update app_settings set value = 'allowed' where key = 'legacy_booking'" >/dev/null
 P=$(U 1); P2=$(U 2); STAFF=$(U 3)
 q "insert into auth.users (id, phone) values ('$P', '+96170880001'), ('$P2', '+96170880002'), ('$STAFF', '+96170880003');
    update profiles set rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id::text like 'e8000000-%';

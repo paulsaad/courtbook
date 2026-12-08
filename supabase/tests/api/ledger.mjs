@@ -46,7 +46,7 @@ async function holdAndStart(opts = {}) {
   const who = opts.who ?? players[playerN++];
   const p = asUser(who);
   const court = opts.court ?? await newCourt();
-  const { data: h, error } = await p.rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: await at(opts.day ?? 3, "10:00"), p_end: await at(opts.day ?? 3, "11:00"), p_token: randomUUID() });
+  const { data: h, error } = await p.rpc("t_hold_slot", { p_club: CLUB, p_court: court, p_start: await at(opts.day ?? 3, "10:00"), p_end: await at(opts.day ?? 3, "11:00"), p_token: randomUUID() });
   if (error) throw new Error(`hold: ${error.message}`);
   await q("update payments set provider = 'whish' where id = $1", [h[0].payment_id]);
   const { data: a, error: e2 } = await p.rpc("start_payment_attempt", { p_payment: h[0].payment_id, p_request: randomUUID() });
@@ -107,7 +107,7 @@ gw.pay(l3.attempt); await settle(l3);
   const court = await newCourt();
   const x = await holdAndStart({ court, day: 5 });
   await q("update bookings set hold_expires_at = now() - interval '1 minute' where id = $1", [x.booking]);
-  const other = await asUser(players[playerN++]).rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: await at(5, "10:00"), p_end: await at(5, "11:00"), p_token: randomUUID() });
+  const other = await asUser(players[playerN++]).rpc("t_hold_slot", { p_club: CLUB, p_court: court, p_start: await at(5, "10:00"), p_end: await at(5, "11:00"), p_token: randomUUID() });
   gw.pay(x.attempt);
   await settle(x);
   rep("L4 paid after the hold ended and another player took the slot: recorded and owed back (not_confirmed); the slot keeps the other player's hold",
@@ -143,7 +143,7 @@ gw.pay(l3.attempt); await settle(l3);
     { wrongAmount: wrongAmount.error?.message, noRef: noRef.error?.message, byStaff: byStaff.error?.message, byPlayer: byPlayer.error?.message });
   // a simulated (never collected) charge cannot be "refunded"
   await q("update clubs set is_demo = true where id = $1", [CLUB]);
-  const sim = await asUser(players[playerN++]).rpc("hold_slot", { p_club: CLUB, p_court: await newCourt(), p_start: await at(6, "10:00"), p_end: await at(6, "11:00"), p_token: randomUUID() });
+  const sim = await asUser(players[playerN++]).rpc("t_hold_slot", { p_club: CLUB, p_court: await newCourt(), p_start: await at(6, "10:00"), p_end: await at(6, "11:00"), p_token: randomUUID() });
   let simRefund = { error: { message: "no hold" } };
   if (!sim.error) {
     const sp = sim.data[0].payment_id;

@@ -49,7 +49,7 @@ const T = async (hhmm) => one(`select ($2::date::timestamp + $1::time) at time z
 const call = async (who, sql, args) => { const s = await session(who); const r = await s.run(sql, args); await s.end(); return r; };
 const err = (r) => (r.ok ? "ok" : r.err.replace(/^.*?ERROR:\s*/, ""));
 const refusedWith = (r, code) => !r.ok && new RegExp(code).test(r.err);
-const deskBook = (who, c, s, e) => call(who, "select booking_id from book_at_desk($1::uuid,$2::timestamptz,$3::timestamptz,gen_random_uuid())", [c, s, e]);
+const deskBook = (who, c, s, e) => call(who, "select booking_id from t_book_at_desk($1::uuid,$2::timestamptz,$3::timestamptz,gen_random_uuid())", [c, s, e]);
 const walkIn = (who, c, s, e, name, phone) => call(who, "select staff_book($1,$2,$3,$4,$5,$6) as id", [CLUB, c, s, e, name, phone]);
 const MOVE = "select move_booking_priced($1,$2,$3,$4,null,$5,$6,$7)";
 
