@@ -48,7 +48,10 @@ build() {
   psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null || exit 2
   for f in $(ls supabase/migrations/*.sql | sort); do
     n=$(basename "$f"); [ "${n:0:4}" \> 0077 ] && continue
-    psql -q -d $S -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>&1 || { echo "setup failed: $n"; exit 2; }
+    psql -q -d $S -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>"$TMP/build.err" || {
+      # A3 (8 Dec): a scratch build that fails is a SETUP failure, kept with the server's own message
+      { echo "SETUP build: $n failed at $(date -u +%FT%TZ), load $(cat /proc/loadavg)"; cat "$TMP/build.err"; } >> "$LOGS/setup-build.txt"
+      FAILS=$((FAILS+1)); echo "setup failed: $n (SETUP, not a finding about the workflow): $(grep -m1 ERROR "$TMP/build.err")"; exit 2; }
     [ "${n:0:4}" = 0077 ] && { psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/seed.sql >/dev/null || exit 2; }
   done
 }
