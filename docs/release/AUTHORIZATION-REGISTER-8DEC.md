@@ -20,19 +20,22 @@ docs branch into `int/080-r` before the cut would move #374's head; do not, unle
 
 Real online payments are off. The review fixes in `bfcdbc13` (a stored page re-checked, one status snapshot) are mandatory before online payment activation. In the pilot they change no screen.
 
-## 0a. Corrected successor (8 Dec night; replaces the open items found on #381)
+## 0a. Corrected successor (8 Dec night; accepted by the reviewer at `56c55b2f`)
 
-Candidate 7 (`cand/080-app-7` `4cc1d65a`) is preserved unchanged. Proposed successor pair, **every GitHub check green on
-draft #384** (`cand/080-successor` `7ebd0a13`, tree `12158c31`): candidate 7 + three commits.
+Candidate 7 (`cand/080-app-7` `4cc1d65a`) is preserved unchanged. The successor is draft #384, `cand/080-successor`
+**`56c55b2f`** (tree `c57b957e`). It is candidate 7 + 4 commits, and **every required check is green on that exact
+revision**: web, checks, layout, stage-compat, credentials, browser-journeys, database-regression.
 
 | | Revision | Change from candidate 7 |
 |---|---|---|
-| Backend | `fix/080-phone-shared` **`46b92d9b`** | `src/lib/phone.ts` + test from Aux's `c6678ec4`, byte for byte (Paul approved); `browser-journeys` installs the `pg` driver for `push_api.sh` (CI wiring). `supabase/` unchanged; migration fingerprints unchanged |
-| Native | `app/080-p0j` **`d1d5030d`** (mobile tree `3e21106e`) | Aux: `shared/types.ts` parity, `check-shared.sh` reports every difference, layout harness on the 0129 club page |
+| Backend | `fix/080-phone-shared` **`46b92d9b`** (frozen for this pair; #374 stays `6c7e7190`) | `src/lib/phone.ts` and its test copied byte for byte from Aux's `c6678ec4` (Paul approved); `browser-journeys` installs the `pg` driver (CI wiring). `supabase/` is unchanged: same fingerprints, contract `2aaac88a` |
+| Native | `app/080-p0j` **`eed139f3`** (mobile tree `8222dbcd`) | `shared/types.ts` parity; `check-shared.sh` reports every difference; the layout harness covers the 0129 club page; `check-pending` counts `reserve_quoted` |
 
-To be done before it replaces candidate 7: Aux's qualification and manifest on #384's tree, a new cut sentence naming
-the successor, and Paul's authorization. Until then the pair named in §0 and candidate 7 stand. Merge M (§3) then uses
-#384's tree plus #380, not #381.
+**G3 for the successor** (proposed to Aux, who confirms it with his manifest step):
+
+> I authorize cutting MatchSlot 0.8.0 candidate 8 from native `app/080-p0j` at `eed139f32a474773b47ccb663ef2c99d81a72092` (mobile tree `8222dbcd`) with backend `fix/080-phone-shared` at `46b92d9be68a2532da4bd3d326020567163e364a`, push OFF, in-app payment OFF, photos paused. Generate and commit the release manifest. No build, OTA, deployment or migration.
+
+Until Paul gives that authorization, the pair in §0 and candidate 7 stand. Merge M (§3) then uses this tree plus #380.
 
 ## 1. Expected migration fingerprints (sha256, first 16; unchanged since `5ec5fdbc`, re-checked on `6c7e7190`)
 
