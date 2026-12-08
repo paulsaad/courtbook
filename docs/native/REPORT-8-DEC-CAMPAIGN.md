@@ -23,7 +23,7 @@ Nothing failing is described as passing. The only BLOCKED row is the release man
 |---|---|
 | Backend | **#369 `int/080-q` `1995f5ef16166704b81fb441844694049f8e4715`**, migrations 0123–0135 used as published (stage `080q`) |
 | Migration fingerprints (sha256, first 16, re-verified in the clean tree) | 0132 `542da5b63ee645df` · 0133 `9936889a3da9f4b1` · 0134 `053a6a591cf2b36d` · **0135 `a859537afe5a268c`** (changed by #369 from `ac08feef177eb576`) · staged 0136 `9dcb217f91830e37` |
-| Native | **`app/080-p0h` `6b9d6347`** (draft PR, base #368 `app/080-p0g`) |
+| Native | **`app/080-p0h` `6b9d6347`** (draft PR #371, base #368 `app/080-p0g`). Later commits on the branch add only this report and evidence; `mobile/` is identical. |
 | Integrated tree (local, clean worktree, not pushed) | commit `d4a4bcca`, **tree `5e3f26ba8bb88fbfea47c5adb5b0506cc297d75e`** = #369's tree with `mobile/` and `manual.json` from `app/080-p0h`. `supabase/` identical to #369 (empty diff). |
 | Separate, pending Paul | #367 `app/080-freshness` `5fb0ab9c` · #370 `app/080-expo-split` (staging Expo project, inactive) |
 
