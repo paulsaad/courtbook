@@ -1,4 +1,4 @@
-# 0129 availability measurements (2026-12-07, local PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1))
+# 0129 availability measurements (2026-12-08, local PostgreSQL 16.15 (Ubuntu 16.15-0ubuntu0.24.04.1))
 
 Synthetic clubs: 6 courts each (5 active on most), grids of 30 or 60 min, 12-15 h days, about 40% occupied. Day = tomorrow.
 Cold = first call after a PostgreSQL restart (OS cache not dropped). Warm = median of 5. Payload = JSON as PostgREST sends it, before gzip.
@@ -7,74 +7,74 @@ jit: on (local default). 0129 turns JIT off inside its functions; the 'before' f
 
 | clubs | Courts list before: rows / KB / requests / cold ms / warm ms | after (summary, page 50): rows / KB / requests / cold ms / warm ms | club page before: KB / requests / warm ms | club page after: KB / requests / warm ms |
 |---|---|---|---|---|
-| 1 | 81 / 38 / 1 / 26.065 / 31.324 | 1 / 0 / 1 pages / 12.854 / 13.614 | 39 / 82 / 26.159 + 81x3.230 | 20 / 2 / 18.277 |
-| 10 | 760 / 359 / 1 / 121.812 / 164.496 | 10 / 5 / 1 pages / 44.710 / 56.898 | 360 / 82 / 192.305 + 81x5.145 | 20 / 2 / 25.556 |
-| 50 | 3873 / 1834 / 1 / 1214.288 / 810.449 | 50 / 28 / 1 pages / 191.068 / 229.547 | 1835 / 82 / 668.454 + 81x3.452 | 20 / 2 / 28.925 |
-| 100 | 7881 / 3733 / 1 / 1638.632 / 1596.666 | 50 / 28 / 2 pages / 194.449 / 208.403 | 3734 / 82 / 1678.872 + 81x3.916 | 20 / 2 / 26.829 |
-| 500 | 39628 / 18805 / 1 / 8579.581 / 7823.302 | 50 / 28 / 10 pages / 428.360 / 336.047 | 18806 / 82 / 7712.952 + 81x3.682 | 20 / 2 / 43.292 |
+| 1 | 88 / 41 / 1 / 24.000 / 22.951 | 1 / 0 / 1 pages / 19.948 / 13.429 | 42 / 89 / 27.810 + 88x2.992 | 22 / 2 / 21.087 |
+| 10 | 803 / 379 / 1 / 160.729 / 149.859 | 10 / 5 / 1 pages / 49.745 / 49.973 | 380 / 89 / 157.817 + 88x2.879 | 22 / 2 / 21.292 |
+| 50 | 3897 / 1845 / 1 / 778.806 / 762.519 | 50 / 28 / 1 pages / 187.235 / 193.421 | 1846 / 89 / 801.573 + 88x3.031 | 22 / 2 / 24.287 |
+| 100 | 7935 / 3758 / 1 / 1547.915 / 1486.414 | 50 / 28 / 2 pages / 206.385 / 203.406 | 3759 / 89 / 1494.813 + 88x2.890 | 22 / 2 / 24.772 |
+| 500 | 39533 / 18760 / 1 / 7851.369 / 8109.413 | 50 / 28 / 10 pages / 351.709 / 375.226 | 18761 / 89 / 8276.457 + 88x3.416 | 22 / 2 / 46.111 |
 
 ## Query plan: day_free_runs for one synthetic club (500-club database), tomorrow
 ```
-Nested Loop (actual time=52.189..59.087 rows=81 loops=1)
+Nested Loop (actual time=57.519..65.646 rows=88 loops=1)
   Join Filter: (((COALESCE(min(r.r) FILTER (WHERE (SubPlan 10)), (count(*))::integer) * $19)) >= c.mn)
-  Rows Removed by Join Filter: 64
-  Buffers: shared hit=5190
+  Rows Removed by Join Filter: 57
+  Buffers: shared hit=5349
   CTE c
-    ->  Index Scan using clubs_pkey on clubs cl (actual time=51.221..51.224 rows=1 loops=1)
-          Index Cond: (id = '7ced4777-c725-4411-b0fb-1efd84cd8282'::uuid)
+    ->  Index Scan using clubs_pkey on clubs cl (actual time=56.511..56.513 rows=1 loops=1)
+          Index Cond: (id = '8237242b-5e80-49f3-82a3-1879b89b5ff4'::uuid)
           Buffers: shared hit=3
   CTE k
-    ->  Nested Loop (actual time=0.029..0.033 rows=5 loops=1)
+    ->  Nested Loop (actual time=0.022..0.025 rows=5 loops=1)
           Buffers: shared hit=3
           ->  CTE Scan on c c_2 (actual time=0.000..0.001 rows=1 loops=1)
-          ->  Bitmap Heap Scan on courts k0 (actual time=0.019..0.021 rows=5 loops=1)
+          ->  Bitmap Heap Scan on courts k0 (actual time=0.016..0.017 rows=5 loops=1)
                 Recheck Cond: (club_id = c_2.id)
                 Filter: (active AND (((NULL::text)::sport IS NULL) OR ((sport)::text = ((NULL::text)::sport)::text)))
                 Rows Removed by Filter: 1
                 Heap Blocks: exact=1
                 Buffers: shared hit=3
-                ->  Bitmap Index Scan on courts_club_id_name_key (actual time=0.008..0.008 rows=6 loops=1)
+                ->  Bitmap Index Scan on courts_club_id_name_key (actual time=0.006..0.006 rows=6 loops=1)
                       Index Cond: (club_id = c_2.id)
                       Buffers: shared hit=2
   CTE st2
-    ->  Nested Loop (actual time=0.192..0.231 rows=29 loops=1)
+    ->  Nested Loop (actual time=0.198..0.227 rows=29 loops=1)
           Join Filter: (((((CURRENT_DATE + 1))::timestamp without time zone + make_interval(0, 0, 0, 0, 0, m.m, '0'::double precision)) AT TIME ZONE c_4.tz) <= (now() + make_interval(0, 0, 0, c_3.w, 0, 0, '0'::double precision)))
-          ->  Nested Loop (actual time=0.013..0.015 rows=1 loops=1)
+          ->  Nested Loop (actual time=0.016..0.017 rows=1 loops=1)
                 ->  CTE Scan on c c_4 (actual time=0.001..0.001 rows=1 loops=1)
                 ->  CTE Scan on c c_3 (actual time=0.000..0.001 rows=1 loops=1)
           ->  Function Scan on generate_series m (actual time=0.170..0.179 rows=29 loops=1)
                 Filter: (((((CURRENT_DATE + 1))::timestamp without time zone + make_interval(0, 0, 0, 0, 0, m, '0'::double precision)) AT TIME ZONE c_4.tz) > (now() + '00:05:00'::interval))
-  ->  CTE Scan on c (actual time=51.229..51.229 rows=1 loops=1)
+  ->  CTE Scan on c (actual time=56.517..56.517 rows=1 loops=1)
         Buffers: shared hit=3
-  ->  GroupAggregate (actual time=0.950..7.822 rows=145 loops=1)
+  ->  GroupAggregate (actual time=0.993..9.090 rows=145 loops=1)
         Group Key: k.id, k.sort, st2.m, st2.t
-        Buffers: shared hit=5187
+        Buffers: shared hit=5346
         InitPlan 11 (returns $19)
-          ->  CTE Scan on c c_7 (actual time=0.003..0.004 rows=1 loops=1)
-        ->  Sort (actual time=0.775..0.839 rows=820 loops=1)
+          ->  CTE Scan on c c_7 (actual time=0.002..0.003 rows=1 loops=1)
+        ->  Sort (actual time=0.794..0.855 rows=820 loops=1)
               Sort Key: k.id, k.sort, st2.m, st2.t
               Sort Method: quicksort  Memory: 76kB
               Buffers: shared hit=12
-              ->  Nested Loop (actual time=0.249..0.473 rows=820 loops=1)
+              ->  Nested Loop (actual time=0.248..0.461 rows=820 loops=1)
                     Join Filter: ((st2.m + ((r.r + 1) * c_1.s)) <= c_1.cz)
                     Rows Removed by Join Filter: 50
                     Buffers: shared hit=3
-                    ->  CTE Scan on st2 (actual time=0.195..0.238 rows=29 loops=1)
-                    ->  Materialize (actual time=0.002..0.004 rows=30 loops=29)
+                    ->  CTE Scan on st2 (actual time=0.200..0.235 rows=29 loops=1)
+                    ->  Materialize (actual time=0.001..0.004 rows=30 loops=29)
                           Buffers: shared hit=3
-                          ->  Nested Loop (actual time=0.047..0.067 rows=30 loops=1)
+                          ->  Nested Loop (actual time=0.040..0.060 rows=30 loops=1)
                                 Buffers: shared hit=3
-                                ->  Nested Loop (actual time=0.033..0.042 rows=5 loops=1)
+                                ->  Nested Loop (actual time=0.026..0.034 rows=5 loops=1)
                                       Buffers: shared hit=3
-                                      ->  CTE Scan on k (actual time=0.030..0.033 rows=5 loops=1)
+                                      ->  CTE Scan on k (actual time=0.023..0.026 rows=5 loops=1)
                                             Buffers: shared hit=3
                                       ->  CTE Scan on c c_1 (actual time=0.000..0.001 rows=1 loops=5)
-                                ->  Function Scan on generate_series r (actual time=0.003..0.003 rows=6 loops=5)
+                                ->  Function Scan on generate_series r (actual time=0.003..0.004 rows=6 loops=5)
                                       Filter: ((r * c_1.s) < c_1.mx)
         SubPlan 10
-          ->  Append (actual time=0.008..0.008 rows=0 loops=820)
-                Buffers: shared hit=5175
-                ->  Subquery Scan on "*SELECT* 1" (actual time=0.003..0.003 rows=0 loops=820)
+          ->  Append (actual time=0.009..0.009 rows=0 loops=820)
+                Buffers: shared hit=5334
+                ->  Subquery Scan on "*SELECT* 1" (actual time=0.004..0.004 rows=0 loops=820)
 ```
 
 ## Indexes on the tables read
