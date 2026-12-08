@@ -63,10 +63,10 @@ test("B5 cancellation: conditions shown, 'Keep it' changes nothing, 'Yes, cancel
   await screen.findByText("$30 at the club", {}, { timeout: 15000 });     // the payment read settled
   const button = screen.getByText("Cancel booking");
   alertChoice("Keep it");
-  fireEvent.press(button);
+  await fireEvent.press(button);
   expect(await dbStatus(F.bookingA)).toBe("confirmed");
   const shown = alertChoice("Yes, cancel");
-  fireEvent.press(screen.getByText("Cancel booking"));
+  await fireEvent.press(screen.getByText("Cancel booking"));
   expect(shown()).toMatchObject({ title: "Cancel this booking?" });
   expect(String(shown()?.message)).toMatch(/nothing to refund/);        // pay at club, outside the cutoff
   expect(await dbStatus(F.bookingA, "cancelled")).toBe("cancelled");
@@ -83,7 +83,7 @@ test("B8 connection loss: with the phone offline, 'Yes, cancel' sends nothing; b
   await screen.findByText("$30 at the club", {}, { timeout: 15000 });
   net.offline();
   alertChoice("Yes, cancel");
-  fireEvent.press(screen.getByText("Cancel booking"));
+  await fireEvent.press(screen.getByText("Cancel booking"));
   expect(await screen.findByText("You're offline, so nothing was sent. Your booking is unchanged.", {}, { timeout: 5000 })).toBeTruthy();
   expect(await dbStatus(F.bookingB)).toBe("confirmed");      // the database never received a cancellation
   net.online();

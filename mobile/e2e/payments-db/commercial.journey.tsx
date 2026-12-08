@@ -55,9 +55,9 @@ async function reserveOnClubPage(start: Date) {
   await reservations().setUser(ME);
   await show(<Club />, { id: CLUB, name: "Synthetic Fee Club", date: beirutDate(start), at: start.toISOString() });
   await waitFor(() => expect(screen.getByTestId(`court-${COURT}`)).toBeTruthy(), { timeout: 20000 });
-  await act(async () => { fireEvent.press(screen.getByTestId(`court-${COURT}`)); });
+  await act(async () => { await fireEvent.press(screen.getByTestId(`court-${COURT}`)); });
   await waitFor(() => expect(texts().join(" ")).toMatch(/\$30/), { timeout: 15000 });
-  await act(async () => { fireEvent.press(screen.getByTestId("reserve-button")); });
+  await act(async () => { await fireEvent.press(screen.getByTestId("reserve-button")); });
 }
 
 unless("0132")("CJ-0 a server without the payment-state check (0132): Reserve at a fee club starts nothing (fail closed) and says why", async () => {
@@ -79,7 +79,7 @@ when("0132")("CJ-1 reserve at a fee club → pay the fee on the provider's page 
   await show(<Pay />, { id: bookingId });
   await waitFor(() => expect(texts().join(" ")).toMatch(/Pay the booking fee to confirm/), { timeout: 20000 });
   expect(texts().join(" ")).toMatch(/\$2\.00/);
-  await act(async () => { fireEvent.press(screen.getByTestId("pay-primary")); });
+  await act(async () => { await fireEvent.press(screen.getByTestId("pay-primary")); });
   await waitFor(() => expect(mockPaid).toHaveLength(1), { timeout: 20000 });
   await waitFor(() => expect(texts().join(" ")).toMatch(/Court booked/), { timeout: 20000 });
   const [p] = await dbRows<{ status: string; total_usd: number }>(`payments?booking_id=eq.${bookingId}&select=status,total_usd`);
@@ -92,7 +92,7 @@ when("0132")("CJ-1 reserve at a fee club → pay the fee on the provider's page 
   expect(texts().join(" ")).toMatch(/Synthetic Fee Club/);
   expect(texts().join(" ")).toMatch(/The \$2\.00 booking fee is not refunded when you cancel/);
   // the player cancels (outside the cutoff): asked first; then cancelled; the fee is kept, as the terms said
-  await act(async () => { fireEvent.press(screen.getByText("Cancel booking")); });
+  await act(async () => { await fireEvent.press(screen.getByText("Cancel booking")); });
   await waitFor(() => expect(alerts.length).toBeGreaterThan(0), { timeout: 10000 });
   const confirm = alerts[alerts.length - 1].buttons.find((x) => x.style !== "cancel" && /cancel/i.test(x.text ?? "") && !/keep|not now/i.test(x.text ?? ""));
   expect(confirm).toBeTruthy();
@@ -109,13 +109,13 @@ when("0132")("CJ-2 the court price changed since the page showed it: the full br
   await reservations().setUser(ME);
   await show(<Club />, { id: CLUB, name: "Synthetic Fee Club", date: beirutDate(start), at: start.toISOString() });
   await waitFor(() => expect(screen.getByTestId(`court-${COURT}`)).toBeTruthy(), { timeout: 20000 });
-  await act(async () => { fireEvent.press(screen.getByTestId(`court-${COURT}`)); });
+  await act(async () => { await fireEvent.press(screen.getByTestId(`court-${COURT}`)); });
   await waitFor(() => expect(texts().join(" ")).toMatch(/\$30/), { timeout: 15000 });
   // the club edits its price for this court and hour while the page is open
   const { admin } = jest.requireActual("./server") as typeof import("./server");
   await admin().from("price_rules").insert({ club_id: CLUB, court_id: COURT, start_time: "20:00", end_time: "21:00", price_usd: 42, label });
   try {
-    await act(async () => { fireEvent.press(screen.getByTestId("reserve-button")); });
+    await act(async () => { await fireEvent.press(screen.getByTestId("reserve-button")); });
     await waitFor(() => expect(alerts).toHaveLength(1), { timeout: 15000 });
     expect(alerts[0].title).toBe("The price has changed");
     expect(alerts[0].message).toContain("The court now costs $42.00 for 60 min (it was $30.00).");

@@ -1,6 +1,6 @@
 /**
- * WS1 (8 Dec): which payment page addresses may be opened. Proposed to Main as src/lib/paymentPage.ts (then a checked
- * copy in shared/), so the website's start route and the app enforce the SAME rule.
+ * WS1 (8 Dec): which payment page addresses may be opened. The website's copy is proposed to Main in #372
+ * (src/lib/payments/paymentPage.ts); scripts/check-payment-page-parity.sh fails when the code of the two differs.
  *
  * A page is opened only when ALL hold:
  *   - a string of at most 2048 characters with no whitespace or control characters;

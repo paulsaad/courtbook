@@ -16,7 +16,7 @@ test("block: B blocks C from a message → block in the database; C's messages a
     buttons?.find((b) => b.text === want)?.onPress?.();
   });
   await openChat(F.B, GC);
-  tap(await screen.findByTestId(`msg-${id}`, {}, { timeout: 20000 }));
+  await tap(await screen.findByTestId(`msg-${id}`, {}, { timeout: 20000 }));
   const rows = await dbUntil<{ blocked_id: string }>(`player_blocks?blocker_id=eq.${F.B}&select=blocked_id`, (r) => r.length > 0);
   expect(rows.map((r) => r.blocked_id)).toContain(F.C);
   await waitFor(() => expect(screen.queryByText("block-test words")).toBeNull(), { timeout: 20000 });

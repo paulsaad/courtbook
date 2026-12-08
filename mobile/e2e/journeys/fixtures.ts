@@ -119,13 +119,13 @@ function set(up: boolean) {
  * delivered (seen with radio rows and the chat send button); a press on its first child is, exactly as a finger would
  * land on the content. Falls back to the element itself.
  */
-export function tap(el: { children?: unknown[] }) {
+export async function tap(el: { children?: unknown[] }): Promise<void> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { fireEvent, within } = require("@testing-library/react-native");
   // the first text inside (where a finger lands on a row or a chip), else the first child, else the element
   const label = within(el).queryAllByText(/\S/)[0];
   const child = el.children?.find((c) => c && typeof c === "object");
-  fireEvent.press(label ?? child ?? el);
+  await fireEvent.press(label ?? child ?? el);
 }
 
 /** All text on screen (for failure evidence; never asserted on as a whole). */

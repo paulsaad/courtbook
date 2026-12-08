@@ -31,10 +31,10 @@ test("G2 the booking list holds only A's own bookings; posting from A's booking 
   await render(<SafeAreaProvider initialMetrics={metrics}><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Post /></QueryClientProvider></SafeAreaProvider>);
   const mine = await screen.findByTestId(`booking-${F.bookingA2}`, {}, { timeout: 15000 });
   expect(screen.queryByTestId(`booking-${F.bookingB}`)).toBeNull();          // B's booking is never offered to A
-  fireEvent.press(mine);
+  await fireEvent.press(mine);
   const submit = await screen.findByTestId("post-submit");
   await waitFor(() => expect(submit.props.accessibilityState?.disabled).not.toBe(true), { timeout: 10000 });
-  fireEvent.press(submit);
+  await fireEvent.press(submit);
   await waitFor(async () => {
     const games = await dbRows<{ booking_id: string; organizer_id: string }>(`matches?booking_id=eq.${F.bookingA2}&select=booking_id,organizer_id`);
     expect(games).toHaveLength(1);

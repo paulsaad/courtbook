@@ -80,7 +80,7 @@ test("cancellation inside the cutoff: the screen says so before asking; the data
   signIn(E(6)); await show(<Booking />, { id });
   await screen.findByText("$30 at the club", {}, { timeout: 20000 });
   expect(texts().join(" ")).toMatch(/Less than 6 h before start/);
-  fireEvent.press(screen.getByText("Cancel booking"));
+  await fireEvent.press(screen.getByText("Cancel booking"));
   await dbUntil<B>(`bookings?id=eq.${id}&select=status`, (r) => r[0]?.status === "cancelled");
   expect(seen[0]?.message).toMatch(/inside the cutoff/);
   expect(seen[0]?.message).not.toMatch(/refunded in full/);

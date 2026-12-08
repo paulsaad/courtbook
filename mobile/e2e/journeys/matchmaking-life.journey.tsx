@@ -27,9 +27,9 @@ afterEach(() => { jest.restoreAllMocks(); signIn(null); });
 test("L-1 withdraw a request: B asks, then Withdraw request → B's request is gone in the database; Ask to join again", async () => {
   alerts((t) => (t === "Before you go ahead" ? "Ask to join" : /Withdraw/.test(t) ? "Withdraw" : null));
   await open(E(2), L(1));
-  fireEvent.press(await screen.findByTestId("game-primary", {}, { timeout: 15000 }));
+  await fireEvent.press(await screen.findByTestId("game-primary", {}, { timeout: 15000 }));
   await dbUntil<MP>(`match_players?match_id=eq.${L(1)}&select=profile_id,status`, (r) => r.some((x) => x.profile_id === E(2) && x.status === "pending"));
-  fireEvent.press(await screen.findByText("Withdraw request", {}, { timeout: 15000 }));
+  await fireEvent.press(await screen.findByText("Withdraw request", {}, { timeout: 15000 }));
   await dbUntil<MP>(`match_players?match_id=eq.${L(1)}&select=profile_id,status`, (r) => !r.some((x) => x.profile_id === E(2) && x.status === "pending"));
   expect((await players(L(1))).filter((x) => x.profile_id === E(2) && x.status === "pending")).toEqual([]);
   await waitFor(() => expect(screen.getAllByText("Ask to join").length).toBeGreaterThan(0), { timeout: 15000 });
@@ -40,7 +40,7 @@ test("L-2 stale screen, game cancelled meanwhile: Join is refused by the databas
   await open(E(3), L(2));
   const join = await screen.findByTestId("game-primary", {}, { timeout: 15000 });
   await serviceUpdate("matches", `id=eq.${L(2)}`, { status: "cancelled" });        // the organiser cancelled elsewhere
-  await act(async () => { fireEvent.press(join); });
+  await act(async () => { await fireEvent.press(join); });
   await waitFor(() => expect(texts().join(" ")).toMatch(/cancelled|isn't open any more/i), { timeout: 15000 });
   expect((await players(L(2))).some((x) => x.profile_id === E(3))).toBe(false);
   expect(seen.filter((a) => /joined|you're in/i.test(a.title))).toEqual([]);
@@ -52,7 +52,7 @@ test("L-3 stale screen, last place taken meanwhile: Join refused ('just filled u
   const other = await device(E(5)).rpc("join_match", { p_match: L(3) });   // another phone (its own client) takes the place
   expect(other.error).toBeNull();
   const seen = alerts((t) => (t === "Before you go ahead" ? "Join" : null));
-  await act(async () => { fireEvent.press(join); });
+  await act(async () => { await fireEvent.press(join); });
   await waitFor(() => expect([...seen.map((a) => `${a.title} ${a.message ?? ""}`), ...texts()].join(" ")).toMatch(/filled up|full|no longer open/i), { timeout: 15000 });
   const acc = (await players(L(3))).filter((x) => x.status === "accepted").map((x) => x.profile_id);
   expect(acc).toEqual([E(5)]);

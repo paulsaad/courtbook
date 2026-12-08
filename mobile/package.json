@@ -73,6 +73,9 @@
     ],
     "setupFiles": [
       "<rootDir>/jest.setup-env.js"
+    ],
+    "setupFilesAfterEnv": [
+      "<rootDir>/jest.setup-after.ts"
     ]
   }
 }

@@ -54,7 +54,7 @@ test("post a game, after choosing a sport (club choices shown)", async () => {
   signIn(F.D); await show(<Post />, {});
   await ready(/Sport/);
   const { tap } = jest.requireActual("./fixtures");
-  tap(await screen.findByTestId("sport-tennis")); await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
+  await tap(await screen.findByTestId("sport-tennis")); await act(async () => { await new Promise((r) => setTimeout(r, 200)); });
   await ready(/Club/);
   expect(audit("post/club choices")).toEqual([]);
 });
