@@ -33,6 +33,7 @@ end $function$;
 revoke all on function public.push_maintenance() from public, anon, authenticated;
 grant execute on function public.push_maintenance() to push_sender, service_role;
 
+drop table if exists push_challenge_ledger;
 drop table push_token_challenges;
 CREATE OR REPLACE FUNCTION public.register_push_device(p_installation uuid, p_token text, p_platform text, p_build text, p_rotate boolean DEFAULT false, p_current_secret text DEFAULT NULL::text)
  RETURNS jsonb

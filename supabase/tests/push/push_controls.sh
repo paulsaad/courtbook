@@ -5,6 +5,8 @@
 #   noguard   no handler around the dirty mark               -> F3
 #   tokendelete  a token removes another account's registration (0124's rule, 0131 fixes it) -> R12b
 #   noproof      a claim pauses the live owner and binds the claimant (before 0135) -> R12c
+#   p801.sh oldlimits  limits counted in cascade-deleted challenge rows (F-801-A)  -> F1
+#   p801.sh oldmove    a moved token stays proven (F-801-B)                         -> F2a
 set -u
 cd "$(dirname "$0")/../../.."
 fails=0
@@ -12,6 +14,11 @@ for pair in "takeover:R8 " "noclear:B1 " "noguard:F3 " "tokendelete:R12b " "nopr
   c=${pair%%:*}; want=${pair#*:}
   out=$(CONTROL=$c bash supabase/tests/push/push.sh 2>&1)
   if echo "$out" | grep -q "^FAIL $want"; then echo "ok   CONTROL=$c is caught by ${want% }"; else echo "FAIL CONTROL=$c was NOT caught by ${want% }"; echo "$out" | grep -E "^FAIL|CONTROL" | sed 's/^/     /'; fails=1; fi
+done
+for pair in "oldlimits:F1 " "oldmove:F2a "; do
+  c=${pair%%:*}; want=${pair#*:}
+  out=$(CONTROL=$c bash supabase/tests/push/p801.sh 2>&1)
+  if echo "$out" | grep -q "^FAIL $want"; then echo "ok   p801 CONTROL=$c is caught by ${want% }"; else echo "FAIL p801 CONTROL=$c was NOT caught by ${want% }"; fails=$((fails + 1)); fi
 done
 [ $fails = 0 ] && echo "push controls: every planted fault caught" || echo "push controls: FAILURES"
 exit $fails
