@@ -412,6 +412,34 @@ echo "info F6 latency, book + cancel (p50/p95 ms): push marks on $on, off $off"
 p95on=${on#*/}; p95off=${off#*/}
 expect "F6 the push marks add little to a booking + cancellation (p95 difference under 5 ms)" "$(awk -v a="$p95on" -v b="$p95off" 'BEGIN { print (a - b < 5) ? "small" : "large" }')" "small"
 
+echo "== lock-screen privacy (WS14, 9 Dec): only four fixed texts, only booking/game/chat kinds, no content in the payload"
+PUSHABLE="booking_confirmed booking_changed booking_cancelled booking_cancelled_platform join_request join_accepted join_declined player_removed player_left player_joined match_cancelled match_full_waiting booking_moved booking_unlinked court_resolved court_lost"
+inlist=$(echo $PUSHABLE | sed "s/[a-z_]*/'&'/g; s/ /,/g")
+expect "L1 every pushable kind maps to one of the two fixed texts (no kind falls through to null)" \
+  "$(q "select string_agg(distinct coalesce(push_text(k), 'NULL'), '|' order by coalesce(push_text(k), 'NULL')) from unnest(array[$inlist]) k")" \
+  "You have a booking update.|You have a game update."
+expect "L1b the only texts push_text can produce: four (chat single and grouped, game, booking)" \
+  "$(q "select string_agg(distinct t, '|' order by t) from (select push_text(k) t from unnest(array[$inlist, 'chat']) k union select push_text('chat', true)) x")" \
+  "You have a booking update.|You have a game update.|You have a new message.|You have new messages."
+NONPUSH="match_message photo_approved photo_declined photo_reported refund_due account_suspended account_deleted payment_received credit_purchased club_cancelled staff_role walk_in desk_booking some_future_kind"
+expect "L2 every other kind (photos, refunds, payments, credits, staff, account, chat notices, unknown ones) has no category" \
+  "$(q "select count(*) from unnest(array[$(echo $NONPUSH | sed "s/[a-z_]*/'&'/g; s/ /,/g")]) k where push_category(k) is not null")" "0"
+q "delete from push_outbox; delete from notifications where profile_id = '$P1'" >/dev/null
+q "delete from push_devices where profile_id = '$P1' or installation = '$I1'" >/dev/null; r=$(reg $P1 $S1 $I1 "$TOK1" ios)
+for k in $NONPUSH; do mk $P1 $k >/dev/null; done
+prep >/dev/null
+expect "L3 those notices queue no alert at all (in-app only)" "$(jobs $I1 "kind = 'n'")" "-"
+q "insert into notifications (profile_id, kind, body) values ('$P1', 'booking_changed', 'Maya Haddad moved your booking at Batroun Tennis 1 to 18:00, 25 USD due')" >/dev/null
+prep >/dev/null
+c=$(claim | grep '"t": "n"')
+expect "L4 a notice whose own text names a person, club, court, time and amount: the alert says only the fixed words" \
+  "$(echo "$c" | cut -d'|' -f3,4)" "MatchSlot|You have a booking update."
+expect "L4b nothing of that text is in the payload either" "$(echo "$c" | grep -ciE 'maya|haddad|batroun|tennis|18:00|usd|25')" "0"
+L5=$(echo "$c" | cut -d'|' -f5)
+expect "L5 payload values are ids, revisions and the kind only (every value a uuid, an integer or a known kind)" \
+  "$(q "select count(*) from jsonb_each_text('$L5'::jsonb) e where not (e.value ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' or e.value ~ '^[0-9]+$' or e.value in ('n', 'booking_changed'))")" "0"
+okall
+
 echo "== time limits (Paul 7 Dec 4.9, 10.5): what bounds the sender"
 q "create or replace function zz_st() returns int language plpgsql set statement_timeout = '500ms' as \$\$ begin perform pg_sleep(1.2); return 1; end \$\$" >/dev/null
 t0=$(date +%s%N); r=$(q "select zz_st()"); ms=$(( ($(date +%s%N) - t0) / 1000000 ))
