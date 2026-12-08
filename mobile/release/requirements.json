@@ -6,7 +6,7 @@
     "contract": {
       "doc": "docs/notifications/CONTRACT-080.md (rev 2) + #374 A1/A2",
       "pr": 374,
-      "sha": "e2cd2380b61fc2a4d1aa24a99acbdcbcdbff3c8c",
+      "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd",
       "revision": 2,
       "_note": "the exact backend commit this native release is qualified on (Main's #374 head); the release manifest's --backend-contract check compares the stage pin with this sha. Replaced 0da9bf08 (PR 292), which no stage pins."
     },
