@@ -15,7 +15,7 @@
 import { randomUUID } from "node:crypto";
 import { onlineManager } from "@tanstack/react-query";
 import { jwt, realFetch, signIn, supabase } from "../journeys/localSupabase";
-import { dbRows, serviceUpdate } from "../journeys/fixtures";
+import { dbRows, expireHolds, serviceUpdate } from "../journeys/fixtures";
 import { findByToken, reserve, type ReserveResult } from "../../lib/reserve";
 import { fetchQuote, type Quote } from "../../lib/quote";
 import { PayController } from "../../lib/payController";
@@ -72,7 +72,7 @@ const live = (s: ReturnType<typeof slot>) => dbRows<{ id: string }>(`bookings?co
 const statusOf = (a: unknown) => ((a as { kind: string }).kind === "status" ? (a as { status: PaymentStatus }).status : null);
 const endHold = async (booking: string, court: string) => {
   await serviceUpdate("bookings", `id=eq.${booking}`, { hold_expires_at: new Date(Date.now() - 1000).toISOString() });
-  await admin().rpc("expire_stale_holds", { p_court: court });
+  expireHolds(court);
 };
 /** Where the app goes from a recovery answer, and whether that can reach a payment. */
 const route = (status: string) => afterReserve(status);

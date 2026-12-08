@@ -171,3 +171,13 @@ export function localSql(sql: string) {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   require("node:child_process").execFileSync("sudo", ["-u", "postgres", "psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", "courtbook_api", "-c", sql]);
 }
+
+/**
+ * End a court's stale holds as the DATABASE does (0134: expire_stale_holds is internal; no client or service role may
+ * call it, every in-database caller holds the court first). On the local test database, as its owner. The uuid is
+ * checked so nothing but an id reaches the statement.
+ */
+export function expireHolds(court: string) {
+  if (!/^[0-9a-f-]{36}$/i.test(court)) throw new Error("expireHolds: not a court id");
+  localSql(`select expire_stale_holds('${court}')`);
+}

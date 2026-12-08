@@ -10,7 +10,7 @@ import { randomUUID } from "node:crypto";
 import { onlineManager } from "@tanstack/react-query";
 import { jwt, signIn, supabase } from "../journeys/localSupabase";
 import { fireEvent, screen, waitFor } from "@testing-library/react-native";
-import { dbRows, serviceUpdate, show, texts } from "../journeys/fixtures";
+import { dbRows, expireHolds, serviceUpdate, show, texts } from "../journeys/fixtures";
 import { reserve } from "../../lib/reserve";
 import { reserveAsShown } from "../journeys/quoted";
 import { PayController, type StoredPayment } from "../../lib/payController";
@@ -445,7 +445,7 @@ when("0132")("P-20 P0 payment uncertainty (server, 0132): open → active; Court
   // CourtBook's own timeout ends the attempt; the hold ends too
   await admin().rpc("record_attempt_result", { p_attempt: att1, p_result: "unknown_timeout" });
   await serviceUpdate("bookings", `id=eq.${h1.bookingId}`, { hold_expires_at: new Date(Date.now() - 60_000).toISOString() });
-  await admin().rpc("expire_stale_holds", { p_court: COURT(3) });
+  expireHolds(COURT(3));
   expect(await booking(h1.bookingId)).toBe("expired");
   expect(await paymentBlock(P(7))).toMatchObject({ kind: "blocked", state: "unresolved", holdEnded: true });
   expect(payView(state(await c.check(P(7), h1.paymentId))!, { holdLeftMs: 0, online: true, busy: false })).toMatchObject({ title: "Hold ended, payment not confirmed yet" });
@@ -593,7 +593,7 @@ when("0132")("P0A-2 the same, but the provider answers only after the hold ended
   gw.statusFailFor.add(att1);
   await admin().rpc("record_attempt_result", { p_attempt: att1, p_result: "unknown_timeout" });
   await serviceUpdate("bookings", `id=eq.${h.bookingId}`, { hold_expires_at: new Date(Date.now() - 60_000).toISOString() });
-  await admin().rpc("expire_stale_holds", { p_court: h.court });
+  expireHolds(h.court);
   const v = payView(state(await c1.check(W, h.paymentId))!, { holdLeftMs: 0, online: true, busy: false });
   expect([v.title, v.primary]).toEqual(["Hold ended, payment not confirmed yet", "check"]);
   for (const c of [c1, app(phone())]) expect(noNewPage(await c.start(W, h.bookingId, h.paymentId) as never, att1)).toBe(true);
