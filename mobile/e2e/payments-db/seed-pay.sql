@@ -61,3 +61,7 @@ insert into club_staff (club_id, profile_id) values ('dd000000-0000-4000-8000-00
 insert into auth.users (id, phone) select ('cc0000' || lpad(n::text, 2, '0') || '-0000-4000-8000-0000000000cc')::uuid, '+961710002' || lpad(n::text, 2, '0') from generate_series(1, 24) n;
 update profiles set name = 'Synthetic Stress ' || substr(id::text, 5, 2), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
  where id::text ~ '^cc0000[0-9]{2}-0000-4000-8000-0000000000cc$';
+-- 8 Dec (server authority stories, authority.journey): players X1–X9, nothing booked, one per story
+insert into auth.users (id, phone) select ('ab000000-0000-4000-8000-0000000000b' || n)::uuid, '+9617100015' || n from generate_series(1, 9) n;
+update profiles set name = 'Synthetic Payer X' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
+ where id::text ~ '^ab000000-0000-4000-8000-0000000000b[1-9]$';

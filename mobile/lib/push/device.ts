@@ -261,6 +261,8 @@ export class PushDevice {
   }
 
   async hasPendingForget(): Promise<boolean> { return (await this.read(K_FORGET)) !== null; }
+  /** A binding secret is stored (or held for this run): this phone is registered with MatchSlot. */
+  async hasSecret(): Promise<boolean> { return (await this.currentSecret()) !== null; }
 
   /**
    * P-801 (0135): this phone received a challenge naming installation `forInstallation`. Answered only when that is THIS

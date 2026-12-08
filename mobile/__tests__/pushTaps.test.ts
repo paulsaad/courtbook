@@ -69,3 +69,13 @@ describe("static: push code never acts and never logs", () => {
     expect(taps).not.toMatch(/rpc\(|supabase|markRead|mark_|cancel_booking|hold_slot|book_at_desk|decide|payController|fetch\(/i);
   });
 });
+
+// WS5 / brief §6 (8 Dec): a "removed from a game" or "request declined" notice opens the game itself, which asks the
+// server again (match_detail): a game the player may still see (open and joinable) is shown; otherwise the screen says
+// "Game not available" with nothing of the game (games.test: not-visible) and offers Find a game. Never the game's
+// requests or members; nothing is marked or changed by the tap.
+it.each(["player_removed", "join_declined"])("%s: the game screen (re-checked by the server), never its requests view", (k) => {
+  const nav = jest.fn();
+  handleTap(resp(n({ k, m: "00000000-0000-4000-8000-0000000000a7", b: null })), ME, nav, () => {});
+  expect(nav).toHaveBeenCalledWith({ pathname: "/game/[id]", params: { id: "00000000-0000-4000-8000-0000000000a7" } });
+});

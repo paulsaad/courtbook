@@ -18,7 +18,7 @@ cp -al "$nm" "$work/node_modules" 2>/dev/null || cp -a "$nm" "$work/node_modules
 fails=0
 bundle() { # $1 platform, $2 E2E value ("" = unset)
   local out="$work/out-$1-${2:-release}"; mkdir -p "$out"
-  (cd "$work" && env -u EXPO_PUBLIC_E2E ${2:+EXPO_PUBLIC_E2E=$2} CI=1 EXPO_OFFLINE=1 npx expo export:embed --eager --platform "$1" --dev false --reset-cache \
+  (cd "$work" && env -u EXPO_PUBLIC_E2E -u EXPO_PUBLIC_PUSH ${2:+EXPO_PUBLIC_E2E=$2} CI=1 EXPO_OFFLINE=1 npx expo export:embed --eager --platform "$1" --dev false --reset-cache \
     --entry-file node_modules/expo-router/entry.js --bundle-output "$out/main.bundle" --assets-dest "$out" >"$out.log" 2>&1) \
     || { echo "FAIL  export $1 ${2:-release} (log: tail below)"; tail -5 "$out.log"; fails=$((fails+1)); return 1; }
   echo "$out/main.bundle"
@@ -43,4 +43,8 @@ for platform in android ios; do
   if echo "$roles" | grep -qvE '^\s*$' && echo "$roles" | grep -qE 'service_role|supabase_admin|unreadable'; then echo "FAIL  $platform release bundle carries a non-public JWT (roles: $roles)"; fails=$((fails+1));
   else echo "ok    $platform release bundle: JWTs present only with public roles (${roles:-none})"; fi
 done
+# 0.8.0 core: push OFF (lib/push/switch). No build profile, env file or workflow may turn it on without a decision.
+if grep -RIl --exclude-dir=node_modules -E 'EXPO_PUBLIC_PUSH' eas.json .env* ../.github/workflows 2>/dev/null | grep -q .; then
+  echo "FAIL  EXPO_PUBLIC_PUSH is set by a build profile, env file or workflow (push must stay OFF for 0.8.0 core)"; fails=$((fails+1))
+else echo "ok    push OFF: no build profile, env file or workflow sets EXPO_PUBLIC_PUSH"; fi
 [ $fails = 0 ] && echo "RESULT: PASS" || { echo "RESULT: FAIL ($fails)"; exit 1; }

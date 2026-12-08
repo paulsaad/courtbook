@@ -2,6 +2,8 @@
  * registerNow (overnight review §4.2): the owner is captured before the permission and token are read; an account
  * change during those awaits sends nothing; permission turned off unbinds; badges apply only for the owner.
  */
+// push ON for these tests (0.8.0 core ships with push OFF: lib/push/switch, pushOff.test.ts)
+jest.mock("../lib/push/switch", () => ({ pushOn: () => true }));
 jest.mock("../lib/push/native", () => ({ notifications: () => null, nativePush: {
   permission: jest.fn(), token: jest.fn(), available: () => true, platform: () => "ios",
   presented: async () => [], dismiss: async () => {}, dismissAll: async () => {}, setBadge: async () => true } }));

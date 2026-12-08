@@ -1,3 +1,4 @@
+import { pushOn } from "./switch";
 import { nativePush } from "./native";
 import { registerNow } from "./PushRoot";
 
@@ -7,7 +8,7 @@ import { registerNow } from "./PushRoot";
  * the app works fully, and Profile → Notifications says notifications are off in the phone's settings.
  */
 export async function askForPushAtMoment(): Promise<void> {
-  if (!nativePush.available()) return;
+  if (!pushOn() || !nativePush.available()) return;   // push OFF: the OS permission is never asked
   if ((await nativePush.permission()) !== "undetermined") return;
   if ((await nativePush.ask()) === "granted") await registerNow();
 }

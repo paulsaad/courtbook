@@ -33,6 +33,7 @@ The existing APNs key is reused. Expo: "a single key can be used with any number
 1. **Apple side, once:** the App ID `app.matchslot.mobile` with the **Push Notifications** capability. This is checked in the Apple Developer portal under Identifiers. If the App ID exists without Push, tick **Push Notifications** and save. This changes no key.
 2. **Expo side:** run `eas credentials` from `mobile/`, choose **iOS** → `production` → **Push Notifications: Manage your Apple Push Notifications Key** → **Use an existing Push Key**. Then pick the key already stored in the account; its Key ID is shown.
    *You should see:* the bundle `app.matchslot.mobile` with that Key ID.
+   **Dashboard alternative (same result, no terminal):** expo.dev → project **courtbook** → **Project settings** → **Credentials** → **iOS** → identifier `app.matchslot.mobile` (add it if absent) → **Push Notifications Key** → choose the key already in the account (Key ID shown) → **Save**. The exact button labels were not verified here: if the page offers only "Upload a new key", stop. Do not upload or create a key; use the CLI path above instead.
 3. **Not verified here (decide at the step):**
    - whether `eas credentials` asks for an Apple login at this point. It may, to read the App ID.
    - whether the provisioning profile must be regenerated after the capability is added. EAS regenerates profiles at the next build.
