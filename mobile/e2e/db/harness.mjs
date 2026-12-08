@@ -126,6 +126,10 @@ for (const fn of ["register_push_device", "forget_push_device", "push_preference
 if ((await sig("register_push_device")).length) {
   // CONTRACT-080 rev 2 §3, with the app's own argument names and parsers; synthetic Expo token strings, never sent
   const P = await import("../../lib/push/prefsParse.ts");
+  // the contract checks need registration to work: delivery ON in this disposable database (owner), OFF again below
+  // (#374 A1 refuses every registration while OFF; Main: mobile/e2e/db/local/push_delivery_on.sql)
+  const hasDeliverySwitch = (await q(`select 1 from pg_proc where proname = 'push_delivery_on'`)).length > 0;
+  if (hasDeliverySwitch) await q(`update app_settings set value = 'on' where key = 'push_delivery'`);
   const inst = randomUUID();
   const reg = async (c, args) => { const { data, error } = await c.rpc("register_push_device", args); if (error) throw error; return D.parseRegisterAnswer(data); };
   const args = (token, rotate, proof) => ({ p_installation: inst, p_token: token, p_platform: "android", p_build: "0.8.0 (19)", p_rotate: rotate, p_current_secret: proof });
@@ -158,6 +162,7 @@ if ((await sig("register_push_device")).length) {
   const proofMode = (await sig("confirm_push_token")).length > 0;
   const LIVE = proofMode ? "disabled_at is null and token_proven" : "disabled_at is null";
 
+  if (hasDeliverySwitch) await q(`update app_settings set value = 'off' where key = 'push_delivery'`);   // back to the default
   // PUSH-OFF, server side (Main's 0135 rev 9 Dec: app_settings 'push_delivery', owner-only, 'off' by default). Every
   // check below is a direct RPC or SQL call, as a modified or old client (or a misconfigured sender) would make it.
   const hasSwitch = (await q(`select 1 from pg_proc where proname = 'push_delivery_on'`)).length > 0;
@@ -171,30 +176,53 @@ if ((await sig("register_push_device")).length) {
     rec("push_delivery", "PO-b a player (API), the service role and the sender role cannot switch delivery on",
       (await setting()) === "off" && svc !== "changed" && snd !== "changed" && (viaApi.error || (viaApi.data ?? []).length === 0) ? "PASS" : "FAIL",
       JSON.stringify({ api: viaApi.error?.code ?? (viaApi.data ?? []).length, service_role: svc.slice(0, 40), push_sender: snd.slice(0, 40) }));
-    // PO-c a live, proven device with a pending notice: the sender is handed nothing
+    // PO-c a live, proven device with a pending notice: the sender is handed nothing. The holder registers while delivery
+    // is ON (as a device from before the switch-off would have), then delivery goes OFF again (database owner).
     const tOff = `ExponentPushToken[pushoff-${randomUUID().slice(0, 8)}]`, iOff = randomUUID();
-    await reg(cA, { p_installation: iOff, p_token: tOff, p_platform: "android", p_build: "0.8.0 (20)", p_rotate: true, p_current_secret: null });
+    await q(`update app_settings set value = 'on' where key = 'push_delivery'`);
+    const holderReg = await reg(cA, { p_installation: iOff, p_token: tOff, p_platform: "android", p_build: "0.8.0 (20)", p_rotate: true, p_current_secret: null });
+    await q(`update app_settings set value = 'off' where key = 'push_delivery'`);
     await q(`insert into push_outbox (installation, profile_id, kind, notice_id, rev) values ($1,$2,'n',$3,1)`, [iOff, A, randomUUID()]);
     const handed = await q(`select * from claim_push_work(500)`);
     const stillPending = (await q(`select count(*)::int n from push_outbox where installation=$1 and status='pending'`, [iOff]))[0].n;
     rec("claim_push_work", "PO-c delivery OFF: nothing is handed to any sender (the job stays queued, not marked sent)", handed.length === 0 && stillPending === 1 ? "PASS" : "FAIL", JSON.stringify({ handed: handed.length, stillPending }));
-    // PO-d a contested claim while OFF: no challenge, no silent push queued, no ledger entry; the holder untouched
+    const regOff = async (c, args) => { try { return { ok: await reg(c, args) }; } catch (e) { return { err: String(e.message ?? e.code ?? e) }; } };
+    const rowsAt = async (i) => (await q(`select count(*)::int n from push_devices where installation=$1`, [i]))[0].n;
+    // PO-d a contested claim while OFF: no challenge, no silent push queued, no ledger entry; the holder untouched.
+    // Main's #374 (A1): the claim itself is refused 'push_disabled' and nothing is stored; #369 accepted it as 'pending'.
     const iClaim = randomUUID();
-    const claim = await reg(cB, { p_installation: iClaim, p_token: tOff, p_platform: "android", p_build: "x", p_rotate: true, p_current_secret: null });
+    const claimR = await regOff(cB, { p_installation: iClaim, p_token: tOff, p_platform: "android", p_build: "x", p_rotate: true, p_current_secret: null });
+    const refusedMode = /push_disabled/.test(claimR.err ?? "");
     const ch = (await q(`select count(*)::int n from push_token_challenges where installation=$1`, [iClaim]))[0].n;
     const vq = (await q(`select count(*)::int n from push_outbox where installation=$1 and kind='v'`, [iClaim]))[0].n;
     const led = (await q(`select count(*)::int n from push_challenge_ledger where installation=$1`, [iClaim]))[0].n;
     const holder = (await q(`select disabled_at, token_proven from push_devices where installation=$1`, [iOff]))[0];
+    const claimOk = refusedMode ? (await rowsAt(iClaim)) === 0 : claimR.ok?.proof === "pending";
     rec("register_push_device", "PO-d delivery OFF: a contested claim issues no challenge (no silent push, no ledger entry); the holder stays live",
-      claim.proof === "pending" && ch === 0 && vq === 0 && led === 0 && holder.disabled_at === null && holder.token_proven === true ? "PASS" : "FAIL", JSON.stringify({ proof: claim.proof, ch, vq, led, holder }));
+      claimOk && ch === 0 && vq === 0 && led === 0 && holder.disabled_at === null && holder.token_proven === true ? "PASS" : "FAIL",
+      JSON.stringify({ claim: claimR.err ?? claimR.ok?.proof, ch, vq, led, holder }));
     // PO-e a direct confirm with a guessed nonce while OFF changes nothing
-    const { data: conf } = await cB.rpc("confirm_push_token", { p_installation: iClaim, p_device_secret: claim.device_secret, p_nonce: "1".repeat(64) });
+    const { data: conf, error: confErr } = await cB.rpc("confirm_push_token", { p_installation: iClaim, p_device_secret: claimR.ok?.device_secret ?? "0".repeat(64), p_nonce: "1".repeat(64) });
     const after = (await q(`select disabled_at, token_proven from push_devices where installation=$1`, [iOff]))[0];
-    rec("confirm_push_token", "PO-e delivery OFF: a direct confirm with a guessed nonce changes nothing", conf !== "proven" && after.disabled_at === null ? "PASS" : "FAIL", JSON.stringify({ conf, after }));
-    // PO-f (recorded, not asserted): registration itself is still accepted while delivery is OFF (installation id and
-    // token stored with the account). The 0.8.0 app never calls it with push OFF (lib/push/switch); a modified client can.
-    rec("register_push_device", "PO-f delivery OFF: registration is still ACCEPTED (stores installation id + token with the account)", "EXPECTED",
-      "server keeps collecting from a modified client; proposed to Main: refuse push_disabled while OFF");
+    rec("confirm_push_token", "PO-e delivery OFF: a direct confirm with a guessed nonce changes nothing", conf !== "proven" && after.disabled_at === null ? "PASS" : "FAIL", JSON.stringify({ conf: conf ?? confErr?.message, after }));
+    if (refusedMode) {
+      // PO-f (#374 A1): while OFF no registration path stores anything — a new device, the holder's own token refresh, a
+      // stale or wrong secret — and a confirmation is refused; unregistering stays possible
+      const fresh = randomUUID();
+      const newDev = await regOff(cB, { p_installation: fresh, p_token: `ExponentPushToken[pushoff-${randomUUID().slice(0, 8)}]`, p_platform: "ios", p_build: "0.7.0 (1)", p_rotate: true, p_current_secret: null });
+      const refresh = await regOff(cA, { p_installation: iOff, p_token: `ExponentPushToken[pushoff-${randomUUID().slice(0, 8)}]`, p_platform: "android", p_build: "0.8.0 (20)", p_rotate: false, p_current_secret: holderReg.device_secret });
+      const stale = await regOff(cB, { p_installation: iOff, p_token: tOff, p_platform: "android", p_build: "x", p_rotate: true, p_current_secret: "0".repeat(64) });
+      const tokenNow = (await q(`select token, profile_id from push_devices where installation=$1`, [iOff]))[0];
+      const { data: forgot } = await cA.rpc("forget_push_device", { p_installation: iOff, p_device_secret: holderReg.device_secret });
+      const allRefused = [newDev, refresh, stale].every((r) => /push_disabled|installation_bound/.test(r.err ?? ""));
+      rec("register_push_device", "PO-f delivery OFF: registration refused on every path (new device, own token refresh, stale secret) and nothing stored; unregister still works",
+        allRefused && (await rowsAt(fresh)) === 0 && tokenNow?.token === tOff && tokenNow?.profile_id === A && (await rowsAt(iOff)) === 0 && forgot !== null ? "PASS" : "FAIL",
+        JSON.stringify({ newDev: newDev.err ?? "accepted", refresh: refresh.err ?? "accepted", stale: stale.err ?? "accepted", kept: tokenNow?.token === tOff, forgot }));
+    } else {
+      // PO-f (recorded, not asserted) on a server before #374: registration itself is still accepted while delivery is OFF
+      rec("register_push_device", "PO-f delivery OFF: registration is still ACCEPTED (stores installation id + token with the account)", "EXPECTED",
+        "server keeps collecting from a modified client; fixed by Main in #374 (A1: refused push_disabled)");
+    }
     // the P-801 checks below need challenges: delivery ON, as the database owner, for this disposable database only
     await q(`update app_settings set value = 'on' where key = 'push_delivery'`);
     await q(`delete from push_outbox where installation=$1`, [iOff]);
