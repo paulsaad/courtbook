@@ -4,7 +4,8 @@
 # Supabase Auth's admin API (fake-auth-admin.mjs). Never touches staging.
 #   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=<local> FIXTURE_SRC=<Aux's 8 files as they are> FIXTURE_PATCHED=<the
 #   same files with the proposed staging mode> bash .github/tests/staging-device-fixtures.sh
-# Groups: I identity · F refusals, load, remove, idempotency, local rule · X cross-boundary isolation.
+# Groups: I identity · F refusals, load, remove, idempotency, local rule · X cross-boundary isolation · R partial failure
+# of the admin API (one call per account) and recovery.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 S=courtbook_fx_staging; FAILS=0; n=0; PORT=54999
@@ -157,6 +158,30 @@ out=$(run check); ok "X11 after the links are taken away: check reports none" "$
 # ---- remove, and the local rule
 out=$(run remove "$R"); ok "F19 remove: fixture data and the five accounts gone; every table's row count and the real rows exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(fxacc)" = 0 ]; echo $?)"
 out=$(run remove "$R"); ok "F20 remove again: harmless" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
+# ---- R: partial failure and recovery. The admin API is one call per account, separate from the database transaction,
+#      so the whole operation is not all-or-nothing. Every part-way state must be visible (check), must never touch a
+#      real row, and must be finished by running the same action again or cleaned by remove.
+st() { run check | sed -n 's/^fixture state: //p'; }
+ld() { run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"; }
+mock "fail:POST:2"; out=$(ld); mock ""
+ok "R1 load, the API down after 2 of 5 new accounts: fails and says so; 2 accounts, no fixture data, real rows unchanged" "$(echo "$out" | grep -q "Some fixture accounts were already changed" && [ "$(fxacc)" = 2 ] && [ "$(fxdata)" = "0 0 0" ] && [ "$(realsum)" = "$REAL0" ]; echo $?)"
+s1=$(st); ok "R2 check shows the part-way state and what to do" "$(echo "$s1" | grep -q "PART WAY: 2 of 5 fixture accounts, 0 of 2 fixture clubs.*device_fixtures_remove"; echo $?)"
+out=$(ld); ok "R3 load again finishes it: 5 accounts, fixture data, state loaded" "$(echo "$out" | grep -q "load: done" && [ "$(fxacc)" = 5 ] && [ "$(st)" = loaded ]; echo $?)"
+mock "fail:PUT:0"; out=$(ld); mock ""
+ok "R4 a reload whose password update fails: nothing of the earlier copy is lost (still loaded), real rows unchanged" "$(echo "$out" | grep -q "update failed" && [ "$(st)" = loaded ] && [ "$(realsum)" = "$REAL0" ]; echo $?)"
+mock "fail:DELETE:2"; out=$(run remove "$R"); mock ""
+ok "R5 remove, the API down after 2 of 5 deletions: fails and says so; fixture data gone, 3 accounts left, real rows unchanged" "$(echo "$out" | grep -q "Run device_fixtures_remove again" && [ "$(fxacc)" = 3 ] && [ "$(fxdata)" = "0 0 0" ] && [ "$(realsum)" = "$REAL0" ]; echo $?)"
+ok "R6 check shows it part way" "$(st | grep -q "PART WAY: 3 of 5"; echo $?)"
+out=$(run remove "$R"); ok "R7 remove again finishes it: every table exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(st)" = none ]; echo $?)"
+mock "lost:POST:1"; out=$(ld); mock ""
+ok "R8 load where 4 of 5 create answers are lost after Supabase made them: finished in one run (each account confirmed from the database)" "$(echo "$out" | grep -q "load: done" && [ "$(echo "$out" | grep -c "answer was lost")" = 4 ] && [ "$(st)" = loaded ]; echo $?)"
+mock "lost:DELETE:0"; out=$(run remove "$R"); mock ""
+ok "R9 remove where every delete answer is lost after the delete: finished in one run; every table as at the start" "$(echo "$out" | grep -q "remove: done" && [ "$(echo "$out" | grep -c "answer was lost")" = 5 ] && same; echo $?)"
+mock "fail:POST:3"; out=$(ld); mock ""
+out=$(run remove "$R"); ok "R10 accounts left by a failed load are removed by remove alone (no load first): every table as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(st)" = none ]; echo $?)"
+mock "fail:DELETE:0"; out=$(run remove "$R"); mock ""
+ok "R11 remove with nothing to remove and the API down: harmless, nothing changed" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
+
 lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'local-disposable'" -f "$FIXTURE_PATCHED/00-common.sql" 2>&1)
 ok "F21 the patched common file with the LOCAL mark on a database that is not courtbook_api: refused (local rule unchanged)" "$(echo "$lc" | grep -q "refusing"; echo $?)"
 lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'staging-reviewed'" -f "$FIXTURE_PATCHED/00-common.sql" 2>&1)

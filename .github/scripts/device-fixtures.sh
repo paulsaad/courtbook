@@ -42,8 +42,16 @@ counts() { psql "$DB" -X -At -F ' ' -c "select
 mark() { echo "select set_config('courtbook.fixture_target', 'staging-reviewed', false), set_config('courtbook.fixture_authorized', '$1', false), set_config('courtbook.fixture_op', '$2', false)"; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 
+# what a load or remove left, whole or part way (the admin API is one call per account, never all or nothing)
+state() {
+  read -r a c _ _ <<< "$(counts)"
+  if [ "$a" = 0 ] && [ "$c" = 0 ]; then echo "none"
+  elif [ "$a" = 5 ] && [ "$c" = 2 ]; then echo "loaded"
+  else echo "PART WAY: $a of 5 fixture accounts, $c of 2 fixture clubs (a load or remove did not finish): run device_fixtures_remove, or load again; both are safe to repeat"; fi
+}
 if [ "$OP" = check ]; then
   echo "fixture rows now (accounts clubs bookings games): $(counts)"
+  echo "fixture state: $(state)"
   psql "$DB" -X -At -c "select 'push_delivery=' || coalesce((select value from app_settings where key = 'push_delivery'), 'missing'), 'legacy_booking=' || coalesce((select value from app_settings where key = 'legacy_booking'), 'missing'), '0135 applied=' || exists (select 1 from staging_meta.applied where name like '0135\_%')"
   # links between fixture rows and real rows (counts per table only), in a transaction that is rolled back
   psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "begin" -f "$here/closure.sql" -c "select 'fixture rows (all tables): ' || pg_temp.fx_build()" \
@@ -92,4 +100,4 @@ if [ "$OP" = remove ]; then
   left=$(psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "begin" -f "$here/closure.sql" -c "select pg_temp.fx_build()" -c "rollback" 2>/dev/null | grep -E '^[0-9]+$' | tail -1)
   [ "$left" = 0 ] || { echo "::error::fixture rows remain after remove ($left)."; exit 1; }
 fi
-echo "device fixtures $OP: done (accounts clubs bookings games: before $before, after $(counts))"
+echo "device fixtures $OP: done (accounts clubs bookings games: before $before, after $(counts)); state: $(state)"

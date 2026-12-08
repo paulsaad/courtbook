@@ -24,7 +24,7 @@ const NS = /^de00000[a-e]-0000-4000-8000-0000000000d[a-e]$/;
 
 let changed = false;   // after the first account change, a failure says so instead of "nothing was changed"
 const die = (m) => {
-  console.error(`::error::${m} ${changed ? "Some fixture accounts were already changed: run device_fixtures_remove to clean up." : "Nothing was changed."}`);
+  console.error(`::error::${m} ${changed ? "Some fixture accounts were already changed (the admin API is one call per account, never all or nothing): run the same action again to finish, or device_fixtures_remove to clean up; both are safe to repeat." : "Nothing was changed."}`);
   process.exit(1);
 };
 const { DB, STAGING_SUPABASE_URL: URL_, STAGING_SERVICE_ROLE_KEY: KEY, STAGING_DEVICE_PASSWORD: PASSWORD } = process.env;
@@ -100,8 +100,14 @@ if (mode === "ensure") {
     const r = exists
       ? await call("PUT", `/${id}`, { email, password: PASSWORD, email_confirm: true })
       : await call("POST", "", { id, email, password: PASSWORD, email_confirm: true });
-    if (!r.ok) die(`account ${email}: ${exists ? "update" : "create"} failed (HTTP ${r.status}).`);
-    console.log(`account ${email}: ${exists ? "existed, password set from the secret" : "created"}`);
+    if (!r.ok) {
+      // Each call is separate, so an answer can be lost after Supabase made the change. A create is one call (email and
+      // password together): if the account is now there with its email, it was made. An update cannot be confirmed
+      // (the password is not readable), so it fails and the next run sets it again.
+      const now = row(id).split("\t")[0].toLowerCase();
+      if (!exists && now === email) console.log(`account ${email}: created (the answer was lost; the account is there)`);
+      else die(`account ${email}: ${exists ? "update" : "create"} failed (HTTP ${r.status}).`);
+    } else console.log(`account ${email}: ${exists ? "existed, password set from the secret" : "created"}`);
   }
   for (const [id, email] of ACCOUNTS) {
     const ok = sqlf("select (lower(email) = lower(:'v1') and email_confirmed_at is not null and coalesce(phone, '') = '')::text from auth.users where id = :'v0'::uuid", id, email);
@@ -121,7 +127,9 @@ if (mode === "delete") {
   for (const id of ids) {
     changed = true;
     const r = await call("DELETE", `/${id}`);
-    if (!r.ok) die(`deleting fixture account ${id.slice(0, 8)} failed (HTTP ${r.status}); the fixture data was already removed.`);
+    // an answer lost after the delete happened: the account is gone, which is what was asked
+    if (!r.ok && row(id)) die(`deleting fixture account ${id.slice(0, 8)} failed (HTTP ${r.status}); the fixture data was already removed. Run device_fixtures_remove again.`);
+    if (!r.ok) console.log(`fixture account ${id.slice(0, 8)}: deleted (the answer was lost; the account is gone)`);
   }
   const left = sql("select count(*) from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_'");
   if (left !== "0") die(`${left} fixture account(s) remain.`);
