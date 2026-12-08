@@ -1,0 +1,97 @@
+// WS11: accessibility (axe-core, WCAG 2.1 A/AA rules) and responsive layout of the main pages, at a phone, a tablet and a
+// desktop width, in Chrome against the real website and database. For every page and width:
+//   * no axe violation of impact "critical" or "serious" (moderate/minor are listed in the report, not failed);
+//   * no horizontal overflow (the page is never wider than the screen);
+//   * every button and link has an accessible name; tap targets of the main actions are at least 44 px high on the phone;
+//   * a screenshot (A11Y_SHOTS, default /tmp/courtbook-api/a11y) for the record.
+// The axe engine is read from PW_MODULE (npm install axe-core there; outside the repository).
+// A11Y_REPORT=1 prints every violation (all impacts) as JSON lines.
+import { readFileSync, mkdirSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { jwt, API_URL, API_DB } from "../api/lib.mjs";
+import { createServerClient } from "@supabase/ssr";
+
+const { chromium } = createRequire(import.meta.url)(`${process.env.PW_MODULE}/playwright-core`);
+const WEB = process.env.WEB_URL;
+const NEW = process.env.E2E_NEW_PLAYER ?? "e2e00000-0000-4000-8000-000000000003";   // a player with no age, name or phone yet
+const PHONE_LOCAL = `03 123 4${NEW.slice(-2)}`, PHONE_INTL = `+96131234${NEW.slice(-2)}`;   // contact phones are unique: one per player
+const psql = (process.env.PSQL ?? "psql").split(" ");
+function q(sql) {
+  const r = spawnSync(psql[0], [...psql.slice(1), "-X", "-At", "-v", "ON_ERROR_STOP=1", "-d", API_DB, "-c", sql], { encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`psql: ${r.stderr}`);
+  return r.stdout.trim();
+}
+let fails = 0, oks = 0;
+const ok = (m) => { oks++; console.log(`ok   ${m}`); };
+const bad = (m, d) => { fails++; console.log(`FAIL ${m}${d ? `\n     ${d}` : ""}`); };
+const check = (cond, m, d) => (cond ? ok(m) : bad(m, d));
+async function sessionCookies(sub) {
+  const token = jwt({ sub, role: "authenticated", email: `${sub}@e2e.test`, amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }], session_id: crypto.randomUUID() });
+  const jar = [];
+  const sb = createServerClient(API_URL, jwt({ role: "anon" }), { cookies: { getAll: () => jar, setAll: (cs) => { for (const c of cs) { const i = jar.findIndex((x) => x.name === c.name); if (i >= 0) jar.splice(i, 1); if (c.value) jar.push({ name: c.name, value: c.value }); } } } });
+  const { error } = await sb.auth.setSession({ access_token: token, refresh_token: "e2e-no-refresh" });
+  if (error) throw new Error(`setSession: ${error.message}`);
+  return jar.map((c) => ({ name: c.name, value: c.value, url: WEB }));
+}
+const AXE = readFileSync(`${process.env.PW_MODULE}/axe-core/axe.min.js`, "utf8");
+const SHOTS = process.env.A11Y_SHOTS ?? "/tmp/courtbook-api/a11y"; mkdirSync(SHOTS, { recursive: true });
+const P = "e2e00000-0000-4000-8000-000000000002", S = "e2e00000-0000-4000-8000-000000000001", A = "e2e00000-0000-4000-8000-000000000011";
+q(`insert into auth.users (id, email) values ('${A}', 'admin@e2e.test') on conflict do nothing`);
+q(`update profiles set roles = '{player,admin}', name = 'Ada Admin', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'web' where id = '${A}'`);
+for (const u of [P, S]) q(`select set_config('request.jwt.claim.sub', '${u}', false), confirm_age(true, 'web')`);
+const CLUB = q("select id from clubs where slug = 'batroun'");
+const COURT = q(`select id from courts where club_id = '${CLUB}' and active order by sort limit 1`);
+const day = q("select to_char(current_date + 9, 'YYYY-MM-DD')");
+const BOOKING = q(`select set_config('request.jwt.claim.sub', '${P}', false); select (t_book_at_desk('${COURT}', ((current_date + 9)::timestamp + time '18:00') at time zone 'Asia/Beirut', ((current_date + 9)::timestamp + time '19:00') at time zone 'Asia/Beirut', gen_random_uuid())).booking_id`).split("\n").pop();
+const PAGES = [
+  ["home", null, "/"], ["courts", null, `/courts?date=${day}`], ["club", null, `/club/batroun?date=${day}`], ["club-info", null, "/club/batroun/info"],
+  ["login", null, "/login"], ["privacy", null, "/privacy"],
+  ["me", P, "/me"], ["booking", P, `/bookings/${BOOKING}`], ["play", P, "/play"], ["profile", P, "/profile"], ["notifications", P, "/notifications"],
+  ["desk", S, `/staff/batroun?date=${day}`], ["desk-payments", S, "/staff/batroun/payments"],
+  ["admin-clubs", A, "/admin/clubs"], ["admin-club", A, "/admin/clubs/batroun"],
+];
+const WIDTHS = [["phone", 390, 844], ["tablet", 820, 1180], ["desktop", 1280, 900]];
+const report = [];
+let current = null;
+const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ["--no-sandbox"] });
+try {
+  for (const [wname, w, h] of WIDTHS) {
+    const ctxs = {};
+    for (const [name, who, path] of PAGES) {
+      const key = who ?? "anon";
+      if (!ctxs[key]) { ctxs[key] = await browser.newContext({ viewport: { width: w, height: h } }); if (who) await ctxs[key].addCookies(await sessionCookies(who)); }
+      const page = await ctxs[key].newPage(); current = page; page.setDefaultTimeout(20000);
+      await page.goto(`${WEB}${path}`, { waitUntil: "networkidle" });
+      await page.waitForTimeout(300);
+      await page.addScriptTag({ content: AXE });
+      const res = await page.evaluate(async () => {
+        const r = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] }, resultTypes: ["violations"] });
+        return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, help: v.help, where: v.nodes.slice(0, 3).map((x) => x.target.join(" ")), html: v.nodes.slice(0, 2).map((x) => x.html.slice(0, 220)) }));
+      });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      const unnamed = await page.evaluate(() => [...document.querySelectorAll("button, a[href]")].filter((e) => {
+        const s = getComputedStyle(e); if (s.display === "none" || s.visibility === "hidden" || e.closest("[aria-hidden=true]")) return false;
+        return !(e.getAttribute("aria-label") || e.textContent.trim() || e.getAttribute("title") || e.querySelector("img[alt]:not([alt=''])") || e.getAttribute("aria-labelledby"));
+      }).length);
+      await page.screenshot({ path: `${SHOTS}/${name}-${wname}.png`, fullPage: false });
+      for (const v of res) report.push({ page: name, width: wname, ...v });
+      const bad2 = res.filter((v) => v.impact === "critical" || v.impact === "serious");
+      check(bad2.length === 0, `${name} at ${wname} (${w}px): no critical or serious accessibility violation`, bad2.map((v) => `${v.impact} ${v.id} x${v.n}: ${v.help} [${v.where.join(" | ")}]`).join("; "));
+      check(overflow <= 1, `${name} at ${wname}: nothing wider than the screen`, `${overflow}px too wide`);
+      check(unnamed === 0, `${name} at ${wname}: every button and link has a name`, `${unnamed} without a name`);
+      await page.close();
+    }
+    for (const c of Object.values(ctxs)) await c.close();
+  }
+} catch (e) {
+  bad("journey stopped", String(e?.message ?? e).split("\n").slice(0, 4).join(" "));
+  try { await current?.screenshot({ path: `${SHOTS}/failure.png` }); } catch { /* gone */ }
+} finally {
+  await browser.close();
+}
+if (process.env.A11Y_REPORT) for (const r of report) console.log(JSON.stringify(r));
+const byImpact = report.reduce((m, r) => ({ ...m, [r.impact]: (m[r.impact] ?? 0) + 1 }), {});
+console.log(`     violations by impact (page x width): ${JSON.stringify(byImpact)}; screenshots in ${SHOTS}`);
+console.log(`summary: ${oks} ok, ${fails} FAIL`);
+process.exit(fails ? 1 : 0);

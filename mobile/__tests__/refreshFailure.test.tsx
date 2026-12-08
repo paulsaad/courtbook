@@ -9,7 +9,7 @@
 jest.setTimeout(20_000);
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 const mockParams = { current: {} as Record<string, string> };
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/", useLocalSearchParams: () => mockParams.current }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/", useLocalSearchParams: () => mockParams.current , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
 
 import type { ReactNode } from "react";
@@ -23,6 +23,7 @@ import Booking from "../app/booking/[id]";
 import { CANCEL_MESSAGES } from "../lib/cancel";
 
 const rpc = supabase.rpc as jest.Mock;
+import { installM1Tables } from "./fixtures/m1Tables";
 const from = supabase.from as jest.Mock;
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
 const inHours = (h: number) => new Date(Date.now() + h * 3600_000).toISOString();
@@ -88,6 +89,7 @@ describe("Booking page", () => {
       chain.maybeSingle = async () => table === "payments" ? { data: null, error: null } : answers.length > 1 ? answers.shift()! : answers[0];
       return chain;
     });
+    installM1Tables(supabase as never);   // M1: my_booking and my_booking_payment answered from these tables
   }
   const bookingReads = () => from.mock.calls.filter(([t]) => t === "bookings").length;
 
@@ -106,11 +108,12 @@ describe("Booking page", () => {
 
   it("cancelling with no answer, and the check can't read the booking either: the booking, the 'couldn't confirm' message and Check now stay; Check now then shows Cancelled", async () => {
     mockParams.current = { id: "b1" };
+    // cancel_booking: no answer (by name: the booking reads go through rpc too since M1)
+    rpc.mockImplementation(async (fn: string) => { if (fn === "cancel_booking") throw new TypeError("Network request failed"); return undefined; });
     reads({ data: row(), error: null }, { data: null, error: LOST });       // loads, then the check's read fails
-    rpc.mockRejectedValueOnce(new TypeError("Network request failed"));     // cancel_booking: no answer
     jest.spyOn(Alert, "alert").mockImplementation((_t, _m, buttons) => { buttons?.[1]?.onPress?.(); });
     const qc = await show(<Booking />);
-    const qcState = () => qc.getQueryState(["booking", "b1"])?.status;
+    const qcState = () => qc.getQueryState(["booking", "b1", "me"])?.status;   // key: booking, id, account (M1)
     expect(await screen.findByText("Batroun Padel Club")).toBeTruthy();
 
     fireEvent.press(screen.getByText("Cancel booking"));
@@ -131,7 +134,7 @@ describe("Booking page", () => {
     expect(screen.getByTestId("status-badge")).toBeTruthy();
     expect(screen.queryByText(CANCEL_MESSAGES.uncertain)).toBeNull();
     expect(screen.queryByText("Check now")).toBeNull();
-    expect(rpc).toHaveBeenCalledTimes(1);                                     // cancel_booking was sent once, never again
+    expect(rpc.mock.calls.filter((c) => c[0] === "cancel_booking")).toHaveLength(1);   // cancel_booking was sent once, never again
   });
 
   it("a first load that fails is still an error with Try again, not 'Booking not found'", async () => {

@@ -13,6 +13,9 @@ PSQL=${PSQL:-psql}
 DBNAME=${DBNAME:-courtbook_test}
 out=$($PSQL -X -q -At -d "$DBNAME" -v ON_ERROR_STOP=1 <<'SQL'
 begin;
+-- the released app's answers with the legacy door as 0133 applies it (open; rolled back with the rest). After the
+-- reviewed switch the same booking call answers update_required: legacy/enforce.sh pins that (WS9, 9 Dec)
+update app_settings set value = 'allowed' where key = 'legacy_booking';
 insert into auth.users (id, phone) values ('e8600000-0000-4000-8000-0000000000c1', '+96178600c1');
 update profiles set rules_accepted_at = now() where id = 'e8600000-0000-4000-8000-0000000000c1';
 update clubs set payment_mode = 'simulated', cancel_cutoff_hours = 6 where slug = 'batroun';   -- so a booking attempt reaches the lock-out

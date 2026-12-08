@@ -6,7 +6,8 @@ import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { BOOKING_ORIGINS, NOTE_MAX, type FaultBooking, bookingRef, eligible, faultError, faultResult, feeText, noteOk, statusText } from "@/lib/platformFault";
 
-const SUMMARY = "id, status, start_at, end_at, fee_usd, clubs(name, timezone), courts!bookings_court_id_fkey(name), payments(kind, status, fee_charges(amount, currency, disposition))";
+// M1 (0125): the booking is read through admin_booking_summary (admins only), never the bookings table, whose policy
+// 0126 narrows to the owner. It returns the FaultBooking shape, or null when no booking has that id.
 
 function Summary({ b }: { b: FaultBooking }) {
   const tz = b.clubs?.timezone ?? "Asia/Beirut";
@@ -51,7 +52,7 @@ export default function PlatformFault() {
     const asked = id;
     setChecking(true); setMessage(null); setBooking(null);
     let res: { data: unknown; error: { message?: string } | null };
-    try { res = await createClient().from("bookings").select(SUMMARY).eq("id", asked).maybeSingle(); }
+    try { res = await createClient().rpc("admin_booking_summary", { p_booking: asked }); }
     catch { res = { data: null, error: { message: "network" } }; }
     if (n !== latestCheck.current) return; // the reference changed meanwhile: this answer is not about it
     setChecking(false);

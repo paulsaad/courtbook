@@ -116,13 +116,13 @@ insert into t values ('A2 one open request only', (select count(*) = 1 from acco
 
 -- ================= while the request is open =================
 insert into t values
-  ('A3 no new booking', pg_temp.r(pg_temp.u(1), format($$select hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
+  ('A3 no new booking', pg_temp.r(pg_temp.u(1), format($$select t_hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
        pg_temp.club(), pg_temp.court(), pg_temp.at(7, 6), pg_temp.at(7, 6) + interval '60 min')) like 'ERR%account_deletion_requested%', ''),
   ('A3 no new game', pg_temp.r(pg_temp.u(1), $$select post_match((select id from clubs where slug = 'batroun'), 'padel', now() + interval '4 days', now() + interval '4 days 90 min', null, null, 3, 'm2 blocked', null, 'open', gen_random_uuid())::text$$) like 'ERR%account_deletion_requested%', ''),
   ('A3 no joining a game', pg_temp.r(pg_temp.u(1), $$select join_match('d2000000-0000-4000-8000-000000000103')::text$$) like 'ERR%account_deletion_requested%', ''),
   ('A3 no chat message in a game they are already in', pg_temp.r(pg_temp.u(1), $$insert into match_messages (match_id, profile_id, body) values ('d2000000-0000-4000-8000-000000000102', auth.uid(), 'still here')$$) like 'ERR%account_deletion_requested%', ''),
   ('A3 no new coach listing', pg_temp.r(pg_temp.u(1), $$insert into coaches (profile_id, sports, active) values (auth.uid(), '{padel}', true)$$) like 'ERR%', ''),
-  ('A3 other players are unaffected', pg_temp.r(pg_temp.u(2), format($$select hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
+  ('A3 other players are unaffected', pg_temp.r(pg_temp.u(2), format($$select t_hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
        pg_temp.club(), pg_temp.court(), pg_temp.at(7, 6), pg_temp.at(7, 6) + interval '60 min')) not like 'ERR%', ''),
   ('A4 the person can cancel the request', pg_temp.r(pg_temp.u(1), $$select cancel_account_deletion()::text$$) = 'ok', '');
 insert into t values
@@ -256,7 +256,7 @@ insert into t values
   ('B8 the note on their game is cleared', (select note is null from matches where id = pg_temp.u(101)), ''),
   ('B8 their Help & Feedback message is deleted; their moderation report is kept', (select count(*) = 0 from reports where id = pg_temp.u(304))
       and (select count(*) = 1 from reports where id = pg_temp.u(302)), ''),
-  ('B9 still signed in while the sign-in deletion is pending: no new booking', pg_temp.r(pg_temp.u(1), format($$select hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
+  ('B9 still signed in while the sign-in deletion is pending: no new booking', pg_temp.r(pg_temp.u(1), format($$select t_hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
        pg_temp.club(), pg_temp.court(), pg_temp.at(11, 6), pg_temp.at(11, 6) + interval '60 min')) like 'ERR%account_deletion_requested%', ''),
   ('B9 ...and no chat message', pg_temp.r(pg_temp.u(1), $$insert into match_messages (match_id, profile_id, body) values ('d2000000-0000-4000-8000-000000000102', auth.uid(), 'after')$$) like 'ERR%', ''),
   ('B9 ...and no new game', pg_temp.r(pg_temp.u(1), $$select post_match((select id from clubs where slug = 'batroun'), 'padel', now() + interval '4 days', now() + interval '4 days 90 min', null, null, 3, 'x', null, 'open', gen_random_uuid())::text$$) like 'ERR%', ''),
@@ -293,7 +293,7 @@ insert into t values
   ('C1 the report they filed is kept (moderation evidence)', (select reporter_id is null and target_key = pg_temp.u(2) from reports where id = pg_temp.u(302)), ''),
   ('C1 the report about their message is kept', (select count(*) = 1 from reports where id = pg_temp.u(301)), ''),
   ('C1 their own suspension row went with the account (its date and reason are in the summary)', (select count(*) = 0 from account_suspensions where profile_id = pg_temp.u(1)), ''),
-  ('C1 a session token that outlives the account cannot book', pg_temp.r(pg_temp.u(1), format($$select hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
+  ('C1 a session token that outlives the account cannot book', pg_temp.r(pg_temp.u(1), format($$select t_hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
        pg_temp.club(), pg_temp.court(), pg_temp.at(12, 6), pg_temp.at(12, 6) + interval '60 min')) like 'ERR%', ''),
   ('C1 ...nor post in chat', pg_temp.r(pg_temp.u(1), $$insert into match_messages (match_id, profile_id, body) values ('d2000000-0000-4000-8000-000000000102', auth.uid(), 'hello')$$) like 'ERR%', ''),
   ('C2 finishing succeeds', pg_temp.r(pg_temp.u(3), format($$select finish_account_deletion(%L)::text$$, pg_temp.u(1))) = 'ok', '');

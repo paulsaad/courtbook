@@ -12,6 +12,8 @@ $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/nul
 for f in $(ls supabase/migrations/*.sql | sort); do
   $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null || { echo "MIGRATION FAILED: $f"; exit 2; }
 done
+$PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/legacy_shims.sql >/dev/null || exit 2   # WS9: the accepted-price test shims
+[ "${LEGACY_CLOSED:-}" = 1 ] && { $PSQL -q -d $DB -c "update app_settings set value = 'refused' where key = 'legacy_booking'" >/dev/null || exit 2; }
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/seed.sql >/dev/null || exit 2
 if [ -n "${CONTROL:-}" ]; then
   $PSQL -q -d $DB -v ON_ERROR_STOP=1 <<'SQL' || { echo "CONTROL: setup failed"; exit 2; }

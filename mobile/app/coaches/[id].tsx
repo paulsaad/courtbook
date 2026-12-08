@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Linking, ScrollView, StyleSheet, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { Text } from "../../components/Text";
 import { Chip } from "../../components/Chip";
@@ -12,7 +13,10 @@ import { nameOf, useSports } from "../../lib/sports";
 import { shortDate } from "../../lib/days";
 import { todayIn } from "../../shared/time";
 import { OFFLINE_BODY, levelsLine, pickClub, priceLine, sportsLine, useCoach, useCoachWeek, weekRows, whatsappLink } from "../../lib/coaches";
-import { color, font, radius, space } from "../../lib/theme";
+import { color, font, radius, space, TOUCH } from "../../lib/theme";
+import { supabase } from "../../lib/supabase";
+import { ReportSheet } from "../../components/game/SafetySheets";
+import { reportArgs, reportContent } from "../../lib/safety";
 
 export const AVAILABILITY_NOTE = "Times the coach says they are free. Agree the exact session with them; court booking is separate.";
 export const OPEN_FAILED = "Couldn't open WhatsApp on this phone. Check that WhatsApp is installed, then try again.";
@@ -33,6 +37,11 @@ export default function Coach() {
   const me = useProfileName(userId);
   const [chosen, setChosen] = useState<string | undefined>(clubParam);
   const [openFailed, setOpenFailed] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [reportFor, setReportFor] = useState(userId);   // the sheet belongs to the account that opened it
+  if (reportFor !== userId) { setReportFor(userId); setReporting(false); }
+  const myCoach = useQuery({ queryKey: ["my-coach-id", userId], enabled: !!userId, staleTime: 5 * 60_000,
+    queryFn: async () => { const { data, error } = await supabase.rpc("my_coach_id"); if (error) throw error; return (data as string | null) ?? null; } });
   const club = pickClub(q.data, chosen);
   const week = useCoachWeek(id, club, { signedIn });
   const page = (title: string, body: ReactNode) => (
@@ -91,7 +100,15 @@ export default function Coach() {
             <Text variant="caption">{AVAILABILITY_NOTE}</Text>
           </View>
         ) : null}
+        {/* #267 (0116): any signed-in player may report a coach; never on one's own coach page. Admins are told at once. */}
+        {myCoach.data !== id ? (
+          <Pressable accessibilityRole="button" onPress={() => setReporting(true)} hitSlop={6} style={styles.reportLink} testID="report-coach">
+            <Text variant="secondary">Report this coach</Text>
+          </Pressable>
+        ) : null}
       </ScrollView>
+      <ReportSheet key={`report-coach-${userId}`} visible={reporting} what={name} onClose={() => setReporting(false)}
+                   onSend={async (choice, n) => { const a = reportArgs(choice, n); return (await reportContent("coach", id, a.reason, a.note))?.message ?? null; }} />
       <View style={[styles.footer, { paddingBottom: space.md }]}>
         {openFailed ? <Text variant="secondary" style={styles.noNumber} accessibilityRole="alert" testID="coach-whatsapp-failed">{OPEN_FAILED}</Text> : null}
         {link ? <Button label="Message on WhatsApp" busy={nameLoading} onPress={() => void contact()} testID="coach-whatsapp" />
@@ -107,6 +124,7 @@ const styles = StyleSheet.create({
   head: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: space.md, flexWrap: "wrap" },
   price: { fontFamily: font.semibold, fontSize: 18, color: color.ink },
   clubs: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  reportLink: { alignSelf: "flex-start", minHeight: TOUCH, justifyContent: "center" },
   card: { gap: space.sm, padding: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line },
   dayRow: { flexDirection: "row", alignItems: "flex-start", gap: space.md, paddingVertical: space.xs, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.line },
   day: { width: 96 },

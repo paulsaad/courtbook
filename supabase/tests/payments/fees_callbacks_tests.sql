@@ -46,7 +46,7 @@ create function pg_temp.c(n int) returns uuid language sql as $$ select ('6b0000
 create function pg_temp.at(d int, hhmm text) returns timestamptz language sql as $$ select ((current_date + d)::timestamp + hhmm::time) at time zone 'Asia/Beirut' $$;
 -- hold as player n: returns 'booking|payment|total' or 'ERR …'
 create function pg_temp.hold(n int, court int, d int, s text, e text) returns text language sql as $$
-  select pg_temp.r(pg_temp.u(n), format('select booking_id || ''|'' || payment_id || ''|'' || total_usd from hold_slot(%L,%L,%L,%L)', pg_temp.club(), pg_temp.c(court), pg_temp.at(d, s), pg_temp.at(d, e))) $$;
+  select pg_temp.r(pg_temp.u(n), format('select booking_id || ''|'' || payment_id || ''|'' || total_usd from t_hold_slot(%L,%L,%L,%L)', pg_temp.club(), pg_temp.c(court), pg_temp.at(d, s), pg_temp.at(d, e))) $$;
 create function pg_temp.part(k text, i int) returns text language sql as $$ select split_part(pg_temp.got(k), '|', i) $$;
 create function pg_temp.bk(k text) returns uuid language sql as $$ select nullif(pg_temp.part(k, 1), '')::uuid $$;
 create function pg_temp.py(k text) returns uuid language sql as $$ select nullif(pg_temp.part(k, 2), '')::uuid $$;
@@ -119,7 +119,7 @@ insert into t select 'F10 a phone booking entered by the desk: no CourtBook fee,
   b.fee_usd = 0 and not exists (select 1 from payments where booking_id = b.id), pg_temp.got('staff')
 from (select 1) one left join bookings b on b.id::text = pg_temp.got('staff');
 update clubs set payment_mode = 'at_desk' where id = pg_temp.club();
-select pg_temp.keep('desk', pg_temp.r(pg_temp.u(6), format('select booking_id::text from book_at_desk(%L,%L,%L,%L)', pg_temp.c(2), pg_temp.at(3,'12:00'), pg_temp.at(3,'13:00'), gen_random_uuid())));
+select pg_temp.keep('desk', pg_temp.r(pg_temp.u(6), format('select booking_id::text from t_book_at_desk(%L,%L,%L,%L)', pg_temp.c(2), pg_temp.at(3,'12:00'), pg_temp.at(3,'13:00'), gen_random_uuid())));
 insert into t select 'F11 a player booking at a pay-at-the-desk club: no CourtBook fee, no payment row',
   b.fee_usd = 0 and not exists (select 1 from payments where booking_id = b.id) and b.status = 'confirmed', pg_temp.got('desk')
 from (select 1) one left join bookings b on b.id::text = pg_temp.got('desk');

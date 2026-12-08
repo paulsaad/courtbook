@@ -69,12 +69,13 @@ async function herd(calls) {
 const as = async (who, sql, args = []) => (await herd([[who, sql, args]]))[0];
 
 // ------------------------------------------------------------------ error classification
+// 8 Dec: other_payment_unresolved (0132, rule P) is a business refusal: a player whose earlier payment is unresolved cannot hold again
 const errors = new Map();
-const EXPECTED = /booking_changed_elsewhere|attempt_evidence_conflict|block_overlaps_booking|overlaps_existing_block|not_confirmed|slot_taken|slot_blocked|hold_expired|attempt_in_progress|not_payable|already_|not_found|forbidden|account_closed|account_deletion_requested|too_many_upcoming|wrong_payment_mode|booking_not_pending|cannot_cancel|not_cancellable|attempts_exhausted|not_refund_due|refund_reference_used|token_reused|no_open_request|booking_started|not_pending|price_changed|court_inactive|court_not_found|club_not_found|outside_|beyond_booking_window|slot_in_past|payments_not_configured|not_held|bad_|closed_|booking_not_found|not_your_booking|invalid_slot|staff_only|in_the_past/;
+const EXPECTED = /booking_changed_elsewhere|attempt_evidence_conflict|block_overlaps_booking|overlaps_existing_block|not_confirmed|slot_taken|slot_blocked|hold_expired|attempt_in_progress|other_payment_unresolved|not_payable|already_|not_found|forbidden|account_closed|account_deletion_requested|too_many_upcoming|wrong_payment_mode|booking_not_pending|cannot_cancel|not_cancellable|attempts_exhausted|not_refund_due|refund_reference_used|token_reused|no_open_request|booking_started|not_pending|price_changed|court_inactive|court_not_found|club_not_found|outside_|beyond_booking_window|slot_in_past|payments_not_configured|not_held|bad_|closed_|booking_not_found|not_your_booking|invalid_slot|staff_only|in_the_past/;
 // 0099 (F1, integrated before M12): a staff move states what the desk saw; the old 4-argument move_booking now always
 // refuses (move_needs_reload). The desk here saw the booking as it is. A desk whose view is out of date by the time
 // its move runs is told so (booking_changed_elsewhere): a business refusal.
-const MOVE_SEEN = "select move_booking_priced($1,$2,$3,$4,(quote_move($1,$2,$3,$4)->>'new')::numeric,b.court_id,b.start_at,b.end_at) from bookings b where b.id = $1";
+const MOVE_SEEN = "select move_booking_priced($1,$2,$3,$4,(quote_move($1,$2,$3,$4)->>'new')::numeric,b.court_id,b.start_at,b.end_at) from desk_booking($1) b";   // M1: the desk's read
 const UNEXPECTED = /deadlock|could not serialize|duplicate key|violates|null value|does not exist|permission denied|syntax|division|out of range|internal|unexpected|lock timeout|canceling statement/i;
 function note(scenario, results) {
   for (const r of results) if (!r.ok) {
@@ -103,7 +104,7 @@ async function invariants(label) {
 }
 
 // helpers on top of the real functions
-const holdSql = "select booking_id, payment_id from hold_slot($1,$2,$3,$4,$5)";
+const holdSql = "select booking_id, payment_id from t_hold_slot($1,$2,$3,$4,$5)";
 async function heldBy(player, court, s, e) {
   const r = await as(player, holdSql, [CLUB, court, s, e, randomUUID()]);
   if (!r.ok) throw new Error(`hold: ${r.err}`);
@@ -182,7 +183,7 @@ for (let round = 0; round < 4; round++) {
   const calls = [
     ["service", "select delete_account_data($1, false)", [p]],
     success(a2),                                                                         // the open payment succeeds
-    [STAFF[round % 4], "select cancel_booking($1, true)", [b1.booking_id]],              // the club cancels the paid one
+    [STAFF[round % 4], "select club_cancel_booking($1, true)", [b1.booking_id]],              // the club cancels the paid one
     [p, holdSql, [CLUB, await newCourt(), await at("14:00", 5), await at("15:00", 5), randomUUID()]],   // and the person tries to book
   ];
   const r = await herd(calls.sort(() => Math.random() - 0.5));
@@ -204,7 +205,7 @@ for (let round = 0; round < 4; round++) {
   const b = await heldBy(p, court, await at("10:00", 6), await at("11:00", 6));
   const a = await attemptFor(p, b.payment_id);
   await as(...success(a));
-  await as(STAFF[0], "select cancel_booking($1, true)", [b.booking_id]);                // owed back
+  await as(STAFF[0], "select club_cancel_booking($1, true)", [b.booking_id]);                // owed back
   const charge = await one("select id from fee_charges where attempt_id = $1", [a]);
   await q("insert into account_deletions (subject_id, requested_via, status) values ($1, 'app', 'closed') on conflict do nothing", [p]);
   const ref = `RF-${randomUUID()}`;
@@ -300,7 +301,7 @@ await invariants("X9");
       else if (kind === "succeed" && a) calls.push([kind, ...success(a.attempt)]);
       else if (kind === "fail" && a) calls.push([kind, "service", "select record_attempt_result($1,'failed')", [a.attempt]]);
       else if (kind === "cancel" && b?.player_id) calls.push([kind, b.player_id, "select cancel_booking($1,false)", [b.id]]);
-      else if (kind === "clubcancel" && b) calls.push([kind, pick(STAFF), "select cancel_booking($1,true)", [b.id]]);
+      else if (kind === "clubcancel" && b) calls.push([kind, pick(STAFF), "select club_cancel_booking($1,true)", [b.id]]);
       else if (kind === "release" && h) calls.push([kind, h.player_id, "select release_hold($1)", [h.id]]);
       else if (kind === "walkin") calls.push([kind, pick(STAFF), "select staff_book($1,$2,$3,$4,'Walk-in',null)", [CLUB, court, await at(s, day), await at(e, day)]]);
       else if (kind === "block") calls.push([kind, pick(STAFF), "select staff_block($1,$2,$3,$4,'Repair')", [CLUB, court, await at(s, day), await at(e, day)]]);

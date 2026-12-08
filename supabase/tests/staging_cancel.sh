@@ -61,7 +61,9 @@ $PSQL -q -c "update clubs set payment_mode = 'simulated' where id = '$CLUB';" >/
 echo "--- K. a player cancels a future booking, before the cutoff (refund due)"
 F1=$(paid $U1 "$C1" "$(at 3 10:00)" "$(at 3 11:00)")
 check admin "K0 fixture: paid future booking" "select status from bookings where id='$F1';" confirmed
-fails_with $U2 "K1 another player cannot cancel it" "select cancel_booking('$F1');" forbidden
+# M1: another's booking is refused 'forbidden' before 0126 and 'not_found' after it (cancel_booking is owner-only)
+OTHERS=$($PSQL -At -c "select case when exists (select 1 from pg_policies where tablename = 'bookings' and policyname = 'bookings: read own') then 'not_found' else 'forbidden' end")
+fails_with $U2 "K1 another player cannot cancel it" "select cancel_booking('$F1');" $OTHERS
 fails_with $U1 "K2 a player cannot call it club-caused" "select cancel_booking('$F1', true);" forbidden
 check admin "K3 ...still confirmed and paid" "select '$(st "$F1")';" "confirmed/paid:-"
 check $U1 "K4 the player cancels" "select cancel_booking('$F1')::text || 'done';" done
@@ -90,12 +92,12 @@ if [ "$WIN" = true ]; then
   check admin "L4 fixture: the player's paid booking started 30 min ago" "select '$(st "$F3")';" "confirmed/paid:-"
   fails_with $U1 "L5 the player cannot cancel a booking that has started" "select cancel_booking('$F3');" booking_started
   check admin "L6 ...unchanged: confirmed and paid" "select '$(st "$F3")';" "confirmed/paid:-"
-  check $U3 "L7 club staff can cancel it (correcting the record)" "select cancel_booking('$F3')::text || 'done';" done
+  check $U3 "L7 club staff can cancel it (correcting the record)" "select club_cancel_booking('$F3')::text || 'done';" done
   check admin "L8 cancelled by staff, not club-caused: no refund (past the cutoff)" "select '$(st "$F3")';" "cancelled/paid:-"
   F4=$(mk_started "$C2")
-  check $U3 "L9 staff cancel a started booking as the club's fault" "select cancel_booking('$F4', true)::text || 'done';" done
+  check $U3 "L9 staff cancel a started booking as the club's fault" "select club_cancel_booking('$F4', true)::text || 'done';" done
   check admin "L10 ...refund_due (club-caused cancellation)" "select '$(st "$F4")';" "cancelled/refund_due:club-caused cancellation"
-  fails_with $U2 "L11 a player who is not staff cannot cancel someone's started booking" "select cancel_booking('$(mk_started "$C1")');" forbidden
+  fails_with $U2 "L11 a player who is not staff cannot cancel someone's started booking" "select cancel_booking('$(mk_started "$C1")');" $OTHERS
 fi
 
 echo "--- H. holds and pay-at-the-club bookings"

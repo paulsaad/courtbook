@@ -38,7 +38,9 @@ export function providerCallbackUrl(origin: string, provider: string): string {
   return `${origin}/api/pay/callback/${provider}`;
 }
 
-/** A payment page the provider handed us must itself be https before we send a player to it. */
-export function isSafeRedirect(url: string): boolean {
+// A2 (8 Dec): isSafeRedirect (any https host) is retired for provider pages, which are checked by src/lib/paymentPage.ts
+// against the provider's reviewed hosts (payments/pageHosts.ts). What remains is for OUR OWN return and callback URLs,
+// built from PAYMENT_SITE_URL, never for an address a provider hands back.
+export function isOwnHttpsUrl(url: string): boolean {
   try { const u = new URL(url); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; }
 }

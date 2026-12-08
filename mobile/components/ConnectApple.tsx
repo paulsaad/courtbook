@@ -11,7 +11,7 @@ import { captureAfterApple } from "../lib/appleTokenCapture";
  * A1 (#187): Profile → "Connect Sign in with Apple". iPhone only (Apple's sheet), and only for an account without Apple.
  * The rules are in lib/appleLink.ts.
  */
-export function ConnectApple({ user, deps, available }: { user: LinkUser; deps?: LinkDeps; available?: () => Promise<boolean> }) {
+export function ConnectApple({ user, deps, available, frame }: { user: LinkUser; deps?: LinkDeps; available?: () => Promise<boolean>; frame?: object }) {
   const [shown, setShown] = useState(false);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<{ ok: boolean; text: string; unconfirmed?: boolean } | null>(null);
@@ -30,7 +30,8 @@ export function ConnectApple({ user, deps, available }: { user: LinkUser; deps?:
   useEffect(() => () => { epoch.current++; }, []);
   useEffect(() => { void (available ?? appleAvailable)().then(setShown).catch(() => setShown(false)); }, [available]);
   if (!shown || (hasApple(user) && !said?.ok)) return null;
-  if (said?.ok) return <Text variant="secondary" accessibilityRole="alert" testID="apple-link-done">{said.text}</Text>;
+  // frame: the card around this block (Profile, P2). It is drawn only when there is something to show, so no empty card.
+  if (said?.ok) return <View style={frame}><Text variant="secondary" accessibilityRole="alert" testID="apple-link-done">{said.text}</Text></View>;
 
   // #202: after a confirmed connection, Apple's one-time code goes to the server for this account (fire and forget)
   const live = () => deps ?? { ...liveLinkDeps(supabase.auth as never, { origin: supabaseOrigin, anonKey: supabaseAnonKey }), afterLink: captureAfterApple };
@@ -71,6 +72,7 @@ export function ConnectApple({ user, deps, available }: { user: LinkUser; deps?:
   }
 
   return (
+    <View style={frame}>
     <View style={styles.block} testID="apple-link">
       {said?.unconfirmed ? null : (
         <Button label={LINK_TEXT.button} variant="quiet" busy={busy} onPress={press} testID="apple-link-button" />
@@ -80,6 +82,7 @@ export function ConnectApple({ user, deps, available }: { user: LinkUser; deps?:
       {said?.unconfirmed ? (
         <Button label={LINK_TEXT.checkAgain} variant="quiet" busy={busy} onPress={recheck} testID="apple-link-recheck" />
       ) : null}
+    </View>
     </View>
   );
 }
