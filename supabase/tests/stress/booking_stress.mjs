@@ -115,8 +115,16 @@ async function runOp(c, o, L) {
     case "expire": {
       const b = (await L.q("select id, court_id from bookings where status = 'pending' order by md5(id::text || $1) limit 1", [o.token]))[0];
       if (!b) return [{ ok: true, rows: [], skipped: true }];
-      await L.q("update bookings set hold_expires_at = now() - interval '1 second' where id = $1 and status = 'pending'", [b.id]);
-      return [await call(c, "service", "select expire_stale_holds($1)", [b.court_id])];
+      // time passes, then the court is touched: the database's own lazy expiry, in its documented order (court first).
+      // expire_stale_holds is internal since 0134 (no client role may call it), so this runs as the owner.
+      try {
+        await L.q("begin");
+        await L.q("select 1 from courts where id = $1 for update", [b.court_id]);
+        await L.q("update bookings set hold_expires_at = now() - interval '1 second' where id = $1 and status = 'pending'", [b.id]);
+        await L.q("select expire_stale_holds($1)", [b.court_id]);
+        await L.q("commit");
+        return [{ ok: true, rows: [] }];
+      } catch (e) { await L.q("rollback").catch(() => {}); return [{ ok: false, code: e.code, msg: e.message }]; }
     }
     case "pay_success": case "pay_unknown": {
       const p = (await L.q("select p.id, p.profile_id from payments p join bookings b on b.id = p.booking_id where p.status = 'pending' and b.status = 'pending' and p.kind = 'fee_only' order by md5(p.id::text || $1) limit 1", [o.token]))[0];

@@ -368,7 +368,7 @@ jobs:
           fi
           # 0.8.0 B (docs/release/080-RELEASE-8DEC.md, prepared 8 Dec, never run): 0127 cutoff snapshot, 0128 walk-in
           # request ids, 0129 availability, 0130 price acceptance, 0132 payment state, 0133 legacy booking expand, 0134
-          # club closure lock order (9 Dec). Each on its own, with its OWN phrase, after 0126 (the M1 restrict), in order;
+          # lock order fixes (9 Dec). Each on its own, with its OWN phrase, after 0126 (the M1 restrict), in order;
           # read-only preflight before, postcheck after. 0131 is a retired number (folded into 0124). 0136 (restrict,
           # renumbered from 0134 on 9 Dec) is staged, not in the folder, so nothing here can apply it. Undo files exist
           # for each (supabase/rollback/<n>_down.sql); never run by this workflow.
@@ -383,7 +383,7 @@ jobs:
               0130) need='^0129_'; phrase='apply 0130 price acceptance on staging' ;;
               0132) need='^0130_'; phrase='apply 0132 payment state on staging' ;;
               0133) need='^0132_'; phrase='apply 0133 legacy booking expand on staging' ;;
-              0134) need='^0133_'; phrase='apply 0134 club closure lock order on staging' ;;
+              0134) need='^0133_'; phrase='apply 0134 lock order fixes on staging' ;;
               *) echo "::error::$mig_b has no reviewed step (0131 is retired): nothing was applied."; exit 1 ;;
             esac
             pre_b=supabase/live/b080_${mig_b}_preflight.sql; post_b=supabase/live/b080_${mig_b}_postcheck.sql

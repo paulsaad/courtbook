@@ -8,7 +8,7 @@
 #                            -> [website switch: a deployment, gated by 0126's served-website preflight] -> 0126 M1 restrict
 #   B (pilot safety):        0127 cutoff -> 0128 walk-in ids -> 0129 availability -> 0130 price acceptance
 #                            -> 0132 payment state -> 0133 legacy booking expand (8 Dec; 0131 retired)
-#                            -> 0134 club closure lock order (9 Dec; the restrict step is staged as 0136)
+#                            -> 0134 lock order fixes (9 Dec; the restrict step is staged as 0136)
 # For each migration M, from the database at M-1:
 #   I1 interrupted at its end (a planted error after its last statement): rolled back as a whole: schema fingerprint and
 #      data digest identical to before; not recorded

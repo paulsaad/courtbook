@@ -40,7 +40,7 @@ begin
     raise exception 'bad_duration';
   end if;
 
-  perform 1 from profiles where id = v_player for update;
+  perform 1 from profiles where id = v_player for no key update;   -- 9 Dec: NO KEY UPDATE (see the note at the top)
 
   -- A retry of an attempt that already reached the database. The player row lock above serialises
   -- two calls with the same token, so the second always sees the first one's committed row here.

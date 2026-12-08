@@ -5,6 +5,16 @@
 -- the app needs no change. Number: 0131 is retired (it was #352's push-token claim, folded into 0124 in the integrated
 -- line); this is 0132 everywhere. Contract: docs/payments/PAYMENT-STATE-0132.md.
 --
+-- 9 Dec (WS6 stress, 50,000 operations, 16 workers): the player row is taken FOR NO KEY UPDATE, not FOR UPDATE, by
+-- hold_slot(_core), book_at_desk_core and start_payment_attempt. Two such calls still wait for each other (NO KEY UPDATE
+-- conflicts with itself, with FOR UPDATE and with FOR SHARE), so everything they serialise per player stays serialised,
+-- and the account closure (close_account_internal, delete_account_data: FOR UPDATE) still waits for them. What changes:
+-- a foreign-key check on the player row (FOR KEY SHARE, taken implicitly by any insert or update that references the
+-- profile, e.g. a notice written while a court is held) no longer waits for them. With FOR UPDATE, a path holding a
+-- court and writing such a row waited for the player, while the player path held the player and waited for the court:
+-- 40P01 between start_payment_attempt and the court-first paths (hold expiry, cancellations, moves), hundreds of times
+-- at that load.
+--
 -- What it distinguishes (rows that already exist, now with one more fact):
 --   reservation / hold          bookings.status = 'pending' with hold_expires_at
 --   logical payment             payments (one per booking; kind 'fee_only' for online fees)
@@ -125,7 +135,7 @@ begin
     raise exception 'bad_duration';
   end if;
 
-  perform 1 from profiles where id = v_player for update;
+  perform 1 from profiles where id = v_player for no key update;   -- 9 Dec: NO KEY UPDATE (see the note at the top)
 
   -- A retry of an attempt that already reached the database. The player row lock above serialises
   -- two calls with the same token, so the second always sees the first one's committed row here.
@@ -251,7 +261,7 @@ begin
   perform 1 from clubs where id = p.club_id for share;
   -- 0132: the player row, in the documented order (club → profile → court → booking → payment → attempts), as hold_slot
   -- takes it: every new hold that needs an online payment and every new attempt of this player is decided one at a time
-  perform 1 from profiles where id = v_player for update;
+  perform 1 from profiles where id = v_player for no key update;   -- 9 Dec: NO KEY UPDATE (see the note at the top)
   -- 9 Dec (lock audit WS2, L07i): checked again under the player lock, as hold_slot and book_at_desk do. The check above
   -- ran unlocked: an account closed after it (close_account_internal takes this row first) would otherwise let this call
   -- go on to the court while the deletion data step holds the court and waits for this row: a deadlock, and an attempt

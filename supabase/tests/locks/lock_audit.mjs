@@ -207,7 +207,7 @@ const noDeadlock = (scn) => rep(`${scn}: no deadlock (40P01) in any interleaving
   }
   noDeadlock(S); await invariants(S);
 }
-// 3. payment initiation versus hold expiry
+// 3. payment initiation versus hold expiry (expiry is the database's own: 0134 made expire_stale_holds internal)
 {
   const S = "L03 attempt vs hold expiry";
   for (const mode of MODES) {
@@ -215,7 +215,7 @@ const noDeadlock = (scn) => rep(`${scn}: no deadlock (40P01) in any interleaving
     const h = await reserveSolo(P1, court);
     await q("update bookings set hold_expires_at = now() + interval '150 milliseconds' where id = $1", [h.booking]);
     await sleep(150);
-    const [ra, re] = await race(S, mode, [startCall(P1, h.payment), ["service", "select expire_stale_holds($1)", [court]]]);
+    const [ra, re] = await race(S, mode, [startCall(P1, h.payment), ["owner", "select expire_stale_holds($1)", [court]]]);
     const made = Number(await one("select count(*) from payment_attempts where payment_id = $1", [h.payment]));
     const bk = await one("select status from bookings where id = $1", [h.booking]);
     rep(`${S} [${mode}]: expiry completes; an attempt exists only if its start won (${short(ra)} | ${short(re)} | ${bk}, attempts ${made})`,

@@ -37,8 +37,10 @@ for sig in "$(core book_at_desk '(uuid,timestamptz,timestamptz,uuid)')" "$(core 
 import sys
 s=sys.stdin.read()
 import os
-lock="perform 1 from profiles where id = v_player for update;"
-assert s.count(lock)==1, "profile lock not found"
+# 9 Dec: the cores take the player FOR NO KEY UPDATE (0132/0133 note); the 0093 public functions (CONTROL) FOR UPDATE
+locks=[l for l in ("perform 1 from profiles where id = v_player for no key update;", "perform 1 from profiles where id = v_player for update;") if s.count(l)==1]
+assert len(locks)==1, "profile lock not found"
+lock=locks[0]
 if os.environ.get("MUTANT") == "unlocked":   # the check moved BEFORE the profile lock (what review 25 Nov rules out)
     chk="if deletion_requested(v_player) then raise exception $$account_closed$$; end if;"
     chk0="if deletion_requested(v_player) then raise exception \x27account_closed\x27; end if;"

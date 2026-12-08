@@ -18,6 +18,16 @@
 -- Not touched: staff walk-ins (staff_book_req / staff_book), cancellation, release, reads of existing bookings.
 -- Same signatures, return types and grants for the public functions, so PostgREST and existing clients see no change
 -- while the door is open.
+--
+-- 9 Dec (WS6 stress, 50,000 operations, 16 workers): the player row is taken FOR NO KEY UPDATE, not FOR UPDATE, by
+-- hold_slot(_core), book_at_desk_core and start_payment_attempt. Two such calls still wait for each other (NO KEY UPDATE
+-- conflicts with itself, with FOR UPDATE and with FOR SHARE), so everything they serialise per player stays serialised,
+-- and the account closure (close_account_internal, delete_account_data: FOR UPDATE) still waits for them. What changes:
+-- a foreign-key check on the player row (FOR KEY SHARE, taken implicitly by any insert or update that references the
+-- profile, e.g. a notice written while a court is held) no longer waits for them. With FOR UPDATE, a path holding a
+-- court and writing such a row waited for the player, while the player path held the player and waited for the court:
+-- 40P01 between start_payment_attempt and the court-first paths (hold expiry, cancellations, moves), hundreds of times
+-- at that load.
 
 insert into app_settings (key, value) values ('legacy_booking', 'allowed') on conflict (key) do nothing;
 
@@ -63,7 +73,7 @@ begin
     raise exception 'bad_duration';
   end if;
 
-  perform 1 from profiles where id = v_player for update;
+  perform 1 from profiles where id = v_player for no key update;   -- 9 Dec: NO KEY UPDATE (see the note at the top)
 
   -- A retry of an attempt that already reached the database. The player row lock above serialises
   -- two calls with the same token, so the second always sees the first one's committed row here.
@@ -198,7 +208,7 @@ begin
   v_mins := extract(epoch from (p_end - p_start)) / 60;
   if v_mins < c.min_booking_minutes or v_mins > c.max_booking_minutes then raise exception 'bad_duration'; end if;
 
-  perform 1 from profiles where id = v_player for update;
+  perform 1 from profiles where id = v_player for no key update;   -- 9 Dec: NO KEY UPDATE (see the note at the top)
 
   select * into e from bookings where player_id = v_player and client_token = p_token;
   if found then

@@ -1,4 +1,5 @@
--- Reverse of 0134: close_club as it was before (0007), byte for byte from the catalogue of a database at 0133.
+-- Reverse of 0134: close_club (0007) and expire_stale_holds (0014) as they were, byte for byte from the catalogue of a
+-- database at 0133, and expire_stale_holds' EXECUTE grants as they were (authenticated, service_role).
 CREATE OR REPLACE FUNCTION public.close_club(p_club uuid, p_start timestamp with time zone, p_end timestamp with time zone, p_reason text)
  RETURNS integer
  LANGUAGE plpgsql
@@ -23,3 +24,18 @@ exception
     end if;
     raise exception 'overlaps_existing_block';
 end $function$;
+
+-- expire_stale_holds as before (0014), and its grants
+CREATE OR REPLACE FUNCTION public.expire_stale_holds(p_court uuid)
+ RETURNS void
+ LANGUAGE plpgsql
+AS $function$
+begin
+  perform 1 from bookings where court_id = p_court and status = 'pending' and hold_expires_at < now() for update;
+  update bookings set status = 'expired'
+  where court_id = p_court and status = 'pending' and hold_expires_at < now();
+  update payments p set status = 'expired'
+  from bookings b
+  where p.booking_id = b.id and b.court_id = p_court and b.status = 'expired' and p.status = 'pending';
+end $function$;
+grant execute on function public.expire_stale_holds(uuid) to authenticated, service_role;

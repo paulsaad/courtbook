@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rehearses the staging-db.yml gates for 0.8.0 B (0127 cutoff snapshot, 0128 walk-in request ids, 0129 availability,
-# 0130 price acceptance, 0132 payment state, 0133 legacy booking expand, 0134 club closure lock order) LOCALLY: the workflow's own step script against a
+# 0130 price acceptance, 0132 payment state, 0133 legacy booking expand, 0134 lock order fixes) LOCALLY: the workflow's own step script against a
 # scratch database at 0126 + the demo seed. Never touches staging. Prepared 8 Dec; nothing applied anywhere remote.
 #   sudo -u postgres env PATH=$PATH bash .github/tests/staging-080b-steps.sh
 set -u
@@ -18,7 +18,7 @@ fp() { psql -At -d $S -f supabase/tests/schema_fingerprint.sql | md5sum | cut -c
 phrase() { case $1 in 0127) echo "apply 0127 booking cutoff snapshot on staging";; 0128) echo "apply 0128 walk-in request ids on staging";;
   0129) echo "apply 0129 availability api on staging";; 0130) echo "apply 0130 price acceptance on staging";;
   0132) echo "apply 0132 payment state on staging";; 0133) echo "apply 0133 legacy booking expand on staging";;
-  0134) echo "apply 0134 club closure lock order on staging";; esac; }
+  0134) echo "apply 0134 lock order fixes on staging";; esac; }
 
 psql -q -d postgres -c "drop database if exists $S" -c "create database $S" >/dev/null
 psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null || exit 2
