@@ -1,4 +1,6 @@
 /** Profile → Notifications (three switches, push only), the offline sign-out warning, and non-interference (§3.9). */
+// push ON for these tests (0.8.0 core ships with push OFF: lib/push/switch, pushOff.test.ts)
+jest.mock("../lib/push/switch", () => ({ pushOn: () => true }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() }, Stack: { Screen: () => null } }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));

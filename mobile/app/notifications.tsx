@@ -10,6 +10,7 @@ import { nativePush } from "../lib/push/native";
 import { askForPushAtMoment } from "../lib/push/prompt";
 import { usePushPrefs, useSetPushPrefs, type PushPrefs } from "../lib/push/preferences";
 import { color, radius, space } from "../lib/theme";
+import { pushOn } from "../lib/push/switch";
 
 /** The one line Paul approved (plan §3.3): turning push off never touches what the app shows. */
 export const PUSH_ONLY_NOTE = "Turning these off stops notifications on your phone. You still see everything in the app.";
@@ -20,14 +21,18 @@ const ROWS: { key: keyof PushPrefs; label: string; detail: string }[] = [
   { key: "bookings", label: "Bookings", detail: "Confirmations and changes to your court bookings" },
 ];
 
+export const PUSH_OFF_TEXT = "Phone notifications aren't available yet. Everything new for you is shown in the Bell in the app.";
+
 /** Profile → Notifications: three switches (push only), the phone's permission state, and a way to turn it on. */
 export default function Notifications() {
   const session = useSession();
   const me = session.status === "signed-in" ? session.session.user.id : null;
-  const prefs = usePushPrefs(me);
+  const on = pushOn();
+  const prefs = usePushPrefs(on ? me : null);   // push OFF: nothing is read or saved
   const save = useSetPushPrefs(me);
   const [permission, setPermission] = useState<"granted" | "denied" | "undetermined" | null>(null);
   useEffect(() => {
+    if (!pushOn()) return;
     const read = () => void nativePush.permission().then(setPermission);
     read();
     const sub = AppState.addEventListener("change", (s) => { if (s === "active") read(); });   // back from Settings
@@ -35,6 +40,8 @@ export default function Notifications() {
   }, []);
 
   const page = (body: ReactNode) => <View style={styles.page}><Stack.Screen options={{ title: "Notifications" }} />{body}</View>;
+  // push OFF (0.8.0 core): reached only by an old link; nothing to choose, nothing asked of the phone
+  if (!on) return page(<Empty title="Notifications" body={PUSH_OFF_TEXT} />);
   if (!me) return page(<SignInPrompt title="Notifications" body="Sign in to choose which notifications this phone shows." />);
   // offline before the first answer: the read is paused; say so instead of an endless "Loading" (route audit, 7 Dec)
   if (prefs.isPending && prefs.fetchStatus === "paused") return page(<Empty title="You're offline" body="Connect to the internet to see your notification choices." />);

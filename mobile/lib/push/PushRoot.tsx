@@ -18,6 +18,7 @@ import { PushDevice, parseConfirmAnswer, parseForgetAnswer, parseRegisterAnswer,
 import { cacheGeneration } from "../cacheGeneration";
 import { showInForeground } from "./foreground";
 import { onScreen } from "./onScreen";
+import { pushOn } from "./switch";
 
 /**
  * Native push and the app icon badge (0.8.0 plan §3; CONTRACT-080 §3, §5). Mounted once at the root.
@@ -67,6 +68,7 @@ const build = () => `${Application.nativeApplicationVersion ?? "?"}(${Applicatio
  * device queue checks it again before sending and after the answer. Permission turned off: this phone is unbound.
  */
 export async function registerNow(): Promise<void> {
+  if (!pushOn()) return;                       // push OFF: no token is fetched and nothing is registered (lib/push/switch)
   const owner = currentOwner();
   const platform = nativePush.platform();
   if (!owner || !platform || !nativePush.available()) return;
@@ -93,6 +95,7 @@ export function onForeground(data: unknown, me: string | null, refresh: () => vo
 
 /** P-801 (0135): a challenge naming THIS installation is answered for the signed-in account; anything else is ignored. */
 export async function onProof(data: unknown, me: string | null): Promise<void> {
+  if (!pushOn()) return;                       // push OFF: a challenge is never answered
   const v = parseProofPush(data);
   const owner = currentOwner();
   if (!v || !me || !owner || owner.userId !== me) return;
@@ -130,13 +133,39 @@ export async function badgeTask(data: unknown, storedSessionUser: () => Promise<
 
 // Android: data-only badge syncs reach a closed app through a background task (best effort: [V4]).
 const TaskManager = (() => { try { return require("expo-task-manager") as typeof import("expo-task-manager"); } catch { return null; } })();
-if (TaskManager && Platform.OS === "android") {
+if (TaskManager && Platform.OS === "android" && pushOn()) {
   try {
     TaskManager.defineTask(BADGE_TASK, async ({ data }) => badgeTask(data, async () => (await supabase.auth.getSession()).data.session?.user.id ?? null));
   } catch { /* defined once */ }
 }
 
-export function PushRoot(): null {
+/**
+ * Push OFF (lib/push/switch): retire what an earlier build may have left on this phone, once per launch, and nothing
+ * else. A stored binding is forgotten on the server with its own secret (the existing sign-out path: the secret is
+ * moved to a pending forget and removed, then sent; offline it is sent on a later launch). A background task an
+ * earlier build registered is unregistered. No permission, token, registration, listener or badge.
+ */
+export async function retireWhenOff(d: Pick<PushDevice, "hasSecret" | "unbind" | "retryPendingForget"> = device,
+  task: { registered: () => Promise<boolean>; unregister: () => Promise<void> } = backgroundTask): Promise<void> {
+  if (pushOn()) return;
+  try { if (await d.hasSecret()) await d.unbind(); else await d.retryPendingForget(); } catch { /* next launch */ }
+  try { if (await task.registered()) await task.unregister(); } catch { /* best effort */ }
+}
+const backgroundTask = {
+  registered: async () => (TaskManager && Platform.OS === "android" ? TaskManager.isTaskRegisteredAsync(BADGE_TASK) : false),
+  unregister: async () => { if (TaskManager) await TaskManager.unregisterTaskAsync(BADGE_TASK); },
+};
+
+export function PushRoot() {
+  return pushOn() ? <PushRootOn /> : <PushRootOff />;
+}
+
+function PushRootOff(): null {
+  useEffect(() => { void retireWhenOff(); }, []);
+  return null;
+}
+
+function PushRootOn(): null {
   const session = useSession();
   const me = session.status === "signed-in" ? session.session.user.id : null;
   const qc = useQueryClient();

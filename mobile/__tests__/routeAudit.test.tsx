@@ -1,4 +1,6 @@
 /** Route audit (7 Dec): states found missing or untested in scripts/route-audit.mjs. */
+// push ON for these tests (0.8.0 core ships with push OFF: lib/push/switch, pushOff.test.ts)
+jest.mock("../lib/push/switch", () => ({ pushOn: () => true }));
 const mockPermission = { current: "granted" as string };
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
 const mockRedirect = jest.fn();

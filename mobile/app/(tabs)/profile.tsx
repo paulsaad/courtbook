@@ -41,6 +41,7 @@ import { useSportName } from "../../lib/sportNames";
 import { STAGING_APP_NAME } from "../../lib/brand";
 import { device } from "../../lib/push/PushRoot";
 import { connectivity } from "../../lib/connectivityLive";
+import { pushOn } from "../../lib/push/switch";
 
 /** O3 (plan §3.2): the one case where this phone cannot stop this account's notifications at once. */
 export const OFFLINE_SIGN_OUT = "You're offline. Notifications for this account may still reach this phone until it's back online. Sign out anyway?";
@@ -197,7 +198,7 @@ export default function Profile() {
           <Icon name="chevronRight" size={20} color={color.muted} />
         </Pressable>
       ) : null}
-      {session.status === "signed-in" ? (
+      {session.status === "signed-in" && pushOn() ? (
         <Pressable accessibilityRole="button" accessibilityLabel="Notifications" onPress={() => router.push("/notifications")}
                    style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-notifications">
           <Icon name="bell" size={22} color={color.cedarDeep} />
