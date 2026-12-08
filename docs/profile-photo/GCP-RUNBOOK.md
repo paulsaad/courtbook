@@ -9,6 +9,34 @@
 **Status.** Nothing here is authorized except the read-only checks in §1. Every later step is a configuration change
 that Paul approves first. No Vision credential, no armed cut-off, no impersonation grant, no photo uploads.
 
+## Revision 4 (9 Dec, WS17): adversarial re-review of the function and the deploy script
+
+Changed (function; still not deployed anywhere):
+- **Unknown billing state counts as ON.** Before, an empty answer or a missing `billingEnabled` was read as "already
+  off" and the function stopped (fail-open). Now only an explicit `false` stops it; otherwise it writes the unlink,
+  which is idempotent.
+- **Partial success.** If Google accepts the unlink but its answer still says billing is on, the function logs
+  `update_not_effective` and rethrows, so Pub/Sub redelivers and the state is read again.
+- **Severity in every log line.** `ERROR` for Google errors, `update_not_effective`, every `config_*` ignore and
+  `not_own_project`. A misconfigured armed function ignores every message: without this, the cap would silently not
+  exist. `WARNING` for disable decisions; `INFO` otherwise. §9's alert now keys on severity.
+- A project **locked** to its billing account answers `FAILED_PRECONDITION`. That is permanent: logged, not retried
+  forever (§8.5).
+
+Changed (`deploy.sh`):
+- **Arming only from a verified dry run.** `--arm` is accepted only when the function is already deployed from the
+  **same full commit** with `DRY_RUN=true`. So the armed code is byte-for-byte the code whose dry run was observed.
+- The label is the full commit id; an unknown commit stops the script.
+- Disarming is the plain command (dry run); it needs no phrase.
+
+Tests: 56 (46 function + 10 `deploy.sh`, run against a stub `gcloud` in a throwaway repository; no Google call).
+Mutation controls: reverting any of the changes above makes tests fail.
+
+Uncovered by tests (needs the §6 drill on a disposable project):
+- Google's real answer shapes;
+- the real code for a locked project;
+- Eventarc's retry timing.
+
 ## Revision 3 (8 Dec): what changed
 
 - §0 records the configuration **Paul and ChatGPT verified on 7 Dec**. Do not repeat any of it.
@@ -104,10 +132,12 @@ Send Main the output, with the billing account ID. It is not secret.
 | Period policy: the current budget period, plus the previous one only in the first 3 days of the next (late reports of real spend). Older and future periods ignored. `RESUME_PERIOD` ignores the period that caused a cut-off, after an authorized recovery | `decide.js` |
 | Idempotent: billing already off means no write; duplicates are harmless | `index.js` |
 | Never re-enables billing: the only write sets an **empty** billing account (a test checks the source) | `index.js`, `decide.test.js` |
-| Transient Google errors and lost answers are rethrown, so Pub/Sub redelivers. Permanent ones (permission, not found) are logged as `error_permanent`, not retried forever | `index.js` |
+| Transient Google errors and lost answers are rethrown, so Pub/Sub redelivers. Permanent ones (permission, not found, failed precondition such as a billing lock) are logged as `error_permanent`, not retried forever | `index.js` |
+| Only an explicit `billingEnabled: false` means off; an unknown state is treated as on (the unlink is idempotent). An unlink whose answer still says on is rethrown (`update_not_effective`) | `index.js` |
+| Every log line has a `severity`; misconfiguration and wrong-project ignores are `ERROR` | `index.js` |
 | Dry run is explicit (`DRY_RUN=true` or `false`, nothing else) | `decide.js` |
 
-Tests: `cd ops/gcp/billing-cutoff && node --test`. 27 tests, covering every case in Paul's §17 list.
+Tests: `cd ops/gcp/billing-cutoff && node --test`. 56 tests: every case in Paul's §17 list, the WS17 adversarial cases, and `deploy.sh` against a stub `gcloud`.
 
 **Why "notifications several times a day" matters.**
 - Google sends the budget's status several times a day **whatever the spend**, at least once, possibly duplicated or out
@@ -215,7 +245,12 @@ without relaxing production's guards.
 bash ops/gcp/billing-cutoff/deploy.sh <REVIEWED_COMMIT> <BILLING_ACCOUNT_ID> --arm 'arm billing cut-off on matchslot-photo-screening'
 ```
 
-- The same preconditions apply, then `DRY_RUN=false`.
+- The same preconditions apply.
+- Additional precondition: the function must already be deployed from **this same full commit** with `DRY_RUN=true`
+  (that is, §4 and §5 were done on this commit). Otherwise the script stops before deploying. A different commit is
+  first deployed in dry run and tested (§4–§5), then armed.
+- Then `DRY_RUN=false`.
+- **Disarm** at any time with the §4 command (no phrase): it redeploys the same commit in dry run.
 - Verify: `send 10` → `none`. **Do not** send ≥ 100 on the real project: §6 proved the unlink.
 
 ## 8. Proof that the cut-off cannot affect CourtBook
@@ -267,7 +302,7 @@ The rev 2 check reports each push project's billing link (item 4).
   - The default one has no reader, so it keeps every status message (several a day) for its retention period, 7 days.
   - It is harmless and costs nothing at this volume, but it is confusing. Proposal: delete it **after** §4, once the
     trigger's own subscription is listed. Not done without Paul's approval.
-- **Monitoring.** A log-based alert on `jsonPayload.component="billing-cutoff" AND jsonPayload.result=("billing_disabled" OR "error_permanent" OR "error_transient")`,
+- **Monitoring.** A log-based alert on `jsonPayload.component="billing-cutoff" AND (severity>=ERROR OR jsonPayload.result="billing_disabled")`,
   e-mailing Paul. It is free (Cloud Logging and Monitoring free tier).
 
 ## 10. Vision quotas: why the console refused, and the commands

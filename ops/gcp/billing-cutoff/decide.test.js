@@ -217,3 +217,112 @@ test('deploy.sh never prompts and deploys only matchslot-photo-screening with on
   assert.match(src, /DRY_RUN=\$DRY/);
   assert.doesNotMatch(src, /--allow-unauthenticated(?!\S)/);
 });
+
+// ------------------------------------------------------------------ WS17 (8–9 Dec): adversarial re-review
+const logs = (t) => { const l = console.log; const out = []; console.log = (s) => out.push(JSON.parse(s)); return t(out).finally(() => { console.log = l; }).then(() => out); };
+
+test('unauthorized or malformed caller: an event with no message, a null, an array, numbers for strings: ignored, no Google call', () => quiet(async () => {
+  for (const m of [undefined, null, {}, [], 'x', 42, { attributes: null, data: null }, { attributes: [], data: [] },
+                   { attributes: { budgetId: BUDGET, billingAccountId: ACCOUNT, schemaVersion: 1.0 }, data: enc(at(500)) },
+                   { attributes: { budgetId: BUDGET, billingAccountId: ACCOUNT, schemaVersion: '1.0' }, data: { costAmount: 500 } }]) {
+    const f = fake(); const r = await handle(m, env, deps(f));
+    assert.equal(r.action, 'ignore', JSON.stringify(m)); assert.equal(f.calls.length, 0);
+  }
+}));
+test('misconfigured settings: every variant ignores (never acts on a guess) and logs at ERROR so the alert fires', async () => {
+  const bad = [{}, { ...env, CUTOFF_MODE: 'Production' }, { ...env, CUTOFF_MODE: '' }, { ...env, DRY_RUN: 'yes' }, { ...env, DRY_RUN: '' },
+    { ...env, DRY_RUN: undefined }, { ...env, EXPECTED_BILLING_ACCOUNT: ACCOUNT.toLowerCase() }, { ...env, EXPECTED_BUDGET_ID: BUDGET.toUpperCase() },
+    { ...env, EXPECTED_BUDGET_ID: '' }, { ...env, TARGET_PROJECT: 'MATCHSLOT-PHOTO-SCREENING' }, { ...env, RESUME_PERIOD: 'last month' },
+    { ...env, CUTOFF_MODE: 'drill', TARGET_PROJECT: 'matchslot-photo-screening', DRILL_BUDGET_AMOUNT: '1', DRILL_CURRENCY: 'SEK' }];
+  for (const e of bad) {
+    const f = fake();
+    const out = await logs(() => handle(msg(at(500)), e, deps(f)));
+    assert.equal(out.length, 1); assert.equal(out[0].action, 'ignore', JSON.stringify(e));
+    assert.match(out[0].why, /^config_/); assert.equal(out[0].severity, 'ERROR'); assert.equal(f.calls.length, 0);
+  }
+  // explicit, tolerant only of whitespace and case in the DRY_RUN word
+  assert.equal(settings({ ...env, DRY_RUN: ' TRUE ' }).dryRun, true);
+  assert.equal(settings({ ...env, TARGET_PROJECT: ' matchslot-photo-screening ' }).ok, true);
+});
+test('deployed in the wrong project: ignored at ERROR (a person must look)', async () => {
+  const out = await logs(() => handle(msg(at(500)), env, deps(fake(), 'matchslot-production')));
+  assert.deepEqual([out[0].why, out[0].severity], ['not_own_project', 'ERROR']);
+});
+test('log severity: disable decisions WARNING, below-budget and foreign budgets INFO, Google errors ERROR', async () => {
+  assert.equal((await logs(() => handle(msg(at(150)), env, deps(fake()))))[0].severity, 'WARNING');
+  assert.equal((await logs(() => handle(msg(at(10)), env, deps(fake()))))[0].severity, 'INFO');
+  assert.equal((await logs(() => handle(msg(at(500), { budgetId: '11111111-2222-4333-8444-555555555555' }), env, deps(fake()))))[0].severity, 'INFO');
+  assert.equal((await logs(() => handle(msg(at(150)), env, deps(fake({ updateError: Object.assign(new Error('x'), { code: 7 }) })))))[0].severity, 'ERROR');
+  assert.equal((await logs(() => handle(msg(at(150)), env, deps(fake({ getError: Object.assign(new Error('x'), { code: 14 }) }))).catch(() => {})))[0].severity, 'ERROR');
+});
+test('project locked to its billing account (FAILED_PRECONDITION), or invalid argument: permanent, logged, not retried forever', () => quiet(async () => {
+  for (const code of [9, 3]) {
+    const f = fake({ updateError: Object.assign(new Error('locked'), { code }) });
+    const r = await handle(msg(at(150)), env, deps(f));
+    assert.deepEqual([r.result, r.code, f.calls.map((c) => c[0])], ['error_permanent', code, ['get', 'update']]);
+  }
+}));
+test('partial success: the update is accepted but its answer says billing is still on: rethrown (redelivered), logged once at ERROR', async () => {
+  const billing = { getProjectBillingInfo: async () => [{ billingEnabled: true }], updateProjectBillingInfo: async () => [{ billingEnabled: true }] };
+  let err;
+  const out = await logs(() => handle(msg(at(150)), env, { billing, ownProject: async () => OWN, now: () => NOW }).catch((e) => { err = e; }));
+  assert.ok(err); assert.equal(out.length, 1); assert.deepEqual([out[0].result, out[0].severity], ['update_not_effective', 'ERROR']);
+  // the redelivery reads the state again; once Google reports it off, nothing more is written
+  const f = fake({ enabled: false });
+  assert.equal((await quiet(() => handle(msg(at(150)), env, deps(f)))).result, 'already_disabled');
+});
+test('an unknown billing state (empty answer, field missing) is treated as ON: the idempotent unlink is written', () => quiet(async () => {
+  for (const answer of [[undefined], [null], [{}], [{ billingAccountName: 'billingAccounts/' + ACCOUNT }]]) {
+    const calls = [];
+    const billing = { getProjectBillingInfo: async () => answer, updateProjectBillingInfo: async (a) => { calls.push(a); return [{ billingEnabled: false }]; } };
+    const r = await handle(msg(at(150)), env, { billing, ownProject: async () => OWN, now: () => NOW });
+    assert.equal(r.result, 'billing_disabled'); assert.equal(calls.length, 1); assert.equal(calls[0].projectBillingInfo.billingAccountName, '');
+  }
+}));
+test('dry run, independently: no state of Google and no message ever leads to a write', () => quiet(async () => {
+  const dry = { ...env, DRY_RUN: 'true' };
+  const states = [[{ billingEnabled: true }], [{ billingEnabled: false }], [{}], [null], [undefined]];
+  const costs = [0, 99.99, 100, 150, 1e9, Number.MAX_VALUE];
+  for (const s of states) for (const c of costs) {
+    let writes = 0;
+    const billing = { getProjectBillingInfo: async () => s, updateProjectBillingInfo: async () => { writes++; return [{}]; } };
+    const r = await handle(msg(at(c)), dry, { billing, ownProject: async () => OWN, now: () => NOW });
+    assert.equal(writes, 0, `${JSON.stringify(s)} ${c}`);
+    if (c >= 100) assert.ok(['dry_run_would_disable', 'already_disabled'].includes(r.result));
+  }
+  // and in the source: the dry-run return comes before the only write
+  const src = fs.readFileSync(require.resolve('./index.js'), 'utf8');
+  assert.ok(src.indexOf("if (d.dryRun)") > 0 && src.indexOf("if (d.dryRun)") < src.indexOf('updateProjectBillingInfo({'));
+}));
+test('extremely large and edge values: huge costs disable, overflowing numbers and near-misses are ignored, a 1 MB message is handled fast', () => {
+  assert.equal(go(msg(at(Number.MAX_VALUE))).action, 'disable');
+  assert.equal(go(msg(at(1e15))).action, 'disable');
+  const overflow = enc(JSON.stringify(at(1)).replace('"costAmount":1', '"costAmount":1e400'));   // parses to Infinity
+  assert.equal(go({ ...msg(at(1)), data: overflow }).why, 'malformed_amounts');
+  assert.equal(go(msg(at(99.99999999))).action, 'none');
+  assert.equal(go(msg(at(500, { budgetAmount: 100.0000001 }))).why, 'wrong_budget_amount');
+  assert.equal(go(msg(at(500, { budgetAmount: 1e400 }))).why, 'malformed_amounts');          // JSON.stringify(Infinity) is null
+  const big = msg({ ...at(150), padding: 'x'.repeat(1_000_000) });
+  const t0 = Date.now(); assert.equal(go(big).action, 'disable'); assert.ok(Date.now() - t0 < 1000);
+  const notB64 = { ...msg(at(150)), data: 'A'.repeat(2_000_001) + '!' };
+  assert.equal(go(notB64).why, 'unreadable');
+});
+test('stale and out-of-order deliveries: a lower report after a higher one never re-enables; an old period after recovery is ignored', () => quiet(async () => {
+  let enabled = true; const seen = [];
+  const billing = { getProjectBillingInfo: async () => [{ billingEnabled: enabled }],
+                    updateProjectBillingInfo: async (a) => { seen.push(a.projectBillingInfo.billingAccountName); enabled = false; return [{ billingEnabled: false }]; } };
+  const d = { billing, ownProject: async () => OWN, now: () => NOW };
+  const order = [at(150), at(20), at(120), at(5), at(150)];
+  const res = []; for (const m of order) { const r = await handle(msg(m), env, d); res.push(r.result ?? r.action); }
+  assert.deepEqual(seen, ['']);
+  assert.deepEqual(res, ['billing_disabled', 'none', 'already_disabled', 'none', 'already_disabled']);
+  // a report from two months ago, delivered now: ignored
+  assert.equal(go(msg(at(900, { costIntervalStart: '2026-10-01T07:00:00Z' }))).why, 'old_period');
+  // a period string in another form than Google's (an offset instead of Z): ignored, not guessed
+  assert.equal(go(msg(at(900, { costIntervalStart: '2026-12-01T10:00:00+02:00' }))).why, 'unreadable_period');
+}));
+test('index.js uses no message field to choose the project, the account or the write (source check)', () => {
+  const src = fs.readFileSync(require.resolve('./index.js'), 'utf8');
+  assert.match(src, /const name = `projects\/\$\{d\.project\}`;/);
+  assert.doesNotMatch(src, /message\.(data|attributes)/);
+});

@@ -3,8 +3,10 @@
 # Run in Cloud Shell, signed in as the project owner, from a clone of the repository:
 #   git clone https://github.com/paulsaad/courtbook && cd courtbook && git checkout <REVIEWED_COMMIT>
 #   bash ops/gcp/billing-cutoff/deploy.sh <REVIEWED_COMMIT> <BILLING_ACCOUNT_ID>
-# Arming (real disconnection) is a SEPARATE, separately authorized command (runbook §7):
+# Arming (real disconnection) is a SEPARATE, separately authorized command (runbook §7), accepted only when this same
+# commit is already deployed in dry run:
 #   bash ops/gcp/billing-cutoff/deploy.sh <REVIEWED_COMMIT> <BILLING_ACCOUNT_ID> --arm 'arm billing cut-off on matchslot-photo-screening'
+# Disarming is the first command again (DRY_RUN=true); it needs no phrase.
 # Stops at the first failed precondition. Never deploys anywhere but matchslot-photo-screening. Creates no key.
 set -euo pipefail
 export CLOUDSDK_CORE_DISABLE_PROMPTS=1   # never wait for an answer nobody sees (rev 1 of the read-only check stalled on one)
@@ -24,7 +26,8 @@ if [ "${3:-}" = "--arm" ]; then [ "${4:-}" = "$ARM_PHRASE" ] || die "arming need
 
 # 1. the source is exactly the reviewed commit, with no local change
 cd "$(git rev-parse --show-toplevel)"
-[ "$(git rev-parse HEAD)" = "$(git rev-parse "$COMMIT^{commit}")" ] || die "HEAD is not $COMMIT"
+FULL=$(git rev-parse --verify --quiet "$COMMIT^{commit}") || die "unknown commit $COMMIT"
+[ "$(git rev-parse HEAD)" = "$FULL" ] || die "HEAD is not $COMMIT"
 [ -z "$(git status --porcelain -- ops/gcp/billing-cutoff)" ] || die "local changes in ops/gcp/billing-cutoff"
 # 2. the tests pass on this machine (no Google call)
 ( cd ops/gcp/billing-cutoff && node --test >/dev/null ) || die "the function's tests fail"
@@ -44,14 +47,26 @@ t=$(gcloud billing budgets describe $BUDGET --billing-account="$ACCOUNT" --forma
 amt=$(gcloud billing budgets describe $BUDGET --billing-account="$ACCOUNT" --format='value(amount.specifiedAmount.units,amount.specifiedAmount.currencyCode)' | tr '\t' ' ')
 [ "$amt" = "100 SEK" ] || die "budget amount is '$amt' (expected '100 SEK')"
 
-echo "All preconditions hold. Deploying $FN from $COMMIT to $P ($REGION), DRY_RUN=$DRY."
+# 5. arming only from a verified dry run: the function already deployed from THIS commit, in dry run (runbook §7).
+#    So the armed code is byte-for-byte the code whose dry run was observed; a different commit is deployed in dry run first.
+if [ "$DRY" = false ]; then
+  cur=$(gcloud functions describe $FN --gen2 --project=$P --region=$REGION --format=json 2>/dev/null \
+        | python3 -c 'import json,sys
+try: d=json.load(sys.stdin)
+except Exception: d={}
+print((d.get("labels") or {}).get("source-commit",""), ((d.get("serviceConfig") or {}).get("environmentVariables") or {}).get("DRY_RUN",""))') \
+    || die "cannot read the deployed function"
+  [ "$cur" = "$FULL true" ] || die "arming needs $FN already deployed from $FULL in dry run (found: '${cur:-nothing}')"
+fi
+
+echo "All preconditions hold. Deploying $FN from $FULL to $P ($REGION), DRY_RUN=$DRY."
 gcloud functions deploy $FN --gen2 --project=$P --region=$REGION \
   --runtime=nodejs22 --entry-point=stopBilling --source=ops/gcp/billing-cutoff \
   --trigger-topic=$TOPIC --trigger-service-account="$SA" --retry \
   --service-account="$SA" --no-allow-unauthenticated \
   --memory=256Mi --cpu=0.167 --timeout=60s --concurrency=1 --min-instances=0 --max-instances=1 \
   --set-env-vars="CUTOFF_MODE=production,TARGET_PROJECT=$P,EXPECTED_BUDGET_ID=$BUDGET,EXPECTED_BILLING_ACCOUNT=$ACCOUNT,DRY_RUN=$DRY" \
-  --update-labels="source-commit=${COMMIT:0:40}"
+  --update-labels="source-commit=$FULL"
 # the trigger's identity may invoke this one function (nothing else)
 gcloud functions add-invoker-policy-binding $FN --project=$P --region=$REGION --member="serviceAccount:$SA" >/dev/null
 echo "Deployed. Next: runbook §5 (synthetic messages, dry run) — or, if armed, §7's verification."
