@@ -66,7 +66,7 @@ for (const c of cases) {
   await page.route("https://fakeproj.supabase.co/**", async (route) => {
     const url = route.request().url();
     if (url.includes("/storage/v1/object/public/")) return route.fulfill({ body: photo, contentType: "image/png" });
-    if (url.includes("/rpc/club_day_slots")) return route.fulfill({ json: [] });
+    if (url.includes("/rpc/club_slots") || url.includes("/rpc/club_day_slots")) return route.fulfill({ json: [] });
     if (url.includes("/rest/v1/clubs")) return route.fulfill({ json: url.includes("description") ? c.club : { payment_mode: "at_desk" } });
     if (url.includes("/rest/v1/courts")) return route.fulfill({ json: courts });
     if (url.includes("/rest/v1/price_rules")) return route.fulfill({ json: rules });
