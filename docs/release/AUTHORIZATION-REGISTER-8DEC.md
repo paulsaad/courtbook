@@ -10,7 +10,7 @@ repeated here, because a file cannot contain its own commit.
 
 | | Revision |
 |---|---|
-| Backend | PR #374, `int/080-r`. The code is at **`bfcdbc13`**; the head adds only this register and the push-activation gates (documents). The exact head commit and tree are in the qualification report and the PR |
+| Backend | PR #374, `int/080-r`. The application and database code is at **`bfcdbc13`**. Later commits add only this register (`2aaac88a`) and a test-runner flag (`supabase/tests/api/journey.sh` runs Node with `--experimental-transform-types`, so the app's TypeScript parameter properties load in the API journeys). The exact head commit and tree are in the qualification report and the PR |
 | Native | PR #376, `app/080-p0i` **`f5a731f2`** (`mobile/`; the branch head `95e09ff2` changes only Aux's report and evidence: `mobile/` is identical) |
 | Integrated tree that is qualified | the backend head, with `mobile/` and `.github/tests/mobile-stage-compat/manual.json` from `f5a731f2`. Commit and tree are in the report |
 | Not used | #369 (`1995f5ef`, preserved, superseded), `5ec5fdbc` and `e2cd2380` (earlier #374 heads; Aux's 8 Dec evening package named `5ec5fdbc`, and is re-pinned to the head above) |
