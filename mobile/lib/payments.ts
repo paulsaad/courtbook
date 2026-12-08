@@ -42,6 +42,9 @@ async function post(path: string, body: Record<string, string>, token: string): 
   }
 }
 
+/** The request the controller sends (exported for the payment journeys on the local database, e2e/payments-db). */
+export const paymentPost = post;
+
 let controller: PayController | null = null;
 export function payController(): PayController {
   return (controller ??= new PayController({

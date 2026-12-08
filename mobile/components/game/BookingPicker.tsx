@@ -32,7 +32,7 @@ export function BookingPicker({ visible, sport, onPick, onClose }: { visible: bo
         <Text variant="secondary" style={styles.intro}>{`Your upcoming ${sportLabel(sport).toLowerCase()} bookings. The game moves to the booking's time and court.`}</Text>
         <ScrollView>
           {rows.map((r) => (
-            <Pressable key={r.id} accessibilityRole="button" onPress={() => onPick(r.id)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: "#F7F4ED" }]}>
+            <Pressable key={r.id} testID={`pick-${r.id}`} accessibilityRole="button" onPress={() => onPick(r.id)} style={({ pressed }) => [styles.row, pressed && { backgroundColor: "#F7F4ED" }]}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text variant="strong">{`${formatInTimeZone(new Date(r.start_at), r.timezone, "EEE d MMM")} · ${hhmm(r.start_at, r.timezone)}${r.end_at ? `–${hhmm(r.end_at, r.timezone)}` : ""}`}</Text>
                 <Text variant="secondary">{[r.club_name, r.title].filter(Boolean).join(" · ")}</Text>

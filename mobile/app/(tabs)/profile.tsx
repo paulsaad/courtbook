@@ -21,35 +21,42 @@ import { Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
 import { Segmented } from "../../components/Segmented";
 import { Icon } from "../../components/Icon";
-import { badgeText, unreadCount, useActivity } from "../../lib/activity";
 import { FAULT_LABEL, currentFault, faultsAvailable, setFault, subscribeFault, type Fault } from "../../lib/testFaults";
 import { E2E_PROBES, crashNatively, sendPrivacyProbe, sendTestReport } from "../../lib/crash";
 import { useSafety } from "../../lib/safety";
 import { BlockedPlayers } from "../../components/BlockedPlayers";
 import { DeleteAccount } from "../../components/DeleteAccount";
 import { ConnectApple } from "../../components/ConnectApple";
+import { ConnectionLog } from "../../components/ConnectionLog";
+// Emulator test builds only: the module is required behind a build-time constant written INLINE (an imported flag would
+// not be folded by Metro), so release bundles never contain it
+// (scripts/check-release-excludes.sh).
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const PushDiagnosticsPanel: typeof import("../../components/PushDiagnosticsPanel").PushDiagnosticsPanel | null = process.env.EXPO_PUBLIC_E2E === "1" ? require("../../components/PushDiagnosticsPanel").PushDiagnosticsPanel : null;
 import { KeyboardAware } from "../../components/KeyboardAware";
-import { MyPhoto, ProfilePhotoActions } from "../../components/ProfilePhoto";
+import { ProfilePhotoHeader } from "../../components/ProfilePhoto";
 import { color, font, radius, space, text, MAX_FONT_SCALE, TOUCH } from "../../lib/theme";
 import { AlertText } from "../../components/Text";
 import { useSportName } from "../../lib/sportNames";
 import { STAGING_APP_NAME } from "../../lib/brand";
+import { device } from "../../lib/push/PushRoot";
+import { connectivity } from "../../lib/connectivityLive";
+import { pushOn } from "../../lib/push/switch";
+
+/** O3 (plan §3.2): the one case where this phone cannot stop this account's notifications at once. */
+export const OFFLINE_SIGN_OUT = "You're offline. Notifications for this account may still reach this phone until it's back online. Sign out anyway?";
 
 /**
  * M1: account and About. About is what Paul reads to say exactly which code he tested — the update
  * ID matches what the Mobile update workflow printed.
  */
-/** Profile → Activity, with the unread count in words and as a badge (§4.7). */
+/** Profile → Activity: another way in, without a count (5 Dec decision: the Home bell is the only unread indicator). */
 function ActivityLink() {
-  const q = useActivity({ signedIn: true });
-  const n = unreadCount(q.data);
-  const badge = badgeText(n);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={n ? `Activity, ${n} unread` : "Activity"} onPress={() => router.push("/activity")}
+    <Pressable accessibilityRole="button" accessibilityLabel="Activity" onPress={() => router.push("/activity")}
                style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-activity">
       <Icon name="bell" size={22} color={color.cedarDeep} />
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Activity</Text>
-      {badge ? <View style={styles.badge}><Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.badgeText}>{badge}</Text></View> : null}
       <Icon name="chevronRight" size={20} color={color.muted} />
     </Pressable>
   );
@@ -76,12 +83,26 @@ export default function Profile() {
   const [levelFor, setLevelFor] = useState<string | null>(null);
   const missing = details.data ? missingForBooking(details.data) : [];
 
-  async function signOut() {
+  async function signOutNow() {
     setBusy(true);
+    // 0.8.0 (O1): this phone stops receiving this account's notifications first (the forget, sent with the device
+    // secret, no session needed; offline it is stored and sent on reconnect or at the next launch). Never waits long.
+    await Promise.race([device.beforeSignOut(), new Promise((r) => setTimeout(r, 3_000))]);
     // The session provider empties the cache on every sign-out, however it happens.
     // F2: this phone only (lib/signOut.ts); account closure still signs out everywhere (lib/accountClosing.ts)
     await signOutThisDevice(supabase.auth);
     setBusy(false);
+  }
+  function signOut() {
+    // O3: offline, the server cannot be told yet; say so, and let the person choose
+    if (!connectivity.reachableNow()) {
+      Alert.alert("Sign out while offline?", OFFLINE_SIGN_OUT, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Sign out anyway", style: "destructive", onPress: () => void signOutNow() },
+      ]);
+      return;
+    }
+    void signOutNow();
   }
   // F2 review S3: every device (Supabase global sign-out), after a confirmation; see shared/signOutText.ts
   const [allProblem, setAllProblem] = useState<string | null>(null);
@@ -123,10 +144,13 @@ export default function Profile() {
         {/* The account card (approved 4 Dec, as the website's account menu): who is signed in, Edit profile and Sign out at the top. */}
         <View style={styles.account} testID="profile-account">
           <View style={styles.who}>
-            <MyPhoto userId={session.session.user.id} name={shownName ?? email} style={styles.avatar} />
+            <ProfilePhotoHeader key={session.session.user.id} userId={session.session.user.id} name={shownName ?? email} avatarStyle={styles.avatar} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.name} numberOfLines={2}>{shownName ?? "Signed in"}</Text>
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.signedInAs} selectable>{`Signed in as ${email ?? "your account"}`}</Text>
+              {missing.includes("name") && details.data ? (
+                <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.nameHint} testID="profile-name-hint">Add your name. Clubs see it on your bookings.</Text>
+              ) : null}
             </View>
           </View>
           <View style={styles.accountActions}>
@@ -140,19 +164,8 @@ export default function Profile() {
             </Pressable>
           </View>
         </View>
-        <View style={styles.card}>
-          <ProfilePhotoActions key={session.session.user.id} userId={session.session.user.id} />
-          <View style={styles.detailRows} testID="profile-details">
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Contact phone</Text>
-            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={details.data?.phone ? styles.value : styles.missing} selectable>
-              {details.isError && !details.data ? "Couldn't load" : details.data ? details.data.phone ?? "Not added yet. Needed to book a court." : "…"}
-            </Text>
-            {missing.includes("name") && details.data ? (
-              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.missing}>Add your name. Clubs see it on your bookings.</Text>
-            ) : null}
-          </View>
-          <ConnectApple key={session.session.user.id} user={session.session.user} />
-        </View>
+        {/* P2 (5 Dec): the photo is in the header; the contact phone is in Edit profile. Only Apple sign-in (iPhone) keeps a card here. */}
+        <ConnectApple key={session.session.user.id} user={session.session.user} frame={styles.card} />
         </>
       )}
       {userId ? (
@@ -161,15 +174,23 @@ export default function Profile() {
           <View style={styles.card} testID="profile-levels">
             {details.data && details.data.sports.length > 0 ? (
               <View style={styles.levelChips}>
-                {details.data.sports.map((sp) => (
+                {/* P3: alphabetical by the catalogue's display name, like every other sport list */}
+                {[...details.data.sports].sort((x, y) => sportLabel(x).localeCompare(sportLabel(y), "en", { sensitivity: "base" })).map((sp) => (
                   <Chip key={sp} label={`${sportLabel(sp)} · ${levels.data?.[sp] != null ? levelLabel(levels.data[sp]) : "Set your level"}`}
                         onPress={() => setLevelFor(sp)} testID={`level-chip-${sp}`} />
                 ))}
               </View>
+            ) : !details.data && (details.isError || details.fetchStatus === "paused") ? (
+              // WS9/WS12 (8 Dec): a failed or offline-paused read is not "no sports" — say it could not be read
+              // (my-details re-reads before editing)
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} testID="profile-levels-unread">Couldn't load your sports just now. Check your connection.</Text>
+            ) : !details.data ? (
+              <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label} testID="profile-levels-loading">Loading your sports…</Text>
             ) : (
               <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.label}>Add the sports you play, then a level for each. Optional. It helps you find games that suit you.</Text>
             )}
-            <Button label={details.data?.sports.length ? "Change sports" : "Add sports"} variant="quiet" onPress={() => router.push("/my-details")} testID="profile-sports" />
+            {/* P3 (device test, 5 Dec): an outlined button, not plain text, so it reads as something to tap */}
+            <Button label={details.data?.sports.length ? "Change sports" : !details.data ? "Open sports" : "Add sports"} variant="secondary" onPress={() => router.push("/my-details")} testID="profile-sports" />
           </View>
           <LevelSheet sport={levelFor} sportName={levelFor ? sportLabel(levelFor) : ""} current={levelFor ? levels.data?.[levelFor] ?? null : null} onClose={() => setLevelFor(null)} />
         </>
@@ -180,6 +201,14 @@ export default function Profile() {
                    style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-areas">
           <Icon name="pin" size={22} color={color.cedarDeep} />
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Where I play</Text>
+          <Icon name="chevronRight" size={20} color={color.muted} />
+        </Pressable>
+      ) : null}
+      {session.status === "signed-in" && pushOn() ? (
+        <Pressable accessibilityRole="button" accessibilityLabel="Notifications" onPress={() => router.push("/notifications")}
+                   style={({ pressed }) => [styles.card, styles.activity, pressed && { opacity: 0.85 }]} testID="profile-notifications">
+          <Icon name="bell" size={22} color={color.cedarDeep} />
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.activityText}>Notifications</Text>
           <Icon name="chevronRight" size={20} color={color.muted} />
         </Pressable>
       ) : null}
@@ -241,6 +270,7 @@ export default function Profile() {
               Request lost: nothing is sent; the app acts as if the request never left.{"\n"}
               While on, the app cannot check bookings either. Closing the app turns this off.
             </Text>
+            <ConnectionLog />
             <Button
               label={reportSent ? "Test report sent" : "Send a test crash report"}
               variant="secondary"
@@ -255,6 +285,7 @@ export default function Profile() {
                   onPress={() => { sendPrivacyProbe(); setProbeSent(true); }}
                 />
                 <Button label="Crash the app (native test)" variant="secondary" onPress={crashNatively} />
+                {PushDiagnosticsPanel && <PushDiagnosticsPanel me={session.status === "signed-in" ? session.session.user.id : null} />}
               </>
             )}
           </View>
@@ -274,6 +305,7 @@ const styles = StyleSheet.create({
   who: { flexDirection: "row", alignItems: "center", gap: space.md },
   avatar: { width: 60, height: 60, borderRadius: 30, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.35)" },
   account: { backgroundColor: color.night, borderRadius: radius.xl, padding: space.xl, gap: space.lg },
+  nameHint: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.onDark, marginTop: 2 },
   signedInAs: { fontFamily: font.regular, fontSize: 14, lineHeight: 19, color: color.onDarkMuted },
   accountActions: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
   accountButton: { flexGrow: 1, flexBasis: 130, minHeight: 48, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingHorizontal: space.lg },
@@ -298,8 +330,6 @@ const styles = StyleSheet.create({
   previewLink: { minHeight: 48, justifyContent: "center", alignItems: "center" },
   activity: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: TOUCH + 8 },
   activityText: { ...text.label, flex: 1, color: color.ink, fontSize: 16 },
-  badge: { minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: color.redInk },
-  badgeText: { color: color.onDark, fontSize: 13, fontFamily: font.bold },
   previewText: { ...text.label, color: color.cedarDeep },
   stacked: { gap: 2 },
   longValue: { fontFamily: font.semibold, fontSize: 14, lineHeight: 19, color: color.ink, fontVariant: ["tabular-nums"] },

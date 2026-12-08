@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { connectivity } from "./connectivityLive";
 import { supabase } from "./supabase";
 import { classify } from "./errors";
+import { recoverFromAuthFailure } from "./authRecovery";
 import { limited } from "./reserve";
+import { useMyId } from "./bookings";
 
 export type CancelPhase = "idle" | "sending" | "uncertain" | "checking";
 
@@ -11,6 +13,8 @@ export const CANCEL_MESSAGES = {
   uncertain: "We couldn't confirm the cancellation yet. We'll check your booking as soon as you're back online.",
   checking: "Checking your booking…",
   stillActive: "Your booking is still active. It was not cancelled. You can try again.",
+  /** M1: the server refused because the booking is not this account's (not_found after 0126, forbidden before) */
+  notYours: "This booking isn't in your account. Nothing was cancelled.",
 } as const;
 
 /**
@@ -20,6 +24,12 @@ export const CANCEL_MESSAGES = {
  * timed out. `read` re-reads the booking: its status, or "unreachable".
  */
 export function useCancellation({ bookingId, read }: { bookingId: string; read: () => Promise<string | null | "unreachable"> }) {
+  // M1, account-bound: a cancellation belongs to the account that opened the booking and confirmed. If another account
+  // is signed in by the time it would be sent, nothing is sent; if it changes while the answer is on its way, the answer
+  // is not applied to this screen (the new account's screen reads its own data).
+  const me = useMyId();
+  const meRef = useRef(me);
+  meRef.current = me;
   const [phase, setPhase] = useState<CancelPhase>("idle");
   const [problem, setProblem] = useState<string | null>(null);
   const phaseRef = useRef<CancelPhase>("idle");
@@ -40,8 +50,9 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
     go("idle");
   }, []);
 
-  const submit = useCallback(async () => {
+  const submit = useCallback(async (owner: string | null) => {
     if (phaseRef.current !== "idle") return;
+    if (!owner || meRef.current !== owner) return;   // another account now: nothing is sent
     if (!connectivity.reachableNow()) {
       setProblem(CANCEL_MESSAGES.offline);
       return;
@@ -54,6 +65,7 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
     } catch (thrown) {
       error = thrown;
     }
+    if (meRef.current !== owner) { go("idle"); return; }   // the account changed while waiting: not applied here
     if (!error) {
       go("idle");
       void readRef.current();
@@ -65,8 +77,15 @@ export function useCancellation({ bookingId, read }: { bookingId: string; read: 
       go("idle");
       return void check();
     }
+    if (f.kind === "refused" && (f.reason === "not_found" || f.reason === "forbidden")) {
+      setProblem(CANCEL_MESSAGES.notYours);   // M1: both answers mean the same to the player; nothing is retried
+      return go("idle");
+    }
     if (f.kind === "refused" || f.kind === "auth") {
       setProblem(f.message);
+      // the session ended (nothing was cancelled): sign out on this phone and sign in over this booking, as every
+      // read does; the message alone gave no way to sign in again while the phone still showed the old session
+      if (f.kind === "auth") void recoverFromAuthFailure();
       return go("idle");
     }
     setProblem(CANCEL_MESSAGES.uncertain);

@@ -77,6 +77,8 @@ export function artworkOf(config) {
   if (config.android?.icon) out.push(["android.icon", config.android.icon]);
   if (config.splash?.image) out.push(["splash.image", config.splash.image]);
   for (const p of config.plugins ?? []) {
+    // the Android status-bar notification icon is artwork too: it ships only once approved like the others
+    if (Array.isArray(p) && p[0] === "expo-notifications" && p[1]?.icon) out.push(["expo-notifications.icon", p[1].icon]);
     if (!Array.isArray(p) || p[0] !== "expo-splash-screen" || !p[1]) continue;
     const o = p[1];
     if (o.image) out.push(["expo-splash-screen.image", o.image]);

@@ -218,4 +218,12 @@ describe("#196 review: diagnostics reach Sentry only through the fixed messages"
     expect(Sentry.captureMessage).toHaveBeenNthCalledWith(1, "Google sign-in: return without a code", "warning");
     expect(Sentry.captureMessage).toHaveBeenNthCalledWith(2, "Google sign-in: return to another address", "warning");
   });
+  it("WS1 (8 Dec): the payment-status contradiction is a fixed message that survives scrubbing, with nothing else", () => {
+    const Sentry = jest.requireMock("@sentry/react-native");
+    const { reportDiagnostic, scrubEvent } = jest.requireActual("../lib/crash");
+    Sentry.captureMessage.mockClear();
+    reportDiagnostic("payment_status_contradiction");
+    expect(Sentry.captureMessage).toHaveBeenCalledWith("Payment status: awaiting payment after a succeeded attempt", "warning");
+    expect(scrubEvent({ message: "Payment status: awaiting payment after a succeeded attempt" }).message).toBe("Payment status: awaiting payment after a succeeded attempt");
+  });
 });
