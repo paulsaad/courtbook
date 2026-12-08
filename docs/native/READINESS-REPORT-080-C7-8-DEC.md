@@ -11,7 +11,7 @@ are kept for later approval (`docs/native/img/notification-icon-options/`).
 | Backend | Main's #374 `int/080-r` head **`2aaac88ada2a1edec86fae7616ea12f15716f9cd`** (after `5ec5fdbc` and `e2cd2380`, which are not used). Files used unchanged (`supabase/`, `src/`, `docs/`: empty diff) |
 | Migration fingerprints (sha256, first 16, verified in the integrated tree) | 0132 `542da5b63ee645df` · 0133 `9936889a3da9f4b1` · 0134 `053a6a591cf2b36d` · 0135 `6dde2a6eceffd4bf` (unchanged since `5ec5fdbc`; no migration changed in `e2cd2380` or `2aaac88a`) |
 | Native code | `app/080-p0i` **`d1f2797dc98e24133e5fb2c845ac539ce95d5728`**; its `mobile/` tree is **`64f1c9574e022e72e07d33ea20ecf5bdc287d5b9`** |
-| Native commit carrying this report and the evidence | `app/080-p0i` **EVIDENCE_COMMIT** (pushed). Its `mobile/` tree is the same `64f1c957…` (`git rev-parse <commit>:mobile`), so the evidence and the code are retrievable at one commit |
+| Native commit carrying the evidence | `app/080-p0i` **`90be1b6d9f3d31d6191b7fbf023e6682e5fc957e`** (pushed; this report is in the next commit, docs only). Its `mobile/` tree is the same `64f1c957…` (`git rev-parse <commit>:mobile`), so the evidence and the code are retrievable at one commit |
 | Integrated tree | local commit `0f97b876`, tree **`1fb5e039f28c39edffa8d1e1a7195b58367a5414`** = `2aaac88a` + `mobile/` and `.github/tests/mobile-stage-compat/manual.json` from `d1f2797d` |
 | Website/app payment page rule | `src/lib/paymentPage.ts` = `mobile/lib/paymentPage.ts` byte for byte (`cmp`) |
 | Draft PRs | native #376 (`app/080-p0i`), backend #374 (Main) |
@@ -103,7 +103,7 @@ corrects `confirm_push_token` (his register: PA-1, mandatory before push activat
 
 ## 8. Exact authorization sentence
 
-> **"I authorize cutting MatchSlot 0.8.0 candidate 7 from native `app/080-p0i` at `EVIDENCE_COMMIT` (mobile tree
+> **"I authorize cutting MatchSlot 0.8.0 candidate 7 from native `app/080-p0i` at `90be1b6d9f3d31d6191b7fbf023e6682e5fc957e` (mobile tree
 > `64f1c957`) with backend #374 at `2aaac88a`, push OFF, in-app payment OFF, photos paused. Generate and commit the
 > release manifest. No build, OTA, deployment or migration."**
 
