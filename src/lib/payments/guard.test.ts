@@ -54,7 +54,11 @@ describe("status answers: explicit outcomes only", () => {
 
 describe("start answers", () => {
   it("a hosted page on https with a session; nothing else", () => {
-    expect(checkStart({ kind: "redirect", url: "https://pay.example/s/1", session: "S-1" }, false, [])).toEqual({ kind: "redirect", url: "https://pay.example/s/1", session: "S-1" });
+    expect(checkStart({ kind: "redirect", url: "https://pay.example/s/1", session: "S-1" }, false, ["pay.example"])).toEqual({ kind: "redirect", url: "https://pay.example/s/1", session: "S-1" });
+    // Aux proposal (8 Dec): a real provider with NO authorised host accepts no page at all (fail closed)
+    expect(() => checkStart({ kind: "redirect", url: "https://pay.example/s/1", session: "S-1" }, false, [])).toThrow(ProviderAnswerInvalid);
+    // the simulated provider keeps any plain https page when none is configured (local tests only)
+    expect(checkStart({ kind: "redirect", url: "https://pay.example/s/1", session: "S-1" }, true, []).kind).toBe("redirect");
     for (const bad of [null, {}, { kind: "redirect" }, { kind: "redirect", url: "http://pay.example/s", session: "S" },
       { kind: "redirect", url: "javascript:alert(1)", session: "S" }, { kind: "redirect", url: "https://u:p@pay.example/", session: "S" },
       { kind: "redirect", url: "https://pay.example/s", session: "" }, { kind: "redirect", url: "https://pay.example/s", session: "has space" },

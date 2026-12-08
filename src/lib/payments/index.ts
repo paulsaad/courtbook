@@ -1,4 +1,5 @@
 import "server-only";
+import { normaliseHosts } from "./paymentPage";
 import { PaymentStartRefused, type PaymentProvider } from "./provider";
 import { guardProvider, ProviderAnswerInvalid } from "./guard";
 import { simulatedProvider } from "./simulated";
@@ -38,7 +39,7 @@ function unconfiguredProvider(): PaymentProvider {
 }
 
 export function pageHosts(env: Record<string, string | undefined> = process.env): string[] {
-  return (env.PAYMENT_PAGE_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => /^[a-z0-9.-]{1,253}$/.test(h));
+  return normaliseHosts(env.PAYMENT_PAGE_HOSTS);   // the app's rule (paymentPage.ts): plain ASCII host names only
 }
 
 /** null when the payment configuration is coherent; otherwise a code for the operator (never secret values). */
@@ -47,7 +48,9 @@ export function paymentConfigProblem(env: Record<string, string | undefined> = p
   if (p !== env.PAYMENT_PROVIDER && env.PAYMENT_PROVIDER !== undefined) return "provider_name_whitespace";
   if (p !== "" && p !== "simulated" && p !== "whish") return "provider_unknown";
   if (p === "whish") return "provider_not_implemented";
-  if ((env.PAYMENT_PAGE_HOSTS ?? "").trim() && pageHosts(env).length === 0) return "page_hosts_invalid";
+  if ((env.PAYMENT_PAGE_HOSTS ?? "").trim() && pageHosts(env).length !== (env.PAYMENT_PAGE_HOSTS ?? "").split(",").filter((h) => h.trim()).length) return "page_hosts_invalid";
+  // a real provider with no authorised page host opens nothing: say so to the operator (fail closed either way)
+  if (p !== "" && p !== "simulated" && pageHosts(env).length === 0) return "page_hosts_missing";
   if ((env.PAYMENT_ATTEMPTS_ONLY_APPROVAL ?? "").trim() && !attemptsOnlyApproval(env)) return "attempts_only_approval_invalid";
   if (chargeCoverage(getProvider(env), env) === "missing") return "charge_reconciliation_unavailable";
   return null;
