@@ -4,7 +4,7 @@ import { variantFromAppId } from "../lib/variant";
 import { CHECKING_MESSAGE, NOT_CONFIRMED_NOTE, UNEXPECTED_REFUSAL, FEE_REFUNDED, REFUND_DUE_CANCELLED } from "../lib/feePayment";
 import {
   FEE_TERMS, PAYMENT_SERVER, PAYMENT_SERVER_BY_APP, afterReserve, feeCancelNote, feeLine, keepKeyAfterStart, keepKeyAfterStatus, payView, paymentConfig,
-  readStart, readStatus, reservableInApp, safePaymentPage, startProblem, HOLD_ENDED_UNCERTAIN, releaseOutcome, type PaymentStatus } from "../lib/feePayment";
+  readStart, readStatus, reservableInApp, safePaymentPage, startProblem, UNSAFE_PAGE, HOLD_ENDED_UNCERTAIN, releaseOutcome, type PaymentStatus } from "../lib/feePayment";
 import { PayController, paymentStorageKey, type PayDeps } from "../lib/payController";
 import { HELD_LABEL, reserveButton } from "../lib/reserveButton";
 // Node's own modules (Jest runs in Node; the app's type settings have no Node types).
@@ -86,8 +86,15 @@ describe("the reserve button with fee payments", () => {
 describe("B2/B3: reading the server's answers — a redirect is never proof, unknown is never a result", () => {
   it("start answers", () => {
     expect(readStart(200, { redirect: "https://pay.example/s/1" })).toEqual({ kind: "redirect", url: "https://pay.example/s/1" });
-    expect(readStart(200, { redirect: "http://pay.example/s/1" })).toEqual({ kind: "unknown" });          // never opened
-    expect(readStart(200, { redirect: "javascript:alert(1)" })).toEqual({ kind: "unknown" });
+    expect(readStart(200, { redirect: "http://pay.example/s/1" })).toEqual({ kind: "unsafe-page" });      // never opened
+    expect(readStart(200, { redirect: "javascript:alert(1)" })).toEqual({ kind: "unsafe-page" });
+    // WS1: a host not authorised for this build, or no host configured: not opened, and NOT the end of the attempt
+    expect(readStart(200, { redirect: "https://evil.example/s/1" })).toEqual({ kind: "unsafe-page" });
+    expect(readStart(200, { redirect: "https://pay.example/s/1" }, [])).toEqual({ kind: "unsafe-page" });
+    expect(readStart(200, { redirect: 42 })).toEqual({ kind: "unsafe-page" });
+    expect(keepKeyAfterStart({ kind: "unsafe-page" })).toBe(true);
+    expect(startProblem({ kind: "unsafe-page" }, true)).toBe(UNSAFE_PAGE);
+    expect(UNSAFE_PAGE).not.toMatch(/not charged|nothing was charged|refund/i);
     expect(readStart(200, { attempt: "a", outcome: "confirmed" })).toEqual({ kind: "finished", outcome: "confirmed" });
     expect(readStart(200, { attempt: "a", state: "failed" })).toEqual({ kind: "ended", state: "failed" });
     expect(readStart(409, { error: "hold_expired", final: true })).toEqual({ kind: "refused", error: "hold_expired", final: true });
@@ -107,7 +114,7 @@ describe("B2/B3: reading the server's answers — a redirect is never proof, unk
   });
   it("only https payment pages, no credentials in them", () => {
     expect(safePaymentPage("https://pay.example/x?y=1")).toBe(true);
-    for (const u of ["http://pay.example", "https://u:p@pay.example", "courtbook://x", "", 3, null, `https://x/${"a".repeat(3000)}`]) expect(safePaymentPage(u)).toBe(false);
+    for (const u of ["http://pay.example", "https://u:p@pay.example", "courtbook://x", "", 3, null, `https://x/${"a".repeat(3000)}`, "https://evil.example/x"]) expect(safePaymentPage(u)).toBe(false);
   });
 });
 

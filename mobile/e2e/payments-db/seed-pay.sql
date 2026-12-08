@@ -65,3 +65,7 @@ update profiles set name = 'Synthetic Stress ' || substr(id::text, 5, 2), rules_
 insert into auth.users (id, phone) select ('ab000000-0000-4000-8000-0000000000b' || n)::uuid, '+9617100015' || n from generate_series(1, 9) n;
 update profiles set name = 'Synthetic Payer X' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
  where id::text ~ '^ab000000-0000-4000-8000-0000000000b[1-9]$';
+-- 8 Dec (redirect security stories, redirect.journey): players R1–R4, nothing booked, one per story
+insert into auth.users (id, phone) select ('ac000000-0000-4000-8000-0000000000c' || n)::uuid, '+9617100014' || n from generate_series(1, 4) n;
+update profiles set name = 'Synthetic Payer R' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
+ where id::text ~ '^ac000000-0000-4000-8000-0000000000c[1-4]$';
