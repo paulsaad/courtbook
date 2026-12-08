@@ -97,6 +97,8 @@ vi.mock("@/lib/report", () => ({ report: async (k: string, a: string, d: unknown
 
 const provider = {
   name: "whish" as "whish" | "simulated",
+  // A2 (8 Dec): a TEST provider declares its test page host (honoured outside production only); Whish's reviewed list is empty
+  testPageHosts: ["pay.whish.example"] as string[] | undefined,
   startAttempt: vi.fn(),
   attemptStatus: vi.fn(),
   callbackAttemptId: vi.fn(),

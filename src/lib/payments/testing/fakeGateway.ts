@@ -22,6 +22,8 @@ export type StartMode = "ok" | "refused" | "timeout_after_create" | "timeout_bef
 
 export class FakeGateway implements PaymentProvider {
   readonly name: ProviderName;
+  /** A2: the test host this fake's pages are on. Honoured only outside a production build (pageHosts.ts). */
+  readonly testPageHosts: readonly string[] = ["gateway.example"];
   pages = new Map<string, Page>();
   foreign: Charge[] = [];
   nextStart: StartMode[] = [];

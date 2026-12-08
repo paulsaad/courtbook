@@ -4,7 +4,9 @@ import { report } from "@/lib/report";
 import { PaymentStartRefused, type PaymentProvider } from "./provider";
 import { paymentCode, recordEvidence, verifyAndRecord } from "./attempts";
 import { chargeCoverage } from "./coverage";
-import { isSafeRedirect, isUuid, providerCallbackUrl } from "./urls";
+import { isUuid, providerCallbackUrl } from "./urls";
+import { isAllowedPaymentPage } from "../paymentPage";
+import { pageHostsForProvider } from "./pageHosts";
 
 /**
  * The one server-side payment engine for the CourtBook booking fee (M12.1 rules, 0105), shared by the website
@@ -191,7 +193,8 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
 
   // 9 Dec (WS1): the provider HAS created a page here, so it may still take money: never closed by CourtBook. The
   // guard already turns such an answer into an unknown outcome before this point; this is the same rule if it did not.
-  if (!isSafeRedirect(started.url)) { await report("paymentProvider", "payment", { code: "unsafe_page_url" }); return fail("payment_uncertain", 502); }
+  // A2 (8 Dec): the same exact-host rule as the app (src/lib/paymentPage.ts), with the provider's reviewed hosts.
+  if (!isAllowedPaymentPage(started.url, pageHostsForProvider(provider))) { await report("paymentProvider", "payment", { code: "unsafe_page_url" }); return fail("payment_uncertain", 502); }
   const { error: openError } = await admin.rpc("open_payment_attempt", { p_attempt: attempt.attempt_id, p_session_url: started.url, p_provider_session: started.session });
   if (openError) {
     // the page exists at the provider but is not stored: the attempt stays 'starting' and is settled by asking

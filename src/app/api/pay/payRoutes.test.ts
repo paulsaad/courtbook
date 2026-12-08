@@ -47,6 +47,8 @@ vi.mock("@/lib/report", () => ({ report: async (k: string, a: string, d: unknown
 // the provider this deployment is configured for; swapped per test
 const provider = {
   name: "whish" as "whish" | "simulated",
+  // A2 (8 Dec): a TEST provider declares its test page host (honoured outside production only); Whish's reviewed list is empty
+  testPageHosts: ["pay.whish.example"] as string[] | undefined,
   startAttempt: vi.fn(),
   attemptStatus: vi.fn(),
   callbackAttemptId: vi.fn() as ((r: Request) => Promise<string | null>) | undefined,
@@ -78,6 +80,7 @@ beforeEach(() => {
   calls = []; user = { id: ME }; userRpc = {}; serviceRpc = {}; attemptRow = null; attemptReads = []; unresolvedRow = null; reported.length = 0;
   paymentLookup = { data: null, error: null };
   provider.name = "whish";
+  provider.testPageHosts = ["pay.whish.example"];
   provider.startAttempt = vi.fn(async () => ({ kind: "redirect", url: "https://pay.whish.example/s/1", session: "S-1" }));
   provider.attemptStatus = vi.fn(async () => ({ state: "pending" }));
   provider.callbackAttemptId = vi.fn(async () => ATT);
@@ -167,6 +170,35 @@ describe("POST /api/pay/start", () => {
     // 9 Dec (WS1): the provider created a page, so the attempt may still take money: it is neither opened (never
     // handed to the player) nor closed by CourtBook (abandon would mark it final); it stays unresolved and is asked about
     expect(serviceCalls()).toEqual([]);
+  });
+  // A2 (8 Dec): exact authorised hosts only. Each refused page is handled like the http page above: not handed to the
+  // player, not closed by CourtBook (it may still take money), settled later by asking the provider.
+  for (const [what, url] of [
+    ["an https page on another host", "https://evil.example/s/1"],
+    ["a lookalike host", "https://pay-whish.example/s/1"],
+    ["the authorised host as a subdomain of another", "https://pay.whish.example.evil.com/s/1"],
+    ["a subdomain of the authorised host", "https://x.pay.whish.example/s/1"],
+    ["an unexpected port", "https://pay.whish.example:8443/s/1"],
+    ["embedded credentials", "https://u:p@pay.whish.example/s/1"],
+    ["a percent-encoded host", "https://pay.whish.%65xample/s/1"],
+  ] as const) {
+    it(`A2: ${what} is never handed to the player and the attempt stays unresolved`, async () => {
+      userRpc.start_payment_attempt = attempt();
+      provider.startAttempt = vi.fn(async () => ({ kind: "redirect", url, session: "S" }));
+      const r = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+      expect(r.status).toBe(502);
+      expect(await r.json()).toMatchObject({ error: "payment_uncertain" });
+      expect(serviceCalls()).toEqual([]);
+    });
+  }
+  it("A2: a REAL provider (no test host) has no authorised page host today: even a well-formed page is refused, the attempt stays unresolved", async () => {
+    provider.testPageHosts = undefined;
+    userRpc.start_payment_attempt = attempt();
+    const r = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+    expect(r.status).toBe(502);
+    expect(await r.json()).toMatchObject({ error: "payment_uncertain" });
+    expect(serviceCalls()).toEqual([]);
+    provider.testPageHosts = ["pay.whish.example"];
   });
   it("the same tap again: the stored payment page, and the provider is NOT asked a second time", async () => {
     userRpc.start_payment_attempt = attempt({ status: "open", session_url: "https://pay.whish.example/s/1", already: true });
