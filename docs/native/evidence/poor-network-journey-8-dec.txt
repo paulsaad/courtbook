@@ -63,3 +63,16 @@ Journey: PN-1 now also requires a final state within 10 s; settle waits for Reac
   PN-1 profile 3595 ms 16 req ["Couldn't load your sports just now. Check your connection."]
   PN-2 profile kept 76 / 76 []
   PN-3 profile 7 req most 1
+
+## Full-app check in the web preview (docs/native/img/ws9-dead-network-before-after.png)
+Every API request aborted while the browser reports online (scenes 90-92, e2e/screens). In the whole app the
+reachability model (lib/reachability.ts) turns repeated failures into "You're offline", which pauses reads; the journey's
+client has no such wrapper, so the journey covers the moments before that and a server that answers with errors.
+- Profile: before "Add the sports you play / Add sports" (a paused read shown as no sports); after "Couldn't load your
+  sports just now. Check your connection. / Open sports". The first fix covered only a failed read; the preview showed
+  the paused read, so the condition is now: no data AND (failed OR paused); "Loading your sports…" while it loads.
+- Activity: before "You're offline"; after "No connection … Try again" (the read now fails in ~3.5 s, before the offline
+  model pauses it). Same meaning under the same offline bar; Try again works.
+- Games: "You're offline" in both (the board pauses before its read fails).
+Preview build note: build-web.sh now runs `expo export --clear` — two preview copies at one path shared Metro's
+transform cache and the first "after" build silently contained the old Profile code.

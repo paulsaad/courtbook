@@ -46,5 +46,5 @@ sed -i 's|^export const GAME_WRITES_AVAILABLE = .*|export const GAME_WRITES_AVAI
 grep -q "preview build only" "$S/lib/gameActions.ts" || { echo "preview switch not applied"; exit 2; }
 rm -rf "$OUT"
 # the anon key is a placeholder: the preview runner (shoot.mjs) signs every request with this run's local test tokens
-(cd "$S" && CI=1 EXPO_PUBLIC_SUPABASE_URL="$API" EXPO_PUBLIC_SUPABASE_ANON_KEY=preview-anon npx expo export --platform web --output-dir "$OUT" >/dev/null)
+(cd "$S" && CI=1 EXPO_PUBLIC_SUPABASE_URL="$API" EXPO_PUBLIC_SUPABASE_ANON_KEY=preview-anon npx expo export --clear --platform web --output-dir "$OUT" >/dev/null)   # --clear: two copies at one path share the transform cache (8 Dec: a stale screen was built)
 echo "web preview build: $OUT (API $API)"

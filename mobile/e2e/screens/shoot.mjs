@@ -28,12 +28,15 @@ const server = http.createServer((req, res) => {
 const ORIGIN = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? undefined });
 const manifest = [];
-for (const d of devices) {
+// SHOTS_DEVICES="android-phone,small-phone": only those sizes (default every size)
+const onlyDevices = process.env.SHOTS_DEVICES ? new Set(process.env.SHOTS_DEVICES.split(",")) : null;
+for (const d of devices.filter((x) => !onlyDevices || onlyDevices.has(x.id))) {
   fs.mkdirSync(path.join(OUT, d.id), { recursive: true });
   for (const s of scenes.filter((x) => !only || only.test(x.id))) {
     const ctx = await browser.newContext({ viewport: { width: d.w, height: d.h }, deviceScaleFactor: d.dpr, isMobile: true, hasTouch: true, locale: "en-GB", timezoneId: "Asia/Beirut" });
     // every request to the local API carries this run's tokens (the build has only a placeholder anon key)
-    await ctx.route(`${env.API_URL}/**`, (r) => { const h = { ...r.request().headers() };
+    // deadNetwork (WS9/WS12, 8 Dec): the browser still says online, every request to the API fails (a dead Wi-Fi)
+    await ctx.route(`${env.API_URL}/**`, (r) => { if (s.deadNetwork) { void r.abort("internetdisconnected"); return; } const h = { ...r.request().headers() };
       h.apikey = ANON; if (!h.authorization || /preview-anon/.test(h.authorization)) h.authorization = `Bearer ${ANON}`; r.continue({ headers: h }); });
     if (s.account) await ctx.addInitScript(([k, v]) => { localStorage.setItem(k, v); }, ["sb-127-auth-token", JSON.stringify(session(s.account))]);
     const page = await ctx.newPage(); const errors = [];
@@ -41,7 +44,7 @@ for (const d of devices) {
     await page.goto(ORIGIN + s.route, { waitUntil: "networkidle", timeout: 30000 }).catch((e) => errors.push(`goto: ${e.message.slice(0, 120)}`));
     // settled: no loading line for 1 s (or 15 s at most)
     const t0 = Date.now(); let quiet = 0;
-    while (Date.now() - t0 < 15000 && quiet < 2) { const busy = await page.evaluate(() => /Loading|Checking|Opening/.test(document.body.innerText)).catch(() => true); quiet = busy ? 0 : quiet + 1; await page.waitForTimeout(500); }
+    while (Date.now() - t0 < 15000 && quiet < (s.deadNetwork ? 12 : 2)) { const busy = await page.evaluate(() => /Loading|Checking|Opening/.test(document.body.innerText)).catch(() => true); quiet = busy ? 0 : quiet + 1; await page.waitForTimeout(500); }
     const file = path.join(d.id, `${s.id}@${d.w * d.dpr}x${d.h * d.dpr}.png`);
     await page.screenshot({ path: path.join(OUT, file) });
     const text = (await page.evaluate(() => document.body.innerText).catch(() => "")).replace(/\s+/g, " ").slice(0, 160);

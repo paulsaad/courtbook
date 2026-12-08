@@ -20,6 +20,10 @@ export const scenes = [
   { id: "13-profile", title: "Profile", route: "/profile", account: A, store: true },
   { id: "14-coaches", title: "Coaches", route: "/coaches", account: A },
   { id: "15-sign-in", title: "Sign in", route: "/sign-in", account: null, store: true },
+  // review only (WS9/WS12, 8 Dec): every API request fails while the phone reports online
+  { id: "90-games-dead-network", title: "Find a game, no connection", route: "/games", account: B, deadNetwork: true },
+  { id: "91-profile-dead-network", title: "Profile, no connection", route: "/profile", account: A, deadNetwork: true },
+  { id: "92-activity-dead-network", title: "Activity, no connection", route: "/activity", account: A, deadNetwork: true },
 ];
 // CSS size and pixel ratio; the file names carry the output pixel size. Store rules (checked 7 Dec, see README):
 // App Store iPhone 6.9" 1320x2868 (or 6.5" 1284x2778); Google Play phone: longest side at most twice the shortest.
