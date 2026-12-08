@@ -1,27 +1,36 @@
 #!/usr/bin/env bash
-# Staging-only synthetic device fixtures (Main, 8 Dec; reviewed separately from the 0.8.0 pair). Never run by hand
-# against anything but the staging database; the workflow calls it with DB = STAGING_DB_URL.
-#   check   read only: is the environment ready, which fixture rows exist (counts only)
-#   load    one transaction: guard → remove any earlier fixture rows → the reviewed fixture files → verify. All or nothing,
-#           and idempotent: loading again replaces the fixtures with a fresh copy (times are "in two hours" from now)
-#   remove  one transaction: guard → remove every fixture row → prove none is left
+# Staging-only synthetic device fixtures (Main, 8 Dec; reviewed separately from the 0.8.0 pair, PR #378). The workflow
+# calls it with DB = STAGING_DB_URL and the staging API secrets. Never run by hand.
+#   check   read only: the project identity, whether the environment is ready, the fixture rows (counts), and any
+#           fixture row linked to a real row
+#   load    1. project identity (accounts.mjs identity)  2. guard, in a transaction that is rolled back
+#           3. the five fixture sign-ins as staging email/password accounts (admin API)  4. ONE transaction: guard →
+#           lock → fixture rows found, refused if linked to real rows → snapshot of every real row → earlier fixture
+#           rows removed → Aux's reviewed files → his verify.sql → no link to a real row, every real row unchanged,
+#           exactly the five email accounts. Loading again gives one fresh copy.
+#   remove  1. identity  2. ONE transaction: guard → lock → refused if linked to real rows → snapshot → every fixture
+#           row removed (fixture profiles stay) → every real row unchanged  3. the five accounts deleted through the
+#           admin API  4. read-only proof that no fixture row is left
 # The fixture SQL is Aux's (mobile/e2e/device-states), taken from the native commit FIXTURE_REF and accepted only if
-# every file's sha256 matches the reviewed list .github/scripts/device-fixtures/files.sha256. Aux's own guard refuses
-# every database but the local disposable one unless his reviewed staging mode is in those files.
-# Env: DB, OP, AUTHORIZE, FIXTURE_REF, LIVE_REF; FIXTURE_DIR (local rehearsal only: use this folder instead of git).
+# every file's sha256 matches the reviewed list .github/scripts/device-fixtures/files.sha256.
+# Env: DB, STAGING_SUPABASE_URL, STAGING_SERVICE_ROLE_KEY, STAGING_DEVICE_PASSWORD (load), OP, AUTHORIZE, FIXTURE_REF.
+# Local rehearsal only (.github/tests/staging-device-fixtures.sh): FIXTURE_DIR, FIXTURE_LIST, FX_REHEARSAL, FX_API_BASE.
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 here=.github/scripts/device-fixtures
 SCENARIOS="booking cancellation account-switching game-creation join-requests chat"
 die() { echo "::error::$1 Nothing was changed."; exit 1; }
 [ -n "${DB:-}" ] || die "DB is not set."
-case "$DB" in *"${LIVE_REF:-lgujfbwunokobjxlvpuf}"*) die "this is the LIVE project's database.";; esac
+case "$DB" in *lgujfbwunokobjxlvpuf*) die "this is the LIVE project's database.";; esac
 case "${OP:-}" in
   check) ;;
   load) [ "${AUTHORIZE:-}" = "load device fixtures on staging" ] || die "load needs authorize exactly 'load device fixtures on staging'.";;
   remove) [ "${AUTHORIZE:-}" = "remove device fixtures on staging" ] || die "remove needs authorize exactly 'remove device fixtures on staging'.";;
   *) die "OP must be check, load or remove.";;
 esac
+
+# 1. the exact staging project, positively (database, API address, service key, and database = API)
+node "$here/accounts.mjs" identity || exit 1
 psql "$DB" -X -At -v ON_ERROR_STOP=1 -c "select 1 from staging_meta.applied limit 1" >/dev/null 2>&1 || die "not the staging database (no staging marker)."
 [ "$(psql "$DB" -X -At -c "select current_database() <> 'courtbook_api'")" = t ] || die "the local disposable database is not staging."
 
@@ -30,19 +39,22 @@ counts() { psql "$DB" -X -At -F ' ' -c "select
   (select count(*) from clubs where id::text like 'de0000c_-0000-4000-8000-0000000000c_'),
   (select count(*) from bookings b join courts c on c.id = b.court_id where c.club_id::text like 'de0000c_-%'),
   (select count(*) from matches m where m.organizer_id::text like 'de00000_-0000-4000-8000-0000000000d_')"; }
+mark() { echo "select set_config('courtbook.fixture_target', 'staging-reviewed', false), set_config('courtbook.fixture_authorized', '$1', false), set_config('courtbook.fixture_op', '$2', false)"; }
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+
 if [ "$OP" = check ]; then
   echo "fixture rows now (accounts clubs bookings games): $(counts)"
   psql "$DB" -X -At -c "select 'push_delivery=' || coalesce((select value from app_settings where key = 'push_delivery'), 'missing'), 'legacy_booking=' || coalesce((select value from app_settings where key = 'legacy_booking'), 'missing'), '0135 applied=' || exists (select 1 from staging_meta.applied where name like '0135\_%')"
+  # links between fixture rows and real rows (counts per table only), in a transaction that is rolled back
+  psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "begin" -f "$here/closure.sql" -c "select 'fixture rows (all tables): ' || pg_temp.fx_build()" \
+    -c "select 'links to real rows: ' || coalesce(string_agg(x, '; '), 'none') from pg_temp.fx_cross() x" -c "rollback" 2>/dev/null | grep -E "^(fixture rows|links to real rows)"
   exit 0
 fi
 
 # the reviewed fixture files, from the native commit, each checked against the reviewed list
-work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
-list=${FIXTURE_LIST:-$here/files.sha256}   # FIXTURE_LIST: local rehearsal only
+list=${FIXTURE_LIST:-$here/files.sha256}
 if [ "$OP" = load ]; then
-  if ! grep -qvE '^[[:space:]]*(#|$)' "$list" 2>/dev/null; then
-    die "no reviewed fixture files are listed ($list is empty): the staging mode of Aux's files is not reviewed yet."
-  fi
+  grep -qvE '^[[:space:]]*(#|$)' "$list" 2>/dev/null || die "no reviewed fixture files are listed ($list is empty): the staging mode of Aux's files is not reviewed yet."
   if [ -n "${FIXTURE_DIR:-}" ]; then cp "$FIXTURE_DIR"/*.sql "$work/"
   else
     [[ "${FIXTURE_REF:-}" =~ ^[0-9a-f]{40}$ ]] || die "fixture_ref must be the full native commit sha."
@@ -54,17 +66,30 @@ if [ "$OP" = load ]; then
     got=$(sha256sum "$work/$f.sql" | cut -d' ' -f1)
     [ -n "$want" ] && [ "$want" = "$got" ] || die "$f.sql is not the reviewed file (sha256 $got)."
   done
+  # the guard and the cross-boundary check first, in a transaction that is rolled back: no account is touched if the
+  # environment is not ready or a fixture row is linked to a real row
+  psql "$DB" -X -q -v ON_ERROR_STOP=1 -c "begin" -c "$(mark "$AUTHORIZE" load)" -f "$here/guard.sql" -f "$here/closure.sql" \
+    -c "select pg_temp.fx_build()" -c "select pg_temp.fx_refuse_cross('before')" -c "rollback" > "$work/pre.txt" 2>&1 \
+    || { grep -E 'ERROR|refusing' "$work/pre.txt" | head -3; die "the staging environment is not ready for the fixtures."; }
+  node "$here/accounts.mjs" ensure || exit 1
 fi
 
 before=$(counts)
-args=(-X -q -v ON_ERROR_STOP=1 -1
-  -c "select set_config('courtbook.fixture_target', 'staging-reviewed', false), set_config('courtbook.fixture_authorized', '$AUTHORIZE', false), set_config('courtbook.fixture_op', '$OP', false)"
-  -f "$here/guard.sql" -f "$here/remove.sql")
+args=(-X -q -v ON_ERROR_STOP=1 -1 -c "$(mark "$AUTHORIZE" "$OP")" -f "$here/guard.sql" -f "$here/closure.sql" -f "$here/begin.sql" -f "$here/remove-data.sql")
 if [ "$OP" = load ]; then
   args+=(-f "$work/00-common.sql"); for s in $SCENARIOS; do args+=(-f "$work/$s.sql"); done
-  args+=(-v scenarios="$SCENARIOS" -f "$work/verify.sql")
+  args+=(-v scenarios="$SCENARIOS" -f "$work/verify.sql" -f "$here/end-load.sql")
 else
-  args+=(-c "do \$\$ begin if exists (select 1 from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_') or exists (select 1 from clubs where id::text like 'de0000c_-%') then raise exception 'fixture rows remain'; end if; end \$\$")
+  args+=(-f "$here/end-remove.sql")
 fi
-psql "$DB" "${args[@]}" > "$work/out.txt" 2>&1 || { grep -E 'ERROR|refusing' "$work/out.txt" | head -5; die "the $OP transaction failed and was rolled back."; }
+if ! psql "$DB" "${args[@]}" > "$work/out.txt" 2>&1; then
+  grep -E 'ERROR|refusing' "$work/out.txt" | head -5
+  if [ "$OP" = load ]; then echo "::error::the load transaction failed and was rolled back: no fixture data was written. The five fixture accounts exist (run device_fixtures_remove to delete them)."; exit 1; fi
+  die "the remove transaction failed and was rolled back."
+fi
+if [ "$OP" = remove ]; then
+  node "$here/accounts.mjs" delete || exit 1
+  left=$(psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "begin" -f "$here/closure.sql" -c "select pg_temp.fx_build()" -c "rollback" 2>/dev/null | grep -E '^[0-9]+$' | tail -1)
+  [ "$left" = 0 ] || { echo "::error::fixture rows remain after remove ($left)."; exit 1; }
+fi
 echo "device fixtures $OP: done (accounts clubs bookings games: before $before, after $(counts))"

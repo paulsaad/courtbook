@@ -35,6 +35,10 @@ begin
      where phone in ('+96171990001', '+96171990002', '+96171990003', '+96171990009', '+96171990010', '96171990001', '96171990002', '96171990003', '96171990009', '96171990010')
        and id::text not like 'de00000_-0000-4000-8000-0000000000d_';
     if n > 0 then raise exception 'refusing: % real account(s) already use a fixture phone number', n; end if;
+    select count(*) into n from auth.users
+     where lower(email) in ('device.alpha@courtbook.test', 'device.bravo@courtbook.test', 'device.charlie@courtbook.test', 'device.staff@courtbook.test', 'device.admin@courtbook.test')
+       and id::text not like 'de00000_-0000-4000-8000-0000000000d_';
+    if n > 0 then raise exception 'refusing: % real account(s) already use a fixture email address', n; end if;
     if exists (select 1 from clubs where slug in ('device-desk', 'device-fee') and id::text not like 'de0000c_-%') then
       raise exception 'refusing: a club outside the fixture namespace uses a fixture slug';
     end if;
