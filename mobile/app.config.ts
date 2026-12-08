@@ -43,7 +43,24 @@ function stagingSplash(plugins: ExpoConfig["plugins"]): ExpoConfig["plugins"] {
   });
 }
 
+// Expo project separation (Main's EXPO-SEPARATION-PLAN-10DEC step 2; Aux, 8 Dec; NOT ACTIVE until Paul's P-16 and the
+// new project exists). The staging variant moves to its own Expo project only when MATCHSLOT_STAGING_EAS_PROJECT_ID is
+// set (EAS "development"/"preview" environments of the NEW project). Production keeps app.json's project and update URL.
+// A crossed pair (the production id given as staging's, a malformed id, or the id set for a production build) stops
+// the build, like the Firebase cross-environment check.
+const PRODUCTION_PROJECT_ID = "e55084d2-3e65-4c58-aa2e-5529dcafc77f";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export function stagingProject(env: Record<string, string | undefined>): { projectId: string; updatesUrl: string } | null {
+  const id = env.MATCHSLOT_STAGING_EAS_PROJECT_ID;
+  if (!id) return null;
+  if (env.APP_VARIANT !== "staging") throw new Error("MATCHSLOT_STAGING_EAS_PROJECT_ID is set for a non-staging build: refusing (a production build must stay on its own project)");
+  if (!UUID_RE.test(id)) throw new Error("MATCHSLOT_STAGING_EAS_PROJECT_ID is not a project id");
+  if (id === PRODUCTION_PROJECT_ID) throw new Error("MATCHSLOT_STAGING_EAS_PROJECT_ID is the PRODUCTION project: refusing");
+  return { projectId: id, updatesUrl: `https://u.expo.dev/${id}` };
+}
+
 export default ({ config }: ConfigContext): ExpoConfig => {
+  const split = stagingProject(process.env);
   const base = (process.env.E2E_BUILD === "1"
     ? { ...config, updates: { ...config.updates, enabled: false } }
     : config) as ExpoConfig;
@@ -60,5 +77,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       adaptiveIcon: { ...STAGING_ASSETS.adaptiveIcon },
     },
     plugins: stagingSplash(base.plugins),
+    ...(split ? { extra: { ...base.extra, eas: { ...(base.extra as { eas?: object } | undefined)?.eas, projectId: split.projectId } }, updates: { ...base.updates, url: split.updatesUrl } } : {}),
   });
 };
