@@ -1,5 +1,5 @@
-# native-db harness, 8 Dec. 080i9 = Main's #362 2bfd7390; 080i9pp = 080i9 + P-801 proposal (local only)
-## 080i9
+# native-db harness, 8 Dec. 080i9 = #362 2bfd7390; 080j = #365 88757176 (0123–0135 unmodified)
+## 080i9 (earlier today)
 PASS        book_at_desk: A books pay-at-club through the app's reserve()
 PASS        my_booking: A reads A's booking (owner field checked)
 PASS        my_booking: A asks for B's booking → null (same as missing)
@@ -38,7 +38,7 @@ PASS        register_push_device: WS7 race: register vs forget vs the other acco
 UNAVAILABLE confirm_push_token: P-801 possession proof  [function confirm_push_token is not in stage 080i9 (proposal stage: 080i9pp)]
 stage 080i9: {"PASS":33,"FAIL":0,"UNAVAILABLE":1,"EXPECTED":2}
 
-## 080i9pp
+## 080j
 PASS        book_at_desk: A books pay-at-club through the app's reserve()
 PASS        my_booking: A reads A's booking (owner field checked)
 PASS        my_booking: A asks for B's booking → null (same as missing)
@@ -73,12 +73,13 @@ PASS        register_push_device: WS6: a guessed secret is refused  [installatio
 PASS        forget_push_device: WS6: B cannot forget A's installation without A's secret ('stale', row kept)  ["stale"]
 PASS        register_push_device: WS6 residual closed (P-801 proof): after B's claim A is NOT paused  [A disabled_reason=null]
 PASS        register_push_device: WS7 (P-801 proof): attacker claims A's token every 10 min for 24 h: A reachable all day  [A reachable 1440 of 1440 min (100.0%)]
-PASS        register_push_device: WS7 race: register vs forget vs the other account's claim vs token refresh, concurrently  [{"liveRows":[{"token":"ExponentPushToken[ws7-race-c52d64c0]","n":1}],"owners":[{"installation":"de4cf606-7e89-429d-
-PASS        confirm_push_token: P1 handover: C waits (A untouched), the silent proof carries no text, C confirms → A paused, A's queue dropped, C live  [{"proof":"pending","before":null,"jobs":1,"ans":"confirmed","after":"token_moved","qA
-PASS        confirm_push_token: P2 hostile replay: the proof names B so A's phone ignores it; guessed, foreign and expired answers are 'stale'; A live  [{"ignoredOnA":true,"tries":["stale","stale","stale","stale"],"live":[{"installation":"b
-PASS        register_push_device: P3 8 hostile claims in an hour: 3 proofs issued, the rest 'limited'; A live  [{"issued":3,"answers":["pending","pending","pending","limited","limited","limited","limited","limited"]}]
-PASS        confirm_push_token: P4 concurrent proof answer, owner heartbeat, hostile claim and dispatch: at most one live row  [[{"installation":"dcf7ee3e-ac9d-4a99-aaa9-8a8414866d46","profile_id":"d402315e-2221-4873-bd83-f757bf51e770"}]]
-PASS        claim_push_work: P5 nothing of B's reaches the token while unproven (device_disabled); a withdrawn claim leaves no proof to send  [{"sent":0,"skipped":"device_disabled","proofsLeft":0}]
-PASS        register_push_device: P6 token refresh keeps the owner live; a claim with no live conflict left is enabled; a deleted row leaves no proof  [{"refreshed":null,"freed":null,"b6":"pending","orphan":0}]
-PASS        register_push_device: P-801 summary: suppression and cross-account delivery both closed under this proposal (see WS6/WS7 above)
-stage 080i9pp: {"PASS":42,"FAIL":0,"UNAVAILABLE":0,"EXPECTED":0}
+PASS        register_push_device: WS7 race: register vs forget vs the other account's claim vs token refresh, concurrently  [{"liveRows":[{"token":"ExponentPushToken[ws7-race-0d08036a]","n":1}],"owners":[{"installation":"fc5ec6ad-fac1-4d45-be8f-145cbf947277","profile_id":"35853ed4-8cd9-47d0-aeff-8e7
+PASS        confirm_push_token: P1 handover: C waits (A untouched), the challenge is data-only {v,t,i,n}, C's app answers → 'proven', A paused, A's queue dropped, C live  [{"proof":"pending","before":null,"silent":true,"ans":"proven","after":"token_moved","qA":0,"live":[{"installation":"b6f763c3-c
+PASS        confirm_push_token: P2 hostile replay: the challenge names B so A's phone ignores it; guessed/foreign answers 'mismatch', expired 'expired'; A live  [{"ignoredOnA":true,"tries":["mismatch","mismatch","mismatch","expired"],"live":[{"installation":"3f489d89-6aaa-4012-aa6f-9dae118f0bae","pr
+PASS        register_push_device: P3a 4 claims from one installation: one challenge sent to the owner's phone  [challenges delivered 1]
+FAIL        register_push_device: P3b 8 claims from fresh installations in an hour: at most 3 challenges reach the owner's phone (3/token, 5/account)  [{"delivered":8,"answers":["pending","pending","pending","pending","pending","pending","pending","pending"],"finding":"limit evaded: each claim delet
+FAIL        confirm_push_token: P4 concurrent answer, owner heartbeat, hostile claim and dispatch: at most one live row  [[{"installation":"74fc470f-f64d-47dd-aa19-9c314b05ed4b","profile_id":"1937e895-6b83-490e-a484-ae65363b8994"},{"installation":"140ddb67-6bf0-47f3-b711-8cf4f0b462ed","profile_id":"
+FAIL        register_push_device: P4b after C proved the token, a heartbeat of A's installation with that token does not make A live again  [{"p4b":"proven","live":["A","C"],"finding":"0131's heartbeat re-enables a 'token_moved' row with no proof: two accounts live on one token, A's notices go to C'
+PASS        claim_push_work: P5 nothing of B's reaches the token while unproven; a withdrawn claim leaves no challenge  [{"sent":0,"skipped":"unproven","left5":0}]
+PASS        register_push_device: P6 token refresh keeps the owner proven and live; a claim outliving its holder proves itself; a deleted row leaves no challenge  [{"refreshed":true,"again":"pending","ans7":"proven","freed":true,"orphan":0}]
+stage 080j: {"PASS":40,"FAIL":3,"UNAVAILABLE":0,"EXPECTED":0}

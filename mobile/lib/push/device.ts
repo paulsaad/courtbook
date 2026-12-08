@@ -31,12 +31,13 @@ const K_FORGET = "push.forget";
 
 export type Store = { get: (k: string) => Promise<string | null>; set: (k: string, v: string) => Promise<void>; del: (k: string) => Promise<void> };
 /**
- * `proof` (P-801 proposal, 8 Dec): present only when the server holds this installation until the phone proves it
- * receives pushes for the token ('pending': a silent proof is on its way; 'limited': too many claims of this token
- * this hour, none sent). Absent on Main's current contract.
+ * `proof` (0135, P-801): present only when the token is held by another account's live installation and waits for this
+ * phone to prove it receives pushes for it ('pending': a challenge is on its way; 'limited': the challenges are spent
+ * for now). Absent otherwise, and on databases before 0135.
  */
 export type RegisterAnswer = { device_secret: string | null; badge: number; g: number; proof?: "pending" | "limited" };
-export type ConfirmAnswer = "confirmed" | "stale";
+/** 0135 confirm_push_token: 'proven' moves the token; the others change nothing. */
+export type ConfirmAnswer = "proven" | "not_pending" | "expired" | "mismatch";
 export type ForgetAnswer = "forgotten" | "stale";
 export type Owner = { userId: string; generation: number };
 /**
@@ -60,7 +61,7 @@ export type DeviceDeps = {
   clearTimer: (t: unknown) => void;
   /** whether this owner is still the signed-in account in the same session generation */
   isCurrent: (o: Owner) => boolean;
-  /** P-801 proposal: answer a token-possession proof. Absent (or the function missing on the server): nothing sent. */
+  /** P-801 (0135): answer a token-possession challenge. Absent, or the function missing on the server: nothing reported. */
   confirm?: (a: { p_installation: string; p_device_secret: string; p_nonce: string }) => Promise<ConfirmAnswer>;
 };
 
@@ -82,11 +83,11 @@ export function parseRegisterAnswer(data: unknown): RegisterAnswer {
   return { device_secret: secret as string | null, badge, g, ...(r.proof ? { proof: r.proof as "pending" | "limited" } : {}) };
 }
 
-/** confirm_push_token (P-801 proposal): the text 'confirmed' or 'stale' (a one-element list accepted). Else refused. */
+/** confirm_push_token (0135): one of its four words (a one-element list, or {confirm_push_token}, accepted). Else refused. */
 export function parseConfirmAnswer(data: unknown): ConfirmAnswer {
   const v = Array.isArray(data) && data.length === 1 ? data[0] : data;
   const text = typeof v === "string" ? v : v && typeof v === "object" ? (v as Record<string, unknown>).confirm_push_token : undefined;
-  if (text === "confirmed" || text === "stale") return text;
+  if (text === "proven" || text === "not_pending" || text === "expired" || text === "mismatch") return text;
   throw new Error("confirm_push_token: unexpected answer");
 }
 
@@ -262,16 +263,18 @@ export class PushDevice {
   async hasPendingForget(): Promise<boolean> { return (await this.read(K_FORGET)) !== null; }
 
   /**
-   * P-801 proposal: this phone received a token-possession proof for `owner`. Answered once, in the queue, with this
-   * installation's CURRENT secret only (never a pending forget's: that binding is being left). Nothing is sent for a
-   * past owner, without a stored secret, or when the server has no such function. The nonce is never stored or logged.
+   * P-801 (0135): this phone received a challenge naming installation `forInstallation`. Answered only when that is THIS
+   * phone's installation and `owner` is still the signed-in account, in the queue, with the CURRENT secret only (never a
+   * pending forget's: that binding is being left). Nothing for a past owner, another installation, a malformed nonce or
+   * without a stored secret. The nonce is never stored or logged; failures are not retried (the next registration
+   * issues a new challenge).
    */
-  confirmToken(nonce: string, owner: Owner): Promise<ConfirmAnswer | "not-sent"> {
+  confirmToken(forInstallation: string, nonce: string, owner: Owner): Promise<ConfirmAnswer | "not-sent"> {
     return this.serial(async () => {
       if (!this.d.confirm || !this.d.isCurrent(owner) || !/^[0-9a-f]{64}$/.test(nonce)) return "not-sent";
       const installation = await this.read(K_INSTALLATION);
       const secret = await this.currentSecret();
-      if (!installation || !secret) return "not-sent";
+      if (!installation || !secret || installation.toLowerCase() !== forInstallation.toLowerCase()) return "not-sent";
       try {
         const a = await this.d.confirm({ p_installation: installation, p_device_secret: secret, p_nonce: nonce });
         return this.d.isCurrent(owner) ? a : "not-sent";

@@ -57,17 +57,18 @@ export function parsePush(raw: unknown): Push | null {
 }
 
 /**
- * P-801 (proposal, 8 Dec): a token-possession proof {v:1, t:"v", n: 64-hex nonce, p}. Silent: no title, no body. It is
- * deliberately NOT a `Push`: parsePush returns null for it, so it is never shown, counted, cleared or routed anywhere;
- * only parseProofPush reads it, and only to answer confirm_push_token for the signed-in account it names.
+ * P-801 (Main's 0135, 9 Dec): a token-possession challenge {v:1, t:"v", i: claiming installation, n: 64-hex nonce}.
+ * Data-only: no title, no body. It is deliberately NOT a `Push`: parsePush returns null for it, so it is never shown,
+ * counted, cleared or routed; only parseProofPush reads it, and the app answers only when `i` is ITS OWN installation
+ * (a hostile claim's challenge lands on the owner's phone, names another installation, and is ignored).
  */
-export type ProofPush = { t: "v"; n: string; p: string };
+export type ProofPush = { t: "v"; i: string; n: string };
 const NONCE = /^[0-9a-f]{64}$/;
 export function parseProofPush(raw: unknown): ProofPush | null {
   if (typeof raw !== "object" || raw === null) return null;
   const d = raw as Record<string, unknown>;
-  if (num(d.v) !== 1 || d.t !== "v" || !str(d.p) || !UUID.test(d.p) || typeof d.n !== "string" || !NONCE.test(d.n)) return null;
-  return { t: "v", n: d.n, p: d.p };
+  if (num(d.v) !== 1 || d.t !== "v" || typeof d.i !== "string" || !UUID.test(d.i) || typeof d.n !== "string" || !NONCE.test(d.n)) return null;
+  return { t: "v", i: d.i.toLowerCase(), n: d.n };
 }
 
 /** Booking kinds open the booking; game kinds the game (a join request with its requests in view); unknown → the Bell. */
