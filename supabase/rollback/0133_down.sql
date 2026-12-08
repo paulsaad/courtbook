@@ -1,7 +1,7 @@
 -- Rollback of 0133: hold_slot and book_at_desk become the reviewed functions again (0132's and 0093's bodies),
 -- reserve_quoted calls them (0130), and the cores, the switch, its setting and the fee_online trigger go. After this,
 -- any signed-in client may book without an accepted quote again: never roll 0133 back while a real club takes online
--- fees (none can: the trigger refused it while the door was open, and 0134 must be rolled back first).
+-- fees (none can: the trigger refused it while the door was open, and 0136 must be rolled back first).
 drop trigger if exists clubs_fee_online_needs_enforcement on clubs;
 drop function if exists clubs_fee_online_needs_enforcement();
 
@@ -40,7 +40,7 @@ begin
     raise exception 'bad_duration';
   end if;
 
-  perform 1 from profiles where id = v_player for update;
+  perform 1 from profiles where id = v_player for no key update;   -- 9 Dec: NO KEY UPDATE (see the note at the top)
 
   -- A retry of an attempt that already reached the database. The player row lock above serialises
   -- two calls with the same token, so the second always sees the first one's committed row here.
@@ -305,4 +305,6 @@ grant execute on function reserve_quoted(uuid, timestamptz, timestamptz, uuid, j
 drop function if exists hold_slot_core(uuid, uuid, timestamptz, timestamptz, uuid);
 drop function if exists book_at_desk_core(uuid, timestamptz, timestamptz, uuid);
 drop function if exists legacy_booking_allowed();
+drop trigger if exists app_settings_legacy_booking_guard on app_settings;
+drop function if exists legacy_booking_setting_guard();
 delete from app_settings where key = 'legacy_booking';

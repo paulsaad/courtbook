@@ -72,7 +72,7 @@ const call = async (who, sql, args = []) => (await herd([[who, sql, args]]))[0];
 const errorsIn = (rs) => rs.filter((r) => r.error).map((r) => r.error);
 
 // ------------------------------------------------------------------ building blocks
-const HOLD = "select booking_id, payment_id, already from hold_slot($1, $2, $3, $4, $5)";
+const HOLD = "select booking_id, payment_id, already from t_hold_slot($1, $2, $3, $4, $5)";
 const hold = (who, court, s, e, token = null) => call(who, HOLD, [CLUB, court, s, e, token]);
 const START = "select attempt_id, already from start_payment_attempt($1, $2)";
 const RESULT = "select record_attempt_result($1, $2, $3, $4, $5) as r";
@@ -245,7 +245,7 @@ for (const k of [1, 2, 3]) {
   await q(`insert into price_rules select (jsonb_populate_record(null::price_rules, to_jsonb(r) || jsonb_build_object('id', gen_random_uuid(), 'club_id', $2::uuid))).* from price_rules r where club_id = $1`, [CLUB, M1]);
   const court = await one("insert into courts (club_id, name, sport, sort) values ($1, 'zz-m1', 'padel', 960) returning id", [M1]);
   const p = P(); const [s, e] = await nextSlot();
-  const h = await call(p, "select booking_id, payment_id, total_usd from hold_slot($1, $2, $3, $4, $5)", [M1, court, s, e, randomUUID()]);
+  const h = await call(p, "select booking_id, payment_id, total_usd from t_hold_slot($1, $2, $3, $4, $5)", [M1, court, s, e, randomUUID()]);
   const b = h.rows?.[0];
   const conf = b && await call("service", "select confirm_payment($1, $2, $3) as r", [b.payment_id, `M1-${randomUUID()}`, b.total_usd]);
   const cx = b && await call(p, "select cancel_booking($1)", [b.booking_id]);

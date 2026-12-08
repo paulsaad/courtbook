@@ -104,7 +104,7 @@ async function invariants(label) {
 }
 
 // helpers on top of the real functions
-const holdSql = "select booking_id, payment_id from hold_slot($1,$2,$3,$4,$5)";
+const holdSql = "select booking_id, payment_id from t_hold_slot($1,$2,$3,$4,$5)";
 async function heldBy(player, court, s, e) {
   const r = await as(player, holdSql, [CLUB, court, s, e, randomUUID()]);
   if (!r.ok) throw new Error(`hold: ${r.err}`);

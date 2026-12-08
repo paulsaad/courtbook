@@ -5,6 +5,16 @@
 -- the app needs no change. Number: 0131 is retired (it was #352's push-token claim, folded into 0124 in the integrated
 -- line); this is 0132 everywhere. Contract: docs/payments/PAYMENT-STATE-0132.md.
 --
+-- 9 Dec (WS6 stress, 50,000 operations, 16 workers): the player row is taken FOR NO KEY UPDATE, not FOR UPDATE, by
+-- hold_slot(_core), book_at_desk_core and start_payment_attempt. Two such calls still wait for each other (NO KEY UPDATE
+-- conflicts with itself, with FOR UPDATE and with FOR SHARE), so everything they serialise per player stays serialised,
+-- and the account closure (close_account_internal, delete_account_data: FOR UPDATE) still waits for them. What changes:
+-- a foreign-key check on the player row (FOR KEY SHARE, taken implicitly by any insert or update that references the
+-- profile, e.g. a notice written while a court is held) no longer waits for them. With FOR UPDATE, a path holding a
+-- court and writing such a row waited for the player, while the player path held the player and waited for the court:
+-- 40P01 between start_payment_attempt and the court-first paths (hold expiry, cancellations, moves), hundreds of times
+-- at that load.
+--
 -- What it distinguishes (rows that already exist, now with one more fact):
 --   reservation / hold          bookings.status = 'pending' with hold_expires_at
 --   logical payment             payments (one per booking; kind 'fee_only' for online fees)
@@ -125,7 +135,7 @@ begin
     raise exception 'bad_duration';
   end if;
 
-  perform 1 from profiles where id = v_player for update;
+  perform 1 from profiles where id = v_player for no key update;   -- 9 Dec: NO KEY UPDATE (see the note at the top)
 
   -- A retry of an attempt that already reached the database. The player row lock above serialises
   -- two calls with the same token, so the second always sees the first one's committed row here.
@@ -251,7 +261,12 @@ begin
   perform 1 from clubs where id = p.club_id for share;
   -- 0132: the player row, in the documented order (club → profile → court → booking → payment → attempts), as hold_slot
   -- takes it: every new hold that needs an online payment and every new attempt of this player is decided one at a time
-  perform 1 from profiles where id = v_player for update;
+  perform 1 from profiles where id = v_player for no key update;   -- 9 Dec: NO KEY UPDATE (see the note at the top)
+  -- 9 Dec (lock audit WS2, L07i): checked again under the player lock, as hold_slot and book_at_desk do. The check above
+  -- ran unlocked: an account closed after it (close_account_internal takes this row first) would otherwise let this call
+  -- go on to the court while the deletion data step holds the court and waits for this row: a deadlock, and an attempt
+  -- started for a closing account.
+  if deletion_requested(v_player) then raise exception 'account_closed'; end if;
   select court_id into v_court from bookings where id = p.booking_id;
   if v_court is not null then perform 1 from courts where id = v_court for update; end if;
   select * into b from bookings where id = p.booking_id for update;
@@ -285,8 +300,12 @@ begin
   if payment_state_for(v_player, p.id)->>'state' <> 'clear' then raise exception 'other_payment_unresolved'; end if;
 
   -- 0109 (M1): the attempt keeps the deadline it was started under; a hold extended later never stretches it
-  insert into payment_attempts (payment_id, club_id, attempt_no, request_key, provider, amount_usd, currency, hold_deadline)
-  values (p.id, p.club_id, v_n + 1, p_request, p.provider, p.total_usd, p.currency, b.hold_expires_at)
+  -- 9 Dec (WS6 stress, seed 42): created_at is the moment the attempt was decided, under the locks above
+  -- (clock_timestamp), not the start of this transaction (now()). A start that waited for the lock while another
+  -- transaction resolved the earlier attempt would otherwise carry a time BEFORE that resolution, and every later
+  -- reading of the order (the finance check's rule S/P history, the 24-hour window) would see an overlap that never was.
+  insert into payment_attempts (payment_id, club_id, attempt_no, request_key, provider, amount_usd, currency, hold_deadline, created_at)
+  values (p.id, p.club_id, v_n + 1, p_request, p.provider, p.total_usd, p.currency, b.hold_expires_at, clock_timestamp())
   returning * into a;
   return query select a.id, a.attempt_no, a.provider, a.amount_usd, a.currency, a.status, a.session_url, b.hold_expires_at, false;
 end $$;
@@ -428,7 +447,10 @@ begin
     end;
   end if;
 
-  update payment_attempts set status = 'succeeded', outcome = v_outcome, provider_ref = v_ref, provider_final_at = now(),
+  -- 9 Dec (WS6 stress, seed 42, 10,000 operations): the FIRST final answer's time is kept. A success reported after the
+  -- provider had already said failed or expired (T11) must not move provider_final_at later: a second attempt started in
+  -- between was started after a resolution, and the record must still say so (the finance check reads this order).
+  update payment_attempts set status = 'succeeded', outcome = v_outcome, provider_ref = v_ref, provider_final_at = coalesce(provider_final_at, now()),
          finished_at = now(), last_checked_at = now(), checks = checks + 1, note = coalesce(v_note, note)
   where id = a.id;
   insert into fee_charges (provider, provider_ref, attempt_id, payment_id, club_id, amount, currency, collected,

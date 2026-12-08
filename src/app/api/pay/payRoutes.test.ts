@@ -161,8 +161,12 @@ describe("POST /api/pay/start", () => {
   it("an http payment page is never handed to the player", async () => {
     userRpc.start_payment_attempt = attempt();
     provider.startAttempt = vi.fn(async () => ({ kind: "redirect", url: "http://pay.whish.example/s/1", session: "S" }));
-    expect((await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }))).status).toBe(502);
-    expect(serviceCalls()).toEqual(["abandon_payment_attempt"]);
+    const r = await start.POST(post("/api/pay/start", { paymentId: PAY, requestKey: KEY }));
+    expect(r.status).toBe(502);
+    expect(await r.json()).toMatchObject({ error: "payment_uncertain" });
+    // 9 Dec (WS1): the provider created a page, so the attempt may still take money: it is neither opened (never
+    // handed to the player) nor closed by CourtBook (abandon would mark it final); it stays unresolved and is asked about
+    expect(serviceCalls()).toEqual([]);
   });
   it("the same tap again: the stored payment page, and the provider is NOT asked a second time", async () => {
     userRpc.start_payment_attempt = attempt({ status: "open", session_url: "https://pay.whish.example/s/1", already: true });

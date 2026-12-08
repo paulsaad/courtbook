@@ -180,7 +180,9 @@ export async function startFeePayment(d: FlowDeps, input: { paymentId: unknown; 
     return ok({ attempt: attempt.attempt_id, outcome: r.outcome });
   }
 
-  if (!isSafeRedirect(started.url)) { await abandon("unsafe payment page url"); return fail("gateway_error", 502); }
+  // 9 Dec (WS1): the provider HAS created a page here, so it may still take money: never closed by CourtBook. The
+  // guard already turns such an answer into an unknown outcome before this point; this is the same rule if it did not.
+  if (!isSafeRedirect(started.url)) { await report("paymentProvider", "payment", { code: "unsafe_page_url" }); return fail("payment_uncertain", 502); }
   const { error: openError } = await admin.rpc("open_payment_attempt", { p_attempt: attempt.attempt_id, p_session_url: started.url, p_provider_session: started.session });
   if (openError) {
     // the page exists at the provider but is not stored: the attempt stays 'starting' and is settled by asking
@@ -216,10 +218,16 @@ export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "p
   if (!isUuid(paymentId)) return fail("bad_request", 400);
   if (!isUuid(d.userId)) return fail("not_authenticated", 401);
   const { player, admin, provider } = d;
+  type AttemptRead = { id: string; status: string; outcome: string | null; attempt_no: number; provider: string; created_at: string; end_reason: string | null };
+  type Mine = { id: string; kind: string; status: string; booking_id: string; bookings: { status: string; hold_expires_at: string | null }; payment_attempts: AttemptRead[] | null };
+  // 9 Dec (Aux W3): the payment, its booking and its attempts in ONE read, so ONE statement and one snapshot. Two reads
+  // could see the booking still pending and then the attempt already succeeded (a payment confirmed in between), and
+  // answer "awaiting_payment" for a booking just paid.
   const readMine = async () => {
-    const { data, error } = await player.from("payments").select("id, kind, status, booking_id, bookings!inner(status, hold_expires_at)")
+    const { data, error } = await player.from("payments")
+      .select("id, kind, status, booking_id, bookings!inner(status, hold_expires_at), payment_attempts(id, status, outcome, attempt_no, provider, created_at, end_reason)")
       .eq("id", paymentId).eq("profile_id", d.userId).maybeSingle();   // the player's own: club staff may read a club's payments, not ask about them here
-    return { data: data as { id: string; kind: string; status: string; booking_id: string; bookings: { status: string; hold_expires_at: string | null } } | null, error };
+    return { data: data as Mine | null, error };
   };
   // Fail closed (review of PR #37): a read that fails is never taken as "no attempts" or "no refund owed". The answer
   // is then a temporary error that says nothing about success, failure or refunds; the app keeps its key and asks again.
@@ -232,13 +240,9 @@ export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "p
   if (!mine.data) return fail("not_found", 404);                              // not this player's (or does not exist)
   if (mine.data.kind !== "fee_only") return fail("wrong_payment_mode", 409);
 
-  type AttemptRead = { id: string; status: string; outcome: string | null; attempt_no: number; provider: string; created_at: string; end_reason: string | null };
-  const attemptsOf = async (): Promise<{ rows: AttemptRead[] } | { error: string }> => {
-    const { data, error } = await player.from("payment_attempts").select("id, status, outcome, attempt_no, provider, created_at, end_reason").eq("payment_id", paymentId).order("attempt_no", { ascending: false });
-    if (error || !Array.isArray(data)) return { error: error?.code ?? "attempts" };
-    return { rows: data as AttemptRead[] };
-  };
-  let read = await attemptsOf();
+  const attemptsOf = (m: Mine): { rows: AttemptRead[] } | { error: string } =>
+    Array.isArray(m.payment_attempts) ? { rows: [...m.payment_attempts].sort((x, y) => y.attempt_no - x.attempt_no) } : { error: "attempts" };
+  let read = attemptsOf(mine.data);
   if ("error" in read) return unavailable("attempts", read.error);
   // 0132: also an attempt CourtBook timed out before the provider answered: asking may resolve it now
   const open = read.rows.find(isUnresolved);
@@ -247,7 +251,7 @@ export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "p
     mine = await readMine();
     if (mine.error) return unavailable("payment", mine.error.code);
     if (!mine.data) return fail("not_found", 404);
-    read = await attemptsOf();
+    read = attemptsOf(mine.data);
     if ("error" in read) return unavailable("attempts", read.error);
   }
   const attempts = read.rows;
@@ -265,6 +269,8 @@ export async function feePaymentStatus(d: Pick<FlowDeps, "player" | "admin" | "p
     b.status === "confirmed" ? "confirmed"
     : b.status === "pending" && unresolved?.status === "open" ? "payment_open"
     : unresolved ? "checking"                       // outcome unknown — also after the hold ended: money may still arrive (then owed back)
+    // never offer Pay for a booking whose payment already confirmed it (one snapshot makes this impossible; kept as a guard)
+    : b.status === "pending" && latest?.status === "succeeded" && latest.outcome === "confirmed" ? "checking"
     : b.status === "pending" && holdLive ? "awaiting_payment"
     : refundsDue > 0 || p.status === "refund_due" ? "refund_due"
     : b.status === "cancelled" ? "cancelled"

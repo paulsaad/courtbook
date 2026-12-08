@@ -72,11 +72,11 @@ const writesNothing = (r) => zeroRows(r) || /permission denied/.test(r.err ?? ""
 
 // ------------------------------------------------------------------ real state to attack: B's paid fee booking at X; a desk booking at Y
 const at = async (hhmm, days) => one(`select ((current_date + ${days})::timestamp + $1::time) at time zone 'Asia/Beirut'`, [hhmm]);
-const hB = (await real(B, "select booking_id, payment_id from hold_slot($1, $2, $3, $4, $5)", [X, courtX, await at("10:00", 3), await at("11:00", 3), randomUUID()]))[0];
+const hB = (await real(B, "select booking_id, payment_id from t_hold_slot($1, $2, $3, $4, $5)", [X, courtX, await at("10:00", 3), await at("11:00", 3), randomUUID()]))[0];
 const aB = (await real(B, "select attempt_id from start_payment_attempt($1, $2)", [hB.payment_id, randomUUID()]))[0].attempt_id;
 await real("service", "select open_payment_attempt($1, 'https://pay.invalid/x', 's')", [aB]);
 await real("service", "select record_attempt_result($1, 'succeeded', $2, 1, 'USD')", [aB, `rm-${randomUUID()}`]);
-const hB2 = (await real(B, "select booking_id, payment_id from hold_slot($1, $2, $3, $4, $5)", [X, courtX, await at("12:00", 3), await at("13:00", 3), randomUUID()]))[0];
+const hB2 = (await real(B, "select booking_id, payment_id from t_hold_slot($1, $2, $3, $4, $5)", [X, courtX, await at("12:00", 3), await at("13:00", 3), randomUUID()]))[0];
 const deskY = (await real(SY, "select staff_book($1, $2, $3, $4, 'Walk-in Y', '+96170111222') as id", [Y, courtY, await at("14:00", 3), await at("15:00", 3)]))[0].id;
 await real(SX, "select club_cancel_booking($1, true)", [hB.booking_id]);           // club-caused at X: B's fee now owed back
 const chargeB = await one("select id from fee_charges where payment_id = $1", [hB.payment_id]);
@@ -124,9 +124,9 @@ rep("R28 staff Y's refund queue does not list CourtBook's fee: empty", empty(awa
 rep("R29 staff Y's payments summary has no club X rows", ((r) => !r.err && r.rows.every((x) => x.club_id !== X))(await attempt(SY, "select * from payments_summary(current_date)")));
 
 // ================================================================== anonymous visitor
-for (const [fn, args] of [["hold_slot($1, $2, now() + interval '2 days', now() + interval '2 days 1 hour', null)", [X, courtX]],
+for (const [fn, args] of [["t_hold_slot($1, $2, now() + interval '2 days', now() + interval '2 days 1 hour', null)", [X, courtX]],
   ["start_payment_attempt($1, $2)", [hB2.payment_id, randomUUID()]], ["cancel_booking($1, false)", [hB2.booking_id]],
-  ["complete_fee_refund($1, 1, 'provider_portal', 'R')", [chargeB]], ["fee_refunds_due()", []], ["book_at_desk($1, now() + interval '2 days', now() + interval '2 days 1 hour', null)", [courtX]]]) {
+  ["complete_fee_refund($1, 1, 'provider_portal', 'R')", [chargeB]], ["fee_refunds_due()", []], ["t_book_at_desk($1, now() + interval '2 days', now() + interval '2 days 1 hour', null)", [courtX]]]) {
   rep(`R30 anon calls ${fn.split("(")[0]}: permission denied`, denied(await attempt("anon", `select * from ${fn}`, args)));
 }
 rep("R31 anon reads payments: denied or empty", ((r) => denied(r) || empty(r))(await attempt("anon", "select id from payments")));

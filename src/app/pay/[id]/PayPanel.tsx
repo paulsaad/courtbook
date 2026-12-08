@@ -30,17 +30,30 @@ const FINISHED = new Set(["succeeded", "failed", "expired"]);
  *  `ended`: the hold is over (expired, released or closed). Then no attempt can be made on it (start_payment_attempt
  *  refuses hold_expired), so "try again" is never offered; and an attempt still unresolved can no longer confirm this
  *  booking: if its money arrives it is owed back (§2, 7 Dec; simulator S25–S27). Same rule as the app's payView. */
+const PROVIDER_FINAL = ["provider_failed", "provider_expired", "abandoned"];
+/** 0132: unresolved = the provider has not given its final answer (starting, open, or closed by CourtBook's own timeout:
+ *  expired with unknown_timeout, or no reason recorded). Only a provider-final end says "did not go through". */
+const unresolved = (a: NonNullable<Props["lastAttempt"]>) =>
+  a.status === "starting" || a.status === "open" || ((a.status === "failed" || a.status === "expired") && !PROVIDER_FINAL.includes(a.endReason ?? ""));
+/** 9 Dec (Aux W1): no new tap while CourtBook's own timeout closed the last attempt and the provider has not answered:
+ *  0132 refuses it (other_payment_unresolved), and the page must not offer it. A starting or open attempt keeps the
+ *  button: the same tap resumes that attempt's page. */
+export const payBlocked = (a: Props["lastAttempt"] | null | undefined) =>
+  !!a && unresolved(a) && a.status !== "starting" && a.status !== "open";
+
 export function attemptNotice(a: Props["lastAttempt"], left: number, ended = false): string | null {
   if (!a) return null;
   const again = ended ? "" : left > 0 ? ` You can try again (${left} ${left === 1 ? "try" : "tries"} left).` : " No tries left for this hold: pick the slot again if it is still free.";
-  if (ended && (a.status === "starting" || a.status === "open"))
-    return "We're still checking that payment with the provider. The hold has ended, so it can no longer confirm this booking: if the payment went through, the fee will be refunded.";
-  // 0109 (M1 review S3): "did not go through" only when the provider itself said so, or it was never sent to it;
-  // CourtBook's own timeout (unknown_timeout, or no reason recorded) may still turn out to have taken the money
-  if ((a.status === "failed" || a.status === "expired") && ["provider_failed", "provider_expired", "abandoned"].includes(a.endReason ?? ""))
-    return `That payment did not go through.${again}`;
-  if (a.status === "failed" || a.status === "expired") return `We couldn't confirm that payment. If you were charged, the fee will be refunded.${again}`;
-  if (a.status === "starting" || a.status === "open") return "Waiting for the payment provider to confirm. If you paid, this page will update. Reload it in a moment.";
+  if (unresolved(a)) {
+    if (ended)
+      return "We're still checking that payment with the provider. The hold has ended, so it can no longer confirm this booking: if the payment went through, it is recorded as owed to you and MatchSlot refunds it.";
+    if (a.status === "starting" || a.status === "open") return "Waiting for the payment provider to confirm. If you paid, this page will update. Reload it in a moment.";
+    // 9 Dec (Aux W1): CourtBook's own timeout, hold still live. 0132: no second payment until the provider answers, and a
+    // success now still confirms this booking, so never "try again" and never "will be refunded"
+    return "We haven't had a final answer from the payment provider about that payment yet. Don't pay again: if it went through, your booking will be confirmed. Reload this page in a moment.";
+  }
+  // 0109 (M1 review S3): "did not go through" only when the provider itself said so, or it was never sent to it
+  if (a.status === "failed" || a.status === "expired") return `That payment did not go through.${again}`;
   if (a.status === "succeeded" && a.outcome && a.outcome !== "confirmed") return `We received a payment we could not use for this booking. It will be refunded in full.${again}`;
   return null;
 }
@@ -145,7 +158,7 @@ export default function PayPanel(p: Props) {
         </>
       ) : (
         <>
-          <button disabled={busy || (p.feeOnly && (p.attemptsLeft ?? 0) <= 0)} onClick={pay} className="rounded-xl bg-action py-3.5 text-base font-medium text-white disabled:opacity-50">
+          <button disabled={busy || (p.feeOnly && ((p.attemptsLeft ?? 0) <= 0 || payBlocked(p.lastAttempt)))} onClick={pay} className="rounded-xl bg-action py-3.5 text-base font-medium text-white disabled:opacity-50">
             {busy ? "Paying…" : p.feeOnly ? `Pay the $${p.fee.toFixed(2)} booking fee` : `Pay $${p.total.toFixed(2)}`}
           </button>
           <p className="text-center text-xs text-muted">

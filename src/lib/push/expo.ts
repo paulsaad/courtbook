@@ -26,9 +26,17 @@ export type JobResult = { job: number; ok: true; ticket: string } | { job: numbe
 export const PUSH_TEXTS = new Set(["You have a new message.", "You have new messages.", "You have a game update.", "You have a booking update."]);
 
 /** Expo message for one claimed job. Alerts: title + one D10 text, high priority, TTL 24 h, collapse id (iOS) and tag
- *  (Android). Badge syncs (data `t: "r"`): no text, TTL 0; iOS gets `badge`, Android the data only. */
+ *  (Android). Badge syncs (data `t: "r"`): no text, TTL 0; iOS gets `badge`, Android the data only. Token challenges
+ *  (data `t: "v"`, 0135): data only, nothing visible, the database's TTL. */
 export function toExpoMessage(c: Claimed): Record<string, unknown> {
   const sync = c.data?.t === "r";
+  // 0135 (P-801): a token-possession challenge is data-only too: no text, no sound, no badge, its own short TTL
+  const challenge = c.data?.t === "v";
+  if (challenge) {
+    if (c.title !== null || c.body !== null || c.badge !== null) throw new Error("push_text_refused");
+    // iOS delivers a data-only push to a backgrounded app only as a background (content-available) push
+    return { to: c.token, data: c.data, priority: "high", ttl: c.ttl, ...(c.platform === "ios" ? { _contentAvailable: true } : {}) };
+  }
   if (!sync && (c.title !== "MatchSlot" || !c.body || !PUSH_TEXTS.has(c.body))) throw new Error("push_text_refused");
   const m: Record<string, unknown> = { to: c.token, data: c.data, priority: "high", ttl: sync ? 0 : c.ttl };
   if (!sync) {

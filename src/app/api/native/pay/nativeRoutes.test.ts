@@ -50,7 +50,15 @@ vi.mock("@supabase/supabase-js", () => ({
           calls.push({ client: "player", what: `read ${table}`, args: { ...filters } });
           // the real table: the row exists for its owner only when the route asks for profile_id = owner
           if (table === "payments" && failRead.payments) return { data: null, error: { message: "timeout", code: "57014" } };
-          const row = table === "payments" && paymentRow && filters.id === PAY && filters.profile_id === paymentRow.profile_id ? paymentRow : null;
+          // 9 Dec (W3): the payment, its booking and its attempts are one read (one snapshot); an attempts failure is
+          // that read failing
+          if (table === "payments") {
+            attemptReadsDone++;
+            const fails = failRead.attempts === true || (failRead.attempts === "second" && attemptReadsDone >= 2);
+            if (fails) return { data: null, error: { message: "connection reset", code: "08006" } };
+          }
+          const row = table === "payments" && paymentRow && filters.id === PAY && filters.profile_id === paymentRow.profile_id
+            ? { ...paymentRow, payment_attempts: attemptRows.map((a) => ({ ...a })) } : null;
           return { data: row, error: null };
         };
         chain.then = (res: (a: Answer) => unknown) => {
@@ -288,6 +296,16 @@ describe("POST /api/native/pay/status", () => {
     const b = await (await ask()).json();
     expect(provider.attemptStatus).toHaveBeenCalledWith(ATT);
     expect([b.state, b.noFeeTaken]).toEqual(["checking", false]);
+    attemptRows = [];
+  });
+
+  it("9 Dec (Aux W3): one read is one snapshot; a pending booking whose attempt already confirmed it is never 'awaiting_payment'", async () => {
+    paymentRow = pay({}, { status: "pending", hold_expires_at: new Date(Date.now() + 600_000).toISOString() });
+    attemptRows = [{ id: ATT, status: "succeeded", outcome: "confirmed", attempt_no: 1, provider: "whish", end_reason: null }];
+    const b = await (await ask()).json();
+    expect(b.state).toBe("checking");
+    // the payment, its booking and its attempts come from one read of payments; no separate attempts read
+    expect(calls.filter((c) => c.what === "read payment_attempts")).toEqual([]);
     attemptRows = [];
   });
 

@@ -26,8 +26,25 @@ av=$(sudo -u postgres psql -At -c "show autovacuum")
 sudo -u postgres psql -q -c "alter system set autovacuum = off" -c "select pg_reload_conf()" >/dev/null
 trap 'sudo -u postgres psql -q -c "alter system set autovacuum = $av" -c "select pg_reload_conf()" >/dev/null 2>&1' EXIT
 fails=0; total=0
+# WS9 (9 Dec): a few suites rebuild courtbook_test from an older revision in a throwaway worktree (staff_moves,
+# candidate). Before each suite the base gets this tree's test shims back, and with LEGACY_CLOSED=1 the closed door.
+rebase() {
+  local sq="sudo -u postgres psql -At -d courtbook_test -c"
+  [ -f supabase/tests/fixtures/legacy_shims.sql ] || return 0
+  [ "$($sq "select to_regprocedure('reserve_quoted(uuid,timestamptz,timestamptz,uuid,jsonb)') is not null" 2>/dev/null)" = t ] || return 0   # an old base: leave it
+  local did=""
+  if [ "$($sq "select to_regprocedure('t_hold_slot(uuid,uuid,timestamptz,timestamptz,uuid)') is not null" 2>/dev/null)" != t ]; then
+    sudo -u postgres psql -q -d courtbook_test -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/legacy_shims.sql >/dev/null 2>&1 && did="test shims"
+  fi
+  if [ "${LEGACY_CLOSED:-}" = 1 ] && [ "$($sq "select value from app_settings where key = 'legacy_booking'" 2>/dev/null)" = allowed ]; then
+    $sq "update app_settings set value = 'refused' where key = 'legacy_booking'" >/dev/null 2>&1 && did="${did:+$did, }legacy door closed"
+  fi
+  [ -n "$did" ] && echo "  (base restored before the next suite: $did)" >> "$OUT/summary.txt"
+  return 0
+}
 run() { local name=$1; shift; local t0; t0=$(date +%s); total=$((total+1))
   sudo service postgresql status >/dev/null 2>&1 || sudo service postgresql start >/dev/null 2>&1
+  [ "$name" = run.sh ] || rebase
   timeout "${TMO:-1500}" "$@" > "$OUT/$name.log" 2>&1; local rc=$?
   [ $rc = 0 ] || fails=$((fails+1))
   printf "%-36s %-4s %4ss  %s\n" "$name" "$([ $rc = 0 ] && echo ok || echo FAIL)" "$(( $(date +%s) - t0 ))" \

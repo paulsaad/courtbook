@@ -44,7 +44,7 @@ slot() { echo "((current_date + $1)::timestamp + time '$2') at time zone 'Asia/B
 mk() {  # <player> <court n> <fail: none|both> -> a committed pay-at-the-club booking (both earlier paths failed if 'both')
   local f=""; [ "$3" = both ] && f="set local test.fail_notice = 'on'; set local test.fail_queue = 'on';"
   local n=$(( $(cat /tmp/imm_slot) + 1 )); echo $n > /tmp/imm_slot; local d=$((2 + n / 14)) h=$((8 + n % 14))
-  q "$f $(as $1) select booking_id from book_at_desk('$(CT $2)', $(slot $d $(printf '%02d:00' $h)), $(slot $d $(printf '%02d:00' $((h + 1)))), gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$'
+  q "$f $(as $1) select booking_id from t_book_at_desk('$(CT $2)', $(slot $d $(printf '%02d:00' $h)), $(slot $d $(printf '%02d:00' $((h + 1)))), gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$'
 }
 soon() {  # <booking> <seconds until start>: the booking starts that soon (direct, test-only, no trigger; created_at = now)
   q "alter table bookings disable trigger user; update bookings set start_at = now() + interval '$2 seconds', end_at = now() + interval '$2 seconds' + interval '1 hour', created_at = now() where id = '$1'; alter table bookings enable trigger user;" | grep ERR >&2
@@ -115,7 +115,7 @@ echo "--- 10: duplicate event generation"
 B10=$(mk $P 12 none)
 check "I10 the writer called again for a confirmed booking: 'exists', still one notice" \
   "$(q "select confirm_booking_notice('$B10', 'recovery');") $(q "select confirm_booking_notice('$B10', 'outbox');") $(nconf $B10)" "^exists exists 1$"
-B10b=$(q "set local test.fail_notice = 'on'; $(as $P3) select booking_id from book_at_desk('$(CT 12)', $(slot 13 08:00), $(slot 13 09:00), gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
+B10b=$(q "set local test.fail_notice = 'on'; $(as $P3) select booking_id from t_book_at_desk('$(CT 12)', $(slot 13 08:00), $(slot 13 09:00), gen_random_uuid());" | grep -E '^[0-9a-f-]{36}$')
 check "I10b queued (notice failed, queue worked): recovery does not take it; the queue delivers once; a second delivery and recovery add nothing" \
   "$(rec) $(q "$(svc) select delivered from deliver_pending_notices(100, null);") $(q "$(svc) select delivered from deliver_pending_notices(100, null);") $(rec) $(nconf $B10b) $(ledger $B10b)" "^none [1-9][0-9]* 0 none 1 outbox$"
 
@@ -124,7 +124,7 @@ B11=$(mk $P 9 both)
 q "$(svc) select recover_booking_confirmation(null); rollback; begin; select 1;" >/dev/null
 check "I11 a recovery whose transaction rolls back leaves no ledger and no notice; the next run confirms once" "$(ledger $B11)$(nconf $B11) $(rec) $(nconf $B11)" "^none0 $B11 1$"
 check "I11b a booking whose own transaction rolls back is never confirmed" \
-  "$(q "$(as $P3) select booking_id from book_at_desk('$(CT 11)', $(slot 13 10:00), $(slot 13 11:00), gen_random_uuid()); rollback; begin; select 1;" >/dev/null; q "select count(*) from bookings where court_id = '$(CT 11)' and start_at = $(slot 13 10:00);") $(rec)" "^0 none$"
+  "$(q "$(as $P3) select booking_id from t_book_at_desk('$(CT 11)', $(slot 13 10:00), $(slot 13 11:00), gen_random_uuid()); rollback; begin; select 1;" >/dev/null; q "select count(*) from bookings where court_id = '$(CT 11)' and start_at = $(slot 13 10:00);") $(rec)" "^0 none$"
 
 echo "--- 12: worker timeout and retry"
 B12=$(mk $P 10 both)

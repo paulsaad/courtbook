@@ -86,6 +86,34 @@ export function forgetDeskWalkInsOnSignOut(): void {
   try { forgetAllDeskWalkIns(typeof window === "undefined" ? null : window.localStorage); } catch { /* sign-out goes on */ }
 }
 
+/** WS23 (9 Dec): on every page, for whoever is signed in now (null: nobody). Removes every unconfirmed walk-in list in
+ *  this browser that is not this account's: every club, every other account, and the pre-§4 unscoped lists. Signing in
+ *  as someone else, or a session that expired and was never signed out, therefore never leaves one receptionist's guest
+ *  names and phones readable in the next person's browser storage, whichever page they open first. Returns how many
+ *  lists were removed. */
+export function purgeNotOwnedBy(store: Store | null, staff: string | null): number {
+  const ownedBy = (k: string) => {
+    if (!staff) return false;
+    const scope = k.slice(PREFIX.length);
+    const dot = scope.lastIndexOf(".");
+    return dot > 0 && scope.slice(dot + 1) === staff;
+  };
+  let n = 0;
+  for (const k of [...memory.keys()]) if (k.startsWith(PREFIX) && !ownedBy(k)) { memory.delete(k); n++; }
+  try {
+    if (store && typeof store.length === "number" && store.key && store.removeItem) {
+      const keys: string[] = [];
+      for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && k.startsWith(PREFIX) && !ownedBy(k)) keys.push(k); }
+      for (const k of keys) { store.removeItem(k); n++; }
+    }
+  } catch { /* storage refused: nothing stored there to remove */ }
+  return n;
+}
+/** For the app shell: purgeNotOwnedBy on this browser's storage; never throws, never blocks a page. */
+export function purgeDeskWalkInsNotOwnedBy(staff: string | null): void {
+  try { purgeNotOwnedBy(typeof window === "undefined" ? null : window.localStorage, staff); } catch { /* the page goes on */ }
+}
+
 /** Removes from this browser every unconfirmed walk-in of this club that belongs to another staff account (and the
  *  pre-§4 unscoped list). Returns how many lists were removed. */
 export function purgeForeign(store: Store | null, club: string, staff: string): number {

@@ -108,7 +108,7 @@ async function invariants(label) {
   rep(`${label}: invariants ${FEE ? "I1–I4 and I6–I9" : "I1–I4"} hold`, Object.values(bad).every((v) => v === 0), JSON.stringify(bad));
 }
 const liveOn = async (court) => (await q("select status, source, player_id from bookings where court_id = $1 and status in ('confirmed','pending')", [court]));
-const hold = (club, court, s, e) => ["select booking_id, payment_id, total_usd from hold_slot($1,$2,$3,$4)", [club, court, s, e]];
+const hold = (club, court, s, e) => ["select booking_id, payment_id, total_usd from t_hold_slot($1,$2,$3,$4)", [club, court, s, e]];
 
 // ------------------------------------------------------------------ scenarios
 const MODES = ["ab", "ba", "sim", "sim", "sim"];

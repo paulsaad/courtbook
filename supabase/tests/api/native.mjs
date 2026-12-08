@@ -80,7 +80,7 @@ async function hold(opts = {}) {
   const who = opts.who ?? players[playerN++];
   const p = asUser(who);
   const court = opts.court ?? await newCourt(opts.club);
-  const { data, error } = await p.rpc("hold_slot", { p_club: opts.club ?? CLUB, p_court: court, p_start: await at(3, "10:00"), p_end: await at(3, "11:00"), p_token: randomUUID() });
+  const { data, error } = await p.rpc("t_hold_slot", { p_club: opts.club ?? CLUB, p_court: court, p_start: await at(3, "10:00"), p_end: await at(3, "11:00"), p_token: randomUUID() });
   if (error) throw new Error(`hold: ${error.message}`);
   if (opts.provider !== "simulated" && data[0].payment_id) await q("update payments set provider = 'whish' where id = $1", [data[0].payment_id]);
   return { who, token: tokenFor(who), booking: data[0].booking_id, payment: data[0].payment_id, expires: data[0].hold_expires_at };
@@ -138,7 +138,7 @@ console.log("--- F1 journeys");
   const ZERO = await one("insert into clubs (name, slug, town_id, active, payment_mode, service_fee_usd, is_demo) select 'Zero Fee', 'zz-nat-zero', town_id, true, 'fee_online', 0, true from clubs where id = $1 returning id", [CLUB]);
   const who = players[playerN++];
   const court = await newCourt(ZERO);
-  const { data } = await asUser(who).rpc("hold_slot", { p_club: ZERO, p_court: court, p_start: await at(3, "12:00"), p_end: await at(3, "13:00"), p_token: randomUUID() });
+  const { data } = await asUser(who).rpc("t_hold_slot", { p_club: ZERO, p_court: court, p_start: await at(3, "12:00"), p_end: await at(3, "13:00"), p_token: randomUUID() });
   rep("N7 fee_online with a $0 fee: confirmed at once, no payment row, nothing for the endpoints to do", data?.[0]?.payment_id == null && data?.[0]?.hold_expires_at == null
     && (await one("select status from bookings where id = $1", [data?.[0]?.booking_id])) === "confirmed", data);
 }

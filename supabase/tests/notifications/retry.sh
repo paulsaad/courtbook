@@ -27,7 +27,7 @@ for v in "$CLUB" "$TEN1" "$TEN2"; do echo "$v" | grep -qE '^[0-9a-f-]{36}$' || {
 as()  { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "set role authenticated; set request.jwt.claim.sub = '$1'" -c "$2" 2>&1; }
 svc() { $PSQL -d $T -X -q -At -v ON_ERROR_STOP=1 -c "set role service_role; set request.jwt.claim.sub = ''" -c "$1" 2>&1; }
 at() { echo "(date_trunc('day', now() at time zone 'Asia/Beirut') + interval '$1 days' + time '$2') at time zone 'Asia/Beirut'"; }
-book() { as "$1" "select (book_at_desk('$2', $(at "$3" "$4"), $(at "$3" "$5"), gen_random_uuid())).booking_id" | tail -1; }
+book() { as "$1" "select (t_book_at_desk('$2', $(at "$3" "$4"), $(at "$3" "$5"), gen_random_uuid())).booking_id" | tail -1; }
 # another transaction holds a profile FOR UPDATE (as hold_slot and book_at_desk do while they wait for a court)
 hold() { $PSQL -d $T -X -q -c "begin" -c "select 1 from profiles where id = '$1' for update" -c "select pg_sleep(${2:-3})" -c "commit" >/dev/null 2>&1 & HOLDER=$!; sleep 0.7; }
 release() { wait $HOLDER 2>/dev/null; }

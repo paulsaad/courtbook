@@ -57,8 +57,8 @@ async function person(club, book, closed = true) {
   if (closed) await q("insert into account_deletions (subject_id, requested_via, status) values ($1, 'app', 'closed')", [p]);
   return { p, c1, c2 };
 }
-const HOLD = "select 1 from hold_slot($1, $2, $3, $4, gen_random_uuid())";
-const DESKBOOK = "select 1 from book_at_desk($2, $3, $4, gen_random_uuid()) where $1::uuid is not null";
+const HOLD = "select 1 from t_hold_slot($1, $2, $3, $4, gen_random_uuid())";
+const DESKBOOK = "select 1 from t_book_at_desk($2, $3, $4, gen_random_uuid()) where $1::uuid is not null";
 for (const [label, club, book] of [["hold_slot (fee_online club)", FEE, HOLD], ["book_at_desk (pay-at-the-desk club)", DESK, DESKBOOK]]) {
   let deadlocks = 0, deletionFailed = 0, other = {};
   for (let i = 0; i < N; i++) {

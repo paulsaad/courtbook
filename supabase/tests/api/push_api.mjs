@@ -45,7 +45,7 @@ ok("API10 mark_notices_read_v: old callers (items only) and p_read_via both reso
 const sp = sender();
 const prep = await sp.rpc("push_prepare", { p_accounts: 10 });
 ok("API11 push_sender (its own JWT role) runs push_prepare", !prep.error, JSON.stringify(prep.error));
-const bk = await sp.rpc("book_at_desk", { p_court: randomUUID(), p_start: new Date().toISOString(), p_end: new Date().toISOString(), p_token: randomUUID() });
+const bk = await sp.rpc("t_book_at_desk", { p_court: randomUUID(), p_start: new Date().toISOString(), p_end: new Date().toISOString(), p_token: randomUUID() });
 const rd = await sp.from("bookings").select("id").limit(1);
 const pay = await sp.from("payments").select("id").limit(1);
 ok("API12 push_sender is refused a booking function and the bookings and payments tables", !!bk.error && !!rd.error && !!pay.error, JSON.stringify([bk.error?.code, rd.error?.code, pay.error?.code]));

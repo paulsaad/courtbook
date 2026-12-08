@@ -29,7 +29,7 @@ q "insert into price_rules (club_id, court_id, weekday_mask, start_time, end_tim
 q "update clubs set payment_mode = 'simulated', cancel_cutoff_hours = 6, max_upcoming_bookings = 20 where id = '$CLUB'" >/dev/null
 at() { echo "((current_date + 2)::timestamp + '$1'::time) at time zone 'Asia/Beirut'"; }
 # paid <player> <court n> <hh:mm> -> booking id (simulated online court + fee, paid)
-paid() { local h; h=$(as "$(U $1)" "select booking_id || '|' || payment_id || '|' || total_usd from hold_slot('$CLUB', 'e4000000-0000-4000-8000-0000000000c$2', $(at $3), $(at $3) + interval '1 hour', gen_random_uuid())" | tail -1)
+paid() { local h; h=$(as "$(U $1)" "select booking_id || '|' || payment_id || '|' || total_usd from t_hold_slot('$CLUB', 'e4000000-0000-4000-8000-0000000000c$2', $(at $3), $(at $3) + interval '1 hour', gen_random_uuid())" | tail -1)
   svc "select confirm_payment('$(echo "$h" | cut -d'|' -f2)', 'ref-$1', $(echo "$h" | cut -d'|' -f3))" >/dev/null; echo "$h" | cut -d'|' -f1; }
 pay() { q "select status from payments where booking_id = '$1'"; }
 
@@ -71,7 +71,7 @@ LC() { q "select id from courts where name = 'zz-L-$1'"; }
 norecord
 setcut() { q "update clubs set cancel_cutoff_hours = $1 where id = '$CLUB'" >/dev/null; }
 # Lpaid <player n> <court n> -> a paid simulated booking on that court, two days ahead (recorded with the club's cutoff now)
-Lpaid() { local h; h=$(as "$(U $1)" "select booking_id || '|' || payment_id || '|' || total_usd from hold_slot('$CLUB', '$(LC $2)', $(at 09:00), $(at 09:00) + interval '1 hour', gen_random_uuid())" | tail -1)
+Lpaid() { local h; h=$(as "$(U $1)" "select booking_id || '|' || payment_id || '|' || total_usd from t_hold_slot('$CLUB', '$(LC $2)', $(at 09:00), $(at 09:00) + interval '1 hour', gen_random_uuid())" | tail -1)
   svc "select confirm_payment('$(echo "$h" | cut -d'|' -f2)', 'ref-L$2', $(echo "$h" | cut -d'|' -f3))" >/dev/null; echo "$h" | cut -d'|' -f1; }
 in9() { q "alter table bookings disable trigger user; update bookings set start_at = now() + interval '$2', end_at = now() + interval '$2' + interval '1 hour' where id = '$1'; alter table bookings enable trigger user;" >/dev/null; }
 cancel() { as "$(U $1)" "select cancel_booking('$2')" | grep -o 'ERROR.*' ; }
@@ -127,22 +127,22 @@ as "$(U 9)" "select club_cancel_booking('$L10', false)" >/dev/null
 expect "L10 the desk cancels at the player's request after a raise: owed back" "$(pay "$L10")" "refund_due"
 # pay-at-the-club and zero-value: no MatchSlot money; the terms shown are still the enforced ones
 q "update clubs set payment_mode = 'at_desk', cancel_cutoff_hours = 6 where id = '$CLUB'" >/dev/null
-L12=$(as "$(U 2)" "select booking_id from book_at_desk('$(LC 14)', $(at 09:00), $(at 09:00) + interval '1 hour', gen_random_uuid())" | tail -1); setcut 12
+L12=$(as "$(U 2)" "select booking_id from t_book_at_desk('$(LC 14)', $(at 09:00), $(at 09:00) + interval '1 hour', gen_random_uuid())" | tail -1); setcut 12
 expect "L12 pay at the club: no payment row; the player is shown the enforced 6 h" "$(q "select count(*) from payments where booking_id = '$L12'") $(as "$(U 2)" "select club_cancel_cutoff_hours from my_booking('$L12')" | tail -1) $(cancel 2 $L12 | wc -l)" "0 6 0"
 q "update price_rules set price_usd = 0 where court_id = '$(LC 15)'; update clubs set payment_mode = 'simulated', cancel_cutoff_hours = 6, service_fee_usd = 0 where id = '$CLUB'" >/dev/null
-L13=$(as "$(U 3)" "select booking_id || '|' || payment_id || '|' || total_usd from hold_slot('$CLUB', '$(LC 15)', $(at 09:00), $(at 09:00) + interval '1 hour', gen_random_uuid())" | tail -1)
+L13=$(as "$(U 3)" "select booking_id || '|' || payment_id || '|' || total_usd from t_hold_slot('$CLUB', '$(LC 15)', $(at 09:00), $(at 09:00) + interval '1 hour', gen_random_uuid())" | tail -1)
 expect "L13 a zero-value booking (a hold awaiting its \$0 confirmation): cancelling it works, nothing to settle" "$(echo "$L13" | cut -d'|' -f3) $(q "select status from bookings where id = '$(echo "$L13" | cut -d'|' -f1)'") $(cancel 3 "$(echo "$L13" | cut -d'|' -f1)" | wc -l) $(q "select status from bookings where id = '$(echo "$L13" | cut -d'|' -f1)'")" "0.00 pending 0 cancelled"
 q "update clubs set service_fee_usd = 1 where id = '$CLUB'" >/dev/null
 # no new refund policy: the fee-only rule (D1: the player's own cancellation keeps the fee) is untouched by 0127
 q "update clubs set payment_mode = 'fee_online', is_demo = true, cancel_cutoff_hours = 6 where id = '$CLUB'" >/dev/null
-F=$(as "$(U 4)" "select booking_id || '|' || payment_id || '|' || fee_usd from hold_slot('$CLUB', '$(LC 16)', $(at 09:00), $(at 09:00) + interval '1 hour', gen_random_uuid())" | tail -1)
+F=$(as "$(U 4)" "select booking_id || '|' || payment_id || '|' || fee_usd from t_hold_slot('$CLUB', '$(LC 16)', $(at 09:00), $(at 09:00) + interval '1 hour', gen_random_uuid())" | tail -1)
 FA=$(as "$(U 4)" "select attempt_id from start_payment_attempt('$(echo "$F" | cut -d'|' -f2)', gen_random_uuid())" | tail -1)
 svc "select record_attempt_result('$FA', 'succeeded', 'ref-F', $(echo "$F" | cut -d'|' -f3), 'USD')" >/dev/null
 FB=$(echo "$F" | cut -d'|' -f1); in9 $FB '9 hours'; setcut 12; cancel 4 $FB
 expect "L14 fee paid online, court at the club: the player's own cancellation still keeps the fee (no new refund rule)" "$(pay "$FB")" "paid"
 # late payment: the fee hold is released (cancelled), then the provider reports success: owed back whatever the cutoff
 q "update clubs set payment_mode = 'fee_online', cancel_cutoff_hours = 6 where id = '$CLUB'" >/dev/null
-H=$(as "$(U 5)" "select booking_id || '|' || payment_id || '|' || fee_usd from hold_slot('$CLUB', '$(LC 1)', $(at 15:00), $(at 15:00) + interval '1 hour', gen_random_uuid())" | tail -1)
+H=$(as "$(U 5)" "select booking_id || '|' || payment_id || '|' || fee_usd from t_hold_slot('$CLUB', '$(LC 1)', $(at 15:00), $(at 15:00) + interval '1 hour', gen_random_uuid())" | tail -1)
 HA=$(as "$(U 5)" "select attempt_id from start_payment_attempt('$(echo "$H" | cut -d'|' -f2)', gen_random_uuid())" | tail -1)
 cancel 5 "$(echo "$H" | cut -d'|' -f1)" >/dev/null; setcut 1000
 svc "select record_attempt_result('$HA', 'succeeded', 'ref-H', $(echo "$H" | cut -d'|' -f3), 'USD')" >/dev/null

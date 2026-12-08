@@ -87,7 +87,7 @@ nextp() { pN=$((pN + 1)); R=$(U $pN); }
 nextc() { cN=$((cN + 1)); R=$(q "select id from courts where name = 'zz-sim-$cN'"); }
 # hold as a player on a court, tomorrow+d at hh:mm for an hour: "booking payment" (the deployment's provider is the simulated gateway)
 hold() {  # player court [day] [hh:mm]
-  local r; r=$(as "$1" "select booking_id || ' ' || payment_id from hold_slot('$CLUB', '$2', $(at "${3:-3}" "${4:-10:00}"), $(at "${3:-3}" "${4:-10:00}") + interval '1 hour', gen_random_uuid())")
+  local r; r=$(as "$1" "select booking_id || ' ' || payment_id from t_hold_slot('$CLUB', '$2', $(at "${3:-3}" "${4:-10:00}"), $(at "${3:-3}" "${4:-10:00}") + interval '1 hour', gen_random_uuid())")
   q "update payments set provider = 'whish' where id = '${r#* }'" >/dev/null; echo "$r"; }
 start() { as "$1" "select attempt_id from start_payment_attempt('$2', '${3:-$(q "select gen_random_uuid()")}')"; }   # player payment [request key]
 recv()  { q "insert into paysim.received (attempt) values ('$1') on conflict do nothing" >/dev/null; }   # the provider got the start
@@ -333,10 +333,10 @@ uncertain() {   # player court → "booking payment attempt key": a hold whose a
      update payment_attempts set hold_deadline = now() - interval '1 minute', created_at = now() - interval '40 minutes' where id = '$a'" >/dev/null
   sv "select record_attempt_result('$a', 'unknown_timeout')" >/dev/null
   echo "$b $y $a $k"; }
-tryhold() { as "$1" "select booking_id from hold_slot('$CLUB', '$2', $(at "${3:-3}" "${4:-10:00}"), $(at "${3:-3}" "${4:-10:00}") + interval '1 hour', gen_random_uuid())"; }
+tryhold() { as "$1" "select booking_id from t_hold_slot('$CLUB', '$2', $(at "${3:-3}" "${4:-10:00}"), $(at "${3:-3}" "${4:-10:00}") + interval '1 hour', gen_random_uuid())"; }
 state() { as "$1" "select (my_payment_state(${2:+'$2'}))->>'state'"; }
 DESKC=$(q "select id from courts where name = 'Other 1'")
-desk() { local b; b=$(as "$1" "select booking_id from book_at_desk('$DESKC', $(at "${2:-3}" "${3:-10:00}"), $(at "${2:-3}" "${3:-10:00}") + interval '1 hour', gen_random_uuid())")
+desk() { local b; b=$(as "$1" "select booking_id from t_book_at_desk('$DESKC', $(at "${2:-3}" "${3:-10:00}"), $(at "${2:-3}" "${3:-10:00}") + interval '1 hour', gen_random_uuid())")
          [ "${b:0:3}" = ERR ] && echo "$b" || bstat "$b"; }
 mine() { q "select count(*) from bookings where player_id = '$1'"; }
 outside() { q "update payment_attempts set created_at = created_at - interval '25 hours' where id = '$1'" >/dev/null; }   # past the window
@@ -402,10 +402,10 @@ audit S28
 
 # S29 the reservation itself retried with its original token after the hold ended: the ended hold, never a second one
 nextp; P=$R; nextc; C=$R; TK=$(q "select gen_random_uuid()")
-B1=$(as "$P" "select booking_id from hold_slot('$CLUB', '$C', $(at 3 10:00), $(at 3 10:00) + interval '1 hour', '$TK')")
+B1=$(as "$P" "select booking_id from t_hold_slot('$CLUB', '$C', $(at 3 10:00), $(at 3 10:00) + interval '1 hour', '$TK')")
 q "update bookings set hold_expires_at = now() - interval '1 minute' where id = '$B1'" >/dev/null
 read -r B2 Y2 < <(hold "$(U 999)" "$C") 2>/dev/null; q "update bookings set status = 'expired' where id = '$B2'; update payments set status = 'expired' where id = '$Y2'" >/dev/null
-r=$(as "$P" "select booking_id || ' ' || already from hold_slot('$CLUB', '$C', $(at 3 10:00), $(at 3 10:00) + interval '1 hour', '$TK')")
+r=$(as "$P" "select booking_id || ' ' || already from t_hold_slot('$CLUB', '$C', $(at 3 10:00), $(at 3 10:00) + interval '1 hour', '$TK')")
 expect "S29 the same reservation token after its hold ended: the ended hold is returned (already), no new hold or payment" \
   "$r $(bstat "$B1") $(q "select count(*) from bookings where player_id = '$P'")" "$B1 true expired 1"
 audit S29
@@ -546,7 +546,7 @@ audit S42
 # S43 pay at the club during uncertainty, both ways: a $0-fee online-mode club and a desk club
 nextp; P=$R; nextc; C=$R; read -r B1 Y1 A1 K1 < <(uncertain "$P" "$C")
 q "update clubs set payment_mode = 'fee_online', service_fee_usd = 0, is_demo = true where id = (select club_id from courts where id = '$DESKC')" >/dev/null
-z=$(as "$P" "select booking_id from hold_slot((select club_id from courts where id = '$DESKC'), '$DESKC', $(at 6 12:00), $(at 6 12:00) + interval '1 hour', gen_random_uuid())")
+z=$(as "$P" "select booking_id from t_hold_slot((select club_id from courts where id = '$DESKC'), '$DESKC', $(at 6 12:00), $(at 6 12:00) + interval '1 hour', gen_random_uuid())")
 [ "${z:0:3}" = ERR ] || z=$(bstat "$z")
 q "update clubs set payment_mode = 'at_desk', service_fee_usd = 1, is_demo = false where id = (select club_id from courts where id = '$DESKC')" >/dev/null
 expect "S43 while unresolved: a \$0-fee booking (pay at the club) is made; the unresolved attempt is untouched" \

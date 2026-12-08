@@ -81,7 +81,7 @@ export WEB_URL=http://127.0.0.1:$PORT
 # preview fixtures: Omar (a player with age, level and rules) books Padel 1 two days ahead and posts an open game; Olga is an admin
 DAY=$($PSQL -At -d "$API_DB" -c "select to_char((now() at time zone 'Asia/Beirut')::date + 2, 'YYYY-MM-DD')")
 BOOKING=$($PSQL -At -d "$API_DB" -v ON_ERROR_STOP=1 -c "select set_config('request.jwt.claim.sub', 'e2e00000-0000-4000-8000-000000000005', false)" \
-  -c "select (book_at_desk(c.id, ((date '$DAY' + time '18:00') at time zone 'Asia/Beirut'), ((date '$DAY' + time '19:30') at time zone 'Asia/Beirut'), gen_random_uuid()))::text from courts c join clubs k on k.id = c.club_id where k.slug = 'batroun' and c.name = 'Padel 1'" | tail -1)
+  -c "select (t_book_at_desk(c.id, ((date '$DAY' + time '18:00') at time zone 'Asia/Beirut'), ((date '$DAY' + time '19:30') at time zone 'Asia/Beirut'), gen_random_uuid()))::text from courts c join clubs k on k.id = c.club_id where k.slug = 'batroun' and c.name = 'Padel 1'" | tail -1)
 BOOKING_ID=$($PSQL -At -d "$API_DB" -c "select id from bookings where player_id = 'e2e00000-0000-4000-8000-000000000005' order by created_at desc limit 1")
 MATCH_ID=$($PSQL -At -d "$API_DB" -v ON_ERROR_STOP=1 -c "insert into matches (club_id, sport, organizer_id, start_at, end_at, players_needed, status, join_mode, level_min, level_max, note)
   select id, 'padel', 'e2e00000-0000-4000-8000-000000000005', ((date '$DAY' + time '20:00') at time zone 'Asia/Beirut'), ((date '$DAY' + time '21:30') at time zone 'Asia/Beirut'), 3, 'open', 'open', 3, 5, 'Friendly doubles, all welcome'
