@@ -69,7 +69,7 @@ test("deliberate-fault controls: each detector catches a planted credential buil
   expect(PEM.test(["-----BEGIN", "PRIVATE KEY-----"].join(" "))).toBe(true);
   expect(SA.test(JSON.stringify({ type: ["service", "account"].join("_") }))).toBe(true);
   // WS9: the whole-repository rule needs the key id too; a log line naming the type alone is not a key
-  const saKey = JSON.stringify({ type: ["service", "account"].join("_"), ["private", "key", "id"].join("_"): "x" });
+  const saKey = JSON.stringify({ type: ["service", "account"].join("_"), [["private", "key", "id"].join("_")]: "x" });
   expect(SA.test(saKey) && /"private_key_id"\s*:/.test(saKey)).toBe(true);
   expect(/"private_key_id"\s*:/.test("ok    release bundle: no '\"type\":\"service_account\"'")).toBe(false);
 });
