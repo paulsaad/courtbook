@@ -1,0 +1,33 @@
+--- a/mobile/e2e/device-states/00-common.sql	2026-12-08 19:12:16.648939777 +0000
++++ b/mobile/e2e/device-states/00-common.sql	2026-12-08 19:12:16.615391069 +0000
+@@ -4,8 +4,14 @@
+ -- applying any of this to staging is a separate step that needs Paul's explicit authorization (README.md).
+ \set ON_ERROR_STOP 1
+ do $$ begin
+-  if current_setting('courtbook.fixture_target', true) is distinct from 'local-disposable' or current_database() <> 'courtbook_api' then
+-    raise exception 'refusing: device states load only into the disposable local database (courtbook_api via load.sh)';
++  if current_setting('courtbook.fixture_target', true) = 'local-disposable' and current_database() = 'courtbook_api' then
++    null;   -- the local loader (load.sh), unchanged
++  elsif current_setting('courtbook.fixture_target', true) = 'staging-reviewed'
++        and current_setting('courtbook.fixture_authorized', true) = 'load device fixtures on staging'
++        and to_regclass('staging_meta.applied') is not null and current_database() <> 'courtbook_api' then
++    null;   -- Main's reviewed staging workflow (its guard.sql has checked 0135, push off, doors closed, fixture phones)
++  else
++    raise exception 'refusing: device states load only into the disposable local database (courtbook_api via load.sh), or into staging through the reviewed workflow';
+   end if;
+ end $$;
+ -- DA = device A (Galaxy A17), DB = device B (iPhone 11), DC = a third account for switching, DS = club staff, DE = admin
+--- a/mobile/e2e/device-states/verify.sql	2026-12-08 19:12:16.656939777 +0000
++++ b/mobile/e2e/device-states/verify.sql	2026-12-08 19:12:16.619853143 +0000
+@@ -8,7 +8,10 @@
+   n int; r record;
+   procedure_ok text[] := '{}';
+ begin
+-  if current_setting('courtbook.fixture_target', true) is distinct from 'local-disposable' then raise exception 'refusing: not the local disposable database'; end if;
++  if current_setting('courtbook.fixture_target', true) is distinct from 'local-disposable'
++     and not (current_setting('courtbook.fixture_target', true) = 'staging-reviewed' and to_regclass('staging_meta.applied') is not null) then
++    raise exception 'refusing: not the local disposable database nor the reviewed staging workflow';
++  end if;
+   if 'booking' = any(s) then
+     select count(*) filter (where status = 'confirmed' and start_at > now()) as up, count(*) filter (where status = 'confirmed' and end_at < now()) as past, count(*) filter (where status = 'cancelled') as cxl
+       into r from bookings where client_token::text like 'de00b00_%' or id = 'de00b003-0000-4000-8000-00000000b003';
