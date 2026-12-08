@@ -14,6 +14,11 @@
 --   FC03 incorrect platform fee                       FC08 missing financial record
 --   FC04 duplicate refund                             FC09 unexpected state transition
 --   FC05 refund exceeding what is eligible            FC10 payment state (0132): rules S and P broken, unresolved > 24 h
+--   FC11 orphan charge (no attempt, no payment)        FC14 money not exact (type, cents) or a booking's fee rewritten
+--   FC12 unretained success without an obligation      FC15 revenue double counted or a club credited another's money
+--   FC13 currency not explicit or not consistent
+-- FC11-FC15 (9 Dec, WS5) are written from the money rules, not from the functions that record money: several of them
+-- are also database constraints, and the check must still see the corruption if a constraint is ever dropped.
 \if :{?stale_refund_days} \else \set stale_refund_days 7 \endif
 \if :{?stale_attempt_hours} \else \set stale_attempt_hours 48 \endif
 
@@ -201,5 +206,73 @@ findings(chk, severity, subject, detail) as (
          || ' (' || a.status || coalesce(', ' || a.end_reason, '') || '): no final answer from the provider; reconcile with its records'
   from payment_attempts a
   where to_jsonb(a) ? 'provider_final_at' and to_jsonb(a)->>'provider_final_at' is null and a.created_at < now() - interval '24 hours'
+
+  -- ---------------------------------------------------------------- FC11 orphan charge
+  union all
+  select 'FC11', 'error', c.id::text, 'charge with no attempt that is not an unmatched provider record'
+  from fee_charges c where c.attempt_id is null and c.reason is distinct from 'unmatched'
+  union all
+  select 'FC11', 'error', c.id::text, 'charge names an attempt that does not exist'
+  from fee_charges c where c.attempt_id is not null and not exists (select 1 from payment_attempts a where a.id = c.attempt_id)
+  union all
+  select 'FC11', 'error', c.id::text, 'kept charge with no payment'
+  from fee_charges c where c.disposition = 'kept' and (c.payment_id is null or not exists (select 1 from payments p where p.id = c.payment_id))
+
+  -- ---------------------------------------------------------------- FC12 unretained success without an obligation
+  -- money may be kept only for the success that confirmed the booking; every other charge is owed back or refunded
+  union all
+  select 'FC12', 'error', c.id::text, 'charge kept although its attempt''s outcome is ' || coalesce(a.outcome, a.status)
+  from fee_charges c join payment_attempts a on a.id = c.attempt_id
+  where c.disposition = 'kept' and coalesce(a.outcome, '') <> 'confirmed'
+  union all
+  select 'FC12', 'error', c.id::text, 'extra or unmatched charge marked kept'
+  from fee_charges c where c.disposition = 'kept' and c.reason in ('extra_charge', 'unmatched')
+  union all
+  select 'FC12', 'error', c.id::text, 'charge neither kept nor owed back nor refunded (' || coalesce(c.disposition, 'none') || ')'
+  from fee_charges c where c.disposition is null or c.disposition not in ('kept', 'refund_due', 'refunded')
+     or (c.disposition <> 'kept' and c.refund_due_at is null)
+
+  -- ---------------------------------------------------------------- FC13 currency
+  union all
+  select 'FC13', 'error', 'payment ' || p.id, 'currency ' || coalesce(p.currency, 'missing') || ' (only USD is supported)'
+  from payments p where p.currency is distinct from 'USD'
+  union all
+  select 'FC13', 'error', 'attempt ' || a.id, 'currency ' || coalesce(a.currency, 'missing') || ' (only USD is supported)'
+  from payment_attempts a where a.currency is distinct from 'USD'
+  union all
+  select 'FC13', 'error', 'booking ' || b.id, 'currency ' || coalesce(b.currency, 'missing') || ' (only USD is supported)'
+  from bookings b where b.currency is distinct from 'USD'
+  union all
+  select 'FC13', 'error', c.id::text, 'kept charge in ' || coalesce(c.currency, 'no currency') || ' (only USD can be kept)'
+  from fee_charges c where c.disposition = 'kept' and c.currency is distinct from 'USD'
+
+  -- ---------------------------------------------------------------- FC14 exact money
+  union all
+  select 'FC14', 'error', table_name || '.' || column_name, 'money column is ' || data_type || coalesce('(' || numeric_precision || ',' || numeric_scale || ')', '') || ', not numeric with two decimals'
+  from information_schema.columns
+  where table_schema = 'public'
+    and (table_name, column_name) in (('payments','amount_usd'),('payments','fee_usd'),('payments','total_usd'),('payment_attempts','amount_usd'),
+                                      ('fee_charges','amount'),('fee_charges','refund_amount'),('bookings','price_usd'),('bookings','fee_usd'),('club_payouts','amount_usd'))
+    and (data_type <> 'numeric' or numeric_scale is distinct from 2)
+  union all
+  select 'FC14', 'error', p.id::text, 'booking fee ' || b.fee_usd || ' differs from the fee its payment recorded (' || p.fee_usd || ')'
+  from payments p join bookings b on b.id = p.booking_id where p.kind = 'fee_only' and b.fee_usd is distinct from p.fee_usd
+  union all
+  select 'FC14', 'error', b.id::text, 'booking price ' || coalesce(b.price_usd::text, 'missing') || ' is negative or missing on a live booking'
+  from bookings b where b.status in ('confirmed', 'pending') and b.source <> 'staff' and (b.price_usd is null or b.price_usd < 0)
+
+  -- ---------------------------------------------------------------- FC15 revenue
+  union all
+  select 'FC15', 'error', p.id::text, 'kept ' || x.kept || ' for a payment whose fee is ' || p.fee_usd || ' (counted more than once)'
+  from payments p join (select payment_id, sum(amount) kept from fee_charges where disposition = 'kept' group by 1) x on x.payment_id = p.id
+  where p.kind = 'fee_only' and x.kept > p.fee_usd
+  union all
+  select 'FC15', 'error', p.id::text, 'payment counted as revenue (paid) and as owed back or refunded at once'
+  from payments p where p.status = 'paid' and exists (select 1 from prim c where c.payment_id = p.id and c.attempt_id::text = p.provider_ref and c.disposition <> 'kept')
+  union all
+  select 'FC15', 'error', o.id::text, 'payout to club ' || o.club_id || ' larger than the money collected for it'
+  from (select club_id, min(id::text) id, sum(amount_usd) paid from club_payouts group by club_id) o
+  join lateral (select coalesce(sum(p.amount_usd), 0) owed from payments p where p.club_id = o.club_id and p.status = 'paid' and p.collected and p.kind = 'court_and_fee') m on true
+  where o.paid > m.owed
 )
 select chk as check, severity, subject, detail from findings order by chk, severity, subject;

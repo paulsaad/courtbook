@@ -80,6 +80,26 @@ expect "P09 a club-cancelled fee on a booking that is not cancelled (an undone c
   "update bookings set status = 'confirmed' where id = (select p.booking_id from fee_charges c join payments p on p.id = c.payment_id where c.reason = 'club_cancelled' limit 1);" FC09 error
 expect "P09b a refund recorded before the money was received" \
   "update fee_charges set refunded_at = received_at - interval '1 hour' where id = (select id from fee_charges where disposition = 'refunded' limit 1);" FC09 error
+# 9 Dec (WS5): FC11-FC15. Where a database constraint already forbids the corruption, the control drops it first: the
+# check must not depend on the constraints it is meant to double-check.
+ORPH=$($PSQL -At -X -d $DB -c "select conname from pg_constraint where conrelid = 'fee_charges'::regclass and pg_get_constraintdef(oid) like '%attempt_id IS NOT NULL) OR (reason = ''unmatched''%'")
+expect "P11 an orphan charge (no attempt, not an unmatched provider record)" \
+  "alter table fee_charges drop constraint $ORPH; update fee_charges set attempt_id = null where id = (select id from fee_charges where reason = 'not_confirmed' limit 1);" FC11 error
+expect "P12 a missing refund obligation (a late success marked kept)" \
+  "update fee_charges set disposition = 'kept', reason = null, refund_due_at = null where id = (select id from fee_charges where reason = 'not_confirmed' and payment_id is not null limit 1);" FC12 error
+expect "P13 an incorrect currency on a kept charge" \
+  "update fee_charges set currency = 'EUR' where id = $KEPT;" FC13 error
+expect "P13b a payment in another currency" \
+  "alter table payments drop constraint payments_fee_only_shape; update payments set currency = 'LBP' where id = $PAID;" FC13 error
+expect "P14 a money column that is not exact (floating point)" \
+  "alter table fee_charges alter column amount type double precision;" FC14 error
+expect "P14b a booking's fee rewritten after its payment recorded it" \
+  "update bookings set fee_usd = fee_usd + 1 where id = (select booking_id from payments where id = $PAID);" FC14 error
+expect "P15 revenue counted twice (an extra charge on a paid payment marked kept)" \
+  "drop index fee_charges_one_per_attempt; drop index fee_charges_one_kept;
+   update fee_charges set disposition = 'kept', reason = null, refund_due_at = null where id = (select id from fee_charges where reason = 'extra_charge' limit 1);" FC15 error
+expect "P15b a club paid out more than was collected for it" \
+  "insert into club_payouts (club_id, amount_usd, note) select id, 999999, 'finance control' from clubs order by name limit 1;" FC15 error
 
 # ------------------------------------------------------------------ read-only
 $PSQL -q -X -d postgres -c "drop database if exists ${DB}_bad" -c "create database ${DB}_bad template $DB" >/dev/null 2>&1
