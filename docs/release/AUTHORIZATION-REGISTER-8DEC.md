@@ -3,21 +3,24 @@
 Status: **prepared, nothing executed. No remote action is authorized by this document.** Each row is executed only
 after Paul gives that row's own authorization, in this order. A row that fails stops the list: record, and ask.
 
-The exact commit and tree are named in the PR that carries this file and in the qualification report. They are not
-repeated here, because a file cannot contain its own commit.
+Final revision of this register: the agreed pair is named in §0. This file lives on `docs/080-final-register`, so the
+commits it names are not its own.
 
-## 0. The release pair (Paul, 8 Dec: #374 is the intended 0.8.0 backend, subject to final qualification)
+## 0. The release pair (agreed by Main and Aux, 8 Dec ~19:30 UTC)
 
 | | Revision |
 |---|---|
-| Backend | PR #374, `int/080-r`. The application and database code is at **`bfcdbc13`**. Later commits add only this register (`2aaac88a`) and a test-runner flag (`supabase/tests/api/journey.sh` runs Node with `--experimental-transform-types`, so the app's TypeScript parameter properties load in the API journeys). The exact head commit and tree are in the qualification report and the PR |
-| Native | PR #376, `app/080-p0i` **`f5a731f2`** (`mobile/`; the branch head `95e09ff2` changes only Aux's report and evidence: `mobile/` is identical) |
-| Integrated tree that is qualified | the backend head, with `mobile/` and `.github/tests/mobile-stage-compat/manual.json` from `f5a731f2`. Commit and tree are in the report |
-| Not used | #369 (`1995f5ef`, preserved, superseded), `5ec5fdbc` and `e2cd2380` (earlier #374 heads; Aux's 8 Dec evening package named `5ec5fdbc`, and is re-pinned to the head above) |
+| Backend | PR #374, `int/080-r`, **frozen at `6c7e7190d52d84390f4ecb2068b1653e72e4f1e1`** (tree `0cb50976c63e182bb97ca0859777e39f0c4e67ac`). Application and database code at `bfcdbc13`; `2aaac88a` adds the register, `6c7e7190` a test-runner flag (`journey.sh`: `--experimental-transform-types`). `src` and `supabase/migrations` are byte-identical from `2aaac88a` to `6c7e7190` |
+| Native | PR #377, `app/080-p0j` **`fb4794c5ef96e1debb4db211a2e681c68c7f5ee8`**, `mobile/` tree **`5aa03c303c5c1d7efe4768ab0513c780417116f4`**. Branch head `8458f859` adds only Aux's cut-package text and evidence; `mobile/` is identical. App contract (`release/requirements.json`) stays `2aaac88a`, the last commit that changed the backend surface |
+| Integrated tree that is qualified | `6c7e7190` + `mobile/` and `.github/tests/mobile-stage-compat/manual.json` from `fb4794c5` → tree **`ac1e96513ac8cfeb9609be800f7218b8624b745b`** (Main's local commit `c9eb9672`, Aux's `0b5458db`: same tree). Not pushed |
+| Not used (preserved) | #376 `f5a731f2` and `ef9cf531` (earlier native heads), #369 `1995f5ef`, #374 heads `5ec5fdbc`, `e2cd2380`, `bfcdbc13`, `2aaac88a` |
+
+This file is updated on its own docs branch, not on `int/080-r`, so the frozen backend commit is unchanged. Merging this
+docs branch into `int/080-r` before the cut would move #374's head; do not, unless the cut sentence is re-issued.
 
 Real online payments are off. The review fixes in `bfcdbc13` (a stored page re-checked, one status snapshot) are mandatory before online payment activation. In the pilot they change no screen.
 
-## 1. Expected migration fingerprints (sha256, first 16; unchanged since `5ec5fdbc`)
+## 1. Expected migration fingerprints (sha256, first 16; unchanged since `5ec5fdbc`, re-checked on `6c7e7190`)
 
 | File | sha256 |
 |---|---|
@@ -39,13 +42,17 @@ Before step 1, on the branch: `sha256sum supabase/migrations/01*.sql | cut -c1-1
 
 ## 2. Before Aux may build candidate 7
 
-| # | Gate | Who | Evidence |
+| # | Gate | Who | Status |
 |---|---|---|---|
-| G1 | Final qualification green on the integrated tree of §0 (door-closed matrix and Aux's integration) | Main + Aux | the qualification report |
-| G2 | Aux re-pins his stage and his release requirements to the backend head of §0 (they named `5ec5fdbc`) | Aux | his integration evidence on that pin |
-| G3 | Paul authorizes the cut of candidate 7: `app/080-p0i` `f5a731f2` on the backend head of §0, push off, in-app payment off, photos paused | Paul | Aux's authorization sentence, with the backend commit replaced by the head of §0 |
-| G4 | The EAS project has neither `EXPO_PUBLIC_PUSH` nor `EXPO_PUBLIC_FEE_PAYMENTS` set | Paul | screenshot of expo.dev → courtbook → Environment variables |
-| G5 | Paul authorizes the EAS **staging** build, both platforms, internal distribution, no OTA | Paul | "build candidate 7 for staging" |
+| G1 | Final qualification green on the integrated tree of §0 (door-closed matrix and Aux's integration) | Main + Aux | Aux: every row PASS or CAUGHT on `ac1e9651` (`8458f859` evidence). Main: door-closed matrix and the 0.7.x-client suites, see the qualification report |
+| G2 | Aux's stage and release requirements match §0 | Aux | done: stage `080t` pins `2aaac88a`; its migration, staged and rollback files are byte-identical to `6c7e7190`; contract `2aaac88a` |
+| G3 | Paul authorizes the cut, in Aux's agreed sentence (below) | Paul | open |
+| G4 | The EAS project has neither `EXPO_PUBLIC_PUSH` nor `EXPO_PUBLIC_FEE_PAYMENTS` set | Paul | open (screenshot of expo.dev → courtbook → Environment variables) |
+| G5 | Paul authorizes the EAS **staging** build, both platforms, internal distribution, no OTA | Paul | open ("build candidate 7 for staging") |
+
+**G3, the agreed sentence (typed exactly):**
+
+> I authorize cutting MatchSlot 0.8.0 candidate 7 from native `app/080-p0j` at `fb4794c5ef96e1debb4db211a2e681c68c7f5ee8` (mobile tree `5aa03c30`) with backend #374 at `6c7e7190`, push OFF, in-app payment OFF, photos paused. Generate and commit the release manifest. No build, OTA, deployment or migration.
 
 The app needs 0130 to book, and 0132 for the payment-state rules. So candidate 7 is tested only after B6 below. It may be **built** earlier.
 
@@ -70,12 +77,24 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured.
 | 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK | `0134_down` |
 | 13 | 0135 | `apply 0135 push token possession on staging` | `b080_0135_*` | OK, including **push-off verification** (below) | `0135_down` |
 | 14 | Push-off verification (read-only) | none (read-only query by Main) | `b080_0135_postcheck.sql` lines | `push_delivery = off`; owner-only guard; `claim_push_work` gated; register and confirm refuse `push_disabled`, forget open; ledger closed to every client role | — |
-| 15 | Synthetic device starting states | written OK from Paul (proposed wording: `load device-state fixtures on staging`); Main runs | `mobile/e2e/device-states/load.sh <stage> booking cancellation account-switching game-creation join-requests chat` | the loader prints `verified`; loaded 06:00–20:00 Beirut, just before the sitting | remove every `de…` row afterwards |
-| 16 | Candidate 7 installed on the Galaxy A17 and iPhone 11 | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
-| 17 | **Paul may start testing** (core sessions, push off) | — | — | — | — |
-| 18 | S1: close the legacy doors | `close the legacy booking doors on staging` | `b080_switch_preflight/postcheck` | 0.7.x answers `update_required`; 0.8.0 and the website still book; walk-ins work; existing bookings readable and cancellable | reopening is a separate reviewed decision |
+| 15 | S1: close the legacy doors (**moved before the fixtures**, see below) | `close the legacy booking doors on staging` | `b080_switch_preflight/postcheck` | 0.7.x answers `update_required`; 0.8.0 and the website still book; walk-ins work; existing bookings readable and cancellable | reopening is a separate reviewed decision |
+| 16 | Synthetic device starting states (PR #378, after its review and Aux's staging-mode files) | `load device fixtures on staging` | `staging-db.yml` `device_fixtures_check` before; `device_fixtures_load` (guard, clean slate, sha256-checked files from `fixture_ref`, Aux's `verify.sql`, one transaction) | `device fixtures load: done`, 5 accounts, 2 clubs; loaded 06:00–20:00 Beirut, just before the sitting | `device_fixtures_remove` with `remove device fixtures on staging`, after the sitting |
+| 17 | Candidate 7 installed on the Galaxy A17 and iPhone 11 | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
+| 18 | **Paul may start testing** (core sessions, push off) | — | — | — | — |
 | 19 | One week's observation (O1) | — | Sentry `update_required` from 0.7.x, website reports | no unexpected caller | — |
 | 20 | 0136 | later, its own PR into the folder | — | — | `0136_down` |
+
+**Why S1 now comes before the fixtures (proposed, Main, 8 Dec).** The fixture set includes a `fee_online` club. 0133
+refuses a `fee_online` club while the legacy doors are open (`clubs_fee_online_needs_enforcement`), so loading before S1
+fails, and the workflow's guard refuses it up front. Candidate 7 books only through `reserve_quoted`, which S1 leaves
+open, so the core sessions are unaffected; a 0.7.x app on the test phones answers `update_required`, which S1's
+postcheck expects anyway. Alternative, if Paul prefers the old order: load the fixtures without the fee club (Aux's
+change, reviewed). Paul chooses.
+
+**Open before row 16: how the device accounts sign in on staging.** Aux's fixture `auth.users` rows carry only `id` and
+`phone` (`+96171990001` …). Hosted Supabase Auth would send a real SMS for a phone OTP, and GoTrue expects `aud`,
+`role`, `phone_confirmed_at`. Options: Supabase test phone numbers with fixed OTPs on staging (external configuration,
+Paul) or a reviewed change to the fixture rows (Aux). Not decided, not authorized.
 
 **Website at step 4.** The website is the backend head of §0 itself.
 - Between steps 4 and 9, the website's own booking **fails closed**: without 0128 and 0130 it refuses rather than booking unprotected (FINDINGS-7DEC F20). It reads availability with the fallback (0129). The 0.7.x app keeps booking through the open door. This is acceptable on staging with test accounts. On live, a separate decision is needed: steps 4–9 back to back, or an A website.
