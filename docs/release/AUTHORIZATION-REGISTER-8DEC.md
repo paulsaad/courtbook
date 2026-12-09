@@ -185,13 +185,21 @@ storage host rejected it. The job-scoped token (expired with the job) was sent t
 unaffected (verified, kept). Correction **#387** (`fix/080-backup-proof-redirect` `2a669216`, `.github/` only): redirects
 followed by the script, token to the GitHub API only, https only, ≤ 3 hops, signed query never printed, one-line
 failures; backup decision unchanged; test `staging-backup-proof-http.py` 64/64 (in Workflow checks), guard mutations
-all caught; rel080-preflight 22/22. Merge (M3) and retry each need Paul's go.
+all caught; rel080-preflight 22/22.
+**M3 — done (9 Dec, Paul: "M3 merge authorized"; reviewer accepted #387 at `2a669216`).** Gates rechecked: head
+`2a669216`, tree `ad7c4b3c`, clean; checks all success, both Vercel "Canceled by Ignored Build Step"; int `687cae97` an
+ancestor; diff only `.github/scripts/staging-backup-proof.py`, `.github/tests/staging-backup-proof-http.py`,
+`.github/workflows/workflow-checks.yml`. Merged with the head pinned → int **`7554922d`** (parents `687cae97` +
+`2a669216`), tree **`ad7c4b3c`** (= reviewed head; diff empty). Post-merge push CI: Workflow checks 48289009640 (new
+step 64 passed) and Website checks 48289009605 success; combined success; both Vercel skipped, no deployment.
+staging-web `bf46015e`, cand 7 `4cc1d65a`, cand 8 `56c55b2f`, the 12 fingerprints and staged 0136 unchanged. Row 0b
+retry uses int `7554922d` and needs Paul's go (backup #25 until 21:45 UTC).
 
-**Follow-up F-LB1 (recorded, not authorized; required before any production backup proof):** `live-backup-proof.py`
+**Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
 Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
 
-**Follow-up F-RO1 (recorded, not authorized; separate follow-up review required before the production release):** `PGOPTIONS` read-only is also relied on in
+**Follow-up F-RO1 (recorded, not authorized; mandatory, separate review before the production release):** `PGOPTIONS` read-only is also relied on in
 `live-db.yml` (live read-only checks), `db-backup.yml` (source fingerprint), `credential-check.py`, and staging-db
 `m3_accounts` / `m3_moderator`. Their statements only read, but through the pooler the read-only belt is absent; each
 should set it in-session and prove it, as R2b does.
