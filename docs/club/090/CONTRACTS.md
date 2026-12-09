@@ -51,13 +51,14 @@ refusals are the contract.** Every jsonb answer carries `"v": 1`; a breaking cha
 |---|---|---|
 | `open_cash_session(p_club, p_float_cents)` | 1 | session id; `session_already_open`, `bad_amount` |
 | `record_reception_payment(p_booking, p_amount_cents, p_method cash\|card, p_request uuid)` | 1 | `{entry_id, outstanding_cents, replayed}`. **Idempotent by `p_request`**: the same request id again returns the first answer with `replayed: true` and adds nothing; the same id with a different amount/method → `request_conflict`. Refusals: `more_than_owed` (also when nothing is owed), `paid_online`, `no_open_session` (cash only), `bad_amount`, `bad_method`, `request_required`, `forbidden`, `not_found` |
-| `void_reception_payment(p_entry, p_reason, p_request)` | 1, own entry | `not_your_entry`, `too_late_ask_owner` (> 24 h), `session_closed_ask_owner`, `already_voided`, `reason_required`, `refunded_ask_owner` |
-| `owner_money_entry(p_booking, p_kind, p_amount_cents, p_method, p_reason, p_request)` | 3 | `more_than_refund_due`, `bad_kind`, `reason_required` |
+| `void_reception_payment(p_entry, p_reason, p_request)` | 1, own entry | void entry id; the same request again returns the same id. Refusals: `not_your_entry`, `too_late_ask_owner` (> 24 h), `session_closed_ask_owner`, `already_voided`, `reason_required`, `refunded_ask_owner` |
+| `owner_money_entry(p_booking, p_kind, p_amount_cents, p_method, p_reason, p_request)` | 3 | entry id; the same request again returns the same id; the same id for a different entry → `request_conflict`. Refusals: `more_than_refund_due`, `bad_kind`, `reason_required` |
 | `close_cash_session(p_session, p_counted_cents, p_note)` | 1, own | `session_closed`, `note_required` (counted ≠ expected) |
 
 App rules:
 1. Make the request id ONCE when the payment sheet opens (not per tap) and keep it until the answer arrives. A lost
-   answer → send the SAME id again; `replayed: true` means "it was recorded the first time".
+   answer → send the SAME id again, even while the first call may still be running; `replayed: true` means "it was
+   recorded the first time" (tested with 24 sessions at once: one row, every answer that row).
 2. Never show a payment as recorded until the database answered. No local optimistic ledger.
 3. After any change, re-read `club_money_day` (the website does the same); don't patch numbers locally.
 4. Recording a payment never charges a card and never starts an online payment. Online payments stay OFF.

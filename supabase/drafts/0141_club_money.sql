@@ -126,6 +126,14 @@ begin
   if p_amount_cents is null or p_amount_cents <= 0 then raise exception 'bad_amount'; end if;
   if p_method not in ('cash', 'card', 'transfer', 'other') then raise exception 'bad_method'; end if;
   perform 1 from bookings where id = p_booking for update;                     -- two desks, one booking: one at a time
+  -- 0141b: again under the booking lock. A retry sent while the first call was still running found nothing above;
+  -- once the first has committed (we waited for its lock) it is the same request: answer it, don't refuse it as
+  -- "more than owed" (C4 stress S1; CONTROL=prelock shows the old answer)
+  select * into e from club_ledger where club_id = b.club_id and request_id = p_request;
+  if found then
+    if e.booking_id is distinct from p_booking or e.amount_cents <> p_amount_cents or e.recorded_by <> auth.uid() then raise exception 'request_conflict'; end if;
+    return query select e.id, (select x.outstanding_cents from booking_money(p_booking) x), true; return;
+  end if;
   select * into m from booking_money(p_booking);
   if m.paid_online then raise exception 'paid_online'; end if;
   if p_amount_cents > m.outstanding_cents then raise exception 'more_than_owed'; end if;        -- RM4 (also: nothing owed)
@@ -151,6 +159,9 @@ begin
   -- WS7 (conservation.sh found it): a payment part of which was already handed back cannot be voided at the desk; the
   -- club would then record handing back money it no longer records receiving. The owner corrects it instead.
   perform 1 from bookings where id = e.booking_id for update;
+  -- 0141b: the same void sent again (a lost answer, or a retry while the first was running): its first answer
+  select id into v from club_ledger where club_id = e.club_id and request_id = p_request and kind = 'void' and voids_id = e.id and recorded_by = auth.uid();
+  if found then return v; end if;
   if exists (select 1 from club_ledger where voids_id = e.id and kind = 'void') then raise exception 'already_voided'; end if;
   if (select x.paid_cents - e.amount_cents < x.refunded_cents from booking_money(e.booking_id) x) then raise exception 'refunded_ask_owner'; end if;
   insert into club_ledger (club_id, booking_id, kind, method, amount_cents, recorded_by, session_id, voids_id, reason, request_id)
@@ -171,6 +182,10 @@ begin
   if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
   if p_amount_cents is null or p_amount_cents = 0 or (p_kind <> 'adjustment' and p_amount_cents < 0) then raise exception 'bad_amount'; end if;
   perform 1 from bookings where id = p_booking for update;
+  -- 0141b: the same entry sent again: its first answer; the same request id for something else: request_conflict
+  select id into v from club_ledger where club_id = b.club_id and request_id = p_request
+     and booking_id = p_booking and kind = p_kind and amount_cents = p_amount_cents and recorded_by = auth.uid();
+  if found then return v; end if;
   select * into m from booking_money(p_booking);
   if p_kind = 'refund' and p_amount_cents > m.refund_due_cents then raise exception 'more_than_refund_due'; end if;
   if p_kind = 'waiver' and p_amount_cents > m.outstanding_cents then raise exception 'more_than_owed'; end if;
