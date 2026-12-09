@@ -5,7 +5,8 @@
 #   PGHOST=127.0.0.1 PGUSER=postgres PGPASSWORD=<local> FIXTURE_SRC=<Aux's 8 files as they are> FIXTURE_PATCHED=<the
 #   same files with the proposed staging mode> bash .github/tests/staging-device-fixtures.sh
 # Groups: I identity · F refusals, load, remove, idempotency, local rule · X cross-boundary isolation · R partial failure
-# of the admin API (one call per account) and recovery · C concurrency during remove.
+# of the admin API (one call per account) and recovery · C concurrency during remove · T tokens issued before
+# deletion (retire, then the wait) · M exact id/email pairs · B values without a foreign key.
 set -u
 cd "$(dirname "$0")/../.." || exit 2
 S=courtbook_fx_staging; FAILS=0; n=0; PORT=54999
@@ -22,7 +23,7 @@ KEY_ANON="$(b64 '{"alg":"HS256"}').$(b64 '{"ref":"pwznauyioqykdwodwpvx","role":"
 API=https://pwznauyioqykdwodwpvx.supabase.co
 mock() { printf '%s' "$1" > "/tmp/fake-auth-$PORT.mode"; }
 # run OP PHRASE [FIXTURE_DIR] [FIXTURE_LIST]; overrides through the environment: XDB, XAPI, XKEY, XREH
-run() { env DB="${XDB:-$DBL}" STAGING_SUPABASE_URL="${XAPI:-$API}" STAGING_SERVICE_ROLE_KEY="${XKEY:-$KEY_OK}" STAGING_DEVICE_PASSWORD=rehearsal-password-1 \
+run() { env DB="${XDB:-$DBL}" STAGING_SUPABASE_URL="${XAPI:-$API}" STAGING_SERVICE_ROLE_KEY="${XKEY:-$KEY_OK}" STAGING_DEVICE_PASSWORD=rehearsal-password-1 STAGING_ANON_KEY=rehearsal-anon \
           FX_REHEARSAL="${XREH-1}" FX_API_BASE="http://127.0.0.1:$PORT" OP="$1" AUTHORIZE="${2:-}" FIXTURE_DIR="${3:-}" FIXTURE_LIST="${4:-}" \
           bash .github/scripts/device-fixtures.sh 2>&1 | tee "$TMP/last.out"; }
 census() { psql -X -At -d $S -c "select string_agg(format('%s.%s=%s', schemaname, relname, n), ',' order by schemaname, relname) from (
@@ -41,7 +42,9 @@ fxacc() { q "select count(*) from auth.users where id::text like 'de00000_-0000-
 # ---- build: like staging; a real person with an email account, a real booking on the real club
 psql -q -d postgres -c "drop database if exists $S" -c "create database $S" >/dev/null || exit 2
 psql -q -d $S -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null || exit 2
-q "alter table auth.users add column email_confirmed_at timestamptz, add column created_at timestamptz default now(), add column encrypted_password text" >/dev/null
+q "alter table auth.users add column email_confirmed_at timestamptz, add column created_at timestamptz default now(), add column encrypted_password text, add column banned_until timestamptz" >/dev/null
+# Supabase Auth's sessions and refresh tokens, shaped as on hosted Supabase (refresh_tokens.user_id is text there)
+q "create table auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users (id) on delete cascade, created_at timestamptz default now()); create table auth.refresh_tokens (id bigserial primary key, user_id varchar(255), session_id uuid references auth.sessions (id) on delete cascade, token text)" >/dev/null
 q "create schema staging_meta; create table staging_meta.applied (name text primary key, sha text, applied_at timestamptz default now())" >/dev/null
 for f in supabase/migrations/*.sql; do
   psql -q -d $S -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>"$TMP/b.err" || { echo "SETUP build failed at $(basename "$f"): $(grep -m1 ERROR "$TMP/b.err")"; exit 2; }
@@ -59,7 +62,11 @@ node .github/tests/fake-auth-admin.mjs $PORT "$DBL" "$KEY_OK" & MOCK=$!; sleep 1
 
 for f in 00-common verify booking cancellation account-switching game-creation join-requests chat; do sha256sum "$FIXTURE_PATCHED/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/patched.sha256"
 for f in 00-common verify booking cancellation account-switching game-creation join-requests chat; do sha256sum "$FIXTURE_SRC/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/orig.sha256"
-L="load device fixtures on staging"; R="remove device fixtures on staging"
+L="load device fixtures on staging"; R="remove device fixtures on staging"; RT="retire device fixture accounts on staging"
+# the clock is not moved in a rehearsal: 'the token wait has passed' is made true by moving the recorded retire time
+# 66 minutes back (the wait is 3600 s + 300 s)
+backdate() { q "update auth.users set banned_until = banned_until - interval '66 minutes' where id::text like 'de00000_-%' and banned_until > now() + interval '99 years'" >/dev/null; }
+rm_() { run retire "$RT" > "$TMP/retire.out" 2>&1; backdate; run remove "$R"; }   # retire, the wait, remove
 same() {   # on a difference, the tables whose row count changed are added to the shown output
   local c; c=$(census)
   [ "$c" = "$CENSUS0" ] || diff <(tr ',' '\n' <<<"$CENSUS0") <(tr ',' '\n' <<<"$c") | grep '^[<>]' >> "$TMP/last.out"
@@ -100,7 +107,7 @@ out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F10 a real ac
 q "delete from auth.users where id = '22222222-2222-4333-8444-555555555555'" >/dev/null
 same; ok "F11 after the refusals: every table exactly as at the start" $?
 out=$(run load "$L" "$FIXTURE_SRC" "$TMP/orig.sha256"); ok "F12 Aux's CURRENT files (local-only guard) are refused by their own guard: no fixture data written" "$(echo "$out" | grep -q "rolled back: no fixture data" && [ "$(fxdata)" = "0 0 0" ]; echo $?)"
-out=$(run remove "$R"); ok "F13 ...and remove deletes the five accounts made before that refusal: every table as at the start" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
+out=$(rm_); ok "F13 ...and remove deletes the five accounts made before that refusal: every table as at the start" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
 out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); A=$(fxdata)
 ok "F14 load: five staging email accounts (confirmed, no phone, no admin role), Aux's verify, 2 clubs" "$(echo "$out" | grep -q "load: done" && [ "$(fxacc)" = 5 ] && [ "$(echo "$A" | cut -d' ' -f1)" = 2 ] \
   && [ "$(q "select count(*) from auth.users where id::text like 'de00000_-%' and email like 'device.%@courtbook.test' and email_confirmed_at is not null and phone is null")" = 5 ] \
@@ -119,7 +126,7 @@ FG=$(q "select id from matches where organizer_id::text like 'de00000_-%' order 
 cross() {   # name, plant SQL, unplant SQL, expected table in the refusal
   q "$2" > "$TMP/plant.out"; grep -q ERROR "$TMP/plant.out" && { echo "FAIL  $1 (setup: $(head -1 "$TMP/plant.out"))"; n=$((n+1)); FAILS=$((FAILS+1)); return; }
   local c r1 r2; c=$(census); r1=$(realsum)
-  out=$(run remove "$R"); local a=$?; r2=$(echo "$out" | grep -c "refusing (before): fixture rows are linked to real rows.*$4")
+  out=$(rm_); local a=$?; r2=$(echo "$out" | grep -c "refusing (before): fixture rows are linked to real rows.*$4")
   out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); local r3; r3=$(echo "$out" | grep -c "refusing (before).*$4")
   ok "$1" "$( [ "$r2" -ge 1 ] && [ "$r3" -ge 1 ] && [ "$(census)" = "$c" ] && [ "$(realsum)" = "$r1" ]; echo $?)"; : "$a"
   q "$3" >/dev/null
@@ -156,8 +163,8 @@ c=$(census); out=$(run load "$L" "$TMP/t2" "$TMP/t2.sha256"); ok "X10 a load tha
 out=$(run check); ok "X11 after the links are taken away: check reports none" "$(echo "$out" | grep -q "links to real rows: none"; echo $?)"
 
 # ---- remove, and the local rule
-out=$(run remove "$R"); ok "F19 remove: fixture data and the five accounts gone; every table's row count and the real rows exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(fxacc)" = 0 ]; echo $?)"
-out=$(run remove "$R"); ok "F20 remove again: harmless" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
+out=$(rm_); ok "F19 remove: fixture data and the five accounts gone; every table's row count and the real rows exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(fxacc)" = 0 ]; echo $?)"
+out=$(rm_); ok "F20 remove again: harmless" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
 # ---- R: partial failure and recovery. The admin API is one call per account, separate from the database transaction,
 #      so the whole operation is not all-or-nothing. Every part-way state must be visible (check), must never touch a
 #      real row, and must be finished by running the same action again or cleaned by remove.
@@ -169,14 +176,14 @@ s1=$(st); ok "R2 check shows the part-way state and what to do" "$(echo "$s1" | 
 out=$(ld); ok "R3 load again finishes it: 5 accounts, fixture data, state loaded" "$(echo "$out" | grep -q "load: done" && [ "$(fxacc)" = 5 ] && [ "$(st)" = loaded ]; echo $?)"
 mock "fail:PUT:0"; out=$(ld); mock ""
 ok "R4 a reload whose password update fails: nothing of the earlier copy is lost (still loaded), real rows unchanged" "$(echo "$out" | grep -q "update failed" && [ "$(st)" = loaded ] && [ "$(realsum)" = "$REAL0" ]; echo $?)"
-out=$(run remove "$R"); ok "R5 remove deletes the data and the five accounts in ONE transaction (no admin API call): every table exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(st)" = none ]; echo $?)"
+out=$(rm_); ok "R5 remove deletes the data and the five accounts in ONE transaction (no admin API call): every table exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(st)" = none ]; echo $?)"
 mock "lost:POST:1"; out=$(ld); mock ""
 ok "R6 load where 4 of 5 create answers are lost after Supabase made them: finished in one run (each account confirmed from the database)" "$(echo "$out" | grep -q "load: done" && [ "$(echo "$out" | grep -c "answer was lost")" = 4 ] && [ "$(st)" = loaded ]; echo $?)"
-mock "fail:DELETE:0"; out=$(run remove "$R"); mock ""
+mock "fail:DELETE:0"; out=$(rm_); mock ""
 ok "R7 remove with the admin API refusing every delete: unaffected (it deletes in the database); every table as at the start" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
 mock "fail:POST:3"; out=$(ld); mock ""
-out=$(run remove "$R"); ok "R8 accounts left by a failed load are removed by remove alone (no load first): every table as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(st)" = none ]; echo $?)"
-out=$(run remove "$R"); ok "R9 remove with nothing to remove: harmless, nothing changed" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
+out=$(rm_); ok "R8 accounts left by a failed load are removed by remove alone (no load first): every table as at the start" "$(echo "$out" | grep -q "remove: done" && same && [ "$(st)" = none ]; echo $?)"
+out=$(rm_); ok "R9 remove with nothing to remove: harmless, nothing changed" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
 
 # ---- C: concurrency. The remove transaction is held open just before its commit (rehearsal hook); other sessions try
 #      to write meanwhile. Every public table is locked against writers from the start of the transaction, and the
@@ -184,6 +191,7 @@ out=$(run remove "$R"); ok "R9 remove with nothing to remove: harmless, nothing 
 #      foreign key; an unrelated real write waits, then succeeds. Nothing real is lost or linked.
 RP=11111111-2222-4333-8444-555555555555; FA=de00000a-0000-4000-8000-0000000000da
 out=$(ld); [ "$(st)" = loaded ] || echo "SETUP: load before C failed"
+run retire "$RT" >/dev/null 2>&1; backdate
 ( FX_PAUSE_SECONDS=6 run remove "$R" > "$TMP/c-remove.out" 2>&1 ) & RMPID=$!
 sleep 3
 ( psql -X -q -d $S -c "insert into player_blocks (blocker_id, blocked_id) values ('$RP', '$FA')" > "$TMP/c1.out" 2>&1; echo "rc=$?" >> "$TMP/c1.out" ) & C1=$!
@@ -203,6 +211,58 @@ cp "$TMP/c2.out" "$TMP/last.out"
 ok "C5 an unrelated real write, sent meanwhile: waited, then kept (not lost)" "$(grep -q "rc=0" "$TMP/c2.out" && [ "$(q "select name from profiles where id = '$RP'")" = "Real Person (renamed meanwhile)" ]; echo $?)"
 q "update profiles set name = 'Real Person' where id = '$RP'" >/dev/null
 same; ok "C6 afterwards every table's row count and the real rows are exactly as at the start" $?
+
+# ---- T: tokens issued before deletion (Paul's review). An access token stays valid until it expires, even after
+#      the account is banned or deleted. Remove therefore needs 'retire' first (ban, sessions and refresh tokens
+#      deleted, time recorded) and then the longest token life to pass, so no fixture token is valid when it runs.
+out=$(ld); [ "$(st)" = loaded ] || echo "SETUP: load before T failed"
+q "insert into auth.sessions (user_id) values ('de00000a-0000-4000-8000-0000000000da'), ('de00000b-0000-4000-8000-0000000000db'), ('$RP')" >/dev/null
+q "insert into auth.refresh_tokens (user_id, session_id, token) select user_id::text, id, 't' from auth.sessions" >/dev/null
+CT=$(census)
+out=$(run retire ""); ok "T1 retire without its phrase is refused" "$(echo "$out" | grep -q "needs authorize" && [ "$(census)" = "$CT" ]; echo $?)"
+out=$(run remove "$R"); ok "T2 remove before retire is refused; nothing changed" "$(echo "$out" | grep -q "retire the fixture accounts first" && [ "$(census)" = "$CT" ]; echo $?)"
+mock "expires:7200"; out=$(run retire "$RT"); mock ""
+ok "T3 staging tokens living 7200 s (longer than the wait allows): retire refused; no account banned" "$(echo "$out" | grep -q "longer than the 3600 s" && [ "$(q "select count(*) from auth.users where banned_until is not null")" = 0 ]; echo $?)"
+q "delete from auth.sessions where id not in (select session_id from auth.refresh_tokens)" >/dev/null   # the sign-in T3 made
+out=$(run retire "$RT")
+ok "T4 retire: the 5 accounts banned, their sessions and refresh tokens gone, the real person's session kept" "$(echo "$out" | grep -q "retire: done" \
+  && [ "$(q "select count(*) from auth.users where id::text like 'de00000_-%' and banned_until > now() + interval '99 years'")" = 5 ] \
+  && [ "$(q "select count(*) from auth.sessions where user_id::text like 'de00000_-%'")" = 0 ] && [ "$(q "select count(*) from auth.refresh_tokens where user_id like 'de00000_-%'")" = 0 ] \
+  && [ "$(q "select count(*) from auth.sessions where user_id = '$RP'")" = 1 ] && [ "$(q "select count(*) from auth.refresh_tokens where user_id = '$RP'")" = 1 ]; echo $?)"
+b1=$(q "select max(banned_until) from auth.users where id::text like 'de00000_-%'"); sleep 1; run retire "$RT" >/dev/null 2>&1
+ok "T5 retire again keeps the earlier time (the wait is never shortened)" "$( [ "$(q "select max(banned_until) from auth.users where id::text like 'de00000_-%'")" = "$b1" ]; echo $?)"
+C5=$(census); out=$(run remove "$R"); ok "T6 remove right after retire: refused with the minutes left; nothing changed" "$(echo "$out" | grep -q "remove is possible in 6[0-5] minutes" && [ "$(census)" = "$C5" ]; echo $?)"
+backdate; q "insert into auth.sessions (user_id) values ('de00000c-0000-4000-8000-0000000000dc')" >/dev/null
+out=$(run remove "$R"); ok "T7 a fixture session appearing after retire: remove refused" "$(echo "$out" | grep -q "has a session again"; echo $?)"
+q "delete from auth.sessions where user_id = 'de00000c-0000-4000-8000-0000000000dc'" >/dev/null
+out=$(ld); ok "T8 load after retire lifts the ban: 5 accounts usable, loaded" "$(echo "$out" | grep -q "load: done" && [ "$(q "select count(*) from auth.users where id::text like 'de00000_-%' and banned_until is null")" = 5 ] && [ "$(st)" = loaded ]; echo $?)"
+out=$(rm_); ok "T9 retire, the wait, remove: done; the real person's session untouched" "$(echo "$out" | grep -q "remove: done" && [ "$(q "select count(*) from auth.sessions where user_id = '$RP'")" = 1 ]; echo $?)"
+q "delete from auth.refresh_tokens; delete from auth.sessions" >/dev/null
+same; ok "T10 every table exactly as at the start" $?
+
+# ---- M: each fixture id with exactly its assigned email (Paul's review), not another fixture's email, not empty
+out=$(ld); [ "$(st)" = loaded ] || echo "SETUP: load before M failed"
+mswap() { q "update auth.users set email = case id when 'de00000a-0000-4000-8000-0000000000da' then '$1' when 'de00000b-0000-4000-8000-0000000000db' then '$2' else email end where id in ('de00000a-0000-4000-8000-0000000000da', 'de00000b-0000-4000-8000-0000000000db')" >/dev/null; }
+mswap device.tmp@courtbook.test device.alpha@courtbook.test; mswap device.bravo@courtbook.test device.alpha@courtbook.test
+CM=$(census); r1=$(rm_); r2=$(ld)
+ok "M1 two fixture accounts with each other's emails: retire, remove and load refused; nothing changed" "$(echo "$r1" | grep -q "not exactly a fixture id with its own assigned email" && echo "$r2" | grep -q "not exactly a fixture id" && [ "$(census)" = "$CM" ] && [ "$(q "select email from auth.users where id = 'de00000a-0000-4000-8000-0000000000da'")" = device.bravo@courtbook.test ]; echo $?)"
+mswap device.tmp@courtbook.test device.bravo@courtbook.test; mswap device.alpha@courtbook.test device.bravo@courtbook.test
+q "update auth.users set email = null where id = 'de00000c-0000-4000-8000-0000000000dc'" >/dev/null
+out=$(rm_); ok "M2 a fixture id with an empty email: refused" "$(echo "$out" | grep -q "not exactly a fixture id" && [ "$(census)" = "$CM" ]; echo $?)"
+q "update auth.users set email = 'device.charlie@courtbook.test' where id = 'de00000c-0000-4000-8000-0000000000dc'" >/dev/null
+q "insert into auth.users (id, email) values ('de00000f-0000-4000-8000-0000000000df', 'device.alpha2@courtbook.test')" >/dev/null
+out=$(rm_); ok "M3 an unknown id in the fixture namespace: refused" "$(echo "$out" | grep -q "not exactly a fixture id"; echo $?)"
+q "delete from auth.users where id = 'de00000f-0000-4000-8000-0000000000df'" >/dev/null
+js=$(node -e 'const s=require("fs").readFileSync(".github/scripts/device-fixtures/accounts.mjs","utf8"); for (const m of s.matchAll(/\["(de0000[0-9a-f-]+)", "([a-z.@]+)"\]/g)) console.log(m[1]+" "+m[2])')
+sqlist=$(psql -X -At -F ' ' -d $S -f .github/scripts/device-fixtures/fixture-ids.sql -c "select id, email from pg_temp.fx_accounts()" 2>/dev/null | grep '^de')
+ok "M4 accounts.mjs and fixture-ids.sql name the same five id/email pairs" "$( [ -n "$js" ] && [ "$js" = "$sqlist" ]; echo $?)"
+out=$(rm_); ok "M5 with the mapping put back: retire, wait, remove done" "$(echo "$out" | grep -q "remove: done"; echo $?)"
+
+# ---- B: a value naming a deleted fixture account in a table without a foreign key (what a write with an old token
+#      could leave if a path existed) is still a fixture row: check reports it and remove deletes it
+q "insert into push_events (profile_id, what) values ('de00000a-0000-4000-8000-0000000000da', 'notice')" >/dev/null
+out=$(run check); ok "B1 check reports the by-value row naming a deleted fixture account" "$(echo "$out" | grep -q "fixture rows (all tables): 1"; echo $?)"
+out=$(rm_); ok "B2 remove deletes it; every table exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
 
 lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'local-disposable'" -f "$FIXTURE_PATCHED/00-common.sql" 2>&1)
 ok "F21 the patched common file with the LOCAL mark on a database that is not courtbook_api: refused (local rule unchanged)" "$(echo "$lc" | grep -q "refusing"; echo $?)"

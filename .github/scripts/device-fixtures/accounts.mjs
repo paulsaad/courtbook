@@ -2,6 +2,8 @@
 //   node accounts.mjs identity   positive proof that the database, the API address and the service key are ALL the
 //                                 staging project pwznauyioqykdwodwpvx, and that the database and the API are the same
 //                                 project (one existing account read from the database must come back from the API)
+//   node accounts.mjs tokenlife  sign in one not-yet-retired fixture account (its password; STAGING_ANON_KEY) and
+//                                 refuse if staging's access tokens live longer than fixture-ids.sql allows (3600 s)
 //   node accounts.mjs ensure     the five fixture accounts, as staging email/password accounts with their fixed ids
 //                                 (Supabase Auth admin API, email confirmed, no email or SMS sent, no phone)
 // The password is the GitHub secret STAGING_DEVICE_PASSWORD (Paul sets it); it is never printed.
@@ -27,7 +29,7 @@ const die = (m) => {
 };
 const { DB, STAGING_SUPABASE_URL: URL_, STAGING_SERVICE_ROLE_KEY: KEY, STAGING_DEVICE_PASSWORD: PASSWORD } = process.env;
 const mode = process.argv[2];
-if (!["identity", "ensure"].includes(mode)) die("mode must be identity or ensure.");
+if (!["identity", "ensure", "tokenlife"].includes(mode)) die("mode must be identity, ensure or tokenlife.");
 for (const [k, v] of Object.entries({ DB, STAGING_SUPABASE_URL: URL_, STAGING_SERVICE_ROLE_KEY: KEY })) if (!v) die(`${k} is not set.`);
 if ((DB + URL_ + KEY).includes(LIVE_REF)) die("a setting mentions the LIVE project.");
 
@@ -96,7 +98,7 @@ if (mode === "ensure") {
     const exists = !!row(id);
     changed = true;
     const r = exists
-      ? await call("PUT", `/${id}`, { email, password: PASSWORD, email_confirm: true })
+      ? await call("PUT", `/${id}`, { email, password: PASSWORD, email_confirm: true, ban_duration: "none" })
       : await call("POST", "", { id, email, password: PASSWORD, email_confirm: true });
     if (!r.ok) {
       // Each call is separate, so an answer can be lost after Supabase made the change. A create is one call (email and
@@ -114,3 +116,21 @@ if (mode === "ensure") {
   console.log("fixture accounts ready: 5 email/password accounts (password from STAGING_DEVICE_PASSWORD, not printed)");
 }
 // The accounts are deleted by remove itself, in the same database transaction as their data (end-remove.sql).
+
+if (mode === "tokenlife") {
+  const TOKEN_MAX_SECONDS = 3600;   // = fixture-ids.sql pg_temp.fx_token_wait() minus its 300 s margin
+  const ANON = process.env.STAGING_ANON_KEY;
+  if (!PASSWORD || !ANON) die("tokenlife needs STAGING_DEVICE_PASSWORD and STAGING_ANON_KEY.");
+  const who = ACCOUNTS.find(([id]) => sqlf("select (banned_until is null or banned_until < now() + interval '99 years')::text from auth.users where id = :'v0'::uuid", id) === "true");
+  if (!who) { console.log("token life: no fixture account left to sign in (all retired or none)"); process.exit(0); }
+  let r;
+  try {
+    r = await fetch(`${base}/auth/v1/token?grant_type=password`, { method: "POST",
+      headers: { apikey: ANON.trim(), "content-type": "application/json" }, body: JSON.stringify({ email: who[1], password: PASSWORD }) });
+  } catch { die("the staging API did not answer the sign-in."); }
+  if (!r.ok) die(`signing in ${who[1]} to measure the token life failed (HTTP ${r.status}).`);
+  const life = Number((await r.json()).expires_in);
+  if (!Number.isFinite(life) || life <= 0) die("the sign-in answer has no token life.");
+  if (life > TOKEN_MAX_SECONDS) die(`staging access tokens live ${life} s, longer than the ${TOKEN_MAX_SECONDS} s the remove wait allows.`);
+  console.log(`token life on staging: ${life} s (at most ${TOKEN_MAX_SECONDS} s allowed); the session just made is deleted by retire`);
+}

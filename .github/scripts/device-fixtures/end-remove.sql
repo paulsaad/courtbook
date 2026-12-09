@@ -11,19 +11,14 @@ do $$ begin
   if exists (select 1 from fx_row where tbl not in ('auth.users'::regclass, 'public.profiles'::regclass)) then
     raise exception 'refusing: fixture rows remain outside the accounts';
   end if;
-  -- only the five known accounts, with their staging emails (or none, if a create stopped part way)
-  if exists (select 1 from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_'
-               and coalesce(lower(email), '') not in ('', 'device.alpha@courtbook.test', 'device.bravo@courtbook.test',
-                 'device.charlie@courtbook.test', 'device.staff@courtbook.test', 'device.admin@courtbook.test')) then
-    raise exception 'refusing: an account in the fixture namespace has an email that is not a fixture email';
-  end if;
+  perform pg_temp.fx_mapping_check('before deleting the accounts');
   -- files are not rows: a fixture account must own none (photo uploads are paused; checked, not assumed)
   if to_regclass('storage.objects') is not null and exists (
        select 1 from storage.objects o where coalesce(to_jsonb(o) ->> 'owner_id', to_jsonb(o) ->> 'owner', '') like 'de00000_-0000-4000-8000-0000000000d_') then
     raise exception 'refusing: a fixture account owns stored files';
   end if;
 end $$;
-delete from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_'
+delete from auth.users where id in (select id from pg_temp.fx_accounts())
   and id::text in (select key from fx_row where tbl = 'auth.users'::regclass);
 -- nothing of the fixtures is left, and every real row is exactly as before
 select pg_temp.fx_build();
