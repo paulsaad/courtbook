@@ -116,13 +116,15 @@ begin
     'recent', (select coalesce(jsonb_agg(t.e order by t.at desc), '[]'::jsonb) from (
                  select u.e, u.at from (
                    select jsonb_build_object('booking_id', x.id, 'event', 'booked', 'at', x.created_at, 'start_at', x.start_at,
-                                             'court', k.name, 'source', x.source, 'status', x.status) as e, x.created_at as at
-                     from bookings x join courts k on k.id = x.court_id
+                                             'court', k.name, 'source', x.source, 'status', x.status,
+                                             'customer', coalesce(p.name, x.guest_name)) as e, x.created_at as at
+                     from bookings x join courts k on k.id = x.court_id left join profiles p on p.id = x.player_id
                     where x.club_id = p_club and x.created_at > v_now - interval '2 days' and x.status <> 'expired'
                    union all
                    select jsonb_build_object('booking_id', x.id, 'event', 'cancelled', 'at', x.cancelled_at, 'start_at', x.start_at,
-                                             'court', k.name, 'source', x.source, 'status', x.status), x.cancelled_at
-                     from bookings x join courts k on k.id = x.court_id
+                                             'court', k.name, 'source', x.source, 'status', x.status,
+                                             'customer', coalesce(p.name, x.guest_name)), x.cancelled_at
+                     from bookings x join courts k on k.id = x.court_id left join profiles p on p.id = x.player_id
                     where x.club_id = p_club and x.cancelled_at > v_now - interval '2 days') u
                  order by u.at desc limit 12) t));
   -- money: manager (today) and owner; from the ledger only

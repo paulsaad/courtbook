@@ -1,11 +1,30 @@
 "use client";
-import { useActionState } from "react";
+import { createContext, useActionState, useContext, useState, type ReactNode } from "react";
 import { openDrawer, recordPayment, type RecordState } from "./actions";
+
+/** The last confirmation stays visible above the list: a booking that is fully paid leaves the list (and its form
+ * with it), so a message kept only inside the form would vanish with the row. */
+const Recorded = createContext<(m: string) => void>(() => {});
+export function RecordedNotice({ children }: { children: ReactNode }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  return (
+    <Recorded.Provider value={setMsg}>
+      {msg && <p role="status" className="mb-3 rounded-lg bg-turf/10 px-3 py-2 text-sm text-turf">{msg}</p>}
+      {children}
+    </Recorded.Provider>
+  );
+}
 
 /** One payment form per booking. Its request id is made by the server when the form is drawn (stable through
  * hydration): sending the same form twice records once. */
 export function RecordPayment({ slug, booking, outstandingCents, label, request }: { slug: string; booking: string; outstandingCents: number; label: string; request: string }) {
-  const [state, action, pending] = useActionState<RecordState, FormData>(recordPayment, null);
+  const tell = useContext(Recorded);
+  // told from inside the action, not from an effect: a fully paid row is removed in the same render as its answer
+  const [state, action, pending] = useActionState<RecordState, FormData>(async (prev, fd) => {
+    const r = await recordPayment(prev, fd);
+    if (r?.ok) tell(`${label}: ${r.ok}`);
+    return r;
+  }, null);
   return (
     <form action={action} className="flex flex-wrap items-center gap-2" aria-label={`Record a payment for ${label}`}>
       <input type="hidden" name="slug" value={slug} />
@@ -19,7 +38,6 @@ export function RecordPayment({ slug, booking, outstandingCents, label, request 
         <option value="cash">Cash</option><option value="card">Card</option>
       </select>
       <button disabled={pending} className="h-10 rounded-lg bg-turf px-3 text-sm font-semibold text-white disabled:opacity-60">{pending ? "Recording…" : "Record"}</button>
-      {state?.ok && <p role="status" className="w-full text-sm text-turf">{state.ok}</p>}
       {state?.error && <p role="alert" className={`w-full text-sm ${state.uncertain ? "text-sand-deep" : "text-danger"}`}>{state.error}</p>}
     </form>
   );

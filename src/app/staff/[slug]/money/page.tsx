@@ -3,7 +3,7 @@ import Link from "next/link";
 import PortalShell, { Card, Empty, Problem, Stat } from "@/components/club/PortalShell";
 import { can, money, portalContext } from "@/lib/club/portal";
 import { hhmm, prettyDate, shiftDate, todayIn } from "@/lib/time";
-import { OpenDrawer, RecordPayment } from "./RecordForms";
+import { OpenDrawer, RecordedNotice, RecordPayment } from "./RecordForms";
 
 type Row = { booking_id: string; court: string; start_at: string; end_at: string; status: string; source: string; customer: string | null;
   phone: string | null; price_cents: number; due_cents: number; paid_cents: number; refunded_cents: number; outstanding_cents: number;
@@ -49,6 +49,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
           </Card>
 
           <Card title={`Still owed (${owing.length})`} aside={<span className="text-muted">record what the customer pays</span>}>
+            <RecordedNotice>
             {owing.length === 0 ? <Empty title="Nothing owed for this day">Every booking that owes something here has been paid, or there are no bookings.</Empty> : (
               <ul className="divide-y divide-grid">
                 {owing.map((x) => (
@@ -65,6 +66,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
                 ))}
               </ul>
             )}
+            </RecordedNotice>
           </Card>
 
           <Card title="All bookings this day">

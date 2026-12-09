@@ -8,7 +8,7 @@ type Overview = {
   courts_active: number; free_now: number; occupied_now: number; closed_now: number; closures_today: number; upcoming_7d: number;
   today: { confirmed: number; walk_ins: number; app: number; being_paid: number; cancelled: number; no_shows: number; still_to_come: number };
   occupancy_today: { booked_min: number; available_min: number; ratio: number | null };
-  recent: { booking_id: string; event: "booked" | "cancelled"; at: string; start_at: string; court: string; source: string; status: string }[];
+  recent: { booking_id: string; event: "booked" | "cancelled"; at: string; start_at: string; court: string; source: string; status: string; customer: string | null }[];
   money: { state: "not_permitted" | "not_recorded" | "recorded"; cash_cents?: number; card_cents?: number; refunded_cents?: number; outstanding_today_cents?: number };
 };
 
@@ -30,9 +30,11 @@ export default async function OverviewPage({ params }: { params: Promise<{ slug:
       {error || !o ? <Problem what="the overview" /> : (
         <div className="space-y-5">
           <section aria-label="Courts right now" className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label="Courts free now" value={`${o.free_now} of ${o.courts_active}`} tone="good" note={o.is_open_now ? "not booked, not closed" : "the club is closed now"} />
+            {o.is_open_now
+              ? <Stat label="Courts free now" value={`${o.free_now} of ${o.courts_active}`} tone="good" note="not booked, not closed" />
+              : <Stat label="Courts free now" value="Club closed" note={`outside opening hours · ${o.courts_active} court${o.courts_active === 1 ? "" : "s"}`} />}
             <Stat label="Being played now" value={o.occupied_now} note="confirmed bookings in progress" />
-            <Stat label="Closed now" value={o.closed_now} tone={o.closed_now ? "warn" : "plain"} note={`${o.closures_today} closure${o.closures_today === 1 ? "" : "s"} today`} />
+            <Stat label="Courts under a closure now" value={o.closed_now} tone={o.closed_now ? "warn" : "plain"} note={`${o.closures_today} closure${o.closures_today === 1 ? "" : "s"} today`} />
             <Stat label="Booked today" value={pct(o.occupancy_today.ratio)} note={`${Math.round(o.occupancy_today.booked_min / 60)} of ${Math.round(o.occupancy_today.available_min / 60)} court hours`} />
           </section>
 
@@ -79,9 +81,10 @@ export default async function OverviewPage({ params }: { params: Promise<{ slug:
                     <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${r.event === "cancelled" ? "bg-cedar-soft text-cedar" : "bg-turf-soft text-turf"}`}>
                       {r.event === "cancelled" ? "Cancelled" : r.source === "staff" ? "Walk-in" : "App booking"}
                     </span>
-                    <span className="font-medium">{r.court}</span>
+                    <span className="font-medium">{r.customer ?? "Unnamed"}</span>
+                    <span>{r.court}</span>
                     <span className="text-muted">{prettyDate(bookingDate(r.start_at, o.timezone))} {hhmm(r.start_at, o.timezone)}</span>
-                    <span className="ml-auto text-xs text-muted">{hhmm(r.at, o.timezone)}</span>
+                    <span className="ml-auto text-xs text-muted">{r.event === "cancelled" ? "cancelled" : "made"}{bookingDate(r.at, o.timezone) === bookingDate(o.as_of, o.timezone) ? "" : ` ${prettyDate(bookingDate(r.at, o.timezone))}`} {hhmm(r.at, o.timezone)}</span>
                   </li>
                 ))}
               </ul>
