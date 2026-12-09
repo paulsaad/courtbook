@@ -38,6 +38,8 @@ jobs:
         run: python3 .github/tests/backup-compare.py
       - name: Which staging-db steps each action runs (apply also runs api, smoke, cancel)
         run: python3 .github/tests/staging-verify-steps.py
+      - name: Staging backup proof over HTTP (redirected log downloads never carry the token; auth failures one line)
+        run: python3 .github/tests/staging-backup-proof-http.py
       - name: Which EAS environment, database and switches each app gets; nothing changed when refused
         run: bash .github/scripts/eas-app-env.test.sh
       - name: An iOS pilot build needs valid App Store signing credentials (mocked answers)
