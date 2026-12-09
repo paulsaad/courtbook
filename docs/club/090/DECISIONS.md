@@ -1,0 +1,19 @@
+# MatchSlot 0.9.0 — club workspace: decisions for Paul
+
+Nothing below is decided. The drafts implement the RECOMMENDED answer so it can be tried on the local copy; each one
+is one line to change. None of this reaches staging or live until you approve it and authorize the migration.
+
+| # | Question | Recommended | If you choose otherwise |
+|---|---|---|---|
+| D-R1 | Three club roles: owner, manager, receptionist (PERMISSIONS.md)? | Yes, as in the table | Two roles (owner, staff) = today's 0.8.0 behaviour; drop 0140 |
+| RM0 | Does the pilot club record desk payments in MatchSlot at all? | Yes, optional: the club can keep using its own till; nothing breaks if no payment is ever recorded (overview says "not recorded") | No: hide the Money section; 0141 not applied |
+| RM6 | A booking cancelled INSIDE the cut-off: does it still owe the court price? | Yes (owes; the desk can waive it as owner) | Owes nothing: one line in `booking_money` |
+| RM7 | A no-show owes the court price? | Yes | Owes nothing |
+| RM5 | A receptionist may undo their own payment within 24 h while their drawer is open; anything else goes to the owner | Yes | Owner only, always |
+| RM9 | Closing a drawer with a difference needs a note | Yes | No note |
+| D-A1 | Platform admin passes club gates for changes (audited) | Keep for the pilot (support), review before a second club | Reads only for admin |
+| D-P1 | Receptionists see customer phone numbers (Customers, Money) | Yes (they call no-shows) | Managers and owners only |
+| D-M1 | Managers see money for yesterday and today only; owners 93 days | Yes | Managers see the full period |
+
+RM1–RM4, RM8, RM10 are unchanged from PR #287 (USD only, no conversion, partial payments, no overpayment, refunds by
+the owner, a price change moves the amount owed).

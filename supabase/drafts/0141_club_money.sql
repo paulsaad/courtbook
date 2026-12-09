@@ -225,9 +225,10 @@ language plpgsql stable security definer set search_path = public as $$
 declare tz text; r int;
 begin
   r := club_rank(p_club);
-  if not (r >= 3 or is_admin() or (r = 2 and p_from >= current_date - 1)) then raise exception 'forbidden'; end if;   -- managers: today and yesterday
-  if p_to < p_from or p_to - p_from > 92 then raise exception 'bad_range'; end if;
   select timezone into tz from clubs where id = p_club;
+  -- managers: today and yesterday IN THE CLUB'S ZONE (current_date is the server's UTC date: wrong around midnight)
+  if not (r >= 3 or is_admin() or (r = 2 and p_from >= (now() at time zone tz)::date - 1)) then raise exception 'forbidden'; end if;
+  if p_to < p_from or p_to - p_from > 92 then raise exception 'bad_range'; end if;
   return query
   with days as (select g::date as dy, (g::date::timestamp at time zone tz) t0, ((g::date + 1)::timestamp at time zone tz) t1 from generate_series(p_from, p_to, interval '1 day') g),
   bk as (select b.*, m.due_cents, m.outstanding_cents ow from bookings b cross join lateral booking_money(b.id) m where b.club_id = p_club)

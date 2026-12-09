@@ -1,0 +1,69 @@
+# MatchSlot 0.9.0 — club workspace: database contracts for the app (Aux)
+
+Status: DRAFT. Nothing here is applied anywhere. Source: `supabase/drafts/0140_club_roles.sql`,
+`0141_club_money.sql`, `0142_club_portal_reads.sql` (branch `club/090-portal`). The website (`src/app/staff/[slug]/*`)
+uses exactly these calls; the app should use the same ones so both show the same numbers.
+
+Samples: `supabase/tests/club090/contracts/*.json` are the REAL answers of these functions on the synthetic club090
+fixture, as each role (made by `supabase/tests/club090/contracts.sh`). Values move with the clock; **the keys, types and
+refusals are the contract.** Every jsonb answer carries `"v": 1`; a breaking change bumps it.
+
+## Common rules
+
+- Call through PostgREST RPC as the signed-in user (`authenticated`). `anon` has no execute grant on any of them.
+- A club the caller is not a member of answers `forbidden` — the same answer as "member, but rank too low". The app must
+  not distinguish "doesn't exist" from "not yours".
+- Platform admin (`is_admin()`) passes the club gates (reads, and changes written to the club access log) but is NOT a
+  club member: `my_clubs()` lists nothing for an admin, overview money is `not_permitted`, and the website shows the
+  not-found page under `/staff/<slug>`. Whether admins keep the change path is decision D-A1 (DECISIONS.md).
+- Times are `timestamptz` (UTC on the wire); days (`day`, `from`, `to`) are the CLUB's local date. Show times in the
+  club's `timezone` (from `my_clubs`/`club_overview`), never the phone's.
+- Money is integer cents, USD only (`currency: "USD"`). Minutes (`*_min`) are numerics and may carry `.0`.
+- Ratios (`occupancy`, `ratio`) are 0–1 with 4 decimals, or `null` when nothing was open.
+
+## Roles (draft 0140)
+
+| rank | role | |
+|---|---|---|
+| 3 | owner | everything, incl. money history, refunds and adjustments, team |
+| 2 | manager | club set-up, reports, money for today and yesterday (club days) |
+| 1 | receptionist | calendar, walk-ins, bookings, customers, recording payments into their own drawer |
+
+## Reads
+
+| Function | Min rank | Answer | Sample |
+|---|---|---|---|
+| `my_clubs()` | — | rows `{club_id, slug, name, role, rank, timezone, payment_mode, published, is_demo}`; `[]` for a player | `my_clubs.*` |
+| `club_overview(p_club, p_day default club today)` | 1 | jsonb: `today{confirmed, still_to_come, walk_ins, app, being_paid, cancelled, no_shows}`, `free_now`, `occupied_now`, `closed_now`, `closures_today`, `courts_active`, `is_open_now`, `open_time`, `close_time`, `occupancy_today{booked_min, available_min, ratio}`, `upcoming_7d`, `recent[≤12]{event: booked\|cancelled, at, start_at, court, customer, source, status, booking_id}`, `money` | `club_overview.*` |
+| — `money` (inside overview) | — | `{state: "not_permitted"}` for rank 1; `{state: "not_recorded"}` when the club has never recorded a payment; else `{state: "recorded", currency, cash_cents, card_cents, outstanding_today_cents, refunded_cents}` | |
+| `club_usage_report(p_club, p_from, p_to, p_court?, p_sport?)` | 2 | jsonb `{from, to, today, totals{bookings, app, walk_ins, cancelled, no_shows, booked_min, available_min, closed_min, occupancy}, days[]{day, ahead, …}, courts[], sports[], hours[]{hour, booked_min, available_min, occupancy}}`; range ≤ 93 days else `range_too_long`; `bad_range` if `p_to < p_from` | `club_usage_report.*` |
+| `club_customers(p_club, p_search?, p_limit 50)` | 1 | rows `{customer_key, kind: player\|guest, name, phone, bookings, upcoming, cancelled, no_shows, booked_min, last_visit, next_visit}` — only people who booked at THIS club | `club_customers.*` |
+| `club_money_day(p_club, p_day)` | 1 | rows per booking that day `{booking_id, court, start_at, end_at, status, source, customer, phone, played, price_cents, due_cents, paid_cents, refunded_cents, outstanding_cents, refund_due_cents, paid_online}` | `club_money_day.*` |
+| `my_cash_session(p_club)` | 1 | `[]` or one row `{session_id, opened_at, float_cents, cash_in_cents}` — the caller's own open drawer | `my_cash_session.*` |
+| `club_period_report(p_club, p_from, p_to)` | owner: 93 days; manager: club yesterday and today only | rows per club day `{day, bookings_made, bookings_played, completed, no_shows, cancelled, court_revenue_cents, cash_received_cents, other_received_cents, online_received_cents, refunds_at_club_cents, refunds_online_cents, adjustments_cents, outstanding_cents, platform_fee_cents, settled_cents}` | `club_period_report.*` |
+
+"Owes" (`due_cents`) = the court price for a booking that is played, a no-show, or cancelled inside the cut-off
+(RM6, RM7 — open for Paul); a booking cancelled before the cut-off, or by the club/platform, owes 0.
+
+## Changes
+
+| Function | Min rank | Answer / refusals |
+|---|---|---|
+| `open_cash_session(p_club, p_float_cents)` | 1 | session id; `session_already_open`, `bad_amount` |
+| `record_reception_payment(p_booking, p_amount_cents, p_method cash\|card, p_request uuid)` | 1 | `{entry_id, outstanding_cents, replayed}`. **Idempotent by `p_request`**: the same request id again returns the first answer with `replayed: true` and adds nothing; the same id with a different amount/method → `request_conflict`. Refusals: `more_than_owed` (also when nothing is owed), `paid_online`, `no_open_session` (cash only), `bad_amount`, `bad_method`, `request_required`, `forbidden`, `not_found` |
+| `void_reception_payment(p_entry, p_reason, p_request)` | 1, own entry | `not_your_entry`, `too_late_ask_owner` (> 24 h), `session_closed_ask_owner`, `already_voided`, `reason_required`, `refunded_ask_owner` |
+| `owner_money_entry(p_booking, p_kind, p_amount_cents, p_method, p_reason, p_request)` | 3 | `more_than_refund_due`, `bad_kind`, `reason_required` |
+| `close_cash_session(p_session, p_counted_cents, p_note)` | 1, own | `session_closed`, `note_required` (counted ≠ expected) |
+
+App rules:
+1. Make the request id ONCE when the payment sheet opens (not per tap) and keep it until the answer arrives. A lost
+   answer → send the SAME id again; `replayed: true` means "it was recorded the first time".
+2. Never show a payment as recorded until the database answered. No local optimistic ledger.
+3. After any change, re-read `club_money_day` (the website does the same); don't patch numbers locally.
+4. Recording a payment never charges a card and never starts an online payment. Online payments stay OFF.
+
+## What the app must not do
+
+- Compute occupancy, totals or "owes" itself — read them.
+- Call 0.8.0 desk functions with a club id taken from a URL/deep link without first checking `my_clubs()`.
+- Show `club_money_day.phone` outside the club workspace or cache it beyond the session.

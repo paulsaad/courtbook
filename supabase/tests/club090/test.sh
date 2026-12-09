@@ -22,6 +22,7 @@ case "${CONTROL:-}" in
   nogate)   q "create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as \$\$ select true \$\$" >/dev/null; echo "CONTROL nogate: every member passes every gate" ;;
   blockfree) q "$(sed -n '/^create or replace function club_court_days/,/^\$\$;/p' supabase/drafts/0142_club_portal_reads.sql | sed 's/coalesce((select sum(range_minutes(b.period \* d.open_r)) from blocks b where b.court_id = k.id and b.period \&\& d.open_r), 0)/0::numeric/')" >/dev/null; echo "CONTROL blockfree: closures not taken off the available time" ;;
   cancelcount) q "$(sed -n '/^create or replace function club_court_days/,/^\$\$;/p' supabase/drafts/0142_club_portal_reads.sql | sed "s/x.status in ('confirmed', 'no_show')), 0),/x.status in ('confirmed', 'no_show', 'cancelled')), 0),/")" >/dev/null; echo "CONTROL cancelcount: cancelled bookings counted as booked time" ;;
+  utcday) q "$(sed -n '/^create or replace function club_period_report/,/^\$\$;/p' supabase/drafts/0141_club_money.sql | sed 's/p_from >= (now() at time zone tz)::date - 1/p_from >= current_date - 1/')" >/dev/null; echo "CONTROL utcday: the manager window counted in the server's UTC date" ;;
   *) echo "unknown CONTROL"; exit 2 ;;
 esac
 
@@ -92,6 +93,16 @@ expect "P9 my_clubs: the manager sees both clubs with each role; the receptionis
 expect "P10 platform admin (not a member): operational overview yes (audited admin path), money not permitted" "$(as $ADM "select club_overview('$CED')->'money'->>'state'")" "not_permitted"
 expect "P11 a new club with no courts: the overview answers with zeros, occupancy not defined (null), never an error" "$(as $OWN "select (r->>'courts_active') || '/' || coalesce(r->'occupancy_today'->>'ratio', 'null') || '/' || (r->'today'->>'confirmed') from (select club_overview('$NEW')) t(r)")" "0/null/0"
 expect "P12 the overview of the busy club is internally consistent (free + closed + occupied = active)" "$(as $MAN "select ((r->>'free_now')::int + (r->>'closed_now')::int + (r->>'occupied_now')::int = (r->>'courts_active')::int)::text from (select club_overview('$CED')) t(r)")" "true"
+
+echo "== the manager's two-day money window is counted in the CLUB's days, not the server's (UTC) date"
+# a zone whose date differs from the UTC date right now: ahead of UTC late in the UTC day, behind it early in the day
+Z=$(q "select case when extract(hour from now() at time zone 'UTC') >= 12 then 'Etc/GMT-14' else 'Etc/GMT+12' end")
+q "update clubs set timezone = '$Z' where id = '$CED'" >/dev/null
+CD="(now() at time zone '$Z')::date"
+expect "P4z club date differs from the UTC date in $Z" "$(q "select $CD <> (now() at time zone 'UTC')::date")" "t"
+expect "P4z manager: club yesterday..today allowed (2 days)" "$(as $MAN "select count(*) from club_period_report('$CED', $CD - 1, $CD)")" "2"
+expect "P4z manager: the club's day before yesterday refused" "$(as $MAN "select count(*) from club_period_report('$CED', $CD - 2, $CD)")" "ERR forbidden"
+q "update clubs set timezone = 'Asia/Beirut' where id = '$CED'" >/dev/null
 
 echo; echo "$n checks, $fails failed"
 [ $fails = 0 ] && echo "CLUB090 READS: PASS" || echo "CLUB090 READS: FAIL"; exit $([ $fails = 0 ] && echo 0 || echo 1)
