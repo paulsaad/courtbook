@@ -135,6 +135,25 @@ unchanged. Stop if the API answers anything but merged, or the tree differs: not
 Stop if: the run fails, any difference is reported, there is no Kept line, or the sha256 differs. Nothing on staging
 changed.
 
+**Row 0, attempt 1 (9 Dec, run 48269530981, #23): failed safely, nothing kept.** Dump and restore succeeded; 173
+checks, one different: `data public.deletion_worker` (row count equal). Likely cause, accepted by the reviewer: the
+deletion worker's heartbeat (`record_deletion_worker_run`, scheduled at :07 :22 :37 :52 by `vercel.json`) was written at
+the 09:22 tick, after the dump's snapshot and before the source fingerprint (data dump 09:22:02–09:22:32, fingerprint
+09:22:32–09:22:52). `KEEP_STAGING` was `no`. **The strict verification stays unchanged.**
+
+**Row 0, retry (Paul):** start the run just after a worker tick, at :23–:25 (or :08–:10, :38–:40, :53–:55), so the
+~3-minute dump and the fingerprint finish before the next tick; nobody uses staging (website or apps) during the run;
+keep_staging ticked. In the first step's log ("Run actions/checkout", its env block) `KEEP_STAGING: yes` must show; if
+it shows `no`, cancel the run (nothing is changed). `ops/080-staging-preflight` still `5a637985`, `db-backup.yml` blob
+`9278d319` (rechecked 9 Dec). If it fails the same way, stop and report; no change to the checks.
+
+**Follow-ups (recorded, not authorized; separate from 0.8.0):**
+- F-BK1 snapshot-consistent backup verification: compute the source fingerprint from the same database snapshot as
+  the dump (e.g. an exported snapshot used by both), so writes during a backup can never cause a false difference and
+  no mixture of states is ever accepted. The reviewer rejected the before/after acceptance proposal.
+- F-BK2 input visibility: a `run-name` showing source and keep_staging, and an early log line, so a run that will not
+  keep anything is visible before it starts.
+
 **Row 0b, release preflight (Paul; read only; within 12 h of row 0 and right before row 1):**
 1. GitHub → Actions → **Staging database** → **Run workflow** → *Use workflow from* **`int/pilot-26nov-staging`** →
    action **`rel080_preflight`** → evidence **`<run number> <sha256>`** (one space) → every other input empty or at its
