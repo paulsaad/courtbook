@@ -8,7 +8,10 @@ declare
   n int; r record;
   procedure_ok text[] := '{}';
 begin
-  if current_setting('courtbook.fixture_target', true) is distinct from 'local-disposable' then raise exception 'refusing: not the local disposable database'; end if;
+  if current_setting('courtbook.fixture_target', true) is distinct from 'local-disposable'
+     and not (current_setting('courtbook.fixture_target', true) = 'staging-reviewed' and to_regclass('staging_meta.applied') is not null) then
+    raise exception 'refusing: not the local disposable database nor the reviewed staging workflow';
+  end if;
   if 'booking' = any(s) then
     select count(*) filter (where status = 'confirmed' and start_at > now()) as up, count(*) filter (where status = 'confirmed' and end_at < now()) as past, count(*) filter (where status = 'cancelled') as cxl
       into r from bookings where client_token::text like 'de00b00_%' or id = 'de00b003-0000-4000-8000-00000000b003';

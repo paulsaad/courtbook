@@ -4,24 +4,33 @@
 -- applying any of this to staging is a separate step that needs Paul's explicit authorization (README.md).
 \set ON_ERROR_STOP 1
 do $$ begin
-  if current_setting('courtbook.fixture_target', true) is distinct from 'local-disposable' or current_database() <> 'courtbook_api' then
-    raise exception 'refusing: device states load only into the disposable local database (courtbook_api via load.sh)';
+  if current_setting('courtbook.fixture_target', true) = 'local-disposable' and current_database() = 'courtbook_api' then
+    null;   -- the local loader (load.sh), unchanged
+  elsif current_setting('courtbook.fixture_target', true) = 'staging-reviewed'
+        and current_setting('courtbook.fixture_authorized', true) = 'load device fixtures on staging'
+        and to_regclass('staging_meta.applied') is not null and current_database() <> 'courtbook_api' then
+    null;   -- Main's reviewed staging workflow (#378): identity, guard, isolation and the five email accounts are its own
+  else
+    raise exception 'refusing: device states load only into the disposable local database (courtbook_api via load.sh), or into staging through the reviewed workflow';
   end if;
 end $$;
 -- DA = device A (Galaxy A17), DB = device B (iPhone 11), DC = a third account for switching, DS = club staff, DE = admin
-insert into auth.users (id, phone) values
+-- LOCAL only: on staging the five accounts are staging email/password accounts made through Supabase Auth (#378)
+insert into auth.users (id, phone) select v.id::uuid, v.phone from (values
   ('de00000a-0000-4000-8000-0000000000da', '+96171990001'),
   ('de00000b-0000-4000-8000-0000000000db', '+96171990002'),
   ('de00000c-0000-4000-8000-0000000000dc', '+96171990003'),
   ('de00000d-0000-4000-8000-0000000000dd', '+96171990009'),
-  ('de00000e-0000-4000-8000-0000000000de', '+96171990010')
+  ('de00000e-0000-4000-8000-0000000000de', '+96171990010')) v(id, phone)
+ where current_setting('courtbook.fixture_target', true) = 'local-disposable'
 on conflict (id) do nothing;
 update profiles set name = case id
     when 'de00000a-0000-4000-8000-0000000000da' then 'Device Alpha' when 'de00000b-0000-4000-8000-0000000000db' then 'Device Bravo'
     when 'de00000c-0000-4000-8000-0000000000dc' then 'Device Charlie' when 'de00000e-0000-4000-8000-0000000000de' then 'Device Admin' else 'Device Staff' end,
   rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app', level = 'intermediate', sports = '{padel,tennis}'
  where id::text like 'de00000_-0000-4000-8000-0000000000d_';
-update profiles set roles = '{player,admin}' where id = 'de00000e-0000-4000-8000-0000000000de';   -- records the completed refund (refund.sql)
+update profiles set roles = '{player,admin}' where id = 'de00000e-0000-4000-8000-0000000000de'
+   and current_setting('courtbook.fixture_target', true) = 'local-disposable';   -- never an admin on staging   -- records the completed refund (refund.sql)
 -- Main's 0133 (#357): online fees on a real club are refused while the legacy booking door is open; the release runs the
 -- reviewed switch first. On the LOCAL disposable database only (the loader's mark), the same switch is run here; on
 -- staging it is the release's step, never a fixture's (the fee club then fails loudly if it has not been run).
