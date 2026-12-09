@@ -266,7 +266,14 @@ run log: `demo clubs: … (at_desk)`), so the probes' simulated payment was refu
 draft **#390** (`fix/080-m1-0126-probe-setup` `e6dc94cd`): the probes make their own temporary demo club (Asia/Beirut,
 08:00–22:00, 60-minute grid, 14-day window), court, price rule, booking two days ahead at 10:00 local and payment; each setup
 step names its error; assertions unchanged; cases 56/56 incl. staging-like settings (at the desk, limited hours, short
-window, UTC+14, hidden demo clubs, blocked courts). Not authorized: merging #390, a verification retry, 0127.
+window, UTC+14, hidden demo clubs, blocked courts). **M5 — #390 merged (9 Dec, Paul authorized; reviewer accepted
+`e6dc94cd`):** gates passed (head `e6dc94cd`, tree `bbad4624`, clean, all checks success, Vercel skipped, int `8bb968f8` an
+ancestor, diff only `staging-db.yml`, `m1_0126_probes.sql`, the fixture and the cases test). Merged with the head pinned →
+int **`ed52e2a1`** (parents `8bb968f8` + `e6dc94cd`), tree `bbad4624` = reviewed head. Post-merge push CI: Workflow
+48354546944, Website 48354546517, Database 48354546235 (incl. 56/56) all success; both Vercel skipped, no deployment.
+`src`, `mobile`, `public`, `package.json`, `next.config.ts`, `vercel.json`, the 12 fingerprints and staged 0136 unchanged;
+staging-web `62c3fefb`, main `b3640276`, cand 7/8 unchanged; no staging-db run since #331. Next: `m1_0126_verify` retry from
+int `ed52e2a1` (same inputs). 0127 not authorized.
 
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
