@@ -239,7 +239,12 @@ move_price_plan push_category push_text`. Not run (after the postcheck): the beh
 (reviewer, confirmed by Main on a 0001–0126 scratch database): Q4's regex matched the string literal `'bookings'` in
 0124's `push_category` / `push_text` (CASE over the argument, no table read). Correction prepared in draft **#389**
 (`fix/080-m1-0126-q4-verify` `7a32d5a1`): Q4 corrected, `m1_0126_state.sql` V1–V5, action `m1_0126_verify` (phrase
-`verify 0126 m1 restrict on staging`; applies nothing; probes rolled back), cases 33/33. Not done and not authorized:
+`verify 0126 m1 restrict on staging`; applies nothing; probes rolled back), cases 33/33. **Revision 2 (`9a0bd4ac`,
+review of rev 1):** the probes make their own booking and paid payment of a temporary player and a temporary staff member
+(8 required rows: setup; owner 1/1; staff 0 booking and 0 payment through the tables; 1 through desk_bookings; paid
+through desk_payment_states; cancel not_found; row unchanged; no data = all STOP), with 8 negative controls; Q4 back to
+the original test, exempting only push_category(text) and push_text(text, boolean) by exact signature and 0124 body;
+V1 checks 0126 applied after 0125. Cases 43/43; CI all success (Workflow, Website, Database checks incl. the suite). Not done and not authorized:
 merging #389, the verification run. 0126 not re-applied, its file unchanged, no privilege or policy changed, the
 website not rolled back. **0127 (row 6) waits until `m1_0126_verify` passes.** Meanwhile on staging: staff and admins
 read bookings and payments only through the 0125 functions (Q1–Q3); My bookings shows a load error until 0127.
