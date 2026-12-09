@@ -1,13 +1,15 @@
 -- 0126 (M1 restrict) STATE verification: READ ONLY. Every row must be OK. Written 9 Dec after staging run #330 committed
 -- 0126 and stopped at postcheck Q4 (a false positive, corrected in m1_0126_postcheck.sql). It checks that the database is
 -- exactly what the reviewed migrations produce: the recorded migration, the objects 0126 changed and the two functions
--- Q4 now lists as literal-only. Expected source hashes are md5(prosrc), the function body as stored (independent of the
+-- Q4 exempts by exact signature and body. Expected source hashes are md5(prosrc), the function body as stored (independent of the
 -- PostgreSQL version), measured on a scratch database built from 0001-0126 (supabase/tests/m1/m1_0126_verify_cases.sh).
 -- Rows: item|detail|OK or STOP (run-check.sh status).
-select 'V1 0126 is recorded once, from int 7554922 (run #330), after 0125, and nothing later is recorded',
-  (select string_agg(name || '@' || coalesce(sha, '?'), ' ' order by name) from staging_meta.applied where name >= '0125'),
+select 'V1 0126 is recorded once, from int 7554922 (run #330), after 0125 (applied_at later than 0125''s), and nothing later is recorded',
+  (select string_agg(name || '@' || coalesce(sha, '?') || ' ' || to_char(applied_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'), '; ' order by name)
+     from staging_meta.applied where name >= '0125'),
   case when (select count(*) from staging_meta.applied where name = '0126_m1_restrict.sql' and sha = '7554922') = 1
-        and exists (select 1 from staging_meta.applied where name = '0125_m1_expand.sql')
+        and (select applied_at from staging_meta.applied where name = '0126_m1_restrict.sql')
+          > (select applied_at from staging_meta.applied where name = '0125_m1_expand.sql')
         and not exists (select 1 from staging_meta.applied where name > '0126_m1_restrict.sql') then 'OK' else 'STOP' end
 union all
 select 'V2 cancel_booking is 0126''s body, SECURITY DEFINER, search_path public; signed-in users may call it, visitors may not',
@@ -40,7 +42,7 @@ select 'V4 the three trigger guards: the reviewed bodies, SECURITY DEFINER, sear
         and (select count(*) from pg_proc where pronamespace = 'public'::regnamespace
                and proname in ('courts_keep_booked_active', 'reject_block_over_booking', 'reject_booking_over_block')) = 3 then 'OK' else 'STOP' end
 union all
-select 'V5 Q4''s literal-only functions are exactly 0124''s reviewed push_category and push_text: immutable SQL, a CASE over the argument',
+select 'V5 Q4''s two exempt functions are exactly 0124''s reviewed push_category and push_text: immutable SQL, a CASE over the argument',
   (select string_agg(p.oid::regprocedure::text || ' ' || left(md5(p.prosrc), 8) || ' ' || l.lanname || ' ' || p.provolatile::text, '; ' order by p.oid::regprocedure::text)
      from pg_proc p join pg_language l on l.oid = p.prolang
     where p.oid in ('public.push_category(text)'::regprocedure, 'public.push_text(text, boolean)'::regprocedure)),
