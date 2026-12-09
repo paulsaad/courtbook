@@ -32,7 +32,10 @@ insert into staging_meta.applied (name, sha, applied_at) values ('0125_m1_expand
 insert into auth.users (id, phone) values ('$PL', '+96171990101');
 update profiles set name = 'zz verify', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = '$PL';
 insert into bookings (id, club_id, court_id, player_id, start_at, end_at, status, source, created_by, price_usd, fee_usd)
-select '$BK', c.club_id, c.id, '$PL', date_trunc('hour', now()) + interval '2 days', date_trunc('hour', now()) + interval '2 days 1 hour',
+-- club-local 10:00 two days ahead (F-TW1): "now + 2 days" fell outside the club's hours late in the evening (SETUP FAILED
+-- from 23:00 Beirut, CI #393/#395 at 21:58 and 22:10 UTC)
+select '$BK', c.club_id, c.id, '$PL', ((now() at time zone 'Asia/Beirut')::date + 2 + time '10:00') at time zone 'Asia/Beirut',
+       ((now() at time zone 'Asia/Beirut')::date + 2 + time '11:00') at time zone 'Asia/Beirut',
        'confirmed', 'app', '$PL', 20, 1 from courts c where c.name = 'Padel 1';
 SQL
 
@@ -156,8 +159,8 @@ probes_pass "K2 the demo club open 18:00-20:00 only, 90-minute grid and bookings
 probes_pass "K3 the demo club books 1 day ahead at most, one upcoming booking at most" "update clubs set booking_window_days = 1, max_upcoming_bookings = 1 where slug = 'batroun';"
 probes_pass "K4 the demo club in another time zone (UTC+14)" "update clubs set timezone = 'Pacific/Kiritimati' where slug = 'batroun';"
 probes_pass "K5 demo clubs hidden (hide_demo_clubs)" "insert into app_settings (key, value) values ('hide_demo_clubs', 'true') on conflict (key) do update set value = 'true';"
-probes_pass "K6 every demo court blocked for 30 days (from day 3: the fixture booking is on day 2)" "insert into blocks (club_id, court_id, start_at, end_at, reason, created_by) select club_id, id, date_trunc('day', now()) + interval '3 days', date_trunc('day', now()) + interval '33 days', 'zz', '$PL' from courts;"
-probes_pass "K7 all of K1-K6 at once" "$AT_DESK update clubs set open_time = '18:00', close_time = '20:00', slot_minutes = 90, min_booking_minutes = 90, max_booking_minutes = 90, booking_window_days = 1, max_upcoming_bookings = 1, timezone = 'Pacific/Kiritimati' where slug = 'batroun'; insert into app_settings (key, value) values ('hide_demo_clubs', 'true') on conflict (key) do update set value = 'true'; insert into blocks (club_id, court_id, start_at, end_at, reason, created_by) select club_id, id, date_trunc('day', now()) + interval '3 days', date_trunc('day', now()) + interval '33 days', 'zz', '$PL' from courts;"
+probes_pass "K6 every demo court blocked for 30 days (from club day 3: the fixture booking is on club day 2)" "insert into blocks (club_id, court_id, start_at, end_at, reason, created_by) select club_id, id, ((now() at time zone 'Asia/Beirut')::date + 3)::timestamp at time zone 'Asia/Beirut', ((now() at time zone 'Asia/Beirut')::date + 33)::timestamp at time zone 'Asia/Beirut', 'zz', '$PL' from courts;"
+probes_pass "K7 all of K1-K6 at once" "$AT_DESK update clubs set open_time = '18:00', close_time = '20:00', slot_minutes = 90, min_booking_minutes = 90, max_booking_minutes = 90, booking_window_days = 1, max_upcoming_bookings = 1, timezone = 'Pacific/Kiritimati' where slug = 'batroun'; insert into app_settings (key, value) values ('hide_demo_clubs', 'true') on conflict (key) do update set value = 'true'; insert into blocks (club_id, court_id, start_at, end_at, reason, created_by) select club_id, id, ((now() at time zone 'Asia/Beirut')::date + 3)::timestamp at time zone 'Asia/Beirut', ((now() at time zone 'Asia/Beirut')::date + 33)::timestamp at time zone 'Asia/Beirut', 'zz', '$PL' from courts;"
 [ "$(census)" = "$before" ] && ok "P9 nothing left behind by the controls" || bad "P9 residue" "$before -> $(census)"
 r=$(rows $POST); [ -z "$(stops "$r")" ] && r=$(rows $STATE) && [ -z "$(stops "$r")" ] && ok "P10 after all controls: postcheck and state check OK again" || bad "P10 after controls" "$r"
 
