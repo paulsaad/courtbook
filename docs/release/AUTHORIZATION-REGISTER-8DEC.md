@@ -79,8 +79,8 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 5 | 0126 | `apply 0126 m1 restrict on staging` | `m1_0126_*` + probes | the served website answered `switched` 3 times from one deployment; postcheck OK | forward only (`0126_forward_fix.md`) |
 | 6 | 0127 | `apply 0127 booking cutoff snapshot on staging` | `b080_0127_*` | OK | `0127_down` |
 | 7 | 0128 | `apply 0128 walk-in request ids on staging` | `b080_0128_*` | OK — **DONE 9 Dec** (#334) | `0128_down` with the M1-switched website kept (walk-ins then refuse with `desk_update_required`); never the pre-M1 website, never `NEXT_PUBLIC_DESK_LEGACY_BOOKING` (correction 9 Dec, below) |
-| 8 | 0129 | `apply 0129 availability api on staging` | `b080_0129_*` | OK | `0129_down` |
-| 9 | 0130 | `apply 0130 price acceptance on staging` | `b080_0130_*` | OK | `0130_down` (the website then fails closed) |
+| 8 | 0129 | `apply 0129 availability api on staging` | `b080_0129_*` | OK — **DONE 9 Dec** (#335) | `0129_down` (website kept) |
+| 9 | 0130 | `apply 0130 price acceptance on staging` | `b080_0130_*` | OK — authorized 9 Dec | `0130_down` (website kept; it then refuses, "Booking is being updated"); never `NEXT_PUBLIC_UNQUOTED_BOOKING` |
 | 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK | `0132_down` |
 | 11 | 0133 | `apply 0133 legacy booking expand on staging` | `b080_0133_*` | OK; the door stays **open** | `0133_down` |
 | 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK | `0134_down` |
@@ -318,6 +318,39 @@ DEFINER, so the 0126 postcheck's Q4 still passes after 0129. Observation (pre-ex
 by the club's grid, so a length that is not a multiple of it (60 minutes on a 90-minute grid) is priced as the full step;
 booking such a length is refused by the slot check.
 
+**Row 8 (0129) — DONE 9 Dec:** Staging database #335, run `48368522807`, from int `ed52e2a1`: fingerprint
+`58b21fe57054eae9`, preflight 2/2, `applied 1 migration(s)`, postcheck 3/3, demo seed; 5 pending (0130, 0132–0135); demo club
+still at the desk. Verified independently by the reviewer.
+
+**Row 9 (0130) — authorized 9 Dec; rehearsed locally on a staging-like database** (0001–0129, seed, demo club at the desk):
+preflight 2/2, 0130 applied, postcheck 3/3, seed ok, demo club still at the desk. As players, through `booking_quote` /
+`reserve_quoted`: at the desk the quote is 20.00 court, 0.00 fee, 0.00 online, 20.00 at the club; reserving at it books;
+the same token replayed answers the same booking (`replayed`), one booking, recorded 20.00/0.00; a second player, or the same
+player with a new token, is refused `slot_taken`; a price raised after the quote answers `price_changed` with the new quote
+(20.00 → 35.00) and books nothing, and the retry at the new quote books at 35.00; a quote for another time answers
+`quote_mismatch`; a tampered lower price answers `price_changed`, nothing booked; the club switched to another payment mode
+after the quote answers `price_changed`, nothing booked; a visitor is refused (permission denied); 0.7.x `book_at_desk` still
+books (doors open until row 17); 60 minutes on a 90-minute grid is refused `bad_duration`. Race: two sessions on one hour,
+one booked, the other waited on the lock (~2.6 s) and was refused `slot_taken`; one booking. CI on int `ed52e2a1`:
+`price.sh`, `price_controls.sh`, `price_undo.sh` PASS.
+
+**Follow-up F-UD1 (recorded, not authorized; before the production release):** correct the header comment of
+`supabase/rollback/0128_down.sql` ("roll the website back FIRST") to the M1-compatible recovery above. Comment only; the
+file's fingerprint is not part of the migration set.
+
+**Follow-up F-QP1 (recorded, not authorized; before the production release):** `quote_price` (0036), and therefore
+`booking_quote` (0130), prices a length that is not a multiple of the club's grid as a full grid step (60 minutes on a
+90-minute grid is quoted 52.50). No booking results: `reserve_quoted` and every booking path refuse it (`bad_duration`). The
+quote should refuse it the same way (a new migration with its own review), and the website should not offer such a length.
+
+**Follow-up F-DA1 (found 9 Dec; the post-0130 acceptance gate depends on it):** `staging_deployed_accept.mjs` was written for
+the 0.7.0 calendar. On the 0.8.0 website it stops at S4: the calendar's booking label is now "name, time, kind, [phone],
+court" (court last), and the block label "reason, time, court, blocked"; the script looks for "name, court, …". With those
+three selectors corrected (test-only, no website change), the local rehearsal against the 0.8.0 website passes in full.
+Correction: draft **#391** (`fix/080-deployed-accept-labels` `1e31509b`, test-only, 3 lines); evidence on a database at
+0001–0130 + seed (= staging after row 9): controls C1–C3 caught with 0 writes, 41 ok / 0 FAIL, cleanup checksum identical,
+isolation 5/5. Its merge into int needs Paul's authorization, before 9a.
+
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
 Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
@@ -373,6 +406,39 @@ Stop, record, ask. Never retry with a change.
 - **unknown:** stop. Main reads `staging_meta.applied` and the postcheck read-only.
 
 This is rehearsed locally by `live-db-interrupt.sh` (I0–I5) and `staging-080b-steps.sh`.
+
+## 3c. Row 9a, deployed website acceptance after 0130 (prepared 9 Dec; NOT authorized)
+
+Agreed 9 Dec: the full `deployed_accept`, moved from row 4 to after 0130 (the website's Reserve needs 0130).
+
+**Before (each its own go):** row 9 done; **#391 merged into int** (CI green, Vercel skipped, fingerprints unchanged);
+staging-web still `62c3fefb`; nothing else changed on staging since row 9.
+
+**Run (Paul):** Actions → Staging database → Run workflow, branch `int/pilot-26nov-staging`:
+
+| Input | Value |
+|---|---|
+| action | `deployed_accept` |
+| confirm_ref | `pwznauyioqykdwodwpvx` |
+| expected_sha | `62c3fefb645c4a179c4e111610e48621295d61a8` |
+| worker_expected | `active` |
+| known_gaps | empty |
+| everything else | empty |
+
+Approve `staging-db`. It creates throwaway accounts, a club, a court and a match (`dep-*-<run>`, `zz-dep-<run>`) and removes them.
+
+**Must show, in order:** "Deletion worker matches" step green; D0a, D0b, D0c, D1, D1b, D1c ok and `preflight passed; writes so
+far: 0`; D2; S1a–S8 (calendar: walk-in, contested hour refused, move, block and unblock, cancel, other club refused, phone
+size); P1–P5 (sign-in return, 18+, details, a phone on another account refused (P3e), **P4 "Reserve books … (at the desk:
+confirmed)"**, cancel); A1–A3; G1–G8; Z1 `every fixture is removed`; `summary: 41 ok, 0 FAIL`; `DEPLOYED ACCEPTANCE: PASS`.
+
+**Stop rules:** any FAIL → stop; no retry; send the run id and the `deployed-accept-screens` artifact. A preflight failure
+writes nothing. If Z1 fails, leave the named fixtures; Main removes them in a reviewed step. Recovery is never the pre-M1
+website and never `NEXT_PUBLIC_UNQUOTED_BOOKING`.
+
+**Then Paul on his phone** (staging website, `paul.tester@courtbook.test`, demo club at the desk):
+W1 the club page shows prices; W2 Reserve a free hour → "Confirmed", pay at the club, the amount equals the price shown;
+W3 it appears in My bookings; W4 the same hour is no longer offered; W5 cancel it → cancelled, the hour is offered again.
 
 ## 3b. Row 4, the M1 website switch on staging: exact procedure (prepared 9 Dec; NOT authorized)
 
