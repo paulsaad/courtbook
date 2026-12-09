@@ -55,7 +55,7 @@ const msg = (e: unknown) => (e as { message?: string } | null)?.message ?? Strin
 const lost = (e: unknown) => /network|fetch|timeout|aborted|Failed to fetch|Network request failed/i.test(msg(e));
 
 export function serverSource(db: RpcClient): DeskSource {
-  // every call below names its function and parameters literally (db.rpc("name", {...})) so the stage-compatibility
+  // every call below names its function and its parameters literally, so the stage-compatibility
   // check proves each one against the database's real signatures and grants at every stage
   const call = async <T>(fn: string, run: () => PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>, map: (d: unknown) => T): Promise<Read<T>> => {
     try {
