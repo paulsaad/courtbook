@@ -74,7 +74,7 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 0b | **0.8.0 release preflight** (#380, corrected by #386), read only, within 12 h of row 0 and right before row 1 | none (read only); `action` `rel080_preflight`, `evidence` = `<backup run id> <sha256>` | R1, R2a, R2b, R3–R8 | `0.8.0 STAGING PREFLIGHT: READY (9 of 9)`: exact staging project; at 0122; the 12 files byte for byte; 0123's preflight; nothing in flight; tester sign-in; the kept backup ≤ 12 h, after the last migration | — |
 | 1 | 0123 | `apply 0123 booking confirmations on staging` | workflow's own | all OK; `booking_confirmation_health` owed 0 | `0123_down` |
 | 2 | 0124 | `apply 0124 push infrastructure on staging` | `push_0124_preflight/postcheck` | Q1–Q8 OK; the sender is not scheduled; `PUSH_ENABLED` unset | `0124_down` |
-| 3 | 0125 | `apply 0125 m1 expand on staging` | `m1_0125_*` | OK | `0125_down` (only before step 5) |
+| 3 | 0125 | `apply 0125 m1 expand on staging` | `m1_0125_*` | OK — **DONE 9 Dec** (#328) | `0125_down` (only while the switched website is not served: before step 4, or after a step-4 rollback) |
 | 4 | Website to staging-web | Vercel promotion (Paul's "go") | `deployed_accept` with the commit | `/api/health/m1` answers `switched` | redeploy the previous website |
 | 5 | 0126 | `apply 0126 m1 restrict on staging` | `m1_0126_*` + probes | the served website answered `switched` 3 times from one deployment; postcheck OK | forward only (`0126_forward_fix.md`) |
 | 6 | 0127 | `apply 0127 booking cutoff snapshot on staging` | `b080_0127_*` | OK | `0127_down` |
@@ -213,6 +213,11 @@ the logs. Push delivery OFF: no schedule calls the sender (vercel.json schedules
 `bf46015e` has no push route), push_sender is nologin with no token minted; `PUSH_ENABLED` / `EXPO_ACCESS_TOKEN` absence on
 Vercel courtbook-staging is Paul's check. Next: row 3 (0125 M1 expand), authorized 9 Dec.
 
+**Row 3 — done (9 Dec, Paul: authorized 0125; Staging database #328, run 48298529812, int `7554922d`).** File
+`0125_m1_expand.sql` = `364c0798c5d3cd9b`. Preflight P1–P4 ok (P3 pre-M1 policies; P4 0 staff, 1 admin); `applied 1
+migration(s)`; postcheck Q1–Q4 ok (13 functions, SECURITY DEFINER, signed-in only; policies and cancel_booking unchanged;
+desk_occupancy returns when, never who); demo seed; 9 pending. Reviewer verified the logs.
+
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
 Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
@@ -251,7 +256,7 @@ install and basic check (rows 15–16) with the doors open, then S1, then the fi
 `STAGING_DEVICE_PASSWORD` (row A).
 
 **Website at step 4.** The website is the backend head of §0 itself.
-- Between steps 4 and 9, the website's own booking **fails closed**: without 0128 and 0130 it refuses rather than booking unprotected (FINDINGS-7DEC F20). It reads availability with the fallback (0129). The 0.7.x app keeps booking through the open door. This is acceptable on staging with test accounts. On live, a separate decision is needed: steps 4–9 back to back, or an A website.
+- Between steps 4 and 9, the website's own booking **fails closed**: without 0128 and 0130 it refuses rather than booking unprotected (FINDINGS-7DEC F20). **Correction (9 Dec, stage-compat):** it also *needs* 0127: My bookings, a booking's page and the payment page read `bookings.cancel_cutoff_hours` and show a load error until 0127 is applied (no wrong data, nothing booked). So steps 4, 5 and 6 run back to back, and the full `deployed_accept` runs after step 9 (§3b). It reads availability with the fallback (0129). The 0.7.x app keeps booking through the open door. This is acceptable on staging with test accounts. On live, a separate decision is needed: steps 4–9 back to back, or an A website.
 - `NEXT_PUBLIC_UNQUOTED_BOOKING` and `NEXT_PUBLIC_DESK_LEGACY_BOOKING` must be **unset**.
 
 **Stop conditions at every row:**
