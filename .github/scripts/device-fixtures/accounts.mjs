@@ -62,7 +62,10 @@ const call = async (method, path, body) => {
   catch { die(`the staging API did not answer (${method}).`); }
   return r;
 };
-const sql = (q, ...vars) => execFileSync("psql", [DB, "-X", "-v", "ON_ERROR_STOP=1", "-At", "-F", "\t", ...vars.flatMap((v, i) => ["-v", `v${i}=${v}`]), "-c", q],
+// identity only reads: its sessions start read only (FX_READ_ONLY_SQL from rel080-preflight.sh, or the SET itself);
+// PGOPTIONS is not relied on (Supavisor ignores the 'options' startup parameter)
+const RO = mode === "identity" ? ["-q", "-c", process.env.FX_READ_ONLY_SQL || "set default_transaction_read_only = on"] : [];
+const sql = (q, ...vars) => execFileSync("psql", [DB, "-X", "-v", "ON_ERROR_STOP=1", "-At", "-F", "\t", ...vars.flatMap((v, i) => ["-v", `v${i}=${v}`]), ...RO, "-c", q],
   { encoding: "utf8" }).trim();
 const sqlf = (q, ...vars) => execFileSync("psql", [DB, "-X", "-v", "ON_ERROR_STOP=1", "-At", "-F", "\t", ...vars.flatMap((v, i) => ["-v", `v${i}=${v}`])],
   { encoding: "utf8", input: q }).trim();
