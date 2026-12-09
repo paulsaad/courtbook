@@ -232,6 +232,18 @@ verified): WORKER CHECK PASS (expected active), last run 0.4 min ago on the new 
 needs attention; staff calendar shows today and the existing bookings; admin fault tool loads (no cancellation done).
 Next: row 5 (0126), authorized 9 Dec.
 
+**Row 5 — STOPPED (9 Dec; Staging database #330, run 48310612881, int `7554922d`). 0126 IS APPLIED (committed, recorded
+from `7554922`).** P1–P4 ok (0 staff, 1 admin); the served-website check ok (3 rounds, `62c3fefb`, contains `f8b59950`);
+`applied 1 migration(s)`; postcheck Q1 (read own only), Q2 (owner only), Q3 (guards definer) ok; **Q4 STOP**: `expire_stale_holds
+move_price_plan push_category push_text`. Not run (after the postcheck): the behavioural probes, the demo seed. Cause
+(reviewer, confirmed by Main on a 0001–0126 scratch database): Q4's regex matched the string literal `'bookings'` in
+0124's `push_category` / `push_text` (CASE over the argument, no table read). Correction prepared in draft **#389**
+(`fix/080-m1-0126-q4-verify` `7a32d5a1`): Q4 corrected, `m1_0126_state.sql` V1–V5, action `m1_0126_verify` (phrase
+`verify 0126 m1 restrict on staging`; applies nothing; probes rolled back), cases 33/33. Not done and not authorized:
+merging #389, the verification run. 0126 not re-applied, its file unchanged, no privilege or policy changed, the
+website not rolled back. **0127 (row 6) waits until `m1_0126_verify` passes.** Meanwhile on staging: staff and admins
+read bookings and payments only through the 0125 functions (Q1–Q3); My bookings shows a load error until 0127.
+
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
 Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
