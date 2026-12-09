@@ -18,7 +18,7 @@ Legend:
 | Privacy policy and terms pages (`/privacy`, `/terms`) | **Built on this branch**, draft-marked, not published. Final text: Paul (operator, address, law) + Legal |
 | Account deletion: in-app path and web URL | **Ready.** Profile → Delete my account (app and website); public `/delete-account` (email route without the app). Two provisional phrases are now marked (M2b) |
 | Links to the legal pages | **Website:** built on this branch (sign-in, profile, the 18+ question, the deletion page). **App:** moved to a separate, deferred PR, merged only after the approved pages are public (§1a). Unrelated app fixes are not blocked |
-| Apple App Privacy answers (§2) | **Ready.** Installation ID in native crashes: **declared** (decided 23 Nov). Sentry-derived approximate location: declared until the prepared Sentry change is applied and verified (§9 E2b) |
+| Apple App Privacy answers (§2) | **Ready, one decision open (P-PRIV, §2a: Device ID "not linked" for the push-OFF binary).** Installation ID in native crashes: **declared** (decided 23 Nov). Sentry-derived approximate location: declared until the prepared Sentry change is applied and verified (§9 E2b) |
 | Google Data safety answers (§3) | **Ready**, same two declarations; "sharing with clubs" to confirm (Legal) |
 | Age rating answers, both stores (§4) | **Ready** (18+ decided) |
 | Permissions (§5) | **Ready.** Today: nothing to declare beyond Sign in with Apple. **From the native build with #20 (Near me):** one while-in-use, approximate location permission on each platform (iOS purpose string; Android coarse location), asked only on a tap; no store declaration form needed (no background location). Privacy answers unchanged (§2, §3) |
@@ -92,7 +92,7 @@ collected data. Change a row here and in `app.json` together, and App Store Conn
 | User Content → Photos or Videos | Yes (optional) | Yes | App Functionality | optional profile picture (0101, B3), seen only by the player and their co-players in a game (until 30 days after it), never public; copied into a report as evidence. Picked from the system photo picker; no camera, no library access |
 | User Content → Customer Support | Yes | Yes | App Functionality | "Report an app problem / Suggest an improvement" (`send_feedback`) |
 | Identifiers → User ID | Yes | Yes | App Functionality | account ID |
-| Identifiers → Device ID | **Yes** (declared, decided 23 Nov) | No | App Functionality | native crash reports carry a random installation ID (§9 E2). No native filter is planned for it |
+| Identifiers → Device ID | **Yes** | **Proposed: No for the push-OFF 0.8.0 binary (decision P-PRIV, §2a)**; Yes from the build that turns push on | App Functionality, **Analytics** | Push-OFF binary (§2a): (1) the expo-updates client ID (random per installation, sent to Expo on each update check, never to MatchSlot, not tied to an account); (2) Sentry's native installation ID in crash reports (not linked). **No push token or push installation ID is collected:** the app never asks for a token or registers, and the server refuses registration while delivery is off (0135 A1, `push_disabled`). Push-ON build (later, new native build): the push installation ID and Expo push token are stored with the account (`push_devices.profile_id`), so Linked = Yes from that build, declared before it ships |
 | Purchases → Purchase History | Yes | Yes | App Functionality | bookings with their prices (paid at the desk today) |
 | Diagnostics → Crash Data | Yes | No | App Functionality | Sentry error reports: no account, name, email or IP; error text withheld. Native crashes also carry an installation ID and device details (§9 E2) |
 | Other Data → Other Data Types | Yes | Yes | App Functionality | 18+ answer, sports and playing level, community-rules acceptance |
@@ -105,6 +105,38 @@ Notes:
   used to identify or profile people. They are not a separate Apple data type. **Legal** to confirm.
 - When real payments arrive, add Financial Info only if CourtBook (rather than the provider) receives payment details.
   The current design keeps them at the provider.
+
+### 2a. The 0.8.0 push-OFF release: identifiers, linkage, deletion (A4, 8 Dec; Main + Aux)
+
+What the release binary (app `app/080-p0h`, server #369 successor with 0135 A1) actually does. Verified against code,
+not intentions; a later push-ON build is a separate, disclosed release.
+
+| Identifier | Where it goes | Linked to the account | When | Code and evidence |
+|---|---|---|---|---|
+| expo-updates client ID (`EAS-Client-ID`, random per installation) | Expo, on each update check | No: never sent to MatchSlot; Expo does not tie it to an account | always (expo-updates is in the build) | Expo's own guidance: declare Device ID, not linked unless the app sends it to its backend with an account; MatchSlot does not |
+| Sentry native installation ID | Sentry, with a crash report | No: no account, name, email or IP in reports | only when a crash is reported | `mobile/lib/crash.ts` scrubber; §9 E2 |
+| Sentry-derived approximate location | Sentry | No | with app error reports | declared until the scrubbing rule (§9 E2b) is applied and verified |
+| Push installation ID and Expo push token | **nowhere** | — | never while push is off | app: no permission prompt, token, registration, listener or background task (`mobile/lib/push/switch.ts`, `pushOff` tests); server: `register_push_device` and `confirm_push_token` refuse `push_disabled` and store nothing while `push_delivery` is off (0135 A1, `push_off.sh` O4–O4k); nothing is delivered (`claim_push_work`, O2) |
+| Push binding left by an earlier build | removed | — | at launch, resume and reconnect | the app calls `forget_push_device` with its own secret; unregister stays open while off (O4i, O4j) |
+
+**Linkage.** Nothing device-level reaches MatchSlot's database in this binary, so no Device ID is linked to an account.
+
+**Deletion and retention.**
+- **Account deletion:** the server removes that account's push rows and read provenance at closure (`push_forget_closing`; `push_maintenance` R24-2). The phone removes the account's own records (pending reservation, remembered payments, unverified marks, welcome flag; `mobile/lib/forgetOnPhone.ts`).
+- **Server retention (push tables, when they hold anything):** devices 90 days after last seen; outbox 7 days; possession challenges 1 day; challenge ledger 2 days (token stored only as a hash); read audit 30 days.
+- **Not linked identifiers (Expo client ID, Sentry IDs)** are held by Expo and Sentry under their own retention, never joined to an account by MatchSlot.
+
+**Store answers for this binary (decision P-PRIV).** Paul's intended answer (8 Dec): **(a), not linked**, provided the identifier handling is as described above. It is: the server refuses push registration while off (0135 A1), and the app registers nothing (Aux). The app's manifest (`app/080-p0i`) says `Linked: false`, App Functionality + Analytics, checked against this table by `privacyManifest.test.ts`. App Store Connect and Play are answered the same way at submission (Paul).
+- **(a) Accurate now (recommended by Main and Aux):** Apple Device ID collected, **not linked**, purposes App Functionality + Analytics; Google Device or other IDs collected, not shared. The `app.json` privacy manifest for this binary must say the same: `NSPrivacyCollectedDataTypeDeviceID`, `Linked: false`, App Functionality + Analytics. That file is in the app branch (Aux), and `privacyManifest.test.ts` changes with it.
+- **(b) Broader now:** keep "linked". It is allowed to over-declare, but the label would describe something this binary does not do. Activation still needs its own disclosure and a new native build.
+
+The choice is made on what this binary does, not on what makes a later activation easier.
+
+**Push activation is never a silent switch:**
+1. a new native build whose manifest says Linked = Yes;
+2. App Store Connect and Play answers updated before that build is released;
+3. store review;
+4. the server switch is set on only after that.
 
 ## 3. Google Play — Data safety
 
@@ -132,7 +164,7 @@ Notes:
 | App activity → Other user-generated content (game notes, reports, feedback) | Yes | **Yes** | App functionality |
 | App info and performance → Crash logs | Yes | No | Analytics (to fix problems) |
 | App info and performance → Diagnostics | Yes | No | Analytics |
-| Device or other IDs | **Yes** (declared; §9 E2) | No | Analytics |
+| Device or other IDs | **Yes** (expo-updates client ID; Sentry crash installation ID) | No (always sent: update checks, crash reports) | App functionality (updates), Analytics (crash reports). Push-OFF binary: no push token or push installation ID; add "App functionality: push notifications, stored with the account" with the push-ON build |
 | Location → Approximate location | **Yes, for now** (§9 E2b; derived by Sentry for error reports) | No | Analytics |
 | Precise location, Financial (payment info), Health, Videos, Audio, Files, Calendar, Contacts, Web browsing, Installed apps, Search history | No | — | — |
 
@@ -169,7 +201,7 @@ Notes:
 | --- | --- | --- |
 | Android | INTERNET, VIBRATE (normal permissions); SYSTEM_ALERT_WINDOW and external storage explicitly removed (`blockedPermissions`). **From the native build that includes #20 (Near me):** ACCESS_COARSE_LOCATION, asked only when the player taps Near me; ACCESS_FINE_LOCATION and ACCESS_BACKGROUND_LOCATION blocked (`check-native-config`) | None: Play's location declaration form applies to background location, which is blocked. Target API 36 (meets the 31 Aug 2026 rule) |
 | iOS | No camera, photos, contacts, microphone or tracking strings. **From the native build that includes #20:** one location string, while in use only: "CourtBook uses your approximate location only while you use the app, to show the nearest clubs. Your location stays on your phone." Full accuracy, always and background off. Privacy manifest present (4 required-reason APIs, no tracking); `ITSAppUsesNonExemptEncryption = false`; Sign in with Apple capability | Export compliance: already answered "no non-exempt encryption". App Tracking Transparency: not used. Review notes: say that Near me is optional and an area can be chosen instead |
-| Both | No push notifications, no background location, no in-app purchases (today) | — |
+| Both | **From 0.8.0: push notifications** (asked in context, never at launch; iOS alert/badge/sound, Android POST_NOTIFICATIONS on 13+), through APNs/FCM via Expo's push service. No background location, no in-app purchases | Apple: none beyond the privacy answers (§2 Device ID, linked). Google: none (POST_NOTIFICATIONS is a runtime permission without a declaration form). Draft only: nothing submitted |
 
 New native permissions or SDKs: **none added by this branch** (rule kept). The location permission above arrives
 with #20 and needs a new store build; the answers in §2 and §3 stay true with it (24 Nov).

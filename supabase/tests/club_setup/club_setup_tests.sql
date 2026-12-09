@@ -124,7 +124,8 @@ insert into t values ('S16b ...nor with the server key (service_role), as the da
   pg_temp.got('d1s') = 'ERR court_has_bookings' and pg_temp.got('d1p') = 'ERR court_has_bookings' and pg_temp.got('d1d') = 'ERR court_has_bookings'
   and (select active from courts where id = pg_temp.c(1)),
   concat_ws(' | ', pg_temp.got('d1s'), pg_temp.got('d1p'), pg_temp.got('d1d')));
-select pg_temp.keep('cx', pg_temp.r(pg_temp.u(1), format($$select cancel_booking(%L)::text$$, pg_temp.got('bk'))));
+-- M1 (0126): the desk cancels through club_cancel_booking
+select pg_temp.keep('cx', pg_temp.r(pg_temp.u(1), format($$select club_cancel_booking(%L)::text$$, pg_temp.got('bk'))));
 select pg_temp.keep('d2', pg_temp.r(pg_temp.u(1), format($$update courts set active = false where id = %L$$, pg_temp.c(1))));
 insert into t values ('S17 once its bookings are moved or cancelled, it can be deactivated', pg_temp.got('cx') = 'ok' and pg_temp.got('d2') = 'ok' and not (select active from courts where id = pg_temp.c(1)), pg_temp.got('d2'));
 insert into bookings (club_id, court_id, guest_name, start_at, end_at, status, source, price_usd, fee_usd)

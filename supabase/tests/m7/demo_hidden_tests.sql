@@ -54,7 +54,7 @@ delete from app_settings where key = 'hide_demo_clubs';
 update clubs set payment_mode = 'at_desk' where slug = 'batroun';
 insert into t values
   ('D1 default: player 5 books the demo club (history for D12)',
-     pg_temp.r(pg_temp.u(5), format($$select book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
+     pg_temp.r(pg_temp.u(5), format($$select t_book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
        (select id from courts where club_id = pg_temp.demo() order by sort limit 1), pg_temp.at(pg_temp.demo(), 4), pg_temp.at(pg_temp.demo(), 4) + interval '60 min')) not like 'ERR%', '');
 insert into t values
   ('D1 default: a signed-out visitor reads the demo club row', pg_temp.r(null, $$select count(*)::text from clubs where slug = 'batroun'$$) = '1', ''),
@@ -98,12 +98,12 @@ insert into t values
 update clubs set payment_mode = 'at_desk' where slug = 'batroun';
 insert into t values
   ('D7 hidden: a player cannot book the demo club at the desk',
-     pg_temp.r(pg_temp.u(1), format($$select book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
+     pg_temp.r(pg_temp.u(1), format($$select t_book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
        (select id from courts where club_id = pg_temp.demo() order by sort limit 1), pg_temp.at(pg_temp.demo(), 5), pg_temp.at(pg_temp.demo(), 5) + interval '60 min')) like 'ERR club_not_found%', '');
 update clubs set payment_mode = 'simulated' where slug = 'batroun';
 insert into t values
   ('D7 hidden: a player cannot hold a demo court (simulated payment)',
-     pg_temp.r(pg_temp.u(1), format($$select hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$, pg_temp.demo(),
+     pg_temp.r(pg_temp.u(1), format($$select t_hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$, pg_temp.demo(),
        (select id from courts where club_id = pg_temp.demo() order by sort limit 1), pg_temp.at(pg_temp.demo(), 6), pg_temp.at(pg_temp.demo(), 6) + interval '60 min')) like 'ERR club_not_found%', '');
 update clubs set payment_mode = 'at_desk' where slug = 'batroun';
 insert into t values
@@ -111,12 +111,14 @@ insert into t values
      pg_temp.r(pg_temp.u(2), format($$select staff_book(%L, %L, %L, %L, 'Walk-in', null)::text$$, pg_temp.demo(),
        (select id from courts where club_id = pg_temp.demo() order by sort limit 1), pg_temp.at(pg_temp.demo(), 9), pg_temp.at(pg_temp.demo(), 9) + interval '60 min')) not like 'ERR%', ''),
   ('D8 hidden: a player still books the real club',
-     pg_temp.r(pg_temp.u(1), format($$select book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
+     pg_temp.r(pg_temp.u(1), format($$select t_book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
        (select id from courts where club_id = pg_temp.real() limit 1), pg_temp.at(pg_temp.real(), 7), pg_temp.at(pg_temp.real(), 7) + interval '60 min')) not like 'ERR%', '');
 -- server context (no signed-in user, e.g. a sweeper or the service key): unaffected
 insert into t
   select 'D9 hidden: a server-side write at the demo club is not refused',
-         (select count(*) = 1 from bookings b where b.club_id = pg_temp.demo() and b.guest_name = 'Walk-in'), '';
+         -- 8 Dec: the walk-in D8 made (its slot), not every 'Walk-in' at the demo club: courtbook_test also holds run.sh's
+         (select count(*) = 1 from bookings b where b.club_id = pg_temp.demo() and b.guest_name = 'Walk-in' and b.start_at = pg_temp.at(pg_temp.demo(), 9)),
+         (select count(*)::text || ' Walk-in rows at the demo club' from bookings b where b.club_id = pg_temp.demo() and b.guest_name = 'Walk-in');
 do $$ begin
   perform set_config('request.jwt.claim.sub', '', true);
   update bookings set end_at = end_at where club_id = (select id from clubs where slug = 'batroun') and guest_name = 'Walk-in';
@@ -142,7 +144,7 @@ insert into t values
   ('D12 hidden: history does not bring its game back onto the board',
      pg_temp.r(pg_temp.u(6), $$select count(*)::text from open_matches() where note = 'm7 demo game'$$) = '0', ''),
   ('D12 hidden: history does not allow a new booking there',
-     pg_temp.r(pg_temp.u(5), format($$select book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
+     pg_temp.r(pg_temp.u(5), format($$select t_book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
        (select id from courts where club_id = pg_temp.demo() order by sort limit 1), pg_temp.at(pg_temp.demo(), 3), pg_temp.at(pg_temp.demo(), 3) + interval '60 min')) like 'ERR club_not_found%', '');
 
 -- every other path a player could use (review hardening): boards, detail, tables, slot and price functions, coaches,
@@ -191,7 +193,7 @@ insert into t values
   ('D10 off again: visible to a signed-out visitor', pg_temp.r(null, $$select count(*)::text from clubs where slug = 'batroun'$$) = '1', ''),
   ('D10 off again: the demo game is back on match_board', pg_temp.r(pg_temp.u(1), $$select count(*)::text from match_board(null, 14) where note = 'm7 demo game'$$) = '1', ''),
   ('D10 off again: its courts are readable signed out again', pg_temp.r(null, format($$select (count(*) > 0)::text from courts where club_id = %L$$, pg_temp.demo())) = 'true', ''),
-  ('D10 off again: a player can book the demo club', pg_temp.r(pg_temp.u(1), format($$select book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
+  ('D10 off again: a player can book the demo club', pg_temp.r(pg_temp.u(1), format($$select t_book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
        (select id from courts where club_id = pg_temp.demo() order by sort limit 1), pg_temp.at(pg_temp.demo(), 8), pg_temp.at(pg_temp.demo(), 8) + interval '60 min')) not like 'ERR club_not_found%', '');
 
 -- grants

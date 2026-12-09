@@ -38,6 +38,8 @@ step "api/journey (real PostgREST)" bash supabase/tests/api/journey.sh
 $PSQL -q -d postgres -c "drop database if exists courtbook_f1stage" -c "create database courtbook_f1stage template courtbook_test" >/dev/null 2>&1
 # staging's auth.users has columns the local shim lacks (aud, role): added to this copy only
 $PSQL -q -d courtbook_f1stage -c "alter table auth.users add column if not exists aud text, add column if not exists role text" >/dev/null 2>&1
+# staging's door is as 0133 applies it (open) until the reviewed switch; the staging scripts book through it (WS9)
+$PSQL -q -d courtbook_f1stage -c "update app_settings set value = 'allowed' where key = 'legacy_booking'" >/dev/null 2>&1
 smoke() {   # passes if the only failure is S4 (it runs only between 11:00 and 21:30 Beirut: said, not hidden)
   local out; out=$(sudo -u postgres env DB="postgresql:///courtbook_f1stage?host=/var/run/postgresql" bash supabase/tests/staging_smoke.sh 2>&1)
   echo "$out" | grep -E "^  FAIL" | grep -v "S4 not run" && return 1

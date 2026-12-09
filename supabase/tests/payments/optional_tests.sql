@@ -52,7 +52,7 @@ create function pg_temp.bk(k text) returns uuid language sql as $$ select pg_tem
 create function pg_temp.py(k text) returns uuid language sql as $$ select pg_temp.uid(pg_temp.part(k, 2)) $$;
 -- a hold at the demo club as the website makes it (no token unless given): 'booking|payment' or 'ERR …'
 create function pg_temp.hold(n int, court int, d int, s text, e text, tok uuid default null) returns text language sql as $$
-  select pg_temp.r(pg_temp.u(n), format('select booking_id || ''|'' || coalesce(payment_id::text, '''') from hold_slot(%L,%L,%L,%L,%L)',
+  select pg_temp.r(pg_temp.u(n), format('select booking_id || ''|'' || coalesce(payment_id::text, '''') from t_hold_slot(%L,%L,%L,%L,%L)',
     pg_temp.demo(), pg_temp.c(court), pg_temp.at(d, s), pg_temp.at(d, e), tok)) $$;
 create function pg_temp.att(n int, pay uuid, key int) returns text language sql as $$
   select pg_temp.r(pg_temp.u(n), format('select attempt_id::text from start_payment_attempt(%L,%L)', pay, pg_temp.k(key))) $$;
@@ -90,13 +90,13 @@ insert into t select 'O3 with no provider, an admin cannot switch a real club to
   pg_temp.got('o_fee') = 'ERR payments_not_configured' and payment_mode = 'at_desk', pg_temp.got('o_fee') from clubs where id = pg_temp.desk();
 
 select pg_temp.keep('o_before', pg_temp.money_rows());
-select pg_temp.keep('o_book', pg_temp.r(pg_temp.u(1), format('select booking_id::text from book_at_desk(%L,%L,%L,%L)', pg_temp.c(1), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'), pg_temp.k(1))));
+select pg_temp.keep('o_book', pg_temp.r(pg_temp.u(1), format('select booking_id::text from t_book_at_desk(%L,%L,%L,%L)', pg_temp.c(1), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'), pg_temp.k(1))));
 insert into t select 'O4 a player books at the desk with no provider: confirmed at once, court price frozen, no fee, and no payment, attempt or charge row anywhere',
   b.status = 'confirmed' and b.price_usd = 25 and b.fee_usd = 0 and b.hold_expires_at is null and pg_temp.money_rows() = pg_temp.got('o_before'),
   pg_temp.got('o_book') || ' rows ' || pg_temp.got('o_before') || ' -> ' || pg_temp.money_rows()
 from bookings b where b.id = pg_temp.uid(pg_temp.got('o_book'));
 
-select pg_temp.keep('o_hold', pg_temp.r(pg_temp.u(2), format('select booking_id::text from hold_slot(%L,%L,%L,%L)', pg_temp.desk(), pg_temp.c(2), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'))));
+select pg_temp.keep('o_hold', pg_temp.r(pg_temp.u(2), format('select booking_id::text from t_hold_slot(%L,%L,%L,%L)', pg_temp.desk(), pg_temp.c(2), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'))));
 insert into t values ('O5 the online-payment path cannot be entered at a desk club (hold_slot refused)', pg_temp.got('o_hold') = 'ERR wrong_payment_mode', pg_temp.got('o_hold'));
 
 select pg_temp.keep('o_cancel', pg_temp.r(pg_temp.u(1), format('select cancel_booking(%L)::text', pg_temp.uid(pg_temp.got('o_book')))));
@@ -122,6 +122,11 @@ select pg_temp.keep('r_mode', pg_temp.r(pg_temp.u(12), format('select set_club_p
 select pg_temp.keep('r1', pg_temp.hold(3, 3, 3, '10:00', '11:00'));
 select pg_temp.keep('r1_a', pg_temp.att(3, pg_temp.py('r1'), 1));
 select pg_temp.keep('r1_open', pg_temp.s(format('select open_payment_attempt(%L, ''https://pay.example/r1'', ''sess-r1'')', pg_temp.uid(pg_temp.got('r1_a')))));
+-- 0132 (payment state, rule P): while that page may still take the money, a new hold needing an online payment is
+-- refused; replacement happens only once the first attempt is past the uncertainty window (24 h; or resolved). The
+-- first attempt is moved past it here, so the replacement and the late answer below are exactly as before 0132.
+select pg_temp.keep('r2_refused', pg_temp.hold(3, 3, 3, '10:00', '11:00'));
+update payment_attempts set created_at = created_at - interval '25 hours' where id = pg_temp.uid(pg_temp.got('r1_a'));
 select pg_temp.keep('r2', pg_temp.hold(3, 3, 3, '10:00', '11:00'));
 insert into t select 'R1 a token-less retry of the same slot replaces the hold: the first hold and its payment expire, one new hold owns the slot',
   pg_temp.got('r_mode') ~ '^[0-9]+$' and pg_temp.got('r1_open') = 'open'
@@ -154,6 +159,8 @@ from bookings b2 where b2.id = pg_temp.bk('r2');
 -- the replacement rule does.)
 select pg_temp.keep('r5', pg_temp.hold(4, 4, 3, '10:00', '11:00'));
 select pg_temp.keep('r5_a', pg_temp.att(4, pg_temp.py('r5'), 5));
+select pg_temp.keep('r6_refused', pg_temp.hold(4, 5, 3, '12:00', '13:00'));
+update payment_attempts set created_at = created_at - interval '25 hours' where id = pg_temp.uid(pg_temp.got('r5_a'));   -- 0132, as above
 select pg_temp.keep('r6', pg_temp.hold(4, 5, 3, '12:00', '13:00'));
 select pg_temp.keep('r5_pay', (select status::text from payments where id = pg_temp.py('r5')));
 select pg_temp.keep('r5_late', pg_temp.res(pg_temp.uid(pg_temp.got('r5_a')), 'succeeded', 'W-r5', 1.00, 'USD'));
@@ -162,6 +169,10 @@ insert into t select 'R5 a retry elsewhere expires the first payment at once; it
   and b6.status = 'pending' and pg_temp.live(4, 3, '10:00', '11:00') = 0 and pg_temp.live(5, 3, '12:00', '13:00') = 1,
   pg_temp.got('r5_pay') || ' then ' || pg_temp.got('r5_late') || ' ' || b5.status || ' | ' || b6.status
 from bookings b5, bookings b6 where b5.id = pg_temp.bk('r5') and b6.id = pg_temp.bk('r6');
+
+insert into t values ('R0 (0132) a retry while the first payment page may still take money is refused, same slot or elsewhere; nothing replaced',
+  pg_temp.got('r2_refused') = 'ERR other_payment_unresolved' and pg_temp.got('r6_refused') = 'ERR other_payment_unresolved',
+  pg_temp.got('r2_refused') || ' / ' || pg_temp.got('r6_refused'));
 
 -- with a retry token (the app; the website could pass one too): the retry returns the same hold, so nothing is owed back
 select pg_temp.keep('r7', pg_temp.hold(5, 5, 3, '10:00', '11:00', pg_temp.k(70)));

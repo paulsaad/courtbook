@@ -1,0 +1,56 @@
+--- a/.github/scripts/live-steps.sh	2026-12-08 09:54:38.044087751 +0000
++++ b/.github/scripts/live-steps.sh	2026-12-08 09:54:38.045754999 +0000
+@@ -19,12 +19,13 @@
+ # (supabase/recovery pause scripts, separately approved); their undo files are local development only.
+ #   live-steps.sh <step>      live-steps.sh --list      live-steps.sh --authorize <step>   (no file needed)
+ set -euo pipefail
+-STEPS="launch1-0078-0084 0085 rc-0086-0092 0093 0099 0100 0101 0102 0103 0104 0111 0112"
++STEPS="launch1-0078-0084 0085 rc-0086-0092 0093 0099 0100 0101 0102 0103 0104 0111 0112 0105 0106 0107 0108 0109 0110 0114"
+ [ "${1:-}" = --list ] && { echo "$STEPS"; exit 0; }
+ authorize_for() {
+   case "$1" in
+     0111) echo "apply 0111 photo pre-approval on live" ;;
+     0112) echo "apply 0112 apple token storage on live" ;;
++    0105|0106|0107|0108|0109|0110|0114) echo "apply $1 payments on live" ;;   # L1 (Paul): schema only, inert
+     *)    echo none ;;
+   esac
+ }
+@@ -58,6 +59,9 @@
+                      pre="supabase/live/preapproval_0111_preflight.sql status"; post="supabase/live/preapproval_0111_postcheck.sql status" ;;
+   0112)              nums="0112"
+                      pre="supabase/live/apple_0112_preflight.sql status"; post="supabase/live/apple_0112_postcheck.sql status" ;;
++  0105|0106|0107|0108|0109|0110|0114)
++                     nums="$step"
++                     pre="supabase/live/l080_${step}_preflight.sql status"; post="supabase/live/l080_${step}_postcheck.sql status" ;;
+   *) echo "::error::unknown step '$step' (steps: $STEPS)"; exit 1 ;;
+ esac
+ # the previous step's postcheck, from the order in STEPS
+--- a/.github/workflows/live-db.yml
++++ b/.github/workflows/live-db.yml
+@@ -12,7 +12,8 @@
+ #                    worker_expected (active or disabled) and fails when the database disagrees
+ #   demo_switch_check  read only: what the hide_demo_clubs switch currently does
+ # What it never does: demo seed, smoke / cancel / api / browser tests, test accounts, the tester sign-in, switches,
+-# undo / rollback, payment migrations (retired 0094–0098, now 0105–0110 and 0114), or anything on staging. Every check opens the session read only.
++# undo / rollback, the retired payment migrations 0094–0098, or anything on staging. Decision L1 (Paul, <date>): 0105–0110
++# and 0114 are steps here, schema only and inert (no real club online, no provider), each with its own phrase. Every check opens the session read only.
+ #
+ # Steps (input "step", only in this order; each preflight refuses any other state): launch1-0078-0084, 0085,
+ # rc-0086-0092, 0093, 0099, 0100, 0101, 0102, 0103, 0104, 0111, 0112. The map is .github/scripts/live-steps.sh.
+@@ -41,14 +42,14 @@
+       step:
+         description: "preflight, apply, postcheck: the rollout step (only in this order)"
+         type: choice
+-        options: [launch1-0078-0084, "0085", rc-0086-0092, "0093", "0099", "0100", "0101", "0102", "0103", "0104", "0111", "0112"]
++        options: [launch1-0078-0084, "0085", rc-0086-0092, "0093", "0099", "0100", "0101", "0102", "0103", "0104", "0111", "0112", "0105", "0106", "0107", "0108", "0109", "0110", "0114"]
+         default: launch1-0078-0084
+       confirm_ref:
+         description: "every action: the live project ref, typed exactly (lgujfbwunokobjxlvpuf)"
+         type: string
+         default: ""
+       authorize:
+-        description: "apply 0111 or 0112 only: that step's own live authorization, typed exactly: 'apply 0111 photo pre-approval on live' or 'apply 0112 apple token storage on live'. Empty for every other step"
++        description: "apply 0111, 0112, 0105–0110 or 0114 only: that step's own live authorization, typed exactly: 'apply 0111 photo pre-approval on live' or 'apply 0112 apple token storage on live'. Empty for every other step"
+         type: string
+         default: ""
+       backup_run_id:

@@ -25,3 +25,12 @@ describe("normalizePhone", () => {
 
   it.each(["", "abc", "+961", "12"])("%j is refused", (raw) => expect(normalizePhone(raw)).toBeNull());
 });
+
+describe("normalizePhone: Arabic-Indic digits (Lebanese pilot, 7 Dec)", () => {
+  it("reads ٠-٩ and ۰-۹ as 0-9", () => {
+    expect(normalizePhone("٠٣ ١٢٣ ٤٥٦")).toBe("+9613123456");
+    expect(normalizePhone("+٩٦١ ٧٠ ١٢٣ ٤٥٦")).toBe("+96170123456");
+    expect(normalizePhone("۰۳ ۱۲۳ ۴۵۶")).toBe("+9613123456");
+    expect(normalizePhone("٠٣ 123 ٤٥٦")).toBe("+9613123456");
+  });
+});

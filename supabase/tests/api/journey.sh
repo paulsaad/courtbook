@@ -7,7 +7,13 @@ cd "$(dirname "$0")/../../.."
 mkdir -p /tmp/courtbook-api   # a clean machine has no folder yet for the start log
 bash supabase/tests/api/start.sh > /tmp/courtbook-api/start.log 2>&1 || { cat /tmp/courtbook-api/start.log; exit 2; }
 chmod 644 /tmp/courtbook-api/env
-sudo -u postgres env PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" node --experimental-strip-types --no-warnings \
+# journey.mjs drives the RELEASED app's own reserve() (mobile/lib/reserve.ts in this tree: 0.7.x, the legacy doors).
+# That client is a pre-switch client, so its journey runs with the door as 0133 applies it (open), whatever the base
+# says (LEGACY_CLOSED=1, WS9). After the switch the same calls answer update_required: legacy/enforce.sh pins that.
+if [ "$SCRIPT" = supabase/tests/api/journey.mjs ]; then
+  sudo -u postgres psql -q -d courtbook_api -c "update app_settings set value = 'allowed' where key = 'legacy_booking'" >/dev/null || exit 2
+fi
+sudo -u postgres env PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" node --experimental-transform-types --no-warnings \
   --import ./supabase/tests/api/register.mjs $SCRIPT; rc=$?
 bash supabase/tests/api/stop.sh
 exit $rc

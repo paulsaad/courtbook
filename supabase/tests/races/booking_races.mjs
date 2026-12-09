@@ -108,7 +108,7 @@ async function invariants(label) {
   rep(`${label}: invariants ${FEE ? "I1–I4 and I6–I9" : "I1–I4"} hold`, Object.values(bad).every((v) => v === 0), JSON.stringify(bad));
 }
 const liveOn = async (court) => (await q("select status, source, player_id from bookings where court_id = $1 and status in ('confirmed','pending')", [court]));
-const hold = (club, court, s, e) => ["select booking_id, payment_id, total_usd from hold_slot($1,$2,$3,$4)", [club, court, s, e]];
+const hold = (club, court, s, e) => ["select booking_id, payment_id, total_usd from t_hold_slot($1,$2,$3,$4)", [club, court, s, e]];
 
 // ------------------------------------------------------------------ scenarios
 const MODES = ["ab", "ba", "sim", "sim", "sim"];
@@ -287,7 +287,7 @@ const MOVE = "select move_booking_priced($1,$2,$3,$4,null,$5,$6,$7)";
 for (const mode of MODES) {
   const court = await newCourt(), court2 = await newCourt();
   const id = await walkIn(court, T12, T13); const v = await seen(id);
-  const [rm, rc] = await race(mode, [S1, MOVE, [id, court2, T10, T11, v.court_id, v.start_at, v.end_at]], [S2, "select cancel_booking($1)", [id]]);
+  const [rm, rc] = await race(mode, [S1, MOVE, [id, court2, T10, T11, v.court_id, v.start_at, v.end_at]], [S2, "select club_cancel_booking(\$1)", [id]]);
   const b = (await q("select status, court_id = $2 as on_new from bookings where id = $1", [id, court2]))[0];
   const live = Number(await one("select count(*) from bookings where court_id = any($1) and status in ('confirmed','pending')", [[court, court2]]));
   rep(`S10 staff move versus staff cancellation of the same booking [${mode}]: cancelled, nothing live, a late move refused`,
@@ -433,7 +433,7 @@ async function feeRaces() {
     await q("update payments set provider = 'whish' where id = $1", [h.payment_id]);   // real money
     const a = await attempt(P1, h.payment_id);
     await solo(...result(a, `F9-${mode}-${court}`));
-    await solo(S1, "select cancel_booking($1, true)", [h.booking_id]);                  // club-caused: owed back
+    await solo(S1, "select club_cancel_booking($1, true)", [h.booking_id]);                  // club-caused: owed back
     const c = await one("select id from fee_charges where payment_id = $1", [h.payment_id]);
     const done = (ref) => [ADMIN, "select complete_fee_refund($1, 1, 'provider_portal', $2)", [c, ref]];
     const [ra, rb] = await race(mode, done(`WR-${mode}-${court}`), done(`WR-${mode}-${court}`));
@@ -449,7 +449,7 @@ async function feeRaces() {
     const court = await newCourt();
     const h = await holdAs(P1, court);
     const a = await attempt(P1, h.payment_id);
-    const [ra, rb] = await race(mode, [S1, "select cancel_booking($1, true)", [h.booking_id]], result(a, `F10-${mode}-${court}`));
+    const [ra, rb] = await race(mode, [S1, "select club_cancel_booking($1, true)", [h.booking_id]], result(a, `F10-${mode}-${court}`));
     const st = await state(h.booking_id); const ch = await charges(h.payment_id);
     const ok = ra.ok && st.booking === "cancelled" && ((out(rb) === "late" && ch === "refund_due:not_confirmed") || (out(rb) === "confirmed" && ch === "refund_due:club_cancelled"));
     rep(`F10 the club cancels while the fee succeeds [${mode}]: the fee is always owed back`, ok, `${short(ra)} | ${out(rb)} | ${JSON.stringify(st)} ${ch}`);
@@ -473,6 +473,9 @@ async function feeRaces() {
     const made2 = Number(await one("select count(*) from payment_attempts where payment_id = $1", [h2.payment_id]));
     rep("F11 the same request twice at once: one attempt, both answers name it", ra.ok && rb.ok && made2 === 1 && ra.rows[0].attempt_id === rb.rows[0].attempt_id,
       `${short(ra)} | ${short(rb)} made=${made2}`);
+    // 0132 (rule P): both payments' attempts are still unresolved and would rightly refuse P1's and P2's next holds
+    // (F12 and F13 reuse them): the provider answers them 'expired' before moving on
+    await q("select record_attempt_result(id, 'expired') from payment_attempts where payment_id in ($1, $2) and status in ('starting', 'open')", [h.payment_id, h2.payment_id]);
   }
   // F12. a tap while the first attempt's provider call is still running (delayed provider): refused, never a second
   //      attempt; once the provider answers "expired", the next tap gets attempt 2
@@ -487,6 +490,9 @@ async function feeRaces() {
     const next = await solo(P2, "select attempt_no from start_payment_attempt($1, $2)", [h.payment_id, newKey()]);
     rep(`F12 a second tap while the provider is slow [${mode}]: refused, one attempt; after the provider says expired, attempt 2`,
       !ra.ok && /attempt_in_progress/.test(ra.err) && rb.ok && made === 1 && next.ok && next.rows[0].attempt_no === 2, `${short(ra)} | ${short(rb)} made=${made} next=${short(next)}`);
+    // 0132 (rule P): attempt 2 is left unresolved here, and it would rightly refuse this player's next hold (the next
+    // round reuses P2): the provider answers it 'expired' before moving on
+    await q("select record_attempt_result(id, 'expired') from payment_attempts where payment_id = $1 and status in ('starting', 'open')", [h.payment_id]);
   }
   // F13. the provider's transaction records and its callback race on the same unpaid attempt with two different charges
   for (const mode of MODES) {
