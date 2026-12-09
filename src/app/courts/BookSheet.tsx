@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { explainBookingError } from "@/lib/report";
-import { BOOKING_OFFLINE, loadQuote, newToken, priceChangedText, reserveQuoted, type BookingQuote } from "@/lib/reserve";
+import { BOOKING_OFFLINE, newToken, reserve as reserveSlot } from "@/lib/reserve";
 import { selectionKey, tokenFor } from "@/lib/selection";
 import { panelText } from "@/lib/courtPrice";
 import { useDialog } from "@/components/useDialog";
@@ -14,11 +14,12 @@ import { UNREADABLE, detailsPath, missingBeforeBooking } from "@/lib/playerDetai
 
 export type SheetClub = { id: string; name: string; slug: string; slot_minutes: number; min_minutes: number; max_minutes: number; service_fee_usd: number; hold_minutes: number; cancel_cutoff_hours: number; timezone: string };
 
-/** The authoritative quote (0130): price, fee, how it is paid and the total, all from one database answer. How the club
- *  settles money comes from it too, so what is shown is what Reserve sends back; until it arrives, Reserve waits. */
-type Quote = { state: "loading" } | { state: "ok"; quote: BookingQuote } | { state: "error"; message: string };
+/** How this club settles money. club_day_slots does not carry it, so the sheet asks when it opens;
+ *  until the answer arrives, Reserve waits rather than guessing which flow to use. */
+type Mode = "simulated" | "at_desk" | "fee_online" | null;
+type Quote = { state: "loading" } | { state: "ok"; value: number } | { state: "error"; message: string };
 
-/** Booking panel: court, duration, price, Reserve. Nothing is held until Reserve (reserve_quoted, at the quote shown). */
+/** Booking panel: court, duration, price, Reserve. Nothing is held until Reserve (hold_slot). */
 export default function BookSheet({ club, date, at, courts, initialCourtId, initialMinutes, signedIn, onClose }: {
   club: SheetClub; date: string; at: string; courts: { id: string; name: string; free: number }[]; initialCourtId: string; initialMinutes: number | null; signedIn: boolean; onClose: () => void;
 }) {
@@ -45,21 +46,28 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
   useEffect(() => {
     if (!valid) return;
     let cancelled = false;
-    loadQuote({ clubId: club.id, courtId: court.id, start, end }).then((r) => {
+    createClient().rpc("quote_price", { p_court: court.id, p_start: start.toISOString(), p_end: end.toISOString() }).then(({ data, error }) => {
       if (cancelled) return;
-      setQuote({ key: qKey, q: r.ok ? { state: "ok", quote: r.quote } : { state: "error", message: r.message } });
+      const q: Quote = error
+        ? { state: "error", message: error.message.includes("no_price_rule") ? "No price is set for this time yet. The club has to add a price rule." : "Could not load the price." }
+        : { state: "ok", value: Number(data) };
+      setQuote({ key: qKey, q });
     });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qKey, valid]);
   const current: Quote = quote.key === qKey ? quote.q : { state: "loading" };
-  const shown = current.state === "ok" ? current.quote : null;
-  // a price that changed at Reserve: nothing was booked; the new quote is on screen until the player accepts or leaves
-  const [changed, setChanged] = useState<{ key: string; text: string } | null>(null);
-  const changeNotice = changed?.key === qKey ? changed.text : null;
+  const total = current.state === "ok" ? current.value + club.service_fee_usd : null;
 
+  const [mode, setMode] = useState<Mode>(null);
   const tokenRef = useRef<{ key: string; token: string } | null>(null);   // one token per selection, reused if that selection is retried
   const inFlight = useRef(false);
+  useEffect(() => {
+    let alive = true;
+    createClient().from("clubs").select("payment_mode").eq("id", club.id).single()
+      .then(({ data }) => { if (alive && data) setMode((data.payment_mode as Mode) ?? "simulated"); });
+    return () => { alive = false; };
+  }, [club.id]);
 
   // The selection as of the latest render, so a details check that finishes later can see whether the player changed it.
   const selKey = selectionKey(court.id, start, minutes);
@@ -69,9 +77,9 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
   async function reserve() {
     // one Reserve at a time: a second tap can land before `busy` disables the button
     if (inFlight.current) return;
-    if (current.state !== "ok" || !valid) return;
-    // Frozen at the tap: only this exact court, start and length may be booked, at the quote on screen.
-    const sel = { quote: current.quote, courtId: court.id, start, end, minutes, qKey };
+    if (current.state !== "ok" || !valid || mode === null) return;
+    // Frozen at the tap: only this exact court, start and length may be booked, whatever happens meanwhile.
+    const sel = { mode, courtId: court.id, start, end, minutes };
     const key = selectionKey(sel.courtId, sel.start, sel.minutes);
     const q = new URLSearchParams({ date, at, court: sel.courtId, dur: String(sel.minutes) });   // encodes '+' inside timestamps
     if (!signedIn) {
@@ -90,13 +98,7 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
       if (missing === "unreadable") { setError(UNREADABLE); return; }
       if (missing.length) { leaving = true; router.push(detailsPath(`/courts?${q}`)); return; }
       const token = tokenFor(tokenRef, key, newToken);   // a retry of this selection must not take a second court
-      const r = await reserveQuoted({ clubId: club.id, courtId: sel.courtId, start: sel.start, end: sel.end, token, quote: sel.quote });
-      // 0130: the price is not the one shown. Nothing was recorded: show the new quote; a new tap accepts it.
-      if (!r.ok && "priceChanged" in r) {
-        setQuote({ key: sel.qKey, q: { state: "ok", quote: r.priceChanged } });
-        setChanged({ key: sel.qKey, text: priceChangedText(sel.quote, r.priceChanged) });
-        return;
-      }
+      const r = await reserveSlot({ mode: sel.mode, clubId: club.id, courtId: sel.courtId, start: sel.start, end: sel.end, token });
       // #75: offline, say so and stay; a refresh would fail too and replace the page (and the selection) with the
       // browser's offline page. Retrying this same selection reuses its token, so it is safe.
       if (!r.ok) { setError(explainBookingError(r.message, r.code, r.offline ? BOOKING_OFFLINE : undefined)); if (!r.offline) router.refresh(); return; }
@@ -109,8 +111,8 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
   }
 
   // the same words as reserveText (lib/fees.ts), with the website's no-"$0" rule (panelText)
-  const t = panelText({ mode: shown?.payment_mode ?? null, courtUsd: shown ? shown.court_price : null, serviceFeeUsd: shown ? shown.platform_fee : club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn: true, busy: false });
-  const text = { label: t.priceLine, amount: t.total, button: changeNotice ? "Accept the new price and reserve" : t.button, note: t.footnote };
+  const t = panelText({ mode, courtUsd: current.state === "ok" ? current.value : null, serviceFeeUsd: club.service_fee_usd, holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn: true, busy: false });
+  const text = { label: t.priceLine, amount: t.total, button: t.button, note: t.footnote };
   const pill = (on: boolean) => `flex-1 rounded-2xl px-3 py-3 text-center text-[15px] ${on ? "bg-ink font-bold text-white" : "border border-grid bg-white font-semibold"}`;
   return (
     <div className="fixed inset-0 z-30 flex items-end bg-ink/45 lg:items-center lg:justify-center lg:p-6" onClick={() => { if (!busy) onClose(); }}>
@@ -122,7 +124,6 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
         </div>
         <div className="mt-1 text-sm text-muted">{club.name}</div>
         {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
-        {changeNotice && <p role="alert" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-ink">{changeNotice}</p>}
         <div className="mt-4 flex flex-col gap-2"><div className="eyebrow">Court</div><div className="flex gap-2">{courts.map((c) => <button key={c.id} onClick={() => setCourtId(c.id)} className={pill(c.id === court.id)}>{c.name}</button>)}</div></div>
         <div className="mt-4 flex flex-col gap-2"><div className="eyebrow">Duration</div><div className="flex gap-2">{options.map((m) => <button key={m} onClick={() => setWanted(m)} className={pill(m === minutes)}>{fmtDur(m)}</button>)}</div></div>
         <div className="mt-4 text-sm text-muted">
@@ -137,7 +138,7 @@ export default function BookSheet({ club, date, at, courts, initialCourtId, init
             <span className="text-2xl font-extrabold tracking-tight">{text.amount}</span>
           </div>
         )}
-        <button disabled={busy || shown === null || !valid} onClick={reserve} className="btn btn-primary mt-4">
+        <button disabled={busy || total === null || !valid || mode === null} onClick={reserve} className="btn btn-primary mt-4">
           {busy ? "Reserving…" : !signedIn ? "Sign in to reserve" : text.button}
         </button>
         <p className="mt-2 text-center text-xs text-muted">

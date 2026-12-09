@@ -13,20 +13,15 @@ fails=0
 chk() { if [ "$2" = true ]; then echo "ok    $1"; else echo "FAIL  $1  [${3:-}]"; fails=$((fails+1)); fi; }
 plist() { python3 -c "import plistlib,sys,json; print(json.dumps(plistlib.load(open(sys.argv[1],'rb'))))" "$1"; }
 
-# staging-fb: the staging app with a FIXTURE Firebase client file (the approved staging project ID with fake identifiers and key, written outside the repo; WS3: local runs check the project too), to prove
-# the Firebase wiring; it is inspected by check-native-notifications.py only.
-fbfix=$work/fixture-google-services.json
-printf '%s' '{"project_info":{"project_id":"matchslot-staging","project_number":"0"},"client":[{"client_info":{"mobilesdk_app_id":"0:0:android:0","android_client_info":{"package_name":"app.matchslot.mobile.staging"}},"api_key":[{"current_key":"fixture"}]}],"configuration_version":"1"}' > "$fbfix"
-for variant in live staging staging-fb; do
+for variant in live staging; do
   d=$work/$variant; mkdir -p "$d"
   # a copy of the project without node_modules (linked) and without any generated native folders
   tar -C "$here" --exclude=./node_modules --exclude=./ios --exclude=./android -cf - . | tar -C "$d" -xf -
   ln -s "$here/node_modules" "$d/node_modules"
-  unset MATCHSLOT_FIREBASE_ANDROID_STAGING MATCHSLOT_FIREBASE_ANDROID_LIVE EAS_BUILD EAS_BUILD_PLATFORM EAS_BUILD_PROFILE
-  case $variant in live) unset APP_VARIANT;; staging) export APP_VARIANT=staging;; staging-fb) export APP_VARIANT=staging MATCHSLOT_FIREBASE_ANDROID_STAGING=$fbfix;; esac
+  if [ $variant = staging ]; then export APP_VARIANT=staging; else unset APP_VARIANT; fi
   (cd "$d" && CI=1 npx expo prebuild --no-install --platform all >"$d/prebuild.log" 2>&1) || { echo "FAIL prebuild $variant (see log)"; tail -5 "$d/prebuild.log"; exit 1; }
 done
-unset APP_VARIANT MATCHSLOT_FIREBASE_ANDROID_STAGING
+unset APP_VARIANT
 
 for variant in live staging; do
   d=$work/$variant
@@ -64,12 +59,11 @@ print(' '.join(sorted(t['NSPrivacyAccessedAPIType'].replace('NSPrivacyAccessedAP
       "$([ "$got" = "DiskSpace:E174.1 FileTimestamp:C617.1 SystemBootTime:35F9.1 UserDefaults:CA92.1 False 0" ] && echo true)" "$got"
     # Collected data (1 Dec): store-package §2, one entry per "Yes" row; L = linked, - = not linked; none tracking,
     # all App Functionality. mobile/__tests__/privacyManifest.test.ts keeps app.json and §2 in step.
-    # 8 Dec (Paul): Device ID collected, NOT linked, App Functionality + Analytics for the push-OFF build.
     collected=$(plist "$priv" | python3 -c "
 import json,sys
 m=json.load(sys.stdin)
 print(' '.join(sorted(t['NSPrivacyCollectedDataType'].replace('NSPrivacyCollectedDataType','')+':'+('L' if t['NSPrivacyCollectedDataTypeLinked'] else '-')+('T' if t['NSPrivacyCollectedDataTypeTracking'] else '')+':'+','.join(p.replace('NSPrivacyCollectedDataTypePurpose','') for p in t['NSPrivacyCollectedDataTypePurposes']) for t in m.get('NSPrivacyCollectedDataTypes',[]))))")
-    want="CoarseLocation:-:AppFunctionality CrashData:-:AppFunctionality CustomerSupport:L:AppFunctionality DeviceID:-:AppFunctionality,Analytics EmailAddress:L:AppFunctionality EmailsOrTextMessages:L:AppFunctionality Name:L:AppFunctionality OtherDataTypes:L:AppFunctionality OtherUserContent:L:AppFunctionality PhoneNumber:L:AppFunctionality PhotosorVideos:L:AppFunctionality PurchaseHistory:L:AppFunctionality UserID:L:AppFunctionality"
+    want="CoarseLocation:-:AppFunctionality CrashData:-:AppFunctionality CustomerSupport:L:AppFunctionality DeviceID:-:AppFunctionality EmailAddress:L:AppFunctionality EmailsOrTextMessages:L:AppFunctionality Name:L:AppFunctionality OtherDataTypes:L:AppFunctionality OtherUserContent:L:AppFunctionality PhoneNumber:L:AppFunctionality PhotosorVideos:L:AppFunctionality PurchaseHistory:L:AppFunctionality UserID:L:AppFunctionality"
     chk "I1 $variant: declares the collected data of store-package §2 (13 types), none for tracking" "$([ "$collected" = "$want" ] && echo true)" "$collected"
   fi
   pkg=$(grep -o 'package="[^"]*"' "$man" | head -1); grep -q 'applicationId' "$d/android/app/build.gradle" && pkg=$(grep -o "applicationId '[^']*'" "$d/android/app/build.gradle")
@@ -101,7 +95,5 @@ chk "isolation: staging is app.matchslot.mobile.staging, 'MatchSlot Staging', sc
   "$(echo "$id_staging" | grep -q "applicationId 'app.matchslot.mobile.staging'|app.matchslot.mobile.staging|MatchSlot Staging|matchslot-staging " && ! echo "$id_staging" | grep -qE "(^| )matchslot( |$)" && echo true)" "$id_staging"
 # B2 (2 Dec): no CourtBook identity, name or scheme is left in either generated app
 chk "rebrand: neither app carries a CourtBook identifier, name or scheme" "$(echo "$id_live $id_staging" | grep -qi courtbook || echo true)" "$id_live $id_staging"
-# Notifications (0.8.0): channels, permission, Firebase wiring, push entitlement, background modes, runtime
-python3 "$here/scripts/check-native-notifications.py" "$work/live" "$work/staging" "$work/staging-fb" ${EVIDENCE:-} || fails=$((fails+1))
 echo
 [ $fails = 0 ] && echo "RESULT: PASS" || { echo "RESULT: FAIL ($fails)"; exit 1; }

@@ -111,9 +111,7 @@ diff <(echo "$snap_before") <(snap) >/dev/null; ok "bookings, payments, accounts
 # 7. the read-only actions run at the end state and change nothing
 end=$(fp $S)
 for name in "State (read only) (check)" "Postcheck, read only (postcheck)" "Deletion retry worker, read only (worker_check)" "Demo-club switch, read only (demo_switch_check)"; do
-  # worker_check needs the expected worker state (the workflow's worker_expected input, added after this rehearsal was
-  # written; 8 Dec): no worker runs on this scratch database, so 'disabled'
-  out=$(run_step "$name" "$ROOT" STEP="$LAST" EXPECT=disabled); ok "$name runs at $LAST" $?
+  out=$(run_step "$name" "$ROOT" STEP="$LAST"); ok "$name runs at $LAST" $?
 done
 [ "$(fp $S)" = "$end" ]; ok "the read-only actions changed nothing" $?
 

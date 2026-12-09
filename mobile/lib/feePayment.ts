@@ -1,4 +1,3 @@
-import { isAllowedPaymentPage, normaliseHosts } from "./paymentPage";
 import { BUNDLE_ID, variantFromAppId, type Variant } from "./variant";
 import { NOT_CONFIRMED_NOTE } from "@shared/checkoutTerms";
 import { APP_NAME } from "./brand";
@@ -98,9 +97,6 @@ export type StartAnswer =
   | { kind: "refused"; error: string; final: boolean }  // a named answer from the server
   | { kind: "auth" }                                    // the session was rejected: sign in again
   | { kind: "unknown" }
-  /** WS1: the server answered with a page address that is not an authorised provider page: NOT opened. The attempt may
-   *  exist at the provider (the server asked it to start one), so it stays unresolved: key kept, Check payment asks. */
-  | { kind: "unsafe-page" }
   | { kind: "account-changed" };                        // another account (or none) is signed in now: nothing was sent
 
 export type StatusAnswer =
@@ -112,19 +108,16 @@ export type StatusAnswer =
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/**
- * The provider page hosts this build may open (WS1): EXPO_PUBLIC_PAYMENT_PAGE_HOSTS, comma-separated exact host names,
- * read as a static dotted property so Expo inlines it. Unset (every distributed build today) → none: no page is opened.
- */
-export const PAYMENT_PAGE_HOSTS: readonly string[] = normaliseHosts(process.env.EXPO_PUBLIC_PAYMENT_PAGE_HOSTS);
-export function safePaymentPage(url: unknown, hosts: readonly string[] = PAYMENT_PAGE_HOSTS): url is string {
-  return isAllowedPaymentPage(url, hosts);
+/** A payment page must be https before the app opens it (the server checks too). */
+export function safePaymentPage(url: unknown): url is string {
+  if (typeof url !== "string" || url.length > 2048) return false;
+  try { const u = new URL(url); return u.protocol === "https:" && !u.username && !u.password; } catch { return false; }
 }
 
-export function readStart(httpStatus: number, body: unknown, hosts: readonly string[] = PAYMENT_PAGE_HOSTS): StartAnswer {
+export function readStart(httpStatus: number, body: unknown): StartAnswer {
   if (httpStatus === 401) return { kind: "auth" };
   if (!isObj(body)) return { kind: "unknown" };
-  if ("redirect" in body) return safePaymentPage(body.redirect, hosts) ? { kind: "redirect", url: body.redirect as string } : { kind: "unsafe-page" };
+  if (typeof body.redirect === "string") return safePaymentPage(body.redirect) ? { kind: "redirect", url: body.redirect } : { kind: "unknown" };
   if (typeof body.attempt === "string" && "outcome" in body) return { kind: "finished", outcome: typeof body.outcome === "string" ? body.outcome : null };
   if (typeof body.attempt === "string" && typeof body.state === "string") return { kind: "ended", state: body.state };
   if (typeof body.error === "string" && /^[a-z_]{1,40}$/.test(body.error)) return { kind: "refused", error: body.error, final: body.final === true };
@@ -165,7 +158,6 @@ export function keepKeyAfterStart(a: StartAnswer): boolean {
   switch (a.kind) {
     case "redirect": return true;
     case "unknown": return true;
-    case "unsafe-page": return true;   // the attempt may exist at the provider: never treated as over
     case "auth": return true;
     case "refused": return !a.final;
     case "finished": return false;
@@ -199,12 +191,12 @@ export type PayView = {
 };
 
 /** An answer the app does not know: never "nothing was charged" (review 3 Dec, round 4). */
-export const UNEXPECTED_REFUSAL = "The payment couldn't be started. Tap Check payment to see where your payment stands. If you were charged, the fee is recorded as owed to you and MatchSlot refunds it.";
+export const UNEXPECTED_REFUSAL = "The payment couldn't be started. Tap Check payment to see where your payment stands. If you were charged, the fee will be refunded.";
 /**
  * While a payment's outcome is unknown. No promise that a second charge is impossible: the system detects and
  * refunds duplicate charges (reconciliation), so the player is told not to pay again and what happens if they were.
  */
-export const CHECKING_MESSAGE = "We don't know yet whether this payment went through. Don't pay again. Check again in a moment. If you were charged more than once, the extra payment is recorded as owed to you and MatchSlot refunds it.";
+export const CHECKING_MESSAGE = "We don't know yet whether this payment went through. Don't pay again. Check again in a moment. If you were charged more than once, the extra payment will be refunded.";
 
 const RETRY_FINAL: Record<string, string> = {
   hold_expired: "Your 10-minute hold has ended, so this booking can no longer be paid. The court is free for others again. You can reserve it again if it is still free.",
@@ -219,9 +211,7 @@ const RETRY_FINAL: Record<string, string> = {
 };
 
 /** One message for an answer to "Pay" that did not open a page. */
-export const UNSAFE_PAGE = "The payment page we were given isn't one we trust, so it wasn't opened. A payment may still have been started. Tap Check payment, and don't pay again until it says what happened.";
 export function startProblem(a: StartAnswer, online: boolean): string | null {
-  if (a.kind === "unsafe-page") return UNSAFE_PAGE;
   if (a.kind === "unknown") return online
     ? `We couldn't reach ${APP_NAME} to confirm the payment started. Nothing will be tried again on its own. Tap Check payment.`
     : "You're offline. Nothing was sent. Reconnect, then tap Check payment.";
@@ -229,13 +219,11 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
   if (a.kind === "refused") {
     if (a.error === "payment_uncertain") return "The payment provider didn't answer in time. You may or may not have been charged. Tap Check payment. Don't pay again.";
     if (a.error === "payment_in_progress") return "A payment for this booking is already in progress. Tap Check payment.";
-    // proposal 0132: another payment of this player is still processing or awaits the provider's answer
-    if (a.error === "other_payment_unresolved") return "A payment for another booking is still being checked, so nothing was started. Check that payment first, to avoid paying twice.";
     // an unexpected refusal is not evidence that nothing was charged: the server's status is
     return RETRY_FINAL[a.error] ?? UNEXPECTED_REFUSAL;
   }
   // 0109 (M1 review S3): an expired attempt may be CourtBook's own timeout (unknown_timeout): never "nothing was charged"
-  if (a.kind === "ended") return a.state === "failed" ? "That payment didn't go through. Nothing was charged." : "That payment page expired. If you were charged, the fee is recorded as owed to you and MatchSlot refunds it.";
+  if (a.kind === "ended") return a.state === "failed" ? "That payment didn't go through. Nothing was charged." : "That payment page expired. If you were charged, the fee will be refunded.";
   return null;
 }
 
@@ -245,17 +233,7 @@ export function startProblem(a: StartAnswer, online: boolean): string | null {
  */
 // 0109 (M1, Paul 26 Nov): "No fee was taken" only when the provider said so (or nothing was sent to it)
 export const HOLD_ENDED_NO_FEE = "Your 10-minute hold ended before a payment arrived. No fee was taken. You can reserve again if the court is still free.";
-// P0 (7 Dec, ChatGPT on #351): the HOLD ended (the court is released), but the PAYMENT is not resolved: CourtBook's own
-// timeout closed the attempt before the provider said whether money was taken. These are two different facts and the
-// screen says both. No refund is promised as automatic: money that shows up is recorded as owed back and MatchSlot
-// refunds it through the provider. No new payment can start until the provider answers (server: other_payment_unresolved).
-export const HOLD_ENDED_UNCERTAIN = "Your 10-minute hold ended and the court was released. We're still waiting for the payment provider to tell us whether your payment went through. Don't pay for this booking again. If money was taken, it is recorded as owed to you and MatchSlot refunds it; you'll see it here.";
-/** WS1 (7 Dec): the hold still waits, but an earlier attempt's outcome is unknown: no second attempt is offered. */
-export const EARLIER_ATTEMPT_UNKNOWN = "We haven't heard back from the payment provider about your earlier attempt yet. Don't pay again: tap Check payment in a moment. If that payment went through, your booking is confirmed or the fee is recorded as owed to you.";
-/** §2 (7 Dec): the refund has been recorded (the provider paid it back and an admin recorded it). */
-export const FEE_REFUNDED = "The booking fee you paid has been refunded.";
-/** §2 (7 Dec): money owed back on a booking that was cancelled (by the club, or released while a payment was open). */
-export const REFUND_DUE_CANCELLED = "This booking was cancelled. The booking fee you paid is due back to you; it shows as refunded once the refund has been completed.";
+export const HOLD_ENDED_UNCERTAIN = "Your 10-minute hold ended. We couldn't confirm the payment. If you were charged, the fee will be refunded. You can reserve again if the court is still free.";
 /** The shared wording (shared/checkoutTerms.ts): the website and the app say it the same way. */
 export { NOT_CONFIRMED_NOTE };
 
@@ -264,20 +242,6 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
   if (!s) return { ...base, title: "Checking your booking…", primary: "none", primaryLabel: "", canCheck: opts.online };
   switch (s.state) {
     case "awaiting_payment": {
-      // WS1 (7 Dec): an earlier attempt of THIS payment ended without the provider saying nothing was taken (CourtBook's
-      // own timeout) while the hold still waits: it may still be paid. Never offer a second attempt then — two charges
-      // could follow (the late one owed back). Check payment asks the server again.
-      if (s.attempt && (s.attempt.status === "expired" || s.attempt.status === "failed") && !s.noFeeTaken) {
-        return { ...base, title: "Checking your earlier payment", message: EARLIER_ATTEMPT_UNKNOWN,
-          primary: "check", primaryLabel: "Check payment", canCheck: false, countdown: true, tone: "warn" };
-      }
-      // Overnight 7→8 Dec (recovery.journey R7, Main's status read): under concurrency the website can combine a booking
-      // read before a success was recorded with attempts read after it, and answer "awaiting payment" while the latest
-      // attempt SUCCEEDED. Contradictory: never Pay from it; Check reads again (the next answer is consistent).
-      if (s.attempt && s.attempt.status === "succeeded") {
-        return { ...base, title: "Checking your payment", message: CHECKING_MESSAGE,
-          primary: "check", primaryLabel: "Check payment", canCheck: false, tone: "warn" };
-      }
       const out = s.attemptsLeft <= 0;
       const late = opts.holdLeftMs !== null && opts.holdLeftMs <= 0;
       return {
@@ -291,32 +255,18 @@ export function payView(s: PaymentStatus | null, opts: { holdLeftMs: number | nu
       return { ...base, title: "Payment in progress", message: "Finish paying on the payment page, or check whether it has gone through. Don't start a second payment.",
         primary: "continue", primaryLabel: "Continue payment", countdown: true, tone: "warn" };
     case "checking":
-      // Main's 0132 (#357): an attempt CourtBook timed out before the provider answered reads "checking" whether or not
-      // the hold has ended. When the server says the booking is no longer held (or its hold time has passed), the player
-      // is told the court was released AND that the payment is still unknown; Check stays (the server asks the provider).
-      if ((s.bookingStatus && s.bookingStatus !== "pending" && s.bookingStatus !== "confirmed") || (opts.holdLeftMs !== null && opts.holdLeftMs <= 0)) {
-        return { ...base, title: "Hold ended, payment not confirmed yet", message: HOLD_ENDED_UNCERTAIN,
-          primary: "check", primaryLabel: "Check payment", canCheck: false, tone: "bad" };
-      }
       return { ...base, title: "Checking your payment", message: CHECKING_MESSAGE,
         primary: "check", primaryLabel: "Check payment", canCheck: false, tone: "warn" };
     case "confirmed":
       return { ...base, title: "Court booked", message: "Your booking fee is paid. Pay the court price at the club.", primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "good" };
     case "hold_expired":
-      // §2 (7 Dec, P-14 on the local database): a fee that was refunded is said to be refunded, not "if you were charged…"
-      if (s.paymentStatus === "refunded") return { ...base, title: "Hold ended, fee refunded", message: FEE_REFUNDED,
-        primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
-      return { ...base, title: s.noFeeTaken ? "Hold ended" : "Hold ended, payment not confirmed yet", message: s.noFeeTaken ? HOLD_ENDED_NO_FEE : HOLD_ENDED_UNCERTAIN,
+      return { ...base, title: "Hold ended", message: s.noFeeTaken ? HOLD_ENDED_NO_FEE : HOLD_ENDED_UNCERTAIN,
         primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
     case "refund_due":
-      // §2 (P-13): a cancelled booking (the club cancelled it, or the hold was released while paying) is not a late payment
-      if (s.bookingStatus === "cancelled") return { ...base, title: "Booking cancelled, refund due", message: REFUND_DUE_CANCELLED,
-        primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "bad" };
       return { ...base, title: "Booking not confirmed, refund due",
         message: "Your payment arrived after the booking could no longer be confirmed. The booking fee is due back to you; it shows as refunded once the refund has been completed.", primary: "none", primaryLabel: "", canCheck: false, tone: "bad" };
     case "cancelled":
-      return { ...base, title: "Booking cancelled", message: s.paymentStatus === "refunded" ? FEE_REFUNDED : null,
-        primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "bad" };
+      return { ...base, title: "Booking cancelled", message: null, primary: "view-booking", primaryLabel: "See booking", canCheck: false, tone: "bad" };
   }
 }
 
@@ -327,12 +277,7 @@ export function releaseOutcome(data: unknown): "released" | "already_confirmed" 
 export const RELEASE_TOO_LATE = { title: "Your payment went through", body: "Your payment went through: court booked. The hold was not released." } as const;
 
 /** Where a just-made reservation goes: a pending hold never shows "Court booked". */
-/** WS3: the booking screen's notice for a recovered booking whose details did not match the reservation tapped. */
-export const UNVERIFIED_RECOVERY = "We found this booking after the connection dropped, but its details don't match what you chose, so nothing can be paid from here. Check the court, time and price below. If it isn't what you wanted, an unpaid hold ends by itself when its time runs out, and a confirmed booking can be cancelled as usual. To continue with it, open it from Bookings.";
-export function afterReserve(status: string): "booking-new" | "pay" | "booking" | "booking-unverified" {
-  // WS3 (overnight 7→8 Dec): a booking recovered by its token whose details could not be matched to the reservation
-  // the player made: shown with the server's own details and a notice, never with a Pay action from here
-  if (status === "unverified") return "booking-unverified";
+export function afterReserve(status: string): "booking-new" | "pay" | "booking" {
   if (status === "confirmed") return "booking-new";
   if (status === "pending") return "pay";
   return "booking";

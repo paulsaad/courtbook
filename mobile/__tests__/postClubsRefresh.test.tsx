@@ -52,7 +52,7 @@ function clubsServer(...answers: Answer[]) {
 function loadedClient() {
   const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, staleTime: Infinity, retry: false } } });
   qc.setQueryData(["post-clubs"], CLUBS);
-  qc.setQueryData(["post-bookings", "me"], BOOKINGS);
+  qc.setQueryData(["post-bookings"], BOOKINGS);
   return qc;
 }
 async function show(ui: ReactNode, qc: QueryClient) {
@@ -91,12 +91,12 @@ it("a clubs refresh that fails keeps the form and the player's choices (no error
   const qc = loadedClient();
   await show(<PostGame />, qc);
   await chooseTime();
-  expect(screen.getByTestId("club-c1").props.accessibilityState?.checked).toBe(true);
+  expect(screen.getByTestId("club-c1").props.accessibilityState?.selected).toBe(true);
 
   await failClubsRefresh(qc);
   expect(screen.queryByText("Try again")).toBeNull();
   expect(screen.getByTestId("post-submit")).toBeTruthy();
-  expect(screen.getByTestId("club-c1").props.accessibilityState?.checked).toBe(true);   // the choice is still there
+  expect(screen.getByTestId("club-c1").props.accessibilityState?.selected).toBe(true);   // the choice is still there
 });
 
 it("after a post with no answer, a failed clubs refresh keeps 'couldn't confirm' and its Check again on screen", async () => {
@@ -115,7 +115,7 @@ it("after a post with no answer, a failed clubs refresh keeps 'couldn't confirm'
 it("a first load that fails is still an error page with Try again, and Try again shows the form", async () => {
   clubsServer(LOST, { data: [CLUB_ROW], error: null });
   const qc = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity, retry: false } } });
-  qc.setQueryData(["post-bookings", "me"], BOOKINGS);
+  qc.setQueryData(["post-bookings"], BOOKINGS);
   await show(<PostGame />, qc);
   expect(await screen.findByText("Try again")).toBeTruthy();
   expect(screen.queryByTestId("post-submit")).toBeNull();

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Browser journeys (Chrome) against the real website build and the real database API: the staff calendar
-# (staff_calendar.mjs), a new player's first booking (player_booking.mjs), finding players (games.mjs), the 0.8.0 read
-# rules (read_rules.mjs: marks only what was on screen) and 0130 price acceptance (price_acceptance.mjs), on one build.
+# (staff_calendar.mjs), a new player's first booking (player_booking.mjs) and finding players (games.mjs), on one build.
 # LOCAL ONLY: a scratch copy of courtbook_test behind PostgREST (supabase/tests/api/start.sh), a minimal local stand-in
 # for Supabase Auth's user endpoint (in supabase/tests/api/proxy.mjs), and `next build` + `next start` on 127.0.0.1.
 # Nothing here can reach staging or live: the website is built with the local API's URL and keys only.
@@ -81,7 +80,7 @@ WEBPID=$!
 for i in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 0.5; done
 export WEB_URL=http://127.0.0.1:$PORT
 fail=0
-for j in ${JOURNEYS:-staff_calendar walkin_ids player_booking courts_list games read_rules admin_layout price_acceptance route_access a11y_responsive club_onboarding}; do
+for j in staff_calendar player_booking games; do
   echo "== $j"
   node "supabase/tests/web_e2e/$j.mjs" || fail=1
 done
@@ -90,36 +89,14 @@ control() {   # journey, function to take away, step that must fail (a fresh new
   $PSQL -q -d "$API_DB" -At -c "select 'revoke execute on function ' || oid::regprocedure || ' from authenticated, public;' from pg_proc where proname = '$2'" \
     | $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 >/dev/null || { echo "control setup failed"; exit 2; }
   echo "== CONTROL $1: $2 revoked from signed-in users in the scratch database; the journey must fail at $3"
-  out=$(E2E_WALKIN_DAY=8 E2E_NEW_PLAYER=e2e00000-0000-4000-8000-000000000004 E2E_JOINER=e2e00000-0000-4000-8000-000000000008 node "supabase/tests/web_e2e/$1.mjs" 2>&1); crc=$?
+  out=$(E2E_NEW_PLAYER=e2e00000-0000-4000-8000-000000000004 E2E_JOINER=e2e00000-0000-4000-8000-000000000008 node "supabase/tests/web_e2e/$1.mjs" 2>&1); crc=$?
   echo "$out" | grep -E "^(FAIL|summary)" | head -6
   if [ $crc != 0 ] && echo "$out" | grep -q "^FAIL $3 "; then echo "CONTROL $1: caught"
   else echo "CONTROL $1 NOT CAUGHT: the journey did not fail at $3 without $2"; exit 1; fi
 }
-control_sql() {   # journey, SQL that opens a hole in the scratch database, pattern of the FAIL line that must appear
-  $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 -c "$2" >/dev/null || { echo "control setup failed"; exit 2; }
-  $PSQL -q -d "$API_DB" -c "notify pgrst, 'reload schema'" >/dev/null; sleep 1
-  echo "== CONTROL $1: $2"
-  out=$(ROUTE_DAY=9 node "supabase/tests/web_e2e/$1.mjs" 2>&1); crc=$?
-  echo "$out" | grep -E "^(FAIL|summary)" | head -4
-  if [ $crc != 0 ] && echo "$out" | grep -qE "^FAIL $3"; then echo "CONTROL $1: caught"; else echo "CONTROL $1 NOT CAUGHT"; exit 1; fi
-}
 if [ "${WITH_CONTROL:-}" = 1 ]; then
-  # a privilege change: another player becomes an admin (as a broken profile update would allow): the matrix must see it
-  # (an RLS hole on bookings alone is NOT visible there: the booking page also filters on the signed-in player, by design)
-  control_sql route_access "update profiles set roles = '{player,admin}' where id = 'e2e00000-0000-4000-8000-000000000005'" "/admin as other"
-  control staff_calendar staff_book_req S2a   # 0128: the desk books through staff_book_req (staff_book only before 0128)
-  control walkin_ids desk_request_outcome J2b   # Check must ask the database, never guess
-  control player_booking reserve_quoted P4a     # 0130: the website books through reserve_quoted (book_at_desk inside it)
+  control staff_calendar staff_book S2a
+  control player_booking book_at_desk P4a
   control games join_match G2
-  control read_rules mark_notices_read_v R2
-  # 0130: the server's price check, not the page, is what refuses the unseen price: without it the journey must fail
-  $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 -c "create or replace function quote_money_equal(a jsonb, b jsonb) returns boolean language sql immutable as \$\$ select true \$\$" >/dev/null \
-    || { echo "control setup failed"; exit 2; }
-  $PSQL -q -d "$API_DB" -c "grant execute on function reserve_quoted(uuid, timestamptz, timestamptz, uuid, jsonb) to authenticated" >/dev/null
-  echo "== CONTROL price_acceptance: the recorded price is not compared with the accepted quote; the journey must fail at Q2a"
-  out=$(node supabase/tests/web_e2e/price_acceptance.mjs 2>&1); crc=$?
-  echo "$out" | grep -E "^(FAIL|summary)" | head -6
-  if [ $crc != 0 ] && echo "$out" | grep -q "^FAIL Q2a "; then echo "CONTROL price_acceptance: caught"
-  else echo "CONTROL price_acceptance NOT CAUGHT"; exit 1; fi
 fi
 echo "BROWSER JOURNEYS: PASS"

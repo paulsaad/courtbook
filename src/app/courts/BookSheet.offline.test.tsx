@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 /** The Courts page's booking sheet with no connection: as the club page (PlayerGrid.offline.test.tsx). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { quotedAnswer, testQuote } from "@/test/quote";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
@@ -13,10 +12,9 @@ vi.mock("@/lib/supabase/client", () => ({
     // a signed-in player whose name and contact phone are complete (so #73's details check, when present, passes)
     auth: { getUser: async () => ({ data: { user: { id: "me" } } }) },
     rpc: async (fn: string, args: Record<string, unknown>) => {
-      if (fn === "booking_quote") return { data: testQuote(args, "at_desk"), error: null };   // the price quote (0130)
-      if (fn !== "reserve_quoted") return { data: 20, error: null };
+      if (fn !== "book_at_desk") return { data: 20, error: null };
       bookCalls.push(args);
-      return quotedAnswer(bookAnswers.shift() ?? { data: [{ booking_id: "b1" }], error: null }, args);
+      return bookAnswers.shift() ?? { data: [{ booking_id: "b1" }], error: null };
     },
     from: () => { const b: Record<string, unknown> = {}; for (const m of ["select", "eq"]) b[m] = () => b; b.maybeSingle = async () => ({ data: { name: "Rana", phone: "+96170123456" }, error: null }); b.single = async () => ({ data: { payment_mode: "at_desk" }, error: null }); return b; },
   }),

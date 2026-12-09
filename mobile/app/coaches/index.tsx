@@ -1,6 +1,5 @@
 import { type ReactNode } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import { usePullRefresh } from "../../lib/pullRefresh";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Text } from "../../components/Text";
 import { Icon } from "../../components/Icon";
@@ -21,7 +20,6 @@ export default function Coaches() {
   const signedIn = session.status === "signed-in";
   const { club } = useLocalSearchParams<{ club?: string }>();
   const q = useCoaches({ signedIn });
-  const pull = usePullRefresh(() => q.refetch());
   const sports = useSports();
   const rows = coachesAt(q.data, club);
   const clubName = club ? rows[0]?.club_name : undefined;
@@ -46,7 +44,7 @@ export default function Coaches() {
       ItemSeparatorComponent={() => <View style={styles.sep} />}
       ListEmptyComponent={<Empty title="No coaches listed yet" body={club ? `This club has no coaches listed in ${APP_NAME} yet.` : `Clubs list their coaches here as they join ${APP_NAME}.`} />}
       renderItem={({ item }) => <CoachListRow c={item} sportsText={sportsLine(item.sports, (s) => nameOf(s, sports))} />}
-      refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
+      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}
       testID="coaches-list"
     />,
   );

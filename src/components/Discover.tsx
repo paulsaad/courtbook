@@ -115,7 +115,7 @@ export default function Discover({ areas, sports, initialClubs, initialMatches, 
                 <div className="min-w-0">
                   <h2 className="truncate text-lg font-medium leading-tight">{c.name}</h2>
                   {c.is_demo && !c.cover_url && (
-                    <span className="mt-1 inline-block rounded-full bg-sand-soft px-2.5 py-0.5 text-xs font-semibold text-sand-deep">Fictional demo club</span>
+                    <span className="mt-1 inline-block rounded-full bg-sand-soft px-2.5 py-0.5 text-xs font-semibold text-sand">Fictional demo club</span>
                   )}
                   <p className="text-sm text-muted">{placeLine(c.town, c.district)}</p>
                 </div>

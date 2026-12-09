@@ -17,6 +17,7 @@ export default async function AdminPhotos() {
     <>
       <WorkNav area="admin" active="photos" />
       <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-4 p-5">
+        <Link href="/admin" className="text-sm text-muted">‹ Admin</Link>
         <h1 className="text-2xl font-semibold tracking-tight">Photos</h1>
         <p>New profile photos are checked automatically and published at once. There is no queue to review.</p>
         <p className="text-muted">The automatic check catches nudity and graphic violence. It cannot recognise hateful symbols or political propaganda: those reach you as reports. Every admin is told in Activity when a photo is reported. Remove a photo from <Link href="/admin/reports" className="font-semibold text-turf">Reports</Link>.</p>

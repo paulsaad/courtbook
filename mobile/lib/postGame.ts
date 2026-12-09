@@ -9,8 +9,6 @@ import { gameFailure } from "./gameErrors";
 import { createSingleFlight } from "./singleFlight";
 import { GAME_WRITES_AVAILABLE } from "./gameActions";
 import { invalidateAfterGameChange } from "./games";
-import { fetchMyPostable, myKeys } from "./myBookings";
-import { useMyId } from "./bookings";
 import type { JoinMode } from "./gameTypes";
 
 /**
@@ -89,16 +87,36 @@ export function usePostClubs(enabled = true) {
   });
 }
 
-/**
- * The player's own confirmed upcoming bookings, each with its live game if any, through `my_postable_bookings` (M1):
- * staff and admins see only their own bookings here, never their club's.
- */
+/** The player's own confirmed upcoming bookings (row-level security returns only theirs), each with its live game if any. */
 export function usePostBookings(enabled = true) {
-  const me = useMyId();
   return useQuery({
-    queryKey: myKeys.postable(me ?? ""),
-    enabled: enabled && !!me,
-    queryFn: (): Promise<PostBooking[]> => fetchMyPostable(() => supabase.rpc("my_postable_bookings"), me!),
+    queryKey: ["post-bookings"],
+    enabled,
+    queryFn: async (): Promise<PostBooking[]> => {
+      const { data, error } = await supabase
+        .from("bookings")
+        .select("id, club_id, start_at, end_at, clubs(name, timezone), courts!bookings_court_id_fkey(name, sport)")
+        .eq("status", "confirmed")
+        .gt("start_at", new Date().toISOString())
+        .order("start_at");
+      if (error) throw error;
+      const rows = (data ?? []) as unknown as {
+        id: string; club_id: string; start_at: string; end_at: string;
+        clubs: { name: string; timezone: string } | null; courts: { name: string; sport: string } | null;
+      }[];
+      const ids = rows.map((r) => r.id);
+      const games = new Map<string, string>();
+      if (ids.length) {
+        const { data: m, error: e2 } = await supabase.from("matches").select("id, booking_id").in("booking_id", ids).neq("status", "cancelled");
+        if (e2) throw e2;
+        for (const g of (m ?? []) as { id: string; booking_id: string }[]) games.set(g.booking_id, g.id);
+      }
+      return rows.filter((r) => r.courts?.sport).map((r) => ({
+        id: r.id, clubId: r.club_id, clubName: r.clubs?.name ?? "", timezone: r.clubs?.timezone ?? "Asia/Beirut",
+        courtName: r.courts?.name ?? null, sport: r.courts!.sport, startAt: r.start_at, endAt: r.end_at,
+        gameId: games.get(r.id) ?? null,
+      }));
+    },
   });
 }
 

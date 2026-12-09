@@ -50,15 +50,7 @@ vi.mock("@supabase/supabase-js", () => ({
           calls.push({ client: "player", what: `read ${table}`, args: { ...filters } });
           // the real table: the row exists for its owner only when the route asks for profile_id = owner
           if (table === "payments" && failRead.payments) return { data: null, error: { message: "timeout", code: "57014" } };
-          // 9 Dec (W3): the payment, its booking and its attempts are one read (one snapshot); an attempts failure is
-          // that read failing
-          if (table === "payments") {
-            attemptReadsDone++;
-            const fails = failRead.attempts === true || (failRead.attempts === "second" && attemptReadsDone >= 2);
-            if (fails) return { data: null, error: { message: "connection reset", code: "08006" } };
-          }
-          const row = table === "payments" && paymentRow && filters.id === PAY && filters.profile_id === paymentRow.profile_id
-            ? { ...paymentRow, payment_attempts: attemptRows.map((a) => ({ ...a })) } : null;
+          const row = table === "payments" && paymentRow && filters.id === PAY && filters.profile_id === paymentRow.profile_id ? paymentRow : null;
           return { data: row, error: null };
         };
         chain.then = (res: (a: Answer) => unknown) => {
@@ -80,25 +72,9 @@ vi.mock("@/lib/supabase/admin", () => ({
     rpc: async (fn: string, args: Record<string, unknown>) => { calls.push({ client: "service", what: fn, args }); return { data: "succeeded", error: null }; },
     from: (table: string) => {
       const chain: Record<string, unknown> = {};
-      const filters: Record<string, unknown> = {};
-      for (const m of ["select", "in", "order", "limit"]) chain[m] = () => chain;
-      chain.eq = (col: string, v: unknown) => { filters[col] = v; return chain; };
+      for (const m of ["select", "eq", "in", "order", "limit"]) chain[m] = () => chain;
       chain.single = async () => ({ data: { id: ATT, status: "open", session_url: "https://pay.whish.example/s/1", outcome: null }, error: null });
-      // 8 Dec (review): the status answer's ONE snapshot (payment, booking, attempts, refund obligations), service key,
-      // read after the player's own read established ownership; it repeats the ownership filter
-      chain.maybeSingle = async () => {
-        if (table !== "payments") return { data: null, error: null };
-        calls.push({ client: "service", what: "snapshot payments", args: { ...filters } });
-        attemptReadsDone++;
-        const fails = failRead.attempts === true || (failRead.attempts === "second" && attemptReadsDone >= 2);
-        if (fails) return { data: null, error: { message: "connection reset", code: "08006" } };
-        if (failRead.charges === true) return { data: null, error: { message: "timeout", code: "57014" } };
-        const row = paymentRow && filters.id === PAY && filters.profile_id === paymentRow.profile_id
-          ? { ...paymentRow, payment_attempts: attemptRows.map((a) => ({ ...a })),
-              fee_charges: failRead.charges === "null-count" ? null : Array.from({ length: refundCount }, () => ({ disposition: "refund_due" })) }
-          : null;
-        return { data: row, error: null };
-      };
+      chain.maybeSingle = async () => ({ data: null, error: null });
       chain.then = (res: (a: Answer) => unknown) => {
         calls.push({ client: "service", what: `count ${table}` });
         if (failRead.charges === true) return Promise.resolve({ data: null, error: { message: "timeout", code: "57014" }, count: null }).then(res);
@@ -113,8 +89,6 @@ vi.mock("@/lib/report", () => ({ report: async (k: string, a: string, d: unknown
 
 const provider = {
   name: "whish" as "whish" | "simulated",
-  // A2 (8 Dec): a TEST provider declares its test page host (honoured outside production only); Whish's reviewed list is empty
-  testPageHosts: ["pay.whish.example"] as string[] | undefined,
   startAttempt: vi.fn(),
   attemptStatus: vi.fn(),
   callbackAttemptId: vi.fn(),
@@ -308,38 +282,6 @@ describe("POST /api/native/pay/status", () => {
     expect(calls.some((c) => c.what === "start_payment_attempt")).toBe(false);
   });
 
-  it("0132: an attempt CourtBook timed out before the provider answered is asked about again; still unknown → checking, not hold_expired", async () => {
-    paymentRow = pay({}, { status: "pending", hold_expires_at: past() });
-    attemptRows = [{ id: ATT, status: "expired", outcome: null, attempt_no: 1, provider: "whish", end_reason: "unknown_timeout" }];
-    const b = await (await ask()).json();
-    expect(provider.attemptStatus).toHaveBeenCalledWith(ATT);
-    expect([b.state, b.noFeeTaken]).toEqual(["checking", false]);
-    attemptRows = [];
-  });
-
-  it("9 Dec (Aux W3): one read is one snapshot; a pending booking whose attempt already confirmed it is never 'awaiting_payment'", async () => {
-    paymentRow = pay({}, { status: "pending", hold_expires_at: new Date(Date.now() + 600_000).toISOString() });
-    attemptRows = [{ id: ATT, status: "succeeded", outcome: "confirmed", attempt_no: 1, provider: "whish", end_reason: null }];
-    const b = await (await ask()).json();
-    expect(b.state).toBe("checking");
-    // the payment, its booking and its attempts come from one read of payments; no separate attempts read
-    expect(calls.filter((c) => c.what === "read payment_attempts")).toEqual([]);
-    attemptRows = [];
-  });
-
-  it("8 Dec (review): the answer, refund obligations included, comes from ONE snapshot read after ownership; no separate charges read", async () => {
-    refundCount = 1;
-    paymentRow = pay({}, { status: "expired", hold_expires_at: past() });
-    const b = await (await ask()).json();
-    expect(b).toMatchObject({ state: "refund_due", refundsDue: 1 });
-    expect(calls.filter((c) => c.what.startsWith("count"))).toEqual([]);
-    const snaps = calls.filter((c) => c.what === "snapshot payments");
-    expect(snaps).toEqual([{ client: "service", what: "snapshot payments", args: { id: PAY, profile_id: ME } }]);
-    // the player's own read came first (ownership), the snapshot after it
-    expect(calls.findIndex((c) => c.what === "read payments")).toBeLessThan(calls.findIndex((c) => c.what === "snapshot payments"));
-    refundCount = 0;
-  });
-
   it("confirmed booking → confirmed; expired hold → hold_expired; money with no booking → refund_due; cancelled → cancelled", async () => {
     paymentRow = pay({ status: "paid" }, { status: "confirmed", hold_expires_at: null });
     expect((await (await ask()).json()).state).toBe("confirmed");
@@ -365,10 +307,7 @@ describe("POST /api/native/pay/status", () => {
       [ended("unknown_timeout"), false], [{ ...ended("provider_expired"), end_reason: null }, false]] as const) {
       attemptRows = [row];
       const b = await (await ask()).json();
-      // 0132: CourtBook's own timeout is not a resolution: the outcome is still being checked
-      // 10 Dec (review #357 C): a failed/expired row without its end reason (impossible in the database) is read as
-      // unresolved, fail closed: "checking", never "hold_expired"
-      expect([b.state, b.noFeeTaken]).toEqual([row.end_reason === "unknown_timeout" || row.end_reason === null ? "checking" : "hold_expired", want]);
+      expect([b.state, b.noFeeTaken]).toEqual(["hold_expired", want]);
     }
     attemptRows = [ended("provider_expired")]; refundCount = 1;
     expect((await (await ask()).json()).noFeeTaken).toBe(false);
@@ -431,6 +370,6 @@ describe("POST /api/native/pay/status", () => {
     await ask();
     expect(provider.startAttempt).not.toHaveBeenCalled();
     expect(calls.filter((c) => c.client === "player" && !c.what.startsWith("read"))).toEqual([]);
-    expect(calls.filter((c) => c.client === "service" && !c.what.startsWith("count") && !c.what.startsWith("snapshot")).map((c) => c.what)).toEqual(["record_attempt_result"]);
+    expect(calls.filter((c) => c.client === "service" && !c.what.startsWith("count")).map((c) => c.what)).toEqual(["record_attempt_result"]);
   });
 });

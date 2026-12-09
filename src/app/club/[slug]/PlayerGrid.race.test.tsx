@@ -7,7 +7,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { formatInTimeZone } from "date-fns-tz";
-import { quotedAnswer, testQuote } from "@/test/quote";
 
 type Res = { data: unknown; error: unknown };
 const nav = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
@@ -15,15 +14,13 @@ let profileReads = 0;
 let nextProfile: () => Promise<Res> = async () => ({ data: { name: "Rana", phone: "+96170123456" }, error: null });
 let bookAnswer: () => Res = () => ({ data: [{ booking_id: "b1" }], error: null });
 const booked: Record<string, unknown>[] = [];
-let quoteMode = "at_desk";   // what booking_quote says about how the club takes payment (0130)
 vi.mock("next/navigation", () => ({ useRouter: () => nav }));
 vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) },
     rpc: async (fn: string, args: Record<string, unknown>) => {
-      if (fn === "booking_quote") return { data: testQuote(args, quoteMode), error: null };
-      if (fn === "reserve_quoted") { booked.push({ fn, ...args }); return quotedAnswer(bookAnswer(), args); }
+      if (fn === "book_at_desk" || fn === "hold_slot") { booked.push({ fn, ...args }); return bookAnswer(); }
       return { data: 20, error: null };
     },
     from: (t: string) => {
@@ -56,7 +53,6 @@ beforeEach(() => {
   profileReads = 0; booked.length = 0; nav.push.mockReset(); nav.refresh.mockReset();
   nextProfile = async () => ({ data: { name: "Rana", phone: "+96170123456" }, error: null });
   bookAnswer = () => ({ data: [{ booking_id: "b1" }], error: null });
-  quoteMode = "at_desk";
 });
 afterEach(cleanup);
 
@@ -91,8 +87,7 @@ describe("club page Reserve while the details are read (review of #73)", () => {
     expect(booked).toEqual([]);                                      // nothing sent before the details answer
     await release();
     await waitFor(() => expect(booked).toHaveLength(1));
-    expect(booked[0]).toMatchObject({ fn: "reserve_quoted", p_court: "k1", p_start: at("10:00"), p_end: at("11:00"),
-      p_quote: { payment_mode: "at_desk", court_id: "k1", start_at: at("10:00"), end_at: at("11:00"), total: 20 } });
+    expect(booked[0]).toMatchObject({ fn: "book_at_desk", p_court: "k1", p_start: at("10:00"), p_end: at("11:00") });
     expect(nav.push).toHaveBeenCalledWith("/bookings/b1?new=1");
   });
 
@@ -153,13 +148,12 @@ describe("club page Reserve while the details are read (review of #73)", () => {
 
   it("at a club that takes payment in the app, the hold carries the selection's token and a retry reuses it", async () => {
     bookAnswer = () => ({ data: null, error: { message: "Failed to fetch" } });   // the answer is lost
-    quoteMode = "simulated";
     const { container: c } = render(<PlayerGrid signedIn club={{ ...(club as object), payment_mode: "simulated", is_demo: true, service_fee_usd: 1 } as never}
       courts={COURTS} occ={[]} occError={false} date={tomorrow} hold={null} preselect={null} sportNames={{ padel: "Padel" }} />);
     fireEvent.click(cell(c, 4));
     fireEvent.click(await reserveButton());
     await waitFor(() => expect(booked).toHaveLength(1));
-    expect(booked[0]).toMatchObject({ fn: "reserve_quoted", p_court: "k1", p_start: at("10:00"), p_end: at("11:00"), p_quote: { payment_mode: "simulated", total: 21 } });
+    expect(booked[0]).toMatchObject({ fn: "hold_slot", p_court: "k1", p_start: at("10:00"), p_end: at("11:00") });
     expect(typeof booked[0].p_token).toBe("string");
     fireEvent.click(await reserveButton());                          // same selection again
     await waitFor(() => expect(booked).toHaveLength(2));

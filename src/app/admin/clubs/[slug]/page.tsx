@@ -32,5 +32,5 @@ export default async function AdminClubPage({ params }: { params: Promise<{ slug
   const { data: media } = loaded(await supabase.from("club_media")
     .select("id, kind, path, external_url, caption, sort, width, height").eq("club_id", club.id).order("sort"), "this club");
 
-  return <><WorkNav area="admin" active="clubs" /><ClubSettings club={club} courts={courts ?? []} rules={rules ?? []} staff={(staff ?? []) as { profile_id: string; name: string | null; email: string }[]} coaches={(coachReqs ?? []) as { coach_id: string; name: string | null; sports: string[]; price_usd: number; status: string }[]} isAdmin backHref="/admin/clubs" areas={ref.areas} sports={ref.sports} town={town} media={(media ?? []) as ClubMedia[]} readiness={readiness} /></>;
+  return <><WorkNav area="admin" active="clubs" /><ClubSettings club={club} courts={courts ?? []} rules={rules ?? []} staff={(staff ?? []) as { profile_id: string; name: string | null; email: string }[]} coaches={(coachReqs ?? []) as { coach_id: string; name: string | null; sports: string[]; price_usd: number; status: string }[]} isAdmin backHref="/admin" areas={ref.areas} sports={ref.sports} town={town} media={(media ?? []) as ClubMedia[]} readiness={readiness} /></>;
 }

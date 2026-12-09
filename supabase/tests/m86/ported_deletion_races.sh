@@ -78,7 +78,7 @@ rep "RD1: the work was done once (2 bookings cancelled, 2 refunds due, one data_
 
 echo "== RD2 staff cancel one booking (club-caused) while the deletion starts"
 setup
-race "$S" "select club_cancel_booking('$B2', true)" "$A" "$DEL"
+race "$S" "select cancel_booking('$B2', true)" "$A" "$DEL"
 common RD2
 rep "RD2: the staff cancellation stands (club-caused refund); the deletion cancelled only the other booking" \
     "$([ "$(q "select note from payments where booking_id = '$B2'")" = "club-caused cancellation" ] \
@@ -87,7 +87,7 @@ rep "RD2: the staff cancellation stands (club-caused refund); the deletion cance
 
 echo "== RD3 staff move a booking from court 2 to court 1 while the deletion starts (two courts, opposite order)"
 setup
-race "$S" "select (case when move_booking_priced('$B2', '$C1', $(at 6 4), $(at 6 4) + interval '60 min', null, (select court_id from desk_booking('$B2')), (select start_at from desk_booking('$B2')), (select end_at from desk_booking('$B2'))) is not null then ''::text end)" "$A" "$DEL"
+race "$S" "select (case when move_booking_priced('$B2', '$C1', $(at 6 4), $(at 6 4) + interval '60 min', null, (select court_id from bookings where id = '$B2'), (select start_at from bookings where id = '$B2'), (select end_at from bookings where id = '$B2')) is not null then ''::text end)" "$A" "$DEL"
 common RD3
 rep "RD3: the moved booking was cancelled at its new place" \
     "$([ "$(q "select status || '@' || (court_id = '$C1') from bookings where id = '$B2'")" = "cancelled@true" ] && echo true)" \
@@ -96,7 +96,7 @@ rep "RD3: the moved booking was cancelled at its new place" \
 echo "== RD4 the person's own hold is being written (request not yet open) while the deletion runs"
 setup
 q "update account_deletions set status = 'cancelled', cancelled_at = now() where subject_id = '$P'" >/dev/null
-race "$P" "select t_hold_slot((select id from clubs where slug = 'batroun'), '$C1', $(at 7 2), $(at 7 2) + interval '60 min', gen_random_uuid())" \
+race "$P" "select hold_slot((select id from clubs where slug = 'batroun'), '$C1', $(at 7 2), $(at 7 2) + interval '60 min', gen_random_uuid())" \
      "$A" "select admin_record_deletion_request('$P'); $DEL"
 common RD4
 rep "RD4: the new hold was cancelled with the rest (3 cancelled)" \
@@ -118,7 +118,7 @@ rep "RD5: the deletion cancelled both, each with the refund the club's rules giv
 echo "== RD6 the person's hold on a court none of their bookings use (outside the deletion's court locks) is being written"
 setup
 q "update account_deletions set status = 'cancelled', cancelled_at = now() where subject_id = '$P'" >/dev/null
-race "$P" "select t_hold_slot((select id from clubs where slug = 'batroun'), '$C3', $(at 7 4), $(at 7 4) + interval '60 min', gen_random_uuid())" \
+race "$P" "select hold_slot((select id from clubs where slug = 'batroun'), '$C3', $(at 7 4), $(at 7 4) + interval '60 min', gen_random_uuid())" \
      "$A" "select admin_record_deletion_request('$P'); $DEL"
 common RD6
 rep "RD6: the new hold was cancelled with the rest (3 cancelled), its payment expired, nothing pending" \

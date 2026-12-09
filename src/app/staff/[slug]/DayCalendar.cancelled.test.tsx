@@ -39,15 +39,8 @@ vi.mock("@/lib/supabase/client", () => ({
       };
       return b;
     },
-    // M1 (0125): the desk reads bookings through functions; each is recorded as a bookings read with its arguments
-    rpc: async (fn: string, args?: Record<string, unknown>) => {
+    rpc: async (fn: string) => {
       if (fn === "club_booking_contacts") return { data: db.contacts, error: null };
-      if (fn === "desk_cancelled_bookings") {
-        db.reads.push({ table: "bookings", rpc: fn, ...args });
-        if (db.cancelledFails) return { data: null, error: { message: "TypeError: Failed to fetch" } };
-        return { data: db.cancelled, error: null };
-      }
-      if (fn === "desk_bookings") { db.reads.push({ table: "bookings", rpc: fn, ...args }); return { data: db.active, error: null }; }
       return { data: [], error: null };
     },
     auth: { getUser: async () => ({ data: { user: { id: "staff-maya" } } }) },
@@ -75,7 +68,7 @@ const show = (view: "list" | "grid", sport: string | null = null) => render(
   <DayCalendar club={club} courts={[p1, t1]} bookings={db.active as Booking[]} blocks={[] as Block[]} date={DATE} view={view} sport={sport} court={null} sportNames={{ padel: "Padel", tennis: "Tennis" }} />,
 );
 const rows = () => screen.queryAllByTestId("cancelled-row");
-const cancelledReads = () => db.reads.filter((r) => r.rpc === "desk_cancelled_bookings");
+const cancelledReads = () => db.reads.filter((r) => r.status === "cancelled");
 
 beforeEach(() => {
   db.active = [walkIn]; db.cancelled = [ranaCancelled, tennisCancelled]; db.cancelledFails = false; db.reads = [];
@@ -112,10 +105,9 @@ describe("F3: the List view shows the day's cancelled bookings", () => {
     show("list");
     await waitFor(() => expect(cancelledReads()).toHaveLength(1));
     const r = cancelledReads()[0];
-    // M1 (0125): desk_cancelled_bookings, whose fixed columns are id, court_id, guest_name, start_at, end_at and
-    // cancelled_at only (no phone, price, fee, payment or player id: checked in supabase/tests/m1/m1.sh)
-    expect(r.p_club).toBe("club-1");
-    expect(Object.keys(r).sort()).toEqual(["p_club", "p_from", "p_to", "rpc", "table"]);
+    expect(r.club_id).toBe("club-1");
+    expect(String(r.select)).toBe("id, court_id, guest_name, start_at, end_at, cancelled_at");
+    expect(String(r.select)).not.toMatch(/phone|price|fee|payment|player_id/);
   });
 
   it("the sport filter applies to cancelled rows too", async () => {

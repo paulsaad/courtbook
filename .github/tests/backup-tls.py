@@ -110,20 +110,7 @@ enc = BY["Encrypt and keep (only after a verified restore)"]
 up = next(s for s in STEPS if str(s.get("uses", "")).startswith("actions/upload-artifact"))
 check("the passphrase reaches the encrypt step only for a live run",
       enc["env"]["PASS"] == "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}")
-check("the upload runs only for a kept live backup or a kept staging backup (keep_staging)",
-      str(up.get("if")) == "env.KEEP == 'yes' && (env.SOURCE == 'live' || env.KEEP_STAGING == 'yes')")
-STAGING_KEEP = "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && secrets.STAGING_BACKUP_PASSPHRASE || '' }}"
-check("KEEP_STAGING is yes only for a hand-started staging run with keep_staging ticked",
-      W["jobs"]["backup"]["env"]["KEEP_STAGING"] == "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && 'yes' || 'no' }}")
-check("keep_staging is a boolean input, off by default",
-      (W.get(True) or W.get("on"))["workflow_dispatch"]["inputs"]["keep_staging"] == {**(W.get(True) or W.get("on"))["workflow_dispatch"]["inputs"]["keep_staging"], "type": "boolean", "default": False})
-check("STAGING_BACKUP_PASSPHRASE: read by exactly the target check and the encrypt step, both through the staging-keep expression",
-      [s.get("name") for s in STEPS if "STAGING_BACKUP_PASSPHRASE" in yaml.safe_dump(s)] ==
-      ["Which database (refuses a mismatch)", "Encrypt and keep (only after a verified restore)"]
-      and BY["Which database (refuses a mismatch)"]["env"]["SPASS"] == STAGING_KEEP and enc["env"]["SPASS"] == STAGING_KEEP
-      and yaml.safe_dump(W).count("secrets.STAGING_BACKUP_PASSPHRASE") == 2)
-check("the job's environment is still staging-backup for every staging run (the staging passphrase lives there only)",
-      W["jobs"]["backup"]["environment"] == "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && 'live-backup' || 'staging-backup' }}")
+check("the upload runs only for a kept live backup", str(up.get("if")) == "env.KEEP == 'yes' && env.SOURCE == 'live'")
 LIVE_ONLY = "${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && secrets.BACKUP_PASSPHRASE || '' }}"
 check("the passphrase reaches the target check only for a live run (a staging run never receives it)",
       BY["Which database (refuses a mismatch)"]["env"]["PASS"] == LIVE_ONLY)
@@ -157,7 +144,7 @@ check("the source versions file is removed at the end",
       "/tmp/source-versions.txt" in str(BY["Remove everything unencrypted from the runner"]["run"]))
 
 
-def run_encrypt(source, passphrase, keep_staging="no", spass=""):
+def run_encrypt(source, passphrase):
     """The encrypt step's own script, with /tmp moved to a scratch folder; returns (rc, output, KEEP, files left)."""
     with tempfile.TemporaryDirectory() as d:
         script = str(enc["run"]).replace("/tmp", d)   # every /tmp path, including "tar -C /tmp"
@@ -168,7 +155,6 @@ def run_encrypt(source, passphrase, keep_staging="no", spass=""):
         envf = pathlib.Path(d, "env"); envf.write_text(""); summ = pathlib.Path(d, "summary"); summ.write_text("")
         r = subprocess.run(["bash", "-e", "-c", script], capture_output=True, text=True, cwd=d,
                            env={"PATH": "/usr/bin:/bin", "SOURCE": source, "PASS": passphrase, "HOME": d,
-                                "KEEP_STAGING": keep_staging, "SPASS": spass,
                                 "GITHUB_ENV": str(envf), "GITHUB_STEP_SUMMARY": str(summ)})
         keep = re.search(r"^KEEP=(\w+)$", envf.read_text(), re.M)
         left = sorted(p.name for p in pathlib.Path(d).glob("*.tar.gpg"))
@@ -185,43 +171,6 @@ check("live without a passphrase: refused, nothing kept", rc != 0 and "never kep
 rc, out, keep, left = run_encrypt("live", "test-passphrase-123")
 check("live with a passphrase: KEEP=yes, one Kept courtbook-live line", rc == 0 and keep == "yes" and len(left) == 1
       and re.search(r"Kept: courtbook-live-\d{8}-\d{4}\.tar\.gpg  sha256 [0-9a-f]{64}", out) is not None)
-
-# --- a kept staging backup (keep_staging, 4 Dec) ---------------------------------------------------------------------
-GOOD = "s" * 40
-rc, out, keep, left = run_encrypt("staging", "", "yes", GOOD)
-check("staging, keep_staging, a 40-character staging passphrase: KEEP=yes, one Kept courtbook-staging line with sha256",
-      rc == 0 and keep == "yes" and len(left) == 1 and left[0].startswith("courtbook-staging-")
-      and re.search(r"Kept: courtbook-staging-\d{8}-\d{4}\.tar\.gpg  sha256 [0-9a-f]{64}", out) is not None)
-rc, out, keep, left = run_encrypt("staging", "", "yes", "")
-check("staging, keep_staging, no staging passphrase: refused, nothing kept (never a throwaway key, never unencrypted)",
-      rc != 0 and "never kept with a weak or throwaway key" in out and not left and keep is None)
-rc, out, keep, left = run_encrypt("staging", "", "yes", "s" * 31)
-check("staging, keep_staging, a 31-character passphrase: refused, nothing kept", rc != 0 and not left and keep is None)
-rc, out, keep, left = run_encrypt("staging", "live-passphrase-must-not-be-used-here-xx", "yes", "")
-check("staging, keep_staging, only a (live) PASS present: refused; the live passphrase is never used for staging",
-      rc != 0 and not left and keep is None)
-rc, out, keep, left = run_encrypt("staging", "", "no", GOOD)
-check("staging, keep_staging off, a staging passphrase present: rehearsal only, nothing kept",
-      rc == 0 and keep == "no" and not left and "nothing kept" in out)
-rc, out, keep, left = run_encrypt("live", "test-passphrase-123", "no", GOOD)
-check("live with a staging passphrase also present: kept with the live path only (courtbook-live)",
-      rc == 0 and keep == "yes" and len(left) == 1 and left[0].startswith("courtbook-live-"))
-# the target check refuses a kept staging run without a strong passphrase BEFORE anything is dumped
-tgt = str(BY["Which database (refuses a mismatch)"]["run"]).split("\n")
-head = "\n".join(tgt[:tgt.index("fi") + 1])   # the guard block: from its first line to its closing fi
-def run_target_head(keep_staging, spass, source="staging"):
-    r = subprocess.run(["bash", "-e", "-c", head], capture_output=True, text=True,
-                       env={"PATH": "/usr/bin:/bin", "SOURCE": source, "KEEP_STAGING": keep_staging, "SPASS": spass})
-    return r.returncode, r.stdout + r.stderr
-check("the target check opens with the keep_staging guard", head.lstrip().startswith('if [ "$KEEP_STAGING" = yes ]; then'))
-rc, out = run_target_head("yes", "")
-check("target check: keep_staging without a staging passphrase stops before any dump", rc != 0 and "Nothing done" in out)
-rc, out = run_target_head("yes", GOOD)
-check("target check: keep_staging with a strong staging passphrase passes the guard", rc == 0)
-rc, out = run_target_head("yes", GOOD, "live")
-check("target check: keep_staging on a live run is refused", rc != 0)
-rc, out = run_target_head("no", "")
-check("target check: no keep_staging, nothing required", rc == 0)
 
 print(f"{'PASS' if fails == 0 else 'FAILED'}: {fails} failure(s)")
 sys.exit(1 if fails else 0)

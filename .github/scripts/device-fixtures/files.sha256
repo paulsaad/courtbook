@@ -1,2 +1,0 @@
-# sha256  file — Aux's reviewed device-state files WITH the reviewed staging mode (none yet: loading refuses).
-# Filled from Aux's commit after review: sha256sum mobile/e2e/device-states/{00-common,verify,booking,cancellation,account-switching,game-creation,join-requests,chat}.sql

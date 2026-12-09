@@ -70,8 +70,8 @@ const GATE = 4242;
 const gate = { c: null, async close() { this.c = new Client({ connectionString: DB }); await this.c.connect(); await this.c.query("select pg_advisory_lock($1)", [GATE]); },
   async open() { await this.c.query("select pg_advisory_unlock($1)", [GATE]); await this.c.end(); } };
 
-const BOOK = { desk: "select 1 from t_book_at_desk($2, $3, $4, gen_random_uuid()) where $1::uuid is not null",
-               demo: "select 1 from t_hold_slot($1, $2, $3, $4, gen_random_uuid())" };
+const BOOK = { desk: "select 1 from book_at_desk($2, $3, $4, gen_random_uuid()) where $1::uuid is not null",
+               demo: "select 1 from hold_slot($1, $2, $3, $4, gen_random_uuid())" };
 const CLUB = { desk: DESK, demo: DEMO };
 const DELETE = "select delete_account_data($1, false)";
 
@@ -99,7 +99,7 @@ const isRefusal = (r) => /account_closed|account_deletion_requested/.test(r);
 // ---------------------------------------------------------------- deterministic orderings
 const REPEAT = 5;
 for (const kind of ["desk", "demo"]) {
-  const fn = (CONTROL === "all" ? "" : "t_") + (kind === "desk" ? "book_at_desk" : "hold_slot");   // WS9: the accepted-price path; CONTROL rolls 0093 back into the public doors
+  const fn = kind === "desk" ? "book_at_desk" : "hold_slot";
 
   // O1 the booking holds the profile row first; the deletion then takes the courts and waits for that row
   let o1 = { deadlocks: 0, bad: [] };
@@ -173,7 +173,7 @@ for (const kind of ["desk", "demo"]) {
 // court. (MUTANT=unlocked: the check already passed before the lock, so the booking goes on to the courts and is only
 // stopped by the insert trigger — a different error, after queueing for a court: this check fails.)
 if (!CONTROL) for (const kind of ["desk", "demo"]) {
-  const fn = (CONTROL === "all" ? "" : "t_") + (kind === "desk" ? "book_at_desk" : "hold_slot");   // WS9: the accepted-price path; CONTROL rolls 0093 back into the public doors
+  const fn = kind === "desk" ? "book_at_desk" : "hold_slot";
   let o6 = { bad: [] };
   for (let i = 0; i < REPEAT; i++) {
     const f = await person(kind, "open"); const [s, e] = await slot();
@@ -222,7 +222,7 @@ for (const kind of ["desk"]) {
 // ---------------------------------------------------------------- random races (both orders), with a competitor
 if (!CONTROL) {
   for (const kind of ["desk", "demo"]) {
-    const fn = (CONTROL === "all" ? "" : "t_") + (kind === "desk" ? "book_at_desk" : "hold_slot");   // WS9: the accepted-price path; CONTROL rolls 0093 back into the public doors
+    const fn = kind === "desk" ? "book_at_desk" : "hold_slot";
     for (const lead of ["deletion", "booking"]) {
       let st = { deadlocks: 0, deletionFailed: 0, closedBooked: 0, competitor: {}, both: 0, other: {} };
       for (let i = 0; i < N; i++) {

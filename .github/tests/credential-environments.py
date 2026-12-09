@@ -15,14 +15,12 @@ BACKUP_EXPR_PARTS = ("'live-backup'", "'staging-backup'")
 
 # secret -> environments (exact `environment:` values) allowed to read its value
 EAS = {"EXPO_TOKEN", "SENTRY_AUTH_TOKEN"}
-STAGING_DB = {"STAGING_DB_URL", "STAGING_SERVICE_ROLE_KEY", "STAGING_TESTER_PASSWORD",
-              "STAGING_DEVICE_PASSWORD"}   # device fixtures (#378): the five fixture sign-ins, staging-db environment only
+STAGING_DB = {"STAGING_DB_URL", "STAGING_SERVICE_ROLE_KEY", "STAGING_TESTER_PASSWORD"}
 ALLOWED = {name: {EAS_EXPR} for name in EAS}
 ALLOWED.update({name: {"staging-db"} for name in STAGING_DB})
 ALLOWED["STAGING_DB_URL"].add("BACKUP")          # db-backup: staging-backup (its own copy)
 for name in ("LIVE_DB_URL", "BACKUP_PASSPHRASE"):
     ALLOWED[name] = {"BACKUP"}
-ALLOWED["STAGING_BACKUP_PASSPHRASE"] = {"BACKUP"}  # db-backup: a kept staging backup (staging-backup environment, 4 Dec)
 ALLOWED["LIVE_DB_URL"].add("live-db")             # live-db.yml: the live rollout (main only, Paul approves)
 for name in ("CRON_SECRET", "CRON_SECRET_STAGING", "VERCEL_BYPASS_STAGING", "DELETION_RETRY_URL_STAGING"):
     ALLOWED[name] = {"staging-deletion-retry"}

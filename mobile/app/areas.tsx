@@ -11,7 +11,6 @@ import { usePlayingPrefs, useSaveAreas } from "../lib/playing";
 import { useSession } from "../lib/session";
 import { supabase } from "../lib/supabase";
 import { color, font, radius, space } from "../lib/theme";
-import { useAccountKey } from "../lib/accountKey";
 
 /**
  * Where I play (0088): the player's areas — governorate, optionally a district, optionally a town — in their order,
@@ -19,12 +18,7 @@ import { useAccountKey } from "../lib/accountKey";
  */
 type Step = { gov: string | null; district: string | null };
 
-// The content belongs to one account: another account signing in over this screen gets a fresh one (lib/accountKey.ts).
 export default function Areas() {
-  return <AreasScreen key={useAccountKey()} />;
-}
-
-function AreasScreen() {
   const session = useSession();
   const userId = session.status === "signed-in" ? session.session.user.id : null;
   const prefs = usePlayingPrefs(userId);

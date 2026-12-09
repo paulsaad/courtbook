@@ -4,8 +4,6 @@ import { ChunkedSecureStore } from "./secureStorage";
 import { createClient } from "@supabase/supabase-js";
 import * as Application from "expo-application";
 import { checkConnection, type Variant } from "./variant";
-import { connectivity } from "./connectivityLive";
-import { observedFetch } from "./reachability";
 
 // These two reads must stay exactly this shape — a static dotted property of
 // process.env. Expo only inlines that form at build time; destructuring, or
@@ -80,13 +78,6 @@ export const supabaseAnonKey = anonKey;
 export const supabaseHost = url.replace(/^https?:\/\//, "");
 
 export const supabase = createClient(url, anonKey, {
-  // every answer from our server is evidence it is reachable (lib/connectivity.ts serverAnswered; iPhone 11, 5 Dec)
-  // ONE retry layer for reads: React Query's (lib/query.ts shouldRetryRead: never auth or a refusal, back-off). The
-  // client library also retries every GET three times (1 s, 2 s, 4 s) by default; stacked under React Query, a dead
-  // network kept a GET screen on "Loading" for 24 s and 12 requests before saying "No connection" (WS9, 8 Dec,
-  // e2e/journeys/poor-network.journey.tsx). Writes were never retried by it (POST), so booking safety is unchanged.
-  db: { retry: false },
-  global: { fetch: observedFetch((...a) => fetch(...a), () => connectivity.serverAnswered(), () => connectivity.serverFailed()) },
   auth: {
     storage: ChunkedSecureStore,
     autoRefreshToken: true,

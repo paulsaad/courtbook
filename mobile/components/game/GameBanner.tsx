@@ -13,13 +13,12 @@ const LOOK: Record<Tone, { bg: string; ink: string; icon: IconName; border: stri
   warn: { bg: color.warnSoft, ink: color.warnInk, icon: "info", border: "#EBD9AE" },
   ok: { bg: color.cedarSoft, ink: color.cedarDeep, icon: "check", border: "#BFDFCB" },
   plain: { bg: color.card, ink: color.ink, icon: "info", border: color.line },
-  danger: { bg: color.dangerSoft, ink: color.danger, icon: "close", border: "#F3C4BE" },   // a cancelled game (5 Dec)
 };
 
 export function GameBanner({ tone, title, text, testID }: { tone: Tone; title?: string; text: string; testID?: string }) {
   const l = LOOK[tone];
   return (
-    <View style={[styles.box, { backgroundColor: l.bg, borderColor: l.border }]} accessibilityRole={tone === "warn" || tone === "danger" ? "alert" : undefined} testID={testID}>
+    <View style={[styles.box, { backgroundColor: l.bg, borderColor: l.border }]} accessibilityRole={tone === "warn" ? "alert" : undefined} testID={testID}>
       <Icon name={l.icon} size={20} color={l.ink} strokeWidth={2.2} />
       <View style={styles.words}>
         {title ? <Text style={[styles.title, { color: l.ink }]}>{title}</Text> : null}

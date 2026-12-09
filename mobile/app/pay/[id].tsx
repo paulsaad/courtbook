@@ -12,20 +12,15 @@ import { Button } from "../../components/Button";
 import { Ticket, TicketRow } from "../../components/Ticket";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
-import { isNotOwner, NotYourBooking } from "../../components/NotYourBooking";
 import { useSession } from "../../lib/session";
 import { useOnline } from "../../lib/online";
 import { useBooking, usePayment } from "../../lib/bookings";
 import { durationLabel } from "../../lib/courts";
 import { recoverFromAuthFailure } from "../../lib/authRecovery";
 import { FEE_PAYMENTS_ON, payController, releaseHoldFor } from "../../lib/payments";
-import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/paymentState";
 import { RELEASE_TOO_LATE, TEST_MODE_NOTE, payView, releaseOutcome, startProblem, type PaymentStatus } from "../../lib/feePayment";
-import { gatedView, payGate } from "../../lib/payGate";
-import { useUnverifiedMark } from "../../lib/useUnverifiedMark";
 import { color, font, radius, space } from "../../lib/theme";
 import { APP_NAME } from "../../lib/brand";
-import { diagnose } from "../../lib/diagnostics";
 
 /**
  * Paying the CourtBook booking fee for a held court (M12.4, fee_online clubs). The court price is paid at the club;
@@ -50,9 +45,6 @@ export default function Pay() {
   const b = q.data;
   const pay = usePayment(signedIn && b ? b.id : undefined);
   const ctl = payController();
-  // WS2 (8 Dec): was this booking recovered without being verified? Read from this phone's per-account record, whatever
-  // way this screen was reached. A record that can't be read stops payment (lib/payGate.ts).
-  const { read: markRead, clear: clearMark } = useUnverifiedMark(userId, p.id);
 
   const [status, setStatus] = useState<PaymentStatus | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -61,7 +53,6 @@ export default function Pay() {
   const feeOnly = pay.data?.kind === "fee_only";
   const paymentId = feeOnly ? pay.data!.id : null;
 
-  const contradictionSeen = useRef(false);
   const check = useCallback(async (quiet = false) => {
     if (!userId || !paymentId) return;
     const who = userId;
@@ -71,12 +62,6 @@ export default function Pay() {
     setBusy((x) => (x === "check" ? null : x));
     if (r.kind === "status") {
       setStatus(r.status);
-      // WS1 (8 Dec): the W3 contradiction is shown as Check (payView) AND reported once per screen, so a server-side
-      // inconsistency is visible to support instead of being absorbed by the app's defence
-      if (r.status.state === "awaiting_payment" && r.status.attempt?.status === "succeeded" && !contradictionSeen.current) {
-        contradictionSeen.current = true;
-        diagnose("payment_status_contradiction");
-      }
       if (!quiet) setProblem(null);   // a quiet look (after a start, on resume) keeps what the player was just told
       if (r.status.state !== "payment_open" && r.status.state !== "awaiting_payment") {
         void queryClient.invalidateQueries({ queryKey: ["booking", p.id] });
@@ -128,10 +113,9 @@ export default function Pay() {
   if (session.status === "loading") return <Loading label="Checking sign-in" />;
   if (!signedIn) return <SignInPrompt title="Sign in to pay for this booking" body="Your bookings are only shown to you." />;
   if (q.isPending || (b && pay.isPending)) return <Loading label="Loading your booking" />;
-  if (isNotOwner(q.error) || isNotOwner(pay.error)) return <NotYourBooking />;
   if (q.isError) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   if (pay.isError) return <ErrorState error={pay.error} onRetry={() => void pay.refetch()} />;
-  if (!b) return <NotYourBooking />;
+  if (!b) return <Empty title="Booking not found" body="It isn't one of your bookings." action="Go to Bookings" onAction={() => router.dismissTo("/bookings")} />;
   if (!FEE_PAYMENTS_ON || !pay.data || !feeOnly) {
     // Model 1 (court and fee online) and any payment this version does not handle: the website, as before
     return (
@@ -150,8 +134,7 @@ export default function Pay() {
   const fee = Number(b.fee_usd ?? 0);
   const holdAt = status?.holdExpiresAt ?? b.hold_expires_at ?? null;
   const holdLeftMs = holdAt ? Date.parse(holdAt) - now : null;
-  const gate = payGate(b, pay.data, markRead);
-  const view = gatedView(payView(status, { holdLeftMs, online, busy: busy !== null }), gate);
+  const view = payView(status, { holdLeftMs, online, busy: busy !== null });
   const simulated = pay.data.provider === "simulated";
   // What the player pays, where, and on what conditions: the same words as the website (shared/checkoutTerms.ts).
   const terms = feeOnlyCheckout({ price, fee, cutoffHours: b.club.cancel_cutoff_hours, clubName: b.club.name });
@@ -161,29 +144,9 @@ export default function Pay() {
     if (view.primary === "check") return void check();
     if (view.primary === "view-booking") return router.replace({ pathname: "/booking/[id]", params: { id: b!.id } });
     if (view.primary !== "pay" && view.primary !== "continue") return;
-    // the gate again, at the moment of the tap (the view above already hides Pay when it is closed)
-    if (!gate.ok) return;
     const who = userId;
-    if (gate.clearMark) clearMark();
     setBusy("pay");
     setProblem(null);
-    // P0 payment uncertainty: never a fee while another payment of this player may still take money ("continue" is
-    // this payment's own open page: allowed). The other payment opens instead.
-    if (view.primary === "pay") {
-      // the server's answer (my_payment_state); anything but "clear" stops it, including no answer (fail closed)
-      const other = await paymentBlock(who, paymentId);
-      if (latestUser.current !== who) return;
-      if (other.kind !== "clear") {
-        setBusy(null);
-        if (other.kind === "unknown") { setProblem(UNRESOLVED_UNKNOWN); return; }
-        const t = blockedText(other.state, other.holdEnded), bookingId = other.bookingId;
-        Alert.alert(t.title, t.body, [
-          { text: "Not now", style: "cancel" },
-          ...(bookingId ? [{ text: "Check that payment", onPress: () => router.push({ pathname: "/pay/[id]", params: { id: bookingId } }) }] : []),
-        ]);
-        return;
-      }
-    }
     const r = await ctl.start(who, b!.id, paymentId);
     if (latestUser.current !== who || r.kind === "account-changed") return;   // nothing sent, nothing shown
     if (r.kind === "busy") { setBusy(null); return; }
@@ -214,7 +177,7 @@ export default function Pay() {
     // the time Release is pressed, or while it is sent, nothing is released, forgotten or opened.
     const who = userId, bookingId = b.id, pid = paymentId;
     // 0109 (M1): "nothing has been charged" only when every earlier attempt is known to have taken nothing
-    Alert.alert("Release this court?", `Your hold ends now and the court is free for others. ${status?.noFeeTaken ? "Nothing has been charged." : "If you were charged, the fee is recorded as owed to you and MatchSlot refunds it."}`, [
+    Alert.alert("Release this court?", `Your hold ends now and the court is free for others. ${status?.noFeeTaken ? "Nothing has been charged." : "If you were charged, the fee will be refunded."}`, [
       { text: "Keep it", style: "cancel" },
       {
         text: "Release", style: "destructive", onPress: async () => {

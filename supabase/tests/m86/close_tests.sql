@@ -109,7 +109,6 @@ insert into player_levels (profile_id, sport, level) values (pg_temp.u(1), 'pade
 insert into reports (id, reporter_id, target_kind, profile_id, target_key, reason, legal_hold)
 values (pg_temp.u(401), pg_temp.u(2), 'player', pg_temp.u(5), pg_temp.u(5), 'danger', true);
 insert into coaches (id, profile_id, sports, active) values (pg_temp.u(406), pg_temp.u(6), '{padel}', true);
-set constraints all immediate;   -- 0123: the confirmation trigger is deferred; fire it before ALTER TABLE (pending events)
 alter table bookings disable trigger user;
 insert into bookings (club_id, coach_id, player_id, created_by, start_at, end_at, status, source)
 values (pg_temp.club(), pg_temp.u(406), pg_temp.u(2), pg_temp.u(2), now() + interval '4 days', now() + interval '4 days 1 hour', 'confirmed', 'app');
@@ -173,7 +172,7 @@ insert into t values
 
 -- ================= F3: a closed account changes nothing, whatever the path =================
 insert into t values
-  ('F3 no new booking', pg_temp.r(pg_temp.u(1), format($$select t_hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
+  ('F3 no new booking', pg_temp.r(pg_temp.u(1), format($$select hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
      pg_temp.club(), pg_temp.court(), pg_temp.at(7, 6), pg_temp.at(7, 6) + interval '60 min')) like 'ERR%account_closed%', ''),
   ('F3 no cancelling a booking (the server does it under the rules)', pg_temp.r(pg_temp.u(1), format($$select cancel_booking(%L, false)::text$$, (select id from f where k = 'b1'))) like 'ERR%account_closed%', ''),
   ('F3 no new game', pg_temp.r(pg_temp.u(1), $$select post_match((select id from clubs where slug = 'batroun'), 'padel', now() + interval '4 days', now() + interval '4 days 90 min', null, null, 3, 'm86', null, 'open', gen_random_uuid())::text$$) like 'ERR%account_closed%', ''),
@@ -199,7 +198,7 @@ insert into t values
      and (select count(*) = 0 from player_blocks where blocker_id = pg_temp.u(1))
      and (select count(*) = 0 from reports where reporter_id = pg_temp.u(1))
      and (select count(*) = 0 from match_hidden where profile_id = pg_temp.u(1)), ''),
-  ('F4 another player is unaffected (books, chats)', pg_temp.r(pg_temp.u(2), format($$select t_hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
+  ('F4 another player is unaffected (books, chats)', pg_temp.r(pg_temp.u(2), format($$select hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
      pg_temp.club(), pg_temp.court(), pg_temp.at(8, 6), pg_temp.at(8, 6) + interval '60 min')) not like 'ERR%'
      and pg_temp.r(pg_temp.u(2), format($$insert into match_messages (match_id, profile_id, body) values (%L, auth.uid(), 'still here')$$, pg_temp.u(102))) = 'ok', ''),
   ('F5 no undo (D1): a closed account cannot be cancelled', pg_temp.r(pg_temp.u(1), $$select cancel_account_deletion()::text$$) like 'ERR no_open_request%', ''),
@@ -224,7 +223,7 @@ insert into t values
      and (select count(*) = 1 from notifications where profile_id = pg_temp.u(2) and match_id = pg_temp.u(101) and kind = 'match_cancelled')
      and (select count(*) = 0 from match_messages where profile_id = pg_temp.u(1))
      and (select name is null and phone is null from profiles where id = pg_temp.u(1)), ''),
-  ('G2 still locked out while the sign-in deletion is pending', pg_temp.r(pg_temp.u(1), format($$select t_hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
+  ('G2 still locked out while the sign-in deletion is pending', pg_temp.r(pg_temp.u(1), format($$select hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
      pg_temp.club(), pg_temp.court(), pg_temp.at(9, 6), pg_temp.at(9, 6) + interval '60 min')) like 'ERR%account_closed%', '');
 -- interrupted here: the run dies holding its lease
 insert into t values
@@ -282,7 +281,7 @@ insert into t values ('G8 ...in the due list', pg_temp.s(format($$select (%L = a
 -- ================= H: held accounts (D2, D3) =================
 insert into t values
   ('H1 legal hold: closes as held', pg_temp.r(pg_temp.u(5), $$select (close_my_account()->>'status') || '/' || (close_my_account()->>'held_reason')$$) = 'held/legal_hold', ''),
-  ('H1 ...and is locked out at once', pg_temp.r(pg_temp.u(5), format($$select t_hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
+  ('H1 ...and is locked out at once', pg_temp.r(pg_temp.u(5), format($$select hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$,
      pg_temp.club(), pg_temp.court(), pg_temp.at(7, 8), pg_temp.at(7, 8) + interval '60 min')) like 'ERR%account_closed%', ''),
   ('H1 the full data step is refused for a held record', pg_temp.s(format($$select delete_account_data(%L)::text$$, pg_temp.u(5))) like 'ERR held: legal_hold%', ''),
   ('H1 cancel-only is refused for a normal record', pg_temp.s(format($$select delete_account_data(%L, true)::text$$, pg_temp.u(8))) like 'ERR not_held%', ''),
@@ -392,7 +391,7 @@ insert into t values
 --  rpc("cancel_account_deletion"), rpc("my_account_deletion") reading status and requested_at)
 select pg_temp.keep('l1', pg_temp.r(pg_temp.u(18), $$select request_account_deletion(p_via => 'app')::text$$, interval '30 days'));
 select pg_temp.keep('l1_mine', pg_temp.r(pg_temp.u(18), $$select my_account_deletion()::text$$, interval '30 days'));
-select pg_temp.keep('l1_locked', pg_temp.r(pg_temp.u(18), format($$select t_hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$, pg_temp.club(), pg_temp.court(), pg_temp.at(9, 3), pg_temp.at(9, 3) + interval '60 min'), interval '30 days'));
+select pg_temp.keep('l1_locked', pg_temp.r(pg_temp.u(18), format($$select hold_slot(%L, %L, %L, %L, gen_random_uuid())::text$$, pg_temp.club(), pg_temp.court(), pg_temp.at(9, 3), pg_temp.at(9, 3) + interval '60 min'), interval '30 days'));
 select pg_temp.keep('l2', pg_temp.r(pg_temp.u(18), $$select cancel_account_deletion()::text$$, interval '30 days'));
 select pg_temp.keep('l2_mine', coalesce(pg_temp.r(pg_temp.u(18), $$select coalesce(my_account_deletion()::text, 'null')$$), ''));
 select pg_temp.keep('l2_unlocked', pg_temp.r(pg_temp.u(18), $$select update_my_profile_name_probe()$$));

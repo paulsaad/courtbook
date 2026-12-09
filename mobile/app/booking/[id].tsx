@@ -1,11 +1,6 @@
 import { Alert, Linking, ScrollView, StyleSheet, View } from "react-native";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { useScreenNotices } from "../../lib/activity";
-import { SeenProvider, SeenRegion, useSeenScreen } from "../../lib/seenScreen";
-import { bookingRegion } from "../../lib/seenMap";
-import { askForPushAtMoment } from "../../lib/push/prompt";
-import { useEffect, useMemo, useState } from "react";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm } from "@shared/time";
 import { Text } from "../../components/Text";
@@ -14,7 +9,6 @@ import { Icon } from "../../components/Icon";
 import { Ticket, TicketRow } from "../../components/Ticket";
 import { Empty, ErrorState, Loading } from "../../components/StateView";
 import { SignInPrompt } from "../../components/SignInPrompt";
-import { isNotOwner, NotYourBooking } from "../../components/NotYourBooking";
 import { useSession } from "../../lib/session";
 import { cancellation, refundRows, useBooking, useBookingMoney, usePayment } from "../../lib/bookings";
 import { directionsUrl } from "@shared/places";
@@ -25,12 +19,10 @@ import { durationLabel } from "../../lib/courts";
 import { useCancellation } from "../../lib/cancel";
 import { ClubContactAction } from "../../components/ClubContactAction";
 import { GAME_WRITES_AVAILABLE } from "../../lib/gameActions";
-import { UNVERIFIED_RECOVERY, feeCancelNote, feeLine } from "../../lib/feePayment";
+import { feeCancelNote, feeLine } from "../../lib/feePayment";
 import { color, font, radius, space } from "../../lib/theme";
 import { useSportName } from "../../lib/sportNames";
 import { APP_NAME } from "../../lib/brand";
-import { useUnverifiedMark } from "../../lib/useUnverifiedMark";
-import { matchesExpect } from "../../lib/reserve";
 import { bookingCancelRow } from "../../lib/cancellationText";
 
 /**
@@ -41,31 +33,15 @@ import { bookingCancelRow } from "../../lib/cancellationText";
  */
 export default function Booking() {
   const sportLabel = useSportName();   // the admin catalogue's names, live (#203)
-  const p = useLocalSearchParams<{ id: string; new?: string; seen?: string; unverified?: string }>();
+  const p = useLocalSearchParams<{ id: string; new?: string }>();
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const q = useBooking(signedIn ? p.id : undefined);
   const b = q.data;
-  // 0.8.0 read rules (Option A): this booking's notices are read when the booking summary has been on screen (half
-  // visible, 1 s, in front, same account), each as the exact version shown. Opening the screen alone marks nothing.
-  const owner = session.status === "signed-in" ? session.session?.user?.id ?? null : null;
-  const screenNotices = useScreenNotices("booking", b?.id, signedIn && q.status === "success" && !!b, owner);
-  const seenNotices = useMemo(() => screenNotices.data?.rows.map((n) => ({ id: n.id, rev: n.rev, region: bookingRegion(n) })), [screenNotices.data]);
-  const seen = useSeenScreen({ notices: seenNotices, noticesOwner: screenNotices.data?.owner, readVia: "app-booking", scope: "booking" });
-  // the first booking is a meaningful moment to ask for notifications (§3.3); asked only while the phone hasn't answered
-  const justBooked = p.new === "1" && b?.status === "confirmed";
-  useEffect(() => { if (justBooked) void askForPushAtMoment(); }, [justBooked]);
   // What this booking says about money comes from ITS OWN payment record, never from the club's current payment mode
   // (review of #199, round 7, as the website): a club that later moves from fee_online to at_desk does not hide a paid
   // fee or a refund still owed on an earlier booking. No payment record (read successfully) = paid at the club.
   const pay = usePayment(signedIn && b ? b.id : undefined);
-  // WS2 (8 Dec): a recovered booking recorded as unverified on this phone stays so on every way back here (Bookings,
-  // a link, a restart), not only when opened with ?unverified=1; read again, a booking that now matches is cleared.
-  const { read: markRead, clear: clearMark } = useUnverifiedMark(owner, p.id);
-  const mark = markRead.kind === "read" ? markRead.mark : null;
-  const markStale = !!b && !!mark && matchesExpect(b, mark.expect);
-  const [verifiedHere, setVerifiedHere] = useState(false);
-  useEffect(() => { if (markStale) { setVerifiedHere(true); clearMark(); } }, [markStale, clearMark]);
   const atDesk = pay.isSuccess && !pay.data;
   // M12.1/M12.4 Model 2: the court is paid at the club and only the booking fee online ('fee_only'). A fee_online
   // booking with a $0 fee has no payment row at all and is shown like a desk booking. Model 1 (court and fee online,
@@ -96,9 +72,8 @@ export default function Booking() {
   if (q.isPending) return <Loading label="Loading your booking" />;
   // Only a first load that failed is an error page. A refresh that fails (including the re-read after a cancellation
   // with no answer) keeps the booking on screen, so "couldn't confirm" and Check now stay visible (overnight audit).
-  if (isNotOwner(q.error) || isNotOwner(pay.error)) return <NotYourBooking />;
   if (q.isError && !q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  if (!b) return <NotYourBooking />;
+  if (!b) return <Empty title="Booking not found" body="It isn't one of your bookings." action="Go to Bookings" onAction={() => router.dismissTo("/bookings")} />;
 
   const tz = b.club.timezone;
   const minutes = Math.round((Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000);
@@ -107,16 +82,8 @@ export default function Booking() {
   const freeCancel = b.status === "confirmed" && free;
   const upcoming = b.status === "confirmed" && Date.parse(b.end_at) > Date.now();
   const cutoffLabel = formatInTimeZone(cutoffAt, tz, "EEE d MMM HH:mm");
-  // WS3: recovered after a lost answer, but not matched to what the player chose: no Pay, no "booked" moment from here
-  const unverified = mark ? !markStale : p.unverified === "1" && !verifiedHere;
-  // Pay is offered only once the record has been read (the payment screen checks again, and stops on its own)
-  const payOffered = !unverified && markRead.kind === "read";
-  const isNew = p.new === "1" && b.status === "confirmed" && !unverified;
+  const isNew = p.new === "1" && b.status === "confirmed";
   const price = Number(b.price_usd ?? 0);
-  // The price on the club page when the player tapped Reserve (passed by the club page). The booking keeps the
-  // database's price; if a club changed its prices in between, the player is told here, on the confirmation, with
-  // both amounts (§1, 7 Dec: the change was silent). Only on the confirmation right after booking.
-  const seenPrice = p.seen != null && p.seen !== "" && Number.isFinite(Number(p.seen)) ? Number(p.seen) : null;
   // A missing price is never shown as "$0" (review, 4 Dec): the words say to pay at the club without an amount.
   const priceKnown = b.price_usd != null && Number.isFinite(price) && price > 0;
   const payAtClub = priceKnown ? `Pay ${money(price)} at the club.` : "Pay at the club.";
@@ -125,8 +92,6 @@ export default function Booking() {
   const cancelRow = bookingCancelRow(feeOnly && fee > 0, freeCancel, b.club.cancel_cutoff_hours, pay.data?.status === "paid");
 
   function confirmCancel() {
-    // M1: the account that confirms is the only one the cancellation may be sent for (checked again before sending)
-    const owner = session.status === "signed-in" ? session.session?.user?.id ?? null : null;
     const msg = deskLike
       ? freeCancel ? `Nothing was paid through ${APP_NAME}, so there is nothing to refund.` : "This is inside the cutoff. The club is expecting you, so let them know."
       : feeOnly
@@ -135,7 +100,7 @@ export default function Booking() {
       : freeCancel ? "You will be refunded in full." : "This is inside the cutoff: the payment is not refunded.";
     Alert.alert("Cancel this booking?", msg, [
       { text: "Keep it", style: "cancel" },
-      { text: "Yes, cancel", style: "destructive", onPress: () => void cancel.submit(owner) },
+      { text: "Yes, cancel", style: "destructive", onPress: () => void cancel.submit() },
     ]);
   }
 
@@ -154,8 +119,7 @@ export default function Booking() {
 
   return (
     // The last line must clear the phone's navigation bar (Android draws the app behind it).
-    <SeenProvider value={seen.ctx}>
-    <ScrollView style={styles.page} contentContainerStyle={styles.content} ref={seen.ctx.viewportRef as never} onScroll={seen.ctx.onScroll} scrollEventThrottle={100}>
+    <ScrollView style={styles.page} contentContainerStyle={styles.content}>
       <Stack.Screen options={{ title: isNew ? "" : "Booking", headerBackVisible: !isNew, gestureEnabled: !isNew }} />
       {stale ? <Text variant="caption" style={{ color: color.danger }} accessibilityLiveRegion="polite" testID="stale-note">{stale}</Text> : null}
       {isNew && (
@@ -168,16 +132,9 @@ export default function Booking() {
               : feeOnly ? `${pay.data?.status === "paid" ? "Booking fee paid." : "Reservation confirmed."} ${payAtClub}`
               : paid.label === "Paid" ? "Booked and paid." : "Booked."}
           </Text>
-          {seenPrice !== null && b.price_usd != null && Number.isFinite(price) && Math.abs(price - seenPrice) >= 0.005 && (
-            <Text style={styles.priceChanged} accessibilityRole="alert" testID="booking-price-changed">
-              {`The club's price changed while you were booking: this booking is ${money(price)}, not the ${money(seenPrice)} shown before. Its cancellation conditions are below.`}
-            </Text>
-          )}
         </View>
       )}
 
-      {/* the booking summary: this booking's notices are read when it has been on screen (0.8.0 read rules) */}
-      <SeenRegion names={["summary"]}>
       <Ticket
         date={formatInTimeZone(new Date(b.start_at), tz, "EEEE d MMMM")}
         start={hhmm(b.start_at, tz)}
@@ -212,7 +169,6 @@ export default function Booking() {
           last
         />
       </Ticket>
-      </SeenRegion>
 
       {!atDesk && payRetry && (
         <Button label="Try again" variant="quiet" onPress={() => void pay.refetch()} testID="payment-retry" />
@@ -222,12 +178,8 @@ export default function Booking() {
         <Text style={cancel.phase === "idle" ? styles.problem : styles.pending} accessibilityRole="alert" accessibilityLiveRegion="polite">{cancel.problem}</Text>
       )}
 
-      {unverified && (
-        <Text style={styles.problem} accessibilityRole="alert" testID="booking-unverified">{UNVERIFIED_RECOVERY}</Text>
-      )}
-
       <View style={styles.actions}>
-        {feeOnly && b.status === "pending" && payOffered && (
+        {feeOnly && b.status === "pending" && (
           <Button label="Pay booking fee" testID="booking-pay" onPress={() => router.push({ pathname: "/pay/[id]", params: { id: b.id } })} />
         )}
         {isNew && <Button label="See it in Bookings" onPress={() => router.dismissTo("/bookings")} />}
@@ -265,7 +217,6 @@ export default function Booking() {
         </View>
       )}
     </ScrollView>
-    </SeenProvider>
   );
 }
 
@@ -273,7 +224,6 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: color.ground },
   content: { padding: space.xl, gap: space.lg, paddingBottom: 48 },
   hero: { alignItems: "flex-start", gap: 6, marginBottom: 4 },
-  priceChanged: { fontFamily: font.semibold, fontSize: 15, lineHeight: 21, color: color.warnInk },
   tick: { width: 52, height: 52, borderRadius: 26, backgroundColor: color.cedar, alignItems: "center", justifyContent: "center", marginBottom: 6 },
   problem: { fontFamily: font.semibold, fontSize: 15, color: color.danger },
   pending: { fontFamily: font.semibold, fontSize: 15, color: color.warnInk },

@@ -79,11 +79,7 @@ export type RunSummary = {
 export const RECONCILE_DEFAULTS = {
   minAgeSeconds: 120,     // leave the player's own return page a moment first
   limit: 50,              // attempts asked about per run (oldest check first)
-  overdueHours: 48,       // a fee owed back for longer than this needs a person (manual refunds)
-  // 10 Dec (product direction D1 (c), pending Paul's approval): an attempt still unresolved after 24 h is reported to an
-  // administrator: the run's problem 'overdue_attempts', which the sweep reports. The same 24 h after which 0132 lets
-  // that player pay for something else; this payment stays blocked until the provider's own answer, and keeps being asked.
-  unresolvedAlertHours: 24,
+  overdueHours: 48,       // an attempt still unresolved after this needs a person
   overlapMinutes: 60,     // each charge window starts this far before the watermark (late-arriving provider records)
   maxWindowHours: 24,     // at most this much of the provider's list per run; further windows on the next runs
   budgetMs: 40_000,
@@ -116,7 +112,7 @@ export async function runPaymentReconciliation(admin: Rpc, provider: PaymentProv
   // health after the sweep: what is still unresolved once every attempt has been asked about
   let health: Health | null = null;
   try {
-    const h = await admin.rpc("payment_reconciliation_health", { p_provider: provider.name, p_overdue: `${o.unresolvedAlertHours} hours` });
+    const h = await admin.rpc("payment_reconciliation_health", { p_provider: provider.name, p_overdue: `${o.overdueHours} hours` });
     const row = Array.isArray(h.data) ? (h.data[0] as Health | undefined) : undefined;
     if (h.error || !row) problems.add("health"); else health = row;
   } catch { problems.add("health"); }

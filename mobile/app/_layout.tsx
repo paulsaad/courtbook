@@ -13,8 +13,6 @@ import { trackPath } from "../lib/authRecovery";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { PendingReservationWatcher } from "../components/PendingReservation";
 import { SportsCatalogueLoader } from "../lib/sports";
-import { ActivityRealtime } from "../lib/activityRealtime";
-import { PushRoot } from "../lib/push/PushRoot";
 import { AppleCredentialWatcher } from "../components/AppleCredentialWatcher";
 import { TestFaultBanner } from "../components/TestFaultBanner";
 import { ConnectionBlocked } from "../components/ConnectionBlocked";
@@ -88,7 +86,6 @@ export function Shell() {
               <Stack.Screen name="game/[id]" options={{ title: "Game" }} />
               <Stack.Screen name="match/[id]" options={{ title: "Game" }} />
               <Stack.Screen name="activity" options={{ title: "Activity" }} />
-              <Stack.Screen name="messages" options={{ title: "Messages" }} />
               <Stack.Screen name="coaches/index" options={{ title: "Coaches" }} />
               <Stack.Screen name="coaches/[id]" options={{ title: "Coach" }} />
               <Stack.Screen name="help" options={{ title: "Help & Feedback" }} />
@@ -124,8 +121,6 @@ function RootLayout() {
           <PathTracker />
           <PendingReservationWatcher />
           <SportsCatalogueLoader />
-          <ActivityRealtime />
-          <PushRoot />
           <AppleCredentialWatcher />
           <Shell />
         </SessionProvider>

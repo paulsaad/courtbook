@@ -40,7 +40,7 @@ describe("the canonical standalone emblem (one for light grounds, one for dark; 
     expect(imgs.map((i) => [i.getAttribute("width"), i.getAttribute("height")])).toEqual([["92", "78"], ["118", "100"], ["92", "78"]]);   // original proportions
     for (const i of imgs) expect(i.className).not.toMatch(/rounded/);
     expect(container.textContent).toContain("MatchSlot");
-    expect(screen.getByText("Find, book, play")).toBeTruthy();   // a11y (WS11): read from visually hidden text, not aria-label on a span
+    expect(screen.getByLabelText("Find, book, play")).toBeTruthy();
   });
 });
 

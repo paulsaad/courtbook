@@ -7,49 +7,37 @@ import type { Failure } from "./errors";
 import { gameFailure } from "./gameErrors";
 import { createSingleFlight } from "./singleFlight";
 import { GAME_WRITES_AVAILABLE } from "./gameActions";
-import { isNoAccess, NoAccess } from "./access";
 
 /**
  * Game chat (docs/m3/03-journeys.md J8; 05-architecture.md §5.4) on the existing database:
  *  - who: the organiser and accepted players (is_match_member — row-level security on read and write);
- *  - read (0121, Main's contract): conversation_messages(p_match, p_after_seq, p_before_seq, p_limit), each message with
- *    its sequence number, assigned per game in COMMIT order: having number N means having every message up to N, so
- *    "read up to N" (mark_conversation_read) is exact. Deleted and blocked messages come back blanked;
+ *  - read: match_messages_list(p_match, p_after); deleted messages come back empty with deleted = true;
  *  - send: an insert into match_messages with an id made on the phone, so a retry after a lost
  *    answer can never make a second message (the second insert hits the primary key);
  *  - the server stamps created_at and limits each sender to 30 messages per game per 10 minutes
  *    (0072 chat guard: slow_down), and refuses messages in a cancelled game (match_cancelled);
  *  - delete own: delete_match_message (soft: the thread stays readable).
- * Polling every 4 s for the messages after the highest number on screen (no time overlap needed: numbers follow commit
- * order), de-duplicated by id; a full reload every 60 s, on opening and when the app comes back (deletions of older
- * messages change no number). No Realtime.
+ * Polling every 4 s with a 10 s overlap (a message stamped earlier can commit after a newer one was
+ * read), de-duplicated by id; a full reload every 60 s, on opening and when the app comes back
+ * (deletions of older messages have no newer stamp). No Realtime.
  */
 
 /** On where the chat guard (0072) is applied, like the other game writes: the staging database. */
 export const CHAT_AVAILABLE = GAME_WRITES_AVAILABLE;
 
 export const POLL_MS = 4_000;
-/** A full reload reads the newest page and older pages while they are full, up to FULL_PAGES pages of PAGE. */
-export const PAGE = 200;
-export const FULL_PAGES = 5;
+export const OVERLAP_MS = 10_000;
 export const FULL_RELOAD_MS = 60_000;
 export const MESSAGE_MAX = 1000;
 export const COUNTER_FROM = 900;
 
-export type ServerMessage = { id: string; seq: number; profile_id: string; name: string | null; body: string; created_at: string; deleted: boolean; /** M3-S: the reader blocked the sender (text withheld) */ blocked?: boolean };
-/** A message still on its way (local) has no number yet. */
-export type ChatMessage = Omit<ServerMessage, "seq"> & { seq?: number; local?: "sending" | "failed" };
+export type ServerMessage = { id: string; profile_id: string; name: string | null; body: string; created_at: string; deleted: boolean; /** M3-S: the reader blocked the sender (text withheld) */ blocked?: boolean };
+export type ChatMessage = ServerMessage & { local?: "sending" | "failed" };
 export type ChatData = { messages: ChatMessage[]; fullAt: number };
 
 export const chatKey = (id: string) => ["chat", id] as const;
 
-// server messages by their number (commit order); messages on their way after them, by time
-const byTime = (a: ChatMessage, b: ChatMessage) => {
-  if (a.seq != null && b.seq != null) return a.seq - b.seq;
-  if (a.seq != null) return -1;
-  if (b.seq != null) return 1;
-  return a.created_at === b.created_at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.created_at < b.created_at ? -1 : 1;
-};
+const byTime = (a: ChatMessage, b: ChatMessage) => (a.created_at === b.created_at ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.created_at < b.created_at ? -1 : 1);
 
 /**
  * Merge a server read into what is on screen. A full read is the truth for every server row (a
@@ -64,105 +52,35 @@ export function mergeMessages(current: ChatMessage[], incoming: ServerMessage[],
   return [...seen.values()].sort(byTime);
 }
 
-/**
- * The highest message number on screen: where the next read starts, and what the chat may mark read up to. Every
- * message up to it is on screen (a full read is the newest pages without gaps; each later read takes everything after
- * the highest number). Null when no server message is shown.
- */
-export function highestSeq(messages: ChatMessage[] | undefined): number | null {
-  let top: number | null = null;
-  for (const m of messages ?? []) if (!m.local && typeof m.seq === "number" && (top === null || m.seq > top)) top = m.seq;
-  return top;
+/** The newest server stamp, minus the overlap: where the next incremental read starts. */
+export function cursorFor(messages: ChatMessage[]): string | null {
+  const newest = messages.filter((m) => !m.local).at(-1);
+  return newest ? new Date(Date.parse(newest.created_at) - OVERLAP_MS).toISOString() : null;
 }
 
 type Rpc = (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 const defaultRpc: Rpc = (fn, args) => supabase.rpc(fn, args);
 
-/**
- * What the chat may mark read, from the rows on screen (FlatList's viewable items) — Main's contract (CONTRACT.md,
- * review of #285) and ChatGPT's #279 review: a chat counts as read only while the END of the thread is on screen.
- * Returns `end` (the highest server message number loaded) when the row holding it is on screen AND belongs to `owner`
- * (this account and game: a late callback from another account's list counts for nothing); otherwise null. Rows of a
- * message still being sent and day headers never count.
- */
-export function readThrough(items: { item?: unknown; isViewable?: boolean }[], owner: string, end: number | null): number | null {
-  if (end === null) return null;
-  for (const v of items) {
-    if (v.isViewable === false) continue;
-    const r = v.item as { kind?: string; m?: ChatMessage; owner?: string } | undefined;
-    if (r?.kind === "msg" && r.owner === owner && !r.m?.local && r.m?.seq === end) return end;
-  }
-  return null;
-}
-
-/** conversation_messages: `no_access` (left, removed, declined, hidden, cancelled: Main's one access rule) → NoAccess. */
-function readFailure(error: unknown): Error {
-  return isNoAccess(error) ? new NoAccess() : (error as Error);
-}
-
-function parseRows(data: unknown): ServerMessage[] {
-  const rows = (data ?? []) as ServerMessage[];
-  for (const r of rows) if (typeof r?.seq !== "number" || typeof r?.id !== "string") throw new Error("conversation_messages: unexpected answer");
-  return rows;
-}
-
 export async function readChat(matchId: string, prev: ChatData | undefined, now = Date.now(), rpc: Rpc = defaultRpc): Promise<ChatData> {
-  const after = prev ? highestSeq(prev.messages) : null;
   const full = !prev || now - prev.fullAt >= FULL_RELOAD_MS;
-  let rows: ServerMessage[] = [];
-  if (!full && after === null) {
-    // nothing numbered on screen yet (an empty chat, or only my own message just sent): the newest page, added to it
-    const { data, error } = await rpc("conversation_messages", { p_match: matchId, p_after_seq: null, p_before_seq: null, p_limit: PAGE });
-    if (error) throw readFailure(error);
-    rows = parseRows(data);
-  } else if (full) {
-    // the newest page, then older pages while they are full (no gap: each page ends where the next begins)
-    let before: number | null = null;
-    for (let i = 0; i < FULL_PAGES; i++) {
-      const { data, error } = await rpc("conversation_messages", { p_match: matchId, p_after_seq: null, p_before_seq: before, p_limit: PAGE });
-      if (error) throw readFailure(error);
-      const page = parseRows(data);
-      rows = [...page, ...rows];
-      if (page.length < PAGE) break;
-      before = page[0].seq;
-    }
-  } else {
-    // everything after the highest number on screen, page by page until a short page
-    let from = after;
-    for (;;) {
-      const { data, error } = await rpc("conversation_messages", { p_match: matchId, p_after_seq: from, p_before_seq: null, p_limit: PAGE });
-      if (error) throw readFailure(error);
-      const page = parseRows(data);
-      rows = [...rows, ...page];
-      if (page.length < PAGE) break;
-      from = page[page.length - 1].seq;
-    }
-  }
+  const after = full ? null : cursorFor(prev!.messages);
+  const { data, error } = await rpc("match_messages_list", { p_match: matchId, p_after: after });
+  if (error) throw error;
+  const rows = (data ?? []) as ServerMessage[];
   return { messages: mergeMessages(prev?.messages ?? [], rows, full), fullAt: full ? now : prev!.fullAt };
 }
 
 /** Polls while the screen is open and the app is in front; full reload on open and on return. */
-/**
- * Main's contract (state order): a thread copy whose top number is lower than what is already shown is never applied
- * (an older answer arriving late, or a full read that started before newer messages were added). The newer copy is
- * kept; a later read brings anything else.
- */
-export function newerOrSame(next: ChatData, now: ChatData | undefined): ChatData {
-  const shown = highestSeq(now?.messages), got = highestSeq(next.messages);
-  return shown !== null && (got === null || got < shown) ? now! : next;
-}
-
 export function useChat(matchId: string, enabled: boolean) {
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: chatKey(matchId),
     enabled: enabled && !!matchId,
-    queryFn: async () => newerOrSame(await readChat(matchId, qc.getQueryData<ChatData>(chatKey(matchId))), qc.getQueryData<ChatData>(chatKey(matchId))),
-    // no access (Main's one access rule): stop asking; the screen leaves the chat and reads the game again
-    refetchInterval: (query) => (query.state.error instanceof NoAccess ? false : POLL_MS),
+    queryFn: () => readChat(matchId, qc.getQueryData<ChatData>(chatKey(matchId))),
+    refetchInterval: POLL_MS,
     refetchIntervalInBackground: false,
     staleTime: 0,
-    retry: (n, e) => !(e instanceof NoAccess) && n < 1,
+    retry: 1,
   });
   // back to the front: force the next read to be a full one
   useEffect(() => {
@@ -264,8 +182,7 @@ export function dayLabel(iso: string, tz: string, now = new Date()): string {
   return formatInTimeZone(new Date(iso), tz, "EEE d MMM");
 }
 
-/** `owner` (the screen's account and game, set by the chat screen) lets a late visibility callback be traced to it. */
-export type ChatRow = { kind: "day"; key: string; label: string } | { kind: "msg"; key: string; m: ChatMessage; first: boolean; last: boolean; owner?: string };
+export type ChatRow = { kind: "day"; key: string; label: string } | { kind: "msg"; key: string; m: ChatMessage; first: boolean; last: boolean };
 
 /** Day separators and runs (same sender, same day): name above the first bubble, time under the last. */
 export function chatRows(messages: ChatMessage[], tz: string, now = new Date()): ChatRow[] {

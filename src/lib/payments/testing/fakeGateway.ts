@@ -18,12 +18,10 @@ import { PaymentStartRefused } from "../provider";
  */
 type Charge = ProviderCharge & { at: number };   // when the gateway took it (its own list is filtered by this)
 type Page = { attemptId: string; created: number; amount: number; currency: string; state: "open" | "paid" | "failed"; charges: Charge[] };
-export type StartMode = "ok" | "refused" | "timeout_after_create" | "timeout_before_create" | "unsafe_url";
+export type StartMode = "ok" | "refused" | "timeout_after_create" | "timeout_before_create";
 
 export class FakeGateway implements PaymentProvider {
   readonly name: ProviderName;
-  /** A2: the test host this fake's pages are on. Honoured only outside a production build (pageHosts.ts). */
-  readonly testPageHosts: readonly string[] = ["gateway.example"];
   pages = new Map<string, Page>();
   foreign: Charge[] = [];
   nextStart: StartMode[] = [];
@@ -49,8 +47,6 @@ export class FakeGateway implements PaymentProvider {
     if (mode === "timeout_before_create") throw new Error("timeout");
     this.pages.set(input.attemptId, { attemptId: input.attemptId, created: this.clock(), amount: input.amountUsd, currency: input.currency, state: "open", charges: [] });
     if (mode === "timeout_after_create") throw new Error("timeout");
-    // the page exists at the gateway (it can be paid), but the address handed back is not one CourtBook may open
-    if (mode === "unsafe_url") return { kind: "redirect", url: `http://gateway.example/pay/${input.attemptId}`, session: `S-${input.attemptId.slice(0, 8)}` };
     return { kind: "redirect", url: `https://gateway.example/pay/${input.attemptId}`, session: `S-${input.attemptId.slice(0, 8)}` };
   }
 

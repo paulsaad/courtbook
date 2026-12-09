@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { loaded } from "@/lib/load";
@@ -23,6 +24,7 @@ export default async function AdminSports() {
     <>
       <WorkNav area="admin" active="sports" />
       <main className="mx-auto flex min-h-screen max-w-md md:max-w-2xl lg:max-w-[720px] flex-col gap-4 p-5">
+        <Link href="/admin" className="text-sm text-muted">‹ Admin</Link>
         <h1 className="text-2xl font-semibold tracking-tight">Sports</h1>
         <p className="text-sm text-muted">
           Players and clubs see active sports in alphabetical order (Other last). Turning a sport off hides it from new

@@ -17,17 +17,6 @@ const STAGING_ASSETS = {
   splashWidth: 160,   // as approved (25 Nov); the live splash is wider
 } as const;
 
-// Android push: the Firebase client file for THIS app only (config/firebase.js). Outside EAS builds a missing file
-// means no Firebase; inside an EAS Android build a missing, wrong or cross-environment file stops the build.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { resolveAndroidFirebase } = require("./config/firebase") as typeof import("./config/firebase");
-
-function withFirebase(cfg: ExpoConfig): ExpoConfig {
-  const { googleServicesFile } = resolveAndroidFirebase(process.env);
-  if (!googleServicesFile) return cfg;
-  return { ...cfg, android: { ...cfg.android, googleServicesFile } };
-}
-
 type PluginEntry = NonNullable<ExpoConfig["plugins"]>[number];
 
 function stagingSplash(plugins: ExpoConfig["plugins"]): ExpoConfig["plugins"] {
@@ -47,8 +36,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const base = (process.env.E2E_BUILD === "1"
     ? { ...config, updates: { ...config.updates, enabled: false } }
     : config) as ExpoConfig;
-  if (process.env.APP_VARIANT !== "staging") return withFirebase(base);
-  return withFirebase({
+  if (process.env.APP_VARIANT !== "staging") return base;
+  return {
     ...base,
     name: "MatchSlot Staging",
     scheme: "matchslot-staging",
@@ -60,5 +49,5 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       adaptiveIcon: { ...STAGING_ASSETS.adaptiveIcon },
     },
     plugins: stagingSplash(base.plugins),
-  });
+  };
 };

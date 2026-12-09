@@ -16,7 +16,7 @@ import { Alert } from "react-native";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { byteaToBase64, MAX_UPLOAD, PHOTO_TEXT, unavailableKind, uploadPhoto, type RemoveDeps, type UploadDeps } from "../lib/playerPhoto";
+import { byteaToBase64, MAX_UPLOAD, PHOTO_TEXT, uploadPhoto, type RemoveDeps, type UploadDeps } from "../lib/playerPhoto";
 import { PHOTO_REPORT, PLAYER_REPORT_REASONS, REPORT_REASONS, reportArgs } from "../lib/safety";
 import { Avatar } from "../components/Avatar";
 import { ProfilePhotoActions } from "../components/ProfilePhoto";
@@ -57,9 +57,7 @@ describe("uploading", () => {
   // Main's contract, docs/profile-photo/API.md (#189)
   it.each([
     [400, PHOTO_TEXT.noFile], [401, PHOTO_TEXT.signedOut], [403, PHOTO_TEXT.closed], [413, PHOTO_TEXT.tooLarge],
-    [415, PHOTO_TEXT.notImage], [429, PHOTO_TEXT.tooMany], [500, PHOTO_TEXT.failed], [502, PHOTO_TEXT.failed],
-    // 5 Dec review: a 503 without one of the contract's sentences is "couldn't check", no longer "paused"
-    [503, PHOTO_TEXT.screeningUnavailable],
+    [415, PHOTO_TEXT.notImage], [429, PHOTO_TEXT.tooMany], [500, PHOTO_TEXT.failed], [502, PHOTO_TEXT.failed], [503, PHOTO_TEXT.paused],
   ])("the route answers %i → %s (sent once, never retried)", async (status, message) => {
     const d = deps({ send: jest.fn(async () => ({ status, body: null })) });
     await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message });
@@ -69,30 +67,6 @@ describe("uploading", () => {
     const d = deps({ send: jest.fn(async () => ({ status, body: { error: "Your account is suspended, so you cannot change your photo." } })) });
     await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: "Your account is suspended, so you cannot change your photo." });
   });
-  // #254 contract (5 Dec review): three different 503s, each with its own sentence; none is "unconfirmed" or retried
-  it.each([
-    ["uploads paused", "New photos are paused for now. Your current photo hasn't changed. Please try again later.", "paused"],
-    ["screening unavailable", "We couldn't check this photo. Please try again later. Your current photo hasn't changed.", "screening_unavailable"],
-    ["daily screening capacity reached", "Photo uploads are busy today. Please try again tomorrow. Your current photo hasn't changed.", "daily_cap"],
-  ])("503 %s: its own sentence, shown as sent", async (_what, error, kind) => {
-    const d = deps({ send: jest.fn(async () => ({ status: 503, body: { error } })) });
-    const r = await uploadPhoto(file, d, "me");
-    expect(r).toEqual({ ok: false, message: error });
-    expect(unavailableKind(error)).toBe(kind);
-    expect(d.send).toHaveBeenCalledTimes(1);
-  });
-  it("503 with an unknown body (a gateway page): 'couldn't check', never 'paused'", async () => {
-    for (const body of [null, "<html>Service Unavailable</html>", { error: "Service Unavailable" }]) {
-      const d = deps({ send: jest.fn(async () => ({ status: 503, body })) });
-      await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: PHOTO_TEXT.screeningUnavailable });
-    }
-  });
-  it("403 'accept the photo rules first' is told apart from a closed account", async () => {
-    const rules = deps({ send: jest.fn(async () => ({ status: 403, body: { error: "Please accept the photo rules first." } })) });
-    await expect(uploadPhoto(file, rules, "me")).resolves.toEqual({ ok: false, message: PHOTO_TEXT.rulesRequired, rulesRequired: true });
-    const closed = deps({ send: jest.fn(async () => ({ status: 403, body: { error: "Your account is suspended, so you cannot change your photo." } })) });
-    await expect(uploadPhoto(file, closed, "me")).resolves.not.toHaveProperty("rulesRequired");
-  });
   it("503 uploads paused (0111 recovery switch): the fixed sentence, the current photo unchanged; not 'unconfirmed', not retried", async () => {
     const d = deps({ send: jest.fn(async () => ({ status: 503, body: { error: "New photos are paused for now. Your current photo hasn't changed. Please try again later." } })) });
     const r = await uploadPhoto(file, d, "me");
@@ -100,18 +74,6 @@ describe("uploading", () => {
     expect(r).not.toHaveProperty("uncertain");
     expect(PHOTO_TEXT.paused).toBe("New photos are paused for now. Your current photo hasn't changed. Please try again later.");
     expect(d.send).toHaveBeenCalledTimes(1);
-  });
-  it.each([422, 409])("%i (automatic screening, #222): the server's neutral sentence, never 'couldn't be saved… Try again'; sent once", async (status) => {
-    const said = status === 422 ? "This photo can't be used. Choose another one." : "Your photo was removed while this one was being checked. Please upload it again.";
-    const d = deps({ send: jest.fn(async () => ({ status, body: { error: said } })) });
-    await expect(uploadPhoto(file, d, "me")).resolves.toEqual({ ok: false, message: said });
-    expect(d.send).toHaveBeenCalledTimes(1);
-  });
-  it.each([422, 409])("%i with no sentence: the neutral fallback, not the retry message", async (status) => {
-    const d = deps({ send: jest.fn(async () => ({ status, body: null })) });
-    const r = await uploadPhoto(file, d, "me");
-    expect(r).toEqual({ ok: false, message: "This photo can't be used. Your previous photo is unchanged. You can choose another one." });
-    expect(r).not.toHaveProperty("uncertain");
   });
   it("the unreadable-image text never mentions HEIC (the server accepts JPEG, PNG, WebP; the phone sends JPEG)", () => {
     expect(PHOTO_TEXT.notImage).toBe("That file is not a photo we can read. Try a JPEG, PNG or WebP.");
@@ -180,12 +142,12 @@ describe("reading", () => {
 describe("Profile: add, change, remove", () => {
   const mine = (v: number | null) => mockRpc.mockImplementation(async (fn: string) => (fn === "my_photo_version" ? { data: v, error: null } : fn === "my_photo" ? { data: [{ state: v == null ? "none" : "approved", approved_version: v, pending_version: null, declined_version: null, declined_at: null }], error: null } : { data: null, error: null }));
 
-  it("no photo: 'Add photo' only; no explanatory paragraph (device test 5 Dec: minimal sheet)", async () => {
+  it("no photo: 'Add photo', and who can see it", async () => {
     mine(null);
     await render(wrap(<ProfilePhotoActions userId="me" pick={jest.fn()} deps={deps} />));
     expect(await screen.findByText(PHOTO_TEXT.add)).toBeTruthy();
     expect(screen.queryByText(PHOTO_TEXT.remove)).toBeNull();
-    for (const t of [PHOTO_TEXT.whoChecked, PHOTO_TEXT.who, PHOTO_TEXT.rules]) expect(screen.queryByText(t)).toBeNull();
+    expect(screen.getByText(PHOTO_TEXT.whoChecked)).toBeTruthy();
   });
   it("the picker cancelled: nothing sent, nothing said", async () => {
     mine(null);
@@ -202,30 +164,6 @@ describe("Profile: add, change, remove", () => {
     await fireEvent.press(await screen.findByText(PHOTO_TEXT.change));
     expect(await screen.findByText(PHOTO_TEXT.tooMany)).toBeTruthy();
     expect(screen.getByText(PHOTO_TEXT.remove)).toBeTruthy();
-  });
-  it("a replacement refused by screening (422): the approved photo stays (Change and Remove), the refusal sentence, version read again", async () => {
-    mine(5);
-    const d = deps({ send: jest.fn(async () => ({ status: 422, body: { error: "This photo can't be used." } })) });
-    await render(wrap(<ProfilePhotoActions userId="me" pick={async () => file} deps={() => d} />));
-    await fireEvent.press(await screen.findByText(PHOTO_TEXT.change));
-    expect(await screen.findByText("This photo can't be used.")).toBeTruthy();
-    expect(screen.getByText(PHOTO_TEXT.change)).toBeTruthy();
-    expect(screen.getByText(PHOTO_TEXT.remove)).toBeTruthy();
-    expect(screen.queryByText(PHOTO_TEXT.saved)).toBeNull();
-    expect(screen.queryByText(PHOTO_TEXT.pending)).toBeNull();
-    await waitFor(() => expect(mockRpc.mock.calls.filter((c) => c[0] === "my_photo").length).toBeGreaterThan(1));
-  });
-  it("a removal that fails: said so, the photo is still offered as mine (Remove stays)", async () => {
-    mine(5);
-    const { Alert } = require("react-native");
-    const spy = jest.spyOn(Alert, "alert").mockImplementation((...a: unknown[]) => { (a[2] as { text: string; onPress?: () => void }[] | undefined)?.find((b) => b.text === PHOTO_TEXT.remove)?.onPress?.(); });
-    const remove = jest.fn(async () => ({ status: 500, body: {} }));
-    await render(wrap(<ProfilePhotoActions userId="me" pick={async () => file} deps={deps} removeDeps={() => ({ ...deps(), remove })} />));
-    await fireEvent.press(await screen.findByText(PHOTO_TEXT.remove));
-    expect(await screen.findByText(PHOTO_TEXT.removeFailed)).toBeTruthy();
-    expect(screen.getByText(PHOTO_TEXT.remove)).toBeTruthy();
-    expect(remove).toHaveBeenCalledTimes(1);
-    spy.mockRestore();
   });
   it("an upload with no answer: 'not confirmed', and my version is read again from the server (no retry)", async () => {
     mine(5);

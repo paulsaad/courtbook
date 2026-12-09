@@ -38,7 +38,7 @@ describe("quick set-up: one price for all opening hours (0092)", () => {
     fireEvent.change(screen.getByLabelText("Price per hour ($)"), { target: { value: "20" } });
     fireEvent.click(screen.getByRole("button", { name: "Add a peak time" }));
     fireEvent.change(screen.getByLabelText("Peak 1 price per hour in dollars"), { target: { value: "30" } });
-    fireEvent.click(screen.getByRole("button", { name: "Mo, peak 1 on Monday" }));   // weekends and Tue–Fri only
+    fireEvent.click(screen.getByRole("button", { name: "Peak 1 on Monday" }));   // weekends and Tue–Fri only
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Set prices" })); });
     const sent = calls.find(([k]) => k === "rpc:set_club_base_prices");
     expect(sent?.[1]).toEqual({ p_club: "c", p_base: 20, p_replace: false, p_peaks: [{ start: "18:00", end: "23:00", price: 30, days: 126 }] });

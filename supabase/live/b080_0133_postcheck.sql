@@ -1,8 +1,0 @@
--- 0133 postcheck, read only (8 Dec; prepared for staging-db.yml, never run). Rows: item|detail|OK or STOP.
-select 'the door is open (legacy_booking = allowed): existing installs keep booking until the switch', coalesce((select value from app_settings where key = 'legacy_booking'), 'missing'), case when (select value from app_settings where key = 'legacy_booking') = 'allowed' then 'OK' else 'STOP' end
-union all select 'hold_slot_core not callable by players', '', case when not has_function_privilege('authenticated', 'hold_slot_core(uuid, uuid, timestamptz, timestamptz, uuid)', 'execute') then 'OK' else 'STOP' end
-union all select 'book_at_desk_core not callable by players', '', case when not has_function_privilege('authenticated', 'book_at_desk_core(uuid, timestamptz, timestamptz, uuid)', 'execute') then 'OK' else 'STOP' end
-union all select 'cores not callable with the server key', '', case when not has_function_privilege('service_role', 'hold_slot_core(uuid, uuid, timestamptz, timestamptz, uuid)', 'execute') then 'OK' else 'STOP' end
-union all select 'hold_slot door callable (answers update_required once closed)', '', case when has_function_privilege('authenticated', 'hold_slot(uuid, uuid, timestamptz, timestamptz, uuid)', 'execute') then 'OK' else 'STOP' end
-union all select 'real clubs cannot take online fees while the door is open (trigger)', '', case when exists (select 1 from pg_trigger where tgname = 'clubs_fee_online_needs_enforcement') then 'OK' else 'STOP' end
-union all select 'real payments off: no real club takes online fees', count(*)::text || ' real clubs fee_online', case when count(*) = 0 then 'OK' else 'STOP' end from clubs where payment_mode = 'fee_online' and not is_demo;

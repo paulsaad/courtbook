@@ -74,27 +74,10 @@ describe("admin Sports (F15)", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(UNCERTAIN);
     expect(refresh).toHaveBeenCalledTimes(1);
   });
-  it("D9: the list shows English names and an On/Off chip only: no Arabic, no internal code, no aliases", () => {
+  it("lists every sport with its state and code; table tennis shows it is off", () => {
     render(<SportsAdmin rows={rows} />);
-    expect(screen.getByTestId("sport-status-padel").textContent).toBe("On");
-    expect(screen.getByTestId("sport-status-table_tennis").textContent).toBe("Off");
-    const list = screen.getByTestId("sport-padel").closest("ul")!.textContent!;
-    expect(list).not.toMatch(/[\u0600-\u06FF]/);   // no Arabic script anywhere in the list
-    expect(list).not.toContain("table_tennis");
-    expect(list).not.toContain("code");
-    expect(list).not.toContain("ping pong");
-  });
-  it("D9: Edit shows the code (read-only), the Arabic name and the aliases under Advanced; saving keeps name_ar unless edited", async () => {
-    render(<SportsAdmin rows={rows} />);
-    fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
-    const form = screen.getByRole("form", { name: "Edit Padel" });
-    expect(form.textContent).toContain("Advanced");
-    expect(screen.getByTestId("sport-code").textContent).toBe("padel");
-    expect(screen.queryByDisplayValue("padel")).toBeNull();   // the code is not an input
-    expect(screen.getByDisplayValue("بادل")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(calls.length).toBe(1));
-    expect(calls[0]).toEqual({ op: "update", values: { name_en: "Padel", name_ar: "بادل", aliases: [] }, eq: ["code", "padel"] });
+    expect(screen.getByTestId("sport-padel").textContent).toContain("On · code padel");
+    expect(screen.getByTestId("sport-table_tennis").textContent).toContain("Off · code table_tennis · also: ping pong");
   });
   it("turning a sport on or off changes only its active flag", async () => {
     render(<SportsAdmin rows={rows} />);

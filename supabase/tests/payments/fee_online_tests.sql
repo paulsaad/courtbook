@@ -44,7 +44,7 @@ create function pg_temp.c(n int) returns uuid language sql as $$ select ('f10000
 create function pg_temp.at(d int, hhmm text) returns timestamptz language sql as $$ select ((current_date + d)::timestamp + hhmm::time) at time zone 'Asia/Beirut' $$;
 -- hold as player n: 'booking|payment|total|hold_expires_at' or 'ERR …'
 create function pg_temp.hold(n int, court int, d int, s text, e text, tok uuid default null) returns text language sql as $$
-  select pg_temp.r(pg_temp.u(n), format('select booking_id || ''|'' || coalesce(payment_id::text, '''') || ''|'' || coalesce(total_usd::text, '''') || ''|'' || coalesce(hold_expires_at::text, '''') from t_hold_slot(%L,%L,%L,%L,%L)',
+  select pg_temp.r(pg_temp.u(n), format('select booking_id || ''|'' || coalesce(payment_id::text, '''') || ''|'' || coalesce(total_usd::text, '''') || ''|'' || coalesce(hold_expires_at::text, '''') from hold_slot(%L,%L,%L,%L,%L)',
     pg_temp.club(), pg_temp.c(court), pg_temp.at(d, s), pg_temp.at(d, e), tok)) $$;
 create function pg_temp.part(k text, i int) returns text language sql as $$ select split_part(pg_temp.got(k), '|', i) $$;
 -- a refusal ('ERR …') yields null, so a later check FAILS instead of the script stopping
@@ -82,21 +82,9 @@ select pg_temp.keep('m_staff', pg_temp.r(pg_temp.u(29), format('select set_club_
 insert into t values ('M2 club staff cannot change the payment mode', pg_temp.got('m_staff') = 'ERR forbidden', pg_temp.got('m_staff'));
 select pg_temp.keep('m_demo', pg_temp.r(pg_temp.u(30), format('select set_club_payment_mode(%L, ''fee_online'')::text', pg_temp.club())));
 insert into t select 'M3 an admin switches the demo club to fee_online', pg_temp.got('m_demo') ~ '^[0-9]+$' and payment_mode = 'fee_online', pg_temp.got('m_demo') from clubs where id = pg_temp.club();
--- 0133: a real club cannot be put on fee_online while unquoted (legacy) booking is still allowed: the clubs trigger
--- refuses it even behind the admin function's back. Checked with the door OPEN (0133's state as applied): the template
--- may have it closed (WS9, LEGACY_CLOSED=1), so it is opened here for this one check and the previous value put back.
-do $$ declare was text := (select value from app_settings where key = 'legacy_booking'); begin
-  update app_settings set value = 'allowed' where key = 'legacy_booking';
-  begin update clubs set payment_mode = 'fee_online' where slug = 'zz-m121-real'; perform pg_temp.keep('m_real_direct', 'updated');
-  exception when raise_exception then perform pg_temp.keep('m_real_direct', 'ERR ' || sqlerrm); end;
-  update app_settings set value = was where key = 'legacy_booking';
-end $$;
-insert into t values ('M3b (0133) a real club cannot be switched to fee_online directly while legacy booking is allowed', pg_temp.got('m_real_direct') = 'ERR legacy_booking_open', pg_temp.got('m_real_direct'));
--- a real club set to fee_online behind every check (as data from before 0133 could be) still never takes a simulated fee
-alter table clubs disable trigger clubs_fee_online_needs_enforcement;
+-- a real club set to fee_online behind the admin function's back still never takes a simulated fee
 update clubs set payment_mode = 'fee_online' where slug = 'zz-m121-real';
-alter table clubs enable trigger clubs_fee_online_needs_enforcement;
-select pg_temp.keep('m_hold_nondemo', pg_temp.r(pg_temp.u(1), format('select booking_id::text from t_hold_slot(%L,%L,%L,%L)',
+select pg_temp.keep('m_hold_nondemo', pg_temp.r(pg_temp.u(1), format('select booking_id::text from hold_slot(%L,%L,%L,%L)',
   (select id from clubs where slug = 'zz-m121-real'), (select id from courts where club_id = (select id from clubs where slug = 'zz-m121-real') limit 1), pg_temp.at(2, '10:00'), pg_temp.at(2, '11:00'))));
 insert into t values ('M4 a hold at a real club with the simulated provider is refused (never a simulated fee for real)', pg_temp.got('m_hold_nondemo') = 'ERR payments_not_configured', pg_temp.got('m_hold_nondemo'));
 update clubs set payment_mode = 'at_desk' where slug = 'zz-m121-real';
@@ -343,16 +331,16 @@ insert into t select 'C2 the player cancels inside the cutoff: the fee is kept',
   pg_temp.got('c_near_x') = 'ok' and b.status = 'cancelled' and p.status = 'paid' and pg_temp.charges(p.id) = 'kept', pg_temp.got('c_near') || ' / ' || pg_temp.got('c_near_x')
 from bookings b join payments p on p.booking_id = b.id where b.id = pg_temp.bk('c_near');
 select pg_temp.keep('c_desk', pg_temp.paid(12, 5, 5, '10:00', '11:00', 62, 'C-desk'));
-select pg_temp.keep('c_desk_x', pg_temp.r(pg_temp.u(29), format('select club_cancel_booking(%L, false)::text', pg_temp.bk('c_desk'))));
+select pg_temp.keep('c_desk_x', pg_temp.r(pg_temp.u(29), format('select cancel_booking(%L, false)::text', pg_temp.bk('c_desk'))));
 insert into t select 'C3 the desk cancels on the player''s behalf (not club-caused): the fee is kept',
   pg_temp.got('c_desk_x') = 'ok' and p.status = 'paid' and pg_temp.charges(p.id) = 'kept', pg_temp.got('c_desk_x')
 from payments p where p.id = pg_temp.py('c_desk');
 select pg_temp.keep('c_club', pg_temp.paid(13, 5, 6, '10:00', '11:00', 63, 'C-club'));
-select pg_temp.keep('c_club_x', pg_temp.r(pg_temp.u(29), format('select club_cancel_booking(%L, true)::text', pg_temp.bk('c_club'))));
+select pg_temp.keep('c_club_x', pg_temp.r(pg_temp.u(29), format('select cancel_booking(%L, true)::text', pg_temp.bk('c_club'))));
 insert into t select 'C4 the club cancels (or closes the court): the fee is owed back, reason club_cancelled; the payment says so',
   pg_temp.got('c_club_x') = 'ok' and p.status = 'refund_due' and pg_temp.charges(p.id) = 'refund_due:club_cancelled', pg_temp.got('c_club_x') || ' ' || pg_temp.charges(p.id)
 from payments p where p.id = pg_temp.py('c_club');
-select pg_temp.keep('c_club_x2', pg_temp.r(pg_temp.u(29), format('select club_cancel_booking(%L, true)::text', pg_temp.bk('c_club'))));
+select pg_temp.keep('c_club_x2', pg_temp.r(pg_temp.u(29), format('select cancel_booking(%L, true)::text', pg_temp.bk('c_club'))));
 insert into t values ('C5 cancelling again creates no second refund', pg_temp.got('c_club_x2') = 'ERR not_confirmed' and pg_temp.charges(pg_temp.py('c_club')) = 'refund_due:club_cancelled', pg_temp.got('c_club_x2'));
 -- account deletion: a confirmed fee-only booking, plus a duplicate charge already owed back
 select pg_temp.keep('c_del', pg_temp.hold(14, 6, 6, '10:00', '11:00'));
@@ -409,7 +397,7 @@ select pg_temp.keep('f_sim', pg_temp.r(pg_temp.u(30), format('select complete_fe
 select pg_temp.keep('f_extra_h', pg_temp.paid(17, 6, 7, '10:00', '11:00', 80, 'X-own'));
 select pg_temp.keep('f_extra', pg_temp.s(format('select reconcile_provider_charge(''whish'', %L, ''X-second'', 1.00, ''USD'')',
   (select id from payment_attempts where payment_id = pg_temp.py('f_extra_h') limit 1))));
-select pg_temp.keep('_f_extra_cx', pg_temp.r(pg_temp.u(29), format('select club_cancel_booking(%L, true)::text', pg_temp.bk('f_extra_h'))));   -- the attempt's own charge owed back too
+select pg_temp.keep('_f_extra_cx', pg_temp.r(pg_temp.u(29), format('select cancel_booking(%L, true)::text', pg_temp.bk('f_extra_h'))));   -- the attempt's own charge owed back too
 select pg_temp.keep('f_extra_done', pg_temp.r(pg_temp.u(30), format('select complete_fee_refund(%L, 1.00, ''provider_portal'', ''WR-X2'')', (select id from fee_charges where provider_ref = 'X-second'))));
 insert into t select 'F7 refunding an extra charge does not mark the booking''s own fee refunded (it is still owed)',
   pg_temp.got('f_extra') = 'extra_charge' and pg_temp.got('f_extra_done') = 'refunded' and p.status = 'refund_due'
@@ -445,7 +433,7 @@ insert into t select 'I6 still exactly one live booking per slot (no overlap on 
   not exists (select 1 from bookings a join bookings b on a.court_id = b.court_id and a.id < b.id and a.status in ('confirmed', 'pending') and b.status in ('confirmed', 'pending') and a.period && b.period), null;
 
 -- every check above produced its row (a check reading a row that a mistake removed must fail, not vanish)
-insert into t select 'Z1 all 60 checks ran (59 + M3b, 0133)', (select count(*) from t) = 60, (select count(*) from t)::text;
+insert into t select 'Z1 all 59 checks ran', (select count(*) from t) = 59, (select count(*) from t)::text;
 
 select case when coalesce(pass, false) then 'ok   ' else 'FAIL ' end || id || case when coalesce(pass, false) then '' else '  [' || coalesce(detail, '') || ']' end from t order by left(id, 1), (regexp_replace(split_part(id, ' ', 1), '\D', '', 'g'))::int;
 select format('%s checks, %s failed', count(*), count(*) filter (where not coalesce(pass, false))) from t;

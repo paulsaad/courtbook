@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Alert, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
-import { usePullRefresh } from "../../lib/pullRefresh";
+import { RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type HostInstance, type ScrollViewInstance } from "react-native";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { hhmm } from "@shared/time";
@@ -20,13 +19,11 @@ import { useClubInfo } from "../../lib/clubInfo";
 import { animate } from "../../lib/motion";
 import { PendingReservationBanner } from "../../components/PendingReservation";
 import { clubsFromSlots, durationLabel, durationOptions, partOfDay, sameInstant, tilesFor } from "../../lib/courts";
-import { BEIRUT, clubSlotsSearch, money, tilePriceLabel, useActiveHold, useClubDaySlots, useClubPayment, useQuote, useTilePrices } from "../../lib/queries";
+import { BEIRUT, money, tilePriceLabel, useActiveHold, useClubPayment, useDaySlots, useQuote, useTilePrices } from "../../lib/queries";
 import { FEE_PAYMENTS_ON } from "../../lib/payments";
-import { BOOKING_UNAVAILABLE, fetchQuote, matchesShown, priceChangeText, sameQuote, type Quote } from "../../lib/quote";
-import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/paymentState";
 import { afterReserve, reservableInApp } from "../../lib/feePayment";
 import { useSession } from "../../lib/session";
-import { useReservation, type Selection } from "../../lib/reservation";
+import { useReservation } from "../../lib/reservation";
 import { feeOnlineNote, joinParts, timeRange, unit } from "../../lib/panelText";
 import { reserveButton } from "../../lib/reserveButton";
 import { useOnline } from "../../lib/online";
@@ -61,10 +58,7 @@ export default function Club() {
   const days = useMemo(() => bookingDays(BEIRUT, windowDays + 1), [windowDays, today]);
   const [date, setDate] = useState(p.date ?? days[0].key);
   const sport = p.sport ?? null;
-  const scope = clubSlotsSearch(info);
-  const q = useClubDaySlots(p.id ?? "", date, sport, info);
-  const pullInfo = usePullRefresh(() => info.refetch());   // spinners for a pull only (lib/pullRefresh.ts)
-  const pullTimes = usePullRefresh(() => q.refetch());
+  const q = useDaySlots(date, sport);
   const club = useMemo(() => clubsFromSlots(q.data ?? []).find((c) => c.id === p.id), [q.data, p.id]);
   // Book | Info | Games. The club's details are read on their own, so they show even on a day with nothing free.
   const [tab, setTab] = useState<"book" | "info" | "games">(p.tab === "info" ? "info" : p.tab === "games" ? "games" : "book");
@@ -109,8 +103,6 @@ export default function Club() {
   const clubPay = useClubPayment(club?.id ?? null);
   const mode = { data: clubPay.data?.mode, isPending: clubPay.isPending, isSuccess: clubPay.isSuccess };
   const activeHold = useActiveHold(session.status === "signed-in");
-  // the price shown when Reserve was tapped: the booking screen compares it with the booking's own price (§1, 7 Dec)
-  const seenPrice = useRef<number | null>(null);
   const res = useReservation({
     clubId: p.id ?? null,
     onReserved: (bookingId, status) => {
@@ -121,11 +113,7 @@ export default function Club() {
       const next = afterReserve(status);
       if (next === "booking-new") haptic.success();
       if (next === "pay") router.replace({ pathname: "/pay/[id]", params: { id: bookingId } });
-      else if (next === "booking-unverified") router.replace({ pathname: "/booking/[id]", params: { id: bookingId, unverified: "1" } });
-      else {
-        const seen = seenPrice.current != null ? { seen: String(seenPrice.current) } : {};
-        router.replace({ pathname: "/booking/[id]", params: next === "booking-new" ? { id: bookingId, new: "1", ...seen } : { id: bookingId } });
-      }
+      else router.replace({ pathname: "/booking/[id]", params: next === "booking-new" ? { id: bookingId, new: "1" } : { id: bookingId } });
     },
   });
   // While a reservation is in flight or unconfirmed, nothing the player sent can change.
@@ -228,74 +216,18 @@ export default function Club() {
     return {
       key: selKey, mode: mode.data ?? "", clubId: club.id, clubName: club.name, timezone: club.timezone,
       courtId: court.id, courtName: court.name, date, start: tile.start, minutes: dur, price: livePrice ?? null,
-      // P0: the online fee shown with it (fee_online); the database checks both inside the reservation
-      fee: feeClub ? fee : null,
     };
   }
   function submitNow(forUser: string) {
     const sel = selection();
     // M12.4: never while a held court waits for its fee (read from the latest render: the focus effect below is memoised
     // and would otherwise see the button as it was when the player left); #197: reserved for the account that chose it.
-    if (sel && !reserveDisabled.current) void submitChecked(sel, forUser);
+    if (sel && !reserveDisabled.current) void res.submit(sel, forUser);
   }
   // The selection as of the latest render, so a check that finishes later can see whether the player changed it.
   const latestKey = useRef(selKey);
   latestKey.current = selKey;
   const checking = useRef(false);
-
-  /**
-   * Every reservation from this screen goes through here (Reserve, the return from "Before you book", accepting a new
-   * price).
-   * P0 payment uncertainty: no new hold at a club that takes money in the app while another payment of this player is
-   * still being processed or its outcome is unknown (the server's own answer, my_payment_state; fail closed).
-   * P0 price acceptance: the authoritative quote (booking_quote) is read fresh at the tap. If it says anything other
-   * than what the player was shown (court price, fee, payment model), nothing is sent: the full new breakdown is shown
-   * and only an explicit "Accept" sends it. The accepted quote then goes to reserve_quoted unchanged, which checks it
-   * again inside the reservation transaction.
-   */
-  async function submitChecked(sel: Selection, who: string) {
-    checking.current = true;
-    try {
-      // pay-at-club and a $0 fee take no money in the app: never refused (0132 rule P); the server checks again anyway
-      if (mode.data && mode.data !== "at_desk" && sel.fee !== 0) {
-        const other = await paymentBlock(who);
-        if (latestUser.current !== who) return;
-        if (other.kind === "unknown") { setDetailsProblem(UNRESOLVED_UNKNOWN); return; }
-        if (other.kind === "blocked") {
-          const bookingId = other.bookingId;
-          const t = blockedText(other.state, other.holdEnded);
-          Alert.alert(t.title, t.body, [
-            { text: "Not now", style: "cancel" },
-            ...(bookingId ? [{ text: "Check that payment", onPress: () => router.push({ pathname: "/pay/[id]", params: { id: bookingId } }) }] : []),
-          ]);
-          return;
-        }
-      }
-      const start = new Date(sel.start);
-      const q = await fetchQuote(sel.courtId, start, new Date(start.getTime() + sel.minutes * 60_000));
-      if (latestUser.current !== who) return;
-      if (q.kind === "unavailable") { setDetailsProblem(BOOKING_UNAVAILABLE); return; }
-      if (q.kind === "failed") { setDetailsProblem(q.failure.kind === "network" ? q.failure.message : "Couldn't get the price just now. Nothing was booked. Try again."); return; }
-      const accepted = sel.quote ? sameQuote(sel.quote, q.quote) : matchesShown(q.quote, { price: sel.price, fee: sel.fee ?? 0, mode: sel.mode || null });
-      if (!accepted) { askPrice({ ...sel, quote: sel.quote ?? null }, q.quote, who); return; }
-      seenPrice.current = q.quote.court_price;
-      void res.submit({ ...sel, price: q.quote.court_price, quote: q.quote }, who);
-    } finally { checking.current = false; }
-  }
-
-  /** The full new breakdown; nothing is sent unless the player accepts this exact quote. */
-  function askPrice(sel: Selection, now: Quote, who: string) {
-    const before = sel.quote ?? { court_price: sel.price, platform_fee: sel.fee ?? 0, payment_mode: sel.mode || null };
-    const t = priceChangeText(before, now, sel.minutes);
-    Alert.alert(t.title, t.message, [
-      { text: "Not now", style: "cancel" },
-      { text: t.accept, onPress: () => {
-        if (latestUser.current !== who) return;
-        // accepting is choosing this exact quote; submitChecked reads it again and sends only if it is still the same
-        void submitChecked({ ...sel, price: now.court_price, fee: now.platform_fee, mode: now.payment_mode, quote: now }, who);
-      } },
-    ], { cancelable: true });
-  }
 
   async function onReserve() {
     // Frozen at the tap: only this exact selection may be booked, whatever happens while the details are read.
@@ -324,7 +256,7 @@ export default function Club() {
       return;
     }
     if (latestUser.current !== who) return; // another account by now: nothing is reserved
-    void submitChecked(sel, who);
+    void res.submit(sel, who);
   }
   // Back from "Before you book": details saved → reserve the very selection the player chose (only if it is unchanged
   // and still on screen); closed without saving → nothing happens, and Reserve asks again next time.
@@ -336,20 +268,6 @@ export default function Club() {
     if (resume.key === selKey && myDetails.data && missingForBooking(myDetails.data).length === 0) submitNow(resume.userId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selKey, myDetails.data, meNow]));
-
-  // P0 price acceptance: the database refused because the price changed; nothing was booked. Ask once per new quote.
-  const askedPrice = useRef<string | null>(null);
-  useEffect(() => {
-    const pc = res.priceChange;
-    if (!pc) { askedPrice.current = null; return; }
-    const k = `${pc.sel.key}|${JSON.stringify(pc.now)}`;
-    if (askedPrice.current === k) return;
-    askedPrice.current = k;
-    res.clearPriceChange();
-    const who = latestUser.current;
-    if (who) askPrice(pc.sel, pc.now, who);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [res.priceChange]);
 
   const atDesk = mode.data === "at_desk";
   // M12.4 fee_online (this build pays in the app): a $0 fee confirms at once like the desk; a fee needs payment.
@@ -381,7 +299,7 @@ export default function Club() {
         <ScrollView
           style={{ flex: 1 }}
           contentContainerStyle={{ paddingBottom: space.xxxl }}
-          refreshControl={<RefreshControl {...pullInfo} tintColor={color.cedar} />}
+          refreshControl={<RefreshControl refreshing={info.isRefetching} onRefresh={() => void info.refetch()} tintColor={color.cedar} />}
         >
           <ClubInfoView query={info} onBook={() => setTab("book")} />
           <ClubCoachesLink clubId={p.id} signedIn={session.status === "signed-in"} />
@@ -394,7 +312,7 @@ export default function Club() {
         scrollEventThrottle={32}
         onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
         onLayout={(e) => { viewport.current = e.nativeEvent.layout.height; reveal(); }}
-        refreshControl={<RefreshControl {...pullTimes} tintColor={color.cedar} />}
+        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={color.cedar} />}
       >
         <View ref={content} collapsable={false}>
         {res.blockedBy && <PendingReservationBanner style={{ marginHorizontal: 16, marginTop: 12 }} />}
@@ -419,7 +337,7 @@ export default function Club() {
         </View>
 
         <View style={styles.status}>
-          <Freshness lastSuccessAt={q.dataUpdatedAt} fetching={q.isFetching || (!q.isFetched && !scope.ready && info.isFetching)} failedSinceSuccess={q.isError && q.dataUpdatedAt > 0} />
+          <Freshness lastSuccessAt={q.dataUpdatedAt} fetching={q.isFetching} failedSinceSuccess={q.isError && q.dataUpdatedAt > 0} />
           {notice && <Text style={styles.notice} accessibilityRole="alert">{notice}</Text>}
         </View>
         {groups.length > 1 && tiles.length > 12 && (
@@ -430,11 +348,10 @@ export default function Club() {
           </View>
         )}
 
-        {/* the slots read waits for the club's Info (club_slots, 0129): while it is waiting (idle), the Info's state decides */}
-        {q.isPending && (q.fetchStatus === "paused" || (q.fetchStatus === "idle" && info.isPending && info.fetchStatus === "paused")) ? (
+        {q.isPending && q.fetchStatus === "paused" ? (
           // Offline before the first answer: React Query pauses the read and resumes it on reconnect (as #142).
           <Empty title="You're offline" body="Connect to the internet to see free times." />
-        ) : q.isPending && (q.fetchStatus !== "idle" || info.isPending) ? (
+        ) : q.isPending ? (
           <Loading label="Loading times" />
         ) : q.isError && !q.data ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} />

@@ -19,18 +19,14 @@ export function bookingDays(tz: string, count = 15): Day[] {
 
 /**
  * Today's date in `tz`, read again whenever the app comes back to the foreground, so a screen left open overnight (or
- * resumed the next day) moves its date strip on instead of offering yesterday (overnight review, 5 Dec). While the
- * screen stays open it is also re-read every minute, so midnight passes without a return to the foreground (#241).
+ * resumed the next day) moves its date strip on instead of offering yesterday (overnight review, 5 Dec).
  */
 export function useToday(tz: string): string {
   const [today, setToday] = useState(() => todayIn(tz));
   useEffect(() => {
-    const read = () => setToday(todayIn(tz)); // the same string: React skips the re-render
-    read();
-    const sub = AppState.addEventListener("change", (s) => { if (s === "active") read(); });
-    // a screen kept open across midnight moves on within a minute, without leaving the app (#241)
-    const tick = setInterval(read, 60_000);
-    return () => { sub.remove(); clearInterval(tick); };
+    setToday(todayIn(tz));
+    const sub = AppState.addEventListener("change", (s) => { if (s === "active") setToday(todayIn(tz)); });
+    return () => sub.remove();
   }, [tz]);
   return today;
 }

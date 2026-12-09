@@ -8,7 +8,7 @@
 jest.setTimeout(20_000);
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
 const mockParams = { current: { id: "m1" } as Record<string, string> };
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams.current , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, useLocalSearchParams: () => mockParams.current }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
 jest.mock("../lib/online", () => ({ useOnline: () => true }));
 jest.mock("../lib/gameActions", () => ({ ...jest.requireActual("../lib/gameActions"), GAME_WRITES_AVAILABLE: true }));
@@ -33,14 +33,14 @@ const game: GameDetail = {
   organizer_id: "me", organizer_name: "Emma", my_status: null, i_organize: true, has_court: false, booking_id: null, court_name: null,
   started: false, finished: false, hidden: false,
 };
-const MESSAGE = { id: "a", seq: 1, profile_id: "nour", name: "Nour", body: "See you at six", created_at: "2026-11-20T10:00:00Z", deleted: false };
+const MESSAGE = { id: "a", profile_id: "nour", name: "Nour", body: "See you at six", created_at: "2026-11-20T10:00:00Z", deleted: false };
 
 /** match_detail answers with `detail()`; everything else as the chat tests do. */
 function server(detail: () => unknown, extra: Record<string, () => unknown> = {}) {
   rpc.mockImplementation(async (fn: string) => {
     if (extra[fn]) return extra[fn]();
     if (fn === "match_detail") return detail();
-    if (fn === "conversation_messages") return { data: [MESSAGE], error: null };
+    if (fn === "match_messages_list") return { data: [MESSAGE], error: null };
     if (fn === "my_account_status") return { data: null, error: { code: "PGRST202", message: "Could not find the function" } };
     if (fn === "my_rules_accepted") return { data: true, error: null };
     return { data: null, error: null };

@@ -1,6 +1,5 @@
 "use client";
 
-import { forgetDeskWalkInsOnSignOut } from "@/app/staff/[slug]/walkInRequest";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -111,7 +110,7 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
           <div className="flex flex-col gap-3 sm:flex-row lg:max-w-[440px]">
             {/* H8: the label may wrap at large text */}
             <button onClick={() => setEditing(true)} className="btn btn-secondary chip-wrap flex-1 py-3 text-[15px]">Edit profile</button>
-            <form action="/auth/signout" method="post" onSubmit={forgetDeskWalkInsOnSignOut} className="flex-1"><button className="btn btn-signout py-3 text-[15px]">Sign out</button></form>
+            <form action="/auth/signout" method="post" className="flex-1"><button className="btn btn-signout py-3 text-[15px]">Sign out</button></form>
           </div>
         </div>
       </section>
@@ -150,7 +149,7 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
         <section className="card overflow-hidden">
           <h2 className="eyebrow px-4 pb-1.5 pt-3.5">You manage</h2>
           {manage.staffHref && row("Staff calendar", manage.staffHref)}
-          {manage.isAdmin && row("Admin dashboard", "/admin")}
+          {manage.isAdmin && row("Admin: clubs & payments", "/admin")}
           {manage.isCoach && row("Coach profile", "/coach")}
         </section>
       )}
@@ -178,7 +177,7 @@ export default function ProfileForm({ initial, next, firstTime, asked = false, s
         <button type="submit" disabled={busy} className="btn btn-primary">{busy ? "Saving…" : "Continue"}</button>
         <button type="button" onClick={() => { router.replace(next); }} className="btn btn-secondary">Skip for now</button>
       </form>
-      <form action="/auth/signout" method="post" onSubmit={forgetDeskWalkInsOnSignOut} className="text-center text-[14px] text-muted">
+      <form action="/auth/signout" method="post" className="text-center text-[14px] text-muted">
         Signed in as <span className="font-medium text-ink">{manage.email}</span> · Not you?{" "}
         <button className="min-h-11 font-semibold text-cedar">Sign out</button>
       </form>

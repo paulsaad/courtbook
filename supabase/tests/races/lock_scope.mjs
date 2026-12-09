@@ -45,8 +45,8 @@ async function session(who, timeoutMs) {
   };
 }
 const short = (r) => (r.ok ? `ok ${r.ms} ms` : `${r.err.slice(0, 60)} after ${r.ms} ms`);
-const hold = (club, c, s, e) => ["select * from t_hold_slot($1,$2,$3,$4)", [club, c, s, e]];
-const desk = (c, s, e) => ["select * from t_book_at_desk($1,$2,$3,gen_random_uuid())", [c, s, e]];
+const hold = (club, c, s, e) => ["select * from hold_slot($1,$2,$3,$4)", [club, c, s, e]];
+const desk = (c, s, e) => ["select * from book_at_desk($1,$2,$3,gen_random_uuid())", [c, s, e]];
 const staff = (club, c, s, e) => ["select staff_book($1,$2,$3,$4,'Walk in','+96170000999')", [club, c, s, e]];
 
 /** first = [who, call], second likewise; the first stays uncommitted while the second runs with a 2 s timeout */

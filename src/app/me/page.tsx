@@ -4,7 +4,6 @@ import { allLoaded, loaded } from "@/lib/load";
 import { nowMs } from "@/lib/time";
 import BookingsTabs, { type CourtPay, type CourtTerms } from "./BookingsTabs";
 import type { AgendaRow } from "@/lib/agenda";
-import { effectiveCutoff } from "@/lib/cutoff";
 
 export type { AgendaRow } from "@/lib/agenda";
 
@@ -28,19 +27,19 @@ export default async function MyCourtBook() {
   const courtIds = upcoming.filter((r) => r.kind === "booking").map((r) => r.id);
   const terms: Record<string, CourtTerms> = {};
   if (courtIds.length) {
-    const [{ data: b }] = allLoaded([await supabase.from("bookings").select("id, price_usd, fee_usd, cancel_cutoff_hours, clubs(cancel_cutoff_hours)").in("id", courtIds)], "your bookings");
+    const [{ data: b }] = allLoaded([await supabase.from("bookings").select("id, price_usd, fee_usd, clubs(cancel_cutoff_hours)").in("id", courtIds)], "your bookings");
     // the payment records, read on their own (as the app): a failed read is not "no payment", so every line then makes
     // no payment claim ("unknown"). "*": `kind` exists only from 0105; missing = court_and_fee (paid in the app).
     const pays = await supabase.from("payments").select("*").in("booking_id", courtIds);
     const recs = pays.error ? null : new Map(((pays.data ?? []) as Record<string, unknown>[]).map((x) =>
       [String(x.booking_id), { kind: typeof x.kind === "string" ? x.kind : "court_and_fee", paid: x.status === "paid" }]));
-    for (const r of (b ?? []) as unknown as { id: string; price_usd: number | string | null; fee_usd: number | string | null; cancel_cutoff_hours?: number | null; clubs: { cancel_cutoff_hours: number } | null }[]) {
+    for (const r of (b ?? []) as unknown as { id: string; price_usd: number | string | null; fee_usd: number | string | null; clubs: { cancel_cutoff_hours: number } | null }[]) {
       if (!r.clubs) continue;
       const rec = recs?.get(r.id);
       const pay: CourtPay = !recs ? "unknown" : rec === undefined ? "at_club"
         : rec.kind === "fee_only" ? (!(Number(r.fee_usd ?? 0) > 0) ? "at_club" : rec.paid ? "fee_only" : "fee_unsettled")
         : "online";
-      terms[r.id] = { price: r.price_usd === null ? null : Number(r.price_usd), cutoffHours: effectiveCutoff(r.cancel_cutoff_hours, r.clubs.cancel_cutoff_hours), pay };   // 0127
+      terms[r.id] = { price: r.price_usd === null ? null : Number(r.price_usd), cutoffHours: r.clubs.cancel_cutoff_hours, pay };
     }
   }
   return <BookingsTabs upcoming={upcoming} past={past} terms={terms} now={now} />;

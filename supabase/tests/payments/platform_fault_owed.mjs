@@ -20,11 +20,7 @@ const one = async (sql, args = []) => Object.values((await q(sql, args))[0] ?? {
 const CLUB = await one("select id from clubs where slug = 'batroun'");
 // a real (non-demo) club taking its fee online through a real provider name, so charges count as collected money
 await q("alter database " + (await one("select current_database()")) + " set app.payment_provider = 'whish'");
-// 0133: a real club may take online fees only once the legacy booking door is closed; this suite tests Model 2 at a
-// real club through hold_slot (the reviewed body), so the guard is lifted for this one fixture statement
-await q("alter table clubs disable trigger clubs_fee_online_needs_enforcement");
 await q("update clubs set is_demo = false, payment_mode = 'fee_online', service_fee_usd = 1, cancel_cutoff_hours = 6, max_upcoming_bookings = 20, hold_minutes = 10 where id = $1", [CLUB]);
-await q("alter table clubs enable trigger clubs_fee_online_needs_enforcement");
 const U = (n) => `af000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const PLAYERS = Array.from({ length: 30 }, (_, i) => U(i + 1));
 const STAFF = [U(101), U(102)], ADMIN = U(200), CLOSER = U(300), CLOSER2 = U(301);
@@ -72,7 +68,7 @@ const call = async (who, sql, args = []) => (await herd([[who, sql, args]]))[0];
 const errorsIn = (rs) => rs.filter((r) => r.error).map((r) => r.error);
 
 // ------------------------------------------------------------------ building blocks
-const HOLD = "select booking_id, payment_id, already from t_hold_slot($1, $2, $3, $4, $5)";
+const HOLD = "select booking_id, payment_id, already from hold_slot($1, $2, $3, $4, $5)";
 const hold = (who, court, s, e, token = null) => call(who, HOLD, [CLUB, court, s, e, token]);
 const START = "select attempt_id, already from start_payment_attempt($1, $2)";
 const RESULT = "select record_attempt_result($1, $2, $3, $4, $5) as r";
@@ -192,7 +188,7 @@ let pi = 0; const P = () => PLAYERS[pi++];
   rep("T5a the player's own cancellation: the fee is kept, nothing owed", !c.error && !c.refused && (await bookingStatus(x.booking)) === "cancelled"
     && cur(await money(p, x.booking), "USD").kept === 1 && cur(await money(p, x.booking), "USD").owed === 0, c);
   const p2 = P(); const y = await paidBooking(p2);
-  const cc = await call(STAFF[0], "select club_cancel_booking($1, true)", [y.booking]);
+  const cc = await call(STAFF[0], "select cancel_booking($1, true)", [y.booking]);
   rep("T5b the club cancels: the fee is owed back (club_cancelled)", !cc.error && !cc.refused && cur(await money(p2, y.booking), "USD").owed === 1
     && (await charges(y.payment))[0].reason === "club_cancelled", cc);
   // P: who pressed Cancel does not decide who was responsible
@@ -245,7 +241,7 @@ for (const k of [1, 2, 3]) {
   await q(`insert into price_rules select (jsonb_populate_record(null::price_rules, to_jsonb(r) || jsonb_build_object('id', gen_random_uuid(), 'club_id', $2::uuid))).* from price_rules r where club_id = $1`, [CLUB, M1]);
   const court = await one("insert into courts (club_id, name, sport, sort) values ($1, 'zz-m1', 'padel', 960) returning id", [M1]);
   const p = P(); const [s, e] = await nextSlot();
-  const h = await call(p, "select booking_id, payment_id, total_usd from t_hold_slot($1, $2, $3, $4, $5)", [M1, court, s, e, randomUUID()]);
+  const h = await call(p, "select booking_id, payment_id, total_usd from hold_slot($1, $2, $3, $4, $5)", [M1, court, s, e, randomUUID()]);
   const b = h.rows?.[0];
   const conf = b && await call("service", "select confirm_payment($1, $2, $3) as r", [b.payment_id, `M1-${randomUUID()}`, b.total_usd]);
   const cx = b && await call(p, "select cancel_booking($1)", [b.booking_id]);

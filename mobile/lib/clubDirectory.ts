@@ -64,20 +64,3 @@ export function useAreaList(enabled = true) {
     },
   });
 }
-
-/**
- * Home's "Book a court" card (perf campaign, 7 Dec): how many clubs have a free time today, and which sports they offer.
- * It used to read every club's slots for the day (club_day_slots: 7 MB at 100 clubs, 33 MB at 500, on the first
- * screen) to count them. club_discovery answers one row per club with its next free start (at most 100 rows, ~20 KB
- * at 500 clubs). `capped` when the answer is full (100 rows, all free today): the card then says "100+".
- */
-export const DISCOVERY_LIMIT = 100;
-export function freeToday(rows: Pick<DirectoryClub, "next_free_at" | "sports">[] | undefined, today: string, tz: string): { clubs: number; sports: string[]; capped: boolean } {
-  const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(iso));
-  const free = (rows ?? []).filter((r) => r.next_free_at && day(r.next_free_at) === today);
-  return { clubs: free.length, sports: [...new Set(free.flatMap((r) => r.sports ?? []))], capped: (rows?.length ?? 0) >= DISCOVERY_LIMIT && free.length === rows!.length };
-}
-export function useHomeDirectory() {
-  const f: DirectoryFilters = { sport: null, governorate: null, district: null, query: null };
-  return useQuery({ queryKey: directoryKeys.list(f), queryFn: () => fetchDirectory(f) });
-}

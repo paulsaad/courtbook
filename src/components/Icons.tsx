@@ -18,8 +18,3 @@ export const IconHeart = ({ size = 24, className = "", filled = false }: P & { f
 );
 export const IconChevron = ({ size = 24, className = "" }: P) => base(size, className, <path d="m9 6 6 6-6 6" />);
 export const IconChevronDown = ({ size = 24, className = "" }: P) => base(size, className, <path d="m6 9 6 6 6-6" />);
-// D9 admin dashboard (6 Dec): payments, reports, photos, account deletions
-export const IconCard = ({ size = 24, className = "" }: P) => base(size, className, <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M7 15h4" /></>);
-export const IconFlag = ({ size = 24, className = "" }: P) => base(size, className, <path d="M5 21V4M5 4h11l-2 4 2 4H5" />);
-export const IconCamera = ({ size = 24, className = "" }: P) => base(size, className, <><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13" r="3.5" /></>);
-export const IconUserOff = ({ size = 24, className = "" }: P) => base(size, className, <><circle cx="10" cy="8" r="4" /><path d="M2 21a8 8 0 0 1 13-6.2M16 17l5 5M21 17l-5 5" /></>);

@@ -26,11 +26,7 @@ ph() { echo "apply $1 payments on staging"; }
 
 # 0. the registry on this branch
 [ -z "$(ls supabase/migrations | grep -E '^(009[4-8]|0113)_')" ]; ok "no retired 0094–0098 and no unused 0113 file on the branch" $?
-# 8 Dec: was "nothing numbered above 0114" (the 4 Dec branch). The intent, kept: no migration above 0114 may reach the
-# generic apply path unreviewed. Each one must be in the workflow's reviewed list (case $num in …), with its own step.
-reviewed=$(grep -oE 'case \$num in [0-9|]+' .github/workflows/staging-db.yml | head -1)
-unrev=$(ls supabase/migrations | awk '{ n = substr($0, 1, 4) } n > "0114" { print n }' | while read -r n; do echo "$reviewed" | grep -q "$n" || echo "$n"; done | tr '\n' ' ')
-[ -z "$unrev" ]; ok "every migration above 0114 has a reviewed step (none reaches the generic path)${unrev:+: unreviewed $unrev}" $?
+[ -z "$(ls supabase/migrations | awk '{ n = substr($0, 1, 4) } n > "0114"')" ]; ok "nothing numbered above 0114" $?
 [ "$(ls supabase/migrations | grep -cE '^(0103|0104|0105|0106|0107|0108|0109|0110|0111|0112|0114)_')" = 11 ]; ok "exactly one file for each of the 11 release migrations" $?
 
 "$REAL" -q -d postgres -c "drop database if exists $S" -c "create database $S" >/dev/null
