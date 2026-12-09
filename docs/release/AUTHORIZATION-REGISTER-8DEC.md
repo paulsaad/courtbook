@@ -280,13 +280,18 @@ This is rehearsed locally by `live-db-interrupt.sh` (I0–I5) and `staging-080b-
 
 | | Commit | Tree | What |
 |---|---|---|---|
-| Deploy | `deploy/080-a4-staging-web` **`9d6880d0325252daeebcd87106c940ba545e6ab6`** | `ad7c4b3c` | = int `7554922d` (website files identical to candidate 8 `56c55b2f`); only parent `staging-web` `bf46015e` |
-| Rollback | `deploy/080-a4-staging-rollback` **`5d79fda5eec7a92444617d5ada9a4f5da182e7b6`** | `a3d46523` | = today's `staging-web` (0.7.0 candidate 6); only parent the deploy commit |
-| M1 switch | **`f8b599507571fecb487250cbe6239bd1db2e0c04`** | — | contained in the deploy commit; `/api/health/m1` unchanged since |
+| Deploy | `deploy/080-a4b-staging-web` **`62c3fefb645c4a179c4e111610e48621295d61a8`** | `ad7c4b3c` | = int `7554922d` (website files identical to candidate 8 `56c55b2f`); parents: 1) `staging-web` `bf46015e` (fast-forward), 2) int `7554922d` (the candidate's history) |
+| Rollback | `deploy/080-a4b-staging-rollback` **`c0de10eb446476c3f619484eb6aee577d8a4703f`** | `a3d46523` | = today's `staging-web` (0.7.0 candidate 6); only parent the deploy commit |
+| M1 switch | **`f8b599507571fecb487250cbe6239bd1db2e0c04`** | — | an ancestor of the deploy commit; `/api/health/m1` unchanged since |
 
-Tree evidence (`.github/tests/release-tree-evidence.sh int/pilot-26nov-staging deploy/080-a4-staging-web
-deploy/080-a4-staging-rollback`): T1–T6 ok, **PASS**. Both branches pushed without a deployment (Vercel builds only
-`staging-web`). `vercel.json` identical to today's (deletion retry only; no push schedule).
+**Correction (9 Dec).** The first pair (`deploy/080-a4-*`: `9d6880d0` / `5d79fda5`, kept, superseded) had the right files
+but `staging-web` as the deploy commit's only parent, so the switch commit was not in its history and 0126's
+served-website check W3 (`merge-base --is-ancestor`) would have refused it. The earlier "contained" here was wrong.
+Tree evidence with T7 (#388, `release-tree-evidence.sh int/pilot-26nov-staging deploy/080-a4b-staging-web
+deploy/080-a4b-staging-rollback staging-web int/pilot-26nov-staging f8b599507571fecb487250cbe6239bd1db2e0c04`): T1–T7 ok,
+**PASS**; the superseded pair fails T7. W3 reproduced as the preflight runs it (shallow int clone, unshallow, fetch):
+`62c3fefb` ok, `9d6880d0` FAIL. No branch push deployed anything (Vercel builds only `staging-web`). `vercel.json`
+identical to today's (deletion retry only; no push schedule).
 
 **Compatibility (stage-compat, local, 9 Dec).**
 
@@ -305,19 +310,21 @@ Staging has test accounts only (0 staff, 1 admin; 0 upcoming bookings at row 0b)
 moved from row 4 to **after row 9 (0130)**, because at rows 4–8 its booking and walk-in steps must fail by design
 (`known_gaps` accepts only `phone_in_use`). At row 4, the gates below instead.
 
-**Before the push (Paul).** Vercel → `courtbook-staging` → Settings → Environment Variables, Preview: **none** of
+**Before the push (Paul) — PASSED 9 Dec (Paul: all five absent from both Project and Shared variables of
+`courtbook-staging`; push off; neither legacy booking override configured).** Vercel → `courtbook-staging` → Settings →
+Environment Variables, Preview: **none** of
 `NEXT_PUBLIC_UNQUOTED_BOOKING`, `NEXT_PUBLIC_DESK_LEGACY_BOOKING` (both baked into the build: set, they would bypass the
 fail-closed paths), `PUSH_ENABLED`, `EXPO_ACCESS_TOKEN`, `SUPABASE_PUSH_SENDER_JWT`. Main re-checks: `staging-web` still
-`bf46015e`; the deploy branch still `9d6880d0`; int still `7554922d`; staging at 0125.
+`bf46015e`; the deploy branch still `62c3fefb`; int still `7554922d`; staging at 0125.
 
-**The move (Main, on Paul's "go"):** `git push origin 9d6880d0325252daeebcd87106c940ba545e6ab6:refs/heads/staging-web`
+**The move (Main, on Paul's "go"):** `git push origin 62c3fefb645c4a179c4e111610e48621295d61a8:refs/heads/staging-web`
 (fast-forward; refused by Git if `staging-web` moved). Vercel `courtbook-staging` builds it.
 
 **Gates after the move.**
-1. GitHub status on `9d6880d0`: **Vercel – courtbook-staging = "Deployment has completed"** (not skipped);
+1. GitHub status on `62c3fefb`: **Vercel – courtbook-staging = "Deployment has completed"** (not skipped);
    **Vercel – courtbook = "Canceled by Ignored Build Step"** (production untouched).
 2. Paul, signed in to Vercel, opens `https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/api/health/m1` and
-   reloads three times: each shows `{"m1":"switched","commit":"9d6880d0325252daeebcd87106c940ba545e6ab6"}`.
+   reloads three times: each shows `{"m1":"switched","commit":"62c3fefb645c4a179c4e111610e48621295d61a8"}`.
 3. Same address, `/api/health`: `{"ok":true}`. In a private window (not signed in to Vercel): the Vercel login page
    (deployment protection still on).
 4. Staging database → `m86_worker_check`, worker_expected `active` (read only): the deletion schedule still runs on the
@@ -325,7 +332,7 @@ fail-closed paths), `PUSH_ENABLED`, `EXPO_ACCESS_TOKEN`, `SUPABASE_PUSH_SENDER_J
 5. Paul, admin account: the staff calendar of the demo club opens and shows its day; the admin fault tool opens (D9).
    Expected and harmless until rows 6–9: Reserve says "Booking is being updated", the desk walk-in refuses, My bookings
    shows a load error.
-6. Main: `staging-web` = `9d6880d0`; int, candidates 7/8 and every fingerprint unchanged.
+6. Main: `staging-web` = `62c3fefb`; int, candidates 7/8 and every fingerprint unchanged.
 Then row 5 (0126, its own phrase; its preflight re-checks the served website three times, `m1_switch_sha` =
 `f8b599507571fecb487250cbe6239bd1db2e0c04`), then row 6 (0127) at once.
 
@@ -334,7 +341,7 @@ Then row 5 (0126, its own phrase; its preflight re-checks the served website thr
 real staff account exists before row 5 (P4: 0 staff). `/api/health/m1` returns only the stage and the commit.
 
 **Recovery.**
-- Before row 5: `git push origin 5d79fda5eec7a92444617d5ada9a4f5da182e7b6:refs/heads/staging-web` (fast-forward; T3/T4).
+- Before row 5: `git push origin c0de10eb446476c3f619484eb6aee577d8a4703f:refs/heads/staging-web` (fast-forward; T3/T4).
   Vercel rebuilds the 0.7.0 website (compatible at 0125). 0125 stays; `0125_down` becomes possible again (separate
   approval).
 - If the build fails or never completes: nothing changed for users (the alias keeps the last Ready build); push the
