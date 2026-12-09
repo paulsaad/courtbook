@@ -258,6 +258,16 @@ merging #389, the verification run. 0126 not re-applied, its file unchanged, no 
 website not rolled back. **0127 (row 6) waits until `m1_0126_verify` passes.** Meanwhile on staging: staff and admins
 read bookings and payments only through the 0125 functions (Q1–Q3); My bookings shows a load error until 0127.
 
+**Row 5 verification, attempt 1 — STOPPED (9 Dec, `m1_0126_verify` #331, run 48346876816, int `8bb968f8`).** Fingerprint
+`fa973f52861563b1` ×3, Q1–Q4 and V1–V5 ok; probe setup STOP `booking: outside_opening_hours`, rows 2–8 not tested; counts
+and booking hash identical (nothing changed). Cause (Main, reproduced locally): staging's demo club is at the desk (every
+run log: `demo clubs: … (at_desk)`), so the probes' simulated payment was refused (`wrong_payment_mode`,
+`payments_no_money_at_desk`) at every open hour, and the hour loop reported only its last error (01:00 local). Correction
+draft **#390** (`fix/080-m1-0126-probe-setup` `e6dc94cd`): the probes make their own temporary demo club (Asia/Beirut,
+08:00–22:00, 60-minute grid, 14-day window), court, price rule, booking two days ahead at 10:00 local and payment; each setup
+step names its error; assertions unchanged; cases 56/56 incl. staging-like settings (at the desk, limited hours, short
+window, UTC+14, hidden demo clubs, blocked courts). Not authorized: merging #390, a verification retry, 0127.
+
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
 Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
