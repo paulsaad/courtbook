@@ -225,7 +225,12 @@ and full `deployed_accept` after 0130 accepted; #388 accepted by the reviewer, k
 completed" on courtbook-staging, skipped on courtbook). Move: `git push origin 62c3fefb…:refs/heads/staging-web`,
 fast-forward `bf46015e..62c3fefb` at 12:53 UTC. Gate 1: courtbook-staging "Deployment has completed" (12:53:49 UTC);
 courtbook (production) "Canceled by Ignored Build Step"; main still `b3640276`. Gate 6: staging-web `62c3fefb`; int,
-candidates 7/8 unchanged; rollback `c0de10eb` on `deploy/080-a4b-staging-rollback`. Gates 2–5 (Paul): pending.
+candidates 7/8 unchanged; rollback `c0de10eb` on `deploy/080-a4b-staging-rollback`. **Row 4 — done.** Gates 2–5 (Paul,
+9 Dec): `/api/health/m1` = `switched` with commit `62c3fefb645c4a179c4e111610e48621295d61a8` (three reloads);
+`/api/health` `{"ok":true}`; a private window gets the Vercel login; `m86_worker_check` #329 (run 48308849169, reviewer
+verified): WORKER CHECK PASS (expected active), last run 0.4 min ago on the new website's schedule, gate open, nothing
+needs attention; staff calendar shows today and the existing bookings; admin fault tool loads (no cancellation done).
+Next: row 5 (0126), authorized 9 Dec.
 
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
