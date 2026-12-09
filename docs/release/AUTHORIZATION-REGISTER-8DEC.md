@@ -205,6 +205,14 @@ R8 verified backup #25 (run 48274113276, sha256 `8a1b9b7e…3950b`, 1.6 h old). 
 (0124–0135, no 0131), so api/smoke/cancel not run (expected). Reviewer verified the logs. staging-web `bf46015e`,
 cand 7 `4cc1d65a`, cand 8 `56c55b2f` unchanged. Next: row 2 (0124, push delivery OFF), authorized 9 Dec.
 
+**Row 2 — done (9 Dec, Paul: authorized 0124 "keeping push delivery OFF"; Staging database #327, run 48295968245, int
+`7554922d`).** File `0124_push_infrastructure.sql` = `a7256a44b05ee5a1` (register). Preflight P1–P5 ok (P3 push_sender
+absent, P5 0 unread notices); `applied 1 migration(s)`; postcheck Q1–Q8 all ok (Q4 push_sender: exactly the seven sender
+functions, no table right; Q8 statement 10 s, lock 1 s, idle 15 s); demo seed applied; 10 pending. Reviewer verified
+the logs. Push delivery OFF: no schedule calls the sender (vercel.json schedules only the deletion retry; staging-web
+`bf46015e` has no push route), push_sender is nologin with no token minted; `PUSH_ENABLED` / `EXPO_ACCESS_TOKEN` absence on
+Vercel courtbook-staging is Paul's check. Next: row 3 (0125 M1 expand), authorized 9 Dec.
+
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
 Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
