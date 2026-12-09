@@ -82,8 +82,8 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 8 | 0129 | `apply 0129 availability api on staging` | `b080_0129_*` | OK — **DONE 9 Dec** (#335) | `0129_down` (website kept) |
 | 9 | 0130 | `apply 0130 price acceptance on staging` | `b080_0130_*` | OK — **DONE 9 Dec** (#336) | `0130_down` (website kept; it then refuses, "Booking is being updated"); never `NEXT_PUBLIC_UNQUOTED_BOOKING` |
 | 9a | Deployed website acceptance (§3c) | none (`deployed_accept`) | D0–D1c preflight | 41 ok, 0 FAIL — **DONE 9 Dec** (#337) | — |
-| 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK — authorized 9 Dec | `0132_down` (website kept; safe at any time) |
-| 11 | 0133 | `apply 0133 legacy booking expand on staging` | `b080_0133_*` | OK; the door stays **open** | `0133_down` |
+| 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK — **DONE 9 Dec** (#338) | `0132_down` (website kept; safe at any time) |
+| 11 | 0133 | `apply 0133 legacy booking expand on staging` | `b080_0133_*` | OK; the door stays **open** — authorized 9 Dec | `0133_down` (only while no real club takes online fees; none can while the door is open) |
 | 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK | `0134_down` |
 | 13 | 0135 | `apply 0135 push token possession on staging` | `b080_0135_*` | OK, including **push-off verification** (below) | `0135_down` |
 | 14 | Push-off verification (read-only) | none (read-only query by Main) | `b080_0135_postcheck.sql` lines | `push_delivery = off`; owner-only guard; `claim_push_work` gated; register and confirm refuse `push_disabled`, forget open; ledger closed to every client role | — |
@@ -367,6 +367,34 @@ the sweep (`attempts_to_check`). Two simultaneous attempts on one payment: one s
 keeps every booking and attempt, and desk booking still confirms. `d1_window.sh` (the 24-hour rule at and around its
 boundary) on that state: 27/27. CI on int `dd4b627c`: Database checks (including the payment simulator and its controls) PASS.
 `hold_slot` in 0132 differs from 0110's only by the player row lock (`for no key update`) and rule P.
+
+**Row 10 (0132) — DONE 9 Dec:** Staging database #338, run `48387523297`, from int `dd4b627c`: fingerprint
+`542da5b63ee645df`, preflight 5/5 OK, `applied 1 migration(s)`, postcheck 7/7 OK, seed; 0 unresolved payment attempts;
+0 real clubs taking online fees; 3 pending (0133–0135). Verified independently by the reviewer.
+
+**Row 11 (0133) — authorized 9 Dec; rehearsed locally on a staging-like database** (0001–0132, seed, demo club at the desk,
+a temporary demo club taking simulated payments, a 0.7.0 desk booking made before 0133). Fingerprint `9936889a3da9f4b1`.
+Preflight 4/4 OK, 0133 applied, postcheck 7/7 OK (the door `allowed`), seed ok (the door still `allowed`), demo club still
+at the desk. Compatibility with the installed 0.7.0 apps: `hold_slot`, `book_at_desk`, `reserve_quoted`, `booking_quote`
+have identical signatures, result types, definer flag and grants before and after; `hold_slot_core` is 0132's `hold_slot`
+body unchanged; `book_at_desk_core` is the previous `book_at_desk` body with only the player lock as `for no key update`;
+`reserve_quoted` differs from 0130's only by calling the two cores. With the door open, as 0.7.0 does: `book_at_desk` at the
+desk club books at 20.00, the same token answers the same booking (`already`), a second player on that hour gets
+`slot_taken`; `hold_slot` at the desk club answers `wrong_payment_mode` as before, and at a demo simulated club holds
+(21.00); the booking made before 0133 cancels; `reserve_quoted` books. Players cannot call the cores; a player cannot write
+the switch (permission denied) and the server key cannot either (`legacy_booking_owner_only`); a real club cannot be
+switched to online fees while the door is open (`legacy_booking_open`), a demo club can. On a throwaway copy only (S1 is not
+authorized): with the door closed, 0.7.0 `book_at_desk` and `hold_slot` answer `update_required`, `reserve_quoted` still
+books, existing bookings still cancel. `legacy/enforce.sh` on that state (its fixture club `other` added): 30/30, LEGACY
+ENFORCEMENT: PASS, including `0133_down` and re-applying 0133 (L14, L15); its control (`CONTROL=nodoor`) fails as it must.
+
+**Follow-up F-LC1 (recorded, not authorized; mandatory verification before any real online payment is activated):** the
+financial safety of a provider's success that arrives after the 24-hour uncertainty window (0132 rule P). Locally
+(`d1_window.sh` E7, E8, X2) such a success is recorded once and owed back (`refund_due`), never confirms a booking, and no
+refund obligation is erased. Before activation, verify it end to end with the real provider in its test mode: a late success
+after 24 h, and after the hold has ended, while the same player has since paid another booking; exactly one charge per
+provider reference; the payment and the charge both `refund_due`; it appears in reconciliation health and the finance check;
+the refund is executed and recorded once (no double refund); the player is told; the booking is never revived.
 
 **Follow-up F-UD1 (recorded, not authorized; before the production release):** correct the header comment of
 `supabase/rollback/0128_down.sql` ("roll the website back FIRST") to the M1-compatible recovery above. Comment only; the
