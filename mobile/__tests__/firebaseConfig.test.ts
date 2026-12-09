@@ -29,7 +29,9 @@ const gs = (projectId: string, ...pkgs: string[]) => ({ project_info: { project_
 
 const easAndroid = (profile: string, extra: Record<string, string> = {}) => ({
   EAS_BUILD: "true", EAS_BUILD_PLATFORM: "android", EAS_BUILD_PROFILE: profile,
-  ...(profile === "staging" ? { APP_VARIANT: "staging" } : {}), ...extra,
+  ...(profile === "staging" ? { APP_VARIANT: "staging" } : {}),
+  // every distributed EAS build carries its own database address (config/buildGuard.js refuses one without it)
+  EXPO_PUBLIC_SUPABASE_URL: profile === "staging" ? "https://pwznauyioqykdwodwpvx.supabase.co" : "https://lgujfbwunokobjxlvpuf.supabase.co", ...extra,
 });
 const resolve = (env: Record<string, string | undefined>) => fb.resolveAndroidFirebase(env, { expected: EXPECTED, repoRoot: path.resolve(__dirname, "..", "..") });
 const code = (f: () => unknown) => { try { f(); return null; } catch (e) { return (e as { code?: string }).code ?? String(e); } };
@@ -168,6 +170,8 @@ describe("app.config.ts wiring", () => {
   beforeEach(() => { process.env = { ...neutral }; jest.resetModules(); });
   afterEach(() => { process.env = { ...saved }; jest.resetModules(); });
   const load = () => {
+    // a distributed build has none of this release's forbidden switches (jest.setup-env.js sets one for the unit tests)
+    for (const k of require("../config/buildGuard").forbiddenFromRequirements()) delete process.env[k];
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const mod = require("../app.config");
     // eslint-disable-next-line @typescript-eslint/no-require-imports
