@@ -71,7 +71,7 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | # | Action | Authorization phrase (typed exactly) | Preflight / postcheck | Must show | Recovery |
 |---|---|---|---|---|---|
 | 0 | **Kept, verified staging backup** (#380, `keep_staging`): Actions → Database backup (verified) → from `ops/080-staging-preflight`, source `staging`, **keep_staging ticked**, keep_days 30; approve `staging-backup` | backup run (Paul) | the workflow's restore and comparison | `RESTORE VERIFIED … 0 different`, one `Kept: courtbook-staging-<date>.tar.gpg  sha256 <64 hex>` line; Paul downloads the file and checks its sha256 | — |
-| 0b | **0.8.0 release preflight** (#380), read only, within 12 h of row 0 and right before row 1 | none (read only); `action` `rel080_preflight`, `evidence` = `<backup run id> <sha256>` | R1–R8 | `0.8.0 STAGING PREFLIGHT: READY (8 of 8)`: exact staging project; at 0122; the 12 files byte for byte; 0123's preflight; nothing in flight; tester sign-in; the kept backup ≤ 12 h, after the last migration | — |
+| 0b | **0.8.0 release preflight** (#380, corrected by #386), read only, within 12 h of row 0 and right before row 1 | none (read only); `action` `rel080_preflight`, `evidence` = `<backup run id> <sha256>` | R1, R2a, R2b, R3–R8 | `0.8.0 STAGING PREFLIGHT: READY (9 of 9)`: exact staging project; at 0122; the 12 files byte for byte; 0123's preflight; nothing in flight; tester sign-in; the kept backup ≤ 12 h, after the last migration | — |
 | 1 | 0123 | `apply 0123 booking confirmations on staging` | workflow's own | all OK; `booking_confirmation_health` owed 0 | `0123_down` |
 | 2 | 0124 | `apply 0124 push infrastructure on staging` | `push_0124_preflight/postcheck` | Q1–Q8 OK; the sender is not scheduled; `PUSH_ENABLED` unset | `0124_down` |
 | 3 | 0125 | `apply 0125 m1 expand on staging` | `m1_0125_*` | OK | `0125_down` (only before step 5) |
@@ -154,12 +154,31 @@ it shows `no`, cancel the run (nothing is changed). `ops/080-staging-preflight` 
 - F-BK2 input visibility: a `run-name` showing source and keep_staging, and an early log line, so a run that will not
   keep anything is visible before it starts.
 
+**Row 0 done (9 Dec): backup run 48274113276 (#25)**, from `ops/080-staging-preflight` `5a637985`, started 09:45:53 UTC:
+173 checks, 0 different, encrypted artifact kept; both downloaded fingerprints matched (Paul, reviewer). The preflight
+must use it before **21:45 UTC on 9 Dec** (12 h), or a new backup is needed.
+
+**Row 0b, attempt 1 (9 Dec, preflight #323, run 48278067492): stopped at R2, nothing changed.** R1, secret placement
+and the backup evidence passed. Cause: the script made its sessions read only only through `PGOPTIONS`, which libpq
+sends as the `options` startup parameter; Supabase's session pooler (Supavisor) ignores it (supabase/supavisor#206),
+so the session was writable and R2 refused. Correction **#386** (`fix/080-preflight-readonly` `e826a6d3`, `.github/`
+only): every session sets `default_transaction_read_only = on` itself; R2a (marker, with its reason) and R2b
+(`transaction_read_only = on` AND a probe write refused) separately; rehearsal 22/22.
+**M2 (before the retry):** merge #386 into `int/pilot-26nov-staging` after Paul's "M2 merge authorized", gates as for M
+(head pinned, CI green on it, int still `20f15ad3`, staging-web `bf46015e`, only `.github/` changed; candidate 8 and
+`supabase/` untouched).
+
+**Follow-up F-RO1 (recorded, not authorized; separate from 0.8.0):** `PGOPTIONS` read-only is also relied on in
+`live-db.yml` (live read-only checks), `db-backup.yml` (source fingerprint), `credential-check.py`, and staging-db
+`m3_accounts` / `m3_moderator`. Their statements only read, but through the pooler the read-only belt is absent; each
+should set it in-session and prove it, as R2b does.
+
 **Row 0b, release preflight (Paul; read only; within 12 h of row 0 and right before row 1):**
 1. GitHub → Actions → **Staging database** → **Run workflow** → *Use workflow from* **`int/pilot-26nov-staging`** →
    action **`rel080_preflight`** → evidence **`<run number> <sha256>`** (one space) → every other input empty or at its
    default → Run workflow → approve **staging-db**.
 2. Must show: job *Secret placement check* prints `verified staging backup: run <number> …`; job *staging* prints
-   R1–R8 each `ok` and `0.8.0 STAGING PREFLIGHT: READY (8 of 8). Nothing was changed.`
+   R1–R8 each `ok` and `0.8.0 STAGING PREFLIGHT: READY (9 of 9). Nothing was changed.` (R1, R2a, R2b, R3–R8)
 3. Stop on any FAIL; the row names the cause (R1 identity, R3 not at 0122, R4 files differ, R5 0123 preflight, R6
    something in flight: wait and rerun, R7 tester missing, R8 backup: take a new one). Nothing on staging changed.
 
