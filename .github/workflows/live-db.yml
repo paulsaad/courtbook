@@ -153,25 +153,26 @@ jobs:
         run: |
           # TLS as psql itself reports it for this session (client to pooler); refuse if not encrypted
           # (psql up to 17 prints "SSL connection (protocol: …"; psql 18 prints a table row "SSL Connection | true")
-          tls=$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -c '\conninfo' 2>&1 | grep -ioE 'SSL connection \(protocol: [^,)]*|SSL Connection *\| *true' | head -1 || true)
+          tls=$(.github/scripts/ro-psql "$DB" -c '\conninfo' 2>&1 | grep -ioE 'SSL connection \(protocol: [^,)]*|SSL Connection *\| *true' | head -1 || true)
           [ -n "$tls" ] || { echo "::error::The connection is not encrypted (psql reports no SSL connection). Nothing done."; exit 1; }
           echo "TLS: $tls"
-          PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -v ON_ERROR_STOP=1 -At -F ' ' <<'SQL'
+          # F-RO1: every session below is one read-only transaction (ro-psql), proven on this database first
+          bash .github/scripts/ro-prove.sh "$DB"
+          .github/scripts/ro-psql "$DB" -v ON_ERROR_STOP=1 -At -F ' ' <<'SQL'
           select 'connected as', current_user, 'to', current_database(), '— PostgreSQL', current_setting('server_version');
           select 'staging marker present (must be f):', to_regclass('staging_meta.applied') is not null;
           select 'public tables:', count(*) from pg_tables where schemaname = 'public';
           select 'auth users:', count(*) from auth.users;
           select 'clubs (published / demo):', count(*) filter (where active), '/', count(*) filter (where is_demo) from public.clubs;
           SQL
-          [ "$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -At -c "select to_regclass('staging_meta.applied') is null")" = t ] \
+          [ "$(.github/scripts/ro-psql "$DB" -At -c "select to_regclass('staging_meta.applied') is null")" = t ] \
             || { echo "::error::This database has the staging marker table: it is not live. Nothing done."; exit 1; }
 
       - name: State (read only) (check)
         if: inputs.action == 'check'
         run: |
-          export PGOPTIONS="-c default_transaction_read_only=on"
-          psql "$DB" -X -v ON_ERROR_STOP=1 -f supabase/tests/schema_fingerprint_summary.sql
-          psql "$DB" -X -v ON_ERROR_STOP=1 -At -F '|' -f supabase/live/live_snapshot.sql
+          .github/scripts/ro-psql "$DB" -v ON_ERROR_STOP=1 -f supabase/tests/schema_fingerprint_summary.sql
+          .github/scripts/ro-psql "$DB" -v ON_ERROR_STOP=1 -At -F '|' -f supabase/live/live_snapshot.sql
 
       - name: Preflight, read only (preflight)
         if: inputs.action == 'preflight'
@@ -254,7 +255,7 @@ jobs:
         if: inputs.action == 'worker_check'
         env:
           EXPECT: ${{ inputs.worker_expected }}
-        run: PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -v ON_ERROR_STOP=1 -v expect="$EXPECT" -f supabase/live/m86_worker_check.sql
+        run: .github/scripts/ro-psql "$DB" -v ON_ERROR_STOP=1 -v expect="$EXPECT" -f supabase/live/m86_worker_check.sql
 
       - name: Demo-club switch, read only (demo_switch_check)
         if: inputs.action == 'demo_switch_check'
@@ -263,7 +264,7 @@ jobs:
       - name: Report (read only)
         if: always()
         run: |
-          PGOPTIONS="-c default_transaction_read_only=on" psql "$DB" -X -At -F ' ' <<'SQL' || true
+          .github/scripts/ro-psql "$DB" -At -F ' ' <<'SQL' || true
           select 'public functions:', count(*) from pg_proc where pronamespace = 'public'::regnamespace;
           select 'RLS policies:', count(*) from pg_policies where schemaname = 'public';
           select 'booking exclusion constraint present:', count(*) > 0 from pg_constraint where conrelid = to_regclass('public.bookings') and contype = 'x';

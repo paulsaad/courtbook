@@ -17,6 +17,8 @@ import json
 import os
 import re
 import sys
+import urllib.error
+import urllib.parse
 import urllib.request
 
 KEPT = re.compile(r"Kept: (courtbook-live-\d{8}-\d{4}\.tar\.gpg)\s+sha256 ([0-9a-f]{64})\s*$", re.M)
@@ -49,12 +51,80 @@ def decide(run: dict, logs: str, want_sha: str, now: datetime.datetime, max_age_
     return f"verified live backup: run {run.get('id')} ({age_h:.1f} h ago), {name}, sha256 {sha}"
 
 
-def get(url: str, token: str, raw: bool = False):
-    req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-                                               "User-Agent": "courtbook-live-db/1.0", "X-GitHub-Api-Version": "2022-11-28"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        body = r.read()
-    return body.decode("utf-8", "replace") if raw else json.loads(body)
+# F-LB1 (register 9 Dec): the same safe download as staging-backup-proof.py (#387). The block between the two
+# marker lines is identical to that script's except the User-Agent; .github/tests/live-backup-proof-http.py checks it.
+# >>> safe GitHub download
+# GitHub answers a job-log request with a redirect to a signed storage address (a different host, which carries its own
+# authorization in its query). urllib's redirect handling copies every request header, the GitHub token included, onto
+# the redirected request (Python issue 33661); the storage host then rejects that Authorization header with HTTP 401
+# (preflight #324, R8). So redirects are never followed by urllib: get() follows them itself, sends the token only to
+# the GitHub API, never to the address it is redirected to, never over plain http, and never prints a signed query.
+API = (os.environ.get("GITHUB_API_URL") or "https://api.github.com").rstrip("/")
+UA = "courtbook-live-db/1.0"
+MAX_REDIRECTS = 3
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # the 3xx reaches get() as an HTTPError, which decides what to send to the new address
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def _where(url: str) -> str:
+    u = urllib.parse.urlsplit(url)
+    return f"{u.scheme}://{u.hostname}{u.path}"  # never the query: a signed address's query is a credential
+
+
+def _redirect_ok(src: str, dst: str) -> bool:
+    s, d = urllib.parse.urlsplit(src), urllib.parse.urlsplit(dst)
+    if d.username or d.password or not d.hostname:
+        return False
+    if d.scheme == "https":
+        return True
+    # plain http only between two loopback addresses (the offline test servers); never from or to the internet
+    return d.scheme == "http" and s.scheme == "http" and s.hostname in _LOOPBACK and d.hostname in _LOOPBACK
+
+
+def get(url: str, token: str, raw: bool = False, what: str = "the GitHub API"):
+    headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": UA,
+               "X-GitHub-Api-Version": "2022-11-28"}
+    hop = 0
+    while True:
+        try:
+            with _OPENER.open(urllib.request.Request(url, headers=headers), timeout=30) as r:
+                body = r.read()
+            break
+        except urllib.error.HTTPError as e:
+            code, location = e.code, e.headers.get("Location")
+            e.close()
+            if code in (301, 302, 303, 307, 308) and location:
+                nxt = urllib.parse.urljoin(url, location)
+                if hop >= MAX_REDIRECTS:
+                    fail(f"{what}: more than {MAX_REDIRECTS} redirects from {_where(url)}.")
+                if not _redirect_ok(url, nxt):
+                    fail(f"{what}: refused a redirect from {_where(url)} to {_where(nxt)} (not https).")
+                hop, url = hop + 1, nxt
+                headers = {"User-Agent": UA}  # the signed address authorizes itself; the GitHub token stays with GitHub
+                continue
+            if hop:
+                fail(f"{what}: the signed download address on {urllib.parse.urlsplit(url).hostname} answered HTTP {code}"
+                     f" (after GitHub's redirect; the GitHub token was not sent there).")
+            if code in (401, 403):
+                fail(f"{what}: GitHub refused the workflow token for {_where(url)} (HTTP {code}); the job needs 'actions: read'.")
+            fail(f"{what}: {_where(url)} answered HTTP {code}.")
+        except (urllib.error.URLError, OSError) as e:
+            reason = getattr(e, "reason", e)
+            fail(f"{what}: could not reach {urllib.parse.urlsplit(url).hostname} ({type(reason).__name__}).")
+    if raw:
+        return body.decode("utf-8", "replace")
+    try:
+        return json.loads(body)
+    except ValueError:
+        fail(f"{what}: {_where(url)} did not answer with JSON.")
+# <<< safe GitHub download
 
 
 def main() -> None:
@@ -72,11 +142,11 @@ def main() -> None:
         run_id, want = os.environ.get("BACKUP_RUN_ID", ""), os.environ.get("BACKUP_SHA256", "")
         if not run_id.isdigit():
             fail("backup_run_id must be the number of the backup run (from its address).")
-        api = f"https://api.github.com/repos/{repo}/actions/runs/{run_id}"
+        api = f"{API}/repos/{repo}/actions/runs/{run_id}"
         run = get(api, token)
         logs = ""
         for job in get(api + "/jobs?per_page=100", token).get("jobs", []):
-            logs += get(f"https://api.github.com/repos/{repo}/actions/jobs/{job['id']}/logs", token, raw=True)
+            logs += get(f"{API}/repos/{repo}/actions/jobs/{job['id']}/logs", token, raw=True)
         # the runner prefixes every log line with a timestamp
         logs = "\n".join(re.sub(r"^\S+Z ", "", line) for line in logs.split("\n"))
     print(decide(run, logs, want.strip().lower(), now, max_age))

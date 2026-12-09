@@ -69,17 +69,19 @@ for a in ACTIONS:
     check(f"{a}: runs the apply step only for apply", (APPLY in n) == (a == "apply"))
 check("the backup proof runs for apply only",
       [a for a in ACTIONS if "Verified live backup from the last 12 hours (apply only)" in names("live-guard", a)] == ["apply"])
-# every psql call outside the apply step must open a read-only session (run-check.sh does so itself)
+# every psql call outside the apply step must open a read-only session: through ro-psql (one read-only transaction,
+# F-RO1; run-check.sh uses it too). PGOPTIONS / a session SET no longer count: the pooler ignores or drops them.
 writable = []
 for st in JOBS["live"]["steps"]:
     run = str(st.get("run", ""))
     if st.get("name") == APPLY:
         continue
-    exported = 'export PGOPTIONS="-c default_transaction_read_only=on"' in run
     for line in run.split("\n"):
-        if re.search(r'\bpsql "\$DB"', line) and not exported and "default_transaction_read_only=on" not in line:
+        if re.search(r'(?<![-/\w])psql "\$DB"', line) or "default_transaction_read_only" in line:
             writable.append(f"{st.get('name')}: {line.strip()[:60]}")
-check("every psql outside apply opens a read-only session" + (f" (not: {writable})" if writable else ""), not writable)
+check("every psql outside apply opens a read-only session (ro-psql)" + (f" (not: {writable})" if writable else ""), not writable)
+check("the connect step proves the read-only session on the database before its first read (ro-prove.sh)",
+      'bash .github/scripts/ro-prove.sh "$DB"' in str(next(st for st in JOBS["live"]["steps"] if st.get("name") == "Connect (read only)").get("run")))
 text = open(".github/workflows/live-db.yml").read()
 forbidden = ["seed.sql", "staging_smoke", "staging_cancel", "staging_api", "staging-tester", "web_accept", "rollback/",
              "_down.sql", "insert into", "update public.", "delete from", "app_settings set", "staging_meta.applied (name"]

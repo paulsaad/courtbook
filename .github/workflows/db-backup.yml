@@ -131,17 +131,19 @@ jobs:
           DB_URL=$([ "$SOURCE" = live ] && echo "$LIVE_DB_URL" || echo "$STAGING_DB_URL")
           sudo apt-get -qq install -y postgresql-client >/dev/null
           # TLS as psql reports it for this session; stop unless encrypted (verify-full has already checked the server)
-          tls=$(PGOPTIONS="-c default_transaction_read_only=on" psql "$DB_URL" -X -c '\conninfo' 2>&1 | grep -ioE 'SSL connection \(protocol: [^,)]*|SSL Connection *\| *true' | head -1 || true)
+          tls=$(.github/scripts/ro-psql "$DB_URL" -c '\conninfo' 2>&1 | grep -ioE 'SSL connection \(protocol: [^,)]*|SSL Connection *\| *true' | head -1 || true)
           [ -n "$tls" ] || { echo "::error::The source connection is not encrypted and verified. Nothing kept."; exit 1; }
           echo "source TLS (verify-full): $tls"
-          PGOPTIONS="-c default_transaction_read_only=on" psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f .github/scripts/db-snapshot.sql > /tmp/source.txt
-          PGOPTIONS="-c default_transaction_read_only=on" psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f .github/scripts/db-security-detail.sql > /tmp/source-security.txt
+          # F-RO1: each session below is one read-only, repeatable-read transaction (ro-psql), proven here first
+          bash .github/scripts/ro-prove.sh "$DB_URL"
+          .github/scripts/ro-psql "$DB_URL" -v ON_ERROR_STOP=1 -f .github/scripts/db-snapshot.sql > /tmp/source.txt
+          .github/scripts/ro-psql "$DB_URL" -v ON_ERROR_STOP=1 -f .github/scripts/db-security-detail.sql > /tmp/source-security.txt
           # the source's exact permissions as SQL, kept in the backup and run last in every restore
-          PGOPTIONS="-c default_transaction_read_only=on" psql "$DB_URL" -X -v ON_ERROR_STOP=1 -f .github/scripts/db-security-restore.sql > /tmp/backup/security.sql
+          .github/scripts/ro-psql "$DB_URL" -v ON_ERROR_STOP=1 -f .github/scripts/db-security-restore.sql > /tmp/backup/security.sql
           echo "permissions script: $(grep -c '' /tmp/backup/security.sql) statements"
           # the source's Supabase platform versions (latest Auth and Storage migration ids; no data), for the restore precheck
           # informational only: an unreadable table is reported as such and never fails the backup
-          ver() { PGOPTIONS="-c default_transaction_read_only=on" psql "$DB_URL" -X -At -c "$1" 2>/dev/null | grep . || echo unreadable; }
+          ver() { .github/scripts/ro-psql "$DB_URL" -At -c "$1" 2>/dev/null | grep . || echo unreadable; }
           { echo "auth.schema_migrations latest|$(ver 'select max(version)::text from auth.schema_migrations')"
             echo "auth.schema_migrations rows|$(ver 'select count(*) from auth.schema_migrations')"
             echo "storage.migrations latest|$(ver 'select name from storage.migrations order by id desc limit 1')"

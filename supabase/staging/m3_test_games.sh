@@ -16,7 +16,7 @@
 set -euo pipefail
 : "${DB:?DB missing}"
 TAG="[M3 TEST]"
-q() { psql "$DB" -v ON_ERROR_STOP=1 -At "$@"; }
+q() { ${PSQL_CMD:-psql} "$DB" -v ON_ERROR_STOP=1 -At "$@"; }
 
 q -c "do \$\$ begin if to_regclass('staging_meta.applied') is null then raise exception 'not the staging database (no staging marker)'; end if; end \$\$;"
 
