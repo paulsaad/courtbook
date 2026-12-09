@@ -275,6 +275,16 @@ int **`ed52e2a1`** (parents `8bb968f8` + `e6dc94cd`), tree `bbad4624` = reviewed
 staging-web `62c3fefb`, main `b3640276`, cand 7/8 unchanged; no staging-db run since #331. Next: `m1_0126_verify` retry from
 int `ed52e2a1` (same inputs). 0127 not authorized.
 
+**Row 5 — done; M1 verified on staging (9 Dec, `m1_0126_verify` #332, run 48361380490, int `ed52e2a1`; reviewer verified
+the logs).** Fingerprint `fa973f52861563b1` (this branch, the applying commit `7554922`, the register); Q1–Q4 ok (Q4:
+`expire_stale_holds move_price_plan`; exempt by exact body: push_category, push_text); V1–V5 ok (0126 once from
+`7554922`, 13:18:20 after 0125 12:09:16, nothing later; cancel_booking body e442a031, definer, auth yes / anon no; one
+read-own policy each, row security on; guards' bodies; the two exempt bodies); probes on a temporary club
+(`zz-m1-probe-6f5bf452d6`, 2026-12-11 10:00 Beirut): owner 1 booking / 1 payment; staff 0 / 0 through the tables; 1
+through desk_bookings; `paid` through desk_payment_states; staff cancel `not_found`; booking unchanged; counts
+(accounts 10, staff rows 0, bookings 32, payments 0, clubs 1, courts 5, price rules 2) and booking hash `7fb87d0c…`
+identical before and after. **0126 VERIFIED; nothing was changed.** Next: row 6 (0127), authorized 9 Dec.
+
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
 Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
