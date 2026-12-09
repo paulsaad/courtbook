@@ -1,0 +1,248 @@
+-- DRAFT 0142 — club portal reads (0.9.0, Track B). NOT in supabase/migrations: local databases only
+-- (supabase/tests/club090/build.sh), after drafts 0140 (roles) and 0141 (money). One authoritative implementation of
+-- the figures the website and the app show; neither client computes them (contract: docs/club/090/13-CONTRACTS.md).
+--
+-- Every function: SECURITY DEFINER, fixed search_path, refuses visitors, and checks the caller's rank in THAT club
+-- (club_rank_at_least, 0140) before reading anything; a club id the caller is not a member of answers 'forbidden',
+-- never another club's rows. Read only (stable). Money appears only from the club ledger (0141): figures that were never
+-- recorded are reported as not recorded, never estimated.
+
+-- ------------------------------------------------------------------ the clubs I may manage
+create or replace function my_clubs()
+returns table (club_id uuid, slug text, name text, role text, rank int, timezone text, payment_mode text, published boolean, is_demo boolean)
+language sql stable security definer set search_path = public as $$
+  select c.id, c.slug, c.name, s.role, rank_of(s.role), c.timezone, c.payment_mode::text, c.active, c.is_demo
+    from club_staff s join clubs c on c.id = s.club_id
+   where s.profile_id = auth.uid()
+   order by c.name
+$$;
+revoke all on function my_clubs() from public, anon;
+grant execute on function my_clubs() to authenticated;
+
+-- ------------------------------------------------------------------ helpers
+-- the club's open interval on a local day, as a timestamptz range
+create or replace function club_open_range(p_club uuid, p_day date) returns tstzrange
+language sql stable security definer set search_path = public as $$
+  select tstzrange((p_day + c.open_time) at time zone c.timezone, (p_day + c.close_time) at time zone c.timezone, '[)')
+    from clubs c where c.id = p_club
+$$;
+revoke all on function club_open_range(uuid, date) from public, anon, authenticated;
+
+-- minutes of a range (0 for empty or null)
+create or replace function range_minutes(r tstzrange) returns numeric language sql immutable as $$
+  select case when r is null or isempty(r) then 0 else extract(epoch from (upper(r) - lower(r))) / 60 end
+$$;
+revoke all on function range_minutes(tstzrange) from public, anon, authenticated;
+
+-- per court and local day: open minutes, minutes closed by blocks inside the hours, minutes booked (confirmed or no-show,
+-- inside the hours and never inside a block: the database forbids a booking under a block), and minutes still being paid
+create or replace function club_court_days(p_club uuid, p_from date, p_to date)
+returns table (day date, court_id uuid, sport text, open_min numeric, closed_min numeric, booked_min numeric, held_min numeric,
+               bookings int, cancelled int, no_shows int, walk_ins int, app_bookings int)
+language sql stable security definer set search_path = public as $$
+  with d as (select g::date as day, club_open_range(p_club, g::date) as open_r
+               from generate_series(p_from, p_to, interval '1 day') g),
+       k as (select id, sport::text as sport from courts where club_id = p_club and active)
+  select d.day, k.id, k.sport,
+         range_minutes(d.open_r),
+         coalesce((select sum(range_minutes(b.period * d.open_r)) from blocks b where b.court_id = k.id and b.period && d.open_r), 0),
+         coalesce((select sum(range_minutes(x.period * d.open_r)) from bookings x
+                    where x.court_id = k.id and x.period && d.open_r and x.status in ('confirmed', 'no_show')), 0),
+         coalesce((select sum(range_minutes(x.period * d.open_r)) from bookings x
+                    where x.court_id = k.id and x.period && d.open_r and x.status = 'pending'), 0),
+         (select count(*)::int from bookings x where x.court_id = k.id and x.start_at <@ d.open_r and x.status in ('confirmed', 'no_show')),
+         (select count(*)::int from bookings x where x.court_id = k.id and x.start_at <@ d.open_r and x.status = 'cancelled'),
+         (select count(*)::int from bookings x where x.court_id = k.id and x.start_at <@ d.open_r and x.status = 'no_show'),
+         (select count(*)::int from bookings x where x.court_id = k.id and x.start_at <@ d.open_r and x.status in ('confirmed', 'no_show') and x.source = 'staff'),
+         (select count(*)::int from bookings x where x.court_id = k.id and x.start_at <@ d.open_r and x.status in ('confirmed', 'no_show') and x.source = 'app')
+    from d cross join k
+$$;
+revoke all on function club_court_days(uuid, date, date) from public, anon, authenticated;
+
+-- ------------------------------------------------------------------ the overview (receptionist and up)
+-- Definitions (also in 13-CONTRACTS.md §2):
+--   courts_active      active courts;
+--   closed_now         active courts under a block at this moment;
+--   occupied_now       active courts with a confirmed booking at this moment (not closed);
+--   free_now           active − closed_now − occupied_now;
+--   today.*            bookings whose START is on the club's local day (confirmed, being paid, cancelled; walk-in = staff);
+--   occupancy_today    booked minutes ÷ (open minutes − closed minutes), active courts, inside the hours, whole day;
+--   upcoming_7d        confirmed bookings starting from now to 7 days ahead;
+--   attention          the desk's open items: bookings being paid now, bookings that ended today without a recorded
+--                      outcome are NOT invented here (no such state exists); only facts that exist are listed;
+--   money              manager and owner only (#366 F14: receptionists see none); from the club ledger only:
+--                      'not_recorded' while the club has never recorded a payment in MatchSlot (decision RM0 open).
+create or replace function club_overview(p_club uuid, p_day date default null)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  c clubs%rowtype; v_day date; v_now timestamptz := now(); r jsonb; v_rank int; open_r tstzrange; m jsonb;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  select * into c from clubs where id = p_club;
+  if not found or not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
+  v_rank := club_rank(p_club);
+  v_day := coalesce(p_day, (v_now at time zone c.timezone)::date);
+  open_r := club_open_range(p_club, v_day);
+  select jsonb_build_object(
+      'courts_active', count(*),
+      'closed_now', count(*) filter (where exists (select 1 from blocks b where b.court_id = k.id and b.period @> v_now)),
+      'occupied_now', count(*) filter (where not exists (select 1 from blocks b where b.court_id = k.id and b.period @> v_now)
+                                         and exists (select 1 from bookings x where x.court_id = k.id and x.status = 'confirmed' and x.period @> v_now)))
+    into r from courts k where k.club_id = p_club and k.active;
+  r := r || jsonb_build_object('free_now', (r->>'courts_active')::int - (r->>'closed_now')::int - (r->>'occupied_now')::int);
+  r := r || jsonb_build_object(
+    'v', 1, 'club_id', c.id, 'name', c.name, 'timezone', c.timezone, 'day', v_day, 'as_of', v_now,
+    'open_time', to_char(c.open_time, 'HH24:MI'), 'close_time', to_char(c.close_time, 'HH24:MI'),
+    'is_open_now', open_r @> v_now and v_day = (v_now at time zone c.timezone)::date,
+    'rank', v_rank, 'role', (select role from club_staff where club_id = p_club and profile_id = auth.uid()),
+    'today', (select jsonb_build_object(
+                'confirmed', count(*) filter (where x.status in ('confirmed', 'no_show')),
+                'walk_ins', count(*) filter (where x.status in ('confirmed', 'no_show') and x.source = 'staff'),
+                'app', count(*) filter (where x.status in ('confirmed', 'no_show') and x.source = 'app'),
+                'being_paid', count(*) filter (where x.status = 'pending'),
+                'cancelled', count(*) filter (where x.status = 'cancelled'),
+                'no_shows', count(*) filter (where x.status = 'no_show'),
+                'still_to_come', count(*) filter (where x.status = 'confirmed' and x.start_at > v_now))
+              from bookings x where x.club_id = p_club and x.start_at <@ open_r),
+    'closures_today', (select count(*) from blocks b join courts k on k.id = b.court_id
+                        where k.club_id = p_club and b.period && open_r),
+    'upcoming_7d', (select count(*) from bookings x where x.club_id = p_club and x.status = 'confirmed'
+                     and x.start_at >= v_now and x.start_at < v_now + interval '7 days'),
+    'occupancy_today', (select jsonb_build_object('booked_min', coalesce(sum(booked_min), 0),
+                                                  'available_min', coalesce(sum(open_min - closed_min), 0),
+                                                  'ratio', case when coalesce(sum(open_min - closed_min), 0) > 0
+                                                                then round(sum(booked_min) / sum(open_min - closed_min), 4) end)
+                          from club_court_days(p_club, v_day, v_day)),
+    'recent', (select coalesce(jsonb_agg(t.e order by t.at desc), '[]'::jsonb) from (
+                 select u.e, u.at from (
+                   select jsonb_build_object('booking_id', x.id, 'event', 'booked', 'at', x.created_at, 'start_at', x.start_at,
+                                             'court', k.name, 'source', x.source, 'status', x.status) as e, x.created_at as at
+                     from bookings x join courts k on k.id = x.court_id
+                    where x.club_id = p_club and x.created_at > v_now - interval '2 days' and x.status <> 'expired'
+                   union all
+                   select jsonb_build_object('booking_id', x.id, 'event', 'cancelled', 'at', x.cancelled_at, 'start_at', x.start_at,
+                                             'court', k.name, 'source', x.source, 'status', x.status), x.cancelled_at
+                     from bookings x join courts k on k.id = x.court_id
+                    where x.club_id = p_club and x.cancelled_at > v_now - interval '2 days') u
+                 order by u.at desc limit 12) t));
+  -- money: manager (today) and owner; from the ledger only
+  if v_rank >= 2 then
+    if not exists (select 1 from club_ledger l where l.club_id = p_club) then
+      m := jsonb_build_object('state', 'not_recorded');
+    else
+      select jsonb_build_object('state', 'recorded', 'currency', 'USD',
+               'cash_cents', coalesce(sum(case when l.method = 'cash' then l.amount_cents end) filter (where l.kind in ('payment', 'void')), 0),
+               'card_cents', coalesce(sum(case when l.method = 'card' then l.amount_cents end) filter (where l.kind in ('payment', 'void')), 0),
+               'refunded_cents', coalesce(sum(l.amount_cents) filter (where l.kind = 'refund'), 0))
+        into m from club_ledger l
+       where l.club_id = p_club and l.recorded_at <@ tstzrange(v_day::timestamp at time zone c.timezone, (v_day + 1)::timestamp at time zone c.timezone);
+      m := m || jsonb_build_object('outstanding_today_cents',
+             (select coalesce(sum(bm.outstanding_cents), 0) from bookings x cross join lateral booking_money(x.id) bm
+               where x.club_id = p_club and x.start_at <@ open_r and x.end_at <= v_now and x.status in ('confirmed', 'no_show')));
+    end if;
+    r := r || jsonb_build_object('money', m);
+  else
+    r := r || jsonb_build_object('money', jsonb_build_object('state', 'not_permitted'));
+  end if;
+  return r;
+end $$;
+revoke all on function club_overview(uuid, date) from public, anon;
+grant execute on function club_overview(uuid, date) to authenticated;
+
+-- ------------------------------------------------------------------ usage report (manager and up), money separately
+-- One row per day (and per court / sport / hour in the other sections). Occupancy = booked ÷ (open − closed), whole
+-- days, active courts as they are today (a court made inactive since is not counted: stated in the contract). Days after
+-- today are marked 'ahead': their bookings are reservations, not played time. No money here: money comes from
+-- club_period_report (0141), which applies the owner/manager date ranges.
+create or replace function club_usage_report(p_club uuid, p_from date, p_to date, p_court uuid default null, p_sport text default null)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare c clubs%rowtype; v_today date; r jsonb;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  select * into c from clubs where id = p_club;
+  if not found or not club_rank_at_least(p_club, 2) then raise exception 'forbidden'; end if;
+  if p_from is null or p_to is null or p_to < p_from then raise exception 'bad_range'; end if;
+  if p_to - p_from > 92 then raise exception 'range_too_long'; end if;
+  if p_court is not null and not exists (select 1 from courts where id = p_court and club_id = p_club) then raise exception 'forbidden'; end if;
+  v_today := (now() at time zone c.timezone)::date;
+  with cd as (select * from club_court_days(p_club, p_from, p_to) x
+               where (p_court is null or x.court_id = p_court) and (p_sport is null or x.sport = p_sport))
+  select jsonb_build_object(
+    'v', 1, 'club_id', p_club, 'from', p_from, 'to', p_to, 'court', p_court, 'sport', p_sport, 'today', v_today,
+    'totals', (select jsonb_build_object('bookings', coalesce(sum(bookings), 0), 'cancelled', coalesce(sum(cancelled), 0),
+                 'no_shows', coalesce(sum(no_shows), 0), 'walk_ins', coalesce(sum(walk_ins), 0), 'app', coalesce(sum(app_bookings), 0),
+                 'booked_min', coalesce(sum(booked_min), 0), 'available_min', coalesce(sum(open_min - closed_min), 0),
+                 'closed_min', coalesce(sum(closed_min), 0),
+                 'occupancy', case when sum(open_min - closed_min) > 0 then round(sum(booked_min) / sum(open_min - closed_min), 4) end)
+               from cd),
+    'days', (select coalesce(jsonb_agg(jsonb_build_object('day', day, 'ahead', day > v_today, 'bookings', b, 'cancelled', cn,
+               'booked_min', bm, 'available_min', am,
+               'occupancy', case when am > 0 then round(bm / am, 4) end) order by day), '[]')
+             from (select day, sum(bookings) b, sum(cancelled) cn, sum(booked_min) bm, sum(open_min - closed_min) am from cd group by day) t),
+    'courts', (select coalesce(jsonb_agg(jsonb_build_object('court_id', court_id, 'name', k.name, 'sport', k.sport, 'bookings', b,
+               'booked_min', bm, 'available_min', am, 'occupancy', case when am > 0 then round(bm / am, 4) end) order by k.sort, k.name), '[]')
+             from (select court_id, sum(bookings) b, sum(booked_min) bm, sum(open_min - closed_min) am from cd group by court_id) t
+             join courts k on k.id = t.court_id),
+    'sports', (select coalesce(jsonb_agg(jsonb_build_object('sport', sport, 'bookings', b, 'booked_min', bm, 'available_min', am,
+               'occupancy', case when am > 0 then round(bm / am, 4) end) order by sport), '[]')
+             from (select sport, sum(bookings) b, sum(booked_min) bm, sum(open_min - closed_min) am from cd group by sport) t),
+    'hours', (select coalesce(jsonb_agg(jsonb_build_object('hour', h, 'booked_min', bm, 'available_min', am,
+               'occupancy', case when am > 0 then round(bm / am, 4) end) order by h), '[]')
+             from (select h, sum(avail) am, sum(bk) bm from (
+                     select h, range_minutes(hr0)
+                              - coalesce((select sum(range_minutes(b.period * hr0)) from blocks b where b.court_id = k.id and b.period && hr0), 0) as avail,
+                            coalesce((select sum(range_minutes(x.period * hr0)) from bookings x
+                                       where x.court_id = k.id and x.status in ('confirmed', 'no_show') and x.period && hr0), 0) as bk
+                       from generate_series(0, 23) h
+                      cross join generate_series(p_from, p_to, interval '1 day') g
+                      cross join courts k
+                      cross join lateral (select tstzrange((g::date + make_time(h, 0, 0)) at time zone c.timezone,
+                                                           (g::date + make_time(h, 0, 0) + interval '1 hour') at time zone c.timezone)
+                                                 * club_open_range(p_club, g::date) as hr0) z
+                      where k.club_id = p_club and k.active and (p_court is null or k.id = p_court)
+                        and (p_sport is null or k.sport::text = p_sport) and not isempty(hr0)) q
+                   group by h) t)
+  ) into r;
+  return r;
+end $$;
+revoke all on function club_usage_report(uuid, date, date, uuid, text) from public, anon;
+grant execute on function club_usage_report(uuid, date, date, uuid, text) to authenticated;
+
+-- ------------------------------------------------------------------ customers (receptionist and up)
+-- The club's own customers: players who booked at THIS club and walk-in names the desk entered here. Contact details
+-- exactly as club_booking_contacts already gives the desk (the player's phone, or the walk-in's). Nothing about other
+-- clubs. Search by name or phone; at most 200 rows.
+create or replace function club_customers(p_club uuid, p_search text default null, p_limit int default 50)
+returns table (customer_key text, kind text, name text, phone text, bookings int, upcoming int, cancelled int, no_shows int,
+               last_visit timestamptz, next_visit timestamptz, booked_min numeric)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
+  return query
+  with x as (
+    select b.*, case when b.player_id is not null then 'player:' || b.player_id
+                     else 'guest:' || lower(btrim(coalesce(b.guest_name, ''))) || '|' || regexp_replace(coalesce(b.guest_phone, ''), '\D', '', 'g') end as k,
+           case when b.player_id is not null then 'player' else 'walk_in' end as kd,
+           coalesce(p.name, b.guest_name) as nm, coalesce(p.phone, b.guest_phone) as ph
+      from bookings b left join profiles p on p.id = b.player_id
+     where b.club_id = p_club and b.status in ('confirmed', 'no_show', 'cancelled')
+       and (b.player_id is not null or b.guest_name is not null))
+  select x.k, min(x.kd), max(x.nm), max(x.ph),
+         (count(*) filter (where x.status in ('confirmed', 'no_show')))::int,
+         (count(*) filter (where x.status = 'confirmed' and x.start_at > now()))::int,
+         (count(*) filter (where x.status = 'cancelled'))::int,
+         (count(*) filter (where x.status = 'no_show'))::int,
+         max(x.start_at) filter (where x.status in ('confirmed', 'no_show') and x.start_at <= now()),
+         min(x.start_at) filter (where x.status = 'confirmed' and x.start_at > now()),
+         coalesce(sum(range_minutes(x.period)) filter (where x.status in ('confirmed', 'no_show')), 0)
+    from x
+   where p_search is null or btrim(p_search) = ''
+      or x.nm ilike '%' || btrim(p_search) || '%'
+      or (length(regexp_replace(p_search, '\D', '', 'g')) >= 3 and regexp_replace(coalesce(x.ph, ''), '\D', '', 'g') like '%' || regexp_replace(p_search, '\D', '', 'g') || '%')
+   group by x.k
+   order by max(x.start_at) desc nulls last
+   limit least(greatest(coalesce(p_limit, 50), 1), 200);
+end $$;
+revoke all on function club_customers(uuid, text, int) from public, anon;
+grant execute on function club_customers(uuid, text, int) to authenticated;
