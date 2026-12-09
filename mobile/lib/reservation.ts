@@ -32,6 +32,8 @@ export function useReservation({ clubId, onReserved }: { clubId: string | null; 
   // Whatever this screen said about how the last attempt ended was seen here; not repeated elsewhere.
   useEffect(() => () => { if (clubId) store.dismiss(clubId); }, [clubId, store]);
 
+  // P0: the price changed and nothing was booked: the screen asks the player again (only the account that chose it)
+  const priceChange = s.outcome?.kind === "price-changed" && s.outcome.sel.clubId === clubId && s.outcome.userId === s.userId ? s.outcome : null;
   const ended = s.outcome?.kind === "not-booked" && s.outcome.sel.clubId === clubId && s.outcome.userId === s.userId ? s.outcome.message : null;
   const notice = s.notice?.clubId === clubId ? s.notice.message : null;
   const problem = here ? s.note : mine ? MESSAGES.blocked : ended ?? notice;
@@ -49,6 +51,10 @@ export function useReservation({ clubId, onReserved }: { clubId: string | null; 
     /** An unresolved reservation at another club: nothing can be reserved here until it is settled. */
     blockedBy: mine && !here ? mine.sel : null,
     problem,
+    /** The price changed before anything was booked: what the player chose and the price now in force. */
+    priceChange: priceChange ? { sel: priceChange.sel, now: priceChange.now } : null,
+    /** The player answered the price question (either way): forget it. */
+    clearPriceChange: () => { if (priceChange) store.acknowledge(); },
     submit,
     check,
     clearProblem: () => { if (clubId && !here) store.dismiss(clubId); },

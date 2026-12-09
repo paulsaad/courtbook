@@ -41,6 +41,8 @@ export const SAFE_MESSAGES = new Set<string>([
   "CourtBook privacy probe",
   // Google sign-in came back unusable (#196): which case only, never the address, a code or anything about the person
   "Google sign-in: return without a code", "Google sign-in: return to another address",
+  // WS1 (8 Dec): the server answered "awaiting payment" with a succeeded attempt (no ids, no amounts)
+  "Payment status: awaiting payment after a succeeded attempt",
 ]);
 /** Platform messages with no personal content (connection failures). */
 const NETWORK_MESSAGES = new Set(["Network request failed", "Network request timed out", "Aborted", "The operation was aborted.", "Load failed"]);
@@ -69,25 +71,27 @@ export function safeText(v: unknown): string {
  */
 export const ROUTE_SEGMENTS = new Set([
   "activity", "areas", "booking", "bookings", "chat", "club", "coaches", "courts", "design-preview", "e2e-games", "edit", "game", "games",
-  "help", "match", "my-details", "post", "profile", "sign-in",
+  "help", "match", "messages", "my-details", "post", "profile", "sign-in",
   // M12.4
   "pay", "payment-return",
+  // 0.8.0: Profile → Notifications
+  "notifications",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
   "logout", "recover", "authorize", "callback", "settings", "health",
   // tables
-  "bookings", "club_media", "clubs", "courts", "match_messages", "matches", "notifications", "payments", "price_rules",
+  "bookings", "club_media", "clubs", "courts", "match_messages", "matches", "notifications", "payment_attempts", "payments", "price_rules",
   "profiles", "sports", "towns",
   // RPCs
   // M2 (0086) and M14 (0087–0089), added when #14 met #18/#19 in the release candidate
   "close_my_account", "club_discovery", "dismiss_areas_question", "my_favourite_clubs", "my_playing_prefs",
   "set_club_favourite", "set_last_area", "set_playing_areas",
   "accept_community_rules", "areas", "block_player", "book_at_desk", "booking_match", "cancel_account_deletion",
-  "cancel_booking", "club_day_slots", "confirm_age", "delete_match_message", "hold_slot", "mark_notifications_read",
+  "cancel_booking", "club_day_slots", "club_day_summary", "club_slots", "confirm_age", "delete_match_message", "hold_slot", "mark_notifications_read",
   "match_board", "match_detail", "match_messages_list", "match_participants", "my_account_deletion",
   "my_account_status", "my_age_status", "my_agenda", "my_booking_money", "my_blocked_players", "my_levels", "my_recent_players",
-  "my_rules_accepted", "open_matches", "post_match", "quote_price", "report_content", "request_account_deletion",
+  "my_rules_accepted", "open_matches", "post_match", "quote_price", "quote_prices", "booking_quote", "reserve_quoted", "my_payment_state", "club_day_order", "club_day_summary_for", "report_content", "request_account_deletion",
   "send_feedback", "unblock_player",
   // M12.4: the hold the player is paying for, and the CourtBook server's app payment endpoints (paths only)
   "my_active_hold", "release_hold", "api", "native", "pay", "start", "status",
@@ -96,7 +100,13 @@ export const API_SEGMENTS = new Set([
   // coaches in the app (30 Nov)
   "coach_availability", "coach_card", "coaches_directory",
   // profile pictures in the app (B3, 2 Dec): names of database functions only, never an image or a player
-  "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "player_photo", "remove_player_photo",
+  "match_photo_versions", "my_photo_version", "my_photo", "my_pending_photo", "accept_photo_rules", "unread_notice_count", "mark_notices_read_for", "my_coach_id", "player_photo", "remove_player_photo",
+  // notification read state and the Messages inbox (Main's contract, #199, 5 Dec night)
+  "unread_notice_counts", "mark_conversation_read", "mark_notices_read_v", "my_conversations", "conversation_messages",
+  // 0.8.0 push (CONTRACT-080 §3): names only, never a token, installation id or secret
+  "register_push_device", "forget_push_device", "confirm_push_token", "push_preferences", "set_push_preferences",
+  // M1 (0.8.0, CONTRACT-080 §1): the player's own bookings through owner-only functions
+  "my_booking", "my_postable_bookings", "my_booking_payment", "my_bookings_money", "my_booking_by_token",
 ]);
 const KNOWN_HOST = /^(?:[a-z0-9-]+\.supabase\.co|u\.expo\.dev|courtbook-three\.vercel\.app|matchslot\.app|staging\.matchslot\.app)$/;
 
@@ -288,7 +298,12 @@ function logForTests(event: unknown) {
  * the returned address is sent.
  */
 export function reportDiagnostic(d: Diagnostic) {
-  Sentry.captureMessage(d === "google_return_no_code" ? "Google sign-in: return without a code" : "Google sign-in: return to another address", "warning");
+  const text: Record<Diagnostic, string> = {
+    google_return_no_code: "Google sign-in: return without a code",
+    google_return_wrong_place: "Google sign-in: return to another address",
+    payment_status_contradiction: "Payment status: awaiting payment after a succeeded attempt",
+  };
+  Sentry.captureMessage(text[d], "warning");
 }
 
 /** For the Test tools: a handled test error, so a report can be checked end to end. */

@@ -62,11 +62,20 @@ it("game chat is Emails or Text Messages; notes and reports stay Other User Cont
   expect(doc).toMatch(/User Content → Emails or Text Messages \| Yes \| Yes \| App Functionality \| game chat/);
 });
 
-it("nothing is used for tracking; every purpose is App Functionality; no tracking domains", () => {
+it("Device ID: collected, NOT linked for the push-OFF 0.8.0 binary (expo-updates client ID, Sentry installation ID; decision P-PRIV, Main #374 §2a); linked from the build that turns push on", () => {
+  expect(declared.get("DeviceID")).toBe(false);
+  expect(doc).toMatch(/Identifiers → Device ID \| \*\*Yes\*\* \| \*\*Proposed: No for the push-OFF 0\.8\.0 binary/);
+  expect(doc).toMatch(/push_devices\.profile_id/);   // the push-ON build's linkage stays documented
+  const device = manifest.NSPrivacyCollectedDataTypes.find((t: { NSPrivacyCollectedDataType: string }) => t.NSPrivacyCollectedDataType === "NSPrivacyCollectedDataTypeDeviceID");
+  expect(device.NSPrivacyCollectedDataTypePurposes).toEqual(["NSPrivacyCollectedDataTypePurposeAppFunctionality", "NSPrivacyCollectedDataTypePurposeAnalytics"]);
+});
+
+it("nothing is used for tracking; every purpose is App Functionality (Device ID adds Analytics: Expo's update client ID); no tracking domains", () => {
   expect(manifest.NSPrivacyTracking).toBe(false);
   expect(manifest.NSPrivacyTrackingDomains).toEqual([]);
   for (const t of manifest.NSPrivacyCollectedDataTypes) {
     expect(t.NSPrivacyCollectedDataTypeTracking).toBe(false);
+    if (t.NSPrivacyCollectedDataType === "NSPrivacyCollectedDataTypeDeviceID") continue;   // checked above
     expect(t.NSPrivacyCollectedDataTypePurposes).toEqual(["NSPrivacyCollectedDataTypePurposeAppFunctionality"]);
   }
 });

@@ -15,13 +15,15 @@ export const LIVE_POLL_MS = 30_000;
 type Channel = { on: (...args: unknown[]) => Channel; subscribe: (cb?: (status: string) => void) => unknown };
 type Client = { channel?: (name: string) => Channel; removeChannel?: (c: Channel) => unknown };
 
-/** Subscribes to the player's own notices; returns the unsubscribe. Never throws: no Realtime means polling only. */
+/** Subscribes to the player's own notices; returns the unsubscribe. Never throws: no Realtime means polling only.
+ *  `onChange` also runs when the channel reports SUBSCRIBED (first join and every re-join after a disconnection): what
+ *  changed while it was down is read at once (0.8.0 plan §2.4 item 4). */
 export function watchOwnNotices(client: Client, userId: string, onChange: () => void): () => void {
   if (typeof client.channel !== "function") return () => {};
   try {
     const ch = client.channel(`notices:${userId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `profile_id=eq.${userId}` }, () => onChange());
-    ch.subscribe();
+    ch.subscribe((status: string) => { if (status === "SUBSCRIBED") onChange(); });
     return () => { try { client.removeChannel?.(ch); } catch { /* already gone */ } };
   } catch {
     return () => {};

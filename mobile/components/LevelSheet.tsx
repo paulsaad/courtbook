@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useWindowInsets } from "../lib/insets";
-import { GROUP_LABEL, GUIDE, levelGroup } from "@shared/levels";
+import { GROUP_LABEL, guideFor, levelGroup } from "@shared/levels";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { Button } from "./Button";
@@ -19,7 +19,8 @@ export function LevelSheet({ sport, sportName, current, onClose }: { sport: stri
   const [pick, setPick] = useState<number | null>(current);
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => { setPick(current); setProblem(null); }, [sport, current]);
-  const guide = sport ? GUIDE[sport] : undefined;
+  // a sport added later without its own guide gets the general guide (#259), never ten blank rows (5 Dec review)
+  const guide = sport ? guideFor(sport) : undefined;
   const rows = guide?.levels ?? Array.from({ length: 10 }, (_, i) => ({ level: i + 1, text: "" }));
 
   const write = async (level: number | null) => {

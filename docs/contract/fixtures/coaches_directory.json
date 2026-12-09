@@ -1,0 +1,36 @@
+[
+ {
+  "coach_id": "3b67885b-291f-43db-aac0-9cd84976f5ec",
+  "name": "Player One",
+  "sports": [
+   "padel"
+  ],
+  "levels": [
+   "beginner",
+   "intermediate"
+  ],
+  "price_usd": 25.0,
+  "whatsapp": "+96170000000",
+  "club_id": "aaa48a7d-093a-4023-bb90-a9127fa54626",
+  "club_name": "Batroun Padel & Tennis Club",
+  "club_slug": "batroun",
+  "town": "Batroun"
+ },
+ {
+  "coach_id": "3b67885b-291f-43db-aac0-9cd84976f5ec",
+  "name": "Player One",
+  "sports": [
+   "padel"
+  ],
+  "levels": [
+   "beginner",
+   "intermediate"
+  ],
+  "price_usd": 25.0,
+  "whatsapp": "+96170000000",
+  "club_id": "e099caaf-3a49-493a-87bb-1abd927bb156",
+  "club_name": "Other Club",
+  "club_slug": "other",
+  "town": null
+ }
+]

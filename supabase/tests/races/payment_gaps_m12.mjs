@@ -30,7 +30,11 @@ const one = async (sql, args = []) => Object.values((await q(sql, args))[0] ?? {
 const CLUB = await one("select id from clubs where slug = 'batroun'");
 // a real (non-demo) club taking its fee online through a real provider name, so charges count as collected money
 await q("alter database " + (await one("select current_database()")) + " set app.payment_provider = 'whish'");
+// 0133: a real club takes online fees only once the legacy booking door is closed; this suite drives Model 2 at a real
+// club through hold_slot (the reviewed body), so the guard is lifted for this one fixture statement
+await q("alter table clubs disable trigger clubs_fee_online_needs_enforcement");
 await q("update clubs set is_demo = false, payment_mode = 'fee_online', service_fee_usd = 1, cancel_cutoff_hours = 6, max_upcoming_bookings = 20, hold_minutes = 10 where id = $1", [CLUB]);
+await q("alter table clubs enable trigger clubs_fee_online_needs_enforcement");
 const U = (n) => `ad000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const PLAYERS = Array.from({ length: 30 }, (_, i) => U(i + 1));
 const STAFF = [U(101), U(102)], ADMIN = U(200), CLOSER = U(300), CLOSER2 = U(301);
@@ -77,7 +81,7 @@ const call = async (who, sql, args = []) => (await herd([[who, sql, args]]))[0];
 const errorsIn = (rs) => rs.filter((r) => r.error).map((r) => r.error);
 
 // ------------------------------------------------------------------ building blocks
-const HOLD = "select booking_id, payment_id, already from hold_slot($1, $2, $3, $4, $5)";
+const HOLD = "select booking_id, payment_id, already from t_hold_slot($1, $2, $3, $4, $5)";
 const hold = (who, court, s, e, token = null) => call(who, HOLD, [CLUB, court, s, e, token]);
 const START = "select attempt_id, already from start_payment_attempt($1, $2)";
 const RESULT = "select record_attempt_result($1, $2, $3, $4, $5) as r";
@@ -127,7 +131,7 @@ const record = (id, invariant, actual, pass) => { results.push({ id, invariant, 
 
 
 const staffBook = (s, e, court) => call(STAFF[0], "select staff_book($1, $2, $3, $4, 'Walk-in', null) as id", [CLUB, court, s, e]);
-const clubCancel = (booking) => call(STAFF[1], "select cancel_booking($1, true)", [booking]);
+const clubCancel = (booking) => call(STAFF[1], "select club_cancel_booking($1, true)", [booking]);
 const chargeRows = async (paymentId) => q("select disposition, reason, club_cancel_by from fee_charges where payment_id = $1", [paymentId]);
 
 // ================================================================== P1 club-caused cancel of a hold vs the provider's success
@@ -140,7 +144,7 @@ const chargeRows = async (paymentId) => q("select disposition, reason, club_canc
     let rs;
     if (order === "payment") { rs = [await succeed(v.attempt, ref), await clubCancel(v.booking)]; }
     else if (order === "cancel") { rs = [await clubCancel(v.booking), await succeed(v.attempt, ref)]; }
-    else rs = await herd([["service", RESULT, [v.attempt, "succeeded", ref, 1, "USD"]], [STAFF[1], "select cancel_booking($1, true)", [v.booking]]]);
+    else rs = await herd([["service", RESULT, [v.attempt, "succeeded", ref, 1, "USD"]], [STAFF[1], "select club_cancel_booking($1, true)", [v.booking]]]);
     errs.push(...errorsIn(rs));
     const st = await bookingStatus(v.booking), ch = await chargeRows(v.payment), pay = await payment(v.payment);
     const paymentFirst = ch.length === 1 && ch[0].reason === "club_cancelled";

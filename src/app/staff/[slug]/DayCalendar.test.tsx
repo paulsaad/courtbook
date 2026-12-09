@@ -37,12 +37,29 @@ vi.mock("@/lib/supabase/client", () => ({
         handler({ table, filters }).then(res, rej);
       return b;
     },
-    rpc: (fn: string, args: unknown) => rpcImpl(fn, args),
+    // M1 (0125): the desk reads bookings through functions; they answer from the same programmed `handler`, as a
+    // "bookings" query whose filters are the function's arguments (rpc names which function was called)
+    rpc: (fn: string, args: unknown) => {
+      const a = (args ?? {}) as Record<string, unknown>;
+      // lazy, like the real client's builder: the query runs when it is awaited, not when it is built
+      const lazy = (q: Query) => ({ then: (res: (v: Resp) => unknown, rej?: (e: unknown) => unknown) => handler(q).then(res, rej) });
+      if (fn === "desk_bookings") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, ...(a.p_court ? { court_id: a.p_court } : {}) } });
+      if (fn === "desk_occupancy") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, court_id: a.p_courts } });
+      if (fn === "desk_cancelled_bookings") return lazy({ table: "bookings", filters: { rpc: fn, club_id: a.p_club, status: "cancelled" } });
+      if (fn === "desk_booking") return lazy({ table: "bookings", filters: { rpc: fn, id: a.p_booking } });
+      // 0128: these tests describe the desk on a database without request ids (staff_book_req does not exist there);
+      // the request-id path has its own tests (DayCalendar.walkInRequest.test.tsx)
+      if (fn === "staff_book_req") return Promise.resolve({ data: null, error: { message: "Could not find the function", code: "PGRST202" } });
+      return rpcImpl(fn, args);
+    },
     auth: { getUser: async () => ({ data: { user: { id: "staff-1" } } }) },
   }),
 }));
 
 import DayCalendar, { AddSheet } from "./DayCalendar";
+// these tests describe a desk on a database WITHOUT request ids (before 0128): only a deployment configured for it
+// (NEXT_PUBLIC_DESK_LEGACY_BOOKING=1) may book through the old call; without the flag it refuses (walkInRequest.test.ts)
+process.env.NEXT_PUBLIC_DESK_LEGACY_BOOKING = "1";
 import type { Block, Booking, Club, Court } from "@/lib/types";
 
 const club: Club = {
@@ -969,10 +986,10 @@ describe("Phase I-2b: keyboard calendar", () => {
     // 10:30 → ↓ → Rami (11:00–12:30) → ↓ → 12:30
     await act(async () => { (group().querySelector('[data-cell="court-a:5"]') as HTMLElement).focus(); });
     await key("ArrowDown");
-    expect(focused().getAttribute("aria-label")).toBe("Rami Haddad, Padel 1, 11:00–12:30, desk booking, +961 3 123 456");
+    expect(focused().getAttribute("aria-label")).toBe("Rami Haddad, 11:00–12:30, desk booking, +961 3 123 456, Padel 1");
     // → at 11:00 is the block on Padel 2, announced as what it is; ← back to Rami
     await key("ArrowRight");
-    expect(focused().getAttribute("aria-label")).toBe("Net repair, Padel 2, 10:00–12:00, blocked");
+    expect(focused().getAttribute("aria-label")).toBe("Net repair, 10:00–12:00, Padel 2, blocked");
     await key("ArrowLeft");
     expect(focused().getAttribute("aria-label")).toMatch(/^Rami Haddad,/);
     await key("ArrowDown");
@@ -1006,7 +1023,7 @@ describe("Phase I-2b: keyboard calendar", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Customer name" }), { target: { value: "Maya Khoury" } });
     await act(async () => { screen.getByRole("button", { name: "Add booking" }).click(); });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    await waitFor(() => expect(focused().getAttribute("aria-label")).toMatch(/^Maya Khoury, Padel 2, 15:00–16:00/));
+    await waitFor(() => expect(focused().getAttribute("aria-label")).toMatch(/^Maya Khoury, 15:00–16:00, /));
   });
 
   it("saved but the refresh failed: focus falls back safely to the calendar (the slot is not offered)", async () => {
@@ -1062,7 +1079,7 @@ describe("Phase I-2b review: keyboard at the edges of the day (booking/block end
     const grid = screen.getByRole("group", { name: /^Courts,/ });
     await act(async () => { screen.getByRole("button", { name: "Add booking Padel 1 21:00" }).focus(); });
     await key("ArrowDown");
-    expect(label()).toMatch(/^Late Game, Padel 1, 21:30–23:00/);
+    expect(label()).toMatch(/^Late Game, 21:30–23:00, /);
     for (const k of ["ArrowDown", "ArrowDown", "End"]) {                           // nowhere further down: stays, never lost
       await key(k);
       expect(label()).toMatch(/^Late Game,/);
@@ -1072,7 +1089,7 @@ describe("Phase I-2b review: keyboard at the edges of the day (booking/block end
     await key("ArrowUp");
     expect(label()).toBe("Add booking Padel 1 21:00");                             // not trapped
     await key("ArrowDown"); await key("ArrowRight");
-    expect(label()).toBe("Closed, Padel 2, 08:00–23:00, blocked");
+    expect(label()).toBe("Closed, 08:00–23:00, Padel 2, blocked");
     expect(nav.push).not.toHaveBeenCalled();                                        // the arrows never changed the day
   });
 
@@ -1081,16 +1098,16 @@ describe("Phase I-2b review: keyboard at the edges of the day (booking/block end
     const grid = screen.getByRole("group", { name: /^Courts,/ });
     await act(async () => { screen.getByRole("button", { name: "Add booking Padel 1 12:00" }).focus(); });
     await key("ArrowRight");
-    expect(label()).toBe("Closed, Padel 2, 08:00–23:00, blocked");
+    expect(label()).toBe("Closed, 08:00–23:00, Padel 2, blocked");
     for (const k of ["ArrowUp", "ArrowDown", "Home", "End"]) {
       await key(k);
-      expect(label()).toBe("Closed, Padel 2, 08:00–23:00, blocked");
+      expect(label()).toBe("Closed, 08:00–23:00, Padel 2, blocked");
       expect(grid.contains(focused())).toBe(true);
     }
     await key("ArrowLeft");
     expect(label()).toBe("Add booking Padel 1 22:30");                              // the block's last row was in use (End)
     await key("ArrowRight"); await key("ArrowRight");                               // past the last court: stays on the block
-    expect(label()).toBe("Closed, Padel 2, 08:00–23:00, blocked");
+    expect(label()).toBe("Closed, 08:00–23:00, Padel 2, blocked");
   });
 
   it("first and last cells: ↑ at opening and ↓ at closing stay put on a free time", async () => {
@@ -1274,7 +1291,7 @@ describe("Phase I-2b: full booking details on hover and keyboard focus", () => {
     expect(screen.getByTestId("peek").textContent).toContain("Alexandrina Montgomery-Haddad");
     await act(async () => { b.blur(); });
     expect(screen.queryByTestId("peek")).toBeNull();
-    expect(b.getAttribute("aria-label")).toBe("Alexandrina Montgomery-Haddad, Padel 1, 11:00–12:00, desk booking, +961 3 555 444");
+    expect(b.getAttribute("aria-label")).toBe("Alexandrina Montgomery-Haddad, 11:00–12:00, desk booking, +961 3 555 444, Padel 1");
   });
 });
 
@@ -1288,7 +1305,7 @@ describe("Phase I-2b: details of a long block appear beside the row in use, not 
     const slot18 = screen.getByRole("button", { name: "Add booking Padel 2 18:00" });     // row 20
     await act(async () => { slot18.focus(); });
     await act(async () => { fireEvent.keyDown(slot18, { key: "ArrowLeft" }); });
-    expect((document.activeElement as HTMLElement).getAttribute("aria-label")).toBe("Tournament, Padel 1, 08:00–23:00, blocked");
+    expect((document.activeElement as HTMLElement).getAttribute("aria-label")).toBe("Tournament, 08:00–23:00, Padel 1, blocked");
     expect(screen.getByTestId("peek").style.top).toBe(`${21 * 36 + 2}px`);                // 30-min grid rows are 36 px
   });
 });
@@ -1525,8 +1542,11 @@ describe("Phase I-2c: All courts week (desktop)", () => {
     for (const q of all) {
       expect(q.filters.court_id).toEqual([courtA.id, courtB.id]);
       expect(q.filters.club_id).toBe(club.id);
-      expect(String(q.filters.select)).not.toMatch(/guest|player|phone|price|reason/);
     }
+    // bookings: desk_occupancy, whose fixed columns are court, start, end, status and hold expiry only (no id, name,
+    // phone or price: checked in supabase/tests/m1/m1.sh); blocks: the columns asked for
+    expect(all.find((q) => q.table === "bookings")!.filters.rpc).toBe("desk_occupancy");
+    expect(String(all.find((q) => q.table === "blocks")!.filters.select)).not.toMatch(/guest|player|phone|price|reason/);
     expect(rpc.mock.calls.map((c) => (c as unknown[])[0])).not.toContain("club_booking_contacts");
     // and no single-court week read was made for the first court on the way
     expect(seen.some((q) => q.filters.court_id === courtA.id)).toBe(false);
@@ -1566,7 +1586,7 @@ describe("Phase I-2c: All courts week (desktop)", () => {
     expect(scrolled).toHaveBeenCalledWith({ block: "center" });
     cleanup();
     view({ date: DAY, focusTime: "18:30", bookings: [{ ...booking("c1", "Covering"), start_at: z("18:00"), end_at: z("19:00") }] });
-    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Covering, Padel 1, 18:00–19:00/);
+    expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Covering, 18:00–19:00, /);
   });
 
   it("following a time on the same day (the calendar stays open, only the view changes) also arrives at that time", async () => {
