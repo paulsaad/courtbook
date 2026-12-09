@@ -274,6 +274,73 @@ Stop, record, ask. Never retry with a change.
 
 This is rehearsed locally by `live-db-interrupt.sh` (I0–I5) and `staging-080b-steps.sh`.
 
+## 3b. Row 4, the M1 website switch on staging: exact procedure (prepared 9 Dec; NOT authorized)
+
+**Pinned revision.**
+
+| | Commit | Tree | What |
+|---|---|---|---|
+| Deploy | `deploy/080-a4-staging-web` **`9d6880d0325252daeebcd87106c940ba545e6ab6`** | `ad7c4b3c` | = int `7554922d` (website files identical to candidate 8 `56c55b2f`); only parent `staging-web` `bf46015e` |
+| Rollback | `deploy/080-a4-staging-rollback` **`5d79fda5eec7a92444617d5ada9a4f5da182e7b6`** | `a3d46523` | = today's `staging-web` (0.7.0 candidate 6); only parent the deploy commit |
+| M1 switch | **`f8b599507571fecb487250cbe6239bd1db2e0c04`** | — | contained in the deploy commit; `/api/health/m1` unchanged since |
+
+Tree evidence (`.github/tests/release-tree-evidence.sh int/pilot-26nov-staging deploy/080-a4-staging-web
+deploy/080-a4-staging-rollback`): T1–T6 ok, **PASS**. Both branches pushed without a deployment (Vercel builds only
+`staging-web`). `vercel.json` identical to today's (deletion retry only; no push schedule).
+
+**Compatibility (stage-compat, local, 9 Dec).**
+
+| Database at | New website (deploy commit) | Effect |
+|---|---|---|
+| 0125, 0126 | 14 missing | **My bookings, booking page, payment page: load error** (`bookings.cancel_cutoff_hours`, 0127); Reserve fails closed (0130); desk walk-in fails closed (0128); availability falls back (0129) |
+| 0127 | 11 missing | player pages work; Reserve and walk-in still fail closed |
+| 0128 / 0129 | 6 / 2 missing | walk-in works from 0128; Reserve fails closed until 0130 |
+| **0130 on** | **0 missing, 0 regressions** | everything works |
+| Old website (rollback) at 0125 / 0126 | 0 / 0 | rollback is safe before 0126. At 0126 the tool cannot see policy conditions: by design the 0.7.0 staff tools lose bookings under 0126, so no rollback after row 5 |
+
+Nothing in this window books without protection or shows another player's data; the player pages fail visibly.
+Staging has test accounts only (0 staff, 1 admin; 0 upcoming bookings at row 0b).
+
+**Proposed sequencing (Paul's decision):** rows 4 → 5 → 6 back to back (about 30 minutes); the full `deployed_accept`
+moved from row 4 to **after row 9 (0130)**, because at rows 4–8 its booking and walk-in steps must fail by design
+(`known_gaps` accepts only `phone_in_use`). At row 4, the gates below instead.
+
+**Before the push (Paul).** Vercel → `courtbook-staging` → Settings → Environment Variables, Preview: **none** of
+`NEXT_PUBLIC_UNQUOTED_BOOKING`, `NEXT_PUBLIC_DESK_LEGACY_BOOKING` (both baked into the build: set, they would bypass the
+fail-closed paths), `PUSH_ENABLED`, `EXPO_ACCESS_TOKEN`, `SUPABASE_PUSH_SENDER_JWT`. Main re-checks: `staging-web` still
+`bf46015e`; the deploy branch still `9d6880d0`; int still `7554922d`; staging at 0125.
+
+**The move (Main, on Paul's "go"):** `git push origin 9d6880d0325252daeebcd87106c940ba545e6ab6:refs/heads/staging-web`
+(fast-forward; refused by Git if `staging-web` moved). Vercel `courtbook-staging` builds it.
+
+**Gates after the move.**
+1. GitHub status on `9d6880d0`: **Vercel – courtbook-staging = "Deployment has completed"** (not skipped);
+   **Vercel – courtbook = "Canceled by Ignored Build Step"** (production untouched).
+2. Paul, signed in to Vercel, opens `https://courtbook-staging-git-staging-web-paul-bc50.vercel.app/api/health/m1` and
+   reloads three times: each shows `{"m1":"switched","commit":"9d6880d0325252daeebcd87106c940ba545e6ab6"}`.
+3. Same address, `/api/health`: `{"ok":true}`. In a private window (not signed in to Vercel): the Vercel login page
+   (deployment protection still on).
+4. Staging database → `m86_worker_check`, worker_expected `active` (read only): the deletion schedule still runs on the
+   new website.
+5. Paul, admin account: the staff calendar of the demo club opens and shows its day; the admin fault tool opens (D9).
+   Expected and harmless until rows 6–9: Reserve says "Booking is being updated", the desk walk-in refuses, My bookings
+   shows a load error.
+6. Main: `staging-web` = `9d6880d0`; int, candidates 7/8 and every fingerprint unchanged.
+Then row 5 (0126, its own phrase; its preflight re-checks the served website three times, `m1_switch_sha` =
+`f8b599507571fecb487250cbe6239bd1db2e0c04`), then row 6 (0127) at once.
+
+**Security.** The switch moves the website's staff and admin reads to the 0125 functions (static guard
+`src/test/m1StaticGuard.test.ts`, green on int). It does not close M1 by itself: the tables stay readable until 0126, so no
+real staff account exists before row 5 (P4: 0 staff). `/api/health/m1` returns only the stage and the commit.
+
+**Recovery.**
+- Before row 5: `git push origin 5d79fda5eec7a92444617d5ada9a4f5da182e7b6:refs/heads/staging-web` (fast-forward; T3/T4).
+  Vercel rebuilds the 0.7.0 website (compatible at 0125). 0125 stays; `0125_down` becomes possible again (separate
+  approval).
+- If the build fails or never completes: nothing changed for users (the alias keeps the last Ready build); push the
+  rollback commit so the branch matches what is served.
+- After row 5: forward only (`0126_forward_fix.md`); a website defect is fixed forward.
+
 ## 4. Push activation: mandatory gates (none is part of tonight)
 
 Each gate must be closed, with evidence, before anyone sets `push_delivery = on` anywhere:
