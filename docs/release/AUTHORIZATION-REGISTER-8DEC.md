@@ -82,9 +82,9 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 
 | # | Action | Who | Must show |
 |---|---|---|---|
-| A | `staging-db` environment secret `STAGING_DEVICE_PASSWORD` (12+ characters; needed only at row 18) | Paul | listed under the environment's secrets, not as a repository secret |
-| B | Temporary `staging-backup` branch rule for `ops/080-staging-preflight` (as on 4 Dec for `ops/staging-backup-keep`); `STAGING_BACKUP_PASSPHRASE` present there (set 4 Dec) | Paul | the rule listed |
-| M | **One merge into `int/pilot-26nov-staging`: #381** (`cand/080-staging-int` `54a4a995`, pinned), after Paul's "int merge authorized" | Main | #381 = the qualified pair tree `ac1e9651` (#374 `6c7e7190` + `mobile/` from #377 `fb4794c5`) + #380 with #378 (`.github/` and `docs/` only); `src`, `supabase/migrations`, `supabase/staged`, `mobile` byte-identical to the pair; int is an ancestor; CI green on #381 at that exact commit; push CI green. **Not yet:** on 8 Dec night #381's mobile `checks` (shared copies: `phone.ts` and `types.ts`) and `layout` are red (see §0a) |
+| A | `staging-db` environment secret `STAGING_DEVICE_PASSWORD` (12+ characters; needed only at row 18) | Paul | **done (Paul, 9 Dec)** |
+| B | Temporary `staging-backup` branch rule for `ops/080-staging-preflight`; `STAGING_BACKUP_PASSPHRASE` present there | Paul | **done (Paul, 9 Dec)** |
+| M | **One merge into `int/pilot-26nov-staging`: #385** (`cand/080-staging-int-8` `553b36c8`, pinned), after Paul's "int merge authorized" — exact procedure in §3a | Main | new int tree **`2985ace6`**; `src`, `supabase`, `mobile` = candidate 8 tree `c57b957e`; push CI green |
 
 | # | Action | Authorization phrase (typed exactly) | Preflight / postcheck | Must show | Recovery |
 |---|---|---|---|---|---|
@@ -112,6 +112,56 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 20 | Remove the fixtures after the sitting | `remove device fixtures on staging` | `device_fixtures_remove` | `remove: done`; no fixture row; every real row unchanged | — |
 | 21 | One week's observation (O1) | — | Sentry `update_required` from 0.7.x, website reports | no unexpected caller | — |
 | 22 | 0136 | later, its own PR into the folder | — | — | `0136_down` |
+
+## 3a. Merge, backup and preflight: exact execution (prepared 9 Dec; nothing here is authorized yet)
+
+Fixed values: staging ref `pwznauyioqykdwodwpvx`. Candidate 8 tree `c57b957e` = backend `fix/080-phone-shared`
+`46b92d9b` + native `app/080-p0j` `eed139f3` (mobile `8222dbcd`), contract `2aaac88a`. Merge source #385
+`cand/080-staging-int-8` `553b36c82488bbfcae4b3dc6a7d1e55172c6eb5a` (tree `2985ace69b530179231afd204e58b4994f8c1a76`) =
+`cand/080-successor` `56c55b2f` merged with #380 `5a637985` (`.github/` and `docs/` only). `db-backup.yml` used for
+row 0: blob `9278d319` (identical on `ops/080-staging-preflight` and in #385). Stop at the first failure; nothing is
+retried with changed inputs without a new go.
+
+**Gates before merge M (all must hold; Main checks and posts them on #385):**
+
+| # | Gate | How it is checked | Pass |
+|---|---|---|---|
+| GM1 | Candidate 8 is cut by Aux | `git ls-remote origin` shows Aux's candidate 8 branch; `git rev-parse <it>^{tree}`; Aux's `release-manifest.mjs verify … --profile staging --backend-contract 2aaac88a` | tree `c57b957e`; `PASS this is the reviewed candidate …` |
+| GM2 | The merge source is exactly what was reviewed | `git ls-remote` → `cand/080-staging-int-8` = `553b36c8…`; `git rev-parse 553b36c8^{tree}` = `2985ace6…`; `git diff --name-only 56c55b2f 553b36c8` lists only `.github/` and `docs/` | exact |
+| GM3 | Every required check green on #385 at `553b36c8` | the PR's check runs: web, checks, layout, stage-compat, credentials, browser-journeys, database-regression | all success, none pending |
+| GM4 | `int/pilot-26nov-staging` has not moved | `git ls-remote` → `f701c52ea78f18e7079f562fd5f3fdbc5a3b97a7` | exact |
+| GM5 | `staging-web` has not moved | `git ls-remote` → the value recorded at GM1 time | unchanged |
+| GM6 | Paul's written "int merge authorized" | chat | present |
+
+**M, the merge (Main):** mark #385 ready for review, then `PUT /repos/paulsaad/courtbook/pulls/385/merge` with
+`merge_method=merge`, `sha=553b36c82488bbfcae4b3dc6a7d1e55172c6eb5a`, `commit_title` starting `[no-deploy]`.
+Must show: `int/pilot-26nov-staging` tree = `2985ace6…` and `git diff 553b36c8 origin/int/pilot-26nov-staging` empty;
+push CI on the merge commit all success; Vercel "Canceled by Ignored Build Step" on both projects; `staging-web`
+unchanged. Stop if the API answers anything but merged, or the tree differs: nothing on staging has changed.
+
+**Row 0, kept backup (Paul):**
+1. GitHub → Actions → **Database backup (verified)** → **Run workflow** → *Use workflow from* **`ops/080-staging-preflight`**
+   → source **staging** → **keep_staging ticked** → keep_days **30** → Run workflow → approve **staging-backup**.
+   (Main first confirms `git rev-parse origin/ops/080-staging-preflight:.github/workflows/db-backup.yml` = `9278d319…`;
+   that branch is not moved until rows 0–0b are done.)
+2. Must show: the run green; its log `RESTORE VERIFIED` with `0 different`; one line
+   `Kept: courtbook-staging-<date>.tar.gpg  sha256 <64 hex>`; the artifact listed on the run page.
+3. Paul downloads the artifact, unzips it, and computes the file's sha256 (Mac: `shasum -a 256 <file>`; Windows:
+   `certutil -hashfile <file> SHA256`): equal to the Kept line. Keep the file; the passphrase stays where it is.
+4. Note the run number from the run page's address (`…/actions/runs/<number>`).
+Stop if: the run fails, any difference is reported, there is no Kept line, or the sha256 differs. Nothing on staging
+changed.
+
+**Row 0b, release preflight (Paul; read only; within 12 h of row 0 and right before row 1):**
+1. GitHub → Actions → **Staging database** → **Run workflow** → *Use workflow from* **`int/pilot-26nov-staging`** →
+   action **`rel080_preflight`** → evidence **`<run number> <sha256>`** (one space) → every other input empty or at its
+   default → Run workflow → approve **staging-db**.
+2. Must show: job *Secret placement check* prints `verified staging backup: run <number> …`; job *staging* prints
+   R1–R8 each `ok` and `0.8.0 STAGING PREFLIGHT: READY (8 of 8). Nothing was changed.`
+3. Stop on any FAIL; the row names the cause (R1 identity, R3 not at 0122, R4 files differ, R5 0123 preflight, R6
+   something in flight: wait and rerun, R7 tester missing, R8 backup: take a new one). Nothing on staging changed.
+
+Then row 1 (0123), with its own phrase and go. The release does not wait for the fixture gates (rows 18–20).
 
 **Row 16, basic check (doors open; candidate 7 books through `reserve_quoted`, which the doors do not affect):**
 - B1 the app opens, shows 0.8.0, and signs in as `paul.tester@courtbook.test`;
