@@ -285,6 +285,13 @@ through desk_bookings; `paid` through desk_payment_states; staff cancel `not_fou
 (accounts 10, staff rows 0, bookings 32, payments 0, clubs 1, courts 5, price rules 2) and booking hash `7fb87d0c…`
 identical before and after. **0126 VERIFIED; nothing was changed.** Next: row 6 (0127), authorized 9 Dec.
 
+**Row 6 — done (9 Dec, Paul: authorized 0127; Staging database #333, run 48365633946, int `ed52e2a1`; reviewer verified
+the logs).** File `0127_booking_cutoff_snapshot.sql` = `687ba31a536f6fd5`. Preflight ok (0126 first; the column not there
+yet; 1 club with a cutoff); `applied 1 migration(s)`; postcheck ok (the column and its source; recorded on new bookings by
+the trigger; players may still cancel); demo seed applied; 7 pending (Main's "8" in the row 6 instructions was wrong: 7 is
+right). Rehearsed locally first on a staging-like database. Next: row 7 (0128), authorized 9 Dec; its checks rehearsed
+locally the same way (preflight 3/3, postcheck 5/5, seed ok).
+
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
 Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
