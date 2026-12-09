@@ -195,6 +195,16 @@ step 64 passed) and Website checks 48289009605 success; combined success; both V
 staging-web `bf46015e`, cand 7 `4cc1d65a`, cand 8 `56c55b2f`, the 12 fingerprints and staged 0136 unchanged. Row 0b
 retry uses int `7554922d` and needs Paul's go (backup #25 until 21:45 UTC).
 
+**Row 0b, attempt 3 — done (9 Dec, preflight #325, run 48290330411, int `7554922d`): `READY (9 of 9)`.** R1–R8 ok;
+R8 verified backup #25 (run 48274113276, sha256 `8a1b9b7e…3950b`, 1.6 h old). Reviewer verified the logs.
+
+**Row 1 — done (9 Dec, Paul: "I authorize applying 0123 booking confirmations on staging"; Staging database #326, run
+48293062214, int `7554922d`).** File `0123_booking_confirmations.sql` = `c2eee0851880eb31` (register). Preflight P1–P7 ok;
+`applied 1 migration(s)`; postcheck Q1–Q10 all ok; Q4 8 bookings in the baseline, 0 with a ledger row; **Q5
+`booking_confirmation_health`: 0 owed, 0 queued, 0 recovered in 24 h**; demo seed applied; 11 migrations still pending
+(0124–0135, no 0131), so api/smoke/cancel not run (expected). Reviewer verified the logs. staging-web `bf46015e`,
+cand 7 `4cc1d65a`, cand 8 `56c55b2f` unchanged. Next: row 2 (0124, push delivery OFF), authorized 9 Dec.
+
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
 Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
