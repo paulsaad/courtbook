@@ -1,5 +1,4 @@
 "use client";
-import { forgetDeskWalkInsOnSignOut, purgeDeskWalkInsNotOwnedBy } from "@/app/staff/[slug]/walkInRequest";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -9,7 +8,6 @@ import { NOTICES_READ_EVENT } from "@/lib/noticeRead";
 import { NOTICES_CHANGED_EVENT, pollWhileVisible, watchOwnNotices } from "@/lib/liveNotices";
 import { IconBell, IconCalendar, IconChat, IconChevronDown, IconCourt, IconHome, IconUser, IconUsers } from "./Icons";
 import { countLabel, readNoticeCounts, type NoticeCounts } from "@/lib/noticeCounts";
-import { foldedReader } from "@/lib/foldedRead";
 import { BarLockup } from "./Brand";
 import { initialsOf } from "@/lib/initials";
 
@@ -70,44 +68,35 @@ export default function TabBar() {
   useEffect(() => {
     const supabase = createClient();
     let alive = true;
-    // returns false only for a failed count read (the folded reader then retries once after 5 s)
-    const read = (): Promise<boolean> => {
+    const load = () => {
       const n = ++latest.current;
       const current = () => alive && n === latest.current;
       return supabase.auth.getUser().then(async ({ data: { user } }) => {
-        if (!current()) return true;
+        if (!current()) return;
         setSignedIn(!!user);
         const id = user?.id ?? null;
-        purgeDeskWalkInsNotOwnedBy(id);   // WS23: no other account's (or a signed-out session's) walk-in guest data stays here
         if (id !== shownFor.current) { shownFor.current = id; setCounts({ notices: 0, messages: 0 }); setAccount(user ? { id: user.id, email: user.email ?? "", name: null } : null); }
-        if (!user) return true;
+        if (!user) return;
         const [countRes, me] = await Promise.all([
           readNoticeCounts(supabase as never, user.id),
           // the account menu's name and initials; a failed read keeps what is shown for THIS account (never blocks the bar)
           (async () => { try { return await supabase.from("profiles").select("name").eq("id", user.id).maybeSingle(); } catch { return null; } })(),
         ]);
-        if (!current() || shownFor.current !== user.id) return true;
+        if (!current() || shownFor.current !== user.id) return;
         if (countRes) setCounts(countRes);   // a failed read keeps what is shown
-        const named = me as { data?: { name?: string | null } | null; error?: unknown } | null;
-        if (named && !named.error && named.data !== undefined) setAccount({ id: user.id, email: user.email ?? "", name: named.data?.name ?? null });
-        return !!countRes;
-      }, () => false);
+        const read = me as { data?: { name?: string | null } | null; error?: unknown } | null;
+        if (read && !read.error && read.data !== undefined) setAccount({ id: user.id, email: user.email ?? "", name: read.data?.name ?? null });
+      }, () => {});
     };
-    // 0.8.0 (plan §2.4 item 4): every trigger below goes through one folded reader: at most one read in flight, one
-    // follow-up for a burst, one retry after 5 s on failure (never stacked)
-    const folded = foldedReader(read);
-    const load = () => folded.trigger();
-    load();
+    void load();
     // H18: the counts are read again when the page is shown again (notices read or received on another device) and
     // when a game page or the chat has just marked something read (H11). Review of #285 (finding 3): also while the
     // page stays open in the foreground: a Realtime change to the player's own notices, and a poll every 30 s while
     // visible (a chat message in an already-unread conversation writes no notice; Realtime may be off). Hidden: none.
-    // 0.8.0: also when the browser comes back online, and when Realtime (re)joins (SUBSCRIBED, via NOTICES_CHANGED_EVENT).
-    const stopPoll = pollWhileVisible(() => load());
+    const stopPoll = pollWhileVisible(() => void load());
     window.addEventListener(NOTICES_READ_EVENT, load);
     window.addEventListener(NOTICES_CHANGED_EVENT, load);
-    window.addEventListener("online", load);
-    return () => { alive = false; folded.stop(); stopPoll(); window.removeEventListener(NOTICES_READ_EVENT, load); window.removeEventListener(NOTICES_CHANGED_EVENT, load); window.removeEventListener("online", load); };
+    return () => { alive = false; stopPoll(); window.removeEventListener(NOTICES_READ_EVENT, load); window.removeEventListener(NOTICES_CHANGED_EVENT, load); };
   }, [path]);
   // Realtime invalidation for the account shown (re-subscribed only when the account changes, not on every page)
   const liveFor = account?.id ?? null;
@@ -218,7 +207,7 @@ function AccountMenu({ account }: { account: Account | null }) {
   const item = "flex min-h-11 w-full items-center rounded-xl px-3 text-left text-[15px] font-medium text-ink hover:bg-paper focus-visible:outline-2 focus-visible:outline-turf";
   return (
     <div className="relative">
-      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Account, ${initialsOf(label)}`} onClick={() => setOpen((o) => !o)}
+      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label="Account" onClick={() => setOpen((o) => !o)}
         className="flex h-11 items-center gap-1.5 rounded-full pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-turf">
         <span aria-hidden="true" className="grid h-10 w-10 place-items-center rounded-full bg-turf text-sm font-semibold text-white">{initialsOf(label)}</span>
         <IconChevronDown size={18} className="text-muted" />
@@ -234,7 +223,7 @@ function AccountMenu({ account }: { account: Account | null }) {
           <Link role="menuitem" href="/profile" onClick={() => setOpen(false)} className={item}>My profile</Link>
           <Link role="menuitem" href="/profile#account" onClick={() => setOpen(false)} className={item}>Account settings</Link>
           <div className="my-1 h-px bg-grid" />
-          <form action="/auth/signout" method="post" onSubmit={forgetDeskWalkInsOnSignOut}><button role="menuitem" className={`${item} font-semibold text-cedar`}>Sign out</button></form>
+          <form action="/auth/signout" method="post"><button role="menuitem" className={`${item} font-semibold text-cedar`}>Sign out</button></form>
         </div>
       )}
     </div>

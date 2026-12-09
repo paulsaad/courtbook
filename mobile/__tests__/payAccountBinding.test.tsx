@@ -9,8 +9,6 @@ const mockRows: { booking: Record<string, unknown> | null; payment: Record<strin
 /** Rows of other bookings, by booking id (screen switching). */
 const mockOther = new Map<string, { booking: Record<string, unknown>; payment: Record<string, unknown> }>();
 const mockParams = { current: { id: "bk-1" } as Record<string, string> };
-// P0 (7 Dec): the server says nothing else of this player's is in progress (the check itself: paymentState.test.ts)
-jest.mock("../lib/paymentState", () => ({ ...jest.requireActual("../lib/paymentState"), paymentBlock: async () => ({ kind: "clear" }) }));
 jest.mock("../lib/supabase", () => ({
   supabase: {
     rpc: jest.fn(async () => ({ data: null, error: null })),
@@ -68,9 +66,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Pay from "../app/pay/[id]";
 import PaymentReturn from "../app/payment-return";
 import { FEE_TERMS, TEST_MODE_NOTE } from "../lib/feePayment";
-import { supabase as m1Supabase } from "../lib/supabase";
-import { installM1Tables } from "./fixtures/m1Tables";
-installM1Tables(m1Supabase as never, () => mockUser.id);
 
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 24 } };
 const flush = () => act(async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); });

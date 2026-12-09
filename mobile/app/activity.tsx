@@ -1,42 +1,29 @@
-import { useMemo, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import { usePullRefresh } from "../lib/pullRefresh";
 import { router, Stack } from "expo-router";
 import { Text } from "../components/Text";
 import { Icon } from "../components/Icon";
 import { Empty, ErrorState, Loading } from "../components/StateView";
 import { SignInPrompt } from "../components/SignInPrompt";
 import { useSession } from "../lib/session";
-import { noticeGameLine, noticeParts, noticeTarget, noticeText, kindIcon, relativeTime, useActivity, type Notice } from "../lib/activity";
-import { useSeenScreen } from "../lib/seenScreen";
-import { rowRegion } from "../lib/seenMap";
+import { noticeGameLine, noticeTarget, noticeText, kindIcon, relativeTime, useActivity, useMarkRead, type Notice } from "../lib/activity";
 import { useAgenda } from "../lib/bookings";
 import { color, font, radius, space, TOUCH } from "../lib/theme";
 
 /**
  * Activity (§4.7): the player's own notices, newest first. A row opens its game. Unread rows are bold
- * with a leading dot (two signals, not colour alone). 0.8.0 read rules: opening the list marks nothing by itself; a
- * notice is read when ITS row has been on screen (half visible, 1 s, in front, same account). Rows below the fold keep
- * their dot until scrolled into view. The rows that were unread stay bold for this visit. Deleting is not in the app yet.
+ * with a leading dot (two signals, not colour alone). Like the website, opening the list marks what it
+ * shows as read; the rows that were unread stay bold for this visit. Deleting is not in the app yet.
  */
 export default function Activity() {
   const session = useSession();
   const signedIn = session.status === "signed-in";
   const q = useActivity({ signedIn });
   const agenda = useAgenda(signedIn);   // the games the player is in: names each notice's game (never message text)
-  const pull = usePullRefresh(() => [q.refetch(), agenda.refetch()]);   // spinner for a pull only (lib/pullRefresh.ts)
   // unread when first seen on this visit: they stay marked as new until the person leaves
   const fresh = useRef(new Set<string>());
   (q.data ?? []).forEach((n) => { if (!n.read_at) fresh.current.add(n.id); });
-  const notices = useMemo(() => (q.data ?? []).filter((n) => !n.read_at && typeof n.rev === "number").map((n) => ({ id: n.id, rev: n.rev as number, region: rowRegion(n.id) })), [q.data]);
-  // the Activity cache is emptied at every account change (SessionProvider), so its rows are the signed-in account's
-  const seen = useSeenScreen({ notices, noticesOwner: session.status === "signed-in" && q.isSuccess ? session.session.user.id : null, readVia: "app-activity", scope: "activity" });
-  const tracker = useRef(seen.tracker);
-  tracker.current = seen.tracker;
-  // the list's own viewability (half of a row visible), reported row by row; a stable callback (FlatList requires it)
-  const onViewable = useRef(({ changed }: { changed: { key: string; isViewable: boolean }[] }) => {
-    for (const v of changed) if (v.key) tracker.current?.setRegion(rowRegion(v.key), v.isViewable ? 1 : 0);
-  }).current;
+  useMarkRead(q.data);
   const page = (body: ReactNode) => <View style={styles.page}><Stack.Screen options={{ title: "Activity" }} />{body}</View>;
 
   if (session.status === "signed-out") return page(<SignInPrompt title="Your activity" body="Sign in to see requests, messages and changes to your games." />);
@@ -53,27 +40,20 @@ export default function Activity() {
       ItemSeparatorComponent={() => <View style={styles.sep} />}
       ListEmptyComponent={<Empty title="Nothing here yet" body="Join requests, messages and changes to your games show up here." action="Find a game" onAction={() => router.navigate("/games")} />}
       renderItem={({ item }) => <ActivityRow n={item} unread={fresh.current.has(item.id)} game={noticeGameLine(item, agenda.data)} />}
-      refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
-      onViewableItemsChanged={onViewable}
-      testID="activity-list"
-      viewabilityConfig={VIEWABILITY}
+      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => { void q.refetch(); void agenda.refetch(); }} tintColor={color.cedar} />}
     />,
   );
 }
 
-const VIEWABILITY = { itemVisiblePercentThreshold: 50 };
-
 export function ActivityRow({ n, now, unread = !n.read_at, game = null }: { n: Notice; now?: Date; unread?: boolean; game?: string | null }) {
   const when = relativeTime(n.created_at, now);
   const target = noticeTarget(n);
-  const parts = noticeParts(n);
   const inner = (
     <>
       <View style={[styles.dot, { opacity: unread ? 1 : 0 }]} />
       <View style={styles.icon}><Icon name={kindIcon(n.kind)} size={20} color={color.cedarDeep} /></View>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.body, unread && styles.bodyUnread]} testID={`notice-headline-${n.id}`}>{parts.headline}</Text>
-        {parts.detail ? <Text variant="secondary" testID={`notice-detail-${n.id}`}>{parts.detail}</Text> : null}
+        <Text style={[styles.body, unread && styles.bodyUnread]}>{noticeText(n)}</Text>
         {game ? <Text variant="secondary" testID={`notice-game-${n.id}`}>{game}</Text> : null}
         <Text variant="caption">{target ? `${when} · ${target.hint}` : when}</Text>
       </View>

@@ -1,11 +1,4 @@
-# Profile photos — moderation before publication (0111, draft #198) — SUPERSEDED
-
-> **Superseded (10 Dec).** This page describes the 0111 pre-approval queue, which 0117 retired. It is kept for history
-> only. The approved policy is `POLICY-COVERAGE.md`: **ordinary profile images are allowed, including animals, logos,
-> cars and sports**; automatic screening (SafeSearch) runs before publication, and admins act on reports after it. The
-> decline reason `not_a_portrait` below no longer applies to anyone. The current moderator guide is §WS20 of
-> `READINESS-9DEC.md`. Photo uploads stay paused until the readiness checklist there is complete.
-
+# Profile photos — moderation before publication (0111, draft #198)
 
 Paul's decision (3 Dec): every new profile photo is checked by a photo moderator before any other player can see it.
 Photos stay optional; waiting for approval restricts nothing else.

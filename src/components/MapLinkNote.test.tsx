@@ -41,6 +41,6 @@ describe("club settings form fields have names (onboarding audit, screen readers
     for (const name of ["Price from", "Price until", "Price per hour in dollars", "Which courts", "Label (optional)", "Court name", "Sport", "Surface (optional)"]) {
       expect(screen.getByLabelText(name)).toBeTruthy();
     }
-    expect(screen.getByRole("button", { name: "Mo, Monday" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Monday" }).getAttribute("aria-pressed")).toBe("true");
   });
 });

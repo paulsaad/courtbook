@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { usePullRefresh } from "../../lib/pullRefresh";
 import { router, Stack } from "expo-router";
 import { Text } from "../Text";
 import { Chip } from "../Chip";
@@ -48,7 +47,6 @@ export default function FindAGame() {
   const boardSports = useSports();   // active sports, alphabetical (admin-managed catalogue)
   const [areaOpen, setAreaOpen] = useState(false);
   const board = useFindGames(filters, { signedIn });
-  const pull = usePullRefresh(() => board.refetch());   // spinner for a pull only (lib/pullRefresh.ts)
   const levels = useMyLevels({ signedIn });
   const areas = useAreas({ signedIn });
   const suspended = useSafety(signedIn).suspended;
@@ -165,7 +163,7 @@ export default function FindAGame() {
             <GameCard row={item} onPress={() => router.push({ pathname: "/game/[id]", params: { id: item.match_id } })} />
           </View>
         )}
-        refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
+        refreshControl={<RefreshControl refreshing={board.refreshing} onRefresh={() => void board.refetch()} tintColor={color.cedar} />}
       />
       <AreaSheet
         visible={areaOpen} areas={areas.data} governorate={filters.governorate} district={filters.district}

@@ -17,10 +17,9 @@ begin
          (b2, c, k, o, 'confirmed', 'app', (d + time '20:00') at time zone 'Asia/Beirut', (d + time '21:00') at time zone 'Asia/Beirut', 20, 1);
   insert into payments (id, booking_id, profile_id, club_id, provider, amount_usd, fee_usd, total_usd, status, paid_at, kind)
   values (p1, b1, o, c, 'simulated', 0, 1, 1, 'paid', now(), 'fee_only'), (p2, b2, o, c, 'simulated', 0, 1, 1, 'paid', now(), 'fee_only');
-  -- provider_final_at (0132): a succeeded attempt carries the time of the provider's final answer
-  insert into payment_attempts (id, payment_id, club_id, attempt_no, request_key, provider, status, amount_usd, provider_ref, outcome, finished_at, provider_final_at)
-  values (a1, p1, c, 1, gen_random_uuid(), 'simulated', 'succeeded', 1, 'sim-e2e-1', 'confirmed', now(), now()),
-         (a2, p2, c, 1, gen_random_uuid(), 'simulated', 'succeeded', 1, 'sim-e2e-2', 'confirmed', now(), now());
+  insert into payment_attempts (id, payment_id, club_id, attempt_no, request_key, provider, status, amount_usd, provider_ref, outcome, finished_at)
+  values (a1, p1, c, 1, gen_random_uuid(), 'simulated', 'succeeded', 1, 'sim-e2e-1', 'confirmed', now()),
+         (a2, p2, c, 1, gen_random_uuid(), 'simulated', 'succeeded', 1, 'sim-e2e-2', 'confirmed', now());
   insert into fee_charges (provider, provider_ref, attempt_id, payment_id, club_id, amount, currency, collected, disposition)
   values ('simulated', 'sim-e2e-1', a1, p1, c, 1, 'USD', false, 'kept');
   update bookings set status = 'cancelled', cancelled_at = now() where id = b2;

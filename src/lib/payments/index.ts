@@ -4,8 +4,6 @@ import { guardProvider, ProviderAnswerInvalid } from "./guard";
 import { simulatedProvider } from "./simulated";
 import { attemptsOnlyApproval, chargeCoverage, withCoverageGate } from "./coverage";
 import { whishProvider } from "./whish";
-import { pageHostsFor, unauthorisedConfiguredHosts } from "./pageHosts";
-import { normaliseHosts } from "../paymentPage";
 
 /**
  * The deployment's payment provider, from PAYMENT_PROVIDER, always behind the provider contract (guard.ts).
@@ -18,8 +16,7 @@ import { normaliseHosts } from "../paymentPage";
  *                 nothing is ever answered about an attempt (never "failed", never "paid"); the reconciliation run
  *                 reports provider_mismatch for every waiting attempt, and paymentConfigProblem says why.
  *
- * PAYMENT_PAGE_HOSTS (optional, comma-separated host names): can only NARROW the provider's reviewed page hosts
- * (pageHosts.ts, A2 8 Dec); a host not in that list is a configuration error. Whish's list is empty until Whish documents it.
+ * PAYMENT_PAGE_HOSTS (optional, comma-separated host names): the only hosts a payment page may be on.
  *
  * Charge-level coverage (review 25 Nov). A real-money provider (anything but `simulated`) must offer its own charge list
  * (listCharges), so that reconciliation can find a charge that has no attempt of ours (a second charge on a page, a
@@ -40,10 +37,8 @@ function unconfiguredProvider(): PaymentProvider {
   };
 }
 
-/** A2 (8 Dec): the configured provider's reviewed page hosts (pageHosts.ts), narrowed by PAYMENT_PAGE_HOSTS. */
 export function pageHosts(env: Record<string, string | undefined> = process.env): string[] {
-  const raw = env.PAYMENT_PROVIDER;
-  return pageHostsFor(raw === undefined || raw === "" ? "simulated" : raw, env);
+  return (env.PAYMENT_PAGE_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter((h) => /^[a-z0-9.-]{1,253}$/.test(h));
 }
 
 /** null when the payment configuration is coherent; otherwise a code for the operator (never secret values). */
@@ -52,8 +47,7 @@ export function paymentConfigProblem(env: Record<string, string | undefined> = p
   if (p !== env.PAYMENT_PROVIDER && env.PAYMENT_PROVIDER !== undefined) return "provider_name_whitespace";
   if (p !== "" && p !== "simulated" && p !== "whish") return "provider_unknown";
   if (p === "whish") return "provider_not_implemented";
-  if ((env.PAYMENT_PAGE_HOSTS ?? "").trim() && normaliseHosts(env.PAYMENT_PAGE_HOSTS).length === 0) return "page_hosts_invalid";
-  if (unauthorisedConfiguredHosts(p === "" ? "simulated" : p, env).length) return "page_hosts_not_authorised";
+  if ((env.PAYMENT_PAGE_HOSTS ?? "").trim() && pageHosts(env).length === 0) return "page_hosts_invalid";
   if ((env.PAYMENT_ATTEMPTS_ONLY_APPROVAL ?? "").trim() && !attemptsOnlyApproval(env)) return "attempts_only_approval_invalid";
   if (chargeCoverage(getProvider(env), env) === "missing") return "charge_reconciliation_unavailable";
   return null;

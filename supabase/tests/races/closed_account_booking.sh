@@ -26,21 +26,13 @@ PY
   *) echo "CONTROL must be all or rad"; exit 2;;
 esac
 # the test gate (scratch copy only)
-# 0133 (8 Dec): the reviewed bodies are hold_slot_core / book_at_desk_core (the public names are doors that call them):
-# the gate goes where the profile lock is. pipefail: a gate that cannot be placed now stops the suite (before, an empty
-# pipe was applied silently and every ordered check then failed for lack of a gate).
-set -o pipefail
-core() { [ -n "${CONTROL:-}" ] && { echo "$1$2"; return; }   # CONTROL rolls 0093 back into the public names themselves
-  $PSQL -At -d $DB -c "select coalesce(to_regprocedure('$1_core$2')::text, '$1$2')"; }
-for sig in "$(core book_at_desk '(uuid,timestamptz,timestamptz,uuid)')" "$(core hold_slot '(uuid,uuid,timestamptz,timestamptz,uuid)')"; do
+for sig in 'book_at_desk(uuid,timestamptz,timestamptz,uuid)' 'hold_slot(uuid,uuid,timestamptz,timestamptz,uuid)'; do
   $PSQL -At -d $DB -c "select pg_get_functiondef('$sig'::regprocedure)" | MUTANT="${MUTANT:-}" python3 -c '
 import sys
 s=sys.stdin.read()
 import os
-# 9 Dec: the cores take the player FOR NO KEY UPDATE (0132/0133 note); the 0093 public functions (CONTROL) FOR UPDATE
-locks=[l for l in ("perform 1 from profiles where id = v_player for no key update;", "perform 1 from profiles where id = v_player for update;") if s.count(l)==1]
-assert len(locks)==1, "profile lock not found"
-lock=locks[0]
+lock="perform 1 from profiles where id = v_player for update;"
+assert s.count(lock)==1, "profile lock not found"
 if os.environ.get("MUTANT") == "unlocked":   # the check moved BEFORE the profile lock (what review 25 Nov rules out)
     chk="if deletion_requested(v_player) then raise exception $$account_closed$$; end if;"
     chk0="if deletion_requested(v_player) then raise exception \x27account_closed\x27; end if;"

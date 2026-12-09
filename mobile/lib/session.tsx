@@ -2,8 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { Session } from "@supabase/supabase-js";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "./supabase";
-import { accountStatus, signOutIfClosed } from "./accountClosing";
-import { forgetAccountOnPhone, markClosing, settleClosing } from "./forgetOnPhone";
+import { signOutIfClosed } from "./accountClosing";
 import { nextCacheGeneration } from "./cacheGeneration";
 
 export type SessionState =
@@ -51,32 +50,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setState(session ? { status: "signed-in", session } : { status: "signed-out" });
       // M2 (0086): an account closed on another device is signed out here too (cold start or sign-in), not only when
       // its refresh fails. Only when the person changes, so a token refresh asks nothing.
-      if (next && next !== previous && session) {
-        // Final release gate 5: every check below asks about `next` with ITS OWN token, so an answer that arrives after a
-        // switch to another account is still about `next`, and is never applied to whoever is signed in by then.
-        const token = session.access_token;
-        type Answer = PromiseLike<{ data: unknown; error: { message?: string } | null }>;
-        const rpcAs = (fn: string, a: Record<string, unknown>): Answer => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          // Review 8 Dec (finding 3): FAIL CLOSED. If the account's own token cannot be put on the request, the request is
-          // not sent at all (it could go out with another account's credentials); the check answers "unknown".
-          if (!token) return Promise.resolve({ data: null, error: { message: "account_token_unavailable" } });
-          const call = (supabase.rpc as any)(fn, a) as Answer & { setHeader?: (k: string, v: string) => Answer };
-          if (typeof call.setHeader !== "function") {
-            // review 8 Dec night: the unbound request is never awaited, resolved or then'ed (a lazy supabase-js builder
-            // would execute on resolution, with whatever credentials the client holds); the check answers "unknown"
-            return Promise.resolve({ data: null, error: { message: "account_token_unbound" } });
-          }
-          return call.setHeader("Authorization", `Bearer ${token}`);
-        };
-        const stillCurrent = () => owner.current === next;
+      if (next && next !== previous) {
         void Promise.resolve()
-          .then(() => signOutIfClosed(rpcAs, (o) => supabase.auth.signOut(o), async () => { if (!(await forgetAccountOnPhone(next))) await markClosing(next); }, stillCurrent))   // a failed removal leaves a marker: retried
-          .then(() => settleClosing(next, () => accountStatus(rpcAs)))
+          .then(() => signOutIfClosed((fn, a) => supabase.rpc(fn, a), (o) => supabase.auth.signOut(o)))
           .catch(() => {});
-      } else if (!next) {
-        // nobody signed in (the close revoked the session, or a sign-out): an old closing marker may be settled by age
-        void settleClosing(null, async () => "unknown").catch(() => {});
       }
     }
 

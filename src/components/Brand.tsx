@@ -57,8 +57,7 @@ export function EmblemMark({ height, tone, className = "" }: { height: number; t
 /** FIND • BOOK • PLAY: capitals, red separators (signature red: a graphic, not text). Read as words. */
 export function Slogan({ className = "" }: { className?: string }) {
   const dot = <span aria-hidden="true" className="text-signature" style={{ fontSize: "1.5em", lineHeight: 0, verticalAlign: "-0.12em" }}>•</span>;
-  // a11y (WS11): aria-label is not allowed on a plain span; the words are read from visually hidden text instead
-  return <span className={`whitespace-nowrap font-semibold uppercase ${className}`}><span className="sr-only">Find, book, play</span><span aria-hidden="true">FIND {dot} BOOK {dot} PLAY</span></span>;
+  return <span aria-label="Find, book, play" className={`whitespace-nowrap font-semibold uppercase ${className}`}><span aria-hidden="true">FIND {dot} BOOK {dot} PLAY</span></span>;
 }
 
 /** The desktop top bar's identity: emblem 78 high and MatchSlot at 28, one identity per screen. */

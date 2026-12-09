@@ -13,7 +13,7 @@ export PGOPTIONS='-c client_min_messages=warning'
 trap 'psql -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 psql -q -d postgres -c "drop database if exists $T" -c "create database $T" >/dev/null || exit 2
 psql -q -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null 2>&1 || exit 2
-for f in $(ls supabase/migrations/*.sql | sort | awk -F/ '$NF < "0102"'); do   # 0001..0101 then 0102 (8 Dec: not on top of later migrations)
+for f in $(ls supabase/migrations/*.sql | sort | grep -v '/0102_'); do
   psql -q -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>&1 || { echo "cannot build: $f"; exit 2; }
 done
 psql -q -f supabase/seed.sql >/dev/null 2>&1

@@ -32,9 +32,6 @@ import Home from "../app/(tabs)/index";
 import MyDetails from "../app/my-details";
 import Areas from "../app/areas";
 import { BookingPicker } from "../components/game/BookingPicker";
-import { __setSummaryFn } from "../lib/courtsList";
-// an older server (before 0129): the Courts list reads club_day_slots; the summary path is courtsSummary.test.tsx
-beforeEach(() => __setSummaryFn(false));
 
 const rpc = supabase.rpc as jest.Mock;
 const from = supabase.from as jest.Mock;
@@ -75,8 +72,7 @@ const CASES: Case[] = [
   { name: "Courts", ui: () => <Courts />, offline: "Connect to the internet to see free courts.", spinner: "Loading courts",
     read: () => expect(rpc).toHaveBeenCalledWith("club_day_slots", expect.anything()), ready: () => screen.findByText("Nothing free that day") },
   { name: "Club, Book tab", ui: () => <Club />, params: { id: "c1", name: "Batroun Padel Club" }, offline: "Connect to the internet to see free times.", spinner: "Loading times",
-    // the slots read (club_slots, 0129) waits for the club's own read; an unknown club is "Club not available" with no slots read
-    read: () => expect(from).toHaveBeenCalledWith("clubs"), ready: () => screen.findByText("Club not available") },
+    read: () => expect(rpc).toHaveBeenCalledWith("club_day_slots", expect.anything()), ready: () => screen.findByText("Club not available") },
   { name: "Club, Info tab", ui: () => <Club />, params: { id: "c1", name: "Batroun Padel Club", tab: "info" }, offline: "Connect to the internet to see the club's details.", spinner: "Loading club details",
     read: () => expect(from).toHaveBeenCalledWith("clubs"), ready: () => screen.findByText(/Club not found|Couldn't load this|No connection/) },
   { name: "Home, your next booking", ui: () => <Home />, offline: "You're offline. Your next booking shows when you're back online.",

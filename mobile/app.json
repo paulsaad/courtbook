@@ -3,7 +3,7 @@
     "name": "MatchSlot",
     "slug": "courtbook",
     "owner": "paulsaad",
-    "version": "0.8.0",
+    "version": "0.7.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "matchslot",
@@ -88,8 +88,7 @@
             "NSPrivacyCollectedDataTypeLinked": false,
             "NSPrivacyCollectedDataTypeTracking": false,
             "NSPrivacyCollectedDataTypePurposes": [
-              "NSPrivacyCollectedDataTypePurposeAppFunctionality",
-              "NSPrivacyCollectedDataTypePurposeAnalytics"
+              "NSPrivacyCollectedDataTypePurposeAppFunctionality"
             ]
           },
           {
@@ -227,15 +226,7 @@
           "cameraPermission": false,
           "microphonePermission": false
         }
-      ],
-      [
-        "expo-notifications",
-        {
-          "defaultChannel": "games",
-          "enableBackgroundRemoteNotifications": false
-        }
-      ],
-      "./plugins/withoutIosBackgroundFetch"
+      ]
     ],
     "extra": {
       "eas": {

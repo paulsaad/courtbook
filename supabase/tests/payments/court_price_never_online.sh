@@ -25,12 +25,9 @@ update clubs set is_demo = true, payment_mode = 'simulated', service_fee_usd = 1
 select set_config('t.court', (select id::text from courts where name = 'Padel 2'), true);
 select set_config('t.start', (((current_date + 12)::timestamp + time '15:00') at time zone 'Asia/Beirut')::text, true);"
 as_p1="set local role authenticated; select set_config('request.jwt.claim.sub', '$P1', true);"
-hold="select set_config('t.pay', (select payment_id::text from t_hold_slot((select id from clubs where slug = 'batroun'),
+hold="select set_config('t.pay', (select payment_id::text from hold_slot((select id from clubs where slug = 'batroun'),
   current_setting('t.court')::uuid, current_setting('t.start')::timestamptz, current_setting('t.start')::timestamptz + interval '1 hour', null)), true);
 reset role;"
-# the control copy (N4, N5): 0110_down and 0110 itself (re)define the PUBLIC hold_slot with their own full body (no 0133
-# door), and that body is what they change, so the control calls it directly; N1-N3 use the accepted-price path (WS9)
-hold_ctl=$(echo "$hold" | sed 's/from t_hold_slot(/from hold_slot(/')
 row="select provider || '|' || kind || '|' || (total_usd > fee_usd)::text || '|' || status || '|' || collected from payments where id = current_setting('t.pay')::uuid;"
 confirm="set local role service_role; select confirm_payment(current_setting('t.pay')::uuid, 'gateway-tx-1', (select total_usd from payments where id = current_setting('t.pay')::uuid)); reset role;"
 
@@ -40,7 +37,7 @@ check "N1 with a real provider configured, a demo club's court-and-fee hold is a
 check "N2 …and confirming it records simulated money only (collected = false)" \
   "$(q $D "$setup $as_p1 $hold $confirm $row")" "confirmed .*simulated\|court_and_fee\|true\|paid\|false$"
 check "N3 Model 2 is unchanged: a fee-only payment at a real fee-online club takes the real provider" \
-  "$(q $D "$setup alter table clubs disable trigger clubs_fee_online_needs_enforcement; update clubs set is_demo = false, payment_mode = 'fee_online' where slug = 'batroun'; alter table clubs enable trigger clubs_fee_online_needs_enforcement; $as_p1 $hold $row")" \
+  "$(q $D "$setup update clubs set is_demo = false, payment_mode = 'fee_online' where slug = 'batroun'; $as_p1 $hold $row")" \
   "whish\|fee_only\|false\|pending\|false$"
 done
 
@@ -50,9 +47,9 @@ $PSQL -q -d postgres -c "drop database if exists $S" -c "create database $S temp
 trap '$PSQL -q -d postgres -c "drop database if exists courtbook_courtprice_ctl" >/dev/null 2>&1' EXIT
 $PSQL -d $S -q -v ON_ERROR_STOP=1 -1 -f supabase/rollback/0110_down.sql >/dev/null 2>&1 || { echo "FAIL rollback did not apply"; status=1; }
 check "N4 control: without 0110 the same hold is a court-price-plus-fee payment under 'whish', confirmed as collected money" \
-  "$(q $S "$setup $as_p1 $hold_ctl $confirm $row")" "confirmed .*whish\|court_and_fee\|true\|paid\|true$"
+  "$(q $S "$setup $as_p1 $hold $confirm $row")" "confirmed .*whish\|court_and_fee\|true\|paid\|true$"
 $PSQL -d $S -q -v ON_ERROR_STOP=1 -1 -f supabase/migrations/0110_m12_court_price_never_online.sql >/dev/null 2>&1 || { echo "FAIL 0110 did not re-apply"; status=1; }
-check "N5 re-applied, 0110 corrects it again" "$(q $S "$setup $as_p1 $hold_ctl $row")" "simulated\|court_and_fee\|true\|pending\|false$"
+check "N5 re-applied, 0110 corrects it again" "$(q $S "$setup $as_p1 $hold $row")" "simulated\|court_and_fee\|true\|pending\|false$"
 
 [ $status = 0 ] && echo "RESULT: PASS" || echo "RESULT: FAIL"
 exit $status

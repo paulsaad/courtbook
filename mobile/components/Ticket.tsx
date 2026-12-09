@@ -6,8 +6,8 @@ import { SportMark } from "./SportMark";
 import { color, font, radius } from "../lib/theme";
 
 /**
- * A booking, drawn as a ticket: a dark band with the date and the time set like a
- * scoreboard, a thin continuous red line, then the details on white. The details are passed in as rows so the
+ * A booking, drawn as a ticket: a dark band (with the red brand rule under it) with the date and the time set like a
+ * scoreboard, a red perforation, then the details on white. The details are passed in as rows so the
  * payment and cancellation wording always comes from the booking itself, never from this component.
  *
  * The time range has a column of its own and the court marking a fixed column beside it, in a plain
@@ -46,9 +46,12 @@ export function Ticket({ date, start, end, sport, children }: { date: string; st
           </View>
         </View>
       </View>
-      {/* Exactly one thin continuous red line, edge to edge, between the band and the details (Paul, device tests 5 Dec:
-          no notches, no perforation, no doubled red rule; it replaces the 4 px brand rule that sat under the band). */}
-      <View style={styles.separator} accessible={false} testID="ticket-separator" />
+      <View style={styles.edge} />
+      <View style={styles.perforation} accessible={false} testID="ticket-perforation">
+        <View style={[styles.notch, styles.notchLeft]} />
+        <View style={styles.dashes} />
+        <View style={[styles.notch, styles.notchRight]} />
+      </View>
       <View style={styles.body}>{children}</View>
     </View>
   );
@@ -71,6 +74,7 @@ export function TicketRow({ label, value, note, last = false, tone }: { label: s
 
 const styles = StyleSheet.create({
   card: { borderRadius: radius.xl, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, overflow: "hidden" },
+  edge: { height: 4, backgroundColor: color.red },   // the brand rule under the dark band (standards v1)
   // No overflow clipping: nothing floats in the band any more, and a text the phone measures a little
   // larger than expected must show in full rather than be cut off at the perforation.
   band: { backgroundColor: color.night, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 },
@@ -78,7 +82,11 @@ const styles = StyleSheet.create({
   date: { flexShrink: 1, fontFamily: font.bold, fontSize: 14, letterSpacing: 0.8, color: color.onDarkMuted },   // red only in the agreed roles (standards v1),
   sport: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 28, paddingVertical: 3, paddingHorizontal: 10, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.10)" },
   sportText: { fontFamily: font.bold, fontSize: 13, color: color.onDark },
-  separator: { height: 2, backgroundColor: color.red },
+  perforation: { height: 2, justifyContent: "center" },
+  dashes: { marginHorizontal: 16, borderTopWidth: 2, borderStyle: "dashed", borderColor: color.red },
+  notch: { position: "absolute", top: -10, width: 20, height: 20, borderRadius: 10, backgroundColor: color.ground, borderColor: color.line },
+  notchLeft: { left: -11, borderRightWidth: 1 },
+  notchRight: { right: -11, borderLeftWidth: 1 },
   bottomRow: { flexDirection: "row", alignItems: "center", gap: 16, marginTop: 4 },
   times: { flex: 1, minWidth: 0 },
   mark: { width: 64, height: 52, flexShrink: 0 },

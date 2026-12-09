@@ -16,8 +16,6 @@ for f in $(ls supabase/migrations/*.sql | sort); do
   [ -n "${CONTROL:-}" ] && [[ "$(basename "$f")" == 0108_* ]] && { echo "CONTROL: skipping $f"; continue; }
   $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null || { echo "MIGRATION FAILED: $f"; exit 2; }
 done
-$PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/legacy_shims.sql >/dev/null || exit 2   # WS9: the accepted-price test shims
-[ "${LEGACY_CLOSED:-}" = 1 ] && { $PSQL -q -d $DB -c "update app_settings set value = 'refused' where key = 'legacy_booking'" >/dev/null || exit 2; }
 if [ -n "${CONTROL:-}" ]; then
   $PSQL -q -d $DB -v ON_ERROR_STOP=1 <<'SQL' || { echo "CONTROL: could not remove the protections"; exit 2; }
 do $$ declare d text; begin

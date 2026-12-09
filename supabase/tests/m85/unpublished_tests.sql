@@ -110,7 +110,7 @@ insert into t values
 
 -- ----------------------------------------------------------------- booking at the hidden club
 insert into t values ('U10 player: cannot book the hidden club',
-  pg_temp.r(pg_temp.u(1), 'select t_hold_slot(''' || pg_temp.hid() || ''', ''' || pg_temp.hc() || ''', ''' || pg_temp.at(pg_temp.hid(), 5) || ''', ''' || (pg_temp.at(pg_temp.hid(), 5) + interval '1 hour') || ''', gen_random_uuid())::text') like 'ERR %', '');
+  pg_temp.r(pg_temp.u(1), 'select hold_slot(''' || pg_temp.hid() || ''', ''' || pg_temp.hc() || ''', ''' || pg_temp.at(pg_temp.hid(), 5) || ''', ''' || (pg_temp.at(pg_temp.hid(), 5) + interval '1 hour') || ''', gen_random_uuid())::text') like 'ERR %', '');
 
 -- ----------------------------------------------------------------- publishing, demo switch
 -- 0089: publishing needs the exact map point too (no effect without 0089)

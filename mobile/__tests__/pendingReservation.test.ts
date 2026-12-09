@@ -1,7 +1,6 @@
 jest.mock("../lib/supabase", () => ({ supabase: {} }));
 jest.mock("../lib/secureStorage", () => ({ ChunkedSecureStore: {} }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "unused" }));
-import type { Quote } from "../lib/quote";
 import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
 import { CALL_TIMEOUT_MS } from "../lib/reserve";
 import { MESSAGES, PendingReservations, ownerBoundLookup, QUIET_MS, RECHECK_MS, SEND_WINDOW_MS, SERVER_STATEMENT_TIMEOUT_MS, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
@@ -69,10 +68,8 @@ function world() {
 }
 
 const sel = (key = "court|16:30|90", clubId = "club"): Selection => ({
-  key, mode: "at_desk", clubId, clubName: "Batroun Padel", timezone: "Asia/Beirut", courtId: "c0000000-0000-4000-8000-00000000c0c0", courtName: "Padel 1",
+  key, mode: "at_desk", clubId, clubName: "Batroun Padel", timezone: "Asia/Beirut", courtId: "court", courtName: "Padel 1",
   date: "2026-11-15", start: "2026-11-15T14:30:00.000Z", minutes: 90, price: 45,
-  quote: { v: 1, court_id: "c0000000-0000-4000-8000-00000000c0c0", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z", payment_mode: "at_desk", currency: "USD",
-    court_price: 45, platform_fee: 0, online_amount: 0, at_club_amount: 45, total: 45 },
 });
 const settle = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 const unreachable = async (): Promise<Lookup> => ({ kind: "unreachable" });
@@ -154,7 +151,7 @@ describe("1 — the attempt and its token survive leaving the screen and restart
     await settle();
     expect(w.lookups.length).toBe(lookupsBefore);
     // u2 may reserve; u1's attempt stays stored
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b-u2", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b-u2", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
     expect(await s.submit(sel("other|18:00|60"), "u2")).toBe("sent");
     expect(w.disk.has(storageKey("u1"))).toBe(true);
     w.db.bookings.set("tok-1", { id: "b-u1", status: "confirmed" });
@@ -230,7 +227,7 @@ describe("4 — checking again is safe", () => {
     w.tick(QUIET_MS);
     await s.check();
     expect(s.getState().outcome).toMatchObject({ kind: "not-booked" });
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b2", paymentId: null, holdExpiresAt: null, already: true, confirmed: true, recorded: null as never } }));
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b2", paymentId: null, holdExpiresAt: null, already: true, confirmed: true } }));
     await s.submit(sel(), "u1");
     expect(w.reserveCalls.map((a) => a.token)).toEqual(["tok-1", "tok-1"]);
     s.dispose();
@@ -303,7 +300,7 @@ describe("6 — cleared only when the outcome is established", () => {
     const w = world();
     const s = w.store();
     await s.setUser("u1");
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
     await s.submit(sel(), "u1");
     expect(s.mine()).toBeNull();
     expect(w.disk.size).toBe(0);
@@ -332,7 +329,7 @@ describe("6 — cleared only when the outcome is established", () => {
     w.tick(QUIET_MS);
     await s.check();
     expect(w.disk.size).toBe(0);
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b9", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b9", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
     expect(await s.submit(sel("k9|18:00|60", "club-2"), "u1")).toBe("sent");
   });
 
@@ -360,7 +357,7 @@ describe("review corrections (2026-11-14)", () => {
     expect(s.getState().notice).toEqual({ clubId: "club", message: MESSAGES.notSaved });
     // storage works again → the same tap goes through normally
     w.failWrites(false);
-    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true } }));
     expect(await s.submit(sel(), "u1")).toBe("sent");
     expect(w.reserveCalls).toHaveLength(1);
   });
@@ -664,7 +661,7 @@ describe("review of #197 (round 3): one ownership invariant across every asynchr
     const a = s.submit(sel(), "u1");
     await settle();
     // B has an unresolved attempt of its own, and its lookup is in flight
-    w.disk.set(storageKey("u2"), JSON.stringify({ v: 1, userId: "u2", sel: sel("b|1|60"), token: "tok-b", mode: "at_desk", clubId: "club", courtId: "c0000000-0000-4000-8000-00000000c0c0", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T15:30:00.000Z", quietAfter: 0 }));
+    w.disk.set(storageKey("u2"), JSON.stringify({ v: 1, userId: "u2", sel: sel("b|1|60"), token: "tok-b", mode: "at_desk", clubId: "club", courtId: "court", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T15:30:00.000Z", quietAfter: 0 }));
     w.onLookup(() => new Promise<Lookup>(() => {}));
     await s.setUser("u2");
     await settle();
@@ -719,7 +716,7 @@ describe("review of #197 (round 3): one ownership invariant across every asynchr
     let calls = 0;
     // the first read takes its value now and answers late (a slow keychain)
     w.deps.storage.getItem = async (k) => { const v = await read(k); if (++calls === 1) await new Promise<void>((r) => { release = r; }); return v; };
-    w.disk.set(storageKey("u1"), JSON.stringify({ v: 1, userId: "u1", sel: sel(), token: "old", mode: "at_desk", clubId: "club", courtId: "c0000000-0000-4000-8000-00000000c0c0", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T16:00:00.000Z", quietAfter: 0 }));
+    w.disk.set(storageKey("u1"), JSON.stringify({ v: 1, userId: "u1", sel: sel(), token: "old", mode: "at_desk", clubId: "club", courtId: "court", start: "2026-11-15T14:30:00.000Z", end: "2026-11-15T16:00:00.000Z", quietAfter: 0 }));
     const s = w.store();
     void s.setUser("u1");                  // read #1 held
     await settle();
@@ -755,7 +752,7 @@ describe("review of #197 (round 4): recovery reads are the owner's own", () => {
     const find = jest.fn(async () => ({ kind: "absent" as const }));
     const as = (id: string | null) => async () => (id ? { userId: id, token: `jwt-${id}` } : null);
     await expect(ownerBoundLookup(as("u1"), find)("tok", "u1")).resolves.toEqual({ kind: "absent" });
-    expect(find).toHaveBeenCalledWith("tok", { userId: "u1", token: "jwt-u1" }, undefined);
+    expect(find).toHaveBeenCalledWith("tok", { userId: "u1", token: "jwt-u1" });
     find.mockClear();
     await expect(ownerBoundLookup(as("u2"), find)("tok", "u1")).resolves.toEqual({ kind: "not-asked" });
     await expect(ownerBoundLookup(as(null), find)("tok", "u1")).resolves.toEqual({ kind: "not-asked" });
@@ -797,129 +794,5 @@ describe("review of #197 (round 4): recovery reads are the owner's own", () => {
     await s.check();
     expect(w.lookups.length).toBe(before);
     expect(s.getState().outcome).toBeNull();
-  });
-});
-
-describe("P0 price acceptance (Main's 0130): the database refused because the price changed", () => {
-  const Q = (court_price: number, fee = 0): Quote => ({ v: 1, court_id: "c0000000-0000-4000-8000-00000000c0c0", start_at: "2026-11-15T14:30:00.000Z", end_at: "2026-11-15T16:00:00.000Z",
-    payment_mode: fee ? "fee_online" : "at_desk", currency: "USD", court_price, platform_fee: fee, online_amount: fee, at_club_amount: court_price, total: court_price + fee });
-  test("the accepted quote travels with the attempt (and is stored with it); a refusal ends it with nothing pending and the new quote named", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    w.onReserve(async () => ({ kind: "price_changed", quote: Q(60) }));
-    await s.submit({ ...sel(), quote: Q(45) }, "u1");
-    expect(w.reserveCalls[0].quote).toEqual(Q(45));
-    const st = s.getState();
-    expect(st.pending).toBeNull();
-    expect(st.phase).toBe("idle");
-    expect(st.outcome).toMatchObject({ kind: "price-changed", now: Q(60) });
-    expect(w.disk.get(storageKey("u1"))).toBeUndefined();                // nothing left to recover: nothing was booked
-    s.dispose();
-  });
-  test("accepting is a NEW attempt (new token) with the new quote; a second change is asked again; then booked", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    const answers: ReserveResult[] = [
-      { kind: "price_changed", quote: Q(60) },
-      { kind: "price_changed", quote: Q(55, 2) },
-      { kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } },
-    ];
-    w.onReserve(async () => answers.shift()!);
-    await s.submit({ ...sel(), quote: Q(45) }, "u1");
-    await s.submit({ ...sel(), quote: Q(60) }, "u1");
-    expect(s.getState().outcome).toMatchObject({ kind: "price-changed", now: Q(55, 2) });
-    await s.submit({ ...sel(), quote: Q(55, 2) }, "u1");
-    expect(w.reserveCalls.map((a) => [a.token, a.quote?.total])).toEqual([["tok-1", 45], ["tok-2", 60], ["tok-3", 57]]);
-    expect(s.getState().outcome).toMatchObject({ kind: "booked", bookingId: "b1" });
-    s.dispose();
-  });
-  test("a stored attempt keeps its quote: the retry after a lost answer re-sends the same token AND the same quote", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    w.onReserve(async () => ({ kind: "uncertain", failure: { kind: "network", message: "x" } }));
-    await s.submit({ ...sel(), quote: Q(45) }, "u1");
-    expect(JSON.parse(w.disk.get(storageKey("u1"))!).sel.quote).toEqual(Q(45));
-    s.dispose();
-  });
-  test("'ended' (a replayed token whose booking has since ended) opens the booking, never as booked", async () => {
-    const w = world();
-    const s = w.store();
-    await s.setUser("u1");
-    w.onReserve(async () => ({ kind: "ended", bookingId: "b7" }));
-    await s.submit({ ...sel(), quote: Q(45) }, "u1");
-    expect(s.getState().outcome).toMatchObject({ kind: "booked", bookingId: "b7", status: "ended" });
-    s.dispose();
-  });
-});
-
-test("P0 payment uncertainty: a hold refused because another payment is unresolved says so (not the shared 'tap Pay again')", async () => {
-  const w = world();
-  const s = w.store();
-  await s.setUser("u1");
-  w.onReserve(async () => ({ kind: "refused", failure: { kind: "refused", message: "Your payment is already under way. If you paid, it will show here shortly; otherwise tap Pay again in a moment.", reason: "other_payment_unresolved" } }));
-  await s.submit({ ...sel(), mode: "fee_online", fee: 2 }, "u1");
-  expect(s.getState().outcome).toMatchObject({ kind: "not-booked", message: MESSAGES.paymentInProgress });
-  s.dispose();
-});
-
-describe("WS2 (8 Dec): an unverified recovery is recorded before the attempt record goes", () => {
-  test("found but unverified: the mark is written (for the owner, the booking, what was accepted) BEFORE the attempt is removed", async () => {
-    const w = world();
-    const order: string[] = [];
-    const marks: Array<[string, string, unknown]> = [];
-    w.deps.markUnverified = async (u, b, e) => { order.push(w.disk.has(storageKey(u)) ? "mark-while-stored" : "mark-after-removal"); marks.push([u, b, e]); };
-    const first = w.store();
-    await first.setUser("u1");
-    w.onReserve(() => new Promise(() => {}));
-    void first.submit(sel(), "u1");
-    await settle();
-    first.dispose();
-    w.onLookup(async () => ({ kind: "found", bookingId: "b1", status: "unverified" }));
-    const next = w.store();
-    await next.setUser("u1");
-    await settle();
-    expect(order).toEqual(["mark-while-stored"]);
-    expect(marks[0][0]).toBe("u1");
-    expect(marks[0][1]).toBe("b1");
-    expect(marks[0][2]).toMatchObject({ clubId: sel().clubId, courtId: sel().courtId });
-    expect(next.getState().outcome).toMatchObject({ kind: "booked", bookingId: "b1", status: "unverified" });
-    expect(w.disk.has(storageKey("u1"))).toBe(false);
-  });
-
-  test("a verified recovery writes no mark; a mark that can't be written still settles (the screen's own flag remains)", async () => {
-    const w = world();
-    let calls = 0;
-    w.deps.markUnverified = async () => { calls++; throw new Error("keychain"); };
-    const s = w.store();
-    await s.setUser("u1");
-    w.onReserve(() => new Promise(() => {}));
-    void s.submit(sel(), "u1");
-    await settle();
-    s.dispose();
-    w.db.bookings.set("tok-1", { id: "b1", status: "pending" });
-    const ok = w.store();
-    await ok.setUser("u1");
-    await settle();
-    expect(calls).toBe(0);
-    expect(ok.getState().outcome).toMatchObject({ kind: "booked", status: "pending" });
-  });
-
-  test("unverified, and the mark can't be written: the outcome still settles as unverified (never as a plain booking)", async () => {
-    const w = world();
-    w.deps.markUnverified = async () => { throw new Error("keychain"); };
-    const s = w.store();
-    await s.setUser("u1");
-    w.onReserve(() => new Promise(() => {}));
-    void s.submit(sel(), "u1");
-    await settle();
-    s.dispose();
-    w.onLookup(async () => ({ kind: "found", bookingId: "b1", status: "unverified" }));
-    const n2 = w.store();
-    await n2.setUser("u1");
-    await settle();
-    expect(n2.getState().outcome).toMatchObject({ kind: "booked", status: "unverified" });
   });
 });

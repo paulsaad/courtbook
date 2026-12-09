@@ -168,25 +168,6 @@ describe("the coach page", () => {
     expect(decodeURIComponent(String(open.mock.calls[0][0]))).toContain("\nAdam");
     open.mockRestore();
   });
-  // #267 (0116): Report this coach, from the coach page; never on one's own coach page
-  it("Report this coach: a reason and note go to report_content('coach', coach id)", async () => {
-    mockParams.current = { id: "k1" };
-    answers(CARD);
-    await render(wrap(<Coach />));
-    await fireEvent.press(await screen.findByTestId("report-coach"));
-    await fireEvent.press(await screen.findByTestId("reason-abuse"));
-    await fireEvent.changeText(screen.getByLabelText("Note for the report"), "  rude at the session ");
-    await fireEvent.press(screen.getByText("Send report"));
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("report_content", { p_kind: "coach", p_target: "k1", p_reason: "abuse", p_note: "rude at the session" }));
-  });
-  it("my own coach page: no Report link", async () => {
-    mockParams.current = { id: "k1" };
-    rpc.mockImplementation(async (fn: string) => fn === "coach_card" ? { data: [CARD], error: null } : fn === "my_coach_id" ? { data: "k1", error: null } : { data: [], error: null });
-    await render(wrap(<Coach />));
-    expect(await screen.findByText("Ten years coaching juniors and adults.")).toBeTruthy();
-    await waitFor(() => expect(rpc).toHaveBeenCalledWith("my_coach_id"));
-    await waitFor(() => expect(screen.queryByTestId("report-coach")).toBeNull());
-  });
   it("several clubs: choosing another club reads that club's week", async () => {
     mockParams.current = { id: "k1" };
     answers(CARD);

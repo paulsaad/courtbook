@@ -33,16 +33,6 @@ for (let h = 8 * 60; h <= 22 * 60; h += 30) {
     }));
 }
 
-// What the club's Info read returns for the same club (lib/clubInfo.ts), so club_slots' rows can be completed.
-const clubRow = {
-  id: "club-1", name: "Batroun Padel & Tennis Club", timezone: "Asia/Beirut", open_time: "08:00:00", close_time: "23:00:00",
-  slot_minutes: 30, min_booking_minutes: 60, max_booking_minutes: 180, cancel_cutoff_hours: 6, booking_window_days: 14,
-  service_fee_usd: 0, payment_mode: "at_desk", location_url: null, lat: null, lng: null, description: null, arrival_notes: null,
-  address: null, cover_url: null, is_demo: true, town: { name_en: "Batroun" },
-  has_parking: null, has_changing_rooms: null, has_showers: null, has_equipment_rental: null, has_cafe: null, has_floodlights: null, has_drinking_water: null,
-};
-const courtRows = courts.map((c, i) => ({ id: `court-${i}`, name: c, sport: c.startsWith("Padel") ? "padel" : c.startsWith("Tennis") ? "tennis" : "football", surface: null }));
-
 const sizes = [
   { name: "iPhone SE (375x667)", w: 375, h: 667 },
   { name: "iPhone 15 (393x852)", w: 393, h: 852 },
@@ -57,13 +47,7 @@ for (const s of sizes) {
   const page = await ctx.newPage();
   await page.route("https://fakeproj.supabase.co/**", async (route) => {
     const url = route.request().url();
-    // 0.8.0 reads a club's page from club_slots (0129) plus the club's Info read (clubs row, courts); older servers
-    // from club_day_slots. Both are faked with real shapes (lists as lists), so either path renders the same times.
-    if (url.includes("/rpc/club_slots")) return route.fulfill({ json: rows.map((r) => ({ court_id: r.court_id, start_at: r.start_at, free_minutes: r.free_minutes })) });
     if (url.includes("/rpc/club_day_slots")) return route.fulfill({ json: rows });
-    if (url.includes("/rest/v1/clubs") && url.includes("description")) return route.fulfill({ json: clubRow });
-    if (url.includes("/rest/v1/courts")) return route.fulfill({ json: courtRows });
-    if (url.includes("/rest/v1/price_rules") || url.includes("/rest/v1/club_media")) return route.fulfill({ json: [] });
     if (url.includes("/rpc/quote_price")) {
       const body = route.request().postDataJSON();
       const hour = new Date(body.p_start).getUTCHours() + 2;

@@ -67,28 +67,18 @@ describe("Profile: the keyboard never covers account deletion's code field", () 
 });
 
 describe("Profile: details", () => {
-  // P2 (device test, 5 Dec): the contact phone is in Edit profile, not repeated on the Profile page.
-  it("does not repeat the contact phone; Edit profile opens the editor", async () => {
+  it("shows the contact phone and opens the editor", async () => {
     await show();
-    expect(await screen.findByText("Edit profile")).toBeTruthy();
-    expect(screen.queryByText("+96170123456")).toBeNull();
-    expect(screen.queryByText("Contact phone")).toBeNull();
+    expect(await screen.findByText("+96170123456")).toBeTruthy();
     await fireEvent.press(screen.getByText("Edit profile"));
     expect(mockPush).toHaveBeenCalledWith("/my-details");
     expect(screen.getByText("Delete my account")).toBeTruthy();   // deletion unchanged and still there
   });
-  it("no phone yet: the header offers Add your details (the editor says the phone is needed to book)", async () => {
+  it("no phone yet: says it is needed to book, and offers to add it", async () => {
     mockDb.row = { name: "Rana", phone: null, sports: [] };
     await show();
-    expect(await screen.findByText("Add your details")).toBeTruthy();
-    await fireEvent.press(screen.getByText("Add your details"));
-    expect(mockPush).toHaveBeenCalledWith("/my-details");
-  });
-  it("no name yet: the hint is in the green header", async () => {
-    mockDb.row = { name: null, phone: "+96170123456", sports: [] };
-    await show();
-    const hint = await screen.findByTestId("profile-name-hint");
-    expect(within(screen.getByTestId("profile-account")).getByTestId("profile-name-hint")).toBe(hint);
+    expect(await screen.findByText("Not added yet. Needed to book a court.")).toBeTruthy();
+    expect(screen.getByText("Add your details")).toBeTruthy();
   });
 });
 
@@ -122,22 +112,6 @@ describe("Profile: sports and levels (optional)", () => {
     await fireEvent.press(within(screen.getByTestId("level-sheet")).getByTestId("level-save"));
     expect(await screen.findByText("We couldn't confirm it was saved. Check your connection and save again.")).toBeTruthy();
     expect(screen.getByText("Tennis · Set your level")).toBeTruthy();
-  });
-  // P3 (device test, 5 Dec): alphabetical, like every sport list; the Add/Change sports control is an outlined button.
-  it("chips are alphabetical by display name, whatever order the profile stores them in", async () => {
-    mockDb.row = { name: "Rana", phone: "+96170123456", sports: ["tennis", "padel", "badminton"] };
-    await show();
-    await screen.findByTestId("level-chip-tennis");
-    const order = screen.getAllByTestId(/^level-chip-/).map((c) => c.props.testID);
-    expect(order).toEqual(["level-chip-badminton", "level-chip-padel", "level-chip-tennis"]);
-  });
-  it("Change sports is an outlined button (a border), not bare text", async () => {
-    await show();
-    await screen.findByText("Change sports");   // the label settles once the details have loaded
-    const button = screen.getByTestId("profile-sports");
-    const { StyleSheet } = jest.requireActual("react-native") as typeof import("react-native");
-    const style = StyleSheet.flatten(typeof button.props.style === "function" ? button.props.style({ pressed: false }) : button.props.style);
-    expect(style.borderWidth).toBeGreaterThan(0);
   });
   it("no sports yet: explains it is optional and offers to add them", async () => {
     mockDb.row = { name: "Rana", phone: "+96170123456", sports: [] };

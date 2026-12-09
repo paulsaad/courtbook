@@ -3,8 +3,7 @@ with rels as (
   select c.oid, c.relname, c.relkind, c.relrowsecurity
   from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relkind in ('r','v','m','p')
-), roles(r) as (   -- push_sender exists from 0124: listed only where the role exists (has_*_privilege needs it)
-  select v.r from (values ('anon'),('authenticated'),('service_role'),('push_sender')) v(r) where exists (select 1 from pg_roles where rolname = v.r))
+), roles(r) as (values ('anon'),('authenticated'),('service_role'))
 select json_build_object(
  'relations', (select json_object_agg(relname, json_build_object(
      'kind', relkind, 'rls', relrowsecurity,

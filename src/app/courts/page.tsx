@@ -3,9 +3,7 @@ import { playerGatePath } from "@/lib/playerGate";
 import { createClient } from "@/lib/supabase/server";
 import { loadRefDataChecked as loadRefData } from "@/lib/refData";
 import { todayIn } from "@/lib/time";
-import CourtsDay from "./CourtsDay";
-import { fetchDayPage } from "./availability";
-import type { SheetClub } from "./BookSheet";
+import CourtsDay, { type DaySlot } from "./CourtsDay";
 
 /** Courts tab: one day, every club with its free start times. Public; reserving asks to sign in. */
 export default async function CourtsPage({ searchParams }: { searchParams: Promise<{ date?: string; q?: string; at?: string; court?: string; dur?: string; club?: string }> }) {
@@ -19,18 +17,10 @@ export default async function CourtsPage({ searchParams }: { searchParams: Promi
   }
   const today = todayIn("Asia/Beirut");
   const date = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : today;
-  const back = sp.at && sp.court && !Number.isNaN(Date.parse(sp.at)) && /^[0-9a-f-]{36}$/i.test(sp.court);
-  const [ref, first, resumeClub] = await Promise.all([
+  const [ref, { data: slots, error }] = await Promise.all([
     loadRefData(supabase),
-    // the first page of clubs (0129), or the old call's rows on a database before it
-    fetchDayPage(supabase, { date, sport: null, gov: null, district: null, query: sp.q ?? "" }),
-    // back from sign-in on a slot: that court's club, which may not be on the first page
-    back ? supabase.from("courts").select("clubs(id, name, slug, slot_minutes, min_booking_minutes, max_booking_minutes, service_fee_usd, hold_minutes, cancel_cutoff_hours, timezone)")
-      .eq("id", sp.court!).maybeSingle() : Promise.resolve({ data: null }),
+    supabase.rpc("club_day_slots", { p_date: date, p_query: sp.q?.trim() || null }),
   ]);
-  const rc = (resumeClub.data as { clubs: Record<string, unknown> | null } | null)?.clubs ?? null;
-  const club: SheetClub | null = rc ? { id: String(rc.id), name: String(rc.name), slug: String(rc.slug), slot_minutes: Number(rc.slot_minutes), min_minutes: Number(rc.min_booking_minutes),
-    max_minutes: Number(rc.max_booking_minutes), service_fee_usd: Number(rc.service_fee_usd), hold_minutes: Number(rc.hold_minutes), cancel_cutoff_hours: Number(rc.cancel_cutoff_hours), timezone: String(rc.timezone) } : null;
-  const resume = back ? { at: sp.at!, court: sp.court!, dur: sp.dur ? Number(sp.dur) : null, club } : null;
-  return <CourtsDay areas={ref.areas} sports={ref.sports} today={today} date={date} query={sp.q ?? ""} initial={first ?? []} initialError={!first} signedIn={!!user} resume={resume} />;
+  const resume = sp.at && sp.court && !Number.isNaN(Date.parse(sp.at)) ? { at: sp.at, court: sp.court, dur: sp.dur ? Number(sp.dur) : null } : null;
+  return <CourtsDay areas={ref.areas} sports={ref.sports} today={today} date={date} query={sp.q ?? ""} initial={(slots ?? []) as DaySlot[]} initialError={!!error} signedIn={!!user} resume={resume} />;
 }

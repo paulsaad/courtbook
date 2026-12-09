@@ -6,7 +6,6 @@
  * offline, the selection stays, and a second tap retries with the same token (one court at most).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { quotedAnswer, testQuote } from "@/test/quote";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { formatInTimeZone } from "date-fns-tz";
 
@@ -20,10 +19,9 @@ vi.mock("@/lib/supabase/client", () => ({
     // a signed-in player whose name and contact phone are complete (so #73's details check, when present, passes)
     auth: { getUser: async () => ({ data: { user: { id: "me" } } }) },
     rpc: async (fn: string, args: Record<string, unknown>) => {
-      if (fn === "booking_quote") return { data: testQuote(args, "at_desk"), error: null };   // the price quote (0130)
-      if (fn !== "reserve_quoted") return { data: 20, error: null };
+      if (fn !== "book_at_desk") return { data: 20, error: null };   // the price quote
       bookCalls.push(args);
-      return quotedAnswer(bookAnswers.shift() ?? { data: [{ booking_id: "b1" }], error: null }, args);
+      return bookAnswers.shift() ?? { data: [{ booking_id: "b1" }], error: null };
     },
     from: () => { const b: Record<string, unknown> = {}; for (const m of ["select", "eq", "in", "gte", "lt", "gt", "order", "or", "not"]) b[m] = () => b; b.maybeSingle = async () => ({ data: { name: "Rana", phone: "+96170123456" }, error: null }); b.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(r); return b; },
   }),

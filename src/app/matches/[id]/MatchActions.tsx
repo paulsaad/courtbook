@@ -8,7 +8,6 @@ import PlayersNeeded from "@/components/PlayersNeeded";
 import { actionError, isNetworkFailure } from "@/lib/actionError";
 import type { MatchRow } from "@/components/MatchBoard";
 import NameFirst from "@/components/NameFirst";
-import { SeenZone } from "@/components/seen/Seen";
 
 type Participant = { profile_id: string; name: string | null; level: number | null; level_legacy: string | null; is_organizer: boolean; status: string };
 
@@ -55,13 +54,13 @@ export default function MatchActions({ m, participants, hasName = true }: { m: M
           <h2 className="mb-2 font-medium">Want to join</h2>
           <ul className="flex flex-col gap-2">
             {pending.map((p) => (
-              <SeenZone as="li" key={p.profile_id} zones={[`request:${p.profile_id}`]} className="flex items-center justify-between text-sm">
+              <li key={p.profile_id} className="flex items-center justify-between text-sm">
                 <span>{p.name ?? "Player"}{p.level != null ? ` · Level ${p.level}` : " · level not set"}</span>
                 <span className="flex gap-3">
                   <button disabled={busy} onClick={() => run("decide_join", { p_match: m.match_id, p_profile: p.profile_id, p_accept: true })} className="font-medium text-action underline">Accept</button>
                   <button disabled={busy} onClick={() => run("decide_join", { p_match: m.match_id, p_profile: p.profile_id, p_accept: false })} className="text-muted underline">Decline</button>
                 </span>
-              </SeenZone>
+              </li>
             ))}
           </ul>
         </section>
@@ -109,15 +108,11 @@ export default function MatchActions({ m, participants, hasName = true }: { m: M
         <button disabled={busy} onClick={() => run("leave_match", { p_match: m.match_id })} className={secondary}>Leave</button>
       ) : m.my_status === "pending" ? (
         <>
-          {/* 0.8.0 read rules (§7 review): the waiting requester's status; "full" is said here, the content of their
-              match_full_waiting notice, so the notice is read only where its content is shown */}
-          <SeenZone as="p" zones={["status:waiting"]} label={false} className="rounded-xl bg-paper p-3 text-center text-sm">
-            {m.joined >= m.players_needed ? "This game is full. You're on the waiting list: the organiser can still add you if a place opens." : "Request sent. Waiting for the organiser."}
-          </SeenZone>
+          <p className="rounded-xl bg-paper p-3 text-center text-sm">Request sent. Waiting for the organiser.</p>
           <button disabled={busy} onClick={() => run("leave_match", { p_match: m.match_id })} className="py-2 text-sm text-muted">Withdraw request</button>
         </>
       ) : m.my_status === "declined" ? (
-        <SeenZone as="p" zones={["status:declined"]} label={false} className="text-sm text-muted">You&apos;re not in this game.</SeenZone>
+        <p className="text-sm text-muted">You&apos;re not in this game.</p>
       ) : m.status === "open" ? (
         hasName
           ? <button disabled={busy} onClick={() => run("join_match", { p_match: m.match_id })} className={primary}>{m.join_mode === "approval" ? "Ask to join" : "Join"}</button>

@@ -11,7 +11,7 @@ export type DaySlot = {
   club_id: string; club_name: string; slug: string; town: string | null; district: string | null;
   price_from: number | null; sports: string[];
   slot_minutes: number; min_minutes: number; max_minutes: number; service_fee_usd: number;
-  hold_minutes: number | null; cancel_cutoff_hours: number; timezone: string;
+  hold_minutes: number; cancel_cutoff_hours: number; timezone: string;
   court_id: string; court_name: string; court_sport: string; start_at: string; free_minutes: number;
   is_demo: boolean | null;
 };
@@ -20,10 +20,8 @@ export type ClubDay = {
   id: string; name: string; slug: string; town: string | null; priceFrom: number | null;
   timezone: string; slotMinutes: number; minMinutes: number; maxMinutes: number;
   cancelCutoffHours: number; isDemo: boolean; courtCount: number; sports: string[];
-  /** distinct free start times (ISO), earliest first; from the Courts list summary only the first few */
+  /** distinct free start times (ISO), earliest first */
   starts: string[];
-  /** how many distinct free start times in all; null when only the first is known (summary without first_starts) */
-  startCount?: number | null;
 };
 
 export function clubsFromSlots(rows: DaySlot[]): ClubDay[] {
@@ -39,7 +37,7 @@ export function clubsFromSlots(rows: DaySlot[]): ClubDay[] {
     id: r.club_id, name: r.club_name, slug: r.slug, town: r.town, priceFrom: r.price_from === null ? null : Number(r.price_from),
     timezone: r.timezone, slotMinutes: r.slot_minutes, minMinutes: r.min_minutes, maxMinutes: r.max_minutes,
     cancelCutoffHours: r.cancel_cutoff_hours, isDemo: r.is_demo === true, courtCount: courts.size, sports: r.sports,
-    starts: [...starts].sort((a, b) => Date.parse(a) - Date.parse(b)), startCount: starts.size,
+    starts: [...starts].sort((a, b) => Date.parse(a) - Date.parse(b)),
   }));
   // clubs with something free first, then by earliest free time
   return clubs.sort((a, b) => {

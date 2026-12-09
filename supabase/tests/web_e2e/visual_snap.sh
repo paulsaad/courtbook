@@ -81,7 +81,7 @@ export WEB_URL=http://127.0.0.1:$PORT
 # preview fixtures: Omar (a player with age, level and rules) books Padel 1 two days ahead and posts an open game; Olga is an admin
 DAY=$($PSQL -At -d "$API_DB" -c "select to_char((now() at time zone 'Asia/Beirut')::date + 2, 'YYYY-MM-DD')")
 BOOKING=$($PSQL -At -d "$API_DB" -v ON_ERROR_STOP=1 -c "select set_config('request.jwt.claim.sub', 'e2e00000-0000-4000-8000-000000000005', false)" \
-  -c "select (t_book_at_desk(c.id, ((date '$DAY' + time '18:00') at time zone 'Asia/Beirut'), ((date '$DAY' + time '19:30') at time zone 'Asia/Beirut'), gen_random_uuid()))::text from courts c join clubs k on k.id = c.club_id where k.slug = 'batroun' and c.name = 'Padel 1'" | tail -1)
+  -c "select (book_at_desk(c.id, ((date '$DAY' + time '18:00') at time zone 'Asia/Beirut'), ((date '$DAY' + time '19:30') at time zone 'Asia/Beirut'), gen_random_uuid()))::text from courts c join clubs k on k.id = c.club_id where k.slug = 'batroun' and c.name = 'Padel 1'" | tail -1)
 BOOKING_ID=$($PSQL -At -d "$API_DB" -c "select id from bookings where player_id = 'e2e00000-0000-4000-8000-000000000005' order by created_at desc limit 1")
 MATCH_ID=$($PSQL -At -d "$API_DB" -v ON_ERROR_STOP=1 -c "insert into matches (club_id, sport, organizer_id, start_at, end_at, players_needed, status, join_mode, level_min, level_max, note)
   select id, 'padel', 'e2e00000-0000-4000-8000-000000000005', ((date '$DAY' + time '20:00') at time zone 'Asia/Beirut'), ((date '$DAY' + time '21:30') at time zone 'Asia/Beirut'), 3, 'open', 'open', 3, 5, 'Friendly doubles, all welcome'
@@ -98,16 +98,12 @@ export PREVIEW_IDS="{\"fees\":$([ "$FEES" = 2 ] && echo true || echo false),\"bo
 $PSQL -q -d "$API_DB" -v ON_ERROR_STOP=1 <<SQL >/dev/null || { echo "chat fixtures failed"; exit 2; }
 set session_replication_role = replica;
 insert into match_players (match_id, profile_id, status) values ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'accepted') on conflict do nothing;
--- 0121: every message carries its conversation sequence number (written by a trigger, off in replica mode here):
--- given explicitly, after the match's existing ones, and the conversation head moved with it
-insert into match_messages (match_id, profile_id, body, created_at, seq) values
-  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000005', 'Court is booked for 20:00. Who has balls?', now() - interval '1 day 2 hours', (select coalesce(max(seq), 0) from match_messages where match_id = '$MATCH_ID') + 1),
-  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'I can bring a new can.', now() - interval '1 day 1 hour 50 minutes', (select coalesce(max(seq), 0) from match_messages where match_id = '$MATCH_ID') + 2),
-  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'Is it doubles or singles?', now() - interval '1 day 1 hour 49 minutes', (select coalesce(max(seq), 0) from match_messages where match_id = '$MATCH_ID') + 3),
-  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000005', 'Doubles. One more player and we are full.', now() - interval '40 minutes', (select coalesce(max(seq), 0) from match_messages where match_id = '$MATCH_ID') + 4),
-  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'See you at the desk at 19:50.', now() - interval '12 minutes', (select coalesce(max(seq), 0) from match_messages where match_id = '$MATCH_ID') + 5);
-insert into conversation_heads (match_id, last_seq) select '$MATCH_ID', max(seq) from match_messages where match_id = '$MATCH_ID'
-on conflict (match_id) do update set last_seq = excluded.last_seq;
+insert into match_messages (match_id, profile_id, body, created_at) values
+  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000005', 'Court is booked for 20:00. Who has balls?', now() - interval '1 day 2 hours'),
+  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'I can bring a new can.', now() - interval '1 day 1 hour 50 minutes'),
+  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'Is it doubles or singles?', now() - interval '1 day 1 hour 49 minutes'),
+  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000005', 'Doubles. One more player and we are full.', now() - interval '40 minutes'),
+  ('$MATCH_ID', 'e2e00000-0000-4000-8000-000000000006', 'See you at the desk at 19:50.', now() - interval '12 minutes');
 -- a booking the club made at its desk for Omar with no price on it (four days ahead): the Bookings row and the booking
 -- page must say "Pay at the club" and "Set by the club", never "$0" (Aux, #199)
 insert into bookings (club_id, court_id, player_id, status, source, start_at, end_at, price_usd, fee_usd, created_by)

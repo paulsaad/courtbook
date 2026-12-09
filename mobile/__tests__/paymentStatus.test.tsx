@@ -6,7 +6,7 @@
 jest.setTimeout(20_000);
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
 const mockParams = { current: {} as Record<string, string> };
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/", useLocalSearchParams: () => mockParams.current , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/", useLocalSearchParams: () => mockParams.current }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -15,9 +15,6 @@ import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react
 import { supabase } from "../lib/supabase";
 import Booking from "../app/booking/[id]";
 import { paymentRow } from "../lib/paymentStatus";
-import { supabase as m1Supabase } from "../lib/supabase";
-import { installM1Tables } from "./fixtures/m1Tables";
-installM1Tables(m1Supabase as never, () => "me");
 
 const from = supabase.from as jest.Mock;
 const metrics = { frame: { x: 0, y: 0, width: 360, height: 780 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } };
@@ -179,7 +176,7 @@ describe("booking page at a club that takes payment in the app", () => {
     mockParams.current = { id: "b1" };
     const row = booking();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-    qc.setQueryData(["booking", "b1", "me"], { ...row, club: row.clubs, court: row.courts });   // opened earlier, online (key: booking, id, account)
+    qc.setQueryData(["booking", "b1"], { ...row, club: row.clubs, court: row.courts });   // opened earlier, online
     onlineManager.setOnline(false);
     await render(<SafeAreaProvider initialMetrics={metrics}><QueryClientProvider client={qc}><Booking /></QueryClientProvider></SafeAreaProvider>);
     expect(await screen.findByText("Can't check while offline")).toBeTruthy();

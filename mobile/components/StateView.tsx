@@ -11,7 +11,7 @@ function Mark({ name, tone }: { name: IconName; tone: "calm" | "warn" }) {
     </View>
   );
 }
-import { classify, type Failure } from "../lib/errors";
+import { classify } from "../lib/errors";
 import { useAnnounce } from "../lib/announce";
 
 /** Loading, empty and error states share one layout so every screen handles all three the same way. */
@@ -35,16 +35,8 @@ export function Empty({ title, body, action, onAction }: { title: string; body?:
   );
 }
 
-const KINDS = new Set(["network", "auth", "refused", "unknown"]);
-/** A failure that has already been classified (the game screens pass gameFailure()'s result): use it as it is.
- *  Classifying it again turned "No connection" and every game refusal into "Something went wrong" (WS9, 8 Dec). */
-export function isFailure(x: unknown): x is Failure {
-  const f = x as Partial<Failure> | null;
-  return !!f && typeof f === "object" && !(f instanceof Error) && typeof f.message === "string" && KINDS.has(f.kind as string);
-}
-
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
-  const f = isFailure(error) ? error : classify(error);
+  const f = classify(error);
   const title = f.kind === "network" ? "No connection" : "Couldn't load this";
   useAnnounce(f.message.startsWith(title) ? f.message : `${title}. ${f.message}`);   // read out when it replaces a screen (lib/announce.ts)
   return (

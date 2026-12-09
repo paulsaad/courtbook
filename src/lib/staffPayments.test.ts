@@ -2,14 +2,8 @@ import { describe, expect, it } from "vitest";
 import { paymentsByBooking } from "./staffPayments";
 import { settlement } from "./types";
 
-// M1 (0125): the payment states come from desk_payment_states, never the payments table
-const calls: { fn: string; args: unknown }[] = [];
 const reader = (answer: { data: unknown; error: unknown } | "throw") => ({
-  rpc: async (fn: "desk_payment_states", args: { p_bookings: string[] }) => {
-    calls.push({ fn, args });
-    if (answer === "throw") throw new Error("network");
-    return answer;
-  },
+  from: () => ({ select: () => ({ in: async () => { if (answer === "throw") throw new Error("network"); return answer; } }) }),
 });
 const rows = [{ id: "a", source: "app" as const, status: "confirmed" as const }, { id: "b", source: "app" as const, status: "confirmed" as const }];
 
@@ -18,7 +12,6 @@ describe("staff payment read (review 24 Nov)", () => {
     const out = await paymentsByBooking(reader({ data: [{ booking_id: "a", status: "paid" }], error: null }), rows);
     expect(out.map((r) => r.payments)).toEqual([{ status: "paid" }, null]);
     expect(out.map((r) => settlement(r))).toEqual(["paid_in_app", "at_desk"]);
-    expect(calls.at(-1)).toEqual({ fn: "desk_payment_states", args: { p_bookings: ["a", "b"] } });
   });
   it("a refused read leaves every payment unknown: none is shown as paid", async () => {
     const out = await paymentsByBooking(reader({ data: null, error: { message: "permission denied" } }), rows);
@@ -59,7 +52,7 @@ describe("settlement() for a fee-only payment (M12.1): the court is always taken
     expect(SETTLEMENT_TEXT[s("refund_due")]).toMatch(/MatchSlot is refunding .* nothing for the desk/);
   });
   it("the read keeps the kind", async () => {
-    const reader = { rpc: async () => ({ data: [{ booking_id: "a", status: "paid", kind: "fee_only" }], error: null }) };
+    const reader = { from: () => ({ select: () => ({ in: async () => ({ data: [{ booking_id: "a", status: "paid", kind: "fee_only" }], error: null }) }) }) };
     const out = await paymentsByBooking(reader, [{ id: "a", source: "app" as const, status: "confirmed" as const }]);
     expect(settlement(out[0])).toBe("fee_paid");
   });

@@ -46,7 +46,7 @@ async function holdAndStart(opts = {}) {
   const who = opts.who ?? players[playerN++];
   const p = asUser(who);
   const court = opts.court ?? await newCourt();
-  const { data: h, error } = await p.rpc("t_hold_slot", { p_club: CLUB, p_court: court, p_start: await at(opts.day ?? 3, "10:00"), p_end: await at(opts.day ?? 3, "11:00"), p_token: randomUUID() });
+  const { data: h, error } = await p.rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: await at(opts.day ?? 3, "10:00"), p_end: await at(opts.day ?? 3, "11:00"), p_token: randomUUID() });
   if (error) throw new Error(`hold: ${error.message}`);
   await q("update payments set provider = 'whish' where id = $1", [h[0].payment_id]);
   const { data: a, error: e2 } = await p.rpc("start_payment_attempt", { p_payment: h[0].payment_id, p_request: randomUUID() });
@@ -83,7 +83,7 @@ rep("L1 paid $1: booking confirmed, payment paid, one charge kept (collected, re
   const due = (await dues()).filter((d) => d.provider_ref === ref1);
   rep("L2 the player cancels (before the cutoff): booking cancelled; CourtBook keeps the fee — charge still kept, payment still paid, nothing owed",
     !c.error && await booking(l1) === "cancelled" && fmt(await ledger(l1)) === "kept:-" && await payment(l1) === "paid" && due.length === 0, { e: c.error?.message, l: await ledger(l1) });
-  const tryClub = await staff.rpc("club_cancel_booking", { p_booking: l1.booking, p_club_caused: true });
+  const tryClub = await staff.rpc("cancel_booking", { p_booking: l1.booking, p_club_caused: true });
   rep("L2b ...a later club cancellation of the same (already cancelled) booking changes nothing", fmt(await ledger(l1)) === "kept:-", tryClub.error?.message);
 }
 
@@ -91,7 +91,7 @@ rep("L1 paid $1: booking confirmed, payment paid, one charge kept (collected, re
 const l3 = await holdAndStart({ day: 4 });
 gw.pay(l3.attempt); await settle(l3);
 {
-  const c = await staff.rpc("club_cancel_booking", { p_booking: l3.booking, p_club_caused: true });
+  const c = await staff.rpc("cancel_booking", { p_booking: l3.booking, p_club_caused: true });
   const ref = (await ledger(l3))[0].provider_ref;
   const due = (await dues()).find((d) => d.provider_ref === ref);
   const playerSees = await l3.p.rpc("fee_refunds_due");
@@ -107,7 +107,7 @@ gw.pay(l3.attempt); await settle(l3);
   const court = await newCourt();
   const x = await holdAndStart({ court, day: 5 });
   await q("update bookings set hold_expires_at = now() - interval '1 minute' where id = $1", [x.booking]);
-  const other = await asUser(players[playerN++]).rpc("t_hold_slot", { p_club: CLUB, p_court: court, p_start: await at(5, "10:00"), p_end: await at(5, "11:00"), p_token: randomUUID() });
+  const other = await asUser(players[playerN++]).rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: await at(5, "10:00"), p_end: await at(5, "11:00"), p_token: randomUUID() });
   gw.pay(x.attempt);
   await settle(x);
   rep("L4 paid after the hold ended and another player took the slot: recorded and owed back (not_confirmed); the slot keeps the other player's hold",
@@ -143,13 +143,13 @@ gw.pay(l3.attempt); await settle(l3);
     { wrongAmount: wrongAmount.error?.message, noRef: noRef.error?.message, byStaff: byStaff.error?.message, byPlayer: byPlayer.error?.message });
   // a simulated (never collected) charge cannot be "refunded"
   await q("update clubs set is_demo = true where id = $1", [CLUB]);
-  const sim = await asUser(players[playerN++]).rpc("t_hold_slot", { p_club: CLUB, p_court: await newCourt(), p_start: await at(6, "10:00"), p_end: await at(6, "11:00"), p_token: randomUUID() });
+  const sim = await asUser(players[playerN++]).rpc("hold_slot", { p_club: CLUB, p_court: await newCourt(), p_start: await at(6, "10:00"), p_end: await at(6, "11:00"), p_token: randomUUID() });
   let simRefund = { error: { message: "no hold" } };
   if (!sim.error) {
     const sp = sim.data[0].payment_id;
     const sa = await asUser(players[playerN - 1]).rpc("start_payment_attempt", { p_payment: sp, p_request: randomUUID() });
     await service.rpc("record_attempt_result", { p_attempt: sa.data[0].attempt_id, p_result: "succeeded", p_provider_ref: `SIM-${randomUUID()}`, p_amount: 1, p_currency: "USD" });
-    await staff.rpc("club_cancel_booking", { p_booking: sim.data[0].booking_id, p_club_caused: true });
+    await staff.rpc("cancel_booking", { p_booking: sim.data[0].booking_id, p_club_caused: true });
     const sid = await one("select id from fee_charges where payment_id = $1", [sp]);
     simRefund = await admin.rpc("complete_fee_refund", { p_charge: sid, p_amount: 1, p_method: "provider_portal", p_reference: "RF-SIM" });
   }
@@ -183,7 +183,7 @@ gw.pay(l3.attempt); await settle(l3);
   // a refund outstanding for this player (club cancellation), and a hold whose money is still on its way
   const owed = await holdAndStart({ day: 7 });
   gw.pay(owed.attempt); await settle(owed);
-  await staff.rpc("club_cancel_booking", { p_booking: owed.booking, p_club_caused: true });
+  await staff.rpc("cancel_booking", { p_booking: owed.booking, p_club_caused: true });
   const coming = await holdAndStart({ who: owed.who, day: 8 });   // (a new hold of the same player)
   const ownedRef = (await ledger(owed))[0].provider_ref;
   // the account is deleted the way the pipeline does it: request, data step, the sign-in removed, finish

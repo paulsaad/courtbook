@@ -142,7 +142,7 @@ export function ChoiceRow({ title, detail, selected, onPress, disabled, testID }
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ checked: selected, disabled }}   // a radio announces "checked" (a11y audit, 7 Dec); "selected" is not read for radios
+      accessibilityState={{ selected, disabled }}
       accessibilityLabel={detail ? `${title}, ${detail}` : title}
       disabled={disabled}
       onPress={onPress}

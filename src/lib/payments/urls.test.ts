@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attemptReturnUrl, isUuid, paymentSiteOrigin, providerCallbackUrl } from "./urls";
-import { isAllowedPaymentPage } from "../paymentPage";
+import { attemptReturnUrl, isSafeRedirect, isUuid, paymentSiteOrigin, providerCallbackUrl } from "./urls";
 
 /** M12.1 review: provider URLs come from configuration only, never from the incoming request. */
 describe("payment site origin (PAYMENT_SITE_URL)", () => {
@@ -24,11 +23,9 @@ describe("URLs given to a provider", () => {
     expect(providerCallbackUrl("https://courtbook.example", "whish")).toBe("https://courtbook.example/api/pay/callback/whish");
     expect(() => providerCallbackUrl("https://courtbook.example", "whish/../x")).toThrow();
   });
-  it("a player is sent only to an https payment page on an authorised host (A2: was any https host)", () => {
-    expect(isAllowedPaymentPage("https://pay.example/session/1", ["pay.example"])).toBe(true);
-    expect(isAllowedPaymentPage("https://pay.example/session/1", [])).toBe(false);
-    expect(isAllowedPaymentPage("https://other.example/session/1", ["pay.example"])).toBe(false);
-    for (const u of ["http://pay.example", "javascript:alert(1)", "https://u:p@pay.example", "not a url"]) expect(isAllowedPaymentPage(u, ["pay.example"])).toBe(false);
+  it("a player is sent only to an https payment page", () => {
+    expect(isSafeRedirect("https://pay.example/session/1")).toBe(true);
+    for (const u of ["http://pay.example", "javascript:alert(1)", "https://u:p@pay.example", "not a url"]) expect(isSafeRedirect(u)).toBe(false);
   });
   it("ids are checked as UUIDs", () => {
     expect(isUuid(A)).toBe(true);

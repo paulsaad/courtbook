@@ -3,11 +3,6 @@
  * on return. It is reserved only for the account that chose it: if the session ended there and another account signed
  * in, nothing is reserved on return (Reserve asks again). Same account: reserved, exactly that selection.
  */
-// P0 (0130): the authoritative quote read at the tap says what was shown (its own tests: reserveDetails, priceAcceptance)
-jest.mock("../lib/quote", () => ({ ...jest.requireActual("../lib/quote"),
-  fetchQuote: async (court: string, s: Date, e: Date) => ({ kind: "ok", quote: { v: 1, court_id: court, start_at: s.toISOString(), end_at: e.toISOString(), payment_mode: "at_desk", currency: "USD", court_price: 20, platform_fee: 0, online_amount: 0, at_club_amount: 20, total: 20 } }),
-  matchesShown: () => true }));
-jest.mock("../lib/paymentState", () => ({ ...jest.requireActual("../lib/paymentState"), paymentBlock: async () => ({ kind: "clear" }) }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 const mockFocus: { current: (() => void) | null } = { current: null };
 const mockAt = new Date(Date.UTC(2030, 0, 15, 9, 0)).toISOString();   // 11:00 in Beirut
@@ -40,16 +35,6 @@ jest.mock("../lib/queries", () => {
   return {
     ...actual,
     useDaySlots: () => ({
-      isPending: false, isError: false, isSuccess: true, isFetching: false, isRefetching: false, dataUpdatedAt: mockCourts.tick, refetch: jest.fn(),
-      data: mockCourts.list.map(([id, name]) => ({
-        club_id: "c1", club_name: "Test Club", slug: "test", town: null, district: null, price_from: 20, sports: ["padel", "tennis"],
-        slot_minutes: 30, min_minutes: 60, max_minutes: 120, service_fee_usd: 0, hold_minutes: 10,
-        cancel_cutoff_hours: 6, timezone: "Asia/Beirut", court_id: id, court_name: name, court_sport: name.startsWith("Padel") ? "padel" : "tennis",
-        start_at: mockAt, free_minutes: mockCourts.free[id] ?? 120, is_demo: false,
-      })),
-    }),
-    // the club page reads one club's slots (useClubDaySlots, 7 Dec); same answer
-    useClubDaySlots: () => ({
       isPending: false, isError: false, isSuccess: true, isFetching: false, isRefetching: false, dataUpdatedAt: mockCourts.tick, refetch: jest.fn(),
       data: mockCourts.list.map(([id, name]) => ({
         club_id: "c1", club_name: "Test Club", slug: "test", town: null, district: null, price_from: 20, sports: ["padel", "tennis"],

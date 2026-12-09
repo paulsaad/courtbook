@@ -1,10 +1,10 @@
 import { BUNDLE_ID } from "../lib/variant";
 import { NOT_CONFIRMED_NOTE as SHARED_NOT_CONFIRMED } from "@shared/checkoutTerms";
 import { variantFromAppId } from "../lib/variant";
-import { CHECKING_MESSAGE, NOT_CONFIRMED_NOTE, UNEXPECTED_REFUSAL, FEE_REFUNDED, REFUND_DUE_CANCELLED } from "../lib/feePayment";
+import { CHECKING_MESSAGE, NOT_CONFIRMED_NOTE, UNEXPECTED_REFUSAL } from "../lib/feePayment";
 import {
   FEE_TERMS, PAYMENT_SERVER, PAYMENT_SERVER_BY_APP, afterReserve, feeCancelNote, feeLine, keepKeyAfterStart, keepKeyAfterStatus, payView, paymentConfig,
-  readStart, readStatus, reservableInApp, safePaymentPage, startProblem, UNSAFE_PAGE, HOLD_ENDED_UNCERTAIN, releaseOutcome, type PaymentStatus } from "../lib/feePayment";
+  readStart, readStatus, reservableInApp, safePaymentPage, startProblem, HOLD_ENDED_UNCERTAIN, releaseOutcome, type PaymentStatus } from "../lib/feePayment";
 import { PayController, paymentStorageKey, type PayDeps } from "../lib/payController";
 import { HELD_LABEL, reserveButton } from "../lib/reserveButton";
 // Node's own modules (Jest runs in Node; the app's type settings have no Node types).
@@ -86,15 +86,8 @@ describe("the reserve button with fee payments", () => {
 describe("B2/B3: reading the server's answers — a redirect is never proof, unknown is never a result", () => {
   it("start answers", () => {
     expect(readStart(200, { redirect: "https://pay.example/s/1" })).toEqual({ kind: "redirect", url: "https://pay.example/s/1" });
-    expect(readStart(200, { redirect: "http://pay.example/s/1" })).toEqual({ kind: "unsafe-page" });      // never opened
-    expect(readStart(200, { redirect: "javascript:alert(1)" })).toEqual({ kind: "unsafe-page" });
-    // WS1: a host not authorised for this build, or no host configured: not opened, and NOT the end of the attempt
-    expect(readStart(200, { redirect: "https://evil.example/s/1" })).toEqual({ kind: "unsafe-page" });
-    expect(readStart(200, { redirect: "https://pay.example/s/1" }, [])).toEqual({ kind: "unsafe-page" });
-    expect(readStart(200, { redirect: 42 })).toEqual({ kind: "unsafe-page" });
-    expect(keepKeyAfterStart({ kind: "unsafe-page" })).toBe(true);
-    expect(startProblem({ kind: "unsafe-page" }, true)).toBe(UNSAFE_PAGE);
-    expect(UNSAFE_PAGE).not.toMatch(/not charged|nothing was charged|refund/i);
+    expect(readStart(200, { redirect: "http://pay.example/s/1" })).toEqual({ kind: "unknown" });          // never opened
+    expect(readStart(200, { redirect: "javascript:alert(1)" })).toEqual({ kind: "unknown" });
     expect(readStart(200, { attempt: "a", outcome: "confirmed" })).toEqual({ kind: "finished", outcome: "confirmed" });
     expect(readStart(200, { attempt: "a", state: "failed" })).toEqual({ kind: "ended", state: "failed" });
     expect(readStart(409, { error: "hold_expired", final: true })).toEqual({ kind: "refused", error: "hold_expired", final: true });
@@ -114,7 +107,7 @@ describe("B2/B3: reading the server's answers — a redirect is never proof, unk
   });
   it("only https payment pages, no credentials in them", () => {
     expect(safePaymentPage("https://pay.example/x?y=1")).toBe(true);
-    for (const u of ["http://pay.example", "https://u:p@pay.example", "courtbook://x", "", 3, null, `https://x/${"a".repeat(3000)}`, "https://evil.example/x"]) expect(safePaymentPage(u)).toBe(false);
+    for (const u of ["http://pay.example", "https://u:p@pay.example", "courtbook://x", "", 3, null, `https://x/${"a".repeat(3000)}`]) expect(safePaymentPage(u)).toBe(false);
   });
 });
 
@@ -393,21 +386,6 @@ describe("B1: what the payment screen says", () => {
     expect(payView(status({ state: "refund_due" }), o).message).toMatch(/refunded/);
     expect(payView(null, o).title).toMatch(/Checking/);
   });
-  it("§2 (P-13, local database): refund due on a CANCELLED booking says it was cancelled, not that the payment came late", () => {
-    const v = payView(status({ state: "refund_due", bookingStatus: "cancelled" }), o);
-    expect(v.title).toBe("Booking cancelled, refund due");
-    expect(v.message).toBe(REFUND_DUE_CANCELLED);
-    expect(v.message).not.toMatch(/arrived after/);
-    expect(payView(status({ state: "refund_due", bookingStatus: "expired" }), o).message).toMatch(/arrived after/);   // a late payment still says so
-  });
-  it("§2 (P-14, local database): a refund that was recorded says 'refunded', never 'if you were charged… will be refunded'", () => {
-    for (const st of ["hold_expired", "cancelled"] as const) {
-      const v = payView(status({ state: st, paymentStatus: "refunded" }), o);
-      expect(v.message).toBe(FEE_REFUNDED);
-      expect(`${v.title} ${v.message}`).not.toMatch(/will be refunded|refund due/i);
-    }
-    expect(payView(status({ state: "cancelled", paymentStatus: "paid" }), o).message).toBeNull();   // unchanged otherwise
-  });
   it("'Court booked' only for confirmed", () => {
     for (const s of ["awaiting_payment", "payment_open", "checking", "hold_expired", "refund_due", "cancelled"] as const)
       expect(payView(status({ state: s }), o).title).not.toMatch(/booked/i);
@@ -498,7 +476,7 @@ describe("0109 (M12 review M1/M2)", () => {
 
 describe("0109 (M12 review S3): an attempt that ended", () => {
   it("expired (possibly CourtBook's own timeout) never says nothing was charged; failed (the provider refused) does", () => {
-    expect(startProblem({ kind: "ended", state: "expired" }, true)).toBe("That payment page expired. If you were charged, the fee is recorded as owed to you and MatchSlot refunds it.");
+    expect(startProblem({ kind: "ended", state: "expired" }, true)).toBe("That payment page expired. If you were charged, the fee will be refunded.");
     expect(startProblem({ kind: "ended", state: "expired" }, true)).not.toMatch(/Nothing was charged/);
     expect(startProblem({ kind: "ended", state: "failed" }, true)).toMatch(/Nothing was charged/);
   });
@@ -559,52 +537,11 @@ describe("payment wording (review 3 Dec, round 4): claims only what the server's
     const v = payView({ state: "checking" } as never, { holdLeftMs: null, online: true, busy: false });
     expect(v.message).toBe(CHECKING_MESSAGE);
     expect(v.message).not.toMatch(/won't be charged twice|cannot be charged twice|never be charged twice/i);
-    expect(v.message).toMatch(/owed to you/);   // recorded, not promised as done (overnight 7→8 Dec)
+    expect(v.message).toMatch(/refunded/);
     expect(v.message).toMatch(/Don't pay again/);
   });
   it("no wording anywhere in the payment texts promises that duplicate charges cannot happen", () => {
     const src = require("fs").readFileSync(require("path").join(__dirname, "../lib/feePayment.ts"), "utf8");
     expect(src).not.toMatch(/won't be charged twice|charged twice is impossible|never charged twice/i);
-  });
-});
-
-describe("WS1 (7 Dec): never a second attempt while an earlier attempt of the same payment is unknown", () => {
-  const { payView: view, EARLIER_ATTEMPT_UNKNOWN: words } = jest.requireActual("../lib/feePayment") as typeof import("../lib/feePayment");
-  const base = { state: "awaiting_payment", bookingStatus: "pending", paymentStatus: "pending", holdExpiresAt: null, attemptsLeft: 2, refundsDue: 0 } as const;
-  it("CourtBook timed out attempt 1 (not 'no fee taken') with the hold still waiting: Check payment, no Pay", () => {
-    const v = view({ ...base, attempt: { status: "expired", outcome: null, attemptNo: 1 }, noFeeTaken: false } as never, { holdLeftMs: 300_000, online: true, busy: false });
-    expect(v).toMatchObject({ title: "Checking your earlier payment", primary: "check", message: words });
-    expect(v.message).not.toMatch(/automatic/i);
-  });
-  it("the provider itself said attempt 1 failed (no fee taken): Pay is offered again", () => {
-    const v = view({ ...base, attempt: { status: "failed", outcome: null, attemptNo: 1 }, noFeeTaken: true } as never, { holdLeftMs: 300_000, online: true, busy: false });
-    expect(v).toMatchObject({ primary: "pay" });
-  });
-});
-
-describe("P0-A (overnight 7→8 Dec, Main's 0132 #357): a timed-out attempt reads 'checking'; the hold's end is said too", () => {
-  const opts = (holdLeftMs: number | null) => ({ holdLeftMs, online: true, busy: false });
-  it("hold live: 'Checking your payment', Check only, never Pay", () => {
-    const v = payView(status({ state: "checking", bookingStatus: "pending" }), opts(300_000));
-    expect([v.title, v.primary]).toEqual(["Checking your payment", "check"]);
-  });
-  it("the server says the booking expired: the court was released AND the payment is unknown; Check stays", () => {
-    const v = payView(status({ state: "checking", bookingStatus: "expired", noFeeTaken: false }), opts(null));
-    expect([v.title, v.primary]).toEqual(["Hold ended, payment not confirmed yet", "check"]);
-    expect(v.message).toMatch(/court was released/);
-    expect(v.message).not.toMatch(/automatic/i);
-  });
-  it("the hold time has passed though the booking still reads pending (before the sweep): the same", () => {
-    expect(payView(status({ state: "checking", bookingStatus: "pending" }), opts(0)).title).toBe("Hold ended, payment not confirmed yet");
-  });
-  it("no wording promises a refund as done or automatic", () => {
-    expect(CHECKING_MESSAGE).not.toMatch(/will be refunded|automatic/i);
-  });
-});
-
-describe("R7 (overnight 7→8 Dec): a contradictory status never offers Pay", () => {
-  it("'awaiting_payment' while the latest attempt SUCCEEDED (a racing read on the website) → Check, never Pay", () => {
-    const v = payView(status({ state: "awaiting_payment", attempt: { status: "succeeded", outcome: "confirmed", attemptNo: 1 } as never, noFeeTaken: false }), { holdLeftMs: 300_000, online: true, busy: false });
-    expect([v.title, v.primary]).toEqual(["Checking your payment", "check"]);
   });
 });

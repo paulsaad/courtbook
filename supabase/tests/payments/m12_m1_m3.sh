@@ -13,8 +13,6 @@ for f in $(ls supabase/migrations/*.sql | sort); do
   [ -n "${CONTROL:-}" ] && [[ "$(basename "$f")" == 0109_* ]] && { echo "CONTROL: skipping $f"; continue; }
   $PSQL -q -d $DB -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null || { echo "MIGRATION FAILED: $f"; exit 2; }
 done
-$PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/tests/fixtures/legacy_shims.sql >/dev/null || exit 2   # WS9: the accepted-price test shims
-[ "${LEGACY_CLOSED:-}" = 1 ] && { $PSQL -q -d $DB -c "update app_settings set value = 'refused' where key = 'legacy_booking'" >/dev/null || exit 2; }
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/seed.sql >/dev/null || exit 2
 sudo -u postgres env PG_MODULE="${PG_MODULE:-/tmp/pgdeps/node_modules}" DB="postgresql:///$DB?host=/var/run/postgresql" \
   node supabase/tests/payments/m12_m1_m3.mjs > /tmp/m12_m1_m3.out 2>&1; rc=$?

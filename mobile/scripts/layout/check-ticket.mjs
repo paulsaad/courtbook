@@ -56,16 +56,6 @@ for (const c of cases) for (const [s, e] of times) {
       const b = booking(s, e);
       return route.fulfill({ json: (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object") ? b : [b] });
     }
-    // 0.8.0 (M1, CONTRACT-080 §1): the booking screen reads the player's own booking through my_booking (a flat row
-    // with its owner); no payment record = paid at the club
-    if (url.includes("/rest/v1/rpc/my_booking_payment")) return route.fulfill({ json: [] });
-    if (url.includes("/rest/v1/rpc/my_booking")) {
-      const b = booking(s, e);
-      return route.fulfill({ json: [{ id: b.id, player_id: user.id, club_id: "c1", status: b.status, start_at: b.start_at, end_at: b.end_at,
-        hold_expires_at: null, price_usd: b.price_usd, fee_usd: b.fee_usd, club_name: b.clubs.name, club_slug: b.clubs.slug,
-        club_timezone: b.clubs.timezone, club_cancel_cutoff_hours: b.clubs.cancel_cutoff_hours, club_location_url: b.clubs.location_url,
-        club_payment_mode: b.clubs.payment_mode, club_lat: null, club_lng: null, court_name: b.courts.name, court_sport: b.courts.sport }] });
-    }
     if (url.includes("/auth/v1/user")) return route.fulfill({ json: user });
     return route.fulfill({ json: [] });
   });
@@ -75,15 +65,15 @@ for (const c of cases) for (const [s, e] of times) {
   const start = await page.getByTestId("ticket-start").boundingBox();
   const end = await page.getByTestId("ticket-end").boundingBox();
   const mark = await page.getByTestId("ticket-mark").boundingBox();
-  const perf = await page.getByTestId("ticket-separator").boundingBox();
+  const perf = await page.getByTestId("ticket-perforation").boundingBox();
   const endText = await page.getByTestId("ticket-end").innerText();
-  // Clear of the marking, of each other, of the screen edge, and wholly above the red separator line.
+  // Clear of the marking, of each other, of the screen edge, and wholly above the perforation.
   const ok = !overlap(end, mark) && !overlap(start, mark) && !overlap(start, end) && end.x + end.width <= c.w &&
     end.y + end.height <= perf.y + 0.5 && end.x + end.width <= mark.x - 8;
   const wrapped = end.y >= start.y + start.height - 2;
   const file = `${process.env.SHOTS ?? "/tmp"}/ticket-${c.w}-${c.scale}-${s.replace(":", "")}.png`;
   await page.screenshot({ path: file, clip: { x: 0, y: 0, width: c.w, height: Math.min(c.h, mark.y + mark.height + 120) } });
-  console.log(`${c.name}, ${endText}: ${ok ? "OK" : "OVERLAP"}${wrapped ? " (end time on its own line)" : " (end time beside the start)"}; end bottom ${Math.round(end.y + end.height)} vs separator ${Math.round(perf.y)}, end right ${Math.round(end.x + end.width)} vs marking ${Math.round(mark.x)}`);
+  console.log(`${c.name}, ${endText}: ${ok ? "OK" : "OVERLAP"}${wrapped ? " (end time on its own line)" : " (end time beside the start)"}; end bottom ${Math.round(end.y + end.height)} vs perforation ${Math.round(perf.y)}, end right ${Math.round(end.x + end.width)} vs marking ${Math.round(mark.x)}`);
   if (!ok) failures++;
   await ctx.close();
 }

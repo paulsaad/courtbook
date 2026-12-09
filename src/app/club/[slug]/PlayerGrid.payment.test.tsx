@@ -7,15 +7,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { formatInTimeZone } from "date-fns-tz";
-import { testQuote } from "@/test/quote";
-
-let MODE = "at_desk";   // what booking_quote says (0130): the panel shows the quote, not the page's club row
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    rpc: async (fn: string, args: Record<string, unknown>) => (fn === "booking_quote" ? { data: testQuote(args, MODE), error: null } : { data: 20, error: null }),   // $20 for the hour
+    rpc: async () => ({ data: 20, error: null }),   // the court price quote: $20 for the hour
     from: () => { const b: Record<string, unknown> = {}; for (const m of ["select", "eq", "in", "gte", "lt", "gt", "order", "or", "not"]) b[m] = () => b; b.then = (r: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(r); return b; },
   }),
 }));
@@ -32,7 +29,6 @@ const club = (payment_mode: string) => ({
 const COURTS = [{ id: "k1", club_id: "c1", name: "Court 1", sport: "padel", active: true, sort: 1 }] as never;
 
 async function panel(mode: string) {
-  MODE = mode;
   render(<PlayerGrid signedIn club={club(mode)} courts={COURTS} occ={[]} occError={false} date={tomorrow} hold={null}
     preselect={{ date: tomorrow, time: "10:00", courtId: "k1", minutes: 60 }} sportNames={{ padel: "Padel" }} />);
   const dialog = screen.getByRole("dialog");

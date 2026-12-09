@@ -2,13 +2,12 @@
 /** The Courts page's booking sheet says a demo (simulated) club charges no real money; a desk club never shows it. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { testQuote } from "@/test/quote";
 
 let MODE = "simulated";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    rpc: async (fn: string, args: Record<string, unknown>) => (fn === "booking_quote" ? { data: testQuote(args, MODE), error: null } : { data: 20, error: null }),
+    rpc: async () => ({ data: 20, error: null }),
     from: () => { const b: Record<string, unknown> = {}; for (const m of ["select", "eq"]) b[m] = () => b; b.single = async () => ({ data: { payment_mode: MODE }, error: null }); return b; },
   }),
 }));

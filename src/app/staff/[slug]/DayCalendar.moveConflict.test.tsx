@@ -47,12 +47,6 @@ vi.mock("@/lib/supabase/client", () => ({
       if (fn === "quote_move") return { data: { current: 30, new: 30, kind: "same" }, error: null };
       if (fn === "move_booking_priced") { db.moves.push(args); return db.moveAnswers.shift() ?? { data: { price: 30, kind: "same" }, error: null }; }
       if (fn === "club_booking_contacts") return { data: [], error: null };
-      // M1 (0125): the day read, the booking read again and the landed check go through the desk functions
-      if (fn === "desk_bookings") { db.dayReads++; return { data: db.day, error: null }; }
-      if (fn === "desk_booking") {
-        if (db.currentFails) return { data: null, error: { message: "TypeError: Failed to fetch" } };
-        return { data: db.current ? [db.current] : [], error: null };
-      }
       return { data: [], error: null };
     },
     auth: { getUser: async () => ({ data: { user: { id: "staff-maya" } } }) },

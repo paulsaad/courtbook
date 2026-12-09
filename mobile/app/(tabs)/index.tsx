@@ -1,12 +1,10 @@
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { usePullRefresh } from "../../lib/pullRefresh";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { formatInTimeZone } from "date-fns-tz";
 import { hhmm, todayIn } from "@shared/time";
 import { Text } from "../../components/Text";
 import { HomeBrand } from "../../components/Brand";
-import { HomeHeaderIcons } from "../../components/ActivityBell";
 import { Chip } from "../../components/Chip";
 import { Icon } from "../../components/Icon";
 import { SportMark } from "../../components/SportMark";
@@ -16,8 +14,7 @@ import { PendingReservationBanner } from "../../components/PendingReservation";
 import { AreasQuestionCard, YourClubsRow } from "../../components/HomeExtras";
 import { useSession } from "../../lib/session";
 import { splitAgenda, useAgenda } from "../../lib/bookings";
-import { BEIRUT } from "../../lib/queries";
-import { freeToday, useHomeDirectory } from "../../lib/clubDirectory";
+import { BEIRUT, useDaySlots } from "../../lib/queries";
 
 import { usePlayingPrefs } from "../../lib/playing";
 import { useAreas, useOpenGames } from "../../lib/games";
@@ -121,36 +118,37 @@ export default function Home() {
   const insets = useSafeAreaInsets(); // no header on Home: the brand row is the top of the screen
   const userId = session.status === "signed-in" ? session.session.user.id : null;
   const today = todayIn(BEIRUT);
-  const slots = useHomeDirectory();   // one light row per club (not every club's slots: perf 7 Dec)
+  const slots = useDaySlots(today, null);
   const agenda = useAgenda(!!userId);
   // Shared with the sections below (the same cached queries), so pull-to-refresh renews them too.
   const games = useOpenGames(DEFAULT_FILTERS, { signedIn: !!userId });
   const prefs = usePlayingPrefs(userId);
 
-  const summary = freeToday(slots.data, today, BEIRUT);
-  const sports = summary.sports;
-  const clubsToday = summary.clubs;
+  const sports = [...new Set((slots.data ?? []).map((r) => r.court_sport))];
+  const clubsToday = new Set((slots.data ?? []).map((r) => r.club_id)).size;
   const next = agenda.data ? splitAgenda(agenda.data.filter((r) => r.kind === "booking" && r.status === "confirmed")).upcoming[0] : undefined;
 
-  // the spinner shows for a pull only, not for the reads Home makes by itself (lib/pullRefresh.ts)
-  const pull = usePullRefresh(() => [slots.refetch(), ...(userId ? [agenda.refetch(), games.refetch(), prefs.refetch()] : [])]);
+  const refreshing = slots.isRefetching || agenda.isRefetching || games.isRefetching || prefs.isRefetching;
+  const refresh = () => {
+    void slots.refetch();
+    if (userId) { void agenda.refetch(); void games.refetch(); void prefs.refetch(); }
+  };
 
   return (
     <ScrollView
       testID="home-scroll"
       style={styles.page}
       contentContainerStyle={[styles.content, { paddingTop: insets.top + space.md }]}
-      refreshControl={<RefreshControl {...pull} tintColor={color.cedar} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={color.cedar} />}
     >
-      {/* Bell and Messages in the brand's top-right corner (device test 5 Dec): no row of their own */}
-      <HomeBrand actions={userId ? <HomeHeaderIcons /> : undefined} />
+      <HomeBrand />
       <PendingReservationBanner />
 
       <View style={styles.bookCard}>
         <Text style={styles.bookTitle} accessibilityRole="header">Book a court</Text>
         <Text style={styles.bookSub}>
           {slots.isSuccess
-            ? clubsToday > 0 ? `Free times today at ${summary.capped ? `${clubsToday}+` : clubsToday} ${clubsToday === 1 && !summary.capped ? "club" : "clubs"}` : "Nothing free today. See the coming days."
+            ? clubsToday > 0 ? `Free times today at ${clubsToday} ${clubsToday === 1 ? "club" : "clubs"}` : "Nothing free today. See the coming days."
             : "Free times, today and the coming days"}
         </Text>
         {sports.length > 0 && (

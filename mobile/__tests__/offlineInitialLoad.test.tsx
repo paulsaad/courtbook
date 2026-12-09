@@ -6,7 +6,7 @@
 jest.setTimeout(20_000);
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { getUser: jest.fn(), onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
 const mockParams = { current: {} as Record<string, string> };
-jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/", useLocalSearchParams: () => mockParams.current , useFocusEffect: (cb: () => (() => void) | void) => jest.requireActual("react").useEffect(cb, [cb]) }));
+jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn(), dismissTo: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/", useLocalSearchParams: () => mockParams.current }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}), notificationAsync: jest.fn(async () => {}), NotificationFeedbackType: { Success: "success" } }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
 jest.mock("../lib/gameActions", () => ({ ...jest.requireActual("../lib/gameActions"), GAME_WRITES_AVAILABLE: true }));
@@ -22,7 +22,6 @@ import Activity from "../app/activity";
 import Chat from "../app/chat/[id]";
 import PostGame from "../app/games/post";
 import EditGame from "../app/games/edit";
-import { installM1Tables } from "./fixtures/m1Tables";
 
 const rpc = supabase.rpc as jest.Mock;
 const from = supabase.from as jest.Mock;
@@ -41,7 +40,6 @@ function emptyServer(tables: Record<string, () => Answer> = {}) {
     chain.then = (ok: (v: unknown) => unknown, no?: (e: unknown) => unknown) => Promise.resolve(answer()).then(ok, no);
     return chain;
   });
-  installM1Tables(supabase as never);   // M1: my_booking and my_postable_bookings answered from these tables
 }
 /** Post a game's two reads: one club with an active padel court, one upcoming booking there without a game. */
 const CLUB_ROW = { id: "c1", name: "Batroun Padel Club", timezone: "Asia/Beirut", open_time: "08:00:00", close_time: "23:00:00", slot_minutes: 30, town: { name_en: "Batroun" }, courts: [{ sport: "padel", active: true }] };
@@ -65,7 +63,7 @@ const CASES: Case[] = [
   { name: "Bookings", Screen: Bookings, offline: "Connect to the internet to see your bookings.", spinner: "Loading your bookings",
     read: () => expect(rpc).toHaveBeenCalledWith("my_agenda"), ready: () => screen.findByText("No upcoming bookings or games") },
   { name: "Booking detail", Screen: Booking, params: { id: "b1" }, offline: "Connect to the internet to see this booking.", spinner: "Loading your booking",
-    read: () => expect(from).toHaveBeenCalledWith("bookings"), ready: () => screen.findByText("This booking isn't in your account") },
+    read: () => expect(from).toHaveBeenCalledWith("bookings"), ready: () => screen.findByText("Booking not found") },
   { name: "Activity", Screen: Activity, offline: "Connect to the internet to see your activity.", spinner: "Loading activity",
     read: () => expect(from).toHaveBeenCalledWith("notifications"), ready: () => screen.findByText("Nothing here yet") },
   { name: "Match chat", Screen: Chat, params: { id: "m1" }, offline: "Connect to the internet to see the chat.", spinner: "Loading the chat",

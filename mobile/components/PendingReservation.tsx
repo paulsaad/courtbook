@@ -1,4 +1,3 @@
-import { money } from "../lib/queries";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { router } from "expo-router";
@@ -71,13 +70,6 @@ export function foundTitle(status: string): { title: string; ok: boolean } {
   }
 }
 
-/** Why nothing was booked. P0: a price change is said with the new amount; the club screen asks to accept it. */
-export function notBookedText(o: { kind: "not-booked"; message: string } | { kind: "price-changed"; now: { total: number } }): string {
-  return o.kind === "price-changed"
-    ? `The price changed to ${money(o.now.total)} in all before anything was booked. Nothing was booked. Open the club to check the new price.`
-    : o.message;
-}
-
 export function PendingReservationBanner({ style }: { style?: object }) {
   const store = reservations();
   const s = useSyncExternalStore(store.subscribe, store.getState);
@@ -85,7 +77,7 @@ export function PendingReservationBanner({ style }: { style?: object }) {
   const outcome = s.outcome && s.outcome.userId === s.userId ? s.outcome : null;
   // A booking's outcome must be heard by screen-reader users, who may be elsewhere on the screen (lib/announce.ts).
   useAnnounce(mine ? (s.phase === "sending" ? null : `Booking not confirmed yet. ${s.note ?? ""}`.trim())
-    : outcome ? (outcome.kind === "booked" ? `${foundTitle(outcome.status).title}. ${describe(outcome.sel)}` : `Booking not made. ${notBookedText(outcome)}`)
+    : outcome ? (outcome.kind === "booked" ? `${foundTitle(outcome.status).title}. ${describe(outcome.sel)}` : `Booking not made. ${outcome.message}`)
     : null);
 
   if (mine) {
@@ -127,7 +119,7 @@ export function PendingReservationBanner({ style }: { style?: object }) {
         <Close onPress={() => store.acknowledge()} />
       </View>
       <Text variant="strong">{describe(o.sel)}</Text>
-      <Text variant="secondary">{notBookedText(o)}</Text>
+      <Text variant="secondary">{o.message}</Text>
     </View>
   );
 }

@@ -9,11 +9,10 @@ checks(item, ok, detail) as (
   select 'every new function exists', bool_and(to_regprocedure(sig) is not null), coalesce(string_agg(name, ',') filter (where to_regprocedure(sig) is null), '') from fn
   union all select 'new tables exist with row-level security on',
     (select bool_and(c.relrowsecurity) from pg_class c where c.oid in ('deletion_worker'::regclass, 'club_favourites'::regclass, 'player_areas'::regclass, 'player_prefs'::regclass)), ''
-  -- 8 Dec: 0121 §G deliberately keeps the lock-out off five server-only tables (written by server functions on others' behalf); the list matches it
-  union all select 'the account lock-out trigger is on every public table except account_deletions, deletion_worker and the server-only tables 0121 §G exempts',
-    not exists (select 1 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p') and c.relname not in ('account_deletions', 'deletion_worker', 'notice_outbox', 'notice_failures', 'conversation_reads', 'conversation_heads', 'notice_admin_actions')
+  union all select 'the account lock-out trigger is on every public table except account_deletions and deletion_worker',
+    not exists (select 1 from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p') and c.relname not in ('account_deletions', 'deletion_worker')
       and not exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'closed_account_lockout')),
-    coalesce((select string_agg(c.relname, ',') from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p') and c.relname not in ('account_deletions', 'deletion_worker', 'notice_outbox', 'notice_failures', 'conversation_reads', 'conversation_heads', 'notice_admin_actions')
+    coalesce((select string_agg(c.relname, ',') from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r','p') and c.relname not in ('account_deletions', 'deletion_worker')
       and not exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'closed_account_lockout')), '')
   union all select 'players cannot record worker runs or promote requests; visitors cannot move or quote',
     not has_function_privilege('authenticated', 'record_deletion_worker_run(jsonb)', 'execute')

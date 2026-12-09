@@ -59,17 +59,12 @@ function SportEditor({ row, onDone, onUncertain }: { row: SportRow; onDone: () =
       <label className="text-xs text-muted">English name
         <input className="mt-1 w-full rounded-xl border border-grid px-3 py-2 text-base text-ink" required value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
       </label>
-      <fieldset className="flex flex-col gap-2 rounded-xl border border-grid p-3">
-        <legend className="px-1 text-xs font-semibold uppercase tracking-[0.06em] text-muted">Advanced</legend>
-        <div className="text-xs text-muted">Code (permanent)<div className="mt-1 font-mono text-sm text-ink" data-testid="sport-code">{row.code}</div></div>
-        {codeLabel(row.code) !== row.name_en && <p className="text-xs text-muted">Some screens may say &quot;{codeLabel(row.code)}&quot;.</p>}
-        <label className="text-xs text-muted">Arabic name (optional)
-          <input dir="rtl" className="mt-1 w-full rounded-xl border border-grid px-3 py-2 text-base text-ink" value={nameAr} onChange={(e) => setNameAr(e.target.value)} />
-        </label>
-        <label className="text-xs text-muted">Other names players may search for, separated by commas
-          <input className="mt-1 w-full rounded-xl border border-grid px-3 py-2 text-base text-ink" value={aliases} onChange={(e) => setAliases(e.target.value)} />
-        </label>
-      </fieldset>
+      <label className="text-xs text-muted">Arabic name (optional)
+        <input dir="rtl" className="mt-1 w-full rounded-xl border border-grid px-3 py-2 text-base text-ink" value={nameAr} onChange={(e) => setNameAr(e.target.value)} />
+      </label>
+      <label className="text-xs text-muted">Other names players may search for, separated by commas
+        <input className="mt-1 w-full rounded-xl border border-grid px-3 py-2 text-base text-ink" value={aliases} onChange={(e) => setAliases(e.target.value)} />
+      </label>
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <button disabled={busy} className="rounded-xl bg-action py-2.5 font-medium text-white disabled:opacity-50">{busy ? "Saving…" : "Save"}</button>
     </form>
@@ -118,11 +113,13 @@ export default function SportsAdmin({ rows }: { rows: SportRow[] }) {
         {rows.map((r) => (
           <li key={r.code} data-testid={`sport-${r.code}`}>
             <div className="flex items-center justify-between gap-3 px-4 py-3">
-              {/* D9 (approved 6 Dec): the list shows the English name and an On/Off chip only; the code, the Arabic
-                  name and other names are in Edit, under Advanced */}
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="truncate font-medium">{r.name_en}</span>
-                <span data-testid={`sport-status-${r.code}`} className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${r.active ? "bg-turf-soft text-turf" : "border border-grid bg-paper text-muted"}`}>{r.active ? "On" : "Off"}</span>
+              <div className="min-w-0">
+                <div className="font-medium">{r.name_en}{r.name_ar ? <span className="ml-2 inline-block text-muted" dir="rtl">{r.name_ar}</span> : null}</div>
+                <div className="text-sm text-muted">
+                  {r.active ? "On" : "Off"} · code {r.code}
+                  {r.aliases?.length ? ` · also: ${r.aliases.join(", ")}` : ""}
+                  {codeLabel(r.code) !== r.name_en ? ` · some screens say "${codeLabel(r.code)}"` : ""}
+                </div>
               </div>
               <div className="flex shrink-0 gap-2">
                 <button type="button" onClick={() => setEditing(editing === r.code ? null : r.code)} className="rounded-xl border border-grid px-3 py-2 text-sm">

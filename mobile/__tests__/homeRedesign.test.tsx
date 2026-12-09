@@ -6,8 +6,6 @@ const mockRefetch = { slots: jest.fn(), agenda: jest.fn(), games: jest.fn(), pre
 const dims = { width: 393, height: 852, scale: 3, fontScale: 1 };
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({ __esModule: true, default: () => dims }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })), getSession: jest.fn(async () => ({ data: { session: null } })) } } }));
-// The header icons have their own tests (homeActivityBell.test.tsx); here only that Home places them in the brand's corner.
-jest.mock("../components/ActivityBell", () => ({ HomeHeaderIcons: () => { const { View } = jest.requireActual("react-native"); return <View testID="home-activity-bell" />; } }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, useFocusEffect: () => {} }));
 jest.mock("expo-haptics", () => ({ selectionAsync: jest.fn(async () => {}) }));
 jest.mock("expo-image", () => ({ Image: () => null }));
@@ -21,11 +19,10 @@ const q = (data: unknown, refetch: jest.Mock) => ({ data, isPending: false, isEr
 jest.mock("../lib/playing", () => ({ usePlayingPrefs: () => q({ asked: true, areas: [{ governorate: "north", district: "batroun", town: null, label: "Batroun" }], last: null }, mockRefetch.prefs) }));
 jest.mock("../lib/games", () => ({ ...jest.requireActual("../lib/games"), useAreas: () => ({ data: [] }), useOpenGames: () => q([], mockRefetch.games) }));
 jest.mock("../lib/bookings", () => ({ ...jest.requireActual("../lib/bookings"), useAgenda: () => q([], mockRefetch.agenda) }));
-// Home's free-today count comes from club_discovery (perf, 7 Dec), not every club's slots
-jest.mock("../lib/clubDirectory", () => ({ ...jest.requireActual("../lib/clubDirectory"), useHomeDirectory: () => q([], mockRefetch.slots) }));
+jest.mock("../lib/queries", () => ({ ...jest.requireActual("../lib/queries"), useDaySlots: () => q([], mockRefetch.slots) }));
 
 import { StyleSheet } from "react-native";
-import { act, render, screen, within } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import Home from "../app/(tabs)/index";
 
@@ -42,12 +39,6 @@ describe("Home branding", () => {
     expect(screen.getByText("MatchSlot")).toBeTruthy();
     expect(["FIND", "BOOK", "PLAY"].every((w) => screen.getByText(w))).toBe(true);
     expect(screen.getByText("Book a court")).toBeTruthy();
-    // device test 5 Dec: the header icons are in the brand's top-right corner, not on a row of their own; the name and
-    // slogan start below them (no overlap at any width), and the emblem keeps its size
-    expect(within(screen.getByTestId("home-header-actions-corner")).getByTestId("home-activity-bell")).toBeTruthy();
-    expect(screen.queryByTestId("home-header-actions-row")).toBeNull();
-    expect(StyleSheet.flatten(screen.getByTestId("home-header-actions-corner").props.style)).toMatchObject({ position: "absolute", top: 0, right: 0 });
-    expect(StyleSheet.flatten(screen.getByTestId("home-brand-text").props.style).paddingTop).toBeGreaterThanOrEqual(44);
   });
   it.each([[320, 1], [393, 1.3], [393, 1.6]])("%d pt at ×%d text: stacked, the emblem still 120", async (w, s) => {
     dims.width = w; dims.fontScale = s;
@@ -55,9 +46,6 @@ describe("Home branding", () => {
     const stacked = screen.getByTestId("home-brand-stacked");
     expect(StyleSheet.flatten(stacked.props.style).alignItems).toBe("center");   // emblem, name and slogan on one centred axis
     expect(emblemWidth()).toBe(120);
-    // stacked: the emblem is centred with no free corner, so the icons take a compact row above it
-    expect(within(screen.getByTestId("home-header-actions-row")).getByTestId("home-activity-bell")).toBeTruthy();
-    expect(screen.queryByTestId("home-header-actions-corner")).toBeNull();
   });
 });
 

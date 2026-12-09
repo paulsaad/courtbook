@@ -4,7 +4,6 @@
  * selection to come back to) and nothing is booked; a complete profile books; unreadable details book nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { quotedAnswer, testQuote } from "@/test/quote";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { formatInTimeZone } from "date-fns-tz";
 
@@ -16,9 +15,7 @@ vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.Re
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) },
-    rpc: async (fn: string, args: Record<string, unknown>) => { rpcs.push(fn);
-      if (fn === "booking_quote") return { data: testQuote(args, "at_desk"), error: null };
-      return fn === "reserve_quoted" ? quotedAnswer({ data: [{ booking_id: "b1" }], error: null }, args) : { data: 20, error: null }; },
+    rpc: async (fn: string) => { rpcs.push(fn); return fn === "book_at_desk" ? { data: [{ booking_id: "b1" }], error: null } : { data: 20, error: null }; },
     from: (t: string) => {
       const b: Record<string, unknown> = {};
       for (const m of ["select", "eq", "in", "gte", "lt", "gt", "order", "or", "not"]) b[m] = () => b;
@@ -56,19 +53,19 @@ describe("club page Reserve: name and contact phone before a first booking", () 
     await waitFor(() => expect(nav.push).toHaveBeenCalled());
     const to = decodeURIComponent(String(nav.push.mock.calls[0][0]));
     expect(to).toMatch(/^\/details\?next=\/club\/test\?at=.+&court=k1&dur=60$/);
-    expect(rpcs.filter((r) => r === "reserve_quoted" || r === "book_at_desk" || r === "hold_slot")).toEqual([]);
+    expect(rpcs.filter((r) => r === "book_at_desk" || r === "hold_slot")).toEqual([]);
   });
   it("complete profile: books as before", async () => {
     me = { data: { name: "Rana", phone: "+96170123456" }, error: null };
     await reserveAtTen();
-    await waitFor(() => expect(rpcs).toContain("reserve_quoted"));
+    await waitFor(() => expect(rpcs).toContain("book_at_desk"));
     expect(nav.push.mock.calls.some(([u]) => String(u).startsWith("/details"))).toBe(false);
   });
   it("details unreadable: says so, books nothing", async () => {
     me = { data: null, error: { message: "Failed to fetch" } };
     const dialog = await reserveAtTen();
     await waitFor(() => expect(dialog.textContent).toContain("Couldn't check your details"));
-    expect(rpcs.filter((r) => r === "reserve_quoted" || r === "book_at_desk" || r === "hold_slot")).toEqual([]);
+    expect(rpcs.filter((r) => r === "book_at_desk" || r === "hold_slot")).toEqual([]);
     expect(nav.push).not.toHaveBeenCalled();
   });
 });

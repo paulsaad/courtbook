@@ -35,11 +35,7 @@ const one = async (sql, args = []) => Object.values((await q(sql, args))[0] ?? {
 const CLUB = await one("select id from clubs where slug = 'batroun'");
 // a real (non-demo) club taking its fee online through a real provider name, so charges count as collected money
 await q("alter database " + (await one("select current_database()")) + " set app.payment_provider = 'whish'");
-// 0133: a real club takes online fees only once the legacy booking door is closed; this suite drives Model 2 at a real
-// club through hold_slot (the reviewed body), so the guard is lifted for this one fixture statement
-await q("alter table clubs disable trigger clubs_fee_online_needs_enforcement");
 await q("update clubs set is_demo = false, payment_mode = 'fee_online', service_fee_usd = 1, cancel_cutoff_hours = 6, max_upcoming_bookings = 20, hold_minutes = 10 where id = $1", [CLUB]);
-await q("alter table clubs enable trigger clubs_fee_online_needs_enforcement");
 const U = (n) => `ad000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const PLAYERS = Array.from({ length: 30 }, (_, i) => U(i + 1));
 const STAFF = [U(101), U(102)], ADMIN = U(200), CLOSER = U(300), CLOSER2 = U(301);
@@ -86,7 +82,7 @@ const call = async (who, sql, args = []) => (await herd([[who, sql, args]]))[0];
 const errorsIn = (rs) => rs.filter((r) => r.error).map((r) => r.error);
 
 // ------------------------------------------------------------------ building blocks
-const HOLD = "select booking_id, payment_id, already from t_hold_slot($1, $2, $3, $4, $5)";
+const HOLD = "select booking_id, payment_id, already from hold_slot($1, $2, $3, $4, $5)";
 const hold = (who, court, s, e, token = null) => call(who, HOLD, [CLUB, court, s, e, token]);
 const START = "select attempt_id, already from start_payment_attempt($1, $2)";
 const RESULT = "select record_attempt_result($1, $2, $3, $4, $5) as r";
@@ -345,7 +341,7 @@ const record = (id, invariant, actual, pass) => { results.push({ id, invariant, 
   const court = await newCourt(); const s = await at("20:00", 4), e = await at("21:00", 4);
   const x = await heldAndStarted(PLAYERS[15], court, s, e);
   await succeed(x.attempt, `s11-${randomUUID()}`);
-  const cc = await call(STAFF[0], "select club_cancel_booking($1, true)", [x.booking]);   // club-caused: fee owed back
+  const cc = await call(STAFF[0], "select cancel_booking($1, true)", [x.booking]);   // club-caused: fee owed back
   const charge = await one("select id from fee_charges where payment_id = $1", [x.payment]);
   const rs = await herd([
     ...Array.from({ length: 4 }, () => [ADMIN, "select complete_fee_refund($1, 1, 'provider_portal', 'RF-SAME') as r", [charge]]),
@@ -366,7 +362,7 @@ const record = (id, invariant, actual, pass) => { results.push({ id, invariant, 
   const court2 = await newCourt();
   const y = await heldAndStarted(PLAYERS[16], court2, s, e);
   await succeed(y.attempt, `s11b-${randomUUID()}`);
-  await call(STAFF[0], "select club_cancel_booking($1, true)", [y.booking]);
+  await call(STAFF[0], "select cancel_booking($1, true)", [y.booking]);
   const charge2 = await one("select id from fee_charges where payment_id = $1", [y.payment]);
   const reuse = await call(ADMIN, "select complete_fee_refund($1, 1, 'provider_portal', $2) as r", [charge2, row.refund_reference]);
   record("S11b", "the same provider refund reference used for a second charge: refused", reuse, reuse.refused === "refund_reference_used");
@@ -384,7 +380,7 @@ const record = (id, invariant, actual, pass) => { results.push({ id, invariant, 
     const c1 = await newCourt(), c2 = await newCourt();
     const s = await at("10:00", 5), e = await at("11:00", 5);
     const walk = await call(STAFF[0], "select staff_book($1, $2, $3, $4, 'Mover', null) as id", [CLUB, c1, s, e]);
-    const rs = await herd([[STAFF[1], "select move_booking_priced($1, $2, $3, $4, (quote_move($1, $2, $3, $4)->>'new')::numeric, b.court_id, b.start_at, b.end_at) from desk_booking($1) b", [walk.rows[0].id, c2, s, e]],
+    const rs = await herd([[STAFF[1], "select move_booking_priced($1, $2, $3, $4, (quote_move($1, $2, $3, $4)->>'new')::numeric, b.court_id, b.start_at, b.end_at) from bookings b where b.id = $1", [walk.rows[0].id, c2, s, e]],
       [PLAYERS[17], HOLD, [CLUB, c2, s, e, randomUUID()]]]);
     errs.push(...errorsIn(rs));
     const n2 = Number(await one("select count(*) from bookings where court_id = $1 and status in ('pending','confirmed')", [c2]));
@@ -404,7 +400,7 @@ const record = (id, invariant, actual, pass) => { results.push({ id, invariant, 
   const b = await call(STAFF[0], "select staff_book($1, $2, $3, $4, 'Second', null) as id", [CLUB, court, await at("13:00", 5), await at("14:00", 5)]);
   // 0099 (F1, integrated before M12): a staff move states what the desk saw (the booking's court and times as shown);
   // the older 4- and 5-argument calls are refused (move_needs_reload). The desk here saw the booking as it is.
-  const MOVE_PRICED = "select move_booking_priced($1, $2, $3, $4, (quote_move($1, $2, $3, $4)->>'new')::numeric, b.court_id, b.start_at, b.end_at) from desk_booking($1) b";
+  const MOVE_PRICED = "select move_booking_priced($1, $2, $3, $4, (quote_move($1, $2, $3, $4)->>'new')::numeric, b.court_id, b.start_at, b.end_at) from bookings b where b.id = $1";
   const ext = await call(STAFF[0], MOVE_PRICED, [a.rows[0].id, court, await at("12:00", 5), await at("13:30", 5)]);
   const endA = await one("select end_at from bookings where id = $1", [a.rows[0].id]);
   record("S13", "extending into the next booking: refused; the booking keeps its original end", { ext, endA },
