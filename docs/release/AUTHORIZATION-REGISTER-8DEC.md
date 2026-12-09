@@ -80,7 +80,7 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 6 | 0127 | `apply 0127 booking cutoff snapshot on staging` | `b080_0127_*` | OK | `0127_down` |
 | 7 | 0128 | `apply 0128 walk-in request ids on staging` | `b080_0128_*` | OK — **DONE 9 Dec** (#334) | `0128_down` with the M1-switched website kept (walk-ins then refuse with `desk_update_required`); never the pre-M1 website, never `NEXT_PUBLIC_DESK_LEGACY_BOOKING` (correction 9 Dec, below) |
 | 8 | 0129 | `apply 0129 availability api on staging` | `b080_0129_*` | OK — **DONE 9 Dec** (#335) | `0129_down` (website kept) |
-| 9 | 0130 | `apply 0130 price acceptance on staging` | `b080_0130_*` | OK — authorized 9 Dec | `0130_down` (website kept; it then refuses, "Booking is being updated"); never `NEXT_PUBLIC_UNQUOTED_BOOKING` |
+| 9 | 0130 | `apply 0130 price acceptance on staging` | `b080_0130_*` | OK — **DONE 9 Dec** (#336) | `0130_down` (website kept; it then refuses, "Booking is being updated"); never `NEXT_PUBLIC_UNQUOTED_BOOKING` |
 | 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK | `0132_down` |
 | 11 | 0133 | `apply 0133 legacy booking expand on staging` | `b080_0133_*` | OK; the door stays **open** | `0133_down` |
 | 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK | `0134_down` |
@@ -334,6 +334,16 @@ books (doors open until row 17); 60 minutes on a 90-minute grid is refused `bad_
 one booked, the other waited on the lock (~2.6 s) and was refused `slot_taken`; one booking. CI on int `ed52e2a1`:
 `price.sh`, `price_controls.sh`, `price_undo.sh` PASS.
 
+**Row 9 (0130) — DONE 9 Dec:** Staging database #336, run `48377958804`, from int `ed52e2a1`: fingerprint
+`d9eda83114a499e2`, preflight and postcheck all OK, `applied 1 migration(s)`, demo seed; 4 pending (0132–0135); demo club
+still at the desk. Verified independently by the reviewer.
+
+**Merge M6 (#391, authorized 9 Dec) — DONE:** reviewed head `1e31509b` merged into `int/pilot-26nov-staging`, merge commit
+**`dd4b627c`** (parents `ed52e2a1` + `1e31509b`, tree `b63e5246`, equal to the reviewed head's tree). Against `ed52e2a1` it
+changes only `supabase/tests/staging_deployed_accept.mjs` (3 lines). Website files equal staging-web `62c3fefb`'s; `mobile/`
+equals candidate 8's; all 12 migration fingerprints unchanged; push CI all success (Website checks 48378774305, Database checks 48378774525: web, stage-compat, database-regression, browser-journeys); both Vercel projects skipped (Ignored Build Step); main
+`b3640276`, staging-web `62c3fefb`, candidates 7 `4cc1d65a` and 8 `56c55b2f` untouched.
+
 **Follow-up F-UD1 (recorded, not authorized; before the production release):** correct the header comment of
 `supabase/rollback/0128_down.sql` ("roll the website back FIRST") to the M1-compatible recovery above. Comment only; the
 file's fingerprint is not part of the migration set.
@@ -411,7 +421,7 @@ This is rehearsed locally by `live-db-interrupt.sh` (I0–I5) and `staging-080b-
 
 Agreed 9 Dec: the full `deployed_accept`, moved from row 4 to after 0130 (the website's Reserve needs 0130).
 
-**Before (each its own go):** row 9 done; **#391 merged into int** (CI green, Vercel skipped, fingerprints unchanged);
+**Before (each its own go):** row 9 done (#336); **#391 merged into int at `dd4b627c`** (M6; CI green, Vercel skipped, fingerprints unchanged);
 staging-web still `62c3fefb`; nothing else changed on staging since row 9.
 
 **Run (Paul):** Actions → Staging database → Run workflow, branch `int/pilot-26nov-staging`:
