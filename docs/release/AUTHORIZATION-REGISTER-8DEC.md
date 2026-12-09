@@ -81,7 +81,8 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 7 | 0128 | `apply 0128 walk-in request ids on staging` | `b080_0128_*` | OK — **DONE 9 Dec** (#334) | `0128_down` with the M1-switched website kept (walk-ins then refuse with `desk_update_required`); never the pre-M1 website, never `NEXT_PUBLIC_DESK_LEGACY_BOOKING` (correction 9 Dec, below) |
 | 8 | 0129 | `apply 0129 availability api on staging` | `b080_0129_*` | OK — **DONE 9 Dec** (#335) | `0129_down` (website kept) |
 | 9 | 0130 | `apply 0130 price acceptance on staging` | `b080_0130_*` | OK — **DONE 9 Dec** (#336) | `0130_down` (website kept; it then refuses, "Booking is being updated"); never `NEXT_PUBLIC_UNQUOTED_BOOKING` |
-| 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK | `0132_down` |
+| 9a | Deployed website acceptance (§3c) | none (`deployed_accept`) | D0–D1c preflight | 41 ok, 0 FAIL — **DONE 9 Dec** (#337) | — |
+| 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK — authorized 9 Dec | `0132_down` (website kept; safe at any time) |
 | 11 | 0133 | `apply 0133 legacy booking expand on staging` | `b080_0133_*` | OK; the door stays **open** | `0133_down` |
 | 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK | `0134_down` |
 | 13 | 0135 | `apply 0135 push token possession on staging` | `b080_0135_*` | OK, including **push-off verification** (below) | `0135_down` |
@@ -343,6 +344,29 @@ still at the desk. Verified independently by the reviewer.
 changes only `supabase/tests/staging_deployed_accept.mjs` (3 lines). Website files equal staging-web `62c3fefb`'s; `mobile/`
 equals candidate 8's; all 12 migration fingerprints unchanged; push CI all success (Website checks 48378774305, Database checks 48378774525: web, stage-compat, database-regression, browser-journeys); both Vercel projects skipped (Ignored Build Step); main
 `b3640276`, staging-web `62c3fefb`, candidates 7 `4cc1d65a` and 8 `56c55b2f` untouched.
+
+**Row 9a — DONE 9 Dec:** `deployed_accept` #337, run `48383761875`, from int `dd4b627c`, expected_sha `62c3fefb`, worker
+active, known_gaps empty: 41/41 ok, 0 FAIL, every fixture removed (verified independently by the reviewer). Paul's manual
+desktop acceptance passed: correct price shown and accepted; confirmed at $20, payable at the club; six-hour cancellation
+cut-off correct; in My bookings; confirmation notice received; the reserved hour no longer offered; cancelled; offered again.
+
+**Row 10 (0132) — authorized 9 Dec; rehearsed locally on a staging-like database** (0001–0130, seed, demo club at the desk,
+plus a temporary demo club taking a simulated online fee with three players' pre-0132 attempts: one closed by CourtBook's own
+timeout, one failed by the provider, one still starting). Fingerprint `542da5b63ee645df`. Preflight 5/5 OK (2 unresolved
+attempts reported for information), 0132 applied, postcheck 7/7 OK, seed ok, demo club still at the desk. Backfill: the
+timed-out and the starting attempt stay unresolved, the provider-failed one is resolved. As players: the player with the
+timed-out attempt reads `unresolved` and is refused a new online-fee hold and a second attempt of that payment
+(`other_payment_unresolved`), but still books at the desk club through `reserve_quoted` (confirmed); the provider-failed
+player reads `clear` and may retry; a fresh player reads `clear` and may hold. The provider's late success on the timed-out
+attempt while the hold was live confirms the booking (confirmed / paid); the same callback again answers `already_recorded`;
+the player then reads `clear`. An open attempt aged 25 h no longer blocks its player (`clear`, new hold allowed) and stays in
+the sweep (`attempts_to_check`). Two simultaneous attempts on one payment: one started, the other waited on the lock
+(~1.6 s) and was refused `attempt_in_progress`; one attempt. Refused: a player calling `payment_state_for` or
+`record_attempt_result`, a visitor calling `my_payment_state`. The 0.7.x `hold_slot` at the desk club still answers
+`wrong_payment_mode` (unchanged). `0132_down` on a copy: applies cleanly, removes `my_payment_state` and `provider_final_at`,
+keeps every booking and attempt, and desk booking still confirms. `d1_window.sh` (the 24-hour rule at and around its
+boundary) on that state: 27/27. CI on int `dd4b627c`: Database checks (including the payment simulator and its controls) PASS.
+`hold_slot` in 0132 differs from 0110's only by the player row lock (`for no key update`) and rule P.
 
 **Follow-up F-UD1 (recorded, not authorized; before the production release):** correct the header comment of
 `supabase/rollback/0128_down.sql` ("roll the website back FIRST") to the M1-compatible recovery above. Comment only; the
