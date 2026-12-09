@@ -57,6 +57,7 @@ m1/m1.sh
 m1/no_reopen.sh
 m1/served_website.sh
 m1/m1_controls.sh
+m1/m1_0126_verify_cases.sh
 # Review item 10.10: 0123 with M1 on the final database (equivalence before/after M1, notices, access, c0123 INTEGRATED)
 integration/m1_0123.sh
 integration/m1_0123_controls.sh
