@@ -244,7 +244,16 @@ review of rev 1):** the probes make their own booking and paid payment of a temp
 (8 required rows: setup; owner 1/1; staff 0 booking and 0 payment through the tables; 1 through desk_bookings; paid
 through desk_payment_states; cancel not_found; row unchanged; no data = all STOP), with 8 negative controls; Q4 back to
 the original test, exempting only push_category(text) and push_text(text, boolean) by exact signature and 0124 body;
-V1 checks 0126 applied after 0125. Cases 43/43; CI all success (Workflow, Website, Database checks incl. the suite). Not done and not authorized:
+V1 checks 0126 applied after 0125. Cases 43/43; CI all success (Workflow, Website, Database checks incl. the suite).
+**M4 — #389 merged (9 Dec, Paul: "I authorize merging #389 at exactly this revision"; reviewer accepted `9a0bd4ac`).**
+Gates: head `9a0bd4ac`, tree `5de79f67`, clean, all checks success, Vercel skipped; int `7554922d` an ancestor; diff only
+`.github/workflows/staging-db.yml`, `supabase/live/m1_0126_{postcheck,probes,state}.sql`, `supabase/tests/ci-suites.txt`,
+`supabase/tests/m1/m1_0126_verify_cases.sh`. Merged with the head pinned → int **`8bb968f8`** (parents `7554922d` +
+`9a0bd4ac`), tree `5de79f67` = reviewed head (diff empty). Post-merge push CI: Workflow checks 48341730885, Website checks
+48341730603, Database checks 48341730803 (stage-compat, browser-journeys, database-regression incl. 43/43) all success;
+both Vercel "Canceled by Ignored Build Step", no deployment. `src`, `mobile`, `public`, `package.json`, `next.config.ts`,
+`vercel.json` unchanged; the 12 fingerprints and staged 0136 unchanged; staging-web `62c3fefb`, main `b3640276`, cand 7
+`4cc1d65a`, cand 8 `56c55b2f` unchanged; no staging-db run since #330. Next: `m1_0126_verify` from int `8bb968f8`. Not done and not authorized:
 merging #389, the verification run. 0126 not re-applied, its file unchanged, no privilege or policy changed, the
 website not rolled back. **0127 (row 6) waits until `m1_0126_verify` passes.** Meanwhile on staging: staff and admins
 read bookings and payments only through the 0125 functions (Q1–Q3); My bookings shows a load error until 0127.
