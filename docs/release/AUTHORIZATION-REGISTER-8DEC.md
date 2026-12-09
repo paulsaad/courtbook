@@ -158,8 +158,10 @@ it shows `no`, cancel the run (nothing is changed). `ops/080-staging-preflight` 
 173 checks, 0 different, encrypted artifact kept; both downloaded fingerprints matched (Paul, reviewer). The preflight
 must use it before **21:45 UTC on 9 Dec** (12 h), or a new backup is needed.
 
-**Row 0b, attempt 1 (9 Dec, preflight #323, run 48278067492): stopped at R2, nothing changed.** R1, secret placement
-and the backup evidence passed. Cause: the script made its sessions read only only through `PGOPTIONS`, which libpq
+**Row 0b, attempt 1 (9 Dec, preflight #323, run 48278067492): stopped at R2, nothing changed.** R1 and secret placement
+passed. (Correction, 9 Dec: the earlier note that "the backup evidence passed" was not supported. The backup-proof step
+never fails its job, and its result is reported only at R8, which #323 never reached. With the defect found in attempt 2
+it would have failed too. The run is no longer retrievable: API 404.) Cause: the script made its sessions read only only through `PGOPTIONS`, which libpq
 sends as the `options` startup parameter; Supabase's session pooler (Supavisor) ignores it (supabase/supavisor#206),
 so the session was writable and R2 refused. Correction **#386** (`fix/080-preflight-readonly` `e826a6d3`, `.github/`
 only): every session sets `default_transaction_read_only = on` itself; R2a (marker, with its reason) and R2b
@@ -174,6 +176,20 @@ checks 48282979995 success; combined status success; both Vercel deployments "Ca
 deployment created. staging-web `bf46015e`, `cand/080-app-7` `4cc1d65a`, `cand/080-app-8` `56c55b2f` unchanged;
 the 12 migration fingerprints and staged 0136 `9dcb217f91830e37` unchanged. Row 0b retry uses int `687cae97` and still
 needs Paul's go, before 21:45 UTC.
+
+**Row 0b, attempt 2 (9 Dec, preflight #324, run 48284162205, int `687cae97`): 8 of 9, nothing changed.** R1, R2a,
+R2b and R3–R7 ok (R2 correction proven on real staging). R8 FAIL: the backup proof's job-log download got HTTP 401
+(`staging-backup-proof.py` line 91). Cause: GitHub redirects the log request to a signed storage address on another
+host; urllib copied the `Authorization: Bearer` workflow token onto the redirected request (Python issue 33661) and the
+storage host rejected it. The job-scoped token (expired with the job) was sent to that host. Backup #25 itself is
+unaffected (verified, kept). Correction **#387** (`fix/080-backup-proof-redirect` `2a669216`, `.github/` only): redirects
+followed by the script, token to the GitHub API only, https only, ≤ 3 hops, signed query never printed, one-line
+failures; backup decision unchanged; test `staging-backup-proof-http.py` 64/64 (in Workflow checks), guard mutations
+all caught; rel080-preflight 22/22. Merge (M3) and retry each need Paul's go.
+
+**Follow-up F-LB1 (recorded, not authorized; required before any production backup proof):** `live-backup-proof.py`
+has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
+Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
 
 **Follow-up F-RO1 (recorded, not authorized; separate follow-up review required before the production release):** `PGOPTIONS` read-only is also relied on in
 `live-db.yml` (live read-only checks), `db-backup.yml` (source fingerprint), `credential-check.py`, and staging-db
