@@ -29,6 +29,7 @@ const one = async (sql, args = []) => Object.values((await q(sql, args))[0] ?? {
 // ------------------------------------------------------------------ a generic hosted-page gateway (not Whish)
 const gw = {
   name: "whish", pages: new Map(), starts: [], statusAsked: 0, next: [], n: 0,
+  testPageHosts: ["gw.test"],   // A2 (8 Dec): a test gateway declares its test host (honoured outside production only)
   // a real provider with its own charge list (#40: without one, real payments cannot start); empty here: these
   // journeys settle every charge through its attempt
   async listCharges() { return []; },
@@ -80,7 +81,7 @@ async function hold(opts = {}) {
   const who = opts.who ?? players[playerN++];
   const p = asUser(who);
   const court = opts.court ?? await newCourt(opts.club);
-  const { data, error } = await p.rpc("hold_slot", { p_club: opts.club ?? CLUB, p_court: court, p_start: await at(3, "10:00"), p_end: await at(3, "11:00"), p_token: randomUUID() });
+  const { data, error } = await p.rpc("t_hold_slot", { p_club: opts.club ?? CLUB, p_court: court, p_start: await at(3, "10:00"), p_end: await at(3, "11:00"), p_token: randomUUID() });
   if (error) throw new Error(`hold: ${error.message}`);
   if (opts.provider !== "simulated" && data[0].payment_id) await q("update payments set provider = 'whish' where id = $1", [data[0].payment_id]);
   return { who, token: tokenFor(who), booking: data[0].booking_id, payment: data[0].payment_id, expires: data[0].hold_expires_at };
@@ -138,7 +139,7 @@ console.log("--- F1 journeys");
   const ZERO = await one("insert into clubs (name, slug, town_id, active, payment_mode, service_fee_usd, is_demo) select 'Zero Fee', 'zz-nat-zero', town_id, true, 'fee_online', 0, true from clubs where id = $1 returning id", [CLUB]);
   const who = players[playerN++];
   const court = await newCourt(ZERO);
-  const { data } = await asUser(who).rpc("hold_slot", { p_club: ZERO, p_court: court, p_start: await at(3, "12:00"), p_end: await at(3, "13:00"), p_token: randomUUID() });
+  const { data } = await asUser(who).rpc("t_hold_slot", { p_club: ZERO, p_court: court, p_start: await at(3, "12:00"), p_end: await at(3, "13:00"), p_token: randomUUID() });
   rep("N7 fee_online with a $0 fee: confirmed at once, no payment row, nothing for the endpoints to do", data?.[0]?.payment_id == null && data?.[0]?.hold_expires_at == null
     && (await one("select status from bookings where id = $1", [data?.[0]?.booking_id])) === "confirmed", data);
 }
@@ -338,10 +339,14 @@ console.log("--- F4 lifecycle (the app killed, reopened, account switched)");
 {
   const x = await hold();
   await pay(x);
-  const y = await hold({ who: x.who });                // a second hold by the same player expires the first (one hold at a time)
+  // 0132 (payment state, rule P): while that page may still take money, a second hold needing an online payment is
+  // refused by name; the first hold and its page are untouched (before 0132 the new hold ended the first one, and the
+  // first page's money, if paid, was owed back)
+  let refused = null;
+  try { await hold({ who: x.who }); } catch (e) { refused = String(e.message); }
   const s = await look(x);
-  rep("N31 a new hold ends the previous one even with its page open: the old one reads checking (never confirmed), the new one awaiting_payment",
-    s.body.state === "checking" && (await row(x)).booking === "expired" && (await look(y)).body.state === "awaiting_payment", s.body);
+  rep("N31 (0132) a new hold while the previous one's page is open is refused (other_payment_unresolved); the first stays payment_open, its hold pending",
+    refused === "hold: other_payment_unresolved" && s.body.state === "payment_open" && (await row(x)).booking === "pending", { refused, s: s.body });
 }
 
 console.log(`\n${oks} ok, ${fails} failed`);

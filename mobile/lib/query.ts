@@ -1,6 +1,7 @@
 import { AppState, Platform } from "react-native";
 import NetInfo from "@react-native-community/netinfo";
 import { connectivity } from "./connectivityLive";
+import { reachabilityConfig } from "./reachability";
 import { focusManager, MutationCache, onlineManager, QueryCache, QueryClient } from "@tanstack/react-query";
 import { classify } from "./errors";
 import { recoverFromAuthFailure } from "./authRecovery";
@@ -46,13 +47,22 @@ export function wireAppLifecycle() {
   wired = true;
 
   // "Window focus" on a phone is the app coming back to the foreground.
+  // 0.8.0 (plan §5): the resume grace starts on ANY change away from the background (iOS passes through "inactive",
+  // and NetInfo's first reports can arrive before "active"), and again on "active"
+  let lastState: string = AppState.currentState ?? "active";
   AppState.addEventListener("change", (status) => {
-    if (status === "active") connectivity.foreground();
+    if (status === "active" || (lastState === "background" && status !== "background")) connectivity.foreground();
+    lastState = status;
     if (Platform.OS !== "web") focusManager.setFocused(status === "active");
   });
 
   // Every NetInfo report goes to lib/connectivity.ts. Queries pause while it *shows* offline and resume (and refetch)
   // when the connection returns; the reservation and cancellation safeguards read its strict signal instead.
+  // iOS reachability comes only from NetInfo's probe: ask our own server, not a third party (lib/reachability.ts).
+  // Configured before the first listener, so the first report already uses it.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- read here, not at import: tests use makeQueryClient alone
+  const { supabaseOrigin, supabaseAnonKey } = require("./supabase") as typeof import("./supabase");
+  NetInfo.configure(reachabilityConfig(supabaseOrigin, supabaseAnonKey));
   NetInfo.addEventListener((state) => connectivity.report(state));
   onlineManager.setEventListener((setOnline) => {
     setOnline(connectivity.shownOnline());

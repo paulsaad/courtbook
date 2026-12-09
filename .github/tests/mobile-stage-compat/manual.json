@@ -41,7 +41,7 @@
    "rpc"
   ],
   "via": "lib/accountClosing.ts",
-  "why": "signOutIfClosed((fn, a) => supabase.rpc(fn, a), \u2026) (lib/accountClosing.ts)",
+  "why": "signOutIfClosed((fn, a) => supabase.rpc(fn, a), …) (lib/accountClosing.ts)",
   "calls": [
    {
     "kind": "rpc",
@@ -62,7 +62,7 @@
   "wrappers": [
    "rpc"
   ],
-  "why": "defaultRpc = supabase.rpc(fn, args); every rpc(\"fn\", {...}) in this file",
+  "why": "defaultRpc = supabase.rpc(fn, args); every rpc(\"fn\", {...}) in this file; 0.8.0: mark_notices_read_v also with p_read_via (0124, CONTRACT-080 §4); on PGRST202 it is retried once with p_items only",
   "calls": [
    {
     "kind": "rpc",
@@ -77,6 +77,15 @@
     "fn": "mark_notices_read_v",
     "keys": [
      "p_items"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "mark_notices_read_v",
+    "keys": [
+     "p_items",
+     "p_read_via"
     ],
     "admin": false
    }
@@ -421,6 +430,73 @@
       "cols": "id"
      }
     ]
+   }
+  ]
+ },
+ {
+  "file": "lib/courtsList.ts",
+  "kind": "rpc",
+  "name": null,
+  "sites": 1,
+  "fingerprints": [
+   "f3cc77f44d6ebf98"
+  ],
+  "wrappers": [
+   "rpc"
+  ],
+  "why": "const call: Rpc = (fn, args) => supabase.rpc(fn, args): the injectable default of readOrdered/readSummary (tests pass their own). Every rpc(\"fn\", {...}) in this file names its parameters (D9, Main 8 Dec): Main's §5 frozen listing club_day_order + club_day_summary_for (0129), the keyset club_day_summary before it. club_day_slots (0.7.0) is a direct supabase.rpc with an object literal, extracted on its own.",
+  "calls": [
+   {
+    "kind": "rpc",
+    "fn": "club_day_order",
+    "keys": [
+     "p_date",
+     "p_district",
+     "p_governorate",
+     "p_query",
+     "p_sport"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "club_day_summary_for",
+    "keys": [
+     "p_date",
+     "p_district",
+     "p_governorate",
+     "p_ids",
+     "p_query",
+     "p_sport"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "club_day_summary",
+    "keys": [
+     "p_after",
+     "p_date",
+     "p_district",
+     "p_governorate",
+     "p_limit",
+     "p_query",
+     "p_sport"
+    ],
+    "admin": false
+   },
+   {
+    "kind": "rpc",
+    "fn": "club_day_summary",
+    "keys": [
+     "p_date",
+     "p_district",
+     "p_governorate",
+     "p_limit",
+     "p_query",
+     "p_sport"
+    ],
+    "admin": false
    }
   ]
  }

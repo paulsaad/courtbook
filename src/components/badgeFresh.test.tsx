@@ -10,23 +10,22 @@ import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("next/link", () => ({ default: ({ children, href, ...rest }: { children: React.ReactNode; href: string }) => <a href={href} {...rest}>{children}</a> }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/matches/A" }));
-const db = vi.hoisted(() => ({ unread: 4, reads: 0, fail: false, channels: [] as string[], fire: null as null | (() => void) }));
+const db = vi.hoisted(() => ({ unread: 4, reads: 0, fail: false, channels: [] as string[], fire: null as null | (() => void), status: null as null | ((s: string) => void) }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: "rana" } } }) },
     // Realtime: the channel the bar subscribes to, and a way to fire a change on it
-    channel: (name: string) => { db.channels.push(name); const ch = { on: (_t: string, _f: unknown, cb: () => void) => { db.fire = cb; return ch; }, subscribe: () => ch }; return ch; },
+    channel: (name: string) => { db.channels.push(name); const ch = { on: (_t: string, _f: unknown, cb: () => void) => { db.fire = cb; return ch; }, subscribe: (st?: (s: string) => void) => { db.status = st ?? null; return ch; } }; return ch; },
     removeChannel: () => {},
     rpc: async () => { db.reads++; return db.fail ? { data: null, error: { message: "Failed to fetch" } } : { data: { notices: db.unread, messages: 0 }, error: null }; },
   }),
 }));
 import TabBar from "./TabBar";
-import NoticesRead from "@/app/matches/[id]/NoticesRead";
 import { NOTICES_READ_EVENT } from "@/lib/noticeRead";
 
 const badge = () => screen.queryByRole("link", { name: /^Notifications, \d+ unread$/ })?.getAttribute("aria-label") ?? "none";
 const setVisibility = (v: "visible" | "hidden") => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v }); document.dispatchEvent(new Event("visibilitychange")); };
-beforeEach(() => { db.unread = 4; db.reads = 0; db.fail = false; db.channels = []; db.fire = null; });
+beforeEach(() => { db.unread = 4; db.reads = 0; db.fail = false; db.channels = []; db.fire = null; db.status = null; });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe("unread badge (H18)", () => {
@@ -78,17 +77,49 @@ describe("unread badge (H18)", () => {
   });
 });
 
-describe("NoticesRead (the game page's signal)", () => {
-  it("signals only when the page marked something, and again when a refresh marks new ones", () => {
-    const seen = vi.fn(); window.addEventListener(NOTICES_READ_EVENT, seen);
-    const { rerender } = render(<NoticesRead marked="" />);
-    expect(seen).toHaveBeenCalledTimes(0);
-    rerender(<NoticesRead marked="a1,a2" />);
-    expect(seen).toHaveBeenCalledTimes(1);
-    rerender(<NoticesRead marked="a1,a2" />);
-    expect(seen).toHaveBeenCalledTimes(1);
-    rerender(<NoticesRead marked="a3" />);
-    expect(seen).toHaveBeenCalledTimes(2);
-    window.removeEventListener(NOTICES_READ_EVENT, seen);
+describe("0.8.0 counters (plan §2.4 item 4)", () => {
+  it("the browser coming back online re-reads both counts at once", async () => {
+    render(<TabBar />);
+    await waitFor(() => expect(badge()).toBe("Notifications, 4 unread"));
+    db.unread = 6;
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await waitFor(() => expect(badge()).toBe("Notifications, 6 unread"));
+  });
+  it("Realtime (re)joining (SUBSCRIBED) re-reads the counts: what changed while it was down shows at once", async () => {
+    render(<TabBar />);
+    await waitFor(() => expect(badge()).toBe("Notifications, 4 unread"));
+    await waitFor(() => expect(db.status).not.toBeNull());
+    db.unread = 2;
+    await act(async () => { db.status?.("CHANNEL_ERROR"); });
+    expect(badge()).toBe("Notifications, 4 unread");
+    await act(async () => { db.status?.("SUBSCRIBED"); });
+    await waitFor(() => expect(badge()).toBe("Notifications, 2 unread"));
+  });
+  it("a burst of triggers gives at most 2 reads", async () => {
+    render(<TabBar />);
+    await waitFor(() => expect(db.reads).toBe(1));
+    db.reads = 0;
+    await act(async () => {
+      for (let i = 0; i < 5; i++) { window.dispatchEvent(new Event("online")); window.dispatchEvent(new Event(NOTICES_READ_EVENT)); }
+    });
+    await waitFor(() => expect(db.reads).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 200));
+    expect(db.reads).toBeLessThanOrEqual(2);
+  });
+  it("a failed read keeps the counts and is retried once after 5 s", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "setInterval"] });
+    setVisibility("visible");
+    render(<TabBar />);
+    await vi.waitFor(() => expect(db.reads).toBe(1));
+    db.fail = true;
+    await act(async () => { window.dispatchEvent(new Event("online")); });
+    await vi.waitFor(() => expect(db.reads).toBe(2));
+    db.fail = false; db.unread = 9;
+    await act(async () => { vi.advanceTimersByTime(4900); });
+    expect(db.reads).toBe(2);
+    await act(async () => { vi.advanceTimersByTime(200); });
+    await vi.waitFor(() => expect(db.reads).toBe(3));
+    vi.useRealTimers();
+    await waitFor(() => expect(badge()).toBe("Notifications, 9 unread"));
   });
 });

@@ -129,6 +129,10 @@ export const ERRORS: Record<string, string> = {
   payment_in_progress: "Your payment is already under way. If you paid, it will show here shortly; otherwise tap Pay again in a moment.",
   payment_uncertain: "The payment provider didn't answer in time, so we don't know yet whether you were charged. Check this booking's payment status before paying again.",
   attempt_in_progress: "Your payment is already under way. Tap Pay again in a moment.",
+  // 0132: another online payment of this player (or an earlier try of this one) has no final answer from the provider yet
+  // 0133: the unquoted booking functions are closed once accepted-price booking is enforced (an outdated page or app)
+  update_required: "This version of MatchSlot can no longer book. Reload the page (or update the app) and try again.",
+  other_payment_unresolved: "We're still confirming an earlier payment of yours, so nothing new was started, to avoid paying twice. Check that booking's payment first. Booking where you pay at the club is not affected.",
   payments_not_configured: "Online payment isn't available at the moment. Try again later or book at the club's desk.",
   gateway_error: "The payment provider didn't respond. You were not charged. Try again.",
   payment_start_failed: "Payment couldn't start. Try again.",

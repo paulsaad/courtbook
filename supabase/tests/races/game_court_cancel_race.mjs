@@ -9,7 +9,7 @@
 //      J3 ab: the join wins, the joiner is ACCEPTED and told once; ba: the join is refused (match_closed) and the joiner
 //         is not in the game and told nothing; sim: exactly one of the two, never "in the game and not told";
 //      J4 the organiser and the player already accepted are each told exactly once; J5 an unrelated booking on the same
-//         court is untouched and its player told nothing; J6 afterwards joining is refused by the server.
+//         court is untouched and its player told nothing (beyond 0123's confirmation of their own booking); J6 afterwards joining is refused by the server.
 //   A  the organiser ACCEPTS a pending request (decide_join) while the club cancels the court
 //      A1 ab: accepted, then told once; ba: refused (match_closed), still pending, told once; never accepted in a game
 //         that lost its court without being told; A2 the request is never declined or removed by the race.
@@ -89,7 +89,7 @@ const game = async (O, S, E, B, mode = "open") => one(`insert into matches (club
 const count = (pid, m, kind) => one("select count(*)::int from notifications where profile_id = $1 and match_id = $2 and kind = $3", [pid, m, kind]);
 const status = (m, p) => one("select coalesce((select status::text from match_players where match_id = $1 and profile_id = $2), 'none')", [m, p]);
 const games = [];
-const cancelAsStaff = (B) => [STAFF, "select cancel_booking($1, true)", [B]];
+const cancelAsStaff = (B) => [STAFF, "select club_cancel_booking($1, true)", [B]];
 
 // J — joining while the club cancels
 for (const [i, mode] of MODES.entries()) {
@@ -111,7 +111,7 @@ for (const [i, mode] of MODES.entries()) {
     mode === "ab" ? joined : mode === "ba" ? refused : (joined || refused), `join ${short(rj)}, row ${row}, told ${tJ}`);
   rep(`J4 ${tag} the organiser and the accepted player each told exactly once`, (await count(O, M, "booking_unlinked")) === 1 && (await count(A, M, "booking_unlinked")) === 1);
   rep(`J5 ${tag} the unrelated booking is untouched and its player told nothing`,
-    (await one("select status::text from bookings where id = $1", [BX])) === "confirmed" && (await one("select count(*)::int from notifications where profile_id = $1", [X])) === 0);
+    (await one("select status::text from bookings where id = $1", [BX])) === "confirmed" && (await one("select count(*)::int from notifications where profile_id = $1 and kind <> 'booking_confirmed'", [X])) === 0);   // 0123: their own booking's confirmation only
   const s = await session(X); const again = await s.run("select join_match($1)", [M]); await s.end();
   rep(`J6 ${tag} afterwards joining is refused by the server (match_closed)`, !again.ok && /match_closed/.test(again.err), short(again));
 }
@@ -143,7 +143,7 @@ for (const [i, mode] of MODES.entries()) {
   const B = await book(O, S, E), B2 = await book(O, await at(day, "20:00"), await at(day, "21:30"));
   const M = await game(O, S, E, B); games.push(M);
   await q("insert into match_players (match_id, profile_id, status) values ($1, $2, 'accepted')", [M, A]);
-  const pre = await session(STAFF); const lost = await pre.run("select cancel_booking($1, true)", [B]); await pre.end();   // the court was lost earlier
+  const pre = await session(STAFF); const lost = await pre.run("select club_cancel_booking($1, true)", [B]); await pre.end();   // the court was lost earlier
   const [rl, rc] = await race(mode, [O, "select resolve_court($1, $2)", [M, B2]], cancelAsStaff(B2));
   const tag = `L ${mode}#${i + 1}`;
   const g = (await q(`select m.booking_id, m.court_lost_at is not null as lost, m.status::text, m.closed_reason, b.status::text as linked_status

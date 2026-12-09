@@ -6,6 +6,7 @@ import { connectivity } from "../../lib/connectivityLive";
  * connection (isConnected), which both the display and the safeguards follow at once.
  */
 export function setNet(online: boolean): void {
+  if (!online) connectivity.__endResumeGrace();   // 0.8.0: a plain "off" here is a definitive loss (lib/connectivity.ts rule 1)
   connectivity.report({ isConnected: online, isInternetReachable: online });
   onlineManager.setOnline(online);
 }

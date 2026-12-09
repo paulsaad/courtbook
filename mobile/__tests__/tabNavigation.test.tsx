@@ -1,8 +1,9 @@
 /**
  * Navigation of the redesign (#234, approved 4 Dec), with the real tab layout and stand-in screens:
  *  - signed in: Home, Courts, Games, Bookings, Profile; signed out: Home, Courts, Games, Sign in (as the website);
- *  - the unread count is a badge on Profile, and pressing Profile always opens Profile (never Activity);
- *  - switching accounts (sign out, sign in as someone else) updates the tabs and the badge at once;
+ *  - 5 Dec decision: NO unread badge on the Profile tab (the Home bell is the only indicator), even with unread
+ *    notices; pressing Profile always opens Profile (never Activity);
+ *  - switching accounts (sign out, sign in as someone else) updates the tabs at once;
  *  - /games, game posting and editing, and every notification destination open an existing screen.
  */
 declare const require: (m: string) => any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -16,6 +17,10 @@ jest.mock("../lib/activity", () => {
   const actual = jest.requireActual("../lib/activity");
   return {
     ...actual,
+    useUnreadCount: ({ signedIn }: { signedIn: boolean }) => {
+      const id = mockState.session.session?.user.id;
+      return { data: signedIn && id ? mockState.unread[id] ?? 0 : 0 };
+    },
     useActivity: ({ signedIn }: { signedIn: boolean }) => {
       const id = mockState.session.session?.user.id;
       const n = signedIn && id ? mockState.unread[id] ?? 0 : 0;
@@ -48,10 +53,11 @@ const tabs = () => ["Home", "Courts", "Games", "Bookings", "Profile", "Sign in"]
 afterEach(() => { mockState.session = { status: "signed-in", session: { user: { id: "paul" } } }; mockState.unread = { paul: 2, rana: 0 }; });
 
 describe("tab bar", () => {
-  it("signed in: Home, Courts, Games, Bookings, Profile, with the unread badge on Profile", async () => {
+  it("signed in with 2 unread: Home, Courts, Games, Bookings, Profile, and no badge on Profile (Home bell only)", async () => {
     await renderRouter(map, { initialUrl: "/" });
     expect(tabs()).toEqual(["Home", "Courts", "Games", "Bookings", "Profile"]);
-    expect(screen.getByLabelText("Profile, 2 unread")).toBeTruthy();
+    expect(screen.queryByLabelText(/unread/)).toBeNull();
+    expect(screen.queryByText("2")).toBeNull();
   });
 
   it("signed out: Home, Courts, Games, Sign in; no Bookings and no badge", async () => {
@@ -63,15 +69,15 @@ describe("tab bar", () => {
 
   it("Profile always opens Profile, even with unread notices", async () => {
     await renderRouter(map, { initialUrl: "/" });
-    await act(async () => { fireEvent(screen.getByLabelText("Profile, 2 unread"), "press", { preventDefault() {} }); });
+    await act(async () => { fireEvent(screen.getAllByText("Profile", { exact: true })[0], "press", { preventDefault() {} }); });
     expect(await screen.findByText(/^profile::/)).toBeTruthy();
     expect(screen).toHavePathname("/profile");
     expect(screen.queryByText(/^activity:/)).toBeNull();
   });
 
-  it("switching accounts updates the tabs and the badge at once", async () => {
+  it("switching accounts updates the tabs at once", async () => {
     const r = await renderRouter(map, { initialUrl: "/" });
-    expect(screen.getByLabelText("Profile, 2 unread")).toBeTruthy();
+    expect(tabs()).toEqual(["Home", "Courts", "Games", "Bookings", "Profile"]);
     mockState.session = { status: "signed-out" };
     await act(async () => { r.rerender(<></>); });
     await renderRouter(map, { initialUrl: "/" });
@@ -79,7 +85,7 @@ describe("tab bar", () => {
     mockState.session = { status: "signed-in", session: { user: { id: "rana" } } };
     await renderRouter(map, { initialUrl: "/" });
     expect(tabs()).toEqual(["Home", "Courts", "Games", "Bookings", "Profile"]);
-    expect(screen.queryByLabelText(/unread/)).toBeNull();   // Rana has none: Paul's count never carries over
+    expect(screen.queryByLabelText(/unread/)).toBeNull();
   });
 });
 

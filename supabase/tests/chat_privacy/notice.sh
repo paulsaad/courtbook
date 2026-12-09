@@ -30,7 +30,9 @@ stops() { [ -n "$1" ] && ! echo "$1" | grep -qiE 'error|psql:' && echo "$1" | gr
 build() {
   $PSQL -q -d postgres -c "drop database if exists $T" -c "create database $T" >/dev/null 2>&1 || exit 2
   $PSQL -q -d $T -v ON_ERROR_STOP=1 -f supabase/tests/supabase_shim.sql >/dev/null 2>&1 || exit 2
-  for f in $(ls supabase/migrations/*.sql | sort | grep -v '/0102_'); do
+  # 0001..0101 as the header says (8 Dec): it built every migration except 0102 and then applied 0102 out of order, on
+  # top of 0115/0121/0124 (notices, read state, read provenance), which is no state any database was ever in
+  for f in $(ls supabase/migrations/*.sql | sort | awk -F/ '$NF < "0102"'); do
     $PSQL -q -d $T -v ON_ERROR_STOP=1 -1 -f "$f" >/dev/null 2>&1 || { echo "cannot build: $f"; exit 2; }
   done
   $PSQL -q -d $T -f supabase/seed.sql >/dev/null 2>&1 || true
