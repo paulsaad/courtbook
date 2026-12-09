@@ -83,8 +83,8 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 9 | 0130 | `apply 0130 price acceptance on staging` | `b080_0130_*` | OK — **DONE 9 Dec** (#336) | `0130_down` (website kept; it then refuses, "Booking is being updated"); never `NEXT_PUBLIC_UNQUOTED_BOOKING` |
 | 9a | Deployed website acceptance (§3c) | none (`deployed_accept`) | D0–D1c preflight | 41 ok, 0 FAIL — **DONE 9 Dec** (#337) | — |
 | 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK — **DONE 9 Dec** (#338) | `0132_down` (website kept; safe at any time) |
-| 11 | 0133 | `apply 0133 legacy booking expand on staging` | `b080_0133_*` | OK; the door stays **open** — authorized 9 Dec | `0133_down` (only while no real club takes online fees; none can while the door is open) |
-| 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK | `0134_down` |
+| 11 | 0133 | `apply 0133 legacy booking expand on staging` | `b080_0133_*` | OK; the door stays **open** — **DONE 9 Dec** (#339) | `0133_down` (only while no real club takes online fees; none can while the door is open) |
+| 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK — authorized 9 Dec | `0134_down` (restores both definitions and the grants) |
 | 13 | 0135 | `apply 0135 push token possession on staging` | `b080_0135_*` | OK, including **push-off verification** (below) | `0135_down` |
 | 14 | Push-off verification (read-only) | none (read-only query by Main) | `b080_0135_postcheck.sql` lines | `push_delivery = off`; owner-only guard; `claim_push_work` gated; register and confirm refuse `push_disabled`, forget open; ledger closed to every client role | — |
 | 15 | Candidate 8 installed on the Galaxy A17 and iPhone 11 | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
@@ -395,6 +395,31 @@ refund obligation is erased. Before activation, verify it end to end with the re
 after 24 h, and after the hold has ended, while the same player has since paid another booking; exactly one charge per
 provider reference; the payment and the charge both `refund_due`; it appears in reconciliation health and the finance check;
 the refund is executed and recorded once (no double refund); the player is told; the booking is never revived.
+
+**Row 11 (0133) — DONE 9 Dec:** Staging database #339, run `48394949355`, from int `dd4b627c`: fingerprint
+`9936889a3da9f4b1`, preflight 4/4 OK, `applied 1 migration(s)`, postcheck 7/7 OK; the legacy booking doors `allowed`;
+0 real clubs taking online fees; 2 pending (0134, 0135). Verified independently by the reviewer.
+
+**Row 12 (0134) — authorized 9 Dec; rehearsed locally on a staging-like database** (0001–0133, seed, demo club at the desk,
+the doors `allowed`, the test suites' fixture club `other` and four fixture accounts). Fingerprint `053a6a591cf2b36d`.
+Preflight 4/4 OK, 0134 applied, postcheck 5/5 OK, seed ok, the doors still `allowed`, demo club still at the desk. What
+changes, compared on the database: `close_club` gains only the `lock_courts` line before its insert (same signature, definer,
+search_path, grants); `expire_stale_holds` gains only the court lock and `order by id`, and loses EXECUTE for authenticated
+and service_role (both now `permission denied`). Every caller of `expire_stale_holds` (`hold_slot_core`,
+`book_at_desk_core`, `staff_book`, `record_attempt_result`, the blocks and bookings triggers) is SECURITY DEFINER, and
+nothing in the website, the app or the workflows calls it. Control on the same state BEFORE 0134: the seeded booking stress
+(seed 7, 1,000 operations, 8 workers) fails with five 40P01 deadlocks (club_close, expire, reserve, reserve_compete,
+lost_response). AFTER 0134 (these suites close the doors on their own throwaway copy, as S1 will): seeds 7, 42 and 1001
+(1,000 operations, 8 workers each) PASS with 0 unexpected errors; seed 2026, 50,000 operations, 16 workers (57,684 calls,
+4,111 bookings): PASS, 0 unexpected errors, invariants and the finance check clean. Lock-order audit `lock_audit.sh`
+(callbacks vs cancellation, moves vs cancellation, callbacks vs deletion, …): 152/152. `booking_races.sh`: 103/103, and at an
+online-fee club (`FEE=1`): 126/126 (with the test shims `run.sh` installs). Payment stress `stress_m12.sh`: 48/48.
+`deletion_lock_order.sh`: 5/5. With the doors open, as staging will be: ten rounds of six 0.7.0 `book_at_desk` and six
+`reserve_quoted` racing for one hour: exactly one booking per hour, every other call `slot_taken`; eight rounds of
+`close_club` racing reservations on every court, cancellations and 0.7.0 bookings into the closing hours: no deadlock, no
+unnamed error, no booking under a closure (refusals by name only: `slot_taken`, `block_overlaps_booking`,
+`overlaps_existing_block`, `too_many_upcoming`). `0134_down` on a copy applies cleanly and restores both definitions and the
+client grants.
 
 **Follow-up F-UD1 (recorded, not authorized; before the production release):** correct the header comment of
 `supabase/rollback/0128_down.sql` ("roll the website back FIRST") to the M1-compatible recovery above. Comment only; the
