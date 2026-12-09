@@ -8,6 +8,8 @@
 #           lock → fixture rows found, refused if linked to real rows → snapshot of every real row → earlier fixture
 #           rows removed → Aux's reviewed files → his verify.sql → no link to a real row, every real row unchanged,
 #           exactly the five email accounts. Loading again gives one fresh copy.
+#   retire  (before remove) measure the token life, then ONE transaction: ban every fixture account, delete its
+#           sessions and refresh tokens, record the time; remove is refused until every token issued before has expired
 #   remove  1. identity  2. ONE transaction: guard → lock → refused if linked to real rows → snapshot → every fixture
 #           row removed → the five accounts deleted (auth.users, same transaction: no interval in which a new
 #           relationship could appear) → every real row unchanged  3. read-only proof that no fixture row is left
@@ -25,8 +27,9 @@ case "$DB" in *lgujfbwunokobjxlvpuf*) die "this is the LIVE project's database."
 case "${OP:-}" in
   check) ;;
   load) [ "${AUTHORIZE:-}" = "load device fixtures on staging" ] || die "load needs authorize exactly 'load device fixtures on staging'.";;
+  retire) [ "${AUTHORIZE:-}" = "retire device fixture accounts on staging" ] || die "retire needs authorize exactly 'retire device fixture accounts on staging'.";;
   remove) [ "${AUTHORIZE:-}" = "remove device fixtures on staging" ] || die "remove needs authorize exactly 'remove device fixtures on staging'.";;
-  *) die "OP must be check, load or remove.";;
+  *) die "OP must be check, load, retire or remove.";;
 esac
 
 # 1. the exact staging project, positively (database, API address, service key, and database = API)
@@ -52,9 +55,12 @@ state() {
 if [ "$OP" = check ]; then
   echo "fixture rows now (accounts clubs bookings games): $(counts)"
   echo "fixture state: $(state)"
+  psql "$DB" -X -q -At -c "begin" -f "$here/fixture-ids.sql" -c "select pg_temp.fx_mapping_check('check')" -c "rollback" >/dev/null 2>&1 \
+    && echo "fixture accounts: each id has exactly its assigned email" || echo "fixture accounts: an id and its email do not match (load and remove refuse)"
+  psql "$DB" -X -q -At -c "select 'fixture accounts retired: ' || count(*) filter (where banned_until >= now() + interval '99 years') || ' of ' || count(*) from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_'"
   psql "$DB" -X -At -c "select 'push_delivery=' || coalesce((select value from app_settings where key = 'push_delivery'), 'missing'), 'legacy_booking=' || coalesce((select value from app_settings where key = 'legacy_booking'), 'missing'), '0135 applied=' || exists (select 1 from staging_meta.applied where name like '0135\_%')"
   # links between fixture rows and real rows (counts per table only), in a transaction that is rolled back
-  psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "begin" -f "$here/closure.sql" -c "select 'fixture rows (all tables): ' || pg_temp.fx_build()" \
+  psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "begin" -f "$here/fixture-ids.sql" -f "$here/closure.sql" -c "select 'fixture rows (all tables): ' || pg_temp.fx_build()" \
     -c "select 'links to real rows: ' || coalesce(string_agg(x, '; '), 'none') from pg_temp.fx_cross() x" -c "rollback" 2>/dev/null | grep -E "^(fixture rows|links to real rows)"
   exit 0
 fi
@@ -76,14 +82,30 @@ if [ "$OP" = load ]; then
   done
   # the guard and the cross-boundary check first, in a transaction that is rolled back: no account is touched if the
   # environment is not ready or a fixture row is linked to a real row
-  psql "$DB" -X -q -v ON_ERROR_STOP=1 -c "begin" -c "$(mark "$AUTHORIZE" load)" -f "$here/guard.sql" -f "$here/closure.sql" \
+  psql "$DB" -X -q -v ON_ERROR_STOP=1 -c "begin" -c "$(mark "$AUTHORIZE" load)" -f "$here/fixture-ids.sql" -f "$here/guard.sql" -f "$here/closure.sql" \
     -c "select pg_temp.fx_build()" -c "select pg_temp.fx_refuse_cross('before')" -c "rollback" > "$work/pre.txt" 2>&1 \
     || { grep -E 'ERROR|refusing' "$work/pre.txt" | head -3; die "the staging environment is not ready for the fixtures."; }
   node "$here/accounts.mjs" ensure || exit 1
 fi
 
+# retire: measure the token life on staging (refused if longer than fixture-ids.sql allows), then ban every fixture
+# account and delete its sessions and refresh tokens, in one transaction
+if [ "$OP" = retire ]; then
+  # the guard first, rolled back: nothing (not even the measuring sign-in) happens if it refuses
+  psql "$DB" -X -q -v ON_ERROR_STOP=1 -c "begin" -c "$(mark "$AUTHORIZE" retire)" -f "$here/fixture-ids.sql" -f "$here/guard.sql" -c "rollback" > "$work/pre.txt" 2>&1 \
+    || { grep -E 'ERROR|refusing' "$work/pre.txt" | head -3; die "retire was refused."; }
+  if [ "$(psql "$DB" -X -At -c "select count(*) from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_' and (banned_until is null or banned_until < now() + interval '99 years')")" != 0 ]; then
+    node "$here/accounts.mjs" tokenlife || exit 1
+  fi
+  psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -1 -c "$(mark "$AUTHORIZE" retire)" -f "$here/fixture-ids.sql" -f "$here/guard.sql" -f "$here/retire.sql" > "$work/out.txt" 2>&1 \
+    || { grep -E 'ERROR|refusing' "$work/out.txt" | head -3; die "retire was refused or failed and was rolled back."; }
+  grep '^retired:' "$work/out.txt"
+  echo "device fixtures retire: done; state: $(state)"
+  exit 0
+fi
+
 before=$(counts)
-args=(-X -q -v ON_ERROR_STOP=1 -1 -c "$(mark "$AUTHORIZE" "$OP")" -f "$here/guard.sql" -f "$here/closure.sql" -f "$here/begin.sql" -f "$here/remove-data.sql")
+args=(-X -q -v ON_ERROR_STOP=1 -1 -c "$(mark "$AUTHORIZE" "$OP")" -f "$here/fixture-ids.sql" -f "$here/guard.sql" -f "$here/closure.sql" -f "$here/begin.sql" -f "$here/remove-data.sql")
 if [ "$OP" = load ]; then
   args+=(-f "$work/00-common.sql"); for s in $SCENARIOS; do args+=(-f "$work/$s.sql"); done
   args+=(-v scenarios="$SCENARIOS" -f "$work/verify.sql" -f "$here/end-load.sql")
@@ -100,7 +122,7 @@ if ! psql "$DB" "${args[@]}" > "$work/out.txt" 2>&1; then
   die "the remove transaction failed and was rolled back."
 fi
 if [ "$OP" = remove ]; then
-  left=$(psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "begin" -f "$here/closure.sql" -c "select pg_temp.fx_build()" -c "rollback" 2>/dev/null | grep -E '^[0-9]+$' | tail -1)
+  left=$(psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -c "begin" -f "$here/fixture-ids.sql" -f "$here/closure.sql" -c "select pg_temp.fx_build()" -c "rollback" 2>/dev/null | grep -E '^[0-9]+$' | tail -1)
   [ "$left" = 0 ] || { echo "::error::fixture rows remain after remove ($left)."; exit 1; }
 fi
 echo "device fixtures $OP: done (accounts clubs bookings games: before $before, after $(counts)); state: $(state)"
