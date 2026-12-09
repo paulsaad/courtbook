@@ -153,3 +153,33 @@ Candidate 7 `cand/080-app-7` `4cc1d65a` is preserved as cut.
 | Stage-compat / release excludes | 0 missing, 0 regression / PASS |
 
 The trial manifest is not the release manifest. That one is generated and committed only after the cut is authorized.
+
+---
+
+## Candidate 8 cut record (9 Dec): authorized by Paul. Candidate 7 stays as cut.
+
+Authorization: "I authorize cutting MatchSlot 0.8.0 candidate 8 from `cand/080-successor` at `56c55b2f…` (tree `c57b957e`, mobile tree `8222dbcd`; backend `46b92d9b`, native `eed139f3`), push OFF, in-app payment OFF, photos paused. Candidate 7 stays as cut. Generate and commit the release manifest. No build, OTA, deployment or migration."
+
+| Item | Value |
+|---|---|
+| Candidate branch | `cand/080-app-8` (pushed at the authorized commit, nothing added) |
+| Candidate commit | `56c55b2fbfa8007bd9c7d45f1529719ed7c2ea26` |
+| Candidate tree | `c57b957ea4d49c1b75a25106b5221f03d5c05731` |
+| `mobile/` tree | `8222dbcdbc28124e09ae0cdce052bdb219c6a52d` |
+| Backend / native | `46b92d9b` / `eed139f3` |
+| Backend contract (stage 080t) | `2aaac88a` |
+| Manifest | `docs/native/release/manifest-080-c8.json` (on this branch, outside the candidate) |
+| Native fingerprint | `f9a193d7365639b9fae1c5a6c9509c276b8f74ce` (unchanged from candidate 7) |
+| Target | profile staging, channel staging, environment development, variant staging |
+| Integration with manifest | all PASS or CAUGHT, release-manifest row PASS: `docs/native/evidence/integrate-c8-cut-9-dec.txt` |
+| GitHub checks at this commit | all success (#384) |
+| Candidate 7 | `cand/080-app-7` `4cc1d65a`, unchanged |
+
+Verify before any build, on a clean checkout of `cand/080-app-8`:
+
+```
+cd mobile && node scripts/release-manifest.mjs verify <path>/manifest-080-c8.json --profile staging --backend-contract 2aaac88a
+# expect: PASS  this is the reviewed candidate 56c55b2fbfa8 for staging
+```
+
+Not done; each step needs its own authorization: staging migration, EAS staging build, fixtures, device sitting.
