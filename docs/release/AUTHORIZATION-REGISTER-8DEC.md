@@ -483,6 +483,14 @@ any hour, without weakening an assertion; regression-test the correction at seve
 9 Dec used a database whose clock was set to 13:00 Beirut). Until then, every run that includes `smoke` or `cancel` starts
 between 11:00 and 19:00 Beirut.
 
+**Row 14 progress (9 Dec, evening; verified independently by the reviewer):**
+- `verify` #342, run `48404302411`: API 54/54; `smoke` failed only on the time-dependent S4 section (outside its window);
+  both clean-up checks (Z1) passed. To be repeated inside the window (or after F-TW1 is reviewed and authorized).
+- `check` #343, run `48406505562`: zero pending migrations, highest applied 0135. **R14b done.**
+- `m86_worker_check` #344, run `48407090212`: deletion worker active, heartbeat 8.8 minutes, gate open, nothing needs
+  attention. **R14c done.**
+Remaining: R14a, the complete `verify` (api, smoke with S4, cancel) inside 11:00–19:00 Beirut.
+
 **Follow-up F-UD1 (recorded, not authorized; before the production release):** correct the header comment of
 `supabase/rollback/0128_down.sql` ("roll the website back FIRST") to the M1-compatible recovery above. Comment only; the
 file's fingerprint is not part of the migration set.
