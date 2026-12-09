@@ -84,8 +84,8 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 9a | Deployed website acceptance (§3c) | none (`deployed_accept`) | D0–D1c preflight | 41 ok, 0 FAIL — **DONE 9 Dec** (#337) | — |
 | 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK — **DONE 9 Dec** (#338) | `0132_down` (website kept; safe at any time) |
 | 11 | 0133 | `apply 0133 legacy booking expand on staging` | `b080_0133_*` | OK; the door stays **open** — **DONE 9 Dec** (#339) | `0133_down` (only while no real club takes online fees; none can while the door is open) |
-| 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK — authorized 9 Dec | `0134_down` (restores both definitions and the grants) |
-| 13 | 0135 | `apply 0135 push token possession on staging` | `b080_0135_*` | OK, including **push-off verification** (below) | `0135_down` |
+| 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK — **DONE 9 Dec** (#340) | `0134_down` (restores both definitions and the grants) |
+| 13 | 0135 | `apply 0135 push token possession on staging` — authorized 9 Dec; **start between 11:00 and 19:00 Beirut** (§3d) | `b080_0135_*`, then api, smoke, cancel in the same run | OK, including **push-off verification** (below) | `0135_down` |
 | 14 | Push-off verification (read-only) | none (read-only query by Main) | `b080_0135_postcheck.sql` lines | `push_delivery = off`; owner-only guard; `claim_push_work` gated; register and confirm refuse `push_disabled`, forget open; ledger closed to every client role | — |
 | 15 | Candidate 8 installed on the Galaxy A17 and iPhone 11 | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
 | 16 | **Basic check of candidate 8, doors still OPEN** (Paul, `paul.tester@courtbook.test`, demo club at the desk) | — | B1–B7 below | all seven | stop before S1; the doors stay open |
@@ -420,6 +420,46 @@ online-fee club (`FEE=1`): 126/126 (with the test shims `run.sh` installs). Paym
 unnamed error, no booking under a closure (refusals by name only: `slot_taken`, `block_overlaps_booking`,
 `overlaps_existing_block`, `too_many_upcoming`). `0134_down` on a copy applies cleanly and restores both definitions and the
 client grants.
+
+**Row 12 (0134) — DONE 9 Dec:** Staging database #340, run `48397537117`, from int `dd4b627c`: fingerprint
+`053a6a591cf2b36d`, preflight 4/4 OK, `applied 1 migration(s)`, postcheck 5/5 OK; 1 pending (0135); doors `allowed`.
+Verified independently by the reviewer.
+
+**Row 13 (0135) — authorized 9 Dec; rehearsed locally on a staging-like database** (0001–0134, seed, demo club at the desk,
+doors `allowed`, no push device rows, as staging). Fingerprint `6dde2a6eceffd4bf`. Preflight 3/3 OK, 0135 applied,
+postcheck 10/10 OK (delivery `off`, owner-only switch, `claim_push_work` gated, register and confirm refuse
+`push_disabled`, forget open, challenge table and ledger closed to every client role and the sender), seed ok, doors still
+`allowed`, demo club still at the desk. With push OFF, as players, visitors, the server key and the sender: registering and
+confirming answer `push_disabled` and store nothing; forgetting answers (`stale`); a player cannot switch delivery
+(permission denied) nor can the server key (`push_delivery_owner_only`); players cannot read the challenge table or the
+ledger; a visitor cannot confirm; the sender claims 0 jobs; afterwards delivery `off`, 0 devices, 0 challenges, 0 outbox rows.
+Token ownership, hostile claims, reassignment and revocation (these suites switch delivery on in their own throwaway copy
+only): `push_off.sh` 30/30; `p801.sh` 21/21 (F-801-A ledger limits, F-801-B moved token unproven); `push.sh` registration,
+ownership and possession checks R1–R14 all ok (42) — its chat checks H1–H10 and F3 need `run.sh`'s full chat fixtures
+locally, and the whole suite PASSES in CI on int `dd4b627c` (Database checks 48378774525: `push.sh`, `push_controls.sh`
+incl. CONTROL=noproof caught by R12c, `push_undo.sh`); `push_controls.sh` 9/9; `push_undo.sh` 11/11.
+
+**§3d. The 0135 run also runs the post-apply checks.** 0135 is the last migration on the branch, so the same run then builds
+the website and runs `api` (`staging_api.mjs`), `smoke` (`staging_smoke.sh`) and `cancel` (`staging_cancel.sh`) against
+staging, with throwaway accounts and courts removed after. Two of them use the clock: `smoke` S4 needs 11:00–21:30 Beirut
+and `cancel` L needs 08:00–20:00 Beirut; outside those hours each reports a section "not run" as a FAIL, after 0135 is
+already committed. Hence: start the run between 11:00 and 19:00 Beirut. Rehearsed on the post-0135 staging-like state in a
+separate local database whose clock was set to 13:00 Beirut: `staging_smoke.sh` 58/58 (STAGING SMOKE OK),
+`staging_cancel.sh` 30/30 (STAGING CANCEL OK); at the real clock (22:40 Beirut) both fail exactly on the "not run" section.
+`staging_api.mjs` needs Supabase Auth and cannot run locally; the database calls it makes were tried on that state as the
+same roles: desk booking and its token read-back, `my_agenda`, cancellation, the website's 4-argument `hold_slot` and the
+app's token `hold_slot` at the demo club switched to simulated (payment `court_and_fee`/`simulated`, which
+`/api/pay/simulate` accepts), the server's `confirm_payment` (confirmed), the owner's own `confirm_payment` refused,
+`staff_book`, `move_booking` 4 arguments (`move_needs_reload`), `quote_move` (reprice 20.00 → 30.00): all as the script
+expects.
+
+**Row 14, final database verification and push-off checks (after row 13; all read only or throwaway, Paul runs them):**
+1. The 0135 run itself: its postcheck lines are the push-off verification (delivery `off`, owner-only switch, sender gated,
+   `push_disabled` on register and confirm, forget open, ledger closed); then `api`, `smoke`, `cancel` all green.
+2. `check` (confirm_ref only): "migrations not yet applied" answers `(none: every migration on this branch is applied)`.
+3. `m86_worker_check`, worker_expected `active`: PASS.
+4. Nothing else changed: the doors `allowed`, the demo club at the desk, 0 real clubs taking online fees (0135's postcheck
+   and the 0133 trigger), push `off`.
 
 **Follow-up F-UD1 (recorded, not authorized; before the production release):** correct the header comment of
 `supabase/rollback/0128_down.sql` ("roll the website back FIRST") to the M1-compatible recovery above. Comment only; the
