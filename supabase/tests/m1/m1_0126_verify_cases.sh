@@ -7,8 +7,10 @@
 # those two by exact signature and body; any other mention of either table (plain, qualified, quoted, upper case, dynamic
 # SQL, query_to_xml, a statement or a category word in a literal, a comment), a changed body of either exempt function, or
 # another signature of the same name still stops Q4; every planted drift stops the state check; the probes make their
-# own booking and payment and fail on missing data, a broken desk function, a staff read and a staff cancel; and they
-# leave the database exactly as they found it.
+# own club, court, booking and payment and fail on missing data (naming the step), a broken desk function, a staff read
+# and a staff cancel; they pass under staging's real demo-club settings (at the desk: the cause of run #331) and under
+# limited hours, a short booking window, another time zone, hidden demo clubs and fully blocked demo courts, where the
+# previous probes (8bb968f8) stopped; and they leave the database exactly as they found it.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/m1/m1_0126_verify_cases.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -45,7 +47,7 @@ stops() { echo "$1" | awk -F'|' '$NF != "OK" { print $1 }' | cut -c1-2 | paste -
 pstops() { echo "$1" | awk -F'|' '$NF != "OK" { print $1 }'; }
 probes() { { echo "begin;"; echo "${1:-}"; cat $PROBES; echo "rollback;"; } | $PSQL -d $DB -X -At -F'|' -v ON_ERROR_STOP=1 2>&1 | grep '|'; }
 q4() { echo "$1" | grep '^Q4' | awk -F'|' '{ print $2 }'; }
-census() { $PSQL -d $DB -X -At -c "select (select count(*) from auth.users) || '/' || (select count(*) from club_staff) || '/' || (select count(*) from bookings) || '/' || (select count(*) from payments) || '/' || (select count(*) from profiles) || '/' || md5(coalesce((select string_agg(row(b.*)::text, ',' order by b.id) from bookings b), ''))"; }
+census() { $PSQL -d $DB -X -At -c "select (select count(*) from auth.users) || '/' || (select count(*) from club_staff) || '/' || (select count(*) from bookings) || '/' || (select count(*) from payments) || '/' || (select count(*) from profiles) || '/' || (select count(*) from clubs) || '/' || (select count(*) from courts) || '/' || (select count(*) from price_rules) || '/' || md5(coalesce((select string_agg(row(b.*)::text, ',' order by b.id) from bookings b), ''))"; }
 
 # --- the staging failure, reproduced, and the correction
 ORIG="select 'Q4o', coalesce((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and not p.prosecdef and (p.prosrc ~* '\mbookings\M' or p.prosrc ~* '\mpayments\M')), 'none');"
@@ -68,7 +70,7 @@ p=$(probes)
   && echo "$p" | grep -q "^staff cancel_booking on it gets not_found|not_found|OK$" \
   && echo "$p" | grep -q "^the booking is unchanged after that attempt|unchanged|OK$" \
   && ok "R5 probes: eight rows OK on their own booking and payment (owner 1/1; staff 0/0 through the tables, 1 through desk_bookings, paid through desk_payment_states; cancel not_found; unchanged)" || bad "R5 probes" "$p"
-[ "$(census)" = "$before" ] && ok "R6 the probes left nothing behind (users/staff/bookings/payments/profiles, bookings hash: $before)" || bad "R6 probes residue" "$before -> $(census)"
+[ "$(census)" = "$before" ] && ok "R6 the probes left nothing behind (users/staff/bookings/payments/profiles/clubs/courts/price rules, bookings hash: $before)" || bad "R6 probes residue" "$before -> $(census)"
 
 # --- Q4 still catches every real read (each planted in a transaction that is rolled back)
 plant_q4() {   # <label> <function sql> <name expected among the readers>
@@ -120,13 +122,42 @@ probe_ctl() {   # <label> <planted sql> <rows that must STOP, by number, space s
 }
 DESK_RET="table (id uuid, court_id uuid, player_id uuid, guest_name text, guest_phone text, start_at timestamptz, end_at timestamptz, status text, source text, credit_tx_id uuid, price_usd numeric, fee_usd numeric, hold_expires_at timestamptz, cancelled_at timestamptz)"
 probe_ctl "P1 missing test data (no booking can be made)" "alter table bookings add constraint zz_no_booking check (false) not valid;" "1 2 3 4 5 6 7 8"
-probe_ctl "P2 missing test data (no active court)" "alter table courts disable trigger user; update courts set active = false;" "1 2 3 4 5 6 7 8"
+probe_ctl "P2 missing test data (no club can be made)" "alter table clubs add constraint zz_no_club check (false) not valid;" "1 2 3 4 5 6 7 8"
+probe_ctl "P2b missing test data (the payment is refused)" "alter table payments add constraint zz_no_payment check (false) not valid;" "1 2 3 4 5 6 7 8"
+for step in "booking:alter table bookings add constraint zz_no_booking check (false) not valid;" "club:alter table clubs add constraint zz_no_club check (false) not valid;" "payment:alter table payments add constraint zz_no_payment check (false) not valid;"; do
+  p=$(probes "${step#*:}"); echo "$p" | head -1 | grep -q "^setup: .*|${step%%:*}: .*zz_no_.*|STOP$" && ok "P2c the setup row names the failing step (${step%%:*}) and its error" || bad "P2c setup names ${step%%:*}" "$p"
+done
 probe_ctl "P3 a broken desk function (desk_bookings returns nothing)" "create or replace function desk_bookings(p_club uuid, p_from timestamptz, p_to timestamptz, p_court uuid default null) returns $DESK_RET language sql security definer set search_path = public as \$f\$ select null::uuid, null::uuid, null::uuid, null::text, null::text, null::timestamptz, null::timestamptz, null::text, null::text, null::uuid, null::numeric, null::numeric, null::timestamptz, null::timestamptz where false \$f\$;" "5"
 probe_ctl "P4 a broken desk payment function" "create or replace function desk_payment_states(p_bookings uuid[]) returns table (booking_id uuid, status text, kind text) language sql security definer set search_path = public as \$f\$ select null::uuid, null::text, null::text where false \$f\$;" "6"
 probe_ctl "P5 staff may read bookings through the table" "create policy \"bookings: read staff\" on bookings for select using (is_staff_of(club_id));" "3"
 probe_ctl "P6 staff may read payments through the table" "create policy \"payments: read staff\" on payments for select using (is_staff_of(club_id));" "4"
 probe_ctl "P7 staff may cancel another's booking" "create or replace function cancel_booking(p_booking uuid, p_club_caused boolean default false) returns void language plpgsql security definer set search_path = public as \$f\$ begin update bookings set status = 'cancelled', cancelled_at = now() where id = p_booking; end \$f\$;" "7 8"
 probe_ctl "P8 the owner cannot read (the owner policy dropped: row 2 is not vacuous)" "drop policy \"bookings: read own\" on bookings;" "2"
+# --- staging's real settings and other restrictive ones: the probes (own club) pass; the previous probes (8bb968f8) did not
+OLD_PROBES=supabase/tests/m1/fixtures/m1_0126_probes_8bb968f8.sql; [ -s "$OLD_PROBES" ] || OLD_PROBES=
+old_probes() { { echo "begin;"; echo "${1:-}"; cat "$OLD_PROBES"; echo "rollback;"; } | $PSQL -d $DB -X -At -F'|' -v ON_ERROR_STOP=1 2>&1 | grep '|'; }
+AT_DESK="update clubs set payment_mode = 'at_desk' where slug = 'batroun';"
+if [ -n "$OLD_PROBES" ]; then
+  p=$(old_probes "$AT_DESK")
+  echo "$p" | head -1 | grep -q "|booking: outside_opening_hours|STOP$" && [ "$(echo "$p" | grep -c '|STOP$')" = 8 ] \
+    && ok "K0 the previous probes, with the demo club at the desk (staging's setting): setup STOP 'booking: outside_opening_hours', as in run #331" || bad "K0 run #331 reproduced" "$p"
+  p=$( { echo "begin;"; echo "$AT_DESK"; echo "insert into auth.users (id, phone) values ('c1000000-0000-4000-8000-000000000001', '+96171990777');";
+         echo "update profiles set name='zz', rules_accepted_at=now(), age_confirmed_at=now(), age_confirmed_via='app' where id='c1000000-0000-4000-8000-000000000001';";
+         echo "insert into bookings (id, club_id, court_id, player_id, start_at, end_at, status, source, created_by, price_usd, fee_usd) select 'c2000000-0000-4000-8000-000000000001', club_id, id, 'c1000000-0000-4000-8000-000000000001', ((current_date + 5) + time '10:00') at time zone 'Asia/Beirut', ((current_date + 5) + time '11:00') at time zone 'Asia/Beirut', 'confirmed', 'app', 'c1000000-0000-4000-8000-000000000001', 20, 1 from courts where name = 'Padel 2';";
+         echo "\\set ON_ERROR_STOP 0"; echo "insert into payments (booking_id, club_id, profile_id, provider, amount_usd, fee_usd, total_usd, status) select 'c2000000-0000-4000-8000-000000000001', club_id, 'c1000000-0000-4000-8000-000000000001', 'simulated', 20, 1, 21, 'paid' from bookings where id = 'c2000000-0000-4000-8000-000000000001';"; echo "rollback;"; } | $PSQL -d $DB -X -q 2>&1 )
+  echo "$p" | grep -q "wrong_payment_mode" && ok "K0b the hidden cause: at an open hour the payment is refused (wrong_payment_mode) for an at-desk club" || bad "K0b wrong_payment_mode" "$p"
+else bad "K0 the fixture with the previous probes (8bb968f8) is missing"; fi
+probes_pass() {   # <label> <planted staging-like settings>
+  local p; p=$(probes "$2")
+  [ "$(echo "$p" | wc -l)" = 8 ] && [ -z "$(pstops "$p")" ] && ok "$1: all eight probes OK" || bad "$1" "$p"
+}
+probes_pass "K1 the demo club at the desk (staging, run #331)" "$AT_DESK"
+probes_pass "K2 the demo club open 18:00-20:00 only, 90-minute grid and bookings" "update clubs set open_time = '18:00', close_time = '20:00', slot_minutes = 90, min_booking_minutes = 90, max_booking_minutes = 90 where slug = 'batroun';"
+probes_pass "K3 the demo club books 1 day ahead at most, one upcoming booking at most" "update clubs set booking_window_days = 1, max_upcoming_bookings = 1 where slug = 'batroun';"
+probes_pass "K4 the demo club in another time zone (UTC+14)" "update clubs set timezone = 'Pacific/Kiritimati' where slug = 'batroun';"
+probes_pass "K5 demo clubs hidden (hide_demo_clubs)" "insert into app_settings (key, value) values ('hide_demo_clubs', 'true') on conflict (key) do update set value = 'true';"
+probes_pass "K6 every demo court blocked for 30 days (from day 3: the fixture booking is on day 2)" "insert into blocks (club_id, court_id, start_at, end_at, reason, created_by) select club_id, id, date_trunc('day', now()) + interval '3 days', date_trunc('day', now()) + interval '33 days', 'zz', '$PL' from courts;"
+probes_pass "K7 all of K1-K6 at once" "$AT_DESK update clubs set open_time = '18:00', close_time = '20:00', slot_minutes = 90, min_booking_minutes = 90, max_booking_minutes = 90, booking_window_days = 1, max_upcoming_bookings = 1, timezone = 'Pacific/Kiritimati' where slug = 'batroun'; insert into app_settings (key, value) values ('hide_demo_clubs', 'true') on conflict (key) do update set value = 'true'; insert into blocks (club_id, court_id, start_at, end_at, reason, created_by) select club_id, id, date_trunc('day', now()) + interval '3 days', date_trunc('day', now()) + interval '33 days', 'zz', '$PL' from courts;"
 [ "$(census)" = "$before" ] && ok "P9 nothing left behind by the controls" || bad "P9 residue" "$before -> $(census)"
 r=$(rows $POST); [ -z "$(stops "$r")" ] && r=$(rows $STATE) && [ -z "$(stops "$r")" ] && ok "P10 after all controls: postcheck and state check OK again" || bad "P10 after controls" "$r"
 
