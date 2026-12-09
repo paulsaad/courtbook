@@ -164,11 +164,18 @@ sends as the `options` startup parameter; Supabase's session pooler (Supavisor) 
 so the session was writable and R2 refused. Correction **#386** (`fix/080-preflight-readonly` `e826a6d3`, `.github/`
 only): every session sets `default_transaction_read_only = on` itself; R2a (marker, with its reason) and R2b
 (`transaction_read_only = on` AND a probe write refused) separately; rehearsal 22/22.
-**M2 (before the retry):** merge #386 into `int/pilot-26nov-staging` after Paul's "M2 merge authorized", gates as for M
-(head pinned, CI green on it, int still `20f15ad3`, staging-web `bf46015e`, only `.github/` changed; candidate 8 and
-`supabase/` untouched).
+**M2 — done (9 Dec, Paul: "M2 merge authorized"; reviewer accepted #386 at `e826a6d3`).** Gates rechecked before the
+merge: head `e826a6d3`, tree `a9e023c3`, clean; checks on the head all success, both Vercel statuses "Canceled by Ignored
+Build Step"; int `20f15ad3` an ancestor; diff only `.github/scripts/rel080-preflight.sh`,
+`.github/scripts/device-fixtures/accounts.mjs`, `.github/tests/rel080-preflight.sh` (`src`, `supabase`, `mobile`,
+`docs` unchanged). Merged with the head pinned → int **`687cae97`** (parents `20f15ad3` + `e826a6d3`), tree
+**`a9e023c3`** (identical to the reviewed head; diff empty). Post-merge push CI: Workflow checks 48282980045 and Website
+checks 48282979995 success; combined status success; both Vercel deployments "Canceled by Ignored Build Step"; no
+deployment created. staging-web `bf46015e`, `cand/080-app-7` `4cc1d65a`, `cand/080-app-8` `56c55b2f` unchanged;
+the 12 migration fingerprints and staged 0136 `9dcb217f91830e37` unchanged. Row 0b retry uses int `687cae97` and still
+needs Paul's go, before 21:45 UTC.
 
-**Follow-up F-RO1 (recorded, not authorized; separate from 0.8.0):** `PGOPTIONS` read-only is also relied on in
+**Follow-up F-RO1 (recorded, not authorized; separate follow-up review required before the production release):** `PGOPTIONS` read-only is also relied on in
 `live-db.yml` (live read-only checks), `db-backup.yml` (source fingerprint), `credential-check.py`, and staging-db
 `m3_accounts` / `m3_moderator`. Their statements only read, but through the pooler the read-only belt is absent; each
 should set it in-session and prove it, as R2b does.
