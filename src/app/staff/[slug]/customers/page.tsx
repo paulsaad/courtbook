@@ -11,7 +11,7 @@ export default async function CustomersPage({ params, searchParams }: { params: 
   const search = (q ?? "").slice(0, 60);
   const { data, error } = await supabase.rpc("club_customers", { p_club: club.club_id, p_search: search || null, p_limit: 100 });
   const rows = (data ?? []) as Customer[];
-  const day = (t: string | null) => (t ? prettyDate(bookingDate(t, club.timezone)) : "—");
+  const day = (t: string | null) => (t ? prettyDate(bookingDate(t, club.timezone)) : "-");
   return (
     <PortalShell club={club} clubs={clubs} active="customers" title="Customers" subtitle="People who booked at this club, in the app or at the desk">
       <form className="mb-4 flex gap-2" role="search">
@@ -28,7 +28,7 @@ export default async function CustomersPage({ params, searchParams }: { params: 
                 {rows.map((c) => (
                   <tr key={c.customer_key} className="border-b border-grid/60">
                     <td className="py-2 pr-3"><span className="font-medium">{c.name ?? "Unnamed"}</span> <span className={`ml-1 rounded-full px-1.5 py-0.5 text-xs ${c.kind === "player" ? "bg-turf-soft text-turf" : "bg-sand-soft text-sand-deep"}`}>{c.kind === "player" ? "App" : "Walk-in"}</span></td>
-                    <td className="pr-3 tabular-nums">{c.phone ? <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="underline-offset-2 hover:underline">{c.phone}</a> : "—"}</td>
+                    <td className="pr-3 tabular-nums">{c.phone ? <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="underline-offset-2 hover:underline">{c.phone}</a> : "-"}</td>
                     <td className="pr-3 text-right tabular-nums">{c.bookings}</td>
                     <td className="pr-3 text-right tabular-nums">{c.upcoming}</td>
                     <td className="pr-3 text-right tabular-nums">{c.cancelled}</td>

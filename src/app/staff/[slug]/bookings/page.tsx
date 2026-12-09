@@ -36,9 +36,9 @@ export default async function BookingsPage({ params, searchParams }: { params: P
   }
   type Row = { id: string; court: string; start: string; end: string; status: string; source: string; who: string; phone: string | null; price: number | null; when?: string };
   let rows: Row[] = [
-    ...desk.map((b) => ({ id: b.id, court: courts.get(b.court_id) ?? "—", start: b.start_at, end: b.end_at, status: b.status, source: b.source,
+    ...desk.map((b) => ({ id: b.id, court: courts.get(b.court_id) ?? "-", start: b.start_at, end: b.end_at, status: b.status, source: b.source,
       who: contacts.get(b.id)?.name ?? b.guest_name ?? "Player", phone: contacts.get(b.id)?.phone ?? b.guest_phone, price: b.price_usd })),
-    ...canc.map((b) => ({ id: b.id, court: courts.get(b.court_id) ?? "—", start: b.start_at, end: b.end_at, status: "cancelled", source: "", who: b.guest_name ?? "Player", phone: null, price: null, when: b.cancelled_at })),
+    ...canc.map((b) => ({ id: b.id, court: courts.get(b.court_id) ?? "-", start: b.start_at, end: b.end_at, status: "cancelled", source: "", who: b.guest_name ?? "Player", phone: null, price: null, when: b.cancelled_at })),
   ];
   if (status) rows = rows.filter((r) => r.status === status);
   if (sp.court && courts.has(sp.court)) rows = rows.filter((r) => r.court === courts.get(sp.court!));

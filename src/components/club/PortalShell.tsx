@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Wordmark } from "@/components/Brand";
 import { can, ROLE_LABEL, type MyClub } from "@/lib/club/portal";
 
-export type Section = "overview" | "calendar" | "bookings" | "customers" | "money" | "reports" | "setup" | "team";
+export type Section = "overview" | "calendar" | "bookings" | "customers" | "money" | "payments" | "reports" | "setup" | "team";
 
 type Item = { key: Section; label: string; href: (s: string) => string; need: Parameters<typeof can>[1] };
 const GROUPS: { title: string; items: Item[] }[] = [
@@ -17,6 +17,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
   ] },
   { title: "Business", items: [
     { key: "money", label: "Money", href: (s) => `/staff/${s}/money`, need: "money_record" },
+    { key: "payments", label: "Online payments", href: (s) => `/staff/${s}/payments`, need: "payments" },
     { key: "reports", label: "Reports", href: (s) => `/staff/${s}/reports`, need: "reports" },
   ] },
   { title: "Club", items: [

@@ -57,7 +57,7 @@ export default async function SetupPage({ params }: { params: Promise<{ slug: st
             {prices.length === 0 ? <Empty title="No prices yet">A club needs a price for every opening hour before it can take bookings.</Empty> : (
               <table className="w-full text-sm"><thead><tr className="text-left text-muted"><th className="py-1 font-medium">When</th><th className="font-medium">Days</th><th className="font-medium">Courts</th><th className="text-right font-medium">Per hour</th></tr></thead>
                 <tbody>{prices.map((p, i) => (
-                  <tr key={i} className="border-t border-grid/60"><td className="py-1.5 tabular-nums">{p.start_time.slice(0, 5)}–{p.end_time.slice(0, 5)}{p.label && <span className="ml-1 text-muted">({p.label})</span>}</td><td>{days(p.weekday_mask)}</td><td>{p.court_id ? courtName.get(p.court_id) ?? "—" : "All"}</td><td className="text-right tabular-nums">${Number(p.price_usd).toFixed(2)}</td></tr>
+                  <tr key={i} className="border-t border-grid/60"><td className="py-1.5 tabular-nums">{p.start_time.slice(0, 5)}–{p.end_time.slice(0, 5)}{p.label && <span className="ml-1 text-muted">({p.label})</span>}</td><td>{days(p.weekday_mask)}</td><td>{p.court_id ? courtName.get(p.court_id) ?? "-" : "All"}</td><td className="text-right tabular-nums">${Number(p.price_usd).toFixed(2)}</td></tr>
                 ))}</tbody></table>
             )}
           </Card>

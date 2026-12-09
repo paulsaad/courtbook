@@ -79,7 +79,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
                       <tr key={x.booking_id} className="border-b border-grid/60">
                         <td className="py-2 pr-3 tabular-nums">{hhmm(x.start_at, club.timezone)}–{hhmm(x.end_at, club.timezone)}</td>
                         <td className="pr-3">{x.court}</td>
-                        <td className="pr-3">{x.customer ?? "—"}</td>
+                        <td className="pr-3">{x.customer ?? "-"}</td>
                         <td className="pr-3">{x.status === "no_show" ? "No-show" : x.status === "cancelled" ? "Cancelled" : x.played ? "Played" : "Booked"}{x.paid_online ? " · paid online" : ""}</td>
                         <td className="pr-3 text-right tabular-nums">{money(x.due_cents)}</td>
                         <td className="pr-3 text-right tabular-nums">{money(x.paid_cents - x.refunded_cents)}</td>

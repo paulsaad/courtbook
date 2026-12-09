@@ -37,7 +37,7 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
                 {[["Calendar, walk-ins, moves, cancellations", 1, 1, 1], ["Customers and their phone numbers", 1, 1, 1], ["Record payments at the desk", 1, 1, 1],
                   ["Day money totals", 0, 1, 1], ["Usage reports", 0, 1, 1], ["Money reports", 0, "today, yesterday", "93 days"],
                   ["Courts, hours, prices, closures", 0, 1, 1], ["Team", 0, "view", 1], ["Refunds and corrections", 0, 0, 1]].map(([k, ...v]) => (
-                  <tr key={String(k)} className="border-t border-grid/60"><td className="py-1.5 pr-2">{k}</td>{v.map((x, i) => <td key={i} className={x ? "text-turf" : "text-muted"}>{x === 1 ? "Yes" : x === 0 ? "—" : String(x)}</td>)}</tr>
+                  <tr key={String(k)} className="border-t border-grid/60"><td className="py-1.5 pr-2">{k}</td>{v.map((x, i) => <td key={i} className={x ? "text-turf" : "text-muted"}>{x === 1 ? "Yes" : x === 0 ? "-" : String(x)}</td>)}</tr>
                 ))}
               </tbody>
             </table>

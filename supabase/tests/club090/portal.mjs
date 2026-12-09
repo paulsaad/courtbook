@@ -98,7 +98,7 @@ try {
   { const { ctx, page } = await as(null); const st = await go(page, "/staff/cedars/overview");
     ok("A signed out → sent to sign in", page.url().includes("/login"), `${st} ${page.url()}`); await ctx.close(); }
   { const { ctx, page } = await as("admin"); await go(page, "/staff");
-    ok("A platform admin at /staff: not a club member, pointed to MatchSlot admin", (await page.locator("text=Go to MatchSlot admin").count()) === 1); await shot(page, "desktop-staff-admin"); await ctx.close(); }
+    ok("A platform admin at /staff: as in 0.8.0, the first active club's calendar (not a member of its workspace)", /\/staff\/[a-z0-9-]+$/.test(new URL(page.url()).pathname), page.url()); await shot(page, "desktop-staff-admin"); await ctx.close(); }
   { const { ctx, page } = await as("manager"); await go(page, "/staff");
     ok("A manager of two clubs: /staff lists both", (await page.locator("main li").count()) === 2); await ctx.close(); }
   { const { ctx, page } = await as("owner"); const r = await page.request.get(WEB + "/staff/cedars/reports/csv?from=2026-11-20&to=2026-12-09");

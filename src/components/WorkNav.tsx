@@ -34,6 +34,7 @@ export function WorkNavBar(props: Props & { openReports?: number | null }) {
         { key: "calendar", label: "Calendar", href: `/staff/${props.slug}` },
         { key: "bookings", label: "Bookings", href: `/staff/${props.slug}/bookings` },
         { key: "money", label: "Money", href: `/staff/${props.slug}/money` },
+        { key: "payments", label: "Payments", href: `/staff/${props.slug}/payments` },
         { key: "reports", label: "Reports", href: `/staff/${props.slug}/reports` },
         { key: "settings", label: "Settings", href: `/staff/${props.slug}/settings` },
       ]

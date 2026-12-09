@@ -36,23 +36,23 @@ export async function portalContext(slug: string): Promise<PortalContext> {
 }
 
 /** What a responsibility may open (the database enforces the same ranks; this only hides what would be refused). */
-export function can(rank: number, what: "overview" | "calendar" | "bookings" | "customers" | "money_record" | "money_totals" | "reports" | "money_reports" | "setup" | "team" | "profile") {
+export function can(rank: number, what: "overview" | "calendar" | "bookings" | "customers" | "money_record" | "money_totals" | "reports" | "money_reports" | "setup" | "team" | "profile" | "payments") {
   const need = { overview: 1, calendar: 1, bookings: 1, customers: 1, money_record: 1, money_totals: 2, reports: 2,
-                 money_reports: 2, setup: 2, team: 2, profile: 2 }[what];
+                 money_reports: 2, setup: 2, team: 2, profile: 2, payments: 3 }[what];
   return rank >= need;
 }
 
 export function money(cents: number | null | undefined): string {
-  if (cents == null) return "—";
+  if (cents == null) return "-";
   const neg = cents < 0, v = Math.abs(cents);
   return `${neg ? "−" : ""}$${Math.floor(v / 100).toLocaleString("en-US")}.${String(v % 100).padStart(2, "0")}`;
 }
 export function pct(ratio: number | string | null | undefined): string {
-  if (ratio == null || ratio === "") return "—";
+  if (ratio == null || ratio === "") return "-";
   return `${Math.round(Number(ratio) * 100)}%`;
 }
 export function hours(min: number | string | null | undefined): string {
-  if (min == null) return "—";
+  if (min == null) return "-";
   const m = Math.round(Number(min));
   return m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60}`;
 }
