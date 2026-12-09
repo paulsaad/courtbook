@@ -109,7 +109,8 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 17 | S1: close the legacy doors (Paul, 8 Dec: only after row 16) | `close the legacy booking doors on staging` | `b080_switch_preflight/postcheck` | 0.7.x answers `update_required`; 0.8.0 and the website still book; walk-ins work; existing bookings readable and cancellable | reopening is a separate reviewed decision |
 | 18 | Synthetic device starting states (#378; after Aux's staging-mode files are reviewed and listed) — **separate authorization** | `load device fixtures on staging`; `evidence` = Aux's reviewed native commit | `device_fixtures_check` before; `device_fixtures_load`: identity, guard, five email accounts, one transaction, every real row unchanged | `device fixtures load: done`, 5 accounts, 2 clubs; loaded 06:00–20:00 Beirut, just before the sitting | `device_fixtures_remove` |
 | 19 | **Paul tests** (core sessions, push off), Device Alpha on the Galaxy A17, Device Bravo on the iPhone 11 | — | — | — | — |
-| 20 | Remove the fixtures after the sitting | `remove device fixtures on staging` | `device_fixtures_remove` | `remove: done`; no fixture row; every real row unchanged | — |
+| 20a | Retire the fixture accounts after the sitting (#378) | `retire device fixture accounts on staging` | `device_fixtures_retire`: guard, token life measured (≤ 3600 s), then one transaction: ban, sessions and refresh tokens deleted | `retired: 5 …; remove possible from <time> UTC` | — |
+| 20 | Remove the fixtures, at least 65 minutes after 20a | `remove device fixtures on staging` | `device_fixtures_remove`: refused before the token wait has passed; one transaction: data AND accounts | `remove: done`; no fixture row; every real row unchanged | — |
 | 21 | One week's observation (O1) | — | Sentry `update_required` from 0.7.x, website reports | no unexpected caller | — |
 | 22 | 0136 | later, its own PR into the folder | — | — | `0136_down` |
 
@@ -126,11 +127,11 @@ retried with changed inputs without a new go.
 
 | # | Gate | How it is checked | Pass |
 |---|---|---|---|
-| GM1 | Candidate 8 is cut by Aux | `git ls-remote origin` shows Aux's candidate 8 branch; `git rev-parse <it>^{tree}`; Aux's `release-manifest.mjs verify … --profile staging --backend-contract 2aaac88a` | tree `c57b957e`; `PASS this is the reviewed candidate …` |
+| GM1 | Candidate 8 is cut by Aux (branch `cand/080-app-8` seen 9 Dec at `56c55b2f`, tree `c57b957e`; manifest verify still to be posted) | `git ls-remote origin` shows Aux's candidate 8 branch; `git rev-parse <it>^{tree}`; Aux's `release-manifest.mjs verify … --profile staging --backend-contract 2aaac88a` | tree `c57b957e`; `PASS this is the reviewed candidate …` |
 | GM2 | The merge source is exactly what was reviewed | `git ls-remote` → `cand/080-staging-int-8` = `553b36c8…`; `git rev-parse 553b36c8^{tree}` = `2985ace6…`; `git diff --name-only 56c55b2f 553b36c8` lists only `.github/` and `docs/` | exact |
 | GM3 | Every required check green on #385 at `553b36c8` | the PR's check runs: web, checks, layout, stage-compat, credentials, browser-journeys, database-regression | all success, none pending |
 | GM4 | `int/pilot-26nov-staging` has not moved | `git ls-remote` → `f701c52ea78f18e7079f562fd5f3fdbc5a3b97a7` | exact |
-| GM5 | `staging-web` has not moved | `git ls-remote` → the value recorded at GM1 time | unchanged |
+| GM5 | `staging-web` has not moved | `git ls-remote` | `bf46015e2328422568ce25b7652ff556d666c960` (recorded 9 Dec) |
 | GM6 | Paul's written "int merge authorized" | chat | present |
 
 **M, the merge (Main):** mark #385 ready for review, then `PUT /repos/paulsaad/courtbook/pulls/385/merge` with
