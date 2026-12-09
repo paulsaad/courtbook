@@ -20,8 +20,17 @@ CED=c9000000-0000-4000-8000-0000000c0001; TRI=c9000000-0000-4000-8000-0000000c00
 case "${CONTROL:-}" in
   "") ;;
   nogate)   q "create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as \$\$ select true \$\$" >/dev/null; echo "CONTROL nogate: every member passes every gate" ;;
-  blockfree) q "$(sed -n '/^create or replace function club_court_days/,/^\$\$;/p' supabase/drafts/0142_club_portal_reads.sql | sed 's/coalesce((select sum(range_minutes(b.period \* d.open_r)) from blocks b where b.court_id = k.id and b.period \&\& d.open_r), 0)/0::numeric/')" >/dev/null; echo "CONTROL blockfree: closures not taken off the available time" ;;
-  cancelcount) q "$(sed -n '/^create or replace function club_court_days/,/^\$\$;/p' supabase/drafts/0142_club_portal_reads.sql | sed "s/x.status in ('confirmed', 'no_show')), 0),/x.status in ('confirmed', 'no_show', 'cancelled')), 0),/")" >/dev/null; echo "CONTROL cancelcount: cancelled bookings counted as booked time" ;;
+  blockfree|cancelcount)
+    orig=$(sed -n '/^create or replace function club_court_days/,/^\$\$;/p' supabase/drafts/0142_club_portal_reads.sql)
+    if [ "$CONTROL" = blockfree ]; then
+      mut=$(echo "$orig" | sed 's/coalesce((select sum(range_minutes(b.period \* d.open_r)) from bl b where b.court_id = k.id and b.period \&\& d.open_r), 0)/0::numeric/')
+      echo "CONTROL blockfree: closures not taken off the available time"
+    else
+      mut=$(echo "$orig" | sed "s/filter (where x.status in ('confirmed', 'no_show') and x.period \&\& d.open_r) as booked/filter (where x.status in ('confirmed', 'no_show', 'cancelled') and x.period \&\& d.open_r) as booked/")
+      echo "CONTROL cancelcount: cancelled bookings counted as booked time"
+    fi
+    [ "$mut" != "$orig" ] || { echo "CONTROL $CONTROL did not change the function (stale pattern)"; exit 2; }
+    q "$mut" >/dev/null ;;
   utcday) q "$(sed -n '/^create or replace function club_period_report/,/^\$\$;/p' supabase/drafts/0141_club_money.sql | sed 's/p_from >= (now() at time zone tz)::date - 1/p_from >= current_date - 1/')" >/dev/null; echo "CONTROL utcday: the manager window counted in the server's UTC date" ;;
   *) echo "unknown CONTROL"; exit 2 ;;
 esac

@@ -19,6 +19,10 @@ $$;
 revoke all on function my_clubs() from public, anon;
 grant execute on function my_clubs() to authenticated;
 
+-- C6 (10 Dec): every club read filters bookings by club and time, in every status; the existing indexes are per court
+-- and partial (confirmed/pending). Plain CREATE INDEX: bookings is small (a brief write lock at apply time).
+create index if not exists bookings_club_start_idx on bookings (club_id, start_at);
+
 -- ------------------------------------------------------------------ helpers
 -- the club's open interval on a local day, as a timestamptz range
 create or replace function club_open_range(p_club uuid, p_day date) returns tstzrange
@@ -40,22 +44,31 @@ create or replace function club_court_days(p_club uuid, p_from date, p_to date)
 returns table (day date, court_id uuid, sport text, open_min numeric, closed_min numeric, booked_min numeric, held_min numeric,
                bookings int, cancelled int, no_shows int, walk_ins int, app_bookings int)
 language sql stable security definer set search_path = public as $$
+  -- C6 (10 Dec): set-based. The club's bookings and blocks in the period are read ONCE (bookings_club_start_idx), then
+  -- matched to each court-day; the first version ran 7 subqueries per court-day against partial indexes that cannot
+  -- serve 'no_show' or 'cancelled' (93 days: 17 s). Same answers: perf.sh compares both on every range it tries.
   with d as (select g::date as day, club_open_range(p_club, g::date) as open_r
                from generate_series(p_from, p_to, interval '1 day') g),
-       k as (select id, sport::text as sport from courts where club_id = p_club and active)
-  select d.day, k.id, k.sport,
-         range_minutes(d.open_r),
-         coalesce((select sum(range_minutes(b.period * d.open_r)) from blocks b where b.court_id = k.id and b.period && d.open_r), 0),
-         coalesce((select sum(range_minutes(x.period * d.open_r)) from bookings x
-                    where x.court_id = k.id and x.period && d.open_r and x.status in ('confirmed', 'no_show')), 0),
-         coalesce((select sum(range_minutes(x.period * d.open_r)) from bookings x
-                    where x.court_id = k.id and x.period && d.open_r and x.status = 'pending'), 0),
-         (select count(*)::int from bookings x where x.court_id = k.id and x.start_at <@ d.open_r and x.status in ('confirmed', 'no_show')),
-         (select count(*)::int from bookings x where x.court_id = k.id and x.start_at <@ d.open_r and x.status = 'cancelled'),
-         (select count(*)::int from bookings x where x.court_id = k.id and x.start_at <@ d.open_r and x.status = 'no_show'),
-         (select count(*)::int from bookings x where x.court_id = k.id and x.start_at <@ d.open_r and x.status in ('confirmed', 'no_show') and x.source = 'staff'),
-         (select count(*)::int from bookings x where x.court_id = k.id and x.start_at <@ d.open_r and x.status in ('confirmed', 'no_show') and x.source = 'app')
+       k as (select id, sport::text as sport from courts where club_id = p_club and active),
+       w as (select tstzrange(min(lower(open_r)), max(upper(open_r))) as span from d where not isempty(open_r)),
+       bx as materialized (select b.court_id, b.period, b.start_at, b.status, b.source from bookings b, w
+                            where b.club_id = p_club and b.start_at < upper(w.span) + interval '1 day'
+                              and b.start_at > lower(w.span) - interval '1 day' and b.period && w.span),
+       bl as materialized (select b.court_id, b.period from blocks b join k on k.id = b.court_id, w where b.period && w.span)
+  select d.day, k.id, k.sport, range_minutes(d.open_r),
+         coalesce((select sum(range_minutes(b.period * d.open_r)) from bl b where b.court_id = k.id and b.period && d.open_r), 0),
+         coalesce(a.booked, 0), coalesce(a.held, 0),
+         coalesce(a.n, 0), coalesce(a.cn, 0), coalesce(a.ns, 0), coalesce(a.wi, 0), coalesce(a.ap, 0)
     from d cross join k
+    left join lateral (
+      select sum(range_minutes(x.period * d.open_r)) filter (where x.status in ('confirmed', 'no_show') and x.period && d.open_r) as booked,
+             sum(range_minutes(x.period * d.open_r)) filter (where x.status = 'pending' and x.period && d.open_r) as held,
+             (count(*) filter (where x.start_at <@ d.open_r and x.status in ('confirmed', 'no_show')))::int as n,
+             (count(*) filter (where x.start_at <@ d.open_r and x.status = 'cancelled'))::int as cn,
+             (count(*) filter (where x.start_at <@ d.open_r and x.status = 'no_show'))::int as ns,
+             (count(*) filter (where x.start_at <@ d.open_r and x.status in ('confirmed', 'no_show') and x.source = 'staff'))::int as wi,
+             (count(*) filter (where x.start_at <@ d.open_r and x.status in ('confirmed', 'no_show') and x.source = 'app'))::int as ap
+        from bx x where x.court_id = k.id and (x.period && d.open_r or x.start_at <@ d.open_r)) a on true
 $$;
 revoke all on function club_court_days(uuid, date, date) from public, anon, authenticated;
 
@@ -188,22 +201,35 @@ begin
     'sports', (select coalesce(jsonb_agg(jsonb_build_object('sport', sport, 'bookings', b, 'booked_min', bm, 'available_min', am,
                'occupancy', case when am > 0 then round(bm / am, 4) end) order by sport), '[]')
              from (select sport, sum(bookings) b, sum(booked_min) bm, sum(open_min - closed_min) am from cd group by sport) t),
-    'hours', (select coalesce(jsonb_agg(jsonb_build_object('hour', h, 'booked_min', bm, 'available_min', am,
-               'occupancy', case when am > 0 then round(bm / am, 4) end) order by h), '[]')
-             from (select h, sum(avail) am, sum(bk) bm from (
-                     select h, range_minutes(hr0)
-                              - coalesce((select sum(range_minutes(b.period * hr0)) from blocks b where b.court_id = k.id and b.period && hr0), 0) as avail,
-                            coalesce((select sum(range_minutes(x.period * hr0)) from bookings x
-                                       where x.court_id = k.id and x.status in ('confirmed', 'no_show') and x.period && hr0), 0) as bk
-                       from generate_series(0, 23) h
-                      cross join generate_series(p_from, p_to, interval '1 day') g
-                      cross join courts k
-                      cross join lateral (select tstzrange((g::date + make_time(h, 0, 0)) at time zone c.timezone,
-                                                           (g::date + make_time(h, 0, 0) + interval '1 hour') at time zone c.timezone)
-                                                 * club_open_range(p_club, g::date) as hr0) z
-                      where k.club_id = p_club and k.active and (p_court is null or k.id = p_court)
-                        and (p_sport is null or k.sport::text = p_sport) and not isempty(hr0)) q
-                   group by h) t)
+    'hours', (with ks as (select k.id from courts k where k.club_id = p_club and k.active and (p_court is null or k.id = p_court)
+                               and (p_sport is null or k.sport::text = p_sport)),
+                   dd as (select g::date as day, club_open_range(p_club, g::date) as open_r from generate_series(p_from, p_to, interval '1 day') g),
+                   -- every open hour of every day and court (C6: pure arithmetic, no table read per hour)
+                   hr as (select dd.day, h, ks.id as court_id,
+                                 tstzrange((dd.day + make_time(h, 0, 0)) at time zone c.timezone,
+                                           (dd.day + make_time(h, 0, 0) + interval '1 hour') at time zone c.timezone) * dd.open_r as hr0
+                            from dd cross join generate_series(0, 23) h cross join ks),
+                   span as (select tstzrange(min(lower(hr0)), max(upper(hr0))) s from hr where not isempty(hr0)),
+                   bx as materialized (select x.court_id, x.period from bookings x, span
+                                        where x.club_id = p_club and x.court_id in (select id from ks)
+                                          and x.status in ('confirmed', 'no_show') and x.period && span.s
+                                          and x.start_at > lower(span.s) - interval '1 day' and x.start_at < upper(span.s)),
+                   -- each booking cut into the local clock hours it touches (a booking is a few hours: a few rows each)
+                   bh as (select extract(hour from hs)::int as h,
+                                 range_minutes(x.period * tstzrange(hs at time zone c.timezone, (hs + interval '1 hour') at time zone c.timezone)
+                                               * club_open_range(p_club, hs::date)) as m
+                            from bx x
+                           cross join lateral generate_series(date_trunc('hour', lower(x.period) at time zone c.timezone),
+                                                              (upper(x.period) at time zone c.timezone) - interval '1 microsecond',
+                                                              interval '1 hour') hs
+                           where hs::date between p_from and p_to),
+                   bl as materialized (select b.court_id, b.period from blocks b, span where b.court_id in (select id from ks) and b.period && span.s),
+                   av as (select h, sum(range_minutes(hr0) - coalesce((select sum(range_minutes(b.period * hr0)) from bl b
+                                                                       where b.court_id = hr.court_id and b.period && hr0), 0)) am
+                            from hr where not isempty(hr0) group by h)
+              select coalesce(jsonb_agg(jsonb_build_object('hour', av.h, 'booked_min', coalesce(bk.bm, 0), 'available_min', av.am,
+                       'occupancy', case when av.am > 0 then round(coalesce(bk.bm, 0) / av.am, 4) end) order by av.h), '[]')
+                from av left join (select h, sum(m) bm from bh group by h) bk on bk.h = av.h)
   ) into r;
   return r;
 end $$;
