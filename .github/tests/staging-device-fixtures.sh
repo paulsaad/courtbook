@@ -24,7 +24,7 @@ API=https://pwznauyioqykdwodwpvx.supabase.co
 mock() { printf '%s' "$1" > "/tmp/fake-auth-$PORT.mode"; }
 # run OP PHRASE [FIXTURE_DIR] [FIXTURE_LIST]; overrides through the environment: XDB, XAPI, XKEY, XREH
 run() { env DB="${XDB:-$DBL}" STAGING_SUPABASE_URL="${XAPI:-$API}" STAGING_SERVICE_ROLE_KEY="${XKEY:-$KEY_OK}" STAGING_DEVICE_PASSWORD=rehearsal-password-1 STAGING_ANON_KEY=rehearsal-anon \
-          FX_REHEARSAL="${XREH-1}" FX_API_BASE="http://127.0.0.1:$PORT" OP="$1" AUTHORIZE="${2:-}" FIXTURE_DIR="${3:-}" FIXTURE_LIST="${4:-}" \
+          FX_REHEARSAL="${XREH-1}" FX_API_BASE="http://127.0.0.1:$PORT" FIXTURE_REF="${XREF:-}" OP="$1" AUTHORIZE="${2:-}" FIXTURE_DIR="${3:-}" FIXTURE_LIST="${4:-}" \
           bash .github/scripts/device-fixtures.sh 2>&1 | tee "$TMP/last.out"; }
 census() { psql -X -At -d $S -c "select string_agg(format('%s.%s=%s', schemaname, relname, n), ',' order by schemaname, relname) from (
   select schemaname, relname, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', schemaname, relname), false, true, '')))[1]::text::int n
@@ -60,8 +60,8 @@ q "update app_settings set value = 'refused' where key = 'legacy_booking'" >/dev
 REAL0=$(realsum); CENSUS0=$(census)
 node .github/tests/fake-auth-admin.mjs $PORT "$DBL" "$KEY_OK" & MOCK=$!; sleep 1; mock ""
 
-for f in 00-common verify booking cancellation account-switching game-creation join-requests chat; do sha256sum "$FIXTURE_PATCHED/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/patched.sha256"
-for f in 00-common verify booking cancellation account-switching game-creation join-requests chat; do sha256sum "$FIXTURE_SRC/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/orig.sha256"
+for f in 00-common verify booking cancellation account-switching game-creation join-requests chat notifications matchmaking; do sha256sum "$FIXTURE_PATCHED/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/patched.sha256"
+for f in 00-common verify booking cancellation account-switching game-creation join-requests chat notifications matchmaking; do sha256sum "$FIXTURE_SRC/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/orig.sha256"
 L="load device fixtures on staging"; R="remove device fixtures on staging"; RT="retire device fixture accounts on staging"
 # the clock is not moved in a rehearsal: 'the token wait has passed' is made true by moving the recorded retire time
 # 66 minutes back (the wait is 3600 s + 300 s)
@@ -86,7 +86,13 @@ out=$(run check); ok "I9 check: identity verified (database, API, key, same proj
 # ---- F: refusals, load, remove, idempotency
 out=$(run load "" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F1 load without the phrase is refused; nothing changed" "$(echo "$out" | grep -q "needs authorize" && same; echo $?)"
 out=$(run load "$R" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F2 load with the remove phrase is refused" "$(echo "$out" | grep -q "needs authorize"; echo $?)"
-out=$(run load "$L" "$FIXTURE_PATCHED" ""); ok "F3 the committed reviewed list is empty: load is refused until Aux's staging mode is reviewed" "$(echo "$out" | grep -q "no reviewed fixture files"; echo $?)"
+: > "$TMP/empty.sha256"
+out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/empty.sha256"); ok "F3 an empty reviewed list: load is refused" "$(echo "$out" | grep -q "no reviewed fixture files" && same; echo $?)"
+# the committed list (successor of #378, 9 Dec): Aux's reviewed commit and exactly its files' hashes
+COMMITTED=.github/scripts/device-fixtures/files.sha256; REVIEWED_REF=$(awk '$1 == "#" && $2 == "ref" { print $3 }' $COMMITTED)
+ok "F3b the committed list names one fixture commit, and lists exactly the 10 staging files with their sha256" "$([ ${#REVIEWED_REF} = 40 ] && diff <(grep -vE '^#' $COMMITTED | sort -k2) <(sort -k2 "$TMP/patched.sha256") >/dev/null; echo $?)"
+out=$(XREF=99cf09e3bc8b1d6c3f0e6b1e2d0c4a5b6c7d8e9f run load "$L" "" ""); ok "F3c evidence that is not the reviewed commit is refused before any file is read; nothing changed" "$(echo "$out" | grep -q "is not the reviewed fixture commit" && same; echo $?)"
+out=$(XREF=2df7be08 run load "$L" "" ""); ok "F3d evidence that is not a full commit sha is refused; nothing changed" "$(echo "$out" | grep -q "full native commit sha" && same; echo $?)"
 q "alter table staging_meta.applied rename to applied_x" >/dev/null
 out=$(run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256"); ok "F4 a database without the staging marker is refused" "$(echo "$out" | grep -q "no staging marker"; echo $?)"
 q "alter table staging_meta.applied_x rename to applied" >/dev/null
@@ -149,6 +155,10 @@ cross "X7 a real admin's action on a fixture booking, held by value (no foreign 
   "insert into admin_support_access (admin_id, booking_id, action) values ('$RP', '$FB', 'desk_booking')" "delete from admin_support_access where admin_id = '$RP'" "admin_support_access"
 cross "X8 a real account as staff of a fixture club" \
   "insert into club_staff (club_id, profile_id) values ('de0000c1-0000-4000-8000-0000000000c1', '$RP')" "delete from club_staff where profile_id = '$RP'" "club_staff"
+cross "X12 a real player's report of a fixture account (reports, by foreign key)" \
+  "insert into reports (id, reporter_id, target_kind, profile_id, target_key, reason) values ('aaaaaaaa-0000-4000-8000-000000000012', '$RP', 'player', '$FA', '$FA', 'other')" "delete from reports where id = 'aaaaaaaa-0000-4000-8000-000000000012'" "reports"
+cross "X13 a real player's message in a fixture game's chat" \
+  "insert into match_players (match_id, profile_id) values ('$FG', '$RP'); insert into match_messages (match_id, profile_id, body) values ('$FG', '$RP', 'hello from a real player')" "delete from match_messages where profile_id = '$RP'; delete from match_players where profile_id = '$RP'; delete from notifications where actor_id = '$RP'" "match_"
 # take away what the plants' own triggers wrote on the real side (confirmations of the planted bookings, push marks
 # naming only real rows); marks naming fixtures stay, for remove to take
 q "delete from booking_confirmations where booking_id in ('aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002')" >/dev/null
@@ -157,7 +167,7 @@ q "delete from push_events where id > $PE0 and coalesce(profile_id::text, '') no
 mkdir -p "$TMP/t1" "$TMP/t2"; cp "$FIXTURE_PATCHED"/*.sql "$TMP/t1/"; cp "$FIXTURE_PATCHED"/*.sql "$TMP/t2/"
 echo "insert into match_players (match_id, profile_id) select id, '$RP' from matches where organizer_id::text like 'de00000_-%' order by id limit 1;" >> "$TMP/t1/chat.sql"
 echo "update profiles set name = 'Changed' where id = '$RP';" >> "$TMP/t2/chat.sql"
-for t in t1 t2; do for f in 00-common verify booking cancellation account-switching game-creation join-requests chat; do sha256sum "$TMP/$t/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/$t.sha256"; done
+for t in t1 t2; do for f in 00-common verify booking cancellation account-switching game-creation join-requests chat notifications matchmaking; do sha256sum "$TMP/$t/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/$t.sha256"; done
 c=$(census); out=$(run load "$L" "$TMP/t1" "$TMP/t1.sha256"); ok "X9 a load that would link a fixture game to a real player is rolled back" "$(echo "$out" | grep -q "refusing (after loading).*match_players" && [ "$(census)" = "$c" ] && [ "$(realsum)" = "$REAL0" ]; echo $?)"
 c=$(census); out=$(run load "$L" "$TMP/t2" "$TMP/t2.sha256"); ok "X10 a load that would change a real row is rolled back" "$(echo "$out" | grep -q "real rows changed in profiles" && [ "$(census)" = "$c" ] && [ "$(realsum)" = "$REAL0" ]; echo $?)"
 out=$(run check); ok "X11 after the links are taken away: check reports none" "$(echo "$out" | grep -q "links to real rows: none"; echo $?)"

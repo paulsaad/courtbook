@@ -20,7 +20,10 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 here=.github/scripts/device-fixtures
-SCENARIOS="booking cancellation account-switching game-creation join-requests chat"
+# the staging set and version of Aux's fixture manifest (mobile/e2e/device-states/fixtures.json at the reviewed commit,
+# #392 2df7be08); 00-common.sql refuses any other version
+SCENARIOS="booking cancellation account-switching game-creation join-requests chat notifications matchmaking"
+FIXTURE_VERSION="dfx-080-c8.2"
 die() { echo "::error::$1 Nothing was changed."; exit 1; }
 [ -n "${DB:-}" ] || die "DB is not set."
 case "$DB" in *lgujfbwunokobjxlvpuf*) die "this is the LIVE project's database.";; esac
@@ -42,7 +45,7 @@ counts() { psql "$DB" -X -At -F ' ' -c "select
   (select count(*) from clubs where id::text like 'de0000c_-0000-4000-8000-0000000000c_'),
   (select count(*) from bookings b join courts c on c.id = b.court_id where c.club_id::text like 'de0000c_-%'),
   (select count(*) from matches m where m.organizer_id::text like 'de00000_-0000-4000-8000-0000000000d_')"; }
-mark() { echo "select set_config('courtbook.fixture_target', 'staging-reviewed', false), set_config('courtbook.fixture_authorized', '$1', false), set_config('courtbook.fixture_op', '$2', false)"; }
+mark() { echo "select set_config('courtbook.fixture_target', 'staging-reviewed', false), set_config('courtbook.fixture_authorized', '$1', false), set_config('courtbook.fixture_op', '$2', false), set_config('courtbook.fixture_version', '$FIXTURE_VERSION', false)"; }
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 
 # what a load or remove left, whole or part way (the admin API is one call per account, never all or nothing)
@@ -72,6 +75,10 @@ if [ "$OP" = load ]; then
   if [ -n "${FIXTURE_DIR:-}" ]; then cp "$FIXTURE_DIR"/*.sql "$work/"
   else
     [[ "${FIXTURE_REF:-}" =~ ^[0-9a-f]{40}$ ]] || die "evidence must be the full native commit sha (40 hex characters)."
+    # the commit itself is reviewed too, not only the files' contents: evidence must be the commit the list names
+    reviewed_ref=$(awk '$1 == "#" && $2 == "ref" { print $3 }' "$list")
+    [[ "$reviewed_ref" =~ ^[0-9a-f]{40}$ ]] || die "the reviewed list names no fixture commit (# ref <sha>)."
+    [ "$FIXTURE_REF" = "$reviewed_ref" ] || die "evidence $FIXTURE_REF is not the reviewed fixture commit $reviewed_ref."
     git fetch -q --depth=1 origin "$FIXTURE_REF" || die "cannot fetch $FIXTURE_REF."
     for f in 00-common verify $SCENARIOS; do git show "$FIXTURE_REF:mobile/e2e/device-states/$f.sql" > "$work/$f.sql" || die "missing $f.sql at $FIXTURE_REF."; done
   fi
