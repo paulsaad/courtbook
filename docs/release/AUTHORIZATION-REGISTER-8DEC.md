@@ -78,7 +78,7 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 4 | Website to staging-web | Vercel promotion (Paul's "go") | `deployed_accept` with the commit | `/api/health/m1` answers `switched` | redeploy the previous website |
 | 5 | 0126 | `apply 0126 m1 restrict on staging` | `m1_0126_*` + probes | the served website answered `switched` 3 times from one deployment; postcheck OK | forward only (`0126_forward_fix.md`) |
 | 6 | 0127 | `apply 0127 booking cutoff snapshot on staging` | `b080_0127_*` | OK | `0127_down` |
-| 7 | 0128 | `apply 0128 walk-in request ids on staging` | `b080_0128_*` | OK | website first, then `0128_down` |
+| 7 | 0128 | `apply 0128 walk-in request ids on staging` | `b080_0128_*` | OK — **DONE 9 Dec** (#334) | `0128_down` with the M1-switched website kept (walk-ins then refuse with `desk_update_required`); never the pre-M1 website, never `NEXT_PUBLIC_DESK_LEGACY_BOOKING` (correction 9 Dec, below) |
 | 8 | 0129 | `apply 0129 availability api on staging` | `b080_0129_*` | OK | `0129_down` |
 | 9 | 0130 | `apply 0130 price acceptance on staging` | `b080_0130_*` | OK | `0130_down` (the website then fails closed) |
 | 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK | `0132_down` |
@@ -292,6 +292,32 @@ the trigger; players may still cancel); demo seed applied; 7 pending (Main's "8"
 right). Rehearsed locally first on a staging-like database. Next: row 7 (0128), authorized 9 Dec; its checks rehearsed
 locally the same way (preflight 3/3, postcheck 5/5, seed ok).
 
+**Row 7 — done (9 Dec, Paul: authorized 0128; Staging database #334, run 48366791079, int `ed52e2a1`; reviewer verified
+the logs).** File `0128_staff_book_requests.sql` = `bcfd384ef24c8253`. Preflight 3/3 ok; `applied 1 migration(s)`; postcheck
+5/5 ok (ledger present, row security on, no client grant; staff_book_req for signed-in staff, not anonymous;
+desk_request_outcome; desk_withdraw_request); demo seed applied; 6 pending; demo club still `at_desk`.
+
+**Correction (Paul, 9 Dec): website recovery after 0126 must stay M1-compatible.** 0126 is applied, so the pre-M1
+website (staging-web `bf46015e`'s files; rollback commit `c0de10eb` on `deploy/080-a4b-staging-rollback`) must **never** be
+served again: its staff tools read the tables directly and lose bookings under 0126. `c0de10eb` is retired (kept as a
+record only). Every recovery from here keeps a website at or after the switch commit `f8b59950` (today `62c3fefb`):
+- **0128:** `0128_down` (separate approval) with the current website kept; its walk-ins then refuse
+  (`desk_update_required`, nothing booked). Never set `NEXT_PUBLIC_DESK_LEGACY_BOOKING=1` (it books without duplicate
+  protection). The header of `supabase/rollback/0128_down.sql` still says "roll the website back FIRST"; read it as the
+  above (comment-only correction to follow in its own PR).
+- **0129 / 0130:** the current website already falls back (0129) or refuses (0130, "Booking is being updated"); undo with
+  the website kept, never `NEXT_PUBLIC_UNQUOTED_BOOKING=1`.
+- A website defect after 0126 is fixed forward with a new M1-switched build (`0126_forward_fix.md`).
+
+**Row 8 (0129) — authorized 9 Dec; rehearsed locally on a staging-like database** (0001–0128, demo club at the desk, a
+future booking, a block): preflight 2/2, 0129 applied, postcheck 3/3, seed ok. As a visitor and as a player, on that data:
+`club_slots`, `club_day_order`, `club_day_summary_for`, `quote_prices` answer without error; the booked hour and the
+blocked hours are never offered; with demo clubs hidden every call answers `club_not_found` / nothing; with 18:00–20:00 on a
+90-minute grid, one slot per court; a 1-day window offers tomorrow and nothing after. All six 0129 functions are SECURITY
+DEFINER, so the 0126 postcheck's Q4 still passes after 0129. Observation (pre-existing, 0036, not 0129): `quote_price` steps
+by the club's grid, so a length that is not a multiple of it (60 minutes on a 90-minute grid) is priced as the full step;
+booking such a length is refused by the slot check.
+
 **Follow-up F-LB1 (recorded, not authorized; mandatory before the production release):** `live-backup-proof.py`
 has the same `get()` and would fail the same way (and send the token to the storage host); apply the #387 correction.
 Minor: R7's message still says "for the basic check of candidate 7" (wording only; candidate 8 is the release).
@@ -415,7 +441,7 @@ Then row 5 (0126, its own phrase; its preflight re-checks the served website thr
 real staff account exists before row 5 (P4: 0 staff). `/api/health/m1` returns only the stage and the commit.
 
 **Recovery.**
-- Before row 5: `git push origin c0de10eb446476c3f619484eb6aee577d8a4703f:refs/heads/staging-web` (fast-forward; T3/T4).
+- (Retired after row 5, 9 Dec: never serve the pre-M1 website again.) Before row 5 only: `git push origin c0de10eb446476c3f619484eb6aee577d8a4703f:refs/heads/staging-web` (fast-forward; T3/T4).
   Vercel rebuilds the 0.7.0 website (compatible at 0125). 0125 stays; `0125_down` becomes possible again (separate
   approval).
 - If the build fails or never completes: nothing changed for users (the alias keeps the last Ready build); push the
