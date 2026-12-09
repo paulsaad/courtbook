@@ -51,7 +51,7 @@ run() { env -u BACKUP_OK DB="${XDB:-$DBL}" STAGING_SUPABASE_URL=https://pwznauyi
 row() { grep -E "^$1 +$2 " "$TMP/last.out" >/dev/null; }   # row <ok|FAIL> <R#>
 
 C0=$(census); M0=$(q "select count(*) from staging_meta.applied")
-out=$(run); ok "P1 staging at 0122 with a kept backup: READY, 8 of 8 rows ok" "$(echo "$out" | grep -q "PREFLIGHT: READY (8 of 8)" && [ "$(grep -c '^ok ' "$TMP/last.out")" = 8 ]; echo $?)"
+out=$(run); ok "P1 staging at 0122 with a kept backup: READY, 9 of 9 rows ok" "$(echo "$out" | grep -q "PREFLIGHT: READY (9 of 9)" && [ "$(grep -c '^ok ' "$TMP/last.out")" = 9 ]; echo $?)"
 [ "$(census)" = "$C0" ]; ok "P2 the preflight changed nothing (every table's row count, the marker included)" $?
 q "insert into staging_meta.applied (name, sha) values ('0123_booking_confirmations.sql', 'x')" >/dev/null
 out=$(run); ok "P3 0123 already recorded as applied: R3 fails, NOT READY" "$(row FAIL R3 && echo "$out" | grep -q "NOT READY"; echo $?)"
@@ -89,7 +89,14 @@ q "update staging_meta.applied set applied_at = now() - interval '2 days' where 
 printf 'other-project' > "/tmp/fake-auth-$PORT.mode"
 out=$(run); ok "P17 the database and the API are different projects: R1 fails and the preflight stops" "$(row FAIL R1 && echo "$out" | grep -q "stopping"; echo $?)"
 : > "/tmp/fake-auth-$PORT.mode"
-out=$(run); ok "P18 back to READY after every condition is put back" "$(echo "$out" | grep -q "PREFLIGHT: READY (8 of 8)"; echo $?)"
+out=$(run); ok "P18 back to READY after every condition is put back" "$(echo "$out" | grep -q "PREFLIGHT: READY (9 of 9)"; echo $?)"
+# ---- read-only sessions without PGOPTIONS (9 Dec: Supabase's pooler ignores the 'options' startup parameter, so the
+#      first staging run found the session writable and stopped at R2)
+out=$(PGOPTIONS="-c default_transaction_read_only=off" run); ok "P20 a connection that arrives writable (as through the pooler): every session still made read only; READY" "$(echo "$out" | grep -q "PREFLIGHT: READY (9 of 9)" && row ok R2b; echo $?)"
+out=$(FX_TEST_NO_RO_SET=1 run); ok "P21 a session left writable is caught: R2b fails (setting off, write not refused) and the preflight stops" "$(row FAIL R2b && echo "$out" | grep -q "transaction_read_only = off; write refused: no" && echo "$out" | grep -q stopping && ! row ok R3; echo $?)"
+q "alter table staging_meta.applied rename to applied_x" >/dev/null
+out=$(run); ok "P22 no staging marker: R2a fails on its own, saying which, and the preflight stops" "$(row FAIL R2a && echo "$out" | grep -q "staging_meta.applied does not exist" && ! row ok R2b; echo $?)"
+q "alter table staging_meta.applied_x rename to applied" >/dev/null
 [ "$(q "select count(*) from staging_meta.applied")" = "$M0" ] && [ "$(q "select count(*) from staging_meta.applied where name >= '0123'")" = 0 ]; ok "P19 nothing applied by any run (the marker holds exactly what it held)" $?
 echo
 if [ "$FAILS" = 0 ]; then echo "0.8.0 STAGING PREFLIGHT REHEARSAL: PASS ($n checks)"; else echo "0.8.0 STAGING PREFLIGHT REHEARSAL: FAIL ($FAILS of $n)"; exit 1; fi
