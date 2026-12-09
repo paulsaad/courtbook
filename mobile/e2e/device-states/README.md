@@ -19,8 +19,11 @@ photos: the photo review path calls a screening service that local tooling never
 | notifications | Device Bravo | unread: booking confirmed, club cancellation, join accepted; a message |
 | account-switching | Device Charlie | exactly one booking of their own |
 | profile-photos | Alpha / Bravo / Charlie | published / waiting for review / declined (synthetic 64×64 images) |
+| matchmaking | Alpha, Charlie | a Full game; a Private game (accepted, then closed); a "last place" game for an A17-vs-iPhone race; a game on Alpha's own booking (cancel the booking → joins pause) |
 
-Accounts: Device Alpha `+96171990001`, Bravo `…0002`, Charlie `…0003`, Staff `…0009` (both clubs), Admin `…0010`.
+Accounts (the same id/email pairs locally and on staging; no phone numbers): `device.alpha@courtbook.test` (Galaxy A17),
+`device.bravo@…` (iPhone 11), `device.charlie@…` (switching), `device.staff@…` (staff of both fixture clubs),
+`device.admin@…` (admin role **locally only**). `courtbook.test` is a reserved test domain; no mail is sent.
 Clubs: Device Desk Club (pay at club), Device Fee Club (fee online, $2.00). Every id is in the `de…` namespace.
 
 ## Run (local only)
@@ -33,12 +36,23 @@ Clubs: Device Desk Club (pay at club), Device Fee Club (fee online, $2.00). Ever
 `load.sh` rebuilds the disposable local database (`e2e/db/build.sh`) and leaves the local API on 127.0.0.1:54329.
 Times are relative to the moment of loading (Beirut). Load between 06:00 and 20:00 so "in 2–3 hours" stays inside the day.
 
+## Fixture contract with Main's staging workflow (#378)
+
+`fixtures.json` is the contract: version (`dfx-080-c8.2`), the scenarios each target may load (staging: booking,
+cancellation, account-switching, game-creation, join-requests, chat, notifications, matchmaking; the payment and photo
+scenarios are local only), the five id/email pairs, the two club ids, the schema it needs (0135 and the functions the
+scenarios call) and every file's sha256. `node e2e/device-states/fixtures.mjs check [--main <fixture-ids.sql>]` checks
+all of it. `00-common.sql` refuses, before writing any row: an unsupported version (staging must name one), a swapped,
+empty or extra identity, a fixture club or court id held by a non-fixture row, and a staging that is not at 0135 or
+lacks a function. `verify.sql` fires this load's 0123 booking confirmations first, so it sees the committed state
+inside Main's single-transaction load. Lifecycle (Main): load after S1 and right before the session (times are
+relative to loading) → device sessions → retire → wait ≥ 65 min → remove.
+
 ## Safety
 
 - There is no staging or production option. `load.sh` refuses a non-local `PGHOST`, `SUPABASE_URL`,
   `EXPO_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL` or `DATABASE_URL`, connects only through the local socket, and
   marks its session; every SQL file refuses to run without that mark or in any database but `courtbook_api`.
-- Synthetic data only: names start "Device", phones are in a reserved test range, URLs end in `.invalid`.
-- Applying these states to staging (so the phones can reach them) is **not authorized**. If Paul authorizes it, that
-  is a separate, reviewed step: Main applies the same files to staging with a deliberate session mark, and removes
-  the `de…` rows afterwards. Nothing in this folder does that.
+- Synthetic data only: names start "Device", emails at `courtbook.test`, no phone numbers, URLs end in `.invalid`.
+- Applying these states to staging is **not authorized** here. It is Main's reviewed workflow (#378), run only on Paul's
+  separate authorization, with its own identity, isolation, retire and remove steps. Nothing in this folder does that.

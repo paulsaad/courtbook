@@ -1,0 +1,194 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePullRefresh } from "../../../lib/pullRefresh";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
+import { useRouter } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
+import { Text } from "../../../components/Text";
+import { Chip } from "../../../components/Chip";
+import { Segmented } from "../../../components/Segmented";
+import { DateStrip, type Day } from "../../../components/DateStrip";
+import { Loading } from "../../../components/StateView";
+import { Icon } from "../../../components/Icon";
+import { SampleBanner } from "../../../components/desk/ui";
+import { deskKey, useDesk } from "../../../lib/desk/context";
+import { cellLabel, clockMinutes, courtDay, filterCourts, hm, summarise, type Cell } from "../../../lib/desk/calendar";
+import { addDays, atMinute, dayKey, midnightIn, weekdayShort } from "../../../lib/desk/format";
+import { useSportName } from "../../../lib/sportNames";
+import { color, radius, space } from "../../../lib/theme";
+
+/**
+ * Reception calendar on a phone (B4). A time column that stays put, court columns that scroll sideways (names kept
+ * above them), and each state told by word and marker: "Free +", "▲ Walk-in", "● App", "◐ On hold", "▨ Closed".
+ * Tapping a free period starts a booking already filled in with that court and time; the database decides when it
+ * is sent. Clubs with many courts can switch to "Courts", one line per court (what is on now, next free time).
+ * Re-read every 60 s while open and on pull (Main 09-SYNC: no realtime hint channel yet).
+ */
+const SLOT_H = 44, GUTTER = 56, MIN_COL = 128;
+
+export default function Calendar() {
+  const d = useDesk();
+  const router = useRouter();
+  const club = d.club!;
+  const { width } = useWindowDimensions();
+  const sportLabel = useSportName();
+  const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
+  const c = info.data?.kind === "ok" ? info.data.value : null;
+  const tz = c?.club.timezone ?? "Asia/Beirut";
+  const today = dayKey(new Date(), tz);
+  const [day, setDay] = useState(today);
+  const [sport, setSport] = useState<string | null>(null);
+  const [courtId, setCourtId] = useState<string | null>(null);
+  const [view, setView] = useState<"grid" | "courts">("grid");
+  const from = midnightIn(day, tz).toISOString(), to = midnightIn(addDays(day, 1), tz).toISOString();
+  const q = useQuery({ queryKey: deskKey(d, "day", day), enabled: !!c, queryFn: () => d.source.day(club.club_id, from, to), refetchInterval: 60_000 });
+  const pull = usePullRefresh(() => q.refetch());
+  useEffect(() => { if (q.data?.kind === "error") d.onRefusal(q.data.message); }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const days: Day[] = useMemo(() => Array.from({ length: 8 }, (_, i) => {
+    const k = addDays(today, i - 1);
+    return { key: k, weekday: i === 1 ? "Today" : weekdayShort(k), day: String(Number(k.slice(8))), a11y: i === 1 ? "Today" : `${weekdayShort(k)} ${Number(k.slice(8))}` };
+  }), [today]);
+
+  if (!c) return info.isLoading ? <Loading label="Opening the calendar" /> : <View style={{ padding: space.lg }}><Text>Couldn't open this club.</Text></View>;
+  const sports = [...new Set(c.courts.map((k) => k.sport))];
+  const courts = filterCourts(c.courts, sport, courtId);
+  const nowMin = day === today ? Math.round((Date.now() - midnightIn(day, tz).getTime()) / 60_000) : day < today ? 1440 : -1;
+  const bookings = q.data?.kind === "ok" ? q.data.value.bookings : [];
+  const blocks = q.data?.kind === "ok" ? q.data.value.blocks : [];
+  const open = clockMinutes(c.club.open_time), close = clockMinutes(c.club.close_time);
+  const colW = Math.max(MIN_COL, Math.floor((width - GUTTER - space.sm) / Math.min(Math.max(courts.length, 1), 2.6)));
+  const startWalkIn = (cell: Cell) => router.push({ pathname: "/desk/walk-in", params: { court: cell.court_id, start: atMinute(day, cell.start, tz).toISOString() } });
+
+  return (
+    <View style={{ flex: 1 }} testID="desk-calendar">
+      {d.useSample ? <SampleBanner /> : null}
+      <View style={{ backgroundColor: color.card, borderBottomWidth: 1, borderBottomColor: color.line, paddingBottom: space.sm }}>
+        <DateStrip days={days} selected={day} onSelect={setDay} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
+          <Chip label="All sports" selected={!sport} onPress={() => { setSport(null); setCourtId(null); }} />
+          {sports.map((s) => <Chip key={s} label={sportLabel(s)} selected={sport === s} onPress={() => { setSport(s); setCourtId(null); }} />)}
+          {courtId ? <Chip label={`Only ${c.courts.find((k) => k.id === courtId)?.name ?? "court"} ✕`} selected onPress={() => setCourtId(null)} /> : null}
+        </ScrollView>
+        <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>
+          <Segmented options={[{ key: "grid", label: "Time grid" }, { key: "courts", label: `Courts (${courts.length})` }]} value={view} onChange={setView} />
+        </View>
+      </View>
+      {c.courts.length === 0 ? (
+        <View style={{ padding: space.lg }}><Text variant="strong">No courts yet</Text><Text variant="secondary">Add courts on the website (Club settings) to start taking bookings.</Text></View>
+      ) : q.isLoading ? <Loading label="Reading the day" /> : q.data?.kind !== "ok" ? (
+        <View style={{ padding: space.lg, gap: space.sm }}><Text variant="strong">Couldn't read this day</Text><Text variant="secondary">Pull down to try again. Nothing on this screen is invented while offline.</Text></View>
+      ) : view === "courts" ? (
+        <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
+          {courts.map((k) => {
+            const sm = summarise(courtDay(c.club, k, bookings, blocks, nowMin), k, nowMin);
+            const nowWord = sm.now ? sm.now.kind === "free" ? "○ Free now" : sm.now.kind === "closed" ? "▨ Closed now" : sm.now.kind === "hold" ? "◐ On hold now" : `● In use until ${hm(sm.now.end)}` : day === today ? "Closed now (outside hours)" : "";
+            return (
+              <Pressable key={k.id} onPress={() => { setCourtId(k.id); setView("grid"); }} accessibilityRole="button"
+                accessibilityLabel={`${k.name}, ${sportLabel(k.sport)}. ${nowWord}. ${sm.booked} booked, ${sm.free} free periods left${sm.nextFree !== null ? `, next free ${hm(sm.nextFree)}` : ""}. Open its time grid.`}
+                style={st.courtRow}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text variant="strong" numberOfLines={2}>{k.name}</Text>
+                  <Text variant="caption">{sportLabel(k.sport)} · {sm.booked} booked · {sm.free} free left</Text>
+                </View>
+                <View style={{ alignItems: "flex-end", gap: 2 }}>
+                  <Text variant="label" style={{ color: sm.now?.kind === "free" ? color.cedarDeep : color.ink }}>{nowWord}</Text>
+                  {sm.nextFree !== null ? <Text variant="caption">Next free {hm(sm.nextFree)}</Text> : <Text variant="caption">Full</Text>}
+                </View>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : (
+        <Grid courts={courts} cells={courts.map((k) => courtDay(c.club, k, bookings, blocks, nowMin))} open={open} close={close} slot={c.club.slot_minutes} colW={colW} nowMin={nowMin} tz={tz}
+          refreshing={pull.refreshing} onRefresh={pull.onRefresh} onFree={startWalkIn} onBooking={(id) => router.push({ pathname: "/desk/booking/[id]", params: { id, start: bookings.find((x) => x.id === id)?.start_at ?? "" } })} />
+      )}
+    </View>
+  );
+}
+
+function Grid({ courts, cells, open, close, slot, colW, nowMin, tz, refreshing, onRefresh, onFree, onBooking }: {
+  courts: { id: string; name: string; sport: string }[]; cells: Cell[][]; open: number; close: number; slot: number; colW: number; nowMin: number; tz: string;
+  refreshing: boolean; onRefresh: () => void; onFree: (c: Cell) => void; onBooking: (id: string) => void;
+}) {
+  const head = useRef<ScrollViewInstance | null>(null);
+  const px = (min: number) => ((min - open) / slot) * SLOT_H;
+  const height = px(close);
+  const ticks = [] as number[];
+  for (let m = open; m < close; m += 60) ticks.push(m);
+  const vertical = useRef<ScrollViewInstance | null>(null);
+  // open on the current time (or the first booking) rather than at opening hour
+  useEffect(() => { const t = nowMin > open && nowMin < close ? px(nowMin) - 2 * SLOT_H : 0; setTimeout(() => vertical.current?.scrollTo({ y: Math.max(0, t), animated: false }), 0); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <ScrollView ref={vertical} stickyHeaderIndices={[0]} contentContainerStyle={{ paddingBottom: space.xxxl }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
+      <View style={{ flexDirection: "row", backgroundColor: color.ground, borderBottomWidth: 1, borderBottomColor: color.line }}>
+        <View style={{ width: GUTTER }} />
+        <ScrollView ref={head} horizontal scrollEnabled={false} showsHorizontalScrollIndicator={false}>
+          {courts.map((k) => (
+            <View key={k.id} style={{ width: colW, paddingHorizontal: 6, paddingVertical: space.sm }} accessibilityRole="header">
+              <Text variant="label" numberOfLines={2}>{k.name}</Text>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+      <View style={{ flexDirection: "row" }}>
+        <View style={{ width: GUTTER, height }}>
+          {ticks.map((m) => <Text key={m} variant="caption" style={{ position: "absolute", top: px(m) - 2, right: 8 }}>{hm(m)}</Text>)}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator onScroll={(e) => head.current?.scrollTo({ x: e.nativeEvent.contentOffset.x, animated: false })} scrollEventThrottle={16}>
+          {courts.map((k, i) => (
+            <View key={k.id} style={{ width: colW, height, borderLeftWidth: 1, borderLeftColor: color.line }}>
+              {ticks.map((m) => <View key={m} style={{ position: "absolute", top: px(m), left: 0, right: 0, height: 1, backgroundColor: color.line }} />)}
+              {cells[i].map((cell) => <CellView key={`${cell.kind}-${cell.start}`} cell={cell} courtName={k.name} tz={tz} top={px(cell.start)} h={px(cell.end) - px(cell.start)} onFree={onFree} onBooking={onBooking} />)}
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+      {nowMin > open && nowMin < close ? (
+        <View pointerEvents="none" style={{ position: "absolute", left: GUTTER - 6, right: 0, top: px(nowMin) + 41, height: 2, backgroundColor: color.cedar }} accessibilityLabel={`Now, ${hm(nowMin)}`} />
+      ) : null}
+    </ScrollView>
+  );
+}
+
+function CellView({ cell, courtName, tz, top, h, onFree, onBooking }: { cell: Cell; courtName: string; tz: string; top: number; h: number; onFree: (c: Cell) => void; onBooking: (id: string) => void }) {
+  const label = cellLabel(cell, courtName, tz);
+  const box = { position: "absolute" as const, top: top + 2, height: h - 4, left: 4, right: 4 };
+  if (cell.kind === "free") {
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={cell.past ? label : `${label}. Book this time`} disabled={cell.past} onPress={() => onFree(cell)} testID={`free-${hm(cell.start)}`}
+        style={({ pressed }) => [box, st.free, cell.past && st.past, pressed && { backgroundColor: color.cedarSoft }]}>
+        {!cell.past ? <View style={st.freeInner}><Icon name="plus" size={14} color={color.cedarDeep} /><Text variant="caption" style={{ color: color.cedarDeep }}>{hm(cell.start)}</Text></View> : null}
+      </Pressable>
+    );
+  }
+  if (cell.kind === "closed") {
+    return (
+      <View accessible accessibilityLabel={label} style={[box, st.closed, cell.past && st.past]}>
+        <Text variant="caption" style={{ color: color.ink, fontFamily: "Inter_600SemiBold" }} numberOfLines={1}>▨ Closed</Text>
+        {h > 50 && cell.block?.reason ? <Text variant="caption" numberOfLines={2}>{cell.block.reason}</Text> : null}
+      </View>
+    );
+  }
+  const b = cell.booking!;
+  const who = b.guest_name?.trim() || (b.player_id ? "App player" : "Booking");
+  const mark = cell.kind === "hold" ? "◐ On hold" : b.status === "no_show" ? "○ No-show" : b.source === "desk" ? "▲ Walk-in" : "● App";
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label}. Open the booking`} onPress={() => onBooking(b.id)}
+      style={({ pressed }) => [box, cell.kind === "hold" ? st.hold : st.booking, b.status === "no_show" && st.noShow, cell.past && st.past, pressed && { opacity: 0.8 }]}>
+      <Text variant="caption" numberOfLines={1} style={{ color: cell.kind === "hold" ? color.warnInk : color.onDark, fontFamily: "Inter_600SemiBold" }}>{hm(cell.start)}–{hm(cell.end)}</Text>
+      <Text variant="caption" numberOfLines={h > 70 ? 2 : 1} style={{ color: cell.kind === "hold" ? color.ink : color.onDark }}>{who}</Text>
+      {h > 70 ? <Text variant="caption" numberOfLines={1} style={{ color: cell.kind === "hold" ? color.warnInk : color.onDarkMuted }}>{mark}</Text> : null}
+    </Pressable>
+  );
+}
+
+const st = StyleSheet.create({
+  free: { borderRadius: radius.sm, borderWidth: 1, borderColor: color.line, backgroundColor: color.card, justifyContent: "center" },
+  freeInner: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6 },
+  booking: { borderRadius: radius.sm, backgroundColor: color.cedar, padding: 6, gap: 1 },
+  noShow: { backgroundColor: color.booked },
+  hold: { borderRadius: radius.sm, backgroundColor: color.warnSoft, borderWidth: 2, borderColor: color.warnInk, borderStyle: "dashed", padding: 6, gap: 1 },
+  closed: { borderRadius: radius.sm, backgroundColor: "#ECE8DF", borderLeftWidth: 4, borderLeftColor: color.ink, padding: 6 },
+  past: { opacity: 0.5 },
+  courtRow: { flexDirection: "row", alignItems: "center", gap: space.md, backgroundColor: color.card, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, padding: space.md, minHeight: 64 },
+});

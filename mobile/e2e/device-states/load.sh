@@ -14,6 +14,8 @@ for v in SUPABASE_URL EXPO_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_URL DATABASE
   val=${!v:-}; case "$val" in ""|http://127.0.0.1*|http://localhost*|postgresql:///*|courtbook_api) ;; *) echo "refusing: $v points to a non-local target"; exit 2;; esac
 done
 dir=e2e/device-states
+node $dir/fixtures.mjs check >/dev/null || { node $dir/fixtures.mjs check; exit 2; }
+ver=$(node $dir/fixtures.mjs version)
 all=$(cd $dir && ls *.sql | grep -v -e '^00-common.sql$' -e '^verify.sql$' | sed 's/\.sql$//')
 want=$(echo ${*:-$all})
 args=(-f $dir/00-common.sql)
@@ -22,7 +24,7 @@ for s in $want; do
   args+=(-f "$dir/$s.sql")
 done
 bash e2e/db/build.sh "$stage"
-sudo -u postgres env PGOPTIONS="-c courtbook.fixture_target=local-disposable" psql -X -q -v ON_ERROR_STOP=1 -d courtbook_api "${args[@]}" >/dev/null
-sudo -u postgres env PGOPTIONS="-c courtbook.fixture_target=local-disposable" psql -X -q -v ON_ERROR_STOP=1 -d courtbook_api -v scenarios="$want" -f $dir/verify.sql
+sudo -u postgres env PGOPTIONS="-c courtbook.fixture_target=local-disposable -c courtbook.fixture_version=$ver" psql -X -q -v ON_ERROR_STOP=1 -d courtbook_api "${args[@]}" >/dev/null
+sudo -u postgres env PGOPTIONS="-c courtbook.fixture_target=local-disposable -c courtbook.fixture_version=$ver" psql -X -q -v ON_ERROR_STOP=1 -d courtbook_api -v scenarios="$want" -f $dir/verify.sql
 echo "device states loaded at $stage: $want"
 echo "local API: http://127.0.0.1:54329 (stop: bash ../supabase/tests/api/stop.sh)"

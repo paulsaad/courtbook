@@ -1,6 +1,14 @@
 {
   "_about": "What this native release needs from the backend, and what is known to block it. Changed by PR only. The release doctor and the release manifest read this file; nothing here is a secret.",
   "version": "0.8.0",
+  "forbiddenBuildEnv": [
+    "EXPO_PUBLIC_PUSH",
+    "EXPO_PUBLIC_FEE_PAYMENTS",
+    "EXPO_PUBLIC_PAYMENT_PAGE_HOSTS",
+    "EXPO_PUBLIC_E2E",
+    "EXPO_PUBLIC_PAYMENT_DEV_SERVER"
+  ],
+  "_forbiddenBuildEnv": "0.8.0: push OFF, in-app payment OFF, no payment page, no emulator-test or local payment switch in staging/pilot/production EAS builds (config/buildGuard.js refuses the build). EXPO_PUBLIC_APPLE_* are not listed (Paul's earlier decision, unchanged).",
   "backend": {
     "minMigration": "0132",
     "contract": {
