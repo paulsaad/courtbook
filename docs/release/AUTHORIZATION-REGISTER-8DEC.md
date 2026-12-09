@@ -85,7 +85,7 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK — **DONE 9 Dec** (#338) | `0132_down` (website kept; safe at any time) |
 | 11 | 0133 | `apply 0133 legacy booking expand on staging` | `b080_0133_*` | OK; the door stays **open** — **DONE 9 Dec** (#339) | `0133_down` (only while no real club takes online fees; none can while the door is open) |
 | 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK — **DONE 9 Dec** (#340) | `0134_down` (restores both definitions and the grants) |
-| 13 | 0135 | `apply 0135 push token possession on staging` — authorized 9 Dec; **start between 11:00 and 19:00 Beirut** (§3d) | `b080_0135_*`, then api, smoke, cancel in the same run | OK, including **push-off verification** (below) | `0135_down` |
+| 13 | 0135 | `apply 0135 push token possession on staging` — **APPLIED 9 Dec** (#341); final verification outstanding (row 14) | `b080_0135_*`, then api, smoke, cancel in the same run | OK, including **push-off verification** (below) | `0135_down` |
 | 14 | Push-off verification (read-only) | none (read-only query by Main) | `b080_0135_postcheck.sql` lines | `push_delivery = off`; owner-only guard; `claim_push_work` gated; register and confirm refuse `push_disabled`, forget open; ledger closed to every client role | — |
 | 15 | Candidate 8 installed on the Galaxy A17 and iPhone 11 | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
 | 16 | **Basic check of candidate 8, doors still OPEN** (Paul, `paul.tester@courtbook.test`, demo club at the desk) | — | B1–B7 below | all seven | stop before S1; the doors stay open |
@@ -453,13 +453,35 @@ app's token `hold_slot` at the demo club switched to simulated (payment `court_a
 `staff_book`, `move_booking` 4 arguments (`move_needs_reload`), `quote_move` (reprice 20.00 → 30.00): all as the script
 expects.
 
-**Row 14, final database verification and push-off checks (after row 13; all read only or throwaway, Paul runs them):**
-1. The 0135 run itself: its postcheck lines are the push-off verification (delivery `off`, owner-only switch, sender gated,
-   `push_disabled` on register and confirm, forget open, ledger closed); then `api`, `smoke`, `cancel` all green.
-2. `check` (confirm_ref only): "migrations not yet applied" answers `(none: every migration on this branch is applied)`.
-3. `m86_worker_check`, worker_expected `active`: PASS.
-4. Nothing else changed: the doors `allowed`, the demo club at the desk, 0 real clubs taking online fees (0135's postcheck
-   and the 0133 trigger), push `off`.
+(Row 14's earlier draft is superseded by the completion procedure above.)
+
+**Row 13 (0135) — APPLIED 9 Dec, final verification outstanding:** Staging database #341, run `48401733029`, from int
+`dd4b627c`: preflight 3/3 OK, 0135 applied and committed, postcheck 10/10 OK (push-off verified), seed, 0 pending migrations;
+then the post-apply checks: website build OK, `api` 54/54, `smoke` 50/51 with S4 "not run" (Beirut time window, counted as
+a FAIL by design), so the run stopped and `cancel` did not run. Verified independently by the reviewer. 0135 is neither
+re-applied nor undone: what remains is to run the two checks inside their windows (row 14).
+
+**Row 14 — completing the verification (Paul; nothing is applied or undone; throwaway fixtures only):** start between
+**11:00 and 19:00 Beirut**, Actions → Staging database, branch `int/pilot-26nov-staging` (`dd4b627c`):
+- R14a `verify` — action `verify`, confirm_ref `pwznauyioqykdwodwpvx`, everything else empty. Runs `api`, `smoke` and
+  `cancel` in one run (the `apply` step runs only for action `apply`). Must show: API checks all ok (54), `STAGING SMOKE OK`
+  (51 checks, S4 included), `STAGING CANCEL OK`. (Equivalent if preferred: action `smoke`, then action `cancel`, each with
+  everything else empty; `smoke` needs 11:00–21:30 and `cancel` 08:00–20:00.)
+- R14b `check` — action `check`, everything else empty: `(none: every migration on this branch is applied)`.
+- R14c `m86_worker_check` — worker_expected `active`, everything else empty: PASS.
+- R14d unchanged: doors `allowed`, push `off` (both shown again by nothing here changing them; 0135's postcheck showed `off`),
+  demo club at the desk (the scripts restore its mode; their Z1 lines say so), 0 real clubs taking online fees.
+Stop rules: any FAIL other than a "not run" outside the window → stop, send the run id; do not retry a red check without
+Main reading it. A "not run" means the window was missed: run it again inside the window.
+
+**Follow-up F-TW1 (recorded, not authorized; mandatory test-harness correction before the production release):**
+`staging_smoke.sh` S4 (bookings "in progress" around now) and `staging_cancel.sh` L (inside the cutoff, in progress) depend
+on the Beirut wall clock and the demo club's opening hours, so a post-apply run outside 11:00–21:30 / 08:00–20:00 reports
+"not run" as a FAIL after the migration is committed (#341). Correction: give those sections their own temporary club whose
+opening hours and price rules cover the time of the run (as `m1_0126_probes.sql` does since #390), so every section runs at
+any hour, without weakening an assertion; regression-test the correction at several clock times (the local rehearsal of
+9 Dec used a database whose clock was set to 13:00 Beirut). Until then, every run that includes `smoke` or `cancel` starts
+between 11:00 and 19:00 Beirut.
 
 **Follow-up F-UD1 (recorded, not authorized; before the production release):** correct the header comment of
 `supabase/rollback/0128_down.sql` ("roll the website back FIRST") to the M1-compatible recovery above. Comment only; the
