@@ -246,3 +246,46 @@ begin
 end $$;
 revoke all on function club_customers(uuid, text, int) from public, anon;
 grant execute on function club_customers(uuid, text, int) to authenticated;
+
+-- ------------------------------------------------------------------ the desk's money list for a day (receptionist and up)
+-- Every booking that STARTS on the club's local day and could owe something at the club: confirmed, no-show, or
+-- cancelled (a late cancellation may owe, RM6). The amounts are booking_money's (0141): one definition for the desk,
+-- the report and the app. A receptionist needs the per-booking amounts to record what a customer pays; day totals and
+-- reports stay manager and up (the page shows totals only to them).
+create or replace function club_money_day(p_club uuid, p_day date)
+returns table (booking_id uuid, court text, start_at timestamptz, end_at timestamptz, status text, source text, customer text,
+               phone text, price_cents bigint, due_cents bigint, paid_cents bigint, refunded_cents bigint, outstanding_cents bigint,
+               refund_due_cents bigint, paid_online boolean, played boolean)
+language plpgsql stable security definer set search_path = public as $$
+declare tz text; r tstzrange;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
+  if p_day is null then raise exception 'bad_range'; end if;
+  select timezone into tz from clubs where id = p_club;
+  r := tstzrange(p_day::timestamp at time zone tz, (p_day + 1)::timestamp at time zone tz, '[)');
+  return query
+  select b.id, k.name, b.start_at, b.end_at, b.status::text, b.source::text, coalesce(p.name, b.guest_name), coalesce(p.phone, b.guest_phone),
+         m.price_cents, m.due_cents, m.paid_cents, m.refunded_cents, m.outstanding_cents, m.refund_due_cents, m.paid_online, b.end_at <= now()
+    from bookings b join courts k on k.id = b.court_id left join profiles p on p.id = b.player_id
+    cross join lateral booking_money(b.id) m
+   where b.club_id = p_club and b.start_at <@ r and b.status in ('confirmed', 'no_show', 'cancelled')
+   order by b.start_at, k.sort, k.name;
+end $$;
+revoke all on function club_money_day(uuid, date) from public, anon;
+grant execute on function club_money_day(uuid, date) to authenticated;
+
+-- the caller's open cash drawer at this club, if any (receptionist and up)
+create or replace function my_cash_session(p_club uuid)
+returns table (session_id uuid, opened_at timestamptz, float_cents bigint, cash_in_cents bigint)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
+  return query
+  select s.id, s.opened_at, s.float_cents,
+         coalesce((select sum(l.amount_cents) from club_ledger l where l.session_id = s.id and l.method = 'cash'), 0)::bigint
+    from cash_sessions s where s.club_id = p_club and s.opened_by = auth.uid() and s.closed_at is null;
+end $$;
+revoke all on function my_cash_session(uuid) from public, anon;
+grant execute on function my_cash_session(uuid) to authenticated;
