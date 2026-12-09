@@ -285,3 +285,12 @@ begin
   if position('cancelled_cause' in d) = 0 then raise exception 'cancel_booking hook not applied'; end if;
   execute d;
 end $$;
+
+-- ---------------------------------------------------------------- privileges (C5 audit, 10 Dec)
+-- A new function is executable by PUBLIC (so by anon) unless revoked. record_price_change had no caller check (it is
+-- called by the move): anyone could have changed what a booking owes. Internal helpers: no client role at all.
+revoke all on function open_cash_session(uuid, bigint), record_reception_payment(uuid, bigint, text, uuid),
+  void_reception_payment(bigint, text, uuid), owner_money_entry(uuid, text, bigint, text, text, uuid),
+  close_cash_session(uuid, bigint, text), club_period_report(uuid, date, date), cents(numeric) from public, anon;
+grant execute on function cents(numeric) to authenticated;
+revoke all on function record_price_change(uuid, numeric, numeric), club_ledger_immutable() from public, anon, authenticated;

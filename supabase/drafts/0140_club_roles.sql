@@ -437,3 +437,15 @@ end $$;
 drop policy if exists "club_payouts: admin read" on club_payouts;
 
 -- the old helper must no longer grant anything that matters: every remaining caller is listed by test.sh
+
+-- ---------------------------------------------------------------- privileges (C5 audit, 10 Dec)
+-- A new function is executable by PUBLIC (so by anon) unless revoked. Club calls: signed-in users only (each checks the
+-- caller's rank itself). Internal helpers and trigger functions: no client role at all.
+revoke all on function accept_club_invitation(text), accept_ownership_transfer(uuid), admin_set_club_owner(uuid, uuid, text),
+  approve_ownership_transfer(uuid, boolean, text), cancel_ownership_transfer(uuid), club_access_log_list(uuid, int, timestamptz),
+  club_rank(uuid), club_rank_at_least(uuid, int), club_remove_member(uuid, uuid), club_set_role(uuid, uuid, text),
+  confirm_club_invitation(uuid, boolean), create_club_invitation(uuid, text, text), request_ownership_transfer(uuid, uuid, text),
+  revoke_club_invitation(uuid), rank_of(text) from public, anon;
+grant execute on function club_rank(uuid), club_rank_at_least(uuid, int), rank_of(text) to authenticated;
+revoke all on function club_access_log_fill(), club_access_log_immutable(), club_keeps_an_owner(), expire_ownership_transfers(uuid),
+  lock_club_members(uuid) from public, anon, authenticated;
