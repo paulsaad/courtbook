@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Cancellation and refunds (cancel_booking after 0083), checked on the real staging database.
 #   DB=<staging connection string> bash supabase/tests/staging_cancel.sh
-# Disposable fixtures only: three throwaway accounts and two temporary courts in the demo club (zz-cancel-1/2).
-# Existing bookings, blocks and club settings are never touched, except the demo club's payment mode, which is
-# switched for the test and put back. Everything is removed at the end, on failure and on cancellation.
-# Uses today's clock (bookings "in progress" and "inside the cutoff"): runs between 08:00 and 20:00 Beirut.
+# Disposable fixtures only: three throwaway accounts and a temporary club of the test's own (zz-cancel-club, two
+# courts, the demo seed's prices and 6 h cut-off). No other club, court, price or booking is read or changed (U1).
+# Everything is removed at the end, on failure and on cancellation. Section L is about "now" (bookings inside the
+# cut-off, bookings being played): it runs at any hour, because the temporary club lives in a fixed-offset zone where
+# now is near local noon (supabase/tests/lib/temp_club.sh, F-TW1).
 set -u
 : "${DB:?set DB}"
 case "$DB" in *lgujfbwunokobjxlvpuf*) echo "refusing: this is the LIVE project"; exit 1;; esac
@@ -20,35 +21,36 @@ check() { CHECKS=$((CHECKS+1)); local got; got=$(q "$1" "$3"); if [ "$got" == "$
 fails_with() { CHECKS=$((CHECKS+1)); local got; got=$(q "$1" "$3"); if echo "$got" | grep -q "$4"; then echo "  ok    $2 ($4)"; else echo "  FAIL  $2 — expected an error containing [$4], got [$got]"; FAILS=$((FAILS+1)); fi; }
 notrun() { CHECKS=$((CHECKS+1)); FAILS=$((FAILS+1)); echo "  FAIL  $1 not run: $2 (not a verification)"; }
 
-CLUB=$(q admin "select id from clubs where slug='batroun'")
-[ -n "$CLUB" ] || { echo "demo club missing"; exit 1; }
-MODE=$(q admin "select payment_mode from clubs where id='$CLUB'")
-CUTOFF=$(q admin "select cancel_cutoff_hours from clubs where id='$CLUB'")
-TESTCOURTS="(select id from courts where club_id = '$CLUB' and name like 'zz-cancel-%')"
+SLUG=zz-cancel-club
+. "$(dirname "$0")/lib/temp_club.sh"
 USERS="('$U1','$U2','$U3')"
 cleanup() {
   { echo "\\set QUIET on"; cat <<SQL
-delete from credit_transactions where booking_id in (select id from bookings where court_id in $TESTCOURTS) or profile_id in $USERS;
-delete from payments where booking_id in (select id from bookings where court_id in $TESTCOURTS or player_id in $USERS or created_by in $USERS);
-delete from bookings where court_id in $TESTCOURTS or player_id in $USERS or created_by in $USERS;
-delete from courts where id in $TESTCOURTS;
+delete from credit_transactions where profile_id in $USERS or booking_id in (select id from bookings where player_id in $USERS or created_by in $USERS);
+delete from payments where booking_id in (select id from bookings where player_id in $USERS or created_by in $USERS);
+delete from bookings where player_id in $USERS or created_by in $USERS;
+$(tc_cleanup_sql $SLUG)
 delete from club_staff where profile_id in $USERS;
 delete from auth.users where id in $USERS;
-update clubs set payment_mode = '$MODE' where id = '$CLUB';
 SQL
-  } | psql "$DB" -v ON_ERROR_STOP=1 -q >/dev/null
+  } | psql "$DB" -v ON_ERROR_STOP=1 -q >/dev/null || echo "  (clean-up reported an error; Z1 below checks what is left)"
 }
 cleanup
+UNRELATED_BEFORE=$(tc_unrelated $SLUG "$USERS")
 trap cleanup EXIT
 trap 'exit 130' INT TERM
+tc_setup $SLUG "zz cancellation test club (temporary)"
+CLUB=$TC_CLUB
+TESTCOURTS="(select id from courts where club_id = '$CLUB')"
+CUTOFF=$(q admin "select cancel_cutoff_hours from clubs where id='$CLUB'")
 $PSQL -q -c "insert into auth.users (id, email, aud, role) values ('$U1','cancel1@courtbook.test','authenticated','authenticated'), ('$U2','cancel2@courtbook.test','authenticated','authenticated'), ('$U3','cancel3@courtbook.test','authenticated','authenticated');" >/dev/null || { echo "could not create test users"; exit 1; }
 $PSQL -q -c "insert into courts (club_id, name, sport, surface, sort) values ('$CLUB','zz-cancel-1','padel','test',921), ('$CLUB','zz-cancel-2','padel','test',922);" >/dev/null || { echo "could not create test courts"; exit 1; }
 $PSQL -q -c "insert into club_staff (club_id, profile_id) values ('$CLUB','$U3');" >/dev/null || { echo "could not add test staff"; exit 1; }
 C1=$(q admin "select id from courts where club_id='$CLUB' and name='zz-cancel-1'")
 C2=$(q admin "select id from courts where club_id='$CLUB' and name='zz-cancel-2'")
-echo "test courts zz-cancel-1/2 (temporary); demo club cutoff: $CUTOFF h; payment mode $MODE (put back at the end)"
+echo "test courts zz-cancel-1/2 in the test club (temporary); cut-off $CUTOFF h"
 
-at() { echo "((current_date + $1 + time '$2') at time zone 'Asia/Beirut')"; }               # day offset, Beirut time
+at() { echo "((((now() at time zone '$TC_TZ')::date + $1) + time '$2') at time zone '$TC_TZ')"; }   # day offset, the test club's local time
 t() { echo "(date_bin('30 minutes', now(), '2000-01-01') + interval '$1 minutes')"; }           # relative to now, on the grid
 # a paid in-app booking: hold, then the server confirms the (simulated) payment, as the payment route does
 paid() { local id pay tot; id=$(q "$1" "select booking_id from hold_slot('$CLUB','$2', $3, $4, gen_random_uuid());")
@@ -72,9 +74,11 @@ fails_with $U1 "K6 cancelling again: not_confirmed" "select cancel_booking('$F1'
 check admin "K7 ...still one payment, still refund_due; no credit moved" "select '$(st "$F1")|' || (select count(*) from credit_transactions where booking_id='$F1');" "cancelled/refund_due:cancelled before cutoff|0"
 
 echo "--- L. inside the cutoff, and bookings that have started (today's clock)"
-WIN=$(q admin "select (to_char(now() at time zone 'Asia/Beirut', 'HH24:MI') between '08:00' and '20:00')::text")
+# every L booking lies between 30 min before now and 2 h 30 after it: inside the club's hours on one local day (the
+# temporary club's zone guarantees it; this says so instead of assuming it: a FAIL, never a skip)
+WIN=$(q admin "select (($(t -30) at time zone '$TC_TZ')::time >= open_time and ($(t 150) at time zone '$TC_TZ')::time <= close_time and ($(t -30) at time zone '$TC_TZ')::date = ($(t 150) at time zone '$TC_TZ')::date)::text from clubs where id = '$CLUB'")
 INSIDE=$(q admin "select ($(t 90) > now() and $(t 90) - make_interval(hours => $CUTOFF) < now())::text")
-if [ "$WIN" != true ]; then notrun "L" "needs 08:00–20:00 Beirut"
+if [ "$WIN" != true ]; then notrun "L" "the test club's hours do not cover 30 min before to 2 h 30 after now ($TC_LOCAL): a harness defect"
 elif [ "$INSIDE" != true ]; then notrun "L1–L3" "the club cutoff ($CUTOFF h) is too short for a booking 1 h 30 ahead"
 else
   F2=$(paid $U1 "$C1" "$(t 90)" "$(t 150)")
@@ -132,7 +136,9 @@ check admin "I2 no refund credits were created (no booking here used credits)" "
 echo "--- Z. clean-up"
 trap - EXIT
 cleanup
-check admin "Z1 clean-up: no test accounts, test courts or their bookings/payments left; payment mode restored" "select ((select count(*) from auth.users where id in $USERS) + (select count(*) from courts where club_id='$CLUB' and name like 'zz-cancel-%') + (select count(*) from bookings where player_id in $USERS or created_by in $USERS) = 0 and (select payment_mode::text from clubs where id='$CLUB') = '$MODE')::text;" true
+check admin "Z1 clean-up: no test accounts, no test club, courts, prices, bookings, payments or credits left" "select ((select count(*) from auth.users where id in $USERS) + (select count(*) from clubs where slug = '$SLUG') + (select count(*) from courts where name like 'zz-cancel-%') + (select count(*) from bookings where player_id in $USERS or created_by in $USERS) + (select count(*) from payments where profile_id in $USERS) + (select count(*) from credit_transactions where profile_id in $USERS) + (select count(*) from club_staff where profile_id in $USERS) = 0)::text;" true
+CHECKS=$((CHECKS+1)); UNRELATED_AFTER=$(tc_unrelated $SLUG "$USERS")
+if [ -n "$UNRELATED_BEFORE" ] && [ "$UNRELATED_BEFORE" = "$UNRELATED_AFTER" ]; then echo "  ok    U1 no other club, court, price rule, block, staff row, booking, payment or account changed"; else echo "  FAIL  U1 rows outside the test's fixtures changed during the run (before $UNRELATED_BEFORE, after $UNRELATED_AFTER); if someone was using staging at the same time, run again when it is quiet"; FAILS=$((FAILS+1)); fi
 echo
 echo "checks: $CHECKS, failures: $FAILS"
 [ "$FAILS" = 0 ] && echo "STAGING CANCEL OK"

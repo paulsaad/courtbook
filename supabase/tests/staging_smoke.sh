@@ -2,10 +2,12 @@
 # Booking protections, checked on the real staging database (Supabase, through the pooler) rather
 # than the local shim. Usage: DB=<staging connection string> bash supabase/tests/staging_smoke.sh
 #
-# Two throwaway players are created, everything they make is deleted at the end (and at the start,
-# in case an earlier run stopped half-way), and the demo club's payment mode is put back. It refuses
-# the live project. Section S2 runs only if hold_slot takes a retry token (migration 0065). Section S4
-# (release fix 0071) uses today's clock, so it runs only between 11:00 and 22:00 Beirut.
+# Two throwaway players and a temporary club of the test's own (zz-smoke-club, its three courts and prices) are
+# created; everything they make is deleted at the end, also when a check fails (and at the start, in case an earlier
+# run stopped half-way). No other club, court, price or booking is read or changed: U1 proves it. It refuses the live
+# project. Section S2 runs only if hold_slot takes a retry token (migration 0065). Section S4 (release fix 0071) is
+# about "now": it runs at any hour, because the temporary club lives in a fixed-offset zone where now is near local
+# noon (supabase/tests/lib/temp_club.sh, F-TW1).
 set -u
 : "${DB:?set DB}"
 case "$DB" in *lgujfbwunokobjxlvpuf*) echo "refusing: this is the LIVE project"; exit 1;; esac
@@ -20,35 +22,33 @@ q() { local out e; out=$({ echo "\\set QUIET on"; [ "$1" = anon ] && echo "set r
 check() { CHECKS=$((CHECKS+1)); local got; got=$(q "$1" "$3"); if [ "$got" == "$4" ]; then echo "  ok    $2"; else echo "  FAIL  $2 — expected [$4] got [$got]"; FAILS=$((FAILS+1)); fi; }
 fails_with() { CHECKS=$((CHECKS+1)); local got; got=$(q "$1" "$3"); if echo "$got" | grep -q "$4"; then echo "  ok    $2 ($4)"; else echo "  FAIL  $2 — expected an error containing [$4], got [$got]"; FAILS=$((FAILS+1)); fi; }
 
-CLUB=$(q admin "select id from clubs where slug='batroun'")
-MODE=$(q admin "select payment_mode from clubs where id='$CLUB'")
-MINB=$(q admin "select min_booking_minutes from clubs where id='$CLUB'")
-[ -n "$CLUB" ] || { echo "demo club missing"; exit 1; }
-at() { echo "((current_date + 2 + time '$1') at time zone 'Asia/Beirut')"; }
-
-# the test's own courts (padel, the club's hours and club-wide prices): existing bookings and calendar blocks are never touched
-TESTCOURTS="(select id from courts where club_id = '$CLUB' and name like 'zz-smoke-%')"
+SLUG=zz-smoke-club
+. "$(dirname "$0")/lib/temp_club.sh"
+USERS="('$U1','$U2')"
 cleanup() {
   { echo "\\set QUIET on"; cat <<SQL
-delete from payments where booking_id in (select id from bookings where player_id in ('$U1','$U2') or created_by in ('$U1','$U2') or court_id in $TESTCOURTS);
-delete from bookings where player_id in ('$U1','$U2') or created_by in ('$U1','$U2') or court_id in $TESTCOURTS;
-delete from blocks where court_id in $TESTCOURTS;
-delete from courts where id in $TESTCOURTS;
-delete from club_staff where profile_id in ('$U1','$U2');
-delete from auth.users where id in ('$U1','$U2');
-update clubs set payment_mode = '$MODE', min_booking_minutes = $MINB where id = '$CLUB';
+delete from payments where booking_id in (select id from bookings where player_id in $USERS or created_by in $USERS);
+delete from bookings where player_id in $USERS or created_by in $USERS;
+$(tc_cleanup_sql $SLUG)
+delete from club_staff where profile_id in $USERS;
+delete from auth.users where id in $USERS;
 SQL
-  } | psql "$DB" -v ON_ERROR_STOP=1 -q >/dev/null
+  } | psql "$DB" -v ON_ERROR_STOP=1 -q >/dev/null || echo "  (clean-up reported an error; Z1 below checks what is left)"
 }
 cleanup
+UNRELATED_BEFORE=$(tc_unrelated $SLUG "$USERS")
 trap cleanup EXIT
 trap 'exit 130' INT TERM   # a cancelled job still runs the clean-up
+tc_setup $SLUG "zz smoke test club (temporary)"
+CLUB=$TC_CLUB
+# a fixed local time, two days ahead in the test club's own calendar
+at() { echo "((((now() at time zone '$TC_TZ')::date + 2) + time '$1') at time zone '$TC_TZ')"; }
 $PSQL -q -c "insert into auth.users (id, email, aud, role) values ('$U1','smoke1@courtbook.test','authenticated','authenticated'), ('$U2','smoke2@courtbook.test','authenticated','authenticated');" >/dev/null || { echo "could not create test users"; exit 1; }
-$PSQL -q -c "insert into courts (club_id, name, sport, surface, sort) values ('$CLUB','zz-smoke-1','padel','test',901), ('$CLUB','zz-smoke-2','padel','test',902), ('$CLUB','zz-smoke-3','padel','test',903);" >/dev/null || { echo "could not create test courts"; exit 1; }
+$PSQL -q -c "insert into courts (club_id, name, sport, surface, sort) values ('$CLUB','zz-smoke-1','padel','test',1), ('$CLUB','zz-smoke-2','padel','test',2), ('$CLUB','zz-smoke-3','padel','test',3);" >/dev/null || { echo "could not create test courts"; exit 1; }
 COURT=$(q admin "select id from courts where club_id='$CLUB' and name='zz-smoke-1'")
 COURT2=$(q admin "select id from courts where club_id='$CLUB' and name='zz-smoke-2'")
 COURT3=$(q admin "select id from courts where club_id='$CLUB' and name='zz-smoke-3'")
-echo "test courts: zz-smoke-1..3 (temporary, removed at the end)"
+echo "test courts: zz-smoke-1..3 in the test club (temporary, removed at the end)"
 
 echo "--- S1. pay at the club (book_at_desk), the native app's path today"
 $PSQL -q -c "update clubs set payment_mode='at_desk' where id='$CLUB';" >/dev/null
@@ -110,7 +110,7 @@ check admin "S3a club limits for this test: 30 min grid, 1 h minimum, 3 h maximu
 MB=$(q $U1 "select staff_book('$CLUB','$COURT3', $(at 09:00), $(at 10:00), 'smoke-move', null);")
 check admin "S3b fixture: a 1 h walk-in booked by staff" "select count(*) from bookings where id='$MB' and status='confirmed' and source='staff';" 1
 mv() { q $U1 "select (case when move_booking_priced('$MB','$1', $(at $2), $(at $3), quote_price('$1', $(at $2), $(at $3)), (select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB'))) is not null then ''::text end)::text || 'moved';"; }
-span() { q admin "select to_char(start_at at time zone 'Asia/Beirut','HH24:MI')||'-'||to_char(end_at at time zone 'Asia/Beirut','HH24:MI') from bookings where id='$MB';"; }
+span() { q admin "select to_char(start_at at time zone '$TC_TZ','HH24:MI')||'-'||to_char(end_at at time zone '$TC_TZ','HH24:MI') from bookings where id='$MB';"; }
 if [ "$HAS_0066" = "true" ]; then
   fails_with $U1 "S3c move to 30 min (below the 1 h minimum): refused" "select (case when move_booking_priced('$MB','$COURT3', $(at 09:00), $(at 09:30), quote_price('$COURT3', $(at 09:00), $(at 09:30)), (select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB'))) is not null then ''::text end);" bad_duration
   # refusals the quote would give first (0092: too_long; before opening: no price) pass a constant price (0) instead,
@@ -149,7 +149,7 @@ fails_with $U2 "S3p a player who is not staff cannot move it" "select (case when
 # the price rule (0091) and the reload rule (0099), stated explicitly: no move changes a price without confirming it,
 # and a page from before 0099 (4- or 5-argument call) is told to reload. The booking is now 16:30-17:30 on court 2.
 seen() { echo "(select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB'))"; }
-state() { q admin "select to_char(start_at at time zone 'Asia/Beirut','HH24:MI')||'-'||to_char(end_at at time zone 'Asia/Beirut','HH24:MI')||' '||price_usd::numeric(10,2) from bookings where id='$MB';"; }
+state() { q admin "select to_char(start_at at time zone '$TC_TZ','HH24:MI')||'-'||to_char(end_at at time zone '$TC_TZ','HH24:MI')||' '||price_usd::numeric(10,2) from bookings where id='$MB';"; }
 S3BEFORE=$(state)
 fails_with $U1 "S3q a move that would change the price, with no confirmed price: refused" "select move_booking_priced('$MB','$COURT2', $(at 20:00), $(at 21:00), null, $(seen));" price_confirmation_needed
 fails_with $U1 "S3r a confirmed price that is not the database's: refused" "select move_booking_priced('$MB','$COURT2', $(at 20:00), $(at 21:00), 99, $(seen));" price_changed
@@ -161,12 +161,14 @@ check admin "S3u ...the booking is unchanged after every refusal (time and price
 echo "--- S4. staff and past times on today's real clock (release fix 0071): walk-in cutoff, extend, past, ended"
 # Times are on the club's 30-minute grid relative to now (F = now rounded down to 30 min), on three courts.
 HAS_0071=$(q admin "select (prosrc like '%walk_in_too_old%')::text from pg_proc where proname='staff_book' and pronamespace='public'::regnamespace")
-FOK=$(q admin "select (to_char(date_bin('30 minutes', now(), '2000-01-01') at time zone 'Asia/Beirut', 'HH24:MI') between '11:00' and '21:30')::text")
+# the window S4 uses (3 h before now to 2 h after, on the grid) must lie inside the club's hours on one local day; the
+# temporary club's zone guarantees it, and this says so instead of assuming it (a FAIL, never a skip)
+FOK=$(q admin "select (($(echo "(date_bin('30 minutes', now(), '2000-01-01') + interval '-180 minutes')") at time zone '$TC_TZ')::time >= open_time and ($(echo "(date_bin('30 minutes', now(), '2000-01-01') + interval '120 minutes')") at time zone '$TC_TZ')::time <= close_time and ($(echo "(date_bin('30 minutes', now(), '2000-01-01') + interval '-180 minutes')") at time zone '$TC_TZ')::date = ($(echo "(date_bin('30 minutes', now(), '2000-01-01') + interval '120 minutes')") at time zone '$TC_TZ')::date)::text from clubs where id = '$CLUB'")
 t() { echo "(date_bin('30 minutes', now(), '2000-01-01') + interval '$1 minutes')"; }
 BUSY=$(q admin "select (select count(*) from bookings where court_id in ('$COURT','$COURT2','$COURT3') and status in ('confirmed','pending') and tstzrange(start_at, end_at) && tstzrange($(t -180), $(t 90)) and coalesce(created_by::text,'') not in ('$U1','$U2')) + (select count(*) from blocks where court_id in ('$COURT','$COURT2','$COURT3') and period && tstzrange($(t -180), $(t 90)))")
 S4NOTRUN() { CHECKS=$((CHECKS+1)); FAILS=$((FAILS+1)); echo "  FAIL  S4 not run: $1 (a skipped S4 is not a full verification)"; }
 if [ "$HAS_0071" != "true" ]; then S4NOTRUN "0071 not applied"
-elif [ "$FOK" != "true" ]; then S4NOTRUN "it needs the club's hours around now — run between 11:00 and 21:30 Beirut"
+elif [ "$FOK" != "true" ]; then S4NOTRUN "the test club's hours do not cover 3 h before to 2 h after now ($TC_LOCAL): a harness defect"
 elif [ "$BUSY" != "0" ]; then S4NOTRUN "the test courts are not free around now ($BUSY items)"
 else
   W1=$(q $U1 "select staff_book('$CLUB','$COURT', $(t -60), $(t 30), 'smoke-walkin', null);")
@@ -185,7 +187,9 @@ fi
 echo "--- Z. clean-up"
 trap - EXIT
 cleanup
-check admin "Z1 clean-up: no test users, test courts, or bookings/payments of either left; club settings restored" "select ((select count(*) from auth.users where id in ('$U1','$U2')) + (select count(*) from courts where club_id='$CLUB' and name like 'zz-smoke-%') + (select count(*) from bookings where player_id in ('$U1','$U2') or created_by in ('$U1','$U2')) = 0 and (select payment_mode::text = '$MODE' and min_booking_minutes = $MINB from clubs where id='$CLUB'))::text;" true
+check admin "Z1 clean-up: no test users, no test club, courts, prices, blocks, bookings or payments of either left" "select ((select count(*) from auth.users where id in $USERS) + (select count(*) from clubs where slug = '$SLUG') + (select count(*) from courts where name like 'zz-smoke-%') + (select count(*) from bookings where player_id in $USERS or created_by in $USERS) + (select count(*) from payments where profile_id in $USERS) + (select count(*) from club_staff where profile_id in $USERS) = 0)::text;" true
+CHECKS=$((CHECKS+1)); UNRELATED_AFTER=$(tc_unrelated $SLUG "$USERS")
+if [ -n "$UNRELATED_BEFORE" ] && [ "$UNRELATED_BEFORE" = "$UNRELATED_AFTER" ]; then echo "  ok    U1 no other club, court, price rule, block, staff row, booking, payment or account changed"; else echo "  FAIL  U1 rows outside the test's fixtures changed during the run (before $UNRELATED_BEFORE, after $UNRELATED_AFTER); if someone was using staging at the same time, run again when it is quiet"; FAILS=$((FAILS+1)); fi
 echo
 echo "checks: $CHECKS, failures: $FAILS"
 [ "$FAILS" = 0 ] && echo "STAGING SMOKE OK"
