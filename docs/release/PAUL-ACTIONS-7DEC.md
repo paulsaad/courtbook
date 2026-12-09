@@ -1,5 +1,7 @@
 # Paul's administrative action register (7 Dec, §10)
 
+> **Superseded on recovery (F-UD1, 9 Dec):** wherever this document says to roll the website back first, that applied only before 0126. After 0126 (M1 restrict) the pre-M1 website is never served again: undo 0127–0130 with the current M1-switched website kept, and never set `NEXT_PUBLIC_DESK_LEGACY_BOOKING` or `NEXT_PUBLIC_UNQUOTED_BOOKING`. See `0136-AND-RECOVERY-9DEC.md` and the authorization register.
+
 One list, by category and in order. Every row names what must be true first, the exact authorization, and how you will know it worked.
 
 **Already done (not asked again):**

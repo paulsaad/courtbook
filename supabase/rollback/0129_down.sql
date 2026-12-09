@@ -1,7 +1,7 @@
 -- Undo 0129 (availability API): back to 0128. One transaction. 0129 stores nothing, so nothing is lost.
--- ORDER: roll the website (and any app build) that reads club_day_order / club_day_summary_for / club_day_summary /
--- club_slots / quote_prices back FIRST: the website falls back to club_day_slots by itself on PGRST202 (reads only), so
--- the undo breaks no page, but a build that needs the new calls shows the older, larger list.
+-- ORDER (corrected 9 Dec, F-UD1): KEEP the current website and app builds; never roll the website back to a pre-M1 build:
+-- after 0126 (M1 restrict) the pre-M1 website must never be served again (its staff tools read the tables directly and lose bookings under 0126). The current website falls back to club_day_slots by itself on PGRST202 (reads only), so the undo breaks no
+-- page; a build that needs the new calls shows the older, larger list.
 -- club_day_slots is restored to its exact pre-0129 definition (generated from a database migrated to 0128:
 -- pg_get_functiondef, 7 Dec), with its grants.
 drop function if exists club_day_summary_for(date, sport, text, text, text, uuid[]);

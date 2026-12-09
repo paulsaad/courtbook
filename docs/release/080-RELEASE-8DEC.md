@@ -42,10 +42,10 @@ The integrated candidate is `int/080-8dec`. It is #355 plus #357 (0132, 0133) pl
 | A1 | 0123 | staging | `apply 0123 booking confirmations on staging` | `0123_down` |
 | A2 | 0124 | staging | `apply 0124 push infrastructure on staging` | `0124_down` |
 | A3 | 0125 | staging | `apply 0125 m1 expand on staging` | `0125_down`, only before the switch |
-| A4 | A website (M1 switch) to staging-web | staging | Vercel promotion (Paul) | redeploy the previous website |
+| A4 | A website (M1 switch) to staging-web | staging | Vercel promotion (Paul) | redeploy the previous website **only before A5 (0126)**; after it, recover forward with an M1-switched build (F-UD1) |
 | A5 | 0126 | staging | `apply 0126 m1 restrict on staging`, and the served website answers `switched` | forward only (`0126_forward_fix.md`) |
 | B1 | 0127 | staging | `apply 0127 booking cutoff snapshot on staging` | `0127_down` |
-| B2 | 0128 | staging | `apply 0128 walk-in request ids on staging` | `0128_down` (website back first) |
+| B2 | 0128 | staging | `apply 0128 walk-in request ids on staging` | `0128_down` with the M1-switched website kept (never a pre-M1 website after 0126; walk-ins refuse meanwhile) |
 | B3 | 0129 | staging | `apply 0129 availability api on staging` | `0129_down` |
 | B4 | 0130 | staging | `apply 0130 price acceptance on staging` | `0130_down` (the website then fails closed) |
 | B5 | 0132 | staging | `apply 0132 payment state on staging` | `0132_down` (0.8.0 then blocks fee-online, failing closed) |
@@ -98,7 +98,7 @@ Live repeats A, B and S **after** staging acceptance, with live phrases. `live-d
   - R1: the migration applies, with the data kept;
   - R2: its undo, then a re-apply, gives the same schema.
 - 0126 is forward only.
-- A website step is undone by redeploying the previous website.
+- A website step is undone by redeploying the previous website **only while 0126 is not applied**. After 0126, only an M1-switched website (at or after `f8b59950`) may be served: recover forward with a new M1-switched build (F-UD1, 9 Dec).
   - B7 → A website: safe (the B migrations are additive).
   - A4 → previous: safe only before A5.
 - Forward repair:

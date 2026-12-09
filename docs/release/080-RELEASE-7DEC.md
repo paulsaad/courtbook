@@ -1,5 +1,7 @@
 # Release allocation, migration sequence and integrated candidate (7 Dec, §6–§9)
 
+> **Superseded on recovery (F-UD1, 9 Dec):** wherever this document says to roll the website back first, that applied only before 0126. After 0126 (M1 restrict) the pre-M1 website is never served again: undo 0127–0130 with the current M1-switched website kept, and never set `NEXT_PUBLIC_DESK_LEGACY_BOOKING` or `NEXT_PUBLIC_UNQUOTED_BOOKING`. See `0136-AND-RECOVERY-9DEC.md` and the authorization register.
+
 Status: **proposal for independent review**. Nothing here is merged, migrated remotely, deployed, configured or activated.
 The integrated candidate is the local branch `int/080-7dec`, pushed as a draft for review only. It is not a release branch.
 

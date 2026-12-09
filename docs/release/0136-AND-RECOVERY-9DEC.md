@@ -67,7 +67,7 @@ decision (`LIVE-STEPS-9DEC.md`: live cannot take 0.8.0 as `live-db.yml` stands).
 | 0124 push infrastructure | `0124_down.sql` | Devices and queue are dropped; push is inert anyway |
 | 0125 M1 expand | `0125_down.sql` | **Only before** the switched website is deployed and before 0126 |
 | 0126 M1 restrict | **none**: forward fix only (`0126_forward_fix.md`) | — |
-| 0127–0130 | `_down.sql` each | Roll the website back first (0128, 0129) |
+| 0127–0130 | `_down.sql` each | **Keep the current, M1-switched website** (F-UD1, 9 Dec). Never the pre-M1 website after 0126. 0128: walk-ins refuse `desk_update_required` meanwhile; 0130: booking fails closed. Never `NEXT_PUBLIC_DESK_LEGACY_BOOKING` / `NEXT_PUBLIC_UNQUOTED_BOOKING` |
 | 0132 payment state | `0132_down.sql` | Restores the pre-0132 functions (see its header for what stays) |
 | 0133 expand | `0133_down.sql` | Removes the guard, the setting and the cores |
 | 0134 lock order | `0134_down.sql` | Byte-for-byte old definitions (the deadlocks return) |
@@ -95,7 +95,7 @@ decision (`LIVE-STEPS-9DEC.md`: live cannot take 0.8.0 as `live-db.yml` stands).
 2. **The step is applied and wrong.** Is user-visible damage happening now (bookings, money, privacy)?
    1. **Yes.**
       - Stop the exposure first, without a migration:
-        - roll the website back to the previous deployment (Vercel promotion);
+        - roll the website back to the previous deployment (Vercel promotion) **only if that deployment is itself M1-switched** (at or after the switch commit `f8b59950`); after 0126 a pre-M1 website is never served again — otherwise fix forward with a new M1-switched build (`0126_forward_fix.md`);
         - pause the affected feature (photo uploads switch; push stays inert; the legacy switch for booking doors).
       - Then go to 2.2.
    2. **No, or once contained.** Does the step have an undo, and is its condition met (table above)?

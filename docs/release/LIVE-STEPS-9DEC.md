@@ -96,7 +96,7 @@ The next table gives each step's checks and its way back.
 | 0125 | `apply 0125 m1 expand on live` | adapt | adapt | — | `0125_down` before the switch |
 | 0126 | `apply 0126 m1 restrict on live` | adapt, plus served-website check | adapt | — | forward only |
 | 0127 | `apply 0127 booking cutoff snapshot on live` | adapt `b080_0127_*` | adapt | — | `0127_down` |
-| 0128 | `apply 0128 walk-in request ids on live` | adapt | adapt | — | `0128_down` (website back first) |
+| 0128 | `apply 0128 walk-in request ids on live` | adapt | adapt | — | `0128_down` with the M1-switched website kept (never a pre-M1 website after 0126) |
 | 0129 | `apply 0129 availability api on live` | adapt | adapt | — | `0129_down` |
 | 0130 | `apply 0130 price acceptance on live` | adapt | adapt | — | `0130_down` (the website fails closed) |
 | 0132 | `apply 0132 payment state on live` | adapt | adapt | — | `0132_down` |
