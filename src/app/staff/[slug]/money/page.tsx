@@ -71,7 +71,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
 
           <Card title="All bookings this day">
             {rows.length === 0 ? <Empty title="No bookings" /> : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Every booking of the day">
                 <table className="w-full min-w-[640px] text-sm">
                   <thead><tr className="border-b border-grid text-left text-muted"><th className="py-2 pr-3 font-medium">Time</th><th className="pr-3 font-medium">Court</th><th className="pr-3 font-medium">Customer</th><th className="pr-3 font-medium">Status</th><th className="pr-3 text-right font-medium">Owes</th><th className="pr-3 text-right font-medium">Paid</th><th className="text-right font-medium">Balance</th></tr></thead>
                   <tbody>

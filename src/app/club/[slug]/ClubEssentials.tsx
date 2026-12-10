@@ -29,7 +29,8 @@ export default function ClubEssentials({ slug, clubName, timezone, courts, sport
           {shown.length > 0 && (
             <div>
               {/* phones: one swipeable row; desktop: the main photo large, the next ones beside it */}
-              <ul className="flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-1 lg:hidden [scrollbar-width:none]" aria-label="Photos">
+              {/* tabIndex: a scrolling row of pictures has nothing focusable inside; keyboard users scroll it with the arrows (axe) */}
+              <ul tabIndex={0} className="flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-1 focus-visible:outline-2 focus-visible:outline-turf lg:hidden [scrollbar-width:none]" aria-label="Photos">
                 {shown.map((m, i) => (
                   <li key={m.id} className="w-[86%] shrink-0 snap-center">
                     {/* eslint-disable-next-line @next/next/no-img-element */}

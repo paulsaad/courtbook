@@ -177,6 +177,19 @@ try {
     await v.ctx.close();
   }
 
+  // ---- accessibility of the pages changed on 10 Dec (axe, WCAG 2.1 A/AA; critical and serious fail, as web_e2e WS11)
+  { const AXE = fs.readFileSync(`${process.env.PW_MODULE}/axe-core/axe.min.js`, "utf8");
+    for (const [who, w, h, p, open] of [[null, 390, 844, "/club/cedars"], [null, 834, 1112, "/club/cedars"], [null, 1440, 900, "/club/cedars"],
+                                        ["reception", 390, 844, "/staff/cedars", true], ["reception", 1440, 900, "/staff/cedars"], ["owner", 390, 844, "/staff/cedars/money"]]) {
+      const { ctx, page } = await as(who, w, h); await go(page, p); await page.waitForTimeout(300);
+      if (open) await page.locator('header nav[aria-label="Club sections"] summary').click();
+      await page.addScriptTag({ content: AXE });
+      const v = await page.evaluate(async () => (await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] }, resultTypes: ["violations"] }))
+        .violations.filter((x) => ["critical", "serious"].includes(x.impact)).map((x) => `${x.id} ${x.nodes.map((n) => n.target.join(" ")).slice(0, 2).join(", ")}`));
+      ok(`A11Y ${p} at ${w}px${open ? " (More open)" : ""}${who ? ` as ${who}` : ""}: no critical or serious violation`, v.length === 0, v.join(" | "));
+      await ctx.close();
+    } }
+
   // ---- review 10 Dec: the all-courts calendar is the reception's main view; no "free" while the club is closed
   { const { ctx, page } = await as("reception", 1440, 900); await go(page, "/staff/cedars");
     const tabs = await page.locator("main a", { hasText: /^(Courts|Now|Week|List)$/ }).allInnerTexts();

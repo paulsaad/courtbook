@@ -21,7 +21,7 @@ export default async function CustomersPage({ params, searchParams }: { params: 
       </form>
       {error ? <Problem what="the customers" /> : rows.length === 0 ? <Empty title={search ? "No customer matches" : "No customers yet"}>{search ? "Try part of the name, or at least 3 digits of the phone." : "Customers appear after their first booking."}</Empty> : (
         <Card>
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Customers table">
             <table className="w-full min-w-[720px] text-sm">
               <thead><tr className="border-b border-grid text-left text-muted"><th className="py-2 pr-3 font-medium">Customer</th><th className="pr-3 font-medium">Phone</th><th className="pr-3 text-right font-medium">Played</th><th className="pr-3 text-right font-medium">Upcoming</th><th className="pr-3 text-right font-medium">Cancelled</th><th className="pr-3 text-right font-medium">No-shows</th><th className="pr-3 font-medium">Last visit</th><th className="pr-3 font-medium">Next</th><th className="text-right font-medium">Court time</th></tr></thead>
               <tbody>
