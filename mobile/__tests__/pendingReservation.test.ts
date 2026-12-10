@@ -348,7 +348,13 @@ describe("6 — cleared only when the outcome is established", () => {
     expect(await s.submit(sel(), "u1")).toBe("blocked");
     expect(w.reserveCalls).toHaveLength(0);
     expect(s.getState().notice).toEqual({ clubId: "club", message: MESSAGES.damaged });
-    await s.acknowledgeDamaged("u1");                                 // "I've checked my bookings"
+    expect(await s.acknowledgeDamaged("u1")).toBe(false);             // nothing reviewed yet
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    expect(await s.reviewDamaged("u1")).toBe("failed");              // this world has no bookings read: nothing unlocks
+    expect(w.disk.get(storageKey("u1"))).toBe("{not json");
+    (w.deps as { readMyBookings?: unknown }).readMyBookings = async () => [];
+    expect(await s.reviewDamaged("u1")).toBe("ready");
+    expect(await s.acknowledgeDamaged("u1")).toBe(true);
     expect(w.disk.has(storageKey("u1"))).toBe(false);
     expect(s.getState().damaged).toBe(false);
     w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));

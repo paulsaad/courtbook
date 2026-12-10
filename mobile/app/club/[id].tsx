@@ -26,7 +26,7 @@ import { BOOKING_UNAVAILABLE, fetchQuote, matchesShown, priceChangeText, sameQuo
 import { UNRESOLVED_UNKNOWN, blockedText, paymentBlock } from "../../lib/paymentState";
 import { afterReserve, reservableInApp } from "../../lib/feePayment";
 import { useSession } from "../../lib/session";
-import { useReservation, type Selection } from "../../lib/reservation";
+import { MESSAGES, useReservation, type Selection } from "../../lib/reservation";
 import { feeOnlineNote, joinParts, timeRange, unit } from "../../lib/panelText";
 import { reserveButton } from "../../lib/reserveButton";
 import { useOnline } from "../../lib/online";
@@ -518,13 +518,7 @@ export default function Club() {
                 <Text variant="caption">{atDesk || feeClub ? "pay at the club" : "court price"}</Text>
               </View>
             </View>
-            {res.damaged ? (
-              <View style={{ gap: 8 }} testID="reservation-damaged">
-                <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite">{res.problem}</Text>
-                <Button label="Open my bookings" variant="secondary" onPress={() => router.push("/(tabs)/bookings")} />
-                <Button label="I've checked my bookings" variant="secondary" onPress={res.acknowledgeDamaged} testID="reservation-damaged-ack" />
-              </View>
-            ) : res.problem ? (
+            {res.damaged ? <DamagedCheck res={res} /> : res.problem ? (
               <Text style={res.phase === "idle" && !res.blockedBy ? styles.problem : styles.pending} accessibilityRole="alert" accessibilityLiveRegion="polite">{res.problem}</Text>
             ) : held && session.status === "signed-in" ? (
               <View style={{ gap: 8 }}>
@@ -550,6 +544,44 @@ export default function Club() {
           />
         </View>
       )}
+    </View>
+  );
+}
+
+/**
+ * Review 10 Dec: an earlier attempt's record can't be read, so before reserving again the player's bookings are read
+ * fresh from MatchSlot (after a wait for any late commit) and shown; only then can the player confirm. Offline, a
+ * failed read or a cached list unlock nothing.
+ */
+function DamagedCheck({ res }: { res: ReturnType<typeof useReservation> }) {
+  const [say, setSay] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const review = res.damagedReview;
+  const check = async () => {
+    setBusy(true); setSay(null);
+    try {
+      const r = await res.reviewDamaged();
+      setSay(r === "wait" ? MESSAGES.damagedWait : r === "offline" ? MESSAGES.damagedOffline : r === "failed" ? MESSAGES.damagedFailed : null);
+    } finally { setBusy(false); }
+  };
+  const confirm = async () => {
+    setBusy(true);
+    try { if (!(await res.acknowledgeDamaged())) setSay("Please check your bookings again first."); } finally { setBusy(false); }
+  };
+  const upcoming = (review?.rows ?? []).filter((b) => b.status !== "cancelled" && Date.parse(b.end_at ?? b.start_at) > Date.now());
+  return (
+    <View style={{ gap: 8 }} testID="reservation-damaged">
+      <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite">{res.problem}</Text>
+      {say ? <Text variant="caption" accessibilityRole="alert">{say}</Text> : null}
+      {review ? (
+        <View style={{ gap: 4 }} testID="reservation-damaged-review">
+          <Text variant="caption">{upcoming.length === 0 ? "MatchSlot shows no upcoming booking for you." : `MatchSlot shows ${upcoming.length} upcoming booking${upcoming.length === 1 ? "" : "s"}:`}</Text>
+          {upcoming.slice(0, 6).map((b) => (
+            <Text key={b.id} variant="caption">{b.club_name} · {new Date(b.start_at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</Text>
+          ))}
+          <Button label="I've reviewed my bookings" variant="secondary" busy={busy} onPress={() => void confirm()} testID="reservation-damaged-ack" />
+        </View>
+      ) : <Button label="Check my bookings" variant="secondary" busy={busy} onPress={() => void check()} testID="reservation-damaged-check" />}
     </View>
   );
 }

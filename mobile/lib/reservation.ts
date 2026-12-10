@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { MESSAGES, reservations, type Phase, type Selection, type SubmitResult } from "./pendingReservation";
+import { MESSAGES, reservations, type Phase, type ReviewResult, type Selection, type SubmitResult } from "./pendingReservation";
 
 export { MESSAGES, type Phase, type Selection } from "./pendingReservation";
 
@@ -59,9 +59,13 @@ export function useReservation({ clubId, onReserved }: { clubId: string | null; 
     clearPriceChange: () => { if (priceChange) store.acknowledge(); },
     submit,
     check,
-    /** An earlier attempt's record is on the phone but can't be read: reserving waits for "I've checked my bookings". */
+    /** An earlier attempt's record is on the phone but can't be read: reserving waits for a fresh check of the bookings. */
     damaged,
-    acknowledgeDamaged: () => { if (s.userId) void store.acknowledgeDamaged(s.userId); },
+    /** The bookings just read from the server for that check (null until read), and when the read may happen. */
+    damagedReview: damaged ? s.damagedReview ?? null : null,
+    damagedWaitUntil: damaged ? s.damagedWaitUntil ?? null : null,
+    reviewDamaged: (): Promise<ReviewResult> => (s.userId ? store.reviewDamaged(s.userId) : Promise.resolve("signed-out" as const)),
+    acknowledgeDamaged: (): Promise<boolean> => (s.userId ? store.acknowledgeDamaged(s.userId) : Promise.resolve(false)),
     clearProblem: () => { if (clubId && !here) store.dismiss(clubId); },
   };
 }

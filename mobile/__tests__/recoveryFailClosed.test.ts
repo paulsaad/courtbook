@@ -18,7 +18,7 @@ jest.mock("expo-secure-store", () => ({
 jest.mock("../lib/supabase", () => ({ supabase: {} }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "unused" }));
 import { ChunkedSecureStore } from "../lib/secureStorage";
-import { PendingReservations, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
+import { PendingReservations, QUIET_MS, REVIEW_FRESH_MS, SEND_WINDOW_MS, storageKey, type Deps, type Selection } from "../lib/pendingReservation";
 import { UnverifiedBookings } from "../lib/unverifiedBookings";
 import { payGate } from "../lib/payGate";
 import type { Attempt, Lookup, ReserveResult } from "../lib/reserve";
@@ -38,6 +38,9 @@ function world() {
   const sent: Attempt[] = [];
   const lookups: string[] = [];
   let answerLost = true;
+  let clock = 1_000_000, online = true, sessionUser: string | null = U;
+  let bookingsRead: "ok" | "fail" = "ok";
+  const reads: string[] = [];
   const deps: Deps = {
     storage: ChunkedSecureStore,
     reserve: async (a) => {
@@ -46,14 +49,22 @@ function world() {
       return answerLost ? { kind: "uncertain", failure: { kind: "network", message: "Network request failed" } as never }
         : { kind: "reserved", value: { bookingId: db.get(a.token)!.id, paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } };
     },
-    session: async () => ({ userId: U, token: "jwt" }),
+    session: async () => (sessionUser ? { userId: sessionUser, token: `jwt-${sessionUser}` } : null),
     lookup: async (t): Promise<Lookup> => { lookups.push(t); return { kind: "unreachable" }; },    // offline at restart: cannot reconcile yet
     newAttempt: (a) => ({ ...a, token: `tok-${++n}` }),
-    isOnline: () => true,
-    now: () => 1_000_000,
+    isOnline: () => online,
+    now: () => clock,
     onAuthLost: () => undefined,
+    // the server's list of this account's bookings, read with its token (the fake database above)
+    readMyBookings: async (auth) => {
+      reads.push(auth.token);
+      if (bookingsRead === "fail") throw new Error("upstream request timeout");
+      return [...db.values()].map((b) => ({ id: b.id, start_at: b.start, end_at: null, club_name: "Batroun Padel", status: "confirmed" }));
+    },
   };
-  return { db, sent, lookups, deps, setLost: (v: boolean) => { answerLost = v; } };
+  return { db, sent, lookups, deps, reads, setLost: (v: boolean) => { answerLost = v; },
+    tick: (ms: number) => { clock += ms; }, setOnline: (v: boolean) => { online = v; }, setRead: (v: "ok" | "fail") => { bookingsRead = v; },
+    signIn: (u: string | null) => { sessionUser = u; } };
 }
 const settle = async () => { for (let i = 0; i < 50; i++) await Promise.resolve(); };
 const KEY = storageKey(U).replace(/[^A-Za-z0-9._-]/g, "_");
@@ -93,7 +104,11 @@ describe("successor: damaged reservation recovery record → nothing new until c
     expect(await s2.submit(B, U)).toBe("blocked"); await settle();
     expect(w.sent.map((a) => a.token)).toEqual(["tok-1"]);      // nothing new sent
     expect(w.db.size).toBe(1);
-    await s2.acknowledgeDamaged(U);                              // "I've checked my bookings"
+    expect(await s2.acknowledgeDamaged(U)).toBe(false);          // nothing reviewed: nothing unlocked
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    expect(await s2.reviewDamaged(U)).toBe("ready");             // a fresh server read, after the wait
+    expect(s2.getState().damagedReview?.rows.map((r) => r.id)).toEqual(["bk-1"]);   // the first booking is shown
+    expect(await s2.acknowledgeDamaged(U)).toBe(true);           // "I've reviewed my bookings"
     expect(await s2.submit(B, U)).toBe("sent"); await settle();
     expect(w.db.size).toBe(2);
   });
@@ -107,7 +122,7 @@ describe("successor: damaged reservation recovery record → nothing new until c
     const s2 = new PendingReservations(w.deps); await s2.setUser(U); await settle();
     expect(s2.getState().damaged).toBe(true);
     for (const [k, v] of saved) mockKeystore.set(k, v);          // readable again (e.g. a transient keystore problem)
-    await s2.acknowledgeDamaged(U);
+    expect(await s2.reviewDamaged(U)).toBe("reconciled");
     expect(s2.mine()?.token).toBe("tok-1");
     expect(s2.getState().damaged).toBe(false);
   });
@@ -191,5 +206,113 @@ describe("successor: damaged unverified-booking record → the payment gate", ()
     const u = new UnverifiedBookings(ChunkedSecureStore);
     await u.mark(U, "bk-1", expect_);
     expect((await u.get(U, "bk-1"))?.bookingId).toBe("bk-1");
+  });
+});
+
+
+/**
+ * Review 10 Dec (round 2 of #405): unlocking after damage needs a conservative wait, a FRESH, successful, authenticated
+ * server read of the player's bookings, and an explicit confirmation after reviewing them.
+ */
+describe("successor: the check before unlocking a damaged record", () => {
+  beforeEach(() => { mockKeystore.clear(); mockReadFails = null; });
+  async function damagedStore(w: ReturnType<typeof world>) {
+    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    await s1.submit(A, U); await settle(); s1.dispose();
+    mockKeystore.delete(`${KEY}__0`);
+    const s2 = new PendingReservations(w.deps); await s2.setUser(U); await settle();
+    expect(s2.getState().damaged).toBe(true);
+    return s2;
+  }
+
+  test("immediate confirmation: refused; reviewing before the wait: 'wait', no server read", async () => {
+    const w = world(); const s = await damagedStore(w);
+    expect(await s.acknowledgeDamaged(U)).toBe(false);
+    expect(await s.reviewDamaged(U)).toBe("wait");
+    expect(w.reads).toEqual([]);
+    expect(await s.submit(B, U)).toBe("blocked");
+  });
+
+  test("offline: nothing read, nothing unlocked", async () => {
+    const w = world(); const s = await damagedStore(w);
+    w.tick(SEND_WINDOW_MS + QUIET_MS); w.setOnline(false);
+    expect(await s.reviewDamaged(U)).toBe("offline");
+    expect(await s.acknowledgeDamaged(U)).toBe(false);
+    expect(s.getState().damaged).toBe(true);
+  });
+
+  test("a failed server read: nothing unlocked", async () => {
+    const w = world(); const s = await damagedStore(w);
+    w.tick(SEND_WINDOW_MS + QUIET_MS); w.setRead("fail");
+    expect(await s.reviewDamaged(U)).toBe("failed");
+    expect(s.getState().damagedReview).toBeNull();
+    expect(await s.acknowledgeDamaged(U)).toBe(false);
+  });
+
+  test("a stale review (older than REVIEW_FRESH_MS) is not accepted; reading again is", async () => {
+    const w = world(); const s = await damagedStore(w);
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    expect(await s.reviewDamaged(U)).toBe("ready");
+    w.tick(REVIEW_FRESH_MS + 1);
+    expect(await s.acknowledgeDamaged(U)).toBe(false);
+    expect(s.getState().damagedReview).toBeNull();
+    expect(await s.reviewDamaged(U)).toBe("ready");
+    expect(await s.acknowledgeDamaged(U)).toBe(true);
+  });
+
+  test("a delayed commit (the damaged attempt lands during the wait) is in the list the player reviews", async () => {
+    const w = world(); const s = await damagedStore(w);
+    w.db.set("tok-late", { id: "bk-late", start: "2026-12-11T20:00:00.000Z" });          // committed late, server side
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    expect(await s.reviewDamaged(U)).toBe("ready");
+    expect(s.getState().damagedReview?.rows.map((r) => r.id)).toEqual(["bk-1", "bk-late"]);
+  });
+
+  test("the read uses this account's token; another account's session reads nothing and unlocks nothing", async () => {
+    const w = world(); const s = await damagedStore(w);
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    w.signIn("u2");                                               // the stored session belongs to someone else
+    expect(await s.reviewDamaged(U)).toBe("failed");
+    expect(w.reads).toEqual([]);
+    w.signIn(U);
+    expect(await s.reviewDamaged(U)).toBe("ready");
+    expect(w.reads).toEqual(["jwt-u1"]);
+  });
+
+  test("restart: the wait starts again and no earlier review survives", async () => {
+    const w = world(); const s = await damagedStore(w);
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    expect(await s.reviewDamaged(U)).toBe("ready");
+    s.dispose();
+    const s3 = new PendingReservations(w.deps); await s3.setUser(U); await settle();
+    expect(s3.getState().damaged).toBe(true);
+    expect(s3.getState().damagedReview ?? null).toBeNull();
+    expect(await s3.acknowledgeDamaged(U)).toBe(false);
+    expect(await s3.reviewDamaged(U)).toBe("wait");
+  });
+
+  test("account switching: a review made for one account never unlocks after a switch away and back", async () => {
+    const w = world(); const s = await damagedStore(w);
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    expect(await s.reviewDamaged(U)).toBe("ready");
+    await s.setUser("u2"); await settle();
+    expect(s.getState().damaged).toBe(false);                    // u2 has no record
+    expect(await s.acknowledgeDamaged(U)).toBe(false);
+    await s.setUser(U); await settle();
+    expect(s.getState().damaged).toBe(true);
+    expect(await s.acknowledgeDamaged(U)).toBe(false);
+  });
+
+  test("automatic reconciliation: on reconnect, a record that reads again becomes the unresolved attempt", async () => {
+    const w = world();
+    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    await s1.submit(A, U); await settle(); s1.dispose();
+    const saved = new Map(mockKeystore);
+    mockKeystore.delete(`${KEY}__0`);
+    const s2 = new PendingReservations(w.deps); await s2.setUser(U); await settle();
+    for (const [k, v] of saved) mockKeystore.set(k, v);
+    s2.recheckIfWaiting(); await settle();
+    expect(s2.getState().damaged).toBe(false);
+    expect(s2.mine()?.token).toBe("tok-1");
   });
 });
