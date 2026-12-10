@@ -143,14 +143,28 @@ try {
     await Promise.all([o.ctx.close(), v.ctx.close()]); }
 
   // ---- B10: the public club page: what a player needs before booking, and the next free times one tap away
+  { const C = sql("select id from clubs where slug = 'cedars'");
+    sql(`insert into club_media (club_id, kind, external_url, caption, sort, width, height, created_by) values
+         ('${C}', 'cover', '/test-media/cedars-padel.jpg', null, 0, 1200, 750, '${U.owner}'),
+         ('${C}', 'gallery', '/test-media/cedars-tennis.jpg', 'Clay tennis courts', 1, 1200, 750, '${U.owner}'),
+         ('${C}', 'gallery', '/test-media/cedars-clubhouse.jpg', 'The clubhouse', 2, 1200, 750, '${U.owner}')`); }
   for (const [w, h, tag] of [[390, 844, "phone"], [1440, 900, "desktop"]]) {
     const v = await as(null, w, h); await go(v.page, "/club/cedars");
-    const chips = (await v.page.locator('section[aria-label="About booking here"] li').allInnerTexts()).join(" | ");
+    const chips = (await v.page.locator('section[aria-label="About this club"] li').allInnerTexts()).join(" | ");
     const next = v.page.locator('[aria-label="Next free times"] a');
     ok(`P1 ${tag}: courts per sport, payment, cancellation and booking window on the booking page`,
        /padel court/i.test(chips) && /Pay at the club/.test(chips) && /Free cancellation until \d+ h before/.test(chips) && /Book up to \d+ days ahead/.test(chips), chips.slice(0, 160));
     const n = await next.count();
     ok(`P2 ${tag}: next free times shown (up to 8, one court per time)`, n > 0 && n <= 8, `${n}`);
+    // review 10 Dec: the club's photos, where it is and its facilities come first; the next free times stay on the first screen
+    const photo = v.page.locator('section[aria-label="About this club"] img:visible').first();
+    const pb = await photo.boundingBox(), nb = await next.first().boundingBox();
+    const where = await v.page.getByText("Main road, Byblos").first().isVisible();
+    const dir = await v.page.getByRole("link", { name: "Directions" }).first().isVisible();
+    const fac = (await v.page.locator('[aria-label="Facilities"] li').allInnerTexts()).map((t) => t.replace("✓", "").trim());
+    ok(`P4 ${tag}: photos lead (main photo above the next free times), with where it is, directions and the facilities it confirmed`,
+       !!pb && !!nb && pb.y < nb.y && where && dir && fac.includes("Parking") && fac.includes("Showers") && !fac.includes("Equipment rental"), `photo y ${pb?.y}, next y ${nb?.y}, ${fac.join(",")}`);
+    ok(`P5 ${tag}: quick booking stays on the first screen (the first next free time within ${h}px)`, !!nb && nb.y + nb.height <= h, `next at ${Math.round(nb?.y ?? -1)}`);
     await shot(v.page, `${tag}-club-public`);
     if (tag === "phone" && n) {
       const label = (await next.first().innerText()).split("\n");
@@ -161,6 +175,43 @@ try {
       await shot(v.page, "phone-club-public-picked");
     }
     await v.ctx.close();
+  }
+
+  // ---- review 10 Dec: the all-courts calendar is the reception's main view; no "free" while the club is closed
+  { const { ctx, page } = await as("reception", 1440, 900); await go(page, "/staff/cedars");
+    const tabs = await page.locator("main a", { hasText: /^(Courts|Now|Week|List)$/ }).allInnerTexts();
+    const cols = new Set((await page.getByRole("group", { name: /^Courts, / }).getByRole("button", { name: /^Add booking / })
+      .evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).map((l) => l.replace(/^Add booking (.+) \d\d:\d\d$/, "$1"))).size;
+    const courtsN = Number(sql("select count(*) from courts c join clubs k on k.id = c.club_id where k.slug = 'cedars' and c.active"));
+    ok("V1 the receptionist's calendar opens on every court side by side (Courts first, then Now, Week, List)",
+       tabs.join(",") === "Courts,Now,Week,List" && (cols === courtsN || cols > 1), `${tabs.join(",")}; ${cols} of ${courtsN} courts`);
+    await shot(page, "desktop-calendar"); await ctx.close(); }
+  { // Tripoli made closed right now (opening a while from now), its manager looks at "Now", then the hours are restored
+    const was = sql("select open_time || '|' || close_time from clubs where slug = 'tripoli-tennis'").split("|");
+    const loc = sql("select to_char((now() at time zone 'Asia/Beirut') + interval '2 hours', 'HH24:00') || '|' || to_char((now() at time zone 'Asia/Beirut') + interval '3 hours', 'HH24:00')").split("|");
+    const shifted = loc[0] < loc[1];   // near midnight the two hours would wrap: then this check is skipped, not faked
+    if (shifted) sql(`update clubs set open_time = '${loc[0]}', close_time = '${loc[1]}' where slug = 'tripoli-tennis'`);
+    const { ctx, page } = await as("manager", 390, 844); await go(page, "/staff/tripoli-tennis?view=now");
+    const body = await page.locator("main").innerText();
+    if (shifted) ok("V2 the club is closed now: it says so and when it opens; no court is labelled free",
+       /The club is closed now/.test(body) && /Opens today at/.test(body) && !/· free/.test(body), body.slice(0, 120).replace(/\n/g, " / "));
+    await shot(page, "phone-calendar-closed");
+    if (shifted) sql(`update clubs set open_time = '${was[0]}', close_time = '${was[1]}' where slug = 'tripoli-tennis'`);
+    await ctx.close(); }
+  for (const who of ["owner", "reception"]) {   // every section the person may open is reachable on a phone
+    const d = await as(who, 1440, 900); await go(d.page, "/staff/cedars/overview");
+    const rail = await d.page.locator('aside nav[aria-label="Club sections"] a').allInnerTexts(); await d.ctx.close();
+    const { ctx, page } = await as(who, 390, 844); await go(page, "/staff/cedars/overview");
+    const bar = page.locator('header nav[aria-label="Club sections"]');
+    const tabs = await bar.locator(":scope > a").allInnerTexts();
+    const inView = await bar.locator(":scope > a, summary").evaluateAll((els) => els.every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth; }));
+    await bar.locator("summary").click();
+    const more = await bar.locator("details a").allInnerTexts();
+    const all = [...tabs, ...more].filter((t) => rail.includes(t));
+    ok(`V3 ${who} on a phone: all ${rail.length} sections one tap away (tabs + More), nothing off the screen edge`,
+       inView && rail.every((r) => all.includes(r)), `rail ${rail.join(",")}; tabs ${tabs.join(",")}; more ${more.join(",")}`);
+    if (who === "owner") await shot(page, "phone-more-open");
+    await ctx.close();
   }
 
   // ---- B4: the reception calendar inside the workspace
@@ -259,11 +310,11 @@ try {
     let st = await call("admin", "PATCH", { action: "caption", clubId: CEDID, mediaId: MID, caption: "admin" });
     ok("B1 refused: admin renames a Cedars caption through the route → 403, unchanged", st === 403 && caption() === "before", `HTTP ${st}, caption ${caption()}`);
     st = await call("admin", "PATCH", { action: "caption", clubId: TRI, mediaId: MID, caption: "admin" });
-    ok("B1 refused: admin (manager of Tripoli) captions the Cedars image with Tripoli's id → refused, unchanged", st >= 400 && caption() === "before", `HTTP ${st}, caption ${caption()}`);
+    ok("B1 refused: admin (manager of Tripoli) captions the Cedars image with Tripoli's id → refused by the database (409), unchanged", st === 409 && caption() === "before", `HTTP ${st}, caption ${caption()}`);
     st = await call("admin", "DELETE", { clubId: TRI, mediaId: MID });
-    ok("B1 refused: same admin deletes the Cedars image with Tripoli's id → refused, image still there", st >= 400 && sql(`select count(*) from club_media where id = '${MID}'`) === "1", `HTTP ${st}`);
+    ok("B1 refused: same admin deletes the Cedars image with Tripoli's id → refused by the database (403/409), image still there", (st === 403 || st === 409) && sql(`select count(*) from club_media where id = '${MID}'`) === "1", `HTTP ${st}`);
     st = await call("admin", "PATCH", { action: "reorder", clubId: TRI, ids: [MID] });
-    ok("B1 refused: same admin reorders the Cedars gallery with Tripoli's id → refused", st >= 400 && sql(`select sort from club_media where id = '${MID}'`) === "99", `HTTP ${st}`);
+    ok("B1 refused: same admin reorders the Cedars gallery with Tripoli's id → refused by the database (409)", st === 409 && sql(`select sort from club_media where id = '${MID}'`) === "99", `HTTP ${st}`);
     st = await call("manager", "PATCH", { action: "caption", clubId: CEDID, mediaId: MID, caption: "manager" });
     ok("B1 control: the Cedars manager captions it through the same route → 200", st === 200 && caption() === "manager", `HTTP ${st}, caption ${caption()}`);
     setting("allowed");

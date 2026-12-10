@@ -841,8 +841,10 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
         {/* wraps only when the switcher and the key do not fit side by side (360-px phones; W1) */}
         <div className="flex flex-wrap items-center justify-between gap-y-2 px-4 pb-2">
           <div className="flex rounded-full border border-grid bg-white p-0.5 text-sm">
+            {/* review 10 Dec: in the workspace the all-courts calendar comes first (it is where a workspace calendar opens) */}
+            {inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-ink text-white" : ""}`}>Courts</Link>}
             <Link href={q(todayIn(club.timezone), "now", sport)} className={`rounded-full px-4 py-1.5 ${view === "now" ? "bg-ink text-white" : ""}`}>Now</Link>
-            <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-ink text-white" : ""}`}>Courts</Link>
+            {!inWorkspace && <Link href={q(date, "grid", sport)} className={`rounded-full px-4 py-1.5 ${view === "grid" ? "bg-ink text-white" : ""}`}>Courts</Link>}
             <Link href={q(date, "week", sport, weekCourt?.id)} className={`rounded-full px-4 py-1.5 ${view === "week" ? "bg-ink text-white" : ""}`}>Week</Link>
             <Link href={q(date, "list", sport)} className={`rounded-full px-4 py-1.5 ${view === "list" ? "bg-ink text-white" : ""}`}>List</Link>
           </div>
@@ -1771,17 +1773,21 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
         ) : (
           <>
             {/* B4: outside opening hours "7 of 7 free" read as bookable; say the club is closed (the club's own clock) */}
+            {/* review 10 Dec: while the club is closed nothing is "free": no green court labels, just when it opens */}
             {closedNow
-              ? <div className="text-lg font-bold">The club is closed now <span className="text-sm font-normal text-muted">· open {club.open_time.slice(0, 5)}–{club.close_time.slice(0, 5)}</span></div>
+              ? <>
+                  <div className="text-lg font-bold">The club is closed now</div>
+                  <p className="mt-0.5 text-sm text-muted">Opens {localNow < club.open_time.slice(0, 5) ? "today" : "tomorrow"} at {club.open_time.slice(0, 5)} · open {club.open_time.slice(0, 5)}–{club.close_time.slice(0, 5)} · {mine.length} court{mine.length === 1 ? "" : "s"}</p>
+                </>
               : <div className="text-lg font-bold">{free.length} of {mine.length} court{mine.length === 1 ? "" : "s"} free right now</div>}
-            <p className="mt-0.5 text-xs text-muted">Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            {!closedNow && <p className="mt-0.5 text-xs text-muted">Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>}
+            {!closedNow && <div className="mt-2 flex flex-wrap gap-1.5">
               {mine.map((f) => (
                 <span key={f.court_id} className={`rounded-full border px-3 py-1 text-xs ${f.busy ? "border-grid bg-paper text-muted" : "border-turf bg-turf-soft text-turf"}`}>
                   {f.court_name}{f.busy ? ` · free ${f.free_at ? hhmm(f.free_at, club.timezone) : "later"}` : " · free"}
                 </span>
               ))}
-            </div>
+            </div>}
           </>
         )}
       </section>

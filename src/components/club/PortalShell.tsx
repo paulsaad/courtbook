@@ -38,7 +38,8 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
 }) {
   const items = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(club.rank, i.need)) })).filter((g) => g.items.length);
   return (
-    <div className="min-h-dvh bg-paper text-ink lg:grid lg:grid-cols-[264px_1fr]">
+    // the root layout leaves room for the player tab bar (phones) and a fixed top bar (desktop); the workspace has neither
+    <div className="-mb-[calc(3.5rem+env(safe-area-inset-bottom))] min-h-dvh bg-paper text-ink lg:-mt-16 lg:mb-0 lg:grid lg:grid-cols-[264px_1fr]">
       <aside className="hidden border-r border-grid bg-white lg:flex lg:min-h-dvh lg:flex-col" aria-label="Club workspace">
         <div className="flex h-16 items-center border-b border-grid px-5">
           <Link href="/" aria-label="MatchSlot home" className="rounded-lg focus-visible:outline-2 focus-visible:outline-turf"><Wordmark size={20} /></Link>
@@ -72,14 +73,17 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
       </aside>
 
       <div className="min-w-0">
-        <header className="border-b border-grid bg-white lg:hidden">
+        <header className="relative border-b border-grid bg-white lg:hidden">
           <div className="flex h-14 items-center gap-3 px-4">
             <Link href="/" aria-label="MatchSlot home"><Wordmark size={18} /></Link>
             <span className="truncate border-l border-grid pl-3 text-sm font-semibold" title={club.name}>{club.name}</span>
             <span className="ml-auto shrink-0 rounded-full bg-turf-soft px-2 py-0.5 text-xs font-semibold text-turf">{ROLE_LABEL[club.role]}</span>
           </div>
-          <nav aria-label="Club sections" className="flex gap-1 overflow-x-auto px-3 pb-2 [scrollbar-width:none]">
-            {items.flatMap((g) => g.items).map((i) => {
+          {/* Review 10 Dec: on phones every section the person may open is one tap away. Today's sections stay as tabs;
+              the rest (people, money, reports, set-up, the public page) are in "More", grouped as on desktop, so nothing
+              hides off the edge of a sideways-scrolling row. */}
+          <nav aria-label="Club sections" className="flex items-center gap-1 px-3 pb-2">
+            {(items.find((g) => g.title === "Today")?.items ?? []).map((i) => {
               const on = i.key === active;
               return (
                 <Link key={i.key} href={i.href(club.slug)} aria-current={on ? "page" : undefined}
@@ -88,6 +92,37 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
                 </Link>
               );
             })}
+            {(() => {
+              const more = items.filter((g) => g.title !== "Today");
+              const moreActive = more.flatMap((g) => g.items).find((i) => i.key === active);
+              return (
+                <details className="group ml-auto">
+                  <summary aria-label={`More sections${moreActive ? `, now ${moreActive.label}` : ""}`}
+                    className={`inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-full border px-3 text-sm [&::-webkit-details-marker]:hidden ${moreActive ? "border-turf bg-turf font-semibold text-white" : "border-grid bg-white font-medium text-ink"}`}>
+                    {moreActive ? moreActive.label : "More"}<span aria-hidden className="transition group-open:rotate-180">▾</span>
+                  </summary>
+                  <div className="absolute inset-x-0 z-30 mt-2 border-y border-grid bg-white px-4 pb-4 shadow-lg">
+                    {more.map((g) => (
+                      <div key={g.title} className="mt-3">
+                        <p className="text-xs font-semibold uppercase tracking-wide text-muted">{g.title}</p>
+                        <ul className="mt-1 grid grid-cols-2 gap-1">
+                          {g.items.map((i) => (
+                            <li key={i.key}><Link href={i.href(club.slug)} aria-current={i.key === active ? "page" : undefined}
+                              className={`flex min-h-11 items-center rounded-lg px-3 text-[15px] ${i.key === active ? "bg-turf-soft font-semibold text-turf" : "font-medium hover:bg-paper"}`}>{i.label}</Link></li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 border-t border-grid pt-3 text-sm">
+                      <Link href={`/club/${club.slug}`} className="min-h-10 py-2 font-medium text-turf">Public club page ↗</Link>
+                      <Link href="/me" className="min-h-10 py-2 text-muted">My bookings (player)</Link>
+                      <Link href="/profile" className="min-h-10 py-2 text-muted">Profile</Link>
+                      {clubs.length > 1 && <Link href="/staff" className="min-h-10 py-2 text-muted">Switch club ({clubs.length})</Link>}
+                    </div>
+                  </div>
+                </details>
+              );
+            })()}
           </nav>
         </header>
         {fill ? <><h1 className="sr-only">{title}</h1>{children}</> : <main className="mx-auto w-full max-w-[1280px] px-4 py-5 sm:px-6 lg:px-10 lg:py-8">

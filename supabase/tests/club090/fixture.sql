@@ -45,6 +45,10 @@ values ('c9000000-0000-4000-8000-0000000c0001', 'Cedars Sports Club', 'cedars', 
        ('c9000000-0000-4000-8000-0000000c0003', 'New Club (setup)', 'new-club', 'Asia/Beirut', 30, 6, '08:00', '22:00', 60, 120, 14, true, 'at_desk', false,
         null, null)
 on conflict do nothing;
+-- Cedars confirmed its facilities and its map position (the public page shows them; review 10 Dec)
+update clubs set has_parking = true, has_changing_rooms = true, has_showers = true, has_cafe = true, has_floodlights = true,
+       has_drinking_water = true, has_equipment_rental = false, facilities_confirmed_at = now(), lat = 34.1211, lng = 35.6480
+ where id = 'c9000000-0000-4000-8000-0000000c0001';
 -- owners first (a published club keeps an owner), then the others
 insert into club_staff (club_id, profile_id, role) values
   ('c9000000-0000-4000-8000-0000000c0001', 'c9000000-0000-4000-8000-00000000a001', 'owner'),

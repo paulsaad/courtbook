@@ -97,7 +97,9 @@ export default async function StaffClubPage({
       bookings={bookingsWithNames}
       blocks={(blocks ?? []) as Block[]}
       date={date}
-      view={view === "list" ? "list" : view === "week" ? "week" : view === "grid" ? "grid" : date === todayIn(club.timezone) ? "now" : "grid"}
+      // review 10 Dec: in the club workspace the reception's main view is every court side by side (Courts); "Now" stays a tab
+      view={view === "list" ? "list" : view === "week" ? "week" : view === "grid" ? "grid" : view === "now" ? "now"
+        : member ? "grid" : date === todayIn(club.timezone) ? "now" : "grid"}
       court={court ?? null}
       loadFailed={Boolean(bookingsError || blocksError)}
       sport={sport && /^[a-z_]+$/.test(sport) ? sport : null}
