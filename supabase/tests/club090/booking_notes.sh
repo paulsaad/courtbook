@@ -74,13 +74,12 @@ q "insert into booking_notes (booking_id, club_id, body, length, created_by, req
 chk "N10b at most 50 live notes per booking: too_many_notes" "$(as $REC "select add_booking_note('$B', 'one more', '$R4')")" "ERR too_many_notes"
 q "delete from booking_notes where body like 'n%' and length = 2" >/dev/null
 
-echo "== the same request sent twice at once"
+echo "== the same request sent twice at once (deterministic: the second proven waiting before the first commits)"
 R5=$(q "select gen_random_uuid()")
-( $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$REC';" -c "begin" -c "select add_booking_note('$B', 'concurrent', '$R5')" -c "select pg_sleep(1.5)" -c "commit" > /tmp/notes_a.out 2>&1 ) &
-for i in $(seq 1 50); do [ "$(q "select count(*) from pg_stat_activity where query like '%pg_sleep(1.5)%' and state = 'active'")" -ge 1 ] && break; sleep 0.05; done
-second=$(as $REC "select add_booking_note('$B', 'concurrent', '$R5')"); wait
+J=$(sudo -u postgres env PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} node supabase/tests/lib/lockstep.mjs $T \
+     $REC "select add_booking_note('$B', 'concurrent', '$R5')" $REC "select add_booking_note('$B', 'concurrent', '$R5')")
 chk "N11 two adds with one request id at once: the second waits, then answers the first note; one row" \
-  "$([ "$second" = "$(grep -E '^[0-9]+$' /tmp/notes_a.out | head -1)" ] && echo same) $(q "select count(*) from booking_notes where request_id = '$R5'")" "same 1"
+  "$(echo "$J" | python3 -c 'import sys,json; d=json.loads(sys.stdin.read()); print(d["waited"], d["a"]["value"] == d["b"]["value"])') $(q "select count(*) from booking_notes where request_id = '$R5'")" "True True 1"
 
 echo
 echo "$n checks, $fails failed"
