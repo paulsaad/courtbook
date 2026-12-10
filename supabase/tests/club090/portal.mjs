@@ -140,6 +140,27 @@ try {
     await shot(v.page, "phone-onboarded-public");
     await Promise.all([o.ctx.close(), v.ctx.close()]); }
 
+  // ---- B10: the public club page: what a player needs before booking, and the next free times one tap away
+  for (const [w, h, tag] of [[390, 844, "phone"], [1440, 900, "desktop"]]) {
+    const v = await as(null, w, h); await go(v.page, "/club/cedars");
+    const chips = (await v.page.locator('section[aria-label="About booking here"] li').allInnerTexts()).join(" | ");
+    const next = v.page.locator('[aria-label="Next free times"] a');
+    ok(`P1 ${tag}: courts per sport, payment, cancellation and booking window on the booking page`,
+       /padel court/i.test(chips) && /Pay at the club/.test(chips) && /Free cancellation until \d+ h before/.test(chips) && /Book up to \d+ days ahead/.test(chips), chips.slice(0, 160));
+    const n = await next.count();
+    ok(`P2 ${tag}: next free times shown (up to 8, one court per time)`, n > 0 && n <= 8, `${n}`);
+    await shot(v.page, `${tag}-club-public`);
+    if (tag === "phone" && n) {
+      const label = (await next.first().innerText()).split("\n");
+      await next.first().click(); await v.page.waitForURL(/at=.*court=/); await v.page.waitForLoadState("networkidle");
+      await v.page.waitForTimeout(800);
+      const picked = await v.page.locator('button[aria-label$=", selected"]').evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+      ok("P3 tapping a next free time opens the grid with that court and time chosen", picked.some((l) => l.startsWith(label[1] + ", " + label[0].slice(-5))), `${label.join(" ")} -> ${picked.join(" | ")}`);
+      await shot(v.page, "phone-club-public-picked");
+    }
+    await v.ctx.close();
+  }
+
   // ---- B4: the reception calendar inside the workspace
   { const { ctx, page } = await as("reception", 1440, 900);
     const day = sql("select to_char((now() at time zone 'Asia/Beirut')::date + 3, 'YYYY-MM-DD')");

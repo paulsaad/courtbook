@@ -79,7 +79,8 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["admin club", () => import("./admin/clubs/[slug]/page"), { slug: "batroun" }],
   ["admin reports", () => import("./admin/reports/page"), {}, ["rpc:admin_reports", "rpc:is_photo_moderator"]],   // the photo check is optional: no photo schema or not a photo moderator = no photo controls
   ["admin photos", () => import("./admin/photos/page"), {}],
-  ["club booking page", () => import("./club/[slug]/page"), { slug: "batroun" }, ["from:occupancy"]],
+  // B10: the next-free-time shortcuts (club_slots) are optional; the grid stays the booking path with its own state
+  ["club booking page", () => import("./club/[slug]/page"), { slug: "batroun" }, ["from:occupancy", "rpc:club_slots"]],
   ["courts", () => import("./courts/page"), {}, ["rpc:club_day_order", "rpc:club_day_summary_for"]],   // §5: the listing's order, then its first page (0129); a failure of either is shown in the page
   // M1: the day read is desk_bookings. B4: my_clubs only chooses the frame (workspace or 0.8.0 bar); a failed read keeps
   // the 0.8.0 frame and never hides or empties the calendar
