@@ -430,3 +430,16 @@ begin
 end $$;
 revoke all on function desk_marks(uuid, timestamptz, timestamptz) from public, anon;
 grant execute on function desk_marks(uuid, timestamptz, timestamptz) to authenticated;
+
+-- the club's own date exceptions from today on (special days, closures), for the settings screen and the desk
+create or replace function club_date_exceptions(p_club uuid)
+returns table (on_date date, open_min int, close_min int, note text)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
+  return query select d.on_date, d.open_min, d.close_min, d.note from club_date_hours d
+                where d.club_id = p_club and d.on_date >= (now() at time zone (select timezone from clubs where id = p_club))::date
+                order by 1, 2 nulls first;
+end $$;
+revoke all on function club_date_exceptions(uuid) from public, anon;
+grant execute on function club_date_exceptions(uuid) to authenticated;

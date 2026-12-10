@@ -258,10 +258,68 @@ try {
     sql(`update clubs set open_time = '07:00', close_time = '23:00' where slug = 'cedars'`);
   }
 
+  // ---- Hours & closures (draft 0143): a midday break on weekdays catches existing bookings → listed, confirmed, KEPT
+  {
+    const confirmed0 = sql(`select count(*) from bookings where club_id = (select id from clubs where slug = 'cedars') and status = 'confirmed' and start_at > now()`);
+    const caught = sql(`select count(*) from bookings b where b.club_id = (select id from clubs where slug = 'cedars') and b.status in ('confirmed', 'pending') and b.end_at > now()
+       and extract(isodow from b.start_at at time zone 'Asia/Beirut') between 1 and 5
+       and (b.start_at at time zone 'Asia/Beirut')::time < '16:00' and (b.end_at at time zone 'Asia/Beirut')::time > '13:00'`);
+    const r = await as("reception", 1440, 900); await go(r.page, "/staff/cedars/hours");
+    ok("H1 a receptionist is told hours are for managers and owners (no editor)", (await r.page.getByText("Hours are set by managers and owners").count()) === 1 && (await r.page.getByRole("button", { name: "Save weekly hours" }).count()) === 0);
+    await r.ctx.close();
+    const { ctx, page } = await as("manager", 1440, 900); await go(page, "/staff/cedars/hours");
+    ok("H2 a manager sees every weekday at today's single pair (07:00–23:00)", (await page.getByRole("group", { name: "Monday" }).locator("select").count()) === 2);
+    const mon = page.getByRole("group", { name: "Monday" });
+    await mon.getByLabel("Monday period 1 closes").selectOption("780");                 // 07:00–13:00
+    await mon.getByRole("button", { name: "Add a period" }).click();                     // 14:00–24:00 by default
+    await mon.getByLabel("Monday period 2 opens").selectOption("960");                  // 16:00
+    await mon.getByLabel("Monday period 2 closes").selectOption("1380");                // 23:00
+    await page.getByRole("button", { name: "Copy Monday to Tuesday–Friday" }).click();
+    await page.getByRole("button", { name: "Save weekly hours" }).click();
+    const dlg = page.getByRole("alertdialog", { name: "Bookings outside the new hours" });
+    await dlg.waitFor({ timeout: 10000 }).catch(() => {});
+    const shown = await dlg.locator("li").count();
+    ok("H3 the existing bookings in the new midday break are listed before anything changes", Number(caught) > 0 && shown === Number(caught) && sql(`select count(*) from club_weekly_hours where club_id = (select id from clubs where slug = 'cedars')`) === "0", `${shown} listed, ${caught} expected`);
+    await shot(page, "desktop-hours-confirm");
+    await dlg.getByRole("button", { name: /^Save and keep these/ }).click();
+    await page.getByRole("status").filter({ hasText: "Weekly hours: saved" }).waitFor({ timeout: 10000 }).catch(() => {});
+    ok("H4 confirmed: the schedule is saved (2 periods Mon–Fri, 1 at the weekend = 12 rows); every booking kept (same count, none cancelled)",
+       sql(`select count(*) from club_weekly_hours where club_id = (select id from clubs where slug = 'cedars')`) === "12"
+       && sql(`select count(*) from bookings where club_id = (select id from clubs where slug = 'cedars') and status = 'confirmed' and start_at > now()`) === confirmed0);
+    await page.reload(); await page.waitForLoadState("networkidle");
+    ok("H5 the kept bookings are listed under 'Bookings outside the opening hours'",
+       (await page.getByRole("region", { name: "Bookings outside the opening hours" }).locator("li").count()) === Number(caught));
+    // a holiday
+    const hol = sql(`select ((now() at time zone 'Asia/Beirut')::date + 30)::text`);
+    const form = page.getByRole("form", { name: "Add a special day" });
+    await form.getByLabel("Date").fill(hol); await form.getByLabel("Note (optional)").fill("Zz holiday");
+    await form.getByRole("button", { name: "Save this day" }).click();
+    await page.getByRole("status").filter({ hasText: /Closed on .*: saved/ }).waitFor({ timeout: 10000 }).catch(() => {});
+    ok("H6 a holiday 30 days ahead: closed in the database with its note", sql(`select count(*) || ' ' || max(note) from club_date_hours where club_id = (select id from clubs where slug = 'cedars') and on_date = '${hol}' and open_min is null`) === "1 Zz holiday");
+    // a recurring block with a booking in the way: nothing created, the clash named
+    const rb = page.getByRole("form", { name: "New recurring block" });
+    const way = sql(`select (b.start_at at time zone 'Asia/Beirut')::date || '|' || extract(isodow from b.start_at at time zone 'Asia/Beirut') || '|' || to_char(b.start_at at time zone 'Asia/Beirut', 'HH24:MI') || '|' || k.name || '|' || to_char(b.end_at at time zone 'Asia/Beirut', 'HH24:MI')
+         from bookings b join courts k on k.id = b.court_id where b.club_id = (select id from clubs where slug = 'cedars') and b.status = 'confirmed' and b.start_at > now() + interval '1 day'
+          and (b.start_at at time zone 'Asia/Beirut')::time >= '16:00' and extract(isodow from b.start_at at time zone 'Asia/Beirut') between 1 and 5 order by b.start_at limit 1`).split("|");
+    await rb.getByLabel(way[3], { exact: true }).check();
+    await rb.getByLabel("Every").selectOption(way[1]);
+    const [h1, m1] = way[2].split(":").map(Number); await rb.getByLabel(/^From/).selectOption(String(h1 * 60 + m1));
+    const [h2, m2] = way[4].split(":").map(Number); await rb.getByLabel(/^To/).selectOption(String(h2 * 60 + m2));
+    await rb.getByLabel("Reason").fill("Zz academy");
+    await rb.getByLabel("First week").fill(way[0]); await rb.getByLabel("Last week").fill(sql(`select ('${way[0]}'::date + 14)::text`));
+    await rb.getByRole("button", { name: "Check" }).click();
+    await page.getByText(/in the way, so nothing can be created yet/).waitFor({ timeout: 10000 }).catch(() => {});
+    ok("H7 a weekly block over an existing booking: the check names the clash; nothing is created",
+       (await page.getByText("a booking is there").count()) >= 1 && sql(`select count(*) from block_series where reason = 'Zz academy'`) === "0");
+    await ctx.close();
+    sql(`delete from club_weekly_hours where club_id = (select id from clubs where slug = 'cedars'); delete from club_date_hours where club_id = (select id from clubs where slug = 'cedars');
+         update clubs set open_time = '07:00', close_time = '23:00' where slug = 'cedars'`);
+  }
+
   // ---- accessibility of the pages changed on 10 Dec (axe, WCAG 2.1 A/AA; critical and serious fail, as web_e2e WS11)
   { const AXE = fs.readFileSync(`${process.env.PW_MODULE}/axe-core/axe.min.js`, "utf8");
     for (const [who, w, h, p, open] of [[null, 390, 844, "/club/cedars"], [null, 834, 1112, "/club/cedars"], [null, 1440, 900, "/club/cedars"],
-                                        ["reception", 390, 844, "/staff/cedars", true], ["reception", 1440, 900, "/staff/cedars"], ["owner", 390, 844, "/staff/cedars/money"], ["reception", 390, 844, "/staff/cedars/bookings?q=walk&all=1"]]) {
+                                        ["reception", 390, 844, "/staff/cedars", true], ["reception", 1440, 900, "/staff/cedars"], ["owner", 390, 844, "/staff/cedars/money"], ["reception", 390, 844, "/staff/cedars/bookings?q=walk&all=1"], ["manager", 390, 844, "/staff/cedars/hours"], ["manager", 1440, 900, "/staff/cedars/hours"]]) {
       const { ctx, page } = await as(who, w, h); await go(page, p); await page.waitForTimeout(300);
       if (open) await page.locator('header nav[aria-label="Club sections"] summary').click();
       await page.addScriptTag({ content: AXE });
