@@ -48,9 +48,9 @@ Before step 1, on the branch: `sha256sum supabase/migrations/01*.sql | cut -c1-1
 |---|---|---|---|
 | C9-1 | Independent code review at the exact commit `56e79127` | reviewer | **done (Paul, 10 Dec)** |
 | C9-2 | Qualification green on tree `267255fd` | Aux + Main | done: tsc clean; targeted 362/0; full jest 2684/0; `recovery-run.sh` door allowed 5/5 and refused 5/5; GitHub checks, layout, web, stage-compat success; doctor code rows PASS; Main's manifest check (§0) |
-| C9-3 | Cut `cand/080-app-9` at exactly `56e79127` (tree `267255fd`); commit `manifest-080-c9.json` (`supersedes: cand-080-app-8`, reason "recovery records fail closed (#405)"); `verify --profile staging --backend-contract 2aaac88a` → `PASS` | Aux, on Paul's authorization | per Paul; recorded here from Aux's cut record. Main re-runs `verify` on a clean checkout of the branch and compares the committed manifest with §0 |
+| C9-3 | Cut `cand/080-app-9` at exactly `56e79127` (tree `267255fd`); commit `manifest-080-c9.json` (`supersedes: cand-080-app-8`, reason "recovery records fail closed (#405)"); `verify --profile staging --backend-contract 2aaac88a` → `PASS` | Aux, on Paul's authorization | **done (10 Dec, Aux #405 comment 7590471260):** `cand/080-app-9` = `56e79127847d7f3d6504a0e668ee46352c349baa` (tree `267255fd`, mobile tree `ad9636fe`); `cand/080-app-8` untouched at `56c55b2f`. Manifest kept outside the frozen tree: `app/080-p0j` `efac2105` `docs/native/release/manifest-080-c9.json`. **Main's verify (10 Dec, clean checkout of `origin/cand/080-app-9`):** `verify manifest-080-c9.json --profile staging --backend-contract 2aaac88a` → `PASS this is the reviewed candidate 56e79127847d for staging`; manifest commit, tree and fingerprint `f9a193d7…` as in §0. Independently confirmed frozen at `56e79127` (Paul, 10 Dec) |
 | C9-4 | G4 below (no `EXPO_PUBLIC_PUSH`, no `EXPO_PUBLIC_FEE_PAYMENTS` in the EAS project) | Paul | as G4 |
-| C9-5 | EAS **staging** builds, both platforms, internal distribution, no OTA, from `cand/080-app-9` | Aux, on Paul's authorization | per Paul; not delayed by the fixture correction (§3d) |
+| C9-5 | EAS **staging** builds, both platforms, internal distribution, no OTA, from `cand/080-app-9` | Aux, on Paul's authorization | **stopped before approval (10 Dec):** the build workflow's "Database stage check" reads `.github/tests/website-stage-compat/deployed-stages.txt`, which in candidate 9 and on int still says `staging=0122` (last record `383caea0`, 6 Dec), although staging is at 0135 (rows 1–14). `mobile-stage-compat` `HEAD:0122:0135` refuses (0.8.0 calls missing at 0122), `HEAD:0135:0135` passes. Fix prepared, not merged: a one-line record `staging=0135` (§3e). **Needs Paul's decision** on where it goes |
 
 Candidate 9 needs nothing new on staging: it uses the same backend contract as candidate 8, and staging is at 0135 (minMigration 0132).
 
@@ -611,6 +611,23 @@ separately authorized and names the new fixture commit as its evidence.
 | Evidence | rehearsal 102/102 (P3 provider stays simulated; P4 the old file refused; P5/P5b is_demo); Aux's selftest 29/29; app-check 5/5 also with candidate 9's app code; merge rehearsal on int clean |
 
 Then: Paul's merge authorization for #394 (separate), and row 18 with `evidence` = `2af15931…`.
+
+## 3e. Candidate 9 builds: the staging stage record (10 Dec; prepared, needs Paul's decision)
+
+`.github/tests/website-stage-compat/deployed-stages.txt` says `staging=0122` (last record `383caea0`, 6 Dec) on int and
+in candidate 9, but staging has been at 0135 since rows 1–14. The candidate's build workflow checks every app call
+against the recorded stage and so stops before approval. Checked by Main on candidate 9's tree: `mobile-stage-compat`
+`HEAD:0122:0135` refuses (`club_day_summary` and other 0.8.0 calls missing), `HEAD:0135:0135` passes (0 refused).
+
+Prepared (pushed, nothing merged, candidate 9 not moved):
+- **Build ref** `build/080-app-9` **`409fce00a35477c9dc3f34afc4ec17e07e1d22ef`** = `56e79127` + one `[no-deploy]` commit
+  changing only that file to `staging=0135`. `mobile/` tree **`ad9636fe`** (identical to candidate 9), so the native
+  fingerprint and the app are identical; only the git commit EAS records differs (to be noted against the manifest).
+- The same one-line record on `int/pilot-26nov-staging` would correct the record for every later check; it is a separate
+  change to int and is **not** prepared as a merge.
+
+Paul decides: dispatch the staging builds from `build/080-app-9` (and record that commit beside the manifest), or another
+route.
 
 ## 3c. Row 9a, deployed website acceptance after 0130 (prepared 9 Dec; NOT authorized)
 
