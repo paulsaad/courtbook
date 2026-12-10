@@ -87,6 +87,8 @@ async function withContacts(
 
 /** R2: how often the workspace desk asks whether anything changed (desk_day_version, draft 0143). */
 export const LIVE_POLL_MS = 3000;
+/** a time outside the day's opening periods (0.9.0 hours): hatched, not bookable */
+const CLOSED_BG = "bg-[repeating-linear-gradient(135deg,var(--color-grid)_0_2px,transparent_2px_8px)] cursor-not-allowed";
 /** R4: a booking's desk marks (desk_marks, draft 0143) */
 export type Mark = { booking_id: string; arrived_at: string | null; no_show_at: string | null; no_show_undo_until: string | null };
 
@@ -317,11 +319,37 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
     return () => { alive = false; clearInterval(id); document.removeEventListener("visibilitychange", onVisible); };
   }, [view, isDesktop, isToday, club.id, reload]);
 
+  // R8 (0.9.0 workspace): "/" jumps to Find from anywhere on the calendar, unless someone is typing in a field
+  useEffect(() => {
+    if (!inWorkspace) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.altKey || e.ctrlKey || e.metaKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.closest("input, textarea, select, [contenteditable='true']"))) return;
+      if (!searchRef.current) return;
+      e.preventDefault();
+      searchRef.current.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [inWorkspace]);
+
   // R2 (0.9.0 workspace): live across devices. Every 3 s while the page is visible, a one-row fingerprint of what this
   // view shows (bookings, holds, blocks, arrivals, the latest money entry); when another desk or a player changes
   // anything, the same quiet re-read as the 60-second refresh runs at once. A hint only: the database still decides
   // every action, and the 60-second refresh above stays as the fallback (also when this read fails).
   const seenVersion = useRef<string | null>(null);
+  // 0.9.0 hours (draft 0143): the day's opening periods; a time outside them is closed (disabled and marked)
+  const [dayHours, setDayHours] = useState<{ date: string; iv: { open_min: number | null; close_min: number | null }[] } | null>(null);
+  useEffect(() => {
+    if (!inWorkspace) return;
+    let alive = true;
+    void (async () => {
+      const { data, error } = await createClient().rpc("club_hours_on", { p_club: club.id, p_from: date, p_to: date });
+      if (alive && !error && Array.isArray(data)) setDayHours({ date, iv: data as { open_min: number | null; close_min: number | null }[] });
+    })();
+    return () => { alive = false; };
+  }, [inWorkspace, club.id, date]);
   // R4 (0.9.0 workspace): arrivals and no-shows of the day, beside 0.8.0's desk_bookings (unchanged); re-read with the rows
   const [marks, setMarks] = useState<Map<string, Mark>>(() => new Map());
   useEffect(() => {
@@ -517,6 +545,12 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   for (const k of blocks) if (gridItems[k.court_id]) { const p = place(k.start_at, k.end_at); gridItems[k.court_id].push({ kind: "block", k, row: p.row, end: p.row + p.span }); }
   for (const b of bookings) if (b.court_id && gridItems[b.court_id]) { const p = place(b.start_at, b.end_at); gridItems[b.court_id].push({ kind: "booking", b, row: p.row, end: p.row + p.span }); }
   const itemAt = (courtId: string, row: number) => gridItems[courtId]?.find((it) => it.row <= row && it.end > row) ?? null;
+  /** the slot at this row is outside the day's opening periods (only known in the workspace; else never) */
+  const closedRow = (row: number) => {
+    if (!dayHours || dayHours.date !== date) return false;
+    const start = openMin + row * club.slot_minutes, end = start + club.slot_minutes;
+    return !dayHours.iv.some((x) => x.open_min !== null && x.close_min !== null && start >= x.open_min && end <= x.close_min);
+  };
   const itemKey = (it: GridItem) => (it.kind === "booking" ? it.b.id : it.k.id);
   const firstRow = isToday && nowMin !== null ? Math.min(times.length - 1, Math.max(0, Math.floor((nowMin - openMin) / club.slot_minutes))) : 0;
   const active = { c: Math.min(cell?.c ?? 0, Math.max(0, courts.length - 1)), r: Math.min(cell?.r ?? firstRow, Math.max(0, times.length - 1)) };
@@ -530,7 +564,17 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
     return el && !el.disabled ? el : null;
   }
   function onGridKey(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    // R8: N opens a new walk-in at the active time when it is free (the same as Enter on a free slot)
+    if ((e.key === "n" || e.key === "N") && inWorkspace && canAdd) {
+      const c = courts[active.c];
+      if (c && !itemAt(c.id, active.r) && !closedRow(active.r)) {
+        e.preventDefault();
+        if (openSheet({ kind: "add", courtId: c.id, time: times[active.r] })) returnTo.current = { kind: "cell", courtId: c.id, row: active.r };
+      }
+      return;
+    }
+    if (e.shiftKey) return;
     if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     const t = e.target as HTMLElement;
     if (t !== e.currentTarget && !t.closest("[data-cell],[data-item]")) return;
@@ -1050,18 +1094,20 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                   {/* free slots; a slot under a booking or block is not a slot (disabled, hidden from keyboard and screen readers) */}
                   {times.map((t, i) => {
                     const covered = itemAt(c.id, i) !== null;
+                    const closed = !covered && closedRow(i);
                     return (
                       <button
                         key={t}
                         data-cell={`${c.id}:${i}`}
                         onClick={() => { if (openSheet({ kind: "add", courtId: c.id, time: t })) returnTo.current = { kind: "cell", courtId: c.id, row: i }; }}
                         onFocus={() => { if (active.c !== ci || active.r !== i) setCell({ c: ci, r: i }); }}
-                        disabled={!canAdd || covered}
+                        disabled={!canAdd || covered || closed}
                         aria-hidden={covered ? true : undefined}
+                        data-closed={closed ? "true" : undefined}
                         tabIndex={!covered && active.c === ci && active.r === i ? 0 : -1}
-                        aria-label={`Add booking ${c.name} ${t}`}
+                        aria-label={closed ? `${c.name} ${t}, closed` : `Add booking ${c.name} ${t}`}
                         data-past={isToday && nowMin !== null && openMin + (i + 1) * club.slot_minutes <= nowMin ? "true" : undefined}
-                        className={`absolute inset-x-0 border-t first:border-t-0 active:bg-slate-soft focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf ${i % labelEvery === 0 ? "border-grid" : "border-grid/50 border-dashed"} ${isToday && nowMin !== null && openMin + (i + 1) * club.slot_minutes <= nowMin ? PAST_BG_LG : ""}`}
+                        className={`absolute inset-x-0 border-t first:border-t-0 active:bg-slate-soft focus-visible:z-[6] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf ${i % labelEvery === 0 ? "border-grid" : "border-grid/50 border-dashed"} ${isToday && nowMin !== null && openMin + (i + 1) * club.slot_minutes <= nowMin ? PAST_BG_LG : ""} ${closed ? CLOSED_BG : ""}`}
                         style={{ top: i * ROW_PX, height: ROW_PX }}
                       />
                     );

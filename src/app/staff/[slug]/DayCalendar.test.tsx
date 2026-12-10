@@ -974,6 +974,55 @@ describe("Phase I-2b: keyboard calendar", () => {
     expect(focused().getAttribute("aria-label")).toBe("Add booking Padel 1 08:00");
   });
 
+  it("R8 (workspace): N opens a new walk-in at the active free time", async () => {
+    rpcImpl = async (fn) => (fn === "club_hours_on" ? { data: [{ on_date: DAY, open_min: 480, close_min: 1380, source: "club", note: null }], error: null } : { data: [], error: null });
+    view({ date: DAY, bookings: [rami], blocks: [net], inWorkspace: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { (group().querySelector('[data-cell="court-a:2"]') as HTMLElement).focus(); });   // Padel 1 09:00
+    await key("n");
+    expect(screen.getByRole("button", { name: "Add booking" })).toBeDefined();          // the add form's submit
+  });
+
+  it("R8 (workspace): N on a booking does nothing; / jumps to Find unless typing", async () => {
+    view({ date: DAY, bookings: [rami], blocks: [net], inWorkspace: true });
+    await act(async () => { (group().querySelector('[data-cell="court-a:5"]') as HTMLElement).focus(); });
+    await key("ArrowDown");                                                                 // onto Rami
+    await key("N");
+    expect(screen.queryByRole("button", { name: "Add booking" })).toBeNull();
+    await act(async () => { fireEvent.keyDown(document.body, { key: "/" }); });
+    expect(focused().getAttribute("type")).toBe("search");
+    // typing "/" inside a field is just a character
+    await act(async () => { fireEvent.keyDown(focused(), { key: "/" }); });
+    expect(focused().getAttribute("type")).toBe("search");
+  });
+
+  it("0.9.0 hours (workspace): times outside the day's opening periods are closed, not bookable, and say so", async () => {
+    rpcImpl = async (fn) => (fn === "club_hours_on"
+      ? { data: [{ on_date: DAY, open_min: 480, close_min: 720, source: "week", note: null }, { on_date: DAY, open_min: 960, close_min: 1380, source: "week", note: null }], error: null }
+      : { data: [], error: null });
+    view({ date: DAY, bookings: [], blocks: [], inWorkspace: true });
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    const at = (row: number) => group().querySelector<HTMLButtonElement>(`[data-cell="court-a:${row}"]`)!;
+    expect(at(7).getAttribute("aria-label")).toBe("Add booking Padel 1 11:30");           // 11:30–12:00 open
+    expect(at(8).disabled).toBe(true);                                                        // 12:00 closed
+    expect(at(8).getAttribute("aria-label")).toBe("Padel 1 12:00, closed");
+    expect(at(8).dataset.closed).toBe("true");
+    expect(at(16).disabled).toBe(false);                                                      // 16:00 open again
+    await act(async () => { at(8).focus(); });
+    await key("n");
+    expect(screen.queryByRole("button", { name: "Add booking" })).toBeNull();
+  });
+
+  it("without the workspace the 0.8.0 calendar asks nothing about hours and N does nothing", async () => {
+    const calls: string[] = [];
+    rpcImpl = async (fn) => { calls.push(fn); return { data: [], error: null }; };
+    view({ date: DAY, bookings: [], blocks: [] });
+    await act(async () => { (group().querySelector('[data-cell="court-a:2"]') as HTMLElement).focus(); });
+    await key("n");
+    expect(calls).not.toContain("club_hours_on");
+    expect(screen.queryByRole("button", { name: "Add booking" })).toBeNull();
+  });
+
   it("a booking or block is one stop: arrows land on it and step past it; covered slots are not reachable", async () => {
     view({ date: DAY, bookings: [rami], blocks: [net] });
     // the free slots under Rami (11:00–12:30) and the block (10:00–12:00) are not exposed at all
