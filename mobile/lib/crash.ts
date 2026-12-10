@@ -93,6 +93,8 @@ export const API_SEGMENTS = new Set([
   "my_clubs", "club_overview", "club_usage_report", "club_period_report", "club_customers", "club_money_day", "my_cash_session",
   "open_cash_session", "close_cash_session", "record_reception_payment", "club_period_totals", "club_staff_list", "club_invitations_list",
   "create_club_invitation", "revoke_club_invitation", "confirm_club_invitation", "accept_club_invitation", "club_set_role", "club_remove_member",
+  // Main's draft 0143 (the desk: hours, check-in, live version) and 0142's Find on every date
+  "club_hours_on", "desk_marks", "mark_arrived", "undo_arrived", "undo_no_show", "desk_day_version", "club_find_bookings",
   // RPCs
   // M2 (0086) and M14 (0087–0089), added when #14 met #18/#19 in the release candidate
   "close_my_account", "club_discovery", "dismiss_areas_question", "my_favourite_clubs", "my_playing_prefs",
