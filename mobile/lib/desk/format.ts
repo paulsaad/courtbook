@@ -1,5 +1,12 @@
 /** Club-local date and time words for the workspace (the club's time zone, never the phone's). */
-const fmt = (tz: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone: tz, ...o });
+// WS9: formatters are cached per zone and options (one Intl.DateTimeFormat per call was the cost of long lists)
+const fmts = new Map<string, Intl.DateTimeFormat>();
+const fmt = (tz: string, o: Intl.DateTimeFormatOptions) => {
+  const k = `${tz}|${JSON.stringify(o)}`;
+  let f = fmts.get(k);
+  if (!f) { f = new Intl.DateTimeFormat("en-GB", { timeZone: tz, ...o }); fmts.set(k, f); }
+  return f;
+};
 
 export function timeIn(iso: string, tz: string): string {
   return fmt(tz, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
@@ -16,8 +23,11 @@ export function dayLabel(day: string): string {
   return dateIn(new Date(Date.UTC(y, m - 1, d, 12)).toISOString(), "UTC");
 }
 /** "2026-12-10" for the club-local day of an instant. */
+const dayFmts = new Map<string, Intl.DateTimeFormat>();
 export function dayKey(d: Date, tz: string): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  let f = dayFmts.get(tz);
+  if (!f) { f = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }); dayFmts.set(tz, f); }
+  return f.format(d);
 }
 /** The instant of club-local midnight starting `day` ("YYYY-MM-DD"), for any fixed-offset-per-day zone. */
 export function midnightIn(day: string, tz: string): Date {

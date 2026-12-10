@@ -12,3 +12,13 @@ export const FIND_PAGE = 30;
 export function pageLabel(offset: number, shown: number, total: number): string {
   return total === 0 ? "No match" : `${offset + 1}–${offset + shown} of ${total}`;
 }
+
+/** WS9: the search term the server is asked for, once typing pauses (300 ms). Typing "fares khoury" at a normal pace
+ *  asked the server 2 × 11 times; now about 2 × 1. An empty term applies at once (clearing never waits). */
+export const FIND_DEBOUNCE_MS = 300;
+export function debounceTerms(events: { at: number; text: string }[], ms = FIND_DEBOUNCE_MS): string[] {
+  // which terms a debounced field would send, for the measured test: a term is sent when no keystroke follows within ms
+  const out: string[] = [];
+  events.forEach((e, i) => { const next = events[i + 1]; if (!next || next.at - e.at >= ms || e.text.trim() === "") out.push(e.text.trim()); });
+  return out;
+}

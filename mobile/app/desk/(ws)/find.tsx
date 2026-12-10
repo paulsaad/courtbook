@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { FIND_PAGE, findSearchable, pageLabel } from "../../../lib/desk/find";
+import { FIND_DEBOUNCE_MS, FIND_PAGE, findSearchable, pageLabel } from "../../../lib/desk/find";
 import { Button } from "../../../components/Button";
 import { deskErrorText } from "../../../lib/desk/checkIn";
 import { Text } from "../../../components/Text";
@@ -36,7 +36,14 @@ export default function Find() {
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const tz = club.timezone;
   const today = dayKey(new Date(), tz);
-  const term = text.trim();
+  // WS9: ask the server once typing pauses; clearing applies at once
+  const [term, setTerm] = useState("");
+  useEffect(() => {
+    const t = text.trim();
+    if (t === "") { setTerm(""); return; }
+    const h = setTimeout(() => setTerm(t), FIND_DEBOUNCE_MS);
+    return () => clearTimeout(h);
+  }, [text]);
   const [offset, setOffset] = useState(0);
   const [lastTerm, setLastTerm] = useState(term);
   if (lastTerm !== term) { setLastTerm(term); setOffset(0); }

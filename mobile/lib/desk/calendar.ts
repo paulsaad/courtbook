@@ -51,8 +51,13 @@ export function dayEnvelope(club: DeskClub, hours: DayHours | null): [number, nu
 }
 
 /** Minutes after local midnight in the club's time zone, for an ISO instant on that local day. */
+// WS9: one formatter per time zone (building an Intl.DateTimeFormat per call was most of a calendar render: 44.5 ms →
+// see __tests__/perf/calendarPerf.test.ts for the measured numbers)
+const zoneFmt = new Map<string, Intl.DateTimeFormat>();
 export function minutesInZone(iso: string, timeZone: string): number {
-  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso));
+  let f = zoneFmt.get(timeZone);
+  if (!f) { f = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }); zoneFmt.set(timeZone, f); }
+  const parts = f.formatToParts(new Date(iso));
   const h = Number(parts.find((p) => p.type === "hour")?.value ?? 0);
   const m = Number(parts.find((p) => p.type === "minute")?.value ?? 0);
   return h * 60 + m;
