@@ -12,7 +12,8 @@ import { deskKey, useDesk } from "../../../lib/desk/context";
 import { offers } from "../../../lib/desk/access";
 import { courtDay, hm } from "../../../lib/desk/calendar";
 import { addDays, dateIn, dayKey, midnightIn, timeIn } from "../../../lib/desk/format";
-import { friendlyError } from "../../../shared/types";
+import { checkInActions, deskErrorText } from "../../../lib/desk/checkIn";
+import { hoursFor } from "../../../lib/desk/calendar";
 import { color, space } from "../../../lib/theme";
 
 /**
@@ -39,6 +40,8 @@ function DeskBooking() {
   const b = q.data?.kind === "ok" ? q.data.value.bookings.find((x) => x.id === id) : undefined;
   const contact = useQuery({ queryKey: deskKey(d, "contact", id), enabled: !!b, queryFn: () => d.source.contacts(club.club_id, [id!]) });
   const pay = useQuery({ queryKey: deskKey(d, "pay", id), enabled: !!b, queryFn: () => d.source.paymentStates([id!]) });
+  const marksQ = useQuery({ queryKey: deskKey(d, "marks", day), enabled: !!b, queryFn: () => d.source.marks(club.club_id, midnightIn(day, tz).toISOString(), midnightIn(addDays(day, 1), tz).toISOString()) });
+  const hoursQ = useQuery({ queryKey: deskKey(d, "hours", day), enabled: !!b, queryFn: () => d.source.hoursOn(club.club_id, day, day), staleTime: 5 * 60_000 });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
@@ -58,8 +61,8 @@ function DeskBooking() {
   const who = contact.data?.kind === "ok" ? contact.data.value[b.id] : undefined;
   const after = async (r: { kind: string; message?: string }, done: string) => {
     setBusy(false);
-    if (r.kind === "ok") { setMsg(done); void qc.invalidateQueries({ queryKey: deskKey(d, "day") }); }
-    else { setMsg(r.kind === "unavailable" ? "Not available on this server yet." : friendlyError(r.message)); d.onRefusal(r.message); }
+    if (r.kind === "ok") { setMsg(done); void qc.invalidateQueries({ queryKey: deskKey(d, "day") }); void qc.invalidateQueries({ queryKey: deskKey(d, "marks") }); }
+    else { setMsg(r.kind === "unavailable" ? "Not available on this server yet." : deskErrorText(r.message)); d.onRefusal(r.message); }
   };
   const cancel = (clubCaused: boolean) => confirm("Cancel this booking?",
     `${court?.name} · ${timeIn(b.start_at, tz)}–${timeIn(b.end_at, tz)}. ${clubCaused ? "The club cancelled: the player is told it was the club." : "The guest cancelled."} This can't be undone.`,
@@ -67,9 +70,17 @@ function DeskBooking() {
   const noShow = () => confirm("Mark as no-show?", "The guest did not come. The booking stays on record as a no-show.", "Mark no-show",
     async () => { setBusy(true); await after(await d.source.noShow(b.id), "Marked as no-show."); });
 
+  const mark = marksQ.data?.kind === "ok" ? marksQ.data.value.find((m) => m.booking_id === b.id) : undefined;
+  const ci = checkInActions(b, mark, dayKey(new Date(), tz) === day, Date.now());
+  const arrive = async () => { setBusy(true); await after(await d.source.arrive(b.id), "Marked as arrived."); };
+  const undoArrive = () => confirm("Undo the arrival?", "The booking goes back to not arrived.", "Undo arrival",
+    async () => { setBusy(true); await after(await d.source.undoArrive(b.id), "Arrival undone."); });
+  const undoNoShow = () => confirm("Undo the no-show?", "The booking goes back to confirmed.", "Undo no-show",
+    async () => { setBusy(true); await after(await d.source.undoNoShow(b.id), "No-show undone."); });
+  const hours = hoursQ.data?.kind === "ok" ? hoursFor(hoursQ.data.value, day) : null;
   const mins = (Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000;
   const nowMin = dayKey(new Date(), tz) === day ? Math.round((Date.now() - midnightIn(day, tz).getTime()) / 60_000) : -1;
-  const free = court && q.data?.kind === "ok" ? courtDay(cl, court, q.data.value.bookings.filter((x) => x.id !== b.id), q.data.value.blocks, nowMin)
+  const free = court && q.data?.kind === "ok" ? courtDay(cl, court, q.data.value.bookings.filter((x) => x.id !== b.id), q.data.value.blocks, nowMin, hours)
     .filter((c) => c.kind === "free" && !c.past).map((c) => c.start) : [];
   const fits = free.filter((s) => { for (let m = s; m < s + mins; m += cl.slot_minutes) if (!free.includes(m)) return false; return true; });
   const doMove = async () => {
@@ -97,6 +108,7 @@ function DeskBooking() {
         {who?.phone ? <Text variant="label" style={{ color: color.cedarDeep }} accessibilityRole="link" onPress={() => void Linking.openURL(`tel:${who.phone!.replace(/\s/g, "")}`)}>Call {who.phone}</Text> : null}
         {b.price_usd !== null ? <Text variant="secondary">{usd(Math.round(b.price_usd * 100))} · {cl.payment_mode === "at_desk" ? "paid at the club" : "court at the club, fee in the app"}</Text> : null}
         {pay.data?.kind === "ok" && pay.data.value[b.id] && pay.data.value[b.id].status !== "none" ? <Text variant="secondary">Online payment: {pay.data.value[b.id].status}</Text> : null}
+        {ci.arrivedAt ? <Text variant="label" style={{ color: color.cedarDeep }}>✓ Arrived at {timeIn(ci.arrivedAt, tz)}</Text> : null}
         {b.status === "pending" && b.hold_expires_at ? <Text variant="secondary">On hold until {timeIn(b.hold_expires_at, tz)} (waiting for the player's payment)</Text> : null}
       </Card>
       {msg ? <Card><Text variant="strong" accessibilityRole="alert">{msg}</Text></Card> : null}
@@ -114,11 +126,14 @@ function DeskBooking() {
             </Card>
           ) : null}
           {offers(club.rank, "money_record") ? <Button variant="secondary" label="Record a payment at the desk" onPress={() => router.push({ pathname: "/desk/money", params: { booking: b.id, day } })} /> : null}
-          {started && !ended ? <Button variant="secondary" label="Mark as no-show" busy={busy} onPress={noShow} /> : null}
+          {ci.arrive ? <Button label="Mark as arrived" busy={busy} onPress={() => void arrive()} /> : null}
+          {ci.undoArrive ? <Button variant="secondary" label="Undo arrival" busy={busy} onPress={undoArrive} /> : null}
+          {ci.noShow ? <Button variant="secondary" label="Mark as no-show" busy={busy} onPress={noShow} /> : null}
           {!ended ? <Button variant="danger" label="Cancel: the guest cancelled" busy={busy} onPress={() => cancel(false)} /> : null}
           {!ended ? <Button variant="danger" label="Cancel: the club cancelled" busy={busy} onPress={() => cancel(true)} /> : null}
         </>
       ) : null}
+      {ci.undoNoShow && offers(club.rank, "booking_actions") ? <Button variant="secondary" label="Undo no-show" busy={busy} onPress={undoNoShow} /> : null}
     </ScrollView>
   );
 }

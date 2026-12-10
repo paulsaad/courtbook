@@ -2,6 +2,9 @@ import { useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
+import { FIND_PAGE, findSearchable, pageLabel } from "../../../lib/desk/find";
+import { Button } from "../../../components/Button";
+import { deskErrorText } from "../../../lib/desk/checkIn";
 import { Text } from "../../../components/Text";
 import { Loading } from "../../../components/StateView";
 import { Card, NotYet, Row, SampleBanner, SectionTitle } from "../../../components/desk/ui";
@@ -17,7 +20,7 @@ import type { DeskBooking } from "../../../lib/desk/types";
  *  - customers: Main's club_customers (draft 0142), searched by the server, only people who booked at this club.
  * Names and phones stay in memory for this session only.
  */
-const MIN = (t: string) => t.length >= 2 || t.replace(/\D/g, "").length >= 3;
+const MIN = findSearchable;
 export function matchBooking(b: DeskBooking, who: { name: string | null; phone: string | null } | undefined, term: string): boolean {
   const q = term.trim().toLowerCase(), digits = q.replace(/\D/g, "");
   if (digits.length >= 3 && /^[\d\s+()-]+$/.test(q)) return (who?.phone ?? b.guest_phone ?? "").replace(/\D/g, "").includes(digits);
@@ -34,8 +37,15 @@ export default function Find() {
   const tz = club.timezone;
   const today = dayKey(new Date(), tz);
   const term = text.trim();
+  const [offset, setOffset] = useState(0);
+  const [lastTerm, setLastTerm] = useState(term);
+  if (lastTerm !== term) { setLastTerm(term); setOffset(0); }
+  // every date (last 93 days and everything ahead), paged by the server (club_find_bookings, 0142/0143)
+  const server = useQuery({ queryKey: deskKey(d, "find", term, offset), enabled: MIN(term), queryFn: () => d.source.find(club.club_id, term, offset, FIND_PAGE) });
+  const useServer = server.data?.kind === "ok" || (server.data?.kind === "error");
+  // fallback while a server has no club_find_bookings: the next 7 days, searched on the phone as before
   const week = useQuery({
-    queryKey: deskKey(d, "find-week", today), enabled: MIN(term),
+    queryKey: deskKey(d, "find-week", today), enabled: MIN(term) && server.data?.kind === "unavailable",
     queryFn: async (): Promise<{ rows: DeskBooking[]; who: Record<string, { name: string | null; phone: string | null }>; error?: undefined } | { error: string; rows?: undefined; who?: undefined }> => {
       const wk = await d.source.day(club.club_id, midnightIn(today, tz).toISOString(), midnightIn(addDays(today, 7), tz).toISOString());
       if (wk.kind !== "ok") return { error: wk.kind === "error" ? wk.message : "unavailable" };
@@ -55,6 +65,34 @@ export default function Find() {
         style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} placeholderTextColor={color.muted} />
       {!MIN(term) ? <Text variant="secondary">Type at least two letters or three digits.</Text> : (
         <>
+          {useServer || server.isLoading ? (
+            <>
+              <SectionTitle>Bookings, every date</SectionTitle>
+              {server.isLoading ? <Loading label="Searching" /> : server.data?.kind !== "ok" ? <NotYet title="Couldn't search the bookings" body={server.data?.kind === "error" ? deskErrorText(server.data.message) : "Check the connection and try again."} /> : (() => {
+                const rows = server.data.value, total = rows[0]?.total_matches ?? (offset === 0 ? 0 : offset);
+                return (
+                  <>
+                    <Text variant="caption" accessibilityLiveRegion="polite">{rows.length === 0 && offset === 0 ? `No booking matches “${term}”.` : pageLabel(offset, rows.length, total)}</Text>
+                    {rows.length ? (
+                      <Card style={{ padding: 0 }}>
+                        {rows.map((r, i, a) => (
+                          <Row key={r.booking_id} last={i === a.length - 1} label={`${r.name ?? "Booking"}${r.status === "cancelled" ? " · cancelled" : r.status === "no_show" ? " · no-show" : ""}${r.upcoming ? "" : " · past"}`}
+                            detail={`${dateIn(r.start_at, tz)} · ${timeIn(r.start_at, tz)}–${timeIn(r.end_at, tz)} · ${r.court_name}`}
+                            onPress={() => router.push({ pathname: "/desk/booking/[id]", params: { id: r.booking_id, start: r.start_at } })} />
+                        ))}
+                      </Card>
+                    ) : null}
+                    {total > FIND_PAGE ? (
+                      <View style={{ flexDirection: "row", gap: space.sm }}>
+                        <Button variant="secondary" label="Previous" disabled={offset === 0} onPress={() => setOffset(Math.max(0, offset - FIND_PAGE))} />
+                        <Button variant="secondary" label="Next" disabled={offset + rows.length >= total} onPress={() => setOffset(offset + FIND_PAGE)} />
+                      </View>
+                    ) : null}
+                  </>
+                );
+              })()}
+            </>
+          ) : (<>
           <SectionTitle>Bookings, next 7 days</SectionTitle>
           {week.isLoading ? <Loading label="Searching" /> : week.data?.error ? <NotYet title="Couldn't search the bookings" body="Check the connection and try again." /> :
             hits.length === 0 ? <Text variant="secondary">No booking in the next 7 days matches “{term}”.</Text> : (
@@ -67,6 +105,7 @@ export default function Find() {
                 })}
               </Card>
             )}
+          </>)}
           <SectionTitle>Customers of this club</SectionTitle>
           {people.isLoading ? <Loading /> : people.data?.kind === "unavailable" ? <NotYet title="Customer search not available on this server" body="It comes from Main's club_customers (draft 0142), not deployed here." /> :
             people.data?.kind !== "ok" ? <NotYet title="Couldn't search customers" body="Check the connection and try again." /> :

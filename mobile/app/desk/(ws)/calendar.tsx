@@ -11,7 +11,8 @@ import { Loading } from "../../../components/StateView";
 import { Icon } from "../../../components/Icon";
 import { SampleBanner } from "../../../components/desk/ui";
 import { deskKey, useDesk } from "../../../lib/desk/context";
-import { cellLabel, clockMinutes, courtDay, filterCourts, hm, summarise, type Cell } from "../../../lib/desk/calendar";
+import { cellLabel, courtDay, dayEnvelope, filterCourts, hm, hoursFor, summarise, type Cell } from "../../../lib/desk/calendar";
+import { useLiveDay } from "../../../lib/desk/live";
 import { addDays, atMinute, dayKey, midnightIn, weekdayShort } from "../../../lib/desk/format";
 import { useSportName } from "../../../lib/sportNames";
 import { color, radius, space } from "../../../lib/theme";
@@ -21,7 +22,9 @@ import { color, radius, space } from "../../../lib/theme";
  * above them), and each state told by word and marker: "Free +", "▲ Walk-in", "● App", "◐ On hold", "▨ Closed".
  * Tapping a free period starts a booking already filled in with that court and time; the database decides when it
  * is sent. Clubs with many courts can switch to "Courts", one line per court (what is on now, next free time).
- * Re-read every 60 s while open and on pull (Main 09-SYNC: no realtime hint channel yet).
+ * Re-read every 60 s while open and on pull; and as soon as desk_day_version changes (draft 0143, polled every 3 s while
+ * this screen is in front and the app is active). Opening hours come from club_hours_on (several periods a day, closed
+ * dates): free periods are offered only inside them; the database still decides.
  */
 const SLOT_H = 44, GUTTER = 56, MIN_COL = 128;
 
@@ -41,7 +44,11 @@ export default function Calendar() {
   const [view, setView] = useState<"grid" | "courts">("grid");
   const from = midnightIn(day, tz).toISOString(), to = midnightIn(addDays(day, 1), tz).toISOString();
   const q = useQuery({ queryKey: deskKey(d, "day", day), enabled: !!c, queryFn: () => d.source.day(club.club_id, from, to), refetchInterval: 60_000 });
-  const pull = usePullRefresh(() => q.refetch());
+  const hoursQ = useQuery({ queryKey: deskKey(d, "hours", day), enabled: !!c, queryFn: () => d.source.hoursOn(club.club_id, day, day), staleTime: 5 * 60_000 });
+  const hours = hoursQ.data?.kind === "ok" ? hoursFor(hoursQ.data.value, day) : null;
+  const hoursUnknown = !!c && !hoursQ.isLoading && hoursQ.data?.kind !== "ok";
+  useLiveDay(d.source, club.club_id, from, to, () => { void q.refetch(); void hoursQ.refetch(); });
+  const pull = usePullRefresh(() => Promise.all([q.refetch(), hoursQ.refetch()]));
   useEffect(() => { if (q.data?.kind === "error") d.onRefusal(q.data.message); }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const days: Day[] = useMemo(() => Array.from({ length: 8 }, (_, i) => {
@@ -55,7 +62,7 @@ export default function Calendar() {
   const nowMin = day === today ? Math.round((Date.now() - midnightIn(day, tz).getTime()) / 60_000) : day < today ? 1440 : -1;
   const bookings = q.data?.kind === "ok" ? q.data.value.bookings : [];
   const blocks = q.data?.kind === "ok" ? q.data.value.blocks : [];
-  const open = clockMinutes(c.club.open_time), close = clockMinutes(c.club.close_time);
+  const [open, close] = dayEnvelope(c.club, hours);
   const colW = Math.max(MIN_COL, Math.floor((width - GUTTER - space.sm) / Math.min(Math.max(courts.length, 1), 2.6)));
   const startWalkIn = (cell: Cell) => router.push({ pathname: "/desk/walk-in", params: { court: cell.court_id, start: atMinute(day, cell.start, tz).toISOString() } });
 
@@ -73,6 +80,11 @@ export default function Calendar() {
           <Segmented options={[{ key: "grid", label: "Time grid" }, { key: "courts", label: `Courts (${courts.length})` }]} value={view} onChange={setView} />
         </View>
       </View>
+      {hours?.kind === "closed" ? (
+        <View style={st.notice} accessibilityRole="text"><Text variant="strong">{hours.note ? `Closed this day: ${hours.note}` : "Closed this day"}</Text><Text variant="caption">Bookings already made still show. Nothing new can be booked.</Text></View>
+      ) : hoursUnknown && hoursQ.data?.kind !== "unavailable" ? (
+        <View style={st.notice} accessibilityRole="text"><Text variant="caption">Couldn't read this day's opening hours. The times shown use the club's usual hours; the database refuses any time outside the real ones.</Text></View>
+      ) : null}
       {c.courts.length === 0 ? (
         <View style={{ padding: space.lg }}><Text variant="strong">No courts yet</Text><Text variant="secondary">Add courts on the website (Club settings) to start taking bookings.</Text></View>
       ) : q.isLoading ? <Loading label="Reading the day" /> : q.data?.kind !== "ok" ? (
@@ -80,7 +92,7 @@ export default function Calendar() {
       ) : view === "courts" ? (
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
           {courts.map((k) => {
-            const sm = summarise(courtDay(c.club, k, bookings, blocks, nowMin), k, nowMin);
+            const sm = summarise(courtDay(c.club, k, bookings, blocks, nowMin, hours), k, nowMin);
             const nowWord = sm.now ? sm.now.kind === "free" ? "○ Free now" : sm.now.kind === "closed" ? "▨ Closed now" : sm.now.kind === "hold" ? "◐ On hold now" : `● In use until ${hm(sm.now.end)}` : day === today ? "Closed now (outside hours)" : "";
             return (
               <Pressable key={k.id} onPress={() => { setCourtId(k.id); setView("grid"); }} accessibilityRole="button"
@@ -99,7 +111,7 @@ export default function Calendar() {
           })}
         </ScrollView>
       ) : (
-        <Grid courts={courts} cells={courts.map((k) => courtDay(c.club, k, bookings, blocks, nowMin))} open={open} close={close} slot={c.club.slot_minutes} colW={colW} nowMin={nowMin} tz={tz}
+        <Grid courts={courts} cells={courts.map((k) => courtDay(c.club, k, bookings, blocks, nowMin, hours))} open={open} close={close} slot={c.club.slot_minutes} colW={colW} nowMin={nowMin} tz={tz}
           refreshing={pull.refreshing} onRefresh={pull.onRefresh} onFree={startWalkIn} onBooking={(id) => router.push({ pathname: "/desk/booking/[id]", params: { id, start: bookings.find((x) => x.id === id)?.start_at ?? "" } })} />
       )}
     </View>
@@ -183,6 +195,7 @@ function CellView({ cell, courtName, tz, top, h, onFree, onBooking }: { cell: Ce
 }
 
 const st = StyleSheet.create({
+  notice: { marginHorizontal: space.lg, marginTop: space.sm, padding: space.md, borderRadius: radius.md, borderWidth: 1, borderColor: color.line, backgroundColor: color.card, gap: 2 },
   free: { borderRadius: radius.sm, borderWidth: 1, borderColor: color.line, backgroundColor: color.card, justifyContent: "center" },
   freeInner: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6 },
   booking: { borderRadius: radius.sm, backgroundColor: color.cedar, padding: 6, gap: 1 },

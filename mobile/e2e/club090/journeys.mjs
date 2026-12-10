@@ -8,6 +8,9 @@ import { API_URL, API_DB, asUser } from "../../../supabase/tests/api/lib.mjs";
 import { serverSource } from "../../lib/desk/source.ts";
 import { checkPending, pendingFor, pendingPayments, recordPayment } from "../../lib/desk/payments.ts";
 import { drawerAfterUncertain } from "../../lib/desk/drawer.ts";
+import { findSearchable } from "../../lib/desk/find.ts";
+import { hoursFor, courtDay } from "../../lib/desk/calendar.ts";
+import { checkInActions } from "../../lib/desk/checkIn.ts";
 
 const require = createRequire(import.meta.url);
 if (!/^http:\/\/127\.0\.0\.1:\d+/.test(API_URL) || API_DB !== "courtbook_api") { console.error(`refusing: ${API_URL} / ${API_DB} is not the local test API`); process.exit(2); }
@@ -125,10 +128,24 @@ const owing = async (min) => {
   const r = await reception.moneyDay(CEDARS, today);
   return r.kind === "ok" ? r.value.filter((x) => !x.paid_online && x.outstanding_cents >= min && x.status === "confirmed") : [];
 };
+// Distinct bookings for the tests below, from today's and yesterday's club days: late in the evening today alone may not
+// hold enough unpaid bookings (the fixture's times follow the clock). Rows carry the screen's balance and revision.
+const usedBookings = new Set();
+const take = async (min, n = 1) => {
+  const got = [];
+  for (const day of [today, addDay(today, -1)]) {
+    const r = await reception.moneyDay(CEDARS, day);
+    for (const x of r.kind === "ok" ? r.value : []) {
+      if (got.length >= n) break;
+      if (!x.paid_online && x.outstanding_cents >= min && x.status === "confirmed" && !usedBookings.has(x.booking_id)) { usedBookings.add(x.booking_id); got.push(x); }
+    }
+  }
+  return got;
+};
 const rawAnswer = await asUser(RECEPTION).rpc("record_reception_payment", { p_booking: (await owing(1))[0]?.booking_id, p_amount_cents: 0, p_method: "card", p_request: randomUUID(), p_seen_outstanding_cents: 0, p_seen_ledger_rev: 0 });
 ok("P0 refusal shape: bad_amount (nothing recorded)", rawAnswer.error?.message?.includes("bad_amount"), rawAnswer.error);
 
-const [b1, b2, b3, b4] = await owing(300);
+const [b1, b2, b3, b4] = await take(300, 4);
 ok("P1 four bookings that still owe today", !!b4, "fixture has too few owing bookings today");
 
 // P2 cash with no drawer: refused, nothing pending
@@ -152,7 +169,7 @@ ok("P4e resolved: nothing pending", (await pendingPayments(kv, scope)).list.leng
 // P4-CONTROL: the behaviour the review found (request id only in a React ref): after the app restarts, the sheet makes
 // a NEW id and sends again — the database then records the same money TWICE. This proves P4 can see the bug.
 {
-  const [bc] = (await owing(200)).filter((x) => ![b1, b2, b3, b4].some((y) => y.booking_id === x.booking_id)).slice(-1);
+  const [bc] = await take(200);
   const before = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [bc.booking_id]);
   const seenC = await seenOf(bc.booking_id), revC = await revOf(bc.booking_id);
   await commitThenLose(reception)(bc.booking_id, 100, "card", randomUUID(), seenC, revC);
@@ -169,7 +186,7 @@ const o5 = await checkPending(kv, scope, (await pendingFor(kv, scope, b2.booking
 ok("P5b check: recorded now, once", o5.kind === "recorded" && !o5.replayed && (await entries(id5)) === 1, o5);
 
 // P6 partial payments: separate requests; outstanding from the server; then more_than_owed
-const before6 = (await owing(0)).find((x) => x.booking_id === b3.booking_id).outstanding_cents;
+const before6 = await seenOf(b3.booking_id);
 const a6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: 100, method: "card", ...(await seenRev(b3.booking_id)) }, randomUUID(), real(reception));
 const c6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: before6 - 100, method: "card", ...(await seenRev(b3.booking_id)) }, randomUUID(), real(reception));
 ok("P6a partial then the rest: outstanding falls to 0 (server's answer)", a6.kind === "recorded" && a6.outstanding_cents === before6 - 100 && c6.kind === "recorded" && c6.outstanding_cents === 0, [a6, c6]);
@@ -198,7 +215,7 @@ ok("P10 another club's booking: refused forbidden on the first send", o10.kind =
 
 // P11 access lost after an attempt: forbidden on the check stays pending
 const id11 = randomUUID();
-const [b5] = (await owing(100)).filter((x) => ![b1, b2, b3, b4].some((y) => y.booking_id === x.booking_id));
+const [b5] = await take(100);
 await recordPayment(kv, scope, { booking: b5.booking_id, cents: 100, method: "card", ...(await seenRev(b5.booking_id)) }, id11, commitThenLose(reception));
 await q(`delete from club_staff where club_id = $1 and profile_id = $2`, [CEDARS, RECEPTION]);
 const o11 = await checkPending(kv, scope, await pendingFor(kv, scope, b5.booking_id), real(reception));
@@ -210,7 +227,7 @@ ok("P11b access back: the check replays, still one row", o11b.kind === "recorded
 // P13 storage fails closed on the real flow: a phone whose record can't be read sends nothing
 {
   const broken = { async get() { throw new Error("keystore unavailable"); }, async set() {}, async del() {} };
-  const [b6] = (await owing(100)).slice(-2);
+  const [b6] = await take(100);
   const before = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
   const o = await recordPayment(broken, scope, { booking: b6.booking_id, cents: 100, method: "card", ...(await seenRev(b6.booking_id)) }, randomUUID(), real(reception));
   const after13 = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
@@ -225,7 +242,7 @@ ok("P11b access back: the check replays, still one row", o11b.kind === "recorded
 // The database keeps the total within what is owed; each request id is still replayed exactly.
 {
   const OWNER_PHONE = owner, WEB = serverSource(asUser(OWNER));   // the website calls the same function as the owner
-  const [bk] = (await owing(1000)).filter((x) => ![b1, b2, b3, b4, b5].some((y) => y?.booking_id === x.booking_id)).slice(-3, -2);
+  const [bk] = await take(1000);
   const owed = bk.outstanding_cents, rev = bk.ledger_rev, part = Math.ceil(owed * 0.6);
   const ids = [randomUUID(), randomUUID(), randomUUID()];
   const answers = await Promise.all([
@@ -247,7 +264,7 @@ ok("P11b access back: the check replays, still one row", o11b.kind === "recorded
 // G1 (review 10 Dec, item 4) with Main's p_seen_outstanding_cents (612da2ba): phone A's $X never arrived; desk B records
 // $X for the same cash; A's late Check carries the balance A saw, which is no longer true → refused, nothing added.
 {
-  const [bk] = (await owing(1000)).slice(-4, -3);
+  const [bk] = await take(1000);
   const amt = Math.floor(bk.outstanding_cents / 3), seenA = bk.outstanding_cents, revA = bk.ledger_rev;
   const kvA = kvStore(), scopeA = `${RECEPTION}.${CEDARS}`;
   await recordPayment(kvA, scopeA, { booking: bk.booking_id, cents: amt, method: "card", seen: seenA, rev: revA }, randomUUID(), neverArrives);
@@ -261,7 +278,7 @@ ok("P11b access back: the check replays, still one row", o11b.kind === "recorded
 // G2 (Main 10 Dec, p_seen_ledger_rev): the SAME amount owed but a different history — desk B records $X and voids it —
 // then phone A pays from its stale screen: refused payment_changed_elsewhere, nothing added.
 {
-  const [bk] = (await owing(1000)).slice(-5, -4);
+  const [bk] = await take(1000);
   const seenA = bk.outstanding_cents, revA = bk.ledger_rev, amt = Math.floor(seenA / 4);
   const pay = await manager.recordPayment(bk.booking_id, amt, "card", randomUUID(), seenA, revA);
   const entry = pay.data?.[0]?.entry_id;
@@ -317,6 +334,65 @@ const t2 = await owner.invite(CEDARS, "receptionist", "Revoke me");
 const inv2 = await owner.invitations(CEDARS);
 const rv = inv2.kind === "ok" ? inv2.value.find((i) => i.note === "Revoke me") : null;
 ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitation(rv.id, "revoke")).kind === "ok" && errOf(await src(P2).acceptInvitation(t2.value)).includes("invitation_invalid"));
+
+// K: Main's draft 0143 through the app's own calls (desk: hours, check-in, live version, Find on every date)
+{
+  const to7 = addDay(today, 6);
+  const h = await reception.hoursOn(CEDARS, today, to7);
+  const [{ n: rowsDb }] = await q(`select count(*)::int n from club_hours_on($1, $2::date, $3::date)`, [CEDARS, today, to7]);
+  ok("K1 club_hours_on through the app: one or more rows per date, same rows as the database", h.kind === "ok" && h.value.length === rowsDb && new Set(h.value.map((r) => r.on_date)).size === 7, h.kind === "ok" ? h.value.length : h);
+  ok("K1b a player can read the hours too (anyone who can see the club)", (await player.hoursOn(CEDARS, today, today)).kind === "ok");
+  // the calendar offers nothing the database would refuse for hours: every free cell lies inside a period
+  const info = await reception.club(CEDARS);
+  const dayRead = await reception.day(CEDARS, new Date(`${today}T00:00:00+02:00`).toISOString(), new Date(`${addDay(today, 1)}T00:00:00+02:00`).toISOString());
+  const dh = h.kind === "ok" ? hoursFor(h.value, today) : null;
+  const inside = (m) => dh?.kind === "periods" && dh.periods.some(([a, b]) => m >= a && m < b);
+  const freeCells = info.kind === "ok" && dayRead.kind === "ok" ? info.value.courts.flatMap((k) => courtDay(info.value.club, k, dayRead.value.bookings, dayRead.value.blocks, -1, dh).filter((c) => c.kind === "free")) : [];
+  ok("K2 every free period the calendar offers today is inside the opening hours", dh !== null && freeCells.length > 0 && freeCells.every((c) => inside(c.start) && inside(c.end - 1)), { dh, n: freeCells.length });
+
+  // check-in on a confirmed booking today that has not started too long ago
+  const [bk] = await q(`select b.id, b.start_at, b.end_at, b.status from bookings b where b.club_id = $1 and b.status = 'confirmed' and (b.start_at at time zone 'Asia/Beirut')::date = $2::date order by b.start_at limit 1`, [CEDARS, today]);
+  const dayFrom = new Date(`${today}T00:00:00+02:00`).toISOString(), dayTo = new Date(`${addDay(today, 1)}T00:00:00+02:00`).toISOString();
+  ok("K0 the live calls take instants: a date-only empty range is refused bad_range (what the first draft of this app sent)", errOf(await reception.dayVersion(CEDARS, today, today)).includes("bad_range"));
+  const v0 = await reception.dayVersion(CEDARS, dayFrom, dayTo);
+  const a1 = await reception.arrive(bk.id), a2 = await reception.arrive(bk.id);
+  const m1 = await reception.marks(CEDARS, dayFrom, dayTo);
+  const mark = m1.kind === "ok" ? m1.value.find((m) => m.booking_id === bk.id) : undefined;
+  ok("K3 Mark as arrived: recorded once (idempotent); desk_marks shows it", a1.kind === "ok" && a2.kind === "ok" && !!mark?.arrived_at, { a1, a2, mark });
+  const ns = await reception.noShow(bk.id);
+  ok("K4 an arrived guest can't be marked no-show (server: arrived); the app offers no no-show either", errOf(ns).includes("arrived") && checkInActions({ ...bk, start_at: bk.start_at.toISOString?.() ?? bk.start_at, end_at: bk.end_at.toISOString?.() ?? bk.end_at }, mark, true, Date.now()).noShow === false, ns);
+  const v1 = await reception.dayVersion(CEDARS, dayFrom, dayTo);
+  ok("K5 desk_day_version changes when a mark is written (the live desk re-reads)", v0.kind === "ok" && v1.kind === "ok" && v0.value !== v1.value && v1.value.length > 0, { v0, v1 });
+  ok("K6 Undo arrival", (await reception.undoArrive(bk.id)).kind === "ok" && !((await reception.marks(CEDARS, dayFrom, dayTo)).value ?? []).some((m) => m.booking_id === bk.id && m.arrived_at));
+  const [future] = await q(`select b.id from bookings b where b.club_id = $1 and b.status = 'confirmed' and (b.start_at at time zone 'Asia/Beirut')::date > $2::date order by b.start_at limit 1`, [CEDARS, today]);
+  ok("K7 arrival on another day is refused: not_today", errOf(await reception.arrive(future.id)).includes("not_today"));
+  ok("K8 a player can't check anyone in: forbidden", errOf(await player.arrive(bk.id)).includes("forbidden") || errOf(await player.arrive(bk.id)).includes("not_found"));
+  const v2 = await reception.dayVersion(CEDARS, dayFrom, dayTo), v3 = await reception.dayVersion(CEDARS, dayFrom, dayTo);
+  ok("K9 the version is stable while nothing changes", v2.kind === "ok" && v3.kind === "ok" && v2.value === v3.value);
+  ok("K10 a player gets no version (forbidden)", player ? errOf(await player.dayVersion(CEDARS, dayFrom, dayTo)).includes("forbidden") : false);
+
+  // Find on every date: the app's short-search rule is the database's, case by case
+  const cases = ["", "a", "ab", "12", "123", "+961 7", "+9 6", "(71) 2", "a1", "%", "%_", "1-2", "1.2.3"];
+  const mismatches = [];
+  for (const t of cases) {
+    const r = await reception.find(CEDARS, t, 0, 5);
+    const serverShort = r.kind === "error" && r.message.includes("search_too_short");
+    if (serverShort === findSearchable(t)) mismatches.push({ t, server: r.kind === "error" ? r.message : "ok", app: findSearchable(t) });
+  }
+  ok("K11 findSearchable agrees with the database for every case", mismatches.length === 0, mismatches);
+  // paging: pages are disjoint, carry the server's total, and together hold every match
+  const [{ name: common }] = await q(`select left(guest_name, 2) as name from bookings where club_id = $1 and guest_name is not null group by 1 order by count(*) desc limit 1`, [CEDARS]);
+  const p1 = await reception.find(CEDARS, common, 0, 5), p2 = await reception.find(CEDARS, common, 5, 5);
+  const total = p1.kind === "ok" ? p1.value[0]?.total_matches : -1;
+  const ids1 = p1.kind === "ok" ? p1.value.map((r) => r.booking_id) : [], ids2 = p2.kind === "ok" ? p2.value.map((r) => r.booking_id) : [];
+  ok("K12 Find pages: total_matches on every row, pages of 5 disjoint, upcoming first", total > 5 && ids1.length === 5 && ids2.length > 0 && ids1.every((x) => !ids2.includes(x)) && p1.value.every((r) => r.total_matches === total), { total, ids1: ids1.length, ids2: ids2.length });
+  const all = [];
+  for (let off = 0; off < Math.min(total, 100); off += 30) { const r = await reception.find(CEDARS, common, off, 30); if (r.kind === "ok") all.push(...r.value.map((x) => x.booking_id)); }
+  ok("K13 paging through every page returns each match exactly once", all.length === Math.min(total, all.length) && new Set(all).size === all.length && all.length === Math.min(total, Math.ceil(Math.min(total, 100) / 30) * 30, total), { total, got: all.length });
+  const up = p1.kind === "ok" ? p1.value.map((r) => r.upcoming) : [];
+  ok("K14 upcoming before past within a page (server order kept)", up.indexOf(false) === -1 || up.slice(up.indexOf(false)).every((x) => x === false), up);
+  ok("K15 Find for an unrelated club: forbidden", errOf(await reception.find(TRIPOLI, common, 0, 5)).includes("forbidden"));
+}
 
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 await db.end();

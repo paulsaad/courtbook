@@ -2,6 +2,8 @@ import { classify, type WalkIn } from "./walkIn";
 import type { DeskSource, Read } from "./source";
 import type { RawAnswer } from "./payments";
 import type { CashSession, Customer, DeskBlock, DeskBooking, DeskClub, DeskCourt, Invitation, Membership, Method, MoneyRow, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
+import type { DeskMark } from "./types";
+import type { HoursRow } from "./calendar";
 
 /**
  * SAMPLE DATA — a synthetic stand-in for the club database functions, for review, screenshots and tests. It is
@@ -212,6 +214,7 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
     mem(SAMPLE_CLUBS.many, "al-mina-riverside", "Al-Mina Riverside Sports Academy and Courts, Tripoli", "receptionist"),
     mem(SAMPLE_CLUBS.fresh, "koura-courts", "Koura Courts (setting up)", "manager"),
   ];
+  const marks = new Map<string, DeskMark>();
   const member = (club: string) => memberships.some((m) => m.club_id === club);
   const level = (club: string) => memberships.find((m) => m.club_id === club)?.level ?? 0;
   let lose = 0;
@@ -233,7 +236,7 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
     s.blocks.some((x) => x.court_id === court && Date.parse(x.start_at) < b && Date.parse(x.end_at) > a);
   return {
     origin: "sample",
-    reset() { s = build(now()); },
+    reset() { s = build(now()); marks.clear(); },
     async memberships() { return ok(memberships); },
     async club(id) { return member(id) && s.clubs[id] ? ok(s.clubs[id]) : fail("not_found"); },
     async day(id, from, to) {
@@ -312,8 +315,65 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       const b = s.bookings.find((x) => x.id === id);
       if (!b) return fail("not_found");
       if (Date.parse(b.start_at) > now().getTime()) return fail("not_started");
+      if (marks.get(id)?.arrived_at) return fail("arrived");
       b.status = "no_show";
+      marks.set(id, { booking_id: id, arrived_at: null, no_show_at: now().toISOString(), no_show_undo_until: new Date(now().getTime() + 24 * 3600e3).toISOString() });
       return ok(true as const);
+    },
+    // draft 0143 in the sample: the club's single pair every day (no weekly schedule), arrivals, undo, live version
+    async hoursOn(id, from, to) {
+      if (!s.clubs[id]) return fail("forbidden");
+      const c = s.clubs[id].club, out: HoursRow[] = [];
+      const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); const v = h * 60 + (m || 0); return v === 0 ? 1440 : v; };
+      for (let d = from; d <= to; d = new Date(Date.parse(d + "T12:00:00Z") + 864e5).toISOString().slice(0, 10)) {
+        out.push({ on_date: d, open_min: toMin(c.open_time), close_min: toMin(c.close_time), source: "club", note: null });
+      }
+      return ok(out);
+    },
+    async marks(id) {
+      if (!member(id)) return fail("forbidden");
+      const courts = new Set(s.clubs[id].courts.map((c) => c.id));
+      return ok([...marks.values()].filter((m) => courts.has(s.bookings.find((b) => b.id === m.booking_id)?.court_id ?? "")));
+    },
+    async arrive(id) {
+      const b = s.bookings.find((x) => x.id === id);
+      if (!b) return fail("not_found");
+      if (b.status === "no_show") return fail("is_no_show");
+      if (b.status !== "confirmed") return fail("not_confirmed");
+      const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(iso));
+      if (day(b.start_at) !== day(now().toISOString())) return fail("not_today");
+      const m = marks.get(id);
+      if (!m?.arrived_at) marks.set(id, { booking_id: id, arrived_at: now().toISOString(), no_show_at: null, no_show_undo_until: null });
+      return ok(true as const);
+    },
+    async undoArrive(id) {
+      const m = marks.get(id);
+      if (m?.arrived_at) marks.delete(id);
+      return ok(true as const);
+    },
+    async undoNoShow(id) {
+      const b = s.bookings.find((x) => x.id === id), m = marks.get(id);
+      if (!b || b.status !== "no_show") return fail("not_no_show");
+      if (m?.no_show_undo_until && Date.parse(m.no_show_undo_until) < now().getTime()) return fail("too_late_to_undo");
+      b.status = "confirmed"; marks.delete(id);
+      return ok(true as const);
+    },
+    async dayVersion(id) {
+      if (!member(id)) return fail("forbidden");
+      return ok(`v${s.seq}.${s.bookings.length}.${s.bookings.filter((b) => b.status !== "confirmed").length}.${marks.size}.${s.ledger.length}.${s.blocks.length}`);
+    },
+    async find(id, search, offset, limit) {
+      if (!member(id)) return fail("forbidden");
+      const t = search.trim(), digits = t.replace(/\D/g, "");
+      const phone = /^[\d\s+()\-.]+$/.test(t);
+      if (phone ? digits.length < 3 : t.length < 2) return fail("search_too_short");
+      const courts = new Map(s.clubs[id].courts.map((c) => [c.id, c.name]));
+      const nowMs = now().getTime();
+      const hits = s.bookings.filter((b) => courts.has(b.court_id) && (phone ? (b.guest_phone ?? "").replace(/\D/g, "").includes(digits) : (b.guest_name ?? "").toLowerCase().includes(t.toLowerCase())))
+        .map((b) => ({ b, up: Date.parse(b.end_at) > nowMs }))
+        .sort((x, y) => (x.up === y.up ? (x.up ? Date.parse(x.b.start_at) - Date.parse(y.b.start_at) : Date.parse(y.b.start_at) - Date.parse(x.b.start_at)) : x.up ? -1 : 1));
+      return ok(hits.slice(offset, offset + limit).map(({ b, up }) => ({ booking_id: b.id, court_id: b.court_id, court_name: courts.get(b.court_id) ?? "", start_at: b.start_at, end_at: b.end_at,
+        status: b.status, source: b.source, name: b.guest_name, phone: b.guest_phone, upcoming: up, total_matches: hits.length })));
     },
     async quoteMove(id, court, start, end) {
       const b = s.bookings.find((x) => x.id === id);

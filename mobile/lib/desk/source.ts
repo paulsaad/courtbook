@@ -1,7 +1,8 @@
 import { isMissingFunction } from "../missingFunction";
 import { classify, type Outcome, type WalkIn } from "./walkIn";
 import type { RawAnswer } from "./payments";
-import type { CashSession, Customer, PeriodTotals, DeskBlock, DeskBooking, DeskClub, DeskCourt, FreeNow, Invitation, Membership, Method, MoneyRow, Origin, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
+import type { HoursRow } from "./calendar";
+import type { DeskMark, FindRow, CashSession, Customer, PeriodTotals, DeskBlock, DeskBooking, DeskClub, DeskCourt, FreeNow, Invitation, Membership, Method, MoneyRow, Origin, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
 
 /**
  * Everything the club workspace reads or asks, behind one interface with two implementations:
@@ -21,6 +22,18 @@ export interface DeskSource {
   memberships(): Promise<Read<Membership[]>>;
   club(clubId: string): Promise<Read<{ club: DeskClub; courts: DeskCourt[] }>>;
   day(clubId: string, fromIso: string, toIso: string): Promise<Read<{ bookings: DeskBooking[]; blocks: DeskBlock[] }>>;
+  /** club_hours_on (draft 0143): opening periods per club date, ≤ 62 days; a closed date is one row with open_min null. */
+  hoursOn(clubId: string, fromDay: string, toDay: string): Promise<Read<HoursRow[]>>;
+  /** desk_marks (0143): arrivals and no-shows of bookings overlapping [fromIso, toIso) — instants, ≤ 8 days. */
+  marks(clubId: string, fromIso: string, toIso: string): Promise<Read<DeskMark[]>>;
+  /** mark_arrived / undo_arrived / undo_no_show (0143). The server decides (today only, 24 h undo). */
+  arrive(bookingId: string): Promise<Read<true>>;
+  undoArrive(bookingId: string): Promise<Read<true>>;
+  undoNoShow(bookingId: string): Promise<Read<true>>;
+  /** desk_day_version (0143): a fingerprint of [fromIso, toIso) — instants, ≤ 8 days; re-read the day only when it changes. */
+  dayVersion(clubId: string, fromIso: string, toIso: string): Promise<Read<string>>;
+  /** club_find_bookings (0142, paged): every date in the last 93 days and ahead; total_matches on every row. */
+  find(clubId: string, search: string, offset: number, limit: number): Promise<Read<FindRow[]>>;
   contacts(clubId: string, bookingIds: string[]): Promise<Read<Record<string, { name: string | null; phone: string | null }>>>;
   freeNow(clubId: string): Promise<Read<FreeNow[]>>;
   /** The server's price for this court and period (booking_quote, 0130), in cents. Never computed on the phone. */
@@ -146,6 +159,13 @@ export function serverSource(db: RpcClient): DeskSource {
       (d) => (Array.isArray(d) && d.length > 0 && (d[0] as { booking_id?: string }).booking_id ? "landed" : "withdrawn")),
     cancel: (id, clubCaused) => call("club_cancel_booking", () => db.rpc("club_cancel_booking", { p_booking: id, p_club_caused: clubCaused }), () => true as const),
     noShow: (id) => call("mark_no_show", () => db.rpc("mark_no_show", { p_booking: id }), () => true as const),
+    hoursOn: (clubId, from, to) => call("club_hours_on", () => db.rpc("club_hours_on", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<HoursRow>(d)),
+    marks: (clubId, from, to) => call("desk_marks", () => db.rpc("desk_marks", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<DeskMark>(d)),
+    arrive: (id) => call("mark_arrived", () => db.rpc("mark_arrived", { p_booking: id }), () => true as const),
+    undoArrive: (id) => call("undo_arrived", () => db.rpc("undo_arrived", { p_booking: id }), () => true as const),
+    undoNoShow: (id) => call("undo_no_show", () => db.rpc("undo_no_show", { p_booking: id }), () => true as const),
+    dayVersion: (clubId, from, to) => call("desk_day_version", () => db.rpc("desk_day_version", { p_club: clubId, p_from: from, p_to: to }), (d) => String(d ?? "")),
+    find: (clubId, search, offset, limit) => call("club_find_bookings", () => db.rpc("club_find_bookings", { p_club: clubId, p_search: search, p_limit: limit, p_offset: offset }), (d) => rows<FindRow>(d)),
     quoteMove: (id, court, s0, e0) => call("quote_move", () => db.rpc("quote_move", { p_booking: id, p_court: court, p_start: s0, p_end: e0 }),
       (d) => { const q = d as { current: number; new: number }; return { current: Number(q.current), next: Number(q.new) }; }),
     move: (id, court, s0, e0, price, seen) => call("move_booking_priced", () => db.rpc("move_booking_priced", { p_booking: id, p_court: court, p_start: s0, p_end: e0, p_expected_price: price,

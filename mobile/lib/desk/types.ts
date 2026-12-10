@@ -128,3 +128,12 @@ export type Invitation = {
 
 /** Where a figure or a list came from: the real database, or the labelled synthetic sample. */
 export type Origin = "server" | "sample";
+
+/** desk_marks (draft 0143): a booking's arrival or no-show mark. */
+export type DeskMark = { booking_id: string; arrived_at: string | null; no_show_at: string | null; no_show_undo_until: string | null };
+
+/** club_find_bookings (draft 0142, paged 0143): one match; `total_matches` is the whole count, on every row. */
+export type FindRow = {
+  booking_id: string; court_id: string; court_name: string; start_at: string; end_at: string; status: string; source: string;
+  name: string | null; phone: string | null; upcoming: boolean; total_matches: number;
+};
