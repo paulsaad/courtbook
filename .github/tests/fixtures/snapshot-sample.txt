@@ -1,0 +1,186 @@
+data auth.identities (account columns)|d41d8cd98f00b204e9800998ecf8427e
+data auth.users (account columns)|d80cbe677a999a8f5ae6466b72f621b7
+data public.account_deletions|d41d8cd98f00b204e9800998ecf8427e
+data public.account_suspensions|d41d8cd98f00b204e9800998ecf8427e
+data public.admin_support_access|d41d8cd98f00b204e9800998ecf8427e
+data public.app_settings|9feee208fbf54baec743215a2e38ac9e
+data public.apple_tokens|d41d8cd98f00b204e9800998ecf8427e
+data public.availability_exceptions|d41d8cd98f00b204e9800998ecf8427e
+data public.availability_rules|d41d8cd98f00b204e9800998ecf8427e
+data public.block_series|d41d8cd98f00b204e9800998ecf8427e
+data public.blocked_terms|d41d8cd98f00b204e9800998ecf8427e
+data public.blocks|164baebd0c747043996cf71970bcc6eb
+data public.booking_confirmations|6ee547895b0b4764efbb0044479005dd
+data public.bookings|3975974c747e89807c16a42fdf561e5e
+data public.cash_sessions|d41d8cd98f00b204e9800998ecf8427e
+data public.club_access_log|d41d8cd98f00b204e9800998ecf8427e
+data public.club_date_hours|d41d8cd98f00b204e9800998ecf8427e
+data public.club_favourites|d41d8cd98f00b204e9800998ecf8427e
+data public.club_invitations|d41d8cd98f00b204e9800998ecf8427e
+data public.club_ledger|a69149e19c42577a9ac8b8ae18bdb535
+data public.club_media|d41d8cd98f00b204e9800998ecf8427e
+data public.club_ownership_transfers|d41d8cd98f00b204e9800998ecf8427e
+data public.club_payouts|d41d8cd98f00b204e9800998ecf8427e
+data public.club_staff|764704504250e69bd660afdeb113556a
+data public.club_weekly_hours|d41d8cd98f00b204e9800998ecf8427e
+data public.clubs|faf184e5d8252fe1a5be6508cd0eb3b0
+data public.coach_clubs|d41d8cd98f00b204e9800998ecf8427e
+data public.coaches|d41d8cd98f00b204e9800998ecf8427e
+data public.confirmation_baseline|d41d8cd98f00b204e9800998ecf8427e
+data public.confirmation_missed|d41d8cd98f00b204e9800998ecf8427e
+data public.confirmation_recovery_backoff|d41d8cd98f00b204e9800998ecf8427e
+data public.conversation_heads|d41d8cd98f00b204e9800998ecf8427e
+data public.conversation_reads|d41d8cd98f00b204e9800998ecf8427e
+data public.courts|c9f9013d73db7c626bc5bb6545629561
+data public.credit_packs|42031a363cea1119be9849811967b637
+data public.credit_transactions|d41d8cd98f00b204e9800998ecf8427e
+data public.deletion_worker|d41d8cd98f00b204e9800998ecf8427e
+data public.districts|04822ba46ecd03158990da0dbe366599
+data public.fee_charges|d41d8cd98f00b204e9800998ecf8427e
+data public.governorates|b43018306b353bd9e63b7aa859c16d79
+data public.match_hidden|d41d8cd98f00b204e9800998ecf8427e
+data public.match_messages|d41d8cd98f00b204e9800998ecf8427e
+data public.match_players|d41d8cd98f00b204e9800998ecf8427e
+data public.matches|d41d8cd98f00b204e9800998ecf8427e
+data public.media_orphans|d41d8cd98f00b204e9800998ecf8427e
+data public.moderation_log|d41d8cd98f00b204e9800998ecf8427e
+data public.notice_admin_actions|d41d8cd98f00b204e9800998ecf8427e
+data public.notice_failures|d41d8cd98f00b204e9800998ecf8427e
+data public.notice_outbox|d41d8cd98f00b204e9800998ecf8427e
+data public.notice_read_audit|d41d8cd98f00b204e9800998ecf8427e
+data public.notifications|a480275be0c1c5fb1cdf838297521f4b
+data public.payment_attempts|d41d8cd98f00b204e9800998ecf8427e
+data public.payment_reconciliation|d41d8cd98f00b204e9800998ecf8427e
+data public.payment_reconciliation_issues|d41d8cd98f00b204e9800998ecf8427e
+data public.payments|d41d8cd98f00b204e9800998ecf8427e
+data public.photo_decisions|d41d8cd98f00b204e9800998ecf8427e
+data public.photo_evidence|d41d8cd98f00b204e9800998ecf8427e
+data public.photo_moderators|d41d8cd98f00b204e9800998ecf8427e
+data public.photo_screening_day|d41d8cd98f00b204e9800998ecf8427e
+data public.platform_fault_cancellations|d41d8cd98f00b204e9800998ecf8427e
+data public.player_areas|d41d8cd98f00b204e9800998ecf8427e
+data public.player_blocks|d41d8cd98f00b204e9800998ecf8427e
+data public.player_levels|d41d8cd98f00b204e9800998ecf8427e
+data public.player_photo_declined|d41d8cd98f00b204e9800998ecf8427e
+data public.player_photo_epochs|d41d8cd98f00b204e9800998ecf8427e
+data public.player_photo_pending|d41d8cd98f00b204e9800998ecf8427e
+data public.player_photo_uploads|d41d8cd98f00b204e9800998ecf8427e
+data public.player_photos|d41d8cd98f00b204e9800998ecf8427e
+data public.player_prefs|d41d8cd98f00b204e9800998ecf8427e
+data public.price_rules|826f1c6df6410c78321f06b95bdb39ce
+data public.profiles|7773599d42716352408ac4d86d3cd30b
+data public.push_accounts|d41d8cd98f00b204e9800998ecf8427e
+data public.push_challenge_ledger|d41d8cd98f00b204e9800998ecf8427e
+data public.push_devices|d41d8cd98f00b204e9800998ecf8427e
+data public.push_events|101d572b25a72bb75b80fabc7e2e3be9
+data public.push_outbox|d41d8cd98f00b204e9800998ecf8427e
+data public.push_settings|d41d8cd98f00b204e9800998ecf8427e
+data public.push_token_challenges|d41d8cd98f00b204e9800998ecf8427e
+data public.reports|d41d8cd98f00b204e9800998ecf8427e
+data public.sports|811e84a4d8aec8c02973b71a62caf3dd
+data public.staff_book_requests|d41d8cd98f00b204e9800998ecf8427e
+data public.towns|122e9c378b480488b75068013990fff5
+data storage.buckets|34842f5f524b860fcb7b929a6a4bb845
+data storage.objects (records)|d41d8cd98f00b204e9800998ecf8427e
+inventory keys|4e52004b0080bb2f058e837c5f4eb3db
+inventory lines|182
+inventory public tables hashed|80
+inventory tables (public, auth, storage)|84
+objects public constraints|398
+objects public functions|664
+objects public tables|80
+other sequences (public)|dd033cd9565b47c9ca21622854c2f667
+other server major version|16
+rows auth.identities|0
+rows auth.users|46
+rows public.account_deletions|0
+rows public.account_suspensions|0
+rows public.admin_support_access|0
+rows public.app_settings|5
+rows public.apple_tokens|0
+rows public.availability_exceptions|0
+rows public.availability_rules|0
+rows public.block_series|0
+rows public.blocked_terms|0
+rows public.blocks|9
+rows public.booking_confirmations|1087
+rows public.bookings|2136
+rows public.cash_sessions|0
+rows public.club_access_log|0
+rows public.club_date_hours|0
+rows public.club_favourites|0
+rows public.club_invitations|0
+rows public.club_ledger|1089
+rows public.club_media|0
+rows public.club_ownership_transfers|0
+rows public.club_payouts|0
+rows public.club_staff|6
+rows public.club_weekly_hours|0
+rows public.clubs|4
+rows public.coach_clubs|0
+rows public.coaches|0
+rows public.confirmation_baseline|0
+rows public.confirmation_missed|0
+rows public.confirmation_recovery_backoff|0
+rows public.conversation_heads|0
+rows public.conversation_reads|0
+rows public.courts|14
+rows public.credit_packs|2
+rows public.credit_transactions|0
+rows public.deletion_worker|0
+rows public.districts|26
+rows public.fee_charges|0
+rows public.governorates|9
+rows public.match_hidden|0
+rows public.match_messages|0
+rows public.match_players|0
+rows public.matches|0
+rows public.media_orphans|0
+rows public.moderation_log|0
+rows public.notice_admin_actions|0
+rows public.notice_failures|0
+rows public.notice_outbox|0
+rows public.notice_read_audit|0
+rows public.notifications|1162
+rows public.payment_attempts|0
+rows public.payment_reconciliation|0
+rows public.payment_reconciliation_issues|0
+rows public.payments|0
+rows public.photo_decisions|0
+rows public.photo_evidence|0
+rows public.photo_moderators|0
+rows public.photo_screening_day|0
+rows public.platform_fault_cancellations|0
+rows public.player_areas|0
+rows public.player_blocks|0
+rows public.player_levels|0
+rows public.player_photo_declined|0
+rows public.player_photo_epochs|0
+rows public.player_photo_pending|0
+rows public.player_photo_uploads|0
+rows public.player_photos|0
+rows public.player_prefs|0
+rows public.price_rules|5
+rows public.profiles|46
+rows public.push_accounts|0
+rows public.push_challenge_ledger|0
+rows public.push_devices|0
+rows public.push_events|1162
+rows public.push_outbox|0
+rows public.push_settings|0
+rows public.push_token_challenges|0
+rows public.reports|0
+rows public.sports|9
+rows public.staff_book_requests|0
+rows public.towns|346
+rows storage.buckets|2
+rows storage.objects|0
+schema columns (public)|96e51a19c7369be86c2982824d189c06
+schema constraints (public)|b8e6cd8f2306ab081f7b8ba0713900c3
+security column grants (anon, authenticated, service_role)|62f6225978a7680a3bd18dc8e7c11ddf
+security function code, definer, search_path|1ba84fe1b79de338e26be40fbed840b2
+security function grants (anon, authenticated, service_role)|00305545eafbd02ce8c404c1825f9d99
+security policies (public, storage)|a35659b0f9cce00982e576f8f397d6fe
+security row-level security (public tables)|b834b2a979fa945233537ab86382b861
+security table grants (anon, authenticated, service_role)|e7be2ece3835c89e82ab49cd1a3d914f
+security triggers (public)|220fc940c50f084de675342b28101983

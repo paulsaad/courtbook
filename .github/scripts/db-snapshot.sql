@@ -9,6 +9,11 @@
 --            triggers
 --   schema   constraints, columns
 --   other    sequence positions, server major version
+--   inventory (#411 review, 10 Dec night) the snapshot describes itself, so a cut-short or incomplete output can never
+--            compare "equal" to another one cut short the same way: the number of tables counted, of public tables
+--            hashed, of lines, and a hash of every key, all computed from the catalogue in this same statement
+--   identity which database and which snapshot this was read from (compared for being DIFFERENT databases, and the
+--            source for being read at the backup's own exported snapshot): never compared for equality
 \set QUIET on
 set default_transaction_read_only = on;
 \pset tuples_only on
@@ -44,5 +49,24 @@ objects(k, v) as (
   union all select 'schema columns (public)', md5(string_agg(table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, ''), ',' order by table_name, column_name)) from information_schema.columns where table_schema = 'public'
   union all select 'other sequences (public)', coalesce(md5(string_agg(sequencename || ':' || coalesce(last_value, 0), ',' order by sequencename)), 'none') from pg_sequences where schemaname = 'public'
   union all select 'other server major version', (current_setting('server_version_num')::int / 10000)::text
+),
+-- every key above, then the inventory over exactly those keys (keys in byte order: collation "C")
+allk as (select * from measured union all select * from objects),
+inventory(k, v) as (
+  select 'inventory tables (public, auth, storage)', (select count(*)::text from pg_tables where schemaname in ('public', 'auth', 'storage'))
+  union all select 'inventory public tables hashed', (select count(*)::text from pg_tables where schemaname = 'public')
+  union all select 'inventory lines', (select count(*)::text from allk)
+  union all select 'inventory keys', (select md5(string_agg(k, ',' order by k collate "C")) from allk)
+),
+identity(k, v) as (
+  select 'identity database', (select system_identifier::text from pg_control_system()) || ':' || current_database() || ':'
+                              || (select oid::text from pg_database where datname = current_database())
+  union all select 'identity read', current_setting('transaction_isolation') || ':' || current_setting('transaction_read_only')
 )
-select k, v from (select * from measured union all select * from objects) x order by k;
+select k, v from (select * from allk union all select * from inventory union all select * from identity) x order by k collate "C";
+-- the exported snapshot this session was read at (ro-psql RO_SNAPSHOT), or none
+\if :{?RO_SNAPSHOT}
+select 'identity snapshot', :'RO_SNAPSHOT';
+\else
+select 'identity snapshot', 'none';
+\endif
