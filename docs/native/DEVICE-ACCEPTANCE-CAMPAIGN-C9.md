@@ -58,6 +58,26 @@ shown price; B6 cancelled; B7 a game created then cancelled.
 | B6 | Open the booking → Cancel → confirm | "Cancelled"; the time is free on Courts again | still booked |
 | B7 | Book again → Find players → post a game; open the club's games and the game chat; then cancel the game | The game appears under the club and has a chat; after cancelling it is gone from Find a game | the game stays listed |
 
+## Results recorded so far (Paul, reported 10 Dec evening; reconciled by Aux)
+
+Paul's report, as he gave it: both apps installed and working; **initial device acceptance 14 of 14 PASS**; **booking
+acceptance 6 of 7 PASS, staff calendar verification pending**; **B7 matchmaking acceptance 5 of 5 PASS**; no functional
+failure. His checklists are not numbered like this guide, so only what clearly maps is marked here; nothing untested is
+marked passed, and every mapping below is for Paul to confirm.
+
+| Rows | Status | Basis |
+|---|---|---|
+| I1, I2 (A17 and iP) | PASS (both phones) | "both apps installed and working" and the initial acceptance; Android #21 and iOS #23 installed (build commit b4a7498d) |
+| B1–B4, B6 | PASS | booking acceptance 6 of 7 |
+| B5 | **PENDING** | needs the website's staff calendar check ("the booking appears once in both"): not yet done |
+| B7 | PASS | matchmaking 5 of 5 |
+| B2 (push question, Pay button) | PASS, to confirm | not named separately in the report; covered only if it was part of the 14 |
+| L1–L4 | NOT RUN | waits for step 3 (S1 phrase), not authorized |
+| S1–S15 | NOT RUN | waits for the fixture load (step 5), not authorized |
+
+Open: which 14 rows the initial acceptance covered (if it included rows outside I1–I2/B1–B7, list them and they are
+recorded as passed); evidence files for B1–B7 in the shared folder; B5 on the website.
+
 ## Stage 3: legacy booking closure L1–L4 (after step 3; Main closes the doors)
 
 | Row | Phone | Do | Expected | Database | Fail if |
