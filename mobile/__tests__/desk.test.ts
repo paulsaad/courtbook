@@ -192,11 +192,12 @@ describe("sample club (labelled synthetic stand-in): behaves like the server whe
     if (rows.kind !== "ok") throw new Error("money");
     const owing = rows.value.find((r) => r.outstanding_cents >= 2000)!;
     const o = owing.outstanding_cents;
-    const a = await src.recordPayment(owing.booking_id, 1000, "card", "m1", o);
-    const b = await src.recordPayment(owing.booking_id, 1000, "card", "m1", o);          // replay: before the balance check
-    const c = await src.recordPayment(owing.booking_id, 1500, "card", "m1", o);
-    const stale = await src.recordPayment(owing.booking_id, 500, "card", "m3", o);      // the balance moved since
-    const e = await src.recordPayment(owing.booking_id, o, "card", "m2", o - 1000);
+    const r0 = owing.ledger_rev;
+    const a = await src.recordPayment(owing.booking_id, 1000, "card", "m1", o, r0);
+    const b = await src.recordPayment(owing.booking_id, 1000, "card", "m1", o, r0);          // replay: before the balance check
+    const c = await src.recordPayment(owing.booking_id, 1500, "card", "m1", o, r0);
+    const stale = await src.recordPayment(owing.booking_id, 500, "card", "m3", o, r0);      // the balance moved since
+    const e = await src.recordPayment(owing.booking_id, o, "card", "m2", o - 1000, r0 + 1);
     const row = (x: unknown) => (x as { data: { entry_id: number; replayed: boolean }[] }).data[0];
     expect(row(a).replayed).toBe(false);
     expect(row(b)).toEqual({ ...row(a), replayed: true });
@@ -211,9 +212,9 @@ describe("sample club (labelled synthetic stand-in): behaves like the server whe
     const rows = await src.moneyDay(SAMPLE_CLUBS.busy, today);
     if (rows.kind !== "ok") throw new Error("money");
     const owing = rows.value.find((r) => r.outstanding_cents > 0)!;
-    expect((await src.recordPayment(owing.booking_id, 100, "cash", "m9", owing.outstanding_cents)).error?.message).toBe("no_open_session");
+    expect((await src.recordPayment(owing.booking_id, 100, "cash", "m9", owing.outstanding_cents, owing.ledger_rev)).error?.message).toBe("no_open_session");
     expect((await src.openCash(SAMPLE_CLUBS.busy, 5000)).kind).toBe("ok");
-    expect((await src.recordPayment(owing.booking_id, 100, "cash", "m9", owing.outstanding_cents)).data).toBeTruthy();
+    expect((await src.recordPayment(owing.booking_id, 100, "cash", "m9", owing.outstanding_cents, owing.ledger_rev)).data).toBeTruthy();
   });
   it("reports: managers are refused money beyond the server's window; reception gets no reports", async () => {
     const src = sampleSource({ now: () => now });
@@ -260,10 +261,10 @@ describe("server source: the website's functions, and 'not available' (never inv
     expect((await src.moneyDay("c", "2026-12-10")).kind).toBe("unavailable");
     expect((await src.usage("c", "2026-12-04", "2026-12-10")).kind).toBe("error");
   });
-  it("record_reception_payment: Main's five-argument call (club from the booking; the balance the screen showed)", async () => {
+  it("record_reception_payment: Main's six-argument call (club from the booking; the balance and ledger revision the screen showed)", async () => {
     const calls: unknown[] = [];
-    await serverSource(fake({ record_reception_payment: { data: [{ entry_id: 7, outstanding_cents: 0, replayed: false }] } }, calls)).recordPayment("b1", 4800, "cash", "req-9", 4800);
-    expect(calls).toEqual([["record_reception_payment", { p_booking: "b1", p_amount_cents: 4800, p_method: "cash", p_request: "req-9", p_seen_outstanding_cents: 4800 }]]);
+    await serverSource(fake({ record_reception_payment: { data: [{ entry_id: 7, outstanding_cents: 0, replayed: false }] } }, calls)).recordPayment("b1", 4800, "cash", "req-9", 4800, 3);
+    expect(calls).toEqual([["record_reception_payment", { p_booking: "b1", p_amount_cents: 4800, p_method: "cash", p_request: "req-9", p_seen_outstanding_cents: 4800, p_seen_ledger_rev: 3 }]]);
   });
   it("the drawer, period report and team calls use Main's names and parameters", async () => {
     const calls: unknown[] = [];

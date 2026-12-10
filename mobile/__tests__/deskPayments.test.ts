@@ -20,7 +20,8 @@ class Server {
   role = true;
   sends = 0;
   outstanding = (b: string) => this.owed[b] - this.ledger.filter((l) => l.booking === b).reduce((n, l) => n + l.cents, 0);
-  send: Send = async (booking, cents, method, request, seen): Promise<RawAnswer> => {
+  rev = (b: string) => this.ledger.filter((l) => l.booking === b).length;   // club_money_day.ledger_rev
+  send: Send = async (booking, cents, method, request, seen, rev): Promise<RawAnswer> => {
     this.sends++;
     if (this.down > 0) { this.down--; return { networkLost: true, error: { message: "TypeError: Network request failed" } }; }
     const answer = (r: RawAnswer): RawAnswer => (this.lose > 0 ? (this.lose--, { networkLost: true, error: { message: "TypeError: Network request failed" } }) : r);
@@ -30,7 +31,8 @@ class Server {
       if (prior.booking !== booking || prior.cents !== cents || prior.method !== method || prior.by !== this.me) return answer({ error: { message: "request_conflict" } });
       return answer({ data: [{ entry_id: prior.id, outstanding_cents: this.outstanding(booking), replayed: true }] });
     }
-    if (seen !== this.outstanding(booking)) return answer({ error: { message: "payment_changed_elsewhere" } });   // Main 10 Dec, after the replay
+    if (rev == null) return answer({ error: { message: "seen_required" } });
+    if (seen !== this.outstanding(booking) || rev !== this.rev(booking)) return answer({ error: { message: "payment_changed_elsewhere" } });   // Main 10 Dec, after the replay
     if (cents > this.outstanding(booking)) return answer({ error: { message: "more_than_owed" } });
     const id = 100 + this.ledger.length;
     this.ledger.push({ id, request, booking, cents, method, by: this.me });
@@ -46,7 +48,7 @@ const A = deskScope("acct-A", "club-1"), B = deskScope("acct-B", "club-1"), A2 =
 describe("desk payments: a lost answer never becomes a second payment", () => {
   it("committed but answer lost → pending; checking with the same id replays; ONE ledger row", async () => {
     const { kv } = store(); const s = new Server(); s.lose = 1;
-    const first = await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1") }, "draft-1", s.send);
+    const first = await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1"), rev: s.rev("b1") }, "draft-1", s.send);
     expect(first.kind).toBe("uncertain");
     const p = await pendingFor(kv, A, "b1");
     expect(p).toMatchObject({ id: "draft-1", booking: "b1", cents: 4800, method: "cash", tries: 1 });
@@ -58,7 +60,7 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
 
   it("never reached the database → checking records it now, once", async () => {
     const { kv } = store(); const s = new Server(); s.down = 1;
-    expect((await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "card", seen: s.outstanding("b1") }, "d1", s.send)).kind).toBe("uncertain");
+    expect((await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "card", seen: s.outstanding("b1"), rev: s.rev("b1") }, "d1", s.send)).kind).toBe("uncertain");
     const o = await checkPending(kv, A, (await pendingFor(kv, A, "b1"))!, s.send);
     expect(o).toMatchObject({ kind: "recorded", replayed: false, outstanding_cents: 2800 });
     expect(s.ledger).toHaveLength(1);
@@ -66,18 +68,18 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
 
   it("app killed after sending: the id is already in secure storage, so a restart (new screen, new draft id) cannot pay twice", async () => {
     const { kv, m } = store(); const s = new Server(); s.lose = 1;
-    await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1") }, "draft-before-kill", s.send);
+    await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1"), rev: s.rev("b1") }, "draft-before-kill", s.send);
     const persisted = new Map(m);                       // what survives the process
     const after: RawKV = { async get(k) { return persisted.get(k) ?? null; }, async set(k, v) { persisted.set(k, v); }, async del(k) { persisted.delete(k); } };
     // the reopened sheet makes a NEW draft id; the same payment again must reuse the stored id, not the new one
-    const o = await recordPayment(after, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1") }, "draft-after-restart", s.send);
+    const o = await recordPayment(after, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1"), rev: s.rev("b1") }, "draft-after-restart", s.send);
     expect(o).toMatchObject({ kind: "recorded", replayed: true });
     expect(s.ledger.map((l) => l.request)).toEqual(["draft-before-kill"]);
   });
 
   it("navigating away and back: the sheet is gone, the pending payment is not", async () => {
     const { kv } = store(); const s = new Server(); s.lose = 1;
-    await recordPayment(kv, A, { booking: "b1", cents: 1000, method: "card", seen: s.outstanding("b1") }, "sheet-1", s.send);
+    await recordPayment(kv, A, { booking: "b1", cents: 1000, method: "card", seen: s.outstanding("b1"), rev: s.rev("b1") }, "sheet-1", s.send);
     // a new sheet instance (new draft) for the same booking sees it before anything is sent
     expect(await pendingFor(kv, A, "b1")).toMatchObject({ id: "sheet-1" });
     expect(s.sends).toBe(1);
@@ -85,37 +87,37 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
 
   it("changed details while unresolved → blocked, nothing sent; only the original can resolve it", async () => {
     const { kv } = store(); const s = new Server(); s.lose = 1;
-    await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1") }, "d1", s.send);
+    await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1"), rev: s.rev("b1") }, "d1", s.send);
     const sends = s.sends;
     for (const d of [{ cents: 4000, method: "cash" as const }, { cents: 4800, method: "card" as const }]) {
-      const o = await recordPayment(kv, A, { booking: "b1", seen: 4800, ...d }, "d2", s.send);
+      const o = await recordPayment(kv, A, { booking: "b1", seen: 4800, rev: 1, ...d }, "d2", s.send);
       expect(o.kind).toBe("blocked");
       expect(o.kind === "blocked" && o.pending.id).toBe("d1");
     }
     expect(s.sends).toBe(sends);
     // a different booking is not blocked
-    expect((await recordPayment(kv, A, { booking: "b2", cents: 3000, method: "card", seen: s.outstanding("b2") }, "d3", s.send)).kind).toBe("recorded");
+    expect((await recordPayment(kv, A, { booking: "b2", cents: 3000, method: "card", seen: s.outstanding("b2"), rev: s.rev("b2") }, "d3", s.send)).kind).toBe("recorded");
   });
 
   it("partial payments: each settled payment is its own request; a retry of the first never adds to the second", async () => {
     const { kv } = store(); const s = new Server();
-    const a = await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "cash", seen: s.outstanding("b1") }, "p1", s.send);
-    const a2 = await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "cash", seen: s.outstanding("b1") }, "p1", s.send);   // double tap, same sheet id
+    const a = await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "cash", seen: s.outstanding("b1"), rev: s.rev("b1") }, "p1", s.send);
+    const a2 = await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "cash", seen: s.outstanding("b1"), rev: s.rev("b1") }, "p1", s.send);   // double tap, same sheet id
     expect(a).toMatchObject({ kind: "recorded", replayed: false, outstanding_cents: 2800 });
     expect(a2).toMatchObject({ kind: "recorded", replayed: true, outstanding_cents: 2800 });
-    const b = await recordPayment(kv, A, { booking: "b1", cents: 2800, method: "card", seen: s.outstanding("b1") }, "p2", s.send);       // the sheet made a new id after p1
+    const b = await recordPayment(kv, A, { booking: "b1", cents: 2800, method: "card", seen: s.outstanding("b1"), rev: s.rev("b1") }, "p2", s.send);       // the sheet made a new id after p1
     expect(b).toMatchObject({ kind: "recorded", outstanding_cents: 0 });
     expect(s.ledger.map((l) => l.cents)).toEqual([2000, 2800]);
     // more than what is left is refused, and that refusal is final (nothing pending)
-    expect(await recordPayment(kv, A, { booking: "b1", cents: 100, method: "card", seen: s.outstanding("b1") }, "p3", s.send)).toMatchObject({ kind: "refused", code: "more_than_owed" });
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 100, method: "card", seen: s.outstanding("b1"), rev: s.rev("b1") }, "p3", s.send)).toMatchObject({ kind: "refused", code: "more_than_owed" });
     expect(await list(kv, A)).toEqual([]);
   });
 
   it("Main 10 Dec: a late Check after ANOTHER desk took the same money is refused (payment_changed_elsewhere), nothing added", async () => {
     const { kv } = store(); const s = new Server(); s.down = 1;
-    await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "card", seen: 4800 }, "a1", s.send);   // never arrived
+    await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "card", seen: 4800, rev: 0 }, "a1", s.send);   // never arrived
     s.me = "acct-B";
-    expect((await recordPayment(kv, B, { booking: "b1", cents: 2000, method: "card", seen: 4800 }, "b1-req", s.send)).kind).toBe("recorded");
+    expect((await recordPayment(kv, B, { booking: "b1", cents: 2000, method: "card", seen: 4800, rev: 0 }, "b1-req", s.send)).kind).toBe("recorded");
     s.me = "acct-A";
     const late = await checkPending(kv, A, (await pendingFor(kv, A, "b1"))!, s.send);
     expect(late).toMatchObject({ kind: "refused", code: "payment_changed_elsewhere" });
@@ -125,25 +127,25 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
 
   it("…but a Check of a payment that DID land still replays, whatever the balance is now", async () => {
     const { kv } = store(); const s = new Server(); s.lose = 1;
-    await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "card", seen: 4800 }, "a1", s.send);   // landed, answer lost
+    await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "card", seen: 4800, rev: 0 }, "a1", s.send);   // landed, answer lost
     expect(await checkPending(kv, A, (await pendingFor(kv, A, "b1"))!, s.send)).toMatchObject({ kind: "recorded", replayed: true });
     expect(s.ledger).toHaveLength(1);
   });
 
   it("two taps at once: both go out under one id; the database records once", async () => {
     const { kv } = store(); const s = new Server();
-    const [x, y] = await Promise.all([1, 2].map(() => recordPayment(kv, A, { booking: "b1", cents: 4800, method: "card", seen: s.outstanding("b1") }, "same-sheet", s.send)));
+    const [x, y] = await Promise.all([1, 2].map(() => recordPayment(kv, A, { booking: "b1", cents: 4800, method: "card", seen: s.outstanding("b1"), rev: s.rev("b1") }, "same-sheet", s.send)));
     expect([x.kind, y.kind]).toEqual(["recorded", "recorded"]);
     expect(s.ledger).toHaveLength(1);
   });
 
   it("account switching: another account never sees or resends it; the first account gets it back", async () => {
     const { kv } = store(); const s = new Server(); s.lose = 1;
-    await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1") }, "a-1", s.send);
+    await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1"), rev: s.rev("b1") }, "a-1", s.send);
     expect(await list(kv, B)).toEqual([]);
     expect(await list(kv, A2)).toEqual([]);                    // same account, other club
     s.me = "acct-B";
-    const other = await recordPayment(kv, B, { booking: "b2", cents: 1000, method: "card", seen: s.outstanding("b2") }, "b-1", s.send);
+    const other = await recordPayment(kv, B, { booking: "b2", cents: 1000, method: "card", seen: s.outstanding("b2"), rev: s.rev("b2") }, "b-1", s.send);
     expect(other.kind).toBe("recorded");
     s.me = "acct-A";
     expect(await list(kv, A)).toHaveLength(1);
@@ -153,7 +155,7 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
 
   it("access lost after an attempt: 'forbidden' on the check does NOT prove nothing was recorded → stays pending", async () => {
     const { kv } = store(); const s = new Server(); s.lose = 1;
-    await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1") }, "d1", s.send);
+    await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1"), rev: s.rev("b1") }, "d1", s.send);
     s.role = false;
     const o = await checkPending(kv, A, (await pendingFor(kv, A, "b1"))!, s.send);
     expect(o.kind).toBe("uncertain");
@@ -162,7 +164,7 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
 
   it("'forbidden' on a FIRST send is a final refusal (nothing pending)", async () => {
     const { kv } = store(); const s = new Server(); s.role = false;
-    expect(await recordPayment(kv, A, { booking: "b1", cents: 100, method: "card", seen: s.outstanding("b1") }, "d1", s.send)).toMatchObject({ kind: "refused", code: "forbidden" });
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 100, method: "card", seen: s.outstanding("b1"), rev: s.rev("b1") }, "d1", s.send)).toMatchObject({ kind: "refused", code: "forbidden" });
     expect(await list(kv, A)).toEqual([]);
   });
 
@@ -170,15 +172,15 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
     const { kv } = store();
     let seen: unknown = null;
     const hang: Send = async () => { seen = await pendingFor(kv, A, "b1"); throw new Error("Network request failed"); };
-    expect((await recordPayment(kv, A, { booking: "b1", cents: 500, method: "card", seen: 4800 }, "d1", hang)).kind).toBe("uncertain");
+    expect((await recordPayment(kv, A, { booking: "b1", cents: 500, method: "card", seen: 4800, rev: 0 }, "d1", hang)).kind).toBe("uncertain");
     expect(seen).toMatchObject({ id: "d1", tries: 1 });
   });
 
-  it("stores no personal data: request id, booking id, cents, method, the balance seen, time and attempts only", async () => {
+  it("stores no personal data: request id, booking id, cents, method, the balance and ledger revision seen, time and attempts only", async () => {
     const { kv, m } = store(); const s = new Server(); s.lose = 1;
-    await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1") }, "d1", s.send, 1_700_000_000_000);
+    await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: s.outstanding("b1"), rev: s.rev("b1") }, "d1", s.send, 1_700_000_000_000);
     const parts = [...m.entries()].filter(([k]) => /\.[ab]\.\d+$/.test(k)).map(([, v]) => v).join("");
-    expect(JSON.parse(parts)).toEqual([{ id: "d1", booking: "b1", cents: 4800, method: "cash", seen: 4800, at: 1_700_000_000_000, tries: 1 }]);
+    expect(JSON.parse(parts)).toEqual([{ id: "d1", booking: "b1", cents: 4800, method: "cash", seen: 4800, rev: 0, at: 1_700_000_000_000, tries: 1 }]);
   });
 });
 
@@ -238,7 +240,7 @@ class FaultyKV implements RawKV {
   async del(k: string) { if (this.failSet) throw new Error("keystore full"); if (this.writes++ >= this.killAfter) throw new Error("killed"); this.m.delete(k); }
 }
 const KEY = `matchslot.desk.payments.${A}`;
-const one = { booking: "b1", cents: 4800, method: "cash" as const, seen: 4800 };
+const one = { booking: "b1", cents: 4800, method: "cash" as const, seen: 4800, rev: 0 };
 
 describe("payment records fail closed", () => {
   it("a storage exception on read → 'storage', nothing sent", async () => {
@@ -263,10 +265,10 @@ describe("payment records fail closed", () => {
   ])("%s in the newest record → unreadable; the older slot is NOT used instead", async (_n, damage) => {
     const kv = new FaultyKV(); const s = new Server(); s.lose = 1;
     await recordPayment(kv, A, one, "d1", s.send);                          // generation 1: the pending payment
-    await recordPayment(kv, A, { booking: "b2", cents: 100, method: "card", seen: s.outstanding("b2") }, "d2", s.send);   // generation 2 (both pending lists)
+    await recordPayment(kv, A, { booking: "b2", cents: 100, method: "card", seen: s.outstanding("b2"), rev: s.rev("b2") }, "d2", s.send);   // generation 2 (both pending lists)
     damage(kv);
     expect(await pendingPayments(kv, A)).toMatchObject({ kind: "unreadable" });
-    expect(await recordPayment(kv, A, { booking: "b2", cents: 3000, method: "card", seen: s.outstanding("b2") }, "d3", s.send)).toMatchObject({ kind: "storage" });
+    expect(await recordPayment(kv, A, { booking: "b2", cents: 3000, method: "card", seen: s.outstanding("b2"), rev: s.rev("b2") }, "d3", s.send)).toMatchObject({ kind: "storage" });
   });
 
   it.each([
@@ -286,7 +288,7 @@ describe("payment records fail closed", () => {
       const kv = new FaultyKV(); const s = new Server(); s.lose = 1;
       await recordPayment(kv, A, one, "d1", s.send);                 // committed record: b1 pending
       kv.killAfter = kv.writes + k;                                   // the next write stops after k storage operations
-      const o = await recordPayment(kv, A, { booking: "b2", cents: 3000, method: "card", seen: s.outstanding("b2") }, "d2", s.send);
+      const o = await recordPayment(kv, A, { booking: "b2", cents: 3000, method: "card", seen: s.outstanding("b2"), rev: s.rev("b2") }, "d2", s.send);
       kv.killAfter = Infinity;
       const st = await pendingPayments(kv, A);
       expect(st.kind).toBe("ok");
@@ -312,12 +314,12 @@ describe("payment records fail closed", () => {
   it("review 10 Dec BLOCKER: the NEWEST committed header disappears → unreadable, never the older generation", async () => {
     const kv = new FaultyKV(); const s = new Server(); s.lose = 2;
     await recordPayment(kv, A, one, "d1", s.send);                                                   // gen 1: b1
-    await recordPayment(kv, A, { booking: "b2", cents: 100, method: "card", seen: s.outstanding("b2") }, "d2", s.send);         // gen 2: b1 + b2
+    await recordPayment(kv, A, { booking: "b2", cents: 100, method: "card", seen: s.outstanding("b2"), rev: s.rev("b2") }, "d2", s.send);         // gen 2: b1 + b2
     const heads = [...kv.m.entries()].filter(([k]) => k.endsWith(".h")).map(([k, v]) => [k, JSON.parse(v).g] as const);
     const newest = heads.sort((x, y) => y[1] - x[1])[0][0];
     kv.m.delete(newest);                                                                           // the header, not its contents
     expect(await pendingPayments(kv, A)).toMatchObject({ kind: "unreadable" });
-    expect(await recordPayment(kv, A, { booking: "b2", cents: 3000, method: "card", seen: s.outstanding("b2") }, "d3", s.send)).toMatchObject({ kind: "storage" });
+    expect(await recordPayment(kv, A, { booking: "b2", cents: 3000, method: "card", seen: s.outstanding("b2"), rev: s.rev("b2") }, "d3", s.send)).toMatchObject({ kind: "storage" });
   });
 
   it("the generation marker disappears while headers remain → unreadable", async () => {
@@ -336,7 +338,7 @@ describe("payment records fail closed", () => {
 
   it("an emptied record is a written generation, not 'absent': deleting its header is detected", async () => {
     const kv = new FaultyKV(); const s = new Server();
-    await recordPayment(kv, A, { booking: "b2", cents: 100, method: "card", seen: s.outstanding("b2") }, "d1", s.send);   // recorded → settled → empty generation
+    await recordPayment(kv, A, { booking: "b2", cents: 100, method: "card", seen: s.outstanding("b2"), rev: s.rev("b2") }, "d1", s.send);   // recorded → settled → empty generation
     expect(await pendingPayments(kv, A)).toEqual({ kind: "ok", list: [] });
     const before = await durableRead(kv, KEY);
     expect(before).toEqual({ kind: "ok", value: null });
@@ -348,5 +350,33 @@ describe("payment records fail closed", () => {
     expect((await pendingPayments(kv, A)).kind).toBe("unreadable");
     await clearDamagedRecords(kv, A);
     expect(await pendingPayments(kv, A)).toEqual({ kind: "ok", list: [] });
+  });
+});
+
+describe("p_seen_ledger_rev (Main 10 Dec, #397: the six-argument payment call)", () => {
+  it("a different history with the same amount (a payment and its void) is refused: nothing recorded", async () => {
+    const { kv } = store(); const s = new Server();
+    const shownRev = s.rev("b1");                     // the screen showed 4800 owed, revision 0
+    s.ledger.push({ id: 1, request: "other", booking: "b1", cents: 1000, method: "cash", by: "acct-B" });
+    s.ledger.push({ id: 2, request: "void", booking: "b1", cents: -1000, method: "cash", by: "acct-B" });   // voided: still 4800 owed
+    expect(s.outstanding("b1")).toBe(4800);
+    const o = await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: 4800, rev: shownRev }, "d1", s.send);
+    expect(o).toMatchObject({ kind: "refused", code: "payment_changed_elsewhere" });
+    expect(s.ledger.filter((l) => l.request === "d1")).toHaveLength(0);
+    expect(await list(kv, A)).toEqual([]);
+  });
+  it("a NEW payment without the revision is refused on the phone; nothing stored or sent", async () => {
+    const { kv, m } = store(); const s = new Server();
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: 4800 }, "d1", s.send)).toMatchObject({ kind: "refused", code: "seen_required" });
+    expect(s.sends).toBe(0); expect(m.size).toBe(0);
+  });
+  it("a record saved before the revision existed is re-checked with null: a landed payment replays, an unlanded one is refused (never recorded anew)", async () => {
+    const landed = store(); const s = new Server();
+    s.ledger.push({ id: 7, request: "old-1", booking: "b1", cents: 4800, method: "cash", by: "acct-A" });
+    const oldRecord = { id: "old-1", booking: "b1", cents: 4800, method: "cash" as const, seen: 4800, at: 1, tries: 1 };
+    expect(await checkPending(landed.kv, A, oldRecord, s.send)).toMatchObject({ kind: "recorded", replayed: true });
+    const lost = store(); const s2 = new Server();
+    expect(await checkPending(lost.kv, A, { ...oldRecord, id: "old-2" }, s2.send)).toMatchObject({ kind: "refused", code: "seen_required" });
+    expect(s2.ledger).toHaveLength(0);
   });
 });

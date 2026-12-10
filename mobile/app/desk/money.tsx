@@ -182,7 +182,7 @@ function PendingLine({ p, row, tz, scope, onChanged }: { p: PendingPayment; row?
   const check = async () => {
     if (inflight.current) return;
     inflight.current = true; setBusy(true);
-    try { setSaid(outcomeText(await checkPending(paymentKV, scope, p, (b, c, m, id, seen) => d.source.recordPayment(b, c, m, id, seen)), p.cents, p.method)); onChanged(); }
+    try { setSaid(outcomeText(await checkPending(paymentKV, scope, p, (b, c, m, id, seen, rev) => d.source.recordPayment(b, c, m, id, seen, rev)), p.cents, p.method)); onChanged(); }
     finally { inflight.current = false; setBusy(false); }
   };
   return (
@@ -207,7 +207,7 @@ function PaySheet({ row, pending, blocked, tz, scope, onClose, onChanged }: { ro
   const [checked, setChecked] = useState(false);      // a Check ran and still could not confirm
   const inflight = useRef(false);
   const cents = parseCents(amount);
-  const send = (booking: string, c: number, m: Method, id: string, seen: number) => d.source.recordPayment(booking, c, m, id, seen);
+  const send = (booking: string, c: number, m: Method, id: string, seen: number, rev: number | null) => d.source.recordPayment(booking, c, m, id, seen, rev);
 
   const run = async (work: () => Promise<PaymentOutcome>, c: number, m: Method, isCheck = false) => {
     if (inflight.current) return;
@@ -259,7 +259,7 @@ function PaySheet({ row, pending, blocked, tz, scope, onClose, onChanged }: { ro
           {amount && cents === null ? <Text variant="caption" style={{ color: color.danger }}>Enter dollars and cents, e.g. 40 or 40.50.</Text> : null}
           <Text variant="caption">{method === "card" ? "Take the card on the club's own machine first. MatchSlot never charges a card." : "Cash goes into your open drawer."}</Text>
           <Button label={cents ? `Record ${usd(cents)} ${method}` : "Record"} disabled={!cents} busy={busy} testID="money-record"
-            onPress={() => cents && void run(() => recordPayment(paymentKV, scope, { booking: row.booking_id, cents, method, seen: row.outstanding_cents }, draft, send), cents, method)} />
+            onPress={() => cents && void run(() => recordPayment(paymentKV, scope, { booking: row.booking_id, cents, method, seen: row.outstanding_cents, rev: row.ledger_rev }, draft, send), cents, method)} />
         </>
       )}
     </Card>

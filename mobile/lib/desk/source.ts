@@ -47,7 +47,7 @@ export interface DeskSource {
   closeCash(sessionId: string, countedCents: number, note: string): Promise<Read<number>>;
   /** record_reception_payment(p_booking, p_amount_cents, p_method, p_request): the club comes from the booking.
    *  The raw answer goes to payments.ts, which alone decides recorded / refused / uncertain. */
-  recordPayment(bookingId: string, cents: number, method: Method, requestId: string, seenOutstandingCents: number): Promise<RawAnswer>;
+  recordPayment(bookingId: string, cents: number, method: Method, requestId: string, seenOutstandingCents: number, seenLedgerRev: number | null): Promise<RawAnswer>;
   /** club_period_totals (Main 10 Dec): the server's sums of club_period_report over the same days. */
   periodTotals(clubId: string, from: string, to: string): Promise<Read<PeriodTotals | null>>;
   /** club_customers: people who booked at THIS club, searched by the server (name or phone). */
@@ -161,9 +161,10 @@ export function serverSource(db: RpcClient): DeskSource {
     cashSession: (clubId) => call("my_cash_session", () => db.rpc("my_cash_session", { p_club: clubId }), (d) => rows<CashSession>(d)[0] ?? null),
     openCash: (clubId, cents) => call("open_cash_session", () => db.rpc("open_cash_session", { p_club: clubId, p_float_cents: cents }), (d) => String(d)),
     closeCash: (session, counted, note) => call("close_cash_session", () => db.rpc("close_cash_session", { p_session: session, p_counted_cents: counted, p_note: note }), (d) => Number(d)),
-    async recordPayment(booking, cents, method, id, seen) {
+    async recordPayment(booking, cents, method, id, seen, rev) {
       try {
-        const { data, error } = await db.rpc("record_reception_payment", { p_booking: booking, p_amount_cents: cents, p_method: method, p_request: id, p_seen_outstanding_cents: seen });
+        const { data, error } = await db.rpc("record_reception_payment", { p_booking: booking, p_amount_cents: cents, p_method: method, p_request: id,
+          p_seen_outstanding_cents: seen, p_seen_ledger_rev: rev });
         return { data, error, networkLost: !!error && lost(error) };
       } catch (e) {
         return { networkLost: true, error: { message: msg(e) } };

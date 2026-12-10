@@ -224,7 +224,8 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
     const court = Object.values(s.clubs).flatMap((c) => c.courts).find((k) => k.id === b.court_id);
     return { booking_id: b.id, court: court?.name ?? "", start_at: b.start_at, end_at: b.end_at, status: b.status, source: b.source === "desk" ? "staff" : b.source,
       customer: b.guest_name ?? (b.player_id ? "App player" : null), phone: b.guest_phone, played: Date.parse(b.end_at) <= now().getTime(),
-      price_cents: price, due_cents: due, paid_cents: paid, refunded_cents: 0, outstanding_cents: Math.max(due - paid, 0), refund_due_cents: 0, paid_online: false };
+      price_cents: price, due_cents: due, paid_cents: paid, refunded_cents: 0, outstanding_cents: Math.max(due - paid, 0), refund_due_cents: 0, paid_online: false,
+      ledger_rev: s.ledger.filter((l) => l.booking_id === b.id).length };
   };
   const courtClub = (court: string) => Object.values(s.clubs).find((c) => c.courts.some((k) => k.id === court))?.club;
   const overlaps = (court: string, a: number, b: number, skip?: string) =>
@@ -443,7 +444,7 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       const t = Object.fromEntries(cols.map((k) => [k, r.value.reduce((n, x) => n + Number(x[k]), 0)]));   // the sample stands in for the server here
       return ok({ ...(t as Omit<PeriodRow, "day">), from_day: from, to_day: to, days: r.value.length });
     },
-    async recordPayment(booking, cents, method, request, seen): Promise<RawAnswer> {
+    async recordPayment(booking, cents, method, request, seen, rev): Promise<RawAnswer> {
       await new Promise((r) => setTimeout(r, 200));
       // screenshots and reviews of the "answer lost" state: the web sample reads a one-shot flag (sample data only, never a server)
       const g = globalThis as { __deskSampleLoseNext?: number };
@@ -461,8 +462,9 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       if (!Number.isInteger(cents) || cents <= 0) return refuse("bad_amount");
       if (method !== "cash" && method !== "card") return refuse("bad_method");
       const b = s.bookings.find((x) => x.id === booking)!;
-      if (!Number.isInteger(seen)) return refuse("seen_required");
-      if (money(b).outstanding_cents !== seen) return refuse("payment_changed_elsewhere");
+      // as Main's 0141 (10 Dec): both the balance and the ledger revision the screen showed, checked after a replay
+      if (!Number.isInteger(seen) || !Number.isInteger(rev)) return refuse("seen_required");
+      if (money(b).outstanding_cents !== seen || s.ledger.filter((l) => l.booking_id === booking).length !== rev) return refuse("payment_changed_elsewhere");
       if (cents > money(b).outstanding_cents) return refuse("more_than_owed");
       const drawer = s.sessions.find((k) => k.club_id === club && k.by === me && !k.closed);
       if (method === "cash" && !drawer) return refuse("no_open_session");

@@ -103,6 +103,7 @@ export type MoneyRow = {
   customer: string | null; phone: string | null; played: boolean;
   price_cents: number; due_cents: number; paid_cents: number; refunded_cents: number; outstanding_cents: number; refund_due_cents: number;
   paid_online: boolean;
+  ledger_rev: number;   // the booking's ledger revision (count of its entries); sent back as p_seen_ledger_rev
 };
 
 /** my_cash_session (draft 0142): the caller's own open drawer at this club, or none. */

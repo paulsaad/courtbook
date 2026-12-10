@@ -39,9 +39,13 @@ import type { Method } from "./types";
  * website took money — the database refuses it (payment_changed_elsewhere) and nothing is written; a replay of a request
  * that already landed is answered before that check. The phone's own lock is still only this phone's.
  */
-/** `seen`: what the booking still owed on the screen when the payment was taken (Main 10 Dec, p_seen_outstanding_cents).
- *  It travels unchanged with every send of that request, so a late Check after another desk took money is refused. */
-export type PaymentDetails = { booking: string; cents: number; method: Method; seen: number };
+/** `seen`: what the booking still owed on the screen when the payment was taken (Main 10 Dec, p_seen_outstanding_cents);
+ *  `rev`: the booking's ledger revision on that screen (club_money_day.ledger_rev → p_seen_ledger_rev, Main 10 Dec
+ *  #397: it catches a different history with the same amount, e.g. a payment and its void). Both travel unchanged with
+ *  every send of that request, so a late Check after another desk took money is refused. A record saved before `rev`
+ *  existed has none: it is re-sent with null, and the database answers a replay or refuses (seen_required), never
+ *  records anew. */
+export type PaymentDetails = { booking: string; cents: number; method: Method; seen: number; rev?: number | null };
 export type PendingPayment = PaymentDetails & { id: string; at: number; tries: number };
 
 export type PaymentOutcome =
@@ -60,7 +64,7 @@ const valid = (p: unknown): p is PendingPayment => {
   const x = p as PendingPayment;
   return !!x && typeof x === "object" && typeof x.id === "string" && x.id.length > 0 && typeof x.booking === "string" && x.booking.length > 0 &&
     Number.isInteger(x.cents) && x.cents > 0 && (x.method === "cash" || x.method === "card") && Number.isInteger(x.seen) && x.seen >= 0 &&
-    Number.isFinite(x.at) && Number.isInteger(x.tries) && x.tries >= 0;
+    (x.rev === undefined || x.rev === null || (Number.isInteger(x.rev) && x.rev >= 0)) && Number.isFinite(x.at) && Number.isInteger(x.tries) && x.tries >= 0;
 };
 
 export type PendingState = { kind: "ok"; list: PendingPayment[] } | { kind: "unreadable"; reason: string };
@@ -84,7 +88,7 @@ async function read(kv: RawKV, scope: string): Promise<PendingPayment[]> {
   return st.list;
 }
 async function write(kv: RawKV, scope: string, list: PendingPayment[]) {
-  await durableWrite(kv, PREFIX + scope, list.length === 0 ? null : JSON.stringify(list.map(({ id, booking, cents, method, seen, at, tries }) => ({ id, booking, cents, method, seen, at, tries }))));
+  await durableWrite(kv, PREFIX + scope, list.length === 0 ? null : JSON.stringify(list.map(({ id, booking, cents, method, seen, rev, at, tries }) => ({ id, booking, cents, method, seen, rev: rev ?? null, at, tries }))));
 }
 
 // one writer at a time per scope: two taps, or a tap and a "check", must not overwrite each other's record
@@ -196,16 +200,17 @@ export function classifyPayment(r: RawAnswer, tries: number): Exclude<PaymentOut
   return { kind: "recorded", entry_id: entry, outstanding_cents: left, replayed };
 }
 
-export type Send = (booking: string, cents: number, method: Method, requestId: string, seenOutstandingCents: number) => Promise<RawAnswer>;
+export type Send = (booking: string, cents: number, method: Method, requestId: string, seenOutstandingCents: number, seenLedgerRev: number | null) => Promise<RawAnswer>;
 
 /**
  * Record (or re-check) one payment. The pending record is written before the send and removed only on a decision.
  * Use the same `draftId` for every tap of one sheet; a resolved payment needs a fresh draft id for the next one.
  */
-export async function recordPayment(kv: RawKV, scope: string, d: PaymentDetails, draftId: string, send: Send, now = Date.now()): Promise<PaymentOutcome> {
+export async function recordPayment(kv: RawKV, scope: string, d: PaymentDetails, draftId: string, send: Send, now = Date.now(), resend = false): Promise<PaymentOutcome> {
   if (!Number.isInteger(d.cents) || d.cents <= 0) return { kind: "refused", code: "bad_amount", text: AFTER_LOOKUP.bad_amount };
   // never stored or sent without the balance the screen showed (an entry without it would make the record unreadable)
   if (!Number.isInteger(d.seen) || d.seen < 0) return { kind: "refused", code: "seen_required", text: "The amount owed isn't known on this screen. Pull down to refresh. Nothing was recorded." };
+  if (!resend && !(Number.isInteger(d.rev) && (d.rev as number) >= 0)) return { kind: "refused", code: "seen_required", text: "The amount owed isn't known on this screen. Pull down to refresh. Nothing was recorded." };
   let b: Awaited<ReturnType<typeof beginPayment>>;
   try { b = await beginPayment(kv, scope, d, draftId, now); } catch (e) {
     if (e instanceof StorageUnreadable) return { kind: "storage", reason: e.reason };
@@ -213,7 +218,7 @@ export async function recordPayment(kv: RawKV, scope: string, d: PaymentDetails,
   }
   if (b.kind === "blocked") return b;
   let raw: RawAnswer;
-  try { raw = await send(b.p.booking, b.p.cents, b.p.method, b.p.id, b.p.seen); } catch (e) { raw = { networkLost: true, error: { message: String((e as Error)?.message ?? e) } }; }
+  try { raw = await send(b.p.booking, b.p.cents, b.p.method, b.p.id, b.p.seen, Number.isInteger(b.p.rev) ? (b.p.rev as number) : null); } catch (e) { raw = { networkLost: true, error: { message: String((e as Error)?.message ?? e) } }; }
   const out = classifyPayment(raw, b.p.tries);
   // a settle that fails leaves the record pending: the next check replays it (safe), so the decision still stands
   if (out.kind !== "uncertain") await settlePayment(kv, scope, b.p.id).catch(() => undefined);
@@ -222,7 +227,7 @@ export async function recordPayment(kv: RawKV, scope: string, d: PaymentDetails,
 
 /** Re-send an unresolved payment exactly as it was (same id, same details): the only way to resolve it. */
 export function checkPending(kv: RawKV, scope: string, p: PendingPayment, send: Send): Promise<PaymentOutcome> {
-  return recordPayment(kv, scope, { booking: p.booking, cents: p.cents, method: p.method, seen: p.seen }, p.id, send);
+  return recordPayment(kv, scope, { booking: p.booking, cents: p.cents, method: p.method, seen: p.seen, rev: p.rev ?? null }, p.id, send, Date.now(), true);
 }
 
 /** "$12.50" / "12.5" / "12" → cents; anything else → null. Parsing only: the amount offered is the server's. */

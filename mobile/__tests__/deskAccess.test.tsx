@@ -81,7 +81,7 @@ describe("club workspace across accounts (B9)", () => {
   it("an unconfirmed PAYMENT outlives sign-out for its own account (no personal data in it) and is never visible to another", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const lost = async () => ({ networkLost: true, error: { message: "Network request failed" } });
-    expect((await recordPayment(paymentKV, "alice.club-a", { booking: "b1", cents: 4800, method: "cash", seen: 4800 }, "pay-1", lost)).kind).toBe("uncertain");
+    expect((await recordPayment(paymentKV, "alice.club-a", { booking: "b1", cents: 4800, method: "cash", seen: 4800, rev: 0 }, "pay-1", lost)).kind).toBe("uncertain");
     const r = await render(tree(qc));
     await waitFor(() => expect(screen.getByText("club-a")).toBeTruthy());
     mockUser = "bob";
