@@ -43,7 +43,9 @@ jobs:
       - name: Live backup proof over HTTP (F-LB1; the same safe download as the staging proof)
         run: python3 .github/tests/live-backup-proof-http.py
       - name: Read-only database sessions (F-RO1; one read-only transaction, not PGOPTIONS; throwaway local server)
-        run: bash .github/tests/readonly-sessions.sh
+        run: |
+          sudo apt-get install -y -qq pgbouncer >/dev/null   # P: a real transaction pooler in front of the throwaway server
+          bash .github/tests/readonly-sessions.sh
       - name: Which EAS environment, database and switches each app gets; nothing changed when refused
         run: bash .github/scripts/eas-app-env.test.sh
       - name: An iOS pilot build needs valid App Store signing credentials (mocked answers)

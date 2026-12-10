@@ -67,6 +67,48 @@ chk "T5 control: a session that is not read only is refused by ro-prove.sh" "$r 
 $RO "$DB" -c "commit" -c "insert into t values (9)" >/dev/null 2>&1
 chk "T6 COMMIT then a write (direct connection): still refused (second belt; through a transaction pooler S2 is the guard)" "$(psql "$DB" -X -At -c 'select count(*) from t')" "2"
 
+# P: through a TRANSACTION pooler (pgbouncer, pool_mode = transaction, startup "options" ignored, as Supavisor does).
+# Proves on a real pooler what T1–T2 prove directly: the old belt fails there, ro-psql holds.
+if PGB=$(command -v pgbouncer || ls /usr/sbin/pgbouncer 2>/dev/null); then
+  mkdir -p "$T/pgb"; printf '"postgres" ""\n' > "$T/pgb/users.txt"
+  cat > "$T/pgb/pgb.ini" <<INI
+[databases]
+postgres = host=$T port=54377 dbname=postgres
+[pgbouncer]
+listen_addr =
+unix_socket_dir = $T/pgb
+listen_port = 6432
+auth_type = trust
+auth_file = $T/pgb/users.txt
+pool_mode = transaction
+ignore_startup_parameters = options,extra_float_digits
+default_pool_size = 3
+logfile = $T/pgb/log
+pidfile = $T/pgb/pid
+INI
+  [ -n "$AS" ] && chown -R postgres "$T/pgb"
+  $AS "$PGB" -d "$T/pgb/pgb.ini" >/dev/null 2>&1; sleep 0.5
+  P="host=$T/pgb port=6432 user=postgres dbname=postgres"
+  if psql "$P" -X -At -c "select 1" >/dev/null 2>&1; then
+    old=$(PGOPTIONS="-c default_transaction_read_only=on" psql "$P" -X -q -At -c "insert into t values (100) returning x" 2>&1 | tail -1)
+    chk "P1 through the pooler the OLD belt fails: PGOPTIONS read-only is ignored and a write goes through" "$old" "100"
+    psql "$P" -X -q -c "delete from t where x = 100" >/dev/null
+    $RO "$P" -c "insert into t values (101)" >/dev/null 2>"$T/pe"; r=$?
+    chk "P2 through the pooler ro-psql refuses the write" "$r $(grep -c 'read-only transaction' "$T/pe") $(psql "$P" -X -At -c 'select count(*) from t where x = 101')" "1 1 0"
+    chk "P2 ...and its statements stay in one transaction on one server connection (pooler)" \
+      "$($RO "$P" -At -c "select pg_backend_pid()" -c "select pg_sleep(0.05)" -c "select pg_backend_pid()::text || ' ' || (now() < statement_timestamp())::text" | sed -n '1p;3p' | awk 'NR==1{a=$1} NR==2{print ($1==a ? "same" : "moved") " " $2}')" "same true"
+    out=$(bash .github/scripts/ro-prove.sh "$P"); r=$?
+    chk "P3 ro-prove.sh proves it through the pooler" "$r $(echo "$out" | grep -c 'read only: proven')" "0 1"
+    for i in 1 2 3; do $RO "$P" -At -c "select 1" >/dev/null; done
+    chk "P4 nothing leaks to the next client on the same server connections: a plain session can still write after ro-psql sessions" \
+      "$(psql "$P" -X -q -At -c "insert into t values (102) returning x" 2>&1 | tail -1)" "102"
+    psql "$P" -X -q -c "delete from t where x = 102" >/dev/null
+  else echo "SKIP P: pgbouncer did not start ($(tail -2 "$T/pgb/log" 2>/dev/null | tr '\n' ' '))"; f=$((f+1)); fi
+  [ -f "$T/pgb/pid" ] && kill "$(cat "$T/pgb/pid")" 2>/dev/null
+else
+  echo "SKIP P: no pgbouncer on this machine (CI installs it)"
+fi
+
 # S1
 for wf in .github/workflows/live-db.yml .github/workflows/db-backup.yml; do
   c=$(grep -c 'default_transaction_read_only' "$wf")
