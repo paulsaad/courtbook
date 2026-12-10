@@ -31,8 +31,10 @@ const GROUPS: { title: string; items: Item[] }[] = [
  * responsibility cannot open are not shown (the database refuses them anyway). The public club page is a separate
  * link: players never see this workspace.
  */
-export default function PortalShell({ club, clubs, active, title, subtitle, actions, children }: {
+export default function PortalShell({ club, clubs, active, title, subtitle, actions, children, fill = false }: {
   club: MyClub; clubs: MyClub[]; active: Section; title: string; subtitle?: string; actions?: React.ReactNode; children: React.ReactNode;
+  /** B4: the page draws its own full-height layout (the reception calendar): no title block, no width limit */
+  fill?: boolean;
 }) {
   const items = GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(club.rank, i.need)) })).filter((g) => g.items.length);
   return (
@@ -88,7 +90,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
             })}
           </nav>
         </header>
-        <main className="mx-auto w-full max-w-[1280px] px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
+        {fill ? <><h1 className="sr-only">{title}</h1>{children}</> : <main className="mx-auto w-full max-w-[1280px] px-4 py-5 sm:px-6 lg:px-10 lg:py-8">
           <div className="mb-5 flex flex-wrap items-end gap-3">
             <div className="min-w-0">
               <h1 className="text-2xl font-bold tracking-tight sm:text-[28px]">{title}</h1>
@@ -97,7 +99,7 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
             {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
           </div>
           {children}
-        </main>
+        </main>}
       </div>
     </div>
   );

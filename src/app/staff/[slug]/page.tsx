@@ -7,6 +7,8 @@ import { paymentsByBooking } from "@/lib/staffPayments";
 import { type Block, type Booking, type Club, type Court } from "@/lib/types";
 import DayCalendar from "./DayCalendar";
 import WorkNav from "@/components/WorkNav";
+import PortalShell from "@/components/club/PortalShell";
+import { type MyClub } from "@/lib/club/portal";
 
 export default async function StaffClubPage({
   params,
@@ -81,9 +83,13 @@ export default async function StaffClubPage({
     contact_phone: contacts.get(b.id)?.phone ?? null,
   })) as Booking[]);
 
-  return (
-    <>
-    <WorkNav area="staff" slug={club.slug} clubName={club.name} active="calendar" />
+  // B4 (0.9.0): a club member sees the calendar inside the club workspace. The workspace's club list (my_clubs, draft
+  // 0142) is not essential here: if it cannot be read, or for a platform administrator (not a member), the calendar
+  // keeps the 0.8.0 frame (WorkNav) — it never hides the calendar.
+  const { data: mine } = await supabase.rpc("my_clubs");
+  const myClubs = (mine ?? []) as MyClub[];
+  const member = myClubs.find((c) => c.slug === club.slug);
+  const calendar = (
     <DayCalendar
       key={date}
       club={club}
@@ -99,7 +105,16 @@ export default async function StaffClubPage({
       explicit={Boolean(view || sport)}
       focusTime={time && /^\d{2}:\d{2}$/.test(time) ? time : null}
       staffId={user.id}
+      inWorkspace={Boolean(member)}
     />
+  );
+  if (member) {
+    return <PortalShell club={member} clubs={myClubs} active="calendar" title={`Calendar, ${club.name}`} fill>{calendar}</PortalShell>;
+  }
+  return (
+    <>
+    <WorkNav area="staff" slug={club.slug} clubName={club.name} active="calendar" />
+    {calendar}
     </>
   );
 }

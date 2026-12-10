@@ -132,6 +132,37 @@ const N = Number(process.env.N ?? 24);
   ok("S8 ...a void with a NEW request id for the same payment is refused (already_voided)", !again.ok && /already_voided/.test(again.err), again.err);
   await Promise.all([m, ...cs].map((c) => c.end()));
 }
+// S9 (B4): the reception books a walk-in while players reserve the same court and time in the app, all at once: one
+// booking for that slot, every other caller told why; the exclusion constraint decides, not the screens
+{
+  // players who may still book: the scratch copy lifts the club's limit of upcoming bookings, so the race is about the slot
+  await admin.query("update clubs set max_upcoming_bookings = 20 where id = $1", [CED]);
+  const PLAYERS = (await admin.query(`select p.id from profiles p, clubs c where c.id = $1 and p.id::text like 'c9000000-0000-4000-8000-0000000b%'
+      and p.rules_accepted_at is not null
+      and (select count(*) from bookings b where b.player_id = p.id and b.status in ('confirmed', 'pending') and b.start_at > now()) < c.max_upcoming_bookings
+    order by p.id limit 12`, [CED])).rows.map((r) => r.id);
+  const slot = await one(`select k.id court, s.t from courts k, lateral (select (((now() at time zone 'Asia/Beirut')::date + d) + time '06:00' + make_interval(mins => 30 * h)) at time zone 'Asia/Beirut' t
+       from generate_series(2, 6) d, generate_series(2, 26) h) s
+     where k.club_id = $1 and k.active and k.sport = 'padel'
+       and not exists (select 1 from bookings b where b.court_id = k.id and b.status in ('confirmed', 'pending') and b.period && tstzrange(s.t, s.t + interval '90 minutes'))
+       and not exists (select 1 from blocks x where x.court_id = k.id and x.period && tstzrange(s.t, s.t + interval '90 minutes'))
+       and (s.t at time zone 'Asia/Beirut')::time between '09:00' and '20:00'
+     order by s.t limit 1`, [CED]);
+  const end = new Date(new Date(slot.t).getTime() + 90 * 60000);
+  const desks = await Promise.all(Array.from({ length: 6 }, () => conn(MAN)));   // the receptionist was removed in S5
+  const players = await Promise.all(PLAYERS.slice(0, 12).map((p) => conn(p)));
+  const quotes = await Promise.all(players.map((c) => call(c, "select booking_quote($1, $2, $3) q", [slot.court, slot.t, end])));
+  const all = await Promise.all([
+    ...desks.map((c, i) => call(c, "select staff_book_req($1, $2, $3, $4, $5, null, $6) r", [CED, slot.court, slot.t, end, `Walk-in race ${i}`, uuid()])),
+    ...players.map((c, i) => call(c, "select reserve_quoted($1, $2, $3, $4, $5) r", [slot.court, slot.t, end, uuid(), quotes[i].ok ? quotes[i].row.q : null])),
+  ]);
+  const booked = await one("select count(*)::int n from bookings where court_id = $1 and status in ('confirmed', 'pending') and period && tstzrange($2, $3)", [slot.court, slot.t, end]);
+  const answers = all.map((r) => r.ok ? (typeof r.row.r === "object" && r.row.r ? (r.row.r.result ?? "ok") : "ok") : r.err);
+  ok(`S9 6 desks and ${players.length} players on the same 90-minute slot at once: exactly one booking`, booked.n === 1, `${booked.n} bookings`);
+  ok("S9 ...every other caller got a named answer (no unexplained error)", answers.every((a) => /^(ok|booked|confirmed|held|slot_taken|overlap|unavailable|price_changed|not_available|.*taken.*|.*overlap.*|.*conflict.*|.*exclusion.*)$/i.test(String(a))),
+     [...new Set(answers)].join(" | "));
+  await Promise.all([...desks, ...players].map((c) => c.end()));
+}
 await admin.end();
 console.log(`\n${n} checks, ${fails} failed`);
 console.log(fails ? "CLUB MONEY STRESS: FAIL" : "CLUB MONEY STRESS: PASS");

@@ -61,6 +61,46 @@ try {
     ok("R4 reception: CSV download refused by the database (403)", csv.status() === 403, `HTTP ${csv.status()}`);
     await ctx.close(); }
 
+  // ---- B4: the reception calendar inside the workspace
+  { const { ctx, page } = await as("reception", 1440, 900);
+    const day = sql("select to_char((now() at time zone 'Asia/Beirut')::date + 3, 'YYYY-MM-DD')");
+    await go(page, `/staff/cedars?date=${day}&view=grid`);
+    const rail = await page.locator('aside nav[aria-label="Club sections"] a[aria-current="page"]').allInnerTexts();
+    ok("B4-1 the calendar is inside the workspace: the rail marks Calendar, no second staff bar", rail.join() === "Calendar" && (await page.locator('nav[aria-label="Club staff"]').count()) === 0, rail.join("|"));
+    ok("B4-2 no duplicate navigation in the calendar header (no back link, no Payments/Settings links)",
+       (await page.locator("main header a", { hasText: /^‹ Cedars|^Payments$|^Settings$/ }).count()) === 0);
+    const chips = page.locator('[aria-label="Show courts"] a');
+    const courtsShown = async () => new Set((await page.getByRole("group", { name: /^Courts, / }).getByRole("button", { name: /^Add booking / })
+      .evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")))).map((l) => l.replace(/^Add booking (.+) \d\d:\d\d$/, "$1"))).size;
+    const before = await courtsShown();
+    await chips.nth(1).click(); await page.waitForURL(/court=/); await page.waitForLoadState("networkidle"); await page.waitForTimeout(500);
+    const after = await courtsShown();
+    ok("B4-3 the court filter shows one court (the chip marked)", before > 1 && after === 1 && (await page.locator('[aria-label="Show courts"] a[aria-current="true"]').count()) === 1, `${before} courts -> ${after}`);
+    await shot(page, "desktop-calendar-one-court");
+    // B4-4: the desk opens a free time, a player reserves that same time in the app meanwhile, then the desk saves
+    await go(page, `/staff/cedars?date=${day}&view=grid`);
+    const cells = await page.getByRole("group", { name: /^Courts, / }).getByRole("button", { name: /^Add booking / }).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+    const label = cells.find((l) => / 1[0-6]:00$/.test(l)) ?? cells[0];
+    const [, courtName, hhmm] = label.match(/^Add booking (.+) (\d\d:\d\d)$/);
+    await page.getByRole("button", { name: label }).click();
+    const dlg = page.getByRole("dialog"); await dlg.waitFor();
+    await dlg.getByRole("combobox", { name: "Customer name" }).fill("Walk-in race");
+    const len = dlg.getByRole("radiogroup", { name: "Booking length" }).getByRole("radio").first(); if (await len.count()) await len.click();
+    const court = sql(`select id from courts where club_id = 'c9000000-0000-4000-8000-0000000c0001' and name = '${courtName.replace(/'/g, "''")}'`);
+    const start = `((date '${day}' + time '${hhmm}') at time zone 'Asia/Beirut')`;
+    const mins = sql("select min_booking_minutes from clubs where slug = 'cedars'");
+    const player = sql(`select p.id from profiles p where p.id::text like 'c9000000-0000-4000-8000-0000000b%' and p.rules_accepted_at is not null
+        and (select count(*) from bookings b where b.player_id = p.id and b.status in ('confirmed','pending') and b.start_at > now()) < 2 order by p.id limit 1`);
+    const res = sql(`set role authenticated; set request.jwt.claim.sub = '${player}'; select reserve_quoted('${court}', ${start}, ${start} + interval '${mins} minutes', gen_random_uuid(), booking_quote('${court}', ${start}, ${start} + interval '${mins} minutes'))->>'result'`).split("\n").pop();
+    await dlg.getByRole("button", { name: "Add booking" }).click();
+    await page.waitForTimeout(2500);
+    const said = (await page.locator("[role=alert], [role=status]").allInnerTexts()).join(" | ");
+    const n = sql(`select count(*) from bookings where court_id = '${court}' and status in ('confirmed','pending') and period && tstzrange(${start}, ${start} + interval '${mins} minutes')`);
+    ok("B4-4 a player reserved the time the desk had open: the desk's save is refused by name, one booking (the player's)",
+       /confirmed|booked/.test(res) && n === "1" && /taken|no longer free|already booked|not free/i.test(said), `${res}; ${n} booking(s); "${said.slice(0, 160)}"`);
+    await shot(page, "desktop-calendar-taken");
+    await ctx.close(); }
+
   // ---- money at the desk: double submit records once; amounts stay right
   { const { ctx, page } = await as("reception", 1440, 900);
     const day = sql("select to_char((b.start_at at time zone 'Asia/Beirut')::date, 'YYYY-MM-DD') from bookings b cross join lateral booking_money(b.id) m where b.club_id = 'c9000000-0000-4000-8000-0000000c0001' and m.outstanding_cents > 0 and b.status = 'confirmed' and b.end_at < now() order by b.start_at desc limit 1");

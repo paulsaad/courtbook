@@ -28,7 +28,10 @@ type Props = { club: Club; courts: Court[]; bookings: Booking[]; blocks: Block[]
   /** Courts view: the time to show and focus on arrival (from the All courts week, Phase I-2c) */
   focusTime?: string | null;
   /** §4: the signed-in staff account; unconfirmed walk-ins are kept per club and per account in this browser */
-  staffId?: string };
+  staffId?: string;
+  /** B4 (0.9.0): drawn inside the club workspace, which has the club's navigation: no back link, no duplicate links,
+   *  and the full window height on desktop (no 4-rem staff bar above) */
+  inWorkspace?: boolean };
 
 export type StaffView = "now" | "grid" | "week" | "list";
 /** One active court's state at this moment: busy by a booking, an unexpired hold or a block.
@@ -81,10 +84,13 @@ async function withContacts(
   return paymentsByBooking(supabase as never, out);
 }
 
-export default function DayCalendar({ club, courts: allCourts, bookings: initialBookings, blocks: initialBlocks, date, view, sport, court: courtParam, loadFailed, sportNames, explicit = false, focusTime = null, staffId = "" }: Props) {
+export default function DayCalendar({ club, courts: allCourts, bookings: initialBookings, blocks: initialBlocks, date, view, sport, court: courtParam, loadFailed, sportNames, explicit = false, focusTime = null, staffId = "", inWorkspace = false }: Props) {
   // multi-sport clubs get a sport filter; single-sport clubs never see it
   const sports = [...new Set(allCourts.map((c) => c.sport))];
-  const courts = sport && sports.includes(sport) ? allCourts.filter((c) => c.sport === sport) : allCourts;
+  const bySport = sport && sports.includes(sport) ? allCourts.filter((c) => c.sport === sport) : allCourts;
+  // B4: Courts and List can show one court (the same court= the week uses); an unknown or other-sport court shows all
+  const oneCourt = (view === "grid" || view === "list") && courtParam ? bySport.find((c) => c.id === courtParam) ?? null : null;
+  const courts = oneCourt ? [oneCourt] : bySport;
   const [bookings, setBookings] = useState(initialBookings);
   const [blocks, setBlocks] = useState(initialBlocks);
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -805,11 +811,11 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
   return (
     <main className="mx-auto flex min-h-screen max-w-5xl flex-col lg:max-w-[1600px] lg:flex-row">
       {/* desktop: the calendar column scrolls on its own beside the panel; phones: no wrapper box */}
-      <div className="contents lg:flex lg:h-[calc(100vh-4rem)] lg:min-w-0 lg:flex-1 lg:flex-col">
+      <div className={`contents lg:flex lg:min-w-0 lg:flex-1 lg:flex-col ${inWorkspace ? "lg:h-dvh" : "lg:h-[calc(100vh-4rem)]"}`}>
       <header className="sticky top-0 z-10 bg-paper/95 backdrop-blur lg:static lg:shrink-0">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 pt-3 text-sm">
-          <Link href="/" className="text-muted">‹ {club.name}</Link>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">{/* on desktop these two are in the staff bar (WorkNav) */}<Link href={`/staff/${club.slug}/payments`} className="text-muted lg:hidden">Payments</Link><Link href={`/staff/${club.slug}/settings`} className="text-muted lg:hidden">Settings</Link><button onClick={() => openSheet({ kind: "close" })} className="text-danger">Close courts…</button></div>
+          {inWorkspace ? <span /> : <Link href="/" className="text-muted">‹ {club.name}</Link>}
+          <div className="flex flex-wrap gap-x-4 gap-y-1">{/* on desktop these two are in the staff bar (WorkNav); in the workspace, in its navigation */}{!inWorkspace && <><Link href={`/staff/${club.slug}/payments`} className="text-muted lg:hidden">Payments</Link><Link href={`/staff/${club.slug}/settings`} className="text-muted lg:hidden">Settings</Link></>}<button onClick={() => openSheet({ kind: "close" })} className="text-danger">Close courts…</button></div>
         </div>
         <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2 px-4 pb-3 pt-1">
           {view === "week" ? (
@@ -847,7 +853,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                 onOpen={(b) => { if (openSheet({ kind: "booking", booking: b })) returnTo.current = { kind: "search" }; }}
               />
             )}
-            <label className="hidden items-center gap-1.5 lg:flex">
+            <label className="hidden items-center gap-1.5 md:flex">
               <span className="sr-only">Go to date</span>
               <input type="date" value={date} aria-label="Go to date"
                 onChange={(e) => { const d = e.target.value; if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d !== date && confirmDiscard()) { addDirty.current = false; router.push(nav(d)); } }}
@@ -876,6 +882,14 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             <Link href={q(date, view, null)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!sport ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All sports</Link>
             {sports.map((sp) => (
               <Link key={sp} href={q(date, view, sp)} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${sport === sp ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{sportLabel(sp, sportNames[sp])}</Link>
+            ))}
+          </div>
+        )}
+        {(view === "grid" || view === "list") && bySport.length > 1 && (
+          <div className="flex gap-1.5 overflow-x-auto px-4 pb-3" aria-label="Show courts">
+            <Link href={q(date, view, sport)} aria-current={!oneCourt ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${!oneCourt ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>All courts</Link>
+            {bySport.map((c) => (
+              <Link key={c.id} href={q(date, view, sport, c.id)} aria-current={oneCourt?.id === c.id ? "true" : undefined} className={`min-h-9 shrink-0 rounded-full border px-3 text-xs leading-9 ${oneCourt?.id === c.id ? "border-ink bg-ink text-white" : "border-grid bg-white"}`}>{c.name}</Link>
             ))}
           </div>
         )}
@@ -1161,7 +1175,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
           not modal — the calendar stays usable; with nothing open it shows the Now summary or a hint. */}
       {(sheet || isDesktop) && (
         <div
-          className={isDesktop ? "sticky top-16 flex h-[calc(100vh-4rem)] w-[400px] shrink-0 flex-col border-l border-grid bg-white" : "fixed inset-0 z-20 flex items-end justify-center bg-ink/30"}
+          className={isDesktop ? `sticky flex w-[400px] shrink-0 flex-col border-l border-grid bg-white ${inWorkspace ? "top-0 h-dvh" : "top-16 h-[calc(100vh-4rem)]"}` : "fixed inset-0 z-20 flex items-end justify-center bg-ink/30"}
           onClick={isDesktop ? undefined : () => { if (!busy) { addDirty.current = false; setSheet(null); } }}
         >
           {sheet ? (
@@ -1724,6 +1738,8 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
   const soon = bookings.filter((b) => Date.parse(b.start_at) > now && Date.parse(b.start_at) <= now + 3 * 3600_000);
   const later = bookings.filter((b) => Date.parse(b.start_at) > now + 3 * 3600_000);
   const shown = new Set(courts.map((c) => c.id));
+  const localNow = formatInTimeZone(new Date(now), club.timezone, "HH:mm");
+  const closedNow = localNow < club.open_time.slice(0, 5) || localNow >= club.close_time.slice(0, 5);
   const mine = (freeNow ?? []).filter((f) => shown.has(f.court_id));
   const free = mine.filter((f) => !f.busy);
   const name = (b: Booking) => (b.status === "pending" ? "Paying…" : b.guest_name ?? b.player_name ?? "Player");
@@ -1754,7 +1770,10 @@ function NowPanel({ club, courts, bookings, freeNow, sportNames, showLater, onTo
           <p className="text-sm text-muted">No active courts.</p>
         ) : (
           <>
-            <div className="text-lg font-bold">{free.length} of {mine.length} court{mine.length === 1 ? "" : "s"} free right now</div>
+            {/* B4: outside opening hours "7 of 7 free" read as bookable; say the club is closed (the club's own clock) */}
+            {closedNow
+              ? <div className="text-lg font-bold">The club is closed now <span className="text-sm font-normal text-muted">· open {club.open_time.slice(0, 5)}–{club.close_time.slice(0, 5)}</span></div>
+              : <div className="text-lg font-bold">{free.length} of {mine.length} court{mine.length === 1 ? "" : "s"} free right now</div>}
             <p className="mt-0.5 text-xs text-muted">Right this minute: a court counts as busy if it has a booking, a booking still being paid for, or a block.</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {mine.map((f) => (
