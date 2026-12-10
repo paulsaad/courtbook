@@ -66,6 +66,8 @@ export const MESSAGES = {
   absent: "Your booking didn't go through. Nothing was reserved. You can try again.",
   blocked: "Your earlier booking isn't confirmed yet. Nothing else can be reserved until we know.",
   notSaved: "Your phone couldn't save this reservation safely, so nothing was sent. Try again. If it keeps happening, restart the app.",
+  // review 10 Dec: the phone's record of an earlier attempt is there but can't be read, so that attempt can't be checked
+  damaged: "Your phone couldn't read its record of an earlier booking attempt, so nothing new can be reserved yet. Open Bookings to see whether that booking was made, then tap \"I've checked my bookings\".",
   signIn: "Your sign-in expired before we could confirm this booking. Sign in again and we'll check it straight away.",
   // P0 (7 Dec): the database refused a new hold because another payment of this player may still take money (0130)
   paymentInProgress: "A payment for another booking is still being checked, so nothing was reserved. Open your bookings and check that payment first, to avoid paying twice.",
@@ -120,7 +122,12 @@ export type State = {
   note: string | null; // what to tell the player about `pending`
   outcome: Outcome | null; // how the last attempt ended, until it has been shown
   notice: { clubId: string; message: string } | null; // e.g. "you're offline, nothing was sent"
+  /** This account's stored attempt is present but cannot be read: nothing new is reserved until the player has checked. */
+  damaged?: boolean;
 };
+
+/** A stored attempt that is present but unreadable (damaged storage, a record that doesn't parse, another account's). */
+class DamagedRecord extends Error {}
 
 /** A recovery read that was not made because the stored session is not the attempt's owner. Never an answer. */
 export type NotAsked = { kind: "not-asked" };
@@ -129,7 +136,9 @@ export type SubmitResult = "sent" | "blocked" | "offline" | "signed-out" | "not-
 export type Authorized = { userId: string; token: string };
 
 export type Deps = {
-  storage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void> };
+  storage: { getItem(k: string): Promise<string | null>; setItem(k: string, v: string): Promise<void>; removeItem(k: string): Promise<void>;
+    /** Strict read (secureStorage getItemChecked): throws on a damaged value instead of returning null. */
+    getItemChecked?(k: string): Promise<string | null> };
   /** Sends the attempt with this account's own token on every call (retries included): never another session's. */
   reserve: (a: Attempt, auth: Authorized) => Promise<ReserveResult>;
   /** The stored session right now: whose it is and its access token, read together. */
@@ -222,24 +231,23 @@ export class PendingReservations {
     this.clearTimer();
     this.busyGen = null;
     this.retry = null;
-    this.set({ userId, loaded: false, pending: null, phase: "idle", note: null, outcome: null, notice: null });
+    this.set({ userId, loaded: false, pending: null, phase: "idle", note: null, outcome: null, notice: null, damaged: false });
     if (!userId) return (this.loading = Promise.resolve());
     const o = this.op(userId);
     this.loading = (async () => {
       let p: Stored | null = null;
+      let damaged = false;
       try {
-        p = await this.exclusive(userId, async () => {
-          const raw = await this.deps.storage.getItem(storageKey(userId));
-          const parsed = parse(raw);
-          const ok = parsed && parsed.userId === userId ? parsed : null;
-          if (raw && !ok) await this.deps.storage.removeItem(storageKey(userId)).catch(() => {}); // unreadable: no token to look up
-          return ok;
-        });
-      } catch {
+        // review 10 Dec: an unreadable record is NOT removed and NOT treated as "nothing pending": the attempt it held may
+        // have committed, and with its token unreadable it can't be looked up. Nothing new is reserved until the player
+        // has checked their bookings (acknowledgeDamaged). A read that throws is retried at the tap (saveFirst).
+        p = await this.exclusive(userId, () => this.readStored(userId));
+      } catch (e) {
         p = null;
+        damaged = e instanceof DamagedRecord;
       }
       if (!this.live(o)) return; // signed out or switched while reading (A→B→A included: a newer read owns the state)
-      this.set({ loaded: true, ...(p ? { pending: p, phase: "uncertain" as Phase, note: MESSAGES.uncertain } : {}) });
+      this.set({ loaded: true, damaged, ...(p ? { pending: p, phase: "uncertain" as Phase, note: MESSAGES.uncertain } : {}) });
       this.recheckIfWaiting();
     })();
     return this.loading;
@@ -262,6 +270,7 @@ export class PendingReservations {
     if (generation !== this.generation || this.state.userId !== forUser || !this.state.loaded) return "signed-out";
     const o = this.op(forUser);
     if (this.busy || this.mine()) return "blocked"; // one unresolved reservation at a time
+    if (this.state.damaged) { this.set({ notice: { clubId: sel.clubId, message: MESSAGES.damaged } }); return "blocked"; }
     if (!this.deps.isOnline()) {
       this.set({ notice: { clubId: sel.clubId, message: MESSAGES.offline } });
       return "offline";
@@ -285,6 +294,10 @@ export class PendingReservations {
     if (saved !== "saved") {
       this.release(o);
       if (!this.live(o)) return "signed-out";
+      if (saved.kind === "damaged") {
+        this.set({ pending: null, phase: "idle", damaged: true, notice: { clubId: sel.clubId, message: MESSAGES.damaged } });
+        return "blocked";
+      }
       if (saved.kind === "other") {
         this.set({ pending: saved.stored, phase: "uncertain", note: MESSAGES.uncertain });
         this.recheckIfWaiting();
@@ -418,21 +431,46 @@ export class PendingReservations {
     return run;
   }
 
+  /** This account's stored attempt; null only when nothing is stored. Present but unreadable → DamagedRecord. */
   private async readStored(userId: string): Promise<Stored | null> {
-    const p = parse(await this.deps.storage.getItem(storageKey(userId)));
-    return p && p.userId === userId ? p : null;
+    let raw: string | null;
+    try { const st = this.deps.storage; raw = await (st.getItemChecked ? st.getItemChecked(storageKey(userId)) : st.getItem(storageKey(userId))); }
+    catch (e) { if ((e as Error)?.name === "DamagedValue") throw new DamagedRecord("torn"); throw e; }
+    if (raw === null) return null;
+    const p = parse(raw);
+    if (!p || p.userId !== userId) throw new DamagedRecord("unreadable");
+    return p;
+  }
+
+  /**
+   * The player has checked their bookings after "couldn't read its record": the unreadable record goes, and reserving
+   * works again. Only this account's, only while it is still unreadable (if it reads now, it is shown and checked).
+   */
+  acknowledgeDamaged(forUser: string): Promise<void> {
+    if (this.state.userId !== forUser || !this.state.damaged) return Promise.resolve();
+    const o = this.op(forUser);
+    return this.exclusive(forUser, async () => {
+      let p: Stored | null = null;
+      try { p = await this.readStored(forUser); } catch (e) { if (!(e instanceof DamagedRecord)) return; }
+      if (p) { if (this.live(o)) { this.set({ damaged: false, pending: p, phase: "uncertain", note: MESSAGES.uncertain }); this.recheckIfWaiting(); } return; }
+      await this.deps.storage.removeItem(storageKey(forUser)).catch(() => undefined);
+      // cleared only if it now reads as nothing stored; otherwise it stays blocking (and says so)
+      let gone = false;
+      try { gone = (await this.readStored(forUser)) === null; } catch { gone = false; }
+      if (this.live(o)) this.set(gone ? { damaged: false, notice: null } : { damaged: true });
+    });
   }
 
   /** The first write of an attempt: never over another unresolved attempt of the same account. */
-  private saveFirst(p: Stored): Promise<"saved" | { kind: "failed" } | { kind: "other"; stored: Stored }> {
+  private saveFirst(p: Stored): Promise<"saved" | { kind: "failed" } | { kind: "damaged" } | { kind: "other"; stored: Stored }> {
     return this.exclusive(p.userId, async () => {
       try {
         const cur = await this.readStored(p.userId);
         if (cur && cur.token !== p.token) return { kind: "other" as const, stored: cur };
         await this.deps.storage.setItem(storageKey(p.userId), JSON.stringify(p));
         return "saved" as const;
-      } catch {
-        return { kind: "failed" as const };
+      } catch (e) {
+        return e instanceof DamagedRecord ? { kind: "damaged" as const } : { kind: "failed" as const };   // never written over
       }
     });
   }

@@ -357,7 +357,7 @@ export default function Club() {
   const fee = feeClub ? clubPay.data!.fee! : 0;
   const held = !!activeHold.data && res.phase === "idle";
   const reserveBtn = reserveButton({
-    phase: res.phase, signedIn: session.status === "signed-in", online, blocked: !!res.blockedBy,
+    phase: res.phase, signedIn: session.status === "signed-in", online, blocked: !!res.blockedBy || res.damaged,
     modePending: mode.isPending, atDesk: atDesk || (feeClub && fee === 0), feeOnline: feeClub && fee > 0, held,
     priceKnown: shown !== null && shown.price !== null, // the panel renders only when shown exists
   });
@@ -518,7 +518,13 @@ export default function Club() {
                 <Text variant="caption">{atDesk || feeClub ? "pay at the club" : "court price"}</Text>
               </View>
             </View>
-            {res.problem ? (
+            {res.damaged ? (
+              <View style={{ gap: 8 }} testID="reservation-damaged">
+                <Text style={styles.problem} accessibilityRole="alert" accessibilityLiveRegion="polite">{res.problem}</Text>
+                <Button label="Open my bookings" variant="secondary" onPress={() => router.push("/(tabs)/bookings")} />
+                <Button label="I've checked my bookings" variant="secondary" onPress={res.acknowledgeDamaged} testID="reservation-damaged-ack" />
+              </View>
+            ) : res.problem ? (
               <Text style={res.phase === "idle" && !res.blockedBy ? styles.problem : styles.pending} accessibilityRole="alert" accessibilityLiveRegion="polite">{res.problem}</Text>
             ) : held && session.status === "signed-in" ? (
               <View style={{ gap: 8 }}>

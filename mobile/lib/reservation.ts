@@ -36,7 +36,9 @@ export function useReservation({ clubId, onReserved }: { clubId: string | null; 
   const priceChange = s.outcome?.kind === "price-changed" && s.outcome.sel.clubId === clubId && s.outcome.userId === s.userId ? s.outcome : null;
   const ended = s.outcome?.kind === "not-booked" && s.outcome.sel.clubId === clubId && s.outcome.userId === s.userId ? s.outcome.message : null;
   const notice = s.notice?.clubId === clubId ? s.notice.message : null;
-  const problem = here ? s.note : mine ? MESSAGES.blocked : ended ?? notice;
+  // review 10 Dec: an earlier attempt's record can't be read: nothing new until the player has checked their bookings
+  const damaged = !!s.damaged && !mine;
+  const problem = here ? s.note : mine ? MESSAGES.blocked : damaged ? MESSAGES.damaged : ended ?? notice;
 
   /** `forUser`: the account that chose `sel`; nothing is reserved for any other. */
   const submit = useCallback((sel: Selection, forUser: string): Promise<SubmitResult> => store.submit(sel, forUser), [store]);
@@ -57,6 +59,9 @@ export function useReservation({ clubId, onReserved }: { clubId: string | null; 
     clearPriceChange: () => { if (priceChange) store.acknowledge(); },
     submit,
     check,
+    /** An earlier attempt's record is on the phone but can't be read: reserving waits for "I've checked my bookings". */
+    damaged,
+    acknowledgeDamaged: () => { if (s.userId) void store.acknowledgeDamaged(s.userId); },
     clearProblem: () => { if (clubId && !here) store.dismiss(clubId); },
   };
 }

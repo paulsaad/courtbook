@@ -336,13 +336,23 @@ describe("6 — cleared only when the outcome is established", () => {
     expect(await s.submit(sel("k9|18:00|60", "club-2"), "u1")).toBe("sent");
   });
 
-  test("an unreadable stored attempt is discarded rather than crashing the app", async () => {
+  test("an unreadable stored attempt is KEPT and blocks a new reservation until the player has checked (review 10 Dec)", async () => {
     const w = world();
     w.disk.set(storageKey("u1"), "{not json");
     const s = w.store();
     await s.setUser("u1");
     expect(s.mine()).toBeNull();
+    expect(s.getState().damaged).toBe(true);
+    expect(w.disk.get(storageKey("u1"))).toBe("{not json");          // not removed: it may hold a committed booking
+    w.onReserve(async () => { throw new Error("must not send"); });
+    expect(await s.submit(sel(), "u1")).toBe("blocked");
+    expect(w.reserveCalls).toHaveLength(0);
+    expect(s.getState().notice).toEqual({ clubId: "club", message: MESSAGES.damaged });
+    await s.acknowledgeDamaged("u1");                                 // "I've checked my bookings"
     expect(w.disk.has(storageKey("u1"))).toBe(false);
+    expect(s.getState().damaged).toBe(false);
+    w.onReserve(async () => ({ kind: "reserved", value: { bookingId: "b1", paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
+    expect(await s.submit(sel(), "u1")).toBe("sent");
   });
 });
 
