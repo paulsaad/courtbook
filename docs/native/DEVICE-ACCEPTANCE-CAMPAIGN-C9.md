@@ -68,10 +68,9 @@ marked passed, and every mapping below is for Paul to confirm.
 | Rows | Status | Basis |
 |---|---|---|
 | I1, I2 (A17 and iP) | PASS (both phones) | "both apps installed and working" and the initial acceptance; Android #21 and iOS #23 installed (build commit b4a7498d) |
-| B1–B4, B6 | PASS | booking acceptance 6 of 7 |
+| B1–B4, B6 | PASS (to confirm: the 6 passing rows of the 7) | booking acceptance 6 of 7; B5 is the one with the staff calendar |
 | B5 | **PENDING** | needs the website's staff calendar check ("the booking appears once in both"): not yet done |
 | B7 | PASS | matchmaking 5 of 5 |
-| B2 (push question, Pay button) | PASS, to confirm | not named separately in the report; covered only if it was part of the 14 |
 | L1–L4 | NOT RUN | waits for step 3 (S1 phrase), not authorized |
 | S1–S15 | NOT RUN | waits for the fixture load (step 5), not authorized |
 
