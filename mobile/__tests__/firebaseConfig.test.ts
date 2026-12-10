@@ -160,6 +160,12 @@ describe("10–12. local runs, iOS, unauthorized profiles", () => {
 
 describe("app.config.ts wiring", () => {
   const saved = { ...process.env };
+  // Each test starts from an environment with no build selection of its own: the protected build workflow runs the unit
+  // tests with APP_VARIANT=staging exported (eas-app-env.sh → GITHUB_ENV), and a test that only ADDS variables would
+  // otherwise inherit it (runs #19/#20, 10 Dec: the pilot case below met the variant guard instead of the file guard).
+  const SELECTS_BUILD = /^(APP_VARIANT$|EAS_BUILD|MATCHSLOT_FIREBASE_)/;
+  const neutral = Object.fromEntries(Object.entries(saved).filter(([k]) => !SELECTS_BUILD.test(k))) as NodeJS.ProcessEnv;
+  beforeEach(() => { process.env = { ...neutral }; jest.resetModules(); });
   afterEach(() => { process.env = { ...saved }; jest.resetModules(); });
   const load = () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -188,5 +194,9 @@ describe("app.config.ts wiring", () => {
     Object.assign(process.env, easAndroid("pilot"));
     delete process.env.MATCHSLOT_FIREBASE_ANDROID_LIVE;
     expect(() => load()).toThrow(/MATCHSLOT_FIREBASE_ANDROID_LIVE|approved live Firebase project/);
+  });
+  test("the live app's release profile with APP_VARIANT=staging fails the configuration (variant guard)", () => {
+    Object.assign(process.env, easAndroid("pilot"), { APP_VARIANT: "staging" });
+    expect(() => load()).toThrow(/EAS profile "pilot" builds the live app, but APP_VARIANT selects staging/);
   });
 });
