@@ -20,8 +20,8 @@ Nothing here is applied, merged or authorized. This consolidates the open items.
 | # | Item | Mandatory for | State | Where |
 |---|---|---|---|---|
 | P1 | Row 14 verification on staging | any live step | open (needs Paul, in the time window) | register row 14 |
-| P2 | F-TW1: smoke S4 and cancel L independent of the time of day; `m1_0126_verify_cases` setup failed late in the evening (CI) | production | **fixed in draft #393** (`9dfd3d61`, CI green; 18-instant clock matrix, 7 mutants caught; the CI failure reproduced and fixed at 6 instants) | #393 |
-| P3 | F-RO1: read-only sessions depend on PGOPTIONS, which the pooler ignores | production (separate review) | **fixed in draft #398** (`7bb1329c`): `ro-psql`, one read-only repeatable-read transaction per session, proven by `ro-prove.sh` before the first read; 23/23, controls | #398 |
+| P2 | F-TW1: smoke S4 and cancel L independent of the time of day; `m1_0126_verify_cases` setup failed late in the evening (CI) | production | **fixed in draft #393** (`8f145d16`, CI green, last run at night in Beirut; 18-instant clock matrix, 7 mutants caught; synchronized clock sweep of all 72 CI suites, 72/72 at two instants, §5) | #393 |
+| P3 | F-RO1: read-only sessions depend on PGOPTIONS, which the pooler ignores | production (separate review) | **fixed in draft #398** (`37a6ddd3`): `ro-psql`, one read-only repeatable-read transaction per session, proven by `ro-prove.sh` before the first read; 28/28 incl. a real transaction-mode pooler (pgbouncer), controls | #398 |
 | P4 | F-LB1: the live backup proof forwards the GitHub token on the log redirect | the first live migration | **fixed in draft #398**: the same download as staging (#387); 65/65, the old script fails the test | #398 |
 | P5 | F-QP1: `booking_quote` prices off-grid lengths | production | **draft 0137 in #399** (needs its own number after 0136, review and authorization); 15/15 | #399 |
 | P6 | F-UD1: the rollback guidance must stay M1-compatible | production | **draft #395** (`e4d6278e`) | #395 |
@@ -29,7 +29,7 @@ Nothing here is applied, merged or authorized. This consolidates the open items.
 | P8 | S1 (legacy door refused) on staging, a week of observation, then 0136 | before 0136 anywhere | after row 14 and B8 | `080-RELEASE-8DEC.md` §3; O1 |
 | P9 | Device fixtures for candidate 8 (Aux `dfx-080-c8.2`) | staging device acceptance | **draft #394** (`4036eedc`; 80/80 locally; CI green); loading them needs its own authorization | #394 |
 | P10 | F-LC1: a late provider success after 24 h, end to end with a real provider | **only** before online payments are switched on, not before the 0.8.0 pay-at-club release | the protocol is in §3; the local proof exists | §3 |
-| P11 | F-BK1/F-BK2: snapshot-consistent backup verification; inputs shown at the start of a run | separate from 0.8.0 (the reviewer rejected the before/after workaround) | design in §4; not built | §4 |
+| P11 | F-BK1/F-BK2: snapshot-consistent backup verification; inputs shown at the start of a run | separate from 0.8.0 (the reviewer rejected the before/after workaround) | **built in draft #403** (`2e26ea86`, stacked on #398): dump and fingerprint from one exported snapshot; 15/15 with a writer every 20 ms; needs an authorized staging backup run to prove the CLI image path | §4, #403 |
 
 The release order once P1–P9 are settled is the one in `080-RELEASE-8DEC.md` §3: on live, the A, B and S steps follow staging acceptance, with live phrases. With L1 (a), the order is `0105`…`0110`, `0114`, then `0115`–`0135`, then S1, then 0136. Each step needs its own verified live backup from the last 12 hours (P4 must be merged first).
 
@@ -57,7 +57,7 @@ Before online payments are switched on, it must also hold with the real provider
 
 Record the run ids and provider references in the register. A failure blocks the activation of online payments only; it does not block the pay-at-club release.
 
-## 4. F-BK1 / F-BK2: design for snapshot-consistent backup verification (not built)
+## 4. F-BK1 / F-BK2: design for snapshot-consistent backup verification (built in #403, 10 Dec)
 
 **Problem (backup run 23).** The worker wrote a heartbeat between the dump and the source fingerprint. The comparison then saw a difference that no backup error caused. The reviewer rejected accepting before/after brackets.
 
@@ -78,6 +78,7 @@ Record the run ids and provider references in the register. A failure blocks the
 
 On the night of 9–10 Dec, the full CI database suite list ran against a local server whose clock started at 20:30 UTC (22:30 Beirut): 62 suites passed and 10 failed. The 10 failures are not evidence of hour-dependence. Those suites compare the **client's** clock (node `Date.now()`, the shell) with the database's, and only the server's clock was shifted. For example, apple R1 measured a "2-minute backoff" as −127 minutes.
 
-A valid sweep must shift both clocks; that is queued. The evidence that stands is:
-- CI's own run at 21:45–22:05 UTC (23:45–00:05 Beirut): one failure, fixed in #393;
-- the 18-instant clock matrix of #393.
+Done on 10 Dec (#393, `supabase/tests/clock/synced_sweep.sh`): the server and every client (psql, node, `date`) on one
+shifted clock, all 72 CI suites. Results: 72/72 from 21:58 UTC (crossing midnight in Beirut) and 72/72 from 05:30 UTC
+(07:30 Beirut). The earlier failures were the harness's own (node halves on the real cluster; `sudo` dropping the fake
+clock; and a forward offset stops PostgreSQL's timers firing on time, so only past instants are used).
