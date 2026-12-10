@@ -15,3 +15,13 @@ check names 56e79127/267255fd; the build commit is identified by its single-pare
 Built with: Mobile build (Expo) workflow, app staging, from build/080-c9, environment eas.
 Accepted for staging acceptance only (Paul, 10 Dec): component preview and reservation-fault
 switch (compiled into the Staging app); not for store builds.
+
+Update (Paul approved, 10 Dec evening):
+- build/080-c9-r1 created at 9a9dc854 (preserves the original build reference).
+- build/080-c9 fast-forwarded 9a9dc854 -> b4a7498df46df0557fe6e8f8bc06a185ef26690d (ordinary push, no force).
+  b4a7498d = 9a9dc854 + mobile/__tests__/firebaseConfig.test.ts (+10, test isolation; #406, independently reviewed).
+  Draft #406 shows as merged automatically (its base now holds its head); accepted by Paul.
+- Fingerprint f9a193d7 unchanged. cand/080-app-9 56e79127 and manifest-080-c9 unchanged.
+- Runs dispatched (Mobile build (Expo), app staging, environment eas, each awaiting Paul's approval):
+  #21 android 48601529312, #22 ios 48601556472, both at b4a7498d.
+- Previous runs #19/#20 (9a9dc854) failed at unit tests; nothing was built.
