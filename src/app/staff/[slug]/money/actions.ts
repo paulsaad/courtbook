@@ -7,7 +7,7 @@ export type RecordState = { ok?: string; error?: string; uncertain?: boolean } |
 const REFUSAL: Record<string, string> = {
   more_than_owed: "That is more than this booking still owes. Nothing was recorded.",
   paid_online: "This booking was paid online. Nothing was recorded.",
-  no_open_session: "Open your cash drawer first (below). Nothing was recorded.",
+  no_open_session: "Open your cash drawer first, in “Your cash drawer” on this page. Nothing was recorded.",
   bad_amount: "Enter an amount above zero. Nothing was recorded.",
   bad_method: "Choose cash or card. Nothing was recorded.",
   forbidden: "You can't record payments at this club. Nothing was recorded.",

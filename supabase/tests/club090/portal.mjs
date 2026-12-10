@@ -75,9 +75,11 @@ try {
     await nb.page.goto(link.replace(/^https?:\/\/[^/]+/, WEB), { waitUntil: "networkidle" });
     await nb.page.getByRole("button", { name: "Accept the invitation" }).click();
     await nb.page.getByRole("status").waitFor({ timeout: 10000 }).catch(() => {});
+    const told = await nb.page.getByRole("status").innerText().catch(() => "");
+    await shot(nb.page, "phone-invite-accepted");               // the result, before leaving the page
     ok("T2 the invitee accepts (phone): told the club will confirm; no access yet",
-       /club will confirm/.test(await nb.page.getByRole("status").innerText().catch(() => "")) && (await go(nb.page, "/staff/cedars/overview")) >= 200 && (await nb.page.locator("text=Not found").count()) === 1);
-    await shot(nb.page, "phone-invite-accepted");
+       /club will confirm/.test(told) && (await go(nb.page, "/staff/cedars/overview")) >= 200 && (await nb.page.locator("text=Not found").count()) === 1);
+    await shot(nb.page, "phone-invite-no-access-yet");
     await go(o.page, "/staff/cedars/team");
     const item = o.page.getByTestId("invitation").filter({ hasText: "Nour, weekend reception" });
     ok("T3 the owner sees it accepted by Nour New (masked e-mail)", /Nour New/.test(await item.innerText()) && /n\*\*\*@example\.test/.test(await item.innerText()));
