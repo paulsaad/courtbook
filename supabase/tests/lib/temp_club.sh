@@ -70,5 +70,8 @@ tc_unrelated() {
     (select md5(coalesce(string_agg(t::text, ',' order by club_id, profile_id), '')) from club_staff t where club_id not in $c and profile_id not in $2),
     (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from bookings t where club_id not in $c and (player_id is null or player_id not in $2) and (created_by is null or created_by not in $2)),
     (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from payments t where club_id not in $c and (profile_id is null or profile_id not in $2)),
-    (select count(*)::text from auth.users where id not in $2)))"
+    (select count(*)::text from auth.users where id not in $2),
+    -- review of #393 (10 Dec): every setting too (legacy doors, push and payment switches): a check may never leave one
+    -- changed. The workers' heartbeats live in their own tables, not here.
+    (select md5(coalesce(string_agg(t::text, ',' order by key), '')) from app_settings t)))"
 }
