@@ -34,7 +34,7 @@ OPS = {
                                  "move_booking_priced", "club_cancel_booking", "mark_arrived", "undo_arrived", "mark_no_show", "undo_no_show"],
     "Court time": ["staff_block", "staff_block_series", "staff_end_block_series", "club_set_hours"],
     "Money": ["my_cash_session", "open_cash_session", "close_cash_session", "record_reception_payment", "void_reception_payment",
-              "owner_money_entry", "club_money_day"],
+              "owner_money_entry", "club_money_day", "club_staff_close", "club_staff_close_check"],
 }
 
 # what the database cannot say. Keys: idem (idempotency), page (paging/limits), time (clock and dates), money, note.
@@ -65,6 +65,9 @@ NOTES = {
     "move_booking_priced": {"note": "Pass what the desk's screen showed (seen court/start/end) and the price quote_move gave; refused booking_changed_elsewhere / price_changed if either moved meanwhile."},
     "mark_arrived": {"idem": "Idempotent: a second call returns the first arrival time.", "time": "Only on the booking's own club-local day (not_today)."},
     "mark_no_show": {"time": "Undo window: app setting club090.no_show_undo_hours (proposed 24 h, decision D-N1)."},
+    "club_staff_close": {"time": "p_day is the club's local date; an owner any of the last 93 days, a manager the D-M1 window, a receptionist their own row today.",
+                         "money": "Integer cents; the rows add up to club_period_report for that day (club_staff_close_check)."},
+    "club_staff_close_check": {"note": "reconciled=true only when cash, card, refunds, waivers and adjustments of the staff rows equal the club's report."},
     "record_reception_payment": {"idem": "Idempotent by p_request (with the same booking, amount and method): the first answer, replayed=true. Another amount or method under the same id: request_conflict.",
                                  "money": "Integer cents. p_seen_outstanding_cents and p_seen_ledger_rev are what the desk's screen showed; refused if the booking's money moved meanwhile.", "note": "Cash needs the caller's open drawer (no_open_session); card never names a drawer."},
     "void_reception_payment": {"idem": "Idempotent by p_request: the same void again returns the original void.", "time": "Within 24 h and while its drawer is open; later: too_late_ask_owner / session_closed_ask_owner."},

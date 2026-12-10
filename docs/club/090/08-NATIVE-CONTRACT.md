@@ -27,7 +27,7 @@ database disagree. Nothing here is applied anywhere; drafts 0140–0143 wait for
 - **Concurrency.** Two desks never both succeed on one court and time (exclusion constraint); booking, move, block and
   change of hours serialize per club (WS4 H1); a change of a member's access waits for their running writes.
 
-Operations: 58 (59 signatures).
+Operations: 60 (61 signatures).
 
 ## Identity and access
 
@@ -502,3 +502,20 @@ Operations: 58 (59 signatures).
 - **Errors:** `bad_range`, `forbidden`, `not_authenticated`
 - **Time:** p_day is the club's local date.
 - **Money:** Integer cents.
+
+### `club_staff_close`
+
+- **Arguments:** `p_club uuid, p_day date`
+- **Answer:** `TABLE(profile_id uuid, name text, role text, current_member boolean, cash_cents bigint, card_cents bigint, voids_cents bigint, refunds_cents bigint, refunds_cash_cents bigint, waivers_cents bigint, adjustments_cents bigint, entries integer, drawers integer, drawers_open integer, float_cents bigint, expected_cents bigint, counted_cents bigint, difference_cents bigint, difference_notes text)`
+- **Kind:** read (stable); min rank: signed in; executable by authenticated: yes; anon: no
+- **Errors:** `bad_range`, `forbidden`, `not_authenticated`
+- **Time:** p_day is the club's local date; an owner any of the last 93 days, a manager the D-M1 window, a receptionist their own row today.
+- **Money:** Integer cents; the rows add up to club_period_report for that day (club_staff_close_check).
+
+### `club_staff_close_check`
+
+- **Arguments:** `p_club uuid, p_day date`
+- **Answer:** `jsonb`
+- **Kind:** read (stable); min rank: —; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`
+- **Note:** reconciled=true only when cash, card, refunds, waivers and adjustments of the staff rows equal the club's report.
