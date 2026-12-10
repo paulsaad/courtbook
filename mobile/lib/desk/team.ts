@@ -24,7 +24,7 @@ export function tokenFrom(text: string): string | null {
 /** The database's refusals in words (the website's list, team/actions.ts); anything else is "couldn't", never a guess. */
 const SAY: Record<string, string> = {
   forbidden: "Your responsibility at this club doesn't allow that.",
-  bad_role: "Choose manager or reception.",
+  bad_role: "Choose manager or receptionist.",
   too_many_invitations: "This club already has 20 open invitations. Revoke some first.",
   invitation_invalid: "This invitation can no longer be used (expired, revoked or already used).",
   not_found: "That invitation or person is no longer there.",

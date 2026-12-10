@@ -1,5 +1,5 @@
 import { isMissingFunction } from "../missingFunction";
-import type { KV } from "./walkIn";
+import { durableRead, durableWrite, type RawKV } from "./durableStore";
 import type { Method } from "./types";
 
 /**
@@ -28,6 +28,16 @@ import type { Method } from "./types";
  * Stored per pending payment: the request id, booking id, amount in cents, method, time and attempt count. No name,
  * phone or other personal data. Records are scoped to one account at one club (deskScope), so another account on the
  * same phone never sees or resends them; they stay until resolved, because the database's idempotency has no expiry.
+ *
+ * Storage FAILS CLOSED (review 10 Dec): the list lives in durableStore.ts (two slots, checksums, header written last).
+ * If it cannot be read with certainty — a storage exception, a damaged or incomplete record, JSON that does not
+ * parse, one entry that does not validate — no payment can be started on this phone for this club ("storage"), and
+ * the screen says why. If the record cannot be WRITTEN before a send, nothing is sent ("not_sent").
+ *
+ * What this does NOT do: it locks a booking on THIS phone, for THIS account. It is not a booking-level lock across
+ * receptionists, phones or the website. Across them the database's own rules apply: one entry per request id, and
+ * never more than the booking still owes (more_than_owed). Two people can still each record a different partial
+ * payment for the same booking, up to what it owes.
  */
 export type PaymentDetails = { booking: string; cents: number; method: Method };
 export type PendingPayment = PaymentDetails & { id: string; at: number; tries: number };
@@ -36,7 +46,9 @@ export type PaymentOutcome =
   | { kind: "recorded"; entry_id: string; outstanding_cents: number; replayed: boolean }
   | { kind: "refused"; code: string; text: string }          // decided: nothing was recorded under this id
   | { kind: "uncertain"; text: string; code?: string }       // may or may not be recorded: stays pending
-  | { kind: "blocked"; pending: PendingPayment };            // another payment for this booking is still unresolved
+  | { kind: "blocked"; pending: PendingPayment }             // another payment for this booking is still unresolved
+  | { kind: "storage"; reason: string }                      // this phone's records can't be read with certainty: nothing sent
+  | { kind: "not_sent"; text: string };                      // the record couldn't be written first: nothing sent
 
 export type RawAnswer = { data?: unknown; error?: { message?: string; code?: string } | null; networkLost?: boolean };
 
@@ -44,19 +56,32 @@ const PREFIX = "matchslot.desk.payments.";
 
 const valid = (p: unknown): p is PendingPayment => {
   const x = p as PendingPayment;
-  return !!x && typeof x.id === "string" && typeof x.booking === "string" && Number.isInteger(x.cents) && x.cents > 0 &&
-    (x.method === "cash" || x.method === "card") && typeof x.at === "number" && Number.isInteger(x.tries);
+  return !!x && typeof x === "object" && typeof x.id === "string" && x.id.length > 0 && typeof x.booking === "string" && x.booking.length > 0 &&
+    Number.isInteger(x.cents) && x.cents > 0 && (x.method === "cash" || x.method === "card") && Number.isFinite(x.at) && Number.isInteger(x.tries) && x.tries >= 0;
 };
 
-async function read(kv: KV, scope: string): Promise<PendingPayment[]> {
-  try {
-    const v = JSON.parse((await kv.get(PREFIX + scope)) ?? "[]");
-    return Array.isArray(v) ? v.filter(valid) : [];
-  } catch { return []; }
+export type PendingState = { kind: "ok"; list: PendingPayment[] } | { kind: "unreadable"; reason: string };
+export class StorageUnreadable extends Error { constructor(public reason: string) { super(reason); } }
+
+/** The list as stored, or "unreadable". Never an empty list in place of one that could not be read. */
+async function readState(kv: RawKV, scope: string): Promise<PendingState> {
+  const r = await durableRead(kv, PREFIX + scope);
+  if (r.kind === "unreadable") return r;
+  if (r.value === null) return { kind: "ok", list: [] };
+  let v: unknown;
+  try { v = JSON.parse(r.value); } catch { return { kind: "unreadable", reason: "the record does not parse" }; }
+  if (!Array.isArray(v)) return { kind: "unreadable", reason: "the record has an unexpected shape" };
+  if (!v.every(valid)) return { kind: "unreadable", reason: "a pending payment in the record is not valid" };
+  if (new Set(v.map((x: PendingPayment) => x.booking)).size !== v.length) return { kind: "unreadable", reason: "two pending payments for one booking" };
+  return { kind: "ok", list: v as PendingPayment[] };
 }
-async function write(kv: KV, scope: string, list: PendingPayment[]) {
-  if (list.length === 0) await kv.del(PREFIX + scope);
-  else await kv.set(PREFIX + scope, JSON.stringify(list.map(({ id, booking, cents, method, at, tries }) => ({ id, booking, cents, method, at, tries }))));
+async function read(kv: RawKV, scope: string): Promise<PendingPayment[]> {
+  const st = await readState(kv, scope);
+  if (st.kind === "unreadable") throw new StorageUnreadable(st.reason);
+  return st.list;
+}
+async function write(kv: RawKV, scope: string, list: PendingPayment[]) {
+  await durableWrite(kv, PREFIX + scope, list.length === 0 ? null : JSON.stringify(list.map(({ id, booking, cents, method, at, tries }) => ({ id, booking, cents, method, at, tries }))));
 }
 
 // one writer at a time per scope: two taps, or a tap and a "check", must not overwrite each other's record
@@ -68,14 +93,23 @@ function serial<T>(scope: string, run: () => Promise<T>): Promise<T> {
   return next;
 }
 
-/** Every unresolved payment of this account at this club. */
-export function pendingPayments(kv: KV, scope: string): Promise<PendingPayment[]> {
-  return read(kv, scope);
+/** Every unresolved payment of this account at this club, or "unreadable" (then nothing may be recorded). */
+export function pendingPayments(kv: RawKV, scope: string): Promise<PendingState> {
+  return readState(kv, scope);
 }
 
-/** The unresolved payment for this booking, if any. */
-export async function pendingFor(kv: KV, scope: string, booking: string): Promise<PendingPayment | null> {
+/** The unresolved payment for this booking, if any. Throws StorageUnreadable when the records can't be read. */
+export async function pendingFor(kv: RawKV, scope: string, booking: string): Promise<PendingPayment | null> {
   return (await read(kv, scope)).find((p) => p.booking === booking) ?? null;
+}
+
+/**
+ * The explicit way out of "unreadable": clears this account's records at this club. The screen offers it only after
+ * the person confirms they checked the club's money list (or asked the owner): any payment that was unconfirmed is
+ * then no longer protected on this phone. Never called automatically.
+ */
+export function clearDamagedRecords(kv: RawKV, scope: string): Promise<void> {
+  return serial(scope, () => write(kv, scope, []));
 }
 
 const same = (p: PaymentDetails, d: PaymentDetails) => p.booking === d.booking && p.cents === d.cents && p.method === d.method;
@@ -86,7 +120,7 @@ const same = (p: PaymentDetails, d: PaymentDetails) => p.booking === d.booking &
  *  - an unresolved payment for this booking with OTHER details → blocked (resolve it first);
  *  - none → a new record under the sheet's draft id.
  */
-export function beginPayment(kv: KV, scope: string, d: PaymentDetails, draftId: string, now = Date.now()): Promise<{ kind: "go"; p: PendingPayment } | { kind: "blocked"; pending: PendingPayment }> {
+export function beginPayment(kv: RawKV, scope: string, d: PaymentDetails, draftId: string, now = Date.now()): Promise<{ kind: "go"; p: PendingPayment } | { kind: "blocked"; pending: PendingPayment }> {
   return serial(scope, async () => {
     const list = await read(kv, scope);
     const open = list.find((p) => p.booking === d.booking);
@@ -98,7 +132,7 @@ export function beginPayment(kv: KV, scope: string, d: PaymentDetails, draftId: 
 }
 
 /** The database decided (recorded, or refused after its id lookup): forget the pending record. */
-export function settlePayment(kv: KV, scope: string, id: string): Promise<void> {
+export function settlePayment(kv: RawKV, scope: string, id: string): Promise<void> {
   return serial(scope, async () => write(kv, scope, (await read(kv, scope)).filter((p) => p.id !== id)));
 }
 
@@ -133,12 +167,17 @@ export function classifyPayment(r: RawAnswer, tries: number): Exclude<PaymentOut
     if (before) return { kind: "uncertain", code: before, text: `${BEFORE_LOOKUP[before]} An earlier attempt may have been recorded: ask the club's owner to check this booking's money before anyone records it again.` };
     return { kind: "uncertain", text: lostText };
   }
-  // RETURNS TABLE: PostgREST answers an array with one row; accept a single object too (the contract samples)
-  const row = (Array.isArray(r.data) ? r.data[0] : r.data) as { entry_id?: unknown; outstanding_cents?: unknown; replayed?: unknown } | undefined;
-  const entry = row && (typeof row.entry_id === "number" || typeof row.entry_id === "string") ? String(row.entry_id) : null;
-  const left = row ? Number(row.outstanding_cents) : NaN;
-  if (!entry || !Number.isFinite(left) || typeof row?.replayed !== "boolean") return { kind: "uncertain", text: "The answer was incomplete. Check it before taking another payment for this booking." };
-  return { kind: "recorded", entry_id: entry, outstanding_cents: left, replayed: row.replayed };
+  // RETURNS TABLE: PostgREST answers an array with exactly one row; the contract sample shows the row as an object
+  const incomplete = { kind: "uncertain" as const, text: "The answer was incomplete. Check it before taking another payment for this booking." };
+  if (Array.isArray(r.data) && r.data.length !== 1) return incomplete;
+  const row = Array.isArray(r.data) ? r.data[0] : r.data;
+  if (!row || typeof row !== "object") return incomplete;
+  const { entry_id, outstanding_cents, replayed } = row as Record<string, unknown>;
+  const entry = typeof entry_id === "number" && Number.isSafeInteger(entry_id) && entry_id > 0 ? String(entry_id)
+    : typeof entry_id === "string" && /^[1-9]\d{0,18}$/.test(entry_id) ? entry_id : null;
+  const left = typeof outstanding_cents === "number" ? outstanding_cents : typeof outstanding_cents === "string" && /^\d{1,15}$/.test(outstanding_cents) ? Number(outstanding_cents) : NaN;
+  if (!entry || !Number.isSafeInteger(left) || left < 0 || typeof replayed !== "boolean") return incomplete;
+  return { kind: "recorded", entry_id: entry, outstanding_cents: left, replayed };
 }
 
 export type Send = (booking: string, cents: number, method: Method, requestId: string) => Promise<RawAnswer>;
@@ -147,19 +186,24 @@ export type Send = (booking: string, cents: number, method: Method, requestId: s
  * Record (or re-check) one payment. The pending record is written before the send and removed only on a decision.
  * Use the same `draftId` for every tap of one sheet; a resolved payment needs a fresh draft id for the next one.
  */
-export async function recordPayment(kv: KV, scope: string, d: PaymentDetails, draftId: string, send: Send, now = Date.now()): Promise<PaymentOutcome> {
+export async function recordPayment(kv: RawKV, scope: string, d: PaymentDetails, draftId: string, send: Send, now = Date.now()): Promise<PaymentOutcome> {
   if (!Number.isInteger(d.cents) || d.cents <= 0) return { kind: "refused", code: "bad_amount", text: AFTER_LOOKUP.bad_amount };
-  const b = await beginPayment(kv, scope, d, draftId, now);
+  let b: Awaited<ReturnType<typeof beginPayment>>;
+  try { b = await beginPayment(kv, scope, d, draftId, now); } catch (e) {
+    if (e instanceof StorageUnreadable) return { kind: "storage", reason: e.reason };
+    return { kind: "not_sent", text: "This phone couldn't save the payment before sending it, so nothing was sent. Try again." };
+  }
   if (b.kind === "blocked") return b;
   let raw: RawAnswer;
   try { raw = await send(b.p.booking, b.p.cents, b.p.method, b.p.id); } catch (e) { raw = { networkLost: true, error: { message: String((e as Error)?.message ?? e) } }; }
   const out = classifyPayment(raw, b.p.tries);
-  if (out.kind !== "uncertain") await settlePayment(kv, scope, b.p.id);
+  // a settle that fails leaves the record pending: the next check replays it (safe), so the decision still stands
+  if (out.kind !== "uncertain") await settlePayment(kv, scope, b.p.id).catch(() => undefined);
   return out;
 }
 
 /** Re-send an unresolved payment exactly as it was (same id, same details): the only way to resolve it. */
-export function checkPending(kv: KV, scope: string, p: PendingPayment, send: Send): Promise<PaymentOutcome> {
+export function checkPending(kv: RawKV, scope: string, p: PendingPayment, send: Send): Promise<PaymentOutcome> {
   return recordPayment(kv, scope, { booking: p.booking, cents: p.cents, method: p.method }, p.id, send);
 }
 

@@ -20,6 +20,12 @@ jest.mock("../lib/secureStorage", () => ({
     removeItem: async (k: string) => { mockSecure.delete(k); },
   },
 }));
+const mockKeystore = new Map<string, string>();
+jest.mock("expo-secure-store", () => ({
+  getItemAsync: async (k: string) => mockKeystore.get(k) ?? null,
+  setItemAsync: async (k: string, v: string) => { mockKeystore.set(k, v); },
+  deleteItemAsync: async (k: string) => { mockKeystore.delete(k); },
+}));
 jest.mock("../lib/testBuild", () => ({ TEST_BUILD: false }));
 const row = (club_id: string, role: string, rank: number) => ({ club_id, slug: club_id, name: club_id, role, rank, timezone: "Asia/Beirut", payment_mode: "at_desk", published: true, is_demo: true });
 const mockMemberships: Record<string, ReturnType<typeof row>[]> = {
@@ -37,7 +43,7 @@ jest.mock("../lib/supabase", () => ({
   },
 }));
 
-import { DeskProvider, deskKV, useDesk } from "../lib/desk/context";
+import { DeskProvider, deskKV, paymentKV, useDesk } from "../lib/desk/context";
 import { beginWalkIn, pendingWalkIns } from "../lib/desk/walkIn";
 import { pendingPayments, recordPayment } from "../lib/desk/payments";
 
@@ -75,14 +81,14 @@ describe("club workspace across accounts (B9)", () => {
   it("an unconfirmed PAYMENT outlives sign-out for its own account (no personal data in it) and is never visible to another", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const lost = async () => ({ networkLost: true, error: { message: "Network request failed" } });
-    expect((await recordPayment(deskKV, "alice.club-a", { booking: "b1", cents: 4800, method: "cash" }, "pay-1", lost)).kind).toBe("uncertain");
+    expect((await recordPayment(paymentKV, "alice.club-a", { booking: "b1", cents: 4800, method: "cash" }, "pay-1", lost)).kind).toBe("uncertain");
     const r = await render(tree(qc));
     await waitFor(() => expect(screen.getByText("club-a")).toBeTruthy());
     mockUser = "bob";
     await act(async () => { await r.rerender(tree(qc)); });
     await waitFor(() => expect(screen.getByText("club-b")).toBeTruthy());
-    expect(await pendingPayments(deskKV, "bob.club-b")).toEqual([]);
-    expect(await pendingPayments(deskKV, "alice.club-a")).toEqual([expect.objectContaining({ id: "pay-1", booking: "b1" })]);
+    expect(await pendingPayments(paymentKV, "bob.club-b")).toEqual({ kind: "ok", list: [] });
+    expect(await pendingPayments(paymentKV, "alice.club-a")).toEqual({ kind: "ok", list: [expect.objectContaining({ id: "pay-1", booking: "b1" })] });
   });
 
   it("a refusal re-reads the memberships; a club the account lost closes", async () => {

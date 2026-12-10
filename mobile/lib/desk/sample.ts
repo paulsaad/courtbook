@@ -330,9 +330,14 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
           outstanding_today_cents: today.filter((r) => r.played).reduce((n, r) => n + r.outstanding_cents, 0), refunded_cents: 0 },
       });
     },
-    async usage(club, from, to) {
+    async usage(club, from, to, court, sport) {
       if (level(club) < 2) return fail("forbidden");
       if (to < from) return fail("bad_range");
+      if (Date.parse(to) - Date.parse(from) > 92 * DAY_MS) return fail("range_too_long");
+      if (court || sport) {
+        const r = sampleUsage(from, to, new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now()));
+        return ok({ ...r, courts: r.courts.filter((c) => (!court || c.court_id === court) && (!sport || c.sport === sport)), sports: r.sports.filter((x) => !sport || x.sport === sport) });
+      }
       return ok(sampleUsage(from, to, new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now())));
     },
     async period(club, from, to) {

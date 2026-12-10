@@ -279,3 +279,39 @@ describe("server source: the website's functions, and 'not available' (never inv
       ["club_remove_member", { p_club: "c", p_subject: "p" }]]);
   });
 });
+
+import { drawerAfterUncertain, isDecided } from "../lib/desk/drawer";
+import { checkRange } from "../lib/desk/reportRange";
+
+describe("cash drawer after an unclear answer (review 10 Dec): re-read the server, never 'nothing changed'", () => {
+  const open = { kind: "ok" as const, origin: "server" as const, value: { session_id: "s1", opened_at: "x", float_cents: 0, cash_in_cents: 0 } };
+  const none = { kind: "ok" as const, origin: "server" as const, value: null };
+  it("open: says what the server shows", () => {
+    expect(drawerAfterUncertain("open", open)).toMatchObject({ ok: true });
+    expect(drawerAfterUncertain("open", none).text).toMatch(/no open drawer/);
+  });
+  it("close: closed on the server, or still open, or could not re-read", () => {
+    expect(drawerAfterUncertain("close", none, "s1").text).toMatch(/closed/);
+    expect(drawerAfterUncertain("close", open, "s1").text).toMatch(/still open/);
+    expect(drawerAfterUncertain("close", { kind: "error", message: "x" }, "s1").text).toMatch(/could not be re-read/);
+  });
+  it("only database refusals count as decided", () => {
+    expect(isDecided("note_required")).toBe(true);
+    expect(isDecided("TypeError: Network request failed")).toBe(false);
+    expect(isDecided("upstream request timeout")).toBe(false);
+  });
+});
+
+describe("custom report period", () => {
+  it.each([
+    ["2026-12-01", "2026-12-10", null],
+    ["2026-12-10", "2026-12-01", /before/],
+    ["2026-02-30", "2026-03-01", /year-month-day/],
+    ["2026-12-11", "2026-12-12", /future/],
+    ["2026-09-01", "2026-12-10", /101 days/],
+    ["2026-09-09", "2026-12-10", null],
+  ])("%s → %s", (from, to, want) => {
+    const r = checkRange(from, to, "2026-12-10");
+    if (want === null) expect(r).toBeNull(); else expect(r).toMatch(want as RegExp);
+  });
+});

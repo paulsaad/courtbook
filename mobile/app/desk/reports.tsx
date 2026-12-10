@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import { RefreshControl, ScrollView, TextInput, View } from "react-native";
 import { requireClub } from "../../components/desk/RequireClub";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "../../components/Text";
+import { Button } from "../../components/Button";
 import { Chip } from "../../components/Chip";
 import { Loading } from "../../components/StateView";
 import { Card, NotYet, SampleBanner, SectionTitle, Stat, usd } from "../../components/desk/ui";
@@ -11,7 +12,9 @@ import { offers } from "../../lib/desk/access";
 import { addDays, dayKey } from "../../lib/desk/format";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import type { PeriodRow, UsageLine } from "../../lib/desk/types";
-import { color, radius, space } from "../../lib/theme";
+import { color, font, radius, space, TOUCH } from "../../lib/theme";
+import { checkRange } from "../../lib/desk/reportRange";
+import { useSportName } from "../../lib/sportNames";
 
 /**
  * Reports (manager and up), the website's /staff/<slug>/reports on a phone, from Main's two report functions:
@@ -21,7 +24,7 @@ import { color, radius, space } from "../../lib/theme";
  *    server's to give (requested from Main), so this screen shows each day's row as it came.
  * A manager's money window is the server's setting (D-M1, 2 club days in the draft); a refusal there says so.
  */
-type Range = "today" | "7" | "30";
+type Range = "today" | "7" | "30" | "custom";
 const pct = (r: number | null) => (r === null ? "n/a" : `${Math.round(r * 1000) / 10}%`);
 const hours = (m: number) => `${Math.round(m / 6) / 10} h`;
 
@@ -67,26 +70,68 @@ function Reports() {
   const d = useDesk();
   const club = d.club!;
   const tz = club.timezone;
+  const sportName = useSportName();
   const today = dayKey(new Date(), tz);
   const [range, setRange] = useState<Range>("7");
-  const from = range === "today" ? today : addDays(today, range === "7" ? -6 : -29);
+  const [custom, setCustom] = useState({ from: addDays(today, -13), to: today });
+  const [draft, setDraft] = useState(custom);
+  const [rangeError, setRangeError] = useState<string | null>(null);
+  const [court, setCourt] = useState<string | null>(null);
+  const [sport, setSport] = useState<string | null>(null);
+  const from = range === "custom" ? custom.from : range === "today" ? today : addDays(today, range === "7" ? -6 : -29);
+  const to = range === "custom" ? custom.to : today;
   const allowed = offers(club.rank, "reports");
-  const usage = useQuery({ queryKey: deskKey(d, "usage", from, today), enabled: allowed, queryFn: () => d.source.usage(club.club_id, from, today) });
-  // managers: the server allows only its recent club days; asking for more would be refused, so ask for what it allows
-  const moneyFrom = club.rank === "owner" ? from : (range === "today" ? today : addDays(today, -1));
-  const money = useQuery({ queryKey: deskKey(d, "period", moneyFrom, today), enabled: allowed && offers(club.rank, "money_reports"), queryFn: () => d.source.period(club.club_id, moneyFrom, today) });
+  const info = useQuery({ queryKey: deskKey(d, "info"), enabled: allowed, queryFn: () => d.source.club(club.club_id) });
+  const courts = info.data?.kind === "ok" ? info.data.value.courts : [];
+  // a sport is a filter of its own only when it has more than one court (else it is the same as that court)
+  const sports = [...new Set(courts.map((c) => c.sport))].filter((x) => courts.filter((c) => c.sport === x).length > 1);
+  const usage = useQuery({ queryKey: deskKey(d, "usage", from, to, court, sport), enabled: allowed, queryFn: () => d.source.usage(club.club_id, from, to, court, sport) });
+  // money by day is the whole club (club_period_report has no court or sport filter). Managers: the server allows only
+  // its recent club days, so the app asks for what it allows.
+  const moneyFrom = club.rank === "owner" ? from : (from > addDays(today, -1) ? from : addDays(today, -1));
+  const moneyTo = club.rank === "owner" ? to : today;
+  const money = useQuery({ queryKey: deskKey(d, "period", moneyFrom, moneyTo), enabled: allowed && offers(club.rank, "money_reports"), queryFn: () => d.source.period(club.club_id, moneyFrom, moneyTo) });
+  const applyCustom = () => {
+    const e = checkRange(draft.from, draft.to, today);
+    setRangeError(e);
+    if (!e) { setCustom(draft); setRange("custom"); }
+  };
   const pull = usePullRefresh(() => [usage.refetch(), money.refetch()]);
   if (!allowed) return <View style={{ padding: space.lg }}><Text>Reports are for the club's managers and owner.</Text></View>;
   const u = usage.data?.kind === "ok" ? usage.data.value : null;
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-reports" refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
-      <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup">
+      <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel="Period">
         <Chip label="Today" selected={range === "today"} onPress={() => setRange("today")} role="radio" />
         <Chip label="Last 7 days" selected={range === "7"} onPress={() => setRange("7")} role="radio" />
         <Chip label="Last 30 days" selected={range === "30"} onPress={() => setRange("30")} role="radio" />
+        <Chip label="Dates…" selected={range === "custom"} onPress={() => { setDraft(custom); setRange("custom"); }} role="radio" />
       </View>
-      <Text variant="caption">Club days {from} to {today} ({tz}). Every figure is the server's.</Text>
+      {range === "custom" ? (
+        <Card>
+          <View style={{ flexDirection: "row", gap: space.sm }}>
+            {(["from", "to"] as const).map((k) => (
+              <View key={k} style={{ flex: 1, gap: 2 }}>
+                <Text variant="caption">{k === "from" ? "From (club day)" : "To (club day)"}</Text>
+                <TextInput value={draft[k]} onChangeText={(v) => setDraft({ ...draft, [k]: v.trim() })} placeholder="YYYY-MM-DD" accessibilityLabel={k === "from" ? "First club day, year-month-day" : "Last club day, year-month-day"}
+                  autoCapitalize="none" autoCorrect={false} maxLength={10} placeholderTextColor={color.muted}
+                  style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} />
+              </View>
+            ))}
+          </View>
+          {rangeError ? <Text variant="caption" accessibilityRole="alert" style={{ color: color.danger }}>{rangeError}</Text> : null}
+          <Button variant="secondary" label="Show these days" onPress={applyCustom} testID="reports-apply-range" />
+        </Card>
+      ) : null}
+      {courts.length > 1 ? (
+        <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel="Courts in the court-use report">
+          <Chip label="All courts" selected={!court && !sport} onPress={() => { setCourt(null); setSport(null); }} role="radio" />
+          {sports.map((x) => <Chip key={x} label={sportName(x)} selected={sport === x && !court} onPress={() => { setSport(x); setCourt(null); }} role="radio" />)}
+          {courts.map((c) => <Chip key={c.id} label={c.name} selected={court === c.id} onPress={() => { setCourt(c.id); setSport(null); }} role="radio" />)}
+        </View>
+      ) : null}
+      <Text variant="caption">Club days {from} to {to} ({tz}). Every figure is the server's.</Text>
 
       <SectionTitle>Court use</SectionTitle>
       {usage.isLoading ? <Loading label="Reading the report" /> : usage.data?.kind === "unavailable" ? (
@@ -98,7 +143,8 @@ function Reports() {
               note={`${hours(u.totals.booked_min)} of ${hours(u.totals.available_min)} open`} />
             <Stat label="Bookings" figure={{ value: u.totals.bookings }} note={`${u.totals.walk_ins} walk-in · ${u.totals.app} app`} />
             <Stat label="Cancelled" figure={{ value: u.totals.cancelled }} />
-            <Stat label="No-shows" figure={{ value: u.totals.no_shows }} note={u.totals.closed_min ? `closures took ${hours(u.totals.closed_min)}` : undefined} />
+            <Stat label="No-shows" figure={{ value: u.totals.no_shows }} note="bookings not played" />
+            <Stat label="Court closures" figure={{ value: u.totals.closed_min }} format={hours} note="court time closed (maintenance, events)" />
           </View>
           {u.courts.length ? <><SectionTitle>By court</SectionTitle><Card>
             {u.courts.map((c) => <Bar key={c.court_id} label={`${c.name} · ${c.bookings} bookings`} line={c} a11y={`${c.name}: ${pct(c.occupancy)} booked, ${hours(c.booked_min)} of ${hours(c.available_min)}, ${c.bookings} bookings`} />)}
@@ -116,7 +162,7 @@ function Reports() {
         <>
           <SectionTitle>Money by day</SectionTitle>
           <Text variant="caption">Earned is the court price of what was played (or owed by a no-show or late cancellation). Received is what the desk recorded, or paid online. They are different things and are never merged. Each day stands alone; totals over several days come from the server only.</Text>
-          {club.rank !== "owner" ? <Text variant="caption">Managers see money for the club's last two days; owners see the full range.</Text> : null}
+          {club.rank !== "owner" ? <Text variant="caption">Managers see money for the club's last two days; owners see the chosen range. Money is for the whole club (no court filter).</Text> : null}
           {money.isLoading ? <Loading /> : money.data?.kind === "unavailable" ? (
             <NotYet title="Money report not available on this server" body="It comes from Main's club_period_report (draft 0141), not deployed here." />
           ) : money.data?.kind === "error" ? (

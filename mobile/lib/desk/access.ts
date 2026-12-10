@@ -48,4 +48,4 @@ export function deskScope(account: string, club: string): string {
   return `${account}.${club}`;
 }
 
-export const RANK_LABEL: Record<Rank, string> = { owner: "Owner", manager: "Manager", receptionist: "Reception" };
+export const RANK_LABEL: Record<Rank, string> = { owner: "Owner", manager: "Manager", receptionist: "Receptionist" };

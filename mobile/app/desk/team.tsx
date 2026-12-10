@@ -16,8 +16,8 @@ import type { Invitation, Rank, StaffMember } from "../../lib/desk/types";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
 
 /**
- * Team (Main's draft 0140; the website's /staff/<slug>/team). Owners invite managers and reception, change a member's
- * responsibility and remove members; managers invite and remove reception. The database enforces every rule (this
+ * Team (Main's draft 0140; the website's /staff/<slug>/team). Owners invite managers and receptionists, change a member's
+ * responsibility and remove members; managers invite and remove receptionists. Every removal and role change is confirmed on screen first. The database enforces every rule (this
  * screen only offers what it would allow) and the club always keeps an owner: an owner is changed only by a transfer
  * MatchSlot approves (website). An invitation is a single-use link, shown ONCE, that works for 72 hours; the person
  * who accepts must then be confirmed here (name and masked e-mail shown) before they get any access.
@@ -82,8 +82,8 @@ function Team() {
         members.data?.kind !== "ok" ? <NotYet title="Couldn't read the team" body="Pull down to try again." /> : (
           <Card style={{ padding: 0 }}>
             {list.map((m, i) => <MemberLine key={m.profile_id} m={m} last={i === list.length - 1} owner={owner} myRank={club.rank} busy={busy}
-              onRole={(to) => ask(`Make ${m.name ?? "this person"} ${RANK_LABEL[to].toLowerCase()}?`, "Their access changes now.", "Change", () => void act(`role-${m.profile_id}`, () => d.source.changeMember(club.club_id, m.profile_id, to), "Responsibility changed."))}
-              onRemove={() => ask(`Remove ${m.name ?? "this person"}?`, "Their access to this club ends now. Their player account is not affected.", "Remove", () => void act(`rm-${m.profile_id}`, () => d.source.changeMember(club.club_id, m.profile_id, "remove"), "Removed: their access ended now."))} />)}
+              onRole={(to) => void act(`role-${m.profile_id}`, () => d.source.changeMember(club.club_id, m.profile_id, to), `${m.name ?? "They"} ${to === "manager" ? "is now a manager" : "is now a receptionist"}.`)}
+              onRemove={() => void act(`rm-${m.profile_id}`, () => d.source.changeMember(club.club_id, m.profile_id, "remove"), "Removed: their access ended now.")} />)}
           </Card>
         )}
       <Text variant="caption">The owner is changed only by an ownership transfer that MatchSlot approves (on the website); the club always keeps an owner.</Text>
@@ -92,10 +92,10 @@ function Team() {
       <Card>
         {owner ? (
           <View style={{ flexDirection: "row", gap: space.sm }} accessibilityRole="radiogroup">
-            <Chip label="Reception" selected={role === "receptionist"} onPress={() => setRole("receptionist")} role="radio" />
+            <Chip label="Receptionist" selected={role === "receptionist"} onPress={() => setRole("receptionist")} role="radio" />
             <Chip label="Manager" selected={role === "manager"} onPress={() => setRole("manager")} role="radio" />
           </View>
-        ) : <Text variant="secondary">You can invite reception.</Text>}
+        ) : <Text variant="secondary">You can invite receptionists.</Text>}
         <TextInput value={note} onChangeText={setNote} maxLength={80} accessibilityLabel="Who the invitation is for" placeholder="Who it is for, e.g. Rita, weekend desk" placeholderTextColor={color.muted}
           style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} />
         <Text variant="caption">Write a name you will recognise, not a phone number or e-mail.</Text>
@@ -137,11 +137,16 @@ function Team() {
 
 const lvl = (r: Rank | null) => (r === "owner" ? 3 : r === "manager" ? 2 : r === "receptionist" ? 1 : 0);
 
+/** One member. A role change or removal is two steps on screen (the action, then "Yes, …" naming the effect), so it
+ *  works the same on every platform and a stray tap changes nothing. */
 function MemberLine({ m, last, owner, myRank, busy, onRole, onRemove }: { m: StaffMember; last: boolean; owner: boolean; myRank: Rank; busy: string | null; onRole: (to: "manager" | "receptionist") => void; onRemove: () => void }) {
   const d = useDesk();
+  const [asking, setAsking] = useState<null | "role" | "remove">(null);
   const me = m.profile_id === d.account;
   const canRole = owner && !me && m.role !== "owner";
   const canRemove = !me && m.role !== "owner" && (owner || (myRank === "manager" && m.role === "receptionist"));
+  const to: "manager" | "receptionist" = m.role === "manager" ? "receptionist" : "manager";
+  const who = m.name ?? "this person";
   return (
     <View style={{ padding: space.md, gap: space.xs, borderBottomWidth: last ? 0 : 1, borderBottomColor: color.line }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }}>
@@ -151,10 +156,19 @@ function MemberLine({ m, last, owner, myRank, busy, onRole, onRemove }: { m: Sta
         </View>
         <Text variant="label">{m.role ? RANK_LABEL[m.role] : "Staff"}</Text>
       </View>
-      {canRole || canRemove ? (
+      {asking ? (
+        <View style={{ gap: space.xs }} accessibilityRole="alert">
+          <Text variant="body">{asking === "role" ? `Make ${who} ${RANK_LABEL[to].toLowerCase()}? What they can do here changes now.` : `Remove ${who}? Their access to this club ends now. Their player account is not affected.`}</Text>
+          <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>
+            <Button label={asking === "role" ? `Yes, make ${RANK_LABEL[to].toLowerCase()}` : "Yes, remove"} busy={busy === (asking === "role" ? `role-${m.profile_id}` : `rm-${m.profile_id}`)}
+              onPress={() => { const a = asking; setAsking(null); if (a === "role") onRole(to); else onRemove(); }} testID={`confirm-${asking}-${m.profile_id}`} />
+            <Button variant="quiet" label="Cancel" onPress={() => setAsking(null)} />
+          </View>
+        </View>
+      ) : canRole || canRemove ? (
         <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>
-          {canRole ? <Button variant="secondary" label={m.role === "manager" ? "Make reception" : "Make manager"} busy={busy === `role-${m.profile_id}`} onPress={() => onRole(m.role === "manager" ? "receptionist" : "manager")} /> : null}
-          {canRemove ? <Button variant="quiet" label="Remove" busy={busy === `rm-${m.profile_id}`} onPress={onRemove} /> : null}
+          {canRole ? <Button variant="secondary" label={`Make ${RANK_LABEL[to].toLowerCase()}`} busy={busy === `role-${m.profile_id}`} onPress={() => setAsking("role")} testID={`role-${m.profile_id}`} /> : null}
+          {canRemove ? <Button variant="quiet" label="Remove" busy={busy === `rm-${m.profile_id}`} onPress={() => setAsking("remove")} testID={`remove-${m.profile_id}`} /> : null}
         </View>
       ) : null}
     </View>

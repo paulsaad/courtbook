@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Text } from "../../../components/Text";
 import { Loading } from "../../../components/StateView";
 import { Card, NotYet, Row, SampleBanner, SectionTitle, Shortcut, Stat, usd } from "../../../components/desk/ui";
-import { deskKey, deskKV, useDesk } from "../../../lib/desk/context";
+import { deskKey, deskKV, paymentKV, useDesk } from "../../../lib/desk/context";
 import { offers, RANK_LABEL } from "../../../lib/desk/access";
 import { pendingWalkIns } from "../../../lib/desk/walkIn";
 import { pendingPayments } from "../../../lib/desk/payments";
@@ -32,7 +32,7 @@ export default function Overview() {
   const day = useQuery({ queryKey: deskKey(d, "day", today), queryFn: () => d.source.day(club.club_id, from, to), refetchInterval: 60_000 });
   const ov = useQuery({ queryKey: deskKey(d, "overview", today), queryFn: () => d.source.overview(club.club_id, today), refetchInterval: 60_000 });
   const pend = useQuery({ queryKey: deskKey(d, "pending"), queryFn: () => pendingWalkIns(deskKV, d.scope ?? "none") });
-  const pays = useQuery({ queryKey: deskKey(d, "payments-pending"), queryFn: () => pendingPayments(deskKV, d.scope ?? "none"), gcTime: 0 });
+  const pays = useQuery({ queryKey: deskKey(d, "payments-pending"), queryFn: () => pendingPayments(paymentKV, d.scope ?? "none"), gcTime: 0 });
   const refetchAll = useCallback(() => [now.refetch(), day.refetch(), ov.refetch(), pend.refetch(), pays.refetch()], [now, day, ov, pend, pays]);
   const pull = usePullRefresh(refetchAll);
   // a refusal ("forbidden", "not_staff") re-reads the memberships; a club the account left closes the workspace
@@ -46,7 +46,8 @@ export default function Overview() {
   const holds = live.filter((b) => b.status === "pending");
   const closures = day.data?.kind === "ok" ? day.data.value.blocks : [];
   const uncertain = pend.data?.live.length ?? 0;
-  const unpaid = pays.data?.length ?? 0;
+  const unpaid = pays.data?.kind === "ok" ? pays.data.list.length : 0;
+  const paysDamaged = pays.data?.kind === "unreadable";
   const o = ov.data?.kind === "ok" ? ov.data.value : null;
   // outside opening hours a court is not "free now": the club is closed. Whether it is open now is the server's answer
   // (club_overview.is_open_now, in the club's time zone); without it, nothing is claimed either way.
@@ -73,10 +74,11 @@ export default function Overview() {
               {offers(club.rank, "close_court") ? <Shortcut icon="alert" label="Close a court" onPress={() => router.push("/desk/close")} /> : null}
             </View>
 
-            {(uncertain > 0 || unpaid > 0 || holds.length > 0 || closures.length > 0) ? (
+            {(uncertain > 0 || unpaid > 0 || paysDamaged || holds.length > 0 || closures.length > 0) ? (
               <>
                 <SectionTitle>Needs attention</SectionTitle>
                 <Card style={{ padding: 0 }}>
+                  {paysDamaged ? <Row icon="alert" label="Payments are paused on this phone" detail="Its record of unconfirmed payments can't be read" onPress={() => router.push("/desk/money")} /> : null}
                   {unpaid > 0 ? <Row icon="alert" label={`${unpaid} payment${unpaid > 1 ? "s" : ""} not confirmed`} detail="The answer was lost. Check before taking another payment." onPress={() => router.push("/desk/money")} /> : null}
                   {uncertain > 0 ? <Row icon="alert" label={`${uncertain} walk-in${uncertain > 1 ? "s" : ""} not confirmed`} detail="The answer was lost. Check before booking again." onPress={() => router.push("/desk/walk-in")} /> : null}
                   {holds.map((h) => <Row key={h.id} icon="clock" label={`Hold on ${courts.find((c) => c.id === h.court_id)?.name ?? "a court"} at ${timeIn(h.start_at, tz)}`}
