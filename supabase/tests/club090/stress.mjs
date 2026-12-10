@@ -41,6 +41,27 @@ const N = Number(process.env.N ?? 24);
      rs.filter((r) => r.ok && !r.row.replayed).length === 1 && new Set(rs.filter((r) => r.ok).map((r) => String(r.row.entry_id))).size === 1);
   await Promise.all(cs.map((c) => c.end()));
 }
+// S1d (deterministic, 10 Dec night): the retry arrives while the first call holds the booking (open transaction, row not
+// yet committed) and is proven WAITING on that lock; then the first commits. The retry must answer the same entry,
+// replayed, and the ledger hold one row. (Under CONTROL=prelock the retry looked the id up before the lock, saw nothing,
+// and fails here on every run, not only when load happens to make the two collide.)
+{
+  const b = await owingBooking(); const req = uuid();
+  const a = await conn(REC), r = await conn(REC);
+  const rPid = (await r.query("select pg_backend_pid() p")).rows[0].p;
+  await a.query("begin");
+  const ra = await call(a, "select * from record_reception_payment($1, $2, 'card', $3, $4, 0)", [b.id, b.outstanding_cents, req, b.outstanding_cents]);
+  const pr = call(r, "select * from record_reception_payment($1, $2, 'card', $3, $4, 0)", [b.id, b.outstanding_cents, req, b.outstanding_cents]);
+  let waited = false;
+  for (let i = 0; i < 1000 && !waited; i++) { waited = (await admin.query("select wait_event_type w from pg_stat_activity where pid = $1", [rPid])).rows[0]?.w === "Lock"; if (!waited) await new Promise((x) => setTimeout(x, 10)); }
+  await a.query("commit");
+  const rr = await pr; const l = await ledger(b.id);
+  ok("S1d the retry waited on the first call's lock", waited);
+  ok("S1d ...then answered the same entry, replayed; one row in the ledger",
+     ra.ok && rr.ok && rr.row.replayed === true && String(rr.row.entry_id) === String(ra.row.entry_id) && l.n === 1,
+     `${JSON.stringify(rr.ok ? rr.row : rr.err)} ledger ${JSON.stringify(l)}`);
+  await Promise.all([a.end(), r.end()]);
+}
 // S2: N different request ids, each for the full amount, at once: one succeeds, the rest are refused; never overpaid
 {
   const b = await owingBooking();
