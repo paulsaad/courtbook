@@ -201,6 +201,8 @@ describe("app.config.ts wiring", () => {
   });
   test("the live app's release profile with APP_VARIANT=staging fails the configuration (variant guard)", () => {
     Object.assign(process.env, easAndroid("pilot"), { APP_VARIANT: "staging" });
-    expect(() => load()).toThrow(/EAS profile "pilot" builds the live app, but APP_VARIANT selects staging/);
+    // since the build guard (config/buildGuard.js) it is the first to stop this, before Firebase is consulted; the
+    // Firebase resolver's own variant guard is proven directly (firebaseEnvMatrix.test.ts)
+    expect(() => load()).toThrow(/MatchSlot build refused: profile pilot must build the live app, but APP_VARIANT makes the staging app\./);
   });
 });
