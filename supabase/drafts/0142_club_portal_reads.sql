@@ -122,6 +122,12 @@ begin
   r := r || jsonb_build_object(
     'v', 1, 'club_id', c.id, 'name', c.name, 'timezone', c.timezone, 'day', v_day, 'as_of', v_now,
     'open_time', to_char(c.open_time, 'HH24:MI'), 'close_time', to_char(c.close_time, 'HH24:MI'),
+    -- WS10 (10 Dec night): the day's own open hours, in order (empty on a closed date). open_time/close_time stay the
+    -- club's single pair for older pages.
+    'hours_today', (select coalesce(jsonb_agg(jsonb_build_object('open', to_char(lower(x) at time zone c.timezone, 'HH24:MI'),
+                                   'close', case when upper(x) = (v_day + 1)::timestamp at time zone c.timezone then '24:00'
+                                                 else to_char(upper(x) at time zone c.timezone, 'HH24:MI') end) order by lower(x)), '[]'::jsonb)
+                      from unnest(open_r) x),
     'is_open_now', open_r @> v_now and v_day = (v_now at time zone c.timezone)::date,
     'rank', v_rank, 'role', (select role from club_staff where club_id = p_club and profile_id = auth.uid()),
     'today', (select jsonb_build_object(

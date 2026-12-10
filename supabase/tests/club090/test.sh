@@ -167,7 +167,7 @@ q "update clubs set timezone = 'Asia/Beirut' where id = '$CED'" >/dev/null
 echo "== the open decisions are settings (D-M1, D-A1): both values tested"
 q "insert into app_settings (key, value) values ('club090.manager_money_days', '93') on conflict (key) do update set value = excluded.value" >/dev/null
 expect "S1 D-M1 = 93 (the reviewer's recommendation): a manager reads 93 days of money; a 94th day back is refused" \
-  "$(as $MAN "select count(*) from club_period_report('$CED', current_date - 92, current_date)") $(as $MAN "select count(*) from club_period_report('$CED', current_date - 93, current_date)")" "93 ERR forbidden"
+  "$(as $MAN "select count(*) from club_period_report('$CED', (now() at time zone 'Asia/Beirut')::date - 92, (now() at time zone 'Asia/Beirut')::date)") $(as $MAN "select count(*) from club_period_report('$CED', (now() at time zone 'Asia/Beirut')::date - 93, (now() at time zone 'Asia/Beirut')::date)")" "93 ERR forbidden"   # the club's date (current_date is UTC: failed 22:00–24:00 UTC)
 q "delete from app_settings where key = 'club090.manager_money_days'" >/dev/null
 expect "S2 D-M1 unset (draft value 2): the third day back is refused again" "$(as $MAN "select count(*) from club_period_report('$CED', (now() at time zone 'Asia/Beirut')::date - 2, (now() at time zone 'Asia/Beirut')::date)")" "ERR forbidden"
 BK1=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.outstanding_cents > 0 limit 1")

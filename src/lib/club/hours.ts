@@ -73,3 +73,12 @@ export const OUTCOME_TEXT: Record<string, string> = {
   ok: "free", created: "created", past: "already over (skipped)", booking: "a booking is there", block: "already blocked",
   outside_opening_hours: "the club is closed then", not_on_grid: "not on the club's time grid", bad_duration: "not a whole number of slots",
 };
+
+/** The overview header's hours (WS10, 10 Dec night): the day's own hours ("open 07:00–13:00, 16:00–23:00";
+ *  "closed today"), or the club's single pair from a database without them (the header used to show the single pair
+ *  even on a closed holiday or a split day). */
+export function hoursLine(o: { open_time: string; close_time: string; hours_today?: { open: string; close: string }[] }): string {
+  if (!o.hours_today) return `open ${o.open_time}–${o.close_time}`;
+  if (o.hours_today.length === 0) return "closed today";
+  return `open ${o.hours_today.map((h) => `${h.open}–${h.close}`).join(", ")}`;
+}

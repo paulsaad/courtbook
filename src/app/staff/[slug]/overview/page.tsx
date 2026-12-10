@@ -2,9 +2,11 @@ import Link from "next/link";
 import PortalShell, { Card, Empty, Problem, Stat } from "@/components/club/PortalShell";
 import { can, money, pct, portalContext } from "@/lib/club/portal";
 import { bookingDate, hhmm, prettyDate } from "@/lib/time";
+import { hoursLine } from "@/lib/club/hours";
 
 type Overview = {
   day: string; as_of: string; open_time: string; close_time: string; is_open_now: boolean; timezone: string;
+  hours_today?: { open: string; close: string }[];   // 0143 days (several intervals; [] = closed); absent before WS10
   courts_active: number; free_now: number; occupied_now: number; closed_now: number; closures_today: number; upcoming_7d: number;
   today: { confirmed: number; walk_ins: number; app: number; being_paid: number; cancelled: number; no_shows: number; still_to_come: number };
   occupancy_today: { booked_min: number; available_min: number; ratio: number | null };
@@ -21,7 +23,7 @@ export default async function OverviewPage({ params }: { params: Promise<{ slug:
   const today = o ? prettyDate(o.day) : "";
   return (
     <PortalShell club={club} clubs={clubs} active="overview" title="Overview"
-      subtitle={o ? `${today} · open ${o.open_time}–${o.close_time}${o.is_open_now ? " · open now" : " · closed now"}` : undefined}
+      subtitle={o ? `${today} · ${hoursLine(o)}${o.is_open_now ? " · open now" : " · closed now"}` : undefined}
       actions={<>
         <Link href={`/staff/${slug}`} className="inline-flex min-h-11 items-center rounded-xl bg-turf px-4 text-sm font-semibold text-white">New walk-in</Link>
         <Link href={`/staff/${slug}/customers`} className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-4 text-sm font-semibold">Find a customer</Link>

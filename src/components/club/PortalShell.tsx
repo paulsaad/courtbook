@@ -100,7 +100,10 @@ export default function PortalShell({ club, clubs, active, title, subtitle, acti
                 <details className="group ml-auto">
                   <summary aria-label={`More sections${moreActive ? `, now ${moreActive.label}` : ""}`}
                     className={`inline-flex min-h-10 cursor-pointer list-none items-center gap-1 rounded-full border px-3 text-sm [&::-webkit-details-marker]:hidden ${moreActive ? "border-turf bg-turf font-semibold text-white" : "border-grid bg-white font-medium text-ink"}`}>
-                    {moreActive ? moreActive.label : "More"}<span aria-hidden className="transition group-open:rotate-180">▾</span>
+                    {/* WS10 (10 Dec night): always "More", even when a section inside it is open. The open section's own
+                        name ("Hours & closures") made the row wider than a 390 px phone (page scrolled sideways); the
+                        pill stays highlighted, the page title says where you are, and the label above names it. */}
+                    More<span aria-hidden className="transition group-open:rotate-180">▾</span>
                   </summary>
                   <div className="absolute inset-x-0 z-30 mt-2 border-y border-grid bg-white px-4 pb-4 shadow-lg">
                     {more.map((g) => (

@@ -19,6 +19,7 @@ Definitions used below:
 | `occupied_now` | active courts, not closed, with a confirmed booking at this moment | `bookings` (confirmed) |
 | `free_now` | `courts_active − closed_now − occupied_now` | derived |
 | `is_open_now` | the day is today and now is inside one of today's open hours (false all day on a closed date) | `club_open_hours` |
+| `hours_today` | the day's open hours in order, `[{open, close}]` (`24:00` for midnight); `[]` on a closed date. Added in WS10 (additive); `open_time`/`close_time` stay the club's single pair for older clients | `club_open_hours` |
 | `today.confirmed` | bookings of **the day** that are confirmed or no-show, including bookings kept outside newly changed hours | `bookings.start_at` in the day |
 | `today.walk_ins` / `today.app` | the same, by source (`staff` / `app`) | `bookings.source` |
 | `today.being_paid` | bookings of the day still pending (an online payment in progress) | `bookings.status = 'pending'` |
