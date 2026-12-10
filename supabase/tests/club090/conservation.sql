@@ -169,6 +169,55 @@ begin
   if (select count(*) from cons_cancel where booking_id in (late, early)) <> 2 then insert into cons_fail values (0, 'D1', 'the two cancellations were not recorded'); end if;
 end $$;
 
+-- D2 and D3 (deterministic, every seed; added 10 Dec night so each money mutation is caught on every applicable run,
+-- not only when the random part happens to produce the case):
+--   D2 (C8): a payment sent from a screen opened before another payment on the same booking must be refused.
+--   D3 (C4): under 'drawer', one cash payment and one cash refund through the same drawer, then an exact close:
+--            the close's expected total must subtract the refund. (Under 'outside_drawers' no refund enters a drawer.)
+do $$
+declare b uuid; k uuid; t timestamptz; so bigint; sr int; res text; ses uuid; amt bigint; nl bigint;
+begin
+  select id into k from courts where club_id = pg_temp.club() order by sort desc limit 1;
+  t := (((now() at time zone 'Asia/Beirut')::date + 6) + time '08:00') at time zone 'Asia/Beirut';
+  b := pg_temp.as(3, format('select booking_id::text from staff_book_req(%L, %L, %L, %L, %L, null, gen_random_uuid())', pg_temp.club(), k, t, t + interval '1 hour', 'zz stale screen'))::uuid;
+  insert into cons_log (step, op, who, result) values (0, 'book', 3, 'booked');
+  so := (select outstanding_cents from booking_money(b)); sr := pg_temp.rev(b);          -- screen A opened
+  res := pg_temp.as(4, format('select entry_id::text from record_reception_payment(%L, 300, ''card'', gen_random_uuid(), %s, %s)', b, so, sr));
+  insert into cons_log values (0, 'pay', 4, res, res not like 'ERR%');
+  if res like 'ERR%' then insert into cons_fail values (0, 'D2', 'the fresh payment was refused: ' || res); end if;
+  nl := (select count(*) from club_ledger where club_id = pg_temp.club());
+  res := pg_temp.as(3, format('select entry_id::text from record_reception_payment(%L, 200, ''card'', gen_random_uuid(), %s, %s)', b, so, sr));   -- screen A, now stale
+  insert into cons_log values (0, 'pay-stale', 3, res, res not like 'ERR%');
+  if res not like 'ERR payment_changed_elsewhere%' or (select count(*) from club_ledger where club_id = pg_temp.club()) <> nl then
+    insert into cons_fail values (0, 'C8', format('D2: a payment from a stale screen (%s/%s) answered %s', so, sr, res));
+  end if;
+  if current_setting('cons.refund_source') = 'drawer' then
+    t := t + interval '2 hours';
+    b := pg_temp.as(3, format('select booking_id::text from staff_book_req(%L, %L, %L, %L, %L, null, gen_random_uuid())', pg_temp.club(), k, t, t + interval '1 hour', 'zz drawer refund'))::uuid;
+    insert into cons_log (step, op, who, result) values (0, 'book', 3, 'booked');
+    res := pg_temp.as(3, format('select entry_id::text from record_reception_payment(%L, 700, ''cash'', gen_random_uuid(), %s, %s)', b, (select outstanding_cents from booking_money(b)), pg_temp.rev(b)));
+    insert into cons_log values (0, 'pay', 3, res, res not like 'ERR%');
+    res := pg_temp.as(3, format('select club_cancel_booking(%L, false)::text', b));         -- early player cancellation: 700 due back
+    insert into cons_log values (0, 'cancel', 3, res, false);
+    select id into ses from cash_sessions where club_id = pg_temp.club() and opened_by = pg_temp.u(3) and closed_at is null;
+    res := pg_temp.as(1, format('select owner_money_entry(%L, ''refund'', 700, ''cash'', %L, gen_random_uuid(), %L)::text', b, 'handed back', ses));
+    insert into cons_log values (0, 'refund-cash', 1, res, res not like 'ERR%');
+    if res like 'ERR%' or not exists (select 1 from club_ledger where session_id = ses and kind = 'refund') then
+      insert into cons_fail values (0, 'D3', 'the cash refund from the drawer was not recorded: ' || res);
+    end if;
+    amt := (select float_cents from cash_sessions where id = ses)
+         + coalesce((select sum(case when kind = 'refund' then -amount_cents else amount_cents end) from club_ledger
+                      where session_id = ses and method = 'cash' and kind in ('payment', 'void', 'refund')), 0);
+    res := pg_temp.as(3, format('select close_cash_session(%L, %s, %L)::text', ses, amt, 'exact'));
+    insert into cons_log values (0, 'close', 3, case when res like 'ERR%' then res else 'done' end, false);
+    if res like 'ERR%' then insert into cons_fail values (0, 'D3', 'the exact close was refused: ' || res);
+    else insert into cons_closed values (ses, coalesce((select max(id) from club_ledger), 0)); end if;
+    res := pg_temp.as(3, format('select open_cash_session(%L, 0)::text', pg_temp.club()));
+    insert into cons_log values (0, 'open', 3, case when res like 'ERR%' then res else 'done' end, false);
+  end if;
+  perform pg_temp.check_all(0);                                     -- C4 and C8 on the deterministic part
+end $$;
+
 do $$
 declare i int; r float; who int; b uuid; k uuid; t timestamptz; m record; e record; p record; sc record; res text; amt bigint;
         ses uuid; d int; slot int; req uuid; n0 bigint; stale boolean; so bigint; sr int; meth text;
