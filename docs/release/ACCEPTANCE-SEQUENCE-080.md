@@ -16,10 +16,10 @@ A step that has no phrase still needs Paul's explicit go in chat and the `stagin
 | iOS #22 | run `48601556472`, EAS `8982c1b1-d7ce-4fcc-8b7c-e205c8eed6cb` | **FAILED at Xcode**: the staging ad hoc profile (3 Dec) lacked Push Notifications (`aps-environment`), which 0.8.0's `expo-notifications` plugin adds; a non-interactive build cannot sync capabilities |
 | Apple correction (Paul, independently reviewed) | App ID `app.matchslot.mobile.staging`: Push Notifications enabled; new ad hoc profile (Push + Sign In with Apple) | same distribution certificate (expires 13 Nov 2027); iPhone 11 kept; nothing revoked; no code change |
 | iOS #23 | run `48631115206` at `b4a7498d` | **SUCCESS**; installed on the iPhone 11 (Paul) |
-| Fixture commit (NOT an app commit) | `fx/080-device-fixtures-c9` `2af15931f593f79720d3358810aa8d707ce14002`, version `dfx-080-c9.1` | pinned by #394 `4cb6346c` (reviewer accepted); **Aux confirmed it on #392 at 20:23 UTC** (selftest 29/29, app-check 5/5, verify 13/13) |
+| Fixture commit (NOT an app commit) | `fx/080-device-fixtures-c9` `2af15931f593f79720d3358810aa8d707ce14002`, version `dfx-080-c9.1` | pinned by #410 (merged; #394 superseded); **Aux confirmed it on #392 at 20:23 UTC** (selftest 29/29, app-check 5/5, verify 13/13) |
 | Staging database | 0135, push delivery off, payments off, legacy doors OPEN | unchanged since row 14 |
 | Website on staging | `staging-web` `62c3fefb` | unchanged |
-| `int/pilot-26nov-staging` | `dd4b627c` | unchanged; its workflow has fixture check/load/remove but **no retire** (retire arrives with #394) |
+| `int/pilot-26nov-staging` | **`27951a13`** (#410 merged 22:39 UTC, tree `9bfcbf01`) | fixture check/load/**retire**/remove now present; #394 superseded |
 
 Three different things, never to be confused: the **candidate** (`56e79127`, what was reviewed), the **build commit**
 (`b4a7498d`, what EAS built: the candidate + a stage record + one test file; `mobile/` app code identical), and the
@@ -39,6 +39,7 @@ Three different things, never to be confused: the **candidate** (`56e79127`, wha
 - **Authorization:** none (no write beyond Paul's own test booking). Paul records "B1–B7 passed on both phones".
 
 ### 2. Fixture infrastructure approval and verification
+- **DONE 10 Dec 22:39 UTC:** #410 merged instead of #394 (`27951a13`, tree `9bfcbf01`, Vercel ignored). What remains of this step is the read-only `device_fixtures_check` (its own go).
 - **Prerequisites:** Aux confirms the exact fixture commit `2af15931f593f79720d3358810aa8d707ce14002` (on #392 or #394);
   #394 head still `4cb6346ceaeeaade8f59134f72cf48c709780f87`; int still `dd4b627c` (expected merge tree `e413412d`).
 - **Action (Main):** mark #394 ready; merge alone with the head SHA pinned and a `[no-deploy]` title; check the merge

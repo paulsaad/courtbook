@@ -612,6 +612,19 @@ separately authorized and names the new fixture commit as its evidence.
 
 Then: Paul's merge authorization for #394 (separate), and row 18 with `evidence` = `2af15931…`.
 
+**Merged (10 Dec, 22:39 UTC, Paul's authorization: "merge #410 instead of #394", approved head `ccddb0e4`):**
+
+| | |
+|---|---|
+| Pre-merge checks | #410 head `ccddb0e4c61b684478e21fe5a510382b8f66724a`, base int `dd4b627c` (an ancestor); exactly one commit on #394's `4cb6346c`, changing only `.github/tests/staging-device-fixtures.sh`, `.github/tests/staging-device-fixtures-controls.sh`, `docs/release/FIXTURES-C9-QUALIFICATION.md`; `.github/scripts` and `.github/workflows` byte-identical to #394; `files.sha256` `# ref 2af15931…`, branch `fx/080-device-fixtures-c9` still at it; Aux's confirmation (#392, 20:23 UTC) not withdrawn; expected tree `9bfcbf01` |
+| Merge commit | **`27951a1359a0010de7713a875ca3b34c4ba3684f`**, tree **`9bfcbf011514698baf51f7e4421298152e68f870`** (= the approved head's), parents `dd4b627c` + `ccddb0e4`, title `[no-deploy]` |
+| Post-merge CI | Workflow checks (credentials) success, Website checks (web) success; Database and Mobile checks not triggered (their path filters: no `src/`, `supabase/` or `mobile/` change) |
+| Vercel | `courtbook` and `courtbook-staging`: "Canceled by Ignored Build Step"; no GitHub deployment for the commit |
+| Evidence (local, tree identical) | rehearsal 117 of 117; negative controls 4 of 4 caught |
+| #394 | **superseded**, closed unmerged (comment 7602879826); branch kept as the reviewed record |
+
+Nothing was loaded, retired or removed. Row 18 (load) stays separately authorized, `evidence` = `2af15931…`.
+
 ## 3e. Candidate 9 builds: the staging stage record (10 Dec; prepared, needs Paul's decision)
 
 `.github/tests/website-stage-compat/deployed-stages.txt` says `staging=0122` (last record `383caea0`, 6 Dec) on int and
