@@ -2,7 +2,7 @@
 # Proposed for review (10 Dec): fx/080-device-fixtures-c9, version dfx-080-c9.1 (= Aux's #392 2df7be08 + the whish provider
 # on the disposable local database only + is_demo written for both clubs; candidate 9). Loading also requires
 # 'evidence' to be exactly this commit:
-# ref 785c1c3e294af02d0100d6071818d99a6bdd849a
+# ref 2af15931f593f79720d3358810aa8d707ce14002
 48d5d725dbf4cf77aa2f80feb3febf939cefe68fb13cd22e9a8d023956780475  00-common.sql
 69308a2b58ab6590e43518fac7ba1900b952ac4967ad0f440ee0331102f1c227  verify.sql
 4b89537bc89ad6e40e718040271b813c522161cad43a086cc8fa41aafc8738fa  booking.sql

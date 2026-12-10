@@ -23,7 +23,7 @@ set -uo pipefail
 cd "$(dirname "$0")/../.." || exit 1
 here=.github/scripts/device-fixtures
 # the staging set and version of Aux's fixture manifest (mobile/e2e/device-states/fixtures.json at the reviewed commit,
-# fx/080-device-fixtures-c9 785c1c3e = #392 2df7be08 + the 10 Dec correction); 00-common.sql refuses any other version
+# fx/080-device-fixtures-c9 2af15931 = #392 2df7be08 + the 10 Dec correction); 00-common.sql refuses any other version
 SCENARIOS="booking cancellation account-switching game-creation join-requests chat notifications matchmaking"
 FIXTURE_VERSION="dfx-080-c9.1"
 die() { echo "::error::$1 Nothing was changed."; exit 1; }
