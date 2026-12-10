@@ -225,6 +225,39 @@ try {
     sql(`delete from bookings where id in ('f1d00000-0000-4000-8000-000000000001', 'f1d00000-0000-4000-8000-000000000002')`);
   }
 
+  // ---- R2 live across devices and R4 check-in (draft 0143). Cedars opens all day for this block, then is restored.
+  {
+    sql(`update clubs set open_time = '00:00', close_time = '24:00' where slug = 'cedars'`);
+    const { ctx, page } = await as("reception", 1440, 900); await go(page, "/staff/cedars");
+    await page.waitForTimeout(1500);                                       // the first fingerprint is taken
+    // another device (here: the database directly, as a player's booking would) adds a booking on a free court, now
+    sql(`insert into bookings (id, club_id, court_id, guest_name, start_at, end_at, status, source, created_by, price_usd, fee_usd)
+         select 'f1d00000-0000-4000-8000-0000000000a1', k.club_id, k.id, 'Zz Live Arrival', date_trunc('hour', now()), date_trunc('hour', now()) + interval '1 hour', 'confirmed', 'staff', '${U.reception}', 30, 0
+           from courts k where k.club_id = (select id from clubs where slug = 'cedars') and k.active
+            and not exists (select 1 from bookings b where b.court_id = k.id and b.status in ('confirmed', 'pending') and tstzrange(b.start_at, b.end_at) && tstzrange(date_trunc('hour', now()), date_trunc('hour', now()) + interval '1 hour'))
+            and not exists (select 1 from blocks x where x.court_id = k.id and tstzrange(x.start_at, x.end_at) && tstzrange(date_trunc('hour', now()), date_trunc('hour', now()) + interval '1 hour'))
+          order by k.sort limit 1`);
+    const t0 = Date.now();
+    const chip = page.getByRole("button", { name: /^Zz Live Arrival,/ });
+    await chip.first().waitFor({ timeout: 8000 }).catch(() => {});
+    const seen = Date.now() - t0;
+    ok("L1 a booking made elsewhere appears on an open desk within seconds, without reloading (fingerprint every 3 s)", (await chip.count()) === 1 && seen < 8000, `${seen} ms`);
+    await chip.first().click();
+    await page.getByRole("button", { name: "Arrived" }).click();
+    await page.getByRole("button", { name: /^Zz Live Arrival,.*, arrived,/ }).first().waitFor({ timeout: 8000 }).catch(() => {});
+    ok("A1 the database recorded the arrival, by this receptionist", sql(`select (arrived_by = '${U.reception}') from bookings where id = 'f1d00000-0000-4000-8000-0000000000a1'`) === "t");
+    const label = await page.getByRole("button", { name: /^Zz Live Arrival,/ }).first().getAttribute("aria-label");
+    ok("A2 the grid says so (✓ and 'arrived' in its label)", /, arrived,/.test(label ?? ""), label ?? "");
+    await page.getByRole("button", { name: /^Zz Live Arrival,/ }).first().click();
+    await page.getByText(/✓ Arrived \d\d:\d\d/).first().waitFor({ timeout: 8000 }).catch(() => {});
+    ok("A3 reopened: the panel shows the arrival time with Undo; Mark no-show is no longer offered",
+       (await page.getByText(/✓ Arrived \d\d:\d\d/).count()) >= 1 && (await page.getByRole("button", { name: "Undo" }).count()) === 1 && (await page.getByRole("button", { name: "Mark no-show" }).count()) === 0);
+    await shot(page, "desktop-arrived");
+    await ctx.close();
+    sql(`delete from bookings where id = 'f1d00000-0000-4000-8000-0000000000a1'`);
+    sql(`update clubs set open_time = '07:00', close_time = '23:00' where slug = 'cedars'`);
+  }
+
   // ---- accessibility of the pages changed on 10 Dec (axe, WCAG 2.1 A/AA; critical and serious fail, as web_e2e WS11)
   { const AXE = fs.readFileSync(`${process.env.PW_MODULE}/axe-core/axe.min.js`, "utf8");
     for (const [who, w, h, p, open] of [[null, 390, 844, "/club/cedars"], [null, 834, 1112, "/club/cedars"], [null, 1440, 900, "/club/cedars"],
