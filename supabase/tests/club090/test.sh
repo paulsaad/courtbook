@@ -127,5 +127,15 @@ expect "S4 D-A1 = refused (the reviewer's recommendation): the admin's change is
   "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid())") $(as $ADM "select club_overview('$CED') is not null")" "ERR forbidden t"
 q "delete from app_settings where key = 'club090.admin_club_changes'" >/dev/null
 
+echo "== set-up's price is quote_price's (B9)"
+expect "Q1 club_setup_price = quote_price for every Cedars court, 32 start times tomorrow and 4 lengths" \
+  "$(q "select count(*) from courts k, generate_series(0, 31) h, unnest(array[60, 90, 120, 180]) m,
+          lateral (select (((now() at time zone 'Asia/Beirut')::date + 1) + time '07:00') at time zone 'Asia/Beirut' + make_interval(mins => 30 * h) st) z
+        where k.club_id = '$CED' and k.active and (z.st + make_interval(mins => m)) <= (((now() at time zone 'Asia/Beirut')::date + 1) + time '23:00') at time zone 'Asia/Beirut'
+          and club_setup_price(k.id, z.st, z.st + make_interval(mins => m)) is distinct from quote_price(k.id, z.st, z.st + make_interval(mins => m))")" "0"
+expect "Q2 ...and for an unpublished club it still prices (quote_price refuses it)" \
+  "$(q "update clubs set active = false where id = '$CED'; select club_setup_price(k.id, (((now() at time zone 'Asia/Beirut')::date + 1) + time '10:00') at time zone 'Asia/Beirut', (((now() at time zone 'Asia/Beirut')::date + 1) + time '11:00') at time zone 'Asia/Beirut') is not null from courts k where k.club_id = '$CED' limit 1")" "t"
+q "update clubs set active = true where id = '$CED'" >/dev/null
+
 echo; echo "$n checks, $fails failed"
 [ $fails = 0 ] && echo "CLUB090 READS: PASS" || echo "CLUB090 READS: FAIL"; exit $([ $fails = 0 ] && echo 0 || echo 1)

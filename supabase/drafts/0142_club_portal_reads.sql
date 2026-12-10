@@ -317,3 +317,75 @@ begin
 end $$;
 revoke all on function my_cash_session(uuid) from public, anon;
 grant execute on function my_cash_session(uuid) to authenticated;
+
+-- ------------------------------------------------------------------ B9: what players would be offered (managers, owners)
+-- Before a club is published, the public availability (club_slots) refuses it. Set-up needs the same answer early: for
+-- the next p_days club days, each active court's free start times on the grid (inside the hours, the shortest booking
+-- fits, no booking or closure in the way, not in the past) and the price a player would be quoted for the shortest
+-- booking, or the reason it cannot be quoted. Read only; the booking rules themselves stay the database's.
+-- the price a player would be quoted, for a club that is not published yet: quote_price (0036) refuses an inactive club,
+-- so set-up uses this copy of its loop with that one check left out. test.sh Q1 proves both give the same price for
+-- every court, start and length of a published club.
+create or replace function club_setup_price(p_court uuid, p_start timestamptz, p_end timestamptz) returns numeric
+language plpgsql stable security definer set search_path = public as $$
+declare c clubs%rowtype; v_court courts%rowtype; t timestamptz := p_start; total numeric := 0; step_price numeric; l_time time; l_dow int;
+begin
+  if p_start is null or p_end is null or p_end <= p_start then raise exception 'bad_range'; end if;
+  select * into v_court from courts where id = p_court and active;
+  if not found then raise exception 'court_not_found'; end if;
+  select * into c from clubs where id = v_court.club_id;                       -- the one difference: published or not
+  if p_end - p_start > make_interval(mins => c.max_booking_minutes) then raise exception 'too_long'; end if;
+  while t < p_end loop
+    l_time := (t at time zone c.timezone)::time;
+    l_dow  := extract(isodow from (t at time zone c.timezone))::int - 1;
+    select pr.price_usd into step_price from price_rules pr
+     where pr.club_id = c.id and (pr.court_id = p_court or pr.court_id is null) and (pr.weekday_mask & (1 << l_dow)) <> 0
+       and pr.start_time <= l_time and l_time < pr.end_time
+     order by pr.court_id nulls last limit 1;
+    if step_price is null then raise exception 'no_price_rule'; end if;
+    total := total + step_price * c.slot_minutes / 60.0;
+    t := t + make_interval(mins => c.slot_minutes);
+  end loop;
+  return round(total, 2);
+end $$;
+revoke all on function club_setup_price(uuid, timestamptz, timestamptz) from public, anon, authenticated;
+
+create or replace function club_setup_preview(p_club uuid, p_days int default 3)
+returns table (day date, court_id uuid, court text, free_starts int, first_start timestamptz, first_price numeric, problem text)
+language plpgsql stable security definer set search_path = public as $$
+declare c clubs%rowtype; v_today date;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if not club_rank_at_least(p_club, 2) then raise exception 'forbidden'; end if;
+  select * into c from clubs where id = p_club;
+  v_today := (now() at time zone c.timezone)::date;
+  return query
+  with d as (select (v_today + g)::date dy from generate_series(1, least(greatest(coalesce(p_days, 3), 1), 7)) g),
+  k as (select id, name, sort from courts where club_id = p_club and active),
+  s as (select d.dy, k.id kid, k.name kname, k.sort,
+               ((d.dy + c.open_time) at time zone c.timezone) + make_interval(mins => m) st
+          from d cross join k
+          cross join generate_series(0, greatest((extract(epoch from (c.close_time - c.open_time)) / 60)::int - c.min_booking_minutes, -1), c.slot_minutes) m),
+  f as (select s.* from s
+         where s.st > now()
+           and not exists (select 1 from bookings b where b.court_id = s.kid and b.status in ('confirmed', 'pending')
+                             and b.period && tstzrange(s.st, s.st + make_interval(mins => c.min_booking_minutes)))
+           and not exists (select 1 from blocks x where x.court_id = s.kid and x.period && tstzrange(s.st, s.st + make_interval(mins => c.min_booking_minutes))))
+  select d.dy, k.id, k.name,
+         (select count(*)::int from f where f.dy = d.dy and f.kid = k.id),
+         (select min(f.st) from f where f.dy = d.dy and f.kid = k.id),
+         x.price, x.problem
+    from d cross join k
+    left join lateral (
+      select p.price, p.problem from (select min(f.st) st from f where f.dy = d.dy and f.kid = k.id) fs
+      cross join lateral (
+        select case when fs.st is null then null::numeric else club_setup_price(k.id, fs.st, fs.st + make_interval(mins => c.min_booking_minutes)) end as price, null::text as problem
+      ) p) x on true
+   order by d.dy, k.sort, k.name;
+exception when raise_exception then
+  if sqlerrm in ('no_price_rule', 'too_long', 'bad_range', 'court_not_found', 'club_not_found') then
+    return query select null::date, null::uuid, null::text, 0, null::timestamptz, null::numeric, sqlerrm;
+  else raise; end if;
+end $$;
+revoke all on function club_setup_preview(uuid, int) from public, anon;
+grant execute on function club_setup_preview(uuid, int) to authenticated;

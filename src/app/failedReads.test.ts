@@ -71,7 +71,7 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["coach page", () => import("./coach/page"), {}],
   ["staff index", () => import("./staff/page"), {}],
   ["staff payments", () => import("./staff/[slug]/payments/page"), { slug: "batroun" }],
-  ["staff settings", () => import("./staff/[slug]/settings/page"), { slug: "batroun" }],
+  ["staff settings", () => import("./staff/[slug]/settings/page"), { slug: "batroun" }, ["rpc:my_clubs"]],   // B9: my_clubs only chooses the frame
   // D9 dashboard: each count is optional (a failed count hides only its badge); the admin check still stops the page
   ["admin dashboard", () => import("./admin/page"), {}, ["rpc:admin_reports", "rpc:is_photo_moderator", "rpc:admin_account_deletions", "rpc:escalated_notices"]],
   ["admin clubs", () => import("./admin/clubs/page"), {}],

@@ -100,6 +100,46 @@ try {
     await shot(m.page, "tablet-team-manager");
     await Promise.all([o.ctx.close(), nb.ctx.close(), m.ctx.close()]); }
 
+  // ---- B9: an approved club (MatchSlot created it, hidden, with its location) made bookable by its owner
+  { const OB = "c9000000-0000-4000-8000-0000000c00b9";
+    sql(`insert into clubs (id, name, slug, timezone, is_demo, payment_mode, active, town_id, lat, lng, location_url)
+           values ('${OB}', 'Byblos Courts', 'zz-onboard', 'Asia/Beirut', false, 'at_desk', false, (select id from towns limit 1), 34.12, 35.65, 'https://maps.google.com/?q=34.12,35.65')
+           on conflict do nothing;
+         insert into club_staff (club_id, profile_id, role) values ('${OB}', '${U.owner}', 'owner') on conflict do nothing`);
+    const o = await as("owner", 1440, 1000);
+    await go(o.page, "/staff/zz-onboard/setup");
+    const todo = async () => (await o.page.locator('[aria-label="Set-up steps"] li[data-ok="false"]').allInnerTexts()).map((t) => t.split("\n").map((l) => l.trim()).filter((l) => l && !/^(\d+|✓)$/.test(l))[0] ?? "");
+    const before = await todo();
+    ok("O1 the approved club's set-up lists what is missing (contact, courts, prices, players' offer), not published",
+       ["Contact phone", "Courts and sports", "Prices for every opening hour", "What players will be offered"].every((t) => before.some((x) => x.includes(t)))
+       && (await o.page.locator("text=Not published").count()) > 0, before.join(" | "));
+    await shot(o.page, "desktop-onboarding-start");
+    // the steps' buttons lead into the settings editor, inside the workspace
+    await o.page.locator('li[data-step="4"]').getByRole("link", { name: "Edit courts" }).click(); await o.page.waitForURL(/settings#courts/);
+    ok("O2 a step's button opens the settings editor inside the workspace, at that section", (await o.page.locator('aside nav[aria-label="Club sections"]').count()) === 1);
+    const saved = async () => { await o.page.waitForLoadState("networkidle"); await o.page.waitForTimeout(900); };
+    for (const c of ["Court A", "Court B"]) { await o.page.getByLabel("Court name").fill(c); await o.page.getByLabel("Sport").selectOption("padel"); await o.page.getByRole("button", { name: "Add court" }).click(); await saved(); }
+    const one = o.page.locator("form[aria-labelledby=one-price]");
+    await one.getByLabel("Price per hour ($)").fill("25"); await one.getByRole("button", { name: /Set|Save/ }).first().click(); await saved();
+    const contact = o.page.getByRole("heading", { name: "Contact", exact: true }).locator("xpath=ancestor::*[self::section or self::div][1]");
+    await contact.getByLabel("Phone").fill("+961 9 540 540"); await contact.getByRole("button", { name: "Save contact" }).click(); await saved();
+    ok("O3 the owner added two courts, one price for all hours and a phone (database)", sql(`select count(*) from courts where club_id = '${OB}' and active`) === "2"
+       && sql(`select count(*) from price_rules where club_id = '${OB}'`) !== "0" && /540/.test(sql(`select coalesce(contact_phone, '') from clubs where id = '${OB}'`)));
+    await go(o.page, "/staff/zz-onboard/setup");
+    const after = await todo();
+    const offered = await o.page.locator("text=What players would be offered").count();
+    ok("O4 every step done; players would be offered free times at $25 for 60 min; ready for MatchSlot's review", after.length === 0 && offered === 1
+       && (await o.page.locator("text=$25.00").count()) > 0 && (await o.page.locator("text=Ready for MatchSlot's review").count()) === 1, after.join(" | "));
+    await shot(o.page, "desktop-onboarding-ready");
+    const self = sql(`set role authenticated; set request.jwt.claim.sub = '${U.owner}'; update clubs set active = true where id = '${OB}' returning active`).split("\n").pop();
+    ok("O5 the owner cannot publish it (no button, and the database changes nothing)", (await o.page.getByRole("button", { name: /^Publish/ }).count()) === 0
+       && sql(`select active from clubs where id = '${OB}'`) === "f", `owner update answered: ${self}`);
+    sql(`update clubs set active = true where id = '${OB}'`);   // MatchSlot publishes it (the admin page; tested in web_e2e/club_onboarding.mjs)
+    const v = await as(null, 390, 844); await go(v.page, "/club/zz-onboard");
+    ok("O6 published by MatchSlot: a visitor on a phone finds it with free times", (await v.page.getByText("Byblos Courts").count()) > 0 && (await v.page.getByRole("button", { name: /, free$/ }).count()) > 0);
+    await shot(v.page, "phone-onboarded-public");
+    await Promise.all([o.ctx.close(), v.ctx.close()]); }
+
   // ---- B4: the reception calendar inside the workspace
   { const { ctx, page } = await as("reception", 1440, 900);
     const day = sql("select to_char((now() at time zone 'Asia/Beirut')::date + 3, 'YYYY-MM-DD')");
