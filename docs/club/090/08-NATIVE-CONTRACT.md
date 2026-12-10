@@ -27,7 +27,7 @@ database disagree. Nothing here is applied anywhere; drafts 0140–0143 wait for
 - **Concurrency.** Two desks never both succeed on one court and time (exclusion constraint); booking, move, block and
   change of hours serialize per club (WS4 H1); a change of a member's access waits for their running writes.
 
-Operations: 58 (59 signatures).
+Operations: 61 (62 signatures).
 
 ## Identity and access
 
@@ -440,6 +440,34 @@ Operations: 58 (59 signatures).
 - **Errors:** `bad_hours`, `bookings_outside_new_hours`, `date_in_past`, `date_too_far`, `forbidden`, `hours_dry_run`, `hours_overlap`, `not_authenticated`, `too_many`
 - **Idempotency:** Idempotent in effect (the same schedule again changes nothing).
 - **Note:** p_dry_run=true lists the bookings the change would leave outside the hours; a real call must pass p_ack_bookings = that count or it is refused (bookings_outside_new_hours). Bookings are never changed. A change waits for in-flight bookings and moves, and they for it (WS4 H1, hours_races.sh).
+
+## Booking notes (draft 0145)
+
+### `add_booking_note`
+
+- **Arguments:** `p_booking uuid, p_body text, p_request uuid`
+- **Answer:** `bigint`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `not_authenticated`, `note_empty`, `note_too_long`, `request_conflict`, `request_required`, `too_many_notes`
+- **Idempotency:** Idempotent by p_request: the same request again returns the first note's id; another booking, author or length under it: request_conflict.
+- **Note:** Desk-only: never returned by any player-facing call. 1 to 500 characters after trimming; at most 50 live notes per booking.
+
+### `booking_notes_list`
+
+- **Arguments:** `p_booking uuid`
+- **Answer:** `TABLE(note_id bigint, body text, created_at timestamp with time zone, created_by_name text, mine boolean, withdrawn_at timestamp with time zone, withdrawn_by_name text, purged boolean, can_withdraw boolean)`
+- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `not_authenticated`
+- **Note:** Oldest first; withdrawn or purged notes come without their text (body null) but with who and when.
+
+### `withdraw_booking_note`
+
+- **Arguments:** `p_note bigint`
+- **Answer:** `void`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `not_authenticated`, `too_late_ask_owner`
+- **Idempotency:** Idempotent: withdrawing a withdrawn note does nothing.
+- **Time:** Its author within 24 h (database clock); an owner at any time: too_late_ask_owner otherwise.
 
 ## Money
 
