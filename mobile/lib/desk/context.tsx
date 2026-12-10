@@ -127,7 +127,13 @@ export function DeskProvider({ children, forceSample = false }: { children: Reac
     selectClub: (id) => { setSelected(id); qc.removeQueries({ queryKey: ["desk", owner, source.origin, "club"] }); },
     useSample: source.origin === "sample",
     setUseSample: (v) => { setSelected(null); setUseSample(v); },
-    onRefusal: (e) => { if (isAccessRefusal(e)) void q.refetch(); },
+    // a refusal means the access may have changed: always a NEW read, even while an older one is still in flight
+    // (its answer predates the refusal and is discarded), so a club the account lost cannot reappear from it (WS6 I2)
+    onRefusal: (e) => {
+      if (!isAccessRefusal(e)) return;
+      const key = ["desk", owner, source.origin, "memberships"];
+      void qc.cancelQueries({ queryKey: key, exact: true }).then(() => qc.refetchQueries({ queryKey: key, exact: true }));
+    },
   }), [source, owner, memberships, q, read, club, qc]);
   return <DeskContext.Provider value={value}>{children}</DeskContext.Provider>;
 }
