@@ -42,7 +42,10 @@ test("DS-2 Alpha: the club's cancellation in the Bell opens the booking; Bravo's
   expect((await fetchUnreadCounts()).messages).toBeGreaterThan(0);
   const perGame = new Map<string, number>();
   for (const r of rows.filter((x) => x.kind === "join_request")) perGame.set(r.match_id!, (perGame.get(r.match_id!) ?? 0) + 1);
-  expect([...perGame.values()].sort()).toEqual([1, 2]);   // the approval game (Bravo, Charlie); the notice game (Bravo, accepted)
+  // the approval game (Bravo, Charlie); the notice game (Bravo, accepted); with matchmaking.sql (dfx-080-c8.2 onwards)
+  // also the private game (Charlie, accepted, then closed)
+  const { data: priv } = await supabase.from("matches").select("id").eq("note", "Device private game");
+  expect([...perGame.values()].sort()).toEqual((priv ?? []).length ? [1, 1, 2] : [1, 2]);
 });
 
 when("0132")("DS-3 payments: Alpha's hold has no attempt yet; Bravo's is unresolved (the server says so; nothing new may start); Charlie's are refund_due and refunded", async () => {
@@ -64,7 +67,10 @@ test("DS-4 account switching: Charlie sees only Charlie's booking and none of Br
   const { data } = await supabase.from("bookings").select("player_id").neq("status", "expired");
   expect(new Set((data as { player_id: string }[]).map((b) => b.player_id))).toEqual(new Set([DC]));
   const rows = await fetchActivity();
-  expect(rows.some((r) => r.kind === "join_accepted" || r.kind === "booking_cancelled")).toBe(false);
+  expect(rows.some((r) => r.kind === "booking_cancelled")).toBe(false);
+  // Charlie's only acceptance is Charlie's own, in the private game (matchmaking.sql); never Bravo's (DS-1)
+  const { data: priv } = await supabase.from("matches").select("id").eq("note", "Device private game");
+  expect(rows.filter((r) => r.kind === "join_accepted").map((r) => r.match_id)).toEqual(((priv ?? []) as { id: string }[]).map((m) => m.id));
 });
 
 when("0132")("DS-5 same-payment (session C-2/C-4/C-5): Charlie's attempt ended by CourtBook's timeout with the hold live: the server blocks a new payment, even on this same payment; a new FEE hold is refused, a pay-at-club booking is not", async () => {
