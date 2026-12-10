@@ -27,6 +27,7 @@ const [{ today }] = await q(`select (now() at time zone 'Asia/Beirut')::date::te
 const addDay = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const errOf = (r) => (r.kind === "error" ? r.message : r.kind);
 const kvStore = () => { const m = new Map(); return { async get(k) { return m.get(k) ?? null; }, async set(k, v) { m.set(k, v); }, async del(k) { m.delete(k); }, m }; };
+const seenOf = async (booking) => { const r = await reception.moneyDay(CEDARS, today); const x = r.kind === "ok" ? r.value.find((y) => y.booking_id === booking) : null; if (x) return x.outstanding_cents; const [o] = await q(`select outstanding_cents::int o from booking_money($1)`, [booking]); return o?.o ?? 0; };
 const entries = async (req) => Number((await q(`select count(*) from club_ledger where request_id = $1`, [req]))[0].count);
 
 // ---- memberships (my_clubs)
@@ -55,6 +56,44 @@ ok("R3 usage 94 days: range_too_long", errOf(await manager.usage(CEDARS, addDay(
 const p7 = await owner.period(CEDARS, addDay(today, -6), today);
 ok("R4 period 7 days (owner): 7 rows with the R3 columns", p7.kind === "ok" && p7.value.length === 7 && ["reserved_future_cents", "earned_cents", "cash_received_cents", "outstanding_cents", "waived_cents"].every((k) => k in p7.value[0]), errOf(p7));
 ok("R5 period 7 days (manager): forbidden (D-M1 window)", errOf(await manager.period(CEDARS, addDay(today, -6), today)).includes("forbidden"));
+// R13 period totals are the server's (club_period_totals) and equal the sum of the same days' rows
+{
+  const tot = await owner.periodTotals(CEDARS, addDay(today, -6), today);
+  const rowsP = await owner.period(CEDARS, addDay(today, -6), today);
+  const sumCol = (k) => rowsP.kind === "ok" ? rowsP.value.reduce((n, r) => n + Number(r[k]), 0) : NaN;
+  ok("R13 club_period_totals: 7 days, each column = the days' sum (computed here only to check the server)", tot.kind === "ok" && tot.value && tot.value.days === 7 &&
+    ["earned_cents", "cash_received_cents", "card_received_cents", "outstanding_cents", "reserved_future_cents"].every((k) => Number(tot.value[k]) === sumCol(k)), tot);
+  ok("R14 club_period_totals: manager beyond the window → forbidden", errOf(await manager.periodTotals(CEDARS, addDay(today, -6), today)).includes("forbidden"));
+}
+
+// R9–R11 (review 10 Dec): the court and sport filters against values computed independently from the tables
+{
+  const [pad2] = await q(`select id from courts where club_id = $1 and name = 'Padel 2'`, [CEDARS]);
+  const from = addDay(today, -13);
+  const [ind] = await q(`
+    with d as (select g::date dy, tstzrange((g::date + c.open_time) at time zone c.timezone, (g::date + c.close_time) at time zone c.timezone) r
+                 from clubs c, generate_series($2::date, $3::date, interval '1 day') g where c.id = $1)
+    select sum(extract(epoch from upper(d.r) - lower(d.r)) / 60)::numeric as open_min,
+           coalesce(sum((select sum(extract(epoch from upper(b.period * d.r) - lower(b.period * d.r)) / 60) from blocks b where b.court_id = $4 and b.period && d.r)), 0)::numeric as closed_min,
+           coalesce(sum((select sum(extract(epoch from upper(x.period * d.r) - lower(x.period * d.r)) / 60) from bookings x
+                          where x.court_id = $4 and x.status in ('confirmed', 'no_show') and x.period && d.r)), 0)::numeric as booked_min
+      from d`, [CEDARS, from, today, pad2.id]);
+  const u = await manager.usage(CEDARS, from, today, pad2.id);
+  const t = u.kind === "ok" ? u.value.totals : null;
+  ok("R9 Padel 2 over 14 club days = values computed independently from courts, blocks and bookings",
+    t && Number(t.available_min) === Number(ind.open_min) - Number(ind.closed_min) && Number(t.closed_min) === Number(ind.closed_min) && Number(t.booked_min) === Number(ind.booked_min) && u.value.courts.length === 1,
+    { app: t, independent: ind });
+  const whole = await manager.usage(CEDARS, from, today);
+  const courts = (await q(`select id from courts where club_id = $1 and active`, [CEDARS])).map((r) => r.id);
+  let b = 0, a = 0;
+  for (const k of courts) { const r = await manager.usage(CEDARS, from, today, k); if (r.kind === "ok") { b += Number(r.value.totals.booked_min); a += Number(r.value.totals.available_min); } }
+  ok("R10 the whole club = the sum of its courts, each filtered on its own", whole.kind === "ok" && Number(whole.value.totals.booked_min) === b && Number(whole.value.totals.available_min) === a, { whole: whole.kind === "ok" ? whole.value.totals : whole, b, a });
+  const tennis = await manager.usage(CEDARS, from, today, null, "tennis");
+  ok("R11 sport filter: only tennis courts, totals = its courts", tennis.kind === "ok" && tennis.value.courts.every((k) => k.sport === "tennis") && tennis.value.courts.length === 2 &&
+    Number(tennis.value.totals.booked_min) === tennis.value.courts.reduce((n, k) => n + Number(k.booked_min), 0));
+  ok("R12 another club's court as the filter: forbidden", errOf(await manager.usage(CEDARS, from, today, (await q(`select id from courts where club_id = $1 limit 1`, [TRIPOLI]))[0].id)).includes("forbidden"));
+}
+
 const p2 = await manager.period(CEDARS, addDay(today, -1), today);
 ok("R6 period today+yesterday (manager): 2 rows (the window the app asks for)", p2.kind === "ok" && p2.value.length === 2, errOf(p2));
 ok("R7 period: reception forbidden", errOf(await reception.period(CEDARS, today, today)).includes("forbidden"));
@@ -76,21 +115,21 @@ ok("D2 my_cash_session: none → null", drawer.kind === "ok" && drawer.value ===
 
 // ---- the BLOCKER: payments through lib/desk/payments.ts against the real record_reception_payment
 const kv = kvStore(), scope = `${RECEPTION}.${CEDARS}`;
-const real = (s) => (b, c, m, id) => s.recordPayment(b, c, m, id);
-const commitThenLose = (s) => async (b, c, m, id) => { await s.recordPayment(b, c, m, id); return { networkLost: true, error: { message: "TypeError: Network request failed" } }; };
+const real = (s) => (b, c, m, id, seen) => s.recordPayment(b, c, m, id, seen);
+const commitThenLose = (s) => async (b, c, m, id, seen) => { await s.recordPayment(b, c, m, id, seen); return { networkLost: true, error: { message: "TypeError: Network request failed" } }; };
 const neverArrives = async () => ({ networkLost: true, error: { message: "TypeError: Network request failed" } });
 const owing = async (min) => {
   const r = await reception.moneyDay(CEDARS, today);
   return r.kind === "ok" ? r.value.filter((x) => !x.paid_online && x.outstanding_cents >= min && x.status === "confirmed") : [];
 };
-const rawAnswer = await asUser(RECEPTION).rpc("record_reception_payment", { p_booking: (await owing(1))[0]?.booking_id, p_amount_cents: 0, p_method: "card", p_request: randomUUID() });
+const rawAnswer = await asUser(RECEPTION).rpc("record_reception_payment", { p_booking: (await owing(1))[0]?.booking_id, p_amount_cents: 0, p_method: "card", p_request: randomUUID(), p_seen_outstanding_cents: 0 });
 ok("P0 refusal shape: bad_amount (nothing recorded)", rawAnswer.error?.message?.includes("bad_amount"), rawAnswer.error);
 
 const [b1, b2, b3, b4] = await owing(300);
 ok("P1 four bookings that still owe today", !!b4, "fixture has too few owing bookings today");
 
 // P2 cash with no drawer: refused, nothing pending
-const o2 = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash" }, randomUUID(), real(reception));
+const o2 = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash", seen: await seenOf(b1.booking_id) }, randomUUID(), real(reception));
 ok("P2 cash with no open drawer: refused no_open_session, nothing pending", o2.kind === "refused" && o2.code === "no_open_session" && (await pendingPayments(kv, scope)).list.length === 0, o2);
 const opened = await reception.openCash(CEDARS, 5000);
 ok("P3 open my drawer", opened.kind === "ok", errOf(opened));
@@ -98,12 +137,12 @@ ok("P3b a second open: session_already_open", errOf(await reception.openCash(CED
 
 // P4 committed, answer lost → pending → check replays → one ledger row
 const id4 = randomUUID();
-const o4 = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash" }, id4, commitThenLose(reception));
+const o4 = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash", seen: await seenOf(b1.booking_id) }, id4, commitThenLose(reception));
 ok("P4a committed but answer lost: uncertain, pending kept", o4.kind === "uncertain" && (await pendingFor(kv, scope, b1.booking_id))?.id === id4, o4);
 ok("P4b ...and the database DID commit it", (await entries(id4)) === 1);
-const blocked = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 200, method: "card" }, randomUUID(), real(reception));
+const blocked = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 200, method: "card", seen: await seenOf(b1.booking_id) }, randomUUID(), real(reception));
 ok("P4c changed details while unresolved: blocked, nothing sent", blocked.kind === "blocked" && (await entries(id4)) === 1, blocked.kind);
-const restarted = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash" }, randomUUID(), real(reception));   // reopened sheet, new draft id
+const restarted = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash", seen: await seenOf(b1.booking_id) }, randomUUID(), real(reception));   // reopened sheet, new draft id
 ok("P4d app restarted, same payment again: replayed under the STORED id, still one row", restarted.kind === "recorded" && restarted.replayed && (await entries(id4)) === 1, restarted);
 ok("P4e resolved: nothing pending", (await pendingPayments(kv, scope)).list.length === 0);
 
@@ -112,50 +151,52 @@ ok("P4e resolved: nothing pending", (await pendingPayments(kv, scope)).list.leng
 {
   const [bc] = (await owing(200)).filter((x) => ![b1, b2, b3, b4].some((y) => y.booking_id === x.booking_id)).slice(-1);
   const before = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [bc.booking_id]);
-  await commitThenLose(reception)(bc.booking_id, 100, "card", randomUUID());
-  await reception.recordPayment(bc.booking_id, 100, "card", randomUUID());         // old app after restart: fresh id
+  const seenC = await seenOf(bc.booking_id);
+  await commitThenLose(reception)(bc.booking_id, 100, "card", randomUUID(), seenC);
+  await reception.recordPayment(bc.booking_id, 100, "card", randomUUID(), seenC - 100);   // old app after restart: fresh id, the new balance
   const now2 = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [bc.booking_id]);
   ok("P4-CONTROL old behaviour (id in memory only) records the payment twice", now2[0].n - before[0].n === 2, now2[0].n - before[0].n);
 }
 
 // P5 never reached the database → check records it once
 const id5 = randomUUID();
-await recordPayment(kv, scope, { booking: b2.booking_id, cents: 150, method: "card" }, id5, neverArrives);
+await recordPayment(kv, scope, { booking: b2.booking_id, cents: 150, method: "card", seen: await seenOf(b2.booking_id) }, id5, neverArrives);
 ok("P5a lost before the database: pending, nothing recorded", (await entries(id5)) === 0 && !!(await pendingFor(kv, scope, b2.booking_id)));
 const o5 = await checkPending(kv, scope, (await pendingFor(kv, scope, b2.booking_id)), real(reception));
 ok("P5b check: recorded now, once", o5.kind === "recorded" && !o5.replayed && (await entries(id5)) === 1, o5);
 
 // P6 partial payments: separate requests; outstanding from the server; then more_than_owed
 const before6 = (await owing(0)).find((x) => x.booking_id === b3.booking_id).outstanding_cents;
-const a6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: 100, method: "card" }, randomUUID(), real(reception));
-const c6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: before6 - 100, method: "card" }, randomUUID(), real(reception));
+const a6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: 100, method: "card", seen: await seenOf(b3.booking_id) }, randomUUID(), real(reception));
+const c6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: before6 - 100, method: "card", seen: await seenOf(b3.booking_id) }, randomUUID(), real(reception));
 ok("P6a partial then the rest: outstanding falls to 0 (server's answer)", a6.kind === "recorded" && a6.outstanding_cents === before6 - 100 && c6.kind === "recorded" && c6.outstanding_cents === 0, [a6, c6]);
-const d6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: 1, method: "card" }, randomUUID(), real(reception));
+const d6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: 1, method: "card", seen: await seenOf(b3.booking_id) }, randomUUID(), real(reception));
 ok("P6b more than owed: refused, nothing pending", d6.kind === "refused" && d6.code === "more_than_owed" && (await pendingPayments(kv, scope)).list.length === 0, d6);
 
 // P7 eight taps at once under one sheet id → one row
 const id7 = randomUUID();
-const many = await Promise.all(Array.from({ length: 8 }, () => recordPayment(kv, scope, { booking: b4.booking_id, cents: 100, method: "card" }, id7, real(reception))));
+const seen7 = await seenOf(b4.booking_id);
+const many = await Promise.all(Array.from({ length: 8 }, () => recordPayment(kv, scope, { booking: b4.booking_id, cents: 100, method: "card", seen: seen7 }, id7, real(reception))));
 ok("P7 eight simultaneous sends, one id: all recorded, ONE ledger row", many.every((o) => o.kind === "recorded") && (await entries(id7)) === 1, many.map((o) => o.kind));
 
 // P8 the id belongs to its author: another account sending it gets request_conflict (scope keeps the app from doing so)
-const conflict = await asUser(MANAGER).rpc("record_reception_payment", { p_booking: b4.booking_id, p_amount_cents: 100, p_method: "card", p_request: id7 });
+const conflict = await asUser(MANAGER).rpc("record_reception_payment", { p_booking: b4.booking_id, p_amount_cents: 100, p_method: "card", p_request: id7, p_seen_outstanding_cents: 0 });
 ok("P8 another account resending the id: request_conflict, nothing added", conflict.error?.message?.includes("request_conflict") && (await entries(id7)) === 1, conflict.error);
 ok("P8b the manager's scope never sees the receptionist's pending payments", (await pendingPayments(kv, `${MANAGER}.${CEDARS}`)).list.length === 0);
 
 // P9 answer shape: RETURNS TABLE → PostgREST array
-const raw9 = await asUser(RECEPTION).rpc("record_reception_payment", { p_booking: b4.booking_id, p_amount_cents: 100, p_method: "card", p_request: id7 });
+const raw9 = await asUser(RECEPTION).rpc("record_reception_payment", { p_booking: b4.booking_id, p_amount_cents: 100, p_method: "card", p_request: id7, p_seen_outstanding_cents: 0 });
 ok("P9 the real answer is an ARRAY of one row {entry_id, outstanding_cents, replayed}", Array.isArray(raw9.data) && raw9.data.length === 1 && raw9.data[0].replayed === true, raw9.data);
 
 // P10 cross-club: a Tripoli booking cannot be paid at Cedars' desk
 const [trip] = await q(`select id from bookings where club_id = $1 and status = 'confirmed' limit 1`, [TRIPOLI]);
-const o10 = await recordPayment(kv, scope, { booking: trip.id, cents: 100, method: "card" }, randomUUID(), real(reception));
+const o10 = await recordPayment(kv, scope, { booking: trip.id, cents: 100, method: "card", seen: 0 }, randomUUID(), real(reception));
 ok("P10 another club's booking: refused forbidden on the first send", o10.kind === "refused" && o10.code === "forbidden", o10);
 
 // P11 access lost after an attempt: forbidden on the check stays pending
 const id11 = randomUUID();
 const [b5] = (await owing(100)).filter((x) => ![b1, b2, b3, b4].some((y) => y.booking_id === x.booking_id));
-await recordPayment(kv, scope, { booking: b5.booking_id, cents: 100, method: "card" }, id11, commitThenLose(reception));
+await recordPayment(kv, scope, { booking: b5.booking_id, cents: 100, method: "card", seen: await seenOf(b5.booking_id) }, id11, commitThenLose(reception));
 await q(`delete from club_staff where club_id = $1 and profile_id = $2`, [CEDARS, RECEPTION]);
 const o11 = await checkPending(kv, scope, await pendingFor(kv, scope, b5.booking_id), real(reception));
 ok("P11 role removed after a lost answer: check says forbidden → STILL pending (it may have been recorded)", o11.kind === "uncertain" && !!(await pendingFor(kv, scope, b5.booking_id)) && (await entries(id11)) === 1, o11);
@@ -168,13 +209,50 @@ ok("P11b access back: the check replays, still one row", o11b.kind === "recorded
   const broken = { async get() { throw new Error("keystore unavailable"); }, async set() {}, async del() {} };
   const [b6] = (await owing(100)).slice(-2);
   const before = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
-  const o = await recordPayment(broken, scope, { booking: b6.booking_id, cents: 100, method: "card" }, randomUUID(), real(reception));
+  const o = await recordPayment(broken, scope, { booking: b6.booking_id, cents: 100, method: "card", seen: await seenOf(b6.booking_id) }, randomUUID(), real(reception));
   const after13 = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
   ok("P13 unreadable payment records: 'storage', NOTHING sent to the database", o.kind === "storage" && after13[0].n === before[0].n, o);
   const full = { m: new Map(), async get(k) { return this.m.get(k) ?? null; }, async set() { throw new Error("keystore full"); }, async del() { throw new Error("keystore full"); } };
-  const o2 = await recordPayment(full, scope, { booking: b6.booking_id, cents: 100, method: "card" }, randomUUID(), real(reception));
+  const o2 = await recordPayment(full, scope, { booking: b6.booking_id, cents: 100, method: "card", seen: await seenOf(b6.booking_id) }, randomUUID(), real(reception));
   const after13b = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
   ok("P13b record can't be written first: 'not_sent', NOTHING sent", o2.kind === "not_sent" && after13b[0].n === before[0].n, o2);
+}
+
+// P14 (review 10 Dec, item 4): simultaneous partial payments from the website and two phones, one booking.
+// The database keeps the total within what is owed; each request id is still replayed exactly.
+{
+  const OWNER_PHONE = owner, WEB = serverSource(asUser(OWNER));   // the website calls the same function as the owner
+  const [bk] = (await owing(1000)).filter((x) => ![b1, b2, b3, b4, b5].some((y) => y?.booking_id === x.booking_id)).slice(-3, -2);
+  const owed = bk.outstanding_cents, part = Math.ceil(owed * 0.6);
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  const answers = await Promise.all([
+    reception.recordPayment(bk.booking_id, part, "card", ids[0], owed),
+    manager.recordPayment(bk.booking_id, part, "card", ids[1], owed),
+    WEB.recordPayment(bk.booking_id, part, "card", ids[2], owed),
+  ]);
+  const okCount = answers.filter((a) => Array.isArray(a.data) && a.data.length === 1).length;
+  const refused = answers.filter((a) => /more_than_owed|payment_changed_elsewhere/.test(a.error?.message ?? "")).length;
+  const [{ paid }] = await q(`select coalesce(sum(amount_cents), 0)::int paid from club_ledger where booking_id = $1 and kind = 'payment'`, [bk.booking_id]);
+  ok("P14a three desks at once, each 60% of what is owed: exactly one recorded, two refused (balance changed / more than owed)", okCount === 1 && refused === 2, answers.map((a) => a.error?.message ?? "ok"));
+  ok("P14b the total recorded never exceeds what was owed", paid - (bk.paid_cents ?? 0) <= owed, { paid, owed });
+  const winner = answers.findIndex((a) => Array.isArray(a.data));
+  const again = await [reception, manager, WEB][winner].recordPayment(bk.booking_id, part, "card", ids[winner], owed);
+  ok("P14c the recorded request still replays exactly (same entry, replayed)", again.data?.[0]?.replayed === true && again.data[0].entry_id === answers[winner].data[0].entry_id, again);
+  void OWNER_PHONE;
+}
+
+// G1 (review 10 Dec, item 4) with Main's p_seen_outstanding_cents (612da2ba): phone A's $X never arrived; desk B records
+// $X for the same cash; A's late Check carries the balance A saw, which is no longer true → refused, nothing added.
+{
+  const [bk] = (await owing(1000)).slice(-4, -3);
+  const amt = Math.floor(bk.outstanding_cents / 3), seenA = bk.outstanding_cents;
+  const kvA = kvStore(), scopeA = `${RECEPTION}.${CEDARS}`;
+  await recordPayment(kvA, scopeA, { booking: bk.booking_id, cents: amt, method: "card", seen: seenA }, randomUUID(), neverArrives);
+  await manager.recordPayment(bk.booking_id, amt, "card", randomUUID(), seenA);                  // desk B, same money
+  const late = await checkPending(kvA, scopeA, await pendingFor(kvA, scopeA, bk.booking_id), real(reception));
+  const [{ n }] = await q(`select count(*)::int n from club_ledger where booking_id = $1 and kind = 'payment' and amount_cents = $2`, [bk.booking_id, amt]);
+  ok("G1 CLOSED: A's late Check after B took the same money is refused payment_changed_elsewhere; one entry", late.kind === "refused" && late.code === "payment_changed_elsewhere" && n === 1, { late, rows: n });
+  ok("G1b ...and A's phone no longer holds it as pending", (await pendingPayments(kvA, scopeA)).list.length === 0);
 }
 
 // P12 after every change the screen re-reads: club_money_day shows what the ledger holds

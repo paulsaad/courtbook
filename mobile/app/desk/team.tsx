@@ -157,10 +157,10 @@ function MemberLine({ m, last, owner, myRank, busy, onRole, onRemove }: { m: Sta
         <Text variant="label">{m.role ? RANK_LABEL[m.role] : "Staff"}</Text>
       </View>
       {asking ? (
-        <View style={{ gap: space.xs }} accessibilityRole="alert">
+        <View style={{ gap: space.xs, ...(asking === "remove" ? { backgroundColor: color.dangerSoft, borderRadius: radius.sm, padding: space.sm } : {}) }} accessibilityRole="alert">
           <Text variant="body">{asking === "role" ? `Make ${who} ${RANK_LABEL[to].toLowerCase()}? What they can do here changes now.` : `Remove ${who}? Their access to this club ends now. Their player account is not affected.`}</Text>
           <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>
-            <Button label={asking === "role" ? `Yes, make ${RANK_LABEL[to].toLowerCase()}` : "Yes, remove"} busy={busy === (asking === "role" ? `role-${m.profile_id}` : `rm-${m.profile_id}`)}
+            <Button variant={asking === "remove" ? "dangerSolid" : "primary"} label={asking === "role" ? `Yes, make ${RANK_LABEL[to].toLowerCase()}` : `Yes, remove ${who}`} busy={busy === (asking === "role" ? `role-${m.profile_id}` : `rm-${m.profile_id}`)}
               onPress={() => { const a = asking; setAsking(null); if (a === "role") onRole(to); else onRemove(); }} testID={`confirm-${asking}-${m.profile_id}`} />
             <Button variant="quiet" label="Cancel" onPress={() => setAsking(null)} />
           </View>
@@ -168,7 +168,7 @@ function MemberLine({ m, last, owner, myRank, busy, onRole, onRemove }: { m: Sta
       ) : canRole || canRemove ? (
         <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>
           {canRole ? <Button variant="secondary" label={`Make ${RANK_LABEL[to].toLowerCase()}`} busy={busy === `role-${m.profile_id}`} onPress={() => setAsking("role")} testID={`role-${m.profile_id}`} /> : null}
-          {canRemove ? <Button variant="quiet" label="Remove" busy={busy === `rm-${m.profile_id}`} onPress={() => setAsking("remove")} testID={`remove-${m.profile_id}`} /> : null}
+          {canRemove ? <Button variant="danger" label="Remove" busy={busy === `rm-${m.profile_id}`} onPress={() => setAsking("remove")} testID={`remove-${m.profile_id}`} /> : null}
         </View>
       ) : null}
     </View>

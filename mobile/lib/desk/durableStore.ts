@@ -6,13 +6,17 @@
  * confuses damage with absence:
  *
  *  - Two slots per key (a, b). A write goes to the slot NOT holding the newest generation: first its header is
- *    deleted, then its chunks are written, then its header (generation, chunk count, length, checksum) — last. A write
- *    interrupted at any point therefore leaves either no header in that slot or the previous complete header of an
- *    OLDER generation, and the other slot still holds the last complete value.
- *  - A read takes the slot with the highest generation. If that slot is damaged (a chunk missing, the length or
- *    checksum wrong, a header that does not parse) the answer is "unreadable" — never the older slot, which could be
- *    missing the newest pending payment, and never "empty".
- *  - "Empty" is returned only when neither slot has a header at all.
+ *    deleted, then its chunks are written, then its header (generation, chunk count, length, checksum), then the
+ *    key's TOP marker (the newest generation committed) — last. A write interrupted before the top marker leaves the
+ *    previous generation readable.
+ *  - A read takes the slot with the highest generation, and only if that generation is not OLDER than the top marker.
+ *    If the newest committed header has disappeared (review 10 Dec: deleted, not just damaged), the remaining slot is
+ *    older than the top marker → "unreadable", never the older value. A damaged newest slot (a chunk missing, length or
+ *    checksum wrong, a header that does not parse) → "unreadable" too.
+ *  - Headers without a top marker → "unreadable" (the marker was removed, or the very first write was interrupted
+ *    after its header: fail closed either way).
+ *  - "Empty" only when no header and no top marker exist at all. A whole wipe of the key (all slots and the marker) is
+ *    indistinguishable from a phone that never stored anything — the same as reinstalling the app; stated, not hidden.
  *  - Any storage exception while reading is "unreadable"; while writing it is thrown to the caller, which must then
  *    not send (payments.ts).
  *
@@ -39,6 +43,7 @@ export function checksum(s: string, seed = 0): string {
 
 const safeKey = (k: string) => k.replace(/[^A-Za-z0-9._-]/g, "_");
 const head = (key: string, slot: "a" | "b") => `${safeKey(key)}.${slot}.h`;
+const topKey = (key: string) => `${safeKey(key)}.top`;
 const part = (key: string, slot: "a" | "b", i: number) => `${safeKey(key)}.${slot}.${i}`;
 
 function parseHeader(raw: string): Header | null {
@@ -61,10 +66,14 @@ async function headers(kv: RawKV, key: string) {
 export async function durableRead(kv: RawKV, key: string): Promise<DurableRead> {
   try {
     const h = await headers(kv, key);
+    const topRaw = await kv.get(topKey(key));
     if (h.a === "bad" || h.b === "bad") return { kind: "unreadable", reason: "a record header is damaged" };
-    if (!h.a && !h.b) return { kind: "ok", value: null };
+    if (!h.a && !h.b) return topRaw === null ? { kind: "ok", value: null } : { kind: "unreadable", reason: "the newest record is missing" };
+    const top = topRaw === null ? NaN : Number(topRaw);
+    if (!Number.isInteger(top) || top < 1) return { kind: "unreadable", reason: "the record's generation marker is missing" };
     const slot: "a" | "b" = !h.b || (h.a && h.a.g > h.b.g) ? "a" : "b";
     const hd = h[slot] as Header;
+    if (hd.g < top) return { kind: "unreadable", reason: "the newest record is missing" };
     let v = "";
     for (let i = 0; i < hd.n; i++) {
       const p = await kv.get(part(key, slot, i));
@@ -86,7 +95,8 @@ export async function durableWrite(kv: RawKV, key: string, value: string | null)
   const h = await headers(kv, key);
   if (h.a === "bad" && h.b === "bad") throw new Error("both record slots are damaged");
   const gen = (x: Header | null | "bad") => (x && x !== "bad" ? x.g : 0);
-  const newest = Math.max(gen(h.a), gen(h.b));
+  const topRaw = await kv.get(topKey(key));
+  const newest = Math.max(gen(h.a), gen(h.b), topRaw !== null && Number.isInteger(Number(topRaw)) ? Number(topRaw) : 0);
   // write over the slot that is not the newest complete one (a damaged slot is overwritten first)
   const slot: "a" | "b" = h.a === "bad" ? "a" : h.b === "bad" ? "b" : gen(h.a) >= gen(h.b) && h.a ? "b" : "a";
   const v = value ?? "\u0000";                         // a cleared state is a written generation too (never "absent")
@@ -94,5 +104,6 @@ export async function durableWrite(kv: RawKV, key: string, value: string | null)
   for (let i = 0; i < v.length; i += CHUNK) parts.push(v.slice(i, i + CHUNK));
   await kv.del(head(key, slot));                       // 1. this slot stops claiming anything
   for (let i = 0; i < parts.length; i++) await kv.set(part(key, slot, i), parts[i]);   // 2. its parts
-  await kv.set(head(key, slot), JSON.stringify({ g: newest + 1, n: parts.length, len: v.length, sum: checksum(v) }));  // 3. header, last
+  await kv.set(head(key, slot), JSON.stringify({ g: newest + 1, n: parts.length, len: v.length, sum: checksum(v) }));  // 3. header
+  await kv.set(topKey(key), String(newest + 1));       // 4. the newest committed generation, last
 }

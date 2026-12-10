@@ -94,6 +94,9 @@ export type PeriodRow = {
   waived_cents: number; adjustments_cents: number; outstanding_cents: number; settled_cents: number;
 };
 
+/** club_period_totals (Main 10 Dec): one row, the server's sums over the same club days (never added up on the phone). */
+export type PeriodTotals = Omit<PeriodRow, "day"> & { from_day: string; to_day: string; days: number };
+
 /** club_money_day (draft 0142): one row per booking of the club day. `phone` stays in memory for the session only. */
 export type MoneyRow = {
   booking_id: string; court: string; start_at: string; end_at: string; status: string; source: string;

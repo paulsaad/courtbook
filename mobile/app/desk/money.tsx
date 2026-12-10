@@ -69,7 +69,7 @@ function Money() {
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
 
-      {state?.kind === "unreadable" ? <Damaged reason={state.reason} scope={scope} onRetry={() => void pend.refetch()} onCleared={reread} /> : null}
+      {state?.kind === "unreadable" ? <Damaged reason={state.reason} scope={scope} canReconcile={offers(club.rank, "money_totals")} onRetry={() => void pend.refetch()} onCleared={reread} /> : null}
 
       {elsewhere.length > 0 ? (
         <Card style={{ backgroundColor: color.warnSoft, borderColor: color.warnInk }}>
@@ -113,8 +113,13 @@ function Money() {
   );
 }
 
-/** This phone's payment records could not be read with certainty: nothing can be taken here until resolved. */
-function Damaged({ reason, scope, onRetry, onCleared }: { reason: string; scope: string; onRetry: () => void; onCleared: () => void }) {
+/**
+ * This phone's payment records could not be read with certainty: nothing can be taken here until resolved.
+ * Clearing them is a reconciliation, not a receptionist's own say-so (review 10 Dec): only a manager or owner, on
+ * their own account, is offered it, after checking the club's money list; a receptionist is told who to ask. A
+ * server-recorded reconciliation (so a manager can release a receptionist's phone remotely) is requested of Main.
+ */
+function Damaged({ reason, scope, canReconcile, onRetry, onCleared }: { reason: string; scope: string; canReconcile: boolean; onRetry: () => void; onCleared: () => void }) {
   const [step, setStep] = useState<0 | 1>(0);
   const [busy, setBusy] = useState(false);
   return (
@@ -122,10 +127,12 @@ function Damaged({ reason, scope, onRetry, onCleared }: { reason: string; scope:
       <Text variant="strong" accessibilityRole="alert" style={{ color: color.danger }}>Payments are paused on this phone</Text>
       <Text variant="secondary">This phone can't read its record of unconfirmed payments ({reason}). Until it can, no payment can be taken here, so an earlier payment can't be recorded twice. Other phones and the website are not affected.</Text>
       <Button variant="secondary" label="Try again" onPress={onRetry} testID="money-storage-retry" />
-      {step === 0 ? <Button variant="quiet" label="Clear this phone's record…" onPress={() => setStep(1)} testID="money-storage-clear" /> : (
+      {!canReconcile ? (
+        <Text variant="body" testID="money-storage-ask">Ask the club's manager or owner to check today's money for any payment you took on this phone. Until this phone's record can be read, take payments on another phone or on the website.</Text>
+      ) : step === 0 ? <Button variant="quiet" label="Reconcile and clear this phone's record…" onPress={() => setStep(1)} testID="money-storage-clear" /> : (
         <>
-          <Text variant="body">Only clear it after an owner or manager has checked today's money list (or the website) for any payment taken on this phone that may be missing or doubled. After clearing, this phone no longer knows about those payments.</Text>
-          <Button variant="secondary" label="I checked: clear the record" busy={busy} testID="money-storage-clear-confirm"
+          <Text variant="body">First check today's money list (or the website) for any payment taken on this phone under your account that may be missing or doubled, and correct it. Clearing then removes this phone's record of unconfirmed payments; it can't be undone.</Text>
+          <Button variant="dangerSolid" label="I reconciled the money: clear the record" busy={busy} testID="money-storage-clear-confirm"
             onPress={async () => { setBusy(true); try { await clearDamagedRecords(paymentKV, scope); onCleared(); } finally { setBusy(false); setStep(0); } }} />
           <Button variant="quiet" label="Cancel" onPress={() => setStep(0)} />
         </>
@@ -135,13 +142,13 @@ function Damaged({ reason, scope, onRetry, onCleared }: { reason: string; scope:
 }
 
 function MoneyLine({ r, tz, last, unconfirmed, canTake, onPress }: { r: MoneyRow; tz: string; last: boolean; unconfirmed: boolean; canTake: boolean; onPress: () => void }) {
-  const state = r.paid_online ? "Paid online" : unconfirmed ? "Not confirmed" : r.outstanding_cents > 0 ? `Owes ${usd(r.outstanding_cents)}` : r.due_cents > 0 ? "✓ Fully paid" : "Nothing owed";
+  const state = r.paid_online ? "Paid online" : unconfirmed ? "Not confirmed" : r.outstanding_cents > 0 ? (r.paid_cents > 0 ? "Part paid" : "Not paid") : r.due_cents > 0 ? "✓ Fully paid" : "Nothing owed";
   const tone = unconfirmed || r.outstanding_cents > 0 ? color.warnInk : color.cedarDeep;
   const can = canTake && !unconfirmed && !r.paid_online && r.outstanding_cents > 0;
   return (
     <View style={{ padding: space.md, gap: 4, borderBottomWidth: last ? 0 : 1, borderBottomColor: color.line }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }} accessible
-        accessibilityLabel={`${timeIn(r.start_at, tz)}, ${r.court}, ${r.customer ?? "booking"}: ${state.replace("✓ ", "")}. Owes ${usd(r.due_cents)}, paid ${usd(r.paid_cents)}`}>
+        accessibilityLabel={`${timeIn(r.start_at, tz)}, ${r.court}, ${r.customer ?? "booking"}: ${state.replace("✓ ", "")}. Total ${usd(r.due_cents)}, paid ${usd(r.paid_cents)}, outstanding ${usd(r.outstanding_cents)}`}>
         <Text variant="strong" numberOfLines={1} style={{ flex: 1 }}>{timeIn(r.start_at, tz)} · {r.court}</Text>
         <Text variant="strong" style={{ color: tone }}>{state}</Text>
       </View>
@@ -149,7 +156,7 @@ function MoneyLine({ r, tz, last, unconfirmed, canTake, onPress }: { r: MoneyRow
         <Text variant="secondary" numberOfLines={1} style={{ flexShrink: 1 }}>{r.customer ?? "Booking"}</Text>
         {r.status === "cancelled" ? <StatusChip kind="cancelled" /> : r.status === "no_show" ? <StatusChip kind="no_show" /> : null}
       </View>
-      <Text variant="caption">Owes {usd(r.due_cents)} · paid {usd(r.paid_cents)}{r.refunded_cents ? ` · refunded ${usd(r.refunded_cents)}` : ""}</Text>
+      <Text variant="caption">Total {usd(r.due_cents)} · Paid {usd(r.paid_cents)} · Outstanding {usd(r.outstanding_cents)}{r.refunded_cents ? ` · refunded ${usd(r.refunded_cents)}` : ""}</Text>
       {can ? <Button variant="secondary" label="Take a payment" onPress={onPress} testID={`pay-${r.booking_id}`} /> : null}
     </View>
   );
@@ -175,7 +182,7 @@ function PendingLine({ p, row, tz, scope, onChanged }: { p: PendingPayment; row?
   const check = async () => {
     if (inflight.current) return;
     inflight.current = true; setBusy(true);
-    try { setSaid(outcomeText(await checkPending(paymentKV, scope, p, (b, c, m, id) => d.source.recordPayment(b, c, m, id)), p.cents, p.method)); onChanged(); }
+    try { setSaid(outcomeText(await checkPending(paymentKV, scope, p, (b, c, m, id, seen) => d.source.recordPayment(b, c, m, id, seen)), p.cents, p.method)); onChanged(); }
     finally { inflight.current = false; setBusy(false); }
   };
   return (
@@ -200,7 +207,7 @@ function PaySheet({ row, pending, blocked, tz, scope, onClose, onChanged }: { ro
   const [checked, setChecked] = useState(false);      // a Check ran and still could not confirm
   const inflight = useRef(false);
   const cents = parseCents(amount);
-  const send = (booking: string, c: number, m: Method, id: string) => d.source.recordPayment(booking, c, m, id);
+  const send = (booking: string, c: number, m: Method, id: string, seen: number) => d.source.recordPayment(booking, c, m, id, seen);
 
   const run = async (work: () => Promise<PaymentOutcome>, c: number, m: Method, isCheck = false) => {
     if (inflight.current) return;
@@ -222,7 +229,15 @@ function PaySheet({ row, pending, blocked, tz, scope, onClose, onChanged }: { ro
         <Text variant="strong" accessibilityRole="header" style={{ flex: 1 }}>{timeIn(row.start_at, tz)}–{timeIn(row.end_at, tz)} · {row.court}</Text>
         <Button variant="quiet" label="Close" onPress={onClose} />
       </View>
-      <Text variant="secondary">{row.customer ?? "Booking"} · owes {usd(row.due_cents)}, paid {usd(row.paid_cents)}</Text>
+      <Text variant="secondary">{row.customer ?? "Booking"}</Text>
+      <View style={{ flexDirection: "row", gap: space.sm }} accessible accessibilityLabel={`Total ${usd(row.due_cents)}, paid ${usd(row.paid_cents)}, outstanding ${usd(row.outstanding_cents)}`}>
+        {([["Total", row.due_cents], ["Paid", row.paid_cents], ["Outstanding", row.outstanding_cents]] as const).map(([l, v]) => (
+          <View key={l} style={{ flex: 1, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, padding: space.sm }}>
+            <Text variant="caption">{l}</Text>
+            <Text variant="strong" style={l === "Outstanding" && v > 0 ? { color: color.warnInk } : undefined}>{usd(v)}</Text>
+          </View>
+        ))}
+      </View>
       {paid && !pending ? <Text variant="strong" style={{ color: color.cedarDeep }}>✓ Fully paid</Text> : null}
       {/* while a payment is unconfirmed, its block below says so once; a failed check adds only "still not confirmed" */}
       {said && !(pending && !said.ok) ? <Text variant="strong" accessibilityRole="alert" style={{ color: said.ok ? color.cedarDeep : color.danger }}>{said.text}</Text> : null}
@@ -236,7 +251,6 @@ function PaySheet({ row, pending, blocked, tz, scope, onClose, onChanged }: { ro
         <Text variant="body">Payments are paused on this phone (see above).</Text>
       ) : (
         <>
-          <Text variant="caption">Still owed {usd(row.outstanding_cents)}</Text>
           <View style={{ flexDirection: "row", gap: space.sm }} accessibilityRole="radiogroup">
             <Chip label="Cash" selected={method === "cash"} onPress={() => setMethod("cash")} role="radio" />
             <Chip label="Card" selected={method === "card"} onPress={() => setMethod("card")} role="radio" />
@@ -245,7 +259,7 @@ function PaySheet({ row, pending, blocked, tz, scope, onClose, onChanged }: { ro
           {amount && cents === null ? <Text variant="caption" style={{ color: color.danger }}>Enter dollars and cents, e.g. 40 or 40.50.</Text> : null}
           <Text variant="caption">{method === "card" ? "Take the card on the club's own machine first. MatchSlot never charges a card." : "Cash goes into your open drawer."}</Text>
           <Button label={cents ? `Record ${usd(cents)} ${method}` : "Record"} disabled={!cents} busy={busy} testID="money-record"
-            onPress={() => cents && void run(() => recordPayment(paymentKV, scope, { booking: row.booking_id, cents, method }, draft, send), cents, method)} />
+            onPress={() => cents && void run(() => recordPayment(paymentKV, scope, { booking: row.booking_id, cents, method, seen: row.outstanding_cents }, draft, send), cents, method)} />
         </>
       )}
     </Card>

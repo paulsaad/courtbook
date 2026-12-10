@@ -91,12 +91,14 @@ function Reports() {
   const moneyFrom = club.rank === "owner" ? from : (from > addDays(today, -1) ? from : addDays(today, -1));
   const moneyTo = club.rank === "owner" ? to : today;
   const money = useQuery({ queryKey: deskKey(d, "period", moneyFrom, moneyTo), enabled: allowed && offers(club.rank, "money_reports"), queryFn: () => d.source.period(club.club_id, moneyFrom, moneyTo) });
+  // the period's totals are the server's (club_period_totals): the phone never adds the days up
+  const totals = useQuery({ queryKey: deskKey(d, "period-totals", moneyFrom, moneyTo), enabled: allowed && offers(club.rank, "money_reports"), queryFn: () => d.source.periodTotals(club.club_id, moneyFrom, moneyTo) });
   const applyCustom = () => {
     const e = checkRange(draft.from, draft.to, today);
     setRangeError(e);
     if (!e) { setCustom(draft); setRange("custom"); }
   };
-  const pull = usePullRefresh(() => [usage.refetch(), money.refetch()]);
+  const pull = usePullRefresh(() => [usage.refetch(), money.refetch(), totals.refetch()]);
   if (!allowed) return <View style={{ padding: space.lg }}><Text>Reports are for the club's managers and owner.</Text></View>;
   const u = usage.data?.kind === "ok" ? usage.data.value : null;
   return (
@@ -161,7 +163,15 @@ function Reports() {
       {offers(club.rank, "money_reports") ? (
         <>
           <SectionTitle>Money by day</SectionTitle>
-          <Text variant="caption">Earned is the court price of what was played (or owed by a no-show or late cancellation). Received is what the desk recorded, or paid online. They are different things and are never merged. Each day stands alone; totals over several days come from the server only.</Text>
+          <Text variant="caption">Earned is the court price of what was played (or owed by a no-show or late cancellation). Received is what the desk recorded, or paid online. They are different things and are never merged. The period totals are the server's own.</Text>
+          {totals.data?.kind === "ok" && totals.data.value ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }} testID="reports-period-totals">
+              <Stat label={`Earned, ${totals.data.value.days} day${totals.data.value.days === 1 ? "" : "s"}`} figure={{ value: totals.data.value.earned_cents }} format={usd} />
+              <Stat label="Cash received" figure={{ value: totals.data.value.cash_received_cents }} format={usd} />
+              <Stat label="Card received" figure={{ value: totals.data.value.card_received_cents }} format={usd} />
+              <Stat label="Still owed" figure={{ value: totals.data.value.outstanding_cents }} format={usd} />
+            </View>
+          ) : totals.data?.kind === "unavailable" ? <Text variant="caption">Period totals are not available on this server; each day below stands alone.</Text> : null}
           {club.rank !== "owner" ? <Text variant="caption">Managers see money for the club's last two days; owners see the chosen range. Money is for the whole club (no court filter).</Text> : null}
           {money.isLoading ? <Loading /> : money.data?.kind === "unavailable" ? (
             <NotYet title="Money report not available on this server" body="It comes from Main's club_period_report (draft 0141), not deployed here." />

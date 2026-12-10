@@ -1,7 +1,7 @@
 import { isMissingFunction } from "../missingFunction";
 import { classify, type Outcome, type WalkIn } from "./walkIn";
 import type { RawAnswer } from "./payments";
-import type { CashSession, Customer, DeskBlock, DeskBooking, DeskClub, DeskCourt, FreeNow, Invitation, Membership, Method, MoneyRow, Origin, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
+import type { CashSession, Customer, PeriodTotals, DeskBlock, DeskBooking, DeskClub, DeskCourt, FreeNow, Invitation, Membership, Method, MoneyRow, Origin, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
 
 /**
  * Everything the club workspace reads or asks, behind one interface with two implementations:
@@ -47,7 +47,9 @@ export interface DeskSource {
   closeCash(sessionId: string, countedCents: number, note: string): Promise<Read<number>>;
   /** record_reception_payment(p_booking, p_amount_cents, p_method, p_request): the club comes from the booking.
    *  The raw answer goes to payments.ts, which alone decides recorded / refused / uncertain. */
-  recordPayment(bookingId: string, cents: number, method: Method, requestId: string): Promise<RawAnswer>;
+  recordPayment(bookingId: string, cents: number, method: Method, requestId: string, seenOutstandingCents: number): Promise<RawAnswer>;
+  /** club_period_totals (Main 10 Dec): the server's sums of club_period_report over the same days. */
+  periodTotals(clubId: string, from: string, to: string): Promise<Read<PeriodTotals | null>>;
   /** club_customers: people who booked at THIS club, searched by the server (name or phone). */
   customers(clubId: string, search: string): Promise<Read<Customer[]>>;
   team(clubId: string): Promise<Read<StaffMember[]>>;
@@ -154,13 +156,14 @@ export function serverSource(db: RpcClient): DeskSource {
     overview: (clubId, day) => call("club_overview", () => db.rpc("club_overview", { p_club: clubId, p_day: day }), (d) => v1<Overview>(d)),
     usage: (clubId, from, to, court, sport) => call("club_usage_report", () => db.rpc("club_usage_report", { p_club: clubId, p_from: from, p_to: to, p_court: court ?? null, p_sport: sport ?? null }), (d) => v1<UsageReport>(d)),
     period: (clubId, from, to) => call("club_period_report", () => db.rpc("club_period_report", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<PeriodRow>(d)),
+    periodTotals: (clubId, from, to) => call("club_period_totals", () => db.rpc("club_period_totals", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<PeriodTotals>(d)[0] ?? null),
     moneyDay: (clubId, day) => call("club_money_day", () => db.rpc("club_money_day", { p_club: clubId, p_day: day }), (d) => rows<MoneyRow>(d)),
     cashSession: (clubId) => call("my_cash_session", () => db.rpc("my_cash_session", { p_club: clubId }), (d) => rows<CashSession>(d)[0] ?? null),
     openCash: (clubId, cents) => call("open_cash_session", () => db.rpc("open_cash_session", { p_club: clubId, p_float_cents: cents }), (d) => String(d)),
     closeCash: (session, counted, note) => call("close_cash_session", () => db.rpc("close_cash_session", { p_session: session, p_counted_cents: counted, p_note: note }), (d) => Number(d)),
-    async recordPayment(booking, cents, method, id) {
+    async recordPayment(booking, cents, method, id, seen) {
       try {
-        const { data, error } = await db.rpc("record_reception_payment", { p_booking: booking, p_amount_cents: cents, p_method: method, p_request: id });
+        const { data, error } = await db.rpc("record_reception_payment", { p_booking: booking, p_amount_cents: cents, p_method: method, p_request: id, p_seen_outstanding_cents: seen });
         return { data, error, networkLost: !!error && lost(error) };
       } catch (e) {
         return { networkLost: true, error: { message: msg(e) } };
