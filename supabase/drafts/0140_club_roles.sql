@@ -236,6 +236,40 @@ begin
   return 'revoked';
 end $$;
 
+-- 6b. the team page's view of invitations (team management UI, 10 Dec). Who may see an invitation is who may confirm it:
+-- an owner sees every invitation of the club, a manager those for receptionists; the accepting account is shown by
+-- name and a MASKED e-mail, so the inviter can check it is the intended person without learning the full address.
+create or replace function club_invitations_list(p_club uuid)
+returns table (id uuid, role text, note text, created_at timestamptz, expires_at timestamptz, status text,
+               accepted_name text, accepted_contact text, created_by_me boolean)
+language plpgsql stable security definer set search_path = public as $$
+declare me int := club_rank(p_club);
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if me < 2 and not is_admin() then raise exception 'forbidden'; end if;
+  return query
+  select i.id, i.role, i.note, i.created_at, i.expires_at,
+         case when i.revoked_at is not null then 'revoked'
+              when i.confirmed_at is not null then 'confirmed'
+              when i.accepted_at is not null and i.expires_at + interval '7 days' <= now() then 'expired'
+              when i.accepted_at is not null then 'awaiting_confirmation'
+              when i.expires_at <= now() then 'expired'
+              else 'pending' end,
+         case when i.accepted_at is not null then p.name end,
+         case when i.accepted_at is not null and u.email is not null
+              then left(split_part(u.email, '@', 1), 1) || '***@' || split_part(u.email, '@', 2) end,
+         i.created_by = auth.uid()
+    from club_invitations i
+    left join profiles p on p.id = i.accepted_by
+    left join auth.users u on u.id = i.accepted_by
+   where i.club_id = p_club and (me = 3 or is_admin() or i.role = 'receptionist')
+     and i.created_at > now() - interval '30 days'
+   order by i.created_at desc
+   limit 50;
+end $$;
+revoke all on function club_invitations_list(uuid) from public, anon;
+grant execute on function club_invitations_list(uuid) to authenticated;
+
 -- 7. ownership transfer: owner requests (to an existing member) -> recipient accepts -> MatchSlot admin approves -> atomic
 create table if not exists club_ownership_transfers (
   id uuid primary key default gen_random_uuid(),

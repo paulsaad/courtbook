@@ -81,7 +81,9 @@ const PAGES: [string, () => Promise<{ default: unknown }>, Record<string, string
   ["admin photos", () => import("./admin/photos/page"), {}],
   ["club booking page", () => import("./club/[slug]/page"), { slug: "batroun" }, ["from:occupancy"]],
   ["courts", () => import("./courts/page"), {}, ["rpc:club_day_order", "rpc:club_day_summary_for"]],   // §5: the listing's order, then its first page (0129); a failure of either is shown in the page
-  ["staff calendar", () => import("./staff/[slug]/page"), { slug: "batroun" }, ["rpc:desk_bookings", "from:blocks"]],   // M1: the day read is desk_bookings
+  // M1: the day read is desk_bookings. B4: my_clubs only chooses the frame (workspace or 0.8.0 bar); a failed read keeps
+  // the 0.8.0 frame and never hides or empties the calendar
+  ["staff calendar", () => import("./staff/[slug]/page"), { slug: "batroun" }, ["rpc:desk_bookings", "from:blocks", "rpc:my_clubs"]],
 ];
 
 /** Runs the page; returns what it threw (or null). Next's redirect/notFound are thrown errors too. */

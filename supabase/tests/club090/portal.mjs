@@ -12,7 +12,7 @@ import { createServerClient } from "@supabase/ssr";
 const { chromium } = createRequire(import.meta.url)(`${process.env.PW_MODULE}/playwright-core`);
 const WEB = process.env.WEB_URL, SHOTS = process.env.SHOTS ?? "/tmp/club090-shots", DB = process.env.API_DB;
 fs.rmSync(SHOTS, { recursive: true, force: true }); fs.mkdirSync(SHOTS, { recursive: true });
-const U = { owner: "c9000000-0000-4000-8000-00000000a001", manager: "c9000000-0000-4000-8000-00000000a002", reception: "c9000000-0000-4000-8000-00000000a003",
+const U = { newbie: "c9000000-0000-4000-8000-0000000f00e1", owner: "c9000000-0000-4000-8000-00000000a001", manager: "c9000000-0000-4000-8000-00000000a002", reception: "c9000000-0000-4000-8000-00000000a003",
   other: "c9000000-0000-4000-8000-00000000a004", admin: "c9000000-0000-4000-8000-00000000a005", player: "c9000000-0000-4000-8000-00000000a006" };
 const sql = (q) => execFileSync("sudo", ["-u", "postgres", "psql", "-X", "-At", "-d", DB, "-c", q]).toString().trim();
 let n = 0, fails = 0;
@@ -60,6 +60,45 @@ try {
     const csv = await page.request.get(WEB + "/staff/cedars/reports/csv?from=2026-12-01&to=2026-12-07");
     ok("R4 reception: CSV download refused by the database (403)", csv.status() === 403, `HTTP ${csv.status()}`);
     await ctx.close(); }
+
+  // ---- team: invite → accept (the invitee) → confirm (the owner) → access; remove in two steps
+  { sql(`insert into auth.users (id, email) values ('${U.newbie}', 'nour.new@example.test') on conflict do nothing;
+         update profiles set name = 'Nour New', rules_accepted_at = now() where id = '${U.newbie}'`);
+    const o = await as("owner", 1440, 900);
+    await go(o.page, "/staff/cedars/team");
+    await o.page.getByLabel("Who is it for").fill("Nour, weekend reception");
+    await o.page.getByRole("button", { name: "Make an invitation link" }).click();
+    const link = await o.page.getByTestId("invite-link").innerText({ timeout: 10000 }).catch(() => "");
+    ok("T1 the owner makes an invitation: the link is shown once, its token in the #fragment", /\/club-invite#[0-9a-f]{64}$/.test(link), link.slice(-80));
+    await shot(o.page, "desktop-team-invited");
+    const nb = await as("newbie", 390, 844);
+    await nb.page.goto(link.replace(/^https?:\/\/[^/]+/, WEB), { waitUntil: "networkidle" });
+    await nb.page.getByRole("button", { name: "Accept the invitation" }).click();
+    await nb.page.getByRole("status").waitFor({ timeout: 10000 }).catch(() => {});
+    ok("T2 the invitee accepts (phone): told the club will confirm; no access yet",
+       /club will confirm/.test(await nb.page.getByRole("status").innerText().catch(() => "")) && (await go(nb.page, "/staff/cedars/overview")) >= 200 && (await nb.page.locator("text=Not found").count()) === 1);
+    await shot(nb.page, "phone-invite-accepted");
+    await go(o.page, "/staff/cedars/team");
+    const item = o.page.getByTestId("invitation").filter({ hasText: "Nour, weekend reception" });
+    ok("T3 the owner sees it accepted by Nour New (masked e-mail)", /Nour New/.test(await item.innerText()) && /n\*\*\*@example\.test/.test(await item.innerText()));
+    await item.getByRole("button", { name: "Confirm it is them" }).click();
+    await o.page.waitForTimeout(2000);
+    await go(nb.page, "/staff/cedars/overview");
+    ok("T4 after the owner confirms, the invitee opens the club's workspace as Reception", (await nb.page.locator("text=Reception").count()) > 0 && (await nb.page.locator("text=Not found").count()) === 0);
+    await go(o.page, "/staff/cedars/team");
+    const row = o.page.locator("li", { hasText: "Nour New" }).first();
+    await row.getByRole("button", { name: "Remove…" }).click();
+    await row.getByRole("button", { name: "Remove Nour New now" }).click();
+    await o.page.waitForTimeout(2000);
+    await go(nb.page, "/staff/cedars/overview");
+    ok("T5 removed in two steps; the next page the former member opens is not found", (await nb.page.locator("text=Not found").count()) === 1 && sql(`select count(*) from club_staff where profile_id = '${U.newbie}'`) === "0");
+    await shot(o.page, "desktop-team");
+    const m = await as("manager", 834, 1112); await go(m.page, "/staff/cedars/team");
+    const opts = await m.page.getByLabel("Responsibility").locator("option").allInnerTexts();
+    ok("T6 a manager can invite reception only (no Manager option), and has no role buttons for managers",
+       opts.join() === "Reception" && (await m.page.getByRole("button", { name: "Make reception" }).count()) === 0, opts.join("|"));
+    await shot(m.page, "tablet-team-manager");
+    await Promise.all([o.ctx.close(), nb.ctx.close(), m.ctx.close()]); }
 
   // ---- B4: the reception calendar inside the workspace
   { const { ctx, page } = await as("reception", 1440, 900);
