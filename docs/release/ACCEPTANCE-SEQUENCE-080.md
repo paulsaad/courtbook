@@ -4,7 +4,7 @@ Prepared by Main while Paul was away. Each step needs Paul's own go, in order. "
 into the workflow's `authorize` field (the GitHub environment approval alone is never enough where a phrase is named).
 A step that has no phrase still needs Paul's explicit go in chat and the `staging` environment approval.
 
-## Where things stand (checked against GitHub, 10 Dec 20:05 UTC)
+## Where things stand (checked against GitHub, 10 Dec 20:05 UTC; #394 row updated 21:20 UTC)
 
 | Item | Commit / run | State |
 |---|---|---|
@@ -16,7 +16,7 @@ A step that has no phrase still needs Paul's explicit go in chat and the `stagin
 | iOS #22 | run `48601556472`, EAS `8982c1b1-d7ce-4fcc-8b7c-e205c8eed6cb` | **FAILED at Xcode**: the staging ad hoc profile (3 Dec) lacked Push Notifications (`aps-environment`), which 0.8.0's `expo-notifications` plugin adds; a non-interactive build cannot sync capabilities |
 | Apple correction (Paul, independently reviewed) | App ID `app.matchslot.mobile.staging`: Push Notifications enabled; new ad hoc profile (Push + Sign In with Apple) | same distribution certificate (expires 13 Nov 2027); iPhone 11 kept; nothing revoked; no code change |
 | iOS #23 | run `48631115206` at `b4a7498d` | **SUCCESS**; installed on the iPhone 11 (Paul) |
-| Fixture commit (NOT an app commit) | `fx/080-device-fixtures-c9` `2af15931f593f79720d3358810aa8d707ce14002`, version `dfx-080-c9.1` | pinned by #394 `4cb6346c` (reviewer accepted); **Aux has not yet confirmed it** |
+| Fixture commit (NOT an app commit) | `fx/080-device-fixtures-c9` `2af15931f593f79720d3358810aa8d707ce14002`, version `dfx-080-c9.1` | pinned by #394 `4cb6346c` (reviewer accepted); **Aux confirmed it on #392 at 20:23 UTC** (selftest 29/29, app-check 5/5, verify 13/13) |
 | Staging database | 0135, push delivery off, payments off, legacy doors OPEN | unchanged since row 14 |
 | Website on staging | `staging-web` `62c3fefb` | unchanged |
 | `int/pilot-26nov-staging` | `dd4b627c` | unchanged; its workflow has fixture check/load/remove but **no retire** (retire arrives with #394) |
@@ -47,7 +47,10 @@ Three different things, never to be confused: the **candidate** (`56e79127`, wha
 - **Expected:** merge tree `e413412d…`; CI green; `fixture state: none`; `fixture accounts retired: 0 of 0`;
   `push_delivery=off`, `legacy_booking=allowed`; `links to real rows: none`.
 - **Failure:** any gate differs → do not merge, report. `device_fixtures_check` shows anything but `none` → stop.
-- **Authorization:** already given conditionally by Paul (10 Dec): "merge #394 alone once Aux confirms 2af15931".
+- **Authorization:** given conditionally by Paul (10 Dec): "merge #394 alone once Aux confirms 2af15931". Every
+  condition was met at 20:23 UTC (Aux's confirmation; head `4cb6346c` unchanged; merge tree `e413412d` re-verified at
+  21:20 UTC against int `dd4b627c`). **Held:** Paul's later campaign instruction (10 Dec evening) forbids any protected
+  branch merge while he is away, and is the more recent and more restrictive. Paul: "merge #394" releases it.
   The read-only check needs Paul's go: **"run device_fixtures_check on staging"** (no phrase; environment approval).
 
 ### 3. S1 prerequisites
@@ -120,6 +123,14 @@ Three different things, never to be confused: the **candidate** (`56e79127`, wha
 - **Action:** Main writes the sign-off record in the register (candidate, build commit, both EAS builds, every run id,
   fixture commit, S1 run); Paul signs off.
 - **Phrase in chat:** **"0.8.0 staging accepted"**. This does not authorize anything on production.
+
+## The Database column of Aux's device guide
+
+`docs/release/device-acceptance-c9-db.sql`: one read-only file (READ ONLY transaction, rolled back) with the query for
+every row of `DEVICE-ACCEPTANCE-CAMPAIGN-C9.md` that has a Database entry (B4–B7, S2.4, S3–S5, S7, S8, S9/S10, S11,
+S13.4), the two no-duplicates checks, the S11.3 links (`matchslot-staging://booking/<id>` and `…://game/<id>` of
+"Device private game"; ids exist only after the load, so Main gives them then), and the no-real-row checks. Checked to
+run without error locally; it needs Paul's go to run on staging (read only).
 
 ## Follow-ups found while preparing (recorded, not changed)
 - **F-FX1 (cosmetic):** #394's `evidence` input description still says "the FULL native commit"; since dfx-080-c9.1 it
