@@ -602,6 +602,16 @@ The reviewer accepted #394's retire and concurrency corrections at `5b9533de`. B
 This does not touch candidate 9 and does not delay its builds (row 15/16 do not use fixtures). Row 18 stays
 separately authorized and names the new fixture commit as its evidence.
 
+**Prepared (Main, 10 Dec), awaiting Aux's confirmation and independent review:**
+
+| | |
+|---|---|
+| Fixture commit (row 18 `evidence`) | `fx/080-device-fixtures-c9` **`2af15931f593f79720d3358810aa8d707ce14002`**, version **`dfx-080-c9.1`** (= #392 `2df7be08` + `785c1c3e` correction + a test-only app-check fix); `00-common.sql` sha256 `48d5d725…`, the other 9 staging files unchanged |
+| #394 head | **`4cb6346ceaeeaade8f59134f72cf48c709780f87`** (tree `e413412d`): pins the commit above; end-load refuses a load whose session provider was changed by a fixture file |
+| Evidence | rehearsal 102/102 (P3 provider stays simulated; P4 the old file refused; P5/P5b is_demo); Aux's selftest 29/29; app-check 5/5 also with candidate 9's app code; merge rehearsal on int clean |
+
+Then: Paul's merge authorization for #394 (separate), and row 18 with `evidence` = `2af15931…`.
+
 ## 3c. Row 9a, deployed website acceptance after 0130 (prepared 9 Dec; NOT authorized)
 
 Agreed 9 Dec: the full `deployed_accept`, moved from row 4 to after 0130 (the website's Reserve needs 0130).
