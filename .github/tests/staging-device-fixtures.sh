@@ -244,7 +244,27 @@ ok "T5 retire again keeps the earlier time (the wait is never shortened)" "$( [ 
 C5=$(census); out=$(run remove "$R"); ok "T6 remove right after retire: refused with the minutes left; nothing changed" "$(echo "$out" | grep -q "remove is possible in 6[0-5] minutes" && [ "$(census)" = "$C5" ]; echo $?)"
 backdate; q "insert into auth.sessions (user_id) values ('de00000c-0000-4000-8000-0000000000dc')" >/dev/null
 out=$(run remove "$R"); ok "T7 a fixture session appearing after retire: remove refused" "$(echo "$out" | grep -q "has a session again"; echo $?)"
-q "delete from auth.sessions where user_id = 'de00000c-0000-4000-8000-0000000000dc'" >/dev/null
+# Review 10 Dec (BLOCKER): the account was retired and its wait had ALREADY passed (backdate above) when the session
+# appeared. Retiring again deletes the session; the access token issued with it may still be valid, so the full wait
+# must start again for that account, and remove must be refused right after.
+fxs() { q "select count(*) from auth.sessions where user_id::text like 'de00000_-%'"; }
+fxr() { q "select count(*) from auth.refresh_tokens where user_id like 'de00000_-%'"; }
+waited() { q "select count(*) from auth.users where id::text like 'de00000_-%' and banned_until - interval '100 years' + interval '3900 seconds' <= now()"; }
+[ "$(waited)" = 5 ] || echo "SETUP: T7b expects every fixture account's wait to have passed"
+out=$(run retire "$RT")
+ok "T7b retire again: that account's wait starts again now (said so); its session and tokens deleted" "$(echo "$out" | grep -q "restarted: 1 already-retired fixture account" && [ "$(fxs)" = 0 ] && [ "$(fxr)" = 0 ] \
+  && [ "$(q "select count(*) from auth.users where id = 'de00000c-0000-4000-8000-0000000000dc' and banned_until - interval '100 years' > now() - interval '1 minute'")" = 1 ]; echo $?)"
+ok "T7c ...only that account: the other four keep their earlier, elapsed time" "$( [ "$(waited)" = 4 ]; echo $?)"
+C7=$(census); out=$(run remove "$R")
+ok "T7d remove immediately after: refused with the full wait left (6x minutes); nothing changed" "$(echo "$out" | grep -q "remove is possible in 6[0-5] minutes" && [ "$(census)" = "$C7" ]; echo $?)"
+# the same with a refresh token alone (no session row), on another account, after the wait has passed again
+backdate; q "insert into auth.refresh_tokens (user_id, session_id, token) values ('de00000d-0000-4000-8000-0000000000dd', null, 'late')" >/dev/null
+out=$(run remove "$R"); ok "T7e a refresh token alone appearing after the wait: remove refused" "$(echo "$out" | grep -q "refresh token again"; echo $?)"
+out=$(run retire "$RT"); C7=$(census)
+ok "T7f retire again: that account's wait restarts, the token is gone" "$(echo "$out" | grep -q "restarted: 1 already-retired fixture account" && [ "$(fxr)" = 0 ] && [ "$(waited)" = 4 ]; echo $?)"
+out=$(run remove "$R"); ok "T7g remove immediately after: refused with the full wait left; nothing changed" "$(echo "$out" | grep -q "remove is possible in 6[0-5] minutes" && [ "$(census)" = "$C7" ]; echo $?)"
+b2=$(q "select max(banned_until) from auth.users where id::text like 'de00000_-%'"); sleep 1; out=$(run retire "$RT")
+ok "T7h retire again with nothing new: no restart, the time kept (never lengthened or shortened without cause)" "$(! echo "$out" | grep -q "restarted:" && [ "$(q "select max(banned_until) from auth.users where id::text like 'de00000_-%'")" = "$b2" ]; echo $?)"
 out=$(ld); ok "T8 load after retire lifts the ban: 5 accounts usable, loaded" "$(echo "$out" | grep -q "load: done" && [ "$(q "select count(*) from auth.users where id::text like 'de00000_-%' and banned_until is null")" = 5 ] && [ "$(st)" = loaded ]; echo $?)"
 out=$(rm_); ok "T9 retire, the wait, remove: done; the real person's session untouched" "$(echo "$out" | grep -q "remove: done" && [ "$(q "select count(*) from auth.sessions where user_id = '$RP'")" = 1 ]; echo $?)"
 q "delete from auth.refresh_tokens; delete from auth.sessions" >/dev/null

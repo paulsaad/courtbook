@@ -42,7 +42,10 @@ begin
       raise exception 'refusing: tokens issued before retire may still be valid; remove is possible in % minutes', ceil(extract(epoch from wait_left) / 60);
     end if;
     if to_regclass('auth.sessions') is not null and exists (select 1 from auth.sessions where user_id in (select id from pg_temp.fx_accounts())) then
-      raise exception 'refusing: a fixture account has a session again; retire it again';
+      raise exception 'refusing: a fixture account has a session again; retire it again (the wait then starts again)';
+    end if;
+    if to_regclass('auth.refresh_tokens') is not null and exists (select 1 from auth.refresh_tokens where user_id in (select id::text from pg_temp.fx_accounts())) then
+      raise exception 'refusing: a fixture account has a refresh token again; retire it again (the wait then starts again)';
     end if;
   end if;
   if op = 'load' then

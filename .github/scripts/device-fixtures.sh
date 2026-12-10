@@ -10,6 +10,8 @@
 #           exactly the five email accounts. Loading again gives one fresh copy.
 #   retire  (before remove) measure the token life, then ONE transaction: ban every fixture account, delete its
 #           sessions and refresh tokens, record the time; remove is refused until every token issued before has expired
+#           An account already retired that has a session or refresh token again gets its wait restarted from now
+#           (before they are deleted); remove also refuses while any fixture session or refresh token exists.
 #   remove  1. identity  2. ONE transaction: guard → lock → refused if linked to real rows → snapshot → every fixture
 #           row removed → the five accounts deleted (auth.users, same transaction: no interval in which a new
 #           relationship could appear) → every real row unchanged  3. read-only proof that no fixture row is left
@@ -106,7 +108,7 @@ if [ "$OP" = retire ]; then
   fi
   psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -1 -c "$(mark "$AUTHORIZE" retire)" -f "$here/fixture-ids.sql" -f "$here/guard.sql" -f "$here/retire.sql" > "$work/out.txt" 2>&1 \
     || { grep -E 'ERROR|refusing' "$work/out.txt" | head -3; die "retire was refused or failed and was rolled back."; }
-  grep '^retired:' "$work/out.txt"
+  grep -E '^(restarted|retired):' "$work/out.txt"
   echo "device fixtures retire: done; state: $(state)"
   exit 0
 fi
