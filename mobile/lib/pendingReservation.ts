@@ -508,10 +508,16 @@ export class PendingReservations {
     if (this.state.userId !== forUser || !this.state.damaged || !r) return Promise.resolve(false);
     if (r.readAt < (this.state.damagedWaitUntil ?? Infinity) || this.deps.now() - r.readAt > REVIEW_FRESH_MS) { this.set({ damagedReview: null }); return Promise.resolve(false); }
     const o = this.op(forUser);
+    // checked again inside the queue (review of #405): the confirmation may have waited for storage while the account
+    // switched, the damage was resolved, or the review expired. Same account, same generation, still damaged, the SAME
+    // review, still fresh — or nothing is cleared.
+    const stillValid = () => this.live(o) && !!this.state.damaged && this.state.damagedReview === r && this.deps.now() - r.readAt <= REVIEW_FRESH_MS;
     return this.exclusive(forUser, async () => {
+      if (!stillValid()) { if (this.live(o) && this.state.damagedReview === r) this.set({ damagedReview: null }); return false; }
       let p: Stored | null = null;
       try { p = await this.readStored(forUser); } catch (e) { if (!(e instanceof DamagedRecord)) return false; }
       if (p) { if (this.live(o)) { this.set({ damaged: false, damagedReview: null, pending: p, phase: "uncertain", note: MESSAGES.uncertain }); this.recheckIfWaiting(); } return false; }
+      if (!stillValid()) { if (this.live(o) && this.state.damagedReview === r) this.set({ damagedReview: null }); return false; }   // immediately before clearing
       await this.deps.storage.removeItem(storageKey(forUser)).catch(() => undefined);
       // cleared only if it now reads as nothing stored; otherwise it stays blocking (and says so)
       let gone = false;

@@ -553,7 +553,7 @@ export default function Club() {
  * fresh from MatchSlot (after a wait for any late commit) and shown; only then can the player confirm. Offline, a
  * failed read or a cached list unlock nothing.
  */
-function DamagedCheck({ res }: { res: ReturnType<typeof useReservation> }) {
+export function DamagedCheck({ res }: { res: ReturnType<typeof useReservation> }) {
   const [say, setSay] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const review = res.damagedReview;
@@ -576,8 +576,9 @@ function DamagedCheck({ res }: { res: ReturnType<typeof useReservation> }) {
       {review ? (
         <View style={{ gap: 4 }} testID="reservation-damaged-review">
           <Text variant="caption">{upcoming.length === 0 ? "MatchSlot shows no upcoming booking for you." : `MatchSlot shows ${upcoming.length} upcoming booking${upcoming.length === 1 ? "" : "s"}:`}</Text>
-          {upcoming.slice(0, 6).map((b) => (
-            <Text key={b.id} variant="caption">{b.club_name} · {new Date(b.start_at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</Text>
+          {/* every upcoming booking is listed (none hidden) before the player can confirm they reviewed them */}
+          {[...upcoming].sort((a, b) => a.start_at.localeCompare(b.start_at)).map((b) => (
+            <Text key={b.id} variant="caption" testID="reservation-damaged-row">{b.club_name} · {new Date(b.start_at).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</Text>
           ))}
           <Button label="I've reviewed my bookings" variant="secondary" busy={busy} onPress={() => void confirm()} testID="reservation-damaged-ack" />
         </View>

@@ -10,6 +10,7 @@
  */
 const mockKeystore = new Map<string, string>();
 let mockReadFails: ((k: string) => boolean) | null = null;
+let mockGate: Promise<void> | null = null;          // while set, keystore reads wait for it (storage access held up)
 jest.mock("expo-secure-store", () => ({
   getItemAsync: async (k: string) => { if (mockReadFails?.(k)) throw new Error("mockKeystore read failed"); return mockKeystore.get(k) ?? null; },
   setItemAsync: async (k: string, v: string) => { mockKeystore.set(k, v); },
@@ -215,7 +216,7 @@ describe("successor: damaged unverified-booking record → the payment gate", ()
  * server read of the player's bookings, and an explicit confirmation after reviewing them.
  */
 describe("successor: the check before unlocking a damaged record", () => {
-  beforeEach(() => { mockKeystore.clear(); mockReadFails = null; });
+  beforeEach(() => { mockKeystore.clear(); mockReadFails = null; mockGate = null; });
   async function damagedStore(w: ReturnType<typeof world>) {
     const s1 = new PendingReservations(w.deps); await s1.setUser(U);
     await s1.submit(A, U); await settle(); s1.dispose();
@@ -314,5 +315,53 @@ describe("successor: the check before unlocking a damaged record", () => {
     s2.recheckIfWaiting(); await settle();
     expect(s2.getState().damaged).toBe(false);
     expect(s2.mine()?.token).toBe("tok-1");
+  });
+
+  // review of #405 (round 3): the confirmation re-checks everything INSIDE the queue, just before clearing
+  async function readyToConfirm(w: ReturnType<typeof world>) {
+    const s = await damagedStore(w);
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    expect(await s.reviewDamaged(U)).toBe("ready");
+    return s;
+  }
+  const hold = () => { let open!: () => void; mockGate = new Promise<void>((r) => { open = () => { mockGate = null; r(); }; }); return open; };
+
+  test("account switched while the confirmation waits for storage: nothing is cleared", async () => {
+    const w = world(); const s = await readyToConfirm(w);
+    const release = hold();
+    const confirming = s.acknowledgeDamaged(U);
+    void s.setUser("u2");                                         // the switch happens while storage is held
+    release();
+    expect(await confirming).toBe(false);
+    expect(mockKeystore.has(`${KEY}__n`)).toBe(true);             // the damaged record is still there
+    await s.setUser(U); await settle();
+    expect(s.getState().damaged).toBe(true);
+  });
+
+  test("the review expires while the confirmation waits for storage: nothing is cleared, the review is dropped", async () => {
+    const w = world(); const s = await readyToConfirm(w);
+    const release = hold();
+    const confirming = s.acknowledgeDamaged(U);
+    w.tick(REVIEW_FRESH_MS + 1);
+    release();
+    expect(await confirming).toBe(false);
+    expect(mockKeystore.has(`${KEY}__n`)).toBe(true);
+    expect(s.getState().damaged).toBe(true);
+    expect(s.getState().damagedReview).toBeNull();
+  });
+
+  test("the damage was resolved meanwhile (record readable again): it is checked, not cleared", async () => {
+    const w = world();
+    const s1 = new PendingReservations(w.deps); await s1.setUser(U);
+    await s1.submit(A, U); await settle(); s1.dispose();
+    const saved = new Map(mockKeystore);
+    mockKeystore.delete(`${KEY}__0`);
+    const s = new PendingReservations(w.deps); await s.setUser(U); await settle();
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    expect(await s.reviewDamaged(U)).toBe("ready");
+    for (const [k, v] of saved) mockKeystore.set(k, v);
+    expect(await s.acknowledgeDamaged(U)).toBe(false);
+    expect(s.mine()?.token).toBe("tok-1");
+    expect(mockKeystore.has(`${KEY}__0`)).toBe(true);
   });
 });
