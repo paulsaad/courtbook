@@ -394,6 +394,70 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   ok("K15 Find for an unrelated club: forbidden", errOf(await reception.find(TRIPOLI, common, 0, 5)).includes("forbidden"));
 }
 
+// ---- H: hours and recurring closures from the app (Paul, 10 Dec), late arrival — against Main's real 0143 SQL
+{
+  const far = addDay(today, 30);
+  const hrs = async (d) => { const r = await reception.hoursOn(CEDARS, d, d); return r.kind === "ok" ? JSON.stringify(r.value.map((x) => [x.open_min, x.close_min])) : errOf(r); };
+  ok("H1 a receptionist cannot change hours (forbidden)", errOf(await reception.setHours(CEDARS, null, [{ date: far, closed: true }], true, 0)).includes("forbidden"));
+  const before = await hrs(far);
+  const dry = await manager.setHours(CEDARS, null, [{ date: far, closed: true, note: "H2" }], true, 0);
+  ok("H2 a manager's dry run answers the bookings left outside and keeps nothing", dry.kind === "ok" && (await hrs(far)) === before, { dry: errOf(dry), before, after: await hrs(far) });
+  const n = dry.kind === "ok" ? dry.value.length : 0;
+  const [{ c: dbN }] = await q(`select count(*)::int c from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status in ('confirmed','pending') and (b.start_at at time zone c.timezone)::date = $2::date`, [CEDARS, far]);
+  ok("H2b the dry-run count is the database's count of that day's live bookings", n === dbN, { n, dbN });
+  const wrong = await manager.setHours(CEDARS, null, [{ date: far, closed: true }], false, n + 1);
+  ok("H3 saving with a wrong acknowledged count is refused and changes nothing", errOf(wrong).includes("bookings_outside_new_hours") && (await hrs(far)) === before, errOf(wrong));
+  const saved = await manager.setHours(CEDARS, null, [{ date: far, closed: true, note: "H3" }], false, n);
+  const closedNow = await hrs(far);
+  ok("H4 saving with the exact count closes the day; the bookings are kept", saved.kind === "ok" && closedNow === JSON.stringify([[null, null]]) && Number((await q(`select count(*) c from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status in ('confirmed','pending') and (b.start_at at time zone c.timezone)::date = $2::date`, [CEDARS, far]))[0].c) === dbN, { saved: errOf(saved), closedNow });
+  const ex = await reception.dateExceptions(CEDARS);
+  ok("H5 the special day is listed for the desk (receptionist reads)", ex.kind === "ok" && ex.value.some((x) => x.on_date === far && x.note === "H3"), errOf(ex));
+  const out = await reception.outsideHours(CEDARS);
+  ok("H6 its bookings are flagged outside the hours, still booked", out.kind === "ok" && out.value.filter((x) => x.start_at.slice(0, 10) >= addDay(far, -1) && x.start_at.slice(0, 10) <= far).length >= n, errOf(out));
+  const cleared = await manager.setHours(CEDARS, null, [{ date: far, clear: true }], false, 0);
+  ok("H7 clearing the day restores the weekly hours", cleared.kind === "ok" && (await hrs(far)) === before, errOf(cleared));
+  const wk = await manager.hoursWeek(CEDARS);
+  const { weekFromRows, weeklyArg } = await import("../../lib/desk/hours.ts").catch(() => ({}));
+  if (wk.kind === "ok" && weekFromRows) {
+    const same = await manager.setHours(CEDARS, weeklyArg(weekFromRows(wk.value)), null, true, 0);
+    ok("H8 the week read and sent back unchanged leaves no booking outside (round trip through the app's model)", same.kind === "ok" && same.value.length === 0, errOf(same));
+  } else ok("H8 club_hours_week readable", wk.kind === "ok", errOf(wk));
+  ok("H9 a past date is refused (date_in_past)", errOf(await manager.setHours(CEDARS, null, [{ date: addDay(today, -1), closed: true }], true, 0)).includes("date_in_past"));
+  // recurring closure on one court, far ahead, on a weekday
+  const [{ id: court }] = await q(`select id from courts where club_id = $1 and active order by sort limit 1`, [CEDARS]);
+  const from = addDay(today, 60), until = addDay(today, 60 + 21);
+  const dow = ((new Date(`${from}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+  await q(`update bookings set status = 'cancelled', cancelled_at = now() where court_id = $1 and start_at >= ($2::date)::timestamptz and start_at < ($3::date + 1)::timestamptz and status in ('confirmed','pending')`, [court, from, until]);
+  const sargs = { p_club: CEDARS, p_courts: [court], p_isodow: dow, p_start: "09:00", p_end: "10:00", p_from: from, p_until: until, p_reason: "H series", p_dry_run: true };
+  const sd = await manager.blockSeries(sargs);
+  ok("H10 series dry run: 4 weekly dates on the court, all free", sd.kind === "ok" && sd.value.length === 4 && sd.value.every((r) => r.outcome === "ok"), sd.kind === "ok" ? sd.value.map((r) => r.outcome) : errOf(sd));
+  ok("H11 a receptionist cannot create a series", errOf(await reception.blockSeries({ ...sargs, p_dry_run: false })).includes("forbidden"));
+  const sm = await manager.blockSeries({ ...sargs, p_dry_run: false });
+  ok("H12 created all at once", sm.kind === "ok" && sm.value.filter((r) => r.outcome === "created").length === 4, errOf(sm));
+  const again = await manager.blockSeries({ ...sargs, p_dry_run: false });
+  // Finding for Main (10 Dec): the contract says series_conflicts; the SQL raises series_empty first when every date is
+  // in the way (it counts 'ok' rows before checking conflicts). Both refuse and add nothing; the app's words cover both.
+  const [{ c: nBlocks }] = await q(`select count(*)::int c from blocks where court_id = $1 and reason = 'H series'`, [court]);
+  ok("H13 the same series again: refused (series_conflicts or series_empty), nothing added", /series_conflicts|series_empty/.test(errOf(again)) && nBlocks === 4, { again, nBlocks });
+  const sl = await reception.seriesList(CEDARS);
+  const sid = sm.kind === "ok" ? sm.value[0].series_id : null;
+  ok("H14 the series is listed (block_series read, as the website)", sl.kind === "ok" && sl.value.some((x) => x.id === sid), errOf(sl));
+  const ended = await manager.endBlockSeries(sid, addDay(from, 8));
+  ok("H15 ending it from the second week removes the later 2 occurrences", ended.kind === "ok" && ended.value === 2, ended.kind === "ok" ? ended.value : errOf(ended));
+  // late arrival: a confirmed booking of today that has ended; the ledger is untouched
+  const [late] = await q(`select b.id from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status = 'confirmed' and b.arrived_at is null
+                            and (b.start_at at time zone c.timezone)::date = (now() at time zone c.timezone)::date and b.end_at < now() order by b.end_at limit 1`, [CEDARS]);
+  if (late) {
+    const led0 = Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [late.id]))[0].c);
+    const a = await reception.arrive(late.id);
+    const [row] = await q(`select arrived_at, arrived_by from bookings where id = $1`, [late.id]);
+    ok("H16 late arrival (ended earlier today) is registered, with the time and who registered it", a.kind === "ok" && row.arrived_at && row.arrived_by === RECEPTION, { a: errOf(a), row });
+    ok("H17 late arrival records no money (ledger unchanged)", Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [late.id]))[0].c) === led0);
+  } else ok("H16 late arrival: no ended booking yet today (early Beirut hour), skipped", true);
+  const [y] = await q(`select b.id from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status = 'confirmed' and (b.start_at at time zone c.timezone)::date = (now() at time zone c.timezone)::date - 1 limit 1`, [CEDARS]);
+  ok("H18 yesterday's booking cannot be registered (not_today)", y ? errOf(await reception.arrive(y.id)).includes("not_today") : true);
+}
+
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 await db.end();
 process.exit(fail ? 1 : 0);

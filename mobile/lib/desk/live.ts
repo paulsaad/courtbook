@@ -36,31 +36,36 @@ export function liveDecider(onChange: () => void) {
   };
 }
 
-export function useLiveDay(source: DeskSource, clubId: string, fromIso: string, toIso: string, onChange: () => void, every = LIVE_POLL_MS) {
+/** One shared poller per source (server or sample): screens watching the same key share one request stream. */
+const pollers = new WeakMap<DeskSource, ReturnType<typeof import("./livePoller").createLivePoller>>();
+function pollerFor(source: DeskSource, every: number) {
+  let p = pollers.get(source);
+  if (!p) {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { createLivePoller } = require("./livePoller") as typeof import("./livePoller");
+    p = createLivePoller(async (key) => {
+      const [, clubId, fromIso, toIso] = key.split("|");
+      const r = await source.dayVersion(clubId, fromIso, toIso);
+      return r.kind === "ok" ? { kind: "ok", value: r.value } : r.kind === "unavailable" ? { kind: "unavailable" } : { kind: "error" };
+    }, { every, active: AppState.currentState === "active" || AppState.currentState == null });
+    pollers.set(source, p);
+    const poller = p;
+    AppState.addEventListener("change", (st) => poller.setActive(st === "active"));
+  }
+  return p;
+}
+
+/**
+ * Poll the live version while this screen is in front. `scope` is the signed-in account (or "sample"): part of the key,
+ * so after an account change no answer for the previous account reaches the screen. See livePoller.ts for the rules.
+ */
+export function useLiveDay(source: DeskSource, clubId: string, fromIso: string, toIso: string, onChange: () => void, every = LIVE_POLL_MS, scope = "") {
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
   const cb = useRef(onChange);
   cb.current = onChange;
-  const decider = useRef(liveDecider(() => cb.current())).current;
   useEffect(() => {
-    const key = `${clubId}|${fromIso}|${toIso}`;
-    decider.track(key);
     if (!focused) return;
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let active = AppState.currentState !== "background" && AppState.currentState !== "inactive";
-    const tick = async () => {
-      if (stopped) return;
-      if (active) {
-        const r = await source.dayVersion(clubId, fromIso, toIso);
-        if (stopped) return;
-        if (r.kind === "unavailable") return;   // this server has no live version: the periodic re-read remains
-        decider.answer({ key, kind: r.kind, version: r.kind === "ok" ? r.value : null });
-      }
-      timer = setTimeout(tick, every);
-    };
-    const sub = AppState.addEventListener("change", (s) => { active = s === "active"; });
-    void tick();
-    return () => { stopped = true; if (timer) clearTimeout(timer); sub.remove(); };
-  }, [source, clubId, fromIso, toIso, focused, every, decider]);
+    return pollerFor(source, every).subscribe(`${scope}|${clubId}|${fromIso}|${toIso}`, () => cb.current());
+  }, [source, clubId, fromIso, toIso, focused, every, scope]);
 }

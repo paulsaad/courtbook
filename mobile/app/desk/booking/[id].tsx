@@ -8,6 +8,7 @@ import { Button } from "../../../components/Button";
 import { Chip } from "../../../components/Chip";
 import { Loading } from "../../../components/StateView";
 import { Card, SampleBanner, StatusChip, usd } from "../../../components/desk/ui";
+import { bookingState } from "../../../lib/desk/states";
 import { deskKey, useDesk } from "../../../lib/desk/context";
 import { offers } from "../../../lib/desk/access";
 import { courtDay, hm } from "../../../lib/desk/calendar";
@@ -72,7 +73,12 @@ function DeskBooking() {
 
   const mark = marksQ.data?.kind === "ok" ? marksQ.data.value.find((m) => m.booking_id === b.id) : undefined;
   const ci = checkInActions(b, mark, dayKey(new Date(), tz) === day, Date.now());
-  const arrive = async () => { setBusy(true); await after(await d.source.arrive(b.id), "Marked as arrived."); };
+  const doArrive = async () => { setBusy(true); await after(await d.source.arrive(b.id), ended ? "Late arrival registered. No payment was recorded." : "Marked as arrived."); };
+  // Paul, 10 Dec: a late arrival can be registered the same club day, after the time ended. It records presence only,
+  // with the registration time and who registered it (the server keeps both); money is untouched.
+  const arrive = () => ended
+    ? confirm("Register a late arrival?", `The booking ended at ${timeIn(b.end_at, tz)}. This records that the guest came, registered now by you. It does not record any payment and does not change what is owed.`, "Register late arrival", doArrive)
+    : void doArrive();
   const undoArrive = () => confirm("Undo the arrival?", "The booking goes back to not arrived.", "Undo arrival",
     async () => { setBusy(true); await after(await d.source.undoArrive(b.id), "Arrival undone."); });
   const undoNoShow = () => confirm("Undo the no-show?", "The booking goes back to confirmed.", "Undo no-show",
@@ -94,7 +100,7 @@ function DeskBooking() {
       "Move", async () => { setBusy(true); await after(await d.source.move(b.id, court.id, s0, e0, qm.value.next, { court: b.court_id, start: b.start_at, end: b.end_at }), "Moved."); setMoving(false); });
   };
 
-  const status = b.status === "cancelled" ? "cancelled" : b.status === "pending" ? "hold" : b.status === "no_show" ? "no_show" : ended ? "completed" : "confirmed";
+  const status = bookingState(b, mark, Date.now());   // review 10 Dec: the same words as the calendar (lib/desk/states.ts)
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-booking">
       {d.useSample ? <SampleBanner /> : null}
@@ -106,9 +112,9 @@ function DeskBooking() {
         <Text variant="strong">{court?.name ?? "Court"} · {dateIn(b.start_at, tz)}</Text>
         <Text variant="body">{who?.name ?? b.guest_name ?? (b.player_id ? "App player" : "Guest")}</Text>
         {who?.phone ? <Text variant="label" style={{ color: color.cedarDeep }} accessibilityRole="link" onPress={() => void Linking.openURL(`tel:${who.phone!.replace(/\s/g, "")}`)}>Call {who.phone}</Text> : null}
-        {b.price_usd !== null ? <Text variant="secondary">{usd(Math.round(b.price_usd * 100))} · {cl.payment_mode === "at_desk" ? "paid at the club" : "court at the club, fee in the app"}</Text> : null}
+        {b.price_usd !== null ? <Text variant="secondary">Price {usd(Math.round(b.price_usd * 100))} · {cl.payment_mode === "at_desk" ? "payable at the club" : "court payable at the club, fee in the app"} · what was collected is under Money</Text> : null}
         {pay.data?.kind === "ok" && pay.data.value[b.id] && pay.data.value[b.id].status !== "none" ? <Text variant="secondary">Online payment: {pay.data.value[b.id].status}</Text> : null}
-        {ci.arrivedAt ? <Text variant="label" style={{ color: color.cedarDeep }}>✓ Arrived at {timeIn(ci.arrivedAt, tz)}</Text> : null}
+        {ci.arrivedAt ? <Text variant="label" style={{ color: color.cedarDeep }}>✓ Arrival registered at {timeIn(ci.arrivedAt, tz)}{mark?.arrived_by_name ? ` by ${mark.arrived_by_name}` : ""}{Date.parse(ci.arrivedAt) >= Date.parse(b.end_at) ? " (after the booking ended)" : ""}</Text> : null}
         {b.status === "pending" && b.hold_expires_at ? <Text variant="secondary">On hold until {timeIn(b.hold_expires_at, tz)} (waiting for the player's payment)</Text> : null}
       </Card>
       {msg ? <Card><Text variant="strong" accessibilityRole="alert">{msg}</Text></Card> : null}
@@ -126,7 +132,7 @@ function DeskBooking() {
             </Card>
           ) : null}
           {offers(club.rank, "money_record") ? <Button variant="secondary" label="Record a payment at the desk" onPress={() => router.push({ pathname: "/desk/money", params: { booking: b.id, day } })} /> : null}
-          {ci.arrive ? <Button label="Mark as arrived" busy={busy} onPress={() => void arrive()} /> : null}
+          {ci.arrive ? <Button label={ended ? "Register late arrival" : "Mark as arrived"} busy={busy} onPress={() => void arrive()} /> : null}
           {ci.undoArrive ? <Button variant="secondary" label="Undo arrival" busy={busy} onPress={undoArrive} /> : null}
           {ci.noShow ? <Button variant="secondary" label="Mark as no-show" busy={busy} onPress={noShow} /> : null}
           {!ended ? <Button variant="danger" label="Cancel: the guest cancelled" busy={busy} onPress={() => cancel(false)} /> : null}

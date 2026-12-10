@@ -380,3 +380,65 @@ describe("p_seen_ledger_rev (Main 10 Dec, #397: the six-argument payment call)",
     expect(s2.ledger).toHaveLength(0);
   });
 });
+
+describe("review 10 Dec: the ledger revision never lets a stale screen take money twice", () => {
+  // what a screen holds: the outstanding amount and ledger revision it last read (club_money_day)
+  const screen = (s: Server, b: string) => ({ seen: s.outstanding(b), rev: s.rev(b) });
+
+  it("stale after collection: desk A collected; desk B's screen still shows the old balance → B is refused, nothing added", async () => {
+    const a = store(), b = store(); const s = new Server(); s.me = "acct-A";
+    const stale = screen(s, "b1");                                             // both screens: 4800 owed, rev 0
+    expect(await recordPayment(a.kv, A, { booking: "b1", cents: 4800, method: "cash", ...stale }, "pa", s.send)).toMatchObject({ kind: "recorded" });
+    s.me = "acct-B";
+    expect(await recordPayment(b.kv, B, { booking: "b1", cents: 4800, method: "cash", ...stale }, "pb", s.send)).toMatchObject({ kind: "refused", code: "payment_changed_elsewhere" });
+    expect(s.ledger.map((l) => l.request)).toEqual(["pa"]);
+    expect(s.outstanding("b1")).toBe(0);
+    expect(await list(b.kv, B)).toEqual([]);                                   // nothing left pending on B
+  });
+
+  it("stale after a PARTIAL collection with the same remaining amount shown elsewhere: refused by the revision even if the amount matches", async () => {
+    const { kv } = store(); const s = new Server();
+    const stale = screen(s, "b1");                                             // 4800, rev 0
+    s.ledger.push({ id: 1, request: "x1", booking: "b1", cents: 2400, method: "cash", by: "acct-B" });
+    s.owed.b1 = 7200;                                                          // price raised by a move: still 4800 outstanding
+    expect(s.outstanding("b1")).toBe(stale.seen);
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", ...stale }, "d1", s.send)).toMatchObject({ kind: "refused", code: "payment_changed_elsewhere" });
+    expect(s.ledger).toHaveLength(1);
+  });
+
+  it("reversal: a collected payment is reversed; a screen that saw the collection (rev 1, 0 owed) cannot pay; a fresh read (rev 2, 4800 owed) can, once", async () => {
+    const { kv } = store(); const s = new Server();
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", ...screen(s, "b1") }, "c1", s.send)).toMatchObject({ kind: "recorded" });
+    const afterCollect = screen(s, "b1");                                     // 0 owed, rev 1
+    s.ledger.push({ id: 50, request: "rev1", booking: "b1", cents: -4800, method: "cash", by: "acct-B" });   // the reversal
+    expect(screen(s, "b1")).toEqual({ seen: 4800, rev: 2 });
+    // the old screen (0 owed) could never offer 4800; even if it sent its numbers, they are stale
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", ...afterCollect }, "c2", s.send)).toMatchObject({ kind: "refused" });
+    // a screen read BEFORE the collection (4800, rev 0) matches the amount again but not the history: refused
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", seen: 4800, rev: 0 }, "c3", s.send)).toMatchObject({ kind: "refused", code: "payment_changed_elsewhere" });
+    // subsequent collection from a fresh read: recorded once; a second tap with the same fresh numbers is refused
+    const fresh = screen(s, "b1");
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", ...fresh }, "c4", s.send)).toMatchObject({ kind: "recorded" });
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash", ...fresh }, "c5", s.send)).toMatchObject({ kind: "refused", code: "payment_changed_elsewhere" });
+    expect(s.ledger.map((l) => l.request)).toEqual(["c1", "rev1", "c4"]);
+    expect(s.outstanding("b1")).toBe(0);
+  });
+
+  it("subsequent collection after a lost answer: the retry replays under its own id; a new collection from the pre-loss screen is refused", async () => {
+    const { kv } = store(); const s = new Server();
+    const before = screen(s, "b1");
+    s.lose = 1;
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "cash", ...before }, "p1", s.send)).toMatchObject({ kind: "uncertain" });
+    // the desk, unsure, tries to take the same money again from the same (now stale) screen under a new draft
+    // the unresolved p1 for this booking is resolved first (its own id, replayed): the new draft p2 is never sent
+    const second = await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "cash", ...before }, "p2", s.send);
+    expect(second).toMatchObject({ kind: "recorded", replayed: true });
+    expect(s.ledger.map((l) => l.request)).toEqual(["p1"]);
+    expect(await list(kv, A)).toEqual([]);
+    // a further collection from the pre-loss screen under a new draft: stale (rev 0 vs 1) → refused
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 2000, method: "cash", ...before }, "p3", s.send)).toMatchObject({ kind: "refused", code: "payment_changed_elsewhere" });
+    // from a fresh read the rest can be collected, once
+    expect(await recordPayment(kv, A, { booking: "b1", cents: 2800, method: "cash", ...screen(s, "b1") }, "p4", s.send)).toMatchObject({ kind: "recorded", replayed: false });
+    expect(s.ledger.map((l) => l.request)).toEqual(["p1", "p4"]);
+  });
+});

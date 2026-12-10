@@ -4,6 +4,7 @@ import type { RawAnswer } from "./payments";
 import type { CashSession, Customer, DeskBlock, DeskBooking, DeskClub, DeskCourt, Invitation, Membership, Method, MoneyRow, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
 import type { DeskMark } from "./types";
 import type { HoursRow } from "./calendar";
+import { minutes as hmMin, type DateRule, type OutsideRow, type SeriesRow } from "./hours";
 
 /**
  * SAMPLE DATA — a synthetic stand-in for the club database functions, for review, screenshots and tests. It is
@@ -203,6 +204,16 @@ function samplePeriodRow(day: string, i: number): PeriodRow {
     platform_fee_cents: 0, refunds_at_club_cents: 0, refunds_online_cents: 0, waived_cents: 0, adjustments_cents: 0, outstanding_cents: 35400 - i * 1200, settled_cents: 0 };
 }
 
+/** Every word on screen that is about the sample lives here, so none of it is in a release bundle (sampleBundle.ts). */
+export const SAMPLE_TEXT = {
+  banner: "SAMPLE DATA · not a real club · nothing is saved on a server",
+  bannerA11y: "Sample data. This is not a real club; nothing here is saved on a server.",
+  open: "Open the sample club (test builds)",
+  leave: "Use the real server",
+  entry: "Club workspace (sample data, test builds only)",
+  entryA11y: "Club workspace with sample data, test builds only",
+} as const;
+
 export function sampleSource(opts: { now?: () => Date; memberships?: Membership[]; me?: string } = {}): DeskSource & { reset(): void; loseAnswers(n: number): void; ledgerSize(): number } {
   const now = opts.now ?? (() => new Date());
   let s = build(now());
@@ -218,6 +229,30 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
   const member = (club: string) => memberships.some((m) => m.club_id === club);
   const level = (club: string) => memberships.find((m) => m.club_id === club)?.level ?? 0;
   let lose = 0;
+  // hours (0143 in the sample): a weekly schedule per club (absent = the club's single pair every day), date rules, series
+  const week = new Map<string, { isodow: number; open_min: number; close_min: number }[]>();
+  const dates = new Map<string, Map<string, { open_min: number | null; close_min: number | null; note: string | null }[]>>();
+  const series: { id: string; club_id: string; court_ids: string[]; isodow: number; start_min: number; end_min: number; from_date: string; until_date: string; reason: string; ended_from: string | null }[] = [];
+  const pairMin = (t: string) => { const [h, m] = t.split(":").map(Number); const v = h * 60 + (m || 0); return v === 0 ? 1440 : v; };
+  const isoDow = (day: string) => ((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+  const todayIn = () => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now());
+  const intervalsOn = (club: string, day: string): { open_min: number | null; close_min: number | null; source: string; note: string | null }[] => {
+    const ex = dates.get(club)?.get(day);
+    if (ex) return ex.map((x) => ({ ...x, source: "date" }));
+    const w = week.get(club);
+    if (w) { const l = w.filter((x) => x.isodow === isoDow(day)); return l.length ? l.map((x) => ({ open_min: x.open_min, close_min: x.close_min, source: "week", note: null })) : [{ open_min: null, close_min: null, source: "week", note: null }]; }
+    const c = s.clubs[club].club; return [{ open_min: pairMin(c.open_time), close_min: pairMin(c.close_time), source: "club", note: null }];
+  };
+  const dayOf = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(iso));
+  const minOf = (iso: string) => { const d = dayOf(iso); return Math.round((Date.parse(iso) - localMidnight(new Date(`${d}T12:00:00Z`)).getTime()) / 60_000); };
+  const insideHours = (club: string, a: string, b: string) => {
+    const d = dayOf(a), s0 = minOf(a), e0 = dayOf(b) === d ? minOf(b) : 1440;
+    return intervalsOn(club, d).some((i) => i.open_min !== null && i.close_min !== null && i.open_min <= s0 && e0 <= i.close_min);
+  };
+  const outside = (club: string): OutsideRow[] => s.bookings
+    .filter((b) => courtClub(b.court_id)?.id === club && (b.status === "confirmed" || b.status === "pending") && Date.parse(b.end_at) > now().getTime() && !insideHours(club, b.start_at, b.end_at))
+    .map((b) => ({ booking_id: b.id, court_name: s.clubs[club].courts.find((k) => k.id === b.court_id)?.name ?? "", start_at: b.start_at, end_at: b.end_at, status: b.status, name: b.guest_name, verdict: "outside_opening_hours" }))
+    .sort((x, y) => x.start_at.localeCompare(y.start_at));
   const dayRange = (day: string) => { const a = localMidnight(new Date(`${day}T12:00:00Z`)).getTime(); return [a, a + DAY_MS] as const; };
   const clubOfBooking = (id: string) => { const b = s.bookings.find((x) => x.id === id); return b ? courtClub(b.court_id)?.id ?? null : null; };
   const money = (b: DeskBooking): MoneyRow => {
@@ -323,13 +358,93 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
     // draft 0143 in the sample: the club's single pair every day (no weekly schedule), arrivals, undo, live version
     async hoursOn(id, from, to) {
       if (!s.clubs[id]) return fail("forbidden");
-      const c = s.clubs[id].club, out: HoursRow[] = [];
-      const toMin = (t: string) => { const [h, m] = t.split(":").map(Number); const v = h * 60 + (m || 0); return v === 0 ? 1440 : v; };
+      const out: HoursRow[] = [];
       for (let d = from; d <= to; d = new Date(Date.parse(d + "T12:00:00Z") + 864e5).toISOString().slice(0, 10)) {
-        out.push({ on_date: d, open_min: toMin(c.open_time), close_min: toMin(c.close_time), source: "club", note: null });
+        for (const i of intervalsOn(id, d)) out.push({ on_date: d, open_min: i.open_min, close_min: i.close_min, source: i.source, note: i.note });
       }
       return ok(out);
     },
+    async hoursWeek(id) {
+      if (!s.clubs[id]) return fail("club_not_found");
+      const w = week.get(id);
+      if (w) return ok(w.map((x) => ({ ...x, source: "week" })));
+      const c = s.clubs[id].club;
+      return ok([1, 2, 3, 4, 5, 6, 7].map((d) => ({ isodow: d, open_min: pairMin(c.open_time), close_min: pairMin(c.close_time), source: "club" })));
+    },
+    async dateExceptions(id) {
+      if (!member(id)) return fail("forbidden");
+      const t = todayIn();
+      return ok([...(dates.get(id) ?? new Map()).entries()].filter(([d]) => d >= t).sort(([x], [y]) => x.localeCompare(y)).flatMap(([d, l]) => l.map((x: { open_min: number | null; close_min: number | null; note: string | null }) => ({ on_date: d, ...x }))));
+    },
+    async outsideHours(id) { return member(id) ? ok(outside(id)) : fail("forbidden"); },
+    async setHours(id, weekly, rules, dryRun, ack) {
+      if (level(id) < 2) return fail("forbidden");
+      const keepWeek = week.get(id), keepDates = new Map(dates.get(id) ?? []);
+      const before = new Set(outside(id).map((r) => r.booking_id));
+      const undo = () => { if (keepWeek) week.set(id, keepWeek); else week.delete(id); dates.set(id, keepDates); };
+      try {
+        if (weekly !== null) {
+          const rows = weekly.map((e) => { const o = hmMin(e.open, false), c = hmMin(e.close, true); if (o === null || c === null || e.isodow < 1 || e.isodow > 7) throw new Error("bad_time"); return { isodow: e.isodow, open_min: o, close_min: c }; });
+          for (const r of rows) if (r.open_min >= r.close_min || rows.some((q) => q !== r && q.isodow === r.isodow && q.open_min < r.close_min && r.open_min < q.close_min)) throw new Error("hours_overlap");
+          if (rows.length) week.set(id, rows); else week.delete(id);
+        }
+        const t = todayIn(); const m = new Map(dates.get(id) ?? []);
+        for (const r of (rules ?? []) as DateRule[]) {
+          if (r.date < t) throw new Error("date_in_past");
+          m.delete(r.date);
+          if ("clear" in r) continue;
+          if ("closed" in r) { m.set(r.date, [{ open_min: null, close_min: null, note: r.note ?? null }]); continue; }
+          m.set(r.date, r.intervals.map((iv) => { const o = hmMin(iv.open, false), c = hmMin(iv.close, true); if (o === null || c === null || o >= c) throw new Error("bad_time"); return { open_min: o, close_min: c, note: r.note ?? null }; }));
+        }
+        dates.set(id, m);
+      } catch (e) { undo(); return fail((e as Error).message); }
+      const newly = outside(id).filter((r) => !before.has(r.booking_id));
+      if (dryRun) { undo(); return ok(newly); }
+      if (newly.length !== ack) { undo(); return fail("bookings_outside_new_hours"); }
+      s.seq++;
+      return ok(newly);
+    },
+    async blockSeries(a) {
+      if (level(a.p_club) < 2) return fail("forbidden");
+      if (!a.p_reason.trim()) return fail("reason_required");
+      const s0 = hmMin(a.p_start, false), e0 = hmMin(a.p_end, true);
+      if (s0 === null || e0 === null || s0 >= e0 || a.p_isodow < 1 || a.p_isodow > 7 || a.p_until < a.p_from || !a.p_courts.length) return fail("bad_series");
+      const rows: SeriesRow[] = [];
+      for (let d = a.p_from; d <= a.p_until; d = new Date(Date.parse(d + "T12:00:00Z") + 864e5).toISOString().slice(0, 10)) {
+        if (isoDow(d) !== a.p_isodow) continue;
+        const base = localMidnight(new Date(`${d}T12:00:00Z`));
+        const st = at(base, 0, s0), en = at(base, 0, e0);
+        for (const k of [...new Set(a.p_courts)].sort()) {
+          let outcome = "ok"; let booking: string | null = null;
+          if (Date.parse(en) <= now().getTime()) outcome = "past";
+          else if (!insideHours(a.p_club, st, en)) outcome = "outside_opening_hours";
+          else {
+            const b = s.bookings.find((x) => x.court_id === k && (x.status === "confirmed" || x.status === "pending") && Date.parse(x.start_at) < Date.parse(en) && Date.parse(x.end_at) > Date.parse(st));
+            if (b) { outcome = "booking"; booking = b.id; }
+            else if (s.blocks.some((x) => x.court_id === k && Date.parse(x.start_at) < Date.parse(en) && Date.parse(x.end_at) > Date.parse(st))) outcome = "block";
+          }
+          rows.push({ on_date: d, court_id: k, start_at: st, end_at: en, outcome, booking_id: booking, series_id: null });
+        }
+      }
+      if (a.p_dry_run) return ok(rows);
+      if (!rows.some((r) => r.outcome === "ok")) return fail("series_empty");
+      if (rows.some((r) => r.outcome !== "ok" && r.outcome !== "past")) return fail("series_conflicts");
+      const sid = `5a5e${String(++s.seq).padStart(4, "0")}-0000-4000-8000-000000000000`;
+      series.push({ id: sid, club_id: a.p_club, court_ids: [...new Set(a.p_courts)].sort(), isodow: a.p_isodow, start_min: s0, end_min: e0, from_date: a.p_from, until_date: a.p_until, reason: a.p_reason.trim(), ended_from: null });
+      for (const r of rows) if (r.outcome === "ok") s.blocks.push({ id: `5ab5${String(++s.seq).padStart(4, "0")}-0000-4000-8000-000000000000`, club_id: a.p_club, court_id: r.court_id, start_at: r.start_at, end_at: r.end_at, reason: a.p_reason.trim(), series_id: sid } as DeskBlock & { club_id: string });
+      return ok(rows.map((r) => ({ ...r, outcome: r.outcome === "ok" ? "created" : r.outcome, series_id: sid })));
+    },
+    async endBlockSeries(id, from) {
+      const x = series.find((q) => q.id === id);
+      if (!x) return fail("not_found");
+      if (level(x.club_id) < 2) return fail("forbidden");
+      const cut = Math.max(now().getTime(), localMidnight(new Date(`${from}T12:00:00Z`)).getTime());
+      const n0 = s.blocks.length;
+      s.blocks = s.blocks.filter((b) => !((b as { series_id?: string }).series_id === id && Date.parse(b.start_at) >= cut));
+      x.ended_from = from; s.seq++;
+      return ok(n0 - s.blocks.length);
+    },
+    async seriesList(id) { return member(id) ? ok(series.filter((q) => q.club_id === id)) : fail("forbidden"); },
     async marks(id) {
       if (!member(id)) return fail("forbidden");
       const courts = new Set(s.clubs[id].courts.map((c) => c.id));

@@ -8,7 +8,8 @@ import { useSession } from "../session";
 import { supabase } from "../supabase";
 import { TEST_BUILD } from "../testBuild";
 import { deskScope, isAccessRefusal, resolveClub } from "./access";
-import { sampleSource } from "./sample";
+import type { sampleSource } from "./sample";
+import { loadSample } from "./sampleBundle";
 import { serverSource, type DeskSource, type RpcClient } from "./source";
 import { forgetAllWalkIns, type KV } from "./walkIn";
 import type { Membership } from "./types";
@@ -33,6 +34,8 @@ type Ctx = {
   scope: string | null;
   selectClub(id: string | null): void;
   useSample: boolean;
+  /** The sample club can be opened in this build (development or emulator bundle, test build). Never in a release. */
+  sampleAvailable: boolean;
   setUseSample(v: boolean): void;
   /** Call with any error from a desk call: access refusals re-read the memberships (and may leave the club). */
   onRefusal(error: unknown): void;
@@ -79,8 +82,10 @@ export function DeskProvider({ children, forceSample = false }: { children: Reac
   const account = session.status === "signed-in" ? session.session.user.id : null;
   const [useSample, setUseSample] = useState(forceSample);
   const [selected, setSelected] = useState<string | null>(null);
-  const sampleAllowed = TEST_BUILD || forceSample;
-  const source: DeskSource = useSample && sampleAllowed ? (sampleSingleton ??= sampleSource()) : server;
+  // the sample exists only where it was bundled (development and emulator bundles; never a release bundle) AND the
+  // build is a test build or forces it; anywhere else the real server answers, whatever the toggle says
+  const sampleAllowed = loadSample !== null && (TEST_BUILD || forceSample);
+  const source: DeskSource = useSample && sampleAllowed && loadSample ? (sampleSingleton ??= loadSample()) : server;
   // a sample workspace needs no sign-in (it never talks to a server); the real one needs the account
   const owner = source.origin === "sample" ? "sample" : account;
 
@@ -126,6 +131,7 @@ export function DeskProvider({ children, forceSample = false }: { children: Reac
     scope: owner && club ? deskScope(owner, club.club_id) : null,
     selectClub: (id) => { setSelected(id); qc.removeQueries({ queryKey: ["desk", owner, source.origin, "club"] }); },
     useSample: source.origin === "sample",
+    sampleAvailable: sampleAllowed,
     setUseSample: (v) => { setSelected(null); setUseSample(v); },
     // a refusal means the access may have changed: always a NEW read, even while an older one is still in flight
     // (its answer predates the refusal and is discarded), so a club the account lost cannot reappear from it (WS6 I2)

@@ -7,6 +7,7 @@ import { useSession } from "../../lib/session";
 import { supabase } from "../../lib/supabase";
 import { serverSource, type RpcClient } from "../../lib/desk/source";
 import { TEST_BUILD } from "../../lib/testBuild";
+import { sampleText } from "../../lib/desk/sampleBundle";
 import { color, radius, space, TOUCH } from "../../lib/theme";
 
 /**
@@ -22,7 +23,8 @@ export function ClubEntry() {
     queryFn: () => serverSource(supabase as unknown as RpcClient).memberships(),
   });
   const n = q.data?.kind === "ok" ? q.data.value.length : 0;
-  if (n === 0 && !TEST_BUILD) return null;
+  const sample = TEST_BUILD && sampleText ? sampleText : null;   // never in a release bundle (lib/desk/sampleBundle.ts)
+  if (n === 0 && !sample) return null;
   return (
     <View style={{ gap: space.sm }}>
       {n > 0 ? (
@@ -32,10 +34,10 @@ export function ClubEntry() {
           <Icon name="chevronRight" color={color.onDark} />
         </Pressable>
       ) : null}
-      {TEST_BUILD ? (
-        <Pressable accessibilityRole="button" accessibilityLabel="Club workspace with sample data, test builds only" onPress={() => router.push("/desk")} style={({ pressed }) => [st.sample, pressed && { opacity: 0.85 }]} testID="profile-club-sample">
+      {sample ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={sample.entryA11y} onPress={() => router.push("/desk")} style={({ pressed }) => [st.sample, pressed && { opacity: 0.85 }]} testID="profile-club-sample">
           <Icon name="info" color={color.warnInk} />
-          <Text variant="label" style={{ flex: 1, color: color.warnInk }}>Club workspace (sample data, test builds only)</Text>
+          <Text variant="label" style={{ flex: 1, color: color.warnInk }}>{sample.entry}</Text>
         </Pressable>
       ) : null}
     </View>

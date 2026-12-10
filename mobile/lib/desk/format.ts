@@ -4,8 +4,16 @@ const fmt = (tz: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeForm
 export function timeIn(iso: string, tz: string): string {
   return fmt(tz, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(iso));
 }
+/** Review 10 Dec: one unambiguous date form everywhere in the workspace, "Thu, 10 Dec" (club-local). Built from
+ *  parts so it never depends on the phone's locale data ordering or punctuation. */
 export function dateIn(iso: string, tz: string): string {
-  return fmt(tz, { weekday: "short", day: "numeric", month: "short" }).format(new Date(iso));
+  const p = Object.fromEntries(fmt(tz, { weekday: "short", day: "numeric", month: "short" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return `${p.weekday}, ${p.day} ${p.month}`;
+}
+/** "Thu, 10 Dec" for a club day "YYYY-MM-DD". */
+export function dayLabel(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return dateIn(new Date(Date.UTC(y, m - 1, d, 12)).toISOString(), "UTC");
 }
 /** "2026-12-10" for the club-local day of an instant. */
 export function dayKey(d: Date, tz: string): string {

@@ -2,6 +2,7 @@ import { isMissingFunction } from "../missingFunction";
 import { classify, type Outcome, type WalkIn } from "./walkIn";
 import type { RawAnswer } from "./payments";
 import type { HoursRow } from "./calendar";
+import type { DateRule, OutsideRow, SeriesRow } from "./hours";
 import type { DeskMark, FindRow, CashSession, Customer, PeriodTotals, DeskBlock, DeskBooking, DeskClub, DeskCourt, FreeNow, Invitation, Membership, Method, MoneyRow, Origin, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
 
 /**
@@ -34,6 +35,15 @@ export interface DeskSource {
   dayVersion(clubId: string, fromIso: string, toIso: string): Promise<Read<string>>;
   /** club_find_bookings (0142, paged): every date in the last 93 days and ahead; total_matches on every row. */
   find(clubId: string, search: string, offset: number, limit: number): Promise<Read<FindRow[]>>;
+  /** Hours and recurring closures (0143), managers and owners for the writes; the same calls as the website's
+   *  /staff/[slug]/hours page (HoursEditor.tsx). */
+  hoursWeek(clubId: string): Promise<Read<{ isodow: number; open_min: number | null; close_min: number | null; source: string }[]>>;
+  dateExceptions(clubId: string): Promise<Read<{ on_date: string; open_min: number | null; close_min: number | null; note: string | null }[]>>;
+  outsideHours(clubId: string): Promise<Read<OutsideRow[]>>;
+  setHours(clubId: string, weekly: { isodow: number; open: string; close: string }[] | null, dates: DateRule[] | null, dryRun: boolean, ack: number): Promise<Read<OutsideRow[]>>;
+  blockSeries(args: { p_club: string; p_courts: string[]; p_isodow: number; p_start: string; p_end: string; p_from: string; p_until: string; p_reason: string; p_dry_run: boolean }): Promise<Read<SeriesRow[]>>;
+  endBlockSeries(seriesId: string, fromDay: string): Promise<Read<number>>;
+  seriesList(clubId: string): Promise<Read<{ id: string; court_ids: string[]; isodow: number; start_min: number; end_min: number; from_date: string; until_date: string; reason: string; ended_from: string | null }[]>>;
   contacts(clubId: string, bookingIds: string[]): Promise<Read<Record<string, { name: string | null; phone: string | null }>>>;
   freeNow(clubId: string): Promise<Read<FreeNow[]>>;
   /** The server's price for this court and period (booking_quote, 0130), in cents. Never computed on the phone. */
@@ -166,6 +176,20 @@ export function serverSource(db: RpcClient): DeskSource {
     undoNoShow: (id) => call("undo_no_show", () => db.rpc("undo_no_show", { p_booking: id }), () => true as const),
     dayVersion: (clubId, from, to) => call("desk_day_version", () => db.rpc("desk_day_version", { p_club: clubId, p_from: from, p_to: to }), (d) => String(d ?? "")),
     find: (clubId, search, offset, limit) => call("club_find_bookings", () => db.rpc("club_find_bookings", { p_club: clubId, p_search: search, p_limit: limit, p_offset: offset }), (d) => rows<FindRow>(d)),
+    hoursWeek: (clubId) => call("club_hours_week", () => db.rpc("club_hours_week", { p_club: clubId }), (d) => rows(d)),
+    dateExceptions: (clubId) => call("club_date_exceptions", () => db.rpc("club_date_exceptions", { p_club: clubId }), (d) => rows(d)),
+    outsideHours: (clubId) => call("club_bookings_outside_hours_list", () => db.rpc("club_bookings_outside_hours_list", { p_club: clubId }), (d) => rows<OutsideRow>(d)),
+    setHours: (clubId, weekly, dates, dryRun, ack) => call("club_set_hours", () => db.rpc("club_set_hours", { p_club: clubId, p_weekly: weekly, p_dates: dates, p_dry_run: dryRun, p_ack_bookings: ack }), (d) => rows<OutsideRow>(d)),
+    blockSeries: (a) => call("staff_block_series", () => db.rpc("staff_block_series", { p_club: a.p_club, p_courts: a.p_courts, p_isodow: a.p_isodow, p_start: a.p_start, p_end: a.p_end, p_from: a.p_from, p_until: a.p_until, p_reason: a.p_reason, p_dry_run: a.p_dry_run }), (d) => rows<SeriesRow>(d)),
+    endBlockSeries: (id, from) => call("staff_end_block_series", () => db.rpc("staff_end_block_series", { p_series: id, p_from: from }), (d) => Number(d ?? 0)),
+    seriesList: async (clubId) => {
+      // the table the website reads (RLS: receptionist and up at that club)
+      try {
+        const { data, error } = await sb.from("block_series").select("id, court_ids, isodow, start_min, end_min, from_date, until_date, reason, ended_from").eq("club_id", clubId).order("from_date");
+        if (error) return { kind: "error", message: error.message ?? "error" };
+        return { kind: "ok", value: rows(data), origin: "server" };
+      } catch (e) { return { kind: "error", message: msg(e) }; }
+    },
     quoteMove: (id, court, s0, e0) => call("quote_move", () => db.rpc("quote_move", { p_booking: id, p_court: court, p_start: s0, p_end: e0 }),
       (d) => { const q = d as { current: number; new: number }; return { current: Number(q.current), next: Number(q.new) }; }),
     move: (id, court, s0, e0, price, seen) => call("move_booking_priced", () => db.rpc("move_booking_priced", { p_booking: id, p_court: court, p_start: s0, p_end: e0, p_expected_price: price,

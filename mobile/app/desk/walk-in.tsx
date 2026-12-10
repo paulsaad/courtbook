@@ -12,7 +12,7 @@ import { KeyboardAware } from "../../components/KeyboardAware";
 import { Card, SampleBanner, SectionTitle, StatusChip, usd } from "../../components/desk/ui";
 import { deskKey, deskKV, useDesk } from "../../lib/desk/context";
 import { courtDay, hm } from "../../lib/desk/calendar";
-import { addDays, atMinute, dayKey, midnightIn, timeIn, weekdayShort } from "../../lib/desk/format";
+import { addDays, atMinute, dateIn, dayKey, dayLabel, midnightIn, timeIn } from "../../lib/desk/format";
 import { beginWalkIn, pendingWalkIns, settleWalkIn, type Outcome, type Pending, type WalkIn } from "../../lib/desk/walkIn";
 import { bookingDurations } from "../../shared/durations";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
@@ -116,9 +116,9 @@ function WalkInScreen() {
           <Card>
             <StatusChip kind="confirmed" />
             <Text variant="heading" accessibilityRole="header">{outcome.replayed ? "Already booked" : "Booked"}</Text>
-            {p ? <Text variant="body">{courtName} · {weekdayShort(dayKey(new Date(p.w.start), tz))} {timeIn(p.w.start, tz)}–{timeIn(p.w.end, tz)}</Text> : null}
+            {p ? <Text variant="body">{courtName} · {dateIn(p.w.start, tz)} · {timeIn(p.w.start, tz)}–{timeIn(p.w.end, tz)}</Text> : null}
             {p ? <Text variant="body">{p.w.name.trim()}{p.w.phone.trim() ? ` · ${p.w.phone.trim()}` : ""}</Text> : null}
-            {quote.data?.kind === "ok" ? <Text variant="secondary">{usd(quote.data.value.cents)}, paid at the club</Text> : null}
+            {quote.data?.kind === "ok" ? <Text variant="secondary">{usd(quote.data.value.cents)}, to pay at the club (nothing collected yet)</Text> : null}
             {outcome.replayed ? <Text variant="secondary">It had already been saved; it was not booked twice.</Text> : null}
           </Card>
         ) : outcome.kind === "withdrawn" ? (
@@ -165,7 +165,7 @@ function WalkInScreen() {
         </View>
         <SectionTitle>Day</SectionTitle>
         <View style={st.wrap}>
-          {[0, 1, 2, 3, 4, 5, 6].map((i) => { const k = addDays(today, i); return <Chip key={k} label={i === 0 ? "Today" : i === 1 ? "Tomorrow" : `${weekdayShort(k)} ${Number(k.slice(8))}`} selected={day === k} onPress={() => { setDay(k); setStartMin(null); }} role="radio" />; })}
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => { const k = addDays(today, i); return <Chip key={k} label={i === 0 ? `Today, ${dayLabel(k).slice(5)}` : i === 1 ? `Tomorrow, ${dayLabel(k).slice(5)}` : dayLabel(k)} selected={day === k} onPress={() => { setDay(k); setStartMin(null); }} role="radio" />; })}
         </View>
         <SectionTitle>Start</SectionTitle>
         {dayQ.isLoading ? <Loading /> : starts.length === 0 ? <Text variant="secondary">No free start on this court that day. Try another court or day.</Text> : (
@@ -188,7 +188,7 @@ function WalkInScreen() {
         <Card style={{ marginTop: space.md }}>
           <Text variant="eyebrow">Summary</Text>
           <Text variant="strong">{court ? c.courts.find((k) => k.id === court)?.name : "Choose a court"}{startMin !== null && mins ? ` · ${hm(startMin)}–${hm(startMin + mins)}` : ""}</Text>
-          {quote.data?.kind === "ok" ? <Text variant="body" accessibilityLabel={`Price ${usd(quote.data.value.cents)}, paid at the club`}><Text variant="score" style={{ fontSize: 22, lineHeight: 26 }}>{usd(quote.data.value.cents)}</Text> · paid at the club</Text>
+          {quote.data?.kind === "ok" ? <Text variant="body" accessibilityLabel={`Price ${usd(quote.data.value.cents)}, to pay at the club`}><Text variant="score" style={{ fontSize: 22, lineHeight: 26 }}>{usd(quote.data.value.cents)}</Text> · to pay at the club</Text>
             : quote.isFetching ? <Text variant="secondary">Getting the price…</Text>
             : quote.data ? <Text variant="secondary" style={{ color: color.danger }}>The price isn't available, so this can't be booked yet. {quote.data.kind === "unavailable" ? quote.data.reason : ""}</Text>
             : <Text variant="secondary">Choose a start and length to see the price.</Text>}

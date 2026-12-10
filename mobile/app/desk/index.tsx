@@ -6,7 +6,7 @@ import { Loading } from "../../components/StateView";
 import { Card, NotYet, Row, SampleBanner } from "../../components/desk/ui";
 import { useDesk } from "../../lib/desk/context";
 import { RANK_LABEL } from "../../lib/desk/access";
-import { TEST_BUILD } from "../../lib/testBuild";
+import { sampleText } from "../../lib/desk/sampleBundle";
 import { space } from "../../lib/theme";
 
 /**
@@ -43,8 +43,8 @@ export default function DeskEntry() {
           </>
         )}
         {d.membershipsState === "ok" ? <Button variant="secondary" label="I have an invitation from a club" onPress={() => router.push("/desk/join")} testID="open-join" /> : null}
-        {TEST_BUILD || d.useSample ? (
-          <Button variant="secondary" label={d.useSample ? "Use the real server" : "Open the sample club (test builds)"} onPress={() => d.setUseSample(!d.useSample)} testID="toggle-sample" />
+        {d.sampleAvailable && sampleText ? (
+          <Button variant="secondary" label={d.useSample ? sampleText.leave : sampleText.open} onPress={() => d.setUseSample(!d.useSample)} testID="toggle-sample" />
         ) : null}
         <Button variant="quiet" label="Back to player mode" onPress={() => router.replace("/(tabs)/profile")} />
       </View>

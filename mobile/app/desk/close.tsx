@@ -11,7 +11,7 @@ import { Card, SampleBanner, SectionTitle } from "../../components/desk/ui";
 import { deskKey, useDesk } from "../../lib/desk/context";
 import { offers } from "../../lib/desk/access";
 import { courtDay, hm } from "../../lib/desk/calendar";
-import { addDays, atMinute, dayKey, midnightIn, weekdayShort } from "../../lib/desk/format";
+import { addDays, atMinute, dayKey, dayLabel, midnightIn } from "../../lib/desk/format";
 import { blockErrorText } from "../../shared/types";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
 
@@ -61,7 +61,7 @@ function CloseCourt() {
       <SectionTitle>Court</SectionTitle>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>{c.courts.map((x) => <Chip key={x.id} label={x.name} selected={court === x.id} onPress={() => { setCourt(x.id); setStart(null); setEnd(null); }} role="radio" />)}</View>
       <SectionTitle>Day</SectionTitle>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>{[0, 1, 2, 3, 4, 5, 6].map((i) => { const dk = addDays(today, i); return <Chip key={dk} label={i === 0 ? "Today" : `${weekdayShort(dk)} ${Number(dk.slice(8))}`} selected={day === dk} onPress={() => { setDay(dk); setStart(null); setEnd(null); }} role="radio" />; })}</View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>{[0, 1, 2, 3, 4, 5, 6].map((i) => { const dk = addDays(today, i); return <Chip key={dk} label={i === 0 ? `Today, ${dayLabel(dk).slice(5)}` : dayLabel(dk)} selected={day === dk} onPress={() => { setDay(dk); setStart(null); setEnd(null); }} role="radio" />; })}</View>
       {k ? <>
         <SectionTitle>From</SectionTitle>
         {freeStarts.length === 0 ? <Text variant="secondary">No free time left on this court that day.</Text> :

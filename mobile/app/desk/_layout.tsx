@@ -19,6 +19,7 @@ export default function DeskLayout() {
         <Stack.Screen name="money" options={{ title: "Today's money" }} />
         <Stack.Screen name="reports" options={{ title: "Reports" }} />
         <Stack.Screen name="settings" options={{ title: "Club settings" }} />
+        <Stack.Screen name="hours" options={{ title: "Hours & closures" }} />
         <Stack.Screen name="team" options={{ title: "Team" }} />
         <Stack.Screen name="join" options={{ title: "Join a club's team" }} />
       </Stack>

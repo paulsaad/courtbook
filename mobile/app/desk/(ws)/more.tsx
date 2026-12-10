@@ -34,7 +34,8 @@ export default function More() {
         ) : null}
         <SectionTitle>Club</SectionTitle>
         <Card style={{ padding: 0 }}>
-          <Row icon="court" label="Club settings" detail={offers(r, "settings_edit") ? "Courts, hours, prices" : "Courts, hours, prices (view only)"} onPress={() => router.push("/desk/settings")} />
+          <Row icon="court" label="Hours & closures" detail={offers(r, "settings_edit") ? "Weekly hours, special days, recurring closures" : "Opening hours and closures (view only)"} onPress={() => router.push("/desk/hours")} />
+          <Row icon="court" label="Club settings" detail={offers(r, "settings_edit") ? "Courts and prices (on the website for now)" : "Courts and prices (view only)"} onPress={() => router.push("/desk/settings")} />
           {offers(r, "team") ? <Row icon="players" label="Team" detail={r === "owner" ? "Members, responsibilities, invitations" : "Receptionists and invitations"} onPress={() => router.push("/desk/team")} testID="more-team" /> : null}
           {(d.memberships?.length ?? 0) > 1 ? <Row icon="compass" label="Switch club" onPress={() => { d.selectClub(null); router.replace("/desk"); }} /> : null}
           <Row icon="person" label="Back to player mode" onPress={() => router.replace("/(tabs)/profile")} last />

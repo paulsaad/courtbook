@@ -130,7 +130,12 @@ export type Invitation = {
 export type Origin = "server" | "sample";
 
 /** desk_marks (draft 0143): a booking's arrival or no-show mark. */
-export type DeskMark = { booking_id: string; arrived_at: string | null; no_show_at: string | null; no_show_undo_until: string | null };
+export type DeskMark = {
+  booking_id: string; arrived_at: string | null; no_show_at: string | null; no_show_undo_until: string | null;
+  /** Who registered the arrival (requested from Main 10 Dec: desk_marks to return it; bookings.arrived_by exists in
+   *  0143). Absent on a server that does not return it yet: the screen then shows the time only. */
+  arrived_by_name?: string | null;
+};
 
 /** club_find_bookings (draft 0142, paged 0143): one match; `total_matches` is the whole count, on every row. */
 export type FindRow = {

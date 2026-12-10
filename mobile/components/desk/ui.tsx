@@ -4,12 +4,15 @@ import { Text } from "../Text";
 import { Icon, type IconName } from "../Icon";
 import { color, radius, space, TOUCH } from "../../lib/theme";
 import type { Figure } from "../../lib/desk/types";
+import { sampleText } from "../../lib/desk/sampleBundle";
+import { STATE_WORDS, stateText, type BookingStateKey } from "../../lib/desk/states";
 
 /** Every screen showing sample data says so, at the top, in words (never mistaken for a real club). */
 export function SampleBanner() {
+  if (!sampleText) return null;   // release bundles carry no sample (lib/desk/sampleBundle.ts)
   return (
-    <View style={s.sample} accessibilityRole="text" accessibilityLabel="Sample data. This is not a real club; nothing here is saved on a server.">
-      <Text variant="label" style={{ color: color.warnInk }}>SAMPLE DATA · not a real club · nothing is saved on a server</Text>
+    <View style={s.sample} accessibilityRole="text" accessibilityLabel={sampleText.bannerA11y}>
+      <Text variant="label" style={{ color: color.warnInk }}>{sampleText.banner}</Text>
     </View>
   );
 }
@@ -85,22 +88,27 @@ export function Row({ label, detail, onPress, icon, testID, last }: { label: str
   );
 }
 
-/** A status chip with words and a marker shape, so it never depends on colour. */
-export function StatusChip({ kind }: { kind: "confirmed" | "hold" | "cancelled" | "no_show" | "walk_in" | "closed" | "paid" | "unpaid" | "completed" }) {
-  const map = {
-    confirmed: { t: "Confirmed", bg: color.cedarSoft, fg: color.cedarDeep, mark: "●" },
-    completed: { t: "Played", bg: color.cedarSoft, fg: color.cedarDeep, mark: "●" },
-    hold: { t: "On hold", bg: color.warnSoft, fg: color.warnInk, mark: "◐" },
-    cancelled: { t: "Cancelled", bg: color.dangerSoft, fg: color.danger, mark: "✕" },
-    no_show: { t: "No-show", bg: color.ground, fg: color.muted, mark: "○" },
-    walk_in: { t: "Walk-in", bg: color.ground, fg: color.ink, mark: "▲" },
-    closed: { t: "Closed", bg: color.ground, fg: color.ink, mark: "▨" },
-    paid: { t: "Paid", bg: color.cedarSoft, fg: color.cedarDeep, mark: "✓" },
-    unpaid: { t: "Not paid", bg: color.warnSoft, fg: color.warnInk, mark: "!" },
-  }[kind];
+/** A status chip with words and a marker shape, so it never depends on colour. Booking states use lib/desk/states.ts. */
+export function StatusChip({ kind }: { kind: BookingStateKey | "walk_in" | "closed" | "paid" | "unpaid" }) {
+  const look: Record<string, { bg: string; fg: string }> = {
+    confirmed: { bg: color.cedar, fg: color.onDark },
+    arrived: { bg: color.cedarSoft, fg: color.cedarDeep },
+    played: { bg: color.card, fg: color.ink },
+    completed: { bg: color.card, fg: color.ink },
+    ended: { bg: color.ground, fg: color.ink },
+    no_show: { bg: color.booked, fg: color.onDark },
+    hold: { bg: color.warnSoft, fg: color.ink },
+    cancelled: { bg: color.dangerSoft, fg: color.danger },
+    walk_in: { bg: color.ground, fg: color.ink },
+    closed: { bg: "#ECE8DF", fg: color.ink },
+    paid: { bg: color.cedarSoft, fg: color.cedarDeep },
+    unpaid: { bg: color.warnSoft, fg: color.warnInk },
+  };
+  const words: Record<string, string> = { walk_in: "▲ Walk-in", closed: "▨ Closed", paid: "✓ Collected in full", unpaid: "! Not collected" };
+  const t = kind in STATE_WORDS ? stateText(kind as BookingStateKey) : words[kind];
   return (
-    <View style={[s.chip, { backgroundColor: map.bg }]}>
-      <Text variant="caption" style={{ color: map.fg, fontFamily: "Inter_600SemiBold" }}>{map.mark} {map.t}</Text>
+    <View style={[s.chip, { backgroundColor: look[kind].bg, borderWidth: 1, borderColor: kind === "played" || kind === "completed" || kind === "ended" ? color.ink : "transparent" }]}>
+      <Text variant="caption" style={{ color: look[kind].fg, fontFamily: "Inter_600SemiBold" }}>{t}</Text>
     </View>
   );
 }
