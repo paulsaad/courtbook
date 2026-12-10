@@ -332,13 +332,30 @@ ok "P1 load proves it on this database: the fee club is non-demo fee-online, a f
 T1="((((now() at time zone 'Asia/Beirut')::date + 1) + time '10:00') at time zone 'Asia/Beirut')"
 pr=$(psql -X -q -At -d $S -c "set role authenticated; select set_config('request.jwt.claim.sub', 'de00000b-0000-4000-8000-0000000000db', false);" \
   -c "select reserve_quoted('de0001c2-0000-4000-8000-0000000000c2', $T1, $T1 + interval '1 hour', gen_random_uuid(), booking_quote('de0001c2-0000-4000-8000-0000000000c2', $T1, $T1 + interval '1 hour'))" 2>&1)
-ok "P1b the load session's own provider name (Aux's 00-common.sql sets 'whish' for its session) does not leak: another session's fee booking at the fee club is refused (payments_not_configured)" \
+ok "P1b another session's fee booking at the fee club is refused too (payments_not_configured); no payment row" \
   "$(echo "$pr" | grep -q "payments_not_configured" && [ "$(q "select count(*) from payments where club_id = 'de0000c2-0000-4000-8000-0000000000c2'")" = 0 ]; echo $?)"
+SM="-c courtbook.fixture_target=staging-reviewed -c courtbook.fixture_authorized=load\\ device\\ fixtures\\ on\\ staging -c courtbook.fixture_version=dfx-080-c9.1"
+D0=$(fxdata)
+pl=$(PGOPTIONS="$SM" psql -X -q -At -d $S -v ON_ERROR_STOP=1 -c "begin" -f "$FIXTURE_PATCHED/00-common.sql" -c "select 'provider=' || coalesce(nullif(current_setting('app.payment_provider', true), ''), 'simulated')" -c "rollback" 2>&1)
+ok "P3 dfx-080-c9.1's common file in staging mode leaves the session's payment provider as the database's (simulated), not whish" "$(echo "$pl" | grep -qx "provider=simulated" && [ "$(fxdata)" = "$D0" ]; echo $?)"
+ok "P5 both fixture clubs are written real (non-demo): Device Desk Club at_desk, Device Fee Club fee_online" \
+  "$(q "select string_agg(payment_mode || ' ' || is_demo, ',' order by id) from clubs where id::text like 'de0000c_-%'" | grep -qx "at_desk false,fee_online false"; echo $?)"
+pl=$(PGOPTIONS="$SM" psql -X -q -At -d $S -v ON_ERROR_STOP=1 -c "begin" -c "update clubs set is_demo = true where id = 'de0000c2-0000-4000-8000-0000000000c2'" -f "$FIXTURE_PATCHED/00-common.sql" -c "rollback" 2>&1)
+ok "P5b a Device Fee Club present as a DEMO club is refused by the common file (is_demo checked, not kept); nothing changed" \
+  "$(echo "$pl" | grep -q "are not exactly Device Desk Club" && [ "$(fxdata)" = "$D0" ] && [ "$(q "select is_demo from clubs where id = 'de0000c2-0000-4000-8000-0000000000c2'")" = f ]; echo $?)"
 out=$(rm_)
 q "alter database $S set app.payment_provider = 'rehearsal_real'" >/dev/null
 C0=$(census); out=$(ld)
 ok "P2 staging with a payment provider other than simulated: load refused before anything; nothing changed" "$(echo "$out" | grep -q "payment provider other than simulated" && [ "$(census)" = "$C0" ]; echo $?)"
 q "alter database $S reset app.payment_provider" >/dev/null
+[ "$(fxacc)" = 0 ] || rm_ >/dev/null
+# dfx-080-c9.1 (10 Dec): control, the previous common file (whish set for the staging session too)
+mkdir -p "$TMP/old"; cp "$FIXTURE_PATCHED"/*.sql "$TMP/old/"
+git show 2df7be08d5e0ea7fdcf57c538855add854a804b5:mobile/e2e/device-states/00-common.sql | sed "s/'dfx-080-c8.2'/'dfx-080-c9.1'/" > "$TMP/old/00-common.sql"
+for f in 00-common verify booking cancellation account-switching game-creation join-requests chat notifications matchmaking; do sha256sum "$TMP/old/$f.sql" | sed "s#  .*/#  #"; done > "$TMP/old.sha256"
+out=$(run load "$L" "$TMP/old" "$TMP/old.sha256")
+ok "P4 control: dfx-080-c8.2's common file (whish set for the staging session too) is refused by end-load; no fixture data written" \
+  "$(echo "$out" | grep -q "changed the load session's payment provider" && [ "$(fxdata)" = "0 0 0" ]; echo $?)"
 [ "$(fxacc)" = 0 ] || rm_ >/dev/null
 
 lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'local-disposable'" -f "$FIXTURE_PATCHED/00-common.sql" 2>&1)

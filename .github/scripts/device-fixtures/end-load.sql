@@ -20,8 +20,8 @@ do $$ begin
     raise exception 'refusing: a fixture account has the admin role on staging';
   end if;
 end $$;
--- Review 10 Dec: the fee club's classification, checked, not assumed (Aux's 00-common.sql leaves is_demo to its
--- default): a real (non-demo) club in fee-online mode, and on this staging database a fee booking there is REFUSED as
+-- Review 10 Dec: the fee club's classification, checked, not assumed (dfx-080-c9.1 writes is_demo = false for both
+-- clubs; checked here again): a real (non-demo) club in fee-online mode, and on this staging database a fee booking there is REFUSED as
 -- payments_not_configured. Proven by trying one as a fixture player; if the attempt were accepted, the whole load rolls
 -- back here. Nothing of the attempt stays (it fails inside its own subtransaction).
 do $$ begin
@@ -38,9 +38,16 @@ do $$ begin
     raise exception 'refusing: a payment row exists at a fixture club after loading';
   end if;
 end $$;
--- the probe sees the provider every other staging session sees, not the name Aux's 00-common.sql gives the load
--- session ('whish', a session setting meant for the local database; with it the hold below is accepted)
-select set_config('app.payment_provider', current_setting('courtbook.fx_db_provider'), true);
+-- dfx-080-c9.1: no fixture file may change the load session's payment provider (dfx-080-c8.2 set 'whish' for the
+-- session on staging too, and inside that session a fee hold at the fee club was accepted). The session must still
+-- carry the provider the guard read from the database before any fixture file ran; the probe below then runs in the
+-- load session exactly as loaded, with no override.
+do $$ begin
+  if coalesce(nullif(current_setting('app.payment_provider', true), ''), 'simulated') is distinct from current_setting('courtbook.fx_db_provider') then
+    raise exception 'refusing: a fixture file changed the load session''s payment provider (now %, database %)',
+      coalesce(nullif(current_setting('app.payment_provider', true), ''), 'simulated'), current_setting('courtbook.fx_db_provider');
+  end if;
+end $$;
 set local role authenticated;
 select set_config('request.jwt.claim.sub', 'de00000a-0000-4000-8000-0000000000da', true);
 do $$
