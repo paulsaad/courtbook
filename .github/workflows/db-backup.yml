@@ -1,4 +1,6 @@
 name: Database backup (verified)
+# F-BK2: the run list shows what a run backs up and whether it keeps anything, before it starts
+run-name: "Backup ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && 'LIVE' || 'staging' }} · keeps ${{ (github.event_name == 'workflow_dispatch' && inputs.source == 'live') && 'an encrypted live backup' || ((github.event_name == 'workflow_dispatch' && inputs.source == 'staging' && inputs.keep_staging) && 'an encrypted staging backup' || 'nothing (rehearsal)') }}"
 
 # A manual backup of one Supabase database, proved restorable before it is kept:
 #   1. dump roles, schema and data with the Supabase CLI (Supabase's documented backup method), plus
@@ -67,6 +69,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # F-BK2: said first, so a run that will keep nothing is visible before any database is reached
+      - name: What this run does
+        run: |
+          echo "Source: $SOURCE"
+          if [ "$SOURCE" = live ]; then echo "Keeps: an encrypted, restore-verified LIVE backup (run artifact)."
+          elif [ "$KEEP_STAGING" = yes ]; then echo "Keeps: an encrypted, restore-verified staging backup (run artifact; keep_staging ticked)."
+          else echo "Keeps: NOTHING. This is a rehearsal (keep_staging not ticked, or started by a push). Cancel now if you wanted a kept backup."; fi
+          echo "::notice title=Backup::source=$SOURCE keep=$([ "$SOURCE" = live ] && echo live || echo "$KEEP_STAGING")"
+
       - name: Which database (refuses a mismatch)
         env:
           LIVE_DB_URL: ${{ secrets.LIVE_DB_URL }}
@@ -116,7 +127,16 @@ jobs:
           mkdir -p /tmp/backup && cd /tmp/backup
           supabase db dump --db-url "$DB_URL" -f roles.sql --role-only
           supabase db dump --db-url "$DB_URL" -f schema.sql
-          supabase db dump --db-url "$DB_URL" -f data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+          # F-BK1: the data is dumped at ONE exported snapshot, which the counts step also reads at, so a write during
+          # the backup (the worker's heartbeat, run 23) cannot make them differ. The session holding it stays open,
+          # read only, until the counts step closes it. pg_dump runs in the CLI's own Postgres image (pulled by the
+          # two dumps above), from the CLI's own data-dump script (--dry-run) with only --snapshot added.
+          SNAPDIR=$RUNNER_TEMP/backup-snapshot
+          SNAP=$(DB_URL="$DB_URL" bash $GITHUB_WORKSPACE/.github/scripts/backup-snapshot.sh open "$SNAPDIR") || exit 1
+          echo "BACKUP_SNAPSHOT=$SNAP" >> "$GITHUB_ENV"; echo "SNAPDIR=$SNAPDIR" >> "$GITHUB_ENV"
+          PG_DUMP_IMAGE=$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -m1 -E '(^|/)supabase/postgres:')
+          [ -n "$PG_DUMP_IMAGE" ] || { echo "::error::The Supabase CLI's Postgres image is not on the runner. Nothing kept."; exit 1; }
+          DB_URL="$DB_URL" PG_DUMP_IMAGE="$PG_DUMP_IMAGE" bash $GITHUB_WORKSPACE/.github/scripts/backup-snapshot.sh dump "$SNAPDIR" /tmp/backup/data.sql || exit 1
           ls -l /tmp/backup | awk 'NR>1 {print $5, $9}'
 
       - name: Counts and fingerprints on the source (read only)
@@ -136,8 +156,10 @@ jobs:
           echo "source TLS (verify-full): $tls"
           # F-RO1: each session below is one read-only, repeatable-read transaction (ro-psql), proven here first
           bash .github/scripts/ro-prove.sh "$DB_URL"
-          .github/scripts/ro-psql "$DB_URL" -v ON_ERROR_STOP=1 -f .github/scripts/db-snapshot.sql > /tmp/source.txt
-          .github/scripts/ro-psql "$DB_URL" -v ON_ERROR_STOP=1 -f .github/scripts/db-security-detail.sql > /tmp/source-security.txt
+          # F-BK1: the fingerprint is read at the data dump's snapshot (RO_SNAPSHOT), then that session is closed
+          RO_SNAPSHOT=$BACKUP_SNAPSHOT .github/scripts/ro-psql "$DB_URL" -v ON_ERROR_STOP=1 -f .github/scripts/db-snapshot.sql > /tmp/source.txt
+          RO_SNAPSHOT=$BACKUP_SNAPSHOT .github/scripts/ro-psql "$DB_URL" -v ON_ERROR_STOP=1 -f .github/scripts/db-security-detail.sql > /tmp/source-security.txt
+          bash .github/scripts/backup-snapshot.sh close "$SNAPDIR"
           # the source's exact permissions as SQL, kept in the backup and run last in every restore
           .github/scripts/ro-psql "$DB_URL" -v ON_ERROR_STOP=1 -f .github/scripts/db-security-restore.sql > /tmp/backup/security.sql
           echo "permissions script: $(grep -c '' /tmp/backup/security.sql) statements"
@@ -259,4 +281,6 @@ jobs:
 
       - name: Remove everything unencrypted from the runner
         if: always()
-        run: rm -rf /tmp/backup /tmp/source.txt /tmp/source-versions.txt /tmp/restored.txt /tmp/compare.txt /tmp/restore.log /tmp/source-security.txt /tmp/restored-security.txt
+        run: |
+          [ -n "${SNAPDIR:-}" ] && bash .github/scripts/backup-snapshot.sh close "$SNAPDIR" >/dev/null 2>&1 || true
+          rm -rf /tmp/backup /tmp/source.txt /tmp/source-versions.txt /tmp/restored.txt /tmp/compare.txt /tmp/restore.log /tmp/source-security.txt /tmp/restored-security.txt
