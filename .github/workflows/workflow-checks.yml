@@ -42,6 +42,10 @@ jobs:
         run: bash .github/scripts/eas-app-env.test.sh
       - name: An iOS pilot build needs valid App Store signing credentials (mocked answers)
         run: bash .github/tests/eas-credentials-check.test.sh
+      - name: The iOS provisioning profile must fit the app (synthetic profiles; entitlements, team, bundle, devices, certificate, expiry)
+        run: node --test .github/tests/ios-profile.test.mjs
+      - name: A stale recorded database stage is refused (Staging database run titles; both directions)
+        run: node --test .github/tests/stage-record-check.test.mjs
       - name: The build's feature switches are read reliably (fake eas; failures, secret switches, formats)
         run: bash .github/tests/eas-build-env.test.sh
       - name: Deletion-retry probe never sends the real bearer before the final call (fake curl; protected, public, broken)

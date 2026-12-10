@@ -25,12 +25,15 @@ const query = `query($fullName: String!, $appId: String!) {
       appleAppIdentifier { bundleIdentifier }
       iosAppBuildCredentialsList {
         iosDistributionType
-        distributionCertificate { validityNotAfter }
-        provisioningProfile { expiration status appleDevices { id } }
+        distributionCertificate { validityNotAfter serialNumber }
+        provisioningProfile { expiration status developerPortalIdentifier provisioningProfile appleDevices { id identifier } }
       }
     }
   } }
 }`;
+
+import { readFileSync } from "node:fs";
+import { checkIosProfile, ProfileError, FIX_HINT } from "./ios-profile.mjs";
 
 const res = await fetch("https://api.expo.dev/graphql", {
   method: "POST",
@@ -80,4 +83,44 @@ if (platform === "ios" && appName === "pilot") {
     process.exit(1);
   }
   console.log(`iOS pilot: App Store distribution credentials valid (${usable.length}).`);
+}
+
+// WS2 (10 Dec, after #22): the profile EAS will sign with must already carry what the app needs. Applies to the named
+// apps on iOS; the required entitlements come from the app's resolved config (mobile/scripts/ios-entitlements.mjs),
+// written by the workflow to IOS_REQUIRED_ENTITLEMENTS_FILE. Missing file → refused (never "no requirement").
+if (platform === "ios" && appName) {
+  const TEAM = "28GH75WDR6";
+  const BUNDLES = { live: "app.matchslot.mobile", pilot: "app.matchslot.mobile", staging: "app.matchslot.mobile.staging" };
+  const distribution = appName === "pilot" ? "APP_STORE" : "AD_HOC";
+  let required;
+  try { required = JSON.parse(readFileSync(process.env.IOS_REQUIRED_ENTITLEMENTS_FILE ?? "", "utf8")); }
+  catch { console.log("::error::The app's required iOS entitlements were not computed (IOS_REQUIRED_ENTITLEMENTS_FILE). Nothing was built."); process.exit(1); }
+  if (BUNDLES[appName] !== bundleId) { console.log(`::error::App ${appName} is ${BUNDLES[appName]}, not ${bundleId}. Nothing was built.`); process.exit(1); }
+  const candidates = ios.filter((b) => b.iosDistributionType === distribution);
+  if (!candidates.length) { console.log(`::error::No ${distribution} iOS credentials in EAS for ${bundleId}. ${FIX_HINT}`); process.exit(1); }
+  let fits = 0;
+  for (const b of candidates) {
+    const pp = b.provisioningProfile;
+    if (typeof pp.provisioningProfile !== "string" || !pp.provisioningProfile) {
+      console.log(`::error::EAS returned no content for the ${distribution} provisioning profile of ${bundleId}; it cannot be checked. ${FIX_HINT}`);
+      continue;
+    }
+    try {
+      const r = checkIosProfile(Buffer.from(pp.provisioningProfile, "base64"), {
+        bundleId, teamId: TEAM, distribution, certificateSerial: b.distributionCertificate.serialNumber,
+        devices: (pp.appleDevices || []).map((d) => d.identifier).filter(Boolean),
+        requiredEntitlements: required, otherBundleIds: Object.values(BUNDLES).filter((x) => x !== bundleId),
+      });
+      const s = r.summary;
+      console.log(`  ios profile: ${s.kind}, team ${s.team}, ${s.bundle}, until ${s.expires}, ${s.devices} device(s), ${s.certificates} certificate(s), entitlements: ${s.entitlements.join(", ") || "(none)"}`);
+      for (const w of r.warnings) console.log(`::warning::${w}`);
+      if (r.ok) { fits++; continue; }
+      for (const [, m] of r.problems) console.log(`::error::${bundleId} ${distribution} profile: ${m}.`);
+    } catch (e) {
+      if (!(e instanceof ProfileError)) throw e;
+      console.log(`::error::${bundleId} ${distribution} profile could not be read: ${e.message}.`);
+    }
+  }
+  if (!fits) { console.log(`::error::No ${distribution} provisioning profile in EAS fits ${bundleId}. ${FIX_HINT}`); process.exit(1); }
+  console.log(`iOS profile check: ${distribution} profile fits ${bundleId} (entitlements: ${Object.keys(required).join(", ")}).`);
 }
