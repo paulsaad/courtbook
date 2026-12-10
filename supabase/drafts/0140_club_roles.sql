@@ -69,12 +69,19 @@ begin
   if rank_of(r) >= p_min then return true; end if;
   -- D-A1 (open): the draft lets a platform admin change a club's data, audited; the reviewer recommends read-only.
   -- A setting until Paul decides: app_settings club090.admin_club_changes = 'refused' makes admins read-only here.
-  if is_admin() and coalesce((select value from app_settings where key = 'club090.admin_club_changes'), 'allowed') <> 'refused' then
+  if admin_may_change_club() then
     insert into club_access_log (actor, actor_rank, club_id, action, reason) values (auth.uid(), 'admin', p_club, 'admin_access', 'rank ' || p_min);
     return true;
   end if;
   return false;
 end $$;
+-- D-A1 in one place: may a platform administrator CHANGE this club's data (draft: allowed, audited; the reviewer
+-- recommends read-only: app_settings club090.admin_club_changes = 'refused'). Reads are not affected. MatchSlot's own
+-- duties (approving an ownership transfer, assigning an owner) are not club changes and keep is_admin().
+create or replace function admin_may_change_club() returns boolean language sql stable security definer set search_path = public as $$
+  select is_admin() and coalesce((select value from app_settings where key = 'club090.admin_club_changes'), 'allowed') <> 'refused' $$;
+revoke all on function admin_may_change_club() from public, anon, authenticated;
+
 create or replace function require_club_rank(p_club uuid, p_min int) returns void language plpgsql volatile security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
@@ -118,7 +125,7 @@ begin
   select role into old_role from club_staff where club_id = p_club and profile_id = p_subject for update;   -- waits for running ops
   if not found then raise exception 'not_found'; end if;
   me := club_rank(p_club);
-  if me < 3 and not is_admin() then raise exception 'forbidden'; end if;                     -- only owners change roles
+  if me < 3 and not admin_may_change_club() then raise exception 'forbidden'; end if;         -- only owners change roles
   if old_role = 'owner' then raise exception 'forbidden'; end if;                            -- an owner is changed by a transfer
   if old_role = p_role then return 'unchanged'; end if;
   update club_staff set role = p_role where club_id = p_club and profile_id = p_subject;
@@ -138,7 +145,7 @@ begin
   me := club_rank(p_club);
   if p_subject = auth.uid() then
     null;                                                                                    -- leaving: any rank (the last owner: refused at commit)
-  elsif is_admin() and me < 3 then
+  elsif admin_may_change_club() and me < 3 then
     null;
   elsif not (me = 3 or (me = 2 and old_role = 'receptionist')) then
     raise exception 'forbidden';                                                             -- managers remove receptionists only
@@ -172,7 +179,7 @@ declare me int := club_rank(p_club); tok text := replace(gen_random_uuid()::text
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if p_role not in ('owner', 'manager', 'receptionist') then raise exception 'bad_role'; end if;
-  if not ((me = 3 and p_role in ('manager', 'receptionist')) or (me = 2 and p_role = 'receptionist') or is_admin()) then raise exception 'forbidden'; end if;
+  if not ((me = 3 and p_role in ('manager', 'receptionist')) or (me = 2 and p_role = 'receptionist') or admin_may_change_club()) then raise exception 'forbidden'; end if;
   if (select count(*) from club_invitations where club_id = p_club and accepted_at is null and revoked_at is null and expires_at > now()) >= 20 then raise exception 'too_many_invitations'; end if;
   insert into club_invitations (club_id, role, token_hash, note, created_by) values (p_club, p_role, sha256(convert_to(tok, 'UTF8')), left(p_note, 80), auth.uid()) returning id into inv;
   insert into club_access_log (actor, actor_rank, club_id, action, role_after, ref) values (auth.uid(), case me when 3 then 'owner' when 2 then 'manager' else 'admin' end, p_club, 'invited', p_role, inv);
@@ -207,7 +214,7 @@ begin
   select * into i from club_invitations where id = p_invitation for update;
   if not found then raise exception 'not_found'; end if;
   me := club_rank(i.club_id);
-  if not ((me = 3 and i.role in ('manager', 'receptionist')) or (me = 2 and i.role = 'receptionist') or is_admin()) then raise exception 'not_found'; end if;
+  if not ((me = 3 and i.role in ('manager', 'receptionist')) or (me = 2 and i.role = 'receptionist') or admin_may_change_club()) then raise exception 'not_found'; end if;
   if i.accepted_at is null or i.confirmed_at is not null or i.revoked_at is not null or i.expires_at + interval '7 days' <= now() then raise exception 'invitation_invalid'; end if;
   if p_confirm and exists (select 1 from account_deletions where subject_id = i.accepted_by and status not in ('done', 'cancelled')) then raise exception 'account_closing'; end if;
   perform lock_club_members(i.club_id);
@@ -229,7 +236,7 @@ begin
   select * into i from club_invitations where id = p_invitation for update;
   if not found then raise exception 'not_found'; end if;
   me := club_rank(i.club_id);
-  if not (i.created_by = auth.uid() or me = 3 or is_admin()) then raise exception 'not_found'; end if;
+  if not (i.created_by = auth.uid() or me = 3 or admin_may_change_club()) then raise exception 'not_found'; end if;
   if i.confirmed_at is not null or i.revoked_at is not null then return 'unchanged'; end if;
   update club_invitations set revoked_at = now() where id = i.id;
   insert into club_access_log (actor, actor_rank, club_id, action, ref) values (auth.uid(), case me when 3 then 'owner' when 2 then 'manager' else 'admin' end, i.club_id, 'invitation_revoked', i.id);
