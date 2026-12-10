@@ -129,24 +129,68 @@ function build(now: Date): State {
 const ok = <T>(value: T): Read<T> => ({ kind: "ok", value, origin: "sample" });
 const fail = <T>(message: string): Read<T> => ({ kind: "error", message });
 
-/** Main's contract sample club_usage_report.manager.7d (keys and types are the contract; values are synthetic). */
-function sampleUsage(from: string, to: string, today: string): UsageReport {
-  const line = (booked: number, avail: number) => ({ booked_min: booked, available_min: avail, occupancy: avail ? Math.round((booked / avail) * 10000) / 10000 : null });
+/**
+ * club_usage_report for the sample club, COMPUTED from its courts, hours and the period asked (review 10 Dec: a fixed
+ * sample ignored the period and the court filter). Per court and club day: open minutes = the club's hours; closed
+ * minutes = one 3-hour closure on the first clay tennis court every 7th day; booked minutes = a fixed per-court share
+ * of open time, on the 30-minute grid. Totals, days, courts, sports and hours are sums of the same court-days, exactly
+ * as Main's function builds them, so every filter and period adds up (tested in desk.test.ts).
+ */
+type CourtDay = { day: string; court: DeskCourt; open: number; closed: number; booked: number; bookings: number; cancelled: number; noShows: number; walkIns: number };
+export function sampleCourtDays(courts: DeskCourt[], openMin: number, from: string, to: string): CourtDay[] {
+  const out: CourtDay[] = [];
+  for (let d = from, n = 0; d <= to && n < 93; d = addDay(d, 1), n++) {
+    const dayNo = Math.round(Date.parse(`${d}T12:00:00Z`) / 86_400_000);
+    courts.forEach((court, i) => {
+      const closed = court.sport === "tennis" && i === courts.findIndex((k) => k.sport === "tennis") && dayNo % 7 === 0 ? 180 : 0;
+      const share = [0.55, 0.6, 0.66, 0.35, 0.3, 0.25, 0.4, 0.45][i % 8] + ((dayNo + i) % 5) * 0.02;
+      const booked = Math.min(openMin - closed, Math.round(((openMin - closed) * share) / 30) * 30);
+      const bookings = Math.round(booked / 75);
+      out.push({ day: d, court, open: openMin, closed, booked, bookings, cancelled: (dayNo + i) % 4 === 0 ? 1 : 0, noShows: (dayNo + i) % 9 === 0 ? 1 : 0, walkIns: Math.floor(bookings / 2) });
+    });
+  }
+  return out;
+}
+const HOUR_WEIGHT = (h: number) => (h < 9 ? 1 : h < 12 ? 2 : h < 16 ? 1.5 : h < 21 ? 4 : 2);
+function sampleUsage(courts: DeskCourt[], openTime: string, closeTime: string, from: string, to: string, today: string, court?: string | null, sport?: string | null): UsageReport {
+  const oh = Number(openTime.slice(0, 2)), ch = Number(closeTime.slice(0, 2)) || 24;
+  const all = sampleCourtDays(courts, (ch - oh) * 60, from, to).filter((x) => (!court || x.court.id === court) && (!sport || x.court.sport === sport));
+  const line = (rows: CourtDay[]) => {
+    const booked = rows.reduce((n, x) => n + x.booked, 0), avail = rows.reduce((n, x) => n + x.open - x.closed, 0);
+    return { booked_min: booked, available_min: avail, occupancy: avail ? Math.round((booked / avail) * 10000) / 10000 : null };
+  };
+  const sum = (rows: CourtDay[], k: "bookings" | "cancelled" | "noShows" | "walkIns") => rows.reduce((n, x) => n + x[k], 0);
+  const days = [...new Set(all.map((x) => x.day))];
+  const usedCourts = [...new Map(all.map((x) => [x.court.id, x.court])).values()];
+  const sports = [...new Set(usedCourts.map((k) => k.sport))];
+  // hours: each court-day's booked minutes spread over its open hours by weight, never more than an hour holds
+  const hourBooked = new Map<number, number>(), hourAvail = new Map<number, number>();
+  for (const x of all) {
+    const hrs = Array.from({ length: ch - oh }, (_, i) => oh + i);
+    const closedHrs = x.closed ? [13, 14, 15] : [];
+    const open = hrs.filter((h) => !closedHrs.includes(h));
+    for (const h of open) hourAvail.set(h, (hourAvail.get(h) ?? 0) + 60);
+    let left = x.booked;
+    const w = open.reduce((n, h) => n + HOUR_WEIGHT(h), 0);
+    for (const h of [...open].sort((p, q) => HOUR_WEIGHT(q) - HOUR_WEIGHT(p))) {
+      const m = Math.min(60, left, Math.round((x.booked * HOUR_WEIGHT(h)) / w / 30) * 30 || 30);
+      hourBooked.set(h, (hourBooked.get(h) ?? 0) + m); left -= m;
+      if (left <= 0) break;
+    }
+    if (left > 0) for (const h of open) { const add = Math.min(left, 60); hourBooked.set(h, (hourBooked.get(h) ?? 0) + add); left -= add; if (left <= 0) break; }
+  }
+  const t = line(all);
   return {
     v: 1, from, to, today,
-    totals: { bookings: 295, app: 161, walk_ins: 134, cancelled: 14, no_shows: 5, closed_min: 120, ...line(24570, 46920) } as UsageReport["totals"],
-    days: [3120, 3480, 3900, 3330, 3540, 3810, 3390].map((b, i) => ({ day: addDay(from, i), ahead: addDay(from, i) > today, bookings: Math.round(b / 80), cancelled: i % 3, ...line(b, 6720) })),
-    courts: [
-      { court_id: "5ac00001-0000-4000-8000-000000000001", name: "Padel 1", sport: "padel", bookings: 40, ...line(3450, 6720) },
-      { court_id: "5ac00002-0000-4000-8000-000000000002", name: "Padel 2", sport: "padel", bookings: 46, ...line(3990, 6720) },
-      { court_id: "5ac00003-0000-4000-8000-000000000003", name: "Padel 3 (Panoramic)", sport: "padel", bookings: 52, ...line(4380, 6720) },
-      { court_id: "5ac00004-0000-4000-8000-000000000004", name: "Tennis Clay", sport: "tennis", bookings: 21, ...line(2400, 6600) },
-      { court_id: "5ac00005-0000-4000-8000-000000000005", name: "Squash", sport: "squash", bookings: 31, ...line(1860, 6720) },
-      { court_id: "5ac00006-0000-4000-8000-000000000006", name: "Football 5-a-side", sport: "football", bookings: 25, ...line(1500, 6720) },
-    ],
-    sports: [{ sport: "padel", bookings: 138, ...line(11820, 20160) }, { sport: "tennis", bookings: 21, ...line(2400, 6600) },
-      { sport: "squash", bookings: 31, ...line(1860, 6720) }, { sport: "football", bookings: 25, ...line(1500, 6720) }],
-    hours: [600, 780, 900, 960, 840, 720, 660, 780, 1260, 1620, 2160, 2580, 2700, 2520, 1980, 900].map((b, i) => ({ hour: 7 + i, ...line(b, 2940) })),
+    totals: { bookings: sum(all, "bookings"), app: sum(all, "bookings") - sum(all, "walkIns"), walk_ins: sum(all, "walkIns"), cancelled: sum(all, "cancelled"), no_shows: sum(all, "noShows"),
+      booked_min: t.booked_min, available_min: t.available_min, closed_min: all.reduce((n, x) => n + x.closed, 0), occupancy: t.occupancy },
+    days: days.map((d) => { const r = all.filter((x) => x.day === d); return { day: d, ahead: d > today, bookings: sum(r, "bookings"), cancelled: sum(r, "cancelled"), ...line(r) }; }),
+    courts: usedCourts.map((k) => { const r = all.filter((x) => x.court.id === k.id); return { court_id: k.id, name: k.name, sport: k.sport, bookings: sum(r, "bookings"), ...line(r) }; }),
+    sports: sports.map((sp) => { const r = all.filter((x) => x.court.sport === sp); return { sport: sp, bookings: sum(r, "bookings"), ...line(r) }; }),
+    hours: [...hourAvail.keys()].sort((p, q) => p - q).map((h) => {
+      const bm = hourBooked.get(h) ?? 0, am = hourAvail.get(h) ?? 0;
+      return { hour: h, booked_min: bm, available_min: am, occupancy: am ? Math.round((bm / am) * 10000) / 10000 : null };
+    }),
   };
 }
 const addDay = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
@@ -331,14 +375,12 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       });
     },
     async usage(club, from, to, court, sport) {
-      if (level(club) < 2) return fail("forbidden");
+      if (level(club) < 2 || !s.clubs[club]) return fail("forbidden");
       if (to < from) return fail("bad_range");
       if (Date.parse(to) - Date.parse(from) > 92 * DAY_MS) return fail("range_too_long");
-      if (court || sport) {
-        const r = sampleUsage(from, to, new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now()));
-        return ok({ ...r, courts: r.courts.filter((c) => (!court || c.court_id === court) && (!sport || c.sport === sport)), sports: r.sports.filter((x) => !sport || x.sport === sport) });
-      }
-      return ok(sampleUsage(from, to, new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now())));
+      if (court && !s.clubs[club].courts.some((k) => k.id === court)) return fail("forbidden");
+      const c = s.clubs[club];
+      return ok(sampleUsage(c.courts, c.club.open_time, c.club.close_time, from, to, new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now()), court, sport));
     },
     async period(club, from, to) {
       const lvl = level(club);
@@ -394,7 +436,14 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       x.closed = true;
       return ok(counted - expected);
     },
-    async recordPayment(booking, cents, method, request): Promise<RawAnswer> {
+    async periodTotals(club, from, to) {
+      const r = await this.period(club, from, to);
+      if (r.kind !== "ok") return r;
+      const cols = Object.keys(r.value[0] ?? {}).filter((k) => k !== "day") as (keyof PeriodRow)[];
+      const t = Object.fromEntries(cols.map((k) => [k, r.value.reduce((n, x) => n + Number(x[k]), 0)]));   // the sample stands in for the server here
+      return ok({ ...(t as Omit<PeriodRow, "day">), from_day: from, to_day: to, days: r.value.length });
+    },
+    async recordPayment(booking, cents, method, request, seen): Promise<RawAnswer> {
       await new Promise((r) => setTimeout(r, 200));
       // screenshots and reviews of the "answer lost" state: the web sample reads a one-shot flag (sample data only, never a server)
       const g = globalThis as { __deskSampleLoseNext?: number };
@@ -412,6 +461,8 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       if (!Number.isInteger(cents) || cents <= 0) return refuse("bad_amount");
       if (method !== "cash" && method !== "card") return refuse("bad_method");
       const b = s.bookings.find((x) => x.id === booking)!;
+      if (!Number.isInteger(seen)) return refuse("seen_required");
+      if (money(b).outstanding_cents !== seen) return refuse("payment_changed_elsewhere");
       if (cents > money(b).outstanding_cents) return refuse("more_than_owed");
       const drawer = s.sessions.find((k) => k.club_id === club && k.by === me && !k.closed);
       if (method === "cash" && !drawer) return refuse("no_open_session");

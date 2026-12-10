@@ -191,14 +191,17 @@ describe("sample club (labelled synthetic stand-in): behaves like the server whe
     const rows = await src.moneyDay(SAMPLE_CLUBS.busy, today);
     if (rows.kind !== "ok") throw new Error("money");
     const owing = rows.value.find((r) => r.outstanding_cents >= 2000)!;
-    const a = await src.recordPayment(owing.booking_id, 1000, "card", "m1");
-    const b = await src.recordPayment(owing.booking_id, 1000, "card", "m1");
-    const c = await src.recordPayment(owing.booking_id, 1500, "card", "m1");
-    const e = await src.recordPayment(owing.booking_id, owing.outstanding_cents, "card", "m2");
+    const o = owing.outstanding_cents;
+    const a = await src.recordPayment(owing.booking_id, 1000, "card", "m1", o);
+    const b = await src.recordPayment(owing.booking_id, 1000, "card", "m1", o);          // replay: before the balance check
+    const c = await src.recordPayment(owing.booking_id, 1500, "card", "m1", o);
+    const stale = await src.recordPayment(owing.booking_id, 500, "card", "m3", o);      // the balance moved since
+    const e = await src.recordPayment(owing.booking_id, o, "card", "m2", o - 1000);
     const row = (x: unknown) => (x as { data: { entry_id: number; replayed: boolean }[] }).data[0];
     expect(row(a).replayed).toBe(false);
     expect(row(b)).toEqual({ ...row(a), replayed: true });
     expect(c.error?.message).toBe("request_conflict");
+    expect(stale.error?.message).toBe("payment_changed_elsewhere");
     expect(e.error?.message).toBe("more_than_owed");
     expect(src.ledgerSize()).toBe(2);     // the seeded entry + one
   });
@@ -208,9 +211,9 @@ describe("sample club (labelled synthetic stand-in): behaves like the server whe
     const rows = await src.moneyDay(SAMPLE_CLUBS.busy, today);
     if (rows.kind !== "ok") throw new Error("money");
     const owing = rows.value.find((r) => r.outstanding_cents > 0)!;
-    expect((await src.recordPayment(owing.booking_id, 100, "cash", "m9")).error?.message).toBe("no_open_session");
+    expect((await src.recordPayment(owing.booking_id, 100, "cash", "m9", owing.outstanding_cents)).error?.message).toBe("no_open_session");
     expect((await src.openCash(SAMPLE_CLUBS.busy, 5000)).kind).toBe("ok");
-    expect((await src.recordPayment(owing.booking_id, 100, "cash", "m9")).data).toBeTruthy();
+    expect((await src.recordPayment(owing.booking_id, 100, "cash", "m9", owing.outstanding_cents)).data).toBeTruthy();
   });
   it("reports: managers are refused money beyond the server's window; reception gets no reports", async () => {
     const src = sampleSource({ now: () => now });
@@ -257,10 +260,10 @@ describe("server source: the website's functions, and 'not available' (never inv
     expect((await src.moneyDay("c", "2026-12-10")).kind).toBe("unavailable");
     expect((await src.usage("c", "2026-12-04", "2026-12-10")).kind).toBe("error");
   });
-  it("record_reception_payment: exactly the four-argument call (the club comes from the booking)", async () => {
+  it("record_reception_payment: Main's five-argument call (club from the booking; the balance the screen showed)", async () => {
     const calls: unknown[] = [];
-    await serverSource(fake({ record_reception_payment: { data: [{ entry_id: 7, outstanding_cents: 0, replayed: false }] } }, calls)).recordPayment("b1", 4800, "cash", "req-9");
-    expect(calls).toEqual([["record_reception_payment", { p_booking: "b1", p_amount_cents: 4800, p_method: "cash", p_request: "req-9" }]]);
+    await serverSource(fake({ record_reception_payment: { data: [{ entry_id: 7, outstanding_cents: 0, replayed: false }] } }, calls)).recordPayment("b1", 4800, "cash", "req-9", 4800);
+    expect(calls).toEqual([["record_reception_payment", { p_booking: "b1", p_amount_cents: 4800, p_method: "cash", p_request: "req-9", p_seen_outstanding_cents: 4800 }]]);
   });
   it("the drawer, period report and team calls use Main's names and parameters", async () => {
     const calls: unknown[] = [];
@@ -313,5 +316,44 @@ describe("custom report period", () => {
   ])("%s → %s", (from, to, want) => {
     const r = checkRange(from, to, "2026-12-10");
     if (want === null) expect(r).toBeNull(); else expect(r).toMatch(want as RegExp);
+  });
+});
+
+describe("sample usage report: computed from the period and the filter (review 10 Dec: 782 h for one court over 14 days)", () => {
+  const now = new Date(Date.UTC(2026, 11, 10, 8, 0));
+  const src = sampleSource({ now: () => now });
+  const get = async (from: string, to: string, court?: string | null, sport?: string | null) => {
+    const r = await src.usage(SAMPLE_CLUBS.busy, from, to, court, sport);
+    if (r.kind !== "ok") throw new Error("usage");
+    return r.value;
+  };
+  it("one court over 14 days: 14 × 16 h open, minus that court's closures; every breakdown adds up to the totals", async () => {
+    const c = await src.club(SAMPLE_CLUBS.busy); if (c.kind !== "ok") throw new Error();
+    const padel2 = c.value.courts.find((k) => k.name === "Padel 2")!;
+    const u = await get("2026-11-27", "2026-12-10", padel2.id);
+    expect(u.totals.available_min + u.totals.closed_min).toBe(14 * 16 * 60);        // 13,440 min = 224 h, not 782 h
+    expect(u.courts.map((k) => k.court_id)).toEqual([padel2.id]);
+    expect(u.days).toHaveLength(14);
+    for (const k of ["booked_min", "available_min"] as const) {
+      expect(u.days.reduce((n, d) => n + d[k], 0)).toBe(u.totals[k]);
+      expect(u.courts.reduce((n, d) => n + d[k], 0)).toBe(u.totals[k]);
+      expect(u.hours.reduce((n, d) => n + d[k], 0)).toBe(u.totals[k]);
+    }
+    expect(u.days.reduce((n, d) => n + d.bookings, 0)).toBe(u.totals.bookings);
+  });
+  it("the whole club = the sum of its courts; a sport = the sum of its courts; the period changes the totals", async () => {
+    const whole = await get("2026-12-04", "2026-12-10");
+    const c = await src.club(SAMPLE_CLUBS.busy); if (c.kind !== "ok") throw new Error();
+    let booked = 0, avail = 0;
+    for (const k of c.value.courts) { const u = await get("2026-12-04", "2026-12-10", k.id); booked += u.totals.booked_min; avail += u.totals.available_min; }
+    expect([whole.totals.booked_min, whole.totals.available_min]).toEqual([booked, avail]);
+    const padel = await get("2026-12-04", "2026-12-10", null, "padel");
+    expect(padel.courts.every((k) => k.sport === "padel")).toBe(true);
+    expect(padel.totals.booked_min).toBe(padel.courts.reduce((n, k) => n + k.booked_min, 0));
+    expect((await get("2026-12-10", "2026-12-10")).totals.available_min + (await get("2026-12-10", "2026-12-10")).totals.closed_min).toBe(6 * 16 * 60);
+  });
+  it("another club's court is refused; 94 days is too long", async () => {
+    expect((await src.usage(SAMPLE_CLUBS.busy, "2026-12-01", "2026-12-10", "not-a-court")).kind).toBe("error");
+    expect((await src.usage(SAMPLE_CLUBS.busy, "2026-09-01", "2026-12-10")).kind).toBe("error");
   });
 });
