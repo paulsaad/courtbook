@@ -397,33 +397,47 @@ grant execute on function club_setup_preview(uuid, int) to authenticated;
 
 -- ------------------------------------------------------------------ R1 (S1, launch-essential): Find on every date
 -- The desk's Find looked only at the day on screen. A customer who says "I booked, but I don't know which day" is found
--- here: name (2+ characters) or phone (3+ digits), over the club's last 93 days and everything ahead, receptionist and
--- up, this club only. Upcoming first (soonest first), then the past (most recent first). Same contact rule as the
--- desk's booking list (club_booking_contacts, 0048): the player's profile name and phone, or the walk-in's.
-create or replace function club_find_bookings(p_club uuid, p_search text, p_limit int default 30)
+-- here: name (2+ characters) or phone (3+ digits), over the club's last 93 days and everything ahead (or the dates
+-- given), receptionist and up, this club only. Upcoming first (soonest first), then the past (most recent first).
+-- Same contact rule as the desk's booking list (club_booking_contacts, 0048).
+-- Never silently partial (10 Dec): every row carries total_matches (all matches, before paging); the caller pages
+-- with p_offset (stable order: the booking id breaks ties) and says "x–y of total".
+drop function if exists club_find_bookings(uuid, text, int);
+create or replace function club_find_bookings(p_club uuid, p_search text, p_limit int default 30, p_offset int default 0,
+                                              p_from date default null, p_to date default null)
 returns table (booking_id uuid, court_id uuid, court_name text, start_at timestamptz, end_at timestamptz, status text, source text,
-               name text, phone text, upcoming boolean)
+               name text, phone text, upcoming boolean, total_matches bigint)
 language plpgsql stable security definer set search_path = public as $$
 declare q text := btrim(coalesce(p_search, '')); qd text := regexp_replace(coalesce(p_search, ''), '\D', '', 'g');
+        tz text; lo timestamptz; hi timestamptz;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
   -- only digits and phone punctuation: a phone search, 3+ digits; anything else: a name, 2+ characters (or 3+ digits in it)
   if (q ~ '^[0-9 +().-]*$' and length(qd) < 3) or (length(q) < 2 and length(qd) < 3) then raise exception 'search_too_short'; end if;
   if q ~ '^[0-9 +().-]*$' then q := ''; end if;
+  if p_from is not null and p_to is not null and p_to < p_from then raise exception 'bad_range'; end if;
+  if coalesce(p_offset, 0) < 0 then raise exception 'bad_offset'; end if;
+  select timezone into tz from clubs where id = p_club;
+  -- the earliest date is never before the 93-day window (a desk search, not an archive)
+  lo := greatest(now() - interval '93 days', case when p_from is not null then (p_from::timestamp at time zone tz) end);
+  hi := case when p_to is not null then ((p_to + 1)::timestamp at time zone tz) end;
   return query
   with x as (
     select b.id, b.court_id, k.name kname, b.start_at, b.end_at, b.status::text st, b.source::text src,
            coalesce(p.name, b.guest_name) nm, coalesce(p.phone, b.guest_phone) ph, b.start_at > now() up
       from bookings b join courts k on k.id = b.court_id left join profiles p on p.id = b.player_id
      where b.club_id = p_club and b.status in ('confirmed', 'pending', 'no_show', 'cancelled')
-       and b.start_at >= now() - interval '93 days')
-  select x.id, x.court_id, x.kname, x.start_at, x.end_at, x.st, x.src, x.nm, x.ph, x.up
-    from x
-   where (length(q) >= 2 and x.nm ilike '%' || replace(replace(replace(q, '\', '\\'), '%', '\%'), '_', '\_') || '%')
-      or (length(qd) >= 3 and regexp_replace(coalesce(x.ph, ''), '\D', '', 'g') like '%' || qd || '%')
-   order by x.up desc, case when x.up then x.start_at end asc, x.start_at desc
+       and b.start_at >= lo and (hi is null or b.start_at < hi)),
+  m as (
+    select x.* from x
+     where (length(q) >= 2 and x.nm ilike '%' || replace(replace(replace(q, '\', '\\'), '%', '\%'), '_', '\_') || '%')
+        or (length(qd) >= 3 and regexp_replace(coalesce(x.ph, ''), '\D', '', 'g') like '%' || qd || '%'))
+  select m.id, m.court_id, m.kname, m.start_at, m.end_at, m.st, m.src, m.nm, m.ph, m.up, count(*) over ()
+    from m
+   order by m.up desc, case when m.up then m.start_at end asc, m.start_at desc, m.id
+   offset coalesce(p_offset, 0)
    limit least(greatest(coalesce(p_limit, 30), 1), 100);
 end $$;
-revoke all on function club_find_bookings(uuid, text, int) from public, anon;
-grant execute on function club_find_bookings(uuid, text, int) to authenticated;
+revoke all on function club_find_bookings(uuid, text, int, int, date, date) from public, anon;
+grant execute on function club_find_bookings(uuid, text, int, int, date, date) to authenticated;

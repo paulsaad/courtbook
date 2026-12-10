@@ -90,3 +90,24 @@ cancels: `true` for a player's cancellation inside the cut-off in force at that 
 snapshot and the club's cut-off then), otherwise `false`. It is never recomputed while the booking stays cancelled
 (editing the booking, or the club changing its cut-off later, changes nothing); restoring the booking clears it.
 `booking_money.owes` for a cancelled booking is exactly `cancel_owes` (NULL, before 0141: not owed).
+
+## The desk: hours, closures, recurring blocks, check-in, live updates (draft 0143, 10 Dec, for Aux)
+
+Nothing existing changes shape: `desk_bookings`, `staff_block`, `mark_no_show(p_booking)` keep their signatures
+(`mark_no_show` now also refuses `arrived`). New calls:
+
+| Call | Rank | Contract | Tests |
+|---|---|---|---|
+| `club_hours_week(p_club)` | anyone who can see the club (anon too) | rows `{isodow 1–7, open_min, close_min, source}`; `source` `week` (a schedule) or `club` (the single pair, every day). Minutes after local midnight; `close_min` 1440 = 24:00. Several rows per weekday possible; a weekday with no row is closed | `desk.sh` H13, H14 |
+| `club_hours_on(p_club, p_from, p_to)` | same | per date (≤ 62 days): `{on_date, open_min, close_min, source date|week|club, note}`; a closed date is ONE row with `open_min` null. **Availability must use this**: the old single pair (`clubs.open_time/close_time`) is now only the envelope | H8, H13 |
+| `club_set_hours(p_club, p_weekly jsonb, p_dates jsonb, p_dry_run, p_ack_bookings)` | manager+ | see the draft's comment for the JSON. Dry run → the future bookings the change would leave outside the hours (`{booking_id, court_name, start_at, end_at, status, name, verdict}`), nothing kept. Real → refused `bookings_outside_new_hours` unless `p_ack_bookings` equals that number; bookings are never changed. Errors: `bad_hours`, `bad_time`, `hours_overlap`, `date_in_past`, `date_too_far`, `too_many`, `forbidden` | H2–H11 |
+| `club_bookings_outside_hours_list(p_club)` | 1+ | the kept bookings now outside the hours (flag them; call the player) | H6 |
+| `staff_block_series(p_club, p_courts[], p_isodow, p_start "HH:MM", p_end, p_from, p_until, p_reason, p_dry_run)` | manager+ | rows `{on_date, court_id, start_at, end_at, outcome, booking_id, series_id}`; outcome `ok`/`created`/`past`/`booking`/`block`/`outside_opening_hours`/`not_on_grid`/`bad_duration`. Real call: all or nothing, `series_conflicts` if anything is in the way (≤ 26 weeks, ≤ 20 courts) | S1–S5 |
+| `staff_end_block_series(p_series, p_from)` | manager+ | removes the series' future blocks from that date; returns how many | S6 |
+| `mark_arrived(p_booking)` → timestamptz | 1+ | today's confirmed booking; idempotent (first time kept). Errors `is_no_show`, `not_confirmed`, `not_today` | C1–C5 |
+| `undo_arrived(p_booking)`, `undo_no_show(p_booking)` | 1+ | undo; no-show undo within `club090.no_show_undo_hours` (24): `too_late_to_undo`, `not_no_show` | C3, C4 |
+| `desk_marks(p_club, p_from, p_to)` | 1+ | `{booking_id, arrived_at, no_show_at, no_show_undo_until}` for bookings with a mark (≤ 8 days) | (portal) |
+| `desk_day_version(p_club, p_from, p_to)` → text | 1+ | a fingerprint (md5) of the range's bookings, holds, blocks, marks and the latest money entry. Poll every few seconds while visible; re-read only when it changes. A hint: keep the periodic re-read | R1, R2 |
+
+`club_find_bookings` (0142) now pages: `(p_club, p_search, p_limit 30 ≤ 100, p_offset 0, p_from date, p_to date)`, every row
+carrying `total_matches`; show "x–y of total" and page on. Errors added: `bad_range`, `bad_offset` (`test.sh` F6–F9).

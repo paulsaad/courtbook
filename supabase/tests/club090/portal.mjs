@@ -205,6 +205,23 @@ try {
     const t = await as("reception", 1440, 900); await go(t.page, "/staff/tripoli-tennis/bookings?q=findme&all=1");
     ok("F6 another club's desk finds nothing of Cedars' (the member of Tripoli is not Cedars' receptionist)", (await t.page.locator("text=Zz Findme Karam").count()) === 0);
     await t.ctx.close();
+    // F7: never silently partial. 55 matches: page 1 says 1–50 of 55 and links the next 5; page 2 shows them
+    sql(`insert into bookings (club_id, court_id, guest_name, start_at, end_at, status, source, created_by, price_usd, fee_usd)
+         select k.club_id, k.id, 'Zz Pager ' || n, st, st + interval '1 hour', 'confirmed', 'staff', '${U.reception}', 30, 0
+           from (select id, club_id from courts where club_id = (select id from clubs where slug = 'cedars') order by sort limit 1) k,
+                generate_series(1, 55) n, lateral (select (((now() at time zone 'Asia/Beirut')::date + 20 + n) + time '07:00') at time zone 'Asia/Beirut' st) s`);
+    const pg = await as("reception", 1440, 900); await go(pg.page, "/staff/cedars/bookings?q=zz+pager&all=1");
+    const c1 = await pg.page.getByTestId("find-count").innerText();
+    const next = pg.page.getByRole("navigation", { name: "Pages of results" }).getByRole("link", { name: "Next 5" });
+    ok("F7 55 matches: page 1 says 1–50 of 55 and offers the next 5 (nothing hidden)", /1–50 of 55/.test(c1) && (await next.count()) === 1 && (await pg.page.locator("section[aria-label] li").count()) === 50, c1);
+    await next.click(); await pg.page.waitForURL(/page=2/, { timeout: 15000 }).catch(() => {}); await pg.page.waitForLoadState("networkidle");
+    const c2 = await pg.page.getByTestId("find-count").innerText();
+    ok("F8 page 2: 51–55 of 55, the last five, and Previous", /51–55 of 55/.test(c2) && (await pg.page.locator("section[aria-label] li").count()) === 5
+       && (await pg.page.getByRole("link", { name: "Previous 50" }).count()) === 1, c2);
+    await go(pg.page, `/staff/cedars/bookings?q=zz+pager&all=1&from=${sql(`select ((now() at time zone 'Asia/Beirut')::date + 21)::text`)}&to=${sql(`select ((now() at time zone 'Asia/Beirut')::date + 23)::text`)}`);
+    ok("F9 a date range narrows it: 1–3 of 3", /1–3 of 3/.test(await pg.page.getByTestId("find-count").innerText()));
+    await pg.ctx.close();
+    sql(`delete from bookings where guest_name like 'Zz Pager %'`);
     sql(`delete from bookings where id in ('f1d00000-0000-4000-8000-000000000001', 'f1d00000-0000-4000-8000-000000000002')`);
   }
 

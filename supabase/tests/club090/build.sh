@@ -15,10 +15,10 @@ for f in supabase/migrations/*.sql; do q -d $DB -1 -f "$f" >/dev/null 2>&1 || { 
 q -d $DB -f supabase/seed.sql >/dev/null 2>&1
 q -d $DB -c "update clubs set payment_mode = 'at_desk' where slug = 'batroun'" >/dev/null   # as staging
 # DRAFTS=0140 stops after the roles draft (cancel_cause.sh puts 0.8.0-era rows in, then applies 0141 itself)
-DRAFT_LIST="supabase/drafts/0140_club_roles.sql supabase/drafts/0141_club_money.sql supabase/drafts/0142_club_portal_reads.sql"
+DRAFT_LIST="supabase/drafts/0140_club_roles.sql supabase/drafts/0141_club_money.sql supabase/drafts/0142_club_portal_reads.sql supabase/drafts/0143_club_desk.sql"
 [ "${DRAFTS:-all}" = 0140 ] && DRAFT_LIST="supabase/drafts/0140_club_roles.sql"
 for f in $DRAFT_LIST; do
   q -d $DB -1 -f "$f" >/dev/null 2>&1 || { echo "draft failed: $f"; q -d $DB -1 -f "$f" 2>&1 | grep -m3 ERROR; exit 1; }
 done
 if [ "${FIXTURE:-1}" = 1 ]; then q -d $DB -f supabase/tests/club090/fixture.sql > /tmp/club090-fixture.log 2>&1 || { grep -m3 ERROR /tmp/club090-fixture.log; exit 1; }; fi
-echo "built $DB: 0001–0135, seed, drafts 0140–0142${FIXTURE:+}, fixture: $($PSQL -X -At -d $DB -c "select count(*) from bookings where club_id::text like 'c9000000-%'") bookings"
+echo "built $DB: 0001–0135, seed, drafts 0140–0143${FIXTURE:+}, fixture: $($PSQL -X -At -d $DB -c "select count(*) from bookings where club_id::text like 'c9000000-%'") bookings"

@@ -15,6 +15,11 @@ is one line to change. None of this reaches staging or live until you approve it
 | D-P1 | Receptionists see customer phone numbers (Customers, Money) | Yes (they call no-shows) | Managers and owners only |
 | D-M1 | Managers see money for yesterday and today only; owners 93 days | Yes | Managers see the full period |
 | RM11 | An owner's **cash** refund: is it paid from a reception drawer? (review 10 Dec) | Open. Draft value `outside_drawers` = the behaviour before the review: no drawer changes; if the cash does leave a drawer, that drawer closes short and needs a note | `drawer`: the owner names the open drawer the cash leaves; that drawer's expected total goes down and it closes even. Setting `club090.cash_refund_source`; both tested (money_races S3) |
+| D-H1 | Opening hours (draft 0143, 10 Dec): a weekly schedule with several intervals a day and date exceptions (holidays, special days), opt-in per club; a club without one keeps its single open/close pair | Yes | Single pair only (today); drop section A of 0143 |
+| D-H2 | An hours change or closure that would leave future bookings outside the hours | Allowed only when the manager confirms the exact number shown (the bookings are listed); they are **kept** as they are, still payable and cancellable, and flagged for the desk to call | Refuse any such change until those bookings are moved or cancelled by hand |
+| D-H3 | Who sets hours, closures and recurring blocks | Manager and owner (single blocks stay with every desk role, as today) | Owner only |
+| D-N1 | Undoing a no-show (the player came late, or a wrong tap) | Any desk role, within 24 h of marking it (`club090.no_show_undo_hours`) | Manager and owner only |
+| D-C1 | Check-in ("Arrived") | Any desk role, on the day; an arrived booking cannot be a no-show | No check-in state (today) |
 
 RM1–RM4, RM8, RM10 are unchanged from PR #287 (USD only, no conversion, partial payments, no overpayment, refunds by
 the owner, a price change moves the amount owed).

@@ -78,6 +78,18 @@ expect "F2 phone digits (3+), whatever the spacing: the walk-in's phone and the 
   "$(as $REC "select count(*) from club_find_bookings('$X', '555123')") $(as $REC "select string_agg(status, ',' order by status) from club_find_bookings('$X', '0100006')")" "1 cancelled,no_show"
 expect "F3 too short (1 letter, 2 digits): refused, nothing read" "$(as $REC "select count(*) from club_find_bookings('$X', 'g')") $(as $REC "select count(*) from club_find_bookings('$X', '55')")" "ERR search_too_short ERR search_too_short"
 expect "F4 % and _ are letters, not patterns" "$(as $REC "select count(*) from club_find_bookings('$X', '%%')") $(as $REC "select count(*) from club_find_bookings('$X', 'Guest_One')")" "0 0"
+q "insert into bookings (id, club_id, court_id, guest_name, guest_phone, start_at, end_at, status, source, created_by, price_usd, fee_usd)
+   select ('eeeeeeee-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, '$X', '$XA', 'Pager ' || n, null,
+          ((($D + 10 + n) + time '09:00') at time zone 'Asia/Beirut'), ((($D + 10 + n) + time '10:00') at time zone 'Asia/Beirut'), 'confirmed', 'staff', '$REC', 10, 0
+     from generate_series(1, 7) n" >/dev/null
+expect "F6 never silently partial: every row carries the total (7), pages of 3 at offsets 0, 3, 6 give 3+3+1 different bookings, soonest first" \
+  "$(as $REC "select string_agg(distinct total_matches::text, ',') || ' ' || count(*) || ' ' || count(distinct booking_id) || ' ' || bool_and(true) from (select * from club_find_bookings('$X', 'pager', 3, 0) union all select * from club_find_bookings('$X', 'pager', 3, 3) union all select * from club_find_bookings('$X', 'pager', 3, 6)) t") $(as $REC "select string_agg(name, ',') from club_find_bookings('$X', 'pager', 3, 0)")" \
+  "7 7 7 true Pager 1,Pager 2,Pager 3"
+expect "F7 date filter (from day +12 to day +14): only those three, total 3; past the end: no rows" \
+  "$(as $REC "select string_agg(name || ':' || total_matches, ',') from club_find_bookings('$X', 'pager', 30, 0, ($D + 12), ($D + 14))") $(as $REC "select count(*) from club_find_bookings('$X', 'pager', 3, 9)")" "Pager 2:3,Pager 3:3,Pager 4:3 0"
+expect "F8 a range that ends before it starts, or a negative offset: refused" \
+  "$(as $REC "select count(*) from club_find_bookings('$X', 'pager', 30, 0, ($D + 14), ($D + 12))") $(as $REC "select count(*) from club_find_bookings('$X', 'pager', 30, -1)")" "ERR bad_range ERR bad_offset"
+expect "F9 the limit is capped at 100 and the total still counts everything (here 7)" "$(as $REC "select count(*) || ' ' || max(total_matches) from club_find_bookings('$X', 'pager', 5000)")" "7 7"
 expect "F5 a player, another club's staff and anon cannot search this club" \
   "$(as $PLY "select count(*) from club_find_bookings('$X', 'guest')") $(as $MAN "select count(*) from club_find_bookings('$X', 'guest')") $(anon "select count(*) from club_find_bookings('$X', 'guest')")" "ERR forbidden ERR forbidden ERR permission denied for function club_find_bookings"
 

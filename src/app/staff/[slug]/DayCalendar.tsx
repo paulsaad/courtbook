@@ -10,7 +10,7 @@ import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/client";
 import { bookingDate, clubLocalToUtc, dayBounds, hhmm, moveTarget, nextDayStart, nowMs, shiftDate, slotTimes, todayIn, toMin, weekStart } from "@/lib/time";
 import { explainBookingError } from "@/lib/report";
-import { deskBookingErrorText } from "@/lib/deskErrors";
+import { deskBookingErrorText, deskMarkErrorText } from "@/lib/deskErrors";
 import { blockErrorText, friendlyError, settlement, SETTLEMENT_TEXT, type Block, type Booking, type Club, type Court } from "@/lib/types";
 import { blockEndOptions, blockStartOptions, bookingSlotOptions, minToHhmm, pickSlots, type Busy } from "./durations";
 import { DESKTOP_QUERY, useDialog, useIsDesktop } from "@/components/useDialog";
@@ -84,6 +84,11 @@ async function withContacts(
   // the payment of each app booking (a failed read leaves it unknown, never "paid")
   return paymentsByBooking(supabase as never, out);
 }
+
+/** R2: how often the workspace desk asks whether anything changed (desk_day_version, draft 0143). */
+export const LIVE_POLL_MS = 3000;
+/** R4: a booking's desk marks (desk_marks, draft 0143) */
+export type Mark = { booking_id: string; arrived_at: string | null; no_show_at: string | null; no_show_undo_until: string | null };
 
 export default function DayCalendar({ club, courts: allCourts, bookings: initialBookings, blocks: initialBlocks, date, view, sport, court: courtParam, loadFailed, sportNames, explicit = false, focusTime = null, staffId = "", inWorkspace = false }: Props) {
   // multi-sport clubs get a sport filter; single-sport clubs never see it
@@ -311,6 +316,44 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
     document.addEventListener("visibilitychange", onVisible);
     return () => { alive = false; clearInterval(id); document.removeEventListener("visibilitychange", onVisible); };
   }, [view, isDesktop, isToday, club.id, reload]);
+
+  // R2 (0.9.0 workspace): live across devices. Every 3 s while the page is visible, a one-row fingerprint of what this
+  // view shows (bookings, holds, blocks, arrivals, the latest money entry); when another desk or a player changes
+  // anything, the same quiet re-read as the 60-second refresh runs at once. A hint only: the database still decides
+  // every action, and the 60-second refresh above stays as the fallback (also when this read fails).
+  const seenVersion = useRef<string | null>(null);
+  // R4 (0.9.0 workspace): arrivals and no-shows of the day, beside 0.8.0's desk_bookings (unchanged); re-read with the rows
+  const [marks, setMarks] = useState<Map<string, Mark>>(() => new Map());
+  useEffect(() => {
+    if (!inWorkspace) return;
+    let alive = true;
+    const { dayStart, dayEnd } = dayBounds(date, club.timezone);
+    void (async () => {
+      const { data, error } = await createClient().rpc("desk_marks", { p_club: club.id, p_from: dayStart, p_to: dayEnd });
+      if (alive && !error && Array.isArray(data)) setMarks(new Map((data as Mark[]).map((m) => [m.booking_id, m])));
+    })();
+    return () => { alive = false; };
+  }, [inWorkspace, club.id, club.timezone, date, bookings]);
+  useEffect(() => {
+    if (!inWorkspace) return;
+    let alive = true;
+    seenVersion.current = null;
+    const from = view === "week" ? dayBounds(wkStart, club.timezone).dayStart : dayBounds(date, club.timezone).dayStart;
+    const to = view === "week" ? nextDayStart(shiftDate(wkStart, 6), club.timezone).toISOString() : dayBounds(date, club.timezone).dayEnd;
+    const poll = async () => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const { data, error } = await createClient().rpc("desk_day_version", { p_club: club.id, p_from: from, p_to: to });
+      if (!alive || error || typeof data !== "string") return;
+      const changed = seenVersion.current !== null && seenVersion.current !== data;
+      seenVersion.current = data;
+      if (!changed) return;
+      if (viewRef.current === "week") { weekQuiet.current = true; setRefresh((n) => n + 1); }
+      else await reload(true);
+    };
+    void poll();
+    const id = setInterval(poll, LIVE_POLL_MS);
+    return () => { alive = false; clearInterval(id); };
+  }, [inWorkspace, club.id, club.timezone, date, view, wkStart, reload]);
 
   // week view: one query for the whole week, keyed so a stale answer can never be shown
   useEffect(() => {
@@ -770,7 +813,13 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                 onCancel={(clubCaused) => run(() => createClient().rpc("club_cancel_booking", { p_booking: sheet.booking.id, p_club_caused: clubCaused }),
                   deskBookingErrorText, { find: (db) => landed.status(db, sheet.booking.id, "cancelled"), shows: "this booking as cancelled" })}
                 onNoShow={() => run(() => createClient().rpc("mark_no_show", { p_booking: sheet.booking.id }),
-                  undefined, { find: (db) => landed.status(db, sheet.booking.id, "no_show"), shows: "this booking as a no-show" })}
+                  deskMarkErrorText, { find: (db) => landed.status(db, sheet.booking.id, "no_show"), shows: "this booking as a no-show" })}
+                desk={inWorkspace ? {
+                  mark: marks.get(sheet.booking.id) ?? null,
+                  onArrived: () => run(() => createClient().rpc("mark_arrived", { p_booking: sheet.booking.id }), deskMarkErrorText),
+                  onUndoArrived: () => run(() => createClient().rpc("undo_arrived", { p_booking: sheet.booking.id }), deskMarkErrorText),
+                  onUndoNoShow: () => run(() => createClient().rpc("undo_no_show", { p_booking: sheet.booking.id }), deskMarkErrorText),
+                } : undefined}
               />
             )}
 
@@ -1055,13 +1104,14 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
                     const pending = b.status === "pending";
                     const who = b.guest_name ?? b.player_name ?? "Player";
                     const phone = b.contact_phone ?? b.guest_phone;
+                    const arrived = marks.get(b.id)?.arrived_at ?? null;
                     return (
                       <button key={id} {...common}
                         onClick={() => { if (openSheet({ kind: "booking", booking: b })) returnTo.current = { kind: "cell", courtId: c.id, row: it.row }; }}
-                        aria-label={`${pending ? "Paying…" : who}, ${range}, ${pending ? "being paid" : app ? "app booking" : "desk booking"}${phone ? `, ${phone}` : ""}${pending ? `, ${who}` : ""}, ${c.name}`}
+                        aria-label={`${pending ? "Paying…" : who}, ${range}, ${pending ? "being paid" : app ? "app booking" : "desk booking"}${phone ? `, ${phone}` : ""}${pending ? `, ${who}` : ""}${arrived ? ", arrived" : ""}, ${c.name}`}
                         aria-current={sheet?.kind === "booking" && sheet.booking.id === b.id ? "true" : undefined}
                         className={`absolute inset-x-1 overflow-hidden rounded-md border-l-4 px-2 py-1 text-left text-xs focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-turf lg:text-sm ${sheet?.kind === "booking" && sheet.booking.id === b.id ? "ring-2 ring-ink" : foundIds.has(b.id) ? "ring-2 ring-turf" : ""} ${pending ? "border-dashed border-turf bg-white" : app ? "border-turf bg-turf-soft" : "border-sand bg-sand-soft"}`}>
-                        <div className="truncate text-sm font-medium lg:text-[15px]">{pending ? "Paying…" : who}</div>{" "}
+                        <div className="truncate text-sm font-medium lg:text-[15px]">{arrived && <span aria-hidden="true" className="mr-1 font-bold text-turf" title="Arrived">✓</span>}{pending ? "Paying…" : who}</div>{" "}
                         <div className="text-muted">{range}<span className="hidden lg:inline"> · {pending ? "being paid" : app ? "app booking" : "desk booking"}</span></div>
                         {phone && <div className="hidden truncate text-muted lg:block">{phone}</div>}
                       </button>
@@ -1999,11 +2049,18 @@ export function AddSheet({ club, court, time, busy, defaultMinutes, onSave, onDi
   );
 }
 
-function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel, onNoShow }: {
+/** the booking starts today, in the club's time zone */
+function startsToday(b: Booking, club: Club): boolean {
+  return bookingDate(b.start_at, club.timezone) === todayIn(club.timezone);
+}
+
+function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel, onNoShow, desk }: {
   club: Club; courts: Court[]; booking: Booking; times: string[]; busy: boolean;
   onMove: (courtId: string, time: string, slots: number, price: number) => void;
   onCancel: (clubCaused: boolean) => void;
   onNoShow: () => void;
+  /** R4 (0.9.0 workspace): check-in and undoing a no-show */
+  desk?: { mark: Mark | null; onArrived: () => void; onUndoArrived: () => void; onUndoNoShow: () => void };
 }) {
   const [mode, setMode] = useState<"view" | "move" | "cancel">("view");
   const [courtId, setCourtId] = useState(b.court_id!);
@@ -2012,6 +2069,7 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
   const [wish, setWish] = useState(curSlots);
   const [clubCaused, setClubCaused] = useState(false);
   const [started] = useState(() => new Date(b.start_at).getTime() <= Date.now());
+  const [openedAt] = useState(() => Date.now());
   const court = courts.find((c) => c.id === b.court_id);
   const closeMin = closeMinutes(club);
   // the club's minimum to maximum, plus the booking's current length (always allowed to keep)
@@ -2046,8 +2104,17 @@ function BookingSheet({ club, courts, booking: b, times, busy, onMove, onCancel,
 
       {mode === "view" && (
         <>
+          {desk && b.status === "confirmed" && startsToday(b, club) && (desk.mark?.arrived_at
+            ? <p className="flex items-center gap-2 text-sm"><span className="font-semibold text-turf">✓ Arrived {hhmm(desk.mark.arrived_at, club.timezone)}</span>
+                <button disabled={busy} onClick={desk.onUndoArrived} className="min-h-11 text-sm text-muted underline">Undo</button></p>
+            : <button disabled={busy} onClick={desk.onArrived} className={primary}>Arrived</button>)}
+          {desk && b.status === "no_show" && (
+            <p className="flex items-center gap-2 text-sm"><span className="font-semibold">No-show</span>
+              {desk.mark?.no_show_undo_until && Date.parse(desk.mark.no_show_undo_until) > openedAt
+                && <button disabled={busy} onClick={desk.onUndoNoShow} className="min-h-11 text-sm text-turf underline">Undo no-show (they came)</button>}</p>
+          )}
           <button disabled={busy} onClick={() => setMode("move")} className={secondary}>Move</button>
-          {started && <button disabled={busy} onClick={onNoShow} className={secondary}>Mark no-show</button>}
+          {started && !(desk?.mark?.arrived_at) && <button disabled={busy} onClick={onNoShow} className={secondary}>Mark no-show</button>}
           <button disabled={busy} onClick={() => setMode("cancel")} className={secondaryDanger}>Cancel booking</button>
         </>
       )}

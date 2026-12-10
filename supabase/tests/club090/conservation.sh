@@ -5,7 +5,7 @@
 #   SEEDS="7 424242" OPS=300 bash supabase/tests/club090/conservation.sh
 # Mutation controls (each must FAIL; the drafts are changed only in the scratch copy):
 #   MUTATION=seen     the payment ignores what the screen showed (the 4-argument behaviour)  → C8
-#   MUTATION=cutoff   a cancellation's debt recomputed from the club's current cut-off (before S2b) → C10 or C7
+#   MUTATION=cutoff   a cancellation's debt recomputed from the club's current cut-off (before S2b) → C10, every run (part D)
 #   MUTATION=drawer   a drawer's expected total ignores cash refunds taken from it            → C4
 set -u
 cd "$(dirname "$0")/../../.."

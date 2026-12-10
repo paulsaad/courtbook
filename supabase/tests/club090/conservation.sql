@@ -54,7 +54,7 @@ insert into auth.users (id, phone, email) select pg_temp.u(n), null, 'cons' || n
 update profiles set name = 'zz cons ' || right(id::text, 1), rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app'
  where id::text like 'e7c90000-%';
 insert into clubs (name, slug, timezone, slot_minutes, open_time, close_time, min_booking_minutes, max_booking_minutes, booking_window_days, cancel_cutoff_hours, payment_mode, active, is_demo)
-  select 'Conservation Club 090', 'zz-cons-090', timezone, 30, '07:00', '23:00', 60, 120, 30, 6, 'at_desk', true, true from clubs where slug = 'batroun';
+  select 'Conservation Club 090', 'zz-cons-090', timezone, 30, '00:00', '23:59', 60, 120, 30, 6, 'at_desk', true, true from clubs where slug = 'batroun';
 -- 1 owner, 2 manager, 3 and 4 receptionists
 insert into club_staff (club_id, profile_id, role) values (pg_temp.club(), pg_temp.u(1), 'owner'), (pg_temp.club(), pg_temp.u(2), 'manager'),
   (pg_temp.club(), pg_temp.u(3), 'receptionist'), (pg_temp.club(), pg_temp.u(4), 'receptionist');
@@ -133,6 +133,41 @@ begin
   update cons_seen set n = (select count(*) from club_ledger where club_id = pg_temp.club()),
                        h = (select md5(coalesce(string_agg(l::text, '|' order by id), '')) from (select * from club_ledger where club_id = pg_temp.club() order by id) l);
 end $f$;
+
+-- D (deterministic, every seed): one LATE and one EARLY player cancellation with money on them, then the club moves its
+-- cut-off both ways. Whatever the random part does, every run contains a cancellation whose debt a cut-off change
+-- would flip if it were recomputed (the cancellation-policy mutation must always be caught).
+do $$
+declare late uuid; early uuid; k uuid; t timestamptz; res text; m record;
+begin
+  select id into k from courts where club_id = pg_temp.club() order by sort limit 1;
+  -- late: starts in 3 to 3.5 hours (inside the 6-hour cut-off); early: five days ahead
+  t := date_trunc('hour', now()) + interval '3 hours' + case when extract(minute from now()) >= 30 then interval '1 hour' else interval '30 minutes' end;
+  late := pg_temp.as(3, format('select booking_id::text from staff_book_req(%L, %L, %L, %L, %L, null, gen_random_uuid())', pg_temp.club(), k, t, t + interval '1 hour', 'zz late canceller'))::uuid;
+  t := (((now() at time zone 'Asia/Beirut')::date + 5) + time '10:00') at time zone 'Asia/Beirut';
+  early := pg_temp.as(3, format('select booking_id::text from staff_book_req(%L, %L, %L, %L, %L, null, gen_random_uuid())', pg_temp.club(), k, t, t + interval '1 hour', 'zz early canceller'))::uuid;
+  insert into cons_log (step, op, who, result) values (0, 'book', 3, 'booked'), (0, 'book', 3, 'booked');
+  for b in 1 .. 2 loop
+    res := pg_temp.as(3, format('select entry_id::text from record_reception_payment(%L, 500, ''cash'', gen_random_uuid(), %s, %s)',
+                                case b when 1 then late else early end, (select outstanding_cents from booking_money(case b when 1 then late else early end)),
+                                pg_temp.rev(case b when 1 then late else early end)));
+    insert into cons_log values (0, 'pay', 3, res, res not like 'ERR%');
+  end loop;
+  res := pg_temp.as(3, format('select club_cancel_booking(%L, false)::text', late));
+  res := res || ' ' || pg_temp.as(3, format('select club_cancel_booking(%L, false)::text', early));
+  insert into cons_log values (0, 'cancel', 3, res, false);
+  insert into cons_fail select 0, 'D1', format('late player cancellation: cancel_owes %s, owes %s, outstanding %s (%s)', b.cancel_owes, x.owes, x.outstanding_cents, res)
+    from bookings b cross join lateral booking_money(b.id) x where b.id = late and not (b.cancel_owes and x.owes and x.outstanding_cents > 0);
+  insert into cons_fail select 0, 'D1', format('early player cancellation: cancel_owes %s, owes %s, refund due %s (%s)', b.cancel_owes, x.owes, x.refund_due_cents, res)
+    from bookings b cross join lateral booking_money(b.id) x where b.id = early and not (not b.cancel_owes and not x.owes and x.refund_due_cents = 500);
+  perform pg_temp.check_all(0);                                     -- C10 records both decisions
+  update clubs set cancel_cutoff_hours = 0 where id = pg_temp.club();   -- the late one would no longer be late
+  perform pg_temp.check_all(0);
+  update clubs set cancel_cutoff_hours = 200 where id = pg_temp.club(); -- the early one would now be late
+  perform pg_temp.check_all(0);
+  update clubs set cancel_cutoff_hours = 6 where id = pg_temp.club();
+  if (select count(*) from cons_cancel where booking_id in (late, early)) <> 2 then insert into cons_fail values (0, 'D1', 'the two cancellations were not recorded'); end if;
+end $$;
 
 do $$
 declare i int; r float; who int; b uuid; k uuid; t timestamptz; m record; e record; p record; sc record; res text; amt bigint;

@@ -56,7 +56,7 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
-import DayCalendar, { AddSheet } from "./DayCalendar";
+import DayCalendar, { AddSheet, LIVE_POLL_MS } from "./DayCalendar";
 // these tests describe a desk on a database WITHOUT request ids (before 0128): only a deployment configured for it
 // (NEXT_PUBLIC_DESK_LEGACY_BOOKING=1) may book through the old call; without the flag it refuses (walkInRequest.test.ts)
 process.env.NEXT_PUBLIC_DESK_LEGACY_BOOKING = "1";
@@ -1873,5 +1873,44 @@ describe("Close all courts: the range shown is the range sent", () => {
     expect(selectBy("To").value).toBe("21:00");
     await act(async () => { screen.getByRole("button", { name: "Close courts" }).click(); });
     await waitFor(() => expect(calls.find((c) => c.fn === "close_club")?.args).toMatchObject({ p_start: z("17:00"), p_end: z("21:00") }));
+  });
+});
+
+describe("R2 live desk (0.9.0 workspace): another device's change appears within seconds", () => {
+  afterEach(() => { rpcImpl = async () => ({ data: [], error: null }); });
+  it("re-reads the day as soon as the fingerprint changes, and never while it stays the same", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let version = "v1"; let polls = 0; let reads = 0;
+    rpcImpl = async (fn) => { if (fn === "desk_day_version") { polls++; return { data: version, error: null }; } return { data: [], error: null }; };
+    handler = async (q) => { if (q.filters.rpc === "desk_bookings") reads++; return ok([]); };
+    view({ inWorkspace: true, date: "2026-11-12" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    const before = reads;
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 3); });     // same fingerprint: no re-read
+    expect(reads).toBe(before);
+    expect(polls).toBeGreaterThanOrEqual(3);
+    version = "v2";                                                                          // a player books on another device
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS); });
+    expect(reads).toBe(before + 1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 2); });     // settled again
+    expect(reads).toBe(before + 1);
+  });
+  it("a failed fingerprint read changes nothing (the 60-second refresh stays the fallback)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let reads = 0;
+    rpcImpl = async (fn) => (fn === "desk_day_version" ? { data: null, error: { message: "boom" } } : { data: [], error: null });
+    handler = async (q) => { if (q.filters.rpc === "desk_bookings") reads++; return ok([]); };
+    view({ inWorkspace: true, date: "2026-11-12" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 4); });
+    expect(reads).toBe(0);
+    expect(screen.queryByText(/Couldn't load the latest/)).toBeNull();
+  });
+  it("is not asked outside the workspace (the 0.8.0 desk keeps its 60-second refresh only)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let polls = 0;
+    rpcImpl = async (fn) => { if (fn === "desk_day_version") polls++; return { data: [], error: null }; };
+    view({ date: "2026-11-12" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(LIVE_POLL_MS * 3); });
+    expect(polls).toBe(0);
   });
 });
