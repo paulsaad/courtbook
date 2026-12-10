@@ -85,8 +85,8 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 10 | 0132 | `apply 0132 payment state on staging` | `b080_0132_*` | OK — **DONE 9 Dec** (#338) | `0132_down` (website kept; safe at any time) |
 | 11 | 0133 | `apply 0133 legacy booking expand on staging` | `b080_0133_*` | OK; the door stays **open** — **DONE 9 Dec** (#339) | `0133_down` (only while no real club takes online fees; none can while the door is open) |
 | 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK — **DONE 9 Dec** (#340) | `0134_down` (restores both definitions and the grants) |
-| 13 | 0135 | `apply 0135 push token possession on staging` — **APPLIED 9 Dec** (#341); final verification outstanding (row 14) | `b080_0135_*`, then api, smoke, cancel in the same run | OK, including **push-off verification** (below) | `0135_down` |
-| 14 | Push-off verification (read-only) | none (read-only query by Main) | `b080_0135_postcheck.sql` lines | `push_delivery = off`; owner-only guard; `claim_push_work` gated; register and confirm refuse `push_disabled`, forget open; ledger closed to every client role | — |
+| 13 | 0135 | `apply 0135 push token possession on staging` — **APPLIED 9 Dec** (#341); verified in row 14 (**DONE 10 Dec**, #345) | `b080_0135_*`, then api, smoke, cancel in the same run | OK, including **push-off verification** (below) | `0135_down` |
+| 14 | Push-off verification and post-0135 checks (read-only for the database; throwaway fixtures only) | none (`verify`, `check`, `m86_worker_check`) | `b080_0135_postcheck.sql` lines; R14a–R14d | `push_delivery = off`; owner-only guard; `claim_push_work` gated; register and confirm refuse `push_disabled`, forget open; ledger closed to every client role; api 54, smoke 58 (S4 included), cancel 30, all clean-ups — **DONE 10 Dec** (#342–#345) | — |
 | 15 | Candidate 8 installed on the Galaxy A17 and iPhone 11 | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
 | 16 | **Basic check of candidate 8, doors still OPEN** (Paul, `paul.tester@courtbook.test`, demo club at the desk) | — | B1–B7 below | all seven | stop before S1; the doors stay open |
 | 17 | S1: close the legacy doors (Paul, 8 Dec: only after row 16) | `close the legacy booking doors on staging` | `b080_switch_preflight/postcheck` | 0.7.x answers `update_required`; 0.8.0 and the website still book; walk-ins work; existing bookings readable and cancellable | reopening is a separate reviewed decision |
@@ -490,6 +490,15 @@ between 11:00 and 19:00 Beirut.
 - `m86_worker_check` #344, run `48407090212`: deletion worker active, heartbeat 8.8 minutes, gate open, nothing needs
   attention. **R14c done.**
 Remaining: R14a, the complete `verify` (api, smoke with S4, cancel) inside 11:00–19:00 Beirut.
+
+**Row 14 — DONE (10 Dec; verified independently by the reviewer and by Main from the run log).** R14a: `verify` #345,
+run `48518120996`, branch `int/pilot-26nov-staging` = `dd4b627c`, started 09:47 UTC (11:47 Beirut, inside the window),
+success: `STAGING API OK` (checks 54, failures 0), `STAGING SMOKE OK` (checks 58, failures 0, S4a–S4h all ok),
+`STAGING CANCEL OK` (checks 30, failures 0); every clean-up check (Z1 of api, smoke and cancel) ok; nothing applied or
+undone. With R14b (#343) and R14c (#344) above and R14d unchanged (doors `allowed`, push `off`, demo at the desk, no
+real club `fee_online`): **0.8.0 staging verification complete through 0135.** Next rows (15 onwards: candidate 8 on
+the devices, the basic check with the doors open, S1) each need their own authorization; candidate 8 stays frozen at
+`56c55b2f`. Nothing in production changed.
 
 **Follow-up F-UD1 (recorded, not authorized; before the production release):** correct the header comment of
 `supabase/rollback/0128_down.sql` ("roll the website back FIRST") to the M1-compatible recovery above. Comment only; the
