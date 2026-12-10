@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import * as SecureStore from "expo-secure-store";
 import { ChunkedSecureStore } from "../secureStorage";
+import type { RawKV } from "./durableStore";
 import { useSession } from "../session";
 import { supabase } from "../supabase";
 import { TEST_BUILD } from "../testBuild";
@@ -58,6 +60,16 @@ export const deskKV: KV & { keys(): Promise<string[]> } = Platform.OS === "web"
     async keys() { return JSON.parse((await ChunkedSecureStore.getItem(INDEX)) ?? "[]"); },
   };
 
+/**
+ * Unconfirmed desk payments (payments.ts, durableStore.ts): each value is one small key of the platform's secure
+ * store, so a damaged or missing part is SEEN (durableStore checks it), never mistaken for "nothing stored".
+ * Exceptions propagate: the payment code fails closed on them. Web (screenshots only): memory.
+ */
+const paymentMemory = new Map<string, string>();
+export const paymentKV: RawKV = Platform.OS === "web"
+  ? { async get(k) { return paymentMemory.get(k) ?? null; }, async set(k, v) { paymentMemory.set(k, v); }, async del(k) { paymentMemory.delete(k); } }
+  : { get: (k) => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v), del: (k) => SecureStore.deleteItemAsync(k) };
+
 let sampleSingleton: ReturnType<typeof sampleSource> | null = null;
 const server = serverSource(supabase as unknown as RpcClient);
 
@@ -82,6 +94,17 @@ export function DeskProvider({ children, forceSample = false }: { children: Reac
     }
     prev.current = account;
   }, [account, qc]);
+
+  // back from the background (another app, the phone locked): everything the desk shows may have changed at the club
+  // (other receptionists, the website, players). Re-read it all, memberships first, instead of showing old figures.
+  useEffect(() => {
+    let last = AppState.currentState;
+    const sub = AppState.addEventListener("change", (next) => {
+      if (/inactive|background/.test(String(last)) && next === "active") void qc.invalidateQueries({ queryKey: ["desk"] });
+      last = next;
+    });
+    return () => sub.remove();
+  }, [qc]);
 
   const q = useQuery({
     queryKey: ["desk", owner, source.origin, "memberships"],

@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { API_URL, API_DB, asUser } from "../../../supabase/tests/api/lib.mjs";
 import { serverSource } from "../../lib/desk/source.ts";
 import { checkPending, pendingFor, pendingPayments, recordPayment } from "../../lib/desk/payments.ts";
+import { drawerAfterUncertain } from "../../lib/desk/drawer.ts";
 
 const require = createRequire(import.meta.url);
 if (!/^http:\/\/127\.0\.0\.1:\d+/.test(API_URL) || API_DB !== "courtbook_api") { console.error(`refusing: ${API_URL} / ${API_DB} is not the local test API`); process.exit(2); }
@@ -90,7 +91,7 @@ ok("P1 four bookings that still owe today", !!b4, "fixture has too few owing boo
 
 // P2 cash with no drawer: refused, nothing pending
 const o2 = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash" }, randomUUID(), real(reception));
-ok("P2 cash with no open drawer: refused no_open_session, nothing pending", o2.kind === "refused" && o2.code === "no_open_session" && (await pendingPayments(kv, scope)).length === 0, o2);
+ok("P2 cash with no open drawer: refused no_open_session, nothing pending", o2.kind === "refused" && o2.code === "no_open_session" && (await pendingPayments(kv, scope)).list.length === 0, o2);
 const opened = await reception.openCash(CEDARS, 5000);
 ok("P3 open my drawer", opened.kind === "ok", errOf(opened));
 ok("P3b a second open: session_already_open", errOf(await reception.openCash(CEDARS, 0)).includes("session_already_open"));
@@ -104,7 +105,7 @@ const blocked = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 
 ok("P4c changed details while unresolved: blocked, nothing sent", blocked.kind === "blocked" && (await entries(id4)) === 1, blocked.kind);
 const restarted = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash" }, randomUUID(), real(reception));   // reopened sheet, new draft id
 ok("P4d app restarted, same payment again: replayed under the STORED id, still one row", restarted.kind === "recorded" && restarted.replayed && (await entries(id4)) === 1, restarted);
-ok("P4e resolved: nothing pending", (await pendingPayments(kv, scope)).length === 0);
+ok("P4e resolved: nothing pending", (await pendingPayments(kv, scope)).list.length === 0);
 
 // P4-CONTROL: the behaviour the review found (request id only in a React ref): after the app restarts, the sheet makes
 // a NEW id and sends again — the database then records the same money TWICE. This proves P4 can see the bug.
@@ -130,7 +131,7 @@ const a6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: 100, 
 const c6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: before6 - 100, method: "card" }, randomUUID(), real(reception));
 ok("P6a partial then the rest: outstanding falls to 0 (server's answer)", a6.kind === "recorded" && a6.outstanding_cents === before6 - 100 && c6.kind === "recorded" && c6.outstanding_cents === 0, [a6, c6]);
 const d6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: 1, method: "card" }, randomUUID(), real(reception));
-ok("P6b more than owed: refused, nothing pending", d6.kind === "refused" && d6.code === "more_than_owed" && (await pendingPayments(kv, scope)).length === 0, d6);
+ok("P6b more than owed: refused, nothing pending", d6.kind === "refused" && d6.code === "more_than_owed" && (await pendingPayments(kv, scope)).list.length === 0, d6);
 
 // P7 eight taps at once under one sheet id → one row
 const id7 = randomUUID();
@@ -140,7 +141,7 @@ ok("P7 eight simultaneous sends, one id: all recorded, ONE ledger row", many.eve
 // P8 the id belongs to its author: another account sending it gets request_conflict (scope keeps the app from doing so)
 const conflict = await asUser(MANAGER).rpc("record_reception_payment", { p_booking: b4.booking_id, p_amount_cents: 100, p_method: "card", p_request: id7 });
 ok("P8 another account resending the id: request_conflict, nothing added", conflict.error?.message?.includes("request_conflict") && (await entries(id7)) === 1, conflict.error);
-ok("P8b the manager's scope never sees the receptionist's pending payments", (await pendingPayments(kv, `${MANAGER}.${CEDARS}`)).length === 0);
+ok("P8b the manager's scope never sees the receptionist's pending payments", (await pendingPayments(kv, `${MANAGER}.${CEDARS}`)).list.length === 0);
 
 // P9 answer shape: RETURNS TABLE → PostgREST array
 const raw9 = await asUser(RECEPTION).rpc("record_reception_payment", { p_booking: b4.booking_id, p_amount_cents: 100, p_method: "card", p_request: id7 });
@@ -162,10 +163,32 @@ await q(`insert into club_staff (club_id, profile_id, role) values ($1, $2, 'rec
 const o11b = await checkPending(kv, scope, await pendingFor(kv, scope, b5.booking_id), real(reception));
 ok("P11b access back: the check replays, still one row", o11b.kind === "recorded" && o11b.replayed && (await entries(id11)) === 1, o11b);
 
+// P13 storage fails closed on the real flow: a phone whose record can't be read sends nothing
+{
+  const broken = { async get() { throw new Error("keystore unavailable"); }, async set() {}, async del() {} };
+  const [b6] = (await owing(100)).slice(-2);
+  const before = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
+  const o = await recordPayment(broken, scope, { booking: b6.booking_id, cents: 100, method: "card" }, randomUUID(), real(reception));
+  const after13 = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
+  ok("P13 unreadable payment records: 'storage', NOTHING sent to the database", o.kind === "storage" && after13[0].n === before[0].n, o);
+  const full = { m: new Map(), async get(k) { return this.m.get(k) ?? null; }, async set() { throw new Error("keystore full"); }, async del() { throw new Error("keystore full"); } };
+  const o2 = await recordPayment(full, scope, { booking: b6.booking_id, cents: 100, method: "card" }, randomUUID(), real(reception));
+  const after13b = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
+  ok("P13b record can't be written first: 'not_sent', NOTHING sent", o2.kind === "not_sent" && after13b[0].n === before[0].n, o2);
+}
+
 // P12 after every change the screen re-reads: club_money_day shows what the ledger holds
 const after = (await reception.moneyDay(CEDARS, today));
 const row12 = after.kind === "ok" ? after.value.find((x) => x.booking_id === b3.booking_id) : null;
 ok("P12 re-read after paying in full: paid = due, outstanding 0", row12 && row12.outstanding_cents === 0, row12);
+
+// D2b drawer opened but the answer lost: re-read says open (never "nothing changed"); a retry is refused already-open
+{
+  const lostOpen = await (async () => { await reception.openCash(CEDARS, 0).catch(() => null); return { kind: "error", message: "TypeError: Network request failed" }; })();
+  void lostOpen;
+  const now = await reception.cashSession(CEDARS);
+  ok("D2b after a lost answer to 'open', the re-read shows the drawer open", drawerAfterUncertain("open", now).ok === true && now.kind === "ok" && !!now.value, drawerAfterUncertain("open", now));
+}
 
 // D3 close the drawer: the server says the difference; a wrong count needs a note
 drawer = await reception.cashSession(CEDARS);

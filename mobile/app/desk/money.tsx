@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { requireClub } from "../../components/desk/RequireClub";
-import { Alert, Platform, RefreshControl, ScrollView, TextInput, View } from "react-native";
+import { RefreshControl, ScrollView, TextInput, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
@@ -9,10 +9,11 @@ import { Button } from "../../components/Button";
 import { Chip } from "../../components/Chip";
 import { Loading } from "../../components/StateView";
 import { Card, NotYet, SampleBanner, SectionTitle, Stat, StatusChip, usd } from "../../components/desk/ui";
-import { deskKey, deskKV, useDesk } from "../../lib/desk/context";
+import { deskKey, paymentKV, useDesk } from "../../lib/desk/context";
 import { offers } from "../../lib/desk/access";
 import { dayKey, timeIn } from "../../lib/desk/format";
-import { checkPending, parseCents, pendingPayments, recordPayment, type PaymentOutcome, type PendingPayment } from "../../lib/desk/payments";
+import { checkPending, clearDamagedRecords, parseCents, pendingPayments, recordPayment, type PaymentOutcome, type PendingPayment } from "../../lib/desk/payments";
+import { drawerAfterUncertain, isDecided } from "../../lib/desk/drawer";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import type { Read } from "../../lib/desk/source";
 import type { CashSession, Method, MoneyRow } from "../../lib/desk/types";
@@ -20,22 +21,20 @@ import { color, font, radius, space, TOUCH } from "../../lib/theme";
 
 /**
  * Money at the desk (Main's draft 0141/0142 contract, the same calls as the website's /staff/<slug>/money):
- *  - the day's bookings with what each owes, has paid and still owes (club_money_day) — the server's figures, never
- *    added up or worked out on the phone;
- *  - my cash drawer (my_cash_session, open_cash_session, close_cash_session: the server says the difference);
- *  - recording a cash or card payment for one booking (record_reception_payment), through lib/desk/payments.ts: the
- *    request id is made when the sheet opens, written to secure storage before it is sent, and an unconfirmed payment
- *    locks its booking until it is checked with the same id (so a lost answer can never become a second payment);
- *  - the day's totals for managers and owners (club_period_report for one club day, one row: nothing is summed here).
- * After every change the screen re-reads the server (Main's rule 3). Nothing here charges a card or starts an online
- * payment; online payments stay off.
+ *  - the day's bookings with what each owes, has paid and still owes (club_money_day): the server's figures;
+ *  - my cash drawer (my_cash_session, open_cash_session, close_cash_session; the server says the difference);
+ *  - taking a cash or card payment for one booking (record_reception_payment) through lib/desk/payments.ts;
+ *  - the day's totals for managers and owners (club_period_report for one club day: one row, nothing summed here).
+ *
+ * Recovery, shown once per payment: an unconfirmed payment appears in ONE place with ONE "Check": in the open payment
+ * sheet when that booking is open, otherwise in the "Not confirmed" list at the top. While this phone's payment
+ * records cannot be read with certainty, no payment can be taken here at all (fail closed).
+ *
+ * The lock is this phone's, for this account: other receptionists, phones and the website are held only by the
+ * database's own rules (one entry per request id; never more than owed).
  */
 const input = { minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 18, color: color.ink } as const;
-
-const ask = (title: string, body: string, yes: string, run: () => void) => {
-  if (Platform.OS === "web") { if (globalThis.confirm?.(`${title}\n\n${body}`) ?? true) run(); return; }
-  Alert.alert(title, body, [{ text: "Cancel", style: "cancel" }, { text: yes, onPress: run }]);
-};
+type Said = { ok: boolean; text: string } | null;
 
 function Money() {
   const d = useDesk();
@@ -46,12 +45,11 @@ function Money() {
   const params = useLocalSearchParams<{ booking?: string; day?: string }>();
   const [selected, setSelected] = useState<string | null>(params.booking ?? null);
   const today = dayKey(new Date(), tz);
-  // a booking of another day opens that club day's list (the server's day, in the club's time zone)
   const day = params.day && /^\d{4}-\d{2}-\d{2}$/.test(params.day) ? params.day : today;
-  const rows = useQuery({ queryKey: deskKey(d, "money", day), queryFn: () => d.source.moneyDay(club.club_id, day) });
+  const rows = useQuery({ queryKey: deskKey(d, "money", day), queryFn: () => d.source.moneyDay(club.club_id, day), refetchInterval: 30_000 });
   const drawer = useQuery({ queryKey: deskKey(d, "drawer"), queryFn: () => d.source.cashSession(club.club_id) });
   const totals = useQuery({ queryKey: deskKey(d, "period", today, today), enabled: offers(club.rank, "money_totals"), queryFn: () => d.source.period(club.club_id, today, today) });
-  const pend = useQuery({ queryKey: deskKey(d, "payments-pending"), queryFn: () => pendingPayments(deskKV, scope), gcTime: 0 });
+  const pend = useQuery({ queryKey: deskKey(d, "payments-pending"), queryFn: () => pendingPayments(paymentKV, scope), gcTime: 0, staleTime: 0 });
   const reread = () => { void qc.invalidateQueries({ queryKey: deskKey(d) }); void pend.refetch(); };
   const pull = usePullRefresh(() => [rows.refetch(), drawer.refetch(), totals.refetch(), pend.refetch()]);
   const refusal = [rows.data, drawer.data].find((r) => r?.kind === "error") as { message: string } | undefined;
@@ -59,27 +57,32 @@ function Money() {
 
   if (!offers(club.rank, "money_record")) return <View style={{ padding: space.lg }}><Text>Not available for your role.</Text></View>;
   const list = rows.data?.kind === "ok" ? rows.data.value : [];
-  const pending = pend.data ?? [];
+  const state = pend.data;
+  const blocked = !state || state.kind === "unreadable";          // not read yet, or not readable: take nothing
+  const pending = state?.kind === "ok" ? state.list : [];
   const row = selected ? list.find((r) => r.booking_id === selected) : undefined;
   const t = totals.data?.kind === "ok" ? totals.data.value[0] : undefined;
+  const elsewhere = pending.filter((p) => p.booking !== row?.booking_id);   // the open sheet shows its own
 
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-money"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
 
-      {pending.length > 0 ? (
+      {state?.kind === "unreadable" ? <Damaged reason={state.reason} scope={scope} onRetry={() => void pend.refetch()} onCleared={reread} /> : null}
+
+      {elsewhere.length > 0 ? (
         <Card style={{ backgroundColor: color.warnSoft, borderColor: color.warnInk }}>
-          <Text variant="strong" accessibilityRole="header" style={{ color: color.warnInk }}>{pending.length === 1 ? "1 payment not confirmed" : `${pending.length} payments not confirmed`}</Text>
-          <Text variant="secondary">The answer was lost, so it may or may not be recorded. Check it before taking another payment for that booking: checking sends the same payment again, and the server records it only once.</Text>
-          {pending.map((p) => <PendingLine key={p.id} p={p} row={list.find((r) => r.booking_id === p.booking)} tz={tz} scope={scope} onChanged={reread} />)}
+          <Text variant="strong" accessibilityRole="header" style={{ color: color.warnInk }}>Not confirmed ({elsewhere.length})</Text>
+          <Text variant="secondary">The answer was lost. Check sends the same payment again; it is recorded at most once.</Text>
+          {elsewhere.map((p) => <PendingLine key={p.id} p={p} row={list.find((r) => r.booking_id === p.booking)} tz={tz} scope={scope} onChanged={reread} />)}
         </Card>
       ) : null}
 
-      {row ? <PaySheet key={`${scope}|${row.booking_id}`} row={row} pending={pending.find((p) => p.booking === row.booking_id) ?? null} tz={tz} scope={scope} onClose={() => setSelected(null)} onChanged={reread} />
+      {row ? <PaySheet key={`${scope}|${row.booking_id}`} row={row} pending={pending.find((p) => p.booking === row.booking_id) ?? null} blocked={blocked} tz={tz} scope={scope} onClose={() => setSelected(null)} onChanged={reread} />
         : selected && rows.data?.kind === "ok" ? <NotYet title="That booking is not on this day's list" body="It may have moved or been cancelled. Open it again from the calendar." /> : null}
 
-      <Drawer state={drawer.data} onChanged={reread} />
+      <Drawer state={drawer.data} onChanged={reread} refetch={() => drawer.refetch().then((r) => r.data)} />
 
       {offers(club.rank, "money_totals") ? (
         <>
@@ -102,7 +105,7 @@ function Money() {
       ) : rows.data?.kind === "ok" ? (
         list.length === 0 ? <Card><Text variant="secondary">No bookings on this day.</Text></Card> : (
           <Card style={{ padding: 0 }}>
-            {list.map((r, i) => <MoneyLine key={r.booking_id} r={r} tz={tz} last={i === list.length - 1} unconfirmed={pending.some((p) => p.booking === r.booking_id)} onPress={() => setSelected(r.booking_id)} />)}
+            {list.map((r, i) => <MoneyLine key={r.booking_id} r={r} tz={tz} last={i === list.length - 1} unconfirmed={pending.some((p) => p.booking === r.booking_id)} canTake={!blocked} onPress={() => setSelected(r.booking_id)} />)}
           </Card>
         )
       ) : <NotYet title="Couldn't read today's money" body="Pull down to try again." />}
@@ -110,80 +113,108 @@ function Money() {
   );
 }
 
-function MoneyLine({ r, tz, last, unconfirmed, onPress }: { r: MoneyRow; tz: string; last: boolean; unconfirmed: boolean; onPress: () => void }) {
-  const state = r.paid_online ? "Paid online" : r.outstanding_cents > 0 ? `Owes ${usd(r.outstanding_cents)}` : r.due_cents > 0 ? "Paid" : "Nothing owed";
-  const can = !r.paid_online && r.outstanding_cents > 0;
+/** This phone's payment records could not be read with certainty: nothing can be taken here until resolved. */
+function Damaged({ reason, scope, onRetry, onCleared }: { reason: string; scope: string; onRetry: () => void; onCleared: () => void }) {
+  const [step, setStep] = useState<0 | 1>(0);
+  const [busy, setBusy] = useState(false);
+  return (
+    <Card style={{ backgroundColor: color.dangerSoft, borderColor: color.danger }}>
+      <Text variant="strong" accessibilityRole="alert" style={{ color: color.danger }}>Payments are paused on this phone</Text>
+      <Text variant="secondary">This phone can't read its record of unconfirmed payments ({reason}). Until it can, no payment can be taken here, so an earlier payment can't be recorded twice. Other phones and the website are not affected.</Text>
+      <Button variant="secondary" label="Try again" onPress={onRetry} testID="money-storage-retry" />
+      {step === 0 ? <Button variant="quiet" label="Clear this phone's record…" onPress={() => setStep(1)} testID="money-storage-clear" /> : (
+        <>
+          <Text variant="body">Only clear it after an owner or manager has checked today's money list (or the website) for any payment taken on this phone that may be missing or doubled. After clearing, this phone no longer knows about those payments.</Text>
+          <Button variant="secondary" label="I checked: clear the record" busy={busy} testID="money-storage-clear-confirm"
+            onPress={async () => { setBusy(true); try { await clearDamagedRecords(paymentKV, scope); onCleared(); } finally { setBusy(false); setStep(0); } }} />
+          <Button variant="quiet" label="Cancel" onPress={() => setStep(0)} />
+        </>
+      )}
+    </Card>
+  );
+}
+
+function MoneyLine({ r, tz, last, unconfirmed, canTake, onPress }: { r: MoneyRow; tz: string; last: boolean; unconfirmed: boolean; canTake: boolean; onPress: () => void }) {
+  const state = r.paid_online ? "Paid online" : unconfirmed ? "Not confirmed" : r.outstanding_cents > 0 ? `Owes ${usd(r.outstanding_cents)}` : r.due_cents > 0 ? "✓ Fully paid" : "Nothing owed";
+  const tone = unconfirmed || r.outstanding_cents > 0 ? color.warnInk : color.cedarDeep;
+  const can = canTake && !unconfirmed && !r.paid_online && r.outstanding_cents > 0;
   return (
     <View style={{ padding: space.md, gap: 4, borderBottomWidth: last ? 0 : 1, borderBottomColor: color.line }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }} accessible
+        accessibilityLabel={`${timeIn(r.start_at, tz)}, ${r.court}, ${r.customer ?? "booking"}: ${state.replace("✓ ", "")}. Owes ${usd(r.due_cents)}, paid ${usd(r.paid_cents)}`}>
         <Text variant="strong" numberOfLines={1} style={{ flex: 1 }}>{timeIn(r.start_at, tz)} · {r.court}</Text>
-        <Text variant="strong" style={{ color: r.outstanding_cents > 0 ? color.warnInk : color.cedarDeep }}>{state}</Text>
+        <Text variant="strong" style={{ color: tone }}>{state}</Text>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" }}>
         <Text variant="secondary" numberOfLines={1} style={{ flexShrink: 1 }}>{r.customer ?? "Booking"}</Text>
         {r.status === "cancelled" ? <StatusChip kind="cancelled" /> : r.status === "no_show" ? <StatusChip kind="no_show" /> : null}
-        {unconfirmed ? <Text variant="caption" style={{ color: color.warnInk }}>! payment not confirmed</Text> : null}
       </View>
       <Text variant="caption">Owes {usd(r.due_cents)} · paid {usd(r.paid_cents)}{r.refunded_cents ? ` · refunded ${usd(r.refunded_cents)}` : ""}</Text>
-      {can || unconfirmed ? <Button variant="secondary" label={unconfirmed ? "Check the unconfirmed payment" : "Take a payment"} onPress={onPress} testID={`pay-${r.booking_id}`} /> : null}
+      {can ? <Button variant="secondary" label="Take a payment" onPress={onPress} testID={`pay-${r.booking_id}`} /> : null}
     </View>
   );
 }
 
-/** An unconfirmed payment, checkable from here even when its booking is not on today's list. */
+const outcomeText = (o: PaymentOutcome, c: number, m: Method): Said => {
+  switch (o.kind) {
+    case "recorded": return { ok: true, text: o.replayed ? `Already recorded the first time: ${usd(c)} ${m}, not twice. Still owed ${usd(o.outstanding_cents)}.` : `Recorded ${usd(c)} ${m}. Still owed ${usd(o.outstanding_cents)}.` };
+    case "refused": return { ok: false, text: o.text };
+    case "uncertain": return { ok: false, text: o.text };
+    case "blocked": return { ok: false, text: `${usd(o.pending.cents)} ${o.pending.method} for this booking is not confirmed yet. Check it first.` };
+    case "storage": return { ok: false, text: "Payments are paused on this phone: its record of unconfirmed payments can't be read. Nothing was sent." };
+    case "not_sent": return { ok: false, text: o.text };
+  }
+};
+
+/** An unconfirmed payment of a booking whose sheet is not open: one line, one Check. */
 function PendingLine({ p, row, tz, scope, onChanged }: { p: PendingPayment; row?: MoneyRow; tz: string; scope: string; onChanged: () => void }) {
   const d = useDesk();
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
+  const [said, setSaid] = useState<Said>(null);
   const inflight = useRef(false);
   const check = async () => {
     if (inflight.current) return;
     inflight.current = true; setBusy(true);
-    try {
-      const o = await checkPending(deskKV, scope, p, (b, c, m, id) => d.source.recordPayment(b, c, m, id));
-      setSaid(o.kind === "recorded" ? (o.replayed ? `It was recorded the first time (not twice). Still owed: ${usd(o.outstanding_cents)}.` : `Recorded now. Still owed: ${usd(o.outstanding_cents)}.`)
-        : o.kind === "refused" ? o.text : o.kind === "uncertain" ? o.text : null);
-      onChanged();
-    } finally { inflight.current = false; setBusy(false); }
+    try { setSaid(outcomeText(await checkPending(paymentKV, scope, p, (b, c, m, id) => d.source.recordPayment(b, c, m, id)), p.cents, p.method)); onChanged(); }
+    finally { inflight.current = false; setBusy(false); }
   };
   return (
-    <View style={{ gap: 4 }}>
-      <Text variant="body">{usd(p.cents)} {p.method} · {row ? `${timeIn(row.start_at, tz)} ${row.court}, ${row.customer ?? "booking"}` : "a booking not on today's list"} · sent {timeIn(new Date(p.at).toISOString(), tz)}</Text>
-      {said ? <Text variant="strong" accessibilityRole="alert">{said}</Text> : null}
-      <Button variant="secondary" label="Check it" busy={busy} onPress={() => void check()} testID={`pending-${p.booking}`} />
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
+      <View style={{ flex: 1 }}>
+        <Text variant="body">{usd(p.cents)} {p.method} · {row ? `${timeIn(row.start_at, tz)} ${row.court}` : "another day's booking"} · sent {timeIn(new Date(p.at).toISOString(), tz)}</Text>
+        {said ? <Text variant="caption" accessibilityRole="alert" style={{ color: said.ok ? color.cedarDeep : color.danger }}>{said.text}</Text> : null}
+      </View>
+      <Button variant="secondary" label="Check" busy={busy} onPress={() => void check()} testID={`pending-${p.booking}`} />
     </View>
   );
 }
 
 /** The payment sheet for one booking. Its request id is made here, once, when the sheet opens. */
-function PaySheet({ row, pending, tz, scope, onClose, onChanged }: { row: MoneyRow; pending: PendingPayment | null; tz: string; scope: string; onClose: () => void; onChanged: () => void }) {
+function PaySheet({ row, pending, blocked, tz, scope, onClose, onChanged }: { row: MoneyRow; pending: PendingPayment | null; blocked: boolean; tz: string; scope: string; onClose: () => void; onChanged: () => void }) {
   const d = useDesk();
   const [draft, setDraft] = useState(() => Crypto.randomUUID());
   const [method, setMethod] = useState<Method>("cash");
   const [amount, setAmount] = useState(row.outstanding_cents > 0 ? (row.outstanding_cents / 100).toFixed(2) : "");
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const [said, setSaid] = useState<Said>(null);
+  const [checked, setChecked] = useState(false);      // a Check ran and still could not confirm
   const inflight = useRef(false);
   const cents = parseCents(amount);
   const send = (booking: string, c: number, m: Method, id: string) => d.source.recordPayment(booking, c, m, id);
 
-  const show = (o: PaymentOutcome, c: number, m: Method) => {
-    if (o.kind === "recorded") {
-      setSaid({ ok: true, text: o.replayed ? `Already recorded: ${usd(c)} ${m}. It was not recorded twice. Still owed: ${usd(o.outstanding_cents)}.` : `Recorded ${usd(c)} ${m}. Still owed: ${usd(o.outstanding_cents)}.` });
-      setDraft(Crypto.randomUUID());                     // a further (partial) payment is a new request
-      setAmount(o.outstanding_cents > 0 ? (o.outstanding_cents / 100).toFixed(2) : "");
-    } else if (o.kind === "refused") {
-      setSaid({ ok: false, text: o.text });
-      setDraft(Crypto.randomUUID());
-    } else if (o.kind === "uncertain") setSaid({ ok: false, text: o.text });
-    else setSaid({ ok: false, text: `A payment of ${usd(o.pending.cents)} ${o.pending.method} for this booking is not confirmed yet. Check it first.` });
-    onChanged();
-  };
-  const run = async (work: () => Promise<PaymentOutcome>, c: number, m: Method) => {
+  const run = async (work: () => Promise<PaymentOutcome>, c: number, m: Method, isCheck = false) => {
     if (inflight.current) return;
     inflight.current = true; setBusy(true); setSaid(null);
-    try { show(await work(), c, m); } finally { inflight.current = false; setBusy(false); }
+    try {
+      const o = await work();
+      setSaid(outcomeText(o, c, m));
+      setChecked(isCheck && o.kind === "uncertain");
+      if (o.kind === "recorded" || o.kind === "refused") setDraft(Crypto.randomUUID());   // the next (partial) payment is a new request
+      if (o.kind === "recorded") setAmount(o.outstanding_cents > 0 ? (o.outstanding_cents / 100).toFixed(2) : "");
+      onChanged();
+    } finally { inflight.current = false; setBusy(false); }
   };
+  const paid = !row.paid_online && row.due_cents > 0 && row.outstanding_cents === 0;
 
   return (
     <Card style={{ borderColor: color.cedar }}>
@@ -191,65 +222,77 @@ function PaySheet({ row, pending, tz, scope, onClose, onChanged }: { row: MoneyR
         <Text variant="strong" accessibilityRole="header" style={{ flex: 1 }}>{timeIn(row.start_at, tz)}–{timeIn(row.end_at, tz)} · {row.court}</Text>
         <Button variant="quiet" label="Close" onPress={onClose} />
       </View>
-      <Text variant="secondary">{row.customer ?? "Booking"} · owes {usd(row.due_cents)}, paid {usd(row.paid_cents)}, still owed {usd(row.outstanding_cents)}</Text>
+      <Text variant="secondary">{row.customer ?? "Booking"} · owes {usd(row.due_cents)}, paid {usd(row.paid_cents)}</Text>
+      {paid && !pending ? <Text variant="strong" style={{ color: color.cedarDeep }}>✓ Fully paid</Text> : null}
+      {/* while a payment is unconfirmed, its block below says so once; a failed check adds only "still not confirmed" */}
+      {said && !(pending && !said.ok) ? <Text variant="strong" accessibilityRole="alert" style={{ color: said.ok ? color.cedarDeep : color.danger }}>{said.text}</Text> : null}
       {pending ? (
         <>
-          <Text variant="strong" style={{ color: color.warnInk }}>Not confirmed: {usd(pending.cents)} {pending.method}, sent {timeIn(new Date(pending.at).toISOString(), tz)}</Text>
-          <Text variant="secondary">Checking sends exactly this payment again. If it was recorded the first time, the server says so and records nothing new; if it never arrived, it is recorded now. No other payment can be taken for this booking until it is checked.</Text>
-          {said ? <Text variant="strong" accessibilityRole="alert" style={{ color: said.ok ? color.cedarDeep : color.danger }}>{said.text}</Text> : null}
-          <Button label="Check it" busy={busy} onPress={() => void run(() => checkPending(deskKV, scope, pending, send), pending.cents, pending.method)} testID="money-check" />
+          <Text variant="strong" accessibilityRole="alert" style={{ color: color.warnInk }}>{checked ? "Still not confirmed" : "Not confirmed"}: {usd(pending.cents)} {pending.method}, sent {timeIn(new Date(pending.at).toISOString(), tz)}</Text>
+          <Text variant="caption">Check sends exactly this payment again; it is recorded at most once. Until then this phone takes no other payment for this booking.</Text>
+          <Button label="Check" busy={busy} onPress={() => void run(() => checkPending(paymentKV, scope, pending, send), pending.cents, pending.method, true)} testID="money-check" />
         </>
-      ) : row.paid_online ? <Text variant="body">Paid online. Nothing is taken at the desk.</Text> : (
+      ) : row.paid_online ? <Text variant="body">Paid online. Nothing is taken at the desk.</Text> : paid ? null : blocked ? (
+        <Text variant="body">Payments are paused on this phone (see above).</Text>
+      ) : (
         <>
-          <View style={{ flexDirection: "row", gap: space.sm }}>
+          <Text variant="caption">Still owed {usd(row.outstanding_cents)}</Text>
+          <View style={{ flexDirection: "row", gap: space.sm }} accessibilityRole="radiogroup">
             <Chip label="Cash" selected={method === "cash"} onPress={() => setMethod("cash")} role="radio" />
             <Chip label="Card" selected={method === "card"} onPress={() => setMethod("card")} role="radio" />
           </View>
           <TextInput value={amount} onChangeText={setAmount} keyboardType="decimal-pad" accessibilityLabel="Amount in US dollars" placeholder="Amount, e.g. 40.00" style={input} placeholderTextColor={color.muted} editable={!busy} />
           {amount && cents === null ? <Text variant="caption" style={{ color: color.danger }}>Enter dollars and cents, e.g. 40 or 40.50.</Text> : null}
-          <Text variant="caption">{method === "card" ? "Card: take it on the club's own card machine first. MatchSlot never charges a card." : "Cash goes into your open drawer."}</Text>
-          {said ? <Text variant="strong" accessibilityRole="alert" style={{ color: said.ok ? color.cedarDeep : color.danger }}>{said.text}</Text> : null}
-          <Button label={cents ? `Record ${usd(cents)} ${method}` : "Record"} disabled={!cents || row.outstanding_cents <= 0} busy={busy} testID="money-record"
-            onPress={() => cents && void run(() => recordPayment(deskKV, scope, { booking: row.booking_id, cents, method }, draft, send), cents, method)} />
+          <Text variant="caption">{method === "card" ? "Take the card on the club's own machine first. MatchSlot never charges a card." : "Cash goes into your open drawer."}</Text>
+          <Button label={cents ? `Record ${usd(cents)} ${method}` : "Record"} disabled={!cents} busy={busy} testID="money-record"
+            onPress={() => cents && void run(() => recordPayment(paymentKV, scope, { booking: row.booking_id, cents, method }, draft, send), cents, method)} />
         </>
       )}
     </Card>
   );
 }
 
-/** My cash drawer at this club. Expected cash and the difference are the server's (close_cash_session answers it). */
-function Drawer({ state, onChanged }: { state: Read<CashSession | null> | undefined; onChanged: () => void }) {
+/** My cash drawer. Expected cash and the difference are the server's; an unclear answer is checked against it. */
+function Drawer({ state, onChanged, refetch }: { state: Read<CashSession | null> | undefined; onChanged: () => void; refetch: () => Promise<Read<CashSession | null> | undefined> }) {
   const d = useDesk();
   const club = d.club!;
   const [float, setFloat] = useState("0");
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [said, setSaid] = useState<Said>(null);
   if (!state) return <Loading />;
   if (state.kind === "unavailable") return null;
   if (state.kind === "error") return <Text variant="secondary">Couldn't read your cash drawer. Pull to refresh.</Text>;
   const s = state.value;
-  const open = async () => {
-    const c = float.trim() === "0" || float.trim() === "" ? 0 : parseCents(float);
-    if (c === null) { setSaid({ ok: false, text: "Enter the float in dollars, e.g. 50." }); return; }
-    setBusy(true);
-    const r = await d.source.openCash(club.club_id, c);
-    setBusy(false);
-    setSaid(r.kind === "ok" ? { ok: true, text: "Drawer open." } : { ok: false, text: r.kind === "error" && r.message.includes("session_already_open") ? "Your drawer is already open." : "Couldn't open the drawer. Nothing changed." });
+  const amountOf = (t: string) => (t.trim() === "0" ? 0 : parseCents(t));
+  const reconcile = async (what: "open" | "close", sessionId?: string) => {
+    const now = await refetch();
+    setSaid(drawerAfterUncertain(what, now, sessionId));
     onChanged();
   };
-  const close = () => {
-    const c = counted.trim() === "0" ? 0 : parseCents(counted);
+  const open = async () => {
+    const c = float.trim() === "" ? 0 : amountOf(float);
+    if (c === null) { setSaid({ ok: false, text: "Enter the float in dollars, e.g. 50." }); return; }
+    setBusy(true);
+    try {
+      const r = await d.source.openCash(club.club_id, c);
+      if (r.kind === "ok") { setSaid({ ok: true, text: "Drawer open." }); onChanged(); }
+      else if (r.kind === "error" && isDecided(r.message)) { setSaid({ ok: false, text: r.message.includes("session_already_open") ? "Your drawer is already open." : "The server refused: enter a float of zero or more." }); onChanged(); }
+      else await reconcile("open");
+    } finally { setBusy(false); }
+  };
+  const close = async () => {
+    const c = amountOf(counted);
     if (c === null || !s) { setSaid({ ok: false, text: "Enter the cash you counted, e.g. 140.00." }); return; }
-    ask("Close your drawer?", `Counted ${usd(c)}. After closing, no more cash can go into this drawer.`, "Close drawer", async () => {
-      setBusy(true);
+    setBusy(true); setConfirmClose(false);
+    try {
       const r = await d.source.closeCash(s.session_id, c, note);
-      setBusy(false);
-      if (r.kind === "ok") setSaid({ ok: r.value === 0, text: r.value === 0 ? "Drawer closed. The count matches." : `Drawer closed. Difference: ${r.value > 0 ? "+" : "−"}${usd(Math.abs(r.value))} (counted minus expected).` });
-      else setSaid({ ok: false, text: r.kind === "error" && r.message.includes("note_required") ? "The count does not match what the server expects. Write a short note explaining the difference." : "Couldn't close the drawer. Nothing changed." });
-      onChanged();
-    });
+      if (r.kind === "ok") { setSaid({ ok: r.value === 0, text: r.value === 0 ? "Drawer closed. The count matches." : `Drawer closed. Difference: ${r.value > 0 ? "+" : "−"}${usd(Math.abs(r.value))} (counted minus expected).` }); onChanged(); }
+      else if (r.kind === "error" && isDecided(r.message)) { setSaid({ ok: false, text: r.message.includes("note_required") ? "The count does not match what the server expects. Write a short note explaining the difference." : r.message.includes("session_closed") ? "This drawer was already closed." : "The server refused to close the drawer." }); onChanged(); }
+      else await reconcile("close", s.session_id);
+    } finally { setBusy(false); }
   };
   return (
     <Card>
@@ -259,7 +302,14 @@ function Drawer({ state, onChanged }: { state: Read<CashSession | null> | undefi
           <Text variant="secondary">Open since {timeIn(s.opened_at, club.timezone)} · float {usd(s.float_cents)} · cash recorded into it {usd(s.cash_in_cents)}</Text>
           <TextInput value={counted} onChangeText={setCounted} keyboardType="decimal-pad" accessibilityLabel="Cash counted in the drawer, in US dollars" placeholder="Cash counted, e.g. 140.00" style={input} placeholderTextColor={color.muted} />
           <TextInput value={note} onChangeText={setNote} accessibilityLabel="Note if the count differs" placeholder="Note (needed if the count differs)" style={[input, { fontSize: 16 }]} placeholderTextColor={color.muted} />
-          <Button variant="secondary" label="Close my drawer" busy={busy} onPress={close} testID="drawer-close" />
+          {confirmClose ? (
+            <>
+              <Text variant="body">Close with {usd(amountOf(counted) ?? 0)} counted? After closing, no more cash can go into this drawer.</Text>
+              <Button label="Yes, close my drawer" busy={busy} onPress={() => void close()} testID="drawer-close-confirm" />
+              <Button variant="quiet" label="Cancel" onPress={() => setConfirmClose(false)} />
+            </>
+          ) : <Button variant="secondary" label="Close my drawer" busy={busy} testID="drawer-close"
+            onPress={() => (amountOf(counted) === null ? setSaid({ ok: false, text: "Enter the cash you counted, e.g. 140.00." }) : setConfirmClose(true))} />}
         </>
       ) : (
         <>

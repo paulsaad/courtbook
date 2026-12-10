@@ -1,6 +1,6 @@
 import { checkPending, classifyPayment, parseCents, pendingFor, pendingPayments, recordPayment, type RawAnswer, type Send } from "../lib/desk/payments";
 import { deskScope } from "../lib/desk/access";
-import type { KV } from "../lib/desk/walkIn";
+import type { RawKV } from "../lib/desk/durableStore";
 import type { Method } from "../lib/desk/types";
 
 /**
@@ -38,7 +38,8 @@ class Server {
 }
 
 /** Secure storage as the app sees it: survives screens and restarts (a new Map would be a wiped phone). */
-const store = () => { const m = new Map<string, string>(); const kv: KV = { async get(k) { return m.get(k) ?? null; }, async set(k, v) { m.set(k, v); }, async del(k) { m.delete(k); } }; return { kv, m }; };
+const store = () => { const m = new Map<string, string>(); const kv: RawKV = { async get(k) { return m.get(k) ?? null; }, async set(k, v) { m.set(k, v); }, async del(k) { m.delete(k); } }; return { kv, m }; };
+const list = async (kv: RawKV, scope: string) => { const st = await pendingPayments(kv, scope); if (st.kind !== "ok") throw new Error(st.reason); return st.list; };
 const A = deskScope("acct-A", "club-1"), B = deskScope("acct-B", "club-1"), A2 = deskScope("acct-A", "club-2");
 
 describe("desk payments: a lost answer never becomes a second payment", () => {
@@ -51,7 +52,7 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
     const again = await checkPending(kv, A, p!, s.send);
     expect(again).toMatchObject({ kind: "recorded", replayed: true, outstanding_cents: 0 });
     expect(s.ledger).toHaveLength(1);
-    expect(await pendingPayments(kv, A)).toEqual([]);
+    expect(await list(kv, A)).toEqual([]);
   });
 
   it("never reached the database → checking records it now, once", async () => {
@@ -66,7 +67,7 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
     const { kv, m } = store(); const s = new Server(); s.lose = 1;
     await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash" }, "draft-before-kill", s.send);
     const persisted = new Map(m);                       // what survives the process
-    const after: KV = { async get(k) { return persisted.get(k) ?? null; }, async set(k, v) { persisted.set(k, v); }, async del(k) { persisted.delete(k); } };
+    const after: RawKV = { async get(k) { return persisted.get(k) ?? null; }, async set(k, v) { persisted.set(k, v); }, async del(k) { persisted.delete(k); } };
     // the reopened sheet makes a NEW draft id; the same payment again must reuse the stored id, not the new one
     const o = await recordPayment(after, A, { booking: "b1", cents: 4800, method: "cash" }, "draft-after-restart", s.send);
     expect(o).toMatchObject({ kind: "recorded", replayed: true });
@@ -106,7 +107,7 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
     expect(s.ledger.map((l) => l.cents)).toEqual([2000, 2800]);
     // more than what is left is refused, and that refusal is final (nothing pending)
     expect(await recordPayment(kv, A, { booking: "b1", cents: 100, method: "card" }, "p3", s.send)).toMatchObject({ kind: "refused", code: "more_than_owed" });
-    expect(await pendingPayments(kv, A)).toEqual([]);
+    expect(await list(kv, A)).toEqual([]);
   });
 
   it("two taps at once: both go out under one id; the database records once", async () => {
@@ -119,13 +120,13 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
   it("account switching: another account never sees or resends it; the first account gets it back", async () => {
     const { kv } = store(); const s = new Server(); s.lose = 1;
     await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash" }, "a-1", s.send);
-    expect(await pendingPayments(kv, B)).toEqual([]);
-    expect(await pendingPayments(kv, A2)).toEqual([]);                    // same account, other club
+    expect(await list(kv, B)).toEqual([]);
+    expect(await list(kv, A2)).toEqual([]);                    // same account, other club
     s.me = "acct-B";
     const other = await recordPayment(kv, B, { booking: "b2", cents: 1000, method: "card" }, "b-1", s.send);
     expect(other.kind).toBe("recorded");
     s.me = "acct-A";
-    expect(await pendingPayments(kv, A)).toHaveLength(1);
+    expect(await list(kv, A)).toHaveLength(1);
     expect(await checkPending(kv, A, (await pendingFor(kv, A, "b1"))!, s.send)).toMatchObject({ kind: "recorded", replayed: true });
     expect(s.ledger.filter((l) => l.booking === "b1")).toHaveLength(1);
   });
@@ -142,7 +143,7 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
   it("'forbidden' on a FIRST send is a final refusal (nothing pending)", async () => {
     const { kv } = store(); const s = new Server(); s.role = false;
     expect(await recordPayment(kv, A, { booking: "b1", cents: 100, method: "card" }, "d1", s.send)).toMatchObject({ kind: "refused", code: "forbidden" });
-    expect(await pendingPayments(kv, A)).toEqual([]);
+    expect(await list(kv, A)).toEqual([]);
   });
 
   it("the pending record is written BEFORE the send (a send that never returns still leaves it)", async () => {
@@ -156,7 +157,8 @@ describe("desk payments: a lost answer never becomes a second payment", () => {
   it("stores no personal data: request id, booking id, cents, method, time and attempts only", async () => {
     const { kv, m } = store(); const s = new Server(); s.lose = 1;
     await recordPayment(kv, A, { booking: "b1", cents: 4800, method: "cash" }, "d1", s.send, 1_700_000_000_000);
-    expect(JSON.parse([...m.values()][0])).toEqual([{ id: "d1", booking: "b1", cents: 4800, method: "cash", at: 1_700_000_000_000, tries: 1 }]);
+    const parts = [...m.entries()].filter(([k]) => /\.[ab]\.\d+$/.test(k)).map(([, v]) => v).join("");
+    expect(JSON.parse(parts)).toEqual([{ id: "d1", booking: "b1", cents: 4800, method: "cash", at: 1_700_000_000_000, tries: 1 }]);
   });
 });
 
@@ -166,6 +168,19 @@ describe("record_reception_payment's answer (Main's SQL: RETURNS TABLE)", () => 
     [{ data: { entry_id: 1090, outstanding_cents: 4700, replayed: false } }, "recorded"],            // the contract sample's object
     [{ data: [{ entry_id: "1090", outstanding_cents: "4700", replayed: true }] }, "recorded"],      // bigint as text
     [{ data: [] }, "uncertain"],
+    [{ data: [{ entry_id: 1, outstanding_cents: 0, replayed: false }, { entry_id: 2, outstanding_cents: 0, replayed: false }] }, "uncertain"],   // two rows
+    [{ data: [{ entry_id: null, outstanding_cents: 0, replayed: false }] }, "uncertain"],
+    [{ data: [{ entry_id: 0, outstanding_cents: 0, replayed: false }] }, "uncertain"],
+    [{ data: [{ entry_id: 1.5, outstanding_cents: 0, replayed: false }] }, "uncertain"],
+    [{ data: [{ entry_id: "12x", outstanding_cents: 0, replayed: false }] }, "uncertain"],
+    [{ data: [{ entry_id: 1, outstanding_cents: -1, replayed: false }] }, "uncertain"],
+    [{ data: [{ entry_id: 1, outstanding_cents: 1.5, replayed: false }] }, "uncertain"],
+    [{ data: [{ entry_id: 1, outstanding_cents: null, replayed: false }] }, "uncertain"],
+    [{ data: [{ entry_id: 1, outstanding_cents: "", replayed: false }] }, "uncertain"],
+    [{ data: [{ entry_id: 1, outstanding_cents: 0, replayed: "true" }] }, "uncertain"],
+    [{ data: [{ entry_id: 1, outstanding_cents: 0, replayed: null }] }, "uncertain"],
+    [{ data: [null] }, "uncertain"],
+    [{ data: "1" }, "uncertain"],
     [{ data: [{ entry_id: 1 }] }, "uncertain"],
     [{ data: null }, "uncertain"],
     [{ error: { message: "no_open_session" } }, "refused"],
@@ -182,5 +197,111 @@ describe("record_reception_payment's answer (Main's SQL: RETURNS TABLE)", () => 
   it("amounts: dollars and cents to integer cents, nothing else", () => {
     expect([parseCents("40"), parseCents("40.5"), parseCents("$40.05"), parseCents(" 0.01 ")]).toEqual([4000, 4050, 4005, 1]);
     expect([parseCents("0"), parseCents("4,000"), parseCents("40.555"), parseCents("-1"), parseCents("")]).toEqual([null, null, null, null, null]);
+  });
+});
+
+/**
+ * Review 10 Dec, BLOCKERS 1–2: the record of unconfirmed payments FAILS CLOSED. Anything that makes it uncertain —
+ * a storage exception, a torn or damaged record, JSON that does not parse, one invalid entry — stops new payments on
+ * this phone ("storage"), and a write that fails before a send means nothing is sent ("not_sent"). An interrupted
+ * write leaves the previous complete record readable.
+ */
+import { durableRead, durableWrite } from "../lib/desk/durableStore";
+import { clearDamagedRecords } from "../lib/desk/payments";
+
+/** A store that can fail, and that stops ("the app is killed") after a given number of writes. */
+class FaultyKV implements RawKV {
+  m = new Map<string, string>();
+  failGet = false; failSet = false; killAfter = Infinity; writes = 0;
+  async get(k: string) { if (this.failGet) throw new Error("keystore unavailable"); return this.m.get(k) ?? null; }
+  async set(k: string, v: string) { if (this.failSet) throw new Error("keystore full"); if (this.writes++ >= this.killAfter) throw new Error("killed"); this.m.set(k, v); }
+  async del(k: string) { if (this.failSet) throw new Error("keystore full"); if (this.writes++ >= this.killAfter) throw new Error("killed"); this.m.delete(k); }
+}
+const KEY = `matchslot.desk.payments.${A}`;
+const one = { booking: "b1", cents: 4800, method: "cash" as const };
+
+describe("payment records fail closed", () => {
+  it("a storage exception on read → 'storage', nothing sent", async () => {
+    const kv = new FaultyKV(); const s = new Server();
+    kv.failGet = true;
+    expect(await pendingPayments(kv, A)).toMatchObject({ kind: "unreadable" });
+    expect(await recordPayment(kv, A, one, "d1", s.send)).toMatchObject({ kind: "storage" });
+    expect(s.sends).toBe(0);
+  });
+
+  it("a storage exception on the write before sending → 'not_sent', nothing sent", async () => {
+    const kv = new FaultyKV(); const s = new Server();
+    kv.failSet = true;
+    expect(await recordPayment(kv, A, one, "d1", s.send)).toMatchObject({ kind: "not_sent" });
+    expect(s.sends).toBe(0);
+  });
+
+  it.each([
+    ["a missing chunk", (kv: FaultyKV) => { for (const k of [...kv.m.keys()]) if (/\.[ab]\.0$/.test(k)) kv.m.delete(k); }],
+    ["a damaged chunk", (kv: FaultyKV) => { for (const k of [...kv.m.keys()]) if (/\.[ab]\.0$/.test(k)) kv.m.set(k, kv.m.get(k)!.replace("4800", "4900")); }],
+    ["a damaged header", (kv: FaultyKV) => { for (const k of [...kv.m.keys()]) if (k.endsWith(".h")) kv.m.set(k, "{not json"); }],
+  ])("%s in the newest record → unreadable; the older slot is NOT used instead", async (_n, damage) => {
+    const kv = new FaultyKV(); const s = new Server(); s.lose = 1;
+    await recordPayment(kv, A, one, "d1", s.send);                          // generation 1: the pending payment
+    await recordPayment(kv, A, { booking: "b2", cents: 100, method: "card" }, "d2", s.send);   // generation 2 (both pending lists)
+    damage(kv);
+    expect(await pendingPayments(kv, A)).toMatchObject({ kind: "unreadable" });
+    expect(await recordPayment(kv, A, { booking: "b2", cents: 3000, method: "card" }, "d3", s.send)).toMatchObject({ kind: "storage" });
+  });
+
+  it.each([
+    ["JSON that does not parse", "{"],
+    ["not a list", JSON.stringify({ id: "x" })],
+    ["one invalid entry among valid ones", JSON.stringify([{ id: "d1", booking: "b1", cents: 4800, method: "cash", at: 1, tries: 1 }, { id: "d2", booking: "b2", cents: -5, method: "cash", at: 1, tries: 1 }])],
+    ["an unknown method", JSON.stringify([{ id: "d1", booking: "b1", cents: 4800, method: "wire", at: 1, tries: 1 }])],
+    ["two pending payments for one booking", JSON.stringify([{ id: "d1", booking: "b1", cents: 1, method: "cash", at: 1, tries: 1 }, { id: "d2", booking: "b1", cents: 2, method: "cash", at: 1, tries: 1 }])],
+  ])("%s → unreadable (never an empty list)", async (_n, raw) => {
+    const kv = new FaultyKV();
+    await durableWrite(kv, KEY, raw);
+    expect(await pendingPayments(kv, A)).toMatchObject({ kind: "unreadable" });
+  });
+
+  it("killed at EVERY point of a write: the store reads the previous complete record or the new one, never empty or damaged", async () => {
+    for (let k = 0; k < 6; k++) {
+      const kv = new FaultyKV(); const s = new Server(); s.lose = 1;
+      await recordPayment(kv, A, one, "d1", s.send);                 // committed record: b1 pending
+      kv.killAfter = kv.writes + k;                                   // the next write stops after k storage operations
+      const o = await recordPayment(kv, A, { booking: "b2", cents: 3000, method: "card" }, "d2", s.send);
+      kv.killAfter = Infinity;
+      const st = await pendingPayments(kv, A);
+      expect(st.kind).toBe("ok");
+      const ids = st.kind === "ok" ? st.list.map((p) => p.id).sort() : [];
+      if (o.kind === "not_sent") expect(ids).toEqual(["d1"]);         // stopped before the header: old record, nothing sent
+      else expect(ids).toContain("d1");                               // completed: both (or b2 settled after the answer)
+      expect(s.ledger.filter((l) => l.request === "d2").length).toBe(o.kind === "not_sent" ? 0 : 1);
+    }
+  });
+
+  it("killed while clearing a settled payment: it stays pending and replays on the next check (fail closed)", async () => {
+    const kv = new FaultyKV(); const s = new Server(); s.lose = 1;
+    await recordPayment(kv, A, one, "d1", s.send);
+    kv.killAfter = kv.writes + 3;                                     // the attempt is stored (3 operations); the settle write then fails
+    const o = await checkPending(kv, A, (await pendingFor(kv, A, "b1"))!, s.send);
+    kv.killAfter = Infinity;
+    expect(o).toMatchObject({ kind: "recorded", replayed: true });
+    expect(await pendingFor(kv, A, "b1")).not.toBeNull();
+    expect(await checkPending(kv, A, (await pendingFor(kv, A, "b1"))!, s.send)).toMatchObject({ kind: "recorded", replayed: true });
+    expect(s.ledger).toHaveLength(1);
+  });
+
+  it("an emptied record is a written generation, not 'absent': deleting its header is detected", async () => {
+    const kv = new FaultyKV(); const s = new Server();
+    await recordPayment(kv, A, { booking: "b2", cents: 100, method: "card" }, "d1", s.send);   // recorded → settled → empty generation
+    expect(await pendingPayments(kv, A)).toEqual({ kind: "ok", list: [] });
+    const before = await durableRead(kv, KEY);
+    expect(before).toEqual({ kind: "ok", value: null });
+  });
+
+  it("clearing a damaged record is explicit and makes the store readable again", async () => {
+    const kv = new FaultyKV();
+    await durableWrite(kv, KEY, "{");
+    expect((await pendingPayments(kv, A)).kind).toBe("unreadable");
+    await clearDamagedRecords(kv, A);
+    expect(await pendingPayments(kv, A)).toEqual({ kind: "ok", list: [] });
   });
 });
