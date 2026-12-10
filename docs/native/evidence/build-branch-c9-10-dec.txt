@@ -25,3 +25,19 @@ Update (Paul approved, 10 Dec evening):
 - Runs dispatched (Mobile build (Expo), app staging, environment eas, each awaiting Paul's approval):
   #21 android 48601529312, #22 ios 48601556472, both at b4a7498d.
 - Previous runs #19/#20 (9a9dc854) failed at unit tests; nothing was built.
+
+Builds (10 Dec evening):
+- #21 android 48601529312 at b4a7498d: SUCCESS. EAS 0455223e-eaad-4920-8e6b-b62853484846, versionCode 3,
+  keystore "MatchSlot Staging Android (default)". Features on: photos only; payments off (503 payments_not_configured).
+  EAS development variables loaded: APP_VARIANT, EXPO_PUBLIC_SENTRY_DSN, EXPO_PUBLIC_SUPABASE_ANON_KEY,
+  EXPO_PUBLIC_SUPABASE_URL, SENTRY_DISABLE_AUTO_UPLOAD (no push/payment/test switch). Not rebuilt.
+- #22 ios 48601556472 at b4a7498d: FAILED at Xcode (EAS 8982c1b1-d7ce-4fcc-8b7c-e205c8eed6cb). Preflight all PASS.
+  Profile "*[expo] app.matchslot.mobile.staging AdHoc 1796330618484" (3 Dec, Sign in with Apple only) lacked
+  Push Notifications / aps-environment. Cause: 0.8.0 adds the expo-notifications plugin (entitlements aps-environment +
+  applesignin; 0.7.0 applesignin only), intended per release/requirements.json "ios-provisioning-push"; the
+  non-interactive workflow build cannot sync capabilities with Apple.
+- Provisioning correction (Paul, independently reviewed): Push Notifications enabled on App ID
+  app.matchslot.mobile.staging; new ad hoc profile via EAS credentials with Push Notifications + Sign In with Apple;
+  same distribution certificate (exp 13 Nov 2027), iPhone 11 retained. No credential revoked; no code change.
+- #23 ios 48631115206 at b4a7498d: dispatched (Paul authorized), awaiting approval.
+Push registration stays off (no EXPO_PUBLIC_PUSH), server push sending off, payments off.
