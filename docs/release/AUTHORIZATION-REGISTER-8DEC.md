@@ -3,19 +3,22 @@
 Status: **prepared, nothing executed. No remote action is authorized by this document.** Each row is executed only
 after Paul gives that row's own authorization, in this order. A row that fails stops the list: record, and ask.
 
-Final revision of this register: the release (candidate 8) is named in §0. This file lives on `docs/080-final-register`, so the
+Final revision of this register: the release (candidate 9, 10 Dec) is named in §0. This file lives on `docs/080-final-register`, so the
 commits it names are not its own.
 
-## 0. The release: candidate 8 (cut 9 Dec; candidate 7 preserved, superseded)
+## 0. The release: candidate 9 (reviewed 10 Dec; supersedes candidate 8, which is preserved and not built)
 
 | | Revision |
 |---|---|
-| Candidate 8 | `cand/080-app-8` **`56c55b2fbfa8007bd9c7d45f1529719ed7c2ea26`**, tree **`c57b957ea4d49c1b75a25106b5221f03d5c05731`**. Paul authorized the cut (9 Dec); Aux's cut record and manifest `docs/native/release/manifest-080-c8.json` on `app/080-p0j` at **`99cf09e3`**; Main's check on a clean checkout: `PASS  this is the reviewed candidate 56c55b2fbfa8 for staging` (contract `2aaac88a`). Reviewer confirmed candidate, manifest, application-code parity and green CI |
+| **Candidate 9** | #405 `app/080-recovery-fail-closed` **`56e79127847d7f3d6504a0e668ee46352c349baa`**, tree **`267255fd171ac94b6d6a19093ce60c6a2a32e3ce`**, mobile tree **`ad9636fefa7ff69b9689474d3f889ecfe832f6d6`**. **Independent code review passed at this exact commit (Paul, 10 Dec).** = candidate 8 `56c55b2f` (an ancestor) + the booking-recovery safety corrections: 15 files, all under `mobile/` (code: `secureStorage.ts`, `pendingReservation.ts`, `reservation.ts`, `unverifiedBookings.ts`, `app/club/[id].tsx`; the rest tests and the local harness). No SQL, configuration, version, identity, asset or contract change. Cut as `cand/080-app-9` at exactly this content with manifest `docs/native/release/manifest-080-c9.json` (Aux; see §2) |
+| Candidate 9 manifest, Main's independent check (10 Dec) | `release-manifest.mjs generate --profile staging --base 46b92d9b` on a clean checkout of `56e79127` (mobile dependencies identical to candidate 8's): against `manifest-080-c8.json`, only `commit`, `tree`, `changes` differ; `nativeFingerprint` **`f9a193d7365639b9fae1c5a6c9509c276b8f74ce`**, version, runtime, identifiers, target, assets and backend (contract `2aaac88a` rev 2, minMigration `0132`) identical; `clean` true. `verify manifest-080-c8.json` on this tree fails on commit and source tree only, so candidate 8's manifest can never pass for candidate 9 |
+| Why candidate 8 is not built | Booking-safety qualification (Aux, 10 Dec): an unreadable reservation-recovery record allowed a second reservation before the first was reconciled. Server evidence (Main, #375): money is protected server-side; a pay-at-club second booking at another court was possible. Paul's decision (b), 10 Dec: candidate 8 + the recovery correction only |
+| Candidate 8 (preserved, not built) | `cand/080-app-8` **`56c55b2fbfa8007bd9c7d45f1529719ed7c2ea26`**, tree **`c57b957ea4d49c1b75a25106b5221f03d5c05731`**. Paul authorized the cut (9 Dec); Aux's cut record and manifest `docs/native/release/manifest-080-c8.json` on `app/080-p0j` at **`99cf09e3`**; Main's check on a clean checkout: `PASS  this is the reviewed candidate 56c55b2fbfa8 for staging` (contract `2aaac88a`). Reviewer confirmed candidate, manifest, application-code parity and green CI |
 | Backend | `fix/080-phone-shared` **`46b92d9be68a2532da4bd3d326020567163e364a`** = #374 `6c7e7190` + `src/lib/phone.ts` from Aux's `c6678ec4` (byte for byte) + the `browser-journeys` `pg` driver (CI wiring). `supabase/` identical to `6c7e7190`: fingerprints §1 unchanged |
 | Native | `app/080-p0j` **`eed139f32a474773b47ccb663ef2c99d81a72092`**, mobile tree **`8222dbcdbc28124e09ae0cdce052bdb219c6a52d`** |
 | Contract | `2aaac88a` (the last commit that changed the backend surface) |
-| On staging's branch | **Merge M done (9 Dec):** #385 merged into `int/pilot-26nov-staging` at **`20f15ad3b38dbbc405cb9ba6a989ee994c25afc5`** (parents `f701c52e`, `553b36c8`), tree **`2985ace6`** = candidate 8 tree + #380 (`.github/`, `docs/`) |
-| Preserved, not used | candidate 7 `cand/080-app-7` `4cc1d65a` (tree `ac1e9651`; pair #374 `6c7e7190` + `fb4794c5`); #381, #382, #384 heads; #374 `6c7e7190` |
+| On staging's branch | Candidate 9 changes only `mobile/`; nothing is merged into `int/pilot-26nov-staging` for it. The staging database (0135, push off), the backend pair and the served website (`staging-web` `62c3fefb`) are unchanged. **Merge M done (9 Dec):** #385 merged into `int/pilot-26nov-staging` at **`20f15ad3b38dbbc405cb9ba6a989ee994c25afc5`** (parents `f701c52e`, `553b36c8`), tree **`2985ace6`** = candidate 8 tree + #380 (`.github/`, `docs/`) |
+| Preserved, not used | candidate 8 `cand/080-app-8` `56c55b2f` (tree `c57b957e`; manifest `manifest-080-c8.json` at `99cf09e3`): never moved, never rebuilt from; candidate 7 `cand/080-app-7` `4cc1d65a` (tree `ac1e9651`; pair #374 `6c7e7190` + `fb4794c5`); #381, #382, #384 heads; #374 `6c7e7190` |
 
 Real online payments are off. The review fixes in `bfcdbc13` (a stored page re-checked, one status snapshot) are in the backend and mandatory before online payment activation.
 
@@ -39,7 +42,19 @@ Real online payments are off. The review fixes in `bfcdbc13` (a stored page re-c
 
 Before step 1, on the branch: `sha256sum supabase/migrations/01*.sql | cut -c1-16` must equal the table. A mismatch stops everything.
 
-## 2. Before Aux may build candidate 8
+## 2a. Before Aux may build candidate 9 (10 Dec)
+
+| # | Gate | Who | Status |
+|---|---|---|---|
+| C9-1 | Independent code review at the exact commit `56e79127` | reviewer | **done (Paul, 10 Dec)** |
+| C9-2 | Qualification green on tree `267255fd` | Aux + Main | done: tsc clean; targeted 362/0; full jest 2684/0; `recovery-run.sh` door allowed 5/5 and refused 5/5; GitHub checks, layout, web, stage-compat success; doctor code rows PASS; Main's manifest check (§0) |
+| C9-3 | Cut `cand/080-app-9` at exactly `56e79127` (tree `267255fd`); commit `manifest-080-c9.json` (`supersedes: cand-080-app-8`, reason "recovery records fail closed (#405)"); `verify --profile staging --backend-contract 2aaac88a` → `PASS` | Aux, on Paul's authorization | per Paul; recorded here from Aux's cut record. Main re-runs `verify` on a clean checkout of the branch and compares the committed manifest with §0 |
+| C9-4 | G4 below (no `EXPO_PUBLIC_PUSH`, no `EXPO_PUBLIC_FEE_PAYMENTS` in the EAS project) | Paul | as G4 |
+| C9-5 | EAS **staging** builds, both platforms, internal distribution, no OTA, from `cand/080-app-9` | Aux, on Paul's authorization | per Paul; not delayed by the fixture correction (§3d) |
+
+Candidate 9 needs nothing new on staging: it uses the same backend contract as candidate 8, and staging is at 0135 (minMigration 0132).
+
+## 2. Before Aux may build candidate 8 (superseded by §2a; kept as the record)
 
 | # | Gate | Who | Status |
 |---|---|---|---|
@@ -87,10 +102,10 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK — **DONE 9 Dec** (#340) | `0134_down` (restores both definitions and the grants) |
 | 13 | 0135 | `apply 0135 push token possession on staging` — **APPLIED 9 Dec** (#341); verified in row 14 (**DONE 10 Dec**, #345) | `b080_0135_*`, then api, smoke, cancel in the same run | OK, including **push-off verification** (below) | `0135_down` |
 | 14 | Push-off verification and post-0135 checks (read-only for the database; throwaway fixtures only) | none (`verify`, `check`, `m86_worker_check`) | `b080_0135_postcheck.sql` lines; R14a–R14d | `push_delivery = off`; owner-only guard; `claim_push_work` gated; register and confirm refuse `push_disabled`, forget open; ledger closed to every client role; api 54, smoke 58 (S4 included), cancel 30, all clean-ups — **DONE 10 Dec** (#342–#345) | — |
-| 15 | Candidate 8 installed on the Galaxy A17 and iPhone 11 | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
-| 16 | **Basic check of candidate 8, doors still OPEN** (Paul, `paul.tester@courtbook.test`, demo club at the desk) | — | B1–B7 below | all seven | stop before S1; the doors stay open |
+| 15 | **Candidate 9** installed on the Galaxy A17 and iPhone 11 (candidate 8 is not installed) | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
+| 16 | **Basic check of candidate 9, doors still OPEN** (Paul, `paul.tester@courtbook.test`, demo club at the desk) | — | B1–B7 below | all seven | stop before S1; the doors stay open |
 | 17 | S1: close the legacy doors (Paul, 8 Dec: only after row 16) | `close the legacy booking doors on staging` | `b080_switch_preflight/postcheck` | 0.7.x answers `update_required`; 0.8.0 and the website still book; walk-ins work; existing bookings readable and cancellable | reopening is a separate reviewed decision |
-| 18 | Synthetic device starting states (#378; after Aux's staging-mode files are reviewed and listed) — **separate authorization** | `load device fixtures on staging`; `evidence` = Aux's reviewed native commit | `device_fixtures_check` before; `device_fixtures_load`: identity, guard, five email accounts, one transaction, every real row unchanged | `device fixtures load: done`, 5 accounts, 2 clubs; loaded 06:00–20:00 Beirut, just before the sitting | `device_fixtures_remove` |
+| 18 | Synthetic device starting states (#378; after Aux's staging-mode files are reviewed and listed) — **separate authorization** | `load device fixtures on staging`; `evidence` = Aux's reviewed fixture commit (§3d: the corrected version replaces `2df7be08`) | `device_fixtures_check` before; `device_fixtures_load`: identity, guard, five email accounts, one transaction, every real row unchanged | `device fixtures load: done`, 5 accounts, 2 clubs; loaded 06:00–20:00 Beirut, just before the sitting | `device_fixtures_remove` |
 | 19 | **Paul tests** (core sessions, push off), Device Alpha on the Galaxy A17, Device Bravo on the iPhone 11 | — | — | — | — |
 | 20a | Retire the fixture accounts after the sitting (#378) | `retire device fixture accounts on staging` | `device_fixtures_retire`: guard, token life measured (≤ 3600 s), then one transaction: ban, sessions and refresh tokens deleted | `retired: 5 …; remove possible from <time> UTC` | — |
 | 20 | Remove the fixtures, at least 65 minutes after 20a | `remove device fixtures on staging` | `device_fixtures_remove`: refused before the token wait has passed; one transaction: data AND accounts | `remove: done`; no fixture row; every real row unchanged | — |
@@ -537,7 +552,7 @@ should set it in-session and prove it, as R2b does.
 
 Then row 1 (0123), with its own phrase and go. The release does not wait for the fixture gates (rows 18–20).
 
-**Row 16, basic check (doors open; candidate 8 books through `reserve_quoted`, which the doors do not affect):**
+**Row 16, basic check (doors open; candidate 9, like 8, books through `reserve_quoted`, which the doors do not affect):**
 - B1 the app opens, shows 0.8.0, and signs in as `paul.tester@courtbook.test`;
 - B2 no notification-permission prompt (push off); no in-app payment offered (pay at the desk);
 - B3 the demo club and its free courts are listed, and agree with the club page;
@@ -572,6 +587,20 @@ Stop, record, ask. Never retry with a change.
 - **unknown:** stop. Main reads `staging_meta.applied` and the postcheck read-only.
 
 This is rehearsed locally by `live-db-interrupt.sh` (I0–I5) and `staging-080b-steps.sh`.
+
+## 3d. Device fixture correction before row 18 (10 Dec; in progress, nothing loaded)
+
+The reviewer accepted #394's retire and concurrency corrections at `5b9533de`. Before row 18, one fixture correction
+(Aux's pinned `00-common.sql` at `2df7be08`):
+1. `app.payment_provider = 'whish'` is set only on a disposable local database (today it also runs in the staging load
+   session, where a fee hold at Device Fee Club was accepted inside that session only);
+2. `is_demo` is written explicitly for both fixture clubs (`false`: Device Fee Club is a real, non-demo `fee_online`
+   club, so the database refuses its fees while staging's provider is `simulated`);
+3. a new fixture version, pinned commit and checksums in #394, a full rehearsal, and candidate 9 compatibility;
+4. #394's final head goes to independent review and to Paul for merge authorization.
+
+This does not touch candidate 9 and does not delay its builds (row 15/16 do not use fixtures). Row 18 stays
+separately authorized and names the new fixture commit as its evidence.
 
 ## 3c. Row 9a, deployed website acceptance after 0130 (prepared 9 Dec; NOT authorized)
 
