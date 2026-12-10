@@ -31,7 +31,7 @@ case "${CONTROL:-}" in
     fi
     [ "$mut" != "$orig" ] || { echo "CONTROL $CONTROL did not change the function (stale pattern)"; exit 2; }
     q "$mut" >/dev/null ;;
-  utcday) q "$(sed -n '/^create or replace function club_period_report/,/^\$\$;/p' supabase/drafts/0141_club_money.sql | sed 's/p_from >= (now() at time zone tz)::date - 1/p_from >= current_date - 1/')" >/dev/null; echo "CONTROL utcday: the manager window counted in the server's UTC date" ;;
+  utcday) q "$(sed -n '/^create or replace function club_period_report/,/^\$\$;/p' supabase/drafts/0141_club_money.sql | sed 's/p_from >= (now() at time zone tz)::date - (club_policy_int/p_from >= current_date - (club_policy_int/')" >/dev/null; echo "CONTROL utcday: the manager window counted in the server's UTC date" ;;
   *) echo "unknown CONTROL"; exit 2 ;;
 esac
 
@@ -75,13 +75,13 @@ expect "M3 the same request id with another amount: refused" "$(as $REC "select 
 expect "M4 more than is owed: refused" "$(as $REC "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000004', 1500, 'card', gen_random_uuid())")" "ERR more_than_owed"
 expect "M5 another club's staff cannot record on it" "$(as $OTH "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000004', 500, 'card', gen_random_uuid())")" "ERR forbidden"
 expect "M6 a player cannot record a payment" "$(as $PLY "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000004', 500, 'card', gen_random_uuid())")" "ERR forbidden"
-expect "M7 the owner's report, day played: court revenue \$40 (played incl. no-show), still owed \$30 = Guest Two \$10 + the no-show \$10 (RM7) + the cancellation 3 h before start, inside the 6 h cut-off \$10 (RM6)" \
-  "$(as $OWN "select court_revenue_cents || '/' || outstanding_cents || '/' || cancelled from club_period_report('$X', $D, $D)")" "4000/3000/1"
+expect "M7 the owner's report, day played: earned \$50 (played \$30 + no-show \$10 + the late cancellation \$10, R3), still owed \$30 = Guest Two \$10 + the no-show \$10 (RM7) + the cancellation 3 h before start, inside the 6 h cut-off \$10 (RM6)" \
+  "$(as $OWN "select earned_cents || '/' || outstanding_cents || '/' || cancelled || '/' || late_cancellations from club_period_report('$X', $D, $D)")" "5000/3000/1/1"
 q "update bookings set cancelled_at = $(at 10:00) - interval '2 days' where id = 'eeeeeeee-0000-4000-8000-000000000002'" >/dev/null
-expect "M7c the same cancellation made 2 days ahead (before the cut-off) owes nothing: \$20 owed" \
-  "$(as $OWN "select outstanding_cents from club_period_report('$X', $D, $D)")" "2000"
+expect "M7c the same cancellation made 2 days ahead (before the cut-off) owes nothing: \$20 owed, \$40 earned, no late cancellation" \
+  "$(as $OWN "select outstanding_cents || '/' || earned_cents || '/' || late_cancellations from club_period_report('$X', $D, $D)")" "2000/4000/0"
 expect "M7b ...and the \$20 card payment is received on the day it was recorded (today), not on the day played" \
-  "$(as $OWN "select other_received_cents || '/' || cash_received_cents from club_period_report('$X', (now() at time zone 'Asia/Beirut')::date, (now() at time zone 'Asia/Beirut')::date)")" "2000/0"
+  "$(as $OWN "select card_received_cents || '/' || cash_received_cents from club_period_report('$X', (now() at time zone 'Asia/Beirut')::date, (now() at time zone 'Asia/Beirut')::date)")" "2000/0"
 expect "M8 a payment-provider charge table is untouched by desk recording (separate ledgers)" "$(q "select count(*) from fee_charges where club_id = '$X'") / $(q "select count(*) from payments where club_id = '$X'")" "0 / 0"
 
 echo "== who may read what (the roles drafts; parameters tampered)"

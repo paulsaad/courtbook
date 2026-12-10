@@ -10,8 +10,8 @@ type Usage = {
   sports: { sport: string; bookings: number; booked_min: number; available_min: number; occupancy: number | null }[];
   hours: { hour: number; booked_min: number; available_min: number; occupancy: number | null }[];
 };
-type MoneyDay = { day: string; bookings_played: number; no_shows: number; cancelled: number; court_revenue_cents: number; cash_received_cents: number;
-  other_received_cents: number; outstanding_cents: number; refunds_at_club_cents: number };
+type MoneyDay = { day: string; bookings_played: number; no_shows: number; cancelled: number; earned_cents: number; cash_received_cents: number;
+  card_received_cents: number; waived_cents: number; outstanding_cents: number; refunds_at_club_cents: number };
 
 const PRESETS = [["7", "Last 7 days"], ["30", "Last 30 days"], ["next7", "Next 7 days"]] as const;
 
@@ -91,17 +91,17 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
 
           <Card title="Money recorded at the desk">
             {range === "next7" ? <p className="text-sm text-muted">Money is reported for days that have passed.</p>
-              : money90.error ? <p className="text-sm text-muted">{club.rank >= 3 ? "Couldn't load the money report." : "Managers see money for today and yesterday; owners for up to 93 days."}</p>
+              : money90.error ? <p className="text-sm text-muted">{club.rank >= 3 ? "Couldn't load the money report." : "The money report is shown for the period your role allows (owners: up to 93 days)."}</p>
               : !m || m.length === 0 ? <Empty title="No money recorded" /> : (
                 <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-sm">
-                  <thead><tr className="text-left text-muted"><th className="py-1 font-medium">Day</th><th className="text-right font-medium">Played</th><th className="text-right font-medium">Value</th><th className="text-right font-medium">Cash</th><th className="text-right font-medium">Card</th><th className="text-right font-medium">Still owed</th></tr></thead>
+                  <thead><tr className="text-left text-muted"><th className="py-1 font-medium">Day</th><th className="text-right font-medium">Played</th><th className="text-right font-medium">Earned</th><th className="text-right font-medium">Cash</th><th className="text-right font-medium">Card</th><th className="text-right font-medium">Waived</th><th className="text-right font-medium">Still owed</th></tr></thead>
                   <tbody>{m.map((d) => (
-                    <tr key={d.day} className="border-t border-grid/60"><td className="py-1.5">{prettyDate(d.day)}</td><td className="text-right tabular-nums">{d.bookings_played}</td><td className="text-right tabular-nums">{money(d.court_revenue_cents)}</td><td className="text-right tabular-nums">{money(d.cash_received_cents)}</td><td className="text-right tabular-nums">{money(d.other_received_cents)}</td><td className={`text-right tabular-nums ${d.outstanding_cents ? "text-sand-deep" : ""}`}>{money(d.outstanding_cents)}</td></tr>
+                    <tr key={d.day} className="border-t border-grid/60"><td className="py-1.5">{prettyDate(d.day)}</td><td className="text-right tabular-nums">{d.bookings_played}</td><td className="text-right tabular-nums">{money(d.earned_cents)}</td><td className="text-right tabular-nums">{money(d.cash_received_cents)}</td><td className="text-right tabular-nums">{money(d.card_received_cents)}</td><td className="text-right tabular-nums">{money(d.waived_cents)}</td><td className={`text-right tabular-nums ${d.outstanding_cents ? "text-sand-deep" : ""}`}>{money(d.outstanding_cents)}</td></tr>
                   ))}</tbody>
-                  <tfoot><tr className="border-t-2 border-grid font-semibold"><td className="py-1.5">Total</td><td className="text-right tabular-nums">{m.reduce((a, d) => a + d.bookings_played, 0)}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.court_revenue_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.cash_received_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.other_received_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.outstanding_cents, 0))}</td></tr></tfoot>
+                  <tfoot><tr className="border-t-2 border-grid font-semibold"><td className="py-1.5">Total</td><td className="text-right tabular-nums">{m.reduce((a, d) => a + d.bookings_played, 0)}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.earned_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.cash_received_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.card_received_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.waived_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.outstanding_cents, 0))}</td></tr></tfoot>
                 </table></div>
               )}
-            <p className="mt-2 text-xs text-muted">“Value” is the court price of bookings played, not money received. Cash and card are what was recorded at the desk on that day. Online payments are off.</p>
+            <p className="mt-2 text-xs text-muted">“Earned” is the court price of bookings played, no-shows and late cancellations of that day, not money received; bookings still to be played are not counted. Cash and card are what was recorded at the desk on that day. Online payments are off.</p>
           </Card>
         </div>
       )}

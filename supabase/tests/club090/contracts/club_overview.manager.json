@@ -1,5 +1,5 @@
 {
-  "as_of": "2026-12-09T22:32:28.642392+00:00",
+  "as_of": "2026-12-10T00:13:19.116826+00:00",
   "close_time": "23:00",
   "closed_now": 0,
   "closures_today": 1,
@@ -27,8 +27,8 @@
   "rank": 2,
   "recent": [
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "af866406-41e0-4a4d-8abf-a10f20a302d0",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "466ff740-8a98-4662-9b1e-614392b56c60",
       "court": "Padel 1",
       "customer": "Fadi Khalil",
       "event": "booked",
@@ -37,8 +37,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "a6f79df8-2efb-4ce0-b166-8b81cf4f4951",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "a1280f89-7073-49f7-871d-6b1185b958be",
       "court": "Padel 1",
       "customer": "Fadi Khalil",
       "event": "booked",
@@ -47,8 +47,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "e9dfa8eb-acbd-4f03-a18e-f717f028b2e4",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "a41955ff-3521-4045-9a1b-ce8f4f06eff0",
       "court": "Padel 1",
       "customer": "Hiba Rizk",
       "event": "booked",
@@ -57,8 +57,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "b4776015-88e0-4df5-9bde-fe1a7cb3248d",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "dbef933f-3187-461d-bd98-facee39f7814",
       "court": "Padel 1",
       "customer": "Hadi Ghanem",
       "event": "booked",
@@ -67,8 +67,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "4af9d805-e2cb-4694-a697-4353bab2e325",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "40807f63-d6a0-4d51-8865-1886e552a9af",
       "court": "Padel 1",
       "customer": "Walk-in Sami",
       "event": "booked",
@@ -77,8 +77,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "b0168523-8552-4953-9c7a-e5363bcc7d7e",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "2766d8f2-12be-47ca-ab29-b380dd09b65c",
       "court": "Padel 1",
       "customer": "Fadi Khalil",
       "event": "booked",
@@ -87,8 +87,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "6b0ce3e8-8ee8-452b-8f0a-210c23f380b7",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "67498d3b-6487-48b8-a762-0c7924d4753d",
       "court": "Padel 1",
       "customer": "Walk-in Lina",
       "event": "booked",
@@ -97,8 +97,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "74f1c51d-dd0f-425f-a46b-b070b274dc19",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "f4ebbdae-6861-4ae6-b6d8-a9a34033df62",
       "court": "Padel 1",
       "customer": "Walk-in Lina",
       "event": "booked",
@@ -107,8 +107,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "ed172981-446e-4dd2-846a-0073adc77ac9",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "782a09a5-4825-4e35-a355-3bec93735416",
       "court": "Padel 1",
       "customer": "Walk-in Sami",
       "event": "booked",
@@ -117,8 +117,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "3c35cff0-722a-4e56-9f2e-326ff71f05b8",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "2069ec57-d59e-458b-9b9e-438f320173e3",
       "court": "Padel 1",
       "customer": "Walk-in Paul",
       "event": "booked",
@@ -127,8 +127,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "798ff4eb-f03d-4b73-aa7b-438bf79faca2",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "255e4e87-3dc6-4be8-8222-c062fb0981c7",
       "court": "Padel 1",
       "customer": "Walk-in Marc",
       "event": "booked",
@@ -137,8 +137,8 @@
       "status": "confirmed"
     },
     {
-      "at": "2026-12-09T22:28:53.923759+00:00",
-      "booking_id": "a75f11ed-086d-46be-8332-0e22e2cae910",
+      "at": "2026-12-10T00:05:15.239594+00:00",
+      "booking_id": "87860504-e574-40ca-b764-caa768bb1bbf",
       "court": "Padel 1",
       "customer": "Walk-in Tony",
       "event": "booked",

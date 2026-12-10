@@ -22,13 +22,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
   if (error) return NextResponse.json({ error: error.message?.includes("forbidden") ? "forbidden" : "failed" }, { status: error.message?.includes("forbidden") ? 403 : 500 });
   const u = data as { days: { day: string; bookings: number; cancelled: number; booked_min: number; available_min: number; occupancy: number | null }[] };
   const { data: m } = await supabase.rpc("club_period_report", { p_club: club.club_id, p_from: from, p_to: to });
-  const money = new Map(((m ?? []) as { day: string; cash_received_cents: number; other_received_cents: number; outstanding_cents: number; court_revenue_cents: number }[]).map((r) => [r.day, r]));
-  const head = ["day", "bookings", "cancelled", "booked_minutes", "available_minutes", "occupancy", "value_of_played_usd", "cash_recorded_usd", "card_recorded_usd", "still_owed_usd"];
+  const money = new Map(((m ?? []) as { day: string; cash_received_cents: number; card_received_cents: number; waived_cents: number; outstanding_cents: number; earned_cents: number; reserved_future_cents: number }[]).map((r) => [r.day, r]));
+  const head = ["day", "bookings", "cancelled", "booked_minutes", "available_minutes", "occupancy", "earned_usd", "booked_ahead_usd", "cash_recorded_usd", "card_recorded_usd", "waived_usd", "still_owed_usd"];
   const lines = [head.map(csvCell).join(",")];
   for (const d of u.days) {
     const r = money.get(d.day);
     lines.push([d.day, d.bookings, d.cancelled, Number(d.booked_min), Number(d.available_min), d.occupancy == null ? null : Number(d.occupancy),
-      r ? r.court_revenue_cents / 100 : null, r ? r.cash_received_cents / 100 : null, r ? r.other_received_cents / 100 : null, r ? r.outstanding_cents / 100 : null]
+      r ? r.earned_cents / 100 : null, r ? r.reserved_future_cents / 100 : null, r ? r.cash_received_cents / 100 : null, r ? r.card_received_cents / 100 : null,
+      r ? r.waived_cents / 100 : null, r ? r.outstanding_cents / 100 : null]
       .map(csvCell).join(","));
   }
   return new NextResponse(lines.join("\r\n") + "\r\n", {

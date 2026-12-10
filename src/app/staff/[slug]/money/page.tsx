@@ -20,7 +20,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
   ]);
   const rows = (data ?? []) as Row[];
   const session = ((sess ?? []) as { session_id: string; opened_at: string; float_cents: number; cash_in_cents: number }[])[0];
-  const r = ((rep ?? []) as { cash_received_cents: number; other_received_cents: number; outstanding_cents: number; court_revenue_cents: number; refunds_at_club_cents: number }[])[0];
+  const r = ((rep ?? []) as { cash_received_cents: number; card_received_cents: number; outstanding_cents: number; earned_cents: number; reserved_future_cents: number; waived_cents: number; refunds_at_club_cents: number }[])[0];
   const owing = rows.filter((x) => x.outstanding_cents > 0);
   const nav = (d: string) => `/staff/${slug}/money?date=${d}`;
   return (
@@ -35,9 +35,9 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
           {r && (
             <section aria-label="Day totals" className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Stat label="Cash collected" value={money(r.cash_received_cents)} note="recorded this day" />
-              <Stat label="Card at the desk" value={money(r.other_received_cents)} note="recorded this day" />
-              <Stat label="Still owed" value={money(r.outstanding_cents)} tone={r.outstanding_cents > 0 ? "warn" : "good"} note="bookings played this day" />
-              <Stat label="Value of bookings played" value={money(r.court_revenue_cents)} note="court price; not money received" />
+              <Stat label="Card at the desk" value={money(r.card_received_cents)} note="recorded this day" />
+              <Stat label="Still owed" value={money(r.outstanding_cents)} tone={r.outstanding_cents > 0 ? "warn" : "good"} note={`of this day's played, no-show and late-cancelled bookings${r.waived_cents ? ` · ${money(r.waived_cents)} waived` : ""}`} />
+              <Stat label="Earned" value={money(r.earned_cents)} note={`court price of bookings played, no-shows, late cancellations${r.reserved_future_cents ? ` · ${money(r.reserved_future_cents)} still to be played` : ""}`} />
             </section>
           )}
           {!r && <p className="text-sm text-muted">Day totals are shown to managers and owners. You can record payments below.</p>}

@@ -17,3 +17,16 @@ is one line to change. None of this reaches staging or live until you approve it
 
 RM1–RM4, RM8, RM10 are unchanged from PR #287 (USD only, no conversion, partial payments, no overpayment, refunds by
 the owner, a price change moves the amount owed).
+
+## Reviewer's recommendations (10 Dec): not Paul's approval
+
+The reviewer recommends: three roles (D-R1 yes); optional desk recording (RM0 optional); late cancellations and
+no-shows stay owed, never charged online automatically (RM6, RM7 yes); a receptionist corrects their own eligible
+payment within 24 h while the drawer is open (RM5 yes); a note for any drawer difference (RM9 yes); **platform
+administrator access read-only by default (D-A1: differs from the draft, which lets admins change, audited)**;
+receptionists see relevant customer contacts (D-P1 yes); **managers see the full 93-day money report (D-M1: differs
+from the draft's 2 days)**.
+
+Until Paul decides, the rules that differ are isolated so that a decision is a setting, not a code change:
+- D-M1: `app_settings` `club090.manager_money_days` (draft value 2; 93 = the recommendation). Tested both ways.
+- D-A1: `app_settings` `club090.admin_club_changes` (draft value `allowed`; `refused` = the recommendation).
