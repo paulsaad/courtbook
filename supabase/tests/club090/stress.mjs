@@ -82,29 +82,43 @@ const N = Number(process.env.N ?? 24);
      [...new Set(rs.map((r) => r.ok ? "ok" : r.err))].join(" | "));
   await Promise.all(cs.map((c) => c.end()));
 }
-// S5: the receptionist's role is removed while N payments are being recorded: every payment that commits was made
-// while the role existed (its row was locked FOR SHARE), and every call after the removal is refused
+// S5 (deterministic since 10 Dec night: no timers): the receptionist's role is removed while payments are in flight.
+// Group A (K) records inside OPEN transactions (each holds the membership row FOR SHARE). The removal is sent and proven
+// WAITING on a lock. Group B (M) is sent while the removal waits: a FOR SHARE compatible with the held ones does not queue
+// behind the removal, so B records (the role still exists) and the removal is proven STILL waiting afterwards. A commits,
+// the removal completes, and group C (M) is then refused (forbidden). Ledger = exactly A + B. Same outcome on every run.
 {
-  // one booking per session (each screen sees its own amount owed), so every refusal is about the role, not the amount
+  const waitingOn = async (pid) => { for (let i = 0; i < 1000; i++) { const w = (await admin.query("select wait_event_type from pg_stat_activity where pid = $1", [pid])).rows[0]; if (w?.wait_event_type === "Lock") return true; await new Promise((r) => setTimeout(r, 10)); } return false; };
+  const stillWaiting = async (pid) => (await admin.query("select wait_event_type w from pg_stat_activity where pid = $1", [pid])).rows[0]?.w === "Lock";
+  const K = Math.max(2, Math.floor(N / 3)), M = Math.max(2, Math.floor(N / 3));
   const bs = (await admin.query(`select b.id, m.outstanding_cents from bookings b cross join lateral booking_money(b.id) m
                where b.club_id = $1 and m.outstanding_cents >= 200 and m.paid_cents = 0 and not m.paid_online
-                 and not exists (select 1 from club_ledger l where l.booking_id = b.id) order by b.start_at limit $2`, [CED, N + 1])).rows;
-  const b = bs[N]; const part = 100;
-  const cs = await Promise.all(Array.from({ length: N }, () => conn(REC)));
+                 and not exists (select 1 from club_ledger l where l.booking_id = b.id) order by b.start_at limit $2`, [CED, K + 2 * M])).rows;
+  const pay = (c, x) => call(c, "select * from record_reception_payment($1, 100, 'card', $2, $3, 0)", [x.id, uuid(), x.outstanding_cents]);
+  const ca = await Promise.all(Array.from({ length: K }, () => conn(REC)));
+  const cb = await Promise.all(Array.from({ length: M }, () => conn(REC)));
+  const cc = await Promise.all(Array.from({ length: M }, () => conn(REC)));
   const own = await conn(OWN);
-  const rs = cs.map((c, i) => new Promise((res) => setTimeout(() => call(c, "select * from record_reception_payment($1, $2, 'card', $3, $4, 0)", [bs[i].id, part, uuid(), bs[i].outstanding_cents]).then(res), i * 8)));
-  const removal = new Promise((res) => setTimeout(() => call(own, "select club_remove_member($1, $2)", [CED, REC]).then(res), N * 4));
-  const all = await Promise.all([...rs, removal]);
-  const rm = all.pop();
-  const after = await call(cs[0], "select * from record_reception_payment($1, 100, 'card', $2, $3, 0)", [b.id, uuid(), b.outstanding_cents]);
-  ok("S5 the removal itself succeeds", rm.ok, rm.err);
-  ok("S5 after the removal: the next call is refused (forbidden)", !after.ok && /forbidden/.test(after.err), after.err ?? "succeeded");
-  const l = { n: Number((await one(`select count(*) n from club_ledger where booking_id = any($1::uuid[]) and kind = 'payment'`, [bs.map((x) => x.id)])).n) };
-  const okCount = all.filter((r) => r.ok).length;
-  ok("S5 every committed payment was answered as recorded, and nothing else was written", l.n === okCount, `${l.n} rows, ${okCount} ok answers`);
-  ok("S5 the removal fell in the middle (some recorded before it, some refused after it)", okCount > 0 && okCount < N, `${okCount} of ${N}`);
-  ok("S5 every refusal names the reason (forbidden), no other error", all.filter((r) => !r.ok).every((r) => /forbidden/.test(r.err)), [...new Set(all.filter((r) => !r.ok).map((r) => r.err))].join(" | "));
-  await Promise.all([...cs, own].map((c) => c.end()));
+  const ra = [];
+  for (let i = 0; i < K; i++) { await ca[i].query("begin"); ra.push(await pay(ca[i], bs[i])); }
+  const ownPid = (await own.query("select pg_backend_pid() p")).rows[0].p;
+  const removal = call(own, "select club_remove_member($1, $2)", [CED, REC]);
+  const removalWaited = await waitingOn(ownPid);
+  const rb = await Promise.all(cb.map((c, i) => pay(c, bs[K + i])));
+  const stillAfterB = await stillWaiting(ownPid);
+  for (const c of ca) await c.query("commit");
+  const rm = await removal;
+  const rc = await Promise.all(cc.map((c, i) => pay(c, bs[K + M + i])));
+  ok(`S5 group A (${K}) recorded inside open transactions`, ra.every((r) => r.ok), JSON.stringify(ra.filter((r) => !r.ok)));
+  ok("S5 the removal waited on a lock for group A", removalWaited);
+  ok(`S5 group B (${M}), sent while the removal waited: recorded (the role still existed), the removal still waiting after them`,
+     rb.every((r) => r.ok) && stillAfterB, `${rb.filter((r) => r.ok).length} ok, still waiting ${stillAfterB}`);
+  ok("S5 after group A committed, the removal succeeded", rm.ok, rm.err);
+  ok(`S5 group C (${M}), after the removal: every call refused (forbidden)`, rc.every((r) => !r.ok && /forbidden/.test(r.err)),
+     [...new Set(rc.map((r) => r.ok ? "recorded" : r.err))].join(" | "));
+  const l = Number((await one(`select count(*) n from club_ledger where booking_id = any($1::uuid[]) and kind = 'payment'`, [bs.map((x) => x.id)])).n);
+  ok(`S5 the ledger holds exactly groups A and B (${K + M}), nothing of group C`, l === K + M, `${l} rows`);
+  await Promise.all([...ca, ...cb, ...cc, own].map((c) => c.end()));
 }
 // S6: reads under load: club_overview and club_money_day from N sessions while payments are recorded; nothing fails
 {
