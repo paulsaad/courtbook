@@ -1,0 +1,14 @@
+Runs #19 (48587140877, android) and #20 (48587149305, ios), build/080-c9 9a9dc854, 10 Dec: FAILED at step 12 "Unit tests"
+(steps 1-11 PASS incl. environment/database wiring, target, signing credentials, type-check; steps 13-17 skipped; nothing built).
+Failure: __tests__/firebaseConfig.test.ts "app.config.ts wiring" pilot case received the variant guard message.
+Cause: workflow step 8 exports APP_VARIANT=staging to GITHUB_ENV; the describe restored the inherited env. Guard correct.
+Reproduced locally with EAS_ENV=development CHANNEL=staging PROFILE=staging APP_VARIANT=staging: same 1 failure.
+
+Successor (draft #406, base build/080-c9): app/080-c9-test-isolation b4a7498df46df0557fe6e8f8bc06a185ef26690d
+tree 8ceda07046aedda26ddf8f3f2a0307f662bb7ca3, mobile tree 09f2bca7d1708b6cd9a1c633fb405edac6cb5685
+diff vs 9a9dc854: mobile/__tests__/firebaseConfig.test.ts +10 (beforeEach neutral env; new variant-guard test). Nothing else.
+fingerprint f9a193d7365639b9fae1c5a6c9509c276b8f74ce (unchanged). App code, config, deps, assets: no diff.
+Full jest: staging env 2685/2685, live env 2685/2685, no env 2685/2685. node tests (7 files) PASS in both envs.
+Mutation: variant guard removed -> new test fails. Workflow steps 11,13,14,16 PASS locally under staging env.
+GitHub: checks, layout, web, stage-compat success; Vercel skipped ([no-deploy]).
+cand/080-app-9 56e79127 and build/080-c9 9a9dc854 unchanged.
