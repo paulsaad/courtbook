@@ -20,7 +20,7 @@ end $$;
 -- the fixture version: the loader must say which version it reviewed (load.sh and Main's workflow pass
 -- courtbook.fixture_version from fixtures.json). Staging requires it; a different or unknown version is refused.
 do $$
-declare want constant text := 'dfx-080-c8.2'; got text := current_setting('courtbook.fixture_version', true);
+declare want constant text := 'dfx-080-c9.1'; got text := current_setting('courtbook.fixture_version', true);
 begin
   if coalesce(got, '') = '' and current_setting('courtbook.fixture_target', true) = 'staging-reviewed' then
     raise exception 'refusing: the staging loader did not name the fixture version (want %)', want;
@@ -99,11 +99,21 @@ do $$ begin
     raise exception 'refusing: a fixture court id belongs to a club that is not a fixture club';
   end if;
 end $$;
-insert into clubs (id, name, slug, payment_mode, timezone, cancel_cutoff_hours, open_time, close_time, service_fee_usd, hold_minutes, max_upcoming_bookings)
+-- is_demo is written, not implied (dfx-080-c9.1): both fixture clubs are REAL (non-demo) clubs. Device Fee Club is a
+-- real fee_online club ON PURPOSE: the database refuses its online fees while the database's payment provider is
+-- 'simulated' (payments_not_configured), which is the "payments disabled" device check; a demo club would instead
+-- simulate payments. Checked below, so a pre-existing fixture club with another value is refused, not kept.
+insert into clubs (id, name, slug, payment_mode, is_demo, timezone, cancel_cutoff_hours, open_time, close_time, service_fee_usd, hold_minutes, max_upcoming_bookings)
 select * from (values
-  ('de0000c1-0000-4000-8000-0000000000c1'::uuid, 'Device Desk Club', 'device-desk', 'at_desk', 'Asia/Beirut', 6, '00:00'::time, '23:59'::time, 0::numeric, 10, 20),
-  ('de0000c2-0000-4000-8000-0000000000c2'::uuid, 'Device Fee Club', 'device-fee', 'fee_online', 'Asia/Beirut', 6, '00:00'::time, '23:59'::time, 2.00::numeric, 10, 20)) v
+  ('de0000c1-0000-4000-8000-0000000000c1'::uuid, 'Device Desk Club', 'device-desk', 'at_desk', false, 'Asia/Beirut', 6, '00:00'::time, '23:59'::time, 0::numeric, 10, 20),
+  ('de0000c2-0000-4000-8000-0000000000c2'::uuid, 'Device Fee Club', 'device-fee', 'fee_online', false, 'Asia/Beirut', 6, '00:00'::time, '23:59'::time, 2.00::numeric, 10, 20)) v
 on conflict (id) do nothing;
+do $$ begin
+  if (select count(*) from clubs where (id, payment_mode::text, is_demo) in
+        (('de0000c1-0000-4000-8000-0000000000c1'::uuid, 'at_desk', false), ('de0000c2-0000-4000-8000-0000000000c2'::uuid, 'fee_online', false))) <> 2 then
+    raise exception 'refusing: the fixture clubs are not exactly Device Desk Club (at_desk, not demo) and Device Fee Club (fee_online, not demo)';
+  end if;
+end $$;
 insert into courts (id, club_id, name, sport)
 select v.* from (values
   ('de0001c1-0000-4000-8000-0000000000c1'::uuid, 'de0000c1-0000-4000-8000-0000000000c1'::uuid, 'Device Court 1', 'padel'::sport),
@@ -158,7 +168,14 @@ create or replace function pg_temp.h(n int) returns timestamptz language sql as 
 \set as_de 'select set_config(''request.jwt.claims'', ''{"sub":"de00000e-0000-4000-8000-0000000000de","role":"authenticated"}'', false); set role authenticated;'
 \set as_service 'select set_config(''request.jwt.claims'', ''{"role":"service_role"}'', false); set role service_role;'
 \set back 'reset role; select set_config(''request.jwt.claims'', '''', false);'
--- the provider name Main's gateway answers to (only a name: nothing provider-specific is modelled); local session only
-select set_config('app.payment_provider', 'whish', false);
+-- the provider name Main's gateway answers to (only a name: nothing provider-specific is modelled). DISPOSABLE LOCAL
+-- DATABASE ONLY (dfx-080-c9.1): the local payment scenarios need it. On staging the session keeps the database's own
+-- provider ('simulated'), so Device Fee Club's online fees are refused inside the load session too (Main's #394 checks
+-- that the session's provider is still the database's at the end of the load, and tries a fee booking).
+do $$ begin
+  if current_setting('courtbook.fixture_target', true) = 'local-disposable' and current_database() = 'courtbook_api' then
+    perform set_config('app.payment_provider', 'whish', false);
+  end if;
+end $$;
 -- this database revokes EXECUTE from PUBLIC by default: the two session-only time helpers are granted for this session
 grant execute on function pg_temp.t(int, text), pg_temp.h(int), pg_temp.book(uuid, timestamptz, timestamptz, uuid) to authenticated, service_role;

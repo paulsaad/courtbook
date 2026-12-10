@@ -38,7 +38,7 @@ Times are relative to the moment of loading (Beirut). Load between 06:00 and 20:
 
 ## Fixture contract with Main's staging workflow (#378)
 
-`fixtures.json` is the contract: version (`dfx-080-c8.2`), the scenarios each target may load (staging: booking,
+`fixtures.json` is the contract: version (`dfx-080-c9.1`), the scenarios each target may load (staging: booking,
 cancellation, account-switching, game-creation, join-requests, chat, notifications, matchmaking; the payment and photo
 scenarios are local only), the five id/email pairs, the two club ids, the schema it needs (0135 and the functions the
 scenarios call) and every file's sha256. `node e2e/device-states/fixtures.mjs check [--main <fixture-ids.sql>]` checks
@@ -49,6 +49,11 @@ inside Main's single-transaction load. Lifecycle (Main): load after S1 and right
 relative to loading) → device sessions → retire → wait ≥ 65 min → remove.
 
 ## Safety
+
+- Payments (dfx-080-c9.1): the payment provider name (`whish`) is set only in the disposable local database, for the
+  local payment scenarios. On staging the load session keeps the database's provider (`simulated`). Both fixture clubs
+  are written `is_demo = false`: Device Fee Club is a real `fee_online` club whose online fees the database refuses
+  (`payments_not_configured`), which is the "payments disabled" device check.
 
 - There is no staging or production option. `load.sh` refuses a non-local `PGHOST`, `SUPABASE_URL`,
   `EXPO_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL` or `DATABASE_URL`, connects only through the local socket, and
