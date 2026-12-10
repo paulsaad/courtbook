@@ -8,4 +8,9 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 args=()
 for a in "$@"; do [ "$a" = -X ] || [ "$a" = --no-psqlrc ] || args+=("$a"); done
 export PSQLRC="$here/readonly.psqlrc" PGSYSCONFDIR=/nonexistent/courtbook-ro
+# F-BK1: RO_SNAPSHOT=<id from pg_export_snapshot()> makes the session read at that snapshot (checked format only)
+if [ -n "${RO_SNAPSHOT:-}" ]; then
+  [[ "$RO_SNAPSHOT" =~ ^[0-9A-F]{8}-[0-9A-F]{8}-[0-9]+$ ]] || { echo "ro-psql: RO_SNAPSHOT is not a snapshot id" >&2; exit 2; }
+  args=(-v "RO_SNAPSHOT=$RO_SNAPSHOT" "${args[@]}")
+fi
 exec psql "${args[@]}"

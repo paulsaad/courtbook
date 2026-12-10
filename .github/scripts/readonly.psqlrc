@@ -6,6 +6,11 @@
 -- the session is refused ("current transaction is aborted"): it fails closed.
 \set QUIET on
 start transaction isolation level repeatable read, read only;
+-- F-BK1: with RO_SNAPSHOT set (ro-psql passes it), the session reads the database exactly as an exported snapshot
+-- saw it (the backup's dump uses the same one); it must be the first statement of the transaction
+\if :{?RO_SNAPSHOT}
+set transaction snapshot :'RO_SNAPSHOT';
+\endif
 -- second belt: if a file ends the transaction after all (it must not: the test S2 refuses such files), the session's
 -- default stays read only on a direct or session-mode connection (committed with that transaction)
 set default_transaction_read_only = on;
