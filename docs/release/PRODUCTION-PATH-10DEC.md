@@ -19,7 +19,7 @@ Nothing here is applied, merged or authorized. This consolidates the open items.
 
 | # | Item | Mandatory for | State | Where |
 |---|---|---|---|---|
-| P1 | Row 14 verification on staging | any live step | open (needs Paul, in the time window) | register row 14 |
+| P1 | Row 14 verification on staging | any live step | **DONE 10 Dec** (#345, run 48518120996: api 54/54, smoke 58/58 with S4, cancel 30/30, clean-ups ok) | register row 14 |
 | P2 | F-TW1: smoke S4 and cancel L independent of the time of day; `m1_0126_verify_cases` setup failed late in the evening (CI) | production | **fixed in draft #393** (`8f145d16`, CI green, last run at night in Beirut; 18-instant clock matrix, 7 mutants caught; synchronized clock sweep of all 72 CI suites, 72/72 at two instants, §5) | #393 |
 | P3 | F-RO1: read-only sessions depend on PGOPTIONS, which the pooler ignores | production (separate review) | **fixed in draft #398** (`37a6ddd3`): `ro-psql`, one read-only repeatable-read transaction per session, proven by `ro-prove.sh` before the first read; 28/28 incl. a real transaction-mode pooler (pgbouncer), controls | #398 |
 | P4 | F-LB1: the live backup proof forwards the GitHub token on the log redirect | the first live migration | **fixed in draft #398**: the same download as staging (#387); 65/65, the old script fails the test | #398 |
@@ -27,7 +27,7 @@ Nothing here is applied, merged or authorized. This consolidates the open items.
 | P6 | F-UD1: the rollback guidance must stay M1-compatible | production | **draft #395** (`e4d6278e`) | #395 |
 | P7 | L-1: `live-db.yml` has no steps above 0112, and 0115/0118/0130/0132 need the payment schema | any live 0.8.0 step | **decision L1 (Paul)**: (a) allow 0105–0110 and 0114 as inert live steps (recommended), or (b) keep live at 0.7.x | `LIVE-STEPS-9DEC.md` §1, §4 |
 | P8 | S1 (legacy door refused) on staging, a week of observation, then 0136 | before 0136 anywhere | after row 14 and B8 | `080-RELEASE-8DEC.md` §3; O1 |
-| P9 | Device fixtures for candidate 8 (Aux `dfx-080-c8.2`) | staging device acceptance | **draft #394** (`4036eedc`; 80/80 locally; CI green); loading them needs its own authorization | #394 |
+| P9 | Device fixtures for candidate 8 (Aux `dfx-080-c8.2`) | staging device acceptance | **draft #394** (`5b9533de`; 98/98 locally incl. the retire restart, sign-ins during retire/remove (W1–W8) and the fee club proven unable to take real fees (P1–P2); CI green); merge and each load/retire/remove need their own authorization | #394 |
 | P10 | F-LC1: a late provider success after 24 h, end to end with a real provider | **only** before online payments are switched on, not before the 0.8.0 pay-at-club release | the protocol is in §3; the local proof exists | §3 |
 | P11 | F-BK1/F-BK2: snapshot-consistent backup verification; inputs shown at the start of a run | separate from 0.8.0 (the reviewer rejected the before/after workaround) | **built in draft #403** (`2e26ea86`, stacked on #398): dump and fingerprint from one exported snapshot; 15/15 with a writer every 20 ms; needs an authorized staging backup run to prove the CLI image path | §4, #403 |
 
