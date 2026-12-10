@@ -25,14 +25,18 @@ SOURCE = {
     "data public.bookings": "a" * 32, "data public.payments": "b" * 32, "data auth.users (account columns)": "c" * 32,
     "security policies (public, storage)": "d" * 32, "schema columns (public)": "e" * 32,
     "other server major version": "17", "rows storage.migrations": "82",
+    # the lines the compare step requires on both sides (WS9): always written by db-snapshot.sql on a working database
+    "schema constraints (public)": "f" * 32, "security function code, definer, search_path": "1" * 32,
+    "security table grants (anon, authenticated, service_role)": "2" * 32,
 }
 fails = 0
 
 
-def compare(restored):
+def compare(restored, source=None):
+    source = SOURCE if source is None else source
     with tempfile.TemporaryDirectory() as d:
         p = pathlib.Path(d)
-        (p / "source.txt").write_text("".join(f"{k}|{v}\n" for k, v in SOURCE.items()))
+        (p / "source.txt").write_text("".join(f"{k}|{v}\n" for k, v in source.items()))
         (p / "restored-in.txt").write_text("".join(f"{k}|{v}\n" for k, v in restored.items()))
         (p / "source-security.txt").write_text("grant x\n")
         (p / "restored-security-in.txt").write_text("grant x\n")
@@ -43,13 +47,13 @@ def compare(restored):
         return r.returncode, r.stdout + r.stderr
 
 
-def case(label, change, verified):
+def case(label, change, verified, source=None):
     global fails
-    restored = {**SOURCE, **change}
+    restored = {**(SOURCE if source is None else source), **change}
     for k, v in change.items():
         if v is None:
             del restored[k]
-    rc, out = compare(restored)
+    rc, out = compare(restored, source)
     good = (rc == 0 and "RESTORE VERIFIED" in out) if verified else (rc != 0 and "NOT kept" in out and "RESTORE VERIFIED" not in out)
     print(("ok    " if good else "FAIL  ") + label)
     if not good:
@@ -72,6 +76,18 @@ case("a newer Postgres on the restore side is tolerated", {"other server major v
 case("rehearsal #16: the restored Storage ledger has one migration fewer (82 vs 81) is refused", {"rows storage.migrations": "81"}, False)
 case("an older Postgres on the restore side is refused", {"other server major version": "16"}, False)
 case("a missing snapshot line (empty restored output) is refused", {k: None for k in SOURCE}, False)
+
+# WS9 (10 Dec night): a verification must never pass vacuously. Both sides empty or cut short the same way (a broken
+# snapshot read on both sides) compare "equal" line by line; the sign-in tolerance must not cover a table that is
+# missing on one side.
+case("WS9 both snapshots empty (nothing compared) is refused", {}, False, source={})
+TRUNC = {"other server major version": "17"}
+case("WS9 both snapshots cut short the same way (no table counted) is refused", {}, False, source=TRUNC)
+case("WS9 both snapshots without the public data hashes is refused", {}, False,
+     source={k: v for k, v in SOURCE.items() if not k.startswith("data public.")})
+case("WS9 the sign-in sessions table MISSING on the restored side is refused (not 'changed during the dump')", {"rows auth.sessions": None}, False)
+case("WS9 the sign-in sessions table missing on the SOURCE side is refused", {"rows auth.sessions": "4"}, False,
+     source={k: v for k, v in SOURCE.items() if k != "rows auth.sessions"})
 
 print()
 print("all backup comparison tests passed" if not fails else f"{fails} failed")
