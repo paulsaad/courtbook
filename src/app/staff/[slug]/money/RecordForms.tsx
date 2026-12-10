@@ -30,6 +30,8 @@ export function RecordPayment({ slug, booking, outstandingCents, label, request 
       <input type="hidden" name="slug" value={slug} />
       <input type="hidden" name="booking" value={booking} />
       <input type="hidden" name="request" value={request} />
+      {/* review 10 Dec: what this screen showed as owed; another screen recording the same money first makes the database refuse this one */}
+      <input type="hidden" name="seen" value={outstandingCents} />
       <label className="sr-only" htmlFor={`amt-${booking}`}>Amount in dollars</label>
       <input id={`amt-${booking}`} name="amount" inputMode="decimal" defaultValue={(outstandingCents / 100).toFixed(2)}
         className="h-10 w-24 rounded-lg border border-grid px-2 text-right tabular-nums" />

@@ -32,7 +32,7 @@ const N = Number(process.env.N ?? 24);
 {
   const b = await owingBooking(); const req = uuid();
   const cs = await Promise.all(Array.from({ length: N }, () => conn(REC)));
-  const rs = await Promise.all(cs.map((c) => call(c, "select * from record_reception_payment($1, $2, 'card', $3)", [b.id, b.outstanding_cents, req])));
+  const rs = await Promise.all(cs.map((c) => call(c, "select * from record_reception_payment($1, $2, 'card', $3, $4)", [b.id, b.outstanding_cents, req, b.outstanding_cents])));
   const l = await ledger(b.id);
   ok(`S1 ${N} sessions, one request id: one payment recorded`, l.n === 1 && l.s === Number(b.outstanding_cents), JSON.stringify(l));
   const errs = rs.filter((r) => !r.ok).map((r) => r.err);
@@ -45,22 +45,30 @@ const N = Number(process.env.N ?? 24);
 {
   const b = await owingBooking();
   const cs = await Promise.all(Array.from({ length: N }, () => conn(REC)));
-  const rs = await Promise.all(cs.map((c) => call(c, "select * from record_reception_payment($1, $2, 'card', $3)", [b.id, b.outstanding_cents, uuid()])));
+  const rs = await Promise.all(cs.map((c) => call(c, "select * from record_reception_payment($1, $2, 'card', $3, $4)", [b.id, b.outstanding_cents, uuid(), b.outstanding_cents])));
   const l = await ledger(b.id);
   ok(`S2 ${N} desks, the full amount each: one payment, never more than owed`, l.n === 1 && l.s === Number(b.outstanding_cents), JSON.stringify(l));
-  ok(`S2 ...the others are told more_than_owed`, rs.filter((r) => !r.ok && /more_than_owed/.test(r.err)).length === N - 1, [...new Set(rs.map((r) => r.ok ? "ok" : r.err))].join(" | "));
+  ok(`S2 ...the others are told payment_changed_elsewhere (their screen showed the amount before the first payment)`, rs.filter((r) => !r.ok && /payment_changed_elsewhere/.test(r.err)).length === N - 1, [...new Set(rs.map((r) => r.ok ? "ok" : r.err))].join(" | "));
   await Promise.all(cs.map((c) => c.end()));
 }
-// S3: N partial payments of 1/4 each, at once: exactly 4 recorded, the sum is the amount owed
+// S3 (review 10 Dec): N screens that all showed the same amount owed each record a quarter at once (the same physical
+// payment, seen on several screens): ONE is recorded; the others are told the booking changed, and write nothing
 {
   const b = await owingBooking(); const part = Math.floor(b.outstanding_cents / 4);
-  const due = await one(`select outstanding_cents from booking_money($1)`, [b.id]);
   const cs = await Promise.all(Array.from({ length: N }, () => conn(REC)));
-  const rs = await Promise.all(cs.map((c) => call(c, "select * from record_reception_payment($1, $2, 'card', $3)", [b.id, part, uuid()])));
+  const rs = await Promise.all(cs.map((c) => call(c, "select * from record_reception_payment($1, $2, 'card', $3, $4)", [b.id, part, uuid(), b.outstanding_cents])));
   const l = await ledger(b.id);
-  ok(`S3 ${N} partial payments of a quarter at once: exactly ${Math.floor(due.outstanding_cents / part)} recorded, never above what is owed`,
-     l.n === Math.floor(due.outstanding_cents / part) && l.s <= due.outstanding_cents, JSON.stringify(l) + ` due ${due.outstanding_cents}`);
-  ok(`S3 ...the rest refused by name`, rs.filter((r) => !r.ok).every((r) => /more_than_owed/.test(r.err)), [...new Set(rs.filter((r) => !r.ok).map((r) => r.err))].join(" | "));
+  ok(`S3 ${N} screens with the same view record a quarter at once: exactly one recorded`, l.n === 1 && l.s === part, JSON.stringify(l));
+  ok(`S3 ...the rest refused by name (payment_changed_elsewhere)`, rs.filter((r) => !r.ok).length === N - 1 && rs.filter((r) => !r.ok).every((r) => /payment_changed_elsewhere/.test(r.err)),
+     [...new Set(rs.filter((r) => !r.ok).map((r) => r.err))].join(" | "));
+  // ...and a screen that refreshes after each answer records the next quarter: partial payments still add up
+  let seen = Number((await one(`select outstanding_cents from booking_money($1)`, [b.id])).outstanding_cents), recorded = 1;
+  for (const c of cs.slice(0, 3)) {
+    const r = await call(c, "select * from record_reception_payment($1, $2, 'card', $3, $4)", [b.id, part, uuid(), seen]);
+    if (r.ok) { recorded++; seen = Number(r.row.outstanding_cents); }
+  }
+  ok(`S3 ...screens that refresh between payments record the other quarters: 4 recorded in all, never above what is owed`,
+     recorded === 4 && (await ledger(b.id)).s === part * 4 && part * 4 <= b.outstanding_cents, `${recorded} recorded`);
   await Promise.all(cs.map((c) => c.end()));
 }
 // S4: the same person opens a cash drawer from N sessions at once: one drawer
@@ -77,17 +85,21 @@ const N = Number(process.env.N ?? 24);
 // S5: the receptionist's role is removed while N payments are being recorded: every payment that commits was made
 // while the role existed (its row was locked FOR SHARE), and every call after the removal is refused
 {
-  const b = await owingBooking(); const part = 100;
+  // one booking per session (each screen sees its own amount owed), so every refusal is about the role, not the amount
+  const bs = (await admin.query(`select b.id, m.outstanding_cents from bookings b cross join lateral booking_money(b.id) m
+               where b.club_id = $1 and m.outstanding_cents >= 200 and m.paid_cents = 0 and not m.paid_online
+                 and not exists (select 1 from club_ledger l where l.booking_id = b.id) order by b.start_at limit $2`, [CED, N + 1])).rows;
+  const b = bs[N]; const part = 100;
   const cs = await Promise.all(Array.from({ length: N }, () => conn(REC)));
   const own = await conn(OWN);
-  const rs = cs.map((c, i) => new Promise((res) => setTimeout(() => call(c, "select * from record_reception_payment($1, $2, 'card', $3)", [b.id, part, uuid()]).then(res), i * 8)));
+  const rs = cs.map((c, i) => new Promise((res) => setTimeout(() => call(c, "select * from record_reception_payment($1, $2, 'card', $3, $4)", [bs[i].id, part, uuid(), bs[i].outstanding_cents]).then(res), i * 8)));
   const removal = new Promise((res) => setTimeout(() => call(own, "select club_remove_member($1, $2)", [CED, REC]).then(res), N * 4));
   const all = await Promise.all([...rs, removal]);
   const rm = all.pop();
-  const after = await call(cs[0], "select * from record_reception_payment($1, 100, 'card', $2)", [b.id, uuid()]);
+  const after = await call(cs[0], "select * from record_reception_payment($1, 100, 'card', $2, $3)", [b.id, uuid(), b.outstanding_cents]);
   ok("S5 the removal itself succeeds", rm.ok, rm.err);
   ok("S5 after the removal: the next call is refused (forbidden)", !after.ok && /forbidden/.test(after.err), after.err ?? "succeeded");
-  const l = await ledger(b.id);
+  const l = { n: Number((await one(`select count(*) n from club_ledger where booking_id = any($1::uuid[]) and kind = 'payment'`, [bs.map((x) => x.id)])).n) };
   const okCount = all.filter((r) => r.ok).length;
   ok("S5 every committed payment was answered as recorded, and nothing else was written", l.n === okCount, `${l.n} rows, ${okCount} ok answers`);
   ok("S5 the removal fell in the middle (some recorded before it, some refused after it)", okCount > 0 && okCount < N, `${okCount} of ${N}`);
@@ -100,10 +112,10 @@ const N = Number(process.env.N ?? 24);
   const cs = await Promise.all(Array.from({ length: N }, () => conn(MAN)));
   const t0 = Date.now();
   const rs = await Promise.all(cs.map((c, i) => i % 3 === 0
-    ? call(c, "select * from record_reception_payment($1, 100, 'card', $2)", [b.id, uuid()])
+    ? call(c, "select * from record_reception_payment($1, 100, 'card', $2, $3)", [b.id, uuid(), b.outstanding_cents])
     : call(c, i % 3 === 1 ? "select club_overview($1) o" : "select count(*) from club_money_day($1, (now() at time zone 'Asia/Beirut')::date)", [CED])));
   const ms = Date.now() - t0;
-  ok(`S6 ${N} sessions reading the overview and the money day while payments are recorded: no error`, rs.every((r) => r.ok || /more_than_owed/.test(r.err)), [...new Set(rs.filter((r) => !r.ok).map((r) => r.err))].join(" | "));
+  ok(`S6 ${N} sessions reading the overview and the money day while payments are recorded: no error`, rs.every((r) => r.ok || /more_than_owed|payment_changed_elsewhere/.test(r.err)), [...new Set(rs.filter((r) => !r.ok).map((r) => r.err))].join(" | "));
   ok(`S6 ...all answered within 5 s (${ms} ms)`, ms < 5000);
   await Promise.all(cs.map((c) => c.end()));
 }
@@ -121,7 +133,7 @@ const N = Number(process.env.N ?? 24);
 {
   const b = await owingBooking(); const rec2 = "c9000000-0000-4000-8000-00000000a002";   // the manager (still a member)
   const m = await conn(rec2);
-  const pay = await call(m, "select * from record_reception_payment($1, 300, 'card', $2)", [b.id, uuid()]);
+  const pay = await call(m, "select * from record_reception_payment($1, 300, 'card', $2, $3)", [b.id, uuid(), b.outstanding_cents]);
   const req = uuid();
   const cs = await Promise.all(Array.from({ length: N }, () => conn(rec2)));
   const rs = await Promise.all(cs.map((c) => call(c, "select void_reception_payment($1, 'stress', $2) id", [pay.row.entry_id, req])));

@@ -17,7 +17,7 @@ const conn = async (sub) => {
 };
 const admin = await conn(null);
 const one = async (sql, a = []) => (await admin.query(sql, a)).rows[0];
-const call = async (c, sql, a) => { try { return { ok: true, row: (await c.query(sql, a)).rows[0] }; } catch (e) { return { ok: false, err: e.message }; } };
+const call = async (c, sql, a) => { if (sql === PAY) a = await withSeen(a); try { return { ok: true, row: (await c.query(sql, a)).rows[0] }; } catch (e) { return { ok: false, err: e.message }; } };
 const uuid = () => crypto.randomUUID();
 async function waiting(c) {   // the session is blocked on a lock (not just slow)
   for (let i = 0; i < 200; i++) {
@@ -35,7 +35,12 @@ async function owing(min = 1000) {
                         order by b.start_at limit 1`, [CED, min, [...used]]);
   used.add(r.id); return r;
 }
-const PAY = "select * from record_reception_payment($1, $2, $3, $4)";
+// Review 10 Dec: a payment carries the amount the desk's screen showed as owed. Here it is read just before each call
+// (as a fresh screen would show it); concurrent calls computed from the same moment model two screens with one view.
+// CONTROL=before loads the old four-argument functions: then no amount is sent.
+const OLD = process.env.CONTROL === "before";
+const PAY = OLD ? "select * from record_reception_payment($1, $2, $3, $4)" : "select * from record_reception_payment($1, $2, $3, $4, $5)";
+const withSeen = async (a) => OLD || a.length > 4 ? a : [...a, (await one("select outstanding_cents::bigint o from booking_money($1)", [a[0]])).o];
 // a fresh drawer for the receptionist
 async function freshDrawer(c, float = 1000) {
   await admin.query("update cash_sessions set closed_at = now(), counted_cents = 0, expected_cents = 0, difference_note = 'test' where opened_by = $1 and closed_at is null", [REC]);
@@ -69,14 +74,14 @@ const rec = await conn(REC), rec2 = await conn(REC), own = await conn(OWN), own2
 }
 {
   const b = await owing(); const q = uuid();
-  await rec.query("begin"); await rec.query(PAY, [b.id, 500, "card", q]);             // holds the booking, not committed
+  await rec.query("begin"); await rec.query(PAY, await withSeen([b.id, 500, "card", q]));             // holds the booking, not committed
   const p2 = call(rec2, PAY, [b.id, 500, "cash", q]);
   const blocked = await waiting(rec2);
   await rec.query("commit");
   const r2 = await p2;
   ok("R1b after the lock: a concurrent retry with another method waited for the first, then request_conflict", blocked && !r2.ok && /request_conflict/.test(r2.err), `${blocked} ${r2.err ?? JSON.stringify(r2.row)}`);
   const q2 = uuid();
-  await rec.query("begin"); await rec.query(PAY, [b.id, 300, "card", q2]);
+  await rec.query("begin"); await rec.query(PAY, await withSeen([b.id, 300, "card", q2]));
   const p3 = call(rec2, PAY, [b.id, 300, "card", q2]);
   const blocked3 = await waiting(rec2);
   await rec.query("commit");
@@ -88,7 +93,7 @@ const rec = await conn(REC), rec2 = await conn(REC), own = await conn(OWN), own2
 // ---------------- R2: payment and void against closing the drawer, both orders
 {
   const sess = await freshDrawer(rec, 1000); const b = await owing();
-  await rec.query("begin"); const p = await rec.query(PAY, [b.id, 400, "cash", uuid()]);     // payment first, holds the drawer
+  await rec.query("begin"); const p = await rec.query(PAY, await withSeen([b.id, 400, "cash", uuid()]));     // payment first, holds the drawer
   const closing = call(rec2, "select close_cash_session($1, 1400, null) d", [sess]);
   const blocked = await waiting(rec2);
   await rec.query("commit");

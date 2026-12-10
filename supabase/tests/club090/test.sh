@@ -69,12 +69,12 @@ expect "E7 customer search by phone digits finds the player" "$(as $REC "select 
 
 echo "== money recorded at the desk (draft 0141): idempotent, never more than owed, never another club's"
 RQ=aaaaaaaa-0000-4000-8000-0000000000e1
-expect "M1 the receptionist records \$20 by card for Guest One's played booking" "$(as $REC "select outstanding_cents || '/' || replayed from record_reception_payment('eeeeeeee-0000-4000-8000-000000000001', 2000, 'card', '$RQ')")" "0/false"
-expect "M2 the same tap again (lost answer): the same entry, nothing added" "$(as $REC "select outstanding_cents || '/' || replayed from record_reception_payment('eeeeeeee-0000-4000-8000-000000000001', 2000, 'card', '$RQ')") / $(q "select count(*) from club_ledger where request_id = '$RQ'")" "0/true / 1"
-expect "M3 the same request id with another amount: refused" "$(as $REC "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000001', 1500, 'card', '$RQ')")" "ERR request_conflict"
-expect "M4 more than is owed: refused" "$(as $REC "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000004', 1500, 'card', gen_random_uuid())")" "ERR more_than_owed"
-expect "M5 another club's staff cannot record on it" "$(as $OTH "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000004', 500, 'card', gen_random_uuid())")" "ERR forbidden"
-expect "M6 a player cannot record a payment" "$(as $PLY "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000004', 500, 'card', gen_random_uuid())")" "ERR forbidden"
+expect "M1 the receptionist records \$20 by card for Guest One's played booking" "$(as $REC "select outstanding_cents || '/' || replayed from record_reception_payment('eeeeeeee-0000-4000-8000-000000000001', 2000, 'card', '$RQ', 2000)")" "0/false"
+expect "M2 the same tap again (lost answer): the same entry, nothing added" "$(as $REC "select outstanding_cents || '/' || replayed from record_reception_payment('eeeeeeee-0000-4000-8000-000000000001', 2000, 'card', '$RQ', 2000)") / $(q "select count(*) from club_ledger where request_id = '$RQ'")" "0/true / 1"
+expect "M3 the same request id with another amount: refused" "$(as $REC "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000001', 1500, 'card', '$RQ', 2000)")" "ERR request_conflict"
+expect "M4 more than is owed: refused" "$(as $REC "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000004', 1500, 'card', gen_random_uuid(), 1000)")" "ERR more_than_owed"
+expect "M5 another club's staff cannot record on it" "$(as $OTH "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000004', 500, 'card', gen_random_uuid(), 1000)")" "ERR forbidden"
+expect "M6 a player cannot record a payment" "$(as $PLY "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000004', 500, 'card', gen_random_uuid(), 1000)")" "ERR forbidden"
 expect "M7 the owner's report, day played: earned \$50 (played \$30 + no-show \$10 + the late cancellation \$10, R3), still owed \$30 = Guest Two \$10 + the no-show \$10 (RM7) + the cancellation 3 h before start, inside the 6 h cut-off \$10 (RM6)" \
   "$(as $OWN "select earned_cents || '/' || outstanding_cents || '/' || cancelled || '/' || late_cancellations from club_period_report('$X', $D, $D)")" "5000/3000/1/1"
 # the decision is taken when a booking is cancelled (S2b): to try the other case, the booking is restored, then
@@ -86,7 +86,19 @@ expect "M7c the same cancellation made 2 days ahead (before the cut-off) owes no
 expect "M7b ...and the \$20 card payment is received on the day it was recorded (today), not on the day played" \
   "$(as $OWN "select card_received_cents || '/' || cash_received_cents from club_period_report('$X', (now() at time zone 'Asia/Beirut')::date, (now() at time zone 'Asia/Beirut')::date)")" "2000/0"
 expect "M8 a payment-provider charge table is untouched by desk recording (separate ledgers)" "$(q "select count(*) from fee_charges where club_id = '$X'") / $(q "select count(*) from payments where club_id = '$X'")" "0 / 0"
+# review 10 Dec: one physical payment, two screens. Both showed Guest Two owing $10. The reception records $5 on the
+# website; the owner, on the app, records the same $5 from the screen that still says $10: refused, nothing added.
+G2=eeeeeeee-0000-4000-8000-000000000004
+expect "M9 the desk records \$5 having seen \$10 owed" "$(as $REC "select outstanding_cents from record_reception_payment('$G2', 500, 'card', gen_random_uuid(), 1000)")" "500"
+expect "M10 another screen that still showed \$10 records the same \$5: payment_changed_elsewhere, nothing written" \
+  "$(as $OWN "select 1 from record_reception_payment('$G2', 500, 'card', gen_random_uuid(), 1000)") $(q "select count(*) from club_ledger where booking_id = '$G2' and kind = 'payment'")" "ERR payment_changed_elsewhere 1"
+expect "M11 after refreshing (\$5 owed), a real second payment of \$5 is recorded" "$(as $OWN "select outstanding_cents from record_reception_payment('$G2', 500, 'card', gen_random_uuid(), 500)")" "0"
+expect "M12 the amount the screen showed is required" "$(as $REC "select 1 from record_reception_payment('$G2', 100, 'card', gen_random_uuid())")" "ERR seen_required"
 
+expect "M13 the period's totals come from the database and equal the sum of its days (Aux: never added up on a screen)" \
+  "$(as $OWN "select (t.earned_cents = (select sum(earned_cents) from club_period_report('$CED', $D - 6, $D)) and t.outstanding_cents = (select sum(outstanding_cents) from club_period_report('$CED', $D - 6, $D)) and t.days = 7 and t.cash_received_cents is not null)::text from club_period_totals('$CED', $D - 6, $D) t")" "true"
+expect "M14 ...with the report's permission: a manager outside the money window is refused, a player too" \
+  "$(as $MAN "select 1 from club_period_totals('$CED', $D - 29, $D)") $(as $PLY "select 1 from club_period_totals('$CED', $D, $D)")" "ERR forbidden ERR forbidden"
 echo "== who may read what (the roles drafts; parameters tampered)"
 expect "P1 visitor: overview, report, customers, my clubs all refused" "$(anon "select club_overview('$CED')") $(anon "select my_clubs()")" "ERR permission denied for function club_overview ERR permission denied for function my_clubs"
 expect "P2 player: no clubs to manage; Cedars overview, report, customers forbidden" "$(as $PLY "select count(*) from my_clubs()") $(as $PLY "select club_overview('$CED')") $(as $PLY "select club_usage_report('$CED', current_date, current_date)") $(as $PLY "select count(*) from club_customers('$CED')")" "0 ERR forbidden ERR forbidden ERR forbidden"
@@ -124,15 +136,15 @@ q "delete from app_settings where key = 'club090.manager_money_days'" >/dev/null
 expect "S2 D-M1 unset (draft value 2): the third day back is refused again" "$(as $MAN "select count(*) from club_period_report('$CED', (now() at time zone 'Asia/Beirut')::date - 2, (now() at time zone 'Asia/Beirut')::date)")" "ERR forbidden"
 BK1=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.outstanding_cents > 0 limit 1")
 expect "S3 D-A1 draft value (allowed): a platform admin can record at a club's desk, and it is written to the access log" \
-  "$(as $ADM "select replayed from record_reception_payment('$BK1', 100, 'card', 'aaaaaaaa-0000-4000-8000-0000000000a1')") $(q "select count(*) > 0 from club_access_log where actor = '$ADM' and action = 'admin_access'")" "f t"
+  "$(as $ADM "select replayed from record_reception_payment('$BK1', 100, 'card', 'aaaaaaaa-0000-4000-8000-0000000000a1', $(q "select outstanding_cents from booking_money('$BK1')"))") $(q "select count(*) > 0 from club_access_log where actor = '$ADM' and action = 'admin_access'")" "f t"
 q "insert into app_settings (key, value) values ('club090.admin_club_changes', 'refused') on conflict (key) do update set value = excluded.value" >/dev/null
 expect "S4 D-A1 = refused (the reviewer's recommendation): the admin's change is refused, the admin still reads" \
-  "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid())") $(as $ADM "select club_overview('$CED') is not null")" "ERR forbidden t"
+  "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid(), 100000)") $(as $ADM "select club_overview('$CED') is not null")" "ERR forbidden t"
 q "delete from app_settings where key = 'club090.admin_club_changes'" >/dev/null
 expect "S5 D-A1 setting missing: fails closed (the admin's change is refused, reads still work)" \
-  "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid())") $(as $ADM "select club_overview('$CED') is not null")" "ERR forbidden t"
+  "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid(), 100000)") $(as $ADM "select club_overview('$CED') is not null")" "ERR forbidden t"
 q "insert into app_settings (key, value) values ('club090.admin_club_changes', 'Allowed') on conflict (key) do update set value = excluded.value" >/dev/null
-expect "S6 D-A1 setting misspelt ('Allowed'): fails closed" "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid())")" "ERR forbidden"
+expect "S6 D-A1 setting misspelt ('Allowed'): fails closed" "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid(), 100000)")" "ERR forbidden"
 q "update app_settings set value = 'allowed' where key = 'club090.admin_club_changes'" >/dev/null   # back to the draft value
 
 echo "== set-up's price is quote_price's (B9)"

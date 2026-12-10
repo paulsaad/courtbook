@@ -163,7 +163,15 @@ create or replace function desk_method(p_method text) returns text language sql 
   select case when lower(btrim(p_method)) in ('cash', 'card') then lower(btrim(p_method)) end   -- F6: cash and card only
 $$;
 
-create or replace function record_reception_payment(p_booking uuid, p_amount_cents bigint, p_method text, p_request uuid)
+-- Review 10 Dec (cross-device payments): a request id stops one device recording the same TAP twice, but two devices
+-- (or the website and the app) that both saw "40 owed" could each record the same physical payment under their own
+-- ids. So the caller also sends what the screen showed as still owed (p_seen_outstanding_cents, required): if the
+-- booking's amount owed is no longer that (another desk recorded a payment, a waiver, a price change), the payment is
+-- refused with payment_changed_elsewhere and nothing is written; the desk sees the new amount and decides again. A
+-- replay of the same request is answered before this check (its first call changed the amount).
+drop function if exists record_reception_payment(uuid, bigint, text, uuid);
+create or replace function record_reception_payment(p_booking uuid, p_amount_cents bigint, p_method text, p_request uuid,
+                                                    p_seen_outstanding_cents bigint default null)
 returns table (entry_id bigint, outstanding_cents bigint, replayed boolean)
 language plpgsql security definer set search_path = public as $$
 declare b bookings%rowtype; m record; s uuid; e club_ledger%rowtype; v_method text := desk_method(p_method);
@@ -192,8 +200,10 @@ begin
        or e.method is distinct from v_method or e.recorded_by <> auth.uid() then raise exception 'request_conflict'; end if;
     return query select e.id, (select x.outstanding_cents from booking_money(p_booking) x), true; return;
   end if;
+  if p_seen_outstanding_cents is null then raise exception 'seen_required'; end if;
   select * into m from booking_money(p_booking);
   if m.paid_online then raise exception 'paid_online'; end if;
+  if m.outstanding_cents <> p_seen_outstanding_cents then raise exception 'payment_changed_elsewhere'; end if;   -- under the booking lock
   if p_amount_cents > m.outstanding_cents then raise exception 'more_than_owed'; end if;        -- RM4 (also: nothing owed)
   -- R2: the drawer, locked and re-checked after the booking (see the lock order above)
   select id into s from cash_sessions where club_id = b.club_id and opened_by = auth.uid() and closed_at is null for share;
@@ -401,7 +411,30 @@ begin
   from days d order by d.dy;
 end $$;
 
-grant execute on function open_cash_session(uuid, bigint), record_reception_payment(uuid, bigint, text, uuid), void_reception_payment(bigint, text, uuid),
+-- Aux (10 Dec): the period's totals from the database, so the website and the app never add rows up differently. The
+-- same columns summed over the days of club_period_report, with the same permission (it calls the report as the
+-- caller: a manager outside their window is refused here too).
+create or replace function club_period_totals(p_club uuid, p_from date, p_to date)
+returns table (from_day date, to_day date, days int,
+  bookings_made int, bookings_played int, bookings_upcoming int, no_shows int, cancelled int, late_cancellations int,
+  reserved_future_cents bigint, earned_cents bigint,
+  cash_received_cents bigint, card_received_cents bigint, online_received_cents bigint, platform_fee_cents bigint,
+  refunds_at_club_cents bigint, refunds_online_cents bigint,
+  waived_cents bigint, adjustments_cents bigint, outstanding_cents bigint, settled_cents bigint)
+language sql stable security invoker set search_path = public as $$
+  select p_from, p_to, count(*)::int,
+         sum(r.bookings_made)::int, sum(r.bookings_played)::int, sum(r.bookings_upcoming)::int, sum(r.no_shows)::int,
+         sum(r.cancelled)::int, sum(r.late_cancellations)::int,
+         sum(r.reserved_future_cents)::bigint, sum(r.earned_cents)::bigint,
+         sum(r.cash_received_cents)::bigint, sum(r.card_received_cents)::bigint, sum(r.online_received_cents)::bigint,
+         sum(r.platform_fee_cents)::bigint, sum(r.refunds_at_club_cents)::bigint, sum(r.refunds_online_cents)::bigint,
+         sum(r.waived_cents)::bigint, sum(r.adjustments_cents)::bigint, sum(r.outstanding_cents)::bigint, sum(r.settled_cents)::bigint
+    from club_period_report(p_club, p_from, p_to) r
+$$;
+revoke all on function club_period_totals(uuid, date, date) from public, anon;
+grant execute on function club_period_totals(uuid, date, date) to authenticated;
+
+grant execute on function open_cash_session(uuid, bigint), record_reception_payment(uuid, bigint, text, uuid, bigint), void_reception_payment(bigint, text, uuid),
   owner_money_entry(uuid, text, bigint, text, text, uuid, uuid), close_cash_session(uuid, bigint, text), club_period_report(uuid, date, date) to authenticated;
 
 -- 7. prototype hooks into the existing cancellation and move functions (the real change would edit them in a migration)
@@ -443,7 +476,7 @@ end $$;
 -- ---------------------------------------------------------------- privileges (C5 audit, 10 Dec)
 -- A new function is executable by PUBLIC (so by anon) unless revoked. record_price_change had no caller check (it is
 -- called by the move): anyone could have changed what a booking owes. Internal helpers: no client role at all.
-revoke all on function open_cash_session(uuid, bigint), record_reception_payment(uuid, bigint, text, uuid),
+revoke all on function open_cash_session(uuid, bigint), record_reception_payment(uuid, bigint, text, uuid, bigint),
   void_reception_payment(bigint, text, uuid), owner_money_entry(uuid, text, bigint, text, text, uuid, uuid),
   close_cash_session(uuid, bigint, text), club_period_report(uuid, date, date), cents(numeric) from public, anon;
 revoke all on function desk_method(text), club_policy_int(text) from public, anon, authenticated;

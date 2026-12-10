@@ -13,6 +13,8 @@ const REFUSAL: Record<string, string> = {
   forbidden: "You can't record payments at this club. Nothing was recorded.",
   request_conflict: "This form was already used for a different amount. Reload the page and try again. Nothing new was recorded.",
   not_found: "That booking no longer exists. Nothing was recorded.",
+  payment_changed_elsewhere: "This booking changed on another screen (a payment, a waiver or a new price) since this page was shown. Nothing was recorded. The list has been reloaded: check what it still owes before recording.",
+  seen_required: "This page is out of date. Reload it and try again. Nothing was recorded.",
 };
 
 /**
@@ -26,11 +28,14 @@ export async function recordPayment(_prev: RecordState, form: FormData): Promise
   const request = String(form.get("request") ?? "");
   const method = String(form.get("method") ?? "");
   const amount = Math.round(Number(String(form.get("amount") ?? "").replace(",", ".")) * 100);
+  const seenRaw = String(form.get("seen") ?? ""), seen = /^\d+$/.test(seenRaw) ? Number(seenRaw) : NaN;
   if (!Number.isFinite(amount) || amount <= 0) return { error: REFUSAL.bad_amount };
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("record_reception_payment", { p_booking: booking, p_amount_cents: amount, p_method: method, p_request: request });
+  const { data, error } = await supabase.rpc("record_reception_payment", { p_booking: booking, p_amount_cents: amount, p_method: method, p_request: request,
+    p_seen_outstanding_cents: Number.isInteger(seen) ? seen : null });
   if (error) {
     const known = Object.keys(REFUSAL).find((k) => error.message?.includes(k));
+    if (known === "payment_changed_elsewhere") revalidatePath(`/staff/${slug}/money`);
     if (known) return { error: REFUSAL[known] };
     return { uncertain: true, error: "We couldn't confirm whether that was recorded. The list has been reloaded: check the booking before trying again (the same form can be sent again safely)." };
   }

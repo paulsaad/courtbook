@@ -14,4 +14,4 @@ if [ "${CONTROL:-}" = before ]; then
     | $PSQL -X -q -d $T -v ON_ERROR_STOP=1 >/dev/null || { echo "could not load the old functions"; exit 2; }
   echo "CONTROL before: record/void/owner/close as at ea6eaf35"
 fi
-sudo -u postgres env RACE_DB=$T PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} node "$W/money_races.mjs"
+sudo -u postgres env RACE_DB=$T CONTROL=${CONTROL:-} PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} node "$W/money_races.mjs"

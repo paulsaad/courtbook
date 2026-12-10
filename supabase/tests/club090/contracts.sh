@@ -30,6 +30,6 @@ q $PLAYER    club_money_day.player               "$(rows "select * from club_mon
 q $RECEPTION my_cash_session.reception           "$(rows "select * from my_cash_session('$C')")"
 q $OWNER     club_period_report.owner.7d         "select to_jsonb(r) from club_period_report('$C', $D - 6, $D) r limit 1"
 q $RECEPTION club_period_report.reception        "select to_jsonb(r) from club_period_report('$C', $D - 6, $D) r limit 1"
-q $RECEPTION record_reception_payment.no_drawer  "select to_jsonb(r) from record_reception_payment((select booking_id from club_money_day('$C', $D - 1) where outstanding_cents > 0 limit 1), 100, 'cash', 'c9000000-0000-4000-8000-0000000ffff1') r"
-q $RECEPTION record_reception_payment.card       "select to_jsonb(r) from record_reception_payment((select booking_id from club_money_day('$C', $D - 1) where outstanding_cents > 0 limit 1), 100, 'card', 'c9000000-0000-4000-8000-0000000ffff2') r"
+q $RECEPTION record_reception_payment.no_drawer  "with t as (select booking_id, outstanding_cents from club_money_day('$C', $D - 1) where outstanding_cents > 0 limit 1) select coalesce(jsonb_agg(to_jsonb(r)), '[]') from t, record_reception_payment(t.booking_id, 100, 'cash', 'c9000000-0000-4000-8000-0000000ffff1', t.outstanding_cents) r"
+q $RECEPTION record_reception_payment.card       "with t as (select booking_id, outstanding_cents from club_money_day('$C', $D - 1) where outstanding_cents > 0 limit 1) select coalesce(jsonb_agg(to_jsonb(r)), '[]') from t, record_reception_payment(t.booking_id, 100, 'card', 'c9000000-0000-4000-8000-0000000ffff2', t.outstanding_cents) r"
 ls "$OUT" | wc -l

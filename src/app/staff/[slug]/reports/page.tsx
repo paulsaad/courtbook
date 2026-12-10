@@ -26,11 +26,14 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
   if (!can(club.rank, "reports")) {
     return <PortalShell club={club} clubs={clubs} active="reports" title="Reports"><Empty title="Reports are for managers and owners" /></PortalShell>;
   }
-  const [{ data, error }, money90] = await Promise.all([
+  const [{ data, error }, money90, totalsRes] = await Promise.all([
     supabase.rpc("club_usage_report", { p_club: club.club_id, p_from: from, p_to: to, p_court: court, p_sport: sport }),
     // money: owners for any range; managers today and yesterday (the database refuses the rest: shown as such)
     range === "next7" ? Promise.resolve({ data: null, error: null }) : supabase.rpc("club_period_report", { p_club: club.club_id, p_from: from, p_to: to }),
+    // the period's totals, from the database (the app shows the same numbers; never added up here)
+    range === "next7" ? Promise.resolve({ data: null, error: null }) : supabase.rpc("club_period_totals", { p_club: club.club_id, p_from: from, p_to: to }),
   ]);
+  const tot = ((totalsRes.data ?? []) as MoneyDay[])[0] ?? null;
   const u = data as Usage | null;
   const m = (money90.data ?? null) as MoneyDay[] | null;
   const q = (o: Record<string, string | null>) => `/staff/${slug}/reports?${new URLSearchParams(Object.entries({ range, court, sport, ...o }).filter(([, v]) => v) as [string, string][])}`;
@@ -98,7 +101,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
                   <tbody>{m.map((d) => (
                     <tr key={d.day} className="border-t border-grid/60"><td className="py-1.5">{prettyDate(d.day)}</td><td className="text-right tabular-nums">{d.bookings_played}</td><td className="text-right tabular-nums">{money(d.earned_cents)}</td><td className="text-right tabular-nums">{money(d.cash_received_cents)}</td><td className="text-right tabular-nums">{money(d.card_received_cents)}</td><td className="text-right tabular-nums">{money(d.waived_cents)}</td><td className={`text-right tabular-nums ${d.outstanding_cents ? "text-sand-deep" : ""}`}>{money(d.outstanding_cents)}</td></tr>
                   ))}</tbody>
-                  <tfoot><tr className="border-t-2 border-grid font-semibold"><td className="py-1.5">Total</td><td className="text-right tabular-nums">{m.reduce((a, d) => a + d.bookings_played, 0)}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.earned_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.cash_received_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.card_received_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.waived_cents, 0))}</td><td className="text-right tabular-nums">{money(m.reduce((a, d) => a + d.outstanding_cents, 0))}</td></tr></tfoot>
+                  {tot && <tfoot><tr className="border-t-2 border-grid font-semibold"><td className="py-1.5">Total</td><td className="text-right tabular-nums">{tot.bookings_played}</td><td className="text-right tabular-nums">{money(tot.earned_cents)}</td><td className="text-right tabular-nums">{money(tot.cash_received_cents)}</td><td className="text-right tabular-nums">{money(tot.card_received_cents)}</td><td className="text-right tabular-nums">{money(tot.waived_cents)}</td><td className="text-right tabular-nums">{money(tot.outstanding_cents)}</td></tr></tfoot>}
                 </table></div>
               )}
             <p className="mt-2 text-xs text-muted">“Earned” is the court price of bookings played, no-shows and late cancellations of that day, not money received; bookings still to be played are not counted. Cash and card are what was recorded at the desk on that day. Online payments are off.</p>
