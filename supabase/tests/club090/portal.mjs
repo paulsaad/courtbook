@@ -243,6 +243,36 @@ try {
     ok("A platform admin at /staff: as in 0.8.0, the first active club's calendar (not a member of its workspace)", /\/staff\/[a-z0-9-]+$/.test(new URL(page.url()).pathname), page.url()); await shot(page, "desktop-staff-admin"); await ctx.close(); }
   { const { ctx, page } = await as("manager"); await go(page, "/staff");
     ok("A manager of two clubs: /staff lists both", (await page.locator("main li").count()) === 2); await ctx.close(); }
+
+  // ---- B1 (review 10 Dec): the real media route with D-A1 'refused'. The route checks the caller (assert_club_editor),
+  // then the service role writes with the actor (assert_club_editor_as). An admin who manages ANOTHER club passes the
+  // route's check for that club id, so the second check must refuse the Cedars image on its own.
+  { const CEDID = sql("select id from clubs where slug = 'cedars'"), TRI = sql("select id from clubs where slug = 'tripoli-tennis'");
+    const MID = sql(`insert into club_media (club_id, kind, path, caption, sort, width, height, created_by) values ('${CEDID}', 'gallery', 'clubs/${CEDID}/' || gen_random_uuid() || '.webp', 'before', 99, 800, 600, '${U.owner}') returning id`).split("\n")[0];
+    const setting = (v) => sql(`insert into app_settings (key, value) values ('club090.admin_club_changes', '${v}') on conflict (key) do update set value = excluded.value`);
+    const caption = () => sql(`select coalesce(caption, '') from club_media where id = '${MID}'`);
+    const call = async (who, method, body) => { const { ctx, page } = await as(who); await go(page, "/");
+      const r = await page.request.fetch(`${WEB}/api/club-media`, { method, data: body, headers: { "content-type": "application/json" } });
+      const st = r.status(); await ctx.close(); return st; };
+    setting("refused");
+    sql(`insert into club_staff (club_id, profile_id, role) values ('${TRI}', '${U.admin}', 'manager') on conflict do nothing`);
+    let st = await call("admin", "PATCH", { action: "caption", clubId: CEDID, mediaId: MID, caption: "admin" });
+    ok("B1 refused: admin renames a Cedars caption through the route → 403, unchanged", st === 403 && caption() === "before", `HTTP ${st}, caption ${caption()}`);
+    st = await call("admin", "PATCH", { action: "caption", clubId: TRI, mediaId: MID, caption: "admin" });
+    ok("B1 refused: admin (manager of Tripoli) captions the Cedars image with Tripoli's id → refused, unchanged", st >= 400 && caption() === "before", `HTTP ${st}, caption ${caption()}`);
+    st = await call("admin", "DELETE", { clubId: TRI, mediaId: MID });
+    ok("B1 refused: same admin deletes the Cedars image with Tripoli's id → refused, image still there", st >= 400 && sql(`select count(*) from club_media where id = '${MID}'`) === "1", `HTTP ${st}`);
+    st = await call("admin", "PATCH", { action: "reorder", clubId: TRI, ids: [MID] });
+    ok("B1 refused: same admin reorders the Cedars gallery with Tripoli's id → refused", st >= 400 && sql(`select sort from club_media where id = '${MID}'`) === "99", `HTTP ${st}`);
+    st = await call("manager", "PATCH", { action: "caption", clubId: CEDID, mediaId: MID, caption: "manager" });
+    ok("B1 control: the Cedars manager captions it through the same route → 200", st === 200 && caption() === "manager", `HTTP ${st}, caption ${caption()}`);
+    setting("allowed");
+    st = await call("admin", "PATCH", { action: "caption", clubId: CEDID, mediaId: MID, caption: "admin" });
+    ok("B1 allowed (draft value): the admin captions it → 200, written to the access log", st === 200 && caption() === "admin"
+       && sql(`select count(*) from club_access_log where club_id = '${CEDID}' and actor = '${U.admin}' and action = 'admin_access' and reason = 'media' and origin = 'admin'`) !== "0", `HTTP ${st}`);
+    sql(`delete from club_staff where club_id = '${TRI}' and profile_id = '${U.admin}'`); sql(`delete from club_media where id = '${MID}'`);
+    sql(`delete from app_settings where key = 'club090.admin_club_changes'`);
+  }
   { const { ctx, page } = await as("owner"); const r = await page.request.get(WEB + "/staff/cedars/reports/csv?from=2026-11-20&to=2026-12-09");
     const body = await r.text();
     ok("C1 owner: CSV of 20 days, header + 20 rows, no cell can be a formula", r.status() === 200 && body.trim().split(/\r\n/).length === 21 && !/(^|,)"?[=+\-@]/.test(body.split("\r\n").slice(1).join("\n").replace(/,-?\d/g, ",0")), `HTTP ${r.status()}`);

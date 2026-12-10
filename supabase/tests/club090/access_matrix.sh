@@ -19,13 +19,21 @@ declare -A WHO=( [anon]=anon [player]=c9000000-0000-4000-8000-00000000a006 [othe
 declare -A RANK=( [anon]=-1 [player]=0 [other_club_staff]=0 [receptionist]=1 [manager]=2 [owner]=3 [admin]=9 )
 # each caller acts in its own transaction that is rolled back: one call cannot change what the next one sees
 call() { local who=$1 sql=$2 role
-  if [ "$who" = anon ]; then role="set local role anon;"; else role="set local role authenticated; set local request.jwt.claim.sub = '${WHO[$who]}';"; fi
+  if [ "${3:-user}" = svc ]; then role="set local role service_role;"; sql=${sql//:ACTOR/$([ "$who" = anon ] && echo null || echo "'${WHO[$who]}'")}
+  elif [ "$who" = anon ]; then role="set local role anon;"; else role="set local role authenticated; set local request.jwt.claim.sub = '${WHO[$who]}';"; fi
   $PSQL -X -q -At -d $T -c "begin; $role" -c "$sql" -c "rollback;" 2>&1 | grep -E 'ERROR' | head -1 | sed 's/^.*ERROR:  //'
 }
-gate() { case "$1" in forbidden*|not_authenticated*|"permission denied"*|not_your_entry*) return 0;; *) return 1;; esac; }   # refusals of the caller
+gate() { case "$1" in forbidden*|not_authenticated*|"permission denied"*|not_your_entry*|"new row violates row-level security"*) return 0;; *) return 1;; esac; }   # refusals of the caller
 B=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.outstanding_cents > 0 and m.paid_cents = 0 limit 1")
 RB=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.refund_due_cents > 0 limit 1")
 D="(now() at time zone 'Asia/Beirut')::date"
+# one gallery image at Cedars for the media paths (scratch copy only)
+M=$($PSQL -X -q -At -d $T -c "select add_club_gallery('c9000000-0000-4000-8000-00000000a001', '$CED', concat('clubs/$CED/', gen_random_uuid(), '.webp'), 'matrix', 800, 600)" 2>&1 >/dev/null; q "select id from club_media where club_id = '$CED' limit 1")
+[ -n "$M" ] || { echo "no Cedars image for the media paths"; exit 2; }
+CT=$(q "select id from courts where club_id = '$CED' order by name limit 1")
+FUT="(date_trunc('day', now()) + interval '20 days 10 hours')"
+# a direct table change that touches no row is the policy refusing the caller
+DO() { echo "do \$\$ begin $1; if not found then raise exception 'forbidden'; end if; end \$\$"; }
 # label | minimum rank at Cedars | read or change | sql
 PATHS=(
   "club_overview (customers, money)|1|read|select club_overview('$CED')::text"
@@ -46,17 +54,48 @@ PATHS=(
   "owner_money_entry (waiver)|3|change|select owner_money_entry('$B', 'waiver', 100, null, 'matrix', gen_random_uuid())"
   "owner_money_entry (refund)|3|change|select owner_money_entry('${RB:-$B}', 'refund', 100, 'cash', 'matrix', gen_random_uuid())"
   "club_set_role|3|change|select club_set_role('$CED', 'c9000000-0000-4000-8000-00000000a003', 'manager')"
+  # review 10 Dec (B1): every other way an admin could change Cedars. 99 = no club rank is enough (MatchSlot only).
+  "set_club_contact|2|change|select set_club_contact('$CED', '+961 3 000000', null)"
+  "set_club_base_prices|2|change|select set_club_base_prices('$CED', 20, '[]'::jsonb, false)"
+  "update_club_settings|2|change|select update_club_settings('$CED', '08:00', '23:00', 30, 60, 120, 24, 10, 14, null, null, null, null)"
+  "set_club_venue|2|change|select set_club_venue('$CED', 'matrix', null, null, true, true, true, true, true, true, true)"
+  "close_club|2|change|select close_club('$CED', $FUT, $FUT + interval '1 hour', 'matrix')"
+  "staff_book|1|change|select staff_book('$CED', '$CT', $FUT, $FUT + interval '1 hour', 'Matrix', null)"
+  "staff_book_req|1|change|select staff_book_req('$CED', '$CT', $FUT, $FUT + interval '1 hour', 'Matrix', null, gen_random_uuid())"
+  "staff_block|1|change|select staff_block('$CED', '$CT', $FUT, $FUT + interval '1 hour', 'matrix')"
+  "desk_withdraw_request|1|change|select desk_withdraw_request('$CED', gen_random_uuid())"
+  "assert_club_editor (route check)|2|change|select assert_club_editor('$CED')"
+  "media: set_gallery_caption (as)|2|change|select set_gallery_caption(:ACTOR, '$M', 'x')|svc"
+  "media: reorder_club_gallery (as)|2|change|select reorder_club_gallery(:ACTOR, '$CED', array['$M']::uuid[])|svc"
+  "media: remove_club_media (as)|2|change|select remove_club_media(:ACTOR, '$M')|svc"
+  "media: add_club_gallery (as)|2|change|select add_club_gallery(:ACTOR, '$CED', concat('clubs/$CED/', gen_random_uuid(), '.webp'), null, 800, 600)|svc"
+  "media: set_club_image (as)|2|change|select * from set_club_image(:ACTOR, '$CED', 'cover', concat('clubs/$CED/', gen_random_uuid(), '.webp'), 800, 600, null)|svc"
+  "media: record_media_orphan (as)|2|change|select record_media_orphan(:ACTOR, '$CED', concat('clubs/$CED/', gen_random_uuid(), '.webp'), 'matrix', false)|svc"
+  "table: courts update|2|change|$(DO "update courts set name = name where club_id = '$CED'")"
+  "table: price_rules update|2|change|$(DO "update price_rules set club_id = club_id where club_id = '$CED'")"
+  "table: blocks delete|1|change|$(DO "delete from blocks where club_id = '$CED'")"
+  "table: clubs rename|99|change|$(DO "update clubs set name = concat(name, ' x') where id = '$CED'")"
+  "table: club_staff insert|99|change|insert into club_staff (club_id, profile_id, role) values ('$CED', 'c9000000-0000-4000-8000-00000000a006', 'receptionist')"
+  # bookings: no admin can see club bookings row by row since M1 (0126), so a direct delete reaches nothing either way
+  "table: bookings delete|99|none|$(DO "delete from bookings where id = '$B'")"
+  "add_club_staff|99|change|select add_club_staff('$CED', 'player@club090.test')"
+  "remove_club_staff|99|change|select remove_club_staff('$CED', 'c9000000-0000-4000-8000-00000000a003')"
+  # MatchSlot duties: the admin keeps them under either setting (DECISIONS.md D-A1)
+  "duty: clubs service fee|99|duty|$(DO "update clubs set service_fee_usd = service_fee_usd + 0.5 where id = '$CED'")"
+  "duty: set_club_payment_mode|99|duty|select set_club_payment_mode('$CED', 'desk')"
+  "duty: admin_set_club_owner|99|duty|select admin_set_club_owner('$CED', 'c9000000-0000-4000-8000-00000000a001', 'matrix')"
 )
 n=0; f=0; rows=()
 for admin_mode in allowed refused; do
   q "insert into app_settings (key, value) values ('club090.admin_club_changes', '$admin_mode') on conflict (key) do update set value = excluded.value" >/dev/null
   for p in "${PATHS[@]}"; do
-    IFS='|' read -r label min kind sql <<< "$p"
+    IFS='|' read -r label min kind sql mode <<< "$p"
     for who in anon player other_club_staff receptionist manager owner admin; do
       [ "$admin_mode" = refused ] && [ "$who" != admin ] && continue     # the second pass re-checks the admin only
-      err=$(call "$who" "$sql")
+      err=$(call "$who" "$sql" "${mode:-user}")
       if gate "$err"; then got=refused; else got=through; fi
-      if [ "$who" = admin ]; then want=$([ "$kind" = read ] || [ "$admin_mode" = allowed ] && echo through || echo refused)
+      if [ "$kind" = none ]; then want=refused
+      elif [ "$who" = admin ]; then want=$([ "$kind" != change ] || [ "$admin_mode" = allowed ] && echo through || echo refused)
       else want=$([ "${RANK[$who]}" -ge "$min" ] && echo through || echo refused); fi
       n=$((n+1)); [ "$got" = "$want" ] || { f=$((f+1)); echo "FAIL $label as $who (admin changes $admin_mode): wanted $want, got $got${err:+ ($err)}"; }
       rows+=("$label|$who|$admin_mode|$got")

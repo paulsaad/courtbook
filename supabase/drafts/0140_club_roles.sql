@@ -38,8 +38,8 @@ create or replace function club_access_log_fill() returns trigger language plpgs
 declare h text := current_setting('request.headers', true);
 begin
   begin new.request_id := coalesce(new.request_id, (h::json ->> 'x-request-id')::uuid); exception when others then new.request_id := null; end;
-  new.origin := case when auth.uid() is null or (new.actor is null and new.actor_rank = 'system') then 'system'
-                     when new.actor_rank = 'admin' then 'admin' else 'app' end;
+  new.origin := case when new.actor_rank = 'admin' and new.actor is not null then 'admin'
+                     when auth.uid() is null or (new.actor is null and new.actor_rank = 'system') then 'system' else 'app' end;
   return new;
 end $$;
 drop trigger if exists club_access_log_fill on club_access_log;
@@ -80,7 +80,13 @@ end $$;
 -- duties (approving an ownership transfer, assigning an owner) are not club changes and keep is_admin().
 create or replace function admin_may_change_club() returns boolean language sql stable security definer set search_path = public as $$
   select is_admin() and coalesce((select value from app_settings where key = 'club090.admin_club_changes'), 'allowed') <> 'refused' $$;
-revoke all on function admin_may_change_club() from public, anon, authenticated;
+revoke all on function admin_may_change_club() from public, anon;
+grant execute on function admin_may_change_club() to authenticated;   -- used inside write policies; answers only about the caller
+-- write policies (direct table changes): rank, or an admin while D-A1 allows it. Reads keep club_rank_at_least.
+create or replace function club_rank_may_change(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as $$
+  select club_rank(p_club) >= p_min or admin_may_change_club() $$;
+revoke all on function club_rank_may_change(uuid, int) from public, anon;
+grant execute on function club_rank_may_change(uuid, int) to authenticated;
 
 create or replace function require_club_rank(p_club uuid, p_min int) returns void language plpgsql volatile security definer set search_path = public as $$
 begin
@@ -90,12 +96,21 @@ end $$;
 revoke all on function club_can(uuid, int), require_club_rank(uuid, int) from public, anon;
 grant execute on function club_rank(uuid), club_rank_at_least(uuid, int), club_can(uuid, int), require_club_rank(uuid, int) to authenticated;
 
--- the media editor check (called by the server route with the actor): manager or owner
-create or replace function assert_club_editor_as(p_actor uuid, p_club uuid) returns void language plpgsql security definer set search_path = public as $$
+-- the media editor check (called by the server route, as the service role, with the actor): manager or owner of THAT
+-- club; a platform admin only under D-A1 (admin_club_changes not 'refused'), audited like club_can. Review 10 Dec:
+-- this check used to let any admin through on its own, whatever the setting.
+create or replace function assert_club_editor_as(p_actor uuid, p_club uuid) returns void language plpgsql volatile security definer set search_path = public as $$
 begin
-  if not exists (select 1 from club_staff where club_id = p_club and profile_id = p_actor and rank_of(role) >= 2)
-     and not exists (select 1 from profiles where id = p_actor and 'admin' = any(roles)) then raise exception 'forbidden'; end if;
+  if p_actor is null then raise exception 'not_authenticated'; end if;
+  if exists (select 1 from club_staff where club_id = p_club and profile_id = p_actor and rank_of(role) >= 2 for share) then return; end if;
+  if exists (select 1 from profiles where id = p_actor and 'admin' = any(roles))
+     and coalesce((select value from app_settings where key = 'club090.admin_club_changes'), 'allowed') <> 'refused' then
+    insert into club_access_log (actor, actor_rank, club_id, action, reason) values (p_actor, 'admin', p_club, 'admin_access', 'media');
+    return;
+  end if;
+  raise exception 'forbidden';
 end $$;
+revoke all on function assert_club_editor_as(uuid, uuid) from public, anon, authenticated;
 
 -- 4. owner continuity: at commit, a published club has an owner
 create or replace function club_keeps_an_owner() returns trigger language plpgsql security definer set search_path = public as $$
@@ -447,6 +462,9 @@ begin
     if n = 0 then continue; end if;                       -- an overload without a gate (e.g. the retired 5-arg move)
     def := regexp_replace(def, 'is_staff_of\(([a-z_.]+)\)',
              case r.kind when 'read' then 'club_rank_at_least(\1, ' else 'club_can(\1, ' end || r.min_rank || ')', 'g');
+    -- a change function's own "or is_admin()" alternative follows D-A1 like club_can (review 10 Dec: set_club_contact,
+    -- set_club_base_prices, staff_book, staff_book_req, desk_withdraw_request let an admin through whatever the setting)
+    if r.kind = 'change' then def := replace(def, 'is_admin()', 'admin_may_change_club()'); end if;
     if def ~ 'is_staff_of\(' then raise exception 'unrewritten gate left in %', r.fn; end if;
     execute def; done := done + 1;
     update rank_map set min_rank = -min_rank where fn = r.fn and min_rank > 0;   -- mark as rewritten at least once
@@ -467,8 +485,10 @@ declare r record; q text; w text; lvl int; sql text;
 begin
   for r in select * from pg_policies where schemaname = 'public' and coalesce(qual, '') || coalesce(with_check, '') ~ 'is_staff_of' loop
     lvl := case r.tablename when 'club_payouts' then 3 when 'courts' then 2 when 'price_rules' then 2 when 'coach_clubs' then 2 else 1 end;
-    q := regexp_replace(r.qual, 'is_staff_of\(([a-z_.]+)\)', 'club_rank_at_least(\1, ' || lvl || ')', 'g');
-    w := regexp_replace(r.with_check, 'is_staff_of\(([a-z_.]+)\)', 'club_rank_at_least(\1, ' || lvl || ')', 'g');
+    if r.cmd = 'ALL' then raise exception 'policy % on % covers reads and writes: split it first', r.policyname, r.tablename; end if;
+    q := regexp_replace(r.qual, 'is_staff_of\(([a-z_.]+)\)',
+           case r.cmd when 'SELECT' then 'club_rank_at_least(\1, ' else 'club_rank_may_change(\1, ' end || lvl || ')', 'g');
+    w := regexp_replace(r.with_check, 'is_staff_of\(([a-z_.]+)\)', 'club_rank_may_change(\1, ' || lvl || ')', 'g');
     execute format('drop policy %I on %I', r.policyname, r.tablename);
     sql := format('create policy %I on %I as %s for %s to %s', r.policyname, r.tablename, r.permissive, r.cmd, array_to_string(r.roles, ', '));
     if q is not null then sql := sql || ' using (' || q || ')'; end if;
@@ -478,6 +498,42 @@ begin
 end $$;
 -- S5: two identical club_payouts read policies; keep one
 drop policy if exists "club_payouts: admin read" on club_payouts;
+
+-- D-A1 outside the staff gates (review 10 Dec). With admin_club_changes = 'refused' a platform admin changes no club
+-- data, except MatchSlot's own duties, kept on purpose and listed in DECISIONS.md (D-A1): creating a club, publishing or
+-- unpublishing it, its service fee, payment mode and demo flag, recording a payout, assigning an owner, approving an
+-- ownership transfer. Everything else is refused, including renaming a club and adding or removing staff directly.
+-- (a) admin-only 0.8.0 functions that change a club's people: add_club_staff, remove_club_staff
+do $$
+declare r record; def text;
+begin
+  for r in select p.oid, p.proname from pg_proc p join pg_namespace s on s.oid = p.pronamespace and s.nspname = 'public'
+            where p.proname in ('add_club_staff', 'remove_club_staff') loop
+    def := pg_get_functiondef(r.oid);
+    if def !~ 'is_admin\(\)' then raise exception 'no admin gate in %', r.proname; end if;
+    execute replace(def, 'is_admin()', 'admin_may_change_club()');
+  end loop;
+end $$;
+-- (b) direct table writes by an admin
+drop policy if exists "club_staff: admin" on club_staff;
+create policy "club_staff: admin read" on club_staff for select to public using (is_admin());
+create policy "club_staff: admin insert" on club_staff for insert to public with check (admin_may_change_club());
+create policy "club_staff: admin update" on club_staff for update to public using (admin_may_change_club()) with check (admin_may_change_club());
+create policy "club_staff: admin delete" on club_staff for delete to public using (admin_may_change_club());
+drop policy if exists "bookings: staff delete" on bookings;
+create policy "bookings: staff delete" on bookings for delete to public using (admin_may_change_club());
+-- (c) the clubs row: the admin update policy stays (publishing, fee, payment mode are duties); a trigger refuses any
+-- other column an admin who is not the club's manager or owner tries to change while D-A1 is 'refused'
+create or replace function clubs_admin_guard() returns trigger language plpgsql security definer set search_path = public as $$
+declare duty text[] := array['active', 'service_fee_usd', 'payment_mode', 'is_demo'];
+begin
+  if auth.uid() is null or not is_admin() or admin_may_change_club() or club_rank(new.id) >= 2 then return new; end if;
+  if (to_jsonb(new) - duty) is distinct from (to_jsonb(old) - duty) then raise exception 'forbidden'; end if;
+  return new;
+end $$;
+revoke all on function clubs_admin_guard() from public, anon, authenticated;
+drop trigger if exists clubs_admin_guard on clubs;
+create trigger clubs_admin_guard before update on clubs for each row execute function clubs_admin_guard();
 
 -- the old helper must no longer grant anything that matters: every remaining caller is listed by test.sh
 

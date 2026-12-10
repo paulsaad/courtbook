@@ -49,7 +49,7 @@ q "insert into bookings (id, club_id, court_id, player_id, guest_name, start_at,
    ('eeeeeeee-0000-4000-8000-000000000002', '$X', '$XA', '$PLY', null, $(at 10:00), $(at 11:00), 'confirmed', 'app', '$PLY', 10, 0),
    ('eeeeeeee-0000-4000-8000-000000000003', '$X', '$XB', '$PLY', null, $(at 09:00), $(at 10:00), 'confirmed', 'app', '$PLY', 10, 0),
    ('eeeeeeee-0000-4000-8000-000000000004', '$X', '$XB', null, 'Guest Two', $(at 11:00), $(at 12:00), 'confirmed', 'staff', '$REC', 10, 0);
-   update bookings set status = 'cancelled', cancelled_at = $(at 07:00) where id = 'eeeeeeee-0000-4000-8000-000000000002';
+   update bookings set status = 'cancelled', cancelled_cause = 'player', cancelled_at = $(at 07:00) where id = 'eeeeeeee-0000-4000-8000-000000000002';
    update bookings set status = 'no_show' where id = 'eeeeeeee-0000-4000-8000-000000000003';
    insert into blocks (club_id, court_id, start_at, end_at, reason) values ('$X', '$XA', $(at 11:00), $(at 12:00), 'repair')" >/dev/null
 R="select club_usage_report('$X', $D, $D)"

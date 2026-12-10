@@ -121,7 +121,7 @@ begin
                     price, 0, least(now(), s - make_interval(hours => (2 + floor(random() * 96))::int)), null)
             returning bookings.id into v_id;
             if st <> 'confirmed' then
-              update bookings set status = st, cancelled_at = case when st = 'cancelled' then greatest(created_at, least(now(), s - interval '3 hours') - make_interval(hours => floor(random() * 72)::int)) end where bookings.id = v_id;
+              update bookings set status = st, cancelled_cause = case when st = 'cancelled' then 'player' end, cancelled_at = case when st = 'cancelled' then greatest(created_at, least(now(), s - interval '3 hours') - make_interval(hours => floor(random() * 72)::int)) end where bookings.id = v_id;
             end if;
             n := n + 1;
           exception when others then null;   -- a taken slot, a closure, a rule: skip, as a busy club would

@@ -13,6 +13,14 @@
 
 -- 1. what the reception needs to know about a cancellation (today only the payment row knows if the club caused it)
 alter table bookings add column if not exists cancelled_cause text check (cancelled_cause in ('player', 'club', 'account_deleted', 'platform'));
+-- S2 (review 10 Dec): existing cancellations get a cause only where the data proves it; the rest stay NULL, which
+-- booking_money treats as "not recorded: never debt". Proof: a MatchSlot-fault decision (platform), or an online
+-- payment the club-caused cancellation sent to refund_due with that note (club). Nothing else is guessed.
+update bookings b set cancelled_cause = 'platform'
+ where b.status = 'cancelled' and b.cancelled_cause is null and exists (select 1 from platform_fault_cancellations f where f.booking_id = b.id);
+update bookings b set cancelled_cause = 'club'
+ where b.status = 'cancelled' and b.cancelled_cause is null
+   and exists (select 1 from payments p where p.booking_id = b.id and p.note = 'club-caused cancellation');
 
 -- 2. cash drawer sessions (RM9): one open session per person per club
 create table if not exists cash_sessions (
@@ -79,6 +87,10 @@ language sql stable security definer set search_path = public as $$
            case
              when b.status in ('pending', 'expired') then false
              when b.status = 'cancelled' and b.cancelled_cause in ('club', 'platform', 'account_deleted') then false          -- RM6
+             -- review 10 Dec (S2): a cancellation whose cause was never recorded (every one before this draft, and any path
+             -- that forgets it) is never debt. Before 0141 only an online payment's note could say the club caused it, so
+             -- a club-caused cancellation inside the cut-off would otherwise become the customer's debt.
+             when b.status = 'cancelled' and b.cancelled_cause is null then false
              when b.status = 'cancelled' and b.cancelled_at < b.start_at - make_interval(hours =>
                     least(b.cancel_cutoff_hours, (select cancel_cutoff_hours from clubs where id = b.club_id))) then false     -- RM6, enforced cutoff
              else true                                                                                                          -- confirmed, no-show (RM7), late cancel
@@ -215,10 +227,23 @@ exception when unique_violation then
 end $$;
 
 -- owner only (RM8, matrix): refund handed back, waiver, adjustment (+/-, with a reason)
-create or replace function owner_money_entry(p_booking uuid, p_kind text, p_amount_cents bigint, p_method text, p_reason text, p_request uuid) returns bigint
+-- S3 (review 10 Dec): where the cash of an owner's cash refund comes from is a business rule NOT yet decided (RM11 in
+-- DECISIONS.md), so it is a setting, club090.cash_refund_source:
+--   'outside_drawers' (draft value = the behaviour before this review): the refund names no drawer and no drawer's
+--      expected total changes. If the cash is in fact handed over from a reception drawer, that drawer closes short
+--      and its difference needs a note (RM9).
+--   'drawer': a cash refund must name the open drawer the cash leaves (p_session, any open drawer at that club); that
+--      drawer's expected total goes down by the refund, so it closes even. The drawer is held FOR SHARE in the same
+--      lock order as a payment (entry → booking → drawer) and re-checked open, so a refund can never land in a closed
+--      drawer (money_races R2 pattern, refund_drawer.sh).
+-- A card refund never names a drawer. The drawer named is part of the request's identity (replays).
+drop function if exists owner_money_entry(uuid, text, bigint, text, text, uuid, uuid);
+create or replace function owner_money_entry(p_booking uuid, p_kind text, p_amount_cents bigint, p_method text, p_reason text, p_request uuid,
+                                             p_session uuid default null) returns bigint
 language plpgsql security definer set search_path = public as $$
-declare b bookings%rowtype; m record; x club_ledger%rowtype; v bigint;
+declare b bookings%rowtype; m record; x club_ledger%rowtype; v bigint; s cash_sessions%rowtype;
         v_method text := case when p_kind = 'refund' then coalesce(desk_method(p_method), case when p_method is null then 'cash' end) end;
+        v_source text;
 begin
   if p_request is null then raise exception 'request_required'; end if;    -- R4
   select * into b from bookings where id = p_booking;
@@ -227,24 +252,37 @@ begin
   if p_kind not in ('refund', 'waiver', 'adjustment') then raise exception 'bad_kind'; end if;
   if p_kind = 'refund' and v_method is null then raise exception 'bad_method'; end if;
   if p_kind <> 'refund' and p_method is not null then raise exception 'bad_method'; end if;   -- only a refund moves money
+  if p_session is not null and v_method is distinct from 'cash' then raise exception 'bad_session'; end if;   -- only cash is in a drawer
   if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
   if p_amount_cents is null or p_amount_cents = 0 or (p_kind <> 'adjustment' and p_amount_cents < 0) then raise exception 'bad_amount'; end if;
   perform 1 from bookings where id = p_booking for update;
   -- 0141b + R4 (review 10 Dec): the same entry sent again: its first answer. The identity is the whole request:
-  -- booking, kind, amount, method, reason and author. The same id for anything else: request_conflict.
+  -- booking, kind, amount, method, reason, drawer and author. The same id for anything else: request_conflict.
   select * into x from club_ledger where club_id = b.club_id and request_id = p_request;
   if found then
     if x.booking_id is distinct from p_booking or x.kind <> p_kind or x.amount_cents <> p_amount_cents
-       or x.method is distinct from v_method or x.reason is distinct from btrim(p_reason) or x.recorded_by <> auth.uid() then
+       or x.method is distinct from v_method or x.reason is distinct from btrim(p_reason) or x.recorded_by <> auth.uid()
+       or x.session_id is distinct from p_session then
       raise exception 'request_conflict';
     end if;
     return x.id;
   end if;
+  -- S3: the rule in force for a NEW cash refund (a replay above keeps its first answer whatever the setting now says)
+  if v_method = 'cash' then
+    v_source := coalesce((select value from app_settings where key = 'club090.cash_refund_source'), 'outside_drawers');
+    if v_source = 'drawer' and p_session is null then raise exception 'session_required'; end if;
+    if v_source <> 'drawer' and p_session is not null then raise exception 'refund_outside_drawers'; end if;
+  end if;
   select * into m from booking_money(p_booking);
   if p_kind = 'refund' and p_amount_cents > m.refund_due_cents then raise exception 'more_than_refund_due'; end if;
   if p_kind = 'waiver' and p_amount_cents > m.outstanding_cents then raise exception 'more_than_owed'; end if;
-  insert into club_ledger (club_id, booking_id, kind, method, amount_cents, recorded_by, reason, request_id)
-  values (b.club_id, p_booking, p_kind, v_method, p_amount_cents, auth.uid(), btrim(p_reason), p_request)
+  if p_session is not null then   -- lock order: entry → booking (above) → drawer; FOR SHARE, then re-checked open
+    select * into s from cash_sessions where id = p_session for share;
+    if not found or s.club_id <> b.club_id then raise exception 'not_found'; end if;
+    if s.closed_at is not null then raise exception 'session_closed'; end if;
+  end if;
+  insert into club_ledger (club_id, booking_id, kind, method, amount_cents, recorded_by, reason, request_id, session_id)
+  values (b.club_id, p_booking, p_kind, v_method, p_amount_cents, auth.uid(), btrim(p_reason), p_request, p_session)
   returning id into v;
   return v;
 exception when unique_violation then raise exception 'request_conflict';
@@ -271,7 +309,8 @@ begin
   if not found or s.opened_by <> auth.uid() then raise exception 'not_found'; end if;
   perform require_club_rank(s.club_id, 1);
   if s.closed_at is not null then raise exception 'session_closed'; end if;
-  exp := s.float_cents + coalesce((select sum(amount_cents) from club_ledger where session_id = s.id and method = 'cash' and kind in ('payment', 'void')), 0);
+  exp := s.float_cents + coalesce((select sum(case when kind = 'refund' then -amount_cents else amount_cents end) from club_ledger
+                                     where session_id = s.id and method = 'cash' and kind in ('payment', 'void', 'refund')), 0);   -- S3
   if p_counted_cents is null or p_counted_cents < 0 then raise exception 'bad_amount'; end if;
   if p_counted_cents <> exp and coalesce(btrim(p_note), '') = '' then raise exception 'note_required'; end if;
   update cash_sessions set closed_at = now(), counted_cents = p_counted_cents, expected_cents = exp, difference_note = nullif(btrim(p_note), '') where id = s.id;
@@ -340,7 +379,7 @@ begin
 end $$;
 
 grant execute on function open_cash_session(uuid, bigint), record_reception_payment(uuid, bigint, text, uuid), void_reception_payment(bigint, text, uuid),
-  owner_money_entry(uuid, text, bigint, text, text, uuid), close_cash_session(uuid, bigint, text), club_period_report(uuid, date, date) to authenticated;
+  owner_money_entry(uuid, text, bigint, text, text, uuid, uuid), close_cash_session(uuid, bigint, text), club_period_report(uuid, date, date) to authenticated;
 
 -- 7. prototype hooks into the existing cancellation and move functions (the real change would edit them in a migration)
 do $$
@@ -356,13 +395,33 @@ begin
                   'update bookings set status = ''cancelled'', cancelled_at = now(), cancelled_cause = ''player'' where id = p_booking;');
   if position('cancelled_cause' in d) = 0 then raise exception 'cancel_booking hook not applied'; end if;
   execute d;
+  -- S2: the other two paths that cancel bookings
+  d := pg_get_functiondef('admin_platform_fault'::regproc);
+  d := replace(d, 'update bookings set status = ''cancelled'', cancelled_at = now() where id = p_booking;',
+                  'update bookings set status = ''cancelled'', cancelled_at = now(), cancelled_cause = ''platform'' where id = p_booking;');
+  if position('cancelled_cause' in d) = 0 then raise exception 'admin_platform_fault hook not applied'; end if;
+  execute d;
+  d := pg_get_functiondef('delete_account_data'::regproc);
+  d := replace(d, 'update bookings set status = ''cancelled'', cancelled_at = now() where id = r.id;',
+                  'update bookings set status = ''cancelled'', cancelled_at = now(), cancelled_cause = ''account_deleted'' where id = r.id;');
+  if position('cancelled_cause' in d) = 0 then raise exception 'delete_account_data hook not applied'; end if;
+  execute d;
+end $$;
+-- S2: no function may cancel a booking without saying why (a new one would silently create "not recorded" rows)
+do $$
+declare bad text;
+begin
+  select string_agg(p.proname, ', ') into bad from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
+   where p.prokind = 'f' and pg_get_functiondef(p.oid) ~* 'update\s+bookings[^;]*status\s*=\s*''cancelled'''
+     and pg_get_functiondef(p.oid) !~ 'cancelled_cause';
+  if bad is not null then raise exception 'cancels a booking without a cause: %', bad; end if;
 end $$;
 
 -- ---------------------------------------------------------------- privileges (C5 audit, 10 Dec)
 -- A new function is executable by PUBLIC (so by anon) unless revoked. record_price_change had no caller check (it is
 -- called by the move): anyone could have changed what a booking owes. Internal helpers: no client role at all.
 revoke all on function open_cash_session(uuid, bigint), record_reception_payment(uuid, bigint, text, uuid),
-  void_reception_payment(bigint, text, uuid), owner_money_entry(uuid, text, bigint, text, text, uuid),
+  void_reception_payment(bigint, text, uuid), owner_money_entry(uuid, text, bigint, text, text, uuid, uuid),
   close_cash_session(uuid, bigint, text), club_period_report(uuid, date, date), cents(numeric) from public, anon;
 revoke all on function desk_method(text), club_policy_int(text) from public, anon, authenticated;
 grant execute on function cents(numeric) to authenticated;

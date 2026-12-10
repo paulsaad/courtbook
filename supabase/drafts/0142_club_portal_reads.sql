@@ -312,7 +312,9 @@ begin
   if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
   return query
   select s.id, s.opened_at, s.float_cents,
-         coalesce((select sum(l.amount_cents) from club_ledger l where l.session_id = s.id and l.method = 'cash'), 0)::bigint
+         -- net cash into the drawer: payments and voids, minus cash refunds paid from it (S3, cash_refund_source 'drawer')
+         coalesce((select sum(case when l.kind = 'refund' then -l.amount_cents else l.amount_cents end) from club_ledger l
+                    where l.session_id = s.id and l.method = 'cash' and l.kind in ('payment', 'void', 'refund')), 0)::bigint
     from cash_sessions s where s.club_id = p_club and s.opened_by = auth.uid() and s.closed_at is null;
 end $$;
 revoke all on function my_cash_session(uuid) from public, anon;

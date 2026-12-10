@@ -205,12 +205,89 @@ const rec = await conn(REC), rec2 = await conn(REC), own = await conn(OWN), own2
   ok("R6 the ledger itself refuses another method (check constraint)", !direct.ok && /check constraint/.test(direct.err), direct.err ?? "inserted");
 }
 
+// ---------------- S3 (review 10 Dec): a cash refund and the drawer it is paid from (club090.cash_refund_source, RM11 open)
+{
+  const REFUND = "select owner_money_entry($1, 'refund', $2, $3, 'club cancelled', $4, $5) id";
+  const setSource = (v) => v === null ? admin.query("delete from app_settings where key = 'club090.cash_refund_source'")
+    : admin.query("insert into app_settings (key, value) values ('club090.cash_refund_source', $1) on conflict (key) do update set value = excluded.value", [v]);
+  // a booking paid 1000 in cash into a fresh drawer, then cancelled by the club: 1000 is owed back
+  async function paidThenClubCancelled(sessOwner) {
+    const b = await owing(1000);
+    const sess = await freshDrawer(sessOwner, 2000);
+    const p = await call(sessOwner, PAY, [b.id, 1000, "cash", uuid()]);
+    await admin.query("update bookings set status = 'cancelled', cancelled_cause = 'club', cancelled_at = now() where id = $1", [b.id]);
+    const due = await one("select refund_due_cents::int d from booking_money($1)", [b.id]);
+    return { b, sess, paid: p.ok, due: due.d };
+  }
+  const netIn = async (c) => (await c.query("select cash_in_cents::int v from my_cash_session($1)", [CED])).rows[0]?.v;
+
+  await setSource(null);   // the draft value: outside_drawers
+  { const { b, sess, paid, due } = await paidThenClubCancelled(rec);
+    ok("S3 setup: paid 1000 cash, cancelled by the club, 1000 owed back", paid && due === 1000, `paid ${paid}, due ${due}`);
+    const named = await call(own, REFUND, [b.id, 1000, "cash", uuid(), sess]);
+    ok("S3 outside_drawers (draft value): a refund naming a drawer is refused", !named.ok && /refund_outside_drawers/.test(named.err), named.err ?? "recorded");
+    const r = await call(own, REFUND, [b.id, 1000, "cash", uuid(), null]);
+    ok("S3 outside_drawers: the owner's cash refund names no drawer", r.ok && (await one("select session_id from club_ledger where id = $1", [r.row.id])).session_id === null, r.err ?? "");
+    ok("S3 outside_drawers: the drawer still shows 1000 cash in (the refund is not in it)", (await netIn(rec)) === 1000);
+    const short = await call(rec, "select close_cash_session($1, 2000, null) d", [sess]);
+    ok("S3 outside_drawers: if the 1000 was in fact handed out of this drawer, it closes 1000 short and needs a note", !short.ok && /note_required/.test(short.err), short.err ?? "closed");
+    const noted = await call(rec, "select close_cash_session($1, 2000, 'refund for the club cancellation paid from here') d", [sess]);
+    ok("S3 outside_drawers: ...with the note it closes, difference -1000", noted.ok && noted.row.d === "-1000", JSON.stringify(noted.row ?? noted.err));
+  }
+  await setSource("drawer");
+  { const { b, sess, due } = await paidThenClubCancelled(rec);
+    ok("S3 drawer setup: 1000 owed back", due === 1000);
+    const none = await call(own, REFUND, [b.id, 1000, "cash", uuid(), null]);
+    ok("S3 drawer: a cash refund must name the drawer the cash leaves", !none.ok && /session_required/.test(none.err), none.err ?? "recorded");
+    const card = await call(own, REFUND, [b.id, 1000, "card", uuid(), sess]);
+    ok("S3 drawer: a card refund never names a drawer", !card.ok && /bad_session/.test(card.err), card.err ?? "recorded");
+    const otherClub = await one("select id from cash_sessions where club_id <> $1 limit 1", [CED]);
+    if (otherClub) { const x = await call(own, REFUND, [b.id, 1000, "cash", uuid(), otherClub.id]);
+      ok("S3 drawer: another club's drawer is not found", !x.ok && /not_found/.test(x.err), x.err ?? "recorded"); }
+    const q = uuid();
+    const r = await call(own, REFUND, [b.id, 1000, "cash", q, sess]);
+    ok("S3 drawer: the owner records the refund from the receptionist's open drawer", r.ok, r.err ?? "");
+    const again = await call(own, REFUND, [b.id, 1000, "cash", q, sess]);
+    ok("S3 drawer: the same request again: the same entry", again.ok && again.row.id === r.row.id);
+    const moved = await call(own, REFUND, [b.id, 1000, "cash", q, null]);
+    ok("S3 drawer: the same request id naming another drawer (or none): request_conflict", !moved.ok && /request_conflict/.test(moved.err), moved.err ?? "recorded");
+    ok("S3 drawer: the receptionist sees net cash 0 in her drawer (1000 in, 1000 out)", (await netIn(rec)) === 0);
+    const even = await call(rec, "select close_cash_session($1, 2000, null) d", [sess]);
+    ok("S3 drawer: counted 2000 (the float) closes even, no note needed", even.ok && even.row.d === "0", JSON.stringify(even.row ?? even.err));
+    const closed = await call(own, REFUND, [b.id, 500, "cash", uuid(), sess]);
+    ok("S3 drawer: a closed drawer takes no refund", !closed.ok && /(session_closed|more_than_refund_due)/.test(closed.err), closed.err ?? "recorded");
+  }
+  // race 1: the refund waits on the booking; the drawer closes meanwhile; the refund must then be refused, not land late
+  { const { b, sess } = await paidThenClubCancelled(rec);
+    const holder = await conn(null);
+    await holder.query("begin"); await holder.query("select 1 from bookings where id = $1 for update", [b.id]);   // someone holds the booking
+    const pending = call(own, REFUND, [b.id, 1000, "cash", uuid(), sess]);
+    ok("S3 race A: the refund is waiting on the booking", await waiting(own));
+    const close = await call(rec, "select close_cash_session($1, 3000, null) d", [sess]);
+    ok("S3 race A: the drawer closes meanwhile (the refund holds nothing of it yet)", close.ok, close.err ?? "");
+    await holder.query("commit"); await holder.end();
+    const late = await pending;
+    ok("S3 race A: the refund is then refused (session_closed), not written into the closed drawer", !late.ok && /session_closed/.test(late.err), late.err ?? "recorded");
+  }
+  // race 2: the refund holds the drawer; the close waits and its expected total includes the refund
+  { const { b, sess } = await paidThenClubCancelled(rec);
+    await own.query("begin"); await own.query(REFUND, [b.id, 1000, "cash", uuid(), sess]);   // not committed
+    const closing = call(rec, "select close_cash_session($1, 2000, null) d", [sess]);
+    ok("S3 race B: the close waits for the refund holding the drawer", await waiting(rec));
+    await own.query("commit");
+    const c = await closing;
+    ok("S3 race B: then closes even: expected 2000 = float 2000 + 1000 in − 1000 refunded", c.ok && c.row.d === "0", JSON.stringify(c.row ?? c.err));
+  }
+  await setSource(null);
+}
+
 // ---------------- every drawer that was closed above: its expected total is its cash, nothing after its close
 {
   const bad = await one(`select count(*)::int n from cash_sessions s where s.closed_at is not null and s.club_id = $1 and s.difference_note is distinct from 'test'
-     and (s.expected_cents <> s.float_cents + coalesce((select sum(amount_cents) from club_ledger where session_id = s.id and method = 'cash' and kind in ('payment', 'void')), 0)
+     and (s.expected_cents <> s.float_cents + coalesce((select sum(case when kind = 'refund' then -amount_cents else amount_cents end) from club_ledger
+                                                         where session_id = s.id and method = 'cash' and kind in ('payment', 'void', 'refund')), 0)
           or exists (select 1 from club_ledger where session_id = s.id and recorded_at > s.closed_at))`, [CED]);
-  ok("R2 every closed drawer: expected = float + its cash, and no entry after its close", bad.n === 0, `${bad.n} wrong`);
+  ok("R2/S3 every closed drawer: expected = float + its cash in − cash refunded from it, and no entry after its close", bad.n === 0, `${bad.n} wrong`);
 }
 for (const c of [rec, rec2, own, own2, admin]) await c.end();
 console.log(`\n${n} checks, ${fails} failed`);

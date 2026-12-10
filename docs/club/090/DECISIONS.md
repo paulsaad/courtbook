@@ -14,6 +14,7 @@ is one line to change. None of this reaches staging or live until you approve it
 | D-A1 | Platform admin passes club gates for changes (audited) | Keep for the pilot (support), review before a second club | Reads only for admin |
 | D-P1 | Receptionists see customer phone numbers (Customers, Money) | Yes (they call no-shows) | Managers and owners only |
 | D-M1 | Managers see money for yesterday and today only; owners 93 days | Yes | Managers see the full period |
+| RM11 | An owner's **cash** refund: is it paid from a reception drawer? (review 10 Dec) | Open. Draft value `outside_drawers` = the behaviour before the review: no drawer changes; if the cash does leave a drawer, that drawer closes short and needs a note | `drawer`: the owner names the open drawer the cash leaves; that drawer's expected total goes down and it closes even. Setting `club090.cash_refund_source`; both tested (money_races S3) |
 
 RM1–RM4, RM8, RM10 are unchanged from PR #287 (USD only, no conversion, partial payments, no overpayment, refunds by
 the owner, a price change moves the amount owed).
@@ -31,4 +32,10 @@ Until Paul decides, the rules that differ are isolated so that a decision is a s
 - D-M1: `app_settings` `club090.manager_money_days` (draft value 2; 93 = the recommendation). Tested both ways.
 - D-A1: `app_settings` `club090.admin_club_changes` (draft value `allowed`; `refused` = the recommendation). With `refused`, every
   change path refuses the admin: `club_can` and the membership functions (role, removal, invitations); checked by
-  `access_matrix.sh` (144 calls). Ownership transfer approval stays an admin action either way.
+  `access_matrix.sh` (360 calls since 10 Dec: also the media route's checks, direct table writes and the 0.8.0
+  functions that let an admin through on their own; 18 of those were bypasses before the fix).
+  **What MatchSlot keeps under `refused` (for your approval):** creating a club; publishing or unpublishing it; its
+  service fee, payment mode and demo flag; recording a payout; assigning an owner; approving an ownership transfer.
+  **Refused under `refused`:** everything else an admin could change, including renaming a club, its booking cap
+  (`max_upcoming_bookings`), its images, and adding or removing staff directly (owners invite instead). Say if any of
+  these should stay MatchSlot's.
