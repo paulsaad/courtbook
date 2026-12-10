@@ -77,7 +77,10 @@ expect "M5 another club's staff cannot record on it" "$(as $OTH "select 1 from r
 expect "M6 a player cannot record a payment" "$(as $PLY "select 1 from record_reception_payment('eeeeeeee-0000-4000-8000-000000000004', 500, 'card', gen_random_uuid())")" "ERR forbidden"
 expect "M7 the owner's report, day played: earned \$50 (played \$30 + no-show \$10 + the late cancellation \$10, R3), still owed \$30 = Guest Two \$10 + the no-show \$10 (RM7) + the cancellation 3 h before start, inside the 6 h cut-off \$10 (RM6)" \
   "$(as $OWN "select earned_cents || '/' || outstanding_cents || '/' || cancelled || '/' || late_cancellations from club_period_report('$X', $D, $D)")" "5000/3000/1/1"
-q "update bookings set cancelled_at = $(at 10:00) - interval '2 days' where id = 'eeeeeeee-0000-4000-8000-000000000002'" >/dev/null
+# the decision is taken when a booking is cancelled (S2b): to try the other case, the booking is restored, then
+# cancelled again two days ahead
+q "update bookings set status = 'confirmed', cancelled_at = null, cancelled_cause = null where id = 'eeeeeeee-0000-4000-8000-000000000002'" >/dev/null
+q "update bookings set status = 'cancelled', cancelled_cause = 'player', cancelled_at = $(at 10:00) - interval '2 days' where id = 'eeeeeeee-0000-4000-8000-000000000002'" >/dev/null
 expect "M7c the same cancellation made 2 days ahead (before the cut-off) owes nothing: \$20 owed, \$40 earned, no late cancellation" \
   "$(as $OWN "select outstanding_cents || '/' || earned_cents || '/' || late_cancellations from club_period_report('$X', $D, $D)")" "2000/4000/0"
 expect "M7b ...and the \$20 card payment is received on the day it was recorded (today), not on the day played" \
@@ -126,6 +129,11 @@ q "insert into app_settings (key, value) values ('club090.admin_club_changes', '
 expect "S4 D-A1 = refused (the reviewer's recommendation): the admin's change is refused, the admin still reads" \
   "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid())") $(as $ADM "select club_overview('$CED') is not null")" "ERR forbidden t"
 q "delete from app_settings where key = 'club090.admin_club_changes'" >/dev/null
+expect "S5 D-A1 setting missing: fails closed (the admin's change is refused, reads still work)" \
+  "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid())") $(as $ADM "select club_overview('$CED') is not null")" "ERR forbidden t"
+q "insert into app_settings (key, value) values ('club090.admin_club_changes', 'Allowed') on conflict (key) do update set value = excluded.value" >/dev/null
+expect "S6 D-A1 setting misspelt ('Allowed'): fails closed" "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid())")" "ERR forbidden"
+q "update app_settings set value = 'allowed' where key = 'club090.admin_club_changes'" >/dev/null   # back to the draft value
 
 echo "== set-up's price is quote_price's (B9)"
 expect "Q1 club_setup_price = quote_price for every Cedars court, 32 start times tomorrow and 4 lengths" \

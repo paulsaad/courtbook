@@ -55,5 +55,25 @@ expect "C7 every function that cancels a booking now records a cause" \
 expect "C8 the four paths and their causes" \
   "$(q "select string_agg(p.proname || ':' || (regexp_match(pg_get_functiondef(p.oid), 'cancelled_cause = (case when p_club_caused|''[a-z_]+'')'))[1], ' ' order by p.proname) from pg_proc p where p.proname in ('cancel_booking', 'club_cancel_booking', 'admin_platform_fault', 'delete_account_data')")" \
   "admin_platform_fault:'platform' cancel_booking:'player' club_cancel_booking:case when p_club_caused delete_account_data:'account_deleted'"
+# S2b (review 10 Dec): the financial decision is taken when the booking is cancelled; a later change of the club's
+# cut-off (or of anything else on the cancelled booking) does not change it
+mk2() { q "insert into bookings (id, club_id, court_id, guest_name, start_at, end_at, status, source, created_by, price_usd, fee_usd)
+           values ('$1', '$C', '$K', 'After $1', date_trunc('day', now()) + interval '$2 days 10 hours', date_trunc('day', now()) + interval '$2 days 11 hours',
+                   'confirmed', 'staff', '$STAFF', 25, 0) returning 1" >/dev/null; }
+A1=dddddddd-0000-4000-8000-0000000000b1; A2=dddddddd-0000-4000-8000-0000000000b2
+q "update clubs set cancel_cutoff_hours = 6 where id = '$C' returning 1" >/dev/null
+mk2 $A1 2; mk2 $A2 3
+q "update bookings set cancel_cutoff_hours = 6 where id in ('$A1', '$A2') returning 1" >/dev/null
+# A1: the player cancels 2 h before (inside the 6 h cut-off): late, owed. A2: 10 h before: not owed.
+q "update bookings set status = 'cancelled', cancelled_cause = 'player', cancelled_at = start_at - interval '2 hours' where id = '$A1' returning 1" >/dev/null
+q "update bookings set status = 'cancelled', cancelled_cause = 'player', cancelled_at = start_at - interval '10 hours' where id = '$A2' returning 1" >/dev/null
+expect "D1 decided at cancellation: 2 h before a 6 h cut-off is owed; 10 h before is not" "$(money $A1) $(money $A2)" "true/2500/2500 false/0/0"
+q "update clubs set cancel_cutoff_hours = 1 where id = '$C' returning 1" >/dev/null
+expect "D2 the club lowers its cut-off to 1 h afterwards: the late one stays owed (no forgiveness by a later rule)" "$(money $A1)" "true/2500/2500"
+q "update clubs set cancel_cutoff_hours = 12 where id = '$C' returning 1" >/dev/null
+expect "D3 the club raises it to 12 h afterwards: the early one stays not owed (no debt from a later rule)" "$(money $A2)" "false/0/0"
+q "update bookings set guest_name = 'Renamed', cancel_owes = not cancel_owes where id in ('$A1', '$A2') returning 1" >/dev/null
+expect "D4 editing a cancelled booking (even writing the decision column) keeps the decision" "$(money $A1) $(money $A2)" "true/2500/2500 false/0/0"
+expect "D5 the cancellations before 0141 still have no decision (never debt)" "$(q "select count(*) from bookings where id::text like 'dddddddd-0000-4000-8000-00000000000_' and cancel_owes is null")" "4"
 echo; echo "$n checks, $f failed"
 [ "$f" = 0 ] && echo "CANCEL CAUSE: PASS" || { echo "CANCEL CAUSE: FAIL"; exit 1; }

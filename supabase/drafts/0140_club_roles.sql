@@ -78,8 +78,15 @@ end $$;
 -- D-A1 in one place: may a platform administrator CHANGE this club's data (draft: allowed, audited; the reviewer
 -- recommends read-only: app_settings club090.admin_club_changes = 'refused'). Reads are not affected. MatchSlot's own
 -- duties (approving an ownership transfer, assigning an owner) are not club changes and keep is_admin().
+-- Review 10 Dec (S3): fail closed. Only the exact value 'allowed' lets an admin change club data; a missing row, an
+-- empty or misspelt value (e.g. 'Allowed', 'yes') means read-only. The draft records its value explicitly just below,
+-- so the draft's behaviour is unchanged; deciding D-A1 is changing that one row.
+create or replace function admin_club_changes_allowed() returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select value = 'allowed' from app_settings where key = 'club090.admin_club_changes'), false) $$;
+revoke all on function admin_club_changes_allowed() from public, anon, authenticated;
+insert into app_settings (key, value) values ('club090.admin_club_changes', 'allowed') on conflict (key) do nothing;   -- draft value (D-A1 open)
 create or replace function admin_may_change_club() returns boolean language sql stable security definer set search_path = public as $$
-  select is_admin() and coalesce((select value from app_settings where key = 'club090.admin_club_changes'), 'allowed') <> 'refused' $$;
+  select is_admin() and admin_club_changes_allowed() $$;
 revoke all on function admin_may_change_club() from public, anon;
 grant execute on function admin_may_change_club() to authenticated;   -- used inside write policies; answers only about the caller
 -- write policies (direct table changes): rank, or an admin while D-A1 allows it. Reads keep club_rank_at_least.
@@ -97,14 +104,14 @@ revoke all on function club_can(uuid, int), require_club_rank(uuid, int) from pu
 grant execute on function club_rank(uuid), club_rank_at_least(uuid, int), club_can(uuid, int), require_club_rank(uuid, int) to authenticated;
 
 -- the media editor check (called by the server route, as the service role, with the actor): manager or owner of THAT
--- club; a platform admin only under D-A1 (admin_club_changes not 'refused'), audited like club_can. Review 10 Dec:
+-- club; a platform admin only under D-A1 (admin_club_changes exactly 'allowed'), audited like club_can. Review 10 Dec:
 -- this check used to let any admin through on its own, whatever the setting.
 create or replace function assert_club_editor_as(p_actor uuid, p_club uuid) returns void language plpgsql volatile security definer set search_path = public as $$
 begin
   if p_actor is null then raise exception 'not_authenticated'; end if;
   if exists (select 1 from club_staff where club_id = p_club and profile_id = p_actor and rank_of(role) >= 2 for share) then return; end if;
   if exists (select 1 from profiles where id = p_actor and 'admin' = any(roles))
-     and coalesce((select value from app_settings where key = 'club090.admin_club_changes'), 'allowed') <> 'refused' then
+     and admin_club_changes_allowed() then   -- S3: fail closed, as admin_may_change_club
     insert into club_access_log (actor, actor_rank, club_id, action, reason) values (p_actor, 'admin', p_club, 'admin_access', 'media');
     return;
   end if;

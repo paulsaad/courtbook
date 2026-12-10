@@ -30,7 +30,9 @@ from the draft's 2 days)**.
 
 Until Paul decides, the rules that differ are isolated so that a decision is a setting, not a code change:
 - D-M1: `app_settings` `club090.manager_money_days` (draft value 2; 93 = the recommendation). Tested both ways.
-- D-A1: `app_settings` `club090.admin_club_changes` (draft value `allowed`; `refused` = the recommendation). With `refused`, every
+- D-A1: `app_settings` `club090.admin_club_changes` (draft value `allowed`; `refused` = the recommendation). **Fails
+  closed** (review 10 Dec): only the exact value `allowed` lets an admin change club data; a missing or misspelt value
+  means read-only. The draft writes `allowed` explicitly, so its behaviour is unchanged until you decide. With `refused`, every
   change path refuses the admin: `club_can` and the membership functions (role, removal, invitations); checked by
   `access_matrix.sh` (360 calls since 10 Dec: also the media route's checks, direct table writes and the 0.8.0
   functions that let an admin through on their own; 18 of those were bypasses before the fix).

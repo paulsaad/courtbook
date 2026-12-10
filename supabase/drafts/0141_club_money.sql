@@ -22,6 +22,29 @@ update bookings b set cancelled_cause = 'club'
  where b.status = 'cancelled' and b.cancelled_cause is null
    and exists (select 1 from payments p where p.booking_id = b.id and p.note = 'club-caused cancellation');
 
+-- Review 10 Dec (S2b): the financial decision about a cancellation is taken WHEN it is cancelled and kept: true = a
+-- late cancellation by the player (owed, RM6), false = not owed. A later change of the club's cut-off, or of the
+-- booking's snapshot, cannot turn an old cancellation into debt or forgive it. NULL = no decision recorded
+-- (cancellations before 0141): never debt (S2).
+alter table bookings add column if not exists cancel_owes boolean;
+create or replace function booking_cancel_decision() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.status = 'cancelled' and (tg_op = 'INSERT' or old.status is distinct from 'cancelled') then
+    new.cancel_owes := new.cancelled_cause = 'player' and new.cancelled_at is not null
+      and new.cancelled_at >= new.start_at - make_interval(hours =>
+            least(new.cancel_cutoff_hours, (select cancel_cutoff_hours from clubs where id = new.club_id)));
+    new.cancel_owes := coalesce(new.cancel_owes, false);
+  elsif tg_op = 'UPDATE' and old.status = 'cancelled' and new.status = 'cancelled' then
+    new.cancel_owes := old.cancel_owes;                     -- decided once; never recomputed while it stays cancelled
+  elsif new.status is distinct from 'cancelled' then
+    new.cancel_owes := null;                                -- not cancelled (again): no cancellation decision
+  end if;
+  return new;
+end $$;
+revoke all on function booking_cancel_decision() from public, anon, authenticated;
+drop trigger if exists booking_cancel_decision on bookings;
+create trigger booking_cancel_decision before insert or update on bookings for each row execute function booking_cancel_decision();
+
 -- 2. cash drawer sessions (RM9): one open session per person per club
 create table if not exists cash_sessions (
   id uuid primary key default gen_random_uuid(),
@@ -91,9 +114,9 @@ language sql stable security definer set search_path = public as $$
              -- that forgets it) is never debt. Before 0141 only an online payment's note could say the club caused it, so
              -- a club-caused cancellation inside the cut-off would otherwise become the customer's debt.
              when b.status = 'cancelled' and b.cancelled_cause is null then false
-             when b.status = 'cancelled' and b.cancelled_at < b.start_at - make_interval(hours =>
-                    least(b.cancel_cutoff_hours, (select cancel_cutoff_hours from clubs where id = b.club_id))) then false     -- RM6, enforced cutoff
-             else true                                                                                                          -- confirmed, no-show (RM7), late cancel
+             -- S2b: the decision recorded when it was cancelled (the cut-off then, never the club's current one)
+             when b.status = 'cancelled' then coalesce(b.cancel_owes, false)                                                 -- RM6
+             else true                                                                                                          -- confirmed, no-show (RM7)
            end owes
       from b, l)
   -- WS7 (conservation.sh found it): ONE balance. What the club has kept in money (paid − refunded) and given in credit

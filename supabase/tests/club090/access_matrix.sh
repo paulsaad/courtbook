@@ -86,12 +86,14 @@ PATHS=(
   "duty: admin_set_club_owner|99|duty|select admin_set_club_owner('$CED', 'c9000000-0000-4000-8000-00000000a001', 'matrix')"
 )
 n=0; f=0; rows=()
-for admin_mode in allowed refused; do
-  q "insert into app_settings (key, value) values ('club090.admin_club_changes', '$admin_mode') on conflict (key) do update set value = excluded.value" >/dev/null
+# S3 (review 10 Dec): a missing or misspelt setting must behave as 'refused' (fail closed)
+for admin_mode in allowed refused missing Allowed; do
+  if [ "$admin_mode" = missing ]; then q "delete from app_settings where key = 'club090.admin_club_changes'" >/dev/null
+  else q "insert into app_settings (key, value) values ('club090.admin_club_changes', '$admin_mode') on conflict (key) do update set value = excluded.value" >/dev/null; fi
   for p in "${PATHS[@]}"; do
     IFS='|' read -r label min kind sql mode <<< "$p"
     for who in anon player other_club_staff receptionist manager owner admin; do
-      [ "$admin_mode" = refused ] && [ "$who" != admin ] && continue     # the second pass re-checks the admin only
+      [ "$admin_mode" != allowed ] && [ "$who" != admin ] && continue     # the later passes re-check the admin only
       err=$(call "$who" "$sql" "${mode:-user}")
       if gate "$err"; then got=refused; else got=through; fi
       if [ "$kind" = none ]; then want=refused
@@ -102,7 +104,7 @@ for admin_mode in allowed refused; do
     done
   done
 done
-echo "$n calls checked (${#PATHS[@]} paths × 7 callers, then the admin again with admin_club_changes = refused)"
+echo "$n calls checked (${#PATHS[@]} paths × 7 callers, then the admin again with admin_club_changes refused, missing and misspelt)"
 printf '%s\n' "${rows[@]}" | awk -F'|' '$3 == "allowed" { m[$1] = m[$1] sprintf(" %s:%s", substr($2, 1, 5), $4 == "through" ? "Y" : "-") } END { for (k in m) printf "  %-38s%s\n", k, m[k] }' | sort
 echo; echo "$n checks, $f failed"
 [ "$f" = 0 ] && echo "ACCESS MATRIX: PASS" || { echo "ACCESS MATRIX: FAIL"; exit 1; }

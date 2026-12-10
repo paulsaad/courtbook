@@ -77,3 +77,9 @@ other function cancels without it). A cancellation whose cause is **not recorded
 is never debt: `booking_money.owes = false`, not a late cancellation, not earned. When 0141 is applied, causes are filled in
 only where the data proves them: a MatchSlot-fault decision → `platform`; an online payment the cancellation sent to
 `refund_due` with the note `club-caused cancellation` → `club`. Nothing else is guessed.
+
+**Decided at cancellation (review 10 Dec, S2b).** `bookings.cancel_owes` is set by a trigger in the same update that
+cancels: `true` for a player's cancellation inside the cut-off in force at that moment (the lesser of the booking's
+snapshot and the club's cut-off then), otherwise `false`. It is never recomputed while the booking stays cancelled
+(editing the booking, or the club changing its cut-off later, changes nothing); restoring the booking clears it.
+`booking_money.owes` for a cancelled booking is exactly `cancel_owes` (NULL, before 0141: not owed).
