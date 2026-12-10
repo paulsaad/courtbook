@@ -109,7 +109,7 @@ export const ROUTES = [
   "/club/[slug]/info", "/club/[slug]/matches", "/coach", "/coaches", "/coaches/[id]", "/courts", "/delete-account",
   "/details", "/levels", "/login", "/matches/[id]", "/me", "/messages", "/notifications", "/pay/[id]", "/pay/app-return",
   "/pay/return", "/play", "/privacy", "/profile", "/profile/blocked", "/staff", "/staff/[slug]",
-  "/staff/[slug]/bookings", "/staff/[slug]/customers", "/staff/[slug]/money", "/staff/[slug]/overview", "/staff/[slug]/payments",
+  "/staff/[slug]/bookings", "/staff/[slug]/customers", "/staff/[slug]/hours", "/staff/[slug]/money", "/staff/[slug]/overview", "/staff/[slug]/payments",
   "/staff/[slug]/reports", "/staff/[slug]/reports/csv", "/staff/[slug]/settings", "/staff/[slug]/setup", "/staff/[slug]/team", "/club-invite", "/support", "/terms",
   // files served by the app itself
   "/favicon.ico", "/icon.png", "/manifest.webmanifest",
