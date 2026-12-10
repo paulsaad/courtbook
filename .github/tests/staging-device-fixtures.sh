@@ -324,6 +324,23 @@ q "insert into push_events (profile_id, what) values ('de00000a-0000-4000-8000-0
 out=$(run check); ok "B1 check reports the by-value row naming a deleted fixture account" "$(echo "$out" | grep -q "fixture rows (all tables): 1"; echo $?)"
 out=$(rm_); ok "B2 remove deletes it; every table exactly as at the start" "$(echo "$out" | grep -q "remove: done" && same; echo $?)"
 
+# ---- P (review 10 Dec): the Device Fee Club and real money. It is a real (non-demo) fee-online club; on staging a fee
+#      booking there must be refused (payments_not_configured), and with any provider but 'simulated' nothing loads.
+C0=$(census); out=$(ld); pb=$(q "select count(*) from payments p join bookings b on b.id = p.booking_id where b.club_id = 'de0000c2-0000-4000-8000-0000000000c2'")
+ok "P1 load proves it on this database: the fee club is non-demo fee-online, a fixture player's fee booking there is refused (payments_not_configured), no payment row at the fee club" \
+  "$(echo "$out" | grep -q "load: done" && [ "$(q "select payment_mode || ' ' || is_demo from clubs where id = 'de0000c2-0000-4000-8000-0000000000c2'")" = "fee_online false" ] && [ "$pb" = 0 ]; echo $?)"
+T1="((((now() at time zone 'Asia/Beirut')::date + 1) + time '10:00') at time zone 'Asia/Beirut')"
+pr=$(psql -X -q -At -d $S -c "set role authenticated; select set_config('request.jwt.claim.sub', 'de00000b-0000-4000-8000-0000000000db', false);" \
+  -c "select reserve_quoted('de0001c2-0000-4000-8000-0000000000c2', $T1, $T1 + interval '1 hour', gen_random_uuid(), booking_quote('de0001c2-0000-4000-8000-0000000000c2', $T1, $T1 + interval '1 hour'))" 2>&1)
+ok "P1b the load session's own provider name (Aux's 00-common.sql sets 'whish' for its session) does not leak: another session's fee booking at the fee club is refused (payments_not_configured)" \
+  "$(echo "$pr" | grep -q "payments_not_configured" && [ "$(q "select count(*) from payments where club_id = 'de0000c2-0000-4000-8000-0000000000c2'")" = 0 ]; echo $?)"
+out=$(rm_)
+q "alter database $S set app.payment_provider = 'rehearsal_real'" >/dev/null
+C0=$(census); out=$(ld)
+ok "P2 staging with a payment provider other than simulated: load refused before anything; nothing changed" "$(echo "$out" | grep -q "payment provider other than simulated" && [ "$(census)" = "$C0" ]; echo $?)"
+q "alter database $S reset app.payment_provider" >/dev/null
+[ "$(fxacc)" = 0 ] || rm_ >/dev/null
+
 lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'local-disposable'" -f "$FIXTURE_PATCHED/00-common.sql" 2>&1)
 ok "F21 the patched common file with the LOCAL mark on a database that is not courtbook_api: refused (local rule unchanged)" "$(echo "$lc" | grep -q "refusing"; echo $?)"
 lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'staging-reviewed'" -f "$FIXTURE_PATCHED/00-common.sql" 2>&1)

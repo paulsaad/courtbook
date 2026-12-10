@@ -61,6 +61,16 @@ begin
     if not exists (select 1 from staging_meta.applied where name like '0135\_%') then
       raise exception 'refusing: 0135 is not applied on staging (the fixtures need the 0.8.0 schema)';
     end if;
+    -- review 10 Dec: the Device Fee Club is NOT a demo club (fee online, as a real club). Online fees on a real club
+    -- are refused by the database while the provider is 'simulated' (payments_not_configured, 0105/0132/0133), and the
+    -- only other provider in the code (whish) refuses every start. If staging were ever given another provider, the
+    -- fee club could take real fees: then the fixtures are not loaded at all.
+    if coalesce(nullif(current_setting('app.payment_provider', true), ''), 'simulated') <> 'simulated' then
+      raise exception 'refusing: staging has a payment provider other than simulated (%): the Device Fee Club could take real fees', current_setting('app.payment_provider', true);
+    end if;
+    -- what every OTHER session on staging sees (Aux's 00-common.sql later names a provider for the load session only);
+    -- end-load.sql proves the fee club against this value
+    perform set_config('courtbook.fx_db_provider', coalesce(nullif(current_setting('app.payment_provider', true), ''), 'simulated'), true);
     if coalesce((select value from app_settings where key = 'push_delivery'), 'missing') <> 'off' then
       raise exception 'refusing: push delivery is not off';
     end if;
