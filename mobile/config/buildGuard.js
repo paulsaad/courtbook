@@ -9,7 +9,11 @@
 //   4. (WS3, 10 Dec) the emulator build switch E2E_BUILD is set (test-only bundle in a distributed build);
 //   5. push or in-app payment is switched on without this release's approval (release/requirements.json
 //      "approvedFeatures"; absent = nothing approved), even if someone removed it from forbiddenBuildEnv;
-//   6. in-app payment is on and EXPO_PUBLIC_PAYMENT_PAGE_HOSTS is missing or not a list of public https host names;
+//   6. in-app payment is on and EXPO_PUBLIC_PAYMENT_PAGE_HOSTS is missing or has an entry the app's own payment-host
+//      rule (lib/paymentPage.ts normaliseHosts, shared with the website) does not accept;
+//   0. (review 10 Dec, checked first) the EAS build profile is not one this guard knows (fails closed), or its eas.json
+//      entry contradicts what that profile is (distribution, channel, EAS environment, development client, extends).
+//      Distributed: staging, preview, pilot, production. Development-only: development (a development client).
 // and, once the configuration is resolved (checkResolvedConfig):
 //   7. the bundle identifier or Android package is not this app's, the version is not this release's, or the native
 //      runtime is not tied to the app version (runtimeVersion policy appVersion), so an update could reach the wrong binary.
@@ -21,7 +25,19 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const PROJECT_REF = { staging: "pwznauyioqykdwodwpvx", live: "lgujfbwunokobjxlvpuf" };
-const PROFILE_APP = { staging: "staging", pilot: "live", production: "live" };
+// Review 10 Dec (#408): every EAS build profile is either a known distributed profile, with what it must be in eas.json,
+// or the one development-only profile; anything else fails closed. `preview` is the live app's test-phone profile
+// (workflow app "live"): distributed, so guarded.
+const DISTRIBUTED = {
+  staging:    { app: "staging", distribution: "internal", channel: "staging",    environment: "development" },
+  preview:    { app: "live",    distribution: "internal", channel: "preview",    environment: "preview" },
+  pilot:      { app: "live",    distribution: "store",    channel: "pilot",      environment: "production" },
+  production: { app: "live",    distribution: "store",    channel: "production", environment: "production" },
+};
+const DEVELOPMENT_ONLY = { development: { developmentClient: true, distribution: "internal", channel: "development", environment: "development" } };
+const PROFILE_APP = Object.fromEntries(Object.entries(DISTRIBUTED).map(([k, v]) => [k, v.app]));
+const EAS_JSON = path.join(__dirname, "..", "eas.json");
+const readEas = (file = EAS_JSON) => JSON.parse(fs.readFileSync(file, "utf8"));
 const IDS = { staging: "app.matchslot.mobile.staging", live: "app.matchslot.mobile" };
 const FEATURE_SWITCH = { push: "EXPO_PUBLIC_PUSH", payments: "EXPO_PUBLIC_FEE_PAYMENTS" };
 const REQ_FILE = path.join(__dirname, "..", "release", "requirements.json");
@@ -50,26 +66,42 @@ function approvedFromRequirements(file = REQ_FILE) {
   return a;
 }
 
-// a public host name: letters, digits and hyphens in dot-separated labels, at least one dot; never localhost, an IP
-// address, a port, a path, a wildcard or a scheme other than https
-const HOST = /^(?=.{4,253}$)(?!-)[a-z0-9-]{1,63}(?<!-)(\.(?!-)[a-z0-9-]{1,63}(?<!-))+$/;
-function paymentHostsProblem(value) {
-  const list = String(value ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
-  if (!list.length) return "is missing";
-  for (const h0 of list) {
-    const h = h0.replace(/^https:\/\//, "").replace(/\/$/, "");
-    if (/^[a-z]+:\/\//.test(h)) return "names a host with a scheme other than https";
-    if (!HOST.test(h) || /^localhost\b|\.local$|^\d+\.\d+\.\d+\.\d+$/.test(h)) return "has an entry that is not a public https host name";
-  }
+// Payment page hosts: the app's own rule (lib/paymentPage.ts normaliseHosts, the same as the website's src/lib/
+// paymentPage.ts), passed in by app.config.ts. Every listed entry must be one that rule keeps: an entry it would drop
+// silently (a scheme, a port, a path, an IP address, a wildcard, unicode) is refused, and an empty list too.
+function paymentHostsProblem(value, normaliseHosts) {
+  if (typeof normaliseHosts !== "function") return "cannot be checked (the app's host rule was not provided)";
+  const entries = String(value ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+  if (!entries.length) return "is missing";
+  for (const e of entries) if (normaliseHosts([e]).length !== 1) return `has an entry the app's own rule does not accept (${e.slice(0, 40)})`;
+  return null;
+}
+
+/** The profile's entry in eas.json must agree with what that profile is (distribution, channel, environment, client). */
+function profileProblem(profile, eas) {
+  const want = DISTRIBUTED[profile] ?? DEVELOPMENT_ONLY[profile];
+  if (!want) return `is not a known profile (known: ${[...Object.keys(DISTRIBUTED), ...Object.keys(DEVELOPMENT_ONLY)].join(", ")})`;
+  const got = eas?.build?.[profile];
+  if (!got) return "is not in eas.json";
+  if (got.extends) return "uses extends, which this guard does not resolve";
+  const dist = got.ios?.distribution ?? got.distribution ?? "store";
+  const androidDist = got.android?.distribution ?? got.distribution ?? "store";
+  if (dist !== want.distribution || androidDist !== want.distribution) return `has distribution ${dist}/${androidDist}, must be ${want.distribution}`;
+  if (got.channel !== want.channel) return `has channel ${got.channel ?? "(none)"}, must be ${want.channel}`;
+  if (got.environment !== want.environment) return `has EAS environment ${got.environment ?? "(none)"}, must be ${want.environment}`;
+  if (!!got.developmentClient !== !!want.developmentClient) return want.developmentClient ? "must be a development client" : "is a development client, which is never distributed";
   return null;
 }
 
 /** Returns null (allowed) or throws BuildGuardError. `forbidden` defaults to this release's list. */
-function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = approvedFromRequirements()) {
-  if (env.EAS_BUILD !== "true" && env.EAS_BUILD !== "1") return null;
+function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = approvedFromRequirements(), opts = {}) {
+  if (env.EAS_BUILD !== "true" && env.EAS_BUILD !== "1") return null;   // local development and tests: never refused
   const profile = env.EAS_BUILD_PROFILE ?? "";
+  if (!profile) throw new BuildGuardError("an EAS build without EAS_BUILD_PROFILE cannot be checked; refused.");
+  const pp = profileProblem(profile, opts.eas ?? readEas());
+  if (pp) throw new BuildGuardError(`EAS build profile "${profile}" ${pp}.`);
   const app = PROFILE_APP[profile];
-  if (!app) return null;   // development and preview builds are not distributed release builds
+  if (!app) return null;   // the development-only profile (a development client): checked above, not distributed
   const set = forbidden.filter((k) => (env[k] ?? "") !== "");
   if (set.length) throw new BuildGuardError(`profile ${profile} has ${set.join(", ")} set; this release forbids them in distributed builds (release/requirements.json).`);
   if ((env.E2E_BUILD ?? "") !== "") throw new BuildGuardError(`profile ${profile} has E2E_BUILD set: the emulator-test bundle is never a distributed build.`);
@@ -79,7 +111,7 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
     }
   }
   if ((env.EXPO_PUBLIC_FEE_PAYMENTS ?? "") !== "") {
-    const p = paymentHostsProblem(env.EXPO_PUBLIC_PAYMENT_PAGE_HOSTS);
+    const p = paymentHostsProblem(env.EXPO_PUBLIC_PAYMENT_PAGE_HOSTS, opts.normaliseHosts);
     if (p) throw new BuildGuardError(`profile ${profile} turns in-app payment on, but EXPO_PUBLIC_PAYMENT_PAGE_HOSTS ${p}.`);
   }
   const variantApp = env.APP_VARIANT === "staging" ? "staging" : "live";
@@ -108,4 +140,4 @@ function checkResolvedConfig(cfg, env, release = readReq().version) {
   return null;
 }
 
-module.exports = { checkBuildEnv, checkResolvedConfig, forbiddenFromRequirements, approvedFromRequirements, paymentHostsProblem, BuildGuardError, PROJECT_REF, IDS };
+module.exports = { checkBuildEnv, checkResolvedConfig, forbiddenFromRequirements, approvedFromRequirements, paymentHostsProblem, profileProblem, BuildGuardError, PROJECT_REF, IDS, DISTRIBUTED, DEVELOPMENT_ONLY };

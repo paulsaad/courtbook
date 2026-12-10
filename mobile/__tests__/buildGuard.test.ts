@@ -32,10 +32,15 @@ describe("build guard (G4 in code)", () => {
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_SUPABASE_URL: undefined })).toThrow(/missing/);
     expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" })).toThrow(/missing or not/);
   });
-  it("does nothing outside EAS builds and for development/preview profiles", () => {
+  it("does nothing outside EAS builds and for the development-only profile", () => {
     expect(checkBuildEnv({ ...staging, EAS_BUILD: undefined, EXPO_PUBLIC_PUSH: "1" })).toBeNull();
     expect(checkBuildEnv({ ...staging, EAS_BUILD_PROFILE: "development", EXPO_PUBLIC_E2E: "1" })).toBeNull();
-    expect(checkBuildEnv({ ...staging, EAS_BUILD_PROFILE: "preview", EXPO_PUBLIC_PUSH: "1" })).toBeNull();
+  });
+  it("review 10 Dec: preview (the live app's test-phone profile) is distributed, so guarded", () => {
+    const preview = { ...pilot, EAS_BUILD_PROFILE: "preview" };
+    expect(checkBuildEnv(preview)).toBeNull();
+    expect(() => checkBuildEnv({ ...preview, EXPO_PUBLIC_PUSH: "1" })).toThrow(/EXPO_PUBLIC_PUSH set/);
+    expect(() => checkBuildEnv({ ...preview, EXPO_PUBLIC_SUPABASE_URL: S })).toThrow(/another project's/);
   });
   it("refuses a requirements file without a valid list", () => {
     const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
@@ -46,7 +51,8 @@ describe("build guard (G4 in code)", () => {
 });
 
 // WS3 (10 Dec): the rest of the distributed-build list, each with a build that must be refused.
-import { checkResolvedConfig, approvedFromRequirements, paymentHostsProblem, IDS } from "../config/buildGuard";
+import { checkResolvedConfig, approvedFromRequirements, paymentHostsProblem, profileProblem, IDS, DISTRIBUTED, DEVELOPMENT_ONLY } from "../config/buildGuard";
+import { normaliseHosts, isAllowedPaymentPage } from "../lib/paymentPage";
 describe("build guard WS3: E2E bundle, unapproved features, payment hosts, identifiers, version, runtime", () => {
   const none = {};
   it("the emulator-test bundle (E2E_BUILD) is never a distributed build", () => {
@@ -59,15 +65,29 @@ describe("build guard WS3: E2E bundle, unapproved features, payment hosts, ident
     expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true })).toBeNull();
   });
   it("0.8.0 approves nothing (approvedFeatures absent)", () => { expect(approvedFromRequirements()).toEqual({}); });
-  it("approved payments need valid public https payment hosts", () => {
+  it("approved payments: hosts checked by the app's own rule (lib/paymentPage normaliseHosts), not a second validator", () => {
     const pay = { ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1" };
     const ok = { payments: true };
-    expect(() => checkBuildEnv(pay, [], ok)).toThrow(/PAYMENT_PAGE_HOSTS is missing/);
-    for (const bad of ["localhost", "http://pay.example.com", "10.0.0.1", "*.example.com", "pay", "pay.example.com:8443", "pay.local"]) {
-      expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: bad }, [], ok)).toThrow(/PAYMENT_PAGE_HOSTS/);
+    const rule = { normaliseHosts };
+    expect(() => checkBuildEnv(pay, [], ok, rule)).toThrow(/PAYMENT_PAGE_HOSTS is missing/);
+    const bads = ["localhost", "http://pay.example.com", "https://pay.example.com/", "10.0.0.1", "*.example.com", "pay", "pay.example.com:8443",
+      "pay.example.com.", "pay.exämple.com", "pay%2eexample.com", "pay.example.com/path", "user@pay.example.com"];
+    for (const bad of bads) {
+      expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: bad }, [], ok, rule)).toThrow(/PAYMENT_PAGE_HOSTS/);
+      // agreement with the runtime: an entry the guard refuses never opens a page in the app either
+      expect(isAllowedPaymentPage(`https://pay.example.com/x`, normaliseHosts(bad))).toBe(false);
     }
-    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, https://checkout.example.org/" }, [], ok)).toBeNull();
-    expect(paymentHostsProblem("pay.example.com")).toBeNull();
+    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, localhost" }, [], ok, rule)).toThrow(/does not accept \(localhost\)/);
+    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, checkout.example.org" }, [], ok, rule)).toBeNull();
+    // every entry the guard accepts is one the runtime opens
+    for (const h of ["pay.example.com", "checkout.example.org"]) expect(isAllowedPaymentPage(`https://${h}/start`, normaliseHosts("pay.example.com, checkout.example.org"))).toBe(true);
+    // without the app's rule the guard cannot check, so it refuses (never a fallback validator)
+    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok)).toThrow(/cannot be checked/);
+    expect(paymentHostsProblem("pay.example.com", normaliseHosts)).toBeNull();
+  });
+  it("the guard has no host regex of its own", () => {
+    const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "config", "buildGuard.js"), "utf8");
+    expect(src).not.toMatch(/const HOST\b/);
   });
   it("a malformed approvedFeatures is refused", () => {
     const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path");
@@ -85,6 +105,44 @@ describe("build guard WS3: E2E bundle, unapproved features, payment hosts, ident
     expect(() => checkResolvedConfig({ ...good("staging"), runtimeVersion: "0.8.0" }, staging, "0.8.0")).toThrow(/runtimeVersion policy/);
     expect(() => checkResolvedConfig({ ...good("staging"), runtimeVersion: { policy: "fingerprint" } }, staging, "0.8.0")).toThrow(/runtimeVersion policy/);
     expect(checkResolvedConfig({}, { ...staging, EAS_BUILD: undefined }, "0.8.0")).toBeNull();   // local
+  });
+});
+
+// Review 10 Dec: unknown profiles fail closed; a profile's eas.json entry must agree with what it is.
+describe("build guard: profiles", () => {
+  const eas = require("../eas.json");
+  const clone = () => JSON.parse(JSON.stringify(eas));
+  it("the real eas.json agrees with every known profile, and has no profile the guard does not know", () => {
+    for (const p of [...Object.keys(DISTRIBUTED), ...Object.keys(DEVELOPMENT_ONLY)]) expect(profileProblem(p, eas)).toBeNull();
+    expect(Object.keys(eas.build).sort()).toEqual([...Object.keys(DISTRIBUTED), ...Object.keys(DEVELOPMENT_ONLY)].sort());
+    expect(Object.keys(DEVELOPMENT_ONLY)).toEqual(["development"]);
+  });
+  it("an unknown profile is refused (negative control), as is a build with no profile", () => {
+    const e = clone(); e.build.beta = { ...e.build.staging };
+    expect(() => checkBuildEnv({ ...staging, EAS_BUILD_PROFILE: "beta" }, [], {}, { eas: e })).toThrow(/"beta" is not a known profile/);
+    expect(() => checkBuildEnv({ ...staging, EAS_BUILD_PROFILE: "" })).toThrow(/without EAS_BUILD_PROFILE/);
+    expect(() => checkBuildEnv({ ...staging, EAS_BUILD_PROFILE: "Staging" })).toThrow(/not a known profile/);
+  });
+  it("conflicting distribution, channel, environment or client in eas.json are refused (negative controls)", () => {
+    const cases: [string, (e: any) => void, RegExp, object][] = [
+      ["staging", (e) => { e.build.staging.distribution = "store"; }, /distribution store\/store, must be internal/, staging],
+      ["staging", (e) => { e.build.staging.ios = { distribution: "store" }; }, /distribution store\/internal/, staging],
+      ["pilot", (e) => { e.build.pilot.distribution = "internal"; }, /must be store/, pilot],
+      ["pilot", (e) => { delete e.build.pilot.distribution; e.build.pilot.android = { distribution: "internal" }; }, /store\/internal/, pilot],
+      ["staging", (e) => { e.build.staging.channel = "production"; }, /channel production, must be staging/, staging],
+      ["pilot", (e) => { e.build.pilot.channel = "staging"; }, /must be pilot/, pilot],
+      ["staging", (e) => { e.build.staging.environment = "production"; }, /EAS environment production/, staging],
+      ["staging", (e) => { e.build.staging.developmentClient = true; }, /development client/, staging],
+      ["development", (e) => { e.build.development.developmentClient = false; }, /must be a development client/, { ...staging, EAS_BUILD_PROFILE: "development" }],
+      ["staging", (e) => { e.build.staging.extends = "preview"; }, /extends/, staging],
+      ["staging", (e) => { delete e.build.staging; }, /not in eas\.json/, staging],
+    ];
+    for (const [, mutate, re, env] of cases) { const e = clone(); mutate(e); expect(() => checkBuildEnv(env, [], {}, { eas: e })).toThrow(re); }
+  });
+  it("profile, app and identifiers cannot contradict: a store profile only ever builds the live app", () => {
+    for (const [p, v] of Object.entries(DISTRIBUTED)) if (v.distribution === "store") expect(v.app).toBe("live");
+    expect(() => checkBuildEnv({ ...pilot, APP_VARIANT: "staging", EXPO_PUBLIC_SUPABASE_URL: S })).toThrow(/must build the live app/);
+    expect(() => checkResolvedConfig({ version: "0.8.0", runtimeVersion: { policy: "appVersion" }, ios: { bundleIdentifier: IDS.staging }, android: { package: IDS.staging } }, pilot, "0.8.0")).toThrow(/iOS bundle/);
   });
 });
 
