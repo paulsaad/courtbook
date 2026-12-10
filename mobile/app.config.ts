@@ -45,14 +45,11 @@ function stagingSplash(plugins: ExpoConfig["plugins"]): ExpoConfig["plugins"] {
 
 // G4 in code: a distributed EAS build with a forbidden switch, the wrong app for its profile, or the other app's
 // database stops here (config/buildGuard.js). Local runs are unaffected.
-// the app's own payment-host rule (lib/paymentPage.ts, the same as the website's src/lib/paymentPage.ts); explicit .ts so the config loader finds it
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { normaliseHosts } = require("./lib/paymentPage.ts") as typeof import("./lib/paymentPage");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { checkBuildEnv, checkResolvedConfig } = require("./config/buildGuard") as typeof import("./config/buildGuard");
 
 export default ({ config }: ConfigContext): ExpoConfig => {
-  checkBuildEnv(process.env, undefined, undefined, { normaliseHosts });
+  checkBuildEnv(process.env);
   const out = resolve(config);
   checkResolvedConfig(out, process.env);   // identifiers, version and runtime of a distributed build
   return out;

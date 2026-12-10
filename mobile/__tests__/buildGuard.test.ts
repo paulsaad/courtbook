@@ -81,8 +81,10 @@ describe("build guard WS3: E2E bundle, unapproved features, payment hosts, ident
     expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com, checkout.example.org" }, [], ok, rule)).toBeNull();
     // every entry the guard accepts is one the runtime opens
     for (const h of ["pay.example.com", "checkout.example.org"]) expect(isAllowedPaymentPage(`https://${h}/start`, normaliseHosts("pay.example.com, checkout.example.org"))).toBe(true);
-    // without the app's rule the guard cannot check, so it refuses (never a fallback validator)
-    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok)).toThrow(/cannot be checked/);
+    // the guard loads the app's own rule itself (as in a real EAS build); without it, it refuses (never a fallback validator)
+    expect(checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok)).toBeNull();
+    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "https://pay.example.com" }, [], ok)).toThrow(/does not accept/);
+    expect(() => checkBuildEnv({ ...pay, EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], ok, { normaliseHosts: null })).toThrow(/cannot be checked/);
     expect(paymentHostsProblem("pay.example.com", normaliseHosts)).toBeNull();
   });
   it("the guard has no host regex of its own", () => {

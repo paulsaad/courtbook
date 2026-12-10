@@ -67,9 +67,13 @@ function approvedFromRequirements(file = REQ_FILE) {
 }
 
 // Payment page hosts: the app's own rule (lib/paymentPage.ts normaliseHosts, the same as the website's src/lib/
-// paymentPage.ts), passed in by app.config.ts. Every listed entry must be one that rule keeps: an entry it would drop
-// silently (a scheme, a port, a path, an IP address, a wildcard, unicode) is refused, and an empty list too.
-function paymentHostsProblem(value, normaliseHosts) {
+// paymentPage.ts), loaded from that file (explicit .ts: the Expo config loader and jest both compile it). Every listed
+// entry must be one that rule keeps: an entry it would drop silently (a scheme, a port, a path, an IP address, a
+// wildcard, unicode) is refused, and an empty list too. If the rule cannot be loaded, the guard refuses.
+function appHostRule() {
+  try { return require("../lib/paymentPage.ts").normaliseHosts; } catch { return null; }
+}
+function paymentHostsProblem(value, normaliseHosts = appHostRule()) {
   if (typeof normaliseHosts !== "function") return "cannot be checked (the app's host rule was not provided)";
   const entries = String(value ?? "").split(",").map((h) => h.trim()).filter(Boolean);
   if (!entries.length) return "is missing";
@@ -111,7 +115,7 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
     }
   }
   if ((env.EXPO_PUBLIC_FEE_PAYMENTS ?? "") !== "") {
-    const p = paymentHostsProblem(env.EXPO_PUBLIC_PAYMENT_PAGE_HOSTS, opts.normaliseHosts);
+    const p = paymentHostsProblem(env.EXPO_PUBLIC_PAYMENT_PAGE_HOSTS, "normaliseHosts" in opts ? opts.normaliseHosts : appHostRule());
     if (p) throw new BuildGuardError(`profile ${profile} turns in-app payment on, but EXPO_PUBLIC_PAYMENT_PAGE_HOSTS ${p}.`);
   }
   const variantApp = env.APP_VARIANT === "staging" ? "staging" : "live";
