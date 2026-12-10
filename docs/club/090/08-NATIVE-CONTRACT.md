@@ -27,7 +27,7 @@ database disagree. Nothing here is applied anywhere; drafts 0140–0143 wait for
 - **Concurrency.** Two desks never both succeed on one court and time (exclusion constraint); booking, move, block and
   change of hours serialize per club (WS4 H1); a change of a member's access waits for their running writes.
 
-Operations: 58 (59 signatures).
+Operations: 59 (60 signatures).
 
 ## Identity and access
 
@@ -405,6 +405,16 @@ Operations: 58 (59 signatures).
 - **Answer:** `void`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `forbidden`, `not_authenticated`, `not_found`, `not_no_show`, `too_late_to_undo`
+
+### `register_late_arrival`
+
+- **Arguments:** `p_booking uuid, p_request uuid`
+- **Answer:** `jsonb`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `money_would_change`, `not_authenticated`, `not_confirmed`, `not_found`, `not_today`, `request_conflict`, `request_required`
+- **Idempotency:** Idempotent by p_request; a booking already arrived answers its arrival (replayed=true).
+- **Time:** Any time of the booking's own club-local day (not_today otherwise); the time recorded is the registration's, never typed.
+- **Money:** Never moves money: refused money_would_change (nothing kept) if any booking_money figure would differ; a same-day no-show is reversed in the same transaction.
 
 ## Court time
 
