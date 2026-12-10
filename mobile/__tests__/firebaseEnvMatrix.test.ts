@@ -37,7 +37,7 @@ const OWNER: Record<string, "staging" | "live"> = { staging: "staging", producti
 const VAR = { staging: "MATCHSLOT_FIREBASE_ANDROID_STAGING", live: "MATCHSLOT_FIREBASE_ANDROID_LIVE" } as const;
 
 function envFor(profile: string | undefined, variantValue: string | undefined, platform: string, state: FileState) {
-  const variant = variantValue === "staging" ? "staging" : "live";
+  const variant: "staging" | "live" = variantValue === "staging" ? "staging" : "live";
   const other = variant === "staging" ? "live" : "staging";
   const env: Record<string, string> = { EAS_BUILD: "true", EAS_BUILD_PLATFORM: platform };
   if (profile) env.EAS_BUILD_PROFILE = profile;
