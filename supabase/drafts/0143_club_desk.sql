@@ -258,6 +258,18 @@ begin
 end $$;
 revoke all on function club_set_hours(uuid, jsonb, jsonb, boolean, int) from public, anon;
 grant execute on function club_set_hours(uuid, jsonb, jsonb, boolean, int) to authenticated;
+-- WS3 O1 (10 Dec night): the reports' open hours follow this schedule (0142's club_open_hours read only the single
+-- pair: a closed holiday counted as a full open day, the gap of a split day as available time). Same signature.
+create or replace function club_open_hours(p_club uuid, p_day date) returns tstzmultirange
+language sql stable security definer set search_path = public as $$
+  select coalesce(range_agg(tstzrange((p_day + make_interval(mins => i.open_min))::timestamp at time zone c.timezone,
+                                      (p_day + make_interval(mins => i.close_min))::timestamp at time zone c.timezone, '[)'))
+                    filter (where i.open_min is not null),        -- no interval (a closed date): empty, never unbounded
+                  '{}'::tstzmultirange)
+    from clubs c left join lateral club_intervals_on(p_club, p_day) i on true where c.id = p_club
+$$;
+revoke all on function club_open_hours(uuid, date) from public, anon, authenticated;
+
 -- the desk's flag: future bookings at this club outside today's rules (kept, never cancelled by the hours)
 create or replace function club_bookings_outside_hours_list(p_club uuid)
 returns table (booking_id uuid, court_name text, start_at timestamptz, end_at timestamptz, status text, name text, verdict text)
