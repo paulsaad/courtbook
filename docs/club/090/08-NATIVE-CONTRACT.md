@@ -27,7 +27,7 @@ database disagree. Nothing here is applied anywhere; drafts 0140–0143 wait for
 - **Concurrency.** Two desks never both succeed on one court and time (exclusion constraint); booking, move, block and
   change of hours serialize per club (WS4 H1); a change of a member's access waits for their running writes.
 
-Operations: 58 (59 signatures).
+Operations: 59 (60 signatures).
 
 ## Identity and access
 
@@ -367,6 +367,16 @@ Operations: 58 (59 signatures).
 - **Kind:** write (volatile); min rank: club staff (8-argument form); the 5-argument 0091 form always refuses move_needs_reload; executable by authenticated: yes; anon: no
 - **Errors:** `bad_duration`, `bad_range`, `booking_changed_elsewhere`, `booking_ended`, `court_not_found`, `forbidden`, `move_into_past`, `not_a_court_booking`, `not_authenticated`, `not_confirmed`, `not_found`, `paid_length_change`, `price_changed`, `price_confirmation_needed`, `slot_taken`
 - **Note:** Pass what the desk's screen showed (seen court/start/end) and the price quote_move gave; refused booking_changed_elsewhere / price_changed if either moved meanwhile.
+
+### `shorten_booking`
+
+- **Arguments:** `p_booking uuid, p_start timestamp with time zone, p_end timestamp with time zone, p_expected_price numeric, p_seen_start timestamp with time zone, p_seen_end timestamp with time zone, p_request uuid`
+- **Answer:** `jsonb`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `bad_duration`, `bad_range`, `booking_changed_elsewhere`, `booking_ended`, `club_not_found`, `collected_exceeds_new_price`, `court_not_found`, `forbidden`, `not_a_court_booking`, `not_authenticated`, `not_confirmed`, `not_found`, `not_on_grid`, `not_shorter`, `outside_booking`, `outside_opening_hours`, `paid_length_change`, `price_changed`, `request_conflict`, `request_required`, `start_in_past`
+- **Idempotency:** Idempotent by p_request; another change under the same id: request_conflict.
+- **Money:** Price as a move of that length (p_expected_price from quote_move). If money collected exceeds the new price: collected_exceeds_new_price, nothing changes (D-SH1: no automatic refund).
+- **Note:** New times inside the old ones (later start, earlier end, or both); a started booking keeps its start. Pass the times the screen showed (stale: booking_changed_elsewhere).
 
 ### `club_cancel_booking`
 
