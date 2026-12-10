@@ -939,3 +939,91 @@ describe("WS2 (8 Dec): an unverified recovery is recorded before the attempt rec
     expect(n2.getState().outcome).toMatchObject({ kind: "booked", status: "unverified" });
   });
 });
+
+/**
+ * WS7 (10 Dec): the remaining recovery situations, on the real store with the clock, storage, network and database
+ * under the test's control. Invariant for every case: an unresolved attempt never leads to a second reservation
+ * request, and "not booked" is never concluded while the first request could still land.
+ */
+describe("WS7 recovery qualification", () => {
+  test("killed WHILE recovering (lookup in flight): the next run is still unresolved, looks again, sends nothing", async () => {
+    const w = world();
+    const s1 = w.store(); await s1.setUser("u1");
+    w.onReserve(noAnswer);
+    await s1.submit(sel(), "u1"); await settle();
+    w.tick(SEND_WINDOW_MS + QUIET_MS);
+    w.onLookup(() => new Promise(() => {}));          // the lookup never answers: the app dies during recovery
+    void s1.check(); await settle();
+    s1.dispose();
+    w.db.bookings.set("tok-1", { id: "b1", status: "confirmed" });
+    w.onLookup(async (t) => { const b = w.db.bookings.get(t); return b ? { kind: "found", bookingId: b.id, status: b.status } : { kind: "absent" }; });
+    const s2 = w.store(); await s2.setUser("u1"); await settle();
+    expect(s2.getState().outcome).toMatchObject({ kind: "booked", bookingId: "b1" });
+    expect(w.reserveCalls).toHaveLength(1);
+    s2.dispose();
+  });
+
+  test("intermittent network: flapping offline/online inside the quiet time never concludes 'not booked' and never re-sends", async () => {
+    const w = world();
+    const s = w.store(); await s.setUser("u1");
+    w.onReserve(noAnswer);
+    await s.submit(sel(), "u1"); await settle();
+    // the request ended (no answer) now: "no booking" may be believed only once the quiet time has passed
+    for (let i = 0; i < 10; i++) {
+      w.setOnline(i % 2 === 0); w.tick(Math.floor(QUIET_MS / 15));
+      await s.check(); await settle();
+      expect(s.getState().pending?.token).toBe("tok-1");     // still the unresolved attempt
+      expect(w.disk.has(storageKey("u1"))).toBe(true);
+    }
+    await s.submit(sel("other|10:00|60"), "u1"); await settle();   // another selection is refused while unresolved
+    expect(w.reserveCalls).toHaveLength(1);
+    // after the quiet time, online, the database says absent: now believed, cleared, and still only one request sent
+    w.setOnline(true); w.tick(QUIET_MS);
+    await s.check(); await settle();
+    expect(s.getState().outcome).toMatchObject({ kind: "not-booked" });
+    expect(w.reserveCalls).toHaveLength(1);
+    s.dispose();
+  });
+
+  test("the server answers something unrecognisable: treated as no answer (kept, unresolved), never as 'not booked'", async () => {
+    const w = world();
+    const s = w.store(); await s.setUser("u1");
+    w.onReserve(noAnswer);
+    await s.submit(sel(), "u1"); await settle();
+    w.tick(SEND_WINDOW_MS + QUIET_MS + 1);
+    w.onLookup(async () => ({ kind: "weird" } as unknown as Lookup));
+    await s.check(); await settle();
+    expect(w.disk.has(storageKey("u1"))).toBe(true);
+    expect(s.getState().pending?.token).toBe("tok-1");
+    expect(w.reserveCalls).toHaveLength(1);
+    s.dispose();
+  });
+
+  test("recovery, then a new booking: the next attempt has a NEW token and the resolved one is never re-sent", async () => {
+    const w = world();
+    const s = w.store(); await s.setUser("u1");
+    w.onReserve(noAnswer);
+    await s.submit(sel(), "u1"); await settle();
+    w.db.bookings.set("tok-1", { id: "b1", status: "confirmed" });
+    await s.check(); await settle();
+    expect(s.getState().outcome).toMatchObject({ kind: "booked" });
+    w.onReserve(async (a) => ({ kind: "reserved", value: { bookingId: `b-${a.token}`, paymentId: null, holdExpiresAt: null, already: false, confirmed: true, recorded: null as never } }));
+    await s.submit(sel("court|18:00|90"), "u1"); await settle();
+    expect(w.reserveCalls.map((a) => a.token)).toEqual(["tok-1", "tok-2"]);
+    s.dispose();
+  });
+
+  test("LIMIT (documented, not a defect of this code): a record deleted outside the app (the phone's storage wiped) cannot be recovered; the next tap is a new attempt — the database's own overlap rule and the player's booking list are what remain", async () => {
+    const w = world();
+    const s1 = w.store(); await s1.setUser("u1");
+    w.onReserve(noAnswer);
+    await s1.submit(sel(), "u1"); await settle();
+    s1.dispose();
+    w.disk.clear();                                   // storage wiped (reinstall, OS reset)
+    w.db.bookings.set("tok-1", { id: "b1", status: "confirmed" });
+    const s2 = w.store(); await s2.setUser("u1"); await settle();
+    expect(s2.getState().pending).toBeNull();
+    expect(s2.getState().damaged).toBeFalsy();
+    s2.dispose();
+  });
+});
