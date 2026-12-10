@@ -39,8 +39,12 @@ async function owing(min = 1000) {
 // (as a fresh screen would show it); concurrent calls computed from the same moment model two screens with one view.
 // CONTROL=before loads the old four-argument functions: then no amount is sent.
 const OLD = process.env.CONTROL === "before";
-const PAY = OLD ? "select * from record_reception_payment($1, $2, $3, $4)" : "select * from record_reception_payment($1, $2, $3, $4, $5)";
-const withSeen = async (a) => OLD || a.length > 4 ? a : [...a, (await one("select outstanding_cents::bigint o from booking_money($1)", [a[0]])).o];
+const PAY = OLD ? "select * from record_reception_payment($1, $2, $3, $4)" : "select * from record_reception_payment($1, $2, $3, $4, $5, $6)";
+const withSeen = async (a) => {
+  if (OLD || a.length > 4) return a;
+  const r = await one("select outstanding_cents::bigint o, (select count(*)::int from club_ledger where booking_id = $1) v from booking_money($1)", [a[0]]);
+  return [...a, r.o, r.v];
+};
 // a fresh drawer for the receptionist
 async function freshDrawer(c, float = 1000) {
   await admin.query("update cash_sessions set closed_at = now(), counted_cents = 0, expected_cents = 0, difference_note = 'test' where opened_by = $1 and closed_at is null", [REC]);

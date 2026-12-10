@@ -277,14 +277,14 @@ try {
     // records part of it. Recording from this page, which still shows X, is refused and nothing is added.
     await go(page, `/staff/cedars/money?date=${day}`);
     const f2 = page.locator('form[aria-label^="Record a payment"]').first();
-    const bk = await f2.locator('input[name="booking"]').inputValue(), seenShown = await f2.locator('input[name="seen"]').inputValue();
+    const bk = await f2.locator('input[name="booking"]').inputValue(), seenShown = await f2.locator('input[name="seen"]').inputValue(), revShown = await f2.locator('input[name="rev"]').inputValue();
     const mid = sql(`select outstanding_cents from booking_money('${bk}')`);
     sql(`insert into club_ledger (club_id, booking_id, kind, method, amount_cents, recorded_by, request_id) values ('c9000000-0000-4000-8000-0000000c0001', '${bk}', 'payment', 'card', 100, '${U.manager}', gen_random_uuid())`);
     const n0 = Number(sql(`select count(*) from club_ledger where booking_id = '${bk}' and kind = 'payment'`));
     await f2.locator("select").selectOption("card"); await f2.getByRole("button", { name: "Record" }).click(); await page.waitForTimeout(2000);
     const said2 = await page.locator('[role=status], [role=alert]').allInnerTexts();
     ok("M4 another screen recorded part of it first: this page's payment is refused (changed on another screen), nothing added",
-       seenShown === mid && said2.some((t) => /changed on another screen/.test(t)) && Number(sql(`select count(*) from club_ledger where booking_id = '${bk}' and kind = 'payment'`)) === n0,
+       seenShown === mid && revShown === sql(`select count(*) - 1 from club_ledger where booking_id = '${bk}'`) && said2.some((t) => /changed on another screen/.test(t)) && Number(sql(`select count(*) from club_ledger where booking_id = '${bk}' and kind = 'payment'`)) === n0,
        `${seenShown}/${mid}; ${said2.join(" | ").slice(0, 160)}`);
     await shot(page, "desktop-money-changed-elsewhere");
     await ctx.close(); }

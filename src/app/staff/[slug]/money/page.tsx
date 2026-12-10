@@ -6,7 +6,7 @@ import { hhmm, prettyDate, shiftDate, todayIn } from "@/lib/time";
 import { OpenDrawer, RecordedNotice, RecordPayment } from "./RecordForms";
 
 type Row = { booking_id: string; court: string; start_at: string; end_at: string; status: string; source: string; customer: string | null;
-  phone: string | null; price_cents: number; due_cents: number; paid_cents: number; refunded_cents: number; outstanding_cents: number;
+  phone: string | null; price_cents: number; due_cents: number; paid_cents: number; refunded_cents: number; outstanding_cents: number; ledger_rev: number;
   refund_due_cents: number; paid_online: boolean; played: boolean };
 
 export default async function MoneyPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ date?: string }> }) {
@@ -61,7 +61,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
                         {" · "}price {money(x.due_cents)}{x.paid_cents ? ` · paid ${money(x.paid_cents)}` : ""} · <b className="text-sand-deep">owes {money(x.outstanding_cents)}</b>
                       </p>
                     </div>
-                    <RecordPayment slug={slug} booking={x.booking_id} outstandingCents={x.outstanding_cents} label={`${x.customer ?? "booking"} ${hhmm(x.start_at, club.timezone)}`} request={randomUUID()} />
+                    <RecordPayment slug={slug} booking={x.booking_id} outstandingCents={x.outstanding_cents} ledgerRev={x.ledger_rev} label={`${x.customer ?? "booking"} ${hhmm(x.start_at, club.timezone)}`} request={randomUUID()} />
                   </li>
                 ))}
               </ul>

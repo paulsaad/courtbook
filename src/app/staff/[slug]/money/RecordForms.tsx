@@ -17,7 +17,7 @@ export function RecordedNotice({ children }: { children: ReactNode }) {
 
 /** One payment form per booking. Its request id is made by the server when the form is drawn (stable through
  * hydration): sending the same form twice records once. */
-export function RecordPayment({ slug, booking, outstandingCents, label, request }: { slug: string; booking: string; outstandingCents: number; label: string; request: string }) {
+export function RecordPayment({ slug, booking, outstandingCents, ledgerRev, label, request }: { slug: string; booking: string; outstandingCents: number; ledgerRev: number; label: string; request: string }) {
   const tell = useContext(Recorded);
   // told from inside the action, not from an effect: a fully paid row is removed in the same render as its answer
   const [state, action, pending] = useActionState<RecordState, FormData>(async (prev, fd) => {
@@ -32,6 +32,7 @@ export function RecordPayment({ slug, booking, outstandingCents, label, request 
       <input type="hidden" name="request" value={request} />
       {/* review 10 Dec: what this screen showed as owed; another screen recording the same money first makes the database refuse this one */}
       <input type="hidden" name="seen" value={outstandingCents} />
+      <input type="hidden" name="rev" value={ledgerRev} />
       <label className="sr-only" htmlFor={`amt-${booking}`}>Amount in dollars</label>
       <input id={`amt-${booking}`} name="amount" inputMode="decimal" defaultValue={(outstandingCents / 100).toFixed(2)}
         className="h-10 w-24 rounded-lg border border-grid px-2 text-right tabular-nums" />

@@ -26,6 +26,7 @@ call() { local who=$1 sql=$2 role
 gate() { case "$1" in forbidden*|not_authenticated*|"permission denied"*|not_your_entry*|"new row violates row-level security"*) return 0;; *) return 1;; esac; }   # refusals of the caller
 B=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.outstanding_cents > 0 and m.paid_cents = 0 limit 1")
 BO=$(q "select outstanding_cents from booking_money('$B')")   # what a desk screen showed as owed
+BR=$(q "select count(*) from club_ledger where booking_id = '$B'")   # ...and the booking's ledger revision
 RB=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.refund_due_cents > 0 limit 1")
 D="(now() at time zone 'Asia/Beirut')::date"
 # one gallery image at Cedars for the media paths (scratch copy only)
@@ -49,7 +50,7 @@ PATHS=(
   "club_setup_preview|2|read|select count(*) from club_setup_preview('$CED', 1)"
   "club_access_log_list|3|read|select count(*) from club_access_log_list('$CED', 10, null)"
   "club_period_report (money, 30 days)|3|read|select count(*) from club_period_report('$CED', $D - 29, $D)"
-  "record_reception_payment|1|change|select * from record_reception_payment('$B', 100, 'card', gen_random_uuid(), $BO)"
+  "record_reception_payment|1|change|select * from record_reception_payment('$B', 100, 'card', gen_random_uuid(), $BO, $BR)"
   "open_cash_session|1|change|select open_cash_session('$CED', 0)"
   "create_club_invitation (reception)|2|change|select create_club_invitation('$CED', 'receptionist', 'matrix')"
   "owner_money_entry (waiver)|3|change|select owner_money_entry('$B', 'waiver', 100, null, 'matrix', gen_random_uuid())"

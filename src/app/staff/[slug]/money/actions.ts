@@ -29,10 +29,11 @@ export async function recordPayment(_prev: RecordState, form: FormData): Promise
   const method = String(form.get("method") ?? "");
   const amount = Math.round(Number(String(form.get("amount") ?? "").replace(",", ".")) * 100);
   const seenRaw = String(form.get("seen") ?? ""), seen = /^\d+$/.test(seenRaw) ? Number(seenRaw) : NaN;
+  const revRaw = String(form.get("rev") ?? ""), rev = /^\d+$/.test(revRaw) ? Number(revRaw) : NaN;
   if (!Number.isFinite(amount) || amount <= 0) return { error: REFUSAL.bad_amount };
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("record_reception_payment", { p_booking: booking, p_amount_cents: amount, p_method: method, p_request: request,
-    p_seen_outstanding_cents: Number.isInteger(seen) ? seen : null });
+    p_seen_outstanding_cents: Number.isInteger(seen) ? seen : null, p_seen_ledger_rev: Number.isInteger(rev) ? rev : null });
   if (error) {
     const known = Object.keys(REFUSAL).find((k) => error.message?.includes(k));
     if (known === "payment_changed_elsewhere") revalidatePath(`/staff/${slug}/money`);

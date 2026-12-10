@@ -280,10 +280,12 @@ grant execute on function club_customers(uuid, text, int) to authenticated;
 -- cancelled (a late cancellation may owe, RM6). The amounts are booking_money's (0141): one definition for the desk,
 -- the report and the app. A receptionist needs the per-booking amounts to record what a customer pays; day totals and
 -- reports stay manager and up (the page shows totals only to them).
+drop function if exists club_money_day(uuid, date);   -- 10 Dec: + ledger_rev (a new answer column)
 create or replace function club_money_day(p_club uuid, p_day date)
 returns table (booking_id uuid, court text, start_at timestamptz, end_at timestamptz, status text, source text, customer text,
                phone text, price_cents bigint, due_cents bigint, paid_cents bigint, refunded_cents bigint, outstanding_cents bigint,
-               refund_due_cents bigint, paid_online boolean, played boolean)
+               refund_due_cents bigint, paid_online boolean, played boolean,
+               ledger_rev int)   -- the booking's ledger revision: send it back with a payment (record_reception_payment)
 language plpgsql stable security definer set search_path = public as $$
 declare tz text; r tstzrange;
 begin
@@ -294,7 +296,8 @@ begin
   r := tstzrange(p_day::timestamp at time zone tz, (p_day + 1)::timestamp at time zone tz, '[)');
   return query
   select b.id, k.name, b.start_at, b.end_at, b.status::text, b.source::text, coalesce(p.name, b.guest_name), coalesce(p.phone, b.guest_phone),
-         m.price_cents, m.due_cents, m.paid_cents, m.refunded_cents, m.outstanding_cents, m.refund_due_cents, m.paid_online, b.end_at <= now()
+         m.price_cents, m.due_cents, m.paid_cents, m.refunded_cents, m.outstanding_cents, m.refund_due_cents, m.paid_online, b.end_at <= now(),
+         (select count(*)::int from club_ledger l where l.booking_id = b.id)
     from bookings b join courts k on k.id = b.court_id left join profiles p on p.id = b.player_id
     cross join lateral booking_money(b.id) m
    where b.club_id = p_club and b.start_at <@ r and b.status in ('confirmed', 'no_show', 'cancelled')
