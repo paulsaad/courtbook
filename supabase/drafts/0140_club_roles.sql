@@ -67,7 +67,9 @@ begin
   if auth.uid() is null or p_club is null then return false; end if;
   select role into r from club_staff where club_id = p_club and profile_id = auth.uid() for share;
   if rank_of(r) >= p_min then return true; end if;
-  if is_admin() then
+  -- D-A1 (open): the draft lets a platform admin change a club's data, audited; the reviewer recommends read-only.
+  -- A setting until Paul decides: app_settings club090.admin_club_changes = 'refused' makes admins read-only here.
+  if is_admin() and coalesce((select value from app_settings where key = 'club090.admin_club_changes'), 'allowed') <> 'refused' then
     insert into club_access_log (actor, actor_rank, club_id, action, reason) values (auth.uid(), 'admin', p_club, 'admin_access', 'rank ' || p_min);
     return true;
   end if;
