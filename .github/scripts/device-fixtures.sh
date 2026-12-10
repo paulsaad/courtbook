@@ -97,6 +97,12 @@ if [ "$OP" = load ]; then
   node "$here/accounts.mjs" ensure || exit 1
 fi
 
+# rehearsal only (a local database): hold the transaction right after the guard (the fixture account rows are held from
+# there), to show what a sign-in or refresh started meanwhile does. Prints nothing otherwise.
+PAUSE=()
+if [ "${FX_REHEARSAL:-}" = 1 ] && [[ "$DB" =~ @(127\.0\.0\.1|localhost)[:/] ]] && [[ "${FX_PAUSE_AFTER_GUARD:-}" =~ ^[0-9]+$ ]]; then
+  PAUSE=(-c "select pg_sleep($FX_PAUSE_AFTER_GUARD)")
+fi
 # retire: measure the token life on staging (refused if longer than fixture-ids.sql allows), then ban every fixture
 # account and delete its sessions and refresh tokens, in one transaction
 if [ "$OP" = retire ]; then
@@ -106,7 +112,7 @@ if [ "$OP" = retire ]; then
   if [ "$(psql "$DB" -X -At -c "select count(*) from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_' and (banned_until is null or banned_until < now() + interval '99 years')")" != 0 ]; then
     node "$here/accounts.mjs" tokenlife || exit 1
   fi
-  psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -1 -c "$(mark "$AUTHORIZE" retire)" -f "$here/fixture-ids.sql" -f "$here/guard.sql" -f "$here/retire.sql" > "$work/out.txt" 2>&1 \
+  psql "$DB" -X -q -At -v ON_ERROR_STOP=1 -1 -c "$(mark "$AUTHORIZE" retire)" -f "$here/fixture-ids.sql" -f "$here/guard.sql" "${PAUSE[@]}" -f "$here/retire.sql" > "$work/out.txt" 2>&1 \
     || { grep -E 'ERROR|refusing' "$work/out.txt" | head -3; die "retire was refused or failed and was rolled back."; }
   grep -E '^(restarted|retired):' "$work/out.txt"
   echo "device fixtures retire: done; state: $(state)"
@@ -114,7 +120,7 @@ if [ "$OP" = retire ]; then
 fi
 
 before=$(counts)
-args=(-X -q -v ON_ERROR_STOP=1 -1 -c "$(mark "$AUTHORIZE" "$OP")" -f "$here/fixture-ids.sql" -f "$here/guard.sql" -f "$here/closure.sql" -f "$here/begin.sql" -f "$here/remove-data.sql")
+args=(-X -q -v ON_ERROR_STOP=1 -1 -c "$(mark "$AUTHORIZE" "$OP")" -f "$here/fixture-ids.sql" -f "$here/guard.sql" "${PAUSE[@]}" -f "$here/closure.sql" -f "$here/begin.sql" -f "$here/remove-data.sql")
 if [ "$OP" = load ]; then
   args+=(-f "$work/00-common.sql"); for s in $SCENARIOS; do args+=(-f "$work/$s.sql"); done
   args+=(-v scenarios="$SCENARIOS" -f "$work/verify.sql" -f "$here/end-load.sql")

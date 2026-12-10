@@ -267,6 +267,36 @@ b2=$(q "select max(banned_until) from auth.users where id::text like 'de00000_-%
 ok "T7h retire again with nothing new: no restart, the time kept (never lengthened or shortened without cause)" "$(! echo "$out" | grep -q "restarted:" && [ "$(q "select max(banned_until) from auth.users where id::text like 'de00000_-%'")" = "$b2" ]; echo $?)"
 out=$(ld); ok "T8 load after retire lifts the ban: 5 accounts usable, loaded" "$(echo "$out" | grep -q "load: done" && [ "$(q "select count(*) from auth.users where id::text like 'de00000_-%' and banned_until is null")" = 5 ] && [ "$(st)" = loaded ]; echo $?)"
 out=$(rm_); ok "T9 retire, the wait, remove: done; the real person's session untouched" "$(echo "$out" | grep -q "remove: done" && [ "$(q "select count(*) from auth.sessions where user_id = '$RP'")" = 1 ]; echo $?)"
+# ---- W (review 10 Dec): sign-ins and refreshes that START WHILE retire or remove is running. Supabase Auth creates a
+#      session with an insert into auth.sessions (foreign key to auth.users), a refresh token with a key to its session.
+#      Retire and remove hold the fixture account rows from the guard on, so such an insert waits for them. Each run is
+#      paused right after its guard (rehearsal only), and the other session is proven WAITING on a lock before it ends.
+lockwait() { for i in $(seq 1 100); do [ "$(q "select count(*) from pg_stat_activity where datname = '$S' and wait_event_type = 'Lock' and query like 'insert into auth.%'")" -ge 1 ] && return 0; sleep 0.1; done; return 1; }
+paused() { for i in $(seq 1 100); do [ "$(q "select count(*) from pg_stat_activity where datname = '$S' and query like 'select pg_sleep(%'")" -ge 1 ] && return 0; sleep 0.1; done; return 1; }
+FB=de00000b-0000-4000-8000-0000000000db
+out=$(ld); run retire "$RT" >/dev/null 2>&1; backdate; [ "$(waited)" = 5 ] || echo "SETUP: W expects every wait elapsed"
+# W1-W4: a sign-in for an already-retired account starts while retire runs
+( FX_PAUSE_AFTER_GUARD=3 run retire "$RT" > "$TMP/w-retire.out" 2>&1 ) & WP=$!
+paused; ( psql -X -q -d $S -c "insert into auth.sessions (user_id) values ('$FA')" > "$TMP/w1.out" 2>&1; echo "rc=$?" >> "$TMP/w1.out" ) & W1P=$!
+lockwait; w1=$?; wait $WP $W1P
+ok "W1 a sign-in that starts while retire runs waits for it (lock), then lands AFTER the retire time" "$( [ $w1 = 0 ] && grep -q "retire: done" "$TMP/w-retire.out" && grep -q "rc=0" "$TMP/w1.out" && [ "$(fxs)" = 1 ]; echo $?)"
+C8=$(census); out=$(run remove "$R"); ok "W2 remove refuses (a session again), nothing changed" "$(echo "$out" | grep -q "has a session again" && [ "$(census)" = "$C8" ]; echo $?)"
+out=$(run retire "$RT"); ok "W3 retire again: that account's wait restarts" "$(echo "$out" | grep -q "restarted: 1 already-retired fixture account" && [ "$(fxs)" = 0 ]; echo $?)"
+C9=$(census); out=$(run remove "$R"); ok "W4 remove immediately after: refused with the full wait left; nothing changed" "$(echo "$out" | grep -q "remove is possible in 6[0-5] minutes" && [ "$(census)" = "$C9" ]; echo $?)"
+# W5-W6: a sign-in starts while remove runs (all waits elapsed, nothing pending)
+backdate; [ "$(waited)" = 5 ] || echo "SETUP: W5 expects every wait elapsed"
+( FX_PAUSE_AFTER_GUARD=3 run remove "$R" > "$TMP/w-remove.out" 2>&1 ) & WP=$!
+paused; ( psql -X -q -d $S -c "insert into auth.sessions (user_id) values ('$FB')" > "$TMP/w5.out" 2>&1; echo "rc=$?" >> "$TMP/w5.out" ) & W5P=$!
+lockwait; w5=$?; wait $WP $W5P
+ok "W5 a sign-in that starts while remove runs waits for it (lock), then fails: the account is gone (foreign key)" "$( [ $w5 = 0 ] && grep -q "remove: done" "$TMP/w-remove.out" && grep -q "violates foreign key" "$TMP/w5.out" && grep -q "rc=1" "$TMP/w5.out"; echo $?)"
+ok "W6 ...so no session, refresh token or account of a fixture survives remove" "$( [ "$(fxs)" = 0 ] && [ "$(fxr)" = 0 ] && [ "$(fxacc)" = 0 ] && [ "$(st)" = none ]; echo $?)"
+# W7: a refresh token with no session (no key to anything) appearing inside remove: remove rolls back whole
+out=$(ld); run retire "$RT" >/dev/null 2>&1; backdate
+( FX_PAUSE_AFTER_GUARD=3 run remove "$R" > "$TMP/w-remove2.out" 2>&1 ) & WP=$!
+paused; q "insert into auth.refresh_tokens (user_id, session_id, token) values ('$FB', null, 'inflight')" >/dev/null; wait $WP
+ok "W7 a refresh token with no session appearing during remove: remove rolls back (fail closed); accounts and data still there" "$(grep -q "refresh token exists at the end of remove" "$TMP/w-remove2.out" && [ "$(fxacc)" = 5 ] && [ "$(st)" = loaded ]; echo $?)"
+q "delete from auth.refresh_tokens where user_id like 'de00000_-%'" >/dev/null; run retire "$RT" >/dev/null 2>&1; backdate; out=$(run remove "$R")
+ok "W8 then retire, the wait, remove: done" "$(echo "$out" | grep -q "remove: done" && [ "$(fxacc)" = 0 ]; echo $?)"
 q "delete from auth.refresh_tokens; delete from auth.sessions" >/dev/null
 same; ok "T10 every table exactly as at the start" $?
 

@@ -26,6 +26,13 @@ do $$ begin
   if exists (select 1 from fx_row) or exists (select 1 from auth.users where id::text like 'de00000_-0000-4000-8000-0000000000d_') then
     raise exception 'refusing: fixture rows remain after the accounts were deleted';
   end if;
+  -- review 10 Dec: no session or refresh token of a fixture account may outlive it. Sessions cascade and cannot be
+  -- created meanwhile (guard.sql holds the account rows); a refresh token row has no key to the account, so it is
+  -- checked here, last, and the whole remove rolls back if one appeared (fail closed).
+  if (to_regclass('auth.sessions') is not null and exists (select 1 from auth.sessions where user_id::text like 'de00000_-0000-4000-8000-0000000000d_'))
+     or (to_regclass('auth.refresh_tokens') is not null and exists (select 1 from auth.refresh_tokens where user_id like 'de00000_-0000-4000-8000-0000000000d_')) then
+    raise exception 'refusing: a fixture session or refresh token exists at the end of remove; nothing was removed';
+  end if;
 end $$;
 select pg_temp.fx_snap('after');
 select pg_temp.fx_same('before', 'after');

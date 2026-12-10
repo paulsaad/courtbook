@@ -19,6 +19,14 @@ begin
   if want is null or current_setting('courtbook.fixture_authorized', true) is distinct from want then
     raise exception 'refusing: the authorization phrase in this session is not the % phrase', op;
   end if;
+  -- Review 10 Dec (concurrency): retire and remove hold every fixture account row FOR UPDATE from here to commit. Supabase
+  -- Auth creates a session by inserting into auth.sessions, whose foreign key to auth.users takes a KEY SHARE lock on
+  -- the account row; refresh tokens reference a session. So a sign-in or refresh for a fixture account that starts
+  -- while retire or remove runs WAITS for it: after retire it lands after the retire time (remove then refuses until
+  -- retire is run again, which restarts the wait); after remove the account is gone and its insert fails.
+  if op in ('retire', 'remove') then
+    perform 1 from auth.users where id in (select id from pg_temp.fx_accounts()) order by id for update;
+  end if;
   -- the staging database, and only it
   if to_regclass('staging_meta.applied') is null then raise exception 'refusing: not the staging database (no staging marker)'; end if;
   if current_database() = 'courtbook_api' then raise exception 'refusing: the local disposable database is not staging'; end if;
