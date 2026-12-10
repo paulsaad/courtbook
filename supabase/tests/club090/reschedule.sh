@@ -70,25 +70,22 @@ chk "R8 the desk moved the booking after proposing: booking_changed (failed); th
 X=$(propose $REC $B $T2 $D 22:00 23:00); as $REC "select club_cancel_booking('$B')" >/dev/null
 chk "R9 the booking was cancelled meanwhile: not_confirmed (failed); still cancelled" "$(st "$(accept $P1 $X)") $(where $B | awk '{print $NF}')" "failed/not_confirmed cancelled"
 
-echo "== races (the second call proven waiting on a lock)"
-race() {  # sql-A (held 1.5 s inside its transaction) then sql-B as $3; prints B's answer
-  ( $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "begin" -c "$2" -c "select pg_sleep(1.5)" -c "commit" > /tmp/res_a.out 2>&1 ) &
-  for i in $(seq 1 60); do [ "$(q "select count(*) from pg_stat_activity where query like '%pg_sleep(1.5)%' and state = 'active'")" -ge 1 ] && break; sleep 0.05; done
-  local w=0; ( sleep 0.4; q "select count(*) from pg_stat_activity where wait_event_type = 'Lock' and query not like '%pg_stat_activity%'" > /tmp/res_wait.out ) &
-  as $3 "$4"; wait; }
+echo "== races (deterministic: the second call proven waiting on a lock before the first commits)"
+ls2() { sudo -u postgres env PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} node supabase/tests/lib/lockstep.mjs $T "$1" "$2" "$3" "$4"; }
+jq_() { echo "$1" | python3 -c "import sys,json; d=json.loads(sys.stdin.read()); $2"; }
 D=$(day 42); B=$(appb $P1 $SQ $D 18:00 19:00); X=$(propose $REC $B $T2 $D 18:00 19:00)
-b_ans=$(race $P1 "select accept_reschedule('$X')" $REC "select staff_book('$CED', '$T2', '$(at $D 18:00)', '$(at $D 19:00)', 'Racer', null)")
+J=$(ls2 $P1 "select accept_reschedule('$X')::text" $REC "select staff_book('$CED', '$T2', '$(at $D 18:00)', '$(at $D 19:00)', 'Racer', null)")
 chk "R10 acceptance first, a walk-in for the same time sent meanwhile: it waits, then is refused (slot_taken); the move stands; no overlap" \
-  "$b_ans $(cat /tmp/res_wait.out) $(where $B | cut -d' ' -f1-3) $(overlaps)" "ERR slot_taken 1 Tennis 2 18:00-19:00 0"
+  "$(jq_ "$J" 'print(d["waited"], d["b"].get("error"))') $(where $B | cut -d' ' -f1-3) $(overlaps)" "True slot_taken Tennis 2 18:00-19:00 0"
 D=$(day 43); B=$(appb $P1 $SQ $D 18:00 19:00); W0=$(where $B); X=$(propose $REC $B $T2 $D 18:00 19:00)
-b_ans=$(race $REC "select staff_book('$CED', '$T2', '$(at $D 18:00)', '$(at $D 19:00)', 'Racer', null)" $P1 "select accept_reschedule('$X')::text")
+J=$(ls2 $REC "select staff_book('$CED', '$T2', '$(at $D 18:00)', '$(at $D 19:00)', 'Racer', null)" $P1 "select accept_reschedule('$X')::text")
 chk "R10b the walk-in first, the acceptance meanwhile: it waits, then fails slot_taken; the original booking stays; no overlap" \
-  "$(st "$b_ans") $(cat /tmp/res_wait.out) $(where $B) $(overlaps)" "failed/slot_taken 1 $W0 0"
+  "$(jq_ "$J" 'import json as j; print(d["waited"], j.loads(d["b"]["value"])["reason"])') $(where $B) $(overlaps)" "True slot_taken $W0 0"
 D=$(day 44); B1=$(appb $P1 $SQ $D 18:00 19:00); B2=$(appb $P2 $SQ $D 20:00 21:00)
 X1=$(propose $REC $B1 $T2 $D 19:00 20:00); X2=$(propose $REC $B2 $T2 $D 19:00 20:00)
-b_ans=$(race $P1 "select accept_reschedule('$X1')" $P2 "select accept_reschedule('$X2')::text")
+J=$(ls2 $P1 "select accept_reschedule('$X1')::text" $P2 "select accept_reschedule('$X2')::text")
 chk "R11 two proposals for one time, both accepted at once: the first wins, the second waits, then fails slot_taken; no overlap" \
-  "$(where $B1 | cut -d' ' -f1-3) $(st "$b_ans") $(where $B2 | cut -d' ' -f1-2) $(overlaps)" "Tennis 2 19:00-20:00 failed/slot_taken Squash 20:00-21:00 0"
+  "$(jq_ "$J" 'import json as j; print(d["waited"], j.loads(d["b"]["value"])["reason"])') $(where $B1 | cut -d' ' -f1-3) $(where $B2 | cut -d' ' -f1-2) $(overlaps)" "True slot_taken Tennis 2 19:00-20:00 Squash 20:00-21:00 0"
 
 echo "== the rest"
 D=$(day 45); B=$(appb $P1 $SQ $D 18:00 19:00); R=$(q "select gen_random_uuid()")
