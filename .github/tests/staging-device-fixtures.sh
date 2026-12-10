@@ -13,7 +13,7 @@ S=courtbook_fx_staging; FAILS=0; n=0; PORT=54999
 TMP=$(mktemp -d)
 cleanup() { [ -n "${MOCK:-}" ] && kill "$MOCK" 2>/dev/null; rm -rf "$TMP" "/tmp/fake-auth-$PORT.mode"; psql -q -d postgres -c "drop database if exists $S" >/dev/null 2>&1; }
 trap cleanup EXIT
-ok() { n=$((n+1)); if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1"; FAILS=$((FAILS+1)); sed 's/^/        | /' "$TMP/last.out" 2>/dev/null | tail -6; fi; }
+ok() { n=$((n+1)); if [ "$2" = 0 ]; then echo "ok    $1"; else echo "FAIL  $1${3:+ [$3]}"; FAILS=$((FAILS+1)); sed 's/^/        | /' "$TMP/last.out" 2>/dev/null | tail -6; fi; }
 q() { psql -X -At -d $S -c "$1" 2>&1; }
 DBL="postgresql://$PGUSER:$PGPASSWORD@127.0.0.1:5432/$S?sslmode=disable"
 b64() { printf '%s' "$1" | base64 -w0 | tr '+/' '-_' | tr -d '='; }
@@ -25,7 +25,7 @@ mock() { printf '%s' "$1" > "/tmp/fake-auth-$PORT.mode"; }
 # run OP PHRASE [FIXTURE_DIR] [FIXTURE_LIST]; overrides through the environment: XDB, XAPI, XKEY, XREH
 run() { env DB="${XDB:-$DBL}" STAGING_SUPABASE_URL="${XAPI:-$API}" STAGING_SERVICE_ROLE_KEY="${XKEY:-$KEY_OK}" STAGING_DEVICE_PASSWORD=rehearsal-password-1 STAGING_ANON_KEY=rehearsal-anon \
           FX_REHEARSAL="${XREH-1}" FX_API_BASE="http://127.0.0.1:$PORT" FIXTURE_REF="${XREF:-}" OP="$1" AUTHORIZE="${2:-}" FIXTURE_DIR="${3:-}" FIXTURE_LIST="${4:-}" \
-          bash .github/scripts/device-fixtures.sh 2>&1 | tee "$TMP/last.out"; }
+          ${FXPRE:-} bash ${FXS:-.github/scripts}/device-fixtures.sh 2>&1 | tee "$TMP/last.out"; }
 census() { psql -X -At -d $S -c "select string_agg(format('%s.%s=%s', schemaname, relname, n), ',' order by schemaname, relname) from (
   select schemaname, relname, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', schemaname, relname), false, true, '')))[1]::text::int n
     from pg_stat_user_tables where schemaname in ('public', 'auth')) t"; }
@@ -57,6 +57,45 @@ q "update profiles set name = 'Real Person', rules_accepted_at = now(), age_conf
 q "insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source, price_usd, fee_usd) select c.club_id, c.id, '11111111-2222-4333-8444-555555555555', (((now() at time zone 'Asia/Beirut')::date + 1) + time '18:00') at time zone 'Asia/Beirut', (((now() at time zone 'Asia/Beirut')::date + 1) + time '19:00') at time zone 'Asia/Beirut', 'confirmed', 'app', 30, 0 from courts c where c.club_id::text not like 'de0000c_-%' order by c.id limit 1" >/dev/null
 [ "$(q "select count(*) from bookings")" = 1 ] || { echo "SETUP: the real booking was not created"; exit 2; }
 q "update app_settings set value = 'refused' where key = 'legacy_booking'" >/dev/null   # S1 done (the precondition)
+# Round 3 (10 Dec night): a fuller real world, so that "no real row changes" covers every kind of real data the
+# fixtures sit next to: a second real person, a staff relationship, a real game with its players and chat, a report,
+# a payment on the real booking, a notification and a live session of the real person.
+RP2=22222222-3333-4444-8555-666666666666; RG=77777777-8888-4999-8aaa-bbbbbbbbbbbb
+q "insert into auth.users (id, phone, email, email_confirmed_at, created_at) values ('$RP2', '+96170333444', 'second.person@example.test', now(), '2021-01-01');
+   update profiles set name = 'Second Real', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'app' where id = '$RP2';
+   insert into club_staff (club_id, profile_id) select id, '$RP2' from clubs where id::text not like 'de0000c_-%' order by name limit 1;
+   insert into matches (id, sport, organizer_id, start_at, players_needed, club_id) select '$RG', 'padel', '11111111-2222-4333-8444-555555555555', now() + interval '2 days', 3, id from clubs where id::text not like 'de0000c_-%' order by name limit 1;
+   insert into match_players (match_id, profile_id) values ('$RG', '$RP2');
+   insert into match_messages (match_id, profile_id, body) values ('$RG', '$RP2', 'a real message between real players');
+   insert into reports (reporter_id, target_kind, profile_id, target_key, reason) values ('11111111-2222-4333-8444-555555555555', 'player', '$RP2', '$RP2', 'other');
+   insert into payments (booking_id, profile_id, club_id, provider, amount_usd, fee_usd, total_usd, status)
+     select id, player_id, club_id, 'simulated', price_usd, 0, price_usd, 'paid' from bookings where player_id = '11111111-2222-4333-8444-555555555555' limit 1" > "$TMP/realworld.out" 2>&1
+grep -q ERROR "$TMP/realworld.out" && { echo "SETUP: the fuller real world could not be made: $(grep -m1 ERROR "$TMP/realworld.out")"; exit 2; }
+for t in club_staff matches match_players match_messages reports payments notifications; do
+  [ "$(q "select count(*) from $t where (to_jsonb($t)::text) !~ 'de0[0-9a-f]{5}-0000-4000-8000-'")" -ge 1 ] || { echo "SETUP: no real row in $t"; exit 2; }
+done
+# Real rows, by content: snapshot every row of every table (public and auth) that is not a fixture row by id, then
+# require each of them to be present again byte for byte (as JSON) after an operation. Rows that appear are judged by
+# the row counts (census) and the fixture closure; a real row changed or removed always shows up here.
+q "create table staging_meta.real_snapshot (tbl text, row_text text);
+   create or replace function staging_meta.snap() returns void language plpgsql as \$\$
+   declare t record;
+   begin
+     truncate staging_meta.real_snapshot;
+     for t in select schemaname, relname from pg_stat_user_tables where schemaname in ('public', 'auth') order by 1, 2 loop
+       execute format('insert into staging_meta.real_snapshot select %L, to_jsonb(r)::text from %I.%I r where to_jsonb(r)::text !~ ''de0[0-9a-f]{5}-0000-4000-8000-''', t.schemaname || '.' || t.relname, t.schemaname, t.relname);
+     end loop;
+   end \$\$;
+   create or replace function staging_meta.real_missing() returns text language plpgsql as \$\$
+   declare t record; n bigint; acc text := '';
+   begin
+     for t in select distinct tbl from staging_meta.real_snapshot order by 1 loop
+       execute format('select count(*) from staging_meta.real_snapshot s where s.tbl = %L and not exists (select 1 from %s r where to_jsonb(r)::text = s.row_text)', t.tbl, t.tbl) into n;
+       if n > 0 then acc := acc || t.tbl || ' ' || n || ' changed or gone; '; end if;
+     end loop;
+     return coalesce(nullif(acc, ''), 'none');
+   end \$\$" >/dev/null
+realsnap() { q "select staging_meta.snap()" >/dev/null; }
 REAL0=$(realsum); CENSUS0=$(census)
 node .github/tests/fake-auth-admin.mjs $PORT "$DBL" "$KEY_OK" & MOCK=$!; sleep 1; mock ""
 
@@ -362,6 +401,85 @@ lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'loc
 ok "F21 the patched common file with the LOCAL mark on a database that is not courtbook_api: refused (local rule unchanged)" "$(echo "$lc" | grep -q "refusing"; echo $?)"
 lc=$(psql -X -q -d $S -v ON_ERROR_STOP=1 -c "set courtbook.fixture_target = 'staging-reviewed'" -f "$FIXTURE_PATCHED/00-common.sql" 2>&1)
 ok "F22 the patched common file with the staging mark but without the load phrase: refused" "$(echo "$lc" | grep -q "refusing"; echo $?)"
+
+echo "== Q: round 3 (10 Dec night): every real row's content, interruptions, concurrent real writes, the runner's clock"
+[ "$(fxacc)" = 0 ] || rm_ >/dev/null 2>&1
+same >/dev/null || echo "SETUP: Q expects the starting state"
+# the real people are signed in for round 3 (kept through retire and remove)
+q "insert into auth.sessions (user_id) values ('11111111-2222-4333-8444-555555555555'), ('$RP2')" >/dev/null
+# round 3 compares with the real world as it is now (earlier sections made deliberate real writes, e.g. C5)
+realsnap; CENSUSQ=$(census); NSNAP=$(q "select count(*) from staging_meta.real_snapshot")
+NREAL=$(q "select count(*) from (select 1 from match_messages union all select 1 from payments union all select 1 from reports union all select 1 from club_staff union all select 1 from match_players) t")
+dig() { local m; m=$(q "select staging_meta.real_missing()"); [ "$m" = none ] && echo same || echo "$m"; }
+out=$(ld); D=$(dig)
+ok "Q1 load: the content of every real row of every table is unchanged ($NSNAP real rows, $NREAL of them payments, chat, reports, staff and players)" "$(echo "$out" | grep -q "load: done" && [ "$D" = same ]; echo $?)" "$D"
+out=$(ld); D=$(dig); ok "Q2 load again: still every real row unchanged" "$( [ "$D" = same ]; echo $?)" "$D"
+out=$(run retire "$RT"); D=$(dig)
+ok "Q3 retire: every real row unchanged (the real people's sessions kept)" "$(echo "$out" | grep -q "retired: 5" && [ "$D" = same ] && [ "$(q "select count(*) from auth.sessions where user_id::text not like 'de00000_-%'")" -ge 2 ]; echo $?)" "$D"
+backdate; out=$(run remove "$R"); D=$(dig)
+ok "Q4 remove: every real row's content unchanged and every table's row count as at the start of round 3" "$(echo "$out" | grep -q "remove: done" && [ "$D" = same ] && [ "$(census)" = "$CENSUSQ" ]; echo $?)" "$D"
+
+# Q5: real writes while a LOAD is in its transaction (paused right after the guard): they are kept, nothing else moves
+T0=$(q "select now()"); HEAD0=$(q "select last_seq from conversation_heads where match_id = '$RG'")
+( FX_PAUSE_AFTER_GUARD=3 run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256" > "$TMP/q5.out" 2>&1 ) & QP=$!
+paused || echo "SETUP: Q5 load never paused"
+QB=$(q "insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source, price_usd, fee_usd) select c.club_id, c.id, '$RP2', (((now() at time zone 'Asia/Beirut')::date + 3) + time '19:00') at time zone 'Asia/Beirut', (((now() at time zone 'Asia/Beirut')::date + 3) + time '20:00') at time zone 'Asia/Beirut', 'confirmed', 'app', 20, 0 from courts c where c.club_id::text not like 'de0000c_-%' order by c.sort limit 1 returning id" | head -1)
+QM=$(q "insert into match_messages (match_id, profile_id, body) values ('$RG', '11111111-2222-4333-8444-555555555555', 'written during the load') returning id" | head -1)
+wait $QP
+kept=$(q "select (select count(*) from bookings where id = '$QB') + (select count(*) from match_messages where id = '$QM')")
+q "delete from notifications where created_at >= '$T0' and to_jsonb(notifications)::text !~ 'de0[0-9a-f]{5}-0000-4000-8000-'; delete from push_events where at >= '$T0' and to_jsonb(push_events)::text !~ 'de0[0-9a-f]{5}-0000-4000-8000-'; delete from booking_confirmations where booking_id = '$QB'; delete from match_messages where id = '$QM'; delete from bookings where id = '$QB'" >/dev/null
+# the test's own message moved its game's conversation head (the real effect of the real write): put it back
+q "update conversation_heads set last_seq = $HEAD0 where match_id = '$RG'" >/dev/null
+D=$(dig)
+ok "Q5 a real booking and a real chat message written while a load is in progress: both kept, the load done, every other real row unchanged" \
+  "$(grep -q "load: done" "$TMP/q5.out" && [ "$kept" = 2 ] && [ "$D" = same ]; echo $?)" "kept=$kept $D"
+# Q6: the load's connection is killed inside its transaction: nothing of it is kept; a new load completes
+run retire "$RT" >/dev/null 2>&1; backdate; run remove "$R" >/dev/null 2>&1
+C0=$(census)
+( FX_PAUSE_AFTER_GUARD=5 run load "$L" "$FIXTURE_PATCHED" "$TMP/patched.sha256" > "$TMP/q6.out" 2>&1 ) & QP=$!
+paused || echo "SETUP: Q6 load never paused"
+q "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$S' and query like 'select pg_sleep(%'" >/dev/null
+wait $QP
+FD=$(fxdata); D=$(dig)
+ok "Q6 a load killed inside its transaction: no fixture club, booking or game kept (only the API-made accounts, which check reports as part way), every real row unchanged" \
+  "$( ! grep -q "load: done" "$TMP/q6.out" && [ "$FD" = "0 0 0" ] && [ "$D" = same ]; echo $?)" "data=$FD $D"
+out=$(ld); ok "Q6b loading again after the kill completes (state loaded)" "$(echo "$out" | grep -q "state: loaded"; echo $?)"
+# Q7: retire killed inside its transaction: no account banned, nothing deleted; retire again works
+SESS=$(q "insert into auth.sessions (user_id) values ('de00000a-0000-4000-8000-0000000000da') returning id" | head -1)
+( FX_PAUSE_AFTER_GUARD=5 run retire "$RT" > "$TMP/q7.out" 2>&1 ) & QP=$!
+paused || echo "SETUP: Q7 retire never paused"
+q "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$S' and query like 'select pg_sleep(%'" >/dev/null
+wait $QP
+ok "Q7 a retire killed inside its transaction: no account banned and the fixture session still there (all or nothing)" \
+  "$( [ "$(q "select count(*) from auth.users where id::text like 'de00000_-%' and banned_until > now()")" = 0 ] && [ "$(q "select count(*) from auth.sessions where id = '$SESS'")" = 1 ]; echo $?)"
+out=$(run retire "$RT"); ok "Q7b retire again: done (5), the session deleted" "$(echo "$out" | grep -q "retired: 5" && [ "$(q "select count(*) from auth.sessions where id = '$SESS'")" = 0 ]; echo $?)"
+# Q8: remove killed inside its transaction: everything still there; remove again completes
+backdate; C1=$(census)
+( FX_PAUSE_AFTER_GUARD=5 run remove "$R" > "$TMP/q8.out" 2>&1 ) & QP=$!
+paused || echo "SETUP: Q8 remove never paused"
+q "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$S' and query like 'select pg_sleep(%'" >/dev/null
+wait $QP
+ok "Q8 a remove killed inside its transaction: nothing removed (every table as before it), every real row unchanged" "$( [ "$(census)" = "$C1" ] && [ "$(dig)" = same ]; echo $?)"
+out=$(run remove "$R"); ok "Q8b remove again: done; every table as at the start of round 3" "$(echo "$out" | grep -q "remove: done" && [ "$(census)" = "$CENSUSQ" ] && [ "$(dig)" = same ]; echo $?)"
+# Q9: the runner's clock does not matter (5 hours behind or 3 days behind): every time decision is the database's
+FT=$(ls /usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 2>/dev/null)
+ok "Q9 the script never reads the runner's clock (no date, no shell time arithmetic)" "$( ! grep -nE '\bdate\b|\$EPOCHSECONDS|\$SECONDS|printf .%\(' .github/scripts/device-fixtures.sh >/dev/null; echo $?)"
+if [ -n "$FT" ]; then
+  out=$(ld)
+  out=$(FXPRE="env LD_PRELOAD=$FT FAKETIME=-5h" run retire "$RT"); WHEN=$(echo "$out" | grep -o "remove possible from .* UTC")
+  DBWHEN=$(q "select 'remove possible from ' || to_char(max(banned_until - interval '100 years') + interval '3900 seconds', 'YYYY-MM-DD HH24:MI') from auth.users where id::text like 'de00000_-%'")
+  out2=$(FXPRE="env LD_PRELOAD=$FT FAKETIME=-3d" run remove "$R")
+  ok "Q9b runner 5 h behind: the time it prints is the database's; runner 3 days behind: remove still refused (the wait is the database's)" \
+     "$(echo "$WHEN" | grep -q "$(echo "$DBWHEN" | cut -c22-)" && echo "$out2" | grep -q "refusing"; echo $?)" "$WHEN | $DBWHEN"
+  backdate
+  out=$(FXPRE="env LD_PRELOAD=$FT FAKETIME=-5h" run remove "$R")
+  ok "Q9c once the database's wait is over, remove completes whatever the runner's clock" "$(echo "$out" | grep -q "remove: done" && [ "$(census)" = "$CENSUSQ" ]; echo $?)"
+else
+  ok "Q9b libfaketime not available here" 1; ok "Q9c libfaketime not available here" 1
+fi
+D=$(dig); ok "Q10 after round 3: every table's row count and every real row's content exactly as at the start of round 3" "$( [ "$(census)" = "$CENSUSQ" ] && [ "$D" = same ]; echo $?)" "$D"
+q "delete from auth.sessions where user_id in ('11111111-2222-4333-8444-555555555555', '$RP2')" >/dev/null
+
 same; ok "F23 at the end: every table exactly as at the start" $?
 echo
 if [ "$FAILS" = 0 ]; then echo "STAGING DEVICE FIXTURES REHEARSAL: PASS ($n checks)"; else echo "STAGING DEVICE FIXTURES REHEARSAL: FAIL ($FAILS of $n)"; exit 1; fi
