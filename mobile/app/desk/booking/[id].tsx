@@ -19,7 +19,7 @@ import { color, space } from "../../../lib/theme";
  * One booking at the desk. Read through desk_bookings for its day (never the table) and club_booking_contacts (only
  * this club's own bookings). Actions are the website's functions: cancel (club_cancel_booking, saying who cancelled),
  * no-show (mark_no_show, only after the start), move (quote_move → move_booking_priced at the price shown, only if the
- * booking is still where this screen saw it), and record a desk payment (prototype). Every action asks first.
+ * booking is still where this screen saw it), and take a payment at the desk (money screen, Main's record_reception_payment). Every action asks first.
  */
 const confirm = (title: string, body: string, yes: string, run: () => void) => {
   if (Platform.OS === "web") { if (globalThis.confirm?.(`${title}\n\n${body}`) ?? true) run(); return; }
@@ -113,7 +113,7 @@ function DeskBooking() {
               <Button label="Check price and move" disabled={moveTo === null} busy={busy} onPress={() => void doMove()} />
             </Card>
           ) : null}
-          {offers(club.rank, "money_record") ? <Button variant="secondary" label="Record a payment at the desk" onPress={() => router.push({ pathname: "/desk/money", params: { booking: b.id, cents: String(Math.round((b.price_usd ?? 0) * 100)) } })} /> : null}
+          {offers(club.rank, "money_record") ? <Button variant="secondary" label="Record a payment at the desk" onPress={() => router.push({ pathname: "/desk/money", params: { booking: b.id, day } })} /> : null}
           {started && !ended ? <Button variant="secondary" label="Mark as no-show" busy={busy} onPress={noShow} /> : null}
           {!ended ? <Button variant="danger" label="Cancel: the guest cancelled" busy={busy} onPress={() => cancel(false)} /> : null}
           {!ended ? <Button variant="danger" label="Cancel: the club cancelled" busy={busy} onPress={() => cancel(true)} /> : null}

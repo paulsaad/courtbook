@@ -42,6 +42,7 @@ export default function DeskEntry() {
             </Card>
           </>
         )}
+        {d.membershipsState === "ok" ? <Button variant="secondary" label="I have an invitation from a club" onPress={() => router.push("/desk/join")} testID="open-join" /> : null}
         {TEST_BUILD || d.useSample ? (
           <Button variant="secondary" label={d.useSample ? "Use the real server" : "Open the sample club (test builds)"} onPress={() => d.setUseSample(!d.useSample)} testID="toggle-sample" />
         ) : null}

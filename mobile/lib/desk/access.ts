@@ -1,27 +1,28 @@
 import type { Membership, Rank } from "./types";
 
 /**
- * What the club workspace OFFERS to each rank. The server decides every action again on every call, with the club
- * named in the call (Main's 06-ROLES.md matrix); this table only keeps the screen from offering what the database
- * would refuse, and keeps money out of sight of ranks that may not see it. It is never a permission.
+ * What the club workspace OFFERS to each responsibility — the website's table (src/lib/club/portal.ts `can`, Main's
+ * draft 0140 roles): receptionist 1, manager 2, owner 3. The database decides every action again on every call, with
+ * the club named in the call; this table only keeps the screen from offering what the database would refuse. It is
+ * never a permission. Money totals and reports are manager and up; how far back a manager sees money is the
+ * server's setting (D-M1), never decided here.
  */
 export type Area =
   | "today" | "calendar" | "find" | "walk_in" | "booking_actions" | "close_court"
-  | "money_record" | "money_day" | "dashboard" | "reports" | "settings_view" | "settings_edit" | "team";
+  | "money_record" | "money_totals" | "reports" | "money_reports" | "settings_view" | "settings_edit" | "team";
 
-const OFFERED: Record<Rank, readonly Area[]> = {
-  receptionist: ["today", "calendar", "find", "walk_in", "booking_actions", "money_record", "money_day", "settings_view"],
-  // O-R2 [OPEN]: may a manager see the money dashboard? Offered "today's close" only (money_day) until Paul decides.
-  manager: ["today", "calendar", "find", "walk_in", "booking_actions", "close_court", "money_record", "money_day", "settings_view", "settings_edit", "team"],
-  owner: ["today", "calendar", "find", "walk_in", "booking_actions", "close_court", "money_record", "money_day", "dashboard", "reports", "settings_view", "settings_edit", "team"],
+const NEED: Record<Area, number> = {
+  today: 1, calendar: 1, find: 1, walk_in: 1, booking_actions: 1, money_record: 1, settings_view: 1,
+  close_court: 2, money_totals: 2, reports: 2, money_reports: 2, settings_edit: 2, team: 2,
 };
+const LEVEL: Record<Rank, number> = { receptionist: 1, manager: 2, owner: 3 };
 
 export function offers(rank: Rank | null | undefined, area: Area): boolean {
-  return !!rank && OFFERED[rank].includes(area);
+  return !!rank && LEVEL[rank] >= NEED[area];
 }
 
 /** Refusals that mean "you are not (or no longer) staff of this club": leave the club, re-read memberships. */
-const NOT_STAFF = ["not_staff", "forbidden", "not_authenticated"];
+const NOT_STAFF = ["not_staff", "forbidden", "not_authenticated"];   // the 0.9.0 functions answer forbidden for "not yours" too
 export function isAccessRefusal(error: unknown): boolean {
   const m = typeof error === "string" ? error : ((error as { message?: string })?.message ?? "");
   return NOT_STAFF.some((k) => m.includes(k));

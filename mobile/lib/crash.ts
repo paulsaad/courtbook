@@ -77,7 +77,7 @@ export const ROUTE_SEGMENTS = new Set([
   // 0.8.0: Profile → Notifications
   "notifications",
   // 0.9.0 club workspace (app/desk)
-  "desk", "overview", "calendar", "find", "more", "walk-in", "close", "money", "reports", "settings",
+  "desk", "overview", "calendar", "find", "more", "walk-in", "close", "money", "reports", "settings", "team", "join",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -86,9 +86,13 @@ export const API_SEGMENTS = new Set([
   "bookings", "club_media", "clubs", "courts", "match_messages", "matches", "notifications", "payment_attempts", "payments", "price_rules",
   "profiles", "sports", "towns",
   // 0.9.0 club workspace: the desk table read and the website's desk functions (lib/desk/source.ts), and Main's new ones
-  "blocks", "my_club_memberships", "desk_bookings", "club_booking_contacts", "club_courts_free_now", "desk_find_bookings", "staff_book_req",
+  "blocks", "club_staff", "desk_bookings", "club_booking_contacts", "club_courts_free_now", "staff_book_req",
   "desk_request_outcome", "desk_withdraw_request", "club_cancel_booking", "mark_no_show", "quote_move", "move_booking_priced",
-  "desk_payment_states", "staff_block", "club_recent_guests", "club_dashboard", "club_money_day", "record_reception_payment",
+  "desk_payment_states", "staff_block", "club_recent_guests",
+  // Main's 0.9.0 club contract (drafts 0140–0142, docs/club/090/CONTRACTS.md)
+  "my_clubs", "club_overview", "club_usage_report", "club_period_report", "club_customers", "club_money_day", "my_cash_session",
+  "open_cash_session", "close_cash_session", "record_reception_payment", "club_staff_list", "club_invitations_list",
+  "create_club_invitation", "revoke_club_invitation", "confirm_club_invitation", "accept_club_invitation", "club_set_role", "club_remove_member",
   // RPCs
   // M2 (0086) and M14 (0087–0089), added when #14 met #18/#19 in the release candidate
   "close_my_account", "club_discovery", "dismiss_areas_question", "my_favourite_clubs", "my_playing_prefs",

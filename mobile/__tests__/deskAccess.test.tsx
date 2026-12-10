@@ -11,17 +11,27 @@ let mockUser: string | null = "alice";
 jest.mock("../lib/session", () => ({
   useSession: () => (mockUser ? { status: "signed-in", session: { user: { id: mockUser } } } : { status: "signed-out" }),
 }));
+// the phone's secure storage, in memory (the real module is native): what is written stays until deleted
+const mockSecure = new Map<string, string>();
+jest.mock("../lib/secureStorage", () => ({
+  ChunkedSecureStore: {
+    getItem: async (k: string) => mockSecure.get(k) ?? null,
+    setItem: async (k: string, v: string) => { mockSecure.set(k, v); },
+    removeItem: async (k: string) => { mockSecure.delete(k); },
+  },
+}));
 jest.mock("../lib/testBuild", () => ({ TEST_BUILD: false }));
-const mockMemberships: Record<string, { club_id: string; slug: string; name: string; rank: string }[]> = {
-  alice: [{ club_id: "club-a", slug: "a", name: "A", rank: "owner" }],
-  bob: [{ club_id: "club-b", slug: "b", name: "B", rank: "receptionist" }],
+const row = (club_id: string, role: string, rank: number) => ({ club_id, slug: club_id, name: club_id, role, rank, timezone: "Asia/Beirut", payment_mode: "at_desk", published: true, is_demo: true });
+const mockMemberships: Record<string, ReturnType<typeof row>[]> = {
+  alice: [row("club-a", "owner", 3)],
+  bob: [row("club-b", "receptionist", 1)],
 };
 const mockCalls: string[] = [];
 jest.mock("../lib/supabase", () => ({
   supabase: {
     rpc: async (fn: string) => {
       mockCalls.push(`${fn}:${mockUser}`);
-      if (fn === "my_club_memberships") return { data: mockUser ? mockMemberships[mockUser] ?? [] : [], error: null };
+      if (fn === "my_clubs") return { data: mockUser ? mockMemberships[mockUser] ?? [] : [], error: null };
       return { data: null, error: { message: "forbidden" } };
     },
   },
@@ -29,6 +39,7 @@ jest.mock("../lib/supabase", () => ({
 
 import { DeskProvider, deskKV, useDesk } from "../lib/desk/context";
 import { beginWalkIn, pendingWalkIns } from "../lib/desk/walkIn";
+import { pendingPayments, recordPayment } from "../lib/desk/payments";
 
 let seen: ReturnType<typeof useDesk> | null = null;
 function Probe() { seen = useDesk(); return <Text>{seen.club?.club_id ?? "none"}</Text>; }
@@ -46,7 +57,7 @@ describe("club workspace across accounts (B9)", () => {
     await act(async () => { await r.rerender(tree(qc)); });
     await waitFor(() => expect(screen.getByText("club-b")).toBeTruthy());
     expect(seen!.club?.rank).toBe("receptionist");
-    expect(mockCalls).toEqual(expect.arrayContaining(["my_club_memberships:alice", "my_club_memberships:bob"]));
+    expect(mockCalls).toEqual(expect.arrayContaining(["my_clubs:alice", "my_clubs:bob"]));
   });
 
   it("signing out shows no club, and every unconfirmed walk-in (guest name, phone) on the phone is forgotten", async () => {
@@ -61,6 +72,19 @@ describe("club workspace across accounts (B9)", () => {
     expect(qc.getQueryCache().findAll({ queryKey: ["desk", "alice"] })).toHaveLength(0);
   });
 
+  it("an unconfirmed PAYMENT outlives sign-out for its own account (no personal data in it) and is never visible to another", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const lost = async () => ({ networkLost: true, error: { message: "Network request failed" } });
+    expect((await recordPayment(deskKV, "alice.club-a", { booking: "b1", cents: 4800, method: "cash" }, "pay-1", lost)).kind).toBe("uncertain");
+    const r = await render(tree(qc));
+    await waitFor(() => expect(screen.getByText("club-a")).toBeTruthy());
+    mockUser = "bob";
+    await act(async () => { await r.rerender(tree(qc)); });
+    await waitFor(() => expect(screen.getByText("club-b")).toBeTruthy());
+    expect(await pendingPayments(deskKV, "bob.club-b")).toEqual([]);
+    expect(await pendingPayments(deskKV, "alice.club-a")).toEqual([expect.objectContaining({ id: "pay-1", booking: "b1" })]);
+  });
+
   it("a refusal re-reads the memberships; a club the account lost closes", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const r = await render(tree(qc));
@@ -68,7 +92,7 @@ describe("club workspace across accounts (B9)", () => {
     mockMemberships.alice = [];                       // removed from the club while the app is open
     await act(async () => { seen!.onRefusal({ message: "forbidden" }); });
     await waitFor(() => expect(screen.getByText("none")).toBeTruthy());
-    mockMemberships.alice = [{ club_id: "club-a", slug: "a", name: "A", rank: "owner" }];
+    mockMemberships.alice = [row("club-a", "owner", 3)];
   });
 
   it("a refusal that is not about access (slot_taken) does not re-read", async () => {
