@@ -1,0 +1,10 @@
+Candidate 9 verification, clean clone of cand/080-app-9 (10 Dec)
+HEAD 56e79127847d7f3d6504a0e668ee46352c349baa tree 267255fd171ac94b6d6a19093ce60c6a2a32e3ce mobile ad9636fefa7ff69b9689474d3f889ecfe832f6d6
+git status --short: empty; package-lock sha256 b7a1997e2a61d6a0 (= candidate 8)
+diff vs cand/080-app-8: 15 files, all under mobile/
+verify manifest-080-c9 --backend-contract 2aaac88a: PASS this is the reviewed candidate 56e79127847d for staging
+negative control: manifest-080-c8 on this tree: FAIL commit, FAIL source tree
+native fingerprint (direct @expo/fingerprint, APP_VARIANT=staging): f9a193d7365639b9fae1c5a6c9509c276b8f74ce (= candidate 8)
+assets: 5 staging files = artwork-approvals.json staging sha256 (= candidate 8)
+identifiers/target/backend (contract 2aaac88a rev 2, minMigration 0132, functions): identical to manifest-080-c8
+release doctor --full (080t): code rows all PASS; tsc clean; jest 2684/2684; bundle PASS; backend contract 0 FAIL 0 UNAVAILABLE
