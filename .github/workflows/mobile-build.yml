@@ -140,6 +140,7 @@ jobs:
           STAGING_ANON_KEY: ${{ secrets.STAGING_ANON_KEY }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          CHECKS_ONLY: ${{ inputs.checks_only && 'true' || 'false' }}   # true: read only, nothing in EAS is written
         run: bash ../.github/scripts/eas-app-env.sh "${{ inputs.app }}"
 
       - name: Target matches the approved environment

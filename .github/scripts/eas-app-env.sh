@@ -11,6 +11,9 @@
 # for staging, the database settings are copied from the GitHub secrets every time, so GitHub is the single place they
 # are kept; (3) what EAS will actually use is read back and checked again. Any refusal stops the run before anything is
 # built or published. Run from mobile/.
+# CHECKS_ONLY=true (the workflow's checks_only input, WS2 review 10 Dec): every check of (1) and (3) runs, but nothing in
+# EAS is written or deleted: section (2) is skipped and (3) reads what EAS already holds. Instead of copying the staging
+# database settings, it checks that EAS already has them (names present; the database it points at is staging's).
 set -euo pipefail
 APP="${1:?live, pilot or staging}"
 LIVE_REF=lgujfbwunokobjxlvpuf
@@ -98,8 +101,20 @@ fi
 ref=$(db_ref "$url")
 if [ "$ref" != "$WANT" ]; then refuse "The $APP app would use database '${ref:-invalid URL}', not $WANT."; fi
 
-# ── 2. Only now are EAS settings changed. ──
-if [ "$APP" = staging ]; then
+CHECKS_ONLY=${CHECKS_ONLY:-false}
+case "$CHECKS_ONLY" in true|false) ;; *) refuse "CHECKS_ONLY must be true or false." ;; esac
+if [ "$CHECKS_ONLY" = true ]; then
+  # names EAS must already hold for this app (values are never read except the plaintext database URL, below)
+  need="EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY"
+  if [ "$APP" = staging ]; then need="$need APP_VARIANT"; fi
+  for v in $need; do
+    case " $eas_names " in *" $v "*) ;; *) refuse "Checks only: EAS environment '$EAS_ENV' has no $v (a build would write it; nothing was written now)." ;; esac
+  done
+  echo "Checks only: EAS settings were NOT written or deleted (a build would copy the database settings and crash-report settings first)."
+fi
+
+# ── 2. Only now are EAS settings changed (never in checks-only mode). ──
+if [ "$CHECKS_ONLY" = true ]; then :; elif [ "$APP" = staging ]; then
   eas env:set "$EAS_ENV" --name EXPO_PUBLIC_SUPABASE_URL --value "$STAGING_SUPABASE_URL" --visibility plaintext --non-interactive >/dev/null
   eas env:set "$EAS_ENV" --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value "$STAGING_ANON_KEY" --visibility sensitive --non-interactive >/dev/null
   eas env:set "$EAS_ENV" --name APP_VARIANT --value staging --visibility plaintext --non-interactive >/dev/null
@@ -110,7 +125,8 @@ fi
 # when present; without it the app sends nothing.
 # The live app stays off until Paul decides to switch it on (2026-11-15): only staging gets the DSN,
 # and the live environment has it removed if it was ever set.
-if [ "$APP" = live ] || [ "$APP" = pilot ]; then
+if [ "$CHECKS_ONLY" = true ]; then :
+elif [ "$APP" = live ] || [ "$APP" = pilot ]; then
   eas env:delete "$EAS_ENV" --variable-name EXPO_PUBLIC_SENTRY_DSN --non-interactive >/dev/null 2>&1 || true
   echo "Crash reporting: off for the live app (not yet approved)"
 elif [ -n "${SENTRY_DSN:-}" ]; then
@@ -123,7 +139,8 @@ fi
 # Readable crash locations (source maps): uploaded by the build with SENTRY_AUTH_TOKEN (a secret
 # EAS keeps hidden). Staging only for now, like crash reporting itself. Without the token, upload is
 # switched off so a build never fails for want of it.
-if [ "$APP" = staging ] && [ -n "${SENTRY_AUTH_TOKEN:-}" ]; then
+if [ "$CHECKS_ONLY" = true ]; then :
+elif [ "$APP" = staging ] && [ -n "${SENTRY_AUTH_TOKEN:-}" ]; then
   eas env:set "$EAS_ENV" --name SENTRY_AUTH_TOKEN --value "$SENTRY_AUTH_TOKEN" --visibility secret --non-interactive >/dev/null
   eas env:set "$EAS_ENV" --name SENTRY_DISABLE_AUTO_UPLOAD --value false --visibility plaintext --non-interactive >/dev/null
   echo "Source maps: uploaded to Sentry by builds"

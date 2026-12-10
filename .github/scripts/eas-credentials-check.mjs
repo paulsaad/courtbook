@@ -91,13 +91,26 @@ if (platform === "ios" && appName === "pilot") {
 if (platform === "ios" && appName) {
   const TEAM = "28GH75WDR6";
   const BUNDLES = { live: "app.matchslot.mobile", pilot: "app.matchslot.mobile", staging: "app.matchslot.mobile.staging" };
-  const distribution = appName === "pilot" ? "APP_STORE" : "AD_HOC";
+  // The distribution EAS will sign for comes from the profile in eas.json (internal → AD_HOC, store/absent → APP_STORE),
+  // not from this script's idea of the app (review 10 Dec: check the profile EAS will actually use).
+  const PROFILE_OF = { live: "preview", pilot: "pilot", staging: "staging" };
+  let distribution;
+  try {
+    const eas = JSON.parse(readFileSync(new URL("../../mobile/eas.json", import.meta.url), "utf8"));
+    const prof = eas.build?.[PROFILE_OF[appName]];
+    const d = prof?.ios?.distribution ?? prof?.distribution ?? "store";
+    distribution = { internal: "AD_HOC", store: "APP_STORE" }[d];
+    if (!prof || !distribution) throw new Error(`profile ${PROFILE_OF[appName]} distribution ${d}`);
+  } catch (e) { console.log(`::error::Could not tell which iOS distribution EAS will use for ${appName} (${e.message}). Nothing was built.`); process.exit(1); }
   let required;
   try { required = JSON.parse(readFileSync(process.env.IOS_REQUIRED_ENTITLEMENTS_FILE ?? "", "utf8")); }
   catch { console.log("::error::The app's required iOS entitlements were not computed (IOS_REQUIRED_ENTITLEMENTS_FILE). Nothing was built."); process.exit(1); }
   if (BUNDLES[appName] !== bundleId) { console.log(`::error::App ${appName} is ${BUNDLES[appName]}, not ${bundleId}. Nothing was built.`); process.exit(1); }
+  // EAS keeps one set of build credentials per distribution type for an app; the build signs with exactly that set.
+  // Zero is missing; more than one is ambiguous (which one EAS picks cannot be told from here): both refused.
   const candidates = ios.filter((b) => b.iosDistributionType === distribution);
   if (!candidates.length) { console.log(`::error::No ${distribution} iOS credentials in EAS for ${bundleId}. ${FIX_HINT}`); process.exit(1); }
+  if (candidates.length > 1) { console.log(`::error::${candidates.length} sets of ${distribution} iOS credentials in EAS for ${bundleId}: which profile the build would use is ambiguous. Keep one (eas credentials). Nothing was built.`); process.exit(1); }
   let fits = 0;
   for (const b of candidates) {
     const pp = b.provisioningProfile;
@@ -121,6 +134,6 @@ if (platform === "ios" && appName) {
       console.log(`::error::${bundleId} ${distribution} profile could not be read: ${e.message}.`);
     }
   }
-  if (!fits) { console.log(`::error::No ${distribution} provisioning profile in EAS fits ${bundleId}. ${FIX_HINT}`); process.exit(1); }
+  if (!fits) { console.log(`::error::The ${distribution} provisioning profile EAS will use for ${bundleId} does not fit. ${FIX_HINT}`); process.exit(1); }
   console.log(`iOS profile check: ${distribution} profile fits ${bundleId} (entitlements: ${Object.keys(required).join(", ")}).`);
 }

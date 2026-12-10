@@ -18,18 +18,41 @@ test("record raised ahead of the database: anchored on the 0135 apply but says 0
   assert.equal(r.status, "stale"); assert.match(r.reason, /confirming run 341 left staging at 0135/);
 });
 test("current: the record names the apply that reached its stage, nothing changed since", () => {
-  assert.equal(derive(rec("0135", 341), [A135, run(345, "Staging database: verify")]).status, "current");
+  assert.equal(derive(rec("0135", 341), [A135, run(345, "Staging database: verify")]).status, "consistent");
 });
-test("failed and cancelled applies do not move the stage", () => {
-  assert.equal(derive(rec("0135", 341), [A135, run(346, "Staging database: apply 0136", "failure"), run(347, "Staging database: apply 0136", "cancelled")]).status, "current");
+test("review 10 Dec: a failed or cancelled apply after the anchor is NOT ignored — it may have committed before failing → unknown", () => {
+  for (const c of ["failure", "cancelled", "timed_out"]) {
+    const r = derive(rec("0135", 341), [A135, run(346, "Staging database: apply 0136", c)]);
+    assert.equal(r.status, "unknown"); assert.match(r.reason, /may have committed before the run failed/);
+  }
+});
+test("a failed undo (rollback) after the anchor → unknown", () => {
+  assert.equal(derive(rec("0135", 341), [A135, run(346, "Staging database: undo_0099_0101 0135", "failure")]).status, "unknown");
+});
+test("a still-running apply after the anchor → unknown", () => {
+  assert.equal(derive(rec("0135", 341), [A135, { run_number: 346, display_title: "Staging database: apply 0136", conclusion: null, status: "in_progress" }]).status, "unknown");
+});
+test("partial application: an apply of 0136–0138 that failed part-way → unknown, never 'consistent' at 0135 or 0138", () => {
+  assert.equal(derive(rec("0135", 341), [A135, run(346, "Staging database: apply 0136 0137 0138", "failure")]).status, "unknown");
+  assert.equal(derive(rec("0138", 341), [A135, run(346, "Staging database: apply 0136 0137 0138", "failure")]).status, "stale");   // the anchor itself says 0135
+});
+test("a failed read-only run (verify, preflight) after the anchor does not make the stage unknown", () => {
+  assert.equal(derive(rec("0135", 341), [A135, run(346, "Staging database: verify", "failure")]).status, "consistent");
+});
+test("incomplete history: the anchor is older than the runs read (paging) → unknown", () => {
+  const r = derive(rec("0135", 10), [A135]);
+  assert.equal(r.status, "unknown"); assert.match(r.reason, /incomplete history/);
+});
+test("'consistent' always says it is the run history, not a database read", () => {
+  assert.match(derive(rec("0135", 341), [A135]).reason, /run history, not a database read/);
 });
 test("an undo lowers the stage; a later apply raises it again; an undo can anchor", () => {
   assert.equal(derive(rec("0135", 341), [A135, run(346, "Staging database: undo_0099_0101 0135")]).derived, "0134");
-  assert.equal(derive(rec("0135", 341), [A135, run(346, "Staging database: undo_0099_0101 0135"), run(347, "Staging database: apply 0135")]).status, "current");
-  assert.equal(derive(rec("0134", 346), [A135, run(346, "Staging database: undo_0099_0101 0135")]).status, "current");
+  assert.equal(derive(rec("0135", 341), [A135, run(346, "Staging database: undo_0099_0101 0135"), run(347, "Staging database: apply 0135")]).status, "consistent");
+  assert.equal(derive(rec("0134", 346), [A135, run(346, "Staging database: undo_0099_0101 0135")]).status, "consistent");
 });
 test("several numbers in one apply: the highest counts", () => {
-  assert.equal(derive(rec("0117", 101), [run(101, "Staging database: apply 0115 0116 0117")]).status, "current");
+  assert.equal(derive(rec("0117", 101), [run(101, "Staging database: apply 0115 0116 0117")]).status, "consistent");
   assert.equal(derive(rec("0116", 101), [run(101, "Staging database: apply 0115 0116 0117")]).status, "stale");
 });
 test("untitled successful runs after the anchor: cannot tell (warning), never 'current'", () => {

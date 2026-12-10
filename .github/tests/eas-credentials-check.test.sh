@@ -70,7 +70,10 @@ check "malformed profile content refused" "$(run ios staging)" 1
 fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "")]"
 check "profile content missing from EAS refused" "$(run ios staging)" 1
 fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG"),$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG_NOPUSH")]"
-check "one fitting profile among several is enough" "$(run ios staging)" 0
+check "two ad hoc credential sets (one fitting): refused as ambiguous, never 'one of them fits' (review 10 Dec)" "$(run ios staging)" 1
+check "  ...saying which profile the build would use is ambiguous" "$(grep -c 'is ambiguous' "$work/out")" 1
+fixture "[$(cred APP_STORE $FUTURE $FUTURE ACTIVE "$P_STG"),$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG_NOPUSH")]"
+check "staging (internal → ad hoc): a fitting App Store set does not count; the ad hoc one EAS uses lacks Push → refused" "$(run ios staging)" 1
 fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG")]"
 check "required entitlements not computed: refused (never 'nothing required')" "$(ENTF=/nonexistent run ios staging)" 1
 check "staging app name with the live bundle: refused" "$(BUNDLE=$LIVE run ios staging)" 1
