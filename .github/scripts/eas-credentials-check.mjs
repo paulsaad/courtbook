@@ -110,7 +110,7 @@ if (platform === "ios" && appName) {
   // Zero is missing; more than one is ambiguous (which one EAS picks cannot be told from here): both refused.
   const candidates = ios.filter((b) => b.iosDistributionType === distribution);
   if (!candidates.length) { console.log(`::error::No ${distribution} iOS credentials in EAS for ${bundleId}. ${FIX_HINT}`); process.exit(1); }
-  if (candidates.length > 1) { console.log(`::error::${candidates.length} sets of ${distribution} iOS credentials in EAS for ${bundleId}: which profile the build would use is ambiguous. Keep one (eas credentials). Nothing was built.`); process.exit(1); }
+  if (candidates.length > 1) { console.log(`::error::${candidates.length} sets of ${distribution} iOS credentials in EAS for ${bundleId}: which profile the build would use is ambiguous. Keep one (expo.dev → the app → Credentials). Nothing was built.`); process.exit(1); }
   let fits = 0;
   for (const b of candidates) {
     const pp = b.provisioningProfile;
