@@ -83,13 +83,12 @@ chk "S10 an app booking paid online (court and fee): paid_length_change; nothing
 
 echo "== a shortening racing a new booking of the time it frees (never an overlap)"
 D=$(day 34); B=$(walkin $D 18:00 20:00); P1=$(price $B $D 18:00 19:00); R=$(q "select gen_random_uuid()")
-( $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$REC';" -c "begin" \
-    -c "select shorten_booking('$B', '$(at $D 18:00)', '$(at $D 19:00)', $P1, '$(at $D 18:00)', '$(at $D 20:00)', '$R')" -c "select pg_sleep(1.5)" -c "commit" > /tmp/short_a.out 2>&1 ) &
-for i in $(seq 1 60); do [ "$(q "select count(*) from pg_stat_activity where query like '%pg_sleep(1.5)%' and state = 'active'")" -ge 1 ] && break; sleep 0.05; done
-second=$(walkin $D 19:00 20:00); wait
-chk "S11 the new booking of 19:00–20:00 waits for the shortening (court lock), then lands; no two live bookings overlap" \
-  "$(echo "$second" | grep -c '^[0-9a-f-]\{36\}$') $(q "select count(*) from bookings a join bookings b on a.court_id = b.court_id and a.id < b.id and a.period && b.period
-       where a.court_id = '$SQ' and a.status in ('confirmed', 'pending') and b.status in ('confirmed', 'pending')")" "1 0"
+J=$(sudo -u postgres env PG_MODULE=${PG_MODULE:-/tmp/pgdeps/node_modules} node supabase/tests/lib/lockstep.mjs $T \
+     $REC "select shorten_booking('$B', '$(at $D 18:00)', '$(at $D 19:00)', $P1, '$(at $D 18:00)', '$(at $D 20:00)', '$R')::text" \
+     $REC "select staff_book('$CED', '$SQ', '$(at $D 19:00)', '$(at $D 20:00)', 'Short test', null)")
+chk "S11 a new booking of 19:00–20:00 sent while the shortening is uncommitted: it waits (court lock), then lands; no overlap" \
+  "$(echo "$J" | python3 -c 'import sys,json; d=json.loads(sys.stdin.read()); print(d["waited"], d["a"]["ok"], d["b"]["ok"])') $(q "select count(*) from bookings a join bookings b on a.court_id = b.court_id and a.id < b.id and a.period && b.period
+       where a.court_id = '$SQ' and a.status in ('confirmed', 'pending') and b.status in ('confirmed', 'pending')")" "True True True 0"
 D=$(day 35); B=$(walkin $D 18:00 20:00)
 chk "S11b the other order: booking the time before it is freed: slot_taken" "$(walkin $D 19:00 20:00)" "ERR slot_taken"
 
