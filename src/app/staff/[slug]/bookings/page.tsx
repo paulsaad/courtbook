@@ -1,5 +1,6 @@
 import Link from "next/link";
 import PortalShell, { Card, Empty, Problem } from "@/components/club/PortalShell";
+import { findSearchable } from "@/lib/club/findQuery";
 import { money, portalContext } from "@/lib/club/portal";
 import { bookingDate, dayBounds, hhmm, nextDayStart, prettyDate, shiftDate, todayIn } from "@/lib/time";
 
@@ -9,7 +10,7 @@ type Cancelled = { id: string; court_id: string; guest_name: string | null; star
 
 const STATUS: Record<string, string> = { confirmed: "Confirmed", pending: "Being paid", no_show: "No-show", cancelled: "Cancelled" };
 
-export default async function BookingsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ date?: string; days?: string; status?: string; court?: string; q?: string }> }) {
+export default async function BookingsPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ date?: string; days?: string; status?: string; court?: string; q?: string; all?: string }> }) {
   const { slug } = await params; const sp = await searchParams;
   const { club, clubs, supabase } = await portalContext(slug);
   const from = sp.date && /^\d{4}-\d{2}-\d{2}$/.test(sp.date) ? sp.date : todayIn(club.timezone);
@@ -19,6 +20,9 @@ export default async function BookingsPage({ params, searchParams }: { params: P
   const end = nextDayStart(to, club.timezone).toISOString();
   const status = ["confirmed", "pending", "no_show", "cancelled"].includes(sp.status ?? "") ? sp.status! : "";
   const q = (sp.q ?? "").trim().toLowerCase().slice(0, 60);
+  // R1: Find on every date (the last 93 days and everything ahead), from the database, this club only
+  const searchable = findSearchable(q);
+  if (sp.all === "1" && searchable) return FindEveryDate({ slug, q, from, club, clubs, supabase });
   const [courtsRes, deskRes, cancRes] = await Promise.all([
     supabase.from("courts").select("id, name, sport, sort").eq("club_id", club.club_id).eq("active", true).order("sort"),
     supabase.rpc("desk_bookings", { p_club: club.club_id, p_from: dayStart, p_to: end }),
@@ -61,6 +65,7 @@ export default async function BookingsPage({ params, searchParams }: { params: P
         <label className="text-sm">Court<select name="court" defaultValue={sp.court ?? ""} className="ml-2 h-10 max-w-[12rem] rounded-lg border border-grid bg-white px-2"><option value="">All courts</option>{[...courts].map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
         <label className="text-sm"><span className="sr-only">Name or phone</span><input name="q" defaultValue={q} placeholder="Name or phone" className="h-10 w-44 rounded-lg border border-grid px-2" /></label>
         <button className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">Apply</button>
+        {searchable && <Link href={`/staff/${slug}/bookings?${new URLSearchParams({ q, all: "1" })}`} className="inline-flex h-10 items-center text-sm font-semibold text-turf underline">Search every date</Link>}
         <span className="ml-auto text-sm text-muted">{rows.length} shown · {counts.confirmed} confirmed of {counts.all}</span>
       </form>
       {rows.length === 0 ? <Empty title="No bookings match">Change the days or filters, or add a walk-in from the calendar.</Empty> : (
@@ -80,6 +85,54 @@ export default async function BookingsPage({ params, searchParams }: { params: P
           </ul>
         </Card>
       )}
+    </PortalShell>
+  );
+}
+
+type Found = { booking_id: string; court_id: string; court_name: string; start_at: string; end_at: string; status: string; source: string;
+  name: string | null; phone: string | null; upcoming: boolean };
+
+/** R1: every booking at this club matching a name or phone, on any date (the last 93 days and everything ahead). */
+type Ctx = Awaited<ReturnType<typeof portalContext>>;
+async function FindEveryDate({ slug, q, from, club, clubs, supabase }: { slug: string; q: string; from: string } & Pick<Ctx, "club" | "clubs" | "supabase">) {
+  const { data, error } = await supabase.rpc("club_find_bookings", { p_club: club.club_id, p_search: q, p_limit: 50 });
+  const title = "Bookings";
+  if (error) return <PortalShell club={club} clubs={clubs} active="bookings" title={title}><Problem what="the search" /></PortalShell>;
+  const rows = (data ?? []) as Found[];
+  const ahead = rows.filter((r) => r.upcoming), past = rows.filter((r) => !r.upcoming);
+  const list = (items: Found[], label: string) => items.length > 0 && (
+    <section aria-label={label} className="mb-4">
+      <h2 className="mb-2 text-sm font-semibold text-muted">{label}</h2>
+      <Card>
+        <ul className="divide-y divide-grid">
+          {items.map((r) => {
+            const day = bookingDate(r.start_at, club.timezone);
+            return (
+              <li key={r.booking_id} className="grid gap-1 py-2.5 text-sm sm:grid-cols-[12rem_10rem_1fr_auto] sm:items-center sm:gap-3">
+                <span className="tabular-nums">{prettyDate(day)} · {hhmm(r.start_at, club.timezone)}–{hhmm(r.end_at, club.timezone)}</span>
+                <span className="truncate font-medium" title={r.court_name}>{r.court_name}</span>
+                <span className="min-w-0 truncate">{r.name ?? "Player"}{r.phone && <span className="text-muted"> · {r.phone}</span>}<span className="ml-2 text-xs text-muted">{r.source === "staff" ? "walk-in" : "app"}</span></span>
+                <span className="flex items-center gap-2 justify-self-start sm:justify-self-end">
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${r.status === "cancelled" ? "bg-cedar-soft text-cedar" : r.status === "pending" ? "bg-draft-soft text-draft" : r.status === "no_show" ? "bg-sand-soft text-sand-deep" : "bg-turf-soft text-turf"}`}>{STATUS[r.status] ?? r.status}</span>
+                  <Link href={`/staff/${slug}?date=${day}`} className="inline-flex min-h-11 items-center font-semibold text-turf underline">Open day</Link>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+    </section>
+  );
+  return (
+    <PortalShell club={club} clubs={clubs} active="bookings" title={title} subtitle={`Every date: "${q}"`}
+      actions={<Link href={`/staff/${slug}/bookings?${new URLSearchParams({ date: from, q })}`} className="inline-flex min-h-11 items-center rounded-xl border border-grid bg-white px-3 text-sm font-semibold">Back to one day</Link>}>
+      <form className="mb-4 flex flex-wrap items-end gap-2" aria-label="Search every date">
+        <input type="hidden" name="all" value="1" />
+        <label className="text-sm"><span className="sr-only">Name or phone</span><input name="q" defaultValue={q} placeholder="Name or phone" className="h-10 w-56 rounded-lg border border-grid px-2" /></label>
+        <button className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">Search</button>
+        <span className="ml-auto text-sm text-muted" aria-live="polite">{rows.length === 50 ? "The first 50 shown; add more of the name or phone" : `${rows.length} found`} · the last 93 days and everything ahead</span>
+      </form>
+      {rows.length === 0 ? <Empty title="No booking matches">Nothing in the last 93 days or ahead for this name or phone.</Empty> : <>{list(ahead, "Upcoming")}{list(past, "Earlier")}</>}
     </PortalShell>
   );
 }

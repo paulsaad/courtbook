@@ -67,6 +67,20 @@ expect "E6 customers: the player (1 played, 1 cancelled, 1 no-show) and two walk
   "$(as $REC "select string_agg(kind || ':' || name || ':' || bookings || '/' || cancelled || '/' || no_shows, ' ' order by name) from club_customers('$X')")" "walk_in:Guest One:1/0/0 walk_in:Guest Two:1/0/0 player:Lara Player:1/1/1"
 expect "E7 customer search by phone digits finds the player" "$(as $REC "select count(*) from club_customers('$X', '0100006')")" "1"
 
+echo "== R1: Find on every date (draft 0142 club_find_bookings)"
+q "insert into bookings (id, club_id, court_id, guest_name, guest_phone, start_at, end_at, status, source, created_by, price_usd, fee_usd) values
+   ('eeeeeeee-0000-4000-8000-0000000000f1', '$X', '$XA', 'Guest One', '+961 70 555 123', ((($D + 5) + time '09:00') at time zone 'Asia/Beirut'), ((($D + 5) + time '10:00') at time zone 'Asia/Beirut'), 'confirmed', 'staff', '$REC', 10, 0),
+   ('eeeeeeee-0000-4000-8000-0000000000f2', '$X', '$XA', 'Guest One', null, ((($D - 100) + time '09:00') at time zone 'Asia/Beirut'), ((($D - 100) + time '10:00') at time zone 'Asia/Beirut'), 'confirmed', 'staff', '$REC', 10, 0),
+   ('eeeeeeee-0000-4000-8000-0000000000f3', '$CED', (select id from courts where club_id = '$CED' order by sort limit 1), 'Guest One', '+961 70 555 123', ((($D + 6) + time '09:00') at time zone 'Asia/Beirut'), ((($D + 6) + time '10:00') at time zone 'Asia/Beirut'), 'confirmed', 'staff', '$REC', 10, 0)" >/dev/null
+expect "F1 a name on every date: the upcoming one first, then the past; not 100 days ago; not another club's" \
+  "$(as $REC "select string_agg(right(booking_id::text, 2) || ':' || upcoming, ' ' order by ord) from (select *, row_number() over () ord from club_find_bookings('$X', 'guest one')) t")" "f1:true 01:false"
+expect "F2 phone digits (3+), whatever the spacing: the walk-in's phone and the player's profile phone (a cancelled booking included)" \
+  "$(as $REC "select count(*) from club_find_bookings('$X', '555123')") $(as $REC "select string_agg(status, ',' order by status) from club_find_bookings('$X', '0100006')")" "1 cancelled,no_show"
+expect "F3 too short (1 letter, 2 digits): refused, nothing read" "$(as $REC "select count(*) from club_find_bookings('$X', 'g')") $(as $REC "select count(*) from club_find_bookings('$X', '55')")" "ERR search_too_short ERR search_too_short"
+expect "F4 % and _ are letters, not patterns" "$(as $REC "select count(*) from club_find_bookings('$X', '%%')") $(as $REC "select count(*) from club_find_bookings('$X', 'Guest_One')")" "0 0"
+expect "F5 a player, another club's staff and anon cannot search this club" \
+  "$(as $PLY "select count(*) from club_find_bookings('$X', 'guest')") $(as $MAN "select count(*) from club_find_bookings('$X', 'guest')") $(anon "select count(*) from club_find_bookings('$X', 'guest')")" "ERR forbidden ERR forbidden ERR permission denied for function club_find_bookings"
+
 echo "== money recorded at the desk (draft 0141): idempotent, never more than owed, never another club's"
 RQ=aaaaaaaa-0000-4000-8000-0000000000e1
 expect "M1 the receptionist records \$20 by card for Guest One's played booking" "$(as $REC "select outstanding_cents || '/' || replayed from record_reception_payment('eeeeeeee-0000-4000-8000-000000000001', 2000, 'card', '$RQ', 2000, 0)")" "0/false"

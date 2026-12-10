@@ -177,10 +177,41 @@ try {
     await v.ctx.close();
   }
 
+  // ---- R1 (S1): Find on every date. A customer booked "some day": the desk's Find (this day only) offers every date
+  { sql(`insert into bookings (id, club_id, court_id, guest_name, guest_phone, start_at, end_at, status, source, created_by, price_usd, fee_usd)
+         select v.id::uuid, k.club_id, k.id, 'Zz Findme Karam', '+961 71 444 909', v.st, v.st + interval '1 hour', 'confirmed', 'staff', '${U.reception}', 30, 0
+           from (select id, club_id from courts where club_id = (select id from clubs where slug = 'cedars') order by sort limit 1) k,
+                (values ('f1d00000-0000-4000-8000-000000000001', (((now() at time zone 'Asia/Beirut')::date + 9) + time '07:00') at time zone 'Asia/Beirut'),
+                        ('f1d00000-0000-4000-8000-000000000002', (((now() at time zone 'Asia/Beirut')::date - 40) + time '07:00') at time zone 'Asia/Beirut')) v(id, st)`);
+    const { ctx, page } = await as("reception", 1440, 900); await go(page, "/staff/cedars");
+    await page.getByRole("searchbox", { name: /Find a booking/ }).fill("findme");
+    const link = page.getByRole("link", { name: /Search every date for “findme”/ });
+    ok("F1 the day's Find offers every date when nothing on this day matches", (await link.count()) === 1 && (await page.locator("text=No booking on this day matches.").count()) === 1);
+    await link.click(); await page.waitForURL(/all=1/); await page.waitForLoadState("networkidle");
+    const up = await page.getByRole("region", { name: "Upcoming" }).innerText().catch(() => "");
+    const past = await page.getByRole("region", { name: "Earlier" }).innerText().catch(() => "");
+    ok("F2 every date: the booking 9 days ahead under Upcoming and the one 40 days back under Earlier, with name and phone",
+       /Zz Findme Karam/.test(up) && /\+961 71 444 909/.test(up) && /Zz Findme Karam/.test(past), `${up.slice(0, 120)} || ${past.slice(0, 120)}`);
+    await shot(page, "desktop-find-every-date");
+    await page.getByRole("region", { name: "Upcoming" }).getByRole("link", { name: "Open day" }).first().click();
+    const want = sql(`select ((now() at time zone 'Asia/Beirut')::date + 9)::text`);
+    await page.waitForURL(new RegExp(`/staff/cedars\\?date=${want}`), { timeout: 15000 }).catch(() => {});
+    ok("F3 Open day goes to that day's calendar", page.url().includes(`date=${want}`), page.url());
+    await go(page, "/staff/cedars/bookings?q=444909&all=1");
+    ok("F4 phone digits find the same two", (await page.locator("text=Zz Findme Karam").count()) === 2);
+    await go(page, "/staff/cedars/bookings?q=44&all=1");
+    ok("F5 two digits are not a search: the one-day list, no error", page.url().includes("all=1") && !(await page.locator("text=Couldn't load").count()) && (await page.getByRole("form", { name: "Filters" }).count()) === 1);
+    await ctx.close();
+    const t = await as("reception", 1440, 900); await go(t.page, "/staff/tripoli-tennis/bookings?q=findme&all=1");
+    ok("F6 another club's desk finds nothing of Cedars' (the member of Tripoli is not Cedars' receptionist)", (await t.page.locator("text=Zz Findme Karam").count()) === 0);
+    await t.ctx.close();
+    sql(`delete from bookings where id in ('f1d00000-0000-4000-8000-000000000001', 'f1d00000-0000-4000-8000-000000000002')`);
+  }
+
   // ---- accessibility of the pages changed on 10 Dec (axe, WCAG 2.1 A/AA; critical and serious fail, as web_e2e WS11)
   { const AXE = fs.readFileSync(`${process.env.PW_MODULE}/axe-core/axe.min.js`, "utf8");
     for (const [who, w, h, p, open] of [[null, 390, 844, "/club/cedars"], [null, 834, 1112, "/club/cedars"], [null, 1440, 900, "/club/cedars"],
-                                        ["reception", 390, 844, "/staff/cedars", true], ["reception", 1440, 900, "/staff/cedars"], ["owner", 390, 844, "/staff/cedars/money"]]) {
+                                        ["reception", 390, 844, "/staff/cedars", true], ["reception", 1440, 900, "/staff/cedars"], ["owner", 390, 844, "/staff/cedars/money"], ["reception", 390, 844, "/staff/cedars/bookings?q=walk&all=1"]]) {
       const { ctx, page } = await as(who, w, h); await go(page, p); await page.waitForTimeout(300);
       if (open) await page.locator('header nav[aria-label="Club sections"] summary').click();
       await page.addScriptTag({ content: AXE });

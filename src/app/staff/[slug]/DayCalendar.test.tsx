@@ -1216,6 +1216,21 @@ describe("Phase I-2b: find a booking on this day", () => {
     expect((box as HTMLInputElement).value).toBe("");
   });
 
+  it("R1 (0.9.0 workspace): offers the same name or phone on every date, only in the workspace and only for a usable search", async () => {
+    view({ date: DAY, bookings: rows, inWorkspace: true });
+    const box = screen.getByRole("searchbox", { name: /Find a booking/ });
+    fireEvent.change(box, { target: { value: "r" } });                      // too short: no link
+    expect(screen.queryByRole("link", { name: /Search every date/ })).toBeNull();
+    fireEvent.change(box, { target: { value: " zz nobody " } });
+    const link = screen.getByRole("link", { name: /Search every date for “zz nobody”/ });
+    expect(link.getAttribute("href")).toBe(`/staff/${club.slug}/bookings?q=zz+nobody&all=1`);
+    expect(screen.getByText("No booking on this day matches.")).toBeDefined();
+    cleanup();
+    view({ date: DAY, bookings: rows });                                    // the 0.8.0 calendar: no link
+    fireEvent.change(screen.getByRole("searchbox", { name: /Find a booking/ }), { target: { value: "zz nobody" } });
+    expect(screen.queryByRole("link", { name: /Search every date/ })).toBeNull();
+  });
+
   it("is not offered on phones, in Now or in Week", async () => {
     desktop(false);
     view({ date: DAY, bookings: rows });

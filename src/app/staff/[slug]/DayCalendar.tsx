@@ -1,5 +1,6 @@
 "use client";
 
+import { findSearchable } from "@/lib/club/findQuery";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -852,6 +853,7 @@ export default function DayCalendar({ club, courts: allCourts, bookings: initial
             {(view === "grid" || view === "list") && (
               <FindBooking
                 inputRef={searchRef} value={find} onChange={setFind} results={found} courtName={courtName} tz={club.timezone}
+                everyDateHref={inWorkspace ? (q) => `/staff/${club.slug}/bookings?${new URLSearchParams({ q, all: "1" })}` : undefined}
                 onOpen={(b) => { if (openSheet({ kind: "booking", booking: b })) returnTo.current = { kind: "search" }; }}
               />
             )}
@@ -1306,10 +1308,12 @@ function closeMinutes(club: Club) {
 
 /** Find a booking on this day (desktop): name or phone, among the bookings already on screen. ↓ moves into the
  *  results, ↑/↓ between them, Enter or a click opens one, Esc clears. Enter in the box itself does nothing. */
-function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen }: {
+function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen, everyDateHref }: {
   inputRef: React.RefObject<HTMLInputElement | null>;
   value: string; onChange: (v: string) => void; results: Booking[];
   courtName: (id: string | null) => string; tz: string; onOpen: (b: Booking) => void;
+  /** R1 (0.9.0 workspace): the same name or phone on every date, from the database */
+  everyDateHref?: (q: string) => string;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
   const items = () => Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
@@ -1345,6 +1349,9 @@ function FindBooking({ inputRef, value, onChange, results, courtName, tz, onOpen
               </button>
             </li>
           ))}
+          {everyDateHref && findSearchable(value) && (
+            <li><Link href={everyDateHref(value.trim())} className="block px-3 py-2 font-semibold text-turf underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-turf">Search every date for “{value.trim()}”</Link></li>
+          )}
         </ul>
       )}
     </div>
