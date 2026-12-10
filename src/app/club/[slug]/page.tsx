@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { formatInTimeZone } from "date-fns-tz";
 import { createClient } from "@/lib/supabase/server";
-import { dayBounds, shiftDate, todayIn } from "@/lib/time";
+import { dayBounds, nowMs, shiftDate, todayIn } from "@/lib/time";
 import { loadClubHead } from "@/lib/clubHead";
 import { loaded } from "@/lib/load";
 import { clubReturnPath, playerGatePath } from "@/lib/playerGate";
@@ -63,7 +63,7 @@ export default async function ClubPage({ params, searchParams }: { params: Promi
   const slotRows = slotsToday.error || slotsTomorrow.error ? null
     : ([...(slotsToday.data ?? []), ...(slotsTomorrow.data ?? [])] as { court_id: string; start_at: string; free_minutes: number }[]);
   const next = slotRows === null ? null : slotRows
-    .filter((x) => x.free_minutes >= club.min_booking_minutes && Date.parse(x.start_at) > Date.now() + 15 * 60_000 && courtName.has(x.court_id))
+    .filter((x) => x.free_minutes >= club.min_booking_minutes && Date.parse(x.start_at) > nowMs() + 15 * 60_000 && courtName.has(x.court_id))
     .sort((a, b) => Date.parse(a.start_at) - Date.parse(b.start_at))
     .filter((x, i, all) => all.findIndex((y) => y.start_at === x.start_at) === i)        // one court per time
     .slice(0, 8).map((x) => ({ court_id: x.court_id, court: courtName.get(x.court_id)!, start_at: x.start_at }));
