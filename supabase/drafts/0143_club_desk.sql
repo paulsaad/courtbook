@@ -94,6 +94,50 @@ begin
   if v <> 'ok' then raise exception '%', v; end if;
 end $function$;
 
+-- WS4 H1 (10 Dec night, hours_races.sh): a change of hours and the hours check of a write must not interleave. Before
+-- this, club_set_hours held the club row FOR UPDATE, but the desk's writes (staff_book, staff_book_req, moves,
+-- staff_block, staff_block_series) checked the hours BEFORE touching the club row: with the closure uncommitted they
+-- passed the check against the old hours, waited at the insert (foreign key), and landed inside the newly closed time,
+-- never counted in p_ack_bookings. Moves did not even wait (an update keeps club_id). The player path (hold_slot_core)
+-- was already right: it holds the club row FOR SHARE first.
+-- The fix: every hours check that guards a write holds the club row FOR SHARE first, then reads the hours afresh.
+-- * bookings: the slot trigger (every insert, and every move: update of court, start or end) — one place for all paths
+-- * blocks: assert_valid_block (staff_block and the direct-write rules), now VOLATILE so its reads follow the lock
+-- * staff_block_series: the club row before the court locks (below)
+-- Lock order: club → court → booking (0054), or court → club where the club row was already reached by the foreign key
+-- at the insert; no function that holds the club row FOR UPDATE / NO KEY UPDATE then waits for a court or a booking
+-- (checked on club090: club_set_hours, set_club_* , update_club_settings, record_club_payout, price_rules_no_overlap,
+-- the gallery functions), so the extra SHARE lock adds no cycle. The lock is taken through a definer helper: the
+-- trigger also runs where current_user has no UPDATE right on clubs.
+create or replace function lock_club_hours_share(p_club uuid) returns void
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  perform 1 from clubs where id = p_club for share;
+end $$;
+revoke all on function lock_club_hours_share(uuid) from public, anon, authenticated;
+
+create or replace function bookings_validate_slot() returns trigger language plpgsql as $$
+begin
+  if new.court_id is not null and new.status in ('confirmed', 'pending') then
+    perform lock_club_hours_share(new.club_id);                                   -- WS4 H1: wait for a change of hours
+    perform assert_valid_court_slot(new.club_id, new.court_id, new.start_at, new.end_at);   -- then read them afresh
+  end if;
+  return new;
+end $$;
+
+CREATE OR REPLACE FUNCTION public.assert_valid_block(p_club uuid, p_court uuid, p_start timestamp with time zone, p_end timestamp with time zone)
+ RETURNS void LANGUAGE plpgsql VOLATILE SET search_path TO 'public'
+AS $function$
+begin
+  if p_start is null or p_end is null or p_start >= p_end then raise exception 'bad_duration'; end if;
+  perform lock_club_hours_share(p_club);                                        -- WS4 H1 (VOLATILE: the reads below follow it)
+  if not exists (select 1 from courts where id = p_court and club_id = p_club and active) then
+    raise exception 'court_not_found';
+  end if;
+  if p_end <= now() then raise exception 'slot_in_past'; end if;          -- started-and-ongoing is allowed
+  perform assert_valid_court_slot(p_club, p_court, p_start, p_end);        -- grid, whole slots, hours, club time zone
+end $function$;
+
 -- reads. Anyone who can see the club (players included: availability) reads its hours for up to 62 days at a time.
 create or replace function club_hours_on(p_club uuid, p_from date, p_to date)
 returns table (on_date date, open_min int, close_min int, source text, note text)
@@ -266,6 +310,7 @@ begin
   if nullif(btrim(p_reason), '') is null then raise exception 'reason_required'; end if;
   s_min := hhmm_minutes(p_start, false); e_min := hhmm_minutes(p_end, true);
   if s_min >= e_min then raise exception 'bad_series'; end if;
+  perform lock_club_hours_share(p_club);                                     -- WS4 H1: club, then courts; hours read afresh
   perform lock_courts(array(select distinct unnest(p_courts) order by 1));   -- the court locks, in order, as for bookings
   create temp table if not exists series_rows (on_date date, court_id uuid, start_at timestamptz, end_at timestamptz, outcome text, booking_id uuid) on commit drop;
   truncate series_rows;
