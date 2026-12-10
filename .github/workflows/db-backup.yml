@@ -204,41 +204,16 @@ jobs:
       - name: Compare the restored copy with the source
         run: |
           psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -v ON_ERROR_STOP=1 -f .github/scripts/db-snapshot.sql > /tmp/restored.txt
-          # tables that change on their own while the dump runs (sign-in sessions, audit log) are reported, not failed
-          volatile='^rows auth\.(sessions|refresh_tokens|audit_log_entries|flow_state|one_time_tokens|mfa_amr_claims|mfa_challenges)\|'
-          echo "| check | source | restored |" >> "$GITHUB_STEP_SUMMARY"; echo "| --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
-          fails=0
-          export LC_ALL=C
-          join -t'|' -a1 -a2 -e MISSING -o 0,1.2,2.2 <(sort -t'|' -k1,1 /tmp/source.txt) <(sort -t'|' -k1,1 /tmp/restored.txt) > /tmp/compare.txt
-          while IFS='|' read -r k a b; do
-            mark=ok
-            if [ "$a" != "$b" ]; then
-              if [ "$k" = "other server major version" ] && [ "$b" -ge "$a" ] 2>/dev/null; then mark="newer Postgres on the restore side ($b ≥ $a)"
-              elif echo "$k|" | grep -qE "$volatile" && [ "$a" != MISSING ] && [ "$b" != MISSING ]; then mark="changed during the dump (sign-in data)"
-              elif [ "$a" = MISSING ] && [ "$b" = 0 ] && [ "${k#rows }" != "$k" ]; then mark="empty table that only the newer local platform has"
-              else mark=DIFFERENT; fails=$((fails+1)); fi
-            fi
-            echo "| $k | $a | $b |" >> "$GITHUB_STEP_SUMMARY"
-            [ "$mark" = ok ] || echo "$mark: $k source=$a restored=$b"
-          done < /tmp/compare.txt
-          # WS9 (10 Dec night): never verified vacuously. Two snapshots that are empty, or cut short the same way, compare
-          # "equal" line by line, so the lines that make a verification meaningful must be present, with a value, on
-          # BOTH sides (the snapshot script always writes them on a working database).
-          for k in "rows public.bookings" "data public.bookings" "rows public.payments" "data public.payments" "rows auth.users" \
-                   "data auth.users (account columns)" "schema columns (public)" "schema constraints (public)" \
-                   "security policies (public, storage)" "security function code, definer, search_path" \
-                   "security table grants (anon, authenticated, service_role)" "other server major version"; do
-            v=$(awk -F'|' -v k="$k" '$1 == k { print $2 "|" $3 }' /tmp/compare.txt)
-            case "$v" in ""|MISSING\|*|*\|MISSING|\|*|*\|) echo "REQUIRED LINE MISSING: $k (source|restored = ${v:-absent on both})"; fails=$((fails+1));; esac
-          done
-          echo "$(wc -l < /tmp/compare.txt) checks compared, $fails different"
-          if [ "$fails" != 0 ]; then
+          # #411 review (10 Dec night): snapshot-compare.py proves BOTH snapshots complete by their own inventory (tables,
+          # public hashes, lines, a hash of every key), well formed (no key twice, counts are numbers, hashes are hashes),
+          # from DIFFERENT databases, the source read only at the backup's exported snapshot; then every line equal. No
+          # sign-in tolerance any more: F-BK1 reads the dump and the source counts at one snapshot.
+          if ! python3 -I .github/scripts/snapshot-compare.py /tmp/source.txt /tmp/restored.txt "$GITHUB_STEP_SUMMARY"; then
             psql "postgresql://postgres:postgres@127.0.0.1:54322/postgres" -X -v ON_ERROR_STOP=1 -f .github/scripts/db-security-detail.sql > /tmp/restored-security.txt
             echo "Security items only on the source (<) or only on the restored copy (>):"
             diff <(sort /tmp/source-security.txt) <(sort /tmp/restored-security.txt) | grep '^[<>]' | head -80 || true
-            echo "::error::The restored copy differs from the source. The backup is NOT kept."; exit 1
+            echo "::error::The restored copy differs from the source, or a snapshot is incomplete. The backup is NOT kept."; exit 1
           fi
-          echo "RESTORE VERIFIED: every row count, data hash (public tables, accounts, storage records), security setting and schema fingerprint matches"
 
       - name: Encrypt and keep (only after a verified restore)
         env:
