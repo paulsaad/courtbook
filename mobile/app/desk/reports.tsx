@@ -1,91 +1,131 @@
-import { ScrollView, View } from "react-native";
+import { useState } from "react";
+import { RefreshControl, ScrollView, View } from "react-native";
 import { requireClub } from "../../components/desk/RequireClub";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "../../components/Text";
+import { Chip } from "../../components/Chip";
 import { Loading } from "../../components/StateView";
 import { Card, NotYet, SampleBanner, SectionTitle, Stat, usd } from "../../components/desk/ui";
 import { deskKey, useDesk } from "../../lib/desk/context";
 import { offers } from "../../lib/desk/access";
 import { addDays, dayKey } from "../../lib/desk/format";
-import type { Figure } from "../../lib/desk/types";
+import { usePullRefresh } from "../../lib/pullRefresh";
+import type { PeriodRow, UsageLine } from "../../lib/desk/types";
 import { color, radius, space } from "../../lib/theme";
 
 /**
- * Owner reports (B7): the server's figures only (Main's club_dashboard, 07-ANALYTICS.md). Court revenue (agreed price
- * of played bookings) and money received (the ledger) are separate lines and never merged; a figure the server cannot
- * compute says "Not available" with its reason, never 0. Charts are plain bars with their numbers written next to
- * them, readable on a phone and by a screen reader.
+ * Reports (manager and up), the website's /staff/<slug>/reports on a phone, from Main's two report functions:
+ *  - court use: club_usage_report — totals, by day, court, sport and hour, every minute and ratio the server's;
+ *  - money by club day: club_period_report — one row per day, each column with ONE definition (R3: earned is not
+ *    received, reserved for later is neither). The app never adds the rows together: a period total of money is the
+ *    server's to give (requested from Main), so this screen shows each day's row as it came.
+ * A manager's money window is the server's setting (D-M1, 2 club days in the draft); a refusal there says so.
  */
-const pct = (n: number) => `${n.toFixed(1)}%`;
-const show = (f: Figure, fmt: (n: number) => string) => (f.value === null ? `n/a` : fmt(f.value));
+type Range = "today" | "7" | "30";
+const pct = (r: number | null) => (r === null ? "n/a" : `${Math.round(r * 1000) / 10}%`);
+const hours = (m: number) => `${Math.round(m / 6) / 10} h`;
+
+function Bar({ label, line, a11y }: { label: string; line: UsageLine; a11y: string }) {
+  const w = line.occupancy === null ? 0 : Math.min(100, line.occupancy * 100);
+  return (
+    <View style={{ gap: 4, paddingVertical: space.xs }} accessible accessibilityLabel={a11y}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }}>
+        <Text variant="body" numberOfLines={1} style={{ flex: 1 }}>{label}</Text>
+        <Text variant="strong">{pct(line.occupancy)}</Text>
+      </View>
+      <View style={{ height: 10, backgroundColor: color.ground, borderRadius: radius.pill, overflow: "hidden" }}>
+        <View style={{ width: `${w}%`, height: 10, backgroundColor: w >= 80 ? color.night : color.cedar }} />
+      </View>
+    </View>
+  );
+}
+
+function DayMoney({ r }: { r: PeriodRow }) {
+  const cell = (label: string, cents: number) => (
+    <View style={{ minWidth: 120, flex: 1 }}><Text variant="caption">{label}</Text><Text variant="strong">{usd(cents)}</Text></View>
+  );
+  return (
+    <View style={{ padding: space.md, gap: space.xs, borderBottomWidth: 1, borderBottomColor: color.line }} accessible
+      accessibilityLabel={`${r.day}: earned ${usd(r.earned_cents)}, cash received ${usd(r.cash_received_cents)}, card received ${usd(r.card_received_cents)}, online ${usd(r.online_received_cents)}, still owed ${usd(r.outstanding_cents)}, reserved for later ${usd(r.reserved_future_cents)}${r.waived_cents ? `, waived ${usd(r.waived_cents)}` : ""}, ${r.bookings_played} played`}>
+      <Text variant="strong">{r.day} · {r.bookings_played} played{r.no_shows ? ` · ${r.no_shows} no-show` : ""}{r.cancelled ? ` · ${r.cancelled} cancelled` : ""}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+        {cell("Earned", r.earned_cents)}
+        {cell("Cash received", r.cash_received_cents)}
+        {cell("Card received", r.card_received_cents)}
+        {cell("Still owed", r.outstanding_cents)}
+        {r.online_received_cents ? cell("Paid online", r.online_received_cents) : null}
+        {r.reserved_future_cents ? cell("Reserved, not played", r.reserved_future_cents) : null}
+        {r.waived_cents ? cell("Waived", r.waived_cents) : null}
+        {r.refunds_at_club_cents ? cell("Refunded at the club", r.refunds_at_club_cents) : null}
+        {r.adjustments_cents ? cell("Adjustments", r.adjustments_cents) : null}
+      </View>
+    </View>
+  );
+}
 
 function Reports() {
   const d = useDesk();
   const club = d.club!;
-  const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
-  const tz = info.data?.kind === "ok" ? info.data.value.club.timezone : "Asia/Beirut";
+  const tz = club.timezone;
   const today = dayKey(new Date(), tz);
-  const q = useQuery({ queryKey: deskKey(d, "dashboard", today), enabled: offers(club.rank, "reports"), queryFn: () => d.source.dashboard(club.club_id, addDays(today, -6), today) });
-  if (!offers(club.rank, "reports")) return <View style={{ padding: space.lg }}><Text>Reports are for the club's owner.</Text></View>;
-  if (q.isLoading) return <Loading label="Reading the reports" />;
-  if (q.data?.kind === "unavailable") return <View style={{ padding: space.lg }}><NotYet title="Reports not available yet" body="Reports come from the server's club report (Main's club_dashboard), not deployed. Nothing is estimated on the phone." /></View>;
-  if (q.data?.kind !== "ok") return <View style={{ padding: space.lg }}><NotYet title="Couldn't read the reports" body="Check the connection and try again." /></View>;
-  const r = q.data.value;
-  const maxRev = Math.max(1, ...r.by_court.map((c) => c.revenue_cents.value ?? 0));
+  const [range, setRange] = useState<Range>("7");
+  const from = range === "today" ? today : addDays(today, range === "7" ? -6 : -29);
+  const allowed = offers(club.rank, "reports");
+  const usage = useQuery({ queryKey: deskKey(d, "usage", from, today), enabled: allowed, queryFn: () => d.source.usage(club.club_id, from, today) });
+  // managers: the server allows only its recent club days; asking for more would be refused, so ask for what it allows
+  const moneyFrom = club.rank === "owner" ? from : (range === "today" ? today : addDays(today, -1));
+  const money = useQuery({ queryKey: deskKey(d, "period", moneyFrom, today), enabled: allowed && offers(club.rank, "money_reports"), queryFn: () => d.source.period(club.club_id, moneyFrom, today) });
+  const pull = usePullRefresh(() => [usage.refetch(), money.refetch()]);
+  if (!allowed) return <View style={{ padding: space.lg }}><Text>Reports are for the club's managers and owner.</Text></View>;
+  const u = usage.data?.kind === "ok" ? usage.data.value : null;
   return (
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-reports">
+    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-reports" refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
-      <Text variant="heading">{r.period.label}</Text>
-      <Text variant="caption">Club days {r.period.from} to {r.period.to}, {tz}. Figures from the server.</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-        <Stat label="Court revenue (played, agreed price)" figure={r.revenue_cents} format={usd} />
-        <Stat label="Money received (recorded)" figure={r.received_cents} format={usd} />
-        <Stat label="Not yet received" figure={r.outstanding_cents} format={usd} />
-        <Stat label="Occupancy (played)" figure={r.occupancy_pct} format={pct} />
-        <Stat label="Bookings" figure={r.bookings} />
-        <Stat label="Cancellations" figure={r.cancellations} />
+      <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup">
+        <Chip label="Today" selected={range === "today"} onPress={() => setRange("today")} role="radio" />
+        <Chip label="Last 7 days" selected={range === "7"} onPress={() => setRange("7")} role="radio" />
+        <Chip label="Last 30 days" selected={range === "30"} onPress={() => setRange("30")} role="radio" />
       </View>
-      <Text variant="caption">Revenue is earned on the day played. Money received is what the desk recorded; it is never worked out from bookings.</Text>
+      <Text variant="caption">Club days {from} to {today} ({tz}). Every figure is the server's.</Text>
 
-      <SectionTitle>By court</SectionTitle>
-      <Card style={{ padding: 0 }}>
-        {r.by_court.length === 0 ? <View style={{ padding: space.lg }}><Text variant="secondary">No courts yet.</Text></View> : r.by_court.map((c, i, a) => (
-          <View key={c.court_id} style={{ padding: space.md, gap: 4, borderBottomWidth: i < a.length - 1 ? 1 : 0, borderBottomColor: color.line }} accessible
-            accessibilityLabel={c.occupancy_pct.value === null ? `${c.name}: not available, ${(c.occupancy_pct as { reason: string }).reason}` :
-              `${c.name}: occupancy ${pct(c.occupancy_pct.value)}, revenue ${show(c.revenue_cents, usd)}, ${show(c.per_played_hour_cents, usd)} per played hour, ${show(c.played_h, String)} hours played of ${show(c.open_h, String)} open, ${show(c.blocked_h, String)} closed`}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text variant="strong">{c.name}</Text>
-              <Text variant="strong">{c.occupancy_pct.value === null ? "Not available" : pct(c.occupancy_pct.value)}</Text>
-            </View>
-            {c.occupancy_pct.value === null ? <Text variant="caption">{(c.occupancy_pct as { reason: string }).reason}</Text> : <>
-              <View style={{ height: 10, backgroundColor: color.ground, borderRadius: radius.pill, overflow: "hidden" }}>
-                <View style={{ width: `${Math.min(100, c.occupancy_pct.value)}%`, height: 10, backgroundColor: color.cedar }} />
-              </View>
-              <Text variant="caption">{show(c.played_h, String)} h played of {show(c.open_h, String)} h open ({show(c.blocked_h, String)} h closed) · no-shows {show(c.no_show_h, String)} h</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm }}>
-                <View style={{ height: 8, width: `${Math.round(((c.revenue_cents.value ?? 0) / maxRev) * 60)}%`, backgroundColor: color.night, borderRadius: radius.pill }} />
-                <Text variant="caption">{show(c.revenue_cents, usd)} · {show(c.per_played_hour_cents, usd)}/h</Text>
-              </View>
-            </>}
+      <SectionTitle>Court use</SectionTitle>
+      {usage.isLoading ? <Loading label="Reading the report" /> : usage.data?.kind === "unavailable" ? (
+        <NotYet title="Court use not available on this server" body="It comes from Main's club_usage_report (draft 0142), not deployed here." />
+      ) : !u ? <NotYet title="Couldn't read court use" body="Pull down to try again." /> : (
+        <>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+            <Stat label="Court time booked" figure={u.totals.occupancy === null ? { value: null, reason: "no court was open" } : { value: u.totals.occupancy }} format={(r) => pct(r)}
+              note={`${hours(u.totals.booked_min)} of ${hours(u.totals.available_min)} open`} />
+            <Stat label="Bookings" figure={{ value: u.totals.bookings }} note={`${u.totals.walk_ins} walk-in · ${u.totals.app} app`} />
+            <Stat label="Cancelled" figure={{ value: u.totals.cancelled }} />
+            <Stat label="No-shows" figure={{ value: u.totals.no_shows }} note={u.totals.closed_min ? `closures took ${hours(u.totals.closed_min)}` : undefined} />
           </View>
-        ))}
-      </Card>
+          {u.courts.length ? <><SectionTitle>By court</SectionTitle><Card>
+            {u.courts.map((c) => <Bar key={c.court_id} label={`${c.name} · ${c.bookings} bookings`} line={c} a11y={`${c.name}: ${pct(c.occupancy)} booked, ${hours(c.booked_min)} of ${hours(c.available_min)}, ${c.bookings} bookings`} />)}
+          </Card></> : null}
+          {u.sports.length > 1 ? <><SectionTitle>By sport</SectionTitle><Card>
+            {u.sports.map((s) => <Bar key={s.sport} label={`${s.sport} · ${s.bookings} bookings`} line={s} a11y={`${s.sport}: ${pct(s.occupancy)} booked, ${s.bookings} bookings`} />)}
+          </Card></> : null}
+          {u.hours.length ? <><SectionTitle>Busiest hours</SectionTitle><Card>
+            {u.hours.map((h) => <Bar key={h.hour} label={`${String(h.hour).padStart(2, "0")}:00`} line={h} a11y={`${h.hour}:00, ${pct(h.occupancy)} booked`} />)}
+          </Card></> : null}
+        </>
+      )}
 
-      {r.by_sport.length ? <><SectionTitle>By sport</SectionTitle>
-        <Card>{r.by_sport.map((s) => <Text key={s.sport} variant="body">{s.sport}: {s.played_h} h played · {usd(s.revenue_cents)}</Text>)}</Card></> : null}
-
-      {r.by_hour.length ? <><SectionTitle>Busiest hours (played occupancy)</SectionTitle>
-        <Card>
-          {r.by_hour.map((h) => (
-            <View key={h.hour} style={{ flexDirection: "row", alignItems: "center", gap: space.sm }} accessible accessibilityLabel={`${h.hour}:00, ${h.occupancy_pct}%`}>
-              <Text variant="caption" style={{ width: 44 }}>{String(h.hour).padStart(2, "0")}:00</Text>
-              <View style={{ flex: 1, height: 12, backgroundColor: color.ground, borderRadius: radius.pill, overflow: "hidden" }}>
-                <View style={{ width: `${h.occupancy_pct}%`, height: 12, backgroundColor: h.occupancy_pct >= 80 ? color.night : color.cedar }} />
-              </View>
-              <Text variant="caption" style={{ width: 40, textAlign: "right" }}>{h.occupancy_pct}%</Text>
-            </View>
-          ))}
-        </Card></> : null}
+      {offers(club.rank, "money_reports") ? (
+        <>
+          <SectionTitle>Money by day</SectionTitle>
+          <Text variant="caption">Earned is the court price of what was played (or owed by a no-show or late cancellation). Received is what the desk recorded, or paid online. They are different things and are never merged. Each day stands alone; totals over several days come from the server only.</Text>
+          {club.rank !== "owner" ? <Text variant="caption">Managers see money for the club's last two days; owners see the full range.</Text> : null}
+          {money.isLoading ? <Loading /> : money.data?.kind === "unavailable" ? (
+            <NotYet title="Money report not available on this server" body="It comes from Main's club_period_report (draft 0141), not deployed here." />
+          ) : money.data?.kind === "error" ? (
+            <NotYet title={money.data.message.includes("forbidden") ? "Not available for your responsibility" : "Couldn't read the money report"} body={money.data.message.includes("forbidden") ? "This range of money is for the club's owner." : "Pull down to try again."} />
+          ) : money.data?.kind === "ok" ? (
+            <Card style={{ padding: 0 }}>{[...money.data.value].reverse().map((r) => <DayMoney key={r.day} r={r} />)}</Card>
+          ) : null}
+        </>
+      ) : null}
     </ScrollView>
   );
 }

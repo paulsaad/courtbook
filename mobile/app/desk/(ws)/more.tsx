@@ -20,22 +20,22 @@ export default function More() {
         <Text variant="secondary">You are {RANK_LABEL[r].toLowerCase()} here.</Text>
         <SectionTitle>Desk</SectionTitle>
         <Card style={{ padding: 0 }}>
-          {offers(r, "money_day") ? <Row icon="check" label="Today's money" detail="Cash and card recorded at the desk" onPress={() => router.push("/desk/money")} testID="more-money" /> : null}
+          {offers(r, "money_record") ? <Row icon="check" label="Today's money" detail="Take payments, your cash drawer" onPress={() => router.push("/desk/money")} testID="more-money" /> : null}
           {offers(r, "close_court") ? <Row icon="alert" label="Close a court" detail="Maintenance, weather, an event" onPress={() => router.push("/desk/close")} /> : null}
           <Row icon="calendar" label="Calendar" onPress={() => router.push("/desk/calendar")} last />
         </Card>
         {offers(r, "reports") ? (
           <>
-            <SectionTitle>Owner</SectionTitle>
+            <SectionTitle>Reports</SectionTitle>
             <Card style={{ padding: 0 }}>
-              <Row icon="info" label="Reports" detail="Revenue, occupancy, peak hours" onPress={() => router.push("/desk/reports")} testID="more-reports" last />
+              <Row icon="info" label="Reports" detail="Court use, busiest hours, money by day" onPress={() => router.push("/desk/reports")} testID="more-reports" last />
             </Card>
           </>
         ) : null}
         <SectionTitle>Club</SectionTitle>
         <Card style={{ padding: 0 }}>
           <Row icon="court" label="Club settings" detail={offers(r, "settings_edit") ? "Courts, hours, prices" : "Courts, hours, prices (view only)"} onPress={() => router.push("/desk/settings")} />
-          {offers(r, "team") ? <Row icon="players" label="Team" detail="Arrives with club roles (Main C2)" /> : null}
+          {offers(r, "team") ? <Row icon="players" label="Team" detail={r === "owner" ? "Members, responsibilities, invitations" : "Reception members and invitations"} onPress={() => router.push("/desk/team")} testID="more-team" /> : null}
           {(d.memberships?.length ?? 0) > 1 ? <Row icon="compass" label="Switch club" onPress={() => { d.selectClub(null); router.replace("/desk"); }} /> : null}
           <Row icon="person" label="Back to player mode" onPress={() => router.replace("/(tabs)/profile")} last />
         </Card>

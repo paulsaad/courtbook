@@ -1,108 +1,64 @@
 # MatchSlot 0.9.0 (Track B): native club workspace (Aux, 9–10 Dec)
 
-**Status:** a working prototype on branch `club/090-native`. It is **not** part of 0.8.0 or candidate 8, and nothing is merged, built or deployed.
+**Status:** branch `club/090-native` (draft PR #401). Not part of 0.8.0 or candidate 8. Nothing is merged, built, deployed or activated.
 
-It follows Main's native contract (`docs/club/090/08-NATIVE-CONTRACT.md`):
-- one MatchSlot app, with a club mode for staff;
-- every booking, money and permission decision is the website's own database function;
-- the app lays out the answers and maps refusals to the website's words (`shared/types.ts`).
+**Contract.** The app now calls Main's authoritative 0.9.0 contract, `docs/club/090/CONTRACTS.md` on `club/090-portal` (#397, drafts 0140–0142 at `35a83fb3`), and the 0.8.0 desk functions the website calls. The names and answers I had proposed on 9 Dec (`my_club_memberships`, `desk_find_bookings`, `club_dashboard`, the 5-argument payment, an aggregated `club_money_day`) are **withdrawn**: each had an equivalent in Main's contract. No new backend function is requested except one (§4).
 
-## 1. What exists, and what each part runs on
+## 1. Screens and what each runs on
 
-| Area | Screen | Runs on | State |
+| Area | Screen | Functions | State |
 |---|---|---|---|
-| Entry and club choice | `app/desk/index.tsx` | `my_club_memberships` (**Main, new**) | Implemented. On a real server it says "not available yet" until C0 exists |
-| Overview: courts now, needs attention, today, shortcuts; money for owners | `(ws)/overview.tsx` | `club_courts_free_now`, `desk_bookings`, `blocks`; `club_dashboard` (**new**) | Implemented. Courts and day are **real**; money is "not available" until Main's report exists |
-| Reception calendar: time grid and a courts list, dates, sport and court filters, holds, closures, no-shows, now line | `(ws)/calendar.tsx` | `desk_bookings`, `blocks` | Implemented, **real** |
-| New booking (walk-in or phone call) | `walk-in.tsx` | `booking_quote` (price), `club_recent_guests`, `staff_book_req` + `desk_request_outcome` / `desk_withdraw_request` (0128) | Implemented, **real** |
-| Booking detail: call the guest, move, cancel (guest or club), no-show, record payment | `booking/[id].tsx` | `club_booking_contacts`, `desk_payment_states`, `quote_move` → `move_booking_priced` (with the screen's view of the booking), `club_cancel_booking`, `mark_no_show` | Implemented, **real** (recording a payment is a prototype) |
-| Find a booking | `(ws)/find.tsx` | `desk_find_bookings` (**new**, R1) | Implemented. Until R1 exists it searches the next 7 days through `desk_bookings`, and says so |
-| Close a court | `close.tsx` | `staff_block` | Implemented, **real**; managers and owners only |
-| Today's money (cash, card, online, refunds; record a payment) | `money.tsx` | `club_money_day`, `record_reception_payment` (**new**, ledger RM0) | **Prototype**, labelled on screen. "Not available" on a real server |
-| Owner reports: revenue vs money received, occupancy, by court, sport and hour | `reports.tsx` | `club_dashboard` (**new**) | Implemented against Main's definitions. "Not available" until the report exists |
-| Club settings (view) | `settings.tsx` | `clubs`, `courts` reads | Implemented, view only. Editing stays on the website until C1 |
-| More: tools by rank, team, switch club, back to player mode | `(ws)/more.tsx` | — | Implemented. Team waits for C2 |
+| Entry, club choice | `app/desk/index.tsx` | `my_clubs` | Real (drafts). `[]` for a player and for an admin |
+| Overview | `(ws)/overview.tsx` | `club_overview` (counts, occupancy, open now, money by role); `club_courts_free_now`, `desk_bookings` | Real. Money only when the server sends it (`not_permitted` for reception) |
+| Calendar | `(ws)/calendar.tsx` | `desk_bookings`, `blocks` | Real (unchanged) |
+| New booking | `walk-in.tsx` | `booking_quote`, `club_recent_guests`, `staff_book_req`, `desk_request_outcome`, `desk_withdraw_request` | Real (unchanged) |
+| Booking detail | `booking/[id].tsx` | `club_booking_contacts`, `desk_payment_states`, `quote_move` → `move_booking_priced`, `club_cancel_booking`, `mark_no_show` | Real; "Record a payment" opens Money on the booking's club day |
+| Find | `(ws)/find.tsx` | `desk_bookings` + `club_booking_contacts` (next 7 days, the website's matcher); `club_customers` | Real |
+| Money | `money.tsx` | `club_money_day` (rows per booking), `my_cash_session`, `open_cash_session`, `close_cash_session`, `record_reception_payment` (4 arguments), `club_period_report` (one club day, manager+) | Real (drafts). Safety: §2 |
+| Reports | `reports.tsx` | `club_usage_report`; `club_period_report` (per day) | Real (drafts), manager and up |
+| Team | `team.tsx` | `club_staff_list` + `club_staff`, `club_invitations_list`, `create_club_invitation`, `confirm_club_invitation`, `revoke_club_invitation`, `club_set_role`, `club_remove_member` | Real (drafts) |
+| Join a team | `join.tsx` | `accept_club_invitation` | Real (drafts). Paste the link; access only after the club confirms |
+| Close a court, settings | `close.tsx`, `settings.tsx` | `staff_block`; `clubs`, `courts` | Unchanged |
 
-**Sample club (test builds only).** A labelled synthetic stand-in, `lib/desk/sample.ts`, runs every screen without a server, for review and screenshots. Every screen in it says **"SAMPLE DATA · not a real club · nothing is saved on a server"**. It behaves like the server where the desk depends on it:
-- a second booking for a taken period is refused (`slot_taken`);
-- the same request id returns the same booking (replay);
-- a withdrawn request books nothing;
-- a refused club gets no data.
+What each role is **offered** (`lib/desk/access.ts`) is the website's `can()` table: reception 1 (desk, payments), manager 2 (+ money totals, reports, closures, settings, team), owner 3. The server decides again on every call; a manager's money window is the server's setting (D-M1), and the app asks only for what that window allows.
 
-Its report figures are **Main's synthetic week** from `07-ANALYTICS.md`:
-- Padel 1: 72.6%, $3,080.00, $40.00 per played hour;
-- Padel 3: 61.3%;
-- Squash: 26.8%;
-- Tennis 2: "not available (inactive)".
+## 2. Money: a lost answer can never become a second payment (review BLOCKER, fixed)
 
-A test checks that its totals agree with its own rows.
+**Was:** `money.tsx` kept the request id in a React ref. If the payment committed and the answer was lost, closing the screen or restarting the app lost the id; the next attempt made a new id and the database recorded the money twice. The integration journey reproduces it: **P4-CONTROL** records the same payment twice with the old behaviour.
 
-## 2. Architecture
-- **Entry.** Profile shows "Club workspace" only when the server lists a membership (`components/desk/ClubEntry.tsx`). An ordinary player sees nothing new. Test builds also show the sample.
-- **Mode.** `app/desk/*` is its own stack, mounted only when opened, so the player app is unchanged. It has four tabs (Overview, Calendar, Find, More). A new booking is an action, not a tab. Less frequent tools sit under More, offered by rank.
-- **Rank.** `lib/desk/access.ts` decides what is **offered** (Main's `06-ROLES` matrix). The server decides again on every call. O-R2 is still open, so a manager is offered today's money but not the owner's dashboard.
-- **Freshness of access.**
-  - Memberships are re-read at every entry (`staleTime 0`, never cached across launches).
-  - Any `forbidden`, `not_staff` or `not_authenticated` answer re-reads them, which closes a club the account no longer has.
-  - Every club route outside the tabs is guarded (`requireClub`). Opened by a link without a confirmed club, it goes to the entry, renders nothing and does not crash. The rendered check opened 8 such links on two screen sizes.
-- **Scope.** Every cached read is keyed by account, source and club (`deskKey`). On sign-out or another account, the selection, every desk query and every unconfirmed walk-in (guest name and phone) are dropped.
-- **Duplicates.**
-  - A walk-in gets one request id per submission, recorded in secure storage **before** sending, so it survives the app being killed.
-  - A lost answer is "not sure it was saved", with **Check**, **Send again** (same id) and **Discard**. It is never "failed" while it may exist.
-  - Recording a payment uses one request id per (booking, method, amount).
+**Now** (`lib/desk/payments.ts`, Main's app rules 1–4):
+1. The request id is made **once, when the payment sheet opens**.
+2. Before the first send it is written to **secure storage** with its booking, amount and method, scoped to **account + club** (no name, phone or other personal data).
+3. A lost or unreadable answer leaves it **pending**. The booking is then **locked**: no other payment (other amount or method) can start until the pending one is checked. "Check it" re-sends **the same id and the same details**; the database answers "already recorded" (replayed) or records it now — once.
+4. It is cleared only on a decision the app can read: recorded, or a refusal the database checks **after** looking the id up (`more_than_owed`, `paid_online`, `no_open_session`, `bad_amount`, `bad_method`). `forbidden` / `not_found` prove nothing after an earlier attempt, so they keep it pending.
+5. A further (partial) payment is a new request with a new id.
+6. Another account on the phone never sees or resends it; the same account gets it back after signing in again. It has no expiry, because the database's idempotency has none.
+7. Every figure afterwards is re-read from `club_money_day`; nothing is computed on the phone.
+
+**Answer parsing (SHOULD-FIX, fixed):** `record_reception_payment` is `RETURNS TABLE`, so PostgREST answers an **array of one row**. The app accepts the array (and the contract sample's object), checks `entry_id`, `outstanding_cents`, `replayed`, and treats anything else as uncertain. Proved against the real API (P9).
+
+**Report columns:** Money and Reports show Main's R3 columns separately (earned, cash, card, online, still owed, reserved for later, waived, refunds, adjustments). **The app never adds rows together.** The website's reports page sums the per-day rows into a total footer; the native app does not, and shows each day as it came (request to Main, §4).
 
 ## 3. Evidence
 
 | Check | Result |
 |---|---|
-| `__tests__/desk.test.ts` | **40/40**: calendar layout (grid, holds, closures, no-shows, past, midnight), walk-in ids (reuse, scope per account and club, expiry, sign-out purge), outcome wording (refused / withdrawn / uncertain / booked), rank offers, membership re-resolution, the sample server, sample totals = rows, the server adapter (exact `staff_book_req` arguments, a network throw is uncertain, missing functions are unavailable) |
-| `e2e/desk/run.sh 080t` (local disposable API, real sign-ins, the app's own server adapter) | **63/63**, legacy doors **open and closed** — see below |
-| Rendered screens (web export of the app, Galaxy A17 412×915 and iPhone 11 414×896, sample club) | 21 screens × 2 sizes, no page errors; `screens/` |
+| `e2e/club090/run.sh` — the app's own `serverSource` and `payments.ts` against Main's drafts 0140–0142 (`35a83fb3`) + fixture on the local disposable API, real JWT sign-ins (owner, manager, reception, player, admin) | **61/61** (incl. P4-CONTROL) |
+| `__tests__/deskPayments.test.ts` | 26/26: lost after commit, lost before arrival, app killed (stored id reused by a new sheet), navigation away, changed details blocked, partial payments, simultaneous taps, account switch, access lost, write-before-send, stored fields, answer shapes |
+| `__tests__/desk.test.ts`, `deskAccess.test.tsx` | 49/49: role table, `my_clubs` mapping, exact call arguments for every 0.9.0 function, version-1 answers only, sample server rules; payment pending outlives sign-out for its own account only |
+| Full mobile jest on the branch | 2725 pass; 2 fail = `privacyManifest` (the older base artifact on this branch; passes on the integration tree) |
+| Rendered (web export, sample club, A17 412×915 and iPhone 11 414×896) | 30 screens × 2 sizes, 0 page errors; 9 deep links (incl. `/desk/team`) land on the entry; `screens/` |
 
-What the 63 journeys cover:
-- the price from `booking_quote`;
-- walk-in, replay and `request_conflict`;
-- lost answer: check, never received, discard before landing, a late arrival after discard books nothing, discard after landing returns the booking;
-- move at the quoted price, and a stale screen refused;
-- a player's `reserve_quoted` against a desk walk-in, in both orders, never double-booked;
-- closures: free period, over a booking, twice;
-- cancel, then bookable again;
-- cross-club: another club's staff cannot read, book or see contacts, and works normally at their own club; another club's court is refused;
-- an ordinary player is refused;
-- Main's new functions are reported "unavailable", not invented.
+The 61 journeys: memberships per role (owner of two clubs, manager also owner elsewhere, admin `[]`); overview money by role; usage (`range_too_long` at 94 days); period (owner 7 days, manager refused 7 days, allowed 2); customers; money rows; drawer open/twice/close with note rule and server difference; payments P0–P12 (no drawer, committed-then-lost, blocked change, restart replay, lost-before, partial then `more_than_owed`, 8 simultaneous sends = 1 row, another account's resend `request_conflict`, array answer, another club's booking `forbidden`, role removed after a lost answer stays pending and replays once restored, re-read after paying); team T1–T12 (invite, single use, masked contact, confirm, role change, manager limits, remove, revoke).
 
-**Defects found and fixed on this branch:**
-- **B9.** `/desk/money` (and the other club routes) opened by link without a club crashed on the missing club. Fixed with `requireClub`, and checked rendered.
-- **Wording.** At night "Courts now" said "Free now" for a closed club. It now says "Closed · opens 07:00".
-- **Sample arithmetic.** The sample report totals ($5,540 and 55.8%) did not match Main's rows. Now $5,940 and 52.3%, with a test.
+**Also found:** the B9 sign-out test in `deskAccess.test.tsx` passed without proving anything — secure storage is a no-op under jest, so "walk-ins forgotten" was checked on an empty store. It now uses an in-memory store, and passes.
 
-## 4. Requests to Main (exact; the app already calls these names)
+## 4. Requests to Main
+- **Period totals.** One server total per period for `club_period_report` (a total row, or `club_period_totals(p_club, p_from, p_to)`), so the app can show period money without adding rows. Until then the app shows per-day rows only.
+- **Invitation link in the app (later).** The link format `/club-invite#<token>` is kept; opening it straight into the app needs associated-domain / app-link configuration (not changed here). Until then the invitee pastes the link on Join.
 
-| Function | Arguments | Answer the app reads | Refusal |
-|---|---|---|---|
-| `my_club_memberships()` | — | `[{club_id, slug, name, rank: 'owner'\|'manager'\|'receptionist', since}]`, the caller's own only | — (empty list for a player) |
-| `desk_find_bookings(p_club, p_query, p_from, p_to)` | name or phone fragment | at most 20 `desk_bookings` rows, this club only | `forbidden` (not staff) |
-| `club_dashboard(p_club, p_from, p_to)` | club-local days | `lib/desk/types.ts` `Dashboard`: every figure `{value}` or `{value: null, reason}`, money in integer cents, revenue separate from money received, `by_court` with open, blocked, played and no-show hours | `forbidden` |
-| `club_money_day(p_club, p_day)` | club-local day | `{day, cash_cents, card_cents, online_cents, refunds_cents, entries: [{id, booking_id, method, amount_cents, kind, at, by_name}]}` | `forbidden` |
-| `record_reception_payment(p_club, p_booking, p_method, p_amount_cents, p_request)` | the request id makes a retry return the same entry | `{entry_id, replayed}` | `bad_amount`, `forbidden`, `not_found` |
-
-Also proposed:
-- **`shared/clubErrors.ts`** (Main's §2). Until then the app uses `shared/types.ts` `friendlyError` / `blockErrorText`, the website's words.
-- **Desk hint channel** (`09-SYNC`). Until then the calendar and overview re-read every 60 s while open and on pull, as the contract's fallback says.
-
-## 5. Decisions for Paul
-
-| # | Decision | Prototype default |
-|---|---|---|
-| D-N1 | Where club mode is entered | Profile → "Club workspace", shown only to staff |
-| D-N2 | Player or club mode after a restart | Player mode (Main's proposal) |
-| D-N3 | O-R2: may a manager see the money dashboard? | No; today's money only |
-| D-N4 | Which settings may be edited on the phone (after C1) | Opening hours and closures yes; prices and courts website-first |
-| D-N5 | Where "Cancel" is placed | Two explicit buttons: "the guest cancelled" / "the club cancelled" (it changes what the player is told) |
+## 5. Decisions (still pending Paul; unchanged by this work)
+The reviewer's product decisions and Main's D-M1 (manager money window), D-R1 (role rules), D-A1 (admin change path), RM6/RM7 (what a cancellation or no-show owes) stay open. The app reads each from the server, so none needs an app change.
 
 ## 6. Remaining club work
-1. Swap the sample for real data as Main delivers each function (`serverSource` is already wired).
-2. Team (C2), courts and prices editing (C1).
-3. Desk hint channel (`09-SYNC`).
-4. Arabic and right-to-left review.
-5. Physical-device pass (keyboard on the guest form, TalkBack and VoiceOver on the grid).
+Public club page improvements; notifications and realtime races with the desk; push-disabled behaviour; accessibility pass on the new screens (TalkBack, VoiceOver); performance on a long day list; Arabic and right-to-left; physical-device pass.

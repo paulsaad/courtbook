@@ -1,10 +1,12 @@
 import { cellLabel, clockMinutes, courtDay, filterCourts, summarise } from "../lib/desk/calendar";
 import { beginWalkIn, classify, forgetAllWalkIns, keyOf, pendingWalkIns, settleWalkIn, type KV, type WalkIn } from "../lib/desk/walkIn";
 import { deskScope, isAccessRefusal, offers, resolveClub } from "../lib/desk/access";
-import { SAMPLE_CLUBS, localMidnight, sampleSource, sampleWeek } from "../lib/desk/sample";
+import { SAMPLE_CLUBS, localMidnight, sampleSource } from "../lib/desk/sample";
 import { serverSource, type RpcClient } from "../lib/desk/source";
 import type { DeskBooking, DeskClub, DeskCourt, Membership } from "../lib/desk/types";
 
+const mem = (club_id: string, rank: Membership["rank"]): Membership =>
+  ({ club_id, slug: club_id, name: club_id.toUpperCase(), rank, level: rank === "owner" ? 3 : rank === "manager" ? 2 : 1, timezone: "Asia/Beirut", payment_mode: "at_desk", published: true, is_demo: true });
 const club: DeskClub = { id: "c", name: "C", timezone: "Asia/Beirut", open_time: "08:00:00", close_time: "12:00:00", slot_minutes: 30,
   min_booking_minutes: 60, max_booking_minutes: 120, cancel_cutoff_hours: 6, payment_mode: "at_desk" };
 const court: DeskCourt = { id: "k1", name: "Padel 1", sport: "padel" };
@@ -127,21 +129,19 @@ describe("what the desk is told: never 'failed' when it may have been booked", (
 });
 
 describe("what the workspace offers each rank (the server decides again on every call)", () => {
-  it("reception: desk work and the day's money, no dashboard, reports, closures or team", () => {
-    for (const a of ["today", "calendar", "find", "walk_in", "booking_actions", "money_record", "money_day"] as const) expect(offers("receptionist", a)).toBe(true);
-    for (const a of ["dashboard", "reports", "close_court", "settings_edit", "team"] as const) expect(offers("receptionist", a)).toBe(false);
+  it("reception: desk work and recording payments; no money totals, reports, closures, settings edits or team", () => {
+    for (const a of ["today", "calendar", "find", "walk_in", "booking_actions", "money_record", "settings_view"] as const) expect(offers("receptionist", a)).toBe(true);
+    for (const a of ["money_totals", "reports", "money_reports", "close_court", "settings_edit", "team"] as const) expect(offers("receptionist", a)).toBe(false);
   });
-  it("manager: closures, settings and team; NOT the dashboard or reports (O-R2 open)", () => {
-    expect(offers("manager", "close_court")).toBe(true);
-    expect(offers("manager", "dashboard")).toBe(false);
-    expect(offers("manager", "reports")).toBe(false);
+  it("manager: the website's rank 2 — money totals, reports, closures, settings and team (the money WINDOW is the server's, D-M1)", () => {
+    for (const a of ["close_court", "money_totals", "reports", "money_reports", "settings_edit", "team"] as const) expect(offers("manager", a)).toBe(true);
   });
   it("owner: everything; nobody without a rank", () => {
     expect(offers("owner", "reports")).toBe(true);
     expect(offers(null, "today")).toBe(false);
   });
   it("re-resolves the club from a fresh list: a club the account left is not kept", () => {
-    const m: Membership[] = [{ club_id: "a", slug: "a", name: "A", rank: "owner" }, { club_id: "b", slug: "b", name: "B", rank: "receptionist" }];
+    const m: Membership[] = [mem("a", "owner"), mem("b", "receptionist")];
     expect(resolveClub(m, "b")?.rank).toBe("receptionist");
     expect(resolveClub(m.slice(0, 1), "b")?.club_id).toBe("a");
     expect(resolveClub(m, "gone")).toBeNull();
@@ -181,46 +181,60 @@ describe("sample club (labelled synthetic stand-in): behaves like the server whe
     expect((await src.walkIn(walk, "w1")).kind).toBe("withdrawn");
   });
   it("refuses another club's data (0 rows, not a leak)", async () => {
-    const src = sampleSource({ now: () => now, memberships: [{ club_id: SAMPLE_CLUBS.fresh, slug: "k", name: "K", rank: "manager" }] });
+    const src = sampleSource({ now: () => now, memberships: [mem(SAMPLE_CLUBS.fresh, "manager")] });
     expect((await src.day(SAMPLE_CLUBS.busy, t(0), t(24))).kind).toBe("error");
     expect((await src.club(SAMPLE_CLUBS.busy)).kind).toBe("error");
   });
-  it("dashboard: Main's synthetic week, unavailable is never zero", () => {
-    const [p1, p3, , t2] = sampleWeek();
-    expect(p1.occupancy_pct).toEqual({ value: 72.6 });
-    expect(p1.revenue_cents).toEqual({ value: 308000 });
-    expect(p1.per_played_hour_cents).toEqual({ value: 4000 });
-    expect(p3.occupancy_pct).toEqual({ value: 61.3 });
-    expect(t2.occupancy_pct.value).toBeNull();
-  });
-  it("the sample's totals agree with its own rows (the same arithmetic Main's report must satisfy)", async () => {
-    const r = await sampleSource({ now: () => now }).dashboard(SAMPLE_CLUBS.busy, "a", "b");
-    if (r.kind !== "ok") throw new Error("dashboard");
-    const live = r.value.by_court.filter((c) => c.played_h.value !== null);
-    const sum = (f: (c: (typeof live)[number]) => number) => live.reduce((n, c) => n + f(c), 0);
-    const played = sum((c) => c.played_h.value!), open = sum((c) => c.open_h.value! - c.blocked_h.value!);
-    expect(r.value.revenue_cents.value).toBe(sum((c) => c.revenue_cents.value!));
-    expect(r.value.occupancy_pct.value).toBe(Math.round((played / open) * 1000) / 10);
-    for (const c of live) expect(c.occupancy_pct.value).toBe(Math.round((c.played_h.value! / (c.open_h.value! - c.blocked_h.value!)) * 1000) / 10);
-    expect(r.value.by_sport.reduce((n, x) => n + x.revenue_cents, 0)).toBe(r.value.revenue_cents.value);
-    expect((r.value.received_cents.value ?? 0) + (r.value.outstanding_cents.value ?? 0)).toBe(r.value.revenue_cents.value);
-  });
-  it("recording a payment twice with one request id records it once", async () => {
+  it("money: one payment per request id; the same id with other details is request_conflict; never more than owed", async () => {
     const src = sampleSource({ now: () => now });
-    const a = await src.recordPayment(SAMPLE_CLUBS.busy, "b", "cash", 4000, "m1");
-    const b = await src.recordPayment(SAMPLE_CLUBS.busy, "b", "cash", 4000, "m1");
-    expect(a.kind === "ok" && b.kind === "ok" && a.value.entry_id === b.value.entry_id && b.value.replayed).toBe(true);
-    const day = await src.moneyDay(SAMPLE_CLUBS.busy, new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now));
-    expect(day.kind === "ok" && day.value.cash_cents).toBe(8000);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now);
+    const rows = await src.moneyDay(SAMPLE_CLUBS.busy, today);
+    if (rows.kind !== "ok") throw new Error("money");
+    const owing = rows.value.find((r) => r.outstanding_cents >= 2000)!;
+    const a = await src.recordPayment(owing.booking_id, 1000, "card", "m1");
+    const b = await src.recordPayment(owing.booking_id, 1000, "card", "m1");
+    const c = await src.recordPayment(owing.booking_id, 1500, "card", "m1");
+    const e = await src.recordPayment(owing.booking_id, owing.outstanding_cents, "card", "m2");
+    const row = (x: unknown) => (x as { data: { entry_id: number; replayed: boolean }[] }).data[0];
+    expect(row(a).replayed).toBe(false);
+    expect(row(b)).toEqual({ ...row(a), replayed: true });
+    expect(c.error?.message).toBe("request_conflict");
+    expect(e.error?.message).toBe("more_than_owed");
+    expect(src.ledgerSize()).toBe(2);     // the seeded entry + one
+  });
+  it("money: cash needs the caller's own open drawer", async () => {
+    const src = sampleSource({ now: () => now, me: "someone-else" });
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now);
+    const rows = await src.moneyDay(SAMPLE_CLUBS.busy, today);
+    if (rows.kind !== "ok") throw new Error("money");
+    const owing = rows.value.find((r) => r.outstanding_cents > 0)!;
+    expect((await src.recordPayment(owing.booking_id, 100, "cash", "m9")).error?.message).toBe("no_open_session");
+    expect((await src.openCash(SAMPLE_CLUBS.busy, 5000)).kind).toBe("ok");
+    expect((await src.recordPayment(owing.booking_id, 100, "cash", "m9")).data).toBeTruthy();
+  });
+  it("reports: managers are refused money beyond the server's window; reception gets no reports", async () => {
+    const src = sampleSource({ now: () => now });
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Beirut" }).format(now);
+    expect((await src.period(SAMPLE_CLUBS.fresh, "2026-12-01", today)).kind).toBe("error");          // manager, 10 days
+    expect((await src.period(SAMPLE_CLUBS.busy, "2026-12-01", today)).kind).toBe("ok");             // owner
+    expect((await src.usage(SAMPLE_CLUBS.many, today, today)).kind).toBe("error");                   // reception
+    const ov = await src.overview(SAMPLE_CLUBS.many, today);
+    expect(ov.kind === "ok" && ov.value.money).toEqual({ state: "not_permitted" });
   });
 });
 
 describe("server source: the website's functions, and 'not available' (never invented) where Main's are missing", () => {
   const fake = (answers: Record<string, { data?: unknown; error?: { message?: string; code?: string } | null }>, calls: unknown[] = []): RpcClient =>
     ({ rpc: async (fn: string, args?: Record<string, unknown>) => { calls.push([fn, args]); return { data: answers[fn]?.data ?? null, error: answers[fn]?.error ?? null }; } } as unknown as RpcClient);
-  it("my_club_memberships missing → unavailable (club mode stays closed)", async () => {
-    const r = await serverSource(fake({ my_club_memberships: { error: { code: "PGRST202", message: "Could not find the function" } } })).memberships();
+  it("my_clubs missing → unavailable (club mode stays closed)", async () => {
+    const r = await serverSource(fake({ my_clubs: { error: { code: "PGRST202", message: "Could not find the function" } } })).memberships();
     expect(r.kind).toBe("unavailable");
+  });
+  it("my_clubs rows map to memberships: role → rank, rank → level; an unknown role is dropped", async () => {
+    const r = await serverSource(fake({ my_clubs: { data: [
+      { club_id: "c1", slug: "cedars", name: "Cedars", role: "manager", rank: 2, timezone: "Asia/Beirut", payment_mode: "at_desk", published: true, is_demo: true },
+      { club_id: "c2", slug: "x", name: "X", role: "admin", rank: 9, timezone: "UTC", payment_mode: "at_desk", published: true, is_demo: false }] } })).memberships();
+    expect(r.kind === "ok" && r.value).toEqual([{ club_id: "c1", slug: "cedars", name: "Cedars", rank: "manager", level: 2, timezone: "Asia/Beirut", payment_mode: "at_desk", published: true, is_demo: true }]);
   });
   it("walk-in sends exactly staff_book_req with the request id, trimmed details", async () => {
     const calls: unknown[] = [];
@@ -236,11 +250,32 @@ describe("server source: the website's functions, and 'not available' (never inv
     expect(await serverSource(fake({ desk_request_outcome: { data: [{ booking_id: "b" }] } })).checkRequest("c", "r")).toEqual({ kind: "ok", value: "landed", origin: "server" });
     expect(await serverSource(fake({ desk_request_outcome: { data: [] } })).checkRequest("c", "r")).toEqual({ kind: "ok", value: "not_received", origin: "server" });
   });
-  it("dashboard and money functions not deployed → unavailable", async () => {
+  it("0.9.0 reads not deployed → unavailable; an answer of another version is refused, not guessed", async () => {
     const miss = { error: { code: "PGRST202", message: "x" } };
-    const src = serverSource(fake({ club_dashboard: miss, club_money_day: miss, record_reception_payment: miss }));
-    expect((await src.dashboard("c", "a", "b")).kind).toBe("unavailable");
+    const src = serverSource(fake({ club_overview: miss, club_money_day: miss, club_usage_report: { data: { v: 2 } } }));
+    expect((await src.overview("c", "2026-12-10")).kind).toBe("unavailable");
     expect((await src.moneyDay("c", "2026-12-10")).kind).toBe("unavailable");
-    expect((await src.recordPayment("c", "b", "cash", 100, "r")).kind).toBe("unavailable");
+    expect((await src.usage("c", "2026-12-04", "2026-12-10")).kind).toBe("error");
+  });
+  it("record_reception_payment: exactly the four-argument call (the club comes from the booking)", async () => {
+    const calls: unknown[] = [];
+    await serverSource(fake({ record_reception_payment: { data: [{ entry_id: 7, outstanding_cents: 0, replayed: false }] } }, calls)).recordPayment("b1", 4800, "cash", "req-9");
+    expect(calls).toEqual([["record_reception_payment", { p_booking: "b1", p_amount_cents: 4800, p_method: "cash", p_request: "req-9" }]]);
+  });
+  it("the drawer, period report and team calls use Main's names and parameters", async () => {
+    const calls: unknown[] = [];
+    const src = serverSource(fake({ my_cash_session: { data: [] }, club_period_report: { data: [] } }, calls));
+    expect(await src.cashSession("c")).toEqual({ kind: "ok", value: null, origin: "server" });
+    await src.period("c", "2026-12-09", "2026-12-10");
+    await src.openCash("c", 5000);
+    await src.closeCash("s", 9000, "");
+    await src.invite("c", "receptionist", "Rita");
+    await src.decideInvitation("i", "confirm");
+    await src.changeMember("c", "p", "remove");
+    expect(calls).toEqual([
+      ["my_cash_session", { p_club: "c" }], ["club_period_report", { p_club: "c", p_from: "2026-12-09", p_to: "2026-12-10" }],
+      ["open_cash_session", { p_club: "c", p_float_cents: 5000 }], ["close_cash_session", { p_session: "s", p_counted_cents: 9000, p_note: "" }],
+      ["create_club_invitation", { p_club: "c", p_role: "receptionist", p_note: "Rita" }], ["confirm_club_invitation", { p_invitation: "i", p_confirm: true }],
+      ["club_remove_member", { p_club: "c", p_subject: "p" }]]);
   });
 });

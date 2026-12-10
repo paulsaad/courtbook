@@ -1,6 +1,7 @@
 import { classify, type WalkIn } from "./walkIn";
 import type { DeskSource, Read } from "./source";
-import type { CourtStats, Dashboard, DaySummary, DeskBlock, DeskBooking, DeskClub, DeskCourt, Membership, MoneyEntry } from "./types";
+import type { RawAnswer } from "./payments";
+import type { CashSession, Customer, DeskBlock, DeskBooking, DeskClub, DeskCourt, Invitation, Membership, Method, MoneyRow, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
 
 /**
  * SAMPLE DATA — a synthetic stand-in for the club database functions, for review, screenshots and tests. It is
@@ -8,8 +9,10 @@ import type { CourtStats, Dashboard, DaySummary, DeskBlock, DeskBooking, DeskClu
  *
  * It behaves like the server where that matters for the desk: a walk-in on a taken period is refused (slot_taken), the
  * same request id returns the same booking (replayed), a withdrawn request books nothing, outside opening hours is
- * refused, and a cancelled booking frees its period. Figures for the dashboard are Main's synthetic example
- * (07-ANALYTICS.md), so the screen is checked against the same expected values as his reports.
+ * refused, and a cancelled booking frees its period. Money follows Main's draft 0141 rules where the desk sees them:
+ * one payment per request id (same details → replayed, other details → request_conflict), never more than owed, cash
+ * only into the caller's open drawer. The usage and period reports are Main's contract samples (club_usage_report.
+ * manager.7d, club_period_report.owner.7d), so the screens are checked against the shapes his functions return.
  *
  * Three clubs cover the review cases: a busy multi-sport club (owner), a club with many courts and a long name
  * (reception), and a newly created club with nothing configured yet (manager).
@@ -22,8 +25,10 @@ type State = {
   bookings: DeskBooking[];
   blocks: (DeskBlock & { club_id: string })[];
   requests: Map<string, { booking_id: string | null; key: string }>;
-  money: (MoneyEntry & { club_id: string })[];
-  moneyRequests: Map<string, string>;
+  ledger: { id: number; club_id: string; booking_id: string; method: Method; cents: number; at: string; by: string; session: string | null; request: string }[];
+  sessions: { id: string; club_id: string; by: string; opened_at: string; float_cents: number; closed: boolean }[];
+  team: Record<string, StaffMember[]>;
+  invitations: Record<string, Invitation[]>;
   seq: number;
 };
 
@@ -73,7 +78,7 @@ function build(now: Date): State {
       [SAMPLE_CLUBS.many]: { club: club(SAMPLE_CLUBS.many, "Al-Mina Riverside Sports Academy and Courts, Tripoli", "06:00:00", "00:00:00", { slot_minutes: 30 }), courts: manyCourts },
       [SAMPLE_CLUBS.fresh]: { club: club(SAMPLE_CLUBS.fresh, "Koura Courts (setting up)", "08:00:00", "22:00:00"), courts: [] },
     },
-    bookings: [], blocks: [], requests: new Map(), money: [], moneyRequests: new Map(), seq: 0,
+    bookings: [], blocks: [], requests: new Map(), ledger: [], sessions: [], team: {}, invitations: {}, seq: 0,
   };
   const add = (club_id: string, court: DeskCourt, h: number, m: number, mins: number, who: Partial<DeskBooking>, day = 0) => {
     const base = new Date(d0.getTime() + day * DAY_MS);
@@ -103,41 +108,80 @@ function build(now: Date): State {
   for (const c of [p1, p2, p3]) for (let h = 17; h < 23; h += 1.5) add(B, c, Math.floor(h), (h % 1) * 60, 90, { guest_name: "League night", source: "desk" }, 1);
   const M = SAMPLE_CLUBS.many;
   manyCourts.forEach((c, i) => { if (i % 3 !== 2) add(M, c, 9 + (i % 5) * 2, 0, 60, { guest_name: `Guest ${i + 1}`, guest_phone: "+961 3 000 100", source: "desk" }); });
-  // reception money recorded today (prototype ledger)
+  // money recorded at the desk earlier today (Maya's drawer, still open), and the team
   const first = s.bookings.filter((b) => b.court_id === p1.id && b.source === "desk")[0];
-  s.money.push({ club_id: B, id: "5aee0001-0000-4000-8000-000000000000", booking_id: first.id, method: "cash", amount_cents: 4000, kind: "payment", at: at(d0, 11, 5), by_name: "Maya (reception)" });
-  s.money.push({ club_id: B, id: "5aee0002-0000-4000-8000-000000000000", booking_id: null, method: "card", amount_cents: 6000, kind: "payment", at: at(d0, 9, 40), by_name: "Maya (reception)" });
+  s.sessions.push({ id: "5aed0001-0000-4000-8000-000000000000", club_id: B, by: "maya", opened_at: at(d0, 7, 55), float_cents: 5000, closed: false });
+  s.ledger.push({ id: 1001, club_id: B, booking_id: first.id, method: "cash", cents: 4000, at: at(d0, 11, 5), by: "maya", session: "5aed0001-0000-4000-8000-000000000000", request: "5aef0001-0000-4000-8000-000000000000" });
+  s.team[B] = [
+    { profile_id: "5a700001-0000-4000-8000-000000000000", name: "Joelle Haddad (you)", email: "joelle@example.test", role: "owner" },
+    { profile_id: "5a700002-0000-4000-8000-000000000000", name: "Elie Mansour", email: "elie@example.test", role: "manager" },
+    { profile_id: "5a700003-0000-4000-8000-000000000000", name: "Maya Karam", email: "maya@example.test", role: "receptionist" },
+  ];
+  s.invitations[B] = [
+    { id: "5a7a0001-0000-4000-8000-000000000000", role: "receptionist", note: "Rita, weekend desk", created_at: at(d0, -20, 0), expires_at: at(d0, 52, 0), status: "awaiting_confirmation",
+      accepted_name: "Rita Khoury", accepted_contact: "r***@example.test", created_by_me: true },
+    { id: "5a7a0002-0000-4000-8000-000000000000", role: "manager", note: "Karim", created_at: at(d0, 9, 0), expires_at: at(d0, 81, 0), status: "pending",
+      accepted_name: null, accepted_contact: null, created_by_me: true },
+  ];
   return s;
 }
 
 const ok = <T>(value: T): Read<T> => ({ kind: "ok", value, origin: "sample" });
 const fail = <T>(message: string): Read<T> => ({ kind: "error", message });
-const fig = (v: number | null, reason = "not available"): { value: number } | { value: null; reason: string } => (v === null ? { value: null, reason } : { value: v });
 
-/** Main's synthetic week (07-ANALYTICS.md), as the server would answer it. */
-export function sampleWeek(): CourtStats[] {
-  const row = (court_id: string, name: string, sport: string, open: number, blocked: number, played: number, noShow: number, occ: number, rev: number, perH: number): CourtStats => ({
-    court_id, name, sport, open_h: fig(open), blocked_h: fig(blocked), played_h: fig(played), no_show_h: fig(noShow), occupancy_pct: fig(occ), revenue_cents: fig(rev), per_played_hour_cents: fig(perH),
-  });
-  const inactive = "inactive this week";
-  return [
-    row("w1", "Padel 1", "padel", 112, 6, 77, 2, 72.6, 308000, 4000),
-    row("w3", "Padel 3", "padel", 112, 32, 49, 0, 61.3, 196000, 4000),
-    row("w5", "Squash", "squash", 112, 0, 30, 0, 26.8, 90000, 3000),
-    { court_id: "w6", name: "Tennis 2", sport: "tennis", open_h: fig(null, inactive), blocked_h: fig(null, inactive), played_h: fig(null, inactive), no_show_h: fig(null, inactive),
-      occupancy_pct: fig(null, inactive), revenue_cents: fig(null, inactive), per_played_hour_cents: fig(null, inactive) },
-  ];
+/** Main's contract sample club_usage_report.manager.7d (keys and types are the contract; values are synthetic). */
+function sampleUsage(from: string, to: string, today: string): UsageReport {
+  const line = (booked: number, avail: number) => ({ booked_min: booked, available_min: avail, occupancy: avail ? Math.round((booked / avail) * 10000) / 10000 : null });
+  return {
+    v: 1, from, to, today,
+    totals: { bookings: 295, app: 161, walk_ins: 134, cancelled: 14, no_shows: 5, closed_min: 120, ...line(24570, 46920) } as UsageReport["totals"],
+    days: [3120, 3480, 3900, 3330, 3540, 3810, 3390].map((b, i) => ({ day: addDay(from, i), ahead: addDay(from, i) > today, bookings: Math.round(b / 80), cancelled: i % 3, ...line(b, 6720) })),
+    courts: [
+      { court_id: "5ac00001-0000-4000-8000-000000000001", name: "Padel 1", sport: "padel", bookings: 40, ...line(3450, 6720) },
+      { court_id: "5ac00002-0000-4000-8000-000000000002", name: "Padel 2", sport: "padel", bookings: 46, ...line(3990, 6720) },
+      { court_id: "5ac00003-0000-4000-8000-000000000003", name: "Padel 3 (Panoramic)", sport: "padel", bookings: 52, ...line(4380, 6720) },
+      { court_id: "5ac00004-0000-4000-8000-000000000004", name: "Tennis Clay", sport: "tennis", bookings: 21, ...line(2400, 6600) },
+      { court_id: "5ac00005-0000-4000-8000-000000000005", name: "Squash", sport: "squash", bookings: 31, ...line(1860, 6720) },
+      { court_id: "5ac00006-0000-4000-8000-000000000006", name: "Football 5-a-side", sport: "football", bookings: 25, ...line(1500, 6720) },
+    ],
+    sports: [{ sport: "padel", bookings: 138, ...line(11820, 20160) }, { sport: "tennis", bookings: 21, ...line(2400, 6600) },
+      { sport: "squash", bookings: 31, ...line(1860, 6720) }, { sport: "football", bookings: 25, ...line(1500, 6720) }],
+    hours: [600, 780, 900, 960, 840, 720, 660, 780, 1260, 1620, 2160, 2580, 2700, 2520, 1980, 900].map((b, i) => ({ hour: 7 + i, ...line(b, 2940) })),
+  };
+}
+const addDay = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+/** Main's contract sample club_period_report.owner.7d, one row per club day (synthetic values). */
+function samplePeriodRow(day: string, i: number): PeriodRow {
+  return { day, bookings_made: 49 - i, bookings_played: 40 - i, bookings_upcoming: 0, no_shows: i % 2, cancelled: 4, late_cancellations: 0,
+    reserved_future_cents: 0, earned_cents: 160200 - i * 3600, cash_received_cents: 86400 - i * 2400, card_received_cents: 38400, online_received_cents: 0,
+    platform_fee_cents: 0, refunds_at_club_cents: 0, refunds_online_cents: 0, waived_cents: 0, adjustments_cents: 0, outstanding_cents: 35400 - i * 1200, settled_cents: 0 };
 }
 
-export function sampleSource(opts: { now?: () => Date; memberships?: Membership[] } = {}): DeskSource & { reset(): void } {
+export function sampleSource(opts: { now?: () => Date; memberships?: Membership[]; me?: string } = {}): DeskSource & { reset(): void; loseAnswers(n: number): void; ledgerSize(): number } {
   const now = opts.now ?? (() => new Date());
   let s = build(now());
+  const me = opts.me ?? "maya";
+  const mem = (club_id: string, slug: string, name: string, rank: Rank): Membership =>
+    ({ club_id, slug, name, rank, level: rank === "owner" ? 3 : rank === "manager" ? 2 : 1, timezone: TZ, payment_mode: "at_desk", published: true, is_demo: true });
   const memberships: Membership[] = opts.memberships ?? [
-    { club_id: SAMPLE_CLUBS.busy, slug: "batroun-padel", name: "Batroun Padel & Tennis Club", rank: "owner" },
-    { club_id: SAMPLE_CLUBS.many, slug: "al-mina-riverside", name: "Al-Mina Riverside Sports Academy and Courts, Tripoli", rank: "receptionist" },
-    { club_id: SAMPLE_CLUBS.fresh, slug: "koura-courts", name: "Koura Courts (setting up)", rank: "manager" },
+    mem(SAMPLE_CLUBS.busy, "batroun-padel", "Batroun Padel & Tennis Club", "owner"),
+    mem(SAMPLE_CLUBS.many, "al-mina-riverside", "Al-Mina Riverside Sports Academy and Courts, Tripoli", "receptionist"),
+    mem(SAMPLE_CLUBS.fresh, "koura-courts", "Koura Courts (setting up)", "manager"),
   ];
   const member = (club: string) => memberships.some((m) => m.club_id === club);
+  const level = (club: string) => memberships.find((m) => m.club_id === club)?.level ?? 0;
+  let lose = 0;
+  const dayRange = (day: string) => { const a = localMidnight(new Date(`${day}T12:00:00Z`)).getTime(); return [a, a + DAY_MS] as const; };
+  const clubOfBooking = (id: string) => { const b = s.bookings.find((x) => x.id === id); return b ? courtClub(b.court_id)?.id ?? null : null; };
+  const money = (b: DeskBooking): MoneyRow => {
+    const price = Math.round((b.price_usd ?? 0) * 100);
+    const due = b.status === "pending" || b.status === "cancelled" ? 0 : price;
+    const paid = s.ledger.filter((l) => l.booking_id === b.id).reduce((n, l) => n + l.cents, 0);   // the sample stands in for the server here
+    const court = Object.values(s.clubs).flatMap((c) => c.courts).find((k) => k.id === b.court_id);
+    return { booking_id: b.id, court: court?.name ?? "", start_at: b.start_at, end_at: b.end_at, status: b.status, source: b.source === "desk" ? "staff" : b.source,
+      customer: b.guest_name ?? (b.player_id ? "App player" : null), phone: b.guest_phone, played: Date.parse(b.end_at) <= now().getTime(),
+      price_cents: price, due_cents: due, paid_cents: paid, refunded_cents: 0, outstanding_cents: Math.max(due - paid, 0), refund_due_cents: 0, paid_online: false };
+  };
   const courtClub = (court: string) => Object.values(s.clubs).find((c) => c.courts.some((k) => k.id === court))?.club;
   const overlaps = (court: string, a: number, b: number, skip?: string) =>
     s.bookings.some((x) => x.id !== skip && x.court_id === court && x.status !== "cancelled" && Date.parse(x.start_at) < b && Date.parse(x.end_at) > a) ||
@@ -167,14 +211,6 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
         const busy = s.bookings.find((x) => x.court_id === c.id && x.status !== "cancelled" && Date.parse(x.start_at) <= t && Date.parse(x.end_at) > t);
         return { court_id: c.id, court_name: c.name, sport: c.sport, busy: !!busy, free_at: busy ? busy.end_at : null };
       }));
-    },
-    async find(id, q, from, to) {
-      if (!member(id) || !s.clubs[id]) return fail("forbidden");
-      const courts = new Set(s.clubs[id].courts.map((c) => c.id));
-      const n = q.trim().toLowerCase();
-      const a = Date.parse(from), b = Date.parse(to);
-      return ok(s.bookings.filter((x) => courts.has(x.court_id) && Date.parse(x.start_at) >= a && Date.parse(x.start_at) < b &&
-        (!n || (x.guest_name ?? "").toLowerCase().includes(n) || (x.guest_phone ?? "").replace(/\s/g, "").includes(n.replace(/\s/g, "")))).slice(0, 20));
     },
     async quote(court, start, end) {
       const k = Object.values(s.clubs).flatMap((c) => c.courts).find((x) => x.id === court);
@@ -259,50 +295,183 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       s.blocks.push({ id, club_id: club, court_id: court, start_at: start, end_at: end, reason });
       return ok(id);
     },
-    async dashboard(club, from, to) {
-      if (!member(club)) return fail("forbidden");
-      if (club === SAMPLE_CLUBS.fresh) {
-        const none = "the club has no courts yet";
-        const nf = { value: null, reason: none } as const;
-        return ok<Dashboard>({ period: { from, to, label: "This week" }, bookings: { value: 0 }, cancellations: { value: 0 }, no_shows: { value: 0 }, occupancy_pct: nf,
-          revenue_cents: { value: 0 }, received_cents: { value: null, reason: "the club does not record desk money in MatchSlot yet" }, outstanding_cents: { value: null, reason: "the club does not record desk money in MatchSlot yet" },
-          by_court: [], by_sport: [], by_hour: [], attention: [] });
-      }
-      const courts = sampleWeek();
-      return ok<Dashboard>({
-        period: { from, to, label: "This week" },
-        bookings: { value: 118 }, cancellations: { value: 9 }, no_shows: { value: 2 },
-        occupancy_pct: { value: 52.3 },   // played 77 + 49 + 30 = 156 h ÷ open (112−6) + (112−32) + 112 = 298 h
-        revenue_cents: { value: 594000 }, // $3,080 + $1,960 + $900
-        received_cents: { value: 512000 }, outstanding_cents: { value: 82000 },
-        by_court: courts,
-        by_sport: [{ sport: "padel", played_h: 126, revenue_cents: 504000 }, { sport: "squash", played_h: 30, revenue_cents: 90000 }],
-        by_hour: Array.from({ length: 16 }, (_, i) => ({ hour: 7 + i, occupancy_pct: [12, 20, 28, 31, 25, 22, 18, 20, 34, 48, 71, 88, 92, 86, 64, 30][i] })),
-        attention: [
-          { kind: "unpaid_played", count: 3, text: "3 played bookings have no payment recorded" },
-          { kind: "hold_expiring", count: 1, text: "1 hold expires in the next 10 minutes" },
-          { kind: "closure_today", count: 1, text: "Tennis Clay is closed 13:00–16:00 (resurfacing)" },
-        ],
+    loseAnswers(n) { lose = n; },
+    ledgerSize() { return s.ledger.length; },
+    async overview(club, day) {
+      if (!member(club) || !s.clubs[club]) return fail("forbidden");
+      const { club: c, courts } = s.clubs[club];
+      const [a, b] = dayRange(day);
+      const t = now().getTime();
+      const rows = s.bookings.filter((x) => courts.some((k) => k.id === x.court_id) && Date.parse(x.start_at) >= a && Date.parse(x.start_at) < b);
+      const live = rows.filter((x) => x.status === "confirmed");
+      const busy = courts.filter((k) => live.some((x) => x.court_id === k.id && Date.parse(x.start_at) <= t && Date.parse(x.end_at) > t)).length;
+      const closedNow = courts.filter((k) => s.blocks.some((x) => x.court_id === k.id && Date.parse(x.start_at) <= t && Date.parse(x.end_at) > t)).length;
+      const openMin = courts.length * ((Number(c.close_time.slice(0, 2)) || 24) * 60 - Number(c.open_time.slice(0, 2)) * 60);
+      const bookedMin = live.reduce((n, x) => n + (Date.parse(x.end_at) - Date.parse(x.start_at)) / 60_000, 0);
+      const ms = money;
+      const today = rows.map(ms);
+      const paidHere = s.ledger.filter((l) => l.club_id === club && Date.parse(l.at) >= a && Date.parse(l.at) < b);
+      const lvl = level(club);
+      return ok<Overview>({
+        v: 1, club_id: club, name: c.name, day, timezone: TZ, role: memberships.find((m) => m.club_id === club)!.rank, rank: lvl, as_of: new Date(t).toISOString(),
+        today: { confirmed: live.length, still_to_come: live.filter((x) => Date.parse(x.end_at) > t).length, walk_ins: live.filter((x) => x.source === "desk").length,
+          app: live.filter((x) => x.source !== "desk").length, being_paid: rows.filter((x) => x.status === "pending").length,
+          cancelled: rows.filter((x) => x.status === "cancelled").length, no_shows: rows.filter((x) => x.status === "no_show").length },
+        free_now: courts.length - busy - closedNow, occupied_now: busy, closed_now: closedNow,
+        closures_today: s.blocks.filter((x) => x.club_id === club && Date.parse(x.start_at) < b && Date.parse(x.end_at) > a).length, courts_active: courts.length,
+        is_open_now: true, open_time: c.open_time.slice(0, 5), close_time: c.close_time.slice(0, 5),
+        occupancy_today: { booked_min: bookedMin, available_min: openMin, ratio: openMin ? Math.round((bookedMin / openMin) * 10000) / 10000 : null },
+        upcoming_7d: s.bookings.filter((x) => courts.some((k) => k.id === x.court_id) && x.status === "confirmed" && Date.parse(x.start_at) > t).length,
+        recent: rows.slice(-6).reverse().map((x) => ({ event: x.status === "cancelled" ? "cancelled" as const : "booked" as const, at: x.cancelled_at ?? x.start_at, start_at: x.start_at,
+          court: courts.find((k) => k.id === x.court_id)?.name ?? "", customer: x.guest_name ?? (x.player_id ? "App player" : null), source: x.source, status: x.status, booking_id: x.id })),
+        money: lvl < 2 ? { state: "not_permitted" } : s.ledger.every((l) => l.club_id !== club) ? { state: "not_recorded" } : {
+          state: "recorded", currency: "USD", cash_cents: paidHere.filter((l) => l.method === "cash").reduce((n, l) => n + l.cents, 0),
+          card_cents: paidHere.filter((l) => l.method === "card").reduce((n, l) => n + l.cents, 0),
+          outstanding_today_cents: today.filter((r) => r.played).reduce((n, r) => n + r.outstanding_cents, 0), refunded_cents: 0 },
       });
     },
+    async usage(club, from, to) {
+      if (level(club) < 2) return fail("forbidden");
+      if (to < from) return fail("bad_range");
+      return ok(sampleUsage(from, to, new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now())));
+    },
+    async period(club, from, to) {
+      const lvl = level(club);
+      const today = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now());
+      if (!(lvl >= 3 || (lvl === 2 && from >= addDay(today, -1)))) return fail("forbidden");
+      if (to < from) return fail("bad_range");
+      const out: PeriodRow[] = [];
+      for (let d = from, i = 0; d <= to; d = addDay(d, 1), i++) out.push(samplePeriodRow(d, i));
+      // today's row agrees with the sample's own ledger and bookings (the overview reads the same), so screens match
+      const t = out.find((r) => r.day === today);
+      if (t && s.clubs[club]) {
+        const [a, b] = dayRange(today);
+        const paid = s.ledger.filter((l) => l.club_id === club && Date.parse(l.at) >= a && Date.parse(l.at) < b);
+        const rows = s.bookings.filter((x) => s.clubs[club].courts.some((k) => k.id === x.court_id) && Date.parse(x.start_at) >= a && Date.parse(x.start_at) < b).map(money);
+        Object.assign(t, {
+          cash_received_cents: paid.filter((l) => l.method === "cash").reduce((n, l) => n + l.cents, 0),
+          card_received_cents: paid.filter((l) => l.method === "card").reduce((n, l) => n + l.cents, 0),
+          earned_cents: rows.filter((r) => r.played).reduce((n, r) => n + r.due_cents, 0),
+          reserved_future_cents: rows.filter((r) => !r.played && r.status === "confirmed").reduce((n, r) => n + r.due_cents, 0),
+          outstanding_cents: rows.filter((r) => r.played).reduce((n, r) => n + r.outstanding_cents, 0),
+          bookings_played: rows.filter((r) => r.played && r.status === "confirmed").length, bookings_upcoming: rows.filter((r) => !r.played && r.status === "confirmed").length,
+        });
+      }
+      return ok(out);
+    },
     async moneyDay(club, day) {
-      if (!member(club)) return fail("forbidden");
-      const a = localMidnight(new Date(`${day}T12:00:00Z`)).getTime(), b = a + DAY_MS;
-      const entries: MoneyEntry[] = s.money.filter((e) => e.club_id === club && Date.parse(e.at) >= a && Date.parse(e.at) < b).map(({ club_id: _c, ...e }) => e);
-      const sum = (m: string, k = "payment") => entries.filter((e) => e.method === m && e.kind === k).reduce((n, e) => n + e.amount_cents, 0);
-      return ok<DaySummary>({ day, cash_cents: sum("cash"), card_cents: sum("card"), online_cents: sum("online"),
-        refunds_cents: entries.filter((e) => e.kind === "refund").reduce((n, e) => n + e.amount_cents, 0), entries });
+      if (!member(club) || !s.clubs[club]) return fail("forbidden");
+      const courts = s.clubs[club].courts;
+      const [a, b] = dayRange(day);
+      return ok(s.bookings.filter((x) => courts.some((k) => k.id === x.court_id) && Date.parse(x.start_at) >= a && Date.parse(x.start_at) < b && x.status !== "pending")
+        .sort((x, y) => x.start_at.localeCompare(y.start_at)).map(money));
     },
-    async recordPayment(club, booking, method, cents, requestId) {
-      await new Promise((r) => setTimeout(r, 250));
+    async cashSession(club) {
       if (!member(club)) return fail("forbidden");
-      const prior = s.moneyRequests.get(requestId);
-      if (prior) return ok({ entry_id: prior, replayed: true });
-      if (!Number.isInteger(cents) || cents <= 0) return fail("bad_amount");
-      const id = `5aee${String(++s.seq).padStart(4, "0")}-0000-4000-8000-000000000000`;
-      s.money.push({ club_id: club, id, booking_id: booking, method, amount_cents: cents, kind: "payment", at: now().toISOString(), by_name: "You" });
-      s.moneyRequests.set(requestId, id);
-      return ok({ entry_id: id, replayed: false });
+      const x = s.sessions.find((k) => k.club_id === club && k.by === me && !k.closed);
+      return ok<CashSession | null>(x ? { session_id: x.id, opened_at: x.opened_at, float_cents: x.float_cents,
+        cash_in_cents: s.ledger.filter((l) => l.session === x.id && l.method === "cash").reduce((n, l) => n + l.cents, 0) } : null);
     },
+    async openCash(club, cents) {
+      if (!member(club)) return fail("forbidden");
+      if (!Number.isInteger(cents) || cents < 0) return fail("bad_amount");
+      if (s.sessions.some((k) => k.club_id === club && k.by === me && !k.closed)) return fail("session_already_open");
+      const id = `5aed${String(++s.seq).padStart(4, "0")}-0000-4000-8000-000000000000`;
+      s.sessions.push({ id, club_id: club, by: me, opened_at: now().toISOString(), float_cents: cents, closed: false });
+      return ok(id);
+    },
+    async closeCash(session, counted, note) {
+      const x = s.sessions.find((k) => k.id === session && k.by === me);
+      if (!x) return fail("not_found");
+      if (x.closed) return fail("session_closed");
+      const expected = x.float_cents + s.ledger.filter((l) => l.session === x.id && l.method === "cash").reduce((n, l) => n + l.cents, 0);
+      if (counted !== expected && !note.trim()) return fail("note_required");
+      x.closed = true;
+      return ok(counted - expected);
+    },
+    async recordPayment(booking, cents, method, request): Promise<RawAnswer> {
+      await new Promise((r) => setTimeout(r, 200));
+      // screenshots and reviews of the "answer lost" state: the web sample reads a one-shot flag (sample data only, never a server)
+      const g = globalThis as { __deskSampleLoseNext?: number };
+      if (g.__deskSampleLoseNext) { lose += g.__deskSampleLoseNext; g.__deskSampleLoseNext = 0; }
+      const answer = (r: RawAnswer): RawAnswer => (lose > 0 ? (lose--, { networkLost: true, error: { message: "TypeError: Network request failed" } }) : r);
+      const refuse = (m: string) => answer({ error: { message: m } });
+      const club = clubOfBooking(booking);
+      if (!club) return refuse("not_found");
+      if (!member(club)) return refuse("forbidden");
+      const prior = s.ledger.find((l) => l.club_id === club && l.request === request);
+      if (prior) {
+        if (prior.booking_id !== booking || prior.cents !== cents || prior.method !== method || prior.by !== me) return refuse("request_conflict");
+        return answer({ data: [{ entry_id: prior.id, outstanding_cents: money(s.bookings.find((x) => x.id === booking)!).outstanding_cents, replayed: true }] });
+      }
+      if (!Number.isInteger(cents) || cents <= 0) return refuse("bad_amount");
+      if (method !== "cash" && method !== "card") return refuse("bad_method");
+      const b = s.bookings.find((x) => x.id === booking)!;
+      if (cents > money(b).outstanding_cents) return refuse("more_than_owed");
+      const drawer = s.sessions.find((k) => k.club_id === club && k.by === me && !k.closed);
+      if (method === "cash" && !drawer) return refuse("no_open_session");
+      const id = 1000 + ++s.seq;
+      s.ledger.push({ id, club_id: club, booking_id: booking, method, cents, at: now().toISOString(), by: me, session: drawer?.id ?? null, request });
+      return answer({ data: [{ entry_id: id, outstanding_cents: money(b).outstanding_cents, replayed: false }] });
+    },
+    async customers(club, search) {
+      if (!member(club) || !s.clubs[club]) return fail("forbidden");
+      const courts = s.clubs[club].courts, n = search.trim().toLowerCase(), digits = search.replace(/\D/g, "");
+      const by = new Map<string, Customer>();
+      for (const b of s.bookings.filter((x) => courts.some((k) => k.id === x.court_id))) {
+        const name = b.guest_name ?? (b.player_id ? "App player" : null);
+        if (n && !((name ?? "").toLowerCase().includes(n) || (digits.length >= 3 && (b.guest_phone ?? "").replace(/\D/g, "").includes(digits)))) continue;
+        const key = b.player_id ? `player:${b.player_id}` : `guest:${name}`;
+        const c = by.get(key) ?? { customer_key: key, kind: b.player_id ? "player" as const : "guest" as const, name, phone: b.guest_phone, bookings: 0, upcoming: 0, cancelled: 0, no_shows: 0, booked_min: 0, last_visit: null, next_visit: null };
+        c.bookings++;
+        if (b.status === "cancelled") c.cancelled++;
+        if (b.status === "no_show") c.no_shows++;
+        if (Date.parse(b.start_at) > now().getTime() && b.status === "confirmed") { c.upcoming++; if (!c.next_visit || b.start_at < c.next_visit) c.next_visit = b.start_at; }
+        else if (b.status === "confirmed" && (!c.last_visit || b.start_at > c.last_visit)) c.last_visit = b.start_at;
+        by.set(key, c);
+      }
+      return ok([...by.values()].slice(0, 20));
+    },
+    async team(club) { return level(club) >= 2 ? ok(s.team[club] ?? []) : fail("forbidden"); },
+    async invitations(club) { return level(club) >= 2 ? ok(s.invitations[club] ?? []) : fail("forbidden"); },
+    async invite(club, role, note) {
+      const lvl = level(club);
+      if (!((lvl === 3 && role !== "owner") || (lvl === 2 && role === "receptionist"))) return fail("forbidden");
+      (s.invitations[club] ??= []).unshift({ id: `5a7a${String(++s.seq).padStart(4, "0")}-0000-4000-8000-000000000000`, role, note: note.slice(0, 80), created_at: now().toISOString(),
+        expires_at: new Date(now().getTime() + 72 * 3600_000).toISOString(), status: "pending", accepted_name: null, accepted_contact: null, created_by_me: true });
+      return ok("0123456789abcdef".repeat(4));
+    },
+    async decideInvitation(id, what) {
+      for (const [club, list] of Object.entries(s.invitations)) {
+        const i = list.find((x) => x.id === id);
+        if (!i) continue;
+        if (what === "confirm") {
+          if (i.status !== "awaiting_confirmation") return fail("invitation_invalid");
+          i.status = "confirmed";
+          (s.team[club] ??= []).push({ profile_id: `5a70${String(++s.seq).padStart(4, "0")}-0000-4000-8000-000000000000`, name: i.accepted_name, email: i.accepted_contact, role: i.role });
+          return ok("confirmed");
+        }
+        if (i.status === "confirmed" || i.status === "revoked") return ok("unchanged");
+        i.status = "revoked";
+        return ok("revoked");
+      }
+      return fail("not_found");
+    },
+    async changeMember(club, who, what) {
+      const lvl = level(club);
+      const list = s.team[club] ?? [];
+      const m = list.find((x) => x.profile_id === who);
+      if (!m) return fail("not_found");
+      if (what === "remove") {
+        if (!(lvl === 3 && m.role !== "owner") && !(lvl === 2 && m.role === "receptionist")) return fail("forbidden");
+        s.team[club] = list.filter((x) => x !== m);
+        return ok("removed");
+      }
+      if (lvl < 3 || m.role === "owner") return fail("forbidden");
+      if (m.role === what) return ok("unchanged");
+      m.role = what;
+      return ok("changed");
+    },
+    async acceptInvitation(token) { return /^[0-9a-f]{64}$/.test(token) ? ok({ status: "awaiting_confirmation", club: SAMPLE_CLUBS.busy }) : fail("invitation_invalid"); },
   };
 }

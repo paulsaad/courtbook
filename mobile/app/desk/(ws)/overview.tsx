@@ -8,32 +8,35 @@ import { Card, NotYet, Row, SampleBanner, SectionTitle, Shortcut, Stat, usd } fr
 import { deskKey, deskKV, useDesk } from "../../../lib/desk/context";
 import { offers, RANK_LABEL } from "../../../lib/desk/access";
 import { pendingWalkIns } from "../../../lib/desk/walkIn";
+import { pendingPayments } from "../../../lib/desk/payments";
 import { usePullRefresh } from "../../../lib/pullRefresh";
 import { addDays, dayKey, midnightIn, timeIn } from "../../../lib/desk/format";
-import { clockMinutes, hm } from "../../../lib/desk/calendar";
 import { color, space } from "../../../lib/theme";
 
 /**
- * Overview: what reception needs at a glance and the shortcuts to act on it. Courts now and today's list come from the
- * server (club_courts_free_now, desk_bookings); money appears only for ranks that may see it, and only as the server's
- * own figures (club_dashboard) — never added up on the phone.
+ * Overview: what reception needs at a glance and the shortcuts to act on it — the website's overview (Main's
+ * club_overview, draft 0142): today's counts, courts free/in use/closed, occupancy and money are the server's figures,
+ * never added up on the phone. Money is shown only when the server sends it (manager and up; "not_permitted" for
+ * reception). Courts now and the next bookings come from the 0.8.0 desk functions (club_courts_free_now,
+ * desk_bookings), as on the website's calendar.
  */
 export default function Overview() {
   const d = useDesk();
   const router = useRouter();
   const club = d.club!;
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
-  const tz = info.data?.kind === "ok" ? info.data.value.club.timezone : "Asia/Beirut";
+  const tz = club.timezone;
   const today = dayKey(new Date(), tz);
   const from = midnightIn(today, tz).toISOString(), to = midnightIn(addDays(today, 1), tz).toISOString();
   const now = useQuery({ queryKey: deskKey(d, "free-now"), queryFn: () => d.source.freeNow(club.club_id), refetchInterval: 60_000 });
   const day = useQuery({ queryKey: deskKey(d, "day", today), queryFn: () => d.source.day(club.club_id, from, to), refetchInterval: 60_000 });
-  const dash = useQuery({ queryKey: deskKey(d, "dashboard", today), enabled: offers(club.rank, "dashboard"), queryFn: () => d.source.dashboard(club.club_id, addDays(today, -6), today) });
+  const ov = useQuery({ queryKey: deskKey(d, "overview", today), queryFn: () => d.source.overview(club.club_id, today), refetchInterval: 60_000 });
   const pend = useQuery({ queryKey: deskKey(d, "pending"), queryFn: () => pendingWalkIns(deskKV, d.scope ?? "none") });
-  const refetchAll = useCallback(() => [now.refetch(), day.refetch(), dash.refetch(), pend.refetch()], [now, day, dash, pend]);
+  const pays = useQuery({ queryKey: deskKey(d, "payments-pending"), queryFn: () => pendingPayments(deskKV, d.scope ?? "none"), gcTime: 0 });
+  const refetchAll = useCallback(() => [now.refetch(), day.refetch(), ov.refetch(), pend.refetch(), pays.refetch()], [now, day, ov, pend, pays]);
   const pull = usePullRefresh(refetchAll);
   // a refusal ("forbidden", "not_staff") re-reads the memberships; a club the account left closes the workspace
-  const refusal = [info.data, now.data, day.data].find((r) => r?.kind === "error") as { message: string } | undefined;
+  const refusal = [info.data, now.data, day.data, ov.data].find((r) => r?.kind === "error") as { message: string } | undefined;
   useEffect(() => { if (refusal) d.onRefusal(refusal.message); }, [refusal?.message]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   if (info.isLoading) return <Loading label="Opening the club" />;
@@ -43,11 +46,12 @@ export default function Overview() {
   const holds = live.filter((b) => b.status === "pending");
   const closures = day.data?.kind === "ok" ? day.data.value.blocks : [];
   const uncertain = pend.data?.live.length ?? 0;
-  // outside opening hours a court is not "free now": the club is closed (club_courts_free_now answers busy=false then)
-  const cl = info.data?.kind === "ok" ? info.data.value.club : null;
-  const nowMin = Math.round((Date.now() - midnightIn(today, tz).getTime()) / 60_000);
-  const closedNow = !!cl && (nowMin < clockMinutes(cl.open_time) || nowMin >= clockMinutes(cl.close_time));
-  const opensAt = cl ? hm(clockMinutes(cl.open_time)) : "";
+  const unpaid = pays.data?.length ?? 0;
+  const o = ov.data?.kind === "ok" ? ov.data.value : null;
+  // outside opening hours a court is not "free now": the club is closed. Whether it is open now is the server's answer
+  // (club_overview.is_open_now, in the club's time zone); without it, nothing is claimed either way.
+  const closedNow = o ? !o.is_open_now : false;
+  const opensAt = o?.open_time ?? "";
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: space.xxxl }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />} testID="desk-overview">
@@ -69,15 +73,15 @@ export default function Overview() {
               {offers(club.rank, "close_court") ? <Shortcut icon="alert" label="Close a court" onPress={() => router.push("/desk/close")} /> : null}
             </View>
 
-            {(uncertain > 0 || holds.length > 0 || closures.length > 0 || (dash.data?.kind === "ok" && dash.data.value.attention.length > 0)) ? (
+            {(uncertain > 0 || unpaid > 0 || holds.length > 0 || closures.length > 0) ? (
               <>
                 <SectionTitle>Needs attention</SectionTitle>
                 <Card style={{ padding: 0 }}>
+                  {unpaid > 0 ? <Row icon="alert" label={`${unpaid} payment${unpaid > 1 ? "s" : ""} not confirmed`} detail="The answer was lost. Check before taking another payment." onPress={() => router.push("/desk/money")} /> : null}
                   {uncertain > 0 ? <Row icon="alert" label={`${uncertain} walk-in${uncertain > 1 ? "s" : ""} not confirmed`} detail="The answer was lost. Check before booking again." onPress={() => router.push("/desk/walk-in")} /> : null}
                   {holds.map((h) => <Row key={h.id} icon="clock" label={`Hold on ${courts.find((c) => c.id === h.court_id)?.name ?? "a court"} at ${timeIn(h.start_at, tz)}`}
                     detail={h.hold_expires_at ? `Expires ${timeIn(h.hold_expires_at, tz)} unless paid` : "Waiting for payment"} onPress={() => router.push(`/desk/booking/${h.id}`)} />)}
                   {closures.map((k) => <Row key={k.id} icon="alert" label={`${courts.find((c) => c.id === k.court_id)?.name ?? "Court"} closed ${timeIn(k.start_at, tz)}–${timeIn(k.end_at, tz)}`} detail={k.reason ?? undefined} />)}
-                  {dash.data?.kind === "ok" ? dash.data.value.attention.filter((a) => a.kind === "unpaid_played").map((a) => <Row key={a.kind} icon="info" label={a.text} onPress={() => router.push("/desk/money")} last />) : null}
                 </Card>
               </>
             ) : null}
@@ -94,24 +98,29 @@ export default function Overview() {
             </Card>
 
             <SectionTitle>Today</SectionTitle>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-              <Stat label="Bookings today" figure={day.data?.kind === "ok" ? { value: live.length } : { value: null, reason: "couldn't read today" }} note={`${rows.length - live.length} cancelled`} />
-              <Stat label="Walk-ins today" figure={day.data?.kind === "ok" ? { value: live.filter((b) => b.source === "desk").length } : { value: null, reason: "couldn't read today" }} />
-            </View>
+            {o ? (
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
+                <Stat label="Bookings today" figure={{ value: o.today.confirmed }} note={`${o.today.still_to_come} still to come · ${o.today.cancelled} cancelled`} />
+                <Stat label="Walk-ins / app" figure={{ value: o.today.walk_ins }} format={(n) => `${n} / ${o.today.app}`} note={o.today.no_shows ? `${o.today.no_shows} no-show${o.today.no_shows > 1 ? "s" : ""}` : undefined} />
+                <Stat label="Court time booked" figure={o.occupancy_today.ratio === null ? { value: null, reason: "no court open today" } : { value: o.occupancy_today.ratio }} format={(r) => `${Math.round(r * 100)}%`}
+                  note={`${Math.round(o.occupancy_today.booked_min / 60)} h of ${Math.round(o.occupancy_today.available_min / 60)} h open`} />
+                <Stat label="Next 7 days" figure={{ value: o.upcoming_7d }} note="bookings ahead" />
+              </View>
+            ) : ov.isLoading ? <Loading /> : ov.data?.kind === "unavailable" ? (
+              <NotYet title="Today's figures not available on this server" body="They come from Main's club_overview (draft 0142), not deployed here. Nothing is counted on the phone." />
+            ) : <Text variant="secondary">Couldn't read today's figures. Pull to refresh.</Text>}
 
-            {offers(club.rank, "dashboard") ? (
+            {o && o.money.state !== "not_permitted" ? (
               <>
-                <SectionTitle action="Reports" onAction={() => router.push("/desk/reports")}>Last 7 days</SectionTitle>
-                {dash.data?.kind === "ok" ? (
+                <SectionTitle action={offers(club.rank, "reports") ? "Reports" : undefined} onAction={() => router.push("/desk/reports")}>Money today</SectionTitle>
+                {o.money.state === "recorded" ? (
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
-                    <Stat label="Court revenue (played)" figure={dash.data.value.revenue_cents} format={usd} />
-                    <Stat label="Money received" figure={dash.data.value.received_cents} format={usd} />
-                    <Stat label="Not yet received" figure={dash.data.value.outstanding_cents} format={usd} />
-                    <Stat label="Occupancy" figure={dash.data.value.occupancy_pct} format={(n) => `${n.toFixed(1)}%`} note="played ÷ open court-hours" />
+                    <Stat label="Cash received" figure={{ value: o.money.cash_cents }} format={usd} />
+                    <Stat label="Card received" figure={{ value: o.money.card_cents }} format={usd} />
+                    <Stat label="Still owed today" figure={{ value: o.money.outstanding_today_cents }} format={usd} />
+                    {o.money.refunded_cents ? <Stat label="Refunded" figure={{ value: o.money.refunded_cents }} format={usd} /> : null}
                   </View>
-                ) : dash.data?.kind === "unavailable" ? (
-                  <NotYet title="Revenue and occupancy not available yet" body="These figures come from the server's club report (Main, club_dashboard), which is not deployed. Nothing is estimated on the phone." />
-                ) : <Loading />}
+                ) : <Card><Text variant="secondary">This club has not recorded any payment in MatchSlot yet. Money appears here once the desk records one.</Text></Card>}
               </>
             ) : null}
 

@@ -4,60 +4,82 @@ import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { Text } from "../../../components/Text";
 import { Loading } from "../../../components/StateView";
-import { Card, NotYet, Row, SampleBanner } from "../../../components/desk/ui";
+import { Card, NotYet, Row, SampleBanner, SectionTitle } from "../../../components/desk/ui";
 import { deskKey, useDesk } from "../../../lib/desk/context";
 import { addDays, dateIn, dayKey, midnightIn, timeIn } from "../../../lib/desk/format";
 import { color, font, radius, space, TOUCH } from "../../../lib/theme";
 import type { DeskBooking } from "../../../lib/desk/types";
 
 /**
- * Find a booking by guest name or phone, any day (Main's desk_find_bookings, R1; ≤ 20 rows). Until that function is
- * deployed, the search covers the next 7 days read through desk_bookings, and says so.
+ * Find a booking or a customer by name or phone:
+ *  - bookings: the next 7 days of this club's bookings (desk_bookings) with their names and phones
+ *    (club_booking_contacts), matched the way the website's calendar search matches (findBooking.ts);
+ *  - customers: Main's club_customers (draft 0142), searched by the server, only people who booked at this club.
+ * Names and phones stay in memory for this session only.
  */
+const MIN = (t: string) => t.length >= 2 || t.replace(/\D/g, "").length >= 3;
+export function matchBooking(b: DeskBooking, who: { name: string | null; phone: string | null } | undefined, term: string): boolean {
+  const q = term.trim().toLowerCase(), digits = q.replace(/\D/g, "");
+  if (digits.length >= 3 && /^[\d\s+()-]+$/.test(q)) return (who?.phone ?? b.guest_phone ?? "").replace(/\D/g, "").includes(digits);
+  if (q.length < 2) return false;
+  return [b.guest_name, who?.name].some((n) => (n ?? "").toLowerCase().includes(q));
+}
+
 export default function Find() {
   const d = useDesk();
   const router = useRouter();
   const club = d.club!;
   const [text, setText] = useState("");
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
-  const tz = info.data?.kind === "ok" ? info.data.value.club.timezone : "Asia/Beirut";
+  const tz = club.timezone;
   const today = dayKey(new Date(), tz);
   const term = text.trim();
-  const q = useQuery({
-    queryKey: deskKey(d, "find", term), enabled: term.length >= 2,
-    queryFn: async (): Promise<{ rows: DeskBooking[]; scope: "server" | "week" } | { error: string }> => {
-      const r = await d.source.find(club.club_id, term, midnightIn(addDays(today, -7), tz).toISOString(), midnightIn(addDays(today, 60), tz).toISOString());
-      if (r.kind === "ok") return { rows: r.value, scope: "server" };
-      if (r.kind === "error") return { error: r.message };
-      // interim: the next 7 days through desk_bookings, filtered here by name or phone only
+  const week = useQuery({
+    queryKey: deskKey(d, "find-week", today), enabled: MIN(term),
+    queryFn: async (): Promise<{ rows: DeskBooking[]; who: Record<string, { name: string | null; phone: string | null }>; error?: undefined } | { error: string; rows?: undefined; who?: undefined }> => {
       const wk = await d.source.day(club.club_id, midnightIn(today, tz).toISOString(), midnightIn(addDays(today, 7), tz).toISOString());
       if (wk.kind !== "ok") return { error: wk.kind === "error" ? wk.message : "unavailable" };
-      const n = term.toLowerCase(), digits = term.replace(/\D/g, "");
-      return { rows: wk.value.bookings.filter((b) => (b.guest_name ?? "").toLowerCase().includes(n) || (digits.length >= 3 && (b.guest_phone ?? "").replace(/\D/g, "").includes(digits))).slice(0, 20), scope: "week" };
+      const ids = wk.value.bookings.map((b) => b.id);
+      const c = ids.length ? await d.source.contacts(club.club_id, ids) : { kind: "ok" as const, value: {}, origin: d.source.origin };
+      return { rows: wk.value.bookings, who: c.kind === "ok" ? c.value : {} };
     },
   });
+  const people = useQuery({ queryKey: deskKey(d, "customers", term), enabled: MIN(term), queryFn: () => d.source.customers(club.club_id, term) });
+  const found = week.data?.rows ? week.data : null;
+  const hits = found ? found.rows.filter((b) => matchBooking(b, found.who[b.id], term)).sort((a, b) => a.start_at.localeCompare(b.start_at)).slice(0, 20) : [];
   const courts = info.data?.kind === "ok" ? info.data.value.courts : [];
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-find">
       {d.useSample ? <SampleBanner /> : null}
-      <TextInput value={text} onChangeText={setText} placeholder="Guest name or phone" accessibilityLabel="Search bookings by guest name or phone" autoFocus
+      <TextInput value={text} onChangeText={setText} placeholder="Name or phone" accessibilityLabel="Search bookings and customers by name or phone" autoFocus
         style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} placeholderTextColor={color.muted} />
-      {term.length < 2 ? <Text variant="secondary">Type at least two letters or three digits.</Text> : q.isLoading ? <Loading label="Searching" /> : q.data && "error" in q.data ? (
-        <NotYet title="Couldn't search" body="Check the connection and try again." />
-      ) : q.data ? (
+      {!MIN(term) ? <Text variant="secondary">Type at least two letters or three digits.</Text> : (
         <>
-          {q.data.scope === "week" ? <Text variant="caption">Searching the next 7 days. Searching every day needs the server's booking search (Main, R1), not deployed yet.</Text> : null}
-          {q.data.rows.length === 0 ? <Text variant="secondary">No booking matches “{term}”.</Text> : (
-            <Card style={{ padding: 0 }}>
-              {q.data.rows.map((b, i, a) => (
-                <Row key={b.id} last={i === a.length - 1} label={`${b.guest_name ?? (b.player_id ? "App player" : "Booking")}${b.status === "cancelled" ? " · cancelled" : ""}`}
-                  detail={`${dateIn(b.start_at, tz)} · ${timeIn(b.start_at, tz)}–${timeIn(b.end_at, tz)} · ${courts.find((k) => k.id === b.court_id)?.name ?? ""}`}
-                  onPress={() => router.push({ pathname: "/desk/booking/[id]", params: { id: b.id, start: b.start_at } })} />
-              ))}
-            </Card>
-          )}
+          <SectionTitle>Bookings, next 7 days</SectionTitle>
+          {week.isLoading ? <Loading label="Searching" /> : week.data?.error ? <NotYet title="Couldn't search the bookings" body="Check the connection and try again." /> :
+            hits.length === 0 ? <Text variant="secondary">No booking in the next 7 days matches “{term}”.</Text> : (
+              <Card style={{ padding: 0 }}>
+                {hits.map((b, i, a) => {
+                  const who = found?.who[b.id];
+                  return <Row key={b.id} last={i === a.length - 1} label={`${who?.name ?? b.guest_name ?? (b.player_id ? "App player" : "Booking")}${b.status === "cancelled" ? " · cancelled" : ""}`}
+                    detail={`${dateIn(b.start_at, tz)} · ${timeIn(b.start_at, tz)}–${timeIn(b.end_at, tz)} · ${courts.find((k) => k.id === b.court_id)?.name ?? ""}`}
+                    onPress={() => router.push({ pathname: "/desk/booking/[id]", params: { id: b.id, start: b.start_at } })} />;
+                })}
+              </Card>
+            )}
+          <SectionTitle>Customers of this club</SectionTitle>
+          {people.isLoading ? <Loading /> : people.data?.kind === "unavailable" ? <NotYet title="Customer search not available on this server" body="It comes from Main's club_customers (draft 0142), not deployed here." /> :
+            people.data?.kind !== "ok" ? <NotYet title="Couldn't search customers" body="Check the connection and try again." /> :
+            people.data.value.length === 0 ? <Text variant="secondary">No customer matches “{term}”.</Text> : (
+              <Card style={{ padding: 0 }}>
+                {people.data.value.map((c, i, a) => (
+                  <Row key={c.customer_key} last={i === a.length - 1} label={`${c.name ?? "Unnamed"}${c.kind === "player" ? " · app" : ""}`}
+                    detail={`${c.bookings} booking${c.bookings === 1 ? "" : "s"}${c.no_shows ? ` · ${c.no_shows} no-show` : ""}${c.next_visit ? ` · next ${dateIn(c.next_visit, tz)} ${timeIn(c.next_visit, tz)}` : c.last_visit ? ` · last ${dateIn(c.last_visit, tz)}` : ""}`} />
+                ))}
+              </Card>
+            )}
         </>
-      ) : null}
+      )}
       <View />
     </ScrollView>
   );
