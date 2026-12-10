@@ -428,8 +428,8 @@ begin
   select * into b from bookings where id = p_booking for update;
   perform require_club_rank(b.club_id, 1);
   if b.status <> 'confirmed' then raise exception 'not_confirmed'; end if;
-  if b.start_at > now() then raise exception 'not_started'; end if;
-  if b.arrived_at is not null then raise exception 'arrived'; end if;
+  if b.arrived_at is not null then raise exception 'arrived'; end if;           -- the more specific answer first: it never
+  if b.start_at > now() then raise exception 'not_started'; end if;             -- depends on the hour (WS11: K4 at 00:00–07:00)
   update bookings set status = 'no_show', no_show_at = now(), no_show_by = auth.uid() where id = p_booking;
 end $$;
 -- undo a no-show (a late arrival, a wrong tap): receptionist and up, within club090.no_show_undo_hours of marking it
