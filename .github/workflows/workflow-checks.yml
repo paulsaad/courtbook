@@ -44,6 +44,7 @@ jobs:
         run: python3 .github/tests/live-backup-proof-http.py
       - name: Read-only database sessions (F-RO1; one read-only transaction, not PGOPTIONS; throwaway local server)
         run: |
+          sudo apt-get update -qq >/dev/null   # the runner image's package index can be stale (404 on libevent, 10 Dec)
           sudo apt-get install -y -qq pgbouncer >/dev/null   # P: a real transaction pooler in front of the throwaway server
           bash .github/tests/readonly-sessions.sh
       - name: Which EAS environment, database and switches each app gets; nothing changed when refused
