@@ -62,7 +62,10 @@ begin
   if p_start < b.start_at or p_end > b.end_at then raise exception 'outside_booking'; end if;
   if p_start = b.start_at and p_end = b.end_at then raise exception 'not_shorter'; end if;
   if p_start < now() and p_start <> b.start_at then raise exception 'start_in_past'; end if;   -- a started booking keeps its start
-  perform assert_valid_court_slot(b.club_id, b.court_id, p_start, p_end);                   -- whole slots, grid, minimum
+  perform assert_valid_court_slot(b.club_id, b.court_id, p_start, p_end);                   -- whole slots, grid, hours
+  -- the club's minimum length, as for every staff booking and move that changes a length (11 Dec: Aux's SH4 found the
+  -- first version relied on assert_valid_court_slot for it, which checks the grid and hours but not the minimum)
+  if (p_end - p_start) < make_interval(mins => (select min_booking_minutes from clubs where id = b.club_id)) then raise exception 'bad_duration'; end if;
   select * into plan from move_price_plan(b, b.court_id, p_start, p_end);
   if plan.kind = 'refused' then raise exception 'paid_length_change'; end if;
   if plan.new_price is distinct from p_expected_price then raise exception 'price_changed'; end if;
