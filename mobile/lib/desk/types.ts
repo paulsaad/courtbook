@@ -113,9 +113,16 @@ export type Method = "cash" | "card";
 
 /** club_customers (draft 0142): only people who booked at this club. Phone stays in memory for the session. */
 export type Customer = {
-  customer_key: string; kind: "player" | "guest"; name: string | null; phone: string | null;
+  /** opaque server key (a walk-in's key carries the name and phone digits): kept in memory, never in a route or storage */
+  customer_key: string; kind: "player" | "walk_in" | "guest"; name: string | null; phone: string | null;
   bookings: number; upcoming: number; cancelled: number; no_shows: number; booked_min: number; last_visit: string | null; next_visit: string | null;
 };
+/** One page of club_customers (draft 0151): total = every match before paging (the server's, never counted here). */
+export type CustomerPage = { rows: Customer[]; total: number };
+/** club_customer_bookings (draft 0151): one customer's bookings at this club, money from booking_money (integer cents). */
+export type CustomerBooking = { booking_id: string; court: string; start_at: string; end_at: string; status: string; source: string;
+  attendance: string | null; price_cents: number | null; paid_cents: number | null; outstanding_cents: number | null; refund_due_cents: number | null; upcoming: boolean };
+export type CustomerBookingPage = { rows: CustomerBooking[]; total: number };
 
 /** club_staff_list (0016) joined with the role from club_staff (as the website's team page reads it). */
 export type StaffMember = { profile_id: string; name: string | null; email: string | null; role: Rank | null };

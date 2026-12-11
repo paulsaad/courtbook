@@ -1,5 +1,6 @@
 import { classify, type WalkIn } from "./walkIn";
-import type { DeskSource, Read } from "./source";
+import { CUSTOMER_PAGE, type DeskSource, type Read } from "./source";
+import { looksLikePhone, phoneDigits, phoneQuery } from "./phone";
 import type { RawAnswer } from "./payments";
 import type { CashSession, Customer, DeskBlock, DeskBooking, DeskClub, DeskCourt, Invitation, Membership, Method, MoneyRow, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
 import type { DeskMark } from "./types";
@@ -130,6 +131,9 @@ function build(now: Date): State {
 }
 
 const ok = <T>(value: T): Read<T> => ({ kind: "ok", value, origin: "sample" });
+/** As draft 0151: a player by id; a walk-in by lowercased name + phone digits (never merged beyond that, D-CU1). */
+const customerKey = (b: { player_id?: string | null; guest_name?: string | null; guest_phone?: string | null }) =>
+  b.player_id ? `player:${b.player_id}` : `guest:${(b.guest_name ?? "").trim().toLowerCase()}|${phoneDigits(b.guest_phone ?? "")}`;
 const fail = <T>(message: string): Read<T> => ({ kind: "error", message });
 
 /**
@@ -757,23 +761,35 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       s.ledger.push({ id, club_id: club, booking_id: booking, method, cents, at: now().toISOString(), by: me, session: drawer?.id ?? null, request });
       return answer({ data: [{ entry_id: id, outstanding_cents: money(b).outstanding_cents, replayed: false }] });
     },
-    async customers(club, search) {
+    async customers(club, search, offset = 0) {
       if (!member(club) || !s.clubs[club]) return fail("forbidden");
-      const courts = s.clubs[club].courts, n = search.trim().toLowerCase(), digits = search.replace(/\D/g, "");
+      const courts = s.clubs[club].courts, n = search.trim().toLowerCase(), digits = phoneQuery(search), byPhone = looksLikePhone(search.trim());
       const by = new Map<string, Customer>();
       for (const b of s.bookings.filter((x) => courts.some((k) => k.id === x.court_id))) {
         const name = b.guest_name ?? (b.player_id ? "App player" : null);
-        if (n && !((name ?? "").toLowerCase().includes(n) || (digits.length >= 3 && (b.guest_phone ?? "").replace(/\D/g, "").includes(digits)))) continue;
-        const key = b.player_id ? `player:${b.player_id}` : `guest:${name}`;
-        const c = by.get(key) ?? { customer_key: key, kind: b.player_id ? "player" as const : "guest" as const, name, phone: b.guest_phone, bookings: 0, upcoming: 0, cancelled: 0, no_shows: 0, booked_min: 0, last_visit: null, next_visit: null };
-        c.bookings++;
-        if (b.status === "cancelled") c.cancelled++;
+        if (n && !(byPhone ? digits.length >= 3 && phoneDigits(b.guest_phone ?? "").includes(digits) : (name ?? "").toLowerCase().includes(n))) continue;
+        const key = customerKey(b);
+        const c = by.get(key) ?? { customer_key: key, kind: b.player_id ? "player" as const : "walk_in" as const, name, phone: b.guest_phone, bookings: 0, upcoming: 0, cancelled: 0, no_shows: 0, booked_min: 0, last_visit: null, next_visit: null };
+        if (b.status === "cancelled") c.cancelled++; else c.bookings++;
         if (b.status === "no_show") c.no_shows++;
         if (Date.parse(b.start_at) > now().getTime() && b.status === "confirmed") { c.upcoming++; if (!c.next_visit || b.start_at < c.next_visit) c.next_visit = b.start_at; }
-        else if (b.status === "confirmed" && (!c.last_visit || b.start_at > c.last_visit)) c.last_visit = b.start_at;
+        else if (b.status !== "cancelled" && (!c.last_visit || b.start_at > c.last_visit)) c.last_visit = b.start_at;
         by.set(key, c);
       }
-      return ok([...by.values()].slice(0, 20));
+      const all = [...by.values()];
+      return ok({ rows: all.slice(offset, offset + CUSTOMER_PAGE), total: all.length });
+    },
+    async customerBookings(club, key, offset = 0) {
+      if (!member(club) || !s.clubs[club]) return fail("forbidden");
+      const courts = s.clubs[club].courts;
+      const mine = s.bookings.filter((x) => courts.some((k) => k.id === x.court_id) && customerKey(x) === key);
+      const t = now().getTime();
+      const up = mine.filter((b) => Date.parse(b.start_at) > t && b.status === "confirmed").sort((a, b) => a.start_at.localeCompare(b.start_at));
+      const past = mine.filter((b) => !up.includes(b)).sort((a, b) => b.start_at.localeCompare(a.start_at));
+      const all = [...up, ...past].map((b) => { const m = money(b); return { booking_id: b.id, court: courts.find((k) => k.id === b.court_id)?.name ?? "", start_at: b.start_at, end_at: b.end_at,
+        status: b.status, source: b.player_id ? "app" : "staff", attendance: b.status === "no_show" ? "no_show" : b.status === "cancelled" ? "cancelled" : up.includes(b) ? "upcoming" : "not_recorded", price_cents: m.price_cents, paid_cents: m.paid_cents,
+        outstanding_cents: m.outstanding_cents, refund_due_cents: 0, upcoming: up.includes(b) }; });
+      return ok({ rows: all.slice(offset, offset + CUSTOMER_PAGE), total: all.length });
     },
     async team(club) { return level(club) >= 2 ? ok(s.team[club] ?? []) : fail("forbidden"); },
     async invitations(club) { return level(club) >= 2 ? ok(s.invitations[club] ?? []) : fail("forbidden"); },

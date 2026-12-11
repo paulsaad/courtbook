@@ -108,8 +108,36 @@ ok("R8 period cents arrive as numbers (bigint → JSON number)", typeof rawP.dat
 
 // ---- customers
 const cu = await reception.customers(CEDARS, "fares");
-ok("C1 customers search (reception): server-side, only this club", cu.kind === "ok" && cu.value.length > 0 && cu.value.every((c) => (c.name ?? "").toLowerCase().includes("fares") || (c.phone ?? "")), errOf(cu));
+ok("C1 customers search (reception): server-side, only this club", cu.kind === "ok" && cu.value.rows.length > 0 && cu.value.rows.every((c) => (c.name ?? "").toLowerCase().includes("fares") || (c.phone ?? "")), errOf(cu));
 ok("C2 customers: player forbidden", errOf(await player.customers(CEDARS, "")).includes("forbidden"));
+// WS9 (pilot campaign): draft 0151 paging, totals, history, phone forms, isolation
+{
+  const p1 = await reception.customers(CEDARS, "", 0), p2 = await reception.customers(CEDARS, "", 20);
+  const [{ n }] = await q(`select count(*)::int n from (select distinct case when player_id is not null then 'p'||player_id else 'g'||lower(btrim(coalesce(guest_name,'')))||'|'||coalesce(phone_digits(guest_phone),'') end
+    from bookings where club_id = $1 and status in ('confirmed','no_show','cancelled') and (player_id is not null or guest_name is not null) and not (player_id is null and source = 'app')) t`, [CEDARS]);
+  ok("C3 customers page 1: the server's total equals the database's count of this club's customers", p1.kind === "ok" && p1.value.total === n && p1.value.rows.length === Math.min(20, n), `${p1.kind === "ok" ? p1.value.total : errOf(p1)} vs ${n}`);
+  ok("C4 page 2 continues page 1 (no repeat), same total", p2.kind === "ok" && p1.kind === "ok" && p2.value.total === p1.value.total
+    && !p2.value.rows.some((c) => p1.value.rows.some((x) => x.customer_key === c.customer_key)));
+  const ph = (await q(`select guest_phone from bookings where club_id = $1 and guest_phone is not null and player_id is null and status = 'confirmed' limit 1`, [CEDARS]))[0]?.guest_phone;
+  if (ph) {
+    const d = ph.replace(/\D/g, "").replace(/^961/, "").replace(/^0/, "");
+    const arabic = d.slice(0, 4).replace(/[0-9]/g, (x) => "٠١٢٣٤٥٦٧٨٩"[x]);
+    const a = await reception.customers(CEDARS, `+961 ${d.slice(0, 4)}`), b = await reception.customers(CEDARS, arabic);
+    ok("C5 phone search: +961 form and Arabic-Indic digits find the same customers", a.kind === "ok" && b.kind === "ok" && a.value.total > 0 && a.value.total === b.value.total, `${errOf(a)} ${errOf(b)}`);
+  } else ok("C5 phone search (no walk-in phone in the fixture)", false);
+  const first = p1.kind === "ok" ? p1.value.rows.find((c) => c.bookings > 0) : null;
+  const h = first ? await reception.customerBookings(CEDARS, first.customer_key, 0) : null;
+  ok("C6 history: one customer's bookings at this club, total = bookings + cancelled, upcoming first", !!h && h.kind === "ok" && h.value.total === first.bookings + first.cancelled
+    && h.value.rows.every((r, i, a) => i === 0 || !(r.upcoming && !a[i - 1].upcoming)), h ? errOf(h) : "no customer");
+  ok("C7 history money: server figures (cents), never invented", !!h && h.kind === "ok" && h.value.rows.every((r) => r.price_cents === null || Number.isFinite(Number(r.price_cents))));
+  ok("C8 a receptionist of another club cannot read this club's customer history (forbidden)", !!first && errOf(await reception.customerBookings(TRIPOLI, first.customer_key, 0)).includes("forbidden"));
+  const tripRec = src(U(4));
+  const leak = first ? await tripRec.customerBookings(TRIPOLI, first.customer_key, 0) : null;
+  ok("C8b Tripoli's receptionist asking with a Cedars customer's key at Tripoli sees no Cedars booking", !!leak && leak.kind === "ok"
+    && !leak.value.rows.some((r) => r.court && /cedar/i.test(r.court)) && (await q(`select count(*)::int n from bookings where club_id = $1 and id = any($2::uuid[])`, [CEDARS, leak.value.rows.map((r) => r.booking_id)]))[0].n === 0, leak ? errOf(leak) : "");
+  ok("C9 a player cannot read customer history (forbidden)", !!first && errOf(await player.customerBookings(CEDARS, first.customer_key, 0)).includes("forbidden"));
+  ok("C10 a malformed key is refused (bad_customer), not guessed", errOf(await reception.customerBookings(CEDARS, "nonsense", 0)).includes("bad_customer"));
+}
 
 // ---- money day and drawer
 const md = await reception.moneyDay(CEDARS, today);
