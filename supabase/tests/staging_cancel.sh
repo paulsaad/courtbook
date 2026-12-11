@@ -6,6 +6,9 @@
 # Everything is removed at the end, on failure and on cancellation. Section L is about "now" (bookings inside the
 # cut-off, bookings being played): it runs at any hour, because the temporary club lives in a fixed-offset zone where
 # now is near local noon (supabase/tests/lib/temp_club.sh, F-TW1).
+# Post-S1 (11 Dec, after run #349): the bookings this test cancels are made through booking_quote → reserve_quoted (the
+# 0.8.0 path), which works whether the legacy doors are open or closed; the doors are checked by staging_api (L) and
+# staging_smoke (S0). Every cancellation and refund assertion is unchanged.
 set -u
 : "${DB:?set DB}"
 case "$DB" in *lgujfbwunokobjxlvpuf*) echo "refusing: this is the LIVE project"; exit 1;; esac
@@ -52,8 +55,10 @@ echo "test courts zz-cancel-1/2 in the test club (temporary); cut-off $CUTOFF h"
 
 at() { echo "((((now() at time zone '$TC_TZ')::date + $1) + time '$2') at time zone '$TC_TZ')"; }   # day offset, the test club's local time
 t() { echo "(date_bin('30 minutes', now(), '2000-01-01') + interval '$1 minutes')"; }           # relative to now, on the grid
+# a reservation through the 0.8.0 path: the quote the player is shown, sent back unchanged (its booking id)
+rq() { echo "select reserve_quoted('$1', $2, $3, gen_random_uuid(), booking_quote('$1', $2, $3))->>'booking_id';"; }
 # a paid in-app booking: hold, then the server confirms the (simulated) payment, as the payment route does
-paid() { local id pay tot; id=$(q "$1" "select booking_id from hold_slot('$CLUB','$2', $3, $4, gen_random_uuid());")
+paid() { local id pay tot; id=$(q "$1" "$(rq "$2" "$3" "$4")")
   pay=$(q admin "select id from payments where booking_id='$id'"); tot=$(q admin "select total_usd from payments where id='$pay'")
   q server "select confirm_payment('$pay', 'cancel-test-' || gen_random_uuid(), $tot);" >/dev/null; echo "$id"; }
 st() { q admin "select b.status || '/' || coalesce(string_agg(p.status::text || ':' || coalesce(p.note, '-'), ',' order by p.created_at), 'none') from bookings b left join payments p on p.booking_id = b.id where b.id = '$1' group by b.status;"; }
@@ -105,11 +110,11 @@ if [ "$WIN" = true ]; then
 fi
 
 echo "--- H. holds and pay-at-the-club bookings"
-H1=$(q $U1 "select booking_id from hold_slot('$CLUB','$C1', $(at 3 12:00), $(at 3 13:00), gen_random_uuid());")
+H1=$(q $U1 "$(rq "$C1" "$(at 3 12:00)" "$(at 3 13:00)")")
 check $U1 "H1 the player releases their unpaid hold" "select cancel_booking('$H1')::text || 'done';" done
 check admin "H2 hold cancelled; payment expired (nothing was paid, nothing due)" "select '$(st "$H1")';" "cancelled/expired:-"
 $PSQL -q -c "update clubs set payment_mode = 'at_desk' where id = '$CLUB';" >/dev/null
-D1=$(q $U1 "select booking_id from book_at_desk('$C1', $(at 3 14:00), $(at 3 15:00), gen_random_uuid());")
+D1=$(q $U1 "$(rq "$C1" "$(at 3 14:00)" "$(at 3 15:00)")")
 D1S=$(st "$D1")
 check $U1 "H3 the player cancels a pay-at-the-club booking before the cutoff" "select cancel_booking('$D1')::text || 'done';" done
 check admin "H4 cancelled; nothing was paid through CourtBook, so no refund is due" "select (b.status = 'cancelled' and not exists (select 1 from payments p where p.booking_id = b.id and p.status in ('paid','refund_due','refunded')))::text from bookings b where b.id='$D1';" true
@@ -121,7 +126,7 @@ F5=$(paid $U1 "$C2" "$(at 4 10:00)" "$(at 4 11:00)")
 r=$( { for i in 1 2 3; do { as $U1; echo "select cancel_booking('$F5'); select 'ok';"; } | psql "$DB" -At 2>&1 | grep -m1 -oE "^ok$|not_confirmed|ERROR.*" | sed 's/^ERROR: *//' & done; wait; } | sort | tr '\n' ',')
 CHECKS=$((CHECKS+1)); if [ "$r" = "not_confirmed,not_confirmed,ok," ]; then echo "  ok    R1 three simultaneous cancels by the player: one succeeds, two not_confirmed"; else echo "  FAIL  R1 three simultaneous cancels — got [$r]"; FAILS=$((FAILS+1)); fi
 check admin "R2 ...one payment, refund_due once" "select '$(st "$F5")';" "cancelled/refund_due:cancelled before cutoff"
-H2=$(q $U1 "select booking_id from hold_slot('$CLUB','$C2', $(at 4 12:00), $(at 4 13:00), gen_random_uuid());")
+H2=$(q $U1 "$(rq "$C2" "$(at 4 12:00)" "$(at 4 13:00)")")
 P2=$(q admin "select id from payments where booking_id='$H2'"); T2=$(q admin "select total_usd from payments where id='$P2'")
 { { as $U1; echo "select cancel_booking('$H2');"; } | psql "$DB" -At >/dev/null 2>&1 & { echo "set role service_role; set request.jwt.claim.role = 'service_role';"; echo "select confirm_payment('$P2', 'cancel-test-' || gen_random_uuid(), $T2);"; } | psql "$DB" -At >/dev/null 2>&1 & wait; }
 R3=$(st "$H2")

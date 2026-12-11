@@ -8,6 +8,9 @@
 # project. Section S2 runs only if hold_slot takes a retry token (migration 0065). Section S4 (release fix 0071) is
 # about "now": it runs at any hour, because the temporary club lives in a fixed-offset zone where now is near local
 # noon (supabase/tests/lib/temp_club.sh, F-TW1).
+# Post-S1 (11 Dec, after run #349): players book through booking_quote → reserve_quoted (the 0.8.0 path) whatever the
+# legacy doors say; section S0 checks the doors themselves: closed after S1 (book_at_desk and hold_slot answer
+# update_required and record nothing), open before it (they still book). Every S1/S2 assertion is kept.
 set -u
 : "${DB:?set DB}"
 case "$DB" in *lgujfbwunokobjxlvpuf*) echo "refusing: this is the LIVE project"; exit 1;; esac
@@ -50,17 +53,35 @@ COURT2=$(q admin "select id from courts where club_id='$CLUB' and name='zz-smoke
 COURT3=$(q admin "select id from courts where club_id='$CLUB' and name='zz-smoke-3'")
 echo "test courts: zz-smoke-1..3 in the test club (temporary, removed at the end)"
 
-echo "--- S1. pay at the club (book_at_desk), the native app's path today"
+# the 0.8.0 path: the quote the player is shown, sent back unchanged (prints the reservation's jsonb)
+rq() { echo "reserve_quoted('$1', $2, $3, '$4', booking_quote('$1', $2, $3))"; }
+DOOR=$(q admin "select coalesce((select value from app_settings where key = 'legacy_booking'), '(no setting)')")
+echo "legacy booking doors (app_settings legacy_booking): $DOOR"
+echo "--- S0. the legacy booking doors (book_at_desk, hold_slot)"
+if [ "$DOOR" != allowed ]; then
+  $PSQL -q -c "update clubs set payment_mode='at_desk' where id='$CLUB';" >/dev/null
+  fails_with $U1 "S0a doors closed: book_at_desk (0.7.x app) answers update_required" "select book_at_desk('$COURT3', $(at 12:00), $(at 13:00), gen_random_uuid());" update_required
+  $PSQL -q -c "update clubs set payment_mode='simulated' where id='$CLUB';" >/dev/null
+  fails_with $U1 "S0b doors closed: hold_slot with a token (0.7.x app) answers update_required" "select hold_slot('$CLUB','$COURT3', $(at 13:00), $(at 14:00), gen_random_uuid());" update_required
+  fails_with $U2 "S0c doors closed: hold_slot with 4 arguments (pre-0.8.0 website) answers update_required" "select hold_slot('$CLUB','$COURT3', $(at 14:00), $(at 15:00));" update_required
+  check admin "S0d ...and none of them recorded anything" "select count(*) from bookings where court_id='$COURT3' and start_at in ($(at 12:00), $(at 13:00), $(at 14:00));" 0
+else
+  $PSQL -q -c "update clubs set payment_mode='at_desk' where id='$CLUB';" >/dev/null
+  check $U1 "S0o doors open (before S1): book_at_desk still books" "select count(*) from book_at_desk('$COURT3', $(at 12:00), $(at 13:00), gen_random_uuid());" 1
+  $PSQL -q -c "delete from bookings where court_id='$COURT3' and start_at=$(at 12:00);" >/dev/null
+fi
+
+echo "--- S1. pay at the club: booking_quote → reserve_quoted, the 0.8.0 app's and website's path"
 $PSQL -q -c "update clubs set payment_mode='at_desk' where id='$CLUB';" >/dev/null
 T1=$(q admin "select gen_random_uuid()"); T2=$(q admin "select gen_random_uuid()")
-desk() { { as "$1"; echo "begin; select booking_id from book_at_desk('$COURT', $(at 10:00), $(at 11:30), '$2'); select pg_sleep(1.5); commit;"; } | psql "$DB" -At 2>&1; }
+desk() { { as "$1"; echo "begin; select $(rq "$COURT" "$(at 10:00)" "$(at 11:30)" "$2")->>'booking_id'; select pg_sleep(1.5); commit;"; } | psql "$DB" -At 2>&1; }
 desk $U1 "$T1" > /tmp/s1a.log & sleep 0.4; desk $U2 "$T2" > /tmp/s1b.log & wait
 CHECKS=$((CHECKS+1)); if grep -qE '^[0-9a-f-]{36}$' /tmp/s1a.log && grep -q "slot_taken" /tmp/s1b.log; then echo "  ok    S1a two players, same court and time, at once: one booking, the other slot_taken"; else echo "  FAIL  S1a"; cat /tmp/s1a.log /tmp/s1b.log; FAILS=$((FAILS+1)); fi
 B1=$(grep -m1 -E '^[0-9a-f-]{36}$' /tmp/s1a.log)
 check admin "S1b exactly one active booking on that court and time" "select count(*) from bookings where court_id='$COURT' and start_at=$(at 10:00) and status='confirmed';" 1
-check $U1 "S1c a retry with the same token returns the same booking, marked as a replay" "select booking_id||'/'||already from book_at_desk('$COURT', $(at 10:00), $(at 11:30), '$T1');" "$B1/true"
+check $U1 "S1c a retry with the same token returns the same booking, marked as a replay" "select (r->>'booking_id')||'/'||(r->>'replayed') from (select $(rq "$COURT" "$(at 10:00)" "$(at 11:30)" "$T1") r) x;" "$B1/true"
 check admin "S1d still one booking for that token" "select count(*) from bookings where player_id='$U1' and client_token='$T1';" 1
-fails_with $U1 "S1e same token, different time: refused" "select book_at_desk('$COURT', $(at 14:00), $(at 15:00), '$T1');" token_reused
+fails_with $U1 "S1e same token, different time: refused" "select $(rq "$COURT" "$(at 14:00)" "$(at 15:00)" "$T1");" token_reused
 check $U1 "S1f the player finds the booking by its token (the app's reconciliation read)" "select id||'/'||status from bookings where client_token='$T1';" "$B1/confirmed"
 check $U2 "S1g another player cannot see it by that token" "select count(*) from bookings where client_token='$T1';" 0
 check $U1 "S1h price stored is the server's quote (1 h 30 off-peak at \$20/h)" "select price_usd from bookings where id='$B1';" 30.00
@@ -73,26 +94,31 @@ check admin "S1k ...and it is still confirmed" "select status from bookings wher
 check $U1 "S1l the owner cancels" "select cancel_booking('$B1', false)::text || 'done';" done
 check admin "S1m now cancelled" "select status from bookings where id='$B1';" cancelled
 fails_with $U1 "S1n cancelling again: not active (what the app re-reads after a lost reply)" "select cancel_booking('$B1', false);" not_confirmed
-fails_with anon "S1o a visitor cannot book" "select book_at_desk('$COURT', $(at 16:00), $(at 17:00), gen_random_uuid());" "permission denied"
-check $U2 "S1p the freed slot can be booked again" "select (select count(*) from book_at_desk('$COURT', $(at 10:00), $(at 11:30), gen_random_uuid()));" 1
+fails_with anon "S1o a visitor cannot book" "select reserve_quoted('$COURT', $(at 16:00), $(at 17:00), gen_random_uuid(), '{}'::jsonb);" "permission denied"
+check $U2 "S1p the freed slot can be booked again" "select count(*) from (select $(rq "$COURT" "$(at 10:00)" "$(at 11:30)" "$(cat /proc/sys/kernel/random/uuid)") r) x where r->>'result' = 'booked';" 1
 
-echo "--- S2. retry token on hold_slot (migration 0065), the in-app payment path"
+echo "--- S2. holds with a retry token: reserve_quoted at an online-payment club (0.8.0), on hold_slot's core (0065)"
 HAS_TOKEN=$(q admin "select count(*) from pg_proc where proname='hold_slot' and pronamespace='public'::regnamespace and pg_get_function_identity_arguments(oid) like '%p_token%'")
 check admin "S2a exactly one hold_slot (no overload for PostgREST to trip on)" "select count(*) from pg_proc where proname='hold_slot' and pronamespace='public'::regnamespace;" 1
 if [ "$HAS_TOKEN" = "1" ]; then
   $PSQL -q -c "update clubs set payment_mode='simulated' where id='$CLUB';" >/dev/null
   T3=$(q admin "select gen_random_uuid()")
-  H1=$(q $U1 "select booking_id||'/'||already from hold_slot('$CLUB','$COURT2', $(at 18:00), $(at 19:00), '$T3');")
-  H2=$(q $U1 "select booking_id||'/'||already from hold_slot('$CLUB','$COURT2', $(at 18:00), $(at 19:00), '$T3');")
+  hq() { echo "select (r->>'booking_id')||'/'||(r->>'replayed') from (select $(rq "$1" "$2" "$3" "$4") r) x;"; }   # through reserve_quoted
+  H1=$(q $U1 "$(hq "$COURT2" "$(at 18:00)" "$(at 19:00)" "$T3")")
+  H2=$(q $U1 "$(hq "$COURT2" "$(at 18:00)" "$(at 19:00)" "$T3")")
   check admin "S2b first call is new" "select '$H1' like '%/false';" t
   check admin "S2c retry returns the same hold, marked as a replay" "select '${H2%%/*}' = '${H1%%/*}' and '$H2' like '%/true';" t
   check admin "S2d one pending booking for that token, payment pending" "select count(*)||'/'||max(b.status::text)||'/'||max(p.status::text) from bookings b join payments p on p.booking_id=b.id where b.player_id='$U1' and b.client_token='$T3';" "1/pending/pending"
-  fails_with $U1 "S2e same token, different court: refused" "select hold_slot('$CLUB','$COURT', $(at 18:00), $(at 19:00), '$T3');" token_reused
-  check $U2 "S2f the website's 4-argument call still works (no token)" "select (select count(*) from hold_slot('$CLUB','$COURT', $(at 20:00), $(at 21:00)));" 1
-  check $U2 "S2g ...named-argument form too, which replaces that player's earlier hold as before" "select (select count(*) from hold_slot(p_club => '$CLUB', p_court => '$COURT', p_start => $(at 21:00), p_end => $(at 22:00)));" 1
-  check admin "S2g2 ...one pending hold for that player (the earlier one expired)" "select count(*) from bookings where player_id='$U2' and status='pending';" 1
-  check admin "S2h the website's holds carry no token" "select count(*) from bookings where player_id='$U2' and client_token is not null and status='pending';" 0
-  holdr() { { as $U1; echo "begin; select booking_id from hold_slot('$CLUB','$COURT2', $(at 15:00), $(at 16:00), '$1'); select pg_sleep(1); commit;"; } | psql "$DB" -At 2>&1; }
+  fails_with $U1 "S2e same token, different court: refused" "select $(rq "$COURT" "$(at 18:00)" "$(at 19:00)" "$T3");" token_reused
+  if [ "$DOOR" = allowed ]; then   # the pre-0.8.0 website's hold_slot call: only while the doors are open (S0c after S1)
+    check $U2 "S2f the website's 4-argument call still works (no token)" "select (select count(*) from hold_slot('$CLUB','$COURT', $(at 20:00), $(at 21:00)));" 1
+    check $U2 "S2g ...named-argument form too, which replaces that player's earlier hold as before" "select (select count(*) from hold_slot(p_club => '$CLUB', p_court => '$COURT', p_start => $(at 21:00), p_end => $(at 22:00)));" 1
+    check admin "S2g2 ...one pending hold for that player (the earlier one expired)" "select count(*) from bookings where player_id='$U2' and status='pending';" 1
+    check admin "S2h the website's holds carry no token" "select count(*) from bookings where player_id='$U2' and client_token is not null and status='pending';" 0
+  else
+    echo "  (S2f–S2h: the pre-0.8.0 website's hold_slot call is closed after S1; S0c checks it answers update_required)"
+  fi
+  holdr() { { as $U1; echo "begin; select $(rq "$COURT2" "$(at 15:00)" "$(at 16:00)" "$1")->>'booking_id'; select pg_sleep(1); commit;"; } | psql "$DB" -At 2>&1; }
   T4=$(q admin "select gen_random_uuid()")
   holdr "$T4" > /tmp/s2a.log & sleep 0.3; holdr "$T4" > /tmp/s2b.log & wait
   R1=$(grep -m1 -E '^[0-9a-f-]{36}$' /tmp/s2a.log); R2=$(grep -m1 -E '^[0-9a-f-]{36}$' /tmp/s2b.log)
