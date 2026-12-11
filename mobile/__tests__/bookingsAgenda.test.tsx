@@ -3,6 +3,9 @@
  * grouped by week, with the website's statuses (Confirmed, You're in, Requested, Cancelled).
  */
 const mockRows: unknown[] = [];
+// 0.9.0 reschedule proposals (draft 0149) have their own tests (rescheduleUI); this file tests the screen around them
+jest.mock("../components/RescheduleProposal", () => ({ RescheduleProposal: () => null }));
+jest.mock("../components/ProposalsBanner", () => ({ ProposalsBanner: () => null }));
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), from: jest.fn(), auth: { onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })) } } }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn(), navigate: jest.fn() }, Stack: { Screen: () => null }, usePathname: () => "/bookings" }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "me" } } }) }));
