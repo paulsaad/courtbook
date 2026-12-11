@@ -459,6 +459,23 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   const up = p1.kind === "ok" ? p1.value.map((r) => r.upcoming) : [];
   ok("K14 upcoming before past within a page (server order kept)", up.indexOf(false) === -1 || up.slice(up.indexOf(false)).every((x) => x === false), up);
   ok("K15 Find for an unrelated club: forbidden", errOf(await reception.find(TRIPOLI, common, 0, 5)).includes("forbidden"));
+  // pilot review item 6: Lebanese and Arabic-digit forms find the same bookings (draft 0151's phone rule, prefix match)
+  {
+    const ph = (await q(`select guest_phone from bookings where club_id = $1 and guest_phone is not null and status = 'confirmed' limit 1`, [CEDARS]))[0]?.guest_phone;
+    const d0 = ph ? ph.replace(/\D/g, "").replace(/^961/, "").replace(/^0/, "") : null;
+    if (d0) {
+      const ar = (x) => x.replace(/[0-9]/g, (c) => "٠١٢٣٤٥٦٧٨٩"[c]);
+      const forms = [`+961 ${d0.slice(0, 5)}`, `00961${d0.slice(0, 5)}`, `0${d0.slice(0, 5)}`, ar(`0${d0.slice(0, 5)}`), d0.slice(0, 5)];
+      const ids = [];
+      for (const f of forms) { const r = await reception.find(CEDARS, f, 0, 30); ids.push(r.kind === "ok" ? r.value.map((x) => x.booking_id).sort().join() : `ERR ${errOf(r)}`); }
+      ok("K16 Find: +961, 00961, 0…, Arabic-Indic and bare digits of one number find the same bookings (and at least one)", new Set(ids).size === 1 && ids[0].length > 0 && !ids[0].startsWith("ERR"), forms);
+      const mid = await reception.find(CEDARS, d0.slice(2, 7), 0, 30);
+      const norm = (p) => (p ?? "").replace(/\D/g, "").replace(/^00/, "").replace(/^961(\d{7,8})$/, "$1").replace(/^0/, "");
+      ok("K17 Find: every phone match starts with the typed digits; the number whose middle was typed is not returned for it", mid.kind === "ok"
+        && mid.value.every((x) => norm(x.phone).startsWith(d0.slice(2, 7)) || !x.phone) && !mid.value.some((x) => norm(x.phone) === d0 && !d0.startsWith(d0.slice(2, 7))), errOf(mid));
+    } else ok("K16 a booking with a phone exists in the fixture", false);
+    ok("K18 Find at Cedars by Tripoli's receptionist: forbidden (no other club's bookings)", errOf(await src(U(4)).find(CEDARS, "fares", 0, 5)).includes("forbidden"));
+  }
 }
 
 // ---- H: hours and recurring closures from the app (Paul, 10 Dec), late arrival — against Main's real 0143 SQL

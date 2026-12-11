@@ -8,9 +8,9 @@ Nothing here is authorized or started: no build, no update, no migration, no fix
 ### A1. Manifest (proposed)
 | Field | Value | Note |
 |---|---|---|
-| Main backend commit | `club/090-integrated` `769c7367` (#423) | drafts 0140–0153 in `supabase/drafts`, plus 0144 last |
-| Aux native commit | `club/090-native` `622b4882` (#401) | |
-| Integrated tree | `int/090-pilot` `8fbd13ca`, tree `0443257f` (#426, DO NOT MERGE) | backend + native, no conflicts but one ignore-file line |
+| Main backend commit | `club/090-integrated` `4856164a` (#423) | drafts 0140–0153 in `supabase/drafts`, plus 0144 last |
+| Aux native commit | `club/090-native` `b9b20594` (#401) | the manifest names the commit at the time of the cut, not this one |
+| Integrated tree | `int/090-pilot` `9fe7fdc9`, tree `a52fae50` (#426, DO NOT MERGE) | backend + native, no conflicts but one ignore-file line |
 | Required migration stage | **s7** (0135 + 0140–0143, 0150, 0145–0149, 0151, 0152, 0153); s8 (+0144) also clean | mobile stage-compat with Main's STAGE_PLAN: s5 3 missing, s6 1, **s7 0/0/0/0, s8 0/0/0/0** |
 | Native runtime | **0.9.0 (to be set)**: `runtimeVersion.policy = appVersion`; app.json still says **0.8.0** | blocker B1 |
 | Android package / iOS bundle | `app.matchslot.mobile.staging` (staging variant), `app.matchslot.mobile` (live) | unchanged; build guard checks them |

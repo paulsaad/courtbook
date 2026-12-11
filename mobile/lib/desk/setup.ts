@@ -1,3 +1,6 @@
+import * as Application from "expo-application";
+import { API_ORIGIN } from "../apiOrigins";
+import { variantFromAppId } from "../variant";
 import type { ReadinessItem } from "./source";
 import type { StaffMember } from "./types";
 
@@ -39,4 +42,20 @@ export function onboardingLines(rows: { item: string; required: boolean; ok: boo
   return rows.map((r) => ({ key: r.item, label: ITEM_WORDS[r.item] ?? MORE_WORDS[r.item] ?? r.item, ok: r.ok, detail: r.detail, required: r.required,
     where: r.item === "hours" || r.item === "weekly_schedule" || r.item === "special_dates" ? "phone" as const : "website" as const }))
     .sort((a, b) => Number(b.required) - Number(a.required) || Number(a.ok) - Number(b.ok));
+}
+
+/**
+ * Pilot review item 7: where a manager or owner changes what the phone only shows — the website's staff pages of this
+ * club, on the website that matches this build (staging build → staging website). Null when the build's identity is
+ * unknown (a local or test build): then no link is offered rather than a guessed one. Receptionists are never offered it.
+ */
+export type WebPage = "setup" | "settings" | "team" | "money";
+export function websiteFor(slug: string, page: WebPage, appId: string | null | undefined = Application.applicationId): string | null {
+  const v = variantFromAppId(appId);
+  if (!v || !/^[a-z0-9-]+$/.test(slug)) return null;
+  return `${API_ORIGIN[v]}/staff/${slug}/${page}`;
+}
+/** Items needing attention first; what is in place is summarised, not listed (it is shown on request). */
+export function setupSummary(lines: (SetupLine & { required: boolean })[]): { missing: (SetupLine & { required: boolean })[]; recommended: (SetupLine & { required: boolean })[]; done: number } {
+  return { missing: lines.filter((l) => l.required && !l.ok), recommended: lines.filter((l) => !l.required && !l.ok), done: lines.filter((l) => l.ok).length };
 }
