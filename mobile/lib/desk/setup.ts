@@ -23,3 +23,20 @@ export function setupLines(items: ReadinessItem[] | null, team: StaffMember[] | 
 }
 /** What an owner-only action says when the club has no owner yet (instead of a bare "forbidden"). */
 export const NO_OWNER_TEXT = "This club has no owner in MatchSlot yet, so owner-only actions (money corrections, money for any period, inviting managers) aren't available. MatchSlot assigns the first owner; ask your club's owner to contact MatchSlot.";
+
+/** WS11 (pilot campaign, draft 0153): the club's onboarding as the server derives it. */
+export const STATE_WORDS: Record<string, string> = {
+  draft: "Just created: most of the setup is still to do",
+  incomplete: "Setup incomplete: some required items are missing",
+  ready_for_review: "Ready for MatchSlot's review: every required item is in place",
+  approved: "Approved by MatchSlot, not visible to players yet",
+  published: "Visible to players and bookable",
+  unpublished: "Hidden from players for now (bookings already made stay valid)",
+};
+const MORE_WORDS: Record<string, string> = { owner: "Owner", cancellation: "Cancellation rule", grid: "Booking grid and lengths", description: "Description",
+  photos: "Photos", facilities: "Facilities", sports: "Sports", weekly_schedule: "Weekly schedule", special_dates: "Special dates" };
+export function onboardingLines(rows: { item: string; required: boolean; ok: boolean; detail: string | null }[]): (SetupLine & { required: boolean })[] {
+  return rows.map((r) => ({ key: r.item, label: ITEM_WORDS[r.item] ?? MORE_WORDS[r.item] ?? r.item, ok: r.ok, detail: r.detail, required: r.required,
+    where: r.item === "hours" || r.item === "weekly_schedule" || r.item === "special_dates" ? "phone" as const : "website" as const }))
+    .sort((a, b) => Number(b.required) - Number(a.required) || Number(a.ok) - Number(b.ok));
+}

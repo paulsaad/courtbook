@@ -145,6 +145,11 @@ ok("C2 customers: player forbidden", errOf(await player.customers(CEDARS, "")).i
   ok("ST1 manager reads the setup checklist (club_readiness), server items only", r.kind === "ok" && r.value.length > 0 && r.value.every((i) => typeof i.ok === "boolean"), errOf(r));
   ok("ST2 a receptionist is not offered the checklist (forbidden at the server too)", errOf(await reception.readiness(CEDARS)).includes("forbidden"));
   ok("ST3 a player cannot read it", errOf(await player.readiness(CEDARS)).includes("forbidden"));
+  const ob = await manager.onboarding(CEDARS);
+  ok("ON1 manager: the club's onboarding state and items come from the server (draft 0153)", ob.kind === "ok" && ob.value.length > 0 && new Set(ob.value.map((r) => r.state)).size === 1
+    && ["draft", "incomplete", "ready_for_review", "approved", "published", "unpublished"].includes(ob.value[0].state), ob.kind === "ok" ? ob.value[0].state : errOf(ob));
+  ok("ON2 a receptionist: not_found (managers and owners only)", errOf(await reception.onboarding(CEDARS)).includes("not_found"));
+  ok("ON3 a player: not_found", errOf(await player.onboarding(CEDARS)).includes("not_found"));
   // a copy of Tripoli with a manager and no owner (the 0.8.0-era situation 0150 addresses); removed afterwards
   const [{ id: NOOWN }] = await q(`insert into clubs select (jsonb_populate_record(null::clubs, to_jsonb(c) || jsonb_build_object('id', gen_random_uuid(), 'slug', 'st4-' || substr(md5(random()::text), 1, 8)))).* from clubs c where c.id = $1 returning id`, [TRIPOLI]);
   try {
@@ -153,6 +158,8 @@ ok("C2 customers: player forbidden", errOf(await player.customers(CEDARS, "")).i
     ok("ST4 a club with a manager and no owner: the team read shows no owner (the screen says so; nobody is promoted)", t.kind === "ok" && t.value.length === 1 && !t.value.some((x) => x.role === "owner"), errOf(t));
     const rd = await manager.readiness(NOOWN);
     ok("ST5 its checklist still reads for the manager", rd.kind === "ok", errOf(rd));
+    const on = await manager.onboarding(NOOWN);
+    ok("ON4 the no-owner club (a copy of a published club, as existing clubs are) names the missing owner as a required item", on.kind === "ok" && on.value.some((r) => r.item === "owner" && r.required && !r.ok), on.kind === "ok" ? on.value.map((r) => [r.state, r.item, r.ok]).slice(0, 3) : errOf(on));
     const inv = await manager.invite(NOOWN, "manager", "ST4");
     ok("ST6 inviting a manager there is refused by the server (owner-only), nothing made", inv.kind === "error" && (await q(`select count(*)::int n from club_invitations where club_id = $1`, [NOOWN]))[0].n === 0, errOf(inv));
   } finally {

@@ -820,6 +820,13 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       s.ledger.push({ id, club_id: l.club_id, booking_id: l.booking_id, method: l.method, cents: -l.cents, at: now().toISOString(), by: me, session: l.session, request, kind: "void", voids: entry, reason: reason.trim() });
       return ok(id);
     },
+    async onboarding(club) {
+      if (level(club) < 2) return fail("not_found");
+      const r = await this.readiness(club);
+      if (r.kind !== "ok") return r;
+      return ok([...r.value.map((i) => ({ state: "published", section: i.item === "hours" ? "hours" : "identity", item: i.item, required: true, ok: i.ok, detail: i.detail })),
+        { state: "published", section: "staff", item: "owner", required: true, ok: true, detail: null }, { state: "published", section: "photos", item: "photos", required: false, ok: false, detail: "a cover photo or a gallery photo" }]);
+    },
     async readiness(club) {
       if (level(club) < 2) return fail("forbidden");
       const courts = s.clubs[club]?.courts ?? [];
