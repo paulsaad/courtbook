@@ -36,7 +36,7 @@ OPS = {
     "Court time": ["staff_block", "staff_block_series", "staff_end_block_series", "club_set_hours"],
     "Booking notes (draft 0145)": ["add_booking_note", "booking_notes_list", "withdraw_booking_note"],
     "Money": ["my_cash_session", "open_cash_session", "close_cash_session", "record_reception_payment", "void_reception_payment",
-              "owner_money_entry", "club_money_day"],
+              "owner_money_entry", "club_money_day", "club_staff_close", "club_staff_close_check"],
 }
 
 # what the database cannot say. Keys: idem (idempotency), page (paging/limits), time (clock and dates), money, note.
@@ -74,6 +74,9 @@ NOTES = {
     "register_late_arrival": {"idem": "Idempotent by p_request; a booking already arrived answers its arrival (replayed=true).",
                               "time": "Any time of the booking's own club-local day (not_today otherwise); the time recorded is the registration's, never typed.",
                               "money": "Never moves money: refused money_would_change (nothing kept) if any booking_money figure would differ; a same-day no-show is reversed in the same transaction."},
+    "club_staff_close": {"time": "p_day is the club's local date; an owner any of the last 93 days, a manager the D-M1 window, a receptionist their own row today.",
+                         "money": "Integer cents; the rows add up to club_period_report for that day (club_staff_close_check)."},
+    "club_staff_close_check": {"note": "reconciled=true only when cash, card, refunds, waivers and adjustments of the staff rows equal the club's report."},
     "record_reception_payment": {"idem": "Idempotent by p_request (with the same booking, amount and method): the first answer, replayed=true. Another amount or method under the same id: request_conflict.",
                                  "money": "Integer cents. p_seen_outstanding_cents and p_seen_ledger_rev are what the desk's screen showed; refused if the booking's money moved meanwhile.", "note": "Cash needs the caller's open drawer (no_open_session); card never names a drawer."},
     "void_reception_payment": {"idem": "Idempotent by p_request: the same void again returns the original void.", "time": "Within 24 h and while its drawer is open; later: too_late_ask_owner / session_closed_ask_owner."},
