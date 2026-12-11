@@ -46,7 +46,7 @@ export function BookingHistory({ bookingId, tz }: { bookingId: string; tz: strin
       <SectionTitle>Arrival</SectionTitle>
       <Card>
         {att.isLoading ? <Text variant="secondary">Reading…</Text>
-          : att.data?.kind === "unavailable" ? <Text variant="secondary">Who registered the arrival isn't available on this server (draft 0152).</Text>
+          : att.data?.kind === "unavailable" ? <Text variant="secondary">Who registered the arrival isn't available on this server yet.</Text>
           : att.data?.kind !== "ok" ? <Text variant="secondary">Couldn't read the arrival record. Pull down to try again.</Text>
           : att.data.value.length === 0 ? <Text variant="secondary">No arrival or no-show registered.</Text>
           : att.data.value.map((a, i) => <Text key={`${a.kind}-${a.at}-${i}`} variant={a.current ? "body" : "caption"}>{attendanceLine(a, tz)}</Text>)}
@@ -55,11 +55,11 @@ export function BookingHistory({ bookingId, tz }: { bookingId: string; tz: strin
       <SectionTitle>Money entries</SectionTitle>
       <Card>
         {led.isLoading ? <Text variant="secondary">Reading the entries…</Text>
-          : !v ? null : v.kind === "unavailable" ? <Text variant="secondary">The payment history isn't available on this server (draft 0152).</Text>
+          : !v ? null : v.kind === "unavailable" ? <Text variant="secondary">The payment history isn't available on this server yet.</Text>
           : v.kind === "error" ? <Text variant="secondary">{v.message.includes("not_found") ? "You can't see this booking's money." : "Couldn't read the entries. Pull down to try again."}</Text>
           : v.rows.length === 0 ? <Text variant="secondary">No money recorded for this booking.</Text> : (
             <>
-              <Text variant="caption">{`${v.rows.length} of ${v.total} entries, newest first. Entries are never deleted: a correction is a new entry.`}</Text>
+              <Text variant="caption">{`${v.rows.length < v.total ? `${v.rows.length} of ${v.total} entries` : `${v.total} ${v.total === 1 ? "entry" : "entries"}`}, newest first. Entries are never deleted: a correction is a new entry.`}</Text>
               {v.rows.map((e) => <Entry key={e.entry_id} e={e} all={v.rows} tz={tz} onChanged={refresh} />)}
               {v.rows.length < v.total ? <Button variant="secondary" label={`Show older entries (${v.total - v.rows.length} more)`} onPress={() => setPages(pages + 1)} /> : null}
             </>

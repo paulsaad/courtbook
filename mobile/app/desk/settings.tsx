@@ -30,7 +30,7 @@ function Settings() {
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-settings">
       {d.useSample ? <SampleBanner /> : null}
-      {offers(club.rank, "settings_edit") ? <NotYet title="Courts and prices: on the website for now" body="Hours, special days and recurring closures can be changed here (Hours & closures). Courts and prices follow with Main's club roles step C1." /> : null}
+      {offers(club.rank, "settings_edit") ? <NotYet title="Courts and prices: on the website for now" body="Hours, special days and recurring closures can be changed here (Hours & closures). Courts, prices and photos are changed on the website." /> : null}
       {manager ? (
         <>
           <SectionTitle>Setup</SectionTitle>

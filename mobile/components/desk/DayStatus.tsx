@@ -64,7 +64,7 @@ export function DayStatus({ overview, bookings, courts, from, to }: { overview: 
       <SectionTitle action={offers(club.rank, "money_totals") ? "Staff closing" : undefined} onAction={() => router.push("/desk/staff-close")}>Drawers today</SectionTitle>
       <Card>
         {close.isLoading ? <Text variant="secondary">Reading drawers…</Text>
-          : close.data?.kind === "unavailable" ? <Text variant="secondary">Drawer status isn't available on this server (draft 0147).</Text>
+          : close.data?.kind === "unavailable" ? <Text variant="secondary">Drawer status isn't available on this server yet.</Text>
           : drawers === null ? <Text variant="secondary">Drawers couldn't be read. Pull to refresh.</Text>
           : drawers.length === 0 ? <Text variant="secondary">{offers(club.rank, "money_totals") ? "No drawer open and no counted difference today." : "Your drawer isn't open and nothing is waiting to be counted."}</Text>
           : drawers.map((x) => (

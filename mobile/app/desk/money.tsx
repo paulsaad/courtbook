@@ -87,7 +87,7 @@ function Money() {
       {offers(club.rank, "money_totals") ? (
         <>
           <SectionTitle>{`Today, ${today.slice(8)}/${today.slice(5, 7)}`}</SectionTitle>
-          {totals.isLoading ? <Loading /> : totals.data?.kind === "unavailable" ? <NotYet title="Day totals not available on this server" body="They come from Main's club_period_report (draft 0141), not deployed here." /> : t ? (
+          {totals.isLoading ? <Loading /> : totals.data?.kind === "unavailable" ? <NotYet title="Day totals not available on this server" body="This part of MatchSlot isn't switched on for this club's server yet. Nothing is shown in its place; use the website meanwhile." /> : t ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
               <Stat label="Cash received" figure={{ value: t.cash_received_cents }} format={usd} />
               <Stat label="Card received" figure={{ value: t.card_received_cents }} format={usd} />
@@ -101,7 +101,7 @@ function Money() {
 
       <SectionTitle>{day === today ? "Today's bookings" : `Bookings of ${day.slice(8)}/${day.slice(5, 7)}`}</SectionTitle>
       {rows.isLoading ? <Loading /> : rows.data?.kind === "unavailable" ? (
-        <NotYet title="Desk money not available on this server" body="Recording money arrives with Main's club money functions (draft 0141), not deployed here. Nothing is recorded or added up on the phone." />
+        <NotYet title="Desk money not available on this server" body="This part of MatchSlot isn't switched on for this club's server yet. Nothing is shown in its place; use the website meanwhile." />
       ) : rows.data?.kind === "ok" ? (
         list.length === 0 ? <Card><Text variant="secondary">No bookings on this day.</Text></Card> : (
           <Card style={{ padding: 0 }}>

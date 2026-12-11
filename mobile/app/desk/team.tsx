@@ -80,7 +80,7 @@ function Team() {
 
       {members.data?.kind === "ok" && !list.some((m) => m.role === "owner") ? <NotYet title="No owner yet" body={NO_OWNER_TEXT} /> : null}
       <SectionTitle>{`Members${list.length ? ` (${list.length})` : ""}`}</SectionTitle>
-      {members.isLoading ? <Loading /> : members.data?.kind === "unavailable" ? <NotYet title="Team not available on this server" body="It comes with Main's club roles (draft 0140), not deployed here." /> :
+      {members.isLoading ? <Loading /> : members.data?.kind === "unavailable" ? <NotYet title="Team not available on this server" body="This part of MatchSlot isn't switched on for this club's server yet. Nothing is shown in its place; use the website meanwhile." /> :
         members.data?.kind !== "ok" ? <NotYet title="Couldn't read the team" body="Pull down to try again." /> : (
           <Card style={{ padding: 0 }}>
             {list.map((m, i) => <MemberLine key={m.profile_id} m={m} last={i === list.length - 1} owner={owner} myRank={club.rank} busy={busy}

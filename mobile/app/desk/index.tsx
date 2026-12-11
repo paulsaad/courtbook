@@ -26,7 +26,7 @@ export default function DeskEntry() {
       {d.useSample ? <SampleBanner /> : null}
       <View style={{ padding: space.lg, gap: space.md }}>
         {d.membershipsState === "unavailable" ? (
-          <NotYet title="Club workspace not available yet" body="This server cannot list your clubs yet (Main's club roles, C0). Use the website's staff pages for now." />
+          <NotYet title="Club workspace not available yet" body="This part of MatchSlot isn't switched on for this club's server yet. Nothing is shown in its place; use the website meanwhile." />
         ) : d.membershipsState === "error" ? (
           <NotYet title="Couldn't check your clubs" body="Check the connection and try again. Nothing is shown until the server confirms your access." />
         ) : (d.memberships?.length ?? 0) === 0 ? (

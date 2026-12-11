@@ -11,7 +11,7 @@ import { noteErrorText, NOTE_MAX } from "../../lib/desk/notes";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
 
 /**
- * Private desk notes on one booking (draft 0145). Staff of the booking's club only; never shown to the player. The
+ * Private desk notes on one booking yet. Staff of the booking's club only; never shown to the player. The
  * text is shown as plain text (never interpreted). Kept only in this screen's query cache, keyed by account and club,
  * so it is gone with a sign-out or club switch; never written to device storage.
  */

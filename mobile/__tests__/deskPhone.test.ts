@@ -33,3 +33,8 @@ describe("Find on the screen: the day's bookings matched like the website's matc
   it.each([["+961 3 123", true], ["٠٣ ١٢٣", true], ["00961 31", false], ["123 456", true], ["961", false], ["سامي", true], ["خوري", true]])(
     "%j → %s", (t, ok) => expect(matchBooking(b, undefined, t as string)).toBe(ok));
 });
+
+describe("short-search hint", () => {
+  const { shortSearchHint } = require("../lib/desk/find") as typeof import("../lib/desk/find");
+  it.each([["+961 3", /after the country code/], ["03", /two letters or three digits/], ["0096131", /after the country code/], ["a", /two letters/]])("%j", (t, re) => expect(shortSearchHint(t as string)).toMatch(re as RegExp));
+});
