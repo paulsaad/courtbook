@@ -5,6 +5,14 @@
 //
 // Env: STAGING_SUPABASE_URL, STAGING_ANON_KEY, STAGING_SERVICE_ROLE_KEY, DB (pooler URL),
 //      EXPECTED_REF, LIVE_REF, APP_URL (the web app built from this branch, pointed at staging).
+//
+// Post-S1 (11 Dec, run #349): players book through booking_quote → reserve_quoted, the 0.8.0 website's and app's path,
+// whatever the legacy doors (app_settings legacy_booking) say. The doors themselves have their own section, L: with the
+// doors closed (after S1) book_at_desk and hold_slot must answer update_required and record nothing; with them open
+// (before S1) the old website hold checks run as before. Every concurrency, retry, token, row-level-security, hold,
+// payment and move assertion is kept, now made through reserve_quoted.
+// LOCAL_REHEARSAL=1 (supabase/tests/legacy/post_s1_verify_local.sh only): the local API on 127.0.0.1 and a local
+// database socket; the staging-credential checks C1–C6 cannot apply and are reported as not run, never as passed.
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { execFileSync } from "node:child_process";
@@ -33,6 +41,14 @@ function keyInfo(key) {
 // ---------------------------------------------------------------- C. credentials
 console.log("--- C. every credential belongs to the staging project");
 const host = new URL(URL_).host;
+const LOCAL = process.env.LOCAL_REHEARSAL === "1";
+const admin = createClient(URL_, SERVICE, opts);
+const anon = createClient(URL_, ANON, opts);
+if (LOCAL && !(/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) && /\/var\/run\/postgresql|host=localhost|@localhost|@127\.0\.0\.1/.test(DB))) {
+  console.log("LOCAL_REHEARSAL=1 is only for a local API and a local database: refusing"); process.exit(1);
+}
+if (LOCAL) console.log("  (local rehearsal: C1–C6 not run — they check staging credentials; nothing here can reach staging)");
+else {
 const urlRef = host.split(".")[0];
 record("C1", "API URL is the staging project", urlRef === EXPECTED_REF && host === `${EXPECTED_REF}.supabase.co`, host);
 record("C2", "no credential mentions the live project", ![RAW_URL, ANON, SERVICE, DB].some((v) => v.includes(LIVE_REF)));
@@ -40,13 +56,12 @@ const ai = keyInfo(ANON), si = keyInfo(SERVICE);
 record("C3", "anon key is an anon key for staging", ai.kind === "publishable" || (ai.kind === "jwt" && ai.ref === EXPECTED_REF && ai.role === "anon"), JSON.stringify(ai));
 record("C4", "service key is a service key for staging", si.kind === "secret" || (si.kind === "jwt" && si.ref === EXPECTED_REF && si.role === "service_role"), JSON.stringify(si));
 if (results.some((r) => !r.pass)) { console.log("credential checks failed: stopping before any write"); process.exit(1); }
-const admin = createClient(URL_, SERVICE, opts);
-const anon = createClient(URL_, ANON, opts);
 { const r = await fetch(`${URL_}/rest/v1/clubs?select=id&limit=1`, { headers: { apikey: ANON } });
   record("C5", "staging accepts the anon key", r.status === 200, `HTTP ${r.status}`); }
 const ADMIN_LIST = await admin.auth.admin.listUsers({ page: 1, perPage: 1 });
 record("C6", "staging accepts the service key (admin API)", !ADMIN_LIST.error, ADMIN_LIST.error?.message ?? "");
 if (results.some((r) => !r.pass)) process.exit(1);
+}
 
 // ---------------------------------------------------------------- setup
 const CLUB = sql("select id from clubs where slug='batroun'");
@@ -76,6 +91,13 @@ const COURT3 = sql(`select id from courts where club_id='${CLUB}' and name='zz-a
 console.log("test courts: zz-api-1..3 (temporary, removed at the end)");
 
 async function player(n) {
+  if (LOCAL) {   // local rehearsal only: no Auth server here; the account row and a token signed with the local API's secret
+    const { jwt } = await import("./api/lib.mjs");
+    const id = randomUUID(), email = `api-${n}-${Date.now()}@courtbook.test`;
+    sql(`insert into auth.users (id, email) values ('${id}', '${email}')`);
+    const token = jwt({ sub: id, role: "authenticated", email });
+    return { client: createClient(URL_, ANON, { ...opts, global: { headers: { Authorization: `Bearer ${token}` } } }), email, token, id };
+  }
   const email = `api-${n}-${Date.now()}@courtbook.test`;
   const { error } = await admin.auth.admin.createUser({ email, password: PW, email_confirm: true });
   if (error) throw new Error(`createUser: ${error.message}`);
@@ -88,16 +110,35 @@ async function player(n) {
 let exitCode = 0;
 try {
   const U1 = await player(1), U2 = await player(2);
-  record("C7", "the API and the database are the same project (a user made through the API is in the database)",
+  if (LOCAL) console.log("  (local rehearsal: C7 not run — the players were not made through Supabase Auth)");
+  else record("C7", "the API and the database are the same project (a user made through the API is in the database)",
     sql(`select count(*) from auth.users where id in ('${U1.id}','${U2.id}')`) === "2");
 
   const errOf = (r) => r.error ? (r.error.message ?? String(r.error)) : null;
   const rowOf = (r) => (Array.isArray(r.data) ? r.data[0] : r.data);
+  const DOOR = sql("select coalesce((select value from app_settings where key = 'legacy_booking'), '(no setting)')");
+  console.log(`legacy booking doors (app_settings legacy_booking): ${DOOR}${DOOR === "allowed" ? " — open (before S1)" : " — closed (after S1)"}`);
+  // reserve_quoted books only what booking_quote can quote: a published club a player can see. The demo club is hidden
+  // from players only when hide_demo_clubs is on (a live-only switch): then this suite cannot book there, and says so.
+  record("Q0", "the demo club is visible to players (hide_demo_clubs not on), so booking_quote can quote the test courts",
+    sql("select coalesce((select value from app_settings where key = 'hide_demo_clubs'), 'false')") !== "true", "hide_demo_clubs is on");
+  // the 0.8.0 path: the player is shown booking_quote and sends that same quote back to reserve_quoted. Answers in the
+  // shape the checks below read: [{ booking_id, payment_id, already }] or { error }. price_changed (nothing recorded)
+  // becomes an error so it can never pass as a booking.
+  const reserve = async (u, court, s, e, token) => {
+    const q = await u.client.rpc("booking_quote", { p_court: court, p_start: at(s), p_end: at(e) });
+    if (q.error) return { data: null, error: q.error };
+    const r = await u.client.rpc("reserve_quoted", { p_court: court, p_start: at(s), p_end: at(e), p_token: token, p_quote: q.data });
+    if (r.error) return r;
+    const d = r.data ?? {};
+    if (d.result === "price_changed" || !d.booking_id) return { data: null, error: { message: `price_changed ${JSON.stringify(d.quote ?? {})}` } };
+    return { data: [{ booking_id: d.booking_id, payment_id: d.payment_id ?? null, already: d.replayed === true, hold_expires_at: d.hold_expires_at ?? null }], error: null };
+  };
 
   // ---------------------------------------------------------------- A. pay at the club, over HTTP
-  console.log("--- A. book_at_desk through the API (the app's path for pay-at-the-club clubs)");
+  console.log("--- A. booking_quote → reserve_quoted through the API (the 0.8.0 app's and website's path, pay-at-the-club clubs)");
   sql(`update clubs set payment_mode='at_desk' where id='${CLUB}'`);
-  const desk = (u, court, s, e, token) => u.client.rpc("book_at_desk", { p_court: court, p_start: at(s), p_end: at(e), p_token: token });
+  const desk = (u, court, s, e, token) => reserve(u, court, s, e, token);
   const T1 = randomUUID(), T2 = randomUUID();
   const [a1, a2] = await Promise.all([desk(U1, COURT, "10:00", "11:30", T1), desk(U2, COURT, "10:00", "11:30", T2)]);
   const okA = [a1, a2].filter((r) => !r.error), badA = [a1, a2].filter((r) => r.error);
@@ -138,18 +179,45 @@ try {
   record("R7", "another player's agenda does not include it", !r7.error && !(r7.data ?? []).some((x) => x.id === B));
   const r8 = await anon.from("bookings").select("id").eq("id", B);
   record("R8", "a visitor (not signed in) reads nothing", (r8.error || r8.data?.length === 0), errOf(r8) ?? "0 rows");
-  const r9 = await anon.rpc("book_at_desk", { p_court: COURT2, p_start: at("18:00"), p_end: at("19:00"), p_token: randomUUID() });
-  record("R9", "a visitor cannot book", !!r9.error, errOf(r9) ?? "booked!");
+  const q9 = await anon.rpc("booking_quote", { p_court: COURT2, p_start: at("18:00"), p_end: at("19:00") });
+  const r9 = await anon.rpc("reserve_quoted", { p_court: COURT2, p_start: at("18:00"), p_end: at("19:00"), p_token: randomUUID(), p_quote: q9.data ?? {} });
+  record("R9", "a visitor cannot book (reserve_quoted)", !!r9.error && sql(`select count(*) from bookings where court_id='${COURT2}' and start_at='${at("18:00")}'`) === "0", errOf(r9) ?? "booked!");
   const r10 = await winner.u.client.rpc("cancel_booking", { p_booking: B, p_club_caused: false });
   record("R10", "the owner can cancel", !r10.error && sql(`select status from bookings where id='${B}'`) === "cancelled", errOf(r10) ?? "");
   const r11 = await winner.u.client.rpc("cancel_booking", { p_booking: B, p_club_caused: false });
   record("R11", "cancelling again: not_confirmed (the app re-reads the booking on this)", errOf(r11)?.includes("not_confirmed"), errOf(r11) ?? "no error");
 
   // ---------------------------------------------------------------- B. hold_slot after 0065
-  console.log("--- B. hold_slot through the API after 0065 (website and app)");
+  // ---------------------------------------------------------------- L. the legacy doors (hold_slot, book_at_desk)
+  const web = (u, court, s, e) => u.client.rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: at(s), p_end: at(e) }); // the pre-0.8.0 website's call
+  const legacyHold = (u, court, s, e, token) => u.client.rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: at(s), p_end: at(e), p_token: token });
+  const legacyDesk = (u, court, s, e, token) => u.client.rpc("book_at_desk", { p_court: court, p_start: at(s), p_end: at(e), p_token: token });
+  const slotRows = (court, s) => sql(`select count(*) from bookings where court_id='${court}' and start_at='${at(s)}'`);
+  if (DOOR !== "allowed") {
+    console.log("--- L. legacy doors CLOSED (after S1): every pre-0.8.0 booking call answers update_required and records nothing");
+    sql(`update clubs set payment_mode='at_desk' where id='${CLUB}'`);
+    const l1 = await legacyDesk(U1, COURT2, "12:00", "13:00", randomUUID());
+    record("L1", "book_at_desk (0.7.x app, pay at the club): update_required, nothing booked", errOf(l1)?.includes("update_required") && slotRows(COURT2, "12:00") === "0", errOf(l1) ?? "booked!");
+    sql(`update clubs set payment_mode='simulated' where id='${CLUB}'`);
+    const l2 = await legacyHold(U1, COURT2, "13:00", "14:00", randomUUID());
+    record("L2", "hold_slot with a token (0.7.x app): update_required, nothing held", errOf(l2)?.includes("update_required") && slotRows(COURT2, "13:00") === "0", errOf(l2) ?? "held!");
+    const l3 = await web(U2, COURT2, "14:00", "15:00");
+    record("L3", "hold_slot with 4 named arguments (the pre-0.8.0 website): update_required, nothing held", errOf(l3)?.includes("update_required") && slotRows(COURT2, "14:00") === "0", errOf(l3) ?? "held!");
+    const l4 = await anon.rpc("book_at_desk", { p_court: COURT2, p_start: at("15:00"), p_end: at("16:00"), p_token: randomUUID() });
+    record("L4", "a visitor's book_at_desk: refused, nothing booked", !!l4.error && slotRows(COURT2, "15:00") === "0", errOf(l4) ?? "booked!");
+    record("L5", "the doors stay closed: the setting still says refused after the run's calls", sql("select value from app_settings where key = 'legacy_booking'") === DOOR, DOOR);
+  } else {
+    console.log("--- L. legacy doors OPEN (before S1): the pre-0.8.0 calls still book (they stop at S1)");
+    sql(`update clubs set payment_mode='at_desk' where id='${CLUB}'`);
+    const l1 = await legacyDesk(U1, COURT2, "12:00", "13:00", randomUUID());
+    record("L1o", "book_at_desk still books while the doors are open", !l1.error && !!rowOf(l1)?.booking_id, errOf(l1) ?? "");
+  }
+
+  console.log("--- B. holds through the API: reserve_quoted at an online-payment club (0.8.0 website and app)");
   sql(`update clubs set payment_mode='simulated' where id='${CLUB}'`);
-  const web = (u, court, s, e) => u.client.rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: at(s), p_end: at(e) }); // exactly what src/lib/reserve.ts sends
-  const app = (u, court, s, e, token) => u.client.rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: at(s), p_end: at(e), p_token: token });
+  const app = (u, court, s, e, token) => reserve(u, court, s, e, token);
+  if (DOOR !== "allowed") console.log("  (B1–B3 test the pre-0.8.0 website's hold_slot call, closed after S1: not run; L3 checks it is refused)");
+  else {
   const b0 = await web(U2, COURT3, "09:00", "10:00");
   record("B1", "the website's call (4 named arguments) works: no 'could not choose' ambiguity", !b0.error && !!rowOf(b0)?.booking_id, errOf(b0) ?? `status ${b0.status}`);
   // B1 must be able to fail: put back a second, 4-argument hold_slot (the situation 0065 removes)
@@ -166,6 +234,7 @@ try {
   record("B2", "a second website hold replaces the first, as before",
     !b0b.error && sql(`select status from bookings where id='${rowOf(b0).booking_id}'`) === "expired" && sql(`select status from bookings where id='${rowOf(b0b).booking_id}'`) === "pending");
   record("B3", "website holds carry no token", sql(`select count(*) from bookings where id in ('${rowOf(b0).booking_id}','${rowOf(b0b).booking_id}') and client_token is not null`) === "0");
+  }
   const T3 = randomUUID();
   const h1 = await app(U1, COURT2, "18:00", "19:00", T3);
   const h2 = await app(U1, COURT2, "18:00", "19:00", T3);
@@ -234,7 +303,7 @@ try {
     const ssr = createServerClient(URL_, ANON, { cookies: { getAll: () => [...jar].map(([name, value]) => ({ name, value })), setAll: (cs) => cs.forEach(({ name, value }) => jar.set(name, value)) } });
     const s1 = await ssr.auth.signInWithPassword({ email: other.email, password: PW });
     const cookie = [...jar].map(([n, v]) => `${n}=${v}`).join("; ");
-    const wh = await web(other, COURT3, "21:00", "22:00");
+    const wh = await app(other, COURT3, "21:00", "22:00", randomUUID());   // post-S1: reserve_quoted (the website's path since 0130)
     const WPAY = rowOf(wh)?.payment_id;
     r = await pay({ paymentId: WPAY }, { cookie, authorization: "Bearer not-a-token" });
     record("P10", "website cookie plus a bad Authorization header: 401 (never falls back to the cookie)", r.status === 401, `HTTP ${r.status}`);
