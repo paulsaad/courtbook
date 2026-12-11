@@ -64,6 +64,10 @@ PATHS=(
   "register_late_arrival|1|change|select register_late_arrival('$B', gen_random_uuid())"
   "shorten_booking|1|change|select shorten_booking('$B', (select start_at from bookings where id = '$B'), (select end_at from bookings where id = '$B'), 0, null, null, gen_random_uuid())"
   "propose_reschedule|1|change|select propose_reschedule('$B', '$CT', $FUT, $FUT + interval '1 hour', 0, null, null, null, 60, gen_random_uuid())"
+  # 0152 (campaign III): booking money entries and attendance. They answer not_found to anyone outside the booking's club
+  # (no existence hint, WS12): "nf" counts that answer as the refusal.
+  "club_booking_ledger (0152)|1|read|select count(*) from club_booking_ledger('$B')|nf"
+  "club_booking_attendance (0152)|1|read|select count(*) from club_booking_attendance('$B')|nf"
   "create_club_invitation (reception)|2|change|select create_club_invitation('$CED', 'receptionist', 'matrix')"
   "owner_money_entry (waiver)|3|money|select owner_money_entry('$B', 'waiver', 100, null, 'matrix', gen_random_uuid())"
   "owner_money_entry (refund)|3|money|select owner_money_entry('${RB:-$B}', 'refund', 100, 'cash', 'matrix', gen_random_uuid())"
@@ -108,8 +112,8 @@ for admin_mode in allowed refused missing Allowed; do
     IFS='|' read -r label min kind sql mode <<< "$p"
     for who in anon player other_club_staff receptionist manager owner admin; do
       [ "$admin_mode" != allowed ] && [ "$who" != admin ] && continue     # the later passes re-check the admin only
-      err=$(call "$who" "$sql" "${mode:-user}")
-      if gate "$err"; then got=refused; else got=through; fi
+      err=$(call "$who" "$sql" "$([ "${mode:-}" = svc ] && echo svc || echo user)")
+      if gate "$err" || { [ "${mode:-}" = nf ] && [[ "$err" == not_found* ]]; }; then got=refused; else got=through; fi
       if [ "$kind" = none ]; then want=refused
       elif [ "$who" = admin ] && { [ "$kind" = money ] || [ "$kind" = memberread ]; }; then want=refused   # WS23: never a platform admin, whatever D-A1 says
       elif [ "$who" = admin ]; then want=$([ "$kind" != change ] || [ "$admin_mode" = allowed ] && echo through || echo refused)
