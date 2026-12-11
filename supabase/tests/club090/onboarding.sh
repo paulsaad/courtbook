@@ -70,6 +70,9 @@ chk "N4b approval refused while an item is missing, naming it" "$(as $ADM "selec
 chk "N5 interrupted owner assignment (rolled back): still no owner; then assigned by MatchSlot with a reason (0150) → ready_for_review" \
   "$($PSQL -X -q -At -d $T -c "begin; set local role authenticated; set local request.jwt.claim.sub = '$ADM'; select admin_set_club_owner('$NEW', '$OWN', 'met the owner in person'); rollback;" >/dev/null 2>&1; q "select count(*) from club_staff where club_id = '$NEW' and role = 'owner'") $(as $ADM "select admin_set_club_owner('$NEW', '$OWN', 'met the owner in person')") $(ST)" \
   "0 assigned ready_for_review"
+chk "N5b the website's way, by email: an unknown email is refused (user_not_found), a second owner is a transfer (owner_exists)" \
+  "$(as $ADM "select admin_set_club_owner_by_email('$NEW', 'nobody@example.test', 'x')") $(as $ADM "select admin_set_club_owner_by_email('$NEW', '$(q "select email from auth.users where id = '$MAN'")', 'second')") $(as $OWN "select admin_set_club_owner_by_email('$NEW', 'x@y.z', 'x')")" \
+  "ERR user_not_found ERR owner_exists ERR forbidden"
 chk "N6 approval: a reason is required; only MatchSlot; then approved (who, when, why, access-log row); again: the same approval" \
   "$(as $ADM "select admin_approve_club('$NEW', '  ')") $(as $OWN "select admin_approve_club('$NEW', 'ok')") $(as $ADM "select admin_approve_club('$NEW', 'contract signed 11 Dec')->>'replayed'") $(ST) $(q "select approved_by = '$ADM' and approval_reason = 'contract signed 11 Dec' from clubs where id = '$NEW'") $(q "select count(*) from club_access_log where club_id = '$NEW' and action = 'club_approved'") $(as $ADM "select admin_approve_club('$NEW', 'again')->>'replayed'")" \
   "ERR reason_required ERR forbidden false approved t 1 true"

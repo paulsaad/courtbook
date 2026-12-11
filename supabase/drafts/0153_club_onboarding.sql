@@ -236,6 +236,21 @@ revoke all on function bookings_need_approved_club() from public, anon, authenti
 drop trigger if exists bookings_need_approved_club on bookings;
 create trigger bookings_need_approved_club before insert on bookings for each row execute function bookings_need_approved_club();
 
+-- The website's way to assign the first owner (0150 takes an account id): by the email the owner signed up with.
+-- Same rules as admin_set_club_owner (MatchSlot only, a written reason, first owner only, access log).
+create or replace function admin_set_club_owner_by_email(p_club uuid, p_email text, p_reason text) returns text
+language plpgsql security definer set search_path = public as $$
+declare v uuid;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if not is_admin() then raise exception 'forbidden'; end if;
+  select id into v from auth.users where lower(email) = lower(btrim(coalesce(p_email, '')));
+  if v is null then raise exception 'user_not_found'; end if;
+  return admin_set_club_owner(p_club, v, p_reason);
+end $$;
+revoke all on function admin_set_club_owner_by_email(uuid, text, text) from public, anon, authenticated;
+grant execute on function admin_set_club_owner_by_email(uuid, text, text) to authenticated;
+
 -- WS6: every club's onboarding at a glance, for MatchSlot (read only). Owner-only work that waits while a club has no
 -- owner is named, so Paul sees what each missing owner holds up.
 create or replace function admin_clubs_onboarding()
