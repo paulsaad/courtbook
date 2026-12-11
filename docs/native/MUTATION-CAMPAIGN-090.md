@@ -1,0 +1,31 @@
+# Native mutation campaign (WS48, 11 Dec — Aux)
+
+Each row is a deliberate defect applied to the production code locally, the named tests run, the code restored (no
+weakened code was ever committed). "Caught" = at least one test failed.
+
+| Area | Mutation | Tests run | Result |
+|---|---|---|---|
+| Desk money (lib/desk/payments.ts) | a second payment for a booking with one unresolved: allowed | deskPayments | caught (1) |
+| | a lost answer treated as a refusal (resend allowed) | deskPayments | caught (16) |
+| | the ledger revision no longer required | deskPayments | caught (1) |
+| | two pending payments for one booking in storage accepted | deskPayments | **not caught → test fixed** (the case lacked `seen` and failed for the shape); now caught (1), with a control |
+| | an uncertain outcome settled (pending record dropped) | deskPayments | caught (14) |
+| | a refusal after the first attempt believed (no "may have been recorded") | deskPayments | caught (1) |
+| Live calendar check (lib/desk/livePoller.ts) | overlapping requests allowed | deskLivePoller | caught |
+| | no back-off offline | deskLivePoller | caught |
+| | timers left running in the background | deskLivePoller | **not caught → test added** (timer count right after going to background); caught |
+| | a late (abandoned) answer used | deskLivePoller | caught |
+| Read rules (lib/seenTracker.ts) | timers not cancelled in the background | seenTracker + read-rule suites (150) | not caught alone: two further layers (the visible set is cleared; ok() requires active) still prevent a mark: defence in depth, behaviour holds |
+| | ok() without the foreground condition | same | not caught alone (same reason) |
+| | ok() without the account check | seenTracker | **not caught → test added** (account changes with no screen update while the timer runs); caught |
+| | the visible set kept after a return | seenTracker | caught |
+| Booking recovery (#409) | quiet period 30 s → 1 s | pendingReservation | caught |
+| Build guard (#408) | unknown profile allowed; eas.json contradictions; feature-name, contradiction, "1"-only, profile-env checks; variant/database | buildGuard | 16 mutations, all caught |
+| iOS credentials (#407) | ambiguity, selection from the filtered list, ACTIVE status, certificate expiry, profile expiry, two app records | eas-credentials-check | 6/6 caught (the last after the test was made specific) |
+| checks_only (#407) | Build not skipped; CHECKS_ONLY not passed; injected git push / gh api POST / vercel / supabase db push / eas update; GraphQL mutation | checks-only.py | all caught |
+| Stage policy (#407) | unknown passes a real build | stage-policy.sh | caught |
+| OTA workflow (#407) | no database-stage dependency; shallow checkout; guard call removed | ota-workflow.py | 3/3 caught (the last after the check was tightened to the exact command) |
+| Release artefacts | emulator sample games shipped (before the fix) | check-release-excludes (module + marker) | caught (the finding itself) |
+
+Limits: mutations were chosen by reading the code, not generated; the money and read-rule modules were covered,
+player chat de-duplication and notification counters were not mutated in this campaign (their suites from 0.8.0 stand).
