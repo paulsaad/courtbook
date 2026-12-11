@@ -16,6 +16,8 @@ import { courtDay, hm } from "../../../lib/desk/calendar";
 import { addDays, dateIn, dayKey, midnightIn, timeIn } from "../../../lib/desk/format";
 import { checkInActions, deskErrorText } from "../../../lib/desk/checkIn";
 import { BookingNotes } from "../../../components/desk/BookingNotes";
+import { BookingMoney } from "../../../components/desk/BookingMoney";
+import { useLiveDay } from "../../../lib/desk/live";
 import { ShortenPanel } from "../../../components/desk/ShortenPanel";
 import { hoursFor } from "../../../lib/desk/calendar";
 import { color, space } from "../../../lib/theme";
@@ -46,6 +48,18 @@ function DeskBooking() {
   const pay = useQuery({ queryKey: deskKey(d, "pay", id), enabled: !!b, queryFn: () => d.source.paymentStates([id!]) });
   const marksQ = useQuery({ queryKey: deskKey(d, "marks", day), enabled: !!b, queryFn: () => d.source.marks(club.club_id, midnightIn(day, tz).toISOString(), midnightIn(addDays(day, 1), tz).toISOString()) });
   const hoursQ = useQuery({ queryKey: deskKey(d, "hours", day), enabled: !!b, queryFn: () => d.source.hoursOn(club.club_id, day, day), staleTime: 5 * 60_000 });
+  // WS13: the booking follows changes made by other staff (the shared live check, as the calendar); a change this screen
+  // did not make is announced, so nobody acts on what they saw before
+  useLiveDay(d.source, club.club_id, midnightIn(day, tz).toISOString(), midnightIn(addDays(day, 1), tz).toISOString(),
+    () => { void q.refetch(); void marksQ.refetch(); void qc.invalidateQueries({ queryKey: deskKey(d, "money", day) }); }, undefined, d.account ?? "sample");
+  const sig = b ? `${b.status}|${b.court_id}|${b.start_at}|${b.end_at}|${b.price_usd}` : null;
+  const lastSig = useRef(sig);
+  const own = useRef(false);
+  const [changedElsewhere, setChangedElsewhere] = useState(false);
+  useEffect(() => {
+    if (lastSig.current && sig && sig !== lastSig.current && !own.current) setChangedElsewhere(true);
+    if (sig) { lastSig.current = sig; own.current = false; }
+  }, [sig]);
   const [busy, setBusy] = useState(false);
   // draft 0146: one request id per screen, so a retry after a lost answer replays the same registration
   const lateReq = useRef<string>(Crypto.randomUUID());
@@ -70,6 +84,7 @@ function DeskBooking() {
   const who = contact.data?.kind === "ok" ? contact.data.value[b.id] : undefined;
   const after = async (r: { kind: string; message?: string }, done: string) => {
     setBusy(false);
+    own.current = r.kind === "ok"; setChangedElsewhere(false);
     if (r.kind === "ok") { setMsg(done); void qc.invalidateQueries({ queryKey: deskKey(d, "day") }); void qc.invalidateQueries({ queryKey: deskKey(d, "marks") }); }
     else { setMsg(r.kind === "unavailable" ? "Not available on this server yet." : deskErrorText(r.message)); d.onRefusal(r.message); }
   };
@@ -155,6 +170,7 @@ function DeskBooking() {
         {ci.arrivedAt ? <Text variant="label" style={{ color: color.cedarDeep }}>✓ Arrival registered at {timeIn(ci.arrivedAt, tz)}{mark?.arrived_by_name ? ` by ${mark.arrived_by_name}` : ""}{Date.parse(ci.arrivedAt) >= Date.parse(b.end_at) ? " (after the booking ended)" : ""}</Text> : null}
         {b.status === "pending" && b.hold_expires_at ? <Text variant="secondary">On hold until {timeIn(b.hold_expires_at, tz)} (waiting for the player's payment)</Text> : null}
       </Card>
+      {changedElsewhere ? <Card><Text variant="strong" accessibilityRole="alert" style={{ color: color.danger }}>Someone else changed this booking. It is shown as it is now: check it before you act.</Text></Card> : null}
       {msg ? <Card><Text variant="strong" accessibilityRole="alert">{msg}</Text></Card> : null}
       {lastProposal ? (
         <Card>
@@ -164,6 +180,7 @@ function DeskBooking() {
           {openProposal && offers(club.rank, "booking_actions") ? <Button variant="secondary" label="Withdraw the proposal" busy={busy} onPress={() => withdrawProposal(openProposal.proposal_id)} /> : null}
         </Card>
       ) : null}
+      <BookingMoney bookingId={b.id} day={day} tz={tz} />
       <BookingNotes bookingId={b.id} tz={tz} />
 
       {live && offers(club.rank, "booking_actions") ? (
