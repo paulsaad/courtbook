@@ -174,7 +174,7 @@ describe("late arrival through register_late_arrival (draft 0146)", () => {
   });
   it("the overlap refusal and money_would_change have their own words", () => {
     const { deskErrorText } = require("../lib/desk/checkIn");
-    expect(deskErrorText('conflicting key value violates exclusion constraint "no_double_booking_court"')).toMatch(/booked again/);
+    expect(deskErrorText('conflicting key value violates exclusion constraint "no_double_booking_court"')).toMatch(/already booked by someone else/);
     expect(deskErrorText("money_would_change")).toMatch(/Nothing was changed/);
   });
 });

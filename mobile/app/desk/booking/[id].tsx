@@ -13,7 +13,7 @@ import { bookingState } from "../../../lib/desk/states";
 import { deskKey, useDesk } from "../../../lib/desk/context";
 import { offers } from "../../../lib/desk/access";
 import { courtDay, hm } from "../../../lib/desk/calendar";
-import { addDays, dateIn, dayKey, midnightIn, timeIn } from "../../../lib/desk/format";
+import { addDays, atMinute, dateIn, dayKey, midnightIn, minuteOf, timeIn } from "../../../lib/desk/format";
 import { checkInActions, deskErrorText } from "../../../lib/desk/checkIn";
 import { BookingNotes } from "../../../components/desk/BookingNotes";
 import { BookingMoney } from "../../../components/desk/BookingMoney";
@@ -121,14 +121,14 @@ function DeskBooking() {
     async () => { setBusy(true); await after(await d.source.undoNoShow(b.id), "No-show undone."); });
   const hours = hoursQ.data?.kind === "ok" ? hoursFor(hoursQ.data.value, day) : null;
   const mins = (Date.parse(b.end_at) - Date.parse(b.start_at)) / 60_000;
-  const nowMin = dayKey(new Date(), tz) === day ? Math.round((Date.now() - midnightIn(day, tz).getTime()) / 60_000) : -1;
+  const nowMin = dayKey(new Date(), tz) === day ? minuteOf(Date.now(), day, tz) : -1;
   const free = court && q.data?.kind === "ok" ? courtDay(cl, court, q.data.value.bookings.filter((x) => x.id !== b.id), q.data.value.blocks, nowMin, hours)
     .filter((c) => c.kind === "free" && !c.past).map((c) => c.start) : [];
   const fits = free.filter((s) => { for (let m = s; m < s + mins; m += cl.slot_minutes) if (!free.includes(m)) return false; return true; });
   const doMove = async () => {
     if (moveTo === null || !court) return;
     setBusy(true);
-    const s0 = new Date(midnightIn(day, tz).getTime() + moveTo * 60_000).toISOString(), e0 = new Date(Date.parse(s0) + mins * 60_000).toISOString();
+    const s0 = atMinute(day, moveTo, tz).toISOString(), e0 = new Date(Date.parse(s0) + mins * 60_000).toISOString();
     const qm = await d.source.quoteMove(b.id, court.id, s0, e0);
     if (qm.kind !== "ok") { await after(qm, ""); return; }
     setBusy(false);
@@ -140,7 +140,7 @@ function DeskBooking() {
   const doPropose = async () => {
     if (moveTo === null || !court) return;
     setBusy(true);
-    const s0 = new Date(midnightIn(day, tz).getTime() + moveTo * 60_000).toISOString(), e0 = new Date(Date.parse(s0) + mins * 60_000).toISOString();
+    const s0 = atMinute(day, moveTo, tz).toISOString(), e0 = new Date(Date.parse(s0) + mins * 60_000).toISOString();
     const qm = await d.source.quoteMove(b.id, court.id, s0, e0);
     if (qm.kind !== "ok") { await after(qm, ""); return; }
     setBusy(false);

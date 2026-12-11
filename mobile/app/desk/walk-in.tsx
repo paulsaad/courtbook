@@ -12,7 +12,7 @@ import { KeyboardAware } from "../../components/KeyboardAware";
 import { Card, SampleBanner, SectionTitle, StatusChip, usd } from "../../components/desk/ui";
 import { deskKey, deskKV, useDesk } from "../../lib/desk/context";
 import { courtDay, hm } from "../../lib/desk/calendar";
-import { addDays, atMinute, dateIn, dayKey, dayLabel, midnightIn, timeIn } from "../../lib/desk/format";
+import { addDays, atMinute, dateIn, dayKey, dayLabel, midnightIn, minuteOf, timeIn } from "../../lib/desk/format";
 import { beginWalkIn, pendingWalkIns, settleWalkIn, type Outcome, type Pending, type WalkIn } from "../../lib/desk/walkIn";
 import { bookingDurations } from "../../shared/durations";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
@@ -38,7 +38,7 @@ function WalkInScreen() {
   const today = dayKey(new Date(), tz);
   const [court, setCourt] = useState<string | null>(params.court ?? null);
   const [day, setDay] = useState(params.start ? dayKey(new Date(params.start), tz) : today);
-  const [startMin, setStartMin] = useState<number | null>(params.start ? Math.round((Date.parse(params.start) - midnightIn(dayKey(new Date(params.start), tz), tz).getTime()) / 60_000) : null);
+  const [startMin, setStartMin] = useState<number | null>(params.start ? minuteOf(params.start, dayKey(new Date(params.start), tz), tz) : null);
   const [mins, setMins] = useState<number | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -56,7 +56,7 @@ function WalkInScreen() {
   const pend = useQuery({ queryKey: deskKey(d, "pending"), queryFn: () => pendingWalkIns(deskKV, d.scope ?? "none") });
   const guests = useQuery({ queryKey: deskKey(d, "guests", name.trim().slice(0, 3)), enabled: name.trim().length >= 2, queryFn: () => d.source.recentGuests(club.club_id, name.trim()) });
 
-  const nowMin = day === today ? Math.round((Date.now() - midnightIn(day, tz).getTime()) / 60_000) : -1;
+  const nowMin = day === today ? minuteOf(Date.now(), day, tz) : -1;
   const starts = useMemo(() => {
     if (!c || !court || dayQ.data?.kind !== "ok") return [];
     const k = c.courts.find((x) => x.id === court);

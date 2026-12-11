@@ -8,6 +8,7 @@ import { deskErrorText } from "../../../lib/desk/checkIn";
 import { Text } from "../../../components/Text";
 import { Loading } from "../../../components/StateView";
 import { Card, NotYet, Row, SampleBanner, SectionTitle } from "../../../components/desk/ui";
+import { CustomerResults } from "../../../components/desk/CustomerResults";
 import { deskKey, useDesk } from "../../../lib/desk/context";
 import { addDays, dateIn, dayKey, midnightIn, timeIn } from "../../../lib/desk/format";
 import { color, font, radius, space, TOUCH } from "../../../lib/theme";
@@ -17,7 +18,8 @@ import type { DeskBooking } from "../../../lib/desk/types";
  * Find a booking or a customer by name or phone:
  *  - bookings: the next 7 days of this club's bookings (desk_bookings) with their names and phones
  *    (club_booking_contacts), matched the way the website's calendar search matches (findBooking.ts);
- *  - customers: Main's club_customers (draft 0142), searched by the server, only people who booked at this club.
+ *  - customers: Main's club_customers (draft 0151), searched and paged by the server, only people who booked at this
+ *    club; a customer opens their bookings here (club_customer_bookings).
  * Names and phones stay in memory for this session only.
  */
 const MIN = findSearchable;
@@ -55,7 +57,6 @@ export default function Find() {
       return { rows: wk.value.bookings, who: c.kind === "ok" ? c.value : {} };
     },
   });
-  const people = useQuery({ queryKey: deskKey(d, "customers", term), enabled: MIN(term), queryFn: () => d.source.customers(club.club_id, term) });
   const found = week.data?.rows ? week.data : null;
   const hits = found ? found.rows.filter((b) => matchBooking(b, found.who[b.id], term)).sort((a, b) => a.start_at.localeCompare(b.start_at)).slice(0, 20) : [];
   const courts = info.data?.kind === "ok" ? info.data.value.courts : [];
@@ -108,16 +109,7 @@ export default function Find() {
             )}
           </>)}
           <SectionTitle>Customers of this club</SectionTitle>
-          {people.isLoading ? <Loading /> : people.data?.kind === "unavailable" ? <NotYet title="Customer search not available on this server" body="It comes from Main's club_customers (draft 0142), not deployed here." /> :
-            people.data?.kind !== "ok" ? <NotYet title="Couldn't search customers" body="Check the connection and try again." /> :
-            people.data.value.length === 0 ? <Text variant="secondary">No customer matches “{term}”.</Text> : (
-              <Card style={{ padding: 0 }}>
-                {people.data.value.map((c, i, a) => (
-                  <Row key={c.customer_key} last={i === a.length - 1} label={`${c.name ?? "Unnamed"}${c.kind === "player" ? " · app" : ""}`}
-                    detail={`${c.bookings} booking${c.bookings === 1 ? "" : "s"}${c.no_shows ? ` · ${c.no_shows} no-show` : ""}${c.next_visit ? ` · next ${dateIn(c.next_visit, tz)} ${timeIn(c.next_visit, tz)}` : c.last_visit ? ` · last ${dateIn(c.last_visit, tz)}` : ""}`} />
-                ))}
-              </Card>
-            )}
+          <CustomerResults term={term} tz={tz} />
         </>
       )}
       <View />

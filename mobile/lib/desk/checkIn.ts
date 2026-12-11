@@ -36,8 +36,10 @@ const TEXT: Record<string, string> = {
   not_no_show: "This booking isn't marked as a no-show any more. Pull down to refresh.",
   outside_opening_hours: "That time is outside the club's opening hours.",
   not_on_grid: "That start time isn't on the club's booking grid.",
-  // draft 0146: reversing a no-show whose time was booked again (the database refuses the overlap; no contract code yet)
-  no_double_booking_court: "That time has been booked again since the no-show, so the arrival can't be registered on it. Nothing was changed.",
+  // the court-overlap constraint itself (only ever raised by an overlap on the same court; draft 0146 reversing a no-show
+  // whose time was booked again is the known case until Main returns a contract code). Neutral on purpose: it is also
+  // what any other desk write would hit on an overlap.
+  no_double_booking_court: "That time on this court is already booked by someone else. Nothing was changed.",
   money_would_change: "Registering the arrival would change what is owed, so it was refused. Nothing was changed. Use the money screen instead.",
   request_conflict: "That request was already used for another booking. Close this screen and try again.",
   search_too_short: "Type at least 2 letters of a name, or 3 digits of a phone number.",

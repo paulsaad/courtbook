@@ -3,7 +3,7 @@ import { classify, type Outcome, type WalkIn } from "./walkIn";
 import type { RawAnswer } from "./payments";
 import type { HoursRow } from "./calendar";
 import type { DateRule, OutsideRow, SeriesRow } from "./hours";
-import type { DeskMark, FindRow, CashSession, Customer, PeriodTotals, DeskBlock, DeskBooking, DeskClub, DeskCourt, FreeNow, Invitation, Membership, Method, MoneyRow, Origin, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
+import type { DeskMark, FindRow, CashSession, Customer, CustomerBooking, CustomerBookingPage, CustomerPage, PeriodTotals, DeskBlock, DeskBooking, DeskClub, DeskCourt, FreeNow, Invitation, Membership, Method, MoneyRow, Origin, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
 
 /**
  * Everything the club workspace reads or asks, behind one interface with two implementations:
@@ -15,6 +15,7 @@ import type { DeskMark, FindRow, CashSession, Customer, PeriodTotals, DeskBlock,
  *   sample  — a synthetic club for review and screenshots (sample.ts), every screen labelled "Sample data". It is
  *             offered only in test builds and never sends anything anywhere.
  */
+export type ReadinessItem = { item: string; ok: boolean; detail: string | null };
 export type Read<T> = { kind: "ok"; value: T; origin: Origin } | { kind: "unavailable"; reason: string } | { kind: "error"; message: string };
 
 export type DeskNote = { note_id: number; body: string | null; created_at: string; created_by_name: string | null; mine: boolean;
@@ -100,8 +101,13 @@ export interface DeskSource {
   recordPayment(bookingId: string, cents: number, method: Method, requestId: string, seenOutstandingCents: number, seenLedgerRev: number | null): Promise<RawAnswer>;
   /** club_period_totals (Main 10 Dec): the server's sums of club_period_report over the same days. */
   periodTotals(clubId: string, from: string, to: string): Promise<Read<PeriodTotals | null>>;
-  /** club_customers: people who booked at THIS club, searched by the server (name or phone). */
-  customers(clubId: string, search: string): Promise<Read<Customer[]>>;
+  /** club_customers (draft 0151): people who booked at THIS club, searched and paged by the server (name or phone,
+   *  Lebanese phone forms understood); total = all matches. Nothing is merged on the phone (D-CU1). */
+  customers(clubId: string, search: string, offset?: number): Promise<Read<CustomerPage>>;
+  /** club_readiness (0.8.0, manager+): the club's setup checklist as the website's publish gate sees it. */
+  readiness(clubId: string): Promise<Read<ReadinessItem[]>>;
+  /** club_customer_bookings (draft 0151): one customer's bookings at this club, upcoming first; paged by the server. */
+  customerBookings(clubId: string, customerKey: string, offset?: number): Promise<Read<CustomerBookingPage>>;
   team(clubId: string): Promise<Read<StaffMember[]>>;
   invitations(clubId: string): Promise<Read<Invitation[]>>;
   invite(clubId: string, role: Rank, note: string): Promise<Read<string>>;
@@ -127,6 +133,7 @@ function v1<T>(d: unknown): T {
 }
 /** A RETURNS TABLE answer: rows, or nothing. Numeric columns arrive as numbers (bigint cents fit in a double). */
 const rows = <T>(d: unknown): T[] => (Array.isArray(d) ? (d as T[]) : []);
+export const CUSTOMER_PAGE = 20;
 
 const NOT_YET = (fn: string) => `Not available yet: this server has no ${fn} (Main's 0.9.0 club contract, drafts 0140–0142).`;
 const msg = (e: unknown) => (e as { message?: string } | null)?.message ?? String(e);
@@ -274,7 +281,11 @@ export function serverSource(db: RpcClient): DeskSource {
         return { networkLost: true, error: { message: msg(e) } };
       }
     },
-    customers: (clubId, search) => call("club_customers", () => db.rpc("club_customers", { p_club: clubId, p_search: search || null, p_limit: 20 }), (d) => rows<Customer>(d)),
+    customers: (clubId, search, offset = 0) => call("club_customers", () => db.rpc("club_customers", { p_club: clubId, p_search: search || null, p_limit: CUSTOMER_PAGE, p_offset: offset }),
+      (d) => { const r = rows<Customer & { total_matches: number | string }>(d); return { rows: r.map(({ total_matches: _t, ...c }) => c as Customer), total: r.length ? Number(r[0].total_matches) : 0 }; }),
+    readiness: (clubId) => call("club_readiness", () => db.rpc("club_readiness", { p_club: clubId }), (d) => rows<ReadinessItem>(d)),
+    customerBookings: (clubId, key, offset = 0) => call("club_customer_bookings", () => db.rpc("club_customer_bookings", { p_club: clubId, p_customer: key, p_limit: CUSTOMER_PAGE, p_offset: offset }),
+      (d) => { const r = rows<CustomerBooking & { total_matches: number | string }>(d); return { rows: r.map(({ total_matches: _t, ...b }) => b as CustomerBooking), total: r.length ? Number(r[0].total_matches) : 0 }; }),
     async team(clubId) {
       const list = await call("club_staff_list", () => db.rpc("club_staff_list", { p_club: clubId }), (d) => rows<{ profile_id: string; name: string | null; email: string | null }>(d));
       if (list.kind !== "ok") return list;

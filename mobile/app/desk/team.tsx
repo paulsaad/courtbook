@@ -8,6 +8,7 @@ import { Chip } from "../../components/Chip";
 import { Loading } from "../../components/StateView";
 import { Card, NotYet, SampleBanner, SectionTitle } from "../../components/desk/ui";
 import { deskKey, useDesk } from "../../lib/desk/context";
+import { NO_OWNER_TEXT } from "../../lib/desk/setup";
 import { offers, RANK_LABEL } from "../../lib/desk/access";
 import { dateIn, timeIn } from "../../lib/desk/format";
 import { inviteLink, teamSays } from "../../lib/desk/team";
@@ -77,6 +78,7 @@ function Team() {
       {d.useSample ? <SampleBanner /> : null}
       {said ? <Text variant="strong" accessibilityRole="alert" style={{ color: said.ok ? color.cedarDeep : color.danger }}>{said.text}</Text> : null}
 
+      {members.data?.kind === "ok" && !list.some((m) => m.role === "owner") ? <NotYet title="No owner yet" body={NO_OWNER_TEXT} /> : null}
       <SectionTitle>{`Members${list.length ? ` (${list.length})` : ""}`}</SectionTitle>
       {members.isLoading ? <Loading /> : members.data?.kind === "unavailable" ? <NotYet title="Team not available on this server" body="It comes with Main's club roles (draft 0140), not deployed here." /> :
         members.data?.kind !== "ok" ? <NotYet title="Couldn't read the team" body="Pull down to try again." /> : (

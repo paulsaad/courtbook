@@ -11,7 +11,7 @@ import { Card, SampleBanner, SectionTitle } from "../../components/desk/ui";
 import { deskKey, useDesk } from "../../lib/desk/context";
 import { offers } from "../../lib/desk/access";
 import { courtDay, hm } from "../../lib/desk/calendar";
-import { addDays, atMinute, dayKey, dayLabel, midnightIn } from "../../lib/desk/format";
+import { addDays, atMinute, dayKey, dayLabel, midnightIn, minuteOf } from "../../lib/desk/format";
 import { blockErrorText } from "../../shared/types";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
 
@@ -41,7 +41,7 @@ function CloseCourt() {
   if (!offers(club.rank, "close_court")) return <View style={{ padding: space.lg }}><Text>Closing a court is for managers and owners.</Text></View>;
   if (!c) return <Loading />;
   const k = c.courts.find((x) => x.id === court) ?? null;
-  const nowMin = day === today ? Math.round((Date.now() - midnightIn(day, tz).getTime()) / 60_000) : -1;
+  const nowMin = day === today ? minuteOf(Date.now(), day, tz) : -1;
   const cells = k && q.data?.kind === "ok" ? courtDay(c.club, k, q.data.value.bookings, q.data.value.blocks, nowMin) : [];
   const freeStarts = cells.filter((x) => x.kind === "free" && !x.past).map((x) => x.start);
   // ends: consecutive free slots from the start, up to the next booking, hold or closure
