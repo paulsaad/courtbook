@@ -115,7 +115,7 @@ export default function Overview() {
                 <Stat label="Next 7 days" figure={{ value: o.upcoming_7d }} note="bookings ahead" />
               </View>
             ) : ov.isLoading ? <Loading /> : ov.data?.kind === "unavailable" ? (
-              <NotYet title="Today's figures not available on this server" body="They come from Main's club_overview (draft 0142), not deployed here. Nothing is counted on the phone." />
+              <NotYet title="Today's figures not available on this server" body="This part of MatchSlot isn't switched on for this club's server yet. Nothing is shown in its place; use the website meanwhile." />
             ) : <Text variant="secondary">Couldn't read today's figures. Pull to refresh.</Text>}
 
             {o && o.money.state !== "not_permitted" ? (

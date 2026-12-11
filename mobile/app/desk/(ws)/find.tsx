@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { FIND_DEBOUNCE_MS, FIND_PAGE, findSearchable, matchBooking, pageLabel } from "../../../lib/desk/find";
+import { FIND_DEBOUNCE_MS, FIND_PAGE, findSearchable, matchBooking, pageLabel, shortSearchHint } from "../../../lib/desk/find";
 import { Button } from "../../../components/Button";
 import { deskErrorText } from "../../../lib/desk/checkIn";
 import { Text } from "../../../components/Text";
@@ -65,7 +65,7 @@ export default function Find() {
       {d.useSample ? <SampleBanner /> : null}
       <TextInput value={text} onChangeText={setText} placeholder="Name or phone" accessibilityLabel="Search bookings and customers by name or phone" autoFocus
         style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} placeholderTextColor={color.muted} />
-      {!MIN(term) ? <Text variant="secondary">Type at least two letters or three digits.</Text> : (
+      {!MIN(term) ? <Text variant="secondary">{shortSearchHint(term)}</Text> : (
         <>
           {useServer || server.isLoading ? (
             <>

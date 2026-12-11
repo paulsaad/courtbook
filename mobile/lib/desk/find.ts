@@ -1,4 +1,4 @@
-import { looksLikePhone, phoneDigits, phoneQuery } from "./phone";
+import { asciiDigits, looksLikePhone, phoneDigits, phoneQuery } from "./phone";
 import type { DeskBooking } from "./types";
 // Find on every date (club_find_bookings, draft 0142, paged in 0143): pure helpers, shared by the screen and tests.
 /** Main's findSearchable (src/lib/club/findQuery.ts), the database's own rule for club_find_bookings (draft 0151): only
@@ -34,4 +34,11 @@ export function matchBooking(b: DeskBooking, who: { name: string | null; phone: 
   if (digits.length >= 3 && looksLikePhone(q)) return phoneDigits(who?.phone ?? b.guest_phone ?? "").includes(digits);
   if (q.length < 2) return false;
   return [b.guest_name, who?.name].some((n) => (n ?? "").toLowerCase().includes(q));
+}
+
+/** What to type when a search is too short: a phone typed with +961 / 00961 / 0 needs three digits AFTER the code. */
+export function shortSearchHint(text: string): string {
+  const q = text.trim();
+  if (q && looksLikePhone(q) && asciiDigits(q).length >= 3 && phoneQuery(q).length < 3) return "Type at least three digits after the country code or the leading 0.";
+  return "Type at least two letters or three digits.";
 }

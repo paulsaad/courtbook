@@ -139,7 +139,7 @@ function Reports() {
 
       <SectionTitle>Court use</SectionTitle>
       {usage.isLoading ? <Loading label="Reading the report" /> : usage.data?.kind === "unavailable" ? (
-        <NotYet title="Court use not available on this server" body="It comes from Main's club_usage_report (draft 0142), not deployed here." />
+        <NotYet title="Court use not available on this server" body="This part of MatchSlot isn't switched on for this club's server yet. Nothing is shown in its place; use the website meanwhile." />
       ) : !u ? <NotYet title="Couldn't read court use" body="Pull down to try again." /> : (
         <>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>
@@ -181,7 +181,7 @@ function Reports() {
           {moneyDays ? <Text variant="caption" testID="money-basis">{`Money for ${dayLabel(moneyFrom)}${moneyFrom === moneyTo ? "" : ` – ${dayLabel(moneyTo)}`} (club days), the whole club (no court or sport filter)${club.rank !== "owner" && (moneyFrom !== from || moneyTo !== to) ? ". Managers see only the club's most recent days; the owner sees any range" : ""}.`}</Text>
             : <NotYet title="No money for these days at your responsibility" body="Managers see money for the club's most recent days only. The owner sees any range." />}
           {!moneyDays ? null : money.isLoading ? <Loading /> : money.data?.kind === "unavailable" ? (
-            <NotYet title="Money report not available on this server" body="It comes from Main's club_period_report (draft 0141), not deployed here." />
+            <NotYet title="Money report not available on this server" body="This part of MatchSlot isn't switched on for this club's server yet. Nothing is shown in its place; use the website meanwhile." />
           ) : money.data?.kind === "error" ? (
             <NotYet title={money.data.message.includes("forbidden") ? "Not available for your responsibility" : "Couldn't read the money report"} body={money.data.message.includes("forbidden") ? "This range of money is for the club's owner." : "Pull down to try again."} />
           ) : money.data?.kind === "ok" ? (

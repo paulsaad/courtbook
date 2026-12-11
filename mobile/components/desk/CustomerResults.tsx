@@ -42,7 +42,7 @@ export function CustomerResults({ term, tz }: { term: string; tz: string }) {
   const v = reads.data;
   if (reads.isLoading) return <Loading label="Searching customers" />;
   if (!v) return null;
-  if (v.kind === "unavailable") return <NotYet title="Customer search not available on this server" body="It needs Main's club_customers with paging (draft 0151), not deployed here." />;
+  if (v.kind === "unavailable") return <NotYet title="Customer search not available on this server" body="This part of MatchSlot isn't switched on for this club's server yet. Nothing is shown in its place; use the website meanwhile." />;
   if (v.kind === "error") return <NotYet title="Couldn't search customers" body={deskErrorText(v.message)} />;
   if (!v.rows.length) return <Text variant="secondary">No customer matches “{term}”.</Text>;
   return (
@@ -101,7 +101,7 @@ export function CustomerHistory({ customerKey, name, tz }: { customerKey: string
     <View style={{ padding: space.md, gap: space.sm, backgroundColor: color.ground, borderRadius: radius.md }} testID="customer-history"
       accessibilityLabel={`Bookings of ${name ?? "this customer"} at this club`}>
       <Text variant="label">{`Bookings of ${name ?? "this customer"} at this club`}</Text>
-      {q.isLoading ? <Loading label="Loading bookings" /> : !v ? null : v.kind === "unavailable" ? <Text variant="secondary">Customer history isn't available on this server (draft 0151).</Text>
+      {q.isLoading ? <Loading label="Loading bookings" /> : !v ? null : v.kind === "unavailable" ? <Text variant="secondary">Customer history isn't available on this server yet.</Text>
         : v.kind === "error" ? <Text variant="secondary" accessibilityRole="alert">{deskErrorText(v.message)}</Text>
         : !v.rows.length ? <Text variant="secondary">No bookings at this club.</Text> : (
           <>

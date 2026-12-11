@@ -12,7 +12,7 @@ import type { DeskBooking } from "../../lib/desk/types";
 import { space } from "../../lib/theme";
 
 /**
- * Shorten a booking (draft 0148). Two separate things are shown separately: the court time released (time only) and
+ * Shorten a booking yet. Two separate things are shown separately: the court time released (time only) and
  * the price of the new length as the SERVER quotes it. What is still owed is the server's (new price − collected); if
  * more was collected than the new price, the server refuses and nothing changes (no automatic refund).
  */
