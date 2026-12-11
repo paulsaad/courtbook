@@ -131,7 +131,9 @@ try {
     const after = await todo();
     const offered = await o.page.locator("text=What players would be offered").count();
     ok("O4 every step done; players would be offered free times at $25 for 60 min; ready for MatchSlot's review", after.length === 0 && offered === 1
-       && (await o.page.locator("text=$25.00").count()) > 0 && (await o.page.locator("text=Ready for MatchSlot's review").count()) === 1, after.join(" | "));
+       && (await o.page.locator("text=$25.00").count()) > 0
+       // 0153: a club created by server work is approved by that act, so it reads "Approved, not yet published"
+       && (await o.page.locator(`text=${sql("select to_regproc('club_onboarding_state') is not null") === "t" ? "Approved, not yet published" : "Ready for MatchSlot's review"}`).count()) === 1, after.join(" | "));
     await shot(o.page, "desktop-onboarding-ready");
     const self = sql(`set role authenticated; set request.jwt.claim.sub = '${U.owner}'; update clubs set active = true where id = '${OB}' returning active`).split("\n").pop();
     ok("O5 the owner cannot publish it (no button, and the database changes nothing)", (await o.page.getByRole("button", { name: /^Publish/ }).count()) === 0
