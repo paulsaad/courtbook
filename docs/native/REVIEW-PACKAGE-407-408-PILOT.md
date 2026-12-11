@@ -42,8 +42,68 @@ profile's env. 38 tests, 16 mutations caught. `ota-guard.mjs` applies the same g
 1. The live App Store distribution certificate and profile (ACTIVE, not expired, Push capability) — the checks-only run (unauthorized) is what would read them.
 2. GitHub environment protection rules for `mobile-build`/`mobile-update` are as documented (Paul's repository settings; not read by Aux).
 3. EAS `update:list --json` keeps `createdAt` and our `[branch@sha7]` message (eas-cli 28.2.0 verified; a CLI change would refuse, not allow).
-4. **Runtime of 0.9.0 (finding, 11 Dec).** The native branch still declares app version **0.8.0** (`runtimePolicy: appVersion`,
-   no native dependency change since `b4a7498d`). Unbumped, an update published from the 0.9.0 code would share runtime
-   0.8.0 with the installed builds. The database-stage gate would refuse it on today's staging (0.9.0 needs stage s5),
-   but the release decision must not rest on that: **the 0.9.0 candidate bumps the version to 0.9.0 (new runtime, new
-   binary)**. Recorded as a candidate blocker; not changed here, since the candidate is not cut.
+4. **Runtime of 0.9.0.** Resolved on the candidate. The branch is at **0.9.0**, a new runtime (§6.3).
+
+## 6. Candidate review (item 12, 11 Dec evening)
+
+### 6.1 Exact heads
+| What | Branch | Commit | CI |
+|---|---|---|---|
+| #407 | `wf/090-release-hardening` | `52c572cecdd7efc4102ce1c84cf5be9e54484aa0` | all green (checks, credentials ×2, layout, stage-compat, web ×2) |
+| #408 | `app/090-build-guard` | `e0be5ca5e2211aea470d0e873ac878e3e6428b6f` | all green |
+| Native club workspace | `club/090-native` (#401) | `b1e26b9eb40561f8597052980a9d97beed1e58c9` | stage-compat red by design (see the register, E1) |
+| Main backend | `club/090-integrated` (#423) | `4856164ad0cd8bb7784e1746d57cace35422abd2` | Main's |
+| Integration | `int/090-pilot` (#426, do not merge) | `dd3f29ea4823063c6a6832e0b049892beaa12f0f` | — |
+| **Candidate** | `cand/090-app-p1` (draft #432) | see `PILOT-090-NATIVE.md` §A1 for the head under review | — |
+
+Both #407 and #408 are ancestors of the candidate: `git merge-base --is-ancestor 52c572ce cand/090-app-p1` and the same for
+`e0be5ca5` succeed. Candidate 9 (`56e79127`), `build/080-c9` (`b4a7498d`) and `build/080-c9-r1` (`9a9dc854`) are
+ancestors too, and are unchanged.
+
+### 6.2 Function-level changes
+| File | Function / part | Change |
+|---|---|---|
+| `.github/scripts/ota-order-check.mjs` | latest-update selection | Sorts by publication **instant** (`Date.parse`), not text; refuses a missing or unreadable time. The commit is taken from `[branch@sha7]` only and must be an ancestor (`git merge-base --is-ancestor`) |
+| `.github/scripts/stage-record-check.mjs` | `parseRecord`, `derive` | Compare the recorded stage with the staging-database run history. The run history is evidence only; a stale record warns in checks-only and stops a real build |
+| `.github/scripts/ios-profile.mjs` | `parsePlist`, `readProfile`, `checkIosProfile` | Decode the profile EAS will use. Check bundle id, distribution type, expiry, Push entitlement and certificate serials against the selected set |
+| `.github/scripts/eas-credentials-check.mjs` | android / iOS credential selection | Reads EAS's own validity fields for the set EAS actually takes; GraphQL **query** only |
+| `.github/scripts/eas-app-env.sh` | modes | **Candidate merge resolution.** int had `EAS_APP_ENV_MODE=verify` (plus `crash-reporting-env.sh`); #407 had `CHECKS_ONLY`. Resolution: a CHECKS_ONLY block checks that the needed names are present. Section 2 becomes `if CHECKS_ONLY: no-op elif verify: …`. Crash-reporting and source-map writes run only `if MODE=apply and not CHECKS_ONLY`. Test: 60/60. Removing the apply guard makes 5 tests fail |
+| `mobile/config/buildGuard.js` | `profileProblem`, `checkBuildEnv`, `checkResolvedConfig`, `paymentHostsProblem`, `forbiddenFromRequirements`, `approvedFromRequirements` | Profile ↔ variant ↔ database ↔ identifiers; forbidden and approved feature switches; version == requirements; runtime policy `appVersion` |
+| `mobile/config/releaseRuntime.js` (candidate) | `checkReleaseRuntime` | Requires: semver version; policy `appVersion`; requirements version == app version; version not in `supersedes`. Throws otherwise |
+| `mobile/scripts/ota-guard.mjs` | main | Runs the build guard on the update's environment, then `checkReleaseRuntime`; refuses on either |
+| `mobile/scripts/check-native-notifications.py`, `release-checks.nodetest.mjs`, `release-manifest.nodetest.mjs` (candidate) | N7, identity, runtime | The release version is read from `release/requirements.json` instead of a typed "0.8.0"; every superseded version must be refused |
+| `.github/workflows/mobile-update.yml` | jobs | Database-stage job required; build guard and OTA guard steps; order check inside the serialized job |
+
+### 6.3 0.9.0 cannot reach an installed 0.8.0 app by OTA
+| Path to a wrong delivery | What stops it | Proof |
+|---|---|---|
+| Update published from the 0.9.0 tree | Its runtime is 0.9.0. Expo delivers only to binaries with runtime 0.9.0, and the installed builds are 0.8.0 (`git show b4a7498d:mobile/app.json` = 0.8.0, policy appVersion) | `runtimeSeparation090.test.ts`; N7 on the prebuilt manifest (0.9.0 live and staging) |
+| Wrong channel (staging ↔ pilot), wrong variant, unknown channel | `ota-guard` (build guard on the update env) refuses | `runtimeSeparation090.test.ts` and `otaGuard.test.ts` |
+| Conflicting environment variables (`APP_VERSION`, `EXPO_RUNTIME_VERSION`, `RUNTIME_VERSION` = 0.8.0; `APP_VARIANT`) | `app.config` ignores them: the resolved runtime stays 0.9.0, policy appVersion | `runtimeSeparation090.test.ts`: resolved-config matrix |
+| Stale release metadata (requirements at 0.8.0 or missing; app at 0.8.0 with requirements at 0.9.0; version listed as superseded) | `checkReleaseRuntime` refuses; `checkResolvedConfig` refuses version ≠ requirements | 7-case matrix; negative control: app.json at 0.8.0 fails release-checks and release-manifest |
+| Older commit published over newer | Order check (ancestry, by instant) | 14 tests, 2 mutations caught |
+
+**Limit.** The runtime-isolation guarantee rests on Expo's documented matching of `runtimeVersion`. That matching was not
+exercised against the real update service; no update was published.
+
+### 6.4 CI and negative controls on the candidate
+| Check | Result |
+|---|---|
+| Full jest | Local: 3430 passed, 0 failed, 0 skipped at `dabe5ee4`.<br>CI: 3418 passed, 2 skipped. The 2 CI skips are not yet identified; the same 2 appear on earlier pilot runs. They are not counted as passes.<br>Note: the test that reads `b4a7498d:mobile/app.json` from git returns early in a shallow CI checkout, so it has effect only locally, where it passed |
+| `checks-only.py` | PASS (19 steps, 9 scripts) |
+| `ota-workflow.py` | PASS |
+| ota-order 14; ios-profile + stage-record 30; credentials 35; stage-policy 7; eas-app-env 60 | all PASS |
+| `check-native-config.sh` (prebuild) | **CI failed N7** at `dabe5ee4` and `d1b4c746`: the check compared the runtime to a typed "0.8.0". Fixed at `65754441` (version read from requirements). Local result: PASS |
+| release-checks 16, release-manifest 13 | PASS after the same fix. Negative control: app.json at 0.8.0 makes both fail |
+| Release bundle scan (Android + iOS) | 103/103 |
+| club090 journeys against the candidate tree | 207/207 |
+
+### 6.5 Limits of the EAS credentials checks
+- They read EAS through GraphQL **queries** only. They cannot see the Apple Developer portal. A certificate revoked in the
+  portal but still listed by EAS would pass.
+- When EAS holds several sets, the check takes the first set, which is the one EAS selects. If EAS changes that
+  selection rule, the check could validate a different set.
+- They were run only against recorded fixtures. **They were never run against the live credentials.** Doing so is the
+  checks-only workflow run, and that is not authorized.
+- `ios-profile.mjs` validates the profile it is given. Whether EAS will use that same profile at build time is
+  established only by the build itself.

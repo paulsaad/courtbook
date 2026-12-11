@@ -5,19 +5,21 @@ Nothing here is authorized or started: no build, no update, no migration, no fix
 
 ## A. Proposed 0.9.0 staging candidate (WS25)
 
-### A1. Manifest (proposed)
+### A1. Manifest (updated 11 Dec evening; not frozen)
 | Field | Value | Note |
 |---|---|---|
+| **Candidate branch** | `cand/090-app-p1` (draft #432). Code head `657544411336f14639f06ad18a8d35c66edae9aa`, tree `be930a32a9ba569620204a81d8e93de852879150` | Later commits on this branch are documents only (`git diff --stat 65754441 HEAD -- mobile .github supabase src` is empty) |
 | Main backend commit | `club/090-integrated` `4856164a` (#423) | drafts 0140–0153 in `supabase/drafts`, plus 0144 last |
-| Aux native commit | `club/090-native` `b9b20594` (#401) | the manifest names the commit at the time of the cut, not this one |
-| Integrated tree | `int/090-pilot` `9fe7fdc9`, tree `a52fae50` (#426, DO NOT MERGE) | backend + native, no conflicts but one ignore-file line |
-| Required migration stage | **s7** (0135 + 0140–0143, 0150, 0145–0149, 0151, 0152, 0153); s8 (+0144) also clean | mobile stage-compat with Main's STAGE_PLAN: s5 3 missing, s6 1, **s7 0/0/0/0, s8 0/0/0/0** |
-| Native runtime | **0.9.0 (to be set)**: `runtimeVersion.policy = appVersion`; app.json still says **0.8.0** | blocker B1 |
-| Android package / iOS bundle | `app.matchslot.mobile.staging` (staging variant), `app.matchslot.mobile` (live) | unchanged; build guard checks them |
-| Build profiles | `staging` (internal, channel staging, autoIncrement) for qualification; `pilot` (store, channel pilot) for live | build numbers from EAS (`appVersionSource: remote`) |
-| Native capabilities | unchanged from 0.8.0 (Sign in with Apple; push entitlement present, push OFF; no new permission) | no native dependency changed since `b4a7498d` |
-| Disabled features | push OFF (`EXPO_PUBLIC_PUSH` forbidden), online payments OFF (no approved provider host) | build guard + OTA guard refuse both; release bundle scan 103/103 |
-| Shared contract | `docs/club/090/08-NATIVE-CONTRACT.md` 74 operations, `native_contract.py check` PASS on the pilot tree | |
+| Aux native commit | `club/090-native` `b1e26b9e` (#401) | |
+| Integrated tree | `int/090-pilot` `dd3f29ea` (#426, do not merge) | backend + native + one extra CI gate step (s7) |
+| Release engineering | #407 `52c572ce`, #408 `e0be5ca5`; both ancestors of the candidate | review package §6 |
+| Required migration stage | **s7** (0135 + 0140–0143, 0150, 0145–0149, 0151, 0152, 0153). s8 (+0144) also clean | mobile stage-compat at s7 and s8, website at s7: 0 missing, 0 refused, 0 manual |
+| Native version / runtime | **0.9.0**, policy appVersion. 0.7.0 and 0.8.0 are listed as superseded | B1 done |
+| Android package / iOS bundle | `app.matchslot.mobile.staging` (staging variant), `app.matchslot.mobile` (live) | unchanged; the build guard checks them |
+| Build profiles | `staging` (internal, channel staging) for qualification; `pilot` (store, channel pilot) for live | build numbers from EAS |
+| Native capabilities | unchanged from 0.8.0 | no native dependency changed since `b4a7498d` |
+| Disabled features | push OFF, online payments OFF | build guard + OTA guard; release bundle scan 103/103 |
+| Shared contract | 74 operations; `native_contract.py check` PASS on the candidate | |
 
 ### A2. New binary, not an OTA
 The 0.9.0 code needs the s7 database and introduces club mode; it must not reach 0.8.0 installs. With the version bumped
@@ -28,9 +30,9 @@ is exactly what B1 prevents.
 ### A3. Outstanding blockers (candidate)
 | # | Blocker | Owner |
 |---|---|---|
-| B1 | Bump app version to 0.9.0 at the cut (new runtime) | Aux, at cut |
+| B1 | ~~Bump app version to 0.9.0~~ **done on the candidate** (`79c8fa63`) | Aux |
 | B2 | Staging at s7 (Main's release order; every step authorized by Paul) | Main + Paul |
-| B3 | First owners assigned for existing real clubs (0150, OD-1) | Paul (platform admin) |
+| B3 | First owners for existing real clubs (0150, OD-1). **Not needed for synthetic staging qualification**: the fixture clubs carry their own synthetic roles | Paul, before real clubs use the desk |
 | B4 | #407 checks-only run (signing fit of the live profile) — reviewer confirmation, then Paul | reviewer, Paul |
 | B5 | P-PRIV store answer (Device ID) and the 0.9.0 privacy text additions | Paul |
 | B6 | Physical-device Phase A (§D) on A17 and iPhone 11 | Paul |
@@ -77,7 +79,7 @@ After the freeze: defects, security, integration and release qualification only.
 | Real-device performance and accessibility (§D items) | Required before broader launch |
 | Everything a club needs is possible with the phone plus the website (setup, prices, photos, approval on the website; daily operations on the phone) | confirmed by the scope table |
 
-## D. First 0.9.0 physical-device acceptance (WS26)
+## D. First 0.9.0 physical-device acceptance (WS26): superseded by `DEVICE-ACCEPTANCE-090.md`
 Starting data (staging, after s7, read-only checks by Main): one real-shaped club with an assigned owner, one manager, two
 receptionists; four courts in two sports; today's bookings (two app players, three walk-ins), one drawer to open. Phones:
 Galaxy A17 (Android) and iPhone 11 (iOS). Accounts: Owner O, Manager M, Receptionist R1 (A17), Receptionist R2 (iPhone),
