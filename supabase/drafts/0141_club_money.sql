@@ -490,3 +490,12 @@ revoke all on function open_cash_session(uuid, bigint), record_reception_payment
 revoke all on function desk_method(text), club_policy_int(text) from public, anon, authenticated;
 grant execute on function cents(numeric) to authenticated;
 revoke all on function record_price_change(uuid, numeric, numeric), club_ledger_immutable() from public, anon, authenticated;
+
+-- The booking's money figures as one comparable value (11 Dec, WS15): defined ONCE here, next to booking_money, for every
+-- operation that must prove it moved no money (0146 late arrival, 0148 shortening). It used to be defined identically
+-- in both of those drafts; a later copy could have silently replaced an earlier rule. Internal: no client EXECUTE.
+create or replace function booking_money_figures(p_booking uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select to_jsonb(m) - 'status' - 'booking_id' - 'club_id' from booking_money(p_booking) m
+$$;
+revoke all on function booking_money_figures(uuid) from public, anon, authenticated;
