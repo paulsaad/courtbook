@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Text } from "../../components/Text";
+import { PERMANENT_TEXT } from "../../lib/desk/history";
 import { Button } from "../../components/Button";
 import { Chip } from "../../components/Chip";
 import { Loading } from "../../components/StateView";
@@ -318,6 +319,7 @@ function Drawer({ state, onChanged, refetch }: { state: Read<CashSession | null>
           <Text variant="caption">Count the cash in the drawer and enter it. The server compares your count with what it expects and tells you the difference; the expected figure is shown after closing, in Daily close by staff.</Text>
           <TextInput value={counted} onChangeText={setCounted} keyboardType="decimal-pad" accessibilityLabel="Cash counted in the drawer, in US dollars" placeholder="Cash counted, e.g. 140.00" style={input} placeholderTextColor={color.muted} />
           <TextInput value={note} onChangeText={setNote} accessibilityLabel="Note if the count differs" placeholder="Note (needed if the count differs)" style={[input, { fontSize: 16 }]} placeholderTextColor={color.muted} />
+          <Text variant="caption" testID="drawer-note-privacy">{PERMANENT_TEXT}</Text>
           {confirmClose ? (
             <>
               <Text variant="body">Close with {usd(amountOf(counted) ?? 0)} counted? After closing, no more cash can go into this drawer.</Text>

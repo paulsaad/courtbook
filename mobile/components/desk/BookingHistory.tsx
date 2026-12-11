@@ -7,7 +7,7 @@ import { Button } from "../Button";
 import { Card, SectionTitle, usd } from "./ui";
 import { deskKey, useDesk } from "../../lib/desk/context";
 import { dateIn, timeIn } from "../../lib/desk/format";
-import { attendanceLine, entryWords, voidErrorText, type VoidState } from "../../lib/desk/history";
+import { attendanceLine, entryWords, voidErrorText, type VoidState, PERMANENT_TEXT } from "../../lib/desk/history";
 import type { LedgerEntry } from "../../lib/desk/source";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
 
@@ -108,6 +108,7 @@ function Entry({ e, all, tz, onChanged }: { e: LedgerEntry; all: LedgerEntry[]; 
           <View style={{ gap: space.sm, marginTop: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: color.ground }}>
             <Text variant="strong">{`Void your ${e.method ?? ""} payment of ${usd(e.amount_cents)} from ${timeIn(e.recorded_at, tz)}?`}</Text>
             <Text variant="caption">The payment stays in the history with a void under it. What the booking owes is recalculated by the server. A cash void comes out of your open drawer.</Text>
+            <Text variant="caption" testID="void-reason-privacy">{PERMANENT_TEXT}</Text>
             <TextInput value={reason} onChangeText={setReason} placeholder="Reason (required), e.g. charged twice" accessibilityLabel="Reason for voiding this payment" maxLength={200}
               style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} placeholderTextColor={color.muted} />
             <Button label="Yes, void this payment" busy={state.kind === "sending" || state.kind === "checking"} onPress={() => void send()} testID={`void-confirm-${e.entry_id}`} />

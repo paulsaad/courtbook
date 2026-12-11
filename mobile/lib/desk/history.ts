@@ -45,3 +45,10 @@ export function voidErrorText(code: string | undefined): string {
   if (code) for (const k of Object.keys(VOID_TEXT)) if (code.includes(k)) return VOID_TEXT[k];
   return "The server refused the void. Nothing was changed.";
 }
+
+/**
+ * Final review (11 Dec, privacy D3): money records are append-only, so a void reason or a drawer note can never be
+ * removed later. Staff are told so where they type one; names and phone numbers belong on the booking, which can be
+ * anonymised, never in a permanent reason.
+ */
+export const PERMANENT_TEXT = "Kept permanently in the club\u2019s money records: please don\u2019t write names or phone numbers.";

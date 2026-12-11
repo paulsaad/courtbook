@@ -33,3 +33,14 @@ it("no react-query cache is persisted to disk anywhere in the app", () => {
   ["app", "components", "lib"].forEach(w2);
   expect(all.filter((f) => /persistQueryClient|createAsyncStoragePersister|createSyncStoragePersister/.test(read(f)))).toEqual([]);
 });
+
+describe("final review, privacy D3: permanent free text is announced as permanent", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const fsx = require("fs"), px = require("path");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { PERMANENT_TEXT } = require("../lib/desk/history");
+  it("the void reason and the drawer note say they are kept permanently, and ask for no names or phone numbers", () => {
+    expect(PERMANENT_TEXT).toMatch(/permanently/); expect(PERMANENT_TEXT).toMatch(/names or phone numbers/);
+    for (const f of ["components/desk/BookingHistory.tsx", "app/desk/money.tsx"]) expect(fsx.readFileSync(px.join(__dirname, "..", f), "utf8")).toMatch(/\{PERMANENT_TEXT\}/);
+  });
+});
