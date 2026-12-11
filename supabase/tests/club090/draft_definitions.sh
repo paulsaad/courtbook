@@ -13,8 +13,9 @@ import re, glob, os, subprocess, sys
 src = sys.argv[1]
 # function → (draft that replaces, what it replaces, reason, marker of the intended final version or None)
 INTENDED = {
-  "assert_club_editor":      ("0140", "0056", "the editor gate becomes require_club_rank(club, 2)", None),
-  "assert_club_editor_as":   ("0140", "0057", "the same gate for an explicit actor", None),
+  "assert_club_editor":      ("0153", "0140", "the editor gate: manager or owner, or onboarding assistance for photos (11 Dec)", "require_club_setup"),
+  "assert_club_editor_as":   ("0153", "0140", "the same gate for an explicit actor, photos only during set-up (11 Dec)", "club_setup_admin_as"),
+  "clubs_admin_guard":       ("0153", "0140", "an admin fills in a club's own details only during set-up (11 Dec)", "club_setup_admin"),
   "assert_valid_block":      ("0143", "0076", "blocks follow the weekly hours and their intervals", None),
   "assert_valid_court_slot": ("0143", "0084", "slots follow the weekly hours, several intervals a day", None),
   "bookings_validate_slot":  ("0143", "0012", "the slot trigger checks the weekly hours", None),
@@ -24,10 +25,6 @@ INTENDED = {
   "clubs_publish_guard":     ("0153", "0081", "publishing needs MatchSlot approval (WS5)", "club_not_approved"),
   "club_customers":          ("0151", "0142", "phone search understands Lebanese numbers; paging with a total", "phone_digits"),
   "club_find_bookings":      ("0151", "0142", "Find uses the same phone understanding", "phone_matches"),
-  # D-A1 decided 11 Dec: 0140 adds the per-club admin_may_change_club(club) overload (onboarding duty); 0153 answers
-  # club_in_onboarding from its approval record (0140's version answers false: no approval record yet)
-  "admin_may_change_club":   ("0140", "0140", "two overloads: the setting alone, and per club (onboarding)", None),
-  "club_in_onboarding":      ("0153", "0140", "a club MatchSlot has not approved yet is being set up", "approved_at is null"),
 }
 def defs(files):
     d = {}

@@ -6,31 +6,36 @@ changes without this file. The draft `supabase/drafts/0144_internal_helper_grant
 
 Client code searched (any quoted function name in `src/` or `mobile/`, dynamic calls included):
 
-- int/pilot-26nov-staging `27951a13`: 215 function names
+- int/pilot-26nov-staging `568006c0`: 215 function names
 - staging website `62c3fefb`: 215 function names
 - candidate 9 `56e79127`: 215 function names
-- club/090-portal `82262042`: 246 function names
-- club/090-native `2e2603f9`: 234 function names
+- club/090-portal `e44a7af2`: 256 function names
+- club/090-native `888e8d0a`: 265 function names
 
-Functions in `public` (not from an extension): 440. Executable today by anon or authenticated: 248.
-**Needed by a client role: 236** (C client call, G top-level operation that checks its own caller, A 0.9.0 contract operation, P policy, V view/default/check, W trigger of a table a client role writes directly, I invoker caller that needs it).
-**Internal, to be revoked from public, anon and authenticated: 12** (service_role granted explicitly).
+Functions in `public` (not from an extension): 489. Executable today by anon or authenticated: 278.
+**Needed by a client role: 261** (C client call, G top-level operation that checks its own caller, A 0.9.0 contract operation, P policy, V view/default/check, W trigger of a table a client role writes directly, I invoker caller that needs it).
+**Internal, to be revoked from public, anon and authenticated: 17** (service_role granted explicitly).
 
 ## To revoke
 
 | Function | Kind | Today | Called by |
 |---|---|---|---|
 | `assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone)` | invoker, volatile | authenticated | blocks_direct_write_rules (trigger), staff_block (definer) |
-| `cents(numeric)` | invoker, immutable | authenticated | booking_money (definer), club_period_report (definer), record_price_change (definer) |
-| `club_can(uuid,integer)` | definer, volatile | authenticated | close_club (definer), club_cancel_booking (definer), decide_coach_club (definer), desk_withdraw_request (definer), mark_refunded (definer), move_booking_priced (definer), … 7 more |
-| `club_rank(uuid)` | definer, stable | authenticated | club_invitations_list (definer), club_overview (definer), club_period_report (definer), club_rank_at_least (definer), club_rank_may_change (definer), club_remove_member (definer), … 6 more |
+| `club_can(uuid,integer)` | definer, volatile | authenticated | close_club (definer), club_cancel_booking (definer), club_setup_can (definer), decide_coach_club (definer), desk_withdraw_request (definer), move_booking_priced (definer), … 4 more |
+| `club_member_can(uuid,integer)` | definer, volatile | authenticated | mark_refunded (definer), require_club_member_rank (definer) |
+| `club_member_rank_at_least(uuid,integer)` | definer, stable | authenticated | club_booking_ledger (definer), club_customer_bookings (definer), club_money_day (definer), my_cash_session (definer) |
+| `club_rank(uuid)` | definer, stable | authenticated | club_booking_ledger (definer), club_invitations_list (definer), club_overview (definer), club_period_report (definer), club_rank_at_least (definer), club_rank_may_change (definer), … 10 more |
 | `deletion_processing_active()` | definer, stable | authenticated | admin_deletion_worker (definer), close_my_account (definer) |
 | `handle_new_user()` | trigger | authenticated | none |
-| `lock_courts(uuid[])` | invoker, volatile | authenticated | book_at_desk_core (definer), close_club (definer), delete_account_data (definer), hold_slot_core (definer), move_booking_priced (definer), staff_block_series (definer), … 1 more |
+| `lock_courts(uuid[])` | invoker, volatile | authenticated | accept_reschedule (definer), book_at_desk_core (definer), close_club (definer), delete_account_data (definer), hold_slot_core (definer), move_booking_priced (definer), … 2 more |
 | `next_free_slot(uuid,sport)` | definer, stable | anon+authenticated | club_discovery (definer) |
 | `payment_uncertainty_window()` | invoker, immutable | authenticated | payment_state_for (definer) |
-| `rank_of(text)` | invoker, immutable | authenticated | assert_club_editor_as (definer), club_can (definer), club_rank (definer), my_clubs (definer) |
-| `require_club_rank(uuid,integer)` | definer, volatile | authenticated | assert_club_editor (definer), close_cash_session (definer), club_set_hours (definer), mark_arrived (definer), mark_no_show (definer), open_cash_session (definer), … 7 more |
+| `phone_digits(text)` | invoker, immutable | authenticated | club_customer_bookings (definer), club_customers (definer), phone_matches (invoker), phone_query (invoker) |
+| `phone_matches(text,text)` | invoker, immutable | authenticated | club_customers (definer), club_find_bookings (definer) |
+| `phone_query(text)` | invoker, immutable | authenticated | club_customers (definer), club_find_bookings (definer) |
+| `rank_of(text)` | invoker, immutable | authenticated | assert_club_editor_as (definer), club_can (definer), club_member_can (definer), club_member_rank_at_least (definer), club_rank (definer), my_clubs (definer) |
+| `require_club_member_rank(uuid,integer)` | definer, volatile | authenticated | close_cash_session (definer), open_cash_session (definer), owner_money_entry (definer), record_reception_payment (definer), void_reception_payment (definer) |
+| `require_club_rank(uuid,integer)` | definer, volatile | authenticated | add_booking_note (definer), mark_arrived (definer), mark_no_show (definer), propose_reschedule (definer), register_late_arrival (definer), shorten_booking (definer), … 6 more |
 | `unread_conversation_count()` | definer, stable | authenticated | unread_notice_counts (definer) |
 
 ## Kept (a client role needs them)
@@ -41,15 +46,19 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `accept_community_rules()` | CG | authenticated |
 | `accept_ownership_transfer(uuid)` | AG | authenticated |
 | `accept_photo_rules()` | CG | authenticated |
+| `accept_reschedule(uuid)` | CAG | authenticated |
+| `add_booking_note(uuid,text,uuid)` | CAG | authenticated |
 | `add_club_staff(uuid,text)` | C | authenticated |
 | `add_town(text,text,text)` | CG | authenticated |
 | `admin_account_deletions()` | CG | authenticated |
+| `admin_approve_club(uuid,text)` | CG | authenticated |
 | `admin_blocks_received(uuid[])` | CG | authenticated |
 | `admin_booking_summary(uuid)` | CG | authenticated |
+| `admin_clubs_onboarding()` | CG | authenticated |
 | `admin_deletion_progress()` | CG | authenticated |
 | `admin_deletion_worker()` | CG | authenticated |
 | `admin_hide_message(uuid)` | CG | authenticated |
-| `admin_may_change_club()` | P | authenticated |
+| `admin_may_change_club()` | GP | authenticated |
 | `admin_moderation_log(uuid,uuid)` | CG | authenticated |
 | `admin_platform_fault(uuid,text)` | CG | authenticated |
 | `admin_record_deletion_request(uuid)` | G | authenticated |
@@ -59,6 +68,8 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `admin_reports(text)` | CG | authenticated |
 | `admin_resolve_report(uuid,text,text)` | CG | authenticated |
 | `admin_set_club_owner(uuid,uuid,text)` | G | authenticated |
+| `admin_set_club_owner_by_email(uuid,text,text)` | CG | authenticated |
+| `admin_set_club_published(uuid,boolean,text)` | CG | authenticated |
 | `admin_set_legal_hold(uuid,boolean,text)` | CG | authenticated |
 | `admin_suspend(uuid,text)` | CG | authenticated |
 | `admin_unsuspend(uuid,text)` | CG | authenticated |
@@ -70,11 +81,13 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `book_at_desk(uuid,timestamp with time zone,timestamp with time zone,uuid)` | C | authenticated |
 | `booking_confirmation_health()` | CG | authenticated |
 | `booking_match(uuid)` | CG | authenticated |
+| `booking_notes_list(uuid)` | CAG | authenticated |
 | `booking_quote(uuid,timestamp with time zone,timestamp with time zone)` | C | anon+authenticated |
 | `bookings_validate_slot()` | W | authenticated |
 | `cancel_account_deletion()` | CG | authenticated |
 | `cancel_booking(uuid,boolean)` | CG | authenticated |
 | `cancel_ownership_transfer(uuid)` | AG | authenticated |
+| `cents(numeric)` | C | authenticated |
 | `clear_notifications()` | CG | authenticated |
 | `clear_old_report_text(integer)` | CG | authenticated |
 | `close_cash_session(uuid,bigint,text)` | CAG | authenticated |
@@ -82,13 +95,16 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `close_my_account(text)` | CG | authenticated |
 | `club_access_log_list(uuid,integer,timestamp with time zone)` | A | authenticated |
 | `club_balances()` | C | authenticated |
+| `club_booking_attendance(uuid)` | CAG | authenticated |
 | `club_booking_contacts(uuid,uuid[])` | CAG | authenticated |
+| `club_booking_ledger(uuid,integer,integer)` | CAG | authenticated |
 | `club_bookings_outside_hours_list(uuid)` | CA | authenticated |
 | `club_cancel_booking(uuid,boolean)` | CAG | authenticated |
 | `club_coach_requests(uuid)` | C | authenticated |
 | `club_common_duration(uuid)` | CG | authenticated |
 | `club_courts_free_now(uuid)` | CAG | authenticated |
-| `club_customers(uuid,text,integer)` | CAG | authenticated |
+| `club_customer_bookings(uuid,text,integer,integer)` | CAG | authenticated |
+| `club_customers(uuid,text,integer,integer)` | CAG | authenticated |
 | `club_date_exceptions(uuid)` | CA | authenticated |
 | `club_day_order(date,sport,text,text,text)` | C | anon+authenticated |
 | `club_day_slots(date,sport,text,text,text)` | CA | anon+authenticated |
@@ -102,7 +118,10 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `club_id_visible_to_me(uuid)` | PV | anon+authenticated |
 | `club_invitations_list(uuid)` | CAG | authenticated |
 | `club_money_day(uuid,date)` | CAG | authenticated |
+| `club_onboarding_status(uuid)` | CG | authenticated |
 | `club_overview(uuid,date)` | CAG | authenticated |
+| `club_owner_assignment_report()` | G | authenticated |
+| `club_ownership_preflight()` | G | authenticated |
 | `club_period_report(uuid,date,date)` | CAI | authenticated |
 | `club_period_totals(uuid,date,date)` | CA | authenticated |
 | `club_rank_at_least(uuid,integer)` | P | authenticated |
@@ -113,9 +132,12 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `club_remove_member(uuid,uuid)` | CAG | authenticated |
 | `club_set_hours(uuid,jsonb,jsonb,boolean,integer)` | CAG | authenticated |
 | `club_set_role(uuid,uuid,text)` | CAG | authenticated |
+| `club_setup_admin(uuid,text)` | P | authenticated |
 | `club_setup_preview(uuid,integer)` | CAG | authenticated |
 | `club_slots(uuid,date,sport)` | C | anon+authenticated |
 | `club_sports(uuid)` | C | anon+authenticated |
+| `club_staff_close(uuid,date)` | CA | authenticated |
+| `club_staff_close_check(uuid,date)` | CAG | authenticated |
 | `club_staff_list(uuid)` | CA | authenticated |
 | `club_usage_report(uuid,date,date,uuid,text)` | CAG | authenticated |
 | `club_visible_to_me(uuid,boolean)` | I | authenticated |
@@ -133,6 +155,7 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `credit_balance(uuid)` | G | authenticated |
 | `decide_coach_club(uuid,uuid,boolean)` | CG | authenticated |
 | `decide_join(uuid,uuid,boolean)` | CG | authenticated |
+| `decline_reschedule(uuid)` | CAG | authenticated |
 | `delete_account_data(uuid,boolean)` | CG | authenticated |
 | `delete_match_message(uuid)` | CG | authenticated |
 | `delete_notification(uuid)` | CG | authenticated |
@@ -144,6 +167,7 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `desk_occupancy(uuid,timestamp with time zone,timestamp with time zone,uuid[])` | CAG | authenticated |
 | `desk_payment_states(uuid[])` | CAG | authenticated |
 | `desk_request_outcome(uuid,uuid)` | CAG | authenticated |
+| `desk_reschedule_proposals(uuid)` | CA | authenticated |
 | `desk_walk_in_landed(uuid,timestamp with time zone,timestamp with time zone,text)` | CG | authenticated |
 | `desk_withdraw_request(uuid,uuid)` | CAG | authenticated |
 | `dismiss_areas_question()` | CG | authenticated |
@@ -207,10 +231,11 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `my_playing_prefs()` | C | authenticated |
 | `my_postable_bookings()` | CG | authenticated |
 | `my_recent_players()` | CG | authenticated |
+| `my_reschedule_proposals()` | CAG | authenticated |
 | `my_rules_accepted()` | CG | authenticated |
 | `open_cash_session(uuid,bigint)` | CAG | authenticated |
 | `open_matches(sport,text,timestamp with time zone,timestamp with time zone,text,text,integer)` | CG | authenticated |
-| `owner_money_entry(uuid,text,bigint,text,text,uuid,uuid)` | AG | authenticated |
+| `owner_money_entry(uuid,text,bigint,text,text,uuid,uuid)` | CAG | authenticated |
 | `payments_list(uuid,date)` | C | authenticated |
 | `payments_summary(date)` | C | authenticated |
 | `photo_review_image(uuid,integer)` | CG | authenticated |
@@ -220,6 +245,7 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `player_photo(uuid)` | CG | authenticated |
 | `post_match(uuid,sport,timestamp with time zone,timestamp with time zone,integer,integer,integer,text,uuid,text,uuid)` | CG | authenticated |
 | `price_rules_no_overlap()` | W | authenticated |
+| `propose_reschedule(uuid,uuid,timestamp with time zone,timestamp with time zone,numeric,uuid,timestamp with time zone,timestamp with time zone,integer,uuid)` | CAG | authenticated |
 | `protect_profile_roles()` | W | authenticated |
 | `push_health()` | G | authenticated |
 | `push_preferences()` | CG | authenticated |
@@ -230,6 +256,7 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `record_club_payout(uuid,numeric,text,text)` | CG | authenticated |
 | `record_reception_payment(uuid,bigint,text,uuid,bigint,integer)` | CAG | authenticated |
 | `refunds_due()` | C | authenticated |
+| `register_late_arrival(uuid,uuid)` | CAG | authenticated |
 | `register_push_device(uuid,text,text,text,boolean,text)` | CG | authenticated |
 | `reject_block_over_booking()` | W | authenticated |
 | `reject_booking_over_block()` | W | authenticated |
@@ -258,6 +285,7 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `set_player_level(sport,integer)` | CG | authenticated |
 | `set_playing_areas(jsonb)` | CG | authenticated |
 | `set_push_preferences(boolean,boolean,boolean)` | CG | authenticated |
+| `shorten_booking(uuid,timestamp with time zone,timestamp with time zone,numeric,timestamp with time zone,timestamp with time zone,uuid)` | CAG | authenticated |
 | `staff_block(uuid,uuid,timestamp with time zone,timestamp with time zone,text)` | CAG | authenticated |
 | `staff_block_series(uuid,uuid[],integer,text,text,date,date,text,boolean)` | CAG | authenticated |
 | `staff_book(uuid,uuid,timestamp with time zone,timestamp with time zone,text,text)` | CA | authenticated |
@@ -273,3 +301,5 @@ Functions in `public` (not from an extension): 440. Executable today by anon or 
 | `update_club_settings(uuid,time without time zone,time without time zone,integer,integer,integer,integer,integer,integer,text,uuid,numeric,numeric)` | CG | authenticated |
 | `update_match(uuid,integer,integer,integer,text,text)` | CG | authenticated |
 | `void_reception_payment(bigint,text,uuid)` | CAG | authenticated |
+| `withdraw_booking_note(bigint)` | CAG | authenticated |
+| `withdraw_reschedule(uuid)` | CAG | authenticated |

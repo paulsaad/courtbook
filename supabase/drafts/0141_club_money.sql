@@ -384,7 +384,8 @@ begin
   select timezone into tz from clubs where id = p_club;
   -- managers: a window counted in the CLUB'S days (current_date is the server's UTC date: wrong around midnight);
   -- its length is the setting manager_money_days (D-M1, decided 11 Dec: 93, reading only)
-  if not (r >= 3 or is_admin() or (r = 2 and p_from >= (now() at time zone tz)::date - (club_policy_int('manager_money_days') - 1)))
+  -- OD-3 (decided 11 Dec): members only; a platform admin reads platform money elsewhere (payments_summary, club_balances)
+  if not (r >= 3 or (r = 2 and p_from >= (now() at time zone tz)::date - (club_policy_int('manager_money_days') - 1)))
     then raise exception 'forbidden'; end if;
   if p_to < p_from or p_to - p_from > 92 then raise exception 'bad_range'; end if;
   return query
@@ -503,3 +504,18 @@ language sql stable security definer set search_path = public as $$
   select to_jsonb(m) - 'status' - 'booking_id' - 'club_id' from booking_money(p_booking) m
 $$;
 revoke all on function booking_money_figures(uuid) from public, anon, authenticated;
+
+-- Payouts (decided 11 Dec): a platform-to-club payout is MatchSlot's own responsibility, not a club ledger correction.
+-- The infrastructure (club_payouts, record_club_payout, club_balances) stays; recording a payout is OFF for the initial
+-- pilot while online payments are off: a signed-in write is refused until app_settings club090.payout_recording is
+-- exactly 'on' (its own later authorization). Server work (no signed-in caller) is not affected.
+create or replace function club_payouts_switch() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and coalesce((select value from app_settings where key = 'club090.payout_recording'), 'off') <> 'on' then
+    raise exception 'payouts_disabled';
+  end if;
+  return new;
+end $$;
+revoke all on function club_payouts_switch() from public, anon, authenticated;
+drop trigger if exists club_payouts_switch on club_payouts;
+create trigger club_payouts_switch before insert on club_payouts for each row execute function club_payouts_switch();

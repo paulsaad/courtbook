@@ -312,7 +312,7 @@ language plpgsql stable security definer set search_path = public as $$
 declare tz text; r tstzrange;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
-  if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
+  if not club_member_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;   -- OD-3: members only
   if p_day is null then raise exception 'bad_range'; end if;
   select timezone into tz from clubs where id = p_club;
   r := tstzrange(p_day::timestamp at time zone tz, (p_day + 1)::timestamp at time zone tz, '[)');
@@ -334,7 +334,7 @@ returns table (session_id uuid, opened_at timestamptz, float_cents bigint, cash_
 language plpgsql stable security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
-  if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
+  if not club_member_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;   -- OD-3: members only
   return query
   select s.id, s.opened_at, s.float_cents,
          -- net cash into the drawer: payments and voids, minus cash refunds paid from it (S3, cash_refund_source 'drawer')

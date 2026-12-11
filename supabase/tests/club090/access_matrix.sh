@@ -42,24 +42,26 @@ DO() { echo "do \$\$ begin $1; if not found then raise exception 'forbidden'; en
 PATHS=(
   "club_overview (customers, money)|1|read|select club_overview('$CED')::text"
   "club_customers (names, phones)|1|read|select count(*) from club_customers('$CED', null, 50)"
-  "club_money_day (amounts, phones)|1|read|select count(*) from club_money_day('$CED', $D - 1)"
+  "club_money_day (amounts, phones)|1|memberread|select count(*) from club_money_day('$CED', $D - 1)"
   "club_booking_contacts|1|read|select count(*) from club_booking_contacts('$CED', array['$B']::uuid[])"
   "desk_bookings|1|read|select count(*) from desk_bookings('$CED', now() - interval '1 day', now())"
-  "my_cash_session|1|read|select count(*) from my_cash_session('$CED')"
+  "my_cash_session|1|memberread|select count(*) from my_cash_session('$CED')"
   "club_usage_report|2|read|select club_usage_report('$CED', $D - 6, $D)::text"
-  "club_period_report (money, today)|2|read|select count(*) from club_period_report('$CED', $D, $D)"
+  "club_period_report (money, today)|2|memberread|select count(*) from club_period_report('$CED', $D, $D)"
   "club_invitations_list|2|read|select count(*) from club_invitations_list('$CED')"
   "club_setup_preview|2|read|select count(*) from club_setup_preview('$CED', 1)"
   "club_access_log_list|3|read|select count(*) from club_access_log_list('$CED', 10, null)"
-  "club_period_report (money, 30 days)|2|read|select count(*) from club_period_report('$CED', $D - 29, $D)"
-  "club_period_report (money, from 92 days back: D-M1 93 days)|2|read|select count(*) from club_period_report('$CED', $D - 92, $D - 80)"
-  "club_period_report (money, from 93 days back: outside D-M1)|3|read|select count(*) from club_period_report('$CED', $D - 93, $D - 80)"
+  "club_period_report (money, 30 days)|2|memberread|select count(*) from club_period_report('$CED', $D - 29, $D)"
+  "club_period_report (money, from 92 days back: D-M1 93 days)|2|memberread|select count(*) from club_period_report('$CED', $D - 92, $D - 80)"
+  "club_period_report (money, from 93 days back: outside D-M1)|3|memberread|select count(*) from club_period_report('$CED', $D - 93, $D - 80)"
+  # OD-3 (decided 11 Dec): more of the club's internal money, members only; and platform money, which an admin reads
+  "club_period_totals (money, 7 days)|2|memberread|select count(*) from club_period_totals('$CED', $D - 6, $D)"
   "record_reception_payment|1|money|select * from record_reception_payment('$B', 100, 'card', gen_random_uuid(), $BO, $BR)"
   "open_cash_session|1|money|select open_cash_session('$CED', 0)"
   # WS19 (11 Dec): the rest of the money surface. memberread = a read only club members get (club_staff_close uses
   # club_rank, which ignores the platform admin; club_period_report admits the admin: OD-3 decides which is right).
   "club_customers (paged, 0151)|1|read|select count(*) from club_customers('$CED', '03', 50, 50)"
-  "club_customer_bookings (per-booking money, 0151)|1|read|select count(*) from club_customer_bookings('$CED', 'player:c9000000-0000-4000-8000-0000000b0021', 5)"
+  "club_customer_bookings (per-booking money, 0151)|1|memberread|select count(*) from club_customer_bookings('$CED', 'player:c9000000-0000-4000-8000-0000000b0021', 5)"
   "club_staff_close (today)|1|memberread|select count(*) from club_staff_close('$CED', $D)"
   "club_staff_close (yesterday)|2|memberread|select count(*) from club_staff_close('$CED', $D - 1)"
   "club_staff_close (8 days ago)|2|memberread|select count(*) from club_staff_close('$CED', $D - 8)"
@@ -69,7 +71,7 @@ PATHS=(
   "propose_reschedule|1|change|select propose_reschedule('$B', '$CT', $FUT, $FUT + interval '1 hour', 0, null, null, null, 60, gen_random_uuid())"
   # 0152 (campaign III): booking money entries and attendance. They answer not_found to anyone outside the booking's club
   # (no existence hint, WS12): "nf" counts that answer as the refusal.
-  "club_booking_ledger (0152)|1|read|select count(*) from club_booking_ledger('$B')|nf"
+  "club_booking_ledger (0152)|1|memberread|select count(*) from club_booking_ledger('$B')|nf"
   "club_booking_attendance (0152)|1|read|select count(*) from club_booking_attendance('$B')|nf"
   "create_club_invitation (reception)|2|change|select create_club_invitation('$CED', 'receptionist', 'matrix')"
   "owner_money_entry (waiver)|3|money|select owner_money_entry('$B', 'waiver', 100, null, 'matrix', gen_random_uuid())"

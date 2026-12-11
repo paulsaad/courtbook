@@ -1464,11 +1464,19 @@ denied $ADMIN "105s the browser cannot write a payout directly"        "insert i
 denied $ADMIN "105t nor pay out more than the club is owed"            "select record_club_payout('$CLUB', 40.01, 'Cash', null);"
 denied $ADMIN "105u nor a negative amount"                             "select record_club_payout('$CLUB', -5, 'Cash', null);"
 denied $P1    "105v and a player cannot record one at all"             "select record_club_payout('$CLUB', 10, 'Cash', null);"
+# 0.9.0 drafts (decided 11 Dec): recording a payout is off for the pilot while online payments are off; the
+# infrastructure stays, so the switch is checked off by default, then turned on here (scratch database) to keep
+# checking the payout rules themselves
+if [ "$ROLES_090" = t ]; then
+out=$({ who_sql $ADMIN; echo "select record_club_payout('$CLUB', 40, 'Cash', 'ref-1');"; } | $PSQL -At -d $DB 2>&1)
+claim "105w0 (0.9.0) payout recording is off for the pilot: a payout within the balance is refused (payouts_disabled)" "$(echo "$out" | grep -q 'ERROR:  payouts_disabled'; echo $?)"
+$PSQL -q -d $DB -c "insert into app_settings (key, value) values ('club090.payout_recording', 'on') on conflict (key) do update set value = 'on'" >/dev/null
+fi
 check $ADMIN "105w a payout within the balance is recorded"            "select record_club_payout('$CLUB', 40, 'Cash', 'ref-1') is not null;" "t"
 check $ADMIN "105x and it is attributed to whoever recorded it"        "select created_by = '$ADMIN' from club_payouts where club_id='$CLUB';" "t"
 check $ADMIN "105y leaving nothing outstanding"                        "select outstanding from club_balances() where club_id='$CLUB';" "0.00"
 denied $ADMIN "105z so a second payout is refused"                     "select record_club_payout('$CLUB', 1, 'Cash', null);"
-$PSQL -q -d $DB -c "delete from payments where club_id='$CLUB'; delete from club_payouts where club_id='$CLUB';" >/dev/null
+$PSQL -q -d $DB -c "delete from payments where club_id='$CLUB'; delete from club_payouts where club_id='$CLUB'; delete from app_settings where key = 'club090.payout_recording';" >/dev/null
 
 check $ADMIN "104at settings are not readable from a browser"         "select count(*) from app_settings;" 0
 check service "104au but the server has the storage address"          "select value like 'https://%' from app_settings where key='storage_base_url';" "t"

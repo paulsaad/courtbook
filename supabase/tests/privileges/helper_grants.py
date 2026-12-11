@@ -110,6 +110,9 @@ def classify(fns, pol, dep, clients, trig_direct):
         if f["name"] in api: r.append("A")
         if f["trig"] and str(f["oid"]) in trig_direct: r.append("W")
         if not f["trig"] and not calls[f["oid"]] and re.search(r"\b(auth\.uid|is_admin)\(\)", f["src"] or ""): r.append("G")
+        # (11 Dec) an admin_* operation that checks is_admin() itself stays a top-level admin operation even when another
+        # admin operation also calls it (0153's admin_set_club_owner_by_email calls admin_set_club_owner)
+        elif not f["trig"] and f["name"].startswith("admin_") and re.search(r"\bis_admin\(\)", f["src"] or ""): r.append("G")
         if re.search(rf"\b{re.escape(f['name'])}\s*\(", pol): r.append("P")
         if str(f["oid"]) in dep: r.append("V")
         why[f["oid"]] = r

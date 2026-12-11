@@ -533,6 +533,11 @@ try {
     sql(`delete from club_staff where club_id = '${TRI}' and profile_id = '${U.admin}'`); sql(`delete from club_media where id = '${MID}'`);
     setting("refused");   // back to D-A1 as decided
   }
+  // OD-3 (decided 11 Dec): the club's money CSV is the club's members'; a platform admin (not a member) gets no data
+  { const { ctx, page } = await as("admin"); const r = await page.request.get(WEB + "/staff/cedars/reports/csv?from=2026-11-20&to=2026-12-09");
+    const body = await r.text();
+    ok("C0 platform admin (not a member): the money CSV is refused, no figures", (r.status() === 403 || r.status() === 404) && !/cash|earned/i.test(body), `HTTP ${r.status()}`);
+    await ctx.close(); }
   { const { ctx, page } = await as("owner"); const r = await page.request.get(WEB + "/staff/cedars/reports/csv?from=2026-11-20&to=2026-12-09");
     const body = await r.text();
     ok("C1 owner: CSV of 20 days, header + 20 rows, no cell can be a formula", r.status() === 200 && body.trim().split(/\r\n/).length === 21 && !/(^|,)"?[=+\-@]/.test(body.split("\r\n").slice(1).join("\n").replace(/,-?\d/g, ",0")), `HTTP ${r.status()}`);
