@@ -21,6 +21,7 @@ INTENDED = {
   "mark_no_show":            ("0143", "0014", "an arrived booking cannot be a no-show; undo window", None),
   "club_open_hours":         ("0143", "0142", "reports' open hours follow the weekly schedule", "club_intervals_on"),
   "admin_set_club_owner":    ("0150", "0140", "first owner only; a second owner is a transfer", "owner_exists"),
+  "clubs_publish_guard":     ("0153", "0081", "publishing needs MatchSlot approval (WS5)", "club_not_approved"),
   "club_customers":          ("0151", "0142", "phone search understands Lebanese numbers; paging with a total", "phone_digits"),
   "club_find_bookings":      ("0151", "0142", "Find uses the same phone understanding", "phone_matches"),
 }
