@@ -31,7 +31,7 @@ itself; each stage says what it needs first.**
 | 2 | Stage 2 basic rows B1–B7 (legacy doors **open**, own tester account) | 1 | Paul |
 | 3 | S1 authorization: phrase `close the legacy booking doors on staging` | 2 all pass | Paul |
 | 4 | Stage 3 legacy closure L1–L4 | 3; Main runs `legacy_switch_close` | Main, then Paul |
-| 5 | Fixture load authorization: `load device fixtures on staging`, evidence = the native commit Main names (`2af15931` unless he says otherwise) | 4 | Paul |
+| 5 | Fixture load authorization: `load device fixtures on staging`, evidence = the **fixture commit** `2af15931f593f79720d3358810aa8d707ce14002` (`dfx-080-c9.1`). This is NOT the app's build commit (`b4a7498d…`) nor candidate 9 (`56e79127…`). | 4 | Paul |
 | 6 | Stage 4 fixture sessions S1–S14 (start within 30 min of "load: done") | 5 | Paul |
 | 7 | Cleanup: retire, wait ≥ 65 min, remove (each with its phrase) | 6 | Main after Paul's phrases |
 
@@ -114,6 +114,44 @@ Device Fee Club (fee online; used only to show that payments are off).
 | 8 (15 min) | S9 chat, S10 counts (sending) | S9, S10 (counts) | — |
 | 9 (10 min) | S11 profile, S13 push and payments off | S11, S13 | — |
 | 10 (10 min) | S14 session retention, then sign out | S14 | — |
+
+### Session sheet (11 Dec): what each session starts from, who, where, after what, and what to clean
+
+Fixture = `dfx-080-c9.1` at fixture commit `2af15931` (loaded once, step 5). "Clean" = what Paul undoes at the end of
+the session; everything else is removed by Main's retire + remove (Stage 5).
+
+| Session | Starting fixture state (from the fixture files) | Account → device | After | Clean at the end |
+|---|---|---|---|---|
+| S1 | all accounts signed out on the phones | Alpha → A17, Bravo → iP | step 5 | stay signed in |
+| S2 | Device Desk Club 3 courts, Alpha's booking 3 days ahead 20:00; Device Fee Club | Alpha, Bravo | S1 | — |
+| S3 | price $30/h at Device Desk Club | Alpha (A17); Staff (laptop) for S3.4/S3.6 | S2 | S3.6 puts the price back to $30 |
+| S4 | tomorrow 12:00 Device Court 2 free | Alpha (A17), Bravo (iP) | S3 | the winning booking stays (removed with the fixtures) |
+| S5 | test tools available (staging build); faults Off | Alpha (A17, and iP for S5.6) | S4 | Faults → Off; force-close once |
+| S6 | Charlie's one booking; Alpha's bookings, games, chats | Charlie, then Alpha (A17) | S5 | end signed in as Alpha |
+| S7 | Alpha's booking 3 days ahead 20:00; one starting in ~2 h; a club-cancelled notice | Alpha (A17); Staff (laptop) for S7.4 | S6 | — |
+| S8 | join-request games incl. Alpha's private game (Charlie accepted, closed) | Alpha (A17), Bravo (iP) | S7 | cancel any game Paul created |
+| S9 | game chat with history (chat.sql) | Alpha, Bravo | S8 | — |
+| S10 | notices for Bell; unread chat for Messages (notifications.sql) | Alpha, Bravo | S9 | — |
+| S11 | profiles; Alpha's booking and private game (links below) | Alpha (A17), Bravo (iP) | S10 | remove a test photo if one was added |
+| S12 | chat open on iP | Bravo (iP) | S5 block | network back on |
+| S13 | Device Fee Club (fee online) | Alpha, Bravo | S11 | — |
+| S14 | signed in on both | Alpha, Bravo | S13 | sign out (Stage 5) |
+| S15 | any | any | none (any time) | system font and screen reader back to normal |
+
+**Links for S11.3 (deep-link isolation), resolved 11 Dec.** The ids are created by the load (only the private game's
+join token is fixed: `de00a502-…a502`), so Main prints the two links right after the load with this read-only query
+and posts them with "load: done":
+
+```sql
+select 'matchslot-staging://game/' || m.id as alpha_private_game
+  from matches m where m.note = 'Device private game' and m.status = 'closed';
+select 'matchslot-staging://booking/' || b.id as alpha_booking
+  from bookings b join auth.users u on u.id = b.player_id
+ where u.email = 'device.alpha@courtbook.test' and b.status = 'confirmed' order by b.start_at limit 1;
+```
+Both routes exist in the app (`app/game/[id]`, `app/booking/[id]`, scheme `matchslot-staging`). Opened on Bravo's iPhone
+they must show "Not available" and nothing of Alpha's (the app reads only the caller's own booking, `my_booking`; a
+private game is refused to a non-member).
 
 ### S1: authentication and player identity
 **Start:** fixtures loaded; apps signed out. **Needs first:** step 5. **Evidence:** screenshot per row.
