@@ -5,7 +5,9 @@
  *  - a stored number loses a leading 00, then the Lebanese code 961 when a full local number (7–8 digits) follows,
  *    then the trunk 0: "+961 3 123 456", "03-123-456" and "٠٣ ١٢٣ ٤٥٦" are all 3123456;
  *  - what is TYPED in a search box may be only the start of a number: typed with its code ("+961 31", "0096131")
- *    the code goes even though the rest is short.
+ *    the code goes even though the rest is short;
+ *  - a stored number matches when the typed digits are the START of its digits (3 or more): matching anywhere inside
+ *    let "03 123 456" find "+1 312 345 6789" (campaign III, WS4).
  */
 const ARABIC = "٠١٢٣٤٥٦٧٨٩", PERSIAN = "۰۱۲۳۴۵۶۷۸۹";
 
@@ -32,4 +34,10 @@ export function phoneQuery(text: string): string {
 /** Only digits (any of the three scripts) and phone punctuation: the text is a phone number, not a name. */
 export function looksLikePhone(text: string): boolean {
   return /^[0-9٠-٩۰-۹ +().-]*$/.test(text.trim());
+}
+
+/** Does the stored number match what was typed? Same rule as the database's phone_matches. */
+export function phoneMatches(stored: string | null | undefined, typed: string): boolean {
+  const q = phoneQuery(typed);
+  return q.length >= 3 && phoneDigits(stored ?? "").startsWith(q);
 }

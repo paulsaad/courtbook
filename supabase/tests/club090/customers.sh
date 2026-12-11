@@ -6,7 +6,7 @@ cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_customers
 $PSQL -X -q -d postgres -c "drop database if exists $T" -c "create database $T template $SRC" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
-CONTROL=${CONTROL:-}   # rawdigits: phone matching on plain digits only (0142's behaviour), must FAIL C1–C5
+CONTROL=${CONTROL:-}   # rawdigits: phone matching on plain digits only (0142's behaviour), must FAIL C1–C5; substring: C0, C23
 q() { $PSQL -X -q -At -d $T -c "$1" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^CONTEXT|^PL/pgSQL|^SQL statement' | tail -1; }
 as() { $PSQL -X -q -At -d $T -c "set role authenticated; set request.jwt.claim.sub = '$1';" -c "$2" 2>&1 | sed 's/^.*ERROR:  /ERR /' | grep -vE '^$|^SET$|^CONTEXT|^PL/pgSQL|^SQL statement' | tail -1; }
 n=0; f=0
@@ -18,6 +18,11 @@ if [ "$CONTROL" = rawdigits ]; then
         -c "create or replace function phone_query(p text) returns text language sql immutable strict as \$\$ select regexp_replace(p, '\D', '', 'g') \$\$" >/dev/null
   echo "CONTROL rawdigits installed: $(q "select phone_digits('+961 3 123 456')")"
   [ "$(q "select phone_digits('+961 3 123 456')")" = 9613123456 ] || { echo "control not installed"; exit 2; }
+fi
+if [ "$CONTROL" = substring ]; then   # matching anywhere in the number (11 Dec behaviour): C0 and C23 must fail
+  $PSQL -X -q -d $T -c "create or replace function phone_matches(p_stored text, p_query_digits text) returns boolean language sql immutable as \$\$ select coalesce(length(p_query_digits) >= 3 and phone_digits(coalesce(p_stored, '')) like '%' || p_query_digits || '%', false) \$\$" >/dev/null
+  [ "$(q "select phone_matches('70 999 888', '999')")" = t ] || { echo "control not installed"; exit 2; }
+  echo "CONTROL substring installed"
 fi
 CC=$(q "select id from courts where club_id = '$CED' order by sort limit 1"); TC=$(q "select id from courts where club_id = '$TRI' order by sort limit 1")
 # synthetic bookings written straight in (as the desk and the app leave them), on days 50–60 so nothing else is in the way
@@ -37,14 +42,9 @@ PB=$(mk $CED $CC 51 08:00 null null "'$PLY'" app); PBT=$(mk $TRI $TC 51 18:00 nu
 [ -n "$PB" ] && [ -n "$PBT" ] || { echo "setup: player bookings refused"; exit 2; }
 
 echo "== phone numbers as people write them"
-VEC=$(python3 -c "
-import json
-v = json.load(open('supabase/tests/club090/phone_vectors.json'))
-esc = lambda t: \"'\" + t.replace(\"'\", \"''\") + \"'\"
-rows = [f\"({esc(i)}, {esc(w)}, 'digits')\" for i, w in v['digits']] + [f\"({esc(i)}, {esc(w)}, 'query')\" for i, w in v['query']]
-print(', '.join(rows))")
-chk "C0 the database turns every shared vector (phone_vectors.json, also checked on the website) into the same digits" \
-  "$(q "select coalesce(string_agg(i || ' -> ' || got || ' (wanted ' || w || ')', '; '), 'all match') from (select i, w, case k when 'digits' then phone_digits(i) else phone_query(i) end got from (values $VEC) v(i, w, k)) z where got is distinct from w")" "all match"
+VEC=$(python3 -I supabase/tests/club090/phone_vectors_sql.py)
+chk "C0 the database turns every shared vector (phone_vectors.json, also checked on the website) into the same digits and matches" \
+  "$(q "select coalesce(string_agg(i || ' -> ' || got || ' (wanted ' || w || ')', '; '), 'all match') from (select i, w, case k when 'digits' then phone_digits(i) when 'query' then phone_query(i) else phone_matches(i, phone_query(t))::text end got from (values $VEC) v(i, w, t, k)) z where got is distinct from w")" "all match"
 chk "C1 '3123456' finds every way 3 123 456 was written at Cedars (+961, 03-, Arabic-Indic, 00961), and no other number" \
   "$(as $REC "select count(*) from club_customers('$CED', '3123456', 50, 0)")" "3"
 chk "C2 '+961 3 123 456' finds the same three" "$(as $REC "select count(*) from club_customers('$CED', '+961 3 123 456', 50, 0)")" "3"
@@ -55,6 +55,9 @@ chk "C5 '0096131234' and '+961 3 1234' (the start of a number typed with its cou
 chk "C5b '+961' alone (no digits that matter) matches nobody, not everyone" "$(as $REC "select count(*) from club_customers('$CED', '+961', 50, 0)")" "0"
 chk "C6 Find (bookings) understands the same: '٠٣ ١٢٣ ٤٥٦' finds the 4 bookings with that number at Cedars, not Tripoli's" \
   "$(as $REC "select max(total_matches) from club_find_bookings('$CED', '٠٣ ١٢٣ ٤٥٦', 30, 0)")" "4"
+mk $CED $CC 50 14:00 "'Paul Martin'" "'+1 312 345 6789'" >/dev/null || exit 2
+chk "C23 a foreign number that CONTAINS a Lebanese number's digits is not found by it ('03 123 456' is inside +1 312 345 6789), but is by its own start" \
+  "$(as $REC "select count(*) from club_customers('$CED', '03 123 456', 50, 0) where name = 'Paul Martin'") $(as $REC "select count(*) from club_customers('$CED', '+1 312 34', 50, 0) where name = 'Paul Martin'")" "0 1"
 echo "== names, and nothing merged by itself"
 chk "C7 an Arabic name is found by part of it" "$(as $REC "select string_agg(name, ',') from club_customers('$CED', 'حداد', 50, 0)")" "رامي حداد"
 chk "C8 the same name with two numbers is two customers; the same number under two names is two customers" \
@@ -78,6 +81,10 @@ chk "C16 another club's receptionist cannot list Cedars' customers or read one" 
 chk "C17 a player cannot use the desk's customer search" "$(as $PLY "select count(*) from club_customers('$CED', 'Rami', 50, 0)")" "ERR forbidden"
 chk "C18 Cedars' list never contains a customer known only at Tripoli (no global directory)" \
   "$(as $REC "select count(*) from club_customers('$CED', null, 200, 0) where customer_key like 'guest:rami haddad|3123456%'")" "1"
+PLYPH=$(q "select phone from profiles where id = '$PLY'")
+mk $CED $CC 52 10:00 "'Lara Player'" "'$PLYPH'" >/dev/null || exit 2
+chk "C24 a walk-in who already has an account (same name and phone): two entries, never merged (D-CU1)" \
+  "$(as $REC "select string_agg(kind, ',' order by kind) from club_customers('$CED', 'Lara Player', 50, 0)")" "player,walk_in"
 echo "== a closed account"
 R=$(as $PLY "select request_account_deletion('app')"); D=$(q "select delete_account_data('$PLY')"); case "$R $D" in *ERR*) echo "setup: account deletion refused: $R $D"; exit 2;; esac
 chk "C21 after the player closes their account they are not a customer any more (no 'Former player' entry), and their old key returns nothing" \
