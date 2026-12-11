@@ -1,0 +1,24 @@
+// Find on every date (club_find_bookings, draft 0142, paged in 0143): pure helpers, shared by the screen and tests.
+/** Main's findSearchable (src/lib/club/findQuery.ts), the database's own rule for club_find_bookings: only digits and
+ *  phone punctuation → a phone, 3+ digits; otherwise a name, 2+ characters. Mirrored so a short search is not sent. */
+export function findSearchable(text: string): boolean {
+  const q = text.trim();
+  const digits = q.replace(/\D/g, "").length;
+  if (/^[0-9 +().-]*$/.test(q)) return digits >= 3;
+  return q.length >= 2 || digits >= 3;
+}
+export const FIND_PAGE = 30;
+/** "31–60 of 74": the server's total, never a silent cap. */
+export function pageLabel(offset: number, shown: number, total: number): string {
+  return total === 0 ? "No match" : `${offset + 1}–${offset + shown} of ${total}`;
+}
+
+/** WS9: the search term the server is asked for, once typing pauses (300 ms). Typing "fares khoury" at a normal pace
+ *  asked the server 2 × 11 times; now about 2 × 1. An empty term applies at once (clearing never waits). */
+export const FIND_DEBOUNCE_MS = 300;
+export function debounceTerms(events: { at: number; text: string }[], ms = FIND_DEBOUNCE_MS): string[] {
+  // which terms a debounced field would send, for the measured test: a term is sent when no keystroke follows within ms
+  const out: string[] = [];
+  events.forEach((e, i) => { const next = events[i + 1]; if (!next || next.at - e.at >= ms || e.text.trim() === "") out.push(e.text.trim()); });
+  return out;
+}

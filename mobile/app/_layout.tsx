@@ -95,6 +95,7 @@ export function Shell() {
               <Stack.Screen name="areas" options={{ title: "Where I play" }} />
               <Stack.Screen name="my-details" options={{ title: "Your details" }} />
               <Stack.Screen name="e2e-games" options={{ title: "" }} />
+              <Stack.Screen name="desk" options={{ headerShown: false }} />   {/* club mode (0.9.0 Track B): its own stack */}
             </Stack>
             <WelcomeStep />
             <AgeGate />

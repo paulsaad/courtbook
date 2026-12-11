@@ -12,7 +12,10 @@ here=$(pwd); nm=$(cd node_modules && pwd -P)
 # to its own files, so a SYMLINKED node_modules would make it bundle the other checkout's screens (seen on 7 Dec)
 work=$(mktemp -d -p "$(dirname "$nm")" .release-excludes.XXXXXX); trap 'rm -rf "$work"' EXIT
 # strings that exist only in the diagnostics modules (testIDs and the injection API)
-MARKERS=("push-diag-panel" "push-diag-state" "injectReceived" "Push diagnostics (synthetic")
+MARKERS=("push-diag-panel" "push-diag-state" "injectReceived" "Push diagnostics (synthetic"
+  # review 10 Dec: the club workspace's sample club (lib/desk/sample.ts: its court ids, a court name, its banner) and
+  # the toggle to it; never in a release bundle (lib/desk/sampleBundle.ts)
+  "5ac00003-0000-4000-8000-000000000003" "Padel 3 (Panoramic)" "SAMPLE DATA · not a real club" "Use the real server" "Open the sample club")
 tar --exclude=./node_modules --exclude=./ios --exclude=./android --exclude='./.release-excludes.*' -cf - . | tar -C "$work" -xf -
 cp -al "$nm" "$work/node_modules" 2>/dev/null || cp -a "$nm" "$work/node_modules"
 fails=0

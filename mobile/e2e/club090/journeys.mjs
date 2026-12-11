@@ -1,0 +1,463 @@
+// Native club workspace against Main's REAL 0.9.0 drafts (0140–0142) on the LOCAL disposable API: the app's own server
+// source (lib/desk/source.ts) and payment safety (lib/desk/payments.ts), signed in as the club090 fixture's owner,
+// manager, receptionist, player and admin (supabase/tests/club090/fixture.sql on club/090-portal). Nothing here can
+// reach staging or production.   PORTAL=<checkout of club/090-portal> bash mobile/e2e/club090/run.sh
+import { createRequire } from "node:module";
+import { randomUUID } from "node:crypto";
+import { API_URL, API_DB, asUser } from "../../../supabase/tests/api/lib.mjs";
+import { serverSource } from "../../lib/desk/source.ts";
+import { checkPending, pendingFor, pendingPayments, recordPayment } from "../../lib/desk/payments.ts";
+import { drawerAfterUncertain } from "../../lib/desk/drawer.ts";
+import { findSearchable } from "../../lib/desk/find.ts";
+import { hoursFor, courtDay } from "../../lib/desk/calendar.ts";
+import { checkInActions } from "../../lib/desk/checkIn.ts";
+
+const require = createRequire(import.meta.url);
+if (!/^http:\/\/127\.0\.0\.1:\d+/.test(API_URL) || API_DB !== "courtbook_api") { console.error(`refusing: ${API_URL} / ${API_DB} is not the local test API`); process.exit(2); }
+const { Client } = require(`${process.env.PG_MODULE ?? "/tmp/pgdeps/node_modules"}/pg`);
+const db = new Client({ connectionString: `postgresql:///${API_DB}?host=/var/run/postgresql` }); await db.connect();
+const q = async (sql, a = []) => (await db.query(sql, a)).rows;
+
+const U = (n) => `c9000000-0000-4000-8000-00000000a00${n}`;
+const OWNER = U(1), MANAGER = U(2), RECEPTION = U(3), ADMIN = U(5), PLAYER = U(6);
+const P1 = "c9000000-0000-4000-8000-0000000b0001", P2 = "c9000000-0000-4000-8000-0000000b0002";
+const CEDARS = "c9000000-0000-4000-8000-0000000c0001", TRIPOLI = "c9000000-0000-4000-8000-0000000c0002";
+let pass = 0, fail = 0;
+const ok = (id, cond, info = "") => { if (cond) { pass++; console.log(`PASS  ${id}`); } else { fail++; console.log(`FAIL  ${id} ${typeof info === "string" ? info : JSON.stringify(info)}`); } };
+const src = (id) => serverSource(asUser(id));
+const owner = src(OWNER), manager = src(MANAGER), reception = src(RECEPTION), player = src(PLAYER), admin = src(ADMIN);
+const [{ today }] = await q(`select (now() at time zone 'Asia/Beirut')::date::text as today`);
+const addDay = (d, n) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const errOf = (r) => (r.kind === "error" ? r.message : r.kind);
+const kvStore = () => { const m = new Map(); return { async get(k) { return m.get(k) ?? null; }, async set(k, v) { m.set(k, v); }, async del(k) { m.delete(k); }, m }; };
+// the balance and ledger revision the screen shows (club_money_day; Main 10 Dec six-argument payment call)
+const revOf = async (booking) => { const r = await reception.moneyDay(CEDARS, today); const x = r.kind === "ok" ? r.value.find((y) => y.booking_id === booking) : null; if (x) return x.ledger_rev; const [o] = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [booking]); return o?.n ?? 0; };
+const seenRev = async (booking) => ({ seen: await seenOf(booking), rev: await revOf(booking) });
+const seenOf = async (booking) => { const r = await reception.moneyDay(CEDARS, today); const x = r.kind === "ok" ? r.value.find((y) => y.booking_id === booking) : null; if (x) return x.outstanding_cents; const [o] = await q(`select outstanding_cents::int o from booking_money($1)`, [booking]); return o?.o ?? 0; };
+const entries = async (req) => Number((await q(`select count(*) from club_ledger where request_id = $1`, [req]))[0].count);
+
+// ---- memberships (my_clubs)
+const mc = async (s) => { const r = await s.memberships(); return r.kind === "ok" ? r.value.map((m) => `${m.slug}:${m.rank}:${m.level}`).sort() : errOf(r); };
+ok("M1 owner: Cedars and the new club, as owner", JSON.stringify(await mc(owner)) === JSON.stringify(["cedars:owner:3", "new-club:owner:3"]), await mc(owner));
+ok("M2 manager: Cedars manager + Tripoli owner (club selection)", JSON.stringify(await mc(manager)) === JSON.stringify(["cedars:manager:2", "tripoli-tennis:owner:3"]), await mc(manager));
+ok("M3 reception: Cedars receptionist", JSON.stringify(await mc(reception)) === JSON.stringify(["cedars:receptionist:1"]), await mc(reception));
+ok("M4 player: no club", JSON.stringify(await mc(player)) === "[]");
+ok("M5 admin: no club (admin is not a member)", JSON.stringify(await mc(admin)) === "[]");
+const mr = await reception.memberships();
+ok("M6 timezone and flags come from the server", mr.kind === "ok" && mr.value[0].timezone === "Asia/Beirut" && typeof mr.value[0].is_demo === "boolean");
+
+// ---- overview
+const ovM = await manager.overview(CEDARS, today), ovR = await reception.overview(CEDARS, today);
+ok("O1 manager overview v1 with money recorded", ovM.kind === "ok" && ovM.value.v === 1 && ovM.value.money.state === "recorded" && Number.isInteger(ovM.value.money.cash_cents), errOf(ovM));
+ok("O2 reception overview: money not_permitted", ovR.kind === "ok" && ovR.value.money.state === "not_permitted", ovR.kind === "ok" ? ovR.value.money : errOf(ovR));
+ok("O3 overview counts are numbers; ratio 0–1 or null", ovM.kind === "ok" && typeof ovM.value.today.confirmed === "number" && (ovM.value.occupancy_today.ratio === null || (ovM.value.occupancy_today.ratio >= 0 && ovM.value.occupancy_today.ratio <= 1)));
+ok("O4 player: overview forbidden", errOf(await player.overview(CEDARS, today)).includes("forbidden"));
+ok("O5 reception of Cedars: Tripoli overview forbidden", errOf(await reception.overview(TRIPOLI, today)).includes("forbidden"));
+
+// ---- reports
+const u7 = await manager.usage(CEDARS, addDay(today, -6), today);
+ok("R1 usage 7 days (manager): v1, 7 days, totals", u7.kind === "ok" && u7.value.days.length === 7 && typeof u7.value.totals.booked_min === "number", errOf(u7));
+ok("R2 usage: reception forbidden", errOf(await reception.usage(CEDARS, today, today)).includes("forbidden"));
+ok("R3 usage 94 days: range_too_long", errOf(await manager.usage(CEDARS, addDay(today, -93), today)).includes("range_too_long"));
+const p7 = await owner.period(CEDARS, addDay(today, -6), today);
+ok("R4 period 7 days (owner): 7 rows with the R3 columns", p7.kind === "ok" && p7.value.length === 7 && ["reserved_future_cents", "earned_cents", "cash_received_cents", "outstanding_cents", "waived_cents"].every((k) => k in p7.value[0]), errOf(p7));
+ok("R5 period 7 days (manager): forbidden (D-M1 window)", errOf(await manager.period(CEDARS, addDay(today, -6), today)).includes("forbidden"));
+// R13 period totals are the server's (club_period_totals) and equal the sum of the same days' rows
+{
+  const tot = await owner.periodTotals(CEDARS, addDay(today, -6), today);
+  const rowsP = await owner.period(CEDARS, addDay(today, -6), today);
+  const sumCol = (k) => rowsP.kind === "ok" ? rowsP.value.reduce((n, r) => n + Number(r[k]), 0) : NaN;
+  ok("R13 club_period_totals: 7 days, each column = the days' sum (computed here only to check the server)", tot.kind === "ok" && tot.value && tot.value.days === 7 &&
+    ["earned_cents", "cash_received_cents", "card_received_cents", "outstanding_cents", "reserved_future_cents"].every((k) => Number(tot.value[k]) === sumCol(k)), tot);
+  ok("R14 club_period_totals: manager beyond the window → forbidden", errOf(await manager.periodTotals(CEDARS, addDay(today, -6), today)).includes("forbidden"));
+}
+
+// R9–R11 (review 10 Dec): the court and sport filters against values computed independently from the tables
+{
+  const [pad2] = await q(`select id from courts where club_id = $1 and name = 'Padel 2'`, [CEDARS]);
+  const from = addDay(today, -13);
+  const [ind] = await q(`
+    with d as (select g::date dy, tstzrange((g::date + c.open_time) at time zone c.timezone, (g::date + c.close_time) at time zone c.timezone) r
+                 from clubs c, generate_series($2::date, $3::date, interval '1 day') g where c.id = $1)
+    select sum(extract(epoch from upper(d.r) - lower(d.r)) / 60)::numeric as open_min,
+           coalesce(sum((select sum(extract(epoch from upper(b.period * d.r) - lower(b.period * d.r)) / 60) from blocks b where b.court_id = $4 and b.period && d.r)), 0)::numeric as closed_min,
+           coalesce(sum((select sum(extract(epoch from upper(x.period * d.r) - lower(x.period * d.r)) / 60) from bookings x
+                          where x.court_id = $4 and x.status in ('confirmed', 'no_show') and x.period && d.r)), 0)::numeric as booked_min
+      from d`, [CEDARS, from, today, pad2.id]);
+  const u = await manager.usage(CEDARS, from, today, pad2.id);
+  const t = u.kind === "ok" ? u.value.totals : null;
+  ok("R9 Padel 2 over 14 club days = values computed independently from courts, blocks and bookings",
+    t && Number(t.available_min) === Number(ind.open_min) - Number(ind.closed_min) && Number(t.closed_min) === Number(ind.closed_min) && Number(t.booked_min) === Number(ind.booked_min) && u.value.courts.length === 1,
+    { app: t, independent: ind });
+  const whole = await manager.usage(CEDARS, from, today);
+  const courts = (await q(`select id from courts where club_id = $1 and active`, [CEDARS])).map((r) => r.id);
+  let b = 0, a = 0;
+  for (const k of courts) { const r = await manager.usage(CEDARS, from, today, k); if (r.kind === "ok") { b += Number(r.value.totals.booked_min); a += Number(r.value.totals.available_min); } }
+  ok("R10 the whole club = the sum of its courts, each filtered on its own", whole.kind === "ok" && Number(whole.value.totals.booked_min) === b && Number(whole.value.totals.available_min) === a, { whole: whole.kind === "ok" ? whole.value.totals : whole, b, a });
+  const tennis = await manager.usage(CEDARS, from, today, null, "tennis");
+  ok("R11 sport filter: only tennis courts, totals = its courts", tennis.kind === "ok" && tennis.value.courts.every((k) => k.sport === "tennis") && tennis.value.courts.length === 2 &&
+    Number(tennis.value.totals.booked_min) === tennis.value.courts.reduce((n, k) => n + Number(k.booked_min), 0));
+  ok("R12 another club's court as the filter: forbidden", errOf(await manager.usage(CEDARS, from, today, (await q(`select id from courts where club_id = $1 limit 1`, [TRIPOLI]))[0].id)).includes("forbidden"));
+}
+
+const p2 = await manager.period(CEDARS, addDay(today, -1), today);
+ok("R6 period today+yesterday (manager): 2 rows (the window the app asks for)", p2.kind === "ok" && p2.value.length === 2, errOf(p2));
+ok("R7 period: reception forbidden", errOf(await reception.period(CEDARS, today, today)).includes("forbidden"));
+const rawP = await asUser(OWNER).rpc("club_period_report", { p_club: CEDARS, p_from: today, p_to: today });
+ok("R8 period cents arrive as numbers (bigint → JSON number)", typeof rawP.data?.[0]?.earned_cents === "number", typeof rawP.data?.[0]?.earned_cents);
+
+// ---- customers
+const cu = await reception.customers(CEDARS, "fares");
+ok("C1 customers search (reception): server-side, only this club", cu.kind === "ok" && cu.value.length > 0 && cu.value.every((c) => (c.name ?? "").toLowerCase().includes("fares") || (c.phone ?? "")), errOf(cu));
+ok("C2 customers: player forbidden", errOf(await player.customers(CEDARS, "")).includes("forbidden"));
+
+// ---- money day and drawer
+const md = await reception.moneyDay(CEDARS, today);
+ok("D1 club_money_day rows have the contract keys", md.kind === "ok" && md.value.length > 0 && ["booking_id", "due_cents", "paid_cents", "outstanding_cents", "paid_online", "played"].every((k) => k in md.value[0]), errOf(md));
+let drawer = await reception.cashSession(CEDARS);
+if (drawer.kind === "ok" && drawer.value) await reception.closeCash(drawer.value.session_id, drawer.value.float_cents + drawer.value.cash_in_cents, "journey reset");
+drawer = await reception.cashSession(CEDARS);
+ok("D2 my_cash_session: none → null", drawer.kind === "ok" && drawer.value === null, drawer);
+
+// ---- the BLOCKER: payments through lib/desk/payments.ts against the real record_reception_payment
+const kv = kvStore(), scope = `${RECEPTION}.${CEDARS}`;
+const real = (s) => (b, c, m, id, seen, rev) => s.recordPayment(b, c, m, id, seen, rev);
+const commitThenLose = (s) => async (b, c, m, id, seen, rev) => { await s.recordPayment(b, c, m, id, seen, rev); return { networkLost: true, error: { message: "TypeError: Network request failed" } }; };
+const neverArrives = async () => ({ networkLost: true, error: { message: "TypeError: Network request failed" } });
+const owing = async (min) => {
+  const r = await reception.moneyDay(CEDARS, today);
+  return r.kind === "ok" ? r.value.filter((x) => !x.paid_online && x.outstanding_cents >= min && x.status === "confirmed") : [];
+};
+// Distinct bookings for the tests below, from today's and yesterday's club days: late in the evening today alone may not
+// hold enough unpaid bookings (the fixture's times follow the clock). Rows carry the screen's balance and revision.
+const usedBookings = new Set();
+const take = async (min, n = 1) => {
+  const got = [];
+  for (const day of [today, addDay(today, -1)]) {
+    const r = await reception.moneyDay(CEDARS, day);
+    for (const x of r.kind === "ok" ? r.value : []) {
+      if (got.length >= n) break;
+      if (!x.paid_online && x.outstanding_cents >= min && x.status === "confirmed" && !usedBookings.has(x.booking_id)) { usedBookings.add(x.booking_id); got.push(x); }
+    }
+  }
+  return got;
+};
+const rawAnswer = await asUser(RECEPTION).rpc("record_reception_payment", { p_booking: (await owing(1))[0]?.booking_id, p_amount_cents: 0, p_method: "card", p_request: randomUUID(), p_seen_outstanding_cents: 0, p_seen_ledger_rev: 0 });
+ok("P0 refusal shape: bad_amount (nothing recorded)", rawAnswer.error?.message?.includes("bad_amount"), rawAnswer.error);
+
+const [b1, b2, b3, b4] = await take(300, 4);
+ok("P1 four bookings that still owe today", !!b4, "fixture has too few owing bookings today");
+
+// P2 cash with no drawer: refused, nothing pending
+const o2 = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash", ...(await seenRev(b1.booking_id)) }, randomUUID(), real(reception));
+ok("P2 cash with no open drawer: refused no_open_session, nothing pending", o2.kind === "refused" && o2.code === "no_open_session" && (await pendingPayments(kv, scope)).list.length === 0, o2);
+const opened = await reception.openCash(CEDARS, 5000);
+ok("P3 open my drawer", opened.kind === "ok", errOf(opened));
+ok("P3b a second open: session_already_open", errOf(await reception.openCash(CEDARS, 0)).includes("session_already_open"));
+
+// P4 committed, answer lost → pending → check replays → one ledger row
+const id4 = randomUUID();
+const o4 = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash", ...(await seenRev(b1.booking_id)) }, id4, commitThenLose(reception));
+ok("P4a committed but answer lost: uncertain, pending kept", o4.kind === "uncertain" && (await pendingFor(kv, scope, b1.booking_id))?.id === id4, o4);
+ok("P4b ...and the database DID commit it", (await entries(id4)) === 1);
+const blocked = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 200, method: "card", ...(await seenRev(b1.booking_id)) }, randomUUID(), real(reception));
+ok("P4c changed details while unresolved: blocked, nothing sent", blocked.kind === "blocked" && (await entries(id4)) === 1, blocked.kind);
+const restarted = await recordPayment(kv, scope, { booking: b1.booking_id, cents: 100, method: "cash", ...(await seenRev(b1.booking_id)) }, randomUUID(), real(reception));   // reopened sheet, new draft id
+ok("P4d app restarted, same payment again: replayed under the STORED id, still one row", restarted.kind === "recorded" && restarted.replayed && (await entries(id4)) === 1, restarted);
+ok("P4e resolved: nothing pending", (await pendingPayments(kv, scope)).list.length === 0);
+
+// P4-CONTROL: the behaviour the review found (request id only in a React ref): after the app restarts, the sheet makes
+// a NEW id and sends again — the database then records the same money TWICE. This proves P4 can see the bug.
+{
+  const [bc] = await take(200);
+  const before = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [bc.booking_id]);
+  const seenC = await seenOf(bc.booking_id), revC = await revOf(bc.booking_id);
+  await commitThenLose(reception)(bc.booking_id, 100, "card", randomUUID(), seenC, revC);
+  await reception.recordPayment(bc.booking_id, 100, "card", randomUUID(), seenC - 100, revC + 1);   // old app after restart: fresh id, the new balance
+  const now2 = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [bc.booking_id]);
+  ok("P4-CONTROL old behaviour (id in memory only) records the payment twice", now2[0].n - before[0].n === 2, now2[0].n - before[0].n);
+}
+
+// P5 never reached the database → check records it once
+const id5 = randomUUID();
+await recordPayment(kv, scope, { booking: b2.booking_id, cents: 150, method: "card", ...(await seenRev(b2.booking_id)) }, id5, neverArrives);
+ok("P5a lost before the database: pending, nothing recorded", (await entries(id5)) === 0 && !!(await pendingFor(kv, scope, b2.booking_id)));
+const o5 = await checkPending(kv, scope, (await pendingFor(kv, scope, b2.booking_id)), real(reception));
+ok("P5b check: recorded now, once", o5.kind === "recorded" && !o5.replayed && (await entries(id5)) === 1, o5);
+
+// P6 partial payments: separate requests; outstanding from the server; then more_than_owed
+const before6 = await seenOf(b3.booking_id);
+const a6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: 100, method: "card", ...(await seenRev(b3.booking_id)) }, randomUUID(), real(reception));
+const c6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: before6 - 100, method: "card", ...(await seenRev(b3.booking_id)) }, randomUUID(), real(reception));
+ok("P6a partial then the rest: outstanding falls to 0 (server's answer)", a6.kind === "recorded" && a6.outstanding_cents === before6 - 100 && c6.kind === "recorded" && c6.outstanding_cents === 0, [a6, c6]);
+const d6 = await recordPayment(kv, scope, { booking: b3.booking_id, cents: 1, method: "card", ...(await seenRev(b3.booking_id)) }, randomUUID(), real(reception));
+ok("P6b more than owed: refused, nothing pending", d6.kind === "refused" && d6.code === "more_than_owed" && (await pendingPayments(kv, scope)).list.length === 0, d6);
+
+// P7 eight taps at once under one sheet id → one row
+const id7 = randomUUID();
+const seen7 = await seenOf(b4.booking_id), rev7 = await revOf(b4.booking_id);
+const many = await Promise.all(Array.from({ length: 8 }, () => recordPayment(kv, scope, { booking: b4.booking_id, cents: 100, method: "card", seen: seen7, rev: rev7 }, id7, real(reception))));
+ok("P7 eight simultaneous sends, one id: all recorded, ONE ledger row", many.every((o) => o.kind === "recorded") && (await entries(id7)) === 1, many.map((o) => o.kind));
+
+// P8 the id belongs to its author: another account sending it gets request_conflict (scope keeps the app from doing so)
+const conflict = await asUser(MANAGER).rpc("record_reception_payment", { p_booking: b4.booking_id, p_amount_cents: 100, p_method: "card", p_request: id7, p_seen_outstanding_cents: 0, p_seen_ledger_rev: 0 });
+ok("P8 another account resending the id: request_conflict, nothing added", conflict.error?.message?.includes("request_conflict") && (await entries(id7)) === 1, conflict.error);
+ok("P8b the manager's scope never sees the receptionist's pending payments", (await pendingPayments(kv, `${MANAGER}.${CEDARS}`)).list.length === 0);
+
+// P9 answer shape: RETURNS TABLE → PostgREST array
+const raw9 = await asUser(RECEPTION).rpc("record_reception_payment", { p_booking: b4.booking_id, p_amount_cents: 100, p_method: "card", p_request: id7, p_seen_outstanding_cents: 0, p_seen_ledger_rev: 0 });
+ok("P9 the real answer is an ARRAY of one row {entry_id, outstanding_cents, replayed}", Array.isArray(raw9.data) && raw9.data.length === 1 && raw9.data[0].replayed === true, raw9.data);
+
+// P10 cross-club: a Tripoli booking cannot be paid at Cedars' desk
+const [trip] = await q(`select id from bookings where club_id = $1 and status = 'confirmed' limit 1`, [TRIPOLI]);
+const o10 = await recordPayment(kv, scope, { booking: trip.id, cents: 100, method: "card", seen: 0, rev: 0 }, randomUUID(), real(reception));
+ok("P10 another club's booking: refused forbidden on the first send", o10.kind === "refused" && o10.code === "forbidden", o10);
+
+// P11 access lost after an attempt: forbidden on the check stays pending
+const id11 = randomUUID();
+const [b5] = await take(100);
+await recordPayment(kv, scope, { booking: b5.booking_id, cents: 100, method: "card", ...(await seenRev(b5.booking_id)) }, id11, commitThenLose(reception));
+await q(`delete from club_staff where club_id = $1 and profile_id = $2`, [CEDARS, RECEPTION]);
+const o11 = await checkPending(kv, scope, await pendingFor(kv, scope, b5.booking_id), real(reception));
+ok("P11 role removed after a lost answer: check says forbidden → STILL pending (it may have been recorded)", o11.kind === "uncertain" && !!(await pendingFor(kv, scope, b5.booking_id)) && (await entries(id11)) === 1, o11);
+await q(`insert into club_staff (club_id, profile_id, role) values ($1, $2, 'receptionist')`, [CEDARS, RECEPTION]);
+const o11b = await checkPending(kv, scope, await pendingFor(kv, scope, b5.booking_id), real(reception));
+ok("P11b access back: the check replays, still one row", o11b.kind === "recorded" && o11b.replayed && (await entries(id11)) === 1, o11b);
+
+// P13 storage fails closed on the real flow: a phone whose record can't be read sends nothing
+{
+  const broken = { async get() { throw new Error("keystore unavailable"); }, async set() {}, async del() {} };
+  const [b6] = await take(100);
+  const before = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
+  const o = await recordPayment(broken, scope, { booking: b6.booking_id, cents: 100, method: "card", ...(await seenRev(b6.booking_id)) }, randomUUID(), real(reception));
+  const after13 = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
+  ok("P13 unreadable payment records: 'storage', NOTHING sent to the database", o.kind === "storage" && after13[0].n === before[0].n, o);
+  const full = { m: new Map(), async get(k) { return this.m.get(k) ?? null; }, async set() { throw new Error("keystore full"); }, async del() { throw new Error("keystore full"); } };
+  const o2 = await recordPayment(full, scope, { booking: b6.booking_id, cents: 100, method: "card", ...(await seenRev(b6.booking_id)) }, randomUUID(), real(reception));
+  const after13b = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [b6.booking_id]);
+  ok("P13b record can't be written first: 'not_sent', NOTHING sent", o2.kind === "not_sent" && after13b[0].n === before[0].n, o2);
+}
+
+// P14 (review 10 Dec, item 4): simultaneous partial payments from the website and two phones, one booking.
+// The database keeps the total within what is owed; each request id is still replayed exactly.
+{
+  const OWNER_PHONE = owner, WEB = serverSource(asUser(OWNER));   // the website calls the same function as the owner
+  const [bk] = await take(1000);
+  const owed = bk.outstanding_cents, rev = bk.ledger_rev, part = Math.ceil(owed * 0.6);
+  const ids = [randomUUID(), randomUUID(), randomUUID()];
+  const answers = await Promise.all([
+    reception.recordPayment(bk.booking_id, part, "card", ids[0], owed, rev),
+    manager.recordPayment(bk.booking_id, part, "card", ids[1], owed, rev),
+    WEB.recordPayment(bk.booking_id, part, "card", ids[2], owed, rev),
+  ]);
+  const okCount = answers.filter((a) => Array.isArray(a.data) && a.data.length === 1).length;
+  const refused = answers.filter((a) => /more_than_owed|payment_changed_elsewhere/.test(a.error?.message ?? "")).length;
+  const [{ paid }] = await q(`select coalesce(sum(amount_cents), 0)::int paid from club_ledger where booking_id = $1 and kind = 'payment'`, [bk.booking_id]);
+  ok("P14a three desks at once, each 60% of what is owed: exactly one recorded, two refused (balance changed / more than owed)", okCount === 1 && refused === 2, answers.map((a) => a.error?.message ?? "ok"));
+  ok("P14b the total recorded never exceeds what was owed", paid - (bk.paid_cents ?? 0) <= owed, { paid, owed });
+  const winner = answers.findIndex((a) => Array.isArray(a.data));
+  const again = await [reception, manager, WEB][winner].recordPayment(bk.booking_id, part, "card", ids[winner], owed, rev);
+  ok("P14c the recorded request still replays exactly (same entry, replayed)", again.data?.[0]?.replayed === true && again.data[0].entry_id === answers[winner].data[0].entry_id, again);
+  void OWNER_PHONE;
+}
+
+// G1 (review 10 Dec, item 4) with Main's p_seen_outstanding_cents (612da2ba): phone A's $X never arrived; desk B records
+// $X for the same cash; A's late Check carries the balance A saw, which is no longer true → refused, nothing added.
+{
+  const [bk] = await take(1000);
+  const amt = Math.floor(bk.outstanding_cents / 3), seenA = bk.outstanding_cents, revA = bk.ledger_rev;
+  const kvA = kvStore(), scopeA = `${RECEPTION}.${CEDARS}`;
+  await recordPayment(kvA, scopeA, { booking: bk.booking_id, cents: amt, method: "card", seen: seenA, rev: revA }, randomUUID(), neverArrives);
+  await manager.recordPayment(bk.booking_id, amt, "card", randomUUID(), seenA, revA);                  // desk B, same money
+  const late = await checkPending(kvA, scopeA, await pendingFor(kvA, scopeA, bk.booking_id), real(reception));
+  const [{ n }] = await q(`select count(*)::int n from club_ledger where booking_id = $1 and kind = 'payment' and amount_cents = $2`, [bk.booking_id, amt]);
+  ok("G1 CLOSED: A's late Check after B took the same money is refused payment_changed_elsewhere; one entry", late.kind === "refused" && late.code === "payment_changed_elsewhere" && n === 1, { late, rows: n });
+  ok("G1b ...and A's phone no longer holds it as pending", (await pendingPayments(kvA, scopeA)).list.length === 0);
+}
+
+// G2 (Main 10 Dec, p_seen_ledger_rev): the SAME amount owed but a different history — desk B records $X and voids it —
+// then phone A pays from its stale screen: refused payment_changed_elsewhere, nothing added.
+{
+  const [bk] = await take(1000);
+  const seenA = bk.outstanding_cents, revA = bk.ledger_rev, amt = Math.floor(seenA / 4);
+  const pay = await manager.recordPayment(bk.booking_id, amt, "card", randomUUID(), seenA, revA);
+  const entry = pay.data?.[0]?.entry_id;
+  const v = await asUser(MANAGER).rpc("void_reception_payment", { p_entry: entry, p_reason: "test G2", p_request: randomUUID() });
+  const kvA = kvStore(), scopeA = `${RECEPTION}.${CEDARS}`, reqA = randomUUID();
+  const before = await entries(reqA);
+  const o = await recordPayment(kvA, scopeA, { booking: bk.booking_id, cents: amt, method: "card", seen: seenA, rev: revA }, reqA, real(reception));
+  const n = (await entries(reqA)) - before;
+  const [{ o: now }] = await q(`select outstanding_cents::int o from booking_money($1)`, [bk.booking_id]);
+  ok("G2 same amount, different history (payment + void elsewhere): A's stale screen is refused; nothing added", !v.error && now === seenA && o.kind === "refused" && o.code === "payment_changed_elsewhere" && n === 0, { v: v.error, now, o, n });
+}
+
+// P12 after every change the screen re-reads: club_money_day shows what the ledger holds
+const after = (await reception.moneyDay(CEDARS, today));
+const row12 = after.kind === "ok" ? after.value.find((x) => x.booking_id === b3.booking_id) : null;
+ok("P12 re-read after paying in full: paid = due, outstanding 0", row12 && row12.outstanding_cents === 0, row12);
+
+// D2b drawer opened but the answer lost: re-read says open (never "nothing changed"); a retry is refused already-open
+{
+  const lostOpen = await (async () => { await reception.openCash(CEDARS, 0).catch(() => null); return { kind: "error", message: "TypeError: Network request failed" }; })();
+  void lostOpen;
+  const now = await reception.cashSession(CEDARS);
+  ok("D2b after a lost answer to 'open', the re-read shows the drawer open", drawerAfterUncertain("open", now).ok === true && now.kind === "ok" && !!now.value, drawerAfterUncertain("open", now));
+}
+
+// D3 close the drawer: the server says the difference; a wrong count needs a note
+drawer = await reception.cashSession(CEDARS);
+ok("D3 my drawer shows the cash recorded into it (server)", drawer.kind === "ok" && drawer.value && drawer.value.cash_in_cents >= 100, drawer);
+const wrong = await reception.closeCash(drawer.value.session_id, 1, "");
+ok("D4 close with a wrong count and no note: note_required", errOf(wrong).includes("note_required"), errOf(wrong));
+const closed = await reception.closeCash(drawer.value.session_id, drawer.value.float_cents + drawer.value.cash_in_cents, "");
+ok("D5 close with the right count: difference 0 (server)", closed.kind === "ok" && closed.value === 0, closed);
+
+// ---- team and invitations
+const team = await owner.team(CEDARS);
+ok("T1 owner: members with roles (club_staff_list + club_staff)", team.kind === "ok" && team.value.some((m) => m.role === "owner") && team.value.some((m) => m.role === "receptionist"), errOf(team));
+ok("T2 reception: team forbidden", errOf(await reception.invitations(CEDARS)).includes("forbidden"));
+const tok = await owner.invite(CEDARS, "receptionist", "Journey invite");
+ok("T3 owner invites reception: a 64-hex token, shown once", tok.kind === "ok" && /^[0-9a-f]{64}$/.test(tok.value), errOf(tok));
+ok("T4 manager may not invite a manager", errOf(await manager.invite(CEDARS, "manager", "x")).includes("forbidden"));
+const p1 = src(P1);
+const acc = await p1.acceptInvitation(tok.value);
+ok("T5 a player accepts: awaiting confirmation, no access yet", acc.kind === "ok" && acc.value.status === "awaiting_confirmation" && JSON.stringify(await mc(p1)) === "[]", acc);
+ok("T6 a second account cannot reuse the link", errOf(await src(P2).acceptInvitation(tok.value)).includes("invitation_invalid"));
+const inv = await owner.invitations(CEDARS);
+const mine = inv.kind === "ok" ? inv.value.find((i) => i.note === "Journey invite") : null;
+ok("T7 the owner sees it accepted, with a MASKED contact", mine?.status === "awaiting_confirmation" && /\*\*\*@/.test(mine.accepted_contact ?? ""), mine);
+ok("T8 owner confirms: the player is now reception at Cedars", (await owner.decideInvitation(mine.id, "confirm")).kind === "ok" && JSON.stringify(await mc(p1)) === JSON.stringify(["cedars:receptionist:1"]));
+ok("T9 owner makes them manager", (await owner.changeMember(CEDARS, P1, "manager")).kind === "ok" && JSON.stringify(await mc(p1)) === JSON.stringify(["cedars:manager:2"]));
+ok("T10 a manager may not remove a manager", errOf(await manager.changeMember(CEDARS, P1, "remove")).includes("forbidden"));
+ok("T11 owner removes them: access ends now", (await owner.changeMember(CEDARS, P1, "remove")).kind === "ok" && JSON.stringify(await mc(p1)) === "[]");
+const t2 = await owner.invite(CEDARS, "receptionist", "Revoke me");
+const inv2 = await owner.invitations(CEDARS);
+const rv = inv2.kind === "ok" ? inv2.value.find((i) => i.note === "Revoke me") : null;
+ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitation(rv.id, "revoke")).kind === "ok" && errOf(await src(P2).acceptInvitation(t2.value)).includes("invitation_invalid"));
+
+// K: Main's draft 0143 through the app's own calls (desk: hours, check-in, live version, Find on every date)
+{
+  const to7 = addDay(today, 6);
+  const h = await reception.hoursOn(CEDARS, today, to7);
+  const [{ n: rowsDb }] = await q(`select count(*)::int n from club_hours_on($1, $2::date, $3::date)`, [CEDARS, today, to7]);
+  ok("K1 club_hours_on through the app: one or more rows per date, same rows as the database", h.kind === "ok" && h.value.length === rowsDb && new Set(h.value.map((r) => r.on_date)).size === 7, h.kind === "ok" ? h.value.length : h);
+  ok("K1b a player can read the hours too (anyone who can see the club)", (await player.hoursOn(CEDARS, today, today)).kind === "ok");
+  // the calendar offers nothing the database would refuse for hours: every free cell lies inside a period
+  const info = await reception.club(CEDARS);
+  const dayRead = await reception.day(CEDARS, new Date(`${today}T00:00:00+02:00`).toISOString(), new Date(`${addDay(today, 1)}T00:00:00+02:00`).toISOString());
+  const dh = h.kind === "ok" ? hoursFor(h.value, today) : null;
+  const inside = (m) => dh?.kind === "periods" && dh.periods.some(([a, b]) => m >= a && m < b);
+  const freeCells = info.kind === "ok" && dayRead.kind === "ok" ? info.value.courts.flatMap((k) => courtDay(info.value.club, k, dayRead.value.bookings, dayRead.value.blocks, -1, dh).filter((c) => c.kind === "free")) : [];
+  ok("K2 every free period the calendar offers today is inside the opening hours", dh !== null && freeCells.length > 0 && freeCells.every((c) => inside(c.start) && inside(c.end - 1)), { dh, n: freeCells.length });
+
+  // check-in on a confirmed booking today that has not started too long ago
+  const [bk] = await q(`select b.id, b.start_at, b.end_at, b.status from bookings b where b.club_id = $1 and b.status = 'confirmed' and (b.start_at at time zone 'Asia/Beirut')::date = $2::date order by b.start_at limit 1`, [CEDARS, today]);
+  const dayFrom = new Date(`${today}T00:00:00+02:00`).toISOString(), dayTo = new Date(`${addDay(today, 1)}T00:00:00+02:00`).toISOString();
+  ok("K0 the live calls take instants: a date-only empty range is refused bad_range (what the first draft of this app sent)", errOf(await reception.dayVersion(CEDARS, today, today)).includes("bad_range"));
+  const v0 = await reception.dayVersion(CEDARS, dayFrom, dayTo);
+  const a1 = await reception.arrive(bk.id), a2 = await reception.arrive(bk.id);
+  const m1 = await reception.marks(CEDARS, dayFrom, dayTo);
+  const mark = m1.kind === "ok" ? m1.value.find((m) => m.booking_id === bk.id) : undefined;
+  ok("K3 Mark as arrived: recorded once (idempotent); desk_marks shows it", a1.kind === "ok" && a2.kind === "ok" && !!mark?.arrived_at, { a1, a2, mark });
+  const ns = await reception.noShow(bk.id);
+  ok("K4 an arrived guest can't be marked no-show (server: arrived); the app offers no no-show either", errOf(ns).includes("arrived") && checkInActions({ ...bk, start_at: bk.start_at.toISOString?.() ?? bk.start_at, end_at: bk.end_at.toISOString?.() ?? bk.end_at }, mark, true, Date.now()).noShow === false, ns);
+  const v1 = await reception.dayVersion(CEDARS, dayFrom, dayTo);
+  ok("K5 desk_day_version changes when a mark is written (the live desk re-reads)", v0.kind === "ok" && v1.kind === "ok" && v0.value !== v1.value && v1.value.length > 0, { v0, v1 });
+  ok("K6 Undo arrival", (await reception.undoArrive(bk.id)).kind === "ok" && !((await reception.marks(CEDARS, dayFrom, dayTo)).value ?? []).some((m) => m.booking_id === bk.id && m.arrived_at));
+  const [future] = await q(`select b.id from bookings b where b.club_id = $1 and b.status = 'confirmed' and (b.start_at at time zone 'Asia/Beirut')::date > $2::date order by b.start_at limit 1`, [CEDARS, today]);
+  ok("K7 arrival on another day is refused: not_today", errOf(await reception.arrive(future.id)).includes("not_today"));
+  ok("K8 a player can't check anyone in: forbidden", errOf(await player.arrive(bk.id)).includes("forbidden") || errOf(await player.arrive(bk.id)).includes("not_found"));
+  const v2 = await reception.dayVersion(CEDARS, dayFrom, dayTo), v3 = await reception.dayVersion(CEDARS, dayFrom, dayTo);
+  ok("K9 the version is stable while nothing changes", v2.kind === "ok" && v3.kind === "ok" && v2.value === v3.value);
+  ok("K10 a player gets no version (forbidden)", player ? errOf(await player.dayVersion(CEDARS, dayFrom, dayTo)).includes("forbidden") : false);
+
+  // Find on every date: the app's short-search rule is the database's, case by case
+  const cases = ["", "a", "ab", "12", "123", "+961 7", "+9 6", "(71) 2", "a1", "%", "%_", "1-2", "1.2.3"];
+  const mismatches = [];
+  for (const t of cases) {
+    const r = await reception.find(CEDARS, t, 0, 5);
+    const serverShort = r.kind === "error" && r.message.includes("search_too_short");
+    if (serverShort === findSearchable(t)) mismatches.push({ t, server: r.kind === "error" ? r.message : "ok", app: findSearchable(t) });
+  }
+  ok("K11 findSearchable agrees with the database for every case", mismatches.length === 0, mismatches);
+  // paging: pages are disjoint, carry the server's total, and together hold every match
+  const [{ name: common }] = await q(`select left(guest_name, 2) as name from bookings where club_id = $1 and guest_name is not null group by 1 order by count(*) desc limit 1`, [CEDARS]);
+  const p1 = await reception.find(CEDARS, common, 0, 5), p2 = await reception.find(CEDARS, common, 5, 5);
+  const total = p1.kind === "ok" ? p1.value[0]?.total_matches : -1;
+  const ids1 = p1.kind === "ok" ? p1.value.map((r) => r.booking_id) : [], ids2 = p2.kind === "ok" ? p2.value.map((r) => r.booking_id) : [];
+  ok("K12 Find pages: total_matches on every row, pages of 5 disjoint, upcoming first", total > 5 && ids1.length === 5 && ids2.length > 0 && ids1.every((x) => !ids2.includes(x)) && p1.value.every((r) => r.total_matches === total), { total, ids1: ids1.length, ids2: ids2.length });
+  const all = [];
+  for (let off = 0; off < Math.min(total, 100); off += 30) { const r = await reception.find(CEDARS, common, off, 30); if (r.kind === "ok") all.push(...r.value.map((x) => x.booking_id)); }
+  ok("K13 paging through every page returns each match exactly once", all.length === Math.min(total, all.length) && new Set(all).size === all.length && all.length === Math.min(total, Math.ceil(Math.min(total, 100) / 30) * 30, total), { total, got: all.length });
+  const up = p1.kind === "ok" ? p1.value.map((r) => r.upcoming) : [];
+  ok("K14 upcoming before past within a page (server order kept)", up.indexOf(false) === -1 || up.slice(up.indexOf(false)).every((x) => x === false), up);
+  ok("K15 Find for an unrelated club: forbidden", errOf(await reception.find(TRIPOLI, common, 0, 5)).includes("forbidden"));
+}
+
+// ---- H: hours and recurring closures from the app (Paul, 10 Dec), late arrival — against Main's real 0143 SQL
+{
+  const far = addDay(today, 30);
+  const hrs = async (d) => { const r = await reception.hoursOn(CEDARS, d, d); return r.kind === "ok" ? JSON.stringify(r.value.map((x) => [x.open_min, x.close_min])) : errOf(r); };
+  ok("H1 a receptionist cannot change hours (forbidden)", errOf(await reception.setHours(CEDARS, null, [{ date: far, closed: true }], true, 0)).includes("forbidden"));
+  const before = await hrs(far);
+  const dry = await manager.setHours(CEDARS, null, [{ date: far, closed: true, note: "H2" }], true, 0);
+  ok("H2 a manager's dry run answers the bookings left outside and keeps nothing", dry.kind === "ok" && (await hrs(far)) === before, { dry: errOf(dry), before, after: await hrs(far) });
+  const n = dry.kind === "ok" ? dry.value.length : 0;
+  const [{ c: dbN }] = await q(`select count(*)::int c from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status in ('confirmed','pending') and (b.start_at at time zone c.timezone)::date = $2::date`, [CEDARS, far]);
+  ok("H2b the dry-run count is the database's count of that day's live bookings", n === dbN, { n, dbN });
+  const wrong = await manager.setHours(CEDARS, null, [{ date: far, closed: true }], false, n + 1);
+  ok("H3 saving with a wrong acknowledged count is refused and changes nothing", errOf(wrong).includes("bookings_outside_new_hours") && (await hrs(far)) === before, errOf(wrong));
+  const saved = await manager.setHours(CEDARS, null, [{ date: far, closed: true, note: "H3" }], false, n);
+  const closedNow = await hrs(far);
+  ok("H4 saving with the exact count closes the day; the bookings are kept", saved.kind === "ok" && closedNow === JSON.stringify([[null, null]]) && Number((await q(`select count(*) c from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status in ('confirmed','pending') and (b.start_at at time zone c.timezone)::date = $2::date`, [CEDARS, far]))[0].c) === dbN, { saved: errOf(saved), closedNow });
+  const ex = await reception.dateExceptions(CEDARS);
+  ok("H5 the special day is listed for the desk (receptionist reads)", ex.kind === "ok" && ex.value.some((x) => x.on_date === far && x.note === "H3"), errOf(ex));
+  const out = await reception.outsideHours(CEDARS);
+  ok("H6 its bookings are flagged outside the hours, still booked", out.kind === "ok" && out.value.filter((x) => x.start_at.slice(0, 10) >= addDay(far, -1) && x.start_at.slice(0, 10) <= far).length >= n, errOf(out));
+  const cleared = await manager.setHours(CEDARS, null, [{ date: far, clear: true }], false, 0);
+  ok("H7 clearing the day restores the weekly hours", cleared.kind === "ok" && (await hrs(far)) === before, errOf(cleared));
+  const wk = await manager.hoursWeek(CEDARS);
+  const { weekFromRows, weeklyArg } = await import("../../lib/desk/hours.ts").catch(() => ({}));
+  if (wk.kind === "ok" && weekFromRows) {
+    const same = await manager.setHours(CEDARS, weeklyArg(weekFromRows(wk.value)), null, true, 0);
+    ok("H8 the week read and sent back unchanged leaves no booking outside (round trip through the app's model)", same.kind === "ok" && same.value.length === 0, errOf(same));
+  } else ok("H8 club_hours_week readable", wk.kind === "ok", errOf(wk));
+  ok("H9 a past date is refused (date_in_past)", errOf(await manager.setHours(CEDARS, null, [{ date: addDay(today, -1), closed: true }], true, 0)).includes("date_in_past"));
+  // recurring closure on one court, far ahead, on a weekday
+  const [{ id: court }] = await q(`select id from courts where club_id = $1 and active order by sort limit 1`, [CEDARS]);
+  const from = addDay(today, 60), until = addDay(today, 60 + 21);
+  const dow = ((new Date(`${from}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;
+  await q(`update bookings set status = 'cancelled', cancelled_at = now() where court_id = $1 and start_at >= ($2::date)::timestamptz and start_at < ($3::date + 1)::timestamptz and status in ('confirmed','pending')`, [court, from, until]);
+  const sargs = { p_club: CEDARS, p_courts: [court], p_isodow: dow, p_start: "09:00", p_end: "10:00", p_from: from, p_until: until, p_reason: "H series", p_dry_run: true };
+  const sd = await manager.blockSeries(sargs);
+  ok("H10 series dry run: 4 weekly dates on the court, all free", sd.kind === "ok" && sd.value.length === 4 && sd.value.every((r) => r.outcome === "ok"), sd.kind === "ok" ? sd.value.map((r) => r.outcome) : errOf(sd));
+  ok("H11 a receptionist cannot create a series", errOf(await reception.blockSeries({ ...sargs, p_dry_run: false })).includes("forbidden"));
+  const sm = await manager.blockSeries({ ...sargs, p_dry_run: false });
+  ok("H12 created all at once", sm.kind === "ok" && sm.value.filter((r) => r.outcome === "created").length === 4, errOf(sm));
+  const again = await manager.blockSeries({ ...sargs, p_dry_run: false });
+  // Finding for Main (10 Dec): the contract says series_conflicts; the SQL raises series_empty first when every date is
+  // in the way (it counts 'ok' rows before checking conflicts). Both refuse and add nothing; the app's words cover both.
+  const [{ c: nBlocks }] = await q(`select count(*)::int c from blocks where court_id = $1 and reason = 'H series'`, [court]);
+  ok("H13 the same series again: refused (series_conflicts or series_empty), nothing added", /series_conflicts|series_empty/.test(errOf(again)) && nBlocks === 4, { again, nBlocks });
+  const sl = await reception.seriesList(CEDARS);
+  const sid = sm.kind === "ok" ? sm.value[0].series_id : null;
+  ok("H14 the series is listed (block_series read, as the website)", sl.kind === "ok" && sl.value.some((x) => x.id === sid), errOf(sl));
+  const ended = await manager.endBlockSeries(sid, addDay(from, 8));
+  ok("H15 ending it from the second week removes the later 2 occurrences", ended.kind === "ok" && ended.value === 2, ended.kind === "ok" ? ended.value : errOf(ended));
+  // late arrival: a confirmed booking of today that has ended; the ledger is untouched
+  const [late] = await q(`select b.id from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status = 'confirmed' and b.arrived_at is null
+                            and (b.start_at at time zone c.timezone)::date = (now() at time zone c.timezone)::date and b.end_at < now() order by b.end_at limit 1`, [CEDARS]);
+  if (late) {
+    const led0 = Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [late.id]))[0].c);
+    const a = await reception.arrive(late.id);
+    const [row] = await q(`select arrived_at, arrived_by from bookings where id = $1`, [late.id]);
+    ok("H16 late arrival (ended earlier today) is registered, with the time and who registered it", a.kind === "ok" && row.arrived_at && row.arrived_by === RECEPTION, { a: errOf(a), row });
+    ok("H17 late arrival records no money (ledger unchanged)", Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [late.id]))[0].c) === led0);
+  } else ok("H16 late arrival: no ended booking yet today (early Beirut hour), skipped", true);
+  const [y] = await q(`select b.id from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status = 'confirmed' and (b.start_at at time zone c.timezone)::date = (now() at time zone c.timezone)::date - 1 limit 1`, [CEDARS]);
+  ok("H18 yesterday's booking cannot be registered (not_today)", y ? errOf(await reception.arrive(y.id)).includes("not_today") : true);
+}
+
+console.log(`\n${pass} PASS, ${fail} FAIL`);
+await db.end();
+process.exit(fail ? 1 : 0);

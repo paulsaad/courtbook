@@ -42,6 +42,7 @@ import { STAGING_APP_NAME } from "../../lib/brand";
 import { device } from "../../lib/push/PushRoot";
 import { connectivity } from "../../lib/connectivityLive";
 import { pushOn } from "../../lib/push/switch";
+import { ClubEntry } from "../../components/desk/ClubEntry";
 
 /** O3 (plan §3.2): the one case where this phone cannot stop this account's notifications at once. */
 export const OFFLINE_SIGN_OUT = "You're offline. Notifications for this account may still reach this phone until it's back online. Sign out anyway?";
@@ -237,6 +238,7 @@ export default function Profile() {
         </>
       ) : null}
 
+      {session.status === "signed-in" || TEST_BUILD ? <View style={{ marginTop: space.lg }}><ClubEntry /></View> : null}
       <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={styles.section}>About this app</Text>
       <View style={styles.card}>
         {build.map((row) =>
