@@ -1,0 +1,65 @@
+/**
+ * 0.9.0 review (11 Dec, item 1): release/requirements.json describes 0.9.0, not 0.8.0.
+ * - every database function the app's source calls is listed, and nothing else;
+ * - the required stage is s8 exactly as Main's stage plan defines it (s7 lacks 0144);
+ * - drafts without migration numbers make the release manifest refuse (fail closed);
+ * - the backend contract is Main's 0.9.0 head, not #374;
+ * - the 0.8.0 requirements are kept unchanged as history.
+ */
+import fs from "fs";
+import path from "path";
+import { execFileSync } from "child_process";
+
+const root = path.join(__dirname, "..");
+const req = JSON.parse(fs.readFileSync(path.join(root, "release/requirements.json"), "utf8"));
+
+function sourceFunctions(): string[] {
+  const out = new Set<string>();
+  const walk = (dir: string) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.(ts|tsx)$/.test(e.name)) for (const m of fs.readFileSync(f, "utf8").matchAll(/rpc\(\s*["']([a-z_0-9]+)["']/g)) out.add(m[1]);
+    }
+  };
+  for (const d of ["lib", "app", "components"]) walk(path.join(root, d));
+  return [...out].sort();
+}
+
+describe("release/requirements.json is the 0.9.0 description", () => {
+  it("version 0.9.0; the functions list is exactly what the app calls", () => {
+    expect(req.version).toBe("0.9.0");
+    expect([...req.backend.functions].sort()).toEqual(sourceFunctions());
+  });
+
+  it("required stage is s8 from Main's stage plan, including 0144 (s7 lacks it)", () => {
+    const plan = fs.readFileSync(path.join(root, "..", req.backend.stage.plan), "utf8").split("\n")
+      .filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.trim().split(/\s+/));
+    const s8 = plan.find((p) => p[0] === "s8")!.slice(1), s7 = plan.find((p) => p[0] === "s7")!.slice(1);
+    expect(req.backend.stage.name).toBe("s8");
+    expect(req.backend.stage.drafts).toEqual(s8);
+    expect(s8.filter((f) => !s7.includes(f))).toEqual(["supabase/drafts/0144_internal_helper_grants.sql"]);
+    for (const f of s8) expect(fs.existsSync(path.join(root, "..", f))).toBe(true);
+  });
+
+  it("the contract is Main's 0.9.0 backend (#423), never #374's 0.8.0 commit", () => {
+    expect(req.backend.contract.pr).toBe(423);
+    expect(req.backend.contract.sha).toMatch(/^[0-9a-f]{40}$/);
+    expect(req.backend.contract.sha.startsWith("2aaac88a")).toBe(false);
+    expect(Number(req.backend.minMigration)).toBeGreaterThanOrEqual(135);
+  });
+
+  it("no blocker or note still describes 0.8.0 as the release", () => {
+    for (const b of req.blockers) expect(b.what).not.toMatch(/candidate 7|0\.8\.0 native changes|DEVICE-SESSIONS-CORE-080/);
+    expect(req._forbiddenBuildEnv).toMatch(/^0\.9\.0/);
+  });
+
+  it("the 0.8.0 requirements are kept as history, byte for byte as at build/080-c9 (when git history is present)", () => {
+    const hist = fs.readFileSync(path.join(root, "release/history/requirements-0.8.0.json"), "utf8");
+    expect(JSON.parse(hist).version).toBe("0.8.0");
+    let orig: string | null = null;
+    try { orig = execFileSync("git", ["show", "b4a7498df46df0557fe6e8f8bc06a185ef26690d:mobile/release/requirements.json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* covered in CI by the history step of runtimeSeparation090 */ }
+    if (orig !== null) expect(hist).toBe(orig);
+  });
+});
+// the release manifest's refusal for un-numbered drafts is tested in scripts/release-manifest.nodetest.mjs (ESM)

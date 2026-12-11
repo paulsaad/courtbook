@@ -9,10 +9,15 @@ import { generate, profileTarget, resolvedConfig, verify } from "./release-manif
 
 const reviewed = generate({ profile: "staging", fingerprint: false });
 const now = { ...reviewed, clean: true };
-const m = { ...reviewed };
+// the other properties are tested on a manifest whose drafts are numbered; the real (un-numbered) one must refuse
+const m = { ...reviewed, backend: { ...reviewed.backend, stage: { ...reviewed.backend.stage, numbered: true } } };
+now.backend = m.backend;
 const diff = (patch, opts = {}) => verify(m, { now: { ...now, ...patch }, ...opts });
 
-test("the same candidate verifies", () => { assert.deepEqual(verify(m, { now }), []); });
+test("the same candidate verifies (stage numbered)", () => { assert.deepEqual(verify(m, { now }), []); });
+test("the real 0.9.0 manifest refuses while its drafts have no numbers", () => {
+  assert.match(verify(reviewed, { now: { ...now, backend: reviewed.backend } }).join(), /drafts without a migration number/);
+});
 test("a different commit is detected", () => { assert.match(diff({ commit: "0".repeat(40) }).join(), /commit/); });
 test("modified source (another tree) is detected", () => { assert.match(diff({ tree: "f".repeat(40) }).join(), /source tree/); });
 test("uncommitted changes are detected", () => { assert.match(diff({ clean: false }).join(), /uncommitted/); });
@@ -26,12 +31,13 @@ test("the wrong environment or channel is detected", () => {
   assert.match(diff({ target: { ...now.target, environment: "production" } }).join(), /target/);
 });
 test("a backend below the required migration is detected", () => {
-  assert.match(verify(m, { now, backendMigration: "0123" }).join(), /needs 0132/);
-  assert.deepEqual(verify(m, { now, backendMigration: "0132" }), []);   // release/requirements.json minMigration
+  assert.match(verify(m, { now, backendMigration: "0132" }).join(), /needs 0135/);
+  assert.deepEqual(verify(m, { now, backendMigration: "0135" }), []);   // release/requirements.json minMigration
 });
 test("the wrong backend contract is detected", () => {
   assert.match(verify(m, { now, backendContract: "abcdef12" }).join(), /contract/);
-  assert.deepEqual(verify(m, { now, backendContract: "2aaac88ada2a1edec86fae7616ea12f15716f9cd" }), []);
+  assert.match(verify(m, { now, backendContract: "2aaac88ada2a1edec86fae7616ea12f15716f9cd" }).join(), /contract/);   // 0.8.0's #374
+  assert.deepEqual(verify(m, { now, backendContract: JSON.parse(fs.readFileSync("release/requirements.json", "utf8")).backend.contract.sha }), []);
 });
 
 // ------------------------------------------------------------------ §48 old-runtime and environment protection
@@ -65,4 +71,16 @@ test("emulator test builds (E2E_BUILD=1) have updates switched off (resolved con
   const cfg = JSON.parse(execFileSync("npx", ["expo", "config", "--json", "--type", "public"], { encoding: "utf8", env: { ...process.env, E2E_BUILD: "1" } }));
   assert.equal(cfg.updates.enabled, false);
   assert.notEqual(live.updates.enabled, false);
+});
+
+// ------------------------------------------------------------------ 0.9.0 review item 1: drafts without numbers
+test("drafts without migration numbers: verify refuses (fail closed); numbered: no stage difference", () => {
+  const base = (stage) => ({ commit: "c", tree: "t", clean: true, target: {}, version: "0.9.0", runtime: "0.9.0", identifiers: {},
+    nativeFingerprint: null, assets: {}, backend: { minMigration: "0135", stage, contract: { sha: "x" }, functions: [] } });
+  const m = base({ name: "s8", drafts: ["a", "b"], numbered: false });
+  assert.match(verify(m, { now: { ...m } }).join(), /drafts without a migration number/);
+  const n = base({ name: "s8", drafts: ["a"], numbered: true });
+  assert.deepEqual(verify(n, { now: { ...n } }), []);
+  const r = JSON.parse(fs.readFileSync("release/requirements.json", "utf8"));
+  assert.equal(r.backend.stage.numbered, false);   // today: drafts; this test is changed by the PR that numbers them
 });

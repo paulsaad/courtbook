@@ -46,7 +46,7 @@ export function generate({ profile, base = null, evidence = null, fingerprint = 
     identifiers: { android: cfg.android?.package, ios: cfg.ios?.bundleIdentifier, scheme: cfg.scheme, name: cfg.name, easProject: cfg.extra?.eas?.projectId, updatesUrl: cfg.updates?.url },
     nativeFingerprint: fingerprint ? JSON.parse(sh("npx", ["@expo/fingerprint", "."], { env: { ...process.env, ...(target.variant === "staging" ? { APP_VARIANT: "staging" } : {}) } })).hash : null,
     assets,
-    backend: { minMigration: req.backend.minMigration, contract: req.backend.contract, functions: req.backend.functions },
+    backend: { minMigration: req.backend.minMigration, stage: req.backend.stage ?? null, contract: req.backend.contract, functions: req.backend.functions },
     evidence: evidence ? { file: evidence, sha256: sha256(evidence) } : null,
   };
 }
@@ -66,6 +66,10 @@ export function verify(manifest, { profile, now = null, backendMigration = null,
   same("native fingerprint", manifest.nativeFingerprint, cur.nativeFingerprint);
   for (const [f, h] of Object.entries(manifest.assets)) if (cur.assets[f] !== h) out.push(`asset ${f}: reviewed ${h.slice(0, 12)}, now ${String(cur.assets[f]).slice(0, 12)}`);
   for (const f of Object.keys(cur.assets)) if (!(f in manifest.assets)) out.push(`asset ${f}: not in the reviewed manifest`);
+  // 0.9.0: the release needs drafts that have no migration number yet. A database cannot be shown to contain them by a
+  // number, so nothing can be verified until Main numbers them (requirements.json backend.stage.numbered).
+  const st = manifest.backend.stage;
+  if (st && st.numbered !== true) out.push(`backend stage ${st.name}: ${st.drafts?.length ?? "?"} required changes are drafts without a migration number; this release cannot be verified against any database until they are numbered`);
   if (backendMigration !== null && backendMigration < manifest.backend.minMigration) out.push(`backend at migration ${backendMigration}; this release needs ${manifest.backend.minMigration}`);
   if (backendContract !== null && !String(manifest.backend.contract.sha).startsWith(backendContract) && !String(backendContract).startsWith(manifest.backend.contract.sha)) out.push(`backend contract ${backendContract}; this release was built for ${manifest.backend.contract.sha}`);
   return out;
