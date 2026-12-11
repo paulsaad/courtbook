@@ -51,7 +51,7 @@ The authoritative list is `docs/club/090/08-NATIVE-CONTRACT.md`. It is generated
 | 1 | Backup kept, verified with #411's checks; read-only preflight; record of who owns each club (§5) | Paul's go | 0.8.0 | works | — |
 | 2 | **0140–0143 together** (roles, money, reads, desk) in one approved window | step 1 | 0.8.0 website keeps working; its payments page becomes owner-only (no owners yet) | **works** (mobile stage-compat at 0150: all 0) | — |
 | 3 | **First owners** (0150 functions; one call per club with a reason), then the assignment report | step 2 | — | — | — |
-| 4 | **0145–0149** (notes, late arrival, staff close, shortening, rescheduling), one at a time or together | step 2 | 0.8.0 website unaffected (website stage-compat at 0150: all 0) | works | — |
+| 4 | **0145–0149** (notes, late arrival, staff close, shortening, rescheduling), one at a time or together, then **0151** (customer workspace) | step 2 | 0.8.0 website unaffected (stage-compat at every intermediate stage: all 0) | works | — |
 | 5 | **0144** (revoke helper EXECUTE) **last**, after its inventory is regenerated over everything applied | steps 2–4 | unaffected | works | — |
 | 6 | Record the stage (`deployed-stages.txt`) and, with #412, the stage attestation | step 5 | — | — | — |
 | 7 | Deploy the 0.9.0 website | step 6 (website stage-compat against the recorded stage: all 0) | 0.9.0 | works | — |
@@ -60,7 +60,22 @@ The authoritative list is `docs/club/090/08-NATIVE-CONTRACT.md`. It is generated
 **Why this order:**
 - The 0.9.0 website calls 40 functions that exist only from step 2 on, so it deploys after the database.
 - 0144 revokes helpers by name, so it must come after every function exists.
-- The 0.8.0 app and website keep working at every step: checked by stage-compat at the full 0.9.0 stage, 0 missing and 0 regressions.
+- The 0.8.0 app and website keep working at every step. WS35 (11 Dec) checked every intermediate stage, not only the full one, with `STAGE_PLAN=supabase/tests/club090/stage_plan.txt`:
+
+  | Stage | Drafts on 0135 | 0.8.0 website `56e79127` | 0.8.0 app `b4a7498d` | 0.9.0 website `69b575b2` | 0.9.0 app `6b260374` (Aux's mapping) |
+  |---|---|---|---|---|---|
+  | s2 | 0140–0143 | 0 / 0 / 0 | 0 / 0 / 0 | 1 missing (0151), 1 refused (0151 signature) | 14 missing (0145–0149) |
+  | s3 | + 0150 | 0 / 0 / 0 | 0 / 0 / 0 | same as s2 | not run |
+  | s4a | + 0145 | 0 / 0 / 0 | 0 / 0 / 0 | not run | not run |
+  | s4c | + 0146, 0147 | 0 / 0 / 0 | 0 / 0 / 0 | not run | not run |
+  | s4e | + 0148, 0149 | 0 / 0 / 0 | 0 / 0 / 0 | same as s2 | 0 / 0 / 0 |
+  | s5 | + 0151 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+  | s6 | + 0144 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+  Each cell gives missing / regression / refused. Consequences:
+  - the 0.9.0 website deploys only at s5 or later;
+  - the 0.9.0 app builds only at s4e or later;
+  - 0144 at s6 breaks neither (0144's inventory still has to be regenerated over everything applied, #417).
 
 **Old clients.** 0.7.x apps already answer `update_required` after S1. Nothing in 0.9.0 reopens a legacy path: 0136 and the 0.9.0 drafts redefine none of the doors' gates, and the S1 rehearsal's writer inventory is unchanged.
 
