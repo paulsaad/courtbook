@@ -29,3 +29,23 @@ weakened code was ever committed). "Caught" = at least one test failed.
 
 Limits: mutations were chosen by reading the code, not generated; the money and read-rule modules were covered,
 player chat de-duplication and notification counters were not mutated in this campaign (their suites from 0.8.0 stand).
+
+## WS49 logging privacy (11 Dec)
+- The app's only console output is the emulator-test copy of an error report (`logForTests`, called only when
+  EXPO_PUBLIC_E2E=1); no other `console.*` in app, lib, components or shared.
+- Error reports are rebuilt from an allowlist (scrubEvent): message and exception text only when a known code or
+  fixed message; routes and API paths keep known segments only; extras, user, tags (except update id) dropped.
+- New test: club data (guest name and phone, a staff note, an amount, booking and request ids) in message,
+  exception, request URL, extras and three breadcrumb kinds: none survives; the function name does.
+  Mutations: extras passed through → caught; exception text kept → caught.
+
+## Regression found by the full suite (11 Dec)
+The WS15 reschedule components (booking screen, Bookings tab) were added after the last full run; nine existing
+screen suites (32 tests) render those screens with a session mock lacking `session.user`, and crashed in
+`useMyId`. Not a production fault (the real session always carries the user), but the screens' own tests were broken
+on 24949a6c…61f41611. Fixed the way the suites already isolate child components (ClubContactAction): the two
+components are mocked there, and get their own rendered suite `rescheduleUI` (8): side-by-side display, another
+booking's proposal hidden, server without 0149 silent, slot_taken and a lost answer never claim success, expired
+proposal has no Accept, signed out makes no read, banner lists open ones only. Mutations: expiry ignored → caught;
+failed read as accepted → caught; lost answer read as accepted → caught.
+Full suite after the fix: 2878 pass, 0 fail, 219 suites (local, 11 Dec).
