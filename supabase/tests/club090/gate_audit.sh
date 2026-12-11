@@ -27,7 +27,7 @@ chk "G1 no function still uses the pre-0.9.0 staff gate (is_staff_of)" \
 chk "G1b no policy uses it either" "$(q "select count(*) from pg_policies where coalesce(qual, '') ~ 'is_staff_of\(' or coalesce(with_check, '') ~ 'is_staff_of\('")" "0"
 missing=""
 for fn in $GATED; do
-  r=$(q "select bool_or(prosrc ~ '(club_rank_at_least|club_can|require_club_rank)\(') from pg_proc where pronamespace = 'public'::regnamespace and proname = '$fn'")
+  r=$(q "select bool_or(prosrc ~ '(club_rank_at_least|club_can|require_club_rank|club_member_can|require_club_member_rank)\(') from pg_proc where pronamespace = 'public'::regnamespace and proname = '$fn'")
   [ "$r" = t ] || missing="$missing $fn($r)"
 done
 chk "G2 every function 0140 gates carries a rank gate ($(echo $GATED | wc -w) functions)" "${missing:-none}" "none"
