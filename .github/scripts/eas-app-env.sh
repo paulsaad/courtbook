@@ -13,6 +13,10 @@
 # built or published. Run from mobile/.
 set -euo pipefail
 APP="${1:?live, pilot or staging}"
+# CHECKS_ONLY=true (mobile-build's checks_only input, #407 WS2 review 10 Dec): every check of (1) and (3) runs, but
+# nothing in EAS is written or deleted: section (2) and the crash-reporting and source-map settings are skipped; it only
+# confirms EAS already holds the names a build would need. Independent of EAS_APP_ENV_MODE (the update workflow's
+# verify), which compares values. Merged 11 Dec (candidate cand/090-app-p1): both modes kept, neither weakened.
 # EAS_APP_ENV_MODE=verify (the update workflow's "check", review 5 Dec): every check below runs, but EAS is NOT
 # changed: section 2 compares what EAS holds with what it would set and stops on any difference. Default: apply.
 MODE="${EAS_APP_ENV_MODE:-apply}"
@@ -115,8 +119,21 @@ pulled_value() {
   printf '%s' "${line#*=}" | tr -d '"'"'"''
 }
 
-# ── 2. Only now are EAS settings changed (apply), or compared with what would be set (verify). ──
-if [ "$MODE" = verify ]; then
+CHECKS_ONLY=${CHECKS_ONLY:-false}
+case "$CHECKS_ONLY" in true|false) ;; *) refuse "CHECKS_ONLY must be true or false." ;; esac
+if [ "$CHECKS_ONLY" = true ]; then
+  # names EAS must already hold for this app (values are never read except the plaintext database URL, above)
+  need="EXPO_PUBLIC_SUPABASE_URL EXPO_PUBLIC_SUPABASE_ANON_KEY"
+  if [ "$APP" = staging ]; then need="$need APP_VARIANT"; fi
+  for v in $need; do
+    case " $eas_names " in *" $v "*) ;; *) refuse "Checks only: EAS environment '$EAS_ENV' has no $v (a build would write it; nothing was written now)." ;; esac
+  done
+  echo "Checks only: EAS settings were NOT written or deleted (a build would copy the database settings and crash-report settings first)."
+fi
+
+# ── 2. Only now are EAS settings changed (apply), or compared with what would be set (verify); never in checks-only. ──
+if [ "$CHECKS_ONLY" = true ]; then :
+elif [ "$MODE" = verify ]; then
   if [ "$APP" = staging ]; then
     for pair in "EXPO_PUBLIC_SUPABASE_URL:STAGING_SUPABASE_URL" "EXPO_PUBLIC_SUPABASE_ANON_KEY:STAGING_ANON_KEY"; do
       name=${pair%%:*}; secret=${pair#*:}
@@ -135,7 +152,7 @@ elif [ "$APP" = staging ]; then
   eas env:set "$EAS_ENV" --name APP_VARIANT --value staging --visibility plaintext --non-interactive >/dev/null
 fi
 
-if [ "$MODE" = apply ]; then
+if [ "$MODE" = apply ] && [ "$CHECKS_ONLY" != true ]; then
 # Crash reporting (live and pilot off unless LIVE_CRASH_REPORTING=on): see crash-reporting-env.sh.
 bash "$(dirname "$0")/crash-reporting-env.sh" "$APP" "$EAS_ENV" || exit 1
 

@@ -70,7 +70,7 @@ run() {   # app, URL for production/preview/development → exit code; GITHUB_EN
   : > "$work/ghenv"; : > "$work/log"; cp "$work/preset" "$work/set" 2>/dev/null || : > "$work/set"
   ( cd "$work" && PATH="$work/bin:$PATH" EAS_LOG="$work/log" EAS_SET="$work/set" GITHUB_ENV="$work/ghenv" URL_production="$2" URL_preview="$3" URL_development="$4" \
     STAGING_SUPABASE_URL="${STAGING_URL_OVERRIDE:-$STG}" STAGING_ANON_KEY=k SENTRY_DSN=https://dsn.example/1 \
-    env ${RUN_MODE:+EAS_APP_ENV_MODE=$RUN_MODE} ${RUN_APP_VARIANT:+APP_VARIANT=$RUN_APP_VARIANT} ${RUN_E2E_BUILD:+E2E_BUILD=$RUN_E2E_BUILD} ${RUN_APPLE:+EXPO_PUBLIC_APPLE_DELETION=$RUN_APPLE} bash "$here/eas-app-env.sh" "$1" >/dev/null 2>&1 ); echo $?
+    env ${RUN_CHECKS_ONLY:+CHECKS_ONLY=$RUN_CHECKS_ONLY} ${RUN_MODE:+EAS_APP_ENV_MODE=$RUN_MODE} ${RUN_APP_VARIANT:+APP_VARIANT=$RUN_APP_VARIANT} ${RUN_E2E_BUILD:+E2E_BUILD=$RUN_E2E_BUILD} ${RUN_APPLE:+EXPO_PUBLIC_APPLE_DELETION=$RUN_APPLE} bash "$here/eas-app-env.sh" "$1" >/dev/null 2>&1 ); echo $?
 }
 rc=$(run pilot "$LIVE" "" ""); check "pilot: accepted with the live database" "$rc" 0
 check "pilot: EAS environment production, channel pilot, profile pilot" "$(tr '\n' ' ' < "$work/ghenv")" "EAS_ENV=production CHANNEL=pilot PROFILE=pilot "
@@ -144,5 +144,15 @@ done
 # the profile the pilot uses exists, builds an app bundle for the store, on channel pilot, never the APK test profiles
 prof=$(node -e "const b=require('$here/../../mobile/eas.json').build.pilot; console.log([b.distribution,b.android.buildType,b.channel,b.environment,b.autoIncrement].join(' '))")
 check "eas.json pilot profile: store app bundle, channel pilot, environment production, version code auto-increment" "$prof" "store app-bundle pilot production true"
+# --- #407 WS2 review (10 Dec), merged 11 Dec: checks_only must be read-only towards EAS: no env:set/delete, ever ---
+HAVE=$'project sensitive EXPO_PUBLIC_SUPABASE_ANON_KEY=k\nproject plaintext APP_VARIANT=staging'
+rc=$(RUN_CHECKS_ONLY=true EXTRA_VARS="$HAVE" run staging "" "" "$STG"); check "checks only, staging: passes and writes nothing to EAS" "$rc/$(mutations)" "0/0"
+check "  ...and the only EAS calls are listings and pulls" "$(grep -cvE '^eas env:(list|pull) ' "$work/log")" 0
+rc=$(RUN_CHECKS_ONLY=true EXTRA_VARS="project sensitive EXPO_PUBLIC_SUPABASE_ANON_KEY=k" run staging "" "" "$STG"); check "checks only, staging: EAS without APP_VARIANT is refused (a build would have written it), nothing written" "$rc/$(mutations)" "1/0"
+rc=$(RUN_CHECKS_ONLY=true EXTRA_VARS="$HAVE" run staging "" "" "$LIVE"); check "checks only, staging: EAS pointing at the live database is refused at read-back, nothing written" "$rc/$(mutations)" "1/0"
+rc=$(RUN_CHECKS_ONLY=true EXTRA_VARS="project sensitive EXPO_PUBLIC_SUPABASE_ANON_KEY=k" run live "" "$LIVE" ""); check "checks only, live: passes, and the crash-report setting is not touched" "$rc/$(mutations)" "0/0"
+rc=$(RUN_CHECKS_ONLY=true EXTRA_VARS="project sensitive EXPO_PUBLIC_SUPABASE_ANON_KEY=k" run pilot "$LIVE" "" ""); check "checks only, pilot: passes, crash-reporting-env.sh not run (no listing of SENTRY), nothing written" "$rc/$(mutations)" "0/0"
+rc=$(RUN_CHECKS_ONLY=yes EXTRA_VARS="$HAVE" run staging "" "" "$STG"); check "CHECKS_ONLY with any value other than true/false is refused, nothing written" "$rc/$(mutations)" "1/0"
+rc=$(RUN_CHECKS_ONLY=false EXTRA_VARS="$HAVE" run staging "" "" "$STG"); check "negative control: a normal (build) run does write EAS" "$rc/$( [ "$(mutations)" -gt 0 ] && echo writes)" "0/writes"
 echo "eas-app-env: $pass ok, $fail failed"
 [ "$fail" -eq 0 ]

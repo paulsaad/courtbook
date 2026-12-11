@@ -59,9 +59,59 @@ jobs:
   # G1/G2: the Expo token is account-wide (it can also publish to the live app). It exists only in
   # the GitHub environments eas (staging app) and eas-live (live app, main only), both of which wait
   # for Paul's approval. This job holds no secret: it refuses a wrong target before anyone is asked.
+  # WS7 (11 Dec): the same database-stage check as a build. An update carries new JavaScript that may call functions
+  # the target database does not have yet; a database-only change is never shipped as an update before its migration.
+  database-stage:
+    name: Database stage check (no secret)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read   # WS2: read the Staging database workflow's run history (titles only); no secret
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: The recorded staging stage is not stale (Staging database run history; no secret)
+        if: inputs.app == 'staging' && (inputs.action == 'publish' || inputs.action == 'check')
+        env:
+          CHECKS_ONLY: ${{ inputs.action == 'check' && 'true' || 'false' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/actions/workflows/staging-db.yml/runs?per_page=100" --jq '.workflow_runs' > "$RUNNER_TEMP/staging-runs.json"
+          rc=0; node .github/scripts/stage-record-check.mjs .github/tests/website-stage-compat/deployed-stages.txt "$RUNNER_TEMP/staging-runs.json" || rc=$?
+          # 11 Dec policy (docs/native/RELEASE-WORKFLOW-HARDENING-090.md §3): 0 consistent → go on; 1 stale → stop;
+          # 3 unknown → a checks_only run warns and goes on (it builds nothing); a real build STOPS. Uncertainty is never
+          # turned into a pass. Run history is evidence only: when Main's stage attestation (#412) is merged, the
+          # attestation (staging_meta.applied) is required instead, and the history check stays as an early warning.
+          if [ "$rc" = 0 ]; then exit 0; fi
+          if [ "$rc" = 3 ] && [ "$CHECKS_ONLY" = true ]; then echo "::warning::Stage record UNKNOWN from run history; checks_only builds nothing, so it goes on."; exit 0; fi
+          [ "$rc" = 3 ] && echo "::error::Stage record UNKNOWN from run history: a real build stops. Prove the stage first (staging-db stage attestation), then run again. Nothing was built."
+          exit 1
+      - if: inputs.action == 'publish' || inputs.action == 'check'
+        uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - if: inputs.action == 'publish' || inputs.action == 'check'
+        run: npm ci --no-audit --no-fund
+      - name: Start the runner's local PostgreSQL
+        if: inputs.action == 'publish' || inputs.action == 'check'
+        run: sudo systemctl start postgresql.service && sudo -u postgres psql -Atc "select version()"
+      - name: Every app call works at the target database's recorded stage
+        if: inputs.action == 'publish' || inputs.action == 'check'
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          db=$([ "$APP" = staging ] && echo staging || echo live)
+          s=$(sed -n "s/^$db=//p" .github/tests/website-stage-compat/deployed-stages.txt)
+          latest=$(ls supabase/migrations/*.sql | sort | tail -1 | xargs basename | cut -c1-4)
+          echo "The $APP app talks to the $db database, recorded at migration $s"
+          REPO_ROOT=$PWD bash .github/tests/mobile-stage-compat/run.sh "HEAD:$s:$latest" \
+            || { echo "::error::This app makes calls the $db database (at $s) does not have. Apply the migrations it needs first. Nothing was published."; exit 1; }
+
   target:
     name: Target check (no secret)
     runs-on: ubuntu-latest
+    needs: database-stage
     permissions:
       contents: read
     steps:
@@ -97,6 +147,8 @@ jobs:
       PLATFORM: ${{ inputs.platform }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # WS7: the order check needs the history to compare with the published update's commit
 
       - name: Refuse on a branch whose app is not set up for updates
         run: |
@@ -215,6 +267,26 @@ jobs:
       # One platform at a time: "eas update --platform all" also exports a web bundle, which this
       # app does not have. Each platform's source maps go to Sentry right after its export (staging
       # only, while crash reporting is staging only; skipped without the token).
+      # WS7 (11 Dec): an update passes the build guard (push/payment switches, database, profile), as a binary does.
+      - name: The update's environment passes the build guard (publish and check)
+        if: inputs.action == 'publish' || inputs.action == 'check'
+        env:
+          APP: ${{ inputs.app }}
+        run: |
+          set -euo pipefail
+          [ -f scripts/ota-guard.mjs ] || { echo "::error::scripts/ota-guard.mjs (#408) is not on this branch: the update cannot be checked against the build guard. Nothing was published."; exit 1; }
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          eas env:pull "$EAS_ENV" --path "$d/app.env" --non-interactive >/dev/null
+          for s in project account; do NO_COLOR=1 eas env:list "$EAS_ENV" --scope "$s" --format short 2>/dev/null | sed -n 's/^\([A-Z][A-Z0-9_]*\)=.*/\1/p'; done > "$d/names"
+          node scripts/ota-guard.mjs "$APP" "$d/app.env" "$d/names"
+      # WS7: never older code over newer: this commit must contain the latest update's commit for this runtime.
+      - name: Not older than the published update (publish and check)
+        if: inputs.action == 'publish' || inputs.action == 'check'
+        run: |
+          set -euo pipefail
+          rv=$(npx expo-updates runtimeversion:resolve --platform ios | jq -r .runtimeVersion)
+          eas update:list --branch "$CHANNEL" --limit 50 --json --non-interactive > "$RUNNER_TEMP/updates.json"
+          node ../.github/scripts/ota-order-check.mjs "$RUNNER_TEMP/updates.json" "$rv"
       - name: Publish
         if: inputs.action == 'publish'
         env:

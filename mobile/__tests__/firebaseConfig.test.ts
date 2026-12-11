@@ -47,8 +47,12 @@ describe("1–2. the right file for each app", () => {
 
 describe("3–7. a bad file stops an Android release build", () => {
   test("3. missing file: variable unset, or pointing nowhere", () => {
+    // Each case names its own guard (WS2, 10 Dec): an unset variable and an unreadable path are separate checks, so
+    // disabling either one alone is caught (the other would otherwise answer with the same code).
+    expect(() => resolve(easAndroid("staging"))).toThrow(/^MATCHSLOT_FIREBASE_ANDROID_STAGING is not set: /);
     expect(code(() => resolve(easAndroid("staging")))).toBe("missing");
-    expect(code(() => resolve(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: path.join(dir, "nope.json") })))).toBe("missing");
+    expect(() => resolve(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: path.join(dir, "nope.json") })))
+      .toThrow(/^MATCHSLOT_FIREBASE_ANDROID_STAGING points to a file that cannot be read\.$/);
   });
   test("4. invalid JSON, and a JSON that is not an object", () => {
     expect(code(() => resolve(easAndroid("staging", { MATCHSLOT_FIREBASE_ANDROID_STAGING: file("{ not json") })))).toBe("json");
@@ -192,6 +196,12 @@ describe("app.config.ts wiring", () => {
   test("an EAS Android release build without its file fails the configuration (the build cannot start)", () => {
     Object.assign(process.env, easAndroid("pilot"));
     delete process.env.MATCHSLOT_FIREBASE_ANDROID_LIVE;
-    expect(() => load()).toThrow(/MATCHSLOT_FIREBASE_ANDROID_LIVE|approved live Firebase project/);
+    // The missing-file guard itself (WS2, 10 Dec): the committed live project is approved, so the only correct refusal
+    // is "not set". The earlier alternation also accepted the approved-project guard and the unreadable-path guard.
+    expect(() => load()).toThrow(/MATCHSLOT_FIREBASE_ANDROID_LIVE is not set: no Android push configuration for app\.matchslot\.mobile\./);
+  });
+  test("the live app's release profile with APP_VARIANT=staging fails the configuration (variant guard)", () => {
+    Object.assign(process.env, easAndroid("pilot"), { APP_VARIANT: "staging" });
+    expect(() => load()).toThrow(/EAS profile "pilot" builds the live app, but APP_VARIANT selects staging/);
   });
 });
