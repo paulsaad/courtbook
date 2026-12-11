@@ -37,9 +37,11 @@ test("the wrong backend contract is detected", () => {
 // ------------------------------------------------------------------ §48 old-runtime and environment protection
 const eas = JSON.parse(fs.readFileSync("eas.json", "utf8")).build;
 const live = resolvedConfig("live"), staging = resolvedConfig("staging");
-test("0.8.0 runs on its own runtime: frozen 0.7.0 binaries can never receive a 0.8.0 update", () => {
+const REL = JSON.parse(fs.readFileSync("release/requirements.json", "utf8"));
+test("this release runs on its own runtime: binaries of the versions it supersedes (0.7.0, 0.8.0) can never receive its updates", () => {
+  assert.ok(REL.supersedes.includes("0.8.0") && !REL.supersedes.includes(REL.version));
   for (const c of [live, staging]) {
-    assert.equal(c.version, "0.8.0");
+    assert.equal(c.version, REL.version);
     assert.deepEqual(c.runtimeVersion, { policy: "appVersion" });   // runtime = version, so 0.8.0 ≠ 0.7.0
   }
 });
