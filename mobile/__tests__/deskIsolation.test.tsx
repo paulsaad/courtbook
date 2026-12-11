@@ -1,0 +1,160 @@
+/**
+ * WS6 (10 Dec): role and account isolation in club mode, with answers that arrive late, out of order or not at all.
+ * The real DeskProvider and requireClub; the session and the server are stand-ins whose answers the test releases.
+ * Rule under test: what is shown is always the CURRENT account's, from the latest answer; anything uncertain shows
+ * no club. No client check here replaces the server's: these only prove nothing of another account or club leaks.
+ */
+import { act, render, screen, waitFor } from "@testing-library/react-native";
+import { Text } from "react-native";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+
+let mockUser: string | null = "owner";
+jest.mock("../lib/session", () => ({
+  useSession: () => (mockUser ? { status: "signed-in", session: { user: { id: mockUser } } } : { status: "signed-out" }),
+}));
+jest.mock("../lib/secureStorage", () => ({ ChunkedSecureStore: { getItem: async () => null, setItem: async () => undefined, removeItem: async () => undefined } }));
+jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => undefined, deleteItemAsync: async () => undefined }));
+jest.mock("../lib/testBuild", () => ({ TEST_BUILD: false }));
+jest.mock("expo-router", () => ({ Redirect: ({ href }: { href: string }) => { const { Text: T } = jest.requireActual("react-native"); return <T>{`redirect:${href}`}</T>; } }));
+
+const row = (club_id: string, role: string, rank: number) => ({ club_id, slug: club_id, name: club_id, role, rank, timezone: "Asia/Beirut", payment_mode: "at_desk", published: true, is_demo: false });
+// Each my_clubs call waits until the test releases it (or answers at once when `auto`).
+type Pending = { user: string | null; resolve: (v: unknown) => void; reject: (e: unknown) => void };
+const mockPending: Pending[] = [];
+let mockAuto: Record<string, unknown> | null = null;
+let mockOffline = false;
+jest.mock("../lib/supabase", () => ({
+  supabase: {
+    rpc: (fn: string) => {
+      if (fn !== "my_clubs") return Promise.resolve({ data: null, error: { message: "forbidden" } });
+      if (mockOffline) return Promise.reject(new TypeError("Network request failed"));
+      if (mockAuto) return Promise.resolve({ data: mockAuto[mockUser ?? ""] ?? [], error: null });
+      return new Promise((resolve, reject) => mockPending.push({ user: mockUser, resolve, reject }));
+    },
+  },
+}));
+
+import { DeskProvider, deskKey, useDesk } from "../lib/desk/context";
+import { requireClub } from "../components/desk/RequireClub";
+
+let seen: ReturnType<typeof useDesk> | null = null;
+function Probe() { seen = useDesk(); return <Text>{seen.club ? `club:${seen.club.club_id}:${seen.club.rank}` : `none:${seen.membershipsState}`}</Text>; }
+const tree = (qc: QueryClient, extra?: React.ReactNode) => <QueryClientProvider client={qc}><DeskProvider><Probe />{extra}</DeskProvider></QueryClientProvider>;
+const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const answer = async (i: number, data: unknown) => { await act(async () => { mockPending[i].resolve({ data, error: null }); }); };
+
+beforeEach(() => { mockUser = "owner"; mockPending.length = 0; mockAuto = null; mockOffline = false; seen = null; });
+
+describe("club mode isolation (WS6)", () => {
+  it("I1 a late answer for the PREVIOUS account (owner) arriving after a switch to a player is never shown", async () => {
+    const qc = client();
+    const r = await render(tree(qc));
+    expect(mockPending).toHaveLength(1);                     // owner's my_clubs in flight
+    mockUser = "player";
+    await act(async () => { await r.rerender(tree(qc)); });
+    await waitFor(() => expect(mockPending.length).toBeGreaterThanOrEqual(2));
+    const playerCall = mockPending.findIndex((p) => p.user === "player");
+    await answer(playerCall, []);                            // the player has no club
+    await answer(0, [row("club-a", "owner", 3)]);           // the owner's answer lands late
+    await waitFor(() => expect(screen.getByText(/^none:/)).toBeTruthy());
+    expect(seen!.club).toBeNull();
+    expect(qc.getQueryCache().findAll({ queryKey: ["desk", "owner"] }).filter((q) => q.state.data)).toHaveLength(0);
+  });
+
+  it("I2 two answers for the same account in the opposite order: the latest request wins (revoked → no club)", async () => {
+    const qc = client();
+    await render(tree(qc));
+    await act(async () => { void seen!.onRefusal({ message: "forbidden" }); });   // a refusal re-reads while the first read is in flight
+    await waitFor(() => expect(mockPending.length).toBeGreaterThanOrEqual(2));
+    await answer(mockPending.length - 1, []);                // the newer read: access removed
+    await answer(0, [row("club-a", "owner", 3)]);           // the older read answers last
+    await waitFor(() => expect(screen.getByText(/^none:/)).toBeTruthy());
+  });
+
+  it("I3 offline at opening: no club (the role is never taken from memory)", async () => {
+    mockOffline = true;
+    const qc = client();
+    await render(tree(qc));
+    await waitFor(() => expect(screen.getByText("none:error")).toBeTruthy());
+  });
+
+  it("I4 a desk read for the previous account that completes after the switch does not reach the new account's screen", async () => {
+    mockAuto = { owner: [row("club-a", "owner", 3)], receptionist: [row("club-b", "receptionist", 1)] };
+    let release!: (v: string) => void;
+    function SlowRead() {
+      const d = useDesk();
+      const q = useQuery({ queryKey: deskKey(d, "slow"), enabled: !!d.club, queryFn: () => new Promise<string>((res) => { release = res; }) });
+      return <Text>{`read:${q.data ?? "-"}`}</Text>;
+    }
+    const qc = client();
+    const r = await render(tree(qc, <SlowRead />));
+    await waitFor(() => expect(screen.getByText("club:club-a:owner")).toBeTruthy());
+    const ownerRelease = release;
+    mockUser = "receptionist";
+    await act(async () => { await r.rerender(tree(qc, <SlowRead />)); });
+    await waitFor(() => expect(screen.getByText("club:club-b:receptionist")).toBeTruthy());
+    await act(async () => { ownerRelease("club-a money"); });
+    expect(screen.queryByText("read:club-a money")).toBeNull();
+    expect(qc.getQueryCache().findAll({ queryKey: ["desk", "owner"] }).filter((q) => q.state.data !== undefined)).toHaveLength(0);
+  });
+
+  it("I5 a staff screen opened by a link (deep link, notification, restored screen) before the club is confirmed renders nothing of a club", async () => {
+    const Money = requireClub(() => <Text>money screen</Text>);
+    const qc = client();
+    await render(tree(qc, <Money />));
+    expect(screen.getByText("redirect:/desk")).toBeTruthy();
+    expect(screen.queryByText("money screen")).toBeNull();
+  });
+
+  it("I6 a player opening a staff link: no membership → redirected, nothing read", async () => {
+    mockAuto = { player: [] };
+    mockUser = "player";
+    const Money = requireClub(() => <Text>money screen</Text>);
+    const qc = client();
+    await render(tree(qc, <Money />));
+    await waitFor(() => expect(screen.getByText("none:ok")).toBeTruthy());
+    expect(screen.getByText("redirect:/desk")).toBeTruthy();
+  });
+
+  it("I7 selecting a club the account is not a member of never opens it", async () => {
+    mockAuto = { owner: [row("club-a", "owner", 3), row("club-c", "manager", 2)] };
+    const qc = client();
+    await render(tree(qc));
+    await waitFor(() => expect(seen!.memberships).not.toBeNull());
+    await act(async () => { seen!.selectClub("club-x"); });
+    expect(seen!.club?.club_id).not.toBe("club-x");
+    await act(async () => { seen!.selectClub("club-c"); });
+    expect(seen!.club).toMatchObject({ club_id: "club-c", rank: "manager" });
+  });
+
+  it("I8 switching clubs drops the previous club's cached reads", async () => {
+    mockAuto = { owner: [row("club-a", "owner", 3), row("club-c", "manager", 2)] };
+    const qc = client();
+    await render(tree(qc));
+    await waitFor(() => expect(seen!.memberships).not.toBeNull());
+    await act(async () => { seen!.selectClub("club-a"); });
+    qc.setQueryData(deskKey(seen!, "money"), "club-a figures");
+    await act(async () => { seen!.selectClub("club-c"); });
+    expect(qc.getQueryData(deskKey(seen!, "money"))).toBeUndefined();   // club-c's key: nothing
+    expect(qc.getQueryCache().findAll({ queryKey: ["desk", "owner", "server", "club", "club-a"] })).toHaveLength(0);
+  });
+
+  it("I9 app restart with club mode open: a new provider shows no club until the server answers again", async () => {
+    mockAuto = null;
+    const qc = client();
+    await render(tree(qc));
+    expect(screen.getByText(/^none:/)).toBeTruthy();         // nothing remembered from a previous run
+    await answer(0, [row("club-a", "owner", 3)]);
+    await waitFor(() => expect(screen.getByText("club:club-a:owner")).toBeTruthy());
+  });
+
+  it("I10 role changed on the server (owner → receptionist): the next read shows the lower rank, never the remembered one", async () => {
+    mockAuto = { owner: [row("club-a", "owner", 3)] };
+    const qc = client();
+    await render(tree(qc));
+    await waitFor(() => expect(screen.getByText("club:club-a:owner")).toBeTruthy());
+    mockAuto = { owner: [row("club-a", "receptionist", 1)] };
+    await act(async () => { seen!.onRefusal({ message: "forbidden" }); });
+    await waitFor(() => expect(screen.getByText("club:club-a:receptionist")).toBeTruthy());
+  });
+});

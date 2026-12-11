@@ -160,6 +160,11 @@ describe("10–12. local runs, iOS, unauthorized profiles", () => {
 
 describe("app.config.ts wiring", () => {
   const saved = { ...process.env };
+  // #406 (10 Dec), ported: each test starts without the caller's build selection (the build workflow exports
+  // APP_VARIANT=staging before the unit tests); afterEach restores the caller's environment.
+  const SELECTS_BUILD = /^(APP_VARIANT$|EAS_BUILD|MATCHSLOT_FIREBASE_)/;
+  const neutral = Object.fromEntries(Object.entries(saved).filter(([k]) => !SELECTS_BUILD.test(k))) as NodeJS.ProcessEnv;
+  beforeEach(() => { process.env = { ...neutral }; jest.resetModules(); });
   afterEach(() => { process.env = { ...saved }; jest.resetModules(); });
   const load = () => {
     // eslint-disable-next-line @typescript-eslint/no-require-imports

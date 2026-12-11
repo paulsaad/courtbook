@@ -1,0 +1,64 @@
+{
+  "manifestVersion": 1,
+  "commit": "56c55b2fbfa8007bd9c7d45f1529719ed7c2ea26",
+  "tree": "c57b957ea4d49c1b75a25106b5221f03d5c05731",
+  "base": "46b92d9be68a2532da4bd3d326020567163e364a",
+  "changes": [
+    "56c55b2f [no-deploy] Native: mobile/ from app/080-p0j eed139f3 (check-pending counts reserve_quoted; Main's review; mobile tree 8222dbcd)",
+    "7ebd0a13 [no-deploy] Native: mobile/ and manual.json from app/080-p0j d1d5030d (Aux's #381 fixes; mobile tree 3e21106e)",
+    "4b0c2d51 [no-deploy] CI: browser-journeys installs the pg driver for push_api.sh (red on #374 and candidate 7 after every journey passed)",
+    "be8a159a [no-deploy] Website phone numbers read Arabic-Indic digits: the src half of Aux's c6678ec4, byte for byte (Paul approved, 8 Dec)",
+    "4cc1d65a MatchSlot 0.8.0 candidate 7 (Paul authorized 8 Dec): backend #374 6c7e7190 + native app/080-p0j fb4794c5 (mobile tree 5aa03c30)"
+  ],
+  "clean": true,
+  "target": {
+    "profile": "staging",
+    "channel": "staging",
+    "environment": "development",
+    "variant": "staging"
+  },
+  "version": "0.8.0",
+  "runtime": "0.8.0",
+  "identifiers": {
+    "android": "app.matchslot.mobile.staging",
+    "ios": "app.matchslot.mobile.staging",
+    "scheme": "matchslot-staging",
+    "name": "MatchSlot Staging",
+    "easProject": "e55084d2-3e65-4c58-aa2e-5529dcafc77f",
+    "updatesUrl": "https://u.expo.dev/e55084d2-3e65-4c58-aa2e-5529dcafc77f"
+  },
+  "nativeFingerprint": "f9a193d7365639b9fae1c5a6c9509c276b8f74ce",
+  "assets": {
+    "./assets/staging/icon.png": "cd75bd8a24fa4f3ed2669d2a2756180d42e53f96f0591b873eaf0829df293bfa",
+    "./assets/staging/android-icon-foreground.png": "f4ff2be148171baaf9e4b31671eb11991ca99d90bc7d19844a39e75ead445d48",
+    "./assets/staging/android-icon-background.png": "e476df4263b2e47bcf0c98592f388b9690a8c47904ff2c6b54e2f5698a02d3d3",
+    "./assets/staging/android-icon-monochrome.png": "f4ff2be148171baaf9e4b31671eb11991ca99d90bc7d19844a39e75ead445d48",
+    "./assets/staging/splash-icon.png": "1d7bcfe6a56af1f730790e087dfebbe1a03a7db3a39b557c501a5ec20f6c7da6"
+  },
+  "backend": {
+    "minMigration": "0132",
+    "contract": {
+      "doc": "docs/notifications/CONTRACT-080.md (rev 2) + #374 A1/A2",
+      "pr": 374,
+      "sha": "2aaac88ada2a1edec86fae7616ea12f15716f9cd",
+      "revision": 2,
+      "_note": "the exact backend commit this native release is qualified on (Main's #374 head); the release manifest's --backend-contract check compares the stage pin with this sha. Replaced 0da9bf08 (PR 292), which no stage pins."
+    },
+    "functions": [
+      "my_booking",
+      "my_booking_payment",
+      "my_bookings_money",
+      "my_postable_bookings",
+      "my_booking_by_token",
+      "register_push_device",
+      "forget_push_device",
+      "push_preferences",
+      "set_push_preferences",
+      "mark_notices_read_v",
+      "booking_quote",
+      "reserve_quoted",
+      "my_payment_state"
+    ]
+  },
+  "evidence": null
+}

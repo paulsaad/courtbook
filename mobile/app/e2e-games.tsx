@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useSession } from "../lib/session";
-import { E2E_SCREENS, e2eClient } from "../lib/e2eGames";
+import { E2E_SCREENS, e2eData } from "../lib/e2eGames";
 import FindAGame from "../components/game/FindAGameScreen";
 import GameScreen from "./game/[id]";
 
@@ -16,7 +16,7 @@ export default function E2EGames() {
   const { view = "board", state = "A" } = useLocalSearchParams<{ view?: string; state?: string }>();
   const session = useSession();
   const me = session.status === "signed-in" ? session.session.user.id : "e2e-me";
-  const qc = useMemo(() => e2eClient(view, state, me), [view, state, me]);
-  if (!E2E_SCREENS) return <Redirect href="/" />;
+  const qc = useMemo(() => e2eData?.e2eClient(view, state, me) ?? null, [view, state, me]);
+  if (!E2E_SCREENS || !qc) return <Redirect href="/" />;
   return <QueryClientProvider client={qc}>{view === "board" ? <FindAGame key="board" /> : <GameScreen key={state} />}</QueryClientProvider>;
 }
