@@ -34,12 +34,15 @@ async function sessionCookies(sub) {
   if (error) throw new Error(`setSession: ${error.message}`);
   return jar.map((c) => ({ name: c.name, value: c.value, url: WEB }));
 }
+const OWNER = "e2e00000-0000-4000-8000-000000000031";   // 0153: the club's first owner (an id no other journey uses: 0012 is route_access's desk)
 const ADMIN = "e2e00000-0000-4000-8000-000000000011", PLAYER = "e2e00000-0000-4000-8000-000000000002", DESK = "e2e00000-0000-4000-8000-000000000007";
 const NAME = `Onboard Rehearsal ${Date.now() % 100000}`, SLUG = NAME.toLowerCase().replace(/ /g, "-");
 const settled = { waitUntil: "networkidle" };
 q(`insert into auth.users (id, email) values ('${ADMIN}', 'admin@e2e.test') on conflict do nothing`);
 q(`update profiles set roles = '{player,admin}', name = 'Ada Admin', rules_accepted_at = now(), age_confirmed_at = now(), age_confirmed_via = 'web' where id = '${ADMIN}'`);
 q(`select set_config('request.jwt.claim.sub', '${PLAYER}', false), confirm_age(true, 'web')`);
+q(`insert into auth.users (id, email) values ('${OWNER}', 'owner@e2e.test') on conflict do nothing`);
+const ONB = q("select (to_regproc('club_onboarding_state') is not null)::text") === "true";   // draft 0153 applied
 const club = () => q(`select coalesce((select active::text || '|' || coalesce(town_id::text, '') || '|' || coalesce(lat::text, '') || '|' || coalesce(contact_phone, '') || '|' || open_time || '|' || close_time from clubs where slug = '${SLUG}'), 'none')`);
 const CID = () => q(`select id from clubs where slug = '${SLUG}'`);
 let current = null;
@@ -63,9 +66,15 @@ try {
   // the database's own refusal, as the signed-in admin (rolled back whatever happens)
   let refused = false;
   try { q(`begin; set local role authenticated; set local request.jwt.claim.sub = '${ADMIN}'; update clubs set active = true where slug = '${SLUG}'; rollback;`); }
-  catch (e) { refused = /club_not_ready/.test(String(e)); }
-  check(club().startsWith("false|") && (await pub.isDisabled()) && refused,
-    "O1 created hidden; Publish is disabled until the checklist is complete, and the database refuses publishing too", club());
+  catch (e) { refused = /club_not_ready|club_not_approved/.test(String(e)); }
+  if (ONB) {
+    // 0153: no Publish control at all until MatchSlot approved the club; the state is shown in words
+    check(club().startsWith("false|") && (await pub.count()) === 0 && refused && (await page.getByText("Draft: setup not started").count()) === 1,
+      "O1 created hidden (0153: Draft, no Publish control before approval), and the database refuses publishing too", club());
+  } else {
+    check(club().startsWith("false|") && (await pub.isDisabled()) && refused,
+      "O1 created hidden; Publish is disabled until the checklist is complete, and the database refuses publishing too", club());
+  }
 
   // ---- O2 hours --------------------------------------------------------------------------------------------------
   const hours = section("Hours and booking rules");
@@ -118,6 +127,23 @@ try {
 
   // ---- O8 publish ----------------------------------------------------------------------------------------------------
   await page.reload(settled);
+  if (ONB) {
+    // 0153: MatchSlot assigns the first owner (by email, with a reason), approves (reason), then publishes
+    const onb = page.locator("section[aria-labelledby=onboarding]");
+    await onb.getByLabel("Owner's account email").fill("owner@e2e.test");
+    await onb.getByLabel(/How you confirmed the owner/).fill("met the owner in person (rehearsal)");
+    await onb.getByRole("button", { name: "Assign first owner" }).click();
+    // wait for the server's answer (the panel refreshes to the new state, or shows the refusal), not a fixed delay
+    await page.getByText("Ready for MatchSlot's review").or(onb.getByRole("alert")).first().waitFor({ timeout: 20000 }).catch(() => {});
+    const said = await onb.getByRole("alert").allInnerTexts().catch(() => []);
+    check(q(`select count(*) from club_staff where club_id = '${CID()}' and profile_id = '${OWNER}' and role = 'owner'`) === "1"
+      && (await page.getByText("Ready for MatchSlot's review").count()) === 1, "O7b 0153: the first owner assigned from the onboarding panel; Ready for MatchSlot's review",
+      `${q(`select coalesce(string_agg(profile_id || ':' || role, ','), 'none') from club_staff where club_id = '${CID()}'`)}; owner account ${q(`select count(*) from profiles where id = '${OWNER}'`)}; ${said.join(" | ")}`);
+    await page.locator("section[aria-labelledby=onboarding]").getByLabel(/Why MatchSlot approves/).fill("pilot agreement signed (rehearsal)");
+    await page.locator("section[aria-labelledby=onboarding]").getByRole("button", { name: "Approve this club" }).click();
+    await page.getByText("Approved, not yet published").first().waitFor({ timeout: 20000 }).catch(() => {});
+    check(q(`select approval_reason from clubs where id = '${CID()}'`) === "pilot agreement signed (rehearsal)", "O7c 0153: approved with the written reason");
+  }
   const missing = q(`select coalesce(string_agg(item || ': ' || coalesce(detail, ''), '; '), '') from club_readiness_rows('${CID()}') where not ok`);
   await page.getByRole("button", { name: "Publish to players" }).click(); await saved();
   check(missing === "" && club().startsWith("true|"), "O8 the checklist is complete and Publish makes the club visible", missing || club());

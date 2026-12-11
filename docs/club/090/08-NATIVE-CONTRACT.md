@@ -27,7 +27,7 @@ database disagree. Nothing here is applied anywhere; drafts 0140–0143 wait for
 - **Concurrency.** Two desks never both succeed on one court and time (exclusion constraint); booking, move, block and
   change of hours serialize per club (WS4 H1); a change of a member's access waits for their running writes.
 
-Operations: 58 (59 signatures).
+Operations: 74 (75 signatures).
 
 ## Identity and access
 
@@ -139,6 +139,32 @@ Operations: 58 (59 signatures).
 - **Errors:** `forbidden`
 - **Paging:** Keyset: p_before = the 'at' of the last row shown; p_limit default 50.
 
+## Player: reschedule proposals (draft 0149)
+
+### `my_reschedule_proposals`
+
+- **Arguments:** `(none)`
+- **Answer:** `TABLE(proposal_id uuid, booking_id uuid, club_name text, status text, from_court text, from_start timestamp with time zone, from_end timestamp with time zone, to_court text, to_start timestamp with time zone, to_end timestamp with time zone, price numeric, current_price numeric, expires_at timestamp with time zone, failure text)`
+- **Kind:** read (stable); min rank: signed in; executable by authenticated: yes; anon: no
+- **Errors:** `not_authenticated`
+- **Note:** The player's own proposals: open ones and those decided in the last 7 days; an open one past its time shows expired.
+
+### `accept_reschedule`
+
+- **Arguments:** `p_proposal uuid`
+- **Answer:** `jsonb`
+- **Kind:** write (volatile); min rank: signed in; executable by authenticated: yes; anon: no
+- **Errors:** `not_authenticated`, `not_found`
+- **Idempotency:** Accepting again answers the first outcome (replayed).
+- **Note:** Answers {status: accepted|failed|expired, reason}: failures (slot_taken, price_changed, booking_changed, not_confirmed, paid_length_change, collected_exceeds_new_price, hours) are recorded and leave the booking as it was; only not_authenticated/not_found raise.
+
+### `decline_reschedule`
+
+- **Arguments:** `p_proposal uuid`
+- **Answer:** `text`
+- **Kind:** write (volatile); min rank: signed in; executable by authenticated: yes; anon: no
+- **Errors:** `not_authenticated`, `not_found`
+
 ## Overview and reports
 
 ### `club_overview`
@@ -179,12 +205,22 @@ Operations: 58 (59 signatures).
 
 ### `club_customers`
 
-- **Arguments:** `p_club uuid, p_search text DEFAULT NULL::text, p_limit integer DEFAULT 50`
-- **Answer:** `TABLE(customer_key text, kind text, name text, phone text, bookings integer, upcoming integer, cancelled integer, no_shows integer, last_visit timestamp with time zone, next_visit timestamp with time zone, booked_min numeric)`
+- **Arguments:** `p_club uuid, p_search text DEFAULT NULL::text, p_limit integer DEFAULT 50, p_offset integer DEFAULT 0`
+- **Answer:** `TABLE(customer_key text, kind text, name text, phone text, bookings integer, upcoming integer, cancelled integer, no_shows integer, last_visit timestamp with time zone, next_visit timestamp with time zone, booked_min numeric, total_matches bigint)`
 - **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `forbidden`, `not_authenticated`
-- **Paging:** p_limit default 50 (no offset: refine the search).
-- **Note:** Only people who booked at this club.
+- **Errors:** `bad_offset`, `forbidden`, `not_authenticated`
+- **Paging:** p_limit default 50 (max 200), p_offset default 0; total_matches = all matches before paging (draft 0151). Stable order: latest booking first, then customer_key.
+- **Note:** Only people who booked at this club. Phone search (draft 0151): Arabic-Indic digits, +961, 00961, the leading 0 and punctuation are understood; a phone-only text with fewer than 3 digits that matter matches nobody. Walk-ins are grouped by name + phone digits; nothing is merged automatically (D-CU1).
+
+### `club_customer_bookings`
+
+- **Arguments:** `p_club uuid, p_customer text, p_limit integer DEFAULT 30, p_offset integer DEFAULT 0`
+- **Answer:** `TABLE(booking_id uuid, court text, start_at timestamp with time zone, end_at timestamp with time zone, status text, source text, attendance text, price_cents bigint, paid_cents bigint, outstanding_cents bigint, refund_due_cents bigint, upcoming boolean, total_matches bigint)`
+- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `bad_customer`, `bad_offset`, `forbidden`, `not_authenticated`
+- **Paging:** p_limit default 30 (max 100), p_offset; total_matches. Upcoming first (soonest), then past (latest first).
+- **Money:** Integer cents from booking_money (the figures the desk's money day shows).
+- **Note:** p_customer is a customer_key from club_customers. A key with no booking at this club returns nothing; a malformed key: bad_customer.
 
 ### `club_setup_preview`
 
@@ -245,6 +281,24 @@ Operations: 58 (59 signatures).
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `bad_input`, `not_authenticated`
 
+### `club_booking_ledger`
+
+- **Arguments:** `p_booking uuid, p_limit integer DEFAULT 50, p_offset integer DEFAULT 0`
+- **Answer:** `TABLE(entry_id bigint, booking_id uuid, kind text, method text, amount_cents bigint, recorded_at timestamp with time zone, actor_is_me boolean, actor_name text, reason text, reverses_entry bigint, reversed_by_entry bigint, session_id uuid, session_open boolean, entry_rev integer, ledger_rev integer, can_void boolean, total_matches bigint)`
+- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `bad_offset`, `not_authenticated`, `not_found`
+- **Paging:** p_limit default 50 (max 200), p_offset; newest first; total_matches.
+- **Money:** Integer cents, signed as stored (a void is negative). ledger_rev = the booking's revision for record_reception_payment's p_seen_ledger_rev; entry_rev = the revision just after that entry.
+- **Note:** Draft 0152. not_found for a booking outside the caller's club (no existence hint). actor_name and reason: managers and owners always; a receptionist only on her own entries (otherwise null = 'another staff member'). can_void is a hint; void_reception_payment decides. reverses_entry / reversed_by_entry link a void and its payment.
+
+### `club_booking_attendance`
+
+- **Arguments:** `p_booking uuid`
+- **Answer:** `TABLE(kind text, at timestamp with time zone, actor_is_me boolean, actor_name text, late_minutes integer, current boolean)`
+- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `not_authenticated`, `not_found`
+- **Note:** Draft 0152. Current arrival / no-show (current = true) plus every late-arrival audit row (0146), oldest first. The actor is the server's (arrived_by, no_show_by, by_profile), never caller-supplied; '(closed account)' when the account has no name. late_minutes from the booking's start. not_found outside the caller's club.
+
 ### `club_courts_free_now`
 
 - **Arguments:** `p_club uuid`
@@ -272,7 +326,7 @@ Operations: 58 (59 signatures).
 - **Answer:** `TABLE(booking_id uuid, court_id uuid, court_name text, start_at timestamp with time zone, end_at timestamp with time zone, status text, source text, name text, phone text, upcoming boolean, total_matches bigint)`
 - **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `bad_offset`, `bad_range`, `forbidden`, `not_authenticated`, `search_too_short`
-- **Paging:** Offset paging: p_limit default 30, p_offset default 0; ask for limit+1 to know whether there is more.
+- **Paging:** Offset paging: p_limit default 30, p_offset default 0; total_matches. Phones as in club_customers (draft 0151).
 - **Time:** p_from/p_to are club-local dates (optional).
 
 ### `club_day_slots`
@@ -406,6 +460,51 @@ Operations: 58 (59 signatures).
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `forbidden`, `not_authenticated`, `not_found`, `not_no_show`, `too_late_to_undo`
 
+### `register_late_arrival`
+
+- **Arguments:** `p_booking uuid, p_request uuid`
+- **Answer:** `jsonb`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `money_would_change`, `not_authenticated`, `not_confirmed`, `not_found`, `not_today`, `request_conflict`, `request_required`
+- **Idempotency:** Idempotent by p_request; a booking already arrived answers its arrival (replayed=true).
+- **Time:** Any time of the booking's own club-local day (not_today otherwise); the time recorded is the registration's, never typed.
+- **Money:** Never moves money: refused money_would_change (nothing kept) if any booking_money figure would differ; a same-day no-show is reversed in the same transaction.
+
+### `shorten_booking`
+
+- **Arguments:** `p_booking uuid, p_start timestamp with time zone, p_end timestamp with time zone, p_expected_price numeric, p_seen_start timestamp with time zone, p_seen_end timestamp with time zone, p_request uuid`
+- **Answer:** `jsonb`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `bad_duration`, `bad_range`, `booking_changed_elsewhere`, `booking_ended`, `club_not_found`, `collected_exceeds_new_price`, `court_not_found`, `forbidden`, `not_a_court_booking`, `not_authenticated`, `not_confirmed`, `not_found`, `not_on_grid`, `not_shorter`, `outside_booking`, `outside_opening_hours`, `paid_length_change`, `price_changed`, `request_conflict`, `request_required`, `start_in_past`
+- **Idempotency:** Idempotent by p_request; another change under the same id: request_conflict.
+- **Money:** Price as a move of that length (p_expected_price from quote_move). If money collected exceeds the new price: collected_exceeds_new_price, nothing changes (D-SH1: no automatic refund).
+- **Note:** New times inside the old ones (later start, earlier end, or both); a started booking keeps its start. Pass the times the screen showed (stale: booking_changed_elsewhere).
+
+### `propose_reschedule`
+
+- **Arguments:** `p_booking uuid, p_court uuid, p_start timestamp with time zone, p_end timestamp with time zone, p_expected_price numeric, p_seen_court uuid, p_seen_start timestamp with time zone, p_seen_end timestamp with time zone, p_valid_minutes integer, p_request uuid`
+- **Answer:** `uuid`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `bad_duration`, `bad_validity`, `booking_changed_elsewhere`, `booking_started`, `club_not_found`, `collected_exceeds_new_price`, `court_not_found`, `forbidden`, `move_into_past`, `not_a_change`, `not_authenticated`, `not_confirmed`, `not_on_grid`, `not_player_booking`, `outside_opening_hours`, `paid_length_change`, `price_changed`, `proposal_open`, `request_conflict`, `request_required`
+- **Idempotency:** Idempotent by p_request.
+- **Time:** Open until the earliest of p_valid_minutes (default 24 h, 10 min to 72 h), the booking's start and the proposed start.
+- **Money:** Priced as a desk move (p_expected_price from quote_move); collected money above the new price: collected_exceeds_new_price.
+- **Note:** Reserves nothing. Player bookings only (not_player_booking for walk-ins); one open proposal per booking (proposal_open).
+
+### `withdraw_reschedule`
+
+- **Arguments:** `p_proposal uuid`
+- **Answer:** `text`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `not_authenticated`
+
+### `desk_reschedule_proposals`
+
+- **Arguments:** `p_club uuid`
+- **Answer:** `TABLE(proposal_id uuid, booking_id uuid, status text, to_court uuid, to_start timestamp with time zone, to_end timestamp with time zone, price numeric, proposed_by_name text, proposed_at timestamp with time zone, expires_at timestamp with time zone, decided_at timestamp with time zone, failure text)`
+- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`
+
 ## Court time
 
 ### `staff_block`
@@ -440,6 +539,34 @@ Operations: 58 (59 signatures).
 - **Errors:** `bad_hours`, `bookings_outside_new_hours`, `date_in_past`, `date_too_far`, `forbidden`, `hours_dry_run`, `hours_overlap`, `not_authenticated`, `too_many`
 - **Idempotency:** Idempotent in effect (the same schedule again changes nothing).
 - **Note:** p_dry_run=true lists the bookings the change would leave outside the hours; a real call must pass p_ack_bookings = that count or it is refused (bookings_outside_new_hours). Bookings are never changed. A change waits for in-flight bookings and moves, and they for it (WS4 H1, hours_races.sh).
+
+## Booking notes (draft 0145)
+
+### `add_booking_note`
+
+- **Arguments:** `p_booking uuid, p_body text, p_request uuid`
+- **Answer:** `bigint`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `not_authenticated`, `note_empty`, `note_too_long`, `request_conflict`, `request_required`, `too_many_notes`
+- **Idempotency:** Idempotent by p_request: the same request again returns the first note's id; another booking, author or length under it: request_conflict.
+- **Note:** Desk-only: never returned by any player-facing call. 1 to 500 characters after trimming; at most 50 live notes per booking.
+
+### `booking_notes_list`
+
+- **Arguments:** `p_booking uuid`
+- **Answer:** `TABLE(note_id bigint, body text, created_at timestamp with time zone, created_by_name text, mine boolean, withdrawn_at timestamp with time zone, withdrawn_by_name text, purged boolean, can_withdraw boolean)`
+- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `not_authenticated`
+- **Note:** Oldest first; withdrawn or purged notes come without their text (body null) but with who and when.
+
+### `withdraw_booking_note`
+
+- **Arguments:** `p_note bigint`
+- **Answer:** `void`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `not_authenticated`, `too_late_ask_owner`
+- **Idempotency:** Idempotent: withdrawing a withdrawn note does nothing.
+- **Time:** Its author within 24 h (database clock); an owner at any time: too_late_ask_owner otherwise.
 
 ## Money
 
@@ -502,3 +629,20 @@ Operations: 58 (59 signatures).
 - **Errors:** `bad_range`, `forbidden`, `not_authenticated`
 - **Time:** p_day is the club's local date.
 - **Money:** Integer cents.
+
+### `club_staff_close`
+
+- **Arguments:** `p_club uuid, p_day date`
+- **Answer:** `TABLE(profile_id uuid, name text, role text, current_member boolean, cash_cents bigint, card_cents bigint, voids_cents bigint, refunds_cents bigint, refunds_cash_cents bigint, waivers_cents bigint, adjustments_cents bigint, entries integer, drawers integer, drawers_open integer, float_cents bigint, expected_cents bigint, counted_cents bigint, difference_cents bigint, difference_notes text)`
+- **Kind:** read (stable); min rank: signed in; executable by authenticated: yes; anon: no
+- **Errors:** `bad_range`, `forbidden`, `not_authenticated`
+- **Time:** p_day is the club's local date; an owner any of the last 93 days, a manager the D-M1 window, a receptionist their own row today.
+- **Money:** Integer cents; the rows add up to club_period_report for that day (club_staff_close_check).
+
+### `club_staff_close_check`
+
+- **Arguments:** `p_club uuid, p_day date`
+- **Answer:** `jsonb`
+- **Kind:** read (stable); min rank: —; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`
+- **Note:** reconciled=true only when cash, card, refunds, waivers and adjustments of the staff rows equal the club's report.

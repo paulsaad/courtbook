@@ -1,3 +1,4 @@
+import { phoneMatches } from "@/lib/club/phone";
 import Link from "next/link";
 import PortalShell, { Card, Empty, Problem } from "@/components/club/PortalShell";
 import { findSearchable } from "@/lib/club/findQuery";
@@ -50,7 +51,7 @@ export default async function BookingsPage({ params, searchParams }: { params: P
   ];
   if (status) rows = rows.filter((r) => r.status === status);
   if (sp.court && courts.has(sp.court)) rows = rows.filter((r) => r.court === courts.get(sp.court!));
-  if (q) rows = rows.filter((r) => r.who.toLowerCase().includes(q) || (r.phone ?? "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || "\u0000"));
+  if (q) rows = rows.filter((r) => r.who.toLowerCase().includes(q) || phoneMatches(r.phone, q));
   rows.sort((a, b) => a.start.localeCompare(b.start) || a.court.localeCompare(b.court));
   const link = (o: Record<string, string | number | null>) => `/staff/${slug}/bookings?${new URLSearchParams(Object.entries({ date: from, days, status: status || null, court: sp.court ?? null, q: q || null, ...o }).filter(([, v]) => v !== null && v !== "").map(([k, v]) => [k, String(v)]))}`;
   const counts = { all: desk.length + canc.length, confirmed: desk.filter((b) => b.status === "confirmed").length };

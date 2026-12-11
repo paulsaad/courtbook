@@ -25,16 +25,18 @@ OPS = {
                             "confirm_club_invitation", "revoke_club_invitation", "club_set_role", "club_remove_member",
                             "request_ownership_transfer", "accept_ownership_transfer", "approve_ownership_transfer",
                             "cancel_ownership_transfer", "club_access_log_list"],
+    "Player: reschedule proposals (draft 0149)": ["my_reschedule_proposals", "accept_reschedule", "decline_reschedule"],
     "Overview and reports": ["club_overview", "club_usage_report", "club_period_report", "club_period_totals", "club_customers",
+                             "club_customer_bookings",
                              "club_setup_preview"],
     "Calendar reads": ["desk_bookings", "desk_cancelled_bookings", "desk_occupancy", "desk_booking", "desk_marks", "desk_day_version",
-                       "desk_payment_states", "club_courts_free_now", "club_recent_guests", "club_booking_contacts", "club_find_bookings",
+                       "desk_payment_states", "club_booking_ledger", "club_booking_attendance", "club_courts_free_now", "club_recent_guests", "club_booking_contacts", "club_find_bookings",
                        "club_day_slots", "club_hours_on", "club_hours_week", "club_date_exceptions", "club_bookings_outside_hours_list"],
-    "Booking lifecycle (desk)": ["staff_book_req", "desk_request_outcome", "desk_withdraw_request", "staff_book", "quote_move",
-                                 "move_booking_priced", "club_cancel_booking", "mark_arrived", "undo_arrived", "mark_no_show", "undo_no_show"],
+    "Booking lifecycle (desk)": ["staff_book_req", "desk_request_outcome", "desk_withdraw_request", "staff_book", "quote_move", "move_booking_priced", "club_cancel_booking", "mark_arrived", "undo_arrived", "mark_no_show", "undo_no_show", "register_late_arrival", "shorten_booking", "propose_reschedule", "withdraw_reschedule", "desk_reschedule_proposals"],
     "Court time": ["staff_block", "staff_block_series", "staff_end_block_series", "club_set_hours"],
+    "Booking notes (draft 0145)": ["add_booking_note", "booking_notes_list", "withdraw_booking_note"],
     "Money": ["my_cash_session", "open_cash_session", "close_cash_session", "record_reception_payment", "void_reception_payment",
-              "owner_money_entry", "club_money_day"],
+              "owner_money_entry", "club_money_day", "club_staff_close", "club_staff_close_check"],
 }
 
 # what the database cannot say. Keys: idem (idempotency), page (paging/limits), time (clock and dates), money, note.
@@ -52,9 +54,17 @@ NOTES = {
     "club_usage_report": {"page": "Range at most 93 days (range_too_long).", "time": "Club-local dates, inclusive."},
     "club_period_report": {"time": "Club-local dates, inclusive; one row per day.", "money": "Integer cents."},
     "club_period_totals": {"time": "Club-local dates, inclusive.", "money": "Integer cents."},
-    "club_customers": {"page": "p_limit default 50 (no offset: refine the search).", "note": "Only people who booked at this club."},
+    "club_customers": {"page": "p_limit default 50 (max 200), p_offset default 0; total_matches = all matches before paging (draft 0151). Stable order: latest booking first, then customer_key.",
+                       "note": "Only people who booked at this club. Phone search (draft 0151): Arabic-Indic digits, +961, 00961, the leading 0 and punctuation are understood; a phone-only text with fewer than 3 digits that matter matches nobody. Walk-ins are grouped by name + phone digits; nothing is merged automatically (D-CU1)."},
+    "club_customer_bookings": {"page": "p_limit default 30 (max 100), p_offset; total_matches. Upcoming first (soonest), then past (latest first).",
+                               "money": "Integer cents from booking_money (the figures the desk's money day shows).",
+                               "note": "p_customer is a customer_key from club_customers. A key with no booking at this club returns nothing; a malformed key: bad_customer."},
+    "club_booking_ledger": {"page": "p_limit default 50 (max 200), p_offset; newest first; total_matches.",
+                            "money": "Integer cents, signed as stored (a void is negative). ledger_rev = the booking's revision for record_reception_payment's p_seen_ledger_rev; entry_rev = the revision just after that entry.",
+                            "note": "Draft 0152. not_found for a booking outside the caller's club (no existence hint). actor_name and reason: managers and owners always; a receptionist only on her own entries (otherwise null = 'another staff member'). can_void is a hint; void_reception_payment decides. reverses_entry / reversed_by_entry link a void and its payment."},
+    "club_booking_attendance": {"note": "Draft 0152. Current arrival / no-show (current = true) plus every late-arrival audit row (0146), oldest first. The actor is the server's (arrived_by, no_show_by, by_profile), never caller-supplied; '(closed account)' when the account has no name. late_minutes from the booking's start. not_found outside the caller's club."},
     "desk_day_version": {"note": "Live fingerprint of everything the desk shows for the range: poll it (e.g. every 5–10 s) and re-read only when it changes."},
-    "club_find_bookings": {"page": "Offset paging: p_limit default 30, p_offset default 0; ask for limit+1 to know whether there is more.", "time": "p_from/p_to are club-local dates (optional)."},
+    "club_find_bookings": {"page": "Offset paging: p_limit default 30, p_offset default 0; total_matches. Phones as in club_customers (draft 0151).", "time": "p_from/p_to are club-local dates (optional)."},
     "club_hours_on": {"page": "At most 62 days per call (range_too_long).", "time": "Minutes after the club's local midnight; close 1440 = 24:00."},
     "club_set_hours": {"idem": "Idempotent in effect (the same schedule again changes nothing).", "note": "p_dry_run=true lists the bookings the change would leave outside the hours; a real call must pass p_ack_bookings = that count or it is refused (bookings_outside_new_hours). Bookings are never changed. A change waits for in-flight bookings and moves, and they for it (WS4 H1, hours_races.sh)."},
     "staff_block_series": {"idem": "Not idempotent: a second identical call is refused (the first series is in the way: series_conflicts).", "note": "p_dry_run=true lists every occurrence and what is in the way; otherwise all or nothing."},
@@ -65,6 +75,25 @@ NOTES = {
     "move_booking_priced": {"note": "Pass what the desk's screen showed (seen court/start/end) and the price quote_move gave; refused booking_changed_elsewhere / price_changed if either moved meanwhile."},
     "mark_arrived": {"idem": "Idempotent: a second call returns the first arrival time.", "time": "Only on the booking's own club-local day (not_today)."},
     "mark_no_show": {"time": "Undo window: app setting club090.no_show_undo_hours (proposed 24 h, decision D-N1)."},
+    "add_booking_note": {"idem": "Idempotent by p_request: the same request again returns the first note's id; another booking, author or length under it: request_conflict.",
+                         "note": "Desk-only: never returned by any player-facing call. 1 to 500 characters after trimming; at most 50 live notes per booking."},
+    "booking_notes_list": {"note": "Oldest first; withdrawn or purged notes come without their text (body null) but with who and when."},
+    "withdraw_booking_note": {"idem": "Idempotent: withdrawing a withdrawn note does nothing.", "time": "Its author within 24 h (database clock); an owner at any time: too_late_ask_owner otherwise."},
+    "register_late_arrival": {"idem": "Idempotent by p_request; a booking already arrived answers its arrival (replayed=true).",
+                              "time": "Any time of the booking's own club-local day (not_today otherwise); the time recorded is the registration's, never typed.",
+                              "money": "Never moves money: refused money_would_change (nothing kept) if any booking_money figure would differ; a same-day no-show is reversed in the same transaction."},
+    "club_staff_close": {"time": "p_day is the club's local date; an owner any of the last 93 days, a manager the D-M1 window, a receptionist their own row today.",
+                         "money": "Integer cents; the rows add up to club_period_report for that day (club_staff_close_check)."},
+    "club_staff_close_check": {"note": "reconciled=true only when cash, card, refunds, waivers and adjustments of the staff rows equal the club's report."},
+    "shorten_booking": {"idem": "Idempotent by p_request; another change under the same id: request_conflict.",
+                        "money": "Price as a move of that length (p_expected_price from quote_move). If money collected exceeds the new price: collected_exceeds_new_price, nothing changes (D-SH1: no automatic refund).",
+                        "note": "New times inside the old ones (later start, earlier end, or both); a started booking keeps its start. Pass the times the screen showed (stale: booking_changed_elsewhere)."},
+    "propose_reschedule": {"idem": "Idempotent by p_request.", "time": "Open until the earliest of p_valid_minutes (default 24 h, 10 min to 72 h), the booking's start and the proposed start.",
+                           "money": "Priced as a desk move (p_expected_price from quote_move); collected money above the new price: collected_exceeds_new_price.",
+                           "note": "Reserves nothing. Player bookings only (not_player_booking for walk-ins); one open proposal per booking (proposal_open)."},
+    "accept_reschedule": {"idem": "Accepting again answers the first outcome (replayed).",
+                          "note": "Answers {status: accepted|failed|expired, reason}: failures (slot_taken, price_changed, booking_changed, not_confirmed, paid_length_change, collected_exceeds_new_price, hours) are recorded and leave the booking as it was; only not_authenticated/not_found raise."},
+    "my_reschedule_proposals": {"note": "The player's own proposals: open ones and those decided in the last 7 days; an open one past its time shows expired."},
     "record_reception_payment": {"idem": "Idempotent by p_request (with the same booking, amount and method): the first answer, replayed=true. Another amount or method under the same id: request_conflict.",
                                  "money": "Integer cents. p_seen_outstanding_cents and p_seen_ledger_rev are what the desk's screen showed; refused if the booking's money moved meanwhile.", "note": "Cash needs the caller's open drawer (no_open_session); card never names a drawer."},
     "void_reception_payment": {"idem": "Idempotent by p_request: the same void again returns the original void.", "time": "Within 24 h and while its drawer is open; later: too_late_ask_owner / session_closed_ask_owner."},
@@ -87,7 +116,7 @@ def fetch():
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
        where p.proname = any(array{names!r}::text[])) x"""))
     helpers = json.loads(psql("""select coalesce(json_object_agg(p.proname, pg_get_functiondef(p.oid)), '{}') from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
-       where p.proname in ('require_club_rank', 'club_can', 'assert_valid_court_slot', 'slot_hours_verdict', 'assert_valid_block', 'assert_club_editor', 'lock_courts')"""))
+       where p.proname in ('require_club_rank', 'club_can', 'require_club_member_rank', 'club_member_can', 'assert_valid_court_slot', 'slot_hours_verdict', 'assert_valid_block', 'assert_club_editor', 'lock_courts')"""))
     return names, rows, helpers
 
 CODE = re.compile(r"raise\s+exception\s+'([a-z][a-z0-9_]*)'", re.I)
@@ -118,7 +147,7 @@ RANK = {   # gates decided in the body with club_rank(): read from the drafts, s
 }
 def rank(body, name=None):
     if name in RANK: return RANK[name]
-    m = re.findall(r"(?:require_club_rank|club_can|club_rank_at_least|club_rank_may_change)\s*\([^,()]+(?:\([^()]*\))?[^,()]*,\s*(\d)\s*\)", body)
+    m = re.findall(r"(?:require_club_rank|club_can|club_rank_at_least|club_rank_may_change|require_club_member_rank|club_member_can)\s*\([^,()]+(?:\([^()]*\))?[^,()]*,\s*(\d)\s*\)", body)
     if m: return {"1": "receptionist", "2": "manager", "3": "owner"}[min(m)] + "+"
     if re.search(r"\bis_staff_of\s*\(|\bassert_club_editor\s*\(", body): return "club staff"
     if re.search(r"\bauth\.uid\(\)", body): return "signed in"
