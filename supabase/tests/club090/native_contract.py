@@ -174,7 +174,7 @@ def render(names, rows, helpers):
          "  `outside_opening_hours`, `not_on_grid`). A club the caller is not a member of answers `forbidden`, exactly as a rank too",
          "  low: the app must not tell \"not yours\" from \"not allowed\". Anything else (a constraint, a timeout) is a generic failure.",
          "- **Ranks.** receptionist 1 < manager 2 < owner 3; *min rank* is read from the function body. A platform admin passes",
-         "  club READ gates; under decision D-A1 (decided 11 Dec: read-only) it passes no change gate and never a money one.",
+         "  club READ gates; under decision D-A1 (decided 11 Dec: read-only) it passes no change gate of an approved club and never a money one.",
          "- **Time.** `timestamptz` travels as UTC ISO-8601. Days (`p_day`, `p_from`, `p_to`, `on_date`) are the CLUB's local date",
          "  (`clubs.timezone`, `Asia/Beirut` for every pilot club); minutes (`*_min`) are after the club's local midnight. Show",
          "  times in the club's time zone, never the phone's. Every time decision (today, windows, undo limits) uses the database",
