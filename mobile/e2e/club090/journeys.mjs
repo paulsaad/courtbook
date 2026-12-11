@@ -61,7 +61,12 @@ ok("R2 usage: reception forbidden", errOf(await reception.usage(CEDARS, today, t
 ok("R3 usage 94 days: range_too_long", errOf(await manager.usage(CEDARS, addDay(today, -93), today)).includes("range_too_long"));
 const p7 = await owner.period(CEDARS, addDay(today, -6), today);
 ok("R4 period 7 days (owner): 7 rows with the R3 columns", p7.kind === "ok" && p7.value.length === 7 && ["reserved_future_cents", "earned_cents", "cash_received_cents", "outstanding_cents", "waived_cents"].every((k) => k in p7.value[0]), errOf(p7));
-ok("R5 period 7 days (manager): forbidden (D-M1 window)", errOf(await manager.period(CEDARS, addDay(today, -6), today)).includes("forbidden"));
+// D-M1 (Paul, 11 Dec; Main #435): managers read the last 93 club days (today − 92 … today), the app's lib/desk/moneyWindow.ts
+{ const m7 = await manager.period(CEDARS, addDay(today, -6), today);
+  ok("R5 period 7 days (manager): allowed inside the 93-day window (D-M1), 7 rows", m7.kind === "ok" && m7.value.length === 7, errOf(m7)); }
+{ const m93 = await manager.period(CEDARS, addDay(today, -92), addDay(today, -86));
+  ok("R5b manager: the oldest days of the window (today − 92 …) are allowed", m93.kind === "ok", errOf(m93)); }
+ok("R5c manager: a period starting 93 days back (outside the window) → forbidden", errOf(await manager.period(CEDARS, addDay(today, -93), addDay(today, -87))).includes("forbidden"));
 // R13 period totals are the server's (club_period_totals) and equal the sum of the same days' rows
 {
   const tot = await owner.periodTotals(CEDARS, addDay(today, -6), today);
@@ -69,7 +74,9 @@ ok("R5 period 7 days (manager): forbidden (D-M1 window)", errOf(await manager.pe
   const sumCol = (k) => rowsP.kind === "ok" ? rowsP.value.reduce((n, r) => n + Number(r[k]), 0) : NaN;
   ok("R13 club_period_totals: 7 days, each column = the days' sum (computed here only to check the server)", tot.kind === "ok" && tot.value && tot.value.days === 7 &&
     ["earned_cents", "cash_received_cents", "card_received_cents", "outstanding_cents", "reserved_future_cents"].every((k) => Number(tot.value[k]) === sumCol(k)), tot);
-  ok("R14 club_period_totals: manager beyond the window → forbidden", errOf(await manager.periodTotals(CEDARS, addDay(today, -6), today)).includes("forbidden"));
+  ok("R14 club_period_totals: manager beyond the 93-day window → forbidden", errOf(await manager.periodTotals(CEDARS, addDay(today, -100), addDay(today, -94))).includes("forbidden"));
+  const mt = await manager.periodTotals(CEDARS, addDay(today, -6), today);
+  ok("R14b club_period_totals: manager inside the window → the same totals as the owner's", mt.kind === "ok" && tot.kind === "ok" && JSON.stringify(mt.value) === JSON.stringify(tot.value), mt);
 }
 
 // R9–R11 (review 10 Dec): the court and sport filters against values computed independently from the tables
