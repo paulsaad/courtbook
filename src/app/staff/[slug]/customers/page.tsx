@@ -1,16 +1,31 @@
 import PortalShell, { Card, Empty, Problem } from "@/components/club/PortalShell";
-import { hours, portalContext } from "@/lib/club/portal";
+import Link from "next/link";
+import { hours, money, portalContext } from "@/lib/club/portal";
 import { bookingDate, prettyDate } from "@/lib/time";
 
 type Customer = { customer_key: string; kind: "player" | "walk_in"; name: string | null; phone: string | null; bookings: number; upcoming: number;
-  cancelled: number; no_shows: number; last_visit: string | null; next_visit: string | null; booked_min: number };
+  cancelled: number; no_shows: number; last_visit: string | null; next_visit: string | null; booked_min: number; total_matches?: number };
+type Visit = { booking_id: string; court: string; start_at: string; end_at: string; status: string; source: string; attendance: string;
+  price_cents: number | null; paid_cents: number | null; outstanding_cents: number | null; refund_due_cents: number | null; upcoming: boolean; total_matches: number };
+const PAGE = 50, VISITS = 30;
+const ATTENDANCE: Record<string, string> = { upcoming: "Upcoming", arrived: "Arrived", no_show: "No-show", cancelled: "Cancelled", not_recorded: "Not recorded" };
 
-export default async function CustomersPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ q?: string }> }) {
-  const { slug } = await params; const { q } = await searchParams;
+export default async function CustomersPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ q?: string; page?: string; c?: string; vp?: string }> }) {
+  const { slug } = await params; const { q, page: pageRaw, c, vp: vpRaw } = await searchParams;
   const { club, clubs, supabase } = await portalContext(slug);
   const search = (q ?? "").slice(0, 60);
-  const { data, error } = await supabase.rpc("club_customers", { p_club: club.club_id, p_search: search || null, p_limit: 100 });
+  const page = Math.min(Math.max(Number.parseInt(pageRaw ?? "1", 10) || 1, 1), 1000);
+  const vp = Math.min(Math.max(Number.parseInt(vpRaw ?? "1", 10) || 1, 1), 1000);
+  const { data, error } = await supabase.rpc("club_customers", { p_club: club.club_id, p_search: search || null, p_limit: PAGE, p_offset: (page - 1) * PAGE });
   const rows = (data ?? []) as Customer[];
+  const total = Number(rows[0]?.total_matches ?? rows.length);
+  const key = typeof c === "string" && /^(player|guest):/.test(c) ? c.slice(0, 200) : null;
+  const picked = key ? await supabase.rpc("club_customer_bookings", { p_club: club.club_id, p_customer: key, p_limit: VISITS, p_offset: (vp - 1) * VISITS }) : null;
+  const visits = (picked?.data ?? []) as Visit[];
+  const visitTotal = Number(visits[0]?.total_matches ?? 0);
+  const href = (o: Record<string, string | number | null>) => `/staff/${slug}/customers?${new URLSearchParams(Object.entries({ q: search || null, page: page > 1 ? page : null, c: key, ...o })
+    .filter(([, v]) => v !== null && v !== "").map(([k, v]) => [k, String(v)])).toString()}`;
+  const who = key ? rows.find((r) => r.customer_key === key) : undefined;
   const day = (t: string | null) => (t ? prettyDate(bookingDate(t, club.timezone)) : "-");
   return (
     <PortalShell club={club} clubs={clubs} active="customers" title="Customers" subtitle="People who booked at this club, in the app or at the desk">
@@ -19,6 +34,40 @@ export default async function CustomersPage({ params, searchParams }: { params: 
         <input id="q" name="q" defaultValue={search} placeholder="Name or phone" className="h-11 w-full max-w-md rounded-xl border border-grid bg-white px-3" />
         <button className="h-11 rounded-xl bg-turf px-4 text-sm font-semibold text-white">Search</button>
       </form>
+      {key && (
+        <Card>
+          <div className="mb-2 flex items-baseline justify-between gap-2">
+            <h2 className="font-semibold">{who?.name ?? "Customer"}{who?.phone ? <span className="ml-2 font-normal text-muted">{who.phone}</span> : null}</h2>
+            <Link href={href({ c: null, vp: null })} className="text-sm underline-offset-2 hover:underline">Close</Link>
+          </div>
+          {picked?.error ? <Problem what="this customer's bookings" /> : visits.length === 0 ? <p className="text-sm text-muted">No bookings at this club.</p> : (
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="This customer's bookings">
+              <table className="w-full min-w-[640px] text-sm">
+                <thead><tr className="border-b border-grid text-left text-muted"><th className="py-2 pr-3 font-medium">When</th><th className="pr-3 font-medium">Court</th><th className="pr-3 font-medium">Attendance</th><th className="pr-3 text-right font-medium">Price</th><th className="pr-3 text-right font-medium">Paid</th><th className="text-right font-medium">Still owed</th></tr></thead>
+                <tbody>
+                  {visits.map((v) => (
+                    <tr key={v.booking_id} className="border-b border-grid/60">
+                      <td className="py-2 pr-3">{day(v.start_at)}</td>
+                      <td className="pr-3">{v.court}</td>
+                      <td className="pr-3">{ATTENDANCE[v.attendance] ?? v.attendance}</td>
+                      <td className="pr-3 text-right tabular-nums">{money(v.price_cents)}</td>
+                      <td className="pr-3 text-right tabular-nums">{money(v.paid_cents)}</td>
+                      <td className={`text-right tabular-nums ${v.outstanding_cents ? "font-semibold text-sand-deep" : ""}`}>{money(v.outstanding_cents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {visitTotal > VISITS && (
+            <nav className="mt-2 flex items-center gap-3 text-sm" aria-label="This customer's bookings pages">
+              {vp > 1 && <Link href={href({ vp: vp - 1 })} className="underline-offset-2 hover:underline">Newer</Link>}
+              <span className="text-muted">{(vp - 1) * VISITS + 1}–{Math.min(vp * VISITS, visitTotal)} of {visitTotal}</span>
+              {vp * VISITS < visitTotal && <Link href={href({ vp: vp + 1 })} className="underline-offset-2 hover:underline">Older</Link>}
+            </nav>
+          )}
+        </Card>
+      )}
       {error ? <Problem what="the customers" /> : rows.length === 0 ? <Empty title={search ? "No customer matches" : "No customers yet"}>{search ? "Try part of the name, or at least 3 digits of the phone." : "Customers appear after their first booking."}</Empty> : (
         <Card>
           <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Customers table">
@@ -27,7 +76,7 @@ export default async function CustomersPage({ params, searchParams }: { params: 
               <tbody>
                 {rows.map((c) => (
                   <tr key={c.customer_key} className="border-b border-grid/60">
-                    <td className="py-2 pr-3"><span className="font-medium">{c.name ?? "Unnamed"}</span> <span className={`ml-1 rounded-full px-1.5 py-0.5 text-xs ${c.kind === "player" ? "bg-turf-soft text-turf" : "bg-sand-soft text-sand-deep"}`}>{c.kind === "player" ? "App" : "Walk-in"}</span></td>
+                    <td className="py-2 pr-3"><Link href={href({ c: c.customer_key, vp: null })} className="font-medium underline-offset-2 hover:underline">{c.name ?? "Unnamed"}</Link> <span className={`ml-1 rounded-full px-1.5 py-0.5 text-xs ${c.kind === "player" ? "bg-turf-soft text-turf" : "bg-sand-soft text-sand-deep"}`}>{c.kind === "player" ? "App" : "Walk-in"}</span></td>
                     <td className="pr-3 tabular-nums">{c.phone ? <a href={`tel:${c.phone.replace(/\s/g, "")}`} className="underline-offset-2 hover:underline">{c.phone}</a> : "-"}</td>
                     <td className="pr-3 text-right tabular-nums">{c.bookings}</td>
                     <td className="pr-3 text-right tabular-nums">{c.upcoming}</td>
@@ -41,7 +90,14 @@ export default async function CustomersPage({ params, searchParams }: { params: 
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-muted">Only this club&apos;s bookings are counted. Walk-ins are grouped by the name and phone the desk entered.</p>
+          {total > PAGE && (
+            <nav className="mt-2 flex items-center gap-3 text-sm" aria-label="Customer pages">
+              {page > 1 && <Link href={href({ page: page - 1, c: null })} className="underline-offset-2 hover:underline">Previous</Link>}
+              <span className="text-muted">{(page - 1) * PAGE + 1}–{Math.min(page * PAGE, total)} of {total}</span>
+              {page * PAGE < total && <Link href={href({ page: page + 1, c: null })} className="underline-offset-2 hover:underline">Next</Link>}
+            </nav>
+          )}
+          <p className="mt-2 text-xs text-muted">Only this club&apos;s bookings are counted. Walk-ins are grouped by the name and phone the desk entered; the same person typed two ways stays two entries.</p>
         </Card>
       )}
     </PortalShell>
