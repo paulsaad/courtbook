@@ -112,6 +112,13 @@ rc=$(EXTRA_VARS="project secret E2E_BUILD=1" run staging "" "" "$STG"); check "s
 rc=$(EXTRA_VARS="project plaintext APP_VARIANT=staging" run staging "" "" "$STG"); check "staging: its own APP_VARIANT accepted" "$rc" 0
 rc=$(EXTRA_VARS="project sensitive EXPO_PUBLIC_APPLE_DELETION=1" run staging "" "" "$STG"); check "staging: Apple switch allowed (for the approved RV-E1 test only)" "$rc" 0
 rc=$(EXTRA_VARS="project plaintext EXPO_PUBLIC_E2E_NOTE=x" run pilot "$LIVE" "" ""); check "pilot: another name with the same prefix is not refused" "$rc" 0
+# WS3 (10 Dec): one name both in the project and account-wide is ambiguous: refused, EAS unchanged; names only
+TWO=$'project plaintext EXPO_PUBLIC_SENTRY_DSN=https://a\naccount plaintext EXPO_PUBLIC_SENTRY_DSN=https://b'
+rc=$(EXTRA_VARS="$TWO" run staging "" "" "$STG"); check "staging: a variable set in the project AND account-wide is refused, EAS unchanged" "$rc/$(mutations)" "1/0"
+out=$( cd "$work" && PATH="$work/bin:$PATH" EAS_LOG=/dev/null GITHUB_ENV=/dev/null URL_development="$STG" STAGING_SUPABASE_URL="$STG" STAGING_ANON_KEY=k \
+  SENTRY_DSN=https://dsn.example/1 EXTRA_VARS="$TWO" bash "$here/eas-app-env.sh" staging 2>&1 )
+check "  ...naming it, never its values" "$(printf '%s' "$out" | grep -c 'EXPO_PUBLIC_SENTRY_DSN is set both in the project and account-wide')/$(printf '%s' "$out" | grep -c 'https://[ab]')" "1/0"
+rc=$(EXTRA_VARS="account plaintext SOME_ACCOUNT_ONLY=1" run staging "" "" "$STG"); check "staging: an account-only variable alone is not a conflict" "$rc" 0
 rc=$(RUN_APP_VARIANT=staging run pilot "$LIVE" "" ""); check "pilot: APP_VARIANT=staging in the run itself refused, EAS unchanged" "$rc/$(mutations)" "1/0"
 rc=$(RUN_E2E_BUILD=1 run live "" "$LIVE" ""); check "live: E2E_BUILD=1 in the run itself refused, EAS unchanged" "$rc/$(mutations)" "1/0"
 rc=$(LIST_FAILS=1 run pilot "$LIVE" "" ""); check "pilot: a listing that fails stops the run (fail closed), EAS unchanged" "$rc/$(mutations)" "1/0"
