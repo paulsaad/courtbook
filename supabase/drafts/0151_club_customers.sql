@@ -9,6 +9,8 @@
 -- (guest:<name>|<phone digits>). Nothing is ever merged automatically: the same name with two phones is two customers,
 -- the same phone under two names is two customers, and a walk-in who later makes an account stays a separate walk-in
 -- entry next to their new player entry (linking them is a product decision, D-CU1, not made here).
+-- A closed account (delete_account_data, 0086) leaves its bookings anonymised as app bookings with no player: they are
+-- not a customer any more and never appear here (their bookings stay in the calendar, money and reports).
 
 -- Digits of a phone number as people write them: Arabic-Indic (٠–٩) and Eastern Arabic-Indic (۰–۹) digits become 0–9;
 -- spaces, dashes, dots, brackets and '+' are dropped; then a leading international prefix 00 or +, the country code 961
@@ -61,7 +63,8 @@ begin
            coalesce(p.name, b.guest_name) as nm, coalesce(p.phone, b.guest_phone) as ph
       from bookings b left join profiles p on p.id = b.player_id
      where b.club_id = p_club and b.status in ('confirmed', 'no_show', 'cancelled')
-       and (b.player_id is not null or b.guest_name is not null)),
+       and (b.player_id is not null or b.guest_name is not null)
+       and not (b.player_id is null and b.source = 'app')),            -- a closed account (0086: "Former player"): no person any more
   g as (
     select x.k, min(x.kd) kd, max(x.nm) nm, max(x.ph) ph,
            (count(*) filter (where x.status in ('confirmed', 'no_show')))::int bk,
