@@ -1,9 +1,11 @@
 // Website acceptance for launch-1 (0078–0084) on STAGING, in a real browser (puppeteer) against this branch's website built
 // against staging (the `web_accept` action builds it on http://localhost:3100). Disposable fixtures only:
-//   accounts web-*@courtbook.test (one is a temporary admin), a temporary court zz-web-1 in the demo club, a test club
-//   zz-web-<time>, one test game with one message. Existing clubs, players, bookings and calendar blocks are never touched;
-//   the demo club's payment mode is switched for the test and put back. Everything is removed at the end, on failure and
-//   on cancellation; Z1 checks it. Neither feature switch is changed.
+//   accounts web-*@courtbook.test (one is a temporary admin), its OWN temporary club zz-web-acc-<time> (a demo club,
+//   pay at the club, Beirut, with a court zz-web-1 and prices), a test club zz-web-<time> created through the admin page,
+//   one test game with one message. No existing club, court, price, block, staff row, booking, payment, account or
+//   setting is read for writing or changed (U1 proves it; review of #433, 11 Dec: the run used to add a court to the
+//   Batroun demo club and switch its payment mode). Everything is removed at the end, on failure and on cancellation;
+//   Z1 checks it. Neither feature switch is changed.
 // Env: DB (staging connection string), STAGING_SUPABASE_URL, STAGING_ANON_KEY, STAGING_SERVICE_ROLE_KEY, EXPECTED_REF, APP_URL.
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -29,10 +31,11 @@ const admin = createClient(URL_, SERVICE, opts);
 const PW = `T-${randomUUID()}`;
 const STAMP = Date.now().toString(36);
 
-const CLUB = sql("select id from clubs where slug='batroun'");
-const MODE = sql(`select payment_mode from clubs where id='${CLUB}'`);
+const ACC = `zz-web-acc-${STAMP}`;   // this run's own club (covered by every zz-web-% clean-up below)
+let CLUB = null;                     // its id, once created (after the first clean-up)
 const U = "(select id from auth.users where email like 'web-%@courtbook.test')";
-const TESTCOURTS = `(select id from courts where club_id = '${CLUB}' and name like 'zz-web-%')`;
+// any court named zz-web-* (older runs put one in the demo club; none is made there any more) and every court of a test club
+const TESTCOURTS = "(select id from courts where name like 'zz-web-%' or club_id in (select id from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%'))";
 // (zzz-web-…: two hidden clubs left by the first runs of this test on 23 Nov, before the URL-name fix)
 const TESTCLUBS = "(select id from clubs where slug like 'zz-web-%' or slug like 'zzz-web-%')";
 const IDS = [];    // every account this run made, kept after one is deleted (its sign-in row and e-mail are gone)
@@ -109,10 +112,22 @@ function cleanup() {
     delete from account_deletions where subject_id in ${U} or processed_by in ${U} or summary::text like '%web-%@courtbook.test%';
     update profiles set roles = array_remove(roles, 'admin') where id in ${U};   -- an admin account cannot be deleted (profiles_delete_guard)
     delete from auth.users where email like 'web-%@courtbook.test';
-    update clubs set payment_mode = '${MODE}' where id = '${CLUB}';
     commit;`);
 }
 cleanup();
+// U1: a fingerprint of every row this run must not touch: every club, court, price rule, block, staff row, booking and
+// payment outside this run's clubs and accounts, the number of other accounts, and every setting
+const UNRELATED = () => sql(`select md5(concat_ws('|',
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from clubs t where id not in ${TESTCLUBS}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from courts t where id not in ${TESTCOURTS}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from price_rules t where club_id not in ${TESTCLUBS}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from blocks t where club_id not in ${TESTCLUBS}),
+  (select md5(coalesce(string_agg(t::text, ',' order by club_id, profile_id), '')) from club_staff t where club_id not in ${TESTCLUBS} and profile_id not in ${RUN()}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from bookings t where court_id not in ${TESTCOURTS} and (player_id is null or player_id not in ${RUN()}) and (created_by is null or created_by not in ${RUN()})),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from payments t where booking_id is null or booking_id not in (select id from bookings where court_id in ${TESTCOURTS} or player_id in ${RUN()} or created_by in ${RUN()})),
+  (select count(*)::text from auth.users where email not like 'web-%@courtbook.test' and id not in ${RUN()}),
+  (select md5(coalesce(string_agg(t::text, ',' order by key), '')) from app_settings t)))`);
+const UNRELATED_BEFORE = UNRELATED();
 let browser;
 const bye = () => { try { cleanup(); } finally { process.exit(130); } };
 process.on("SIGINT", bye); process.on("SIGTERM", bye);
@@ -165,7 +180,14 @@ try {
   const D = await person("del", "zz web delete"), T = await person("rep", "zz web reporter"), X = await person("x", "zz web reported");
   sql(`update profiles set roles = array_append(roles, 'admin') where id = '${A.id}'`);
   for (const who of [A, D, T, X]) sql(`update profiles set age_confirmed_at = now(), age_confirmed_via = 'web' where id = '${who.id}'`);
-  sql(`insert into courts (club_id, name, sport, surface, sort) values ('${CLUB}', 'zz-web-1', 'padel', 'test', 931)`);
+  // this run's own club: a demo club (shown while hide_demo_clubs is off, S0), paying at the club, in Beirut, with the
+  // demo club's rules (30-minute grid, 6 h cut-off, 08:00–23:00, 60–180 minutes) and its prices ($20 / $30 after 17:00)
+  sql(`insert into clubs (name, slug, timezone, slot_minutes, cancel_cutoff_hours, open_time, close_time, min_booking_minutes, max_booking_minutes, is_demo, payment_mode, active)
+              values ('ZZ web acceptance ${STAMP} (temporary)', '${ACC}', 'Asia/Beirut', 30, 6, '08:00', '23:00', 60, 180, true, 'at_desk', true)`);
+  CLUB = sql(`select id from clubs where slug = '${ACC}'`);
+  sql(`insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label)
+       values ('${CLUB}', null, 127, '08:00', '17:00', 20, 'off-peak'), ('${CLUB}', null, 127, '17:00', '23:00', 30, 'peak')`);
+  sql(`insert into courts (club_id, name, sport, surface, sort) values ('${CLUB}', 'zz-web-1', 'padel', 'test', 1)`);
   const COURT = sql(`select id from courts where club_id='${CLUB}' and name='zz-web-1'`);
   record("S0", "switches untouched: both off", sql("select count(*) from app_settings where key in ('hide_demo_clubs','require_age_confirmation') and value = 'true'") === "0");
 
@@ -181,7 +203,7 @@ try {
     const t = await text(P.page);
     record(`V2${path}`, `ordinary player: ${path} → "Admins only." and no admin data`, t.includes("Admins only.") && !t.includes("Account deletion requests") && !t.includes("Mark handled"), t.slice(0, 80));
   }
-  { await go(P.page, "/staff/batroun/settings"); const t = await text(P.page); record("V3", "ordinary player: a club's settings → not staff", t.includes("You are not staff at"), t.slice(0, 80)); }
+  { await go(P.page, `/staff/${ACC}/settings`); const t = await text(P.page); record("V3", "ordinary player: a club's settings → not staff", t.includes("You are not staff at"), t.slice(0, 80)); }
   const anonApi = createClient(URL_, ANON, opts);
   for (const [who, c] of [["signed out", anonApi], ["player", P.api]]) {
     const r1 = await c.rpc("admin_reports", { p_status: "open" });
@@ -227,7 +249,6 @@ try {
   // M2 (0086, 23 Nov): one confirmation closes the account, signs it out everywhere and runs the deletion at once
   // (/api/account/close); if a step fails, the retry route or the admin page finishes it. Nothing waits for an admin.
   console.log("--- D. account deletion (M2): one confirmation closes the account; the deletion runs at once");
-  sql(`update clubs set payment_mode = 'at_desk' where id = '${CLUB}'`);
   // post-S1 (11 Dec): the 0.8.0 path, booking_quote → reserve_quoted, whatever the legacy doors say (book_at_desk is
   // closed after S1). Answers [{ booking_id }] or { error }, as the checks below read; price_changed is an error.
   const reserveApi = async (api, court, s0, s1, token) => {
@@ -271,7 +292,6 @@ try {
     const cid = (Array.isArray(c.data) ? c.data[0] : c.data)?.booking_id;
     record("D6c", "control: a live player books that same hour with the same call",
       !c.error && !!cid && sql(`select coalesce((select player_id::text from bookings where id='${cid}'), '')`) === P.id && onSlot() === "1", errOf(c)); }
-  sql(`update clubs set payment_mode = '${MODE}' where id = '${CLUB}'`);
 
   // ------------------------------------------------------------------ C. new club: hidden until complete and published
   console.log("--- C. new club setup and publishing");
@@ -296,7 +316,7 @@ try {
       !t.includes(`ZZ Web ${STAMP}`) && !d.error && !(d.data ?? []).some((c) => c.slug === SLUG) && !ds.error && !(ds.data ?? []).some((c) => c.slug === SLUG),
       `page ${end}: ${t.slice(0, 60).replace(/\s+/g, " ")} | discovery ${errOf(d) ?? "ok"} | slots ${errOf(ds) ?? "ok"}`);
     // 0085: an unpublished club's row is unreadable through the API (no error, no row). Controls: the same anonymous
-    // query reads the published demo club now (C2b), and this club once published (C8).
+    // query reads this run's own published demo club now (C2b), and this club once published (C8).
     const pub = await anonApi.from("clubs").select("id").eq("id", CLUB);
     record("C2a", "signed out: the hidden club's own row is unreadable through the API (0085): no row, no error", !r.error && (r.data ?? []).length === 0, `${errOf(r) ?? "ok"}, ${(r.data ?? []).length} row`);
     record("C2b", "control: the same anonymous query reads a published club", !pub.error && (pub.data ?? []).length === 1, `${errOf(pub) ?? "ok"}, ${(pub.data ?? []).length} row`); }
@@ -384,8 +404,11 @@ try {
     retain, count, cleanup, record, nonzero,
     need: ["accounts", "courts", ...(SEEN.deletion ? ["deletion_records"] : []), ...(SEEN.games ? ["games", "players", "messages"] : []), ...(SEEN.report ? ["reports"] : []), ...(SEEN.log ? ["moderation_log"] : [])],
     extra: () => {
-      const mode = sql(`select payment_mode from clubs where id='${CLUB}'`), sw = sql("select count(*) from app_settings where key in ('hide_demo_clubs','require_age_confirmation') and value = 'true'");
-      return [mode === MODE && sw === "0", `payment mode ${mode} (expected ${MODE}); switches on: ${sw}`];
+      const sw = sql("select count(*) from app_settings where key in ('hide_demo_clubs','require_age_confirmation') and value = 'true'");
+      const after = UNRELATED();
+      record("U1", "nothing outside this run's fixtures changed: every other club, court, price, block, staff row, booking, payment, account count and setting identical",
+        after === UNRELATED_BEFORE, `${UNRELATED_BEFORE} → ${after}`);
+      return [sw === "0", `switches on: ${sw}`];
     },
   });
 }
