@@ -15,9 +15,12 @@ export function numberedGuard(): string {
   const req = JSON.parse(readFileSync(join(src, "release/requirements.json"), "utf8"));
   const n = req.backend.stage.drafts.length;
   req.backend.stage = { ...req.backend.stage, numbered: true, drafts: req.backend.stage.drafts.map((_f: string, i: number) => `supabase/migrations/${String(136 + i).padStart(4, "0")}_${i === n - 1 ? "internal_helper_grants" : `numbered_${i}`}.sql`) };
+  // WS13 / 12 Dec item 7: the guard checks the listed migrations against the repository (names, reviewed sha256, the
+  // final hardening's text), so the copy carries stand-in files that satisfy the contract, with the app's functions
+  // in the hardening's client list
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { writeStage } = require("./numberedStage.cjs");
+  req.backend.stage = writeStage(top, req.backend.stage, { kept: (req.backend.functions ?? []).map((f: string) => `${f}()`) });
   writeFileSync(join(root, "release/requirements.json"), JSON.stringify(req));
-  // WS13: the guard checks the listed migrations against the repository, so the copy carries them too
-  mkdirSync(join(top, "supabase", "migrations"), { recursive: true });
-  for (const f of req.backend.stage.drafts) writeFileSync(join(top, f), "-- stand-in\n");
   return join(root, "scripts/ota-guard.mjs");
 }

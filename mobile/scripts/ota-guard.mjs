@@ -43,7 +43,7 @@ try {
   const appJson = JSON.parse(readFileSync(new URL("../app.json", import.meta.url), "utf8"));
   const req = JSON.parse(readFileSync(new URL("../release/requirements.json", import.meta.url), "utf8"));
   rt = checkReleaseRuntime(appJson, req);
-  checkBackendStage(req, { migrations: repoMigrations(new URL("../../", import.meta.url).pathname), requireRepo: true });   // numbered, complete, in order, hardened
+  checkBackendStage(req, { migrations: repoMigrations(new URL("../../", import.meta.url).pathname), repoRoot: new URL("../../", import.meta.url).pathname, requireRepo: true });   // numbered, complete, in order, hardened
 } catch (e) {
   if (e instanceof RuntimeError) refuse(`Runtime: ${e.message}`);
   if (e instanceof BackendStageError) refuse(`Database: ${e.message}`);

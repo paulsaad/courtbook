@@ -54,7 +54,9 @@ export function generate({ profile, base = null, evidence = null, fingerprint = 
 }
 
 /** Differences between a manifest and the current candidate / target. Empty = verified. */
-export function verify(manifest, { profile, now = null, backendMigration = null, backendContract = null } = {}) {
+export function verify(manifest, { profile, now = null, backendMigration = null, backendContract = null, repoRoot = null } = {}) {
+  // repoRoot: tests point it at a temporary repository; otherwise the repository this script is in
+  const root = repoRoot ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
   const cur = now ?? generate({ profile: profile ?? manifest.target.profile, fingerprint: manifest.nativeFingerprint !== null });
   const out = [];
   const same = (label, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) out.push(`${label}: reviewed ${JSON.stringify(a)}, now ${JSON.stringify(b)}`); };
@@ -76,7 +78,7 @@ export function verify(manifest, { profile, now = null, backendMigration = null,
   // the database must then be at the stage's LAST migration, not merely at the numbered base.
   let need = manifest.backend.minMigration;
   if (st && st.numbered === true) {
-    try { need = checkBackendStage({ version: manifest.version, backend: manifest.backend }, { migrations: repoMigrations(path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..")) }).top ?? need; }
+    try { need = checkBackendStage({ version: manifest.version, backend: manifest.backend }, { migrations: repoMigrations(root), repoRoot: root, requireRepo: true }).top ?? need; }
     catch (e) { out.push(`backend stage: ${e.message}`); }
   }
   if (backendMigration !== null && backendMigration < need) out.push(`backend at migration ${backendMigration}; this release needs ${need}`);

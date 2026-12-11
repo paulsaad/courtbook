@@ -172,7 +172,7 @@ function checkResolvedConfig(cfg, env, release = readReq().version, req = undefi
   }
   // final review item 2: the database changes this release needs must be numbered migrations (config/backendStage.js)
   // the repository's migrations, when the build has them (EAS uploads the repository; locally they are always there)
-  try { checkBackendStage(req === undefined ? readReq() : req, req === undefined ? { migrations: repoMigrations(path.join(__dirname, "..", "..")), requireRepo: true } : {}); }
+  try { checkBackendStage(req === undefined ? readReq() : req, req === undefined ? { migrations: repoMigrations(path.join(__dirname, "..", "..")), repoRoot: path.join(__dirname, "..", ".."), requireRepo: true } : {}); }
   catch (e) { if (e instanceof BackendStageError) throw new BuildGuardError(`profile ${profile}: ${e.message}`); throw e; }
   return null;
 }

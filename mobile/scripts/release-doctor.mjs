@@ -119,7 +119,7 @@ else {
   else if (st) {
     // WS13: the same rule as the build and OTA guards (complete, ordered, present, ending with the final hardening)
     const { checkBackendStage, repoMigrations } = createRequire(import.meta.url)("../config/backendStage.js");
-    try { const r = checkBackendStage(JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8")), { migrations: repoMigrations(path.join(mobile, "..")) }); add("database stage", "PASS", `stage ${st.name}: numbered, complete through ${r.top}`); }
+    try { const r = checkBackendStage(JSON.parse(fs.readFileSync(path.join(mobile, "release/requirements.json"), "utf8")), { migrations: repoMigrations(path.join(mobile, "..")), repoRoot: path.join(mobile, "..") }); add("database stage", "PASS", `stage ${st.name}: numbered, complete through ${r.top}`); }
     catch (e) { add("database stage", "FAIL", e.message); }
   }
 }

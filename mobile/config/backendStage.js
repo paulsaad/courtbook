@@ -18,6 +18,7 @@
  */
 const fs = require("node:fs");
 const path = require("node:path");
+const crypto = require("node:crypto");
 
 class BackendStageError extends Error {}
 const MIG = /^supabase\/migrations\/(\d{4})_[a-z0-9_]+\.sql$/;
@@ -71,6 +72,7 @@ function checkBackendStage(req, opts = {}) {
   const repo = opts.migrations ?? null;
   if (opts.requireRepo && !repo) throw new BackendStageError(`stage ${st.name ?? "?"}: the repository's supabase/migrations folder is not available, so the listed migrations cannot be checked.`);
   if (repo) {
+    // (the reviewed sha256 and hardening checks below read the files themselves)
     const have = new Set(repo);
     for (const f of files) if (!have.has(f)) throw new BackendStageError(`stage ${st.name ?? "?"}: ${f} does not exist in supabase/migrations (an invented or renamed migration).`);
     const top = nums[nums.length - 1];
@@ -79,6 +81,74 @@ function checkBackendStage(req, opts = {}) {
       if (n > Number(b.minMigration) && n <= top && !files.includes(f)) throw new BackendStageError(`stage ${st.name ?? "?"}: ${f} is in the repository but not in the stage (incomplete inventory).`);
     }
   }
+  checkReviewed(st, b, files, { ...opts, functions: b.functions });
   return { minMigration: b.minMigration, stage: st.name ?? null, top: String(nums[nums.length - 1]).padStart(4, "0") };
 }
-module.exports = { checkBackendStage, BackendStageError, repoMigrations, versionAtLeast };
+
+const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+const SIG = /^[a-z_][a-z0-9_]*\([^()]*\)$/;
+const nameOf = (sig) => sig.slice(0, sig.indexOf("("));
+
+/**
+ * 12 Dec (Paul, item 7): a numbered stage must be EXACTLY the reviewed migration inventory (Main's promotion proposal:
+ * the draft each file came from, its migration name, its sha256, in the reviewed order) and must end with the final
+ * permission hardening whose contract is recorded too:
+ *  - stage.reviewed.files[i].migration === stage.drafts[i] for every i, same length (no extra, no missing, same order);
+ *  - the repository file's sha256 === the reviewed sha256 (any edit after review is refused), when the repository is here;
+ *  - stage.hardening.migration is the last file; its revokes are exactly stage.hardening.internal, each "from public,
+ *    anon, authenticated" and re-granted to service_role only; it grants nothing to public, anon or authenticated; it
+ *    carries the strict closing check (the reviewed internal and client lists);
+ *  - no function this app calls (backend.functions) is one of the internal helpers, and each is in the hardening's
+ *    client list (the app would break after hardening otherwise).
+ */
+function checkReviewed(st, b, files, opts) {
+  const n = st.name ?? "?";
+  const rv = st.reviewed, hd = st.hardening;
+  if (!rv || !Array.isArray(rv.files) || !rv.files.length) throw new BackendStageError(`stage ${n} has no reviewed migration inventory (backend.stage.reviewed).`);
+  if (!hd || typeof hd.migration !== "string" || !Array.isArray(hd.internal) || !hd.internal.length) throw new BackendStageError(`stage ${n} has no final-hardening contract (backend.stage.hardening).`);
+  const want = rv.files.map((f) => String(f.migration));
+  if (want.length !== files.length || want.some((m, i) => m !== files[i])) {
+    const i = want.findIndex((m, k) => m !== files[k]);
+    throw new BackendStageError(`stage ${n} is not the reviewed inventory: position ${i + 1} is ${files[i] ?? "missing"}, the review says ${want[i] ?? "nothing"}.`);
+  }
+  for (const f of rv.files) if (!/^[0-9a-f]{64}$/.test(String(f.sha256 ?? ""))) throw new BackendStageError(`stage ${n}: the reviewed inventory has no valid sha256 for ${f.migration}.`);
+  if (hd.migration !== files[files.length - 1]) throw new BackendStageError(`stage ${n}: the final hardening ${hd.migration} is not the last migration (${files[files.length - 1]} is).`);
+  const internal = hd.internal.map(String);
+  for (const g of internal) if (!SIG.test(g)) throw new BackendStageError(`stage ${n}: hardening entry ${g} is not a function signature.`);
+  const app = Array.isArray(opts.functions) ? opts.functions.map(String) : [];
+  const internalNames = new Set(internal.map(nameOf));
+  const clash = app.filter((f) => internalNames.has(f));
+  if (clash.length) throw new BackendStageError(`stage ${n}: the app calls ${clash.join(", ")}, which the final hardening makes internal.`);
+  const root = opts.repoRoot ?? null;
+  if (!root) { if (opts.requireRepo) throw new BackendStageError(`stage ${n}: the repository is not available, so the reviewed sha256 values cannot be checked.`); return; }
+  for (const f of rv.files) {
+    let buf;
+    try { buf = fs.readFileSync(path.join(root, f.migration)); } catch { throw new BackendStageError(`stage ${n}: ${f.migration} cannot be read.`); }
+    const h = sha256(buf);
+    if (h !== f.sha256) throw new BackendStageError(`stage ${n}: ${f.migration} is not the reviewed file (sha256 ${h.slice(0, 12)}…, reviewed ${String(f.sha256).slice(0, 12)}…).`);
+  }
+  const text = fs.readFileSync(path.join(root, hd.migration), "utf8");
+  checkHardeningText(text, internal, app, n);
+}
+
+/** The hardening file's own text against the recorded contract (exported for tests). */
+function checkHardeningText(text, internal, app, n = "?") {
+  const sql = text.replace(/--[^\n]*/g, "");
+  const revokes = [...sql.matchAll(/revoke\s+execute\s+on\s+function\s+([a-z_][a-z0-9_]*\([^()]*\))\s+from\s+([a-z_,\s]+?);/gi)].map((m) => ({ sig: m[1].replace(/\s+/g, " "), from: m[2].split(",").map((x) => x.trim().toLowerCase()).sort().join(",") }));
+  const got = new Set(revokes.map((r) => r.sig)), exp = new Set(internal);
+  const missing = internal.filter((g) => !got.has(g)), extra = [...got].filter((g) => !exp.has(g));
+  if (missing.length || extra.length) throw new BackendStageError(`stage ${n}: the hardening revokes ${missing.length ? `not ${missing.join(", ")}` : ""}${missing.length && extra.length ? "; " : ""}${extra.length ? `also ${extra.join(", ")}` : ""} (contract: exactly ${internal.length} helpers).`);
+  const weak = revokes.filter((r) => r.from !== "anon,authenticated,public");
+  if (weak.length) throw new BackendStageError(`stage ${n}: the hardening does not revoke ${weak[0].sig} from all of public, anon and authenticated.`);
+  const grants = [...sql.matchAll(/grant\s+execute\s+on\s+function\s+([a-z_][a-z0-9_]*\([^()]*\))\s+to\s+([a-z_,\s]+?);/gi)];
+  const bad = grants.filter((m) => m[2].split(",").some((r) => r.trim().toLowerCase() !== "service_role"));
+  if (bad.length) throw new BackendStageError(`stage ${n}: the hardening grants ${bad[0][1]} to ${bad[0][2].trim()} (only service_role is allowed).`);
+  if (!/internal\s+text\[\]\s*:=\s*array\[/i.test(sql) || !/kept\s+text\[\]\s*:=\s*array\[/i.test(sql)) throw new BackendStageError(`stage ${n}: the hardening has no strict closing check (internal and client lists).`);
+  // the list ends at "]::text[]" (a signature such as lock_courts(uuid[]) contains "]" itself)
+  const km = /kept\s+text\[\]\s*:=\s*array\[([\s\S]*?)\]::text\[\]/i.exec(sql);
+  if (!km) throw new BackendStageError(`stage ${n}: the hardening's client list cannot be read.`);
+  const kept = new Set([...km[1].matchAll(/'([a-z_][a-z0-9_]*)\(/g)].map((m) => m[1]));
+  const lost = (app ?? []).filter((f) => !kept.has(f));
+  if (lost.length) throw new BackendStageError(`stage ${n}: after the hardening a client could no longer call ${lost.join(", ")} (not in its client list).`);
+}
+module.exports = { checkBackendStage, BackendStageError, repoMigrations, versionAtLeast, checkHardeningText, sha256 };

@@ -53,7 +53,9 @@ describe("build guard (G4 in code)", () => {
 // WS3 (10 Dec): the rest of the distributed-build list, each with a build that must be refused.
 import { checkResolvedConfig, approvedFromRequirements, paymentHostsProblem, profileProblem, IDS, DISTRIBUTED, DEVELOPMENT_ONLY } from "../config/buildGuard";
 // a release whose database changes are numbered (final review item 2); the real requirements are tested below
-const NUM = { backend: { minMigration: "0135", stage: { name: "s8", numbered: true, finalHardening: "club_roles", drafts: ["supabase/migrations/0136_club_roles.sql"] } } };
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { withReview, writeStage, tmpRoot, hardeningSql, INTERNAL } = require("./fixtures/numberedStage.cjs");
+const NUM = { backend: { minMigration: "0135", stage: withReview({ name: "s8", numbered: true, finalHardening: "club_roles", drafts: ["supabase/migrations/0136_club_roles.sql"] }) } };
 import { normaliseHosts, isAllowedPaymentPage } from "../lib/paymentPage";
 describe("build guard WS3: E2E bundle, unapproved features, payment hosts, identifiers, version, runtime", () => {
   const none = {};
@@ -252,7 +254,7 @@ describe("final review item 2: distributed builds need numbered database changes
     expect(() => crc(cfg, env)).toThrow(/not numbered yet \(14 drafts/);
   });
   it("the same with numbered drafts: allowed", () => {
-    expect(crc(cfg, env, real.version, { backend: { minMigration: "0135", stage: { name: "s8", numbered: true, finalHardening: "internal_helper_grants", drafts: ["supabase/migrations/0136_a.sql", "supabase/migrations/0137_internal_helper_grants.sql"] } } })).toBeNull();
+    expect(crc(cfg, env, real.version, { backend: { minMigration: "0135", stage: withReview({ name: "s8", numbered: true, finalHardening: "internal_helper_grants", drafts: ["supabase/migrations/0136_a.sql", "supabase/migrations/0137_internal_helper_grants.sql"] }) } })).toBeNull();
   });
   it.each([
     ["numbered missing", { minMigration: "0135", stage: { name: "s8", drafts: ["supabase/migrations/0136_a.sql"] } }, /not numbered yet/],
@@ -273,7 +275,7 @@ const pathWs13 = require("node:path");
 describe("WS13 (12 Dec): harder numbered-database guard — inventory, names, duplicates, order, final hardening", () => {
   const m = (n: number, name = `step_${n}`) => `supabase/migrations/${String(n).padStart(4, "0")}_${name}.sql`;
   const H = "internal_helper_grants";
-  const stage = (drafts: string[], extra: object = {}) => ({ version: "0.9.0", backend: { minMigration: "0135", stage: { name: "s8", numbered: true, finalHardening: H, drafts, ...extra } } });
+  const stage = (drafts: string[], extra: object = {}) => ({ version: "0.9.0", backend: { minMigration: "0135", stage: { ...withReview({ name: "s8", numbered: true, finalHardening: H, drafts }), ...extra } } });
   const good = [m(136), m(137), m(138, H)];
   const repo = [m(134), m(135), ...good];
   it("control: complete, ordered, ending with the hardening, every file present: allowed", () => {
@@ -309,5 +311,58 @@ describe("WS13 (12 Dec): harder numbered-database guard — inventory, names, du
   it("the repository's real migrations are read (sanity: 0135 is the numbered base and present)", () => {
     const list = repoMigrations(pathWs13.join(__dirname, "..", ".."))!;
     expect(list.some((f: string) => f.startsWith("supabase/migrations/0135_"))).toBe(true);
+  });
+});
+
+describe("12 Dec item 7: the exact reviewed migration inventory and the final-hardening contract", () => {
+  const fs = require("node:fs");
+  const m = (n: number, name = `step_${n}`) => `supabase/migrations/${String(n).padStart(4, "0")}_${name}.sql`;
+  const H = "internal_helper_grants";
+  const files = [m(136), m(137), m(138, H)];
+  const APP = ["booking_quote", "reserve_quoted"];
+  const build = (o: { internal?: string[]; kept?: string[] } = {}) => {
+    const root = tmpRoot();
+    const st = writeStage(root, { name: "s8", numbered: true, finalHardening: H, drafts: files }, { kept: (o.kept ?? APP).map((f) => `${f}(uuid)`), internal: o.internal, extra: [m(135, "base")] });
+    return { root, req: { version: "0.9.0", backend: { minMigration: "0135", functions: APP, stage: st } } };
+  };
+  const run = (req: unknown, root: string | null) => cbs13(req, { migrations: root ? repoMigrations(root) : null, repoRoot: root, requireRepo: true });
+  it("control: the reviewed files, byte for byte, ending with the hardening whose contract holds: allowed", () => {
+    const { root, req } = build();
+    expect(run(req, root)).toMatchObject({ top: "0138" });
+  });
+  it("a file edited after review (one byte): refused", () => {
+    const { root, req } = build();
+    fs.appendFileSync(`${root}/${m(137)}`, " ");
+    expect(() => run(req, root)).toThrow(/0137_step_137\.sql is not the reviewed file/);
+  });
+  it("the hardening file edited after review: refused", () => {
+    const { root, req } = build();
+    fs.appendFileSync(`${root}/${m(138, H)}`, "grant execute on function helper_one(uuid) to authenticated;\n");
+    expect(() => run(req, root)).toThrow(/not the reviewed file/);
+  });
+  it.each([
+    ["no reviewed inventory", (r: any) => { delete r.backend.stage.reviewed; }, /no reviewed migration inventory/],
+    ["no hardening contract", (r: any) => { delete r.backend.stage.hardening; }, /no final-hardening contract/],
+    ["a file the review does not list", (r: any) => { r.backend.stage.reviewed.files.splice(1, 1); }, /not the reviewed inventory/],
+    ["the review's order differs", (r: any) => { const f = r.backend.stage.reviewed.files; [f[0], f[1]] = [f[1], f[0]]; }, /not the reviewed inventory: position 1/],
+    ["a reviewed sha256 missing", (r: any) => { r.backend.stage.reviewed.files[0].sha256 = "TBD"; }, /no valid sha256/],
+    ["the hardening is not the last file", (r: any) => { r.backend.stage.hardening.migration = m(137); }, /is not the last migration/],
+    ["the app calls a helper the hardening makes internal", (r: any) => { r.backend.functions = [...APP, "helper_two"]; }, /makes internal/],
+    ["the repository is not available", (r: any) => r, /folder is not available|repository is not available/],
+  ])("%s: refused", (name, edit, why) => {
+    const { root, req } = build();
+    edit(req);
+    expect(() => run(req, name === "the repository is not available" ? null : root)).toThrow(why);
+  });
+  it("hardening text controls: one helper short, one extra, revoked from authenticated only, granted to a client, no closing check, an app function left out of the client list", () => {
+    const { checkHardeningText } = require("../config/backendStage");
+    const ok = hardeningSql(INTERNAL, ["booking_quote(uuid)", "lock_courts(uuid[])", "reserve_quoted(uuid)"]);
+    expect(() => checkHardeningText(ok, INTERNAL, APP)).not.toThrow();       // a "[]" in a signature does not cut the list
+    expect(() => checkHardeningText(ok, [...INTERNAL, "helper_three()"], APP)).toThrow(/revokes not helper_three\(\)/);
+    expect(() => checkHardeningText(ok, INTERNAL.slice(0, 1), APP)).toThrow(/also helper_two\(\)/);
+    expect(() => checkHardeningText(ok.replace("helper_two() from public, anon, authenticated", "helper_two() from authenticated"), INTERNAL, APP)).toThrow(/does not revoke helper_two\(\) from all of public, anon and authenticated/);
+    expect(() => checkHardeningText(ok + "grant execute on function helper_one(uuid) to service_role, anon;\n", INTERNAL, APP)).toThrow(/only service_role/);
+    expect(() => checkHardeningText(ok.replace(/kept text\[\]/, "kept_x text[]"), INTERNAL, APP)).toThrow(/no strict closing check/);
+    expect(() => checkHardeningText(ok, INTERNAL, [...APP, "club_overview"])).toThrow(/could no longer call club_overview/);
   });
 });
