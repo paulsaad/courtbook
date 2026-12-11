@@ -54,3 +54,11 @@ Until Paul decides, the rules that differ are isolated so that a decision is a s
 | D-SH1 | Money already collected is MORE than the shortened booking's new price | **Refuse** the shortening (`collected_exceeds_new_price`); nothing changes. The owner first records what is given back (an owner refund entry), then shortens. No automatic refund or adjustment, ever, under this value. | (a) shorten and leave a refund due that the owner settles (`refund_due` on the booking); (b) shorten and keep the money as a credit for a later booking; (c) shorten only before any payment. Each needs its own tests before it can be chosen. |
 | D-SH2 | Money collected is at most the new price | The amount still owed becomes new price − collected (automatic: no money moves) | — |
 | D-SH3 | An app booking with an online court payment | Cannot change length (`paid_length_change`), as for moves today | — |
+## Staff-proposed rescheduling (draft 0149, 10 Dec night): values in the draft, for Paul to confirm
+
+| # | Question | Draft value |
+|---|---|---|
+| D-RS1 | How long a proposal stays open | 24 h unless the desk says otherwise (10 min to 72 h), and never past the original booking's start or the proposed start |
+| D-RS2 | Does a proposal hold the proposed time? | No. Anyone may book it meanwhile; the acceptance then fails (`slot_taken`) and the original booking stays. (Holding it would block other players for up to 72 h.) |
+| D-RS3 | The club's prices change before the player accepts | The acceptance fails (`price_changed`); the desk proposes again at the new price. The player never accepts a price they were not shown. |
+| D-RS4 | Telling the player | Not wired in this draft: an in-app notice when a proposal is made, accepted, declined, failed or expired (push is off in 0.8.0). Follow-up. |
