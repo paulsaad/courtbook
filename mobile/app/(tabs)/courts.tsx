@@ -27,7 +27,12 @@ import { useSession } from "../../lib/session";
 import { usePlayingPrefs, useRememberArea } from "../../lib/playing";
 import { areaKey, distanceLabel, sameArea, sortByDistance, type PlayingArea } from "@shared/places";
 import { locationNote } from "../../lib/nearby";
-import { useNearby } from "../../lib/deviceLocation";
+import { secureKeyValue, useNearby } from "../../lib/deviceLocation";
+import { Segmented } from "../../components/Segmented";
+import { ClubMap } from "../../components/ClubMap";
+import { MapNotes } from "../../components/ClubMapParts";
+import { freshnessWords, inLebanon, loadView, placeClubs, saveView, type CourtsView } from "../../lib/clubMap";
+import { mapAvailability } from "../../lib/mapAvailability";
 import { useAreaList, useClubPoints } from "../../lib/clubDirectory";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 
@@ -69,7 +74,14 @@ export default function Courts() {
   // The area narrowing this list, by name, so an empty result says where it looked (a club with no town, or in
   // another area, is not in it) and offers all of Lebanon in one tap instead of a bare "No free courts".
   const areaShown = browseArea ? (browseArea.label ?? "this area") : null;
-  const points = useClubPoints(nearOn);
+  // WS1: List or Map, the same clubs and filters. The choice is remembered on this phone (never a position).
+  const maps = useMemo(() => mapAvailability(), []);
+  const [view, setView] = useState<CourtsView>("list");
+  useEffect(() => { let on = true; void loadView(secureKeyValue).then((v) => { if (on && maps.ok) setView(v); }); return () => { on = false; }; }, [maps.ok]);
+  const pickView = (v: CourtsView) => { setView(v); void saveView(secureKeyValue, v); };
+  const [mapFailed, setMapFailed] = useState(false);
+  const showMap = maps.ok && view === "map" && !mapFailed;
+  const points = useClubPoints(nearOn || showMap);
   // Visitors (no account, nothing saved): the governorates as one-tap chips, so refusing location still leaves a
   // way to narrow the list (spec addendum R2). Not remembered anywhere.
   const govs = useAreaList(!userId);
@@ -95,11 +107,16 @@ export default function Courts() {
   useEffect(() => { setLimit(CARD_PAGE); }, [listKey]);
   const visible = open.slice(0, limit);
   const left = open.length - visible.length;
-  const covers = useClubCovers(visible.map((c) => c.id));
+  const covers = useClubCovers(showMap ? [] : visible.map((c) => c.id));   // the map fetches only the selected club's
+  const origin = near.state.status === "on" ? near.state.point : null;
+  // the map shows every club the list query returned for these choices: with free times (emerald) and without (grey)
+  const mapped = useMemo(() => placeClubs(clubs, points.data, origin), [clubs, points.data, origin]);
+  const { height: winH } = useWindowDimensions();
 
   return (
     <ScrollView
       style={styles.page}
+      scrollEnabled={!showMap}   // in Map mode the map takes the gestures (pan, zoom); the filters stay above it
       contentContainerStyle={{ paddingBottom: 32 }}
       // with the search keyboard open, the first tap on a club opens it (not just closes the keyboard)
       keyboardShouldPersistTaps="handled"
@@ -152,7 +169,32 @@ export default function Courts() {
         </View>
         {search ? <Text variant="secondary" style={{ paddingHorizontal: 20 }} testID="courts-search-note">Showing clubs matching “{search}”</Text> : null}
         <DateStrip days={days} selected={date} onSelect={setDate} more windowNote="Book up to 14 days ahead" />
+        {maps.ok ? (
+          <View style={{ paddingHorizontal: 20 }} testID="courts-view">
+            <Segmented options={[{ key: "list", label: "List" }, { key: "map", label: "Map" }]} value={view} onChange={(v) => { setMapFailed(false); pickView(v); }} />
+          </View>
+        ) : null}
       </View>
+      {showMap ? (
+        q.isPending ? <Loading label="Loading the map's clubs" />
+        : q.isError && !q.data ? <ErrorState error={q.error} onRetry={() => void q.refetch()} />
+        : points.isError && !points.data ? (
+          <Empty title="Couldn't load club locations" body="The clubs are all in the list." action="Show the list" onAction={() => pickView("list")} />
+        ) : !points.data ? <Loading label="Loading club locations" />
+        : (
+          <>
+            <MapNotes placed={mapped.placed.length} unplaced={mapped.unplaced.length}
+              freshness={freshnessWords(q.dataUpdatedAt || null, (ms) => hhmm(new Date(ms).toISOString(), BEIRUT))}
+              outside={near.state.status === "on" && !inLebanon(near.state.point)} onShowList={() => pickView("list")} />
+            {mapped.placed.length > 0 ? (
+              <ClubMap key={[date, sport, search, browseArea ? areaKey(browseArea) : ""].join("|")} clubs={mapped.placed} origin={origin && inLebanon(origin) ? origin : null}
+                date={date} sport={sport} availability={maps as Extract<typeof maps, { ok: true }>} height={Math.max(320, Math.round(winH * 0.58))}
+                onLoadError={() => setMapFailed(true)} />
+            ) : null}
+          </>
+        )
+      ) : (<>
+      {mapFailed ? <Text variant="secondary" style={{ paddingHorizontal: 20, paddingTop: space.md }} testID="map-failed">The map couldn't load (no connection to the map service?). Here is the list.</Text> : null}
 
       <View style={styles.summary}>
         {q.isSuccess && sorted && <Text variant="secondary">Nearest first · straight-line distances</Text>}
@@ -197,6 +239,7 @@ export default function Courts() {
           )}
         </View>
       )}
+      </>)}
     </ScrollView>
   );
 }
