@@ -179,3 +179,54 @@ describe("app.config.ts with the guard (distributed EAS builds)", () => {
     expect(() => load()).toThrow(msg);
   });
 });
+
+// 11 Dec campaign WS5: every source a feature approval could come from, and every bad requirements file
+describe("build guard: feature approvals and the requirements file", () => {
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const { approvedFromRequirements, forbiddenFromRequirements: forb } = require("../config/buildGuard");
+  const tmp = (o: unknown) => { const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "req-")), "r.json"); fs.writeFileSync(f, typeof o === "string" ? o : JSON.stringify(o)); return f; };
+  it("an unknown or misspelled feature name is refused, not silently ignored", () => {
+    expect(() => approvedFromRequirements(tmp({ forbiddenBuildEnv: [], approvedFeatures: { pushh: true } }))).toThrow(/unknown feature\(s\): pushh/);
+  });
+  it("approving a feature the same file forbids is a contradiction, refused", () => {
+    expect(() => approvedFromRequirements(tmp({ forbiddenBuildEnv: ["EXPO_PUBLIC_PUSH"], approvedFeatures: { push: true } }))).toThrow(/approves push but also forbids EXPO_PUBLIC_PUSH/);
+  });
+  it("a malformed, unreadable, non-object or fieldless file refuses with its own words", () => {
+    expect(() => approvedFromRequirements(tmp("{ not json"))).toThrow(/not valid JSON/);
+    expect(() => approvedFromRequirements("/nonexistent/requirements.json")).toThrow(/cannot be read/);
+    expect(() => forb(tmp([]))).toThrow(/not an object/);
+    expect(() => forb(tmp({}))).toThrow(/no valid "forbiddenBuildEnv"/);
+    expect(() => approvedFromRequirements(tmp({ forbiddenBuildEnv: [], approvedFeatures: { push: "true" } }))).toThrow(/true\/false/);
+  });
+  it("boolean spellings: an approved switch must be exactly \"1\" (what the app reads); anything else refused; unapproved refused whatever the spelling", () => {
+    const pay = { payments: true };
+    for (const v of ["true", "yes", " 1", "1 ", "on", "TRUE", "0"]) {
+      expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: v }, [], { push: true })).toThrow(/reads only "1"/);
+      expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: v }, [], {})).toThrow(/does not approve push/);
+    }
+    expect(checkBuildEnv({ ...staging, EXPO_PUBLIC_PUSH: "1" }, [], { push: true })).toBeNull();
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "true", EXPO_PUBLIC_PAYMENT_PAGE_HOSTS: "pay.example.com" }, [], pay)).toThrow(/reads only "1"/);
+  });
+  it("a switch written into eas.json's profile env is refused (a source the dashboard does not show)", () => {
+    const eas = JSON.parse(JSON.stringify(require("../eas.json")));
+    eas.build.staging.env = { EXPO_PUBLIC_PUSH: "1" };
+    expect(() => checkBuildEnv(staging, [], { push: true }, { eas })).toThrow(/eas\.json profile staging sets EXPO_PUBLIC_PUSH/);
+    eas.build.staging.env = { SOMETHING_ELSE: "x" };
+    expect(checkBuildEnv(staging, [], {}, { eas })).toBeNull();
+  });
+  it("the EAS builder's final environment is what is checked, whatever its source (account, project, profile, local): one test per source shape", () => {
+    // EAS merges account → project → eas.json profile env → the build's own environment before app.config runs; the
+    // guard reads the merged process environment, so a switch from any of them is the same input here.
+    for (const src of ["account", "project", "profile", "local"]) expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_FEE_PAYMENTS: "1", _SOURCE: src } as never)).toThrow(/EXPO_PUBLIC_FEE_PAYMENTS set/);
+  });
+  it("staging can't silently target production, nor production staging: profile, variant, database and identifiers must all agree", () => {
+    expect(() => checkBuildEnv({ ...staging, EXPO_PUBLIC_SUPABASE_URL: L })).toThrow(/another project's/);
+    expect(() => checkBuildEnv({ ...staging, APP_VARIANT: "live" })).toThrow(/must build the staging app/);
+    expect(() => checkBuildEnv({ ...pilot, EAS_BUILD_PROFILE: "production", EXPO_PUBLIC_SUPABASE_URL: S })).toThrow(/another project's/);
+    expect(() => checkBuildEnv({ ...pilot, EAS_BUILD_PROFILE: "production", APP_VARIANT: "staging" })).toThrow(/must build the live app/);
+    const { checkResolvedConfig, IDS } = require("../config/buildGuard");
+    const cfg = (id: string) => ({ version: "0.8.0", runtimeVersion: { policy: "appVersion" }, ios: { bundleIdentifier: id }, android: { package: id } });
+    expect(() => checkResolvedConfig(cfg(IDS.live), staging, "0.8.0")).toThrow(/must build iOS bundle app\.matchslot\.mobile\.staging/);
+    expect(() => checkResolvedConfig(cfg(IDS.staging), { ...pilot, EAS_BUILD_PROFILE: "production" }, "0.8.0")).toThrow(/must build iOS bundle app\.matchslot\.mobile,/);
+  });
+});

@@ -41,7 +41,15 @@ const readEas = (file = EAS_JSON) => JSON.parse(fs.readFileSync(file, "utf8"));
 const IDS = { staging: "app.matchslot.mobile.staging", live: "app.matchslot.mobile" };
 const FEATURE_SWITCH = { push: "EXPO_PUBLIC_PUSH", payments: "EXPO_PUBLIC_FEE_PAYMENTS" };
 const REQ_FILE = path.join(__dirname, "..", "release", "requirements.json");
-const readReq = (file = REQ_FILE) => JSON.parse(fs.readFileSync(file, "utf8"));
+// a requirements file that cannot be read or parsed refuses the build with its own message (never a silent default)
+const readReq = (file = REQ_FILE) => {
+  let text;
+  try { text = fs.readFileSync(file, "utf8"); } catch { throw new BuildGuardError(`release/requirements.json cannot be read`); }
+  let o;
+  try { o = JSON.parse(text); } catch { throw new BuildGuardError(`release/requirements.json is not valid JSON`); }
+  if (!o || typeof o !== "object" || Array.isArray(o)) throw new BuildGuardError(`release/requirements.json is not an object`);
+  return o;
+};
 
 class BuildGuardError extends Error {
   constructor(message) { super(`MatchSlot build refused: ${message}`); this.name = "BuildGuardError"; }
@@ -63,6 +71,13 @@ function approvedFromRequirements(file = REQ_FILE) {
   if (!a || typeof a !== "object" || Array.isArray(a) || Object.values(a).some((v) => typeof v !== "boolean")) {
     throw new BuildGuardError(`release/requirements.json "approvedFeatures" must map feature names to true/false`);
   }
+  // 11 Dec: a misspelled feature ("pushh": true) must not pass as "nothing approved" while the author thinks it is
+  const unknown = Object.keys(a).filter((k) => !(k in FEATURE_SWITCH));
+  if (unknown.length) throw new BuildGuardError(`release/requirements.json "approvedFeatures" names unknown feature(s): ${unknown.join(", ")} (known: ${Object.keys(FEATURE_SWITCH).join(", ")})`);
+  // an approved feature whose switch the same file forbids is a contradiction, refused as such
+  const forbidden = Array.isArray(readReq(file).forbiddenBuildEnv) ? readReq(file).forbiddenBuildEnv : [];
+  const both = Object.keys(a).filter((k) => a[k] === true && forbidden.includes(FEATURE_SWITCH[k]));
+  if (both.length) throw new BuildGuardError(`release/requirements.json approves ${both.join(", ")} but also forbids ${both.map((k) => FEATURE_SWITCH[k]).join(", ")}`);
   return a;
 }
 
@@ -110,10 +125,18 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
   if (set.length) throw new BuildGuardError(`profile ${profile} has ${set.join(", ")} set; this release forbids them in distributed builds (release/requirements.json).`);
   if ((env.E2E_BUILD ?? "") !== "") throw new BuildGuardError(`profile ${profile} has E2E_BUILD set: the emulator-test bundle is never a distributed build.`);
   for (const [feature, sw] of Object.entries(FEATURE_SWITCH)) {
-    if ((env[sw] ?? "") !== "" && approved[feature] !== true) {
+    const v = env[sw] ?? "";
+    if (v !== "" && approved[feature] !== true) {
       throw new BuildGuardError(`profile ${profile} has ${sw} set, but this release does not approve ${feature} (release/requirements.json "approvedFeatures").`);
     }
+    // the app turns a feature on only for exactly "1" (lib/push/switch.ts, lib/payments.ts): any other spelling
+    // ("true", "yes", " 1") would build a binary whose guard and runtime disagree; refused
+    if (v !== "" && v !== "1") throw new BuildGuardError(`profile ${profile} has ${sw}=${JSON.stringify(v.slice(0, 10))}; the app reads only "1" as on. Use "1" or leave it unset.`);
   }
+  // a feature switch written into eas.json's profile env is a build-profile source the EAS dashboard does not show
+  const profEnv = (opts.eas ?? readEas()).build?.[profile]?.env ?? {};
+  const inProfile = [...forbidden, ...Object.values(FEATURE_SWITCH)].filter((k) => k in profEnv);
+  if (inProfile.length) throw new BuildGuardError(`eas.json profile ${profile} sets ${[...new Set(inProfile)].join(", ")} in its env; feature switches are never set in eas.json.`);
   if ((env.EXPO_PUBLIC_FEE_PAYMENTS ?? "") !== "") {
     const p = paymentHostsProblem(env.EXPO_PUBLIC_PAYMENT_PAGE_HOSTS, "normaliseHosts" in opts ? opts.normaliseHosts : appHostRule());
     if (p) throw new BuildGuardError(`profile ${profile} turns in-app payment on, but EXPO_PUBLIC_PAYMENT_PAGE_HOSTS ${p}.`);
