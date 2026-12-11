@@ -18,6 +18,7 @@ A step that has no phrase still needs Paul's explicit go in chat and the `stagin
 | iOS #23 | run `48631115206` at `b4a7498d` | **SUCCESS**; installed on the iPhone 11 (Paul) |
 | Fixture commit (NOT an app commit) | `fx/080-device-fixtures-c9` `2af15931f593f79720d3358810aa8d707ce14002`, version `dfx-080-c9.1` | pinned by #410 (merged; #394 superseded); **Aux confirmed it on #392 at 20:23 UTC** (selftest 29/29, app-check 5/5, verify 13/13) |
 | Staging database | 0135, push delivery off, payments off, legacy doors OPEN | unchanged since row 14 |
+| Device acceptance (rows 15–16) | Android #21 + iOS #23 installed | **B1–B7 passed on both phones** (Paul, recorded 11 Dec; register §16a) |
 | Website on staging | `staging-web` `62c3fefb` | unchanged |
 | `int/pilot-26nov-staging` | **`27951a13`** (#410 merged 22:39 UTC, tree `9bfcbf01`) | fixture check/load/**retire**/remove now present; #394 superseded |
 
@@ -28,6 +29,7 @@ Three different things, never to be confused: the **candidate** (`56e79127`, wha
 ## The sequence
 
 ### 1. Formal B1–B7 device acceptance (register row 16; doors still OPEN)
+- **DONE (Paul's device evidence, recorded 11 Dec):** B1–B7 passed on both phones, the staff calendar included, plus 9 additional checks (versions, no push prompt on either phone, availability agrees with the website, staff calendar shows bookings and released slots, Android↔iPhone both ways). Register §16a.
 - **Prerequisites:** rows 15 ticked (both phones show the 0.8.0 staging app, P1–P5 of Aux's `DEVICE-SESSIONS-CORE-080.md`);
   staging at 0135; `paul.tester@courtbook.test` signs in (`tester` action passed on row 14); demo club at the desk.
 - **Action (Paul, each phone):** B1 open, 0.8.0, sign in · B2 no notification prompt, no in-app payment · B3 demo club

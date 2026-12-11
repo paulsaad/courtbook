@@ -102,8 +102,8 @@ Staging today: 0122, legacy door n/a (0133 not applied), push not configured. Ev
 | 12 | 0134 | `apply 0134 lock order fixes on staging` | `b080_0134_*` | OK — **DONE 9 Dec** (#340) | `0134_down` (restores both definitions and the grants) |
 | 13 | 0135 | `apply 0135 push token possession on staging` — **APPLIED 9 Dec** (#341); verified in row 14 (**DONE 10 Dec**, #345) | `b080_0135_*`, then api, smoke, cancel in the same run | OK, including **push-off verification** (below) | `0135_down` |
 | 14 | Push-off verification and post-0135 checks (read-only for the database; throwaway fixtures only) | none (`verify`, `check`, `m86_worker_check`) | `b080_0135_postcheck.sql` lines; R14a–R14d | `push_delivery = off`; owner-only guard; `claim_push_work` gated; register and confirm refuse `push_disabled`, forget open; ledger closed to every client role; api 54, smoke 58 (S4 included), cancel 30, all clean-ups — **DONE 10 Dec** (#342–#345) | — |
-| 15 | **Candidate 9** installed on the Galaxy A17 and iPhone 11 (candidate 8 is not installed) | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
-| 16 | **Basic check of candidate 9, doors still OPEN** (Paul, `paul.tester@courtbook.test`, demo club at the desk) | — | B1–B7 below | all seven | stop before S1; the doors stay open |
+| 15 | **Candidate 9** installed on the Galaxy A17 and iPhone 11 (candidate 8 is not installed) — **DONE** (Android #21, iOS #23, build commit `b4a7498d`; both show 0.8.0) | — | Aux's `DEVICE-SESSIONS-CORE-080.md` P1–P5 | P1–P5 ticked | uninstall |
+| 16 | **Basic check of candidate 9, doors still OPEN** (Paul, `paul.tester@courtbook.test`, demo club at the desk) — **DONE: B1–B7 passed on both phones (Paul's device evidence, recorded 11 Dec; §16a)** | — | B1–B7 below | all seven | stop before S1; the doors stay open |
 | 17 | S1: close the legacy doors (Paul, 8 Dec: only after row 16) | `close the legacy booking doors on staging` | `b080_switch_preflight/postcheck` | 0.7.x answers `update_required`; 0.8.0 and the website still book; walk-ins work; existing bookings readable and cancellable | reopening is a separate reviewed decision |
 | 18 | Synthetic device starting states (#378; after Aux's staging-mode files are reviewed and listed) — **separate authorization** | `load device fixtures on staging`; `evidence` = Aux's reviewed fixture commit (§3d: the corrected version replaces `2df7be08`) | `device_fixtures_check` before; `device_fixtures_load`: identity, guard, five email accounts, one transaction, every real row unchanged | `device fixtures load: done`, 5 accounts, 2 clubs; loaded 06:00–20:00 Beirut, just before the sitting | `device_fixtures_remove` |
 | 19 | **Paul tests** (core sessions, push off), Device Alpha on the Galaxy A17, Device Bravo on the iPhone 11 | — | — | — | — |
@@ -770,3 +770,18 @@ Each gate must be closed, with evidence, before anyone sets `push_delivery = on`
 - real payments, Whish, or any real club on `fee_online`;
 - live database steps;
 - merges and OTA updates.
+
+## §16a — Device acceptance evidence (Paul; recorded by Main 11 Dec; supersedes every earlier "staff calendar untested")
+
+Installed builds: Android #21 (EAS `0455223e`, run `48601529312`) and iOS #23 (run `48631115206`), both from build commit
+`b4a7498df46df0557fe6e8f8bc06a185ef26690d` (candidate 9 `56e79127` + stage record + #406 test file). Doors OPEN, staging 0135.
+
+| Session | Result (Paul) |
+|---|---|
+| Initial device checks | 14/14 passed |
+| Booking and cancellation | passed; the staff-calendar row, first reported untested, was then tested and passed |
+| Matchmaking | 5/5 passed |
+| Additional checks (9) | all 9 passed: (1) Android shows 0.8.0; (2) iOS shows 0.8.0; (3) no push permission prompt on Android; (4) none on iOS; (5) court availability agrees with the website; (6) a booking appears in the staff calendar; (7) a cancellation releases the slot in the staff calendar; (8) an Android booking appears on the iPhone; (9) an iPhone cancellation appears on Android |
+
+**Row 16 (formal B1–B7) is complete on Paul's device evidence.** This is Paul's report, not an independently captured log;
+Main and Aux have no device logs of these sessions. Next in order: row 17 (S1), which needs its own authorization phrase.
