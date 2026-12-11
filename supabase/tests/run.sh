@@ -42,6 +42,12 @@ insert into courts (club_id, name, sport) select id, 'Other 1', 'padel' from clu
 insert into club_staff (club_id, profile_id) select id, '$STAFF_B' from clubs where slug='other';
 EOF
 roles090
+# D-A1 (decided by Paul, 11 Dec): under the 0.9.0 drafts a platform admin is read-only on an approved club; it is no
+# longer a desk actor. This 0.8.0 suite uses the admin account as Batroun's desk actor throughout (walk-ins, blocks,
+# moves, photos), so, as roles090 does for pre-0.9.0 staff, that account is given Batroun's manager membership under
+# the drafts: every 0.8.0 desk behaviour is still checked, now through a member. What D-A1 itself decides (the admin as
+# admin, at a club it is not a member of) is checked at 104@a below and in supabase/tests/club090 (access_matrix.sh).
+[ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "insert into club_staff (club_id, profile_id, role) select id, '$ADMIN', 'manager' from clubs where slug = 'batroun' on conflict do nothing" >/dev/null
 COURT=$($PSQL -At -d $DB -c "select id from courts where name='Padel 1'")
 COURT2=$($PSQL -At -d $DB -c "select id from courts where name='Padel 2'")
 COURT3=$($PSQL -At -d $DB -c "select id from courts where name='Padel 3'")
@@ -1254,7 +1260,11 @@ check service "104! only the server-only RPCs are out of a signed-in user's reac
 # and the check itself, from each kind of caller
 # `select void_fn() is null` is false, and a void call in an unreferenced subquery is optimised away
 # entirely — both would pass without testing anything. Concatenating the result forces the call.
+if [ "$ROLES_090" = t ]; then   # D-A1 decided (11 Dec): the admin as admin, at a club it is not a member of, is refused
+denied $ADMIN  "104@a (0.9.0, D-A1) a platform admin who is not a member does not pass the editor check" "select assert_club_editor('$CLUB_B');"
+else
 check $ADMIN   "104@a an admin passes the editor check"               "select 'passed' || coalesce((select assert_club_editor('$CLUB'))::text, '');" "passed"
+fi
 check $STAFF_B "104@b staff pass it for their own club"               "select 'passed' || coalesce((select assert_club_editor('$CLUB_B'))::text, '');" "passed"
 denied $STAFF_B "104@c but not for someone else's"                    "select assert_club_editor('$CLUB');"
 denied $P1     "104@d a player is refused"                            "select assert_club_editor('$CLUB');"

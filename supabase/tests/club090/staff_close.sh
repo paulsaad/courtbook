@@ -45,8 +45,12 @@ chk "C4 the rows add up to the club's own report for the day (cash, card, refund
 echo "== who sees what"
 chk "P1 a receptionist sees only their own row, today only" \
   "$(as $REC "select count(*) || '/' || bool_and(profile_id = '$REC') from club_staff_close('$CED', '$TODAY')") $(as $REC "select count(*) from club_staff_close('$CED', '$TODAY'::date - 1)")" "1/true ERR forbidden"
-chk "P2 a manager sees everyone today; the third day back is refused (D-M1 draft value 2)" \
-  "$(as $MAN "select count(*) >= 3 from club_staff_close('$CED', '$TODAY')") $(as $MAN "select count(*) from club_staff_close('$CED', '$TODAY'::date - 2)")" "t ERR forbidden"
+chk "P2 a manager sees everyone today and back to the 92nd day (D-M1 decided 11 Dec: 93 club days, as owners); the 93rd is bad_range for everyone" \
+  "$(as $MAN "select count(*) >= 3 from club_staff_close('$CED', '$TODAY')") $(as $MAN "select count(*) >= 0 from club_staff_close('$CED', '$TODAY'::date - 92)") $(as $MAN "select count(*) from club_staff_close('$CED', '$TODAY'::date - 93)")" "t t ERR bad_range"
+q "insert into app_settings (key, value) values ('club090.manager_money_days', '2') on conflict (key) do update set value = excluded.value" >/dev/null
+chk "P2b the window is the setting's: at 2 days a manager's third day back is refused (then the setting is removed again)" \
+  "$(as $MAN "select count(*) from club_staff_close('$CED', '$TODAY'::date - 2)")" "ERR forbidden"
+q "delete from app_settings where key = 'club090.manager_money_days'" >/dev/null
 chk "P3 an owner: any of the last 93 days; earlier or future: bad_range" \
   "$(as $OWN "select count(*) >= 0 from club_staff_close('$CED', '$TODAY'::date - 92)") $(as $OWN "select count(*) from club_staff_close('$CED', '$TODAY'::date - 93)") $(as $OWN "select count(*) from club_staff_close('$CED', '$TODAY'::date + 1)")" "t ERR bad_range ERR bad_range"
 chk "P4 another club's staff, a player: forbidden; the check: managers and owners only" \
