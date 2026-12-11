@@ -591,6 +591,71 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
     && Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [sb3.id]))[0].c) === 1, { sh3: sh3.kind === "ok" ? sh3.value : errOf(sh3), after3, price: q3.value.next });
 }
 
+// ---- RS: staff-proposed rescheduling (draft 0149), staff and player sides, against Main's SQL
+{
+  const { fetchProposals, accept, decline, proposalFor } = await import("../../lib/reschedule.ts");
+  const iso = (t) => new Date(t).toISOString();
+  const used = new Set();
+  const appBooking = async () => {
+    const rows = await q(`select b.id, b.court_id, b.start_at, b.end_at, b.player_id from bookings b where b.club_id = $1 and b.status = 'confirmed' and b.source = 'app'
+        and b.player_id is not null and b.start_at > now() + interval '1 day' and end_at - start_at = interval '60 minutes'
+        and not exists (select 1 from club_ledger l where l.booking_id = b.id) and not exists (select 1 from booking_proposals p where p.booking_id = b.id)
+        and not exists (select 1 from payments p where p.booking_id = b.id) order by b.start_at limit 20`, [CEDARS]);
+    const r = rows.find((x) => !used.has(x.id)); used.add(r.id); return r;
+  };
+  // a free hour later the same day on the same court
+  const freeLater = async (b) => (await q(`select s::timestamptz s from generate_series(date_trunc('day', $2::timestamptz at time zone 'Asia/Beirut') at time zone 'Asia/Beirut', (date_trunc('day', $2::timestamptz at time zone 'Asia/Beirut') at time zone 'Asia/Beirut') + interval '23 hours', interval '30 minutes') s
+      where not exists (select 1 from bookings x where x.court_id = $1 and x.status in ('confirmed','pending') and x.period && tstzrange(s, s + interval '60 minutes'))
+        and not exists (select 1 from blocks k where k.court_id = $1 and k.period && tstzrange(s, s + interval '60 minutes'))
+        and (s at time zone 'Asia/Beirut')::time between '08:00' and '21:00' and s > now() + interval '2 hours' order by s limit 1`, [b.court_id, b.start_at]))[0]?.s;
+  const propose = async (b, to, extra = {}) => {
+    const qm = await reception.quoteMove(b.id, b.court_id, iso(to), iso(Date.parse(to) + 3600e3));
+    return reception.proposeReschedule({ booking: b.id, court: b.court_id, start: iso(to), end: iso(Date.parse(to) + 3600e3), expectedPrice: qm.kind === "ok" ? qm.value.next : 0,
+      seen: { court: b.court_id, start: iso(b.start_at), end: iso(b.end_at) }, validMinutes: null, requestId: randomUUID(), ...extra });
+  };
+  const b1 = await appBooking(); const to1 = await freeLater(b1);
+  const p1 = await propose(b1, to1);
+  const pl = asUser(b1.player_id);
+  const seen1 = await fetchProposals((fn, a) => pl.rpc(fn, a ?? {}), b1.player_id);
+  const prop1 = seen1.kind === "ok" ? proposalFor(seen1.rows, b1.id) : null;
+  ok("RS1 staff proposes; the booking itself is unchanged; the player sees original and proposed", p1.kind === "ok" && prop1?.status === "open"
+    && iso((await q(`select start_at from bookings where id = $1`, [b1.id]))[0].start_at) === iso(b1.start_at) && iso(prop1.to_start) === iso(to1), { p1: p1.kind === "ok" ? p1.value : errOf(p1), prop1 });
+  ok("RS2 a second open proposal for the same booking: refused (proposal_open)", errOf(await propose(b1, to1)).includes("proposal_open"));
+  const other = await q(`select id from profiles where id <> $1 limit 1`, [b1.player_id]);
+  const stranger = asUser(other[0].id);
+  ok("RS3 another player can't see or accept it", (await fetchProposals((fn, a) => stranger.rpc(fn, a ?? {}), other[0].id)).rows?.every((r) => r.booking_id !== b1.id) !== false
+    && (await accept((fn, a) => stranger.rpc(fn, a ?? {}), p1.value)).kind === "unknown"
+    && iso((await q(`select start_at from bookings where id = $1`, [b1.id]))[0].start_at) === iso(b1.start_at));
+  const a1 = await accept((fn, a) => pl.rpc(fn, a ?? {}), p1.value);
+  const [moved] = await q(`select start_at, end_at, court_id from bookings where id = $1`, [b1.id]);
+  ok("RS4 the player accepts: the same booking moved atomically; the original time is free", a1.kind === "accepted" && iso(moved.start_at) === iso(to1)
+    && Number((await q(`select count(*) c from bookings where court_id = $1 and status in ('confirmed','pending') and period && tstzrange($2::timestamptz, $3::timestamptz)`, [b1.court_id, b1.start_at, b1.end_at]))[0].c) === 0, a1);
+  const a1b = await accept((fn, a) => pl.rpc(fn, a ?? {}), p1.value);
+  ok("RS5 accepting again (second device, lost answer) answers the first outcome; nothing moves twice", a1b.kind === "accepted" && iso((await q(`select start_at from bookings where id = $1`, [b1.id]))[0].start_at) === iso(to1), a1b);
+  // decline
+  const b2 = await appBooking(); const p2 = await propose(b2, await freeLater(b2)); const pl2 = asUser(b2.player_id);
+  const d2 = await decline((fn, a) => pl2.rpc(fn, a ?? {}), p2.value);
+  ok("RS6 the player declines: the booking stays", d2.kind === "declined" && iso((await q(`select start_at from bookings where id = $1`, [b2.id]))[0].start_at) === iso(b2.start_at), d2);
+  // withdraw, then the player can't accept
+  const b3 = await appBooking(); const p3 = await propose(b3, await freeLater(b3)); const pl3 = asUser(b3.player_id);
+  const w3 = await reception.withdrawReschedule(p3.value);
+  const a3 = await accept((fn, a) => pl3.rpc(fn, a ?? {}), p3.value);
+  ok("RS7 withdrawn by the desk: the player's acceptance moves nothing", w3.kind === "ok" && a3.kind !== "accepted" && iso((await q(`select start_at from bookings where id = $1`, [b3.id]))[0].start_at) === iso(b3.start_at), { w3, a3 });
+  // the proposed time is taken meanwhile: acceptance fails slot_taken, the original stays
+  const b4 = await appBooking(); const to4 = await freeLater(b4); const p4 = await propose(b4, to4); const pl4 = asUser(b4.player_id);
+  await q(`set session_replication_role = replica`);
+  try { await q(`insert into blocks (club_id, court_id, start_at, end_at, reason) values ($1, $2, $3, $4, 'RS taken')`, [CEDARS, b4.court_id, to4, iso(Date.parse(to4) + 3600e3)]); }
+  finally { await q(`set session_replication_role = origin`); }
+  const a4 = await accept((fn, a) => pl4.rpc(fn, a ?? {}), p4.value);
+  ok("RS8 the proposed time is taken meanwhile: acceptance fails, the original booking stays", a4.kind === "failed" && iso((await q(`select start_at from bookings where id = $1`, [b4.id]))[0].start_at) === iso(b4.start_at), a4);
+  // walk-ins have no player: refused
+  const [walk] = await q(`select id, court_id, start_at, end_at from bookings where club_id = $1 and status = 'confirmed' and source = 'staff' and player_id is null and start_at > now() + interval '1 day' limit 1`, [CEDARS]);
+  ok("RS9 a walk-in can't be proposed (not_player_booking); the desk moves it directly", errOf(await propose(walk, await freeLater(walk))).includes("not_player_booking"));
+  const dp = await reception.deskProposals(CEDARS);
+  ok("RS10 the desk lists the proposals with their outcomes", dp.kind === "ok" && ["accepted", "declined", "withdrawn", "failed"].every((st) => dp.value.some((x) => x.status === st)), dp.kind === "ok" ? dp.value.map((x) => x.status) : errOf(dp));
+  ok("RS11 another club's staff can't list Cedars' proposals", errOf(await reception.deskProposals(TRIPOLI)).includes("forbidden"));
+}
+
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 await db.end();
 process.exit(fail ? 1 : 0);

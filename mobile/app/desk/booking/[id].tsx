@@ -52,6 +52,8 @@ function DeskBooking() {
   const [msg, setMsg] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
   const [shortening, setShortening] = useState(false);
+  const proposeReq = useRef<string>(Crypto.randomUUID());
+  const proposalsQ = useQuery({ queryKey: deskKey(d, "proposals"), enabled: !!d.club, queryFn: () => d.source.deskProposals(d.club!.club_id) });
   const [moveTo, setMoveTo] = useState<number | null>(null);
   useEffect(() => { if (q.data?.kind === "error") d.onRefusal(q.data.message); }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -78,6 +80,9 @@ function DeskBooking() {
     async () => { setBusy(true); await after(await d.source.noShow(b.id), "Marked as no-show."); });
 
   const mark = marksQ.data?.kind === "ok" ? marksQ.data.value.find((m) => m.booking_id === b.id) : undefined;
+  const myProposals = proposalsQ.data?.kind === "ok" ? proposalsQ.data.value.filter((x) => x.booking_id === b.id) : [];
+  const openProposal = myProposals.find((x) => x.status === "open" && Date.parse(x.expires_at) > Date.now()) ?? null;
+  const lastProposal = openProposal ?? myProposals.sort((x, y) => (y.proposed_at ?? "").localeCompare(x.proposed_at ?? ""))[0] ?? null;
   const ci = checkInActions(b, mark, dayKey(new Date(), tz) === day, Date.now());
   const doArrive = async () => {
     setBusy(true);
@@ -116,6 +121,23 @@ function DeskBooking() {
       "Move", async () => { setBusy(true); await after(await d.source.move(b.id, court.id, s0, e0, qm.value.next, { court: b.court_id, start: b.start_at, end: b.end_at }), "Moved."); setMoving(false); });
   };
 
+  // draft 0149: the player is asked; nothing moves until they accept (the server moves it then, or fails cleanly)
+  const doPropose = async () => {
+    if (moveTo === null || !court) return;
+    setBusy(true);
+    const s0 = new Date(midnightIn(day, tz).getTime() + moveTo * 60_000).toISOString(), e0 = new Date(Date.parse(s0) + mins * 60_000).toISOString();
+    const qm = await d.source.quoteMove(b.id, court.id, s0, e0);
+    if (qm.kind !== "ok") { await after(qm, ""); return; }
+    setBusy(false);
+    confirm("Propose this time to the player?", `${hm(moveTo)}–${hm(moveTo + mins)} on ${court.name}, ${usd(Math.round(qm.value.next * 100))}. The booking stays as it is until the player accepts; the time is not held. Open 24 hours at most, never past the start.`,
+      "Send proposal", async () => {
+        setBusy(true);
+        await after(await d.source.proposeReschedule({ booking: b.id, court: court.id, start: s0, end: e0, expectedPrice: qm.value.next, seen: { court: b.court_id, start: b.start_at, end: b.end_at }, validMinutes: null, requestId: proposeReq.current }), "Proposal sent. The player sees it on the booking in the app.");
+        proposeReq.current = Crypto.randomUUID(); setMoving(false); void qc.invalidateQueries({ queryKey: deskKey(d, "proposals") });
+      });
+  };
+  const withdrawProposal = (id: string) => confirm("Withdraw the proposal?", "The player can no longer accept it. The booking is unchanged.", "Withdraw",
+    async () => { setBusy(true); await after(await d.source.withdrawReschedule(id), "Proposal withdrawn."); void qc.invalidateQueries({ queryKey: deskKey(d, "proposals") }); });
   const status = bookingState(b, mark, Date.now());   // review 10 Dec: the same words as the calendar (lib/desk/states.ts)
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-booking">
@@ -134,6 +156,14 @@ function DeskBooking() {
         {b.status === "pending" && b.hold_expires_at ? <Text variant="secondary">On hold until {timeIn(b.hold_expires_at, tz)} (waiting for the player's payment)</Text> : null}
       </Card>
       {msg ? <Card><Text variant="strong" accessibilityRole="alert">{msg}</Text></Card> : null}
+      {lastProposal ? (
+        <Card>
+          <Text variant="strong">Proposal to the player: {openProposal ? "waiting for the player" : lastProposal.status === "accepted" ? "accepted (the booking moved)" : lastProposal.status === "failed" ? `failed (${lastProposal.failure ?? "unknown"}); the booking stayed` : `${lastProposal.status}; the booking stayed`}</Text>
+          <Text variant="secondary">{dateIn(lastProposal.to_start, tz)} · {timeIn(lastProposal.to_start, tz)}–{timeIn(lastProposal.to_end, tz)} · {usd(Math.round(lastProposal.price * 100))}{lastProposal.proposed_by_name ? ` · by ${lastProposal.proposed_by_name}` : ""}</Text>
+          {openProposal ? <Text variant="caption">Open until {dateIn(openProposal.expires_at, tz)} {timeIn(openProposal.expires_at, tz)}</Text> : null}
+          {openProposal && offers(club.rank, "booking_actions") ? <Button variant="secondary" label="Withdraw the proposal" busy={busy} onPress={() => withdrawProposal(openProposal.proposal_id)} /> : null}
+        </Card>
+      ) : null}
       <BookingNotes bookingId={b.id} tz={tz} />
 
       {live && offers(club.rank, "booking_actions") ? (
@@ -149,6 +179,8 @@ function DeskBooking() {
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>{fits.map((m) => <Chip key={m} label={hm(m)} selected={moveTo === m} onPress={() => setMoveTo(m)} role="radio" />)}</View>
               )}
               <Button label="Check price and move" disabled={moveTo === null} busy={busy} onPress={() => void doMove()} />
+              {b.player_id ? <Button variant="secondary" label="Propose this time to the player instead" disabled={moveTo === null || !!openProposal} busy={busy} onPress={() => void doPropose()} /> : null}
+              {b.player_id ? <Text variant="caption">A proposal changes nothing until the player accepts in the app, and doesn't hold the time. One open proposal per booking.</Text> : null}
             </Card>
           ) : null}
           {offers(club.rank, "money_record") ? <Button variant="secondary" label="Record a payment at the desk" onPress={() => router.push({ pathname: "/desk/money", params: { booking: b.id, day } })} /> : null}

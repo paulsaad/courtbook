@@ -229,6 +229,7 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
   const member = (club: string) => memberships.some((m) => m.club_id === club);
   const level = (club: string) => memberships.find((m) => m.club_id === club)?.level ?? 0;
   let lose = 0;
+  const proposals: { id: string; booking: string; club: string; status: string; court: string; start: string; end: string; price: number; req: string; at: string; expires: string }[] = [];
   const shortReq = new Map<string, { booking: string; start: string; end: string; price: number }>();
   const notes: { id: number; booking: string; body: string | null; at: string; by: string; req: string; withdrawn_at: string | null }[] = [];
   const lateReq = new Map<string, { booking: string; answer: { arrived_at: string; late_minutes: number; was_no_show: boolean; replayed: boolean } }>();
@@ -484,6 +485,33 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       b.start_at = s0; b.end_at = e0; b.price_usd = q.value.next; s.seq++;
       shortReq.set(req, { booking: id, start: s0, end: e0, price: q.value.next });
       return ok({ start_at: s0, end_at: e0, price: q.value.next, replayed: false });
+    },
+    async proposeReschedule(a) {
+      const b = s.bookings.find((x) => x.id === a.booking);
+      if (!b) return fail("not_found");
+      const club = courtClub(b.court_id)?.id ?? "";
+      if (!member(club)) return fail("forbidden");
+      const prev = proposals.find((p) => p.req === a.requestId);
+      if (prev) return prev.booking === a.booking ? ok(prev.id) : fail("request_conflict");
+      if (!b.player_id) return fail("not_player_booking");
+      if (b.status !== "confirmed") return fail("not_confirmed");
+      if (b.court_id !== a.seen.court || Date.parse(b.start_at) !== Date.parse(a.seen.start) || Date.parse(b.end_at) !== Date.parse(a.seen.end)) return fail("booking_changed_elsewhere");
+      if (proposals.some((p) => p.booking === a.booking && p.status === "open")) return fail("proposal_open");
+      const id = `5b0b${String(++s.seq).padStart(4, "0")}-0000-4000-8000-000000000000`;
+      proposals.push({ id, booking: a.booking, club, status: "open", court: a.court, start: a.start, end: a.end, price: a.expectedPrice, req: a.requestId,
+        at: now().toISOString(), expires: new Date(Math.min(now().getTime() + (a.validMinutes ?? 1440) * 60_000, Date.parse(b.start_at), Date.parse(a.start))).toISOString() });
+      return ok(id);
+    },
+    async withdrawReschedule(id) {
+      const p = proposals.find((x) => x.id === id);
+      if (!p || !member(p.club)) return fail("forbidden");
+      if (p.status === "open") { p.status = "withdrawn"; s.seq++; }
+      return ok(p.status);
+    },
+    async deskProposals(club) {
+      if (!member(club)) return fail("forbidden");
+      return ok(proposals.filter((p) => p.club === club).map((p) => ({ proposal_id: p.id, booking_id: p.booking, status: p.status === "open" && Date.parse(p.expires) <= now().getTime() ? "expired" : p.status,
+        to_court: p.court, to_start: p.start, to_end: p.end, price: p.price, proposed_by_name: "You", proposed_at: p.at, expires_at: p.expires, decided_at: null, failure: null })));
     },
     async notes(id) {
       const b = s.bookings.find((x) => x.id === id);

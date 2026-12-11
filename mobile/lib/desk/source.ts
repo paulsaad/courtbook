@@ -19,6 +19,8 @@ export type Read<T> = { kind: "ok"; value: T; origin: Origin } | { kind: "unavai
 
 export type DeskNote = { note_id: number; body: string | null; created_at: string; created_by_name: string | null; mine: boolean;
   withdrawn_at: string | null; withdrawn_by_name: string | null; purged: boolean; can_withdraw: boolean };
+export type DeskProposal = { proposal_id: string; booking_id: string; status: string; to_court: string; to_start: string; to_end: string; price: number;
+  proposed_by_name: string | null; proposed_at: string; expires_at: string; decided_at: string | null; failure: string | null };
 export interface DeskSource {
   origin: Origin;
   /** my_clubs(): read fresh at every entry; a rank is never remembered. */
@@ -39,6 +41,10 @@ export interface DeskSource {
   /** Draft 0148 shorten_booking: inside its own time, priced as quote_move; refuses when collected money exceeds the
    *  new price (D-SH1). Pass the times the screen showed (stale: booking_changed_elsewhere). Idempotent by request. */
   shorten(bookingId: string, startIso: string, endIso: string, expectedPrice: number, seen: { start: string; end: string }, requestId: string): Promise<Read<{ start_at: string; end_at: string; price: number; replayed: boolean }>>;
+  /** Draft 0149: propose a new court/time to the booking's player (reserves nothing; one open per booking). */
+  proposeReschedule(a: { booking: string; court: string; start: string; end: string; expectedPrice: number; seen: { court: string; start: string; end: string }; validMinutes: number | null; requestId: string }): Promise<Read<string>>;
+  withdrawReschedule(proposalId: string): Promise<Read<string>>;
+  deskProposals(clubId: string): Promise<Read<DeskProposal[]>>;
   notes(bookingId: string): Promise<Read<DeskNote[]>>;
   addNote(bookingId: string, body: string, requestId: string): Promise<Read<number>>;
   withdrawNote(noteId: number): Promise<Read<true>>;
@@ -192,6 +198,12 @@ export function serverSource(db: RpcClient): DeskSource {
       if (typeof o.start_at !== "string" || typeof o.end_at !== "string") throw new Error("unexpected answer");
       return { start_at: o.start_at, end_at: o.end_at, price: Number(o.price), replayed: o.replayed === true };
     }),
+    proposeReschedule: (a) => call("propose_reschedule", () => db.rpc("propose_reschedule", { p_booking: a.booking, p_court: a.court, p_start: a.start, p_end: a.end,
+      p_expected_price: a.expectedPrice, p_seen_court: a.seen.court, p_seen_start: a.seen.start, p_seen_end: a.seen.end, p_valid_minutes: a.validMinutes, p_request: a.requestId }), (d) => {
+      if (typeof d !== "string" || !d) throw new Error("unexpected answer"); return d;
+    }),
+    withdrawReschedule: (id) => call("withdraw_reschedule", () => db.rpc("withdraw_reschedule", { p_proposal: id }), (d) => String(d ?? "")),
+    deskProposals: (clubId) => call("desk_reschedule_proposals", () => db.rpc("desk_reschedule_proposals", { p_club: clubId }), (d) => rows<DeskProposal>(d).map((x) => ({ ...x, price: Number(x.price) }))),
     notes: (id) => call("booking_notes_list", () => db.rpc("booking_notes_list", { p_booking: id }), (d) => rows<DeskNote>(d).map((n) => ({ ...n, note_id: Number(n.note_id) }))),
     addNote: (id, body, req) => call("add_booking_note", () => db.rpc("add_booking_note", { p_booking: id, p_body: body, p_request: req }), (d) => {
       const n = Number(d); if (!Number.isFinite(n) || n <= 0) throw new Error("unexpected answer"); return n;
