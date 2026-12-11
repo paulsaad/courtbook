@@ -10,6 +10,7 @@ import { spawnSync, execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { numberedGuard } from "./fixtures/otaTree";
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { checkReleaseRuntime } = require("../config/releaseRuntime");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -78,9 +79,10 @@ describe("the OTA guard every update runs", () => {
   const dir = mkdtempSync(join(tmpdir(), "rt-"));
   const run = (app: string, env: string) => {
     const f = join(dir, `e${Math.random()}`); writeFileSync(f, env);
-    const r = spawnSync("node", [join(__dirname, "..", "scripts", "ota-guard.mjs"), app, f], { encoding: "utf8" });
+    const r = spawnSync("node", [GUARD, app, f], { encoding: "utf8" });
     return { code: r.status, out: r.stdout + r.stderr };
   };
+  const GUARD = numberedGuard();   // a copy whose database changes are numbered (final review item 2): runtime checks only
   it("a correct staging update states runtime 0.9.0", () => {
     const r = run("staging", `APP_VARIANT=staging\nEXPO_PUBLIC_SUPABASE_URL=${S}\n`);
     expect(r.code).toBe(0); expect(r.out).toMatch(/runtime 0\.9\.0/);

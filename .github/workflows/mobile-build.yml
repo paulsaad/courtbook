@@ -221,6 +221,12 @@ jobs:
       # deliberately — it was only ever needed to create the project, and a
       # workflow that can create projects can create the wrong one.
 
+      # Final review item 2 (11 Dec): the database changes this release needs are numbered migrations. The same rule
+      # runs again inside the EAS build (app.config.ts → config/buildGuard.js); here it stops before a build is paid for,
+      # and in checks_only it is reported, not skipped.
+      - name: The database changes this release needs are numbered migrations (refused while they are drafts)
+        run: node -e 'const {checkBackendStage}=require("./config/backendStage"); const r=checkBackendStage(require("./release/requirements.json")); console.log("numbered:", JSON.stringify(r))'
+
       - name: Checks only (no build)
         if: inputs.checks_only
         run: echo "Every check passed. checks_only was chosen, so no cloud build was started."

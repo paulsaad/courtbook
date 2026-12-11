@@ -22,6 +22,7 @@
 // Plain CommonJS so that app.config.ts and jest share one copy.
 
 const fs = require("node:fs");
+const { checkBackendStage, BackendStageError } = require("./backendStage");
 const path = require("node:path");
 
 const PROJECT_REF = { staging: "pwznauyioqykdwodwpvx", live: "lgujfbwunokobjxlvpuf" };
@@ -150,8 +151,13 @@ function checkBuildEnv(env, forbidden = forbiddenFromRequirements(), approved = 
   return null;
 }
 
-/** After the configuration is resolved: identifiers, version and runtime of a distributed build. Null or throws. */
-function checkResolvedConfig(cfg, env, release = readReq().version) {
+/**
+ * After the configuration is resolved: identifiers, version, runtime and numbered database changes of a distributed
+ * build. Null or throws.
+ * @param {any} cfg @param {Record<string, string | undefined>} env @param {string} [release]
+ * @param {any} [req] release/requirements.json (read from the tree when omitted)
+ */
+function checkResolvedConfig(cfg, env, release = readReq().version, req = undefined) {
   if (env.EAS_BUILD !== "true" && env.EAS_BUILD !== "1") return null;
   const profile = env.EAS_BUILD_PROFILE ?? "";
   const app = PROFILE_APP[profile];
@@ -164,6 +170,9 @@ function checkResolvedConfig(cfg, env, release = readReq().version) {
   if (!(rv && typeof rv === "object" && rv.policy === "appVersion")) {
     throw new BuildGuardError(`the native runtime must follow the app version (runtimeVersion policy "appVersion"), so an update for this release reaches only this release's binaries.`);
   }
+  // final review item 2: the database changes this release needs must be numbered migrations (config/backendStage.js)
+  try { checkBackendStage(req === undefined ? readReq() : req); }
+  catch (e) { if (e instanceof BackendStageError) throw new BuildGuardError(`profile ${profile}: ${e.message}`); throw e; }
   return null;
 }
 

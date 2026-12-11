@@ -60,6 +60,8 @@ jobs:
         run: node --test .github/tests/stage-record-check.test.mjs
       - name: checks_only never writes to EAS (static check of mobile-build.yml and the scripts it calls)
         run: python3 .github/tests/checks-only.py
+      - name: Numbered database changes are enforced on the build and update paths (5 negative controls)
+        run: python3 .github/tests/numbered-stage.py
       - name: database-stage decision (unknown stops a real build; only warns in checks_only)
         run: bash .github/tests/stage-policy.sh
       - name: OTA updates pass the same gates as builds, and never replace newer code (WS7)

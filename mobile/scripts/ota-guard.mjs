@@ -10,6 +10,7 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { checkBuildEnv, BuildGuardError, forbiddenFromRequirements } = require("../config/buildGuard.js");
 const { checkReleaseRuntime, RuntimeError } = require("../config/releaseRuntime.js");
+const { checkBackendStage, BackendStageError } = require("../config/backendStage.js");
 
 const [app, envFile, namesFile] = process.argv.slice(2);
 const refuse = (m) => { console.log(`::error::${m} Nothing was published.`); process.exit(1); };
@@ -42,8 +43,10 @@ try {
   const appJson = JSON.parse(readFileSync(new URL("../app.json", import.meta.url), "utf8"));
   const req = JSON.parse(readFileSync(new URL("../release/requirements.json", import.meta.url), "utf8"));
   rt = checkReleaseRuntime(appJson, req);
+  checkBackendStage(req);                                     // final review item 2: numbered database changes only
 } catch (e) {
   if (e instanceof RuntimeError) refuse(`Runtime: ${e.message}`);
+  if (e instanceof BackendStageError) refuse(`Database: ${e.message}`);
   refuse("app.json or release/requirements.json could not be read.");
 }
 console.log(`OTA guard: the ${app} update's environment passes the build guard (profile ${PROFILE[app]}); runtime ${rt.runtime}.`);

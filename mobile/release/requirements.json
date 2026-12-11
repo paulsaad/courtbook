@@ -38,10 +38,10 @@
     },
     "contract": {
       "doc": "docs/club/090/08-NATIVE-CONTRACT.md (generated from the database; native_contract.py check)",
-      "pr": 423,
-      "sha": "4856164ad0cd8bb7784e1746d57cace35422abd2",
+      "pr": 435,
+      "sha": "27f50c4920beee26b5412bd6a45120adc5932c02",
       "revision": "1.0.0",
-      "_note": "Main's integrated 0.9.0 backend head the candidate is qualified on. Replaces #374 2aaac88a (0.8.0). Updated by PR when Main's reviewed head changes."
+      "_note": "Main's 0.9.0 backend head the candidate is qualified on: #435 (decisions D-A1/D-R1/D-P1/D-M1/OD-2, OD-3, payouts off, B7 notes purge) on top of #423 4856164a. Replaces #374 2aaac88a (0.8.0). Updated by PR when Main's reviewed head changes."
     },
     "functions": [
       "accept_club_invitation",

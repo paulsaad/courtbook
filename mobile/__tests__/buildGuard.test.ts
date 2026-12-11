@@ -52,6 +52,8 @@ describe("build guard (G4 in code)", () => {
 
 // WS3 (10 Dec): the rest of the distributed-build list, each with a build that must be refused.
 import { checkResolvedConfig, approvedFromRequirements, paymentHostsProblem, profileProblem, IDS, DISTRIBUTED, DEVELOPMENT_ONLY } from "../config/buildGuard";
+// a release whose database changes are numbered (final review item 2); the real requirements are tested below
+const NUM = { backend: { minMigration: "0135", stage: { name: "s8", numbered: true, drafts: ["supabase/migrations/0136_club_roles.sql"] } } };
 import { normaliseHosts, isAllowedPaymentPage } from "../lib/paymentPage";
 describe("build guard WS3: E2E bundle, unapproved features, payment hosts, identifiers, version, runtime", () => {
   const none = {};
@@ -99,14 +101,14 @@ describe("build guard WS3: E2E bundle, unapproved features, payment hosts, ident
   });
   const good = (app: "staging" | "live") => ({ version: "0.8.0", runtimeVersion: { policy: "appVersion" }, ios: { bundleIdentifier: IDS[app] }, android: { package: IDS[app] } });
   it("resolved configuration: identifiers, version and runtime of the right app", () => {
-    expect(checkResolvedConfig(good("staging"), staging, "0.8.0")).toBeNull();
-    expect(checkResolvedConfig(good("live"), pilot, "0.8.0")).toBeNull();
-    expect(() => checkResolvedConfig(good("live"), staging, "0.8.0")).toThrow(/iOS bundle app\.matchslot\.mobile\.staging/);
-    expect(() => checkResolvedConfig({ ...good("staging"), android: { package: "app.courtbook.mobile.staging" } }, staging, "0.8.0")).toThrow(/Android package/);
-    expect(() => checkResolvedConfig({ ...good("staging"), version: "0.7.0" }, staging, "0.8.0")).toThrow(/this release is 0\.8\.0/);
-    expect(() => checkResolvedConfig({ ...good("staging"), runtimeVersion: "0.8.0" }, staging, "0.8.0")).toThrow(/runtimeVersion policy/);
-    expect(() => checkResolvedConfig({ ...good("staging"), runtimeVersion: { policy: "fingerprint" } }, staging, "0.8.0")).toThrow(/runtimeVersion policy/);
-    expect(checkResolvedConfig({}, { ...staging, EAS_BUILD: undefined }, "0.8.0")).toBeNull();   // local
+    expect(checkResolvedConfig(good("staging"), staging, "0.8.0", NUM)).toBeNull();
+    expect(checkResolvedConfig(good("live"), pilot, "0.8.0", NUM)).toBeNull();
+    expect(() => checkResolvedConfig(good("live"), staging, "0.8.0", NUM)).toThrow(/iOS bundle app\.matchslot\.mobile\.staging/);
+    expect(() => checkResolvedConfig({ ...good("staging"), android: { package: "app.courtbook.mobile.staging" } }, staging, "0.8.0", NUM)).toThrow(/Android package/);
+    expect(() => checkResolvedConfig({ ...good("staging"), version: "0.7.0" }, staging, "0.8.0", NUM)).toThrow(/this release is 0\.8\.0/);
+    expect(() => checkResolvedConfig({ ...good("staging"), runtimeVersion: "0.8.0" }, staging, "0.8.0", NUM)).toThrow(/runtimeVersion policy/);
+    expect(() => checkResolvedConfig({ ...good("staging"), runtimeVersion: { policy: "fingerprint" } }, staging, "0.8.0", NUM)).toThrow(/runtimeVersion policy/);
+    expect(checkResolvedConfig({}, { ...staging, EAS_BUILD: undefined }, "0.8.0", NUM)).toBeNull();   // local
   });
 });
 
@@ -144,7 +146,7 @@ describe("build guard: profiles", () => {
   it("profile, app and identifiers cannot contradict: a store profile only ever builds the live app", () => {
     for (const [p, v] of Object.entries(DISTRIBUTED)) if (v.distribution === "store") expect(v.app).toBe("live");
     expect(() => checkBuildEnv({ ...pilot, APP_VARIANT: "staging", EXPO_PUBLIC_SUPABASE_URL: S })).toThrow(/must build the live app/);
-    expect(() => checkResolvedConfig({ version: "0.8.0", runtimeVersion: { policy: "appVersion" }, ios: { bundleIdentifier: IDS.staging }, android: { package: IDS.staging } }, pilot, "0.8.0")).toThrow(/iOS bundle/);
+    expect(() => checkResolvedConfig({ version: "0.8.0", runtimeVersion: { policy: "appVersion" }, ios: { bundleIdentifier: IDS.staging }, android: { package: IDS.staging } }, pilot, "0.8.0", NUM)).toThrow(/iOS bundle/);
   });
 });
 
@@ -162,9 +164,15 @@ describe("app.config.ts with the guard (distributed EAS builds)", () => {
     return (mod.default ?? mod)({ config: base });
   };
   const ios = { EAS_BUILD: "true", EAS_BUILD_PLATFORM: "ios", EAS_BUILD_PROFILE: "staging", APP_VARIANT: "staging", EXPO_PUBLIC_SUPABASE_URL: S };
-  it("a correct iOS staging build resolves to the staging app", () => {
+  it("final review item 2: through app.config itself, today's un-numbered database changes refuse the build", () => {
     Object.assign(process.env, ios);
+    expect(() => load()).toThrow(/not numbered yet/);
+  });
+  it("a correct iOS staging build resolves to the staging app (database changes taken as numbered)", () => {
+    Object.assign(process.env, ios);
+    jest.doMock("../config/backendStage", () => ({ checkBackendStage: () => ({}), BackendStageError: class extends Error {} }));
     const c = load();
+    jest.dontMock("../config/backendStage");
     expect([c.ios.bundleIdentifier, c.android.package, c.version, c.runtimeVersion]).toEqual([IDS.staging, IDS.staging, require("../release/requirements.json").version, { policy: "appVersion" }]);
   });
   it.each([
@@ -226,7 +234,35 @@ describe("build guard: feature approvals and the requirements file", () => {
     expect(() => checkBuildEnv({ ...pilot, EAS_BUILD_PROFILE: "production", APP_VARIANT: "staging" })).toThrow(/must build the live app/);
     const { checkResolvedConfig, IDS } = require("../config/buildGuard");
     const cfg = (id: string) => ({ version: "0.8.0", runtimeVersion: { policy: "appVersion" }, ios: { bundleIdentifier: id }, android: { package: id } });
-    expect(() => checkResolvedConfig(cfg(IDS.live), staging, "0.8.0")).toThrow(/must build iOS bundle app\.matchslot\.mobile\.staging/);
-    expect(() => checkResolvedConfig(cfg(IDS.staging), { ...pilot, EAS_BUILD_PROFILE: "production" }, "0.8.0")).toThrow(/must build iOS bundle app\.matchslot\.mobile,/);
+    expect(() => checkResolvedConfig(cfg(IDS.live), staging, "0.8.0", NUM)).toThrow(/must build iOS bundle app\.matchslot\.mobile\.staging/);
+    expect(() => checkResolvedConfig(cfg(IDS.staging), { ...pilot, EAS_BUILD_PROFILE: "production" }, "0.8.0", NUM)).toThrow(/must build iOS bundle app\.matchslot\.mobile,/);
+  });
+});
+
+describe("final review item 2: distributed builds need numbered database changes (config/backendStage.js)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { checkResolvedConfig: crc, IDS: ids } = require("../config/buildGuard");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { checkBackendStage } = require("../config/backendStage");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const real = require("../release/requirements.json");
+  const cfg = { version: real.version, runtimeVersion: { policy: "appVersion" }, ios: { bundleIdentifier: ids.staging }, android: { package: ids.staging } };
+  const env = { EAS_BUILD: "true", EAS_BUILD_PROFILE: "staging" };
+  it("today's requirements (drafts, numbered false): an EAS staging build is refused", () => {
+    expect(() => crc(cfg, env)).toThrow(/not numbered yet \(14 drafts/);
+  });
+  it("the same with numbered drafts: allowed", () => {
+    expect(crc(cfg, env, real.version, { backend: { minMigration: "0135", stage: { name: "s8", numbered: true, drafts: ["supabase/migrations/0136_a.sql", "supabase/migrations/0137_b.sql"] } } })).toBeNull();
+  });
+  it.each([
+    ["numbered missing", { minMigration: "0135", stage: { name: "s8", drafts: ["supabase/migrations/0136_a.sql"] } }, /not numbered yet/],
+    ["numbered as a string", { minMigration: "0135", stage: { name: "s8", numbered: "true", drafts: ["supabase/migrations/0136_a.sql"] } }, /not numbered yet/],
+    ["flag flipped, files still drafts", { minMigration: "0135", stage: { name: "s8", numbered: true, drafts: ["supabase/drafts/0140_club_roles.sql"] } }, /not a numbered migration file/],
+    ["a migration at or below the base", { minMigration: "0135", stage: { name: "s8", numbered: true, drafts: ["supabase/migrations/0135_x.sql"] } }, /not above the numbered base/],
+    ["no migrations listed", { minMigration: "0135", stage: { name: "s8", numbered: true, drafts: [] } }, /lists no migrations/],
+    ["no numbered base", { stage: { name: "s8", numbered: true, drafts: ["supabase/migrations/0136_a.sql"] } }, /no numbered minimum migration/],
+  ])("%s: refused", (_n, backend, why) => { expect(() => checkBackendStage({ backend })).toThrow(why); });
+  it("a local run (no EAS_BUILD) is not a distributed build: not judged", () => {
+    expect(crc(cfg, {})).toBeNull();
   });
 });
