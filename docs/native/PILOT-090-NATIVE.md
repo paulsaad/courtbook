@@ -35,7 +35,7 @@ is exactly what B1 prevents.
 | B3 | First owners for existing real clubs (0150, OD-1). **Not needed for synthetic staging qualification**: the fixture clubs carry their own synthetic roles | Paul, before real clubs use the desk |
 | B4 | #407 checks-only run (signing fit of the live profile) — reviewer confirmation, then Paul | reviewer, Paul |
 | B5 | P-PRIV store answer (Device ID) and the 0.9.0 privacy text additions | Paul |
-| B6 | Physical-device Phase A (§D) on A17 and iPhone 11 | Paul |
+| B6 | Physical-device **Phase A and Phase B** (`DEVICE-ACCEPTANCE-090.md`) on A17 and iPhone 11, both mandatory before the commercial pilot | Paul |
 | B7 | D-BN1: notes erased at account closure wired in the deletion pipeline | Main |
 
 ## B. Functional scope-freeze register (WS29)
@@ -67,14 +67,14 @@ After the freeze: defects, security, integration and release qualification only.
 ## C. Pilot readiness register (WS27)
 | Item | Class |
 |---|---|
-| B1–B3, B6 above; s7 on staging; staging device Phase A passes | **Launch blocker** |
+| B1–B3, B6 above; s8 on staging; staging device Phase A **and** Phase B pass | **Launch blocker** |
 | Booking safety (database exclusion, server decides every booking; stale screens refused) — evidenced | done |
 | Financial integrity (idempotent writes, ledger append-only, voids never resent, totals from the server) — evidenced | done |
 | Privacy: notes and customer contacts never stored on the phone or in error reports (WS49/WS9 tests); store text update (B5) | **Launch blocker** (B5) |
 | Account deletion: unchanged from 0.8.0 (qualified); notes erase at closure (B7) | **Launch blocker** (B7) |
 | Profile photos: unchanged 0.8.0 flow; external screening and upload switch stay as configured; enabling photos for the pilot is Paul's decision with screening confirmed on staging | External dependency |
 | Push, online payments: OFF and proven off | not a blocker |
-| Device Phase B (§D) | Required before broader launch |
+| Device Phase B | **Required before the commercial pilot** (corrected 11 Dec night; it was listed as 'before broader launch') |
 | Owner corrections on the phone, staff range report | Post-pilot improvement |
 | Real-device performance and accessibility (§D items) | Required before broader launch |
 | Everything a club needs is possible with the phone plus the website (setup, prices, photos, approval on the website; daily operations on the phone) | confirmed by the scope table |
@@ -85,7 +85,7 @@ receptionists; four courts in two sports; today's bookings (two app players, thr
 Galaxy A17 (Android) and iPhone 11 (iOS). Accounts: Owner O, Manager M, Receptionist R1 (A17), Receptionist R2 (iPhone),
 Player P (either phone). Every step says what the screen shows; "Main" marks a read-only database check by Main.
 
-### Phase A — critical smoke (both phones, ~45 min)
+### Phase A — critical smoke (both phones, ~45 min) — superseded: see DEVICE-ACCEPTANCE-090.md
 | # | Who | Do | Expect on screen | Main |
 |---|---|---|---|---|
 | A1 | — | Install 0.9.0 staging, open | MatchSlot Staging, version 0.9.0, no crash | — |
@@ -98,7 +98,7 @@ Player P (either phone). Every step says what the screen shows; "Main" marks a r
 | A8 | R1 | Close drawer, counted = expected | "The count matches"; Daily close shows expected, counted, difference 0 | drawer closed |
 | A9 | R1→P | Sign out, sign in as P | No club data visible; no club workspace | — |
 
-### Phase B — complete operations (~90 min, split over two days)
+### Phase B — complete operations — superseded: see DEVICE-ACCEPTANCE-090.md (mandatory before the commercial pilot)
 | # | Who | Do | Expect | Main |
 |---|---|---|---|---|
 | B1 | M | Propose a new time to P's booking | P sees the banner and both times; booking unchanged until P accepts | proposal open |
