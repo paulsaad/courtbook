@@ -29,6 +29,8 @@ const ERRORS: Record<string, string> = {
   club_not_approved: "MatchSlot has to approve this club before it can be published.",
   club_not_ready: "A required item is missing: see the list above.",
   reason_required: "Write the reason first.",
+  user_not_found: "No MatchSlot account uses that email. Ask the owner to sign up first.",
+  owner_exists: "This club already has an owner. A change of owner is a transfer.",
 };
 const message = (m: string) => ERRORS[Object.keys(ERRORS).find((k) => m.includes(k)) ?? ""] ?? friendlyError(m);
 
@@ -37,14 +39,16 @@ export default function ClubOnboarding({ clubId, rows, isAdmin }: { clubId: stri
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [email, setEmail] = useState("");
   const state = rows[0]?.state ?? "draft";
   const missing = rows.filter((r) => r.required && !r.ok);
-  async function call(fn: string, args: Record<string, unknown>) {
+  // each call names its function literally (the stage-compat checker reads them; a wrapper taking a name would hide it)
+  async function call(send: () => PromiseLike<{ error: { message: string } | null }>) {
     setBusy(true); setError(null);
-    const { error } = await createClient().rpc(fn, args);
+    const { error } = await send();
     setBusy(false);
     if (error) { setError(message(error.message)); return; }
-    setReason(""); router.refresh();
+    setReason(""); setEmail(""); router.refresh();
   }
   const reasonBox = (label: string) => (
     <label className="flex flex-col gap-1 text-sm">
@@ -77,21 +81,31 @@ export default function ClubOnboarding({ clubId, rows, isAdmin }: { clubId: stri
           </ul>
         </div>
       ))}
+      {isAdmin && rows.some((r) => r.item === "owner" && r.required && !r.ok) && (
+        <div className="flex flex-col gap-2 border-t border-grid pt-3">
+          <p className="text-sm">Assign the first owner only after confirming who legitimately owns the club. Their account must exist.</p>
+          <label className="flex flex-col gap-1 text-sm"><span>Owner&apos;s account email</span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="min-h-11 rounded-xl border border-grid px-3" /></label>
+          {reasonBox("How you confirmed the owner (for example: contract signed, met in person)")}
+          <button disabled={busy || !email.trim() || !reason.trim()} onClick={() => call(() => createClient().rpc("admin_set_club_owner_by_email", { p_club: clubId, p_email: email, p_reason: reason }))}
+            className="min-h-11 rounded-xl bg-action px-4 font-medium text-white disabled:opacity-50">Assign first owner</button>
+        </div>
+      )}
       {isAdmin && state === "ready_for_review" && (
         <div className="flex flex-col gap-2 border-t border-grid pt-3">
           {reasonBox("Why MatchSlot approves this club (for example: contract signed, owner met in person)")}
-          <button disabled={busy || !reason.trim()} onClick={() => call("admin_approve_club", { p_club: clubId, p_reason: reason })}
+          <button disabled={busy || !reason.trim()} onClick={() => call(() => createClient().rpc("admin_approve_club", { p_club: clubId, p_reason: reason }))}
             className="min-h-11 rounded-xl bg-action px-4 font-medium text-white disabled:opacity-50">Approve this club</button>
         </div>
       )}
       {isAdmin && (state === "approved" || state === "unpublished") && (
-        <button disabled={busy} onClick={() => call("admin_set_club_published", { p_club: clubId, p_published: true })}
+        <button disabled={busy} onClick={() => call(() => createClient().rpc("admin_set_club_published", { p_club: clubId, p_published: true }))}
           className="min-h-11 rounded-xl bg-action px-4 font-medium text-white disabled:opacity-50">Publish to players</button>
       )}
       {isAdmin && state === "published" && (
         <div className="flex flex-col gap-2 border-t border-grid pt-3">
           {reasonBox("Why hide it (bookings already made stay valid)")}
-          <button disabled={busy || !reason.trim()} onClick={() => call("admin_set_club_published", { p_club: clubId, p_published: false, p_reason: reason })}
+          <button disabled={busy || !reason.trim()} onClick={() => call(() => createClient().rpc("admin_set_club_published", { p_club: clubId, p_published: false, p_reason: reason }))}
             className="min-h-11 rounded-xl border border-grid px-4 font-medium disabled:opacity-50">Hide from players</button>
         </div>
       )}

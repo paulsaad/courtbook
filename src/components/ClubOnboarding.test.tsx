@@ -23,7 +23,7 @@ describe("club onboarding panel (WS5, draft 0153)", () => {
     expect(screen.getByText(/Still required: A price for every court, day and start time, First owner/)).toBeTruthy();
     expect(screen.getAllByText("Missing, required:").length).toBe(2);
     expect(screen.getAllByText("Not yet, recommended:").length).toBe(1);
-    expect(screen.queryByRole("button")).toBeNull();                       // nothing to approve or publish yet
+    expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Assign first owner"]);   // nothing to approve or publish yet
   });
   it("approval needs a written reason, then calls admin_approve_club with it", async () => {
     render(<ClubOnboarding clubId="c" rows={rows("ready_for_review")} isAdmin />);
@@ -50,6 +50,18 @@ describe("club onboarding panel (WS5, draft 0153)", () => {
     render(<ClubOnboarding clubId="c" rows={rows("unpublished")} isAdmin />);
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Publish to players" })); });
     expect(screen.getByRole("alert").textContent).toBe("MatchSlot has to approve this club before it can be published.");
+  });
+  it("the first owner is assigned by email with a written reason, only while the owner is missing", async () => {
+    render(<ClubOnboarding clubId="c" rows={rows("incomplete", ["owner"])} isAdmin />);
+    const b = screen.getByRole("button", { name: "Assign first owner" });
+    expect(b.hasAttribute("disabled")).toBe(true);
+    fireEvent.change(screen.getByLabelText("Owner's account email"), { target: { value: "owner@club.test" } });
+    fireEvent.change(screen.getByLabelText(/How you confirmed the owner/), { target: { value: "contract signed" } });
+    await act(async () => { fireEvent.click(b); });
+    expect(rpc).toHaveBeenCalledWith("admin_set_club_owner_by_email", { p_club: "c", p_email: "owner@club.test", p_reason: "contract signed" });
+    cleanup();
+    render(<ClubOnboarding clubId="c" rows={rows("ready_for_review")} isAdmin />);
+    expect(screen.queryByRole("button", { name: "Assign first owner" })).toBeNull();
   });
   it("the club's own managers see the checklist but no MatchSlot decision", () => {
     render(<ClubOnboarding clubId="c" rows={rows("ready_for_review")} isAdmin={false} />);
