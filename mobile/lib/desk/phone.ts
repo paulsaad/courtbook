@@ -30,3 +30,11 @@ export function phoneQuery(text: string): string {
 export function looksLikePhone(text: string): boolean {
   return /^[0-9٠-٩۰-۹ +().-]*$/.test(text.trim());
 }
+
+/** Does the stored number match what was typed? Main's phone_matches (draft 0151, revised 11 Dec): the typed digits that
+ *  matter (3 or more) must be the START of the stored digits; matching anywhere inside let "03 123 456" find a foreign
+ *  number containing 3123456. */
+export function phoneMatches(stored: string | null | undefined, typed: string): boolean {
+  const q = phoneQuery(typed);
+  return q.length >= 3 && phoneDigits(stored ?? "").startsWith(q);
+}
