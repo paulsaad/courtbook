@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useActionState, useContext, useState, type ReactNode } from "react";
-import { openDrawer, recordPayment, type RecordState } from "./actions";
+import { closeDrawer, openDrawer, ownerEntry, recordPayment, voidPayment, type RecordState } from "./actions";
 
 /** The last confirmation stays visible above the list: a booking that is fully paid leaves the list (and its form
  * with it), so a message kept only inside the form would vanish with the row. */
@@ -57,6 +57,71 @@ export function OpenDrawer({ slug, club }: { slug: string; club: string }) {
       <button disabled={pending} className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">Open my drawer</button>
       {state?.ok && <p role="status" className="w-full text-sm text-turf">{state.ok}</p>}
       {state?.error && <p role="alert" className="w-full text-sm text-danger">{state.error}</p>}
+    </form>
+  );
+}
+
+const Answer = ({ state }: { state: RecordState }) => <>
+  {state?.ok && <p role="status" className="w-full text-sm text-turf">{state.ok}</p>}
+  {state?.error && <p role="alert" className={`w-full text-sm ${state.uncertain ? "text-sand-deep" : "text-danger"}`}>{state.error}</p>}
+</>;
+
+/** Close my own drawer: what I counted, and a note when it differs from what the drawer should hold. */
+export function CloseDrawer({ slug, session, expectedCents }: { slug: string; session: string; expectedCents: number }) {
+  const [state, action, pending] = useActionState<RecordState, FormData>(closeDrawer, null);
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-2" aria-label="Close my drawer">
+      <input type="hidden" name="slug" value={slug} /><input type="hidden" name="session" value={session} />
+      <label className="text-sm">Cash counted ($)
+        <input name="counted" inputMode="decimal" defaultValue={(expectedCents / 100).toFixed(2)} className="ml-2 h-10 w-24 rounded-lg border border-grid px-2 text-right tabular-nums" />
+      </label>
+      <label className="text-sm">Note (needed if it differs)
+        <input name="note" maxLength={200} className="ml-2 h-10 w-48 rounded-lg border border-grid px-2" />
+      </label>
+      <button disabled={pending} className="h-10 rounded-lg border border-turf px-3 text-sm font-semibold text-turf">{pending ? "Closing…" : "Close my drawer"}</button>
+      <Answer state={state} />
+    </form>
+  );
+}
+
+/** Void one of my own payments (24 h, drawer open): the reason is kept with the entry. */
+export function VoidEntry({ slug, entry, request, label }: { slug: string; entry: number; request: string; label: string }) {
+  const [state, action, pending] = useActionState<RecordState, FormData>(voidPayment, null);
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2" aria-label={`Void ${label}`}>
+      <input type="hidden" name="slug" value={slug} /><input type="hidden" name="entry" value={entry} /><input type="hidden" name="request" value={request} />
+      <label className="sr-only" htmlFor={`vr-${entry}`}>Why void it</label>
+      <input id={`vr-${entry}`} name="reason" required maxLength={200} placeholder="Why (e.g. typed the wrong amount)" className="h-10 w-56 rounded-lg border border-grid px-2" />
+      <button disabled={pending} className="h-10 rounded-lg border border-danger px-3 text-sm font-semibold text-danger">{pending ? "Voiding…" : "Void this payment"}</button>
+      <Answer state={state} />
+    </form>
+  );
+}
+
+/** Owner only: money handed back, a waiver or an adjustment for one booking, each with its reason. */
+export function OwnerEntry({ slug, booking, request, refundDueCents, outstandingCents }: { slug: string; booking: string; request: string; refundDueCents: number; outstandingCents: number }) {
+  const [state, action, pending] = useActionState<RecordState, FormData>(ownerEntry, null);
+  const [kind, setKind] = useState(refundDueCents > 0 ? "refund" : "waiver");
+  return (
+    <form action={action} className="flex flex-wrap items-end gap-2" aria-label="Owner correction">
+      <input type="hidden" name="slug" value={slug} /><input type="hidden" name="booking" value={booking} /><input type="hidden" name="request" value={request} />
+      <label className="text-sm">What
+        <select name="kind" value={kind} onChange={(e) => setKind(e.target.value)} className="ml-2 h-10 rounded-lg border border-grid bg-white px-2">
+          <option value="refund">Money handed back</option><option value="waiver">Waive what is owed</option><option value="adjustment">Adjustment</option>
+        </select>
+      </label>
+      <label className="text-sm">Amount ($)
+        <input name="amount" inputMode="decimal" defaultValue={((kind === "refund" ? refundDueCents : kind === "waiver" ? outstandingCents : 0) / 100).toFixed(2)}
+          key={kind} className="ml-2 h-10 w-24 rounded-lg border border-grid px-2 text-right tabular-nums" />
+      </label>
+      {kind === "refund" && <label className="text-sm">How
+        <select name="method" defaultValue="cash" className="ml-2 h-10 rounded-lg border border-grid bg-white px-2"><option value="cash">Cash</option><option value="card">Card</option></select>
+      </label>}
+      <label className="text-sm">Reason
+        <input name="reason" required maxLength={200} className="ml-2 h-10 w-56 rounded-lg border border-grid px-2" />
+      </label>
+      <button disabled={pending} className="h-10 rounded-lg bg-turf px-3 text-sm font-semibold text-white disabled:opacity-60">{pending ? "Recording…" : "Record"}</button>
+      <Answer state={state} />
     </form>
   );
 }

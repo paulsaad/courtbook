@@ -442,6 +442,44 @@ try {
        seenShown === mid && revShown === sql(`select count(*) - 1 from club_ledger where booking_id = '${bk}'`) && said2.some((t) => /changed on another screen/.test(t)) && Number(sql(`select count(*) from club_ledger where booking_id = '${bk}' and kind = 'payment'`)) === n0,
        `${seenShown}/${mid}; ${said2.join(" | ").slice(0, 160)}`);
     await shot(page, "desktop-money-changed-elsewhere");
+    // campaign III: a mistake at the desk corrected on the website — open the drawer, take cash, void it (own entry,
+    // with a reason), close the drawer; then the owner records a waiver. Every step checked in the database.
+    await go(page, `/staff/cedars/money?date=${day}`);
+    await page.locator('form').filter({ has: page.getByRole("button", { name: "Open my drawer" }) }).getByRole("button", { name: "Open my drawer" }).click();
+    await page.waitForTimeout(1500); await go(page, `/staff/cedars/money?date=${day}`);
+    const f3 = page.locator(`form[aria-label^="Record a payment"]:has(input[name="booking"][value="${bk}"])`);
+    await f3.locator('input[name="amount"]').fill("1.00"); await f3.locator("select").selectOption("cash"); await f3.getByRole("button", { name: "Record" }).click();
+    await page.waitForTimeout(2000);
+    const cashId = sql(`select max(id) from club_ledger where booking_id = '${bk}' and kind = 'payment' and method = 'cash' and recorded_by = '${U.reception}'`);
+    ok("M5 reception opened her drawer and took $1.00 cash on the booking (database)", cashId !== "" && sql(`select amount_cents from club_ledger where id = ${cashId || 0}`) === "100", cashId);
+    await go(page, `/staff/cedars/money?date=${day}&b=${bk}`);
+    const voidForm = page.locator(`form[aria-label^="Void"]:has(input[name="entry"][value="${cashId}"])`);
+    await voidForm.locator('input[name="reason"]').fill("typed on the wrong booking");
+    await shot(page, "desktop-money-entries");
+    await voidForm.getByRole("button", { name: "Void this payment" }).click(); await page.waitForTimeout(2000);
+    ok("M6 she voids her own cash payment from the booking's entries, with the reason kept; the screen says so",
+       sql(`select count(*) || '|' || max(reason) from club_ledger where voids_id = ${cashId || 0} and kind = 'void'`) === "1|typed on the wrong booking"
+       && (await page.locator("text=Payment voided").count()) >= 1);
+    ok("M6b a receptionist sees no owner correction form", (await page.locator('form[aria-label="Owner correction"]').count()) === 0);
+    await go(page, `/staff/cedars/money?date=${day}`);
+    const close = page.locator('form[aria-label="Close my drawer"]');
+    await close.locator('input[name="counted"]').fill("0.00"); await close.getByRole("button", { name: "Close my drawer" }).click(); await page.waitForTimeout(2000);
+    ok("M7 she closes her drawer with $0.00 counted: matches (the void took the cash back out), closed in the database",
+       sql(`select count(*) from cash_sessions where opened_by = '${U.reception}' and closed_at is not null and counted_cents = 0 and expected_cents = 0`) !== "0"
+       && (await page.locator("text=The count matches").count()) >= 1);
+    await ctx.close(); }
+  { const { ctx, page } = await as("owner", 1440, 900);
+    const day = sql("select to_char((b.start_at at time zone 'Asia/Beirut')::date, 'YYYY-MM-DD') from bookings b cross join lateral booking_money(b.id) m where b.club_id = 'c9000000-0000-4000-8000-0000000c0001' and m.outstanding_cents > 100 and b.status = 'confirmed' and b.end_at < now() order by b.start_at desc limit 1");
+    const bk = sql(`select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = 'c9000000-0000-4000-8000-0000000c0001' and m.outstanding_cents > 100 and b.status = 'confirmed' and (b.start_at at time zone 'Asia/Beirut')::date = '${day}' order by b.start_at desc limit 1`);
+    const owed = Number(sql(`select outstanding_cents from booking_money('${bk}')`));
+    await go(page, `/staff/cedars/money?date=${day}&b=${bk}`);
+    const oe = page.locator('form[aria-label="Owner correction"]');
+    await oe.locator('select[name="kind"]').selectOption("waiver"); await oe.locator('input[name="amount"]').fill("1.00");
+    await oe.locator('input[name="reason"]').fill("regular customer, late start"); await oe.getByRole("button", { name: "Record" }).click(); await page.waitForTimeout(2000);
+    ok("M8 the owner waives $1.00 on a booking from its entries, with the reason; it now owes $1.00 less (database)",
+       sql(`select count(*) from club_ledger where booking_id = '${bk}' and kind = 'waiver' and amount_cents = 100 and reason = 'regular customer, late start' and recorded_by = '${U.owner}'`) === "1"
+       && Number(sql(`select outstanding_cents from booking_money('${bk}')`)) === owed - 100);
+    await shot(page, "desktop-money-owner-waiver");
     await ctx.close(); }
 
   // ---- who may open the workspace at all (URL and club id tampering)
