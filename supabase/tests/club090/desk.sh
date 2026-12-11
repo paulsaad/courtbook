@@ -5,6 +5,7 @@
 #   CONTROL=silent   the hours change no longer asks for the bookings it leaves outside   → H5 fails
 #   CONTROL=partial  a recurring block skips the occurrences in the way instead of refusing → S2 fails
 #   CONTROL=arrived  a no-show is allowed after the player arrived                         → C2 fails
+#   CONTROL=rawrebook undoing a no-show without the rebooking check (11 Dec behaviour)     → C7 fails
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=${SRC:-club090}; T=club090_desk
@@ -41,6 +42,7 @@ case "${CONTROL:-}" in
            echo "CONTROL partial: a series skips what is in the way" ;;
   arrived) q "$(sed -n '/^create or replace function mark_no_show/,/^end \$\$;/p' supabase/drafts/0143_club_desk.sql | sed "s/if b.arrived_at is not null then raise exception 'arrived'; end if;//")" >/dev/null
            echo "CONTROL arrived: no-show allowed after arrival" ;;
+  rawrebook) echo "CONTROL rawrebook: undo_no_show without the rebooking check (planted at C7)" ;;
   *) echo "unknown CONTROL"; exit 2 ;;
 esac
 
@@ -147,6 +149,18 @@ expect "C5 not today: refused; another club's staff and a player: forbidden" \
   "$(as $REC "select mark_arrived('$B2')") $(as $OTH "select mark_arrived('$B2')") $(as $PLY "select mark_arrived('$B2')")" "ERR not_today ERR forbidden ERR forbidden"
 expect "C6 the desk cannot write arrival columns directly (only through the functions)" \
   "$(as $REC "update bookings set arrived_at = now() where id = '$B2' returning 1" | sed 's/ERR .*/refused/;s/^$/0 rows/')" "refused"
+
+# WS11 (11 Dec, campaign III): a no-show frees the court; if someone booked that time since, undoing the no-show used to
+# surface Postgres' raw exclusion error. Now: court_rebooked, nothing changes. CONTROL=rawrebook removes the check.
+q "update bookings set no_show_at = now(), no_show_by = '$REC' where id = '$B1'" >/dev/null
+q "insert into bookings (id, club_id, court_id, guest_name, start_at, end_at, status, source, created_by, price_usd, fee_usd) values
+   ('dddddddd-0000-4000-8000-000000000003', '$Y', '$YA', 'Took the freed court', $NOWH, $NOWH + interval '1 hour', 'confirmed', 'staff', '$REC', 20, 0)" >/dev/null
+[ "${CONTROL:-}" = rawrebook ] && q "create or replace function assert_no_rebooking(p_booking uuid) returns void language sql as 'select'" >/dev/null
+expect "C7 undoing a no-show whose court was booked since answers court_rebooked (not a raw database error); both bookings unchanged" \
+  "$(as $REC "select undo_no_show('$B1')") $(q "select string_agg(status::text, ',' order by guest_name) from bookings where id in ('$B1', 'dddddddd-0000-4000-8000-000000000003')")" \
+  "ERR court_rebooked no_show,confirmed"
+q "update bookings set status = 'cancelled', cancelled_at = now() where id = 'dddddddd-0000-4000-8000-000000000003'" >/dev/null
+expect "C8 once that booking is cancelled, the same undo succeeds" "$(as $REC "select undo_no_show('$B1')") $(q "select status from bookings where id = '$B1'")" " confirmed"
 
 echo "== R. live desk fingerprint (R2)"
 V() { as $REC "select desk_day_version('$Z', $(at "$W + 9" 00:00), $(at "$W + 10" 00:00))"; }
