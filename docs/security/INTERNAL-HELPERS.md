@@ -9,7 +9,7 @@ Client code searched (any quoted function name in `src/` or `mobile/`, dynamic c
 - int/pilot-26nov-staging `568006c0`: 215 function names
 - staging website `62c3fefb`: 215 function names
 - candidate 9 `56e79127`: 215 function names
-- club/090-portal `this branch (HEAD)`: 258 function names
+- club/090-portal `this branch (HEAD)`: 259 function names
 - club/090-native `888e8d0a`: 265 function names
 
 Functions in `public` (not from an extension): 499. Executable today by anon or authenticated: 281.
@@ -130,7 +130,7 @@ Functions in `public` (not from an extension): 499. Executable today by anon or 
 | `club_readiness(uuid)` | CG | authenticated |
 | `club_recent_guests(uuid,text)` | CAG | authenticated |
 | `club_removal_requests(uuid)` | G | authenticated |
-| `club_remove_guest_details(uuid,text,text,text,uuid)` | G | authenticated |
+| `club_remove_guest_details(uuid,text,text,text,uuid)` | CG | authenticated |
 | `club_remove_member(uuid,uuid)` | CAG | authenticated |
 | `club_retention_health()` | G | authenticated |
 | `club_set_hours(uuid,jsonb,jsonb,boolean,integer)` | CAG | authenticated |
