@@ -44,6 +44,9 @@ const scenes = [
   { id: "08-location-denied", denyGeo: true, run: async (p) => { await tap(p, '[data-testid="near-me"]'); await toMap(p); } },
   // the app retries a failed read a few times before saying so (React Query): wait past the retries
   { id: "09-locations-failed", failPoints: true, run: async (p) => { await toMap(p); await p.waitForTimeout(12000); } },
+  // 12 Dec item 2: Near me turned on with the map ALREADY open recentres the open map
+  { id: "11-near-me-on-open-map", geo: true, run: async (p) => { await toMap(p); await tap(p, '[data-testid="near-me"]'); } },
+  { id: "12-offline", run: async (p) => { await toMap(p); await p.context().setOffline(true); await p.evaluate(() => window.dispatchEvent(new Event("offline"))); await settle(p); } },
   { id: "10-empty", run: async (p) => { await p.fill('[data-testid="courts-search-input"]', "zzzz"); await p.press('[data-testid="courts-search-input"]', "Enter"); await settle(p); await toMap(p); } },
 ];
 const browser = await chromium.launch({ executablePath: process.env.CHROME ?? undefined });

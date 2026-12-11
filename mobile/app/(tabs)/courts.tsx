@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View, useWindowDimensions, type ScrollViewInstance } from "react-native";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import { PendingReservationBanner } from "../../components/PendingReservation";
 import { router, useLocalSearchParams } from "expo-router";
@@ -30,9 +30,10 @@ import { locationNote } from "../../lib/nearby";
 import { secureKeyValue, useNearby } from "../../lib/deviceLocation";
 import { Segmented } from "../../components/Segmented";
 import { ClubMap } from "../../components/ClubMap";
-import { MapNotes } from "../../components/ClubMapParts";
+import { MapBelow, MapNotes } from "../../components/ClubMapParts";
 import { freshnessWords, inLebanon, loadView, placeClubs, saveView, type CourtsView } from "../../lib/clubMap";
 import { mapAvailability } from "../../lib/mapAvailability";
+import { useOnline } from "../../lib/online";
 import { useAreaList, useClubPoints } from "../../lib/clubDirectory";
 import { color, font, MAX_FONT_SCALE, radius, space, TOUCH } from "../../lib/theme";
 
@@ -80,7 +81,11 @@ export default function Courts() {
   useEffect(() => { let on = true; void loadView(secureKeyValue).then((v) => { if (on && maps.ok) setView(v); }); return () => { on = false; }; }, [maps.ok]);
   const pickView = (v: CourtsView) => { setView(v); void saveView(secureKeyValue, v); };
   const [mapFailed, setMapFailed] = useState(false);
-  const showMap = maps.ok && view === "map" && !mapFailed;
+  // Item 3 (12 Dec): offline, the map provider cannot load tiles (and Apple Maps would not say so): the list is shown
+  // with a note instead, and the map comes back by itself when the phone is online again.
+  const online = useOnline();
+  const mapOffline = maps.ok && view === "map" && !online;
+  const showMap = maps.ok && view === "map" && !mapFailed && online;
   const points = useClubPoints(nearOn || showMap);
   // Visitors (no account, nothing saved): the governorates as one-tap chips, so refusing location still leaves a
   // way to narrow the list (spec addendum R2). Not remembered anywhere.
@@ -114,9 +119,18 @@ export default function Courts() {
   // the map takes what the filters leave of the screen above the tab bar, and at least MAP_MIN_H (a short phone scrolls)
   const [viewH, setViewH] = useState(0), [areaY, setAreaY] = useState(0), [mapTouch, setMapTouch] = useState(false);
   const mapH = Math.max(MAP_MIN_H, viewH && areaY ? viewH - areaY : 0);
+  // the preview card opens under the map: on a short phone the page scrolls so the whole card is in view
+  const page = useRef<ScrollViewInstance | null>(null), scrollY = useRef(0);
+  const reveal = (bottom: number) => {
+    const target = areaY + bottom - viewH;
+    if (viewH && areaY && target > scrollY.current + 1) page.current?.scrollTo({ y: target, animated: true });
+  };
 
   return (
     <ScrollView
+      ref={page}
+      onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
+      scrollEventThrottle={32}
       style={styles.page}
       // Map mode: the page still scrolls (a short phone needs it to reach the map), except while a finger is on the
       // map, which then gets every gesture (pan, zoom) instead of the page
@@ -190,21 +204,27 @@ export default function Courts() {
           <>
             <MapNotes placed={mapped.placed.length} unplaced={mapped.unplaced.length}
               freshness={freshnessWords(q.dataUpdatedAt || null, (ms) => hhmm(new Date(ms).toISOString(), BEIRUT))}
-              outside={near.state.status === "on" && !inLebanon(near.state.point)} onShowList={() => pickView("list")} />
+              outside={near.state.status === "on" && !inLebanon(near.state.point)} />
             {mapped.placed.length > 0 ? (
-              <View style={{ height: mapH }} onLayout={(e) => setAreaY(Math.round(e.nativeEvent.layout.y))} testID="map-area"
-                onTouchStart={() => setMapTouch(true)} onTouchEnd={() => setMapTouch(false)} onTouchCancel={() => setMapTouch(false)}>
+              <View style={{ minHeight: mapH }} onLayout={(e) => setAreaY(Math.round(e.nativeEvent.layout.y))} testID="map-area">
                 {mapH > 0 ? (
                   <ClubMap key={[date, sport, search, browseArea ? areaKey(browseArea) : ""].join("|")} clubs={mapped.placed} origin={origin && inLebanon(origin) ? origin : null}
                     date={date} sport={sport} availability={maps as Extract<typeof maps, { ok: true }>} height={mapH}
-                    onLoadError={() => setMapFailed(true)} />
+                    onLoadError={() => setMapFailed(true)} onReveal={reveal} onMapTouch={setMapTouch} />
                 ) : null}
               </View>
             ) : null}
+            <MapBelow placed={mapped.placed.length} unplaced={mapped.unplaced} date={date} sport={sport} timeOf={(c) => hhmm(c.starts[0], c.timezone)} />
           </>
         )
       ) : (<>
-      {mapFailed ? <Text variant="secondary" style={{ paddingHorizontal: 20, paddingTop: space.md }} testID="map-failed">The map couldn't load (no connection to the map service?). Here is the list.</Text> : null}
+      {mapOffline ? <Text variant="secondary" style={{ paddingHorizontal: 20, paddingTop: space.md }} testID="map-offline">You're offline, so the map can't load. It comes back when you're connected. Here is the list.</Text>
+        : mapFailed && view === "map" ? (
+          <View style={[styles.pointsError, { paddingHorizontal: 20, paddingTop: space.md }]} testID="map-failed">
+            <Text variant="secondary" style={{ flexShrink: 1 }}>The map couldn't load (no connection to the map service?). Here is the list.</Text>
+            <Pressable accessibilityRole="button" onPress={() => setMapFailed(false)} style={styles.more} testID="map-retry"><Text style={styles.moreText}>Try the map again</Text></Pressable>
+          </View>
+        ) : null}
 
       <View style={styles.summary}>
         {q.isSuccess && sorted && <Text variant="secondary">Nearest first · straight-line distances</Text>}
@@ -218,6 +238,9 @@ export default function Courts() {
           <Text variant="label">
             {open.length === 0 ? (areaShown ? `No free courts in ${areaShown}` : "No free courts") : `${open.length} ${open.length === 1 ? "club" : "clubs"} with free times`}
           </Text>
+        )}
+        {q.isSuccess && maps.ok && clubs.length > free.length && (
+          <Text variant="secondary" testID="courts-none-free">{`${clubs.length - free.length} more ${clubs.length - free.length === 1 ? "club has" : "clubs have"} no free times this day. The map shows them in grey.`}</Text>
         )}
         {q.data?.incomplete && <Text variant="secondary" testID="courts-incomplete">Showing the first 2,000 clubs. Search or choose an area to narrow the list.</Text>}
         <Freshness lastSuccessAt={q.dataUpdatedAt} fetching={q.isFetching} failedSinceSuccess={q.isError && q.dataUpdatedAt > 0} />
@@ -260,7 +283,8 @@ export default function Courts() {
  */
 export const PRICE_BESIDE_NAME_MAX_SCALE = 1.3;
 
-/** The map's smallest height (dp): the controls row (top) and the preview card (bottom) both fit without overlapping. */
+/** The map area's smallest height (dp): the toolbar above and at least MAP_MIN_VISIBLE of map. The preview card opens
+ *  below the map and the page scrolls to it on a short phone. */
 export const MAP_MIN_H = 280;
 
 /** Club cards drawn at a time on the Courts list (perf, 7 Dec: 500 clubs). */
