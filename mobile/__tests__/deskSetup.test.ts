@@ -18,3 +18,14 @@ describe("setup lines", () => {
     expect(setupLines([], [], true).find((x) => x.key === "photos")?.ok).toBeNull();
   });
 });
+
+describe("onboarding lines (draft 0153)", () => {
+  const { onboardingLines, STATE_WORDS } = require("../lib/desk/setup") as typeof import("../lib/desk/setup");
+  it("required and missing first; recommended marked; hours items change on the phone", () => {
+    const l = onboardingLines([{ item: "photos", required: false, ok: false, detail: "a cover photo" }, { item: "name", required: true, ok: true, detail: null },
+      { item: "owner", required: true, ok: false, detail: "assign the first owner" }, { item: "weekly_schedule", required: false, ok: true, detail: null }]);
+    expect(l.map((x) => x.key)).toEqual(["owner", "name", "photos", "weekly_schedule"]);
+    expect(l.find((x) => x.key === "weekly_schedule")?.where).toBe("phone");
+    expect(Object.keys(STATE_WORDS)).toEqual(["draft", "incomplete", "ready_for_review", "approved", "published", "unpublished"]);
+  });
+});

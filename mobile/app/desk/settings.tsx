@@ -7,7 +7,7 @@ import { Loading } from "../../components/StateView";
 import { Card, NotYet, Row, SampleBanner, SectionTitle } from "../../components/desk/ui";
 import { deskKey, useDesk } from "../../lib/desk/context";
 import { offers } from "../../lib/desk/access";
-import { setupLines } from "../../lib/desk/setup";
+import { NO_OWNER_TEXT, onboardingLines, STATE_WORDS } from "../../lib/desk/setup";
 import { useSportName } from "../../lib/sportNames";
 import { space } from "../../lib/theme";
 
@@ -22,8 +22,8 @@ function Settings() {
   const sportName = useSportName();
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const manager = offers(club.rank, "settings_edit");
-  const ready = useQuery({ queryKey: deskKey(d, "readiness"), enabled: manager, queryFn: () => d.source.readiness(club.club_id) });
-  const team = useQuery({ queryKey: deskKey(d, "team"), enabled: manager, queryFn: () => d.source.team(club.club_id) });
+  // WS11: the club's onboarding as the server derives it (draft 0153); approval and publication are MatchSlot's
+  const onb = useQuery({ queryKey: deskKey(d, "onboarding"), enabled: manager, queryFn: () => d.source.onboarding(club.club_id) });
   if (info.isLoading) return <Loading />;
   if (info.data?.kind !== "ok") return <View style={{ padding: space.lg }}><Text>Couldn't read the club.</Text></View>;
   const { club: c, courts } = info.data.value;
@@ -34,16 +34,21 @@ function Settings() {
       {manager ? (
         <>
           <SectionTitle>Setup</SectionTitle>
-          {ready.isLoading ? <Loading label="Checking the setup" /> : ready.data?.kind === "ok" ? (
-            <Card style={{ padding: 0 }}>
-              {setupLines(ready.data.value, team.data?.kind === "ok" ? team.data.value : null, club.published).map((l, i, a) => (
-                <Row key={l.key} last={i === a.length - 1} testID={`setup-${l.key}`}
-                  label={`${l.ok === true ? "✓" : l.ok === false ? "✕" : "–"} ${l.label}`}
-                  detail={[l.detail, l.ok === false ? (l.where === "phone" ? "change it in Hours & closures" : "change it on the website") : null].filter(Boolean).join(" · ") || undefined}
-                  onPress={l.where === "phone" && l.ok === false ? () => router.push("/desk/hours") : undefined} />
-              ))}
-            </Card>
-          ) : <Text variant="secondary">{ready.data?.kind === "unavailable" ? "The setup checklist isn't available on this server." : "Couldn't read the setup checklist. Pull down to try again."}</Text>}
+          {onb.isLoading ? <Loading label="Checking the setup" /> : onb.data?.kind === "ok" && onb.data.value.length ? (
+            <>
+              <Card><Text variant="strong" testID="setup-state">{STATE_WORDS[onb.data.value[0].state] ?? onb.data.value[0].state}</Text>
+                <Text variant="caption">MatchSlot approves a club and makes it visible once every required item is in place. The phone never publishes.</Text></Card>
+              {onb.data.value.some((r) => r.item === "owner" && !r.ok) ? <NotYet title="No owner yet" body={NO_OWNER_TEXT} /> : null}
+              <Card style={{ padding: 0 }}>
+                {onboardingLines(onb.data.value).map((l, i, a) => (
+                  <Row key={l.key} last={i === a.length - 1} testID={`setup-${l.key}`}
+                    label={`${l.ok ? "✓" : l.required ? "✕" : "–"} ${l.label}${l.required ? "" : " (recommended)"}`}
+                    detail={[l.detail, !l.ok ? (l.where === "phone" ? "change it in Hours & closures" : "change it on the website") : null].filter(Boolean).join(" · ") || undefined}
+                    onPress={l.where === "phone" && !l.ok ? () => router.push("/desk/hours") : undefined} />
+                ))}
+              </Card>
+            </>
+          ) : <Text variant="secondary">{onb.data?.kind === "unavailable" ? "The setup checklist isn't available on this server yet." : "Couldn't read the setup checklist. Pull down to try again."}</Text>}
         </>
       ) : null}
       <SectionTitle>Booking rules</SectionTitle>

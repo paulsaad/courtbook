@@ -23,6 +23,8 @@ export type LedgerEntry = { entry_id: number; booking_id: string; kind: string; 
 export type LedgerPage = { rows: LedgerEntry[]; total: number; ledgerRev: number | null };
 /** club_booking_attendance (draft 0152): who registered arrival / no-show, from the server's own columns. */
 export type AttendanceRow = { kind: string; at: string; actor_is_me: boolean; actor_name: string | null; late_minutes: number | null; current: boolean };
+/** club_onboarding_status (draft 0153): the club's derived state and every item (required or recommended). */
+export type OnboardingRow = { state: string; section: string; item: string; required: boolean; ok: boolean; detail: string | null };
 export type ReadinessItem = { item: string; ok: boolean; detail: string | null };
 export type Read<T> = { kind: "ok"; value: T; origin: Origin } | { kind: "unavailable"; reason: string } | { kind: "error"; message: string };
 
@@ -119,6 +121,9 @@ export interface DeskSource {
   /** void_reception_payment(entry, reason, request): the caller's own payment, 24 h, drawer open; idempotent by request.
    *  A lost answer is "uncertain" (networkLost): the screen re-reads the ledger, it never sends again by itself. */
   voidPayment(entryId: number, reason: string, requestId: string): Promise<Read<number> & { networkLost?: boolean }>;
+  /** club_onboarding_status (draft 0153, manager+): state draft / incomplete / ready_for_review / approved / published /
+   *  unpublished, and every item. Approval and publication are MatchSlot's (website/admin), never the phone's. */
+  onboarding(clubId: string): Promise<Read<OnboardingRow[]>>;
   /** club_readiness (0.8.0, manager+): the club's setup checklist as the website's publish gate sees it. */
   readiness(clubId: string): Promise<Read<ReadinessItem[]>>;
   /** club_customer_bookings (draft 0151): one customer's bookings at this club, upcoming first; paged by the server. */
@@ -314,6 +319,7 @@ export function serverSource(db: RpcClient): DeskSource {
         return { kind: "error", message: msg(e), networkLost: true };
       }
     },
+    onboarding: (clubId) => call("club_onboarding_status", () => db.rpc("club_onboarding_status", { p_club: clubId }), (d) => rows<OnboardingRow>(d)),
     readiness: (clubId) => call("club_readiness", () => db.rpc("club_readiness", { p_club: clubId }), (d) => rows<ReadinessItem>(d)),
     customerBookings: (clubId, key, offset = 0) => call("club_customer_bookings", () => db.rpc("club_customer_bookings", { p_club: clubId, p_customer: key, p_limit: CUSTOMER_PAGE, p_offset: offset }),
       (d) => { const r = rows<CustomerBooking & { total_matches: number | string }>(d); return { rows: r.map(({ total_matches: _t, ...b }) => b as CustomerBooking), total: r.length ? Number(r[0].total_matches) : 0 }; }),
