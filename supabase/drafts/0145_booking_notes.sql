@@ -10,9 +10,12 @@
 --   table (booking_notes.sh proves both, including every function a player can call).
 -- * Append-only: a note is never edited. A correction is a new note. A note can be withdrawn by its author within
 --   24 h, or by an owner at any time: the text is erased, the row stays (who wrote it, when, who withdrew it, when).
--- * Retention (proposed, D-BN1): the text is erased 400 days after the booking ends (purge_booking_notes, for the
---   worker), and at once when the player's account is closed (the deletion pipeline calls it: follow-up, not wired
---   here). The audit row (who, when, length) stays.
+-- * Retention (D-BN1): the text is erased 400 days after the booking ends (purge_booking_notes, for the worker), and
+--   at once when the player's account is closed: the deletion pipeline (0.8.0 delete_account_data) anonymises every
+--   booking of the closing player (player_id → null, "Former player"); the trigger below erases the notes of each such
+--   booking in the same transaction (B7, wired 11 Dec). The audit row (who, when, length) stays. Notes about a walk-in
+--   guest (no account) follow the 400-day rule only. A staff member's account closure keeps the notes they wrote (the
+--   club's record): their name is no longer shown (0152 staff_display_name: "(closed account)").
 -- * Size: 1 to 500 characters after trimming; at most 50 live notes per booking.
 -- * Idempotent: a request id per add; the same request again answers the first note.
 
@@ -104,6 +107,19 @@ begin
   get diagnostics k = row_count;
   return k;
 end $$;
+
+-- B7: a booking whose player account is closed loses its notes' text at once (the anonymisation is the signal: nothing
+-- else sets a booking's player to nobody)
+create or replace function booking_notes_purge_on_closure() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  update booking_notes set body = null, purged_at = clock_timestamp() where booking_id = new.id and body is not null;
+  return null;
+end $$;
+revoke all on function booking_notes_purge_on_closure() from public, anon, authenticated;
+drop trigger if exists booking_notes_purge_on_closure on bookings;
+create trigger booking_notes_purge_on_closure after update of player_id on bookings
+  for each row when (old.player_id is not null and new.player_id is null) execute function booking_notes_purge_on_closure();
 
 revoke all on function add_booking_note(uuid, text, uuid), booking_notes_list(uuid), withdraw_booking_note(bigint),
                        purge_booking_notes(timestamptz, uuid) from public, anon, authenticated;

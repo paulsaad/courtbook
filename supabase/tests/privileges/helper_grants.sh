@@ -34,7 +34,10 @@ for ch in a:
     if ch=="," and d==0: parts.append(cur); cur=""
     else: cur+=ch
 parts.append(cur)
-print(", ".join("null::"+p.strip() for p in parts))' "$args")
+# (11 Dec) a STRICT function called with nulls is folded to null by the planner before any permission check: give the
+# simple types a value so the call really reaches the function (phone_digits, phone_query were "allowed" that way)
+sample={"text": "'1'", "integer": "1", "numeric": "1", "boolean": "true"}
+print(", ".join(sample.get(p.strip(), "null") + "::" + p.strip() for p in parts))' "$args")
   local pre="set role $1;"; [ -n "$2" ] && pre="$pre set request.jwt.claim.sub = '$2';"
   $PSQL -X -q -At -d $T -c "$pre" -c "select $name($nulls)" 2>&1 | grep -q "permission denied for function" && echo denied || echo allowed
 }

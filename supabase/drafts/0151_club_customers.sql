@@ -111,7 +111,7 @@ declare kind text := split_part(coalesce(p_customer, ''), ':', 1); rest text := 
         pid uuid; gname text; gdigits text;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
-  if not club_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;
+  if not club_member_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;   -- OD-3: a customer's money history, members only
   if coalesce(p_offset, 0) < 0 then raise exception 'bad_offset'; end if;
   if kind = 'player' then
     begin pid := rest::uuid; exception when others then raise exception 'bad_customer'; end;

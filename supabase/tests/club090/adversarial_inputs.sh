@@ -34,7 +34,9 @@ refused "X9 the Cedars owner (no role at Tripoli) changes Tripoli's opening hour
 refused "X10 a Tripoli receptionist (other club) reads Cedars' money day" "$(as $OTH "select count(*) from club_money_day('$CED', (now() at time zone 'Asia/Beirut')::date)")"
 
 echo "== amounts and prices sent by the client"
-B=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and b.status = 'confirmed' and m.outstanding_cents >= 500 and m.paid_cents = 0 and not m.paid_online and b.start_at > now() + interval '1 day' and not exists (select 1 from bookings o where o.court_id = b.court_id and o.status in ('confirmed','pending') and o.period && tstzrange(b.end_at, b.end_at + interval '30 minutes')) order by b.start_at limit 1")
+# (11 Dec) the booking must end by 21:00 club time, so M10's 30 minutes longer stays inside the hours and the prices at
+# any hour of the run (from about 19:00 Beirut the first booking after now + 1 day could end at 23:00: no_price_rule)
+B=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and b.status = 'confirmed' and m.outstanding_cents >= 500 and m.paid_cents = 0 and not m.paid_online and b.start_at > now() + interval '1 day' and (b.end_at at time zone (select timezone from clubs where id = b.club_id))::time between '09:00' and '21:00' and not exists (select 1 from bookings o where o.court_id = b.court_id and o.status in ('confirmed','pending') and o.period && tstzrange(b.end_at, b.end_at + interval '30 minutes')) order by b.start_at limit 1")
 OWE=$(q "select outstanding_cents from booking_money('$B')"); REV=$(q "select count(*) from club_ledger where booking_id = '$B'")
 as $REC "select open_cash_session('$CED', 0)" >/dev/null
 refused "M1 a negative cash payment"            "$(as $REC "select 1 from record_reception_payment('$B', -500, 'cash', gen_random_uuid(), $OWE, $REV)")"

@@ -13,8 +13,9 @@ import re, glob, os, subprocess, sys
 src = sys.argv[1]
 # function → (draft that replaces, what it replaces, reason, marker of the intended final version or None)
 INTENDED = {
-  "assert_club_editor":      ("0140", "0056", "the editor gate becomes require_club_rank(club, 2)", None),
-  "assert_club_editor_as":   ("0140", "0057", "the same gate for an explicit actor", None),
+  "assert_club_editor":      ("0153", "0140", "the editor gate: manager or owner, or onboarding assistance for photos (11 Dec)", "require_club_setup"),
+  "assert_club_editor_as":   ("0153", "0140", "the same gate for an explicit actor, photos only during set-up (11 Dec)", "club_setup_admin_as"),
+  "clubs_admin_guard":       ("0153", "0140", "an admin fills in a club's own details only during set-up (11 Dec)", "club_setup_admin"),
   "assert_valid_block":      ("0143", "0076", "blocks follow the weekly hours and their intervals", None),
   "assert_valid_court_slot": ("0143", "0084", "slots follow the weekly hours, several intervals a day", None),
   "bookings_validate_slot":  ("0143", "0012", "the slot trigger checks the weekly hours", None),

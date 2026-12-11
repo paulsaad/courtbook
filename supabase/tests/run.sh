@@ -42,6 +42,12 @@ insert into courts (club_id, name, sport) select id, 'Other 1', 'padel' from clu
 insert into club_staff (club_id, profile_id) select id, '$STAFF_B' from clubs where slug='other';
 EOF
 roles090
+# D-A1 (decided by Paul, 11 Dec): under the 0.9.0 drafts a platform admin is read-only on an approved club; it is no
+# longer a desk actor. This 0.8.0 suite uses the admin account as Batroun's desk actor throughout (walk-ins, blocks,
+# moves, photos), so, as roles090 does for pre-0.9.0 staff, that account is given Batroun's manager membership under
+# the drafts: every 0.8.0 desk behaviour is still checked, now through a member. What D-A1 itself decides (the admin as
+# admin, at a club it is not a member of) is checked at 104@a below and in supabase/tests/club090 (access_matrix.sh).
+[ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "insert into club_staff (club_id, profile_id, role) select id, '$ADMIN', 'manager' from clubs where slug = 'batroun' on conflict do nothing" >/dev/null
 COURT=$($PSQL -At -d $DB -c "select id from courts where name='Padel 1'")
 COURT2=$($PSQL -At -d $DB -c "select id from courts where name='Padel 2'")
 COURT3=$($PSQL -At -d $DB -c "select id from courts where name='Padel 3'")
@@ -1254,7 +1260,11 @@ check service "104! only the server-only RPCs are out of a signed-in user's reac
 # and the check itself, from each kind of caller
 # `select void_fn() is null` is false, and a void call in an unreferenced subquery is optimised away
 # entirely — both would pass without testing anything. Concatenating the result forces the call.
+if [ "$ROLES_090" = t ]; then   # D-A1 decided (11 Dec): the admin as admin, at a club it is not a member of, is refused
+denied $ADMIN  "104@a (0.9.0, D-A1) a platform admin who is not a member does not pass the editor check" "select assert_club_editor('$CLUB_B');"
+else
 check $ADMIN   "104@a an admin passes the editor check"               "select 'passed' || coalesce((select assert_club_editor('$CLUB'))::text, '');" "passed"
+fi
 check $STAFF_B "104@b staff pass it for their own club"               "select 'passed' || coalesce((select assert_club_editor('$CLUB_B'))::text, '');" "passed"
 denied $STAFF_B "104@c but not for someone else's"                    "select assert_club_editor('$CLUB');"
 denied $P1     "104@d a player is refused"                            "select assert_club_editor('$CLUB');"
@@ -1454,11 +1464,19 @@ denied $ADMIN "105s the browser cannot write a payout directly"        "insert i
 denied $ADMIN "105t nor pay out more than the club is owed"            "select record_club_payout('$CLUB', 40.01, 'Cash', null);"
 denied $ADMIN "105u nor a negative amount"                             "select record_club_payout('$CLUB', -5, 'Cash', null);"
 denied $P1    "105v and a player cannot record one at all"             "select record_club_payout('$CLUB', 10, 'Cash', null);"
+# 0.9.0 drafts (decided 11 Dec): recording a payout is off for the pilot while online payments are off; the
+# infrastructure stays, so the switch is checked off by default, then turned on here (scratch database) to keep
+# checking the payout rules themselves
+if [ "$ROLES_090" = t ]; then
+out=$({ who_sql $ADMIN; echo "select record_club_payout('$CLUB', 40, 'Cash', 'ref-1');"; } | $PSQL -At -d $DB 2>&1)
+claim "105w0 (0.9.0) payout recording is off for the pilot: a payout within the balance is refused (payouts_disabled)" "$(echo "$out" | grep -q 'ERROR:  payouts_disabled'; echo $?)"
+$PSQL -q -d $DB -c "insert into app_settings (key, value) values ('club090.payout_recording', 'on') on conflict (key) do update set value = 'on'" >/dev/null
+fi
 check $ADMIN "105w a payout within the balance is recorded"            "select record_club_payout('$CLUB', 40, 'Cash', 'ref-1') is not null;" "t"
 check $ADMIN "105x and it is attributed to whoever recorded it"        "select created_by = '$ADMIN' from club_payouts where club_id='$CLUB';" "t"
 check $ADMIN "105y leaving nothing outstanding"                        "select outstanding from club_balances() where club_id='$CLUB';" "0.00"
 denied $ADMIN "105z so a second payout is refused"                     "select record_club_payout('$CLUB', 1, 'Cash', null);"
-$PSQL -q -d $DB -c "delete from payments where club_id='$CLUB'; delete from club_payouts where club_id='$CLUB';" >/dev/null
+$PSQL -q -d $DB -c "delete from payments where club_id='$CLUB'; delete from club_payouts where club_id='$CLUB'; delete from app_settings where key = 'club090.payout_recording';" >/dev/null
 
 check $ADMIN "104at settings are not readable from a browser"         "select count(*) from app_settings;" 0
 check service "104au but the server has the storage address"          "select value like 'https://%' from app_settings where key='storage_base_url';" "t"
