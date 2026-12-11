@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { requireClub } from "../../components/desk/RequireClub";
 import { RefreshControl, ScrollView, TextInput, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Crypto from "expo-crypto";
 import { Text } from "../../components/Text";
@@ -269,6 +269,7 @@ function PaySheet({ row, pending, blocked, tz, scope, onClose, onChanged }: { ro
 /** My cash drawer. Expected cash and the difference are the server's; an unclear answer is checked against it. */
 function Drawer({ state, onChanged, refetch }: { state: Read<CashSession | null> | undefined; onChanged: () => void; refetch: () => Promise<Read<CashSession | null> | undefined> }) {
   const d = useDesk();
+  const router = useRouter();
   const club = d.club!;
   const [float, setFloat] = useState("0");
   const [counted, setCounted] = useState("");
@@ -314,6 +315,7 @@ function Drawer({ state, onChanged, refetch }: { state: Read<CashSession | null>
       {s ? (
         <>
           <Text variant="secondary">Open since {timeIn(s.opened_at, club.timezone)} · float {usd(s.float_cents)} · cash recorded into it {usd(s.cash_in_cents)}</Text>
+          <Text variant="caption">Count the cash in the drawer and enter it. The server compares your count with what it expects and tells you the difference; the expected figure is shown after closing, in Daily close by staff.</Text>
           <TextInput value={counted} onChangeText={setCounted} keyboardType="decimal-pad" accessibilityLabel="Cash counted in the drawer, in US dollars" placeholder="Cash counted, e.g. 140.00" style={input} placeholderTextColor={color.muted} />
           <TextInput value={note} onChangeText={setNote} accessibilityLabel="Note if the count differs" placeholder="Note (needed if the count differs)" style={[input, { fontSize: 16 }]} placeholderTextColor={color.muted} />
           {confirmClose ? (
@@ -333,6 +335,7 @@ function Drawer({ state, onChanged, refetch }: { state: Read<CashSession | null>
         </>
       )}
       {said ? <Text variant="strong" accessibilityRole="alert" style={{ color: said.ok ? color.cedarDeep : color.danger }}>{said.text}</Text> : null}
+      {said && !s ? <Button variant="quiet" label="See today's close (expected, counted, difference)" onPress={() => router.push("/desk/staff-close")} /> : null}
     </Card>
   );
 }
