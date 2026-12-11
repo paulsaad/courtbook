@@ -1,19 +1,20 @@
 # MatchSlot 0.9.0 — club workspace: decisions for Paul
 
-Nothing below is decided. The drafts implement the RECOMMENDED answer so it can be tried on the local copy; each one
-is one line to change. None of this reaches staging or live until you approve it and authorize the migration.
+**11 Dec: D-R1, D-A1, D-P1, D-M1 (and OD-2) are decided by Paul** — see `PILOT-DECISIONS-090.md` ("Decided by Paul,
+11 Dec"); D-A1 and D-M1 as recommended (read-only; 93 days), not as in the earlier draft values below. The drafts carry
+the decided values. None of this reaches staging or live until a migration is authorized.
 
 | # | Question | Recommended | If you choose otherwise |
 |---|---|---|---|
-| D-R1 | Three club roles: owner, manager, receptionist (PERMISSIONS.md)? | Yes, as in the table | Two roles (owner, staff) = today's 0.8.0 behaviour; drop 0140 |
+| D-R1 (**decided 11 Dec**) | Three club roles: owner, manager, receptionist (PERMISSIONS.md)? | Yes, as in the table | Two roles (owner, staff) = today's 0.8.0 behaviour; drop 0140 |
 | RM0 | Does the pilot club record desk payments in MatchSlot at all? | Yes, optional: the club can keep using its own till; nothing breaks if no payment is ever recorded (overview says "not recorded") | No: hide the Money section; 0141 not applied |
 | RM6 | A booking cancelled INSIDE the cut-off: does it still owe the court price? | Yes (owes; the desk can waive it as owner) | Owes nothing: one line in `booking_money` |
 | RM7 | A no-show owes the court price? | Yes | Owes nothing |
 | RM5 | A receptionist may undo their own payment within 24 h while their drawer is open; anything else goes to the owner | Yes | Owner only, always |
 | RM9 | Closing a drawer with a difference needs a note | Yes | No note |
-| D-A1 | Platform admin passes club gates for changes (audited) | Keep for the pilot (support), review before a second club | Reads only for admin |
-| D-P1 | Receptionists see customer phone numbers (Customers, Money) | Yes (they call no-shows) | Managers and owners only |
-| D-M1 | Managers see money for yesterday and today only; owners 93 days | Yes | Managers see the full period |
+| D-A1 (**decided 11 Dec**) | Platform admin passes club gates for changes (audited) | Keep for the pilot (support), review before a second club | Reads only for admin |
+| D-P1 (**decided 11 Dec**) | Receptionists see customer phone numbers (Customers, Money) | Yes (they call no-shows) | Managers and owners only |
+| D-M1 (**decided 11 Dec**) | Managers see money for yesterday and today only; owners 93 days | Yes | Managers see the full period |
 | RM11 | An owner's **cash** refund: is it paid from a reception drawer? (review 10 Dec) | Open. Draft value `outside_drawers` = the behaviour before the review: no drawer changes; if the cash does leave a drawer, that drawer closes short and needs a note | `drawer`: the owner names the open drawer the cash leaves; that drawer's expected total goes down and it closes even. Setting `club090.cash_refund_source`; both tested (money_races S3) |
 | D-H1 | Opening hours (draft 0143, 10 Dec): a weekly schedule with several intervals a day and date exceptions (holidays, special days), opt-in per club; a club without one keeps its single open/close pair | Yes | Single pair only (today); drop section A of 0143 |
 | D-H2 | An hours change or closure that would leave future bookings outside the hours | Allowed only when the manager confirms the exact number shown (the bookings are listed); they are **kept** as they are, still payable and cancellable, and flagged for the desk to call | Refuse any such change until those bookings are moved or cancelled by hand |
@@ -33,11 +34,11 @@ administrator access read-only by default (D-A1: differs from the draft, which l
 receptionists see relevant customer contacts (D-P1 yes); **managers see the full 93-day money report (D-M1: differs
 from the draft's 2 days)**.
 
-Until Paul decides, the rules that differ are isolated so that a decision is a setting, not a code change:
-- D-M1: `app_settings` `club090.manager_money_days` (draft value 2; 93 = the recommendation). Tested both ways.
-- D-A1: `app_settings` `club090.admin_club_changes` (draft value `allowed`; `refused` = the recommendation). **Fails
+The two rules stay isolated as settings (a decision is a setting, not a code change):
+- D-M1 (decided 11 Dec: 93): `app_settings` `club090.manager_money_days` (default 93 in 0141; was 2). Tested both ways.
+- D-A1 (decided 11 Dec: read-only): `app_settings` `club090.admin_club_changes` (0140 records `refused`; was `allowed`). **Fails
   closed** (review 10 Dec): only the exact value `allowed` lets an admin change club data; a missing or misspelt value
-  means read-only. The draft writes `allowed` explicitly, so its behaviour is unchanged until you decide. With `refused`, every
+  means read-only. With `refused` (decided), every
   change path refuses the admin: `club_can` and the membership functions (role, removal, invitations); checked by
   `access_matrix.sh` (360 calls since 10 Dec: also the media route's checks, direct table writes and the 0.8.0
   functions that let an admin through on their own; 18 of those were bypasses before the fix).

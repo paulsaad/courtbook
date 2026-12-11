@@ -4,8 +4,8 @@ import { csvCell } from "@/lib/club/portal";
 
 /**
  * CSV of the usage report (and, where the database allows the caller, the money report) for one club and period.
- * The database decides access (club_usage_report: manager and up; club_period_report: owner, or manager for today and
- * yesterday): a refusal is a 403 with no data. Every text cell is defused so a spreadsheet never runs it as a formula.
+ * The database decides access (club_usage_report: manager and up; club_period_report: owner or manager, the last 93
+ * club days, D-M1): a refusal is a 403 with no data. Every text cell is defused so a spreadsheet never runs it as a formula.
  */
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;

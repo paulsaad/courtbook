@@ -528,10 +528,10 @@ try {
     ok("B1 control: the Cedars manager captions it through the same route → 200", st === 200 && caption() === "manager", `HTTP ${st}, caption ${caption()}`);
     setting("allowed");
     st = await call("admin", "PATCH", { action: "caption", clubId: CEDID, mediaId: MID, caption: "admin" });
-    ok("B1 allowed (draft value): the admin captions it → 200, written to the access log", st === 200 && caption() === "admin"
+    ok("B1 allowed (only by a deliberate 'allowed' row; D-A1 decided read-only): the admin captions it → 200, written to the access log", st === 200 && caption() === "admin"
        && sql(`select count(*) from club_access_log where club_id = '${CEDID}' and actor = '${U.admin}' and action = 'admin_access' and reason = 'media' and origin = 'admin'`) !== "0", `HTTP ${st}`);
     sql(`delete from club_staff where club_id = '${TRI}' and profile_id = '${U.admin}'`); sql(`delete from club_media where id = '${MID}'`);
-    sql(`delete from app_settings where key = 'club090.admin_club_changes'`);
+    setting("refused");   // back to D-A1 as decided
   }
   { const { ctx, page } = await as("owner"); const r = await page.request.get(WEB + "/staff/cedars/reports/csv?from=2026-11-20&to=2026-12-09");
     const body = await r.text();

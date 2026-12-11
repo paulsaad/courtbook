@@ -24,6 +24,10 @@ INTENDED = {
   "clubs_publish_guard":     ("0153", "0081", "publishing needs MatchSlot approval (WS5)", "club_not_approved"),
   "club_customers":          ("0151", "0142", "phone search understands Lebanese numbers; paging with a total", "phone_digits"),
   "club_find_bookings":      ("0151", "0142", "Find uses the same phone understanding", "phone_matches"),
+  # D-A1 decided 11 Dec: 0140 adds the per-club admin_may_change_club(club) overload (onboarding duty); 0153 answers
+  # club_in_onboarding from its approval record (0140's version answers false: no approval record yet)
+  "admin_may_change_club":   ("0140", "0140", "two overloads: the setting alone, and per club (onboarding)", None),
+  "club_in_onboarding":      ("0153", "0140", "a club MatchSlot has not approved yet is being set up", "approved_at is null"),
 }
 def defs(files):
     d = {}

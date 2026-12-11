@@ -54,7 +54,7 @@ The app's desk covers everything a receptionist does during the day.
 
 ## What must happen before the freeze can be proposed for approval
 
-1. Paul answers the five pilot decisions (`PILOT-DECISIONS-090.md`).
+1. ~~Paul answers the five pilot decisions~~ **done 11 Dec** (`PILOT-DECISIONS-090.md`; acceptance criteria in `SPEC-AND-ACCEPTANCE-DECISIONS-090.md`).
 2. Aux wires the 0152 reads and the phone rule. Both sides then re-qualify against the same integrated head (WS30).
 3. Independent review:
    - the admin money restriction (`REVIEW-ADMIN-MONEY-RESTRICTION.md`);

@@ -68,6 +68,14 @@ update clubs set approved_at = created_at, approval_reason = 'in service before 
  where approved_at is null;
 update clubs set first_published_at = created_at where active and first_published_at is null;
 
+-- D-A1 (decided 11 Dec: read-only) keeps onboarding a platform duty: 0140's club_in_onboarding now answers from the
+-- approval record. A club MatchSlot has not approved yet is being set up, and a platform admin may fill in its
+-- non-money data (audited, as before); from approval on, the admin only reads it. Clubs in service before 0153 are
+-- approved by the backfill above, so the admin is read-only there from the start.
+create or replace function club_in_onboarding(p_club uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from clubs where id = p_club and approved_at is null) $$;
+revoke all on function club_in_onboarding(uuid) from public, anon, authenticated;
+
 -- The onboarding checklist: 0081's readiness rows (required, unchanged) plus what 0.9.0 adds. section groups the items
 -- the way the onboarding page shows them. Internal (no permission check): club_onboarding_status wraps it.
 create or replace function club_onboarding_rows(p_club uuid)

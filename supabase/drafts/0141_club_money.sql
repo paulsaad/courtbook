@@ -134,11 +134,13 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function booking_money(uuid) from public, anon, authenticated;
 
--- 4b. the business rules still waiting for Paul (DECISIONS.md), as settings with today's draft value, in ONE place:
+-- 4b. the business rules (DECISIONS.md), as settings with their decided or draft value, in ONE place:
 -- app_settings key 'club090.<name>'; changing one needs no code change and is visible in the permission tests.
+-- manager_money_days: D-M1, decided by Paul on 11 Dec: 93 club days, the same window as owners (reading only: the
+-- owner-only corrections, refunds handed back, waivers and adjustments stay rank 3, owner_money_entry).
 create or replace function club_policy_int(p_name text) returns int language sql stable security definer set search_path = public as $$
   select coalesce((select value::int from app_settings where key = 'club090.' || p_name and value ~ '^[0-9]+$'),
-                  case p_name when 'manager_money_days' then 2 end)
+                  case p_name when 'manager_money_days' then 93 end)
 $$;
 
 -- 5. desk operations
@@ -381,7 +383,7 @@ begin
   r := club_rank(p_club);
   select timezone into tz from clubs where id = p_club;
   -- managers: a window counted in the CLUB'S days (current_date is the server's UTC date: wrong around midnight);
-  -- its length is a setting until Paul decides (D-M1: 2 days now; the reviewer recommends the full 93)
+  -- its length is the setting manager_money_days (D-M1, decided 11 Dec: 93, reading only)
   if not (r >= 3 or is_admin() or (r = 2 and p_from >= (now() at time zone tz)::date - (club_policy_int('manager_money_days') - 1)))
     then raise exception 'forbidden'; end if;
   if p_to < p_from or p_to - p_from > 92 then raise exception 'bad_range'; end if;

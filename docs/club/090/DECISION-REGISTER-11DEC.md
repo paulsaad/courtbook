@@ -15,6 +15,23 @@ Already decided by Paul (10 Dec) and **not reopened** here:
 
 17 decisions: the 15 of the first register, plus D-CU1 and D-CU2 (customer workspace, WS4).
 
+## Decided by Paul, 11 Dec (scope freeze inputs)
+
+Approved as recommended; wording as approved. Implemented in the drafts and recorded in `PERMISSIONS.md` (the
+authorization matrix) and `SPEC-AND-ACCEPTANCE-DECISIONS-090.md` (specification amendment and acceptance criteria).
+
+| # | Decision | Where enforced | Evidence |
+|---|---|---|---|
+| D-A1 (**decided 11 Dec**, see above) | Platform administrators have **read-only** access to club operational records. Explicit platform responsibilities (onboarding, publication, moderation, initial owner assignment) remain available. No financial operation is permitted solely because of platform-admin status. | 0140 records `club090.admin_club_changes = refused` (missing or misspelt = read-only too); money writes use `club_member_can` (WS23); platform duties keep `is_admin()` with a reason and an access-log row | `test.sh` S3–S6, `access_matrix.sh` (decided value for every caller, then allowed/missing/misspelt for the admin), `portal.sh` B1 |
+| D-R1 (**decided 11 Dec**, see above) | Three distinct club roles: **owner, manager, receptionist**, enforced at the database and API levels, not merely in the UI. | 0140 `club_staff.role`, `require_club_rank` / `require_club_member_rank` in every RPC and write policy | `access_matrix.sh` (every path × every caller), `team.sh`, `perm_races.sh` |
+| D-P1 (**decided 11 Dec**, see above) | Receptionists may access customer phone numbers for legitimate customers of **their own club only**. No global player directory or cross-club access. | 0151 `club_customers` / `club_find_bookings`: rank ≥ 1 at that club, rows from that club's bookings only; `profiles` stays readable only by its owner (0001) | `customers.sh`, `access_matrix.sh` (other club's staff refused) |
+| D-M1 (**decided 11 Dec**, see above) | Managers may view **93 days** of their own club's financial history, the same visibility period as owners. This does not grant owner-only correction, refund or waiver permissions. | 0141 `club_policy_int('manager_money_days')` = 93 (counted in club days); `owner_money_entry` stays rank 3 | `test.sh` P4z, S1, S1b, S2; control `utcday` |
+| OD-2 (**decided 11 Dec**, see above) | A **new club cannot be published without an assigned owner**. Existing ownerless clubs may continue operating during the transition, but must be identified for onboarding resolution. | 0153: the owner is a required onboarding item for a real club; approval and publication refuse without it; `admin_clubs_onboarding` lists ownerless clubs and what waits for an owner | `onboarding.sh` N4, N4b, E3, E4 |
+
+Still open (not part of this decision): OD-3 (MatchSlot support reading an ownerless club's money pages; today the
+money report admits a platform admin as a reader), and whether recording a **payout** (a MatchSlot→club transfer of
+online revenue; online payments are off) counts as a platform duty or a financial operation under D-A1.
+
 ## A. Ownership and platform access
 
 | # | Question | Why it matters | Recommended | Main alternative | Effect | Blocks |

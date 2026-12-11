@@ -67,9 +67,9 @@ begin
   if auth.uid() is null or p_club is null then return false; end if;
   select role into r from club_staff where club_id = p_club and profile_id = auth.uid() for share;
   if rank_of(r) >= p_min then return true; end if;
-  -- D-A1 (open): the draft lets a platform admin change a club's data, audited; the reviewer recommends read-only.
-  -- A setting until Paul decides: app_settings club090.admin_club_changes = 'refused' makes admins read-only here.
-  if admin_may_change_club() then
+  -- D-A1 (decided 11 Dec: read-only): app_settings club090.admin_club_changes = 'refused', recorded below, so this
+  -- branch is closed; it opens only if that row is deliberately set to exactly 'allowed' (audited, never money).
+  if admin_may_change_club(p_club) then
     insert into club_access_log (actor, actor_rank, club_id, action, reason) values (auth.uid(), 'admin', p_club, 'admin_access', 'rank ' || p_min);
     return true;
   end if;
@@ -94,23 +94,36 @@ end $$;
 revoke all on function club_member_can(uuid, int), require_club_member_rank(uuid, int) from public, anon;
 grant execute on function club_member_can(uuid, int), require_club_member_rank(uuid, int) to authenticated;
 
--- D-A1 in one place: may a platform administrator CHANGE this club's data (draft: allowed, audited; the reviewer
--- recommends read-only: app_settings club090.admin_club_changes = 'refused'). Reads are not affected. MatchSlot's own
--- duties (approving an ownership transfer, assigning an owner) are not club changes and keep is_admin().
+-- D-A1 in one place: may a platform administrator CHANGE this club's data? Decided by Paul on 11 Dec: NO, read-only
+-- (app_settings club090.admin_club_changes = 'refused'). Reads are not affected. MatchSlot's own duties (onboarding,
+-- approval, publication, moderation, assigning the first owner, approving an ownership transfer) are not club changes
+-- and keep is_admin(). No money operation is ever allowed by admin status alone (club_member_can, WS23).
 -- Review 10 Dec (S3): fail closed. Only the exact value 'allowed' lets an admin change club data; a missing row, an
--- empty or misspelt value (e.g. 'Allowed', 'yes') means read-only. The draft records its value explicitly just below,
--- so the draft's behaviour is unchanged; deciding D-A1 is changing that one row.
+-- empty or misspelt value (e.g. 'Allowed', 'yes') means read-only. The decided value is recorded explicitly just below
+-- (and set, if a rehearsal left another value).
 create or replace function admin_club_changes_allowed() returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select value = 'allowed' from app_settings where key = 'club090.admin_club_changes'), false) $$;
 revoke all on function admin_club_changes_allowed() from public, anon, authenticated;
-insert into app_settings (key, value) values ('club090.admin_club_changes', 'allowed') on conflict (key) do nothing;   -- draft value (D-A1 open)
+insert into app_settings (key, value) values ('club090.admin_club_changes', 'refused')
+  on conflict (key) do update set value = excluded.value;   -- D-A1 decided 11 Dec: read-only
 create or replace function admin_may_change_club() returns boolean language sql stable security definer set search_path = public as $$
   select is_admin() and admin_club_changes_allowed() $$;
 revoke all on function admin_may_change_club() from public, anon;
 grant execute on function admin_may_change_club() to authenticated;   -- used inside write policies; answers only about the caller
+-- D-A1 keeps ONBOARDING a platform duty (Paul, 11 Dec). While a club is still being set up (MatchSlot has not approved
+-- it: 0153 records the approval), a platform admin may fill in its non-money data (hours, location, contact, courts,
+-- prices, photos, its first desk accounts), audited exactly like club_can. Once approved, the admin is read-only.
+-- Money is never covered (club_member_can). Before 0153 there is no approval record, so no club is in onboarding.
+create or replace function club_in_onboarding(p_club uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select false $$;
+revoke all on function club_in_onboarding(uuid) from public, anon, authenticated;
+create or replace function admin_may_change_club(p_club uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select is_admin() and (admin_club_changes_allowed() or coalesce(club_in_onboarding(p_club), false)) $$;
+revoke all on function admin_may_change_club(uuid) from public, anon;
+grant execute on function admin_may_change_club(uuid) to authenticated;   -- used inside write policies; answers only about the caller
 -- write policies (direct table changes): rank, or an admin while D-A1 allows it. Reads keep club_rank_at_least.
 create or replace function club_rank_may_change(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as $$
-  select club_rank(p_club) >= p_min or admin_may_change_club() $$;
+  select club_rank(p_club) >= p_min or admin_may_change_club(p_club) $$;
 revoke all on function club_rank_may_change(uuid, int) from public, anon;
 grant execute on function club_rank_may_change(uuid, int) to authenticated;
 
@@ -130,7 +143,7 @@ begin
   if p_actor is null then raise exception 'not_authenticated'; end if;
   if exists (select 1 from club_staff where club_id = p_club and profile_id = p_actor and rank_of(role) >= 2 for share) then return; end if;
   if exists (select 1 from profiles where id = p_actor and 'admin' = any(roles))
-     and admin_club_changes_allowed() then   -- S3: fail closed, as admin_may_change_club
+     and (admin_club_changes_allowed() or coalesce(club_in_onboarding(p_club), false)) then   -- S3: fail closed, as admin_may_change_club
     insert into club_access_log (actor, actor_rank, club_id, action, reason) values (p_actor, 'admin', p_club, 'admin_access', 'media');
     return;
   end if;
@@ -494,7 +507,11 @@ begin
              case r.kind when 'read' then 'club_rank_at_least(\1, ' when 'money' then 'club_member_can(\1, ' else 'club_can(\1, ' end || r.min_rank || ')', 'g');
     -- a change function's own "or is_admin()" alternative follows D-A1 like club_can (review 10 Dec: set_club_contact,
     -- set_club_base_prices, staff_book, staff_book_req, desk_withdraw_request let an admin through whatever the setting)
-    if r.kind = 'change' then def := replace(def, 'is_admin()', 'admin_may_change_club()'); end if;
+    -- (11 Dec, D-A1 onboarding duty: with the club the function gates on; a club not known yet at that point is null,
+    -- which is no onboarding club: fails closed)
+    if r.kind = 'change' then
+      def := replace(def, 'is_admin()', 'admin_may_change_club(' || (regexp_match(pg_get_functiondef(r.oid), 'is_staff_of\(([a-z_.]+)\)'))[1] || ')');
+    end if;
     if def ~ 'is_staff_of\(' then raise exception 'unrewritten gate left in %', r.fn; end if;
     execute def; done := done + 1;
     update rank_map set min_rank = -min_rank where fn = r.fn and min_rank > 0;   -- mark as rewritten at least once
@@ -541,23 +558,25 @@ begin
             where p.proname in ('add_club_staff', 'remove_club_staff') loop
     def := pg_get_functiondef(r.oid);
     if def !~ 'is_admin\(\)' then raise exception 'no admin gate in %', r.proname; end if;
-    execute replace(def, 'is_admin()', 'admin_may_change_club()');
+    execute replace(def, 'is_admin()', 'admin_may_change_club(p_club)');   -- onboarding: the club's first desk accounts
   end loop;
 end $$;
 -- (b) direct table writes by an admin
 drop policy if exists "club_staff: admin" on club_staff;
 create policy "club_staff: admin read" on club_staff for select to public using (is_admin());
-create policy "club_staff: admin insert" on club_staff for insert to public with check (admin_may_change_club());
-create policy "club_staff: admin update" on club_staff for update to public using (admin_may_change_club()) with check (admin_may_change_club());
-create policy "club_staff: admin delete" on club_staff for delete to public using (admin_may_change_club());
+create policy "club_staff: admin insert" on club_staff for insert to public with check (admin_may_change_club(club_id));
+create policy "club_staff: admin update" on club_staff for update to public using (admin_may_change_club(club_id)) with check (admin_may_change_club(club_id));
+create policy "club_staff: admin delete" on club_staff for delete to public using (admin_may_change_club(club_id));
 drop policy if exists "bookings: staff delete" on bookings;
 create policy "bookings: staff delete" on bookings for delete to public using (admin_may_change_club());
 -- (c) the clubs row: the admin update policy stays (publishing, fee, payment mode are duties); a trigger refuses any
 -- other column an admin who is not the club's manager or owner tries to change while D-A1 is 'refused'
 create or replace function clubs_admin_guard() returns trigger language plpgsql security definer set search_path = public as $$
-declare duty text[] := array['active', 'service_fee_usd', 'payment_mode', 'is_demo'];
+-- (11 Dec) 0153's approval and publication record is a duty too; its own guard lets only 0153's functions write it.
+declare duty text[] := array['active', 'service_fee_usd', 'payment_mode', 'is_demo', 'approved_at', 'approved_by', 'approval_reason',
+                             'first_published_at', 'unpublished_at', 'unpublished_reason'];
 begin
-  if auth.uid() is null or not is_admin() or admin_may_change_club() or club_rank(new.id) >= 2 then return new; end if;
+  if auth.uid() is null or not is_admin() or admin_may_change_club(new.id) or club_rank(new.id) >= 2 then return new; end if;
   if (to_jsonb(new) - duty) is distinct from (to_jsonb(old) - duty) then raise exception 'forbidden'; end if;
   return new;
 end $$;

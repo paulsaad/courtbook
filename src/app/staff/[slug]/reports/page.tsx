@@ -28,7 +28,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
   }
   const [{ data, error }, money90, totalsRes] = await Promise.all([
     supabase.rpc("club_usage_report", { p_club: club.club_id, p_from: from, p_to: to, p_court: court, p_sport: sport }),
-    // money: owners for any range; managers today and yesterday (the database refuses the rest: shown as such)
+    // money: owners and managers, the last 93 club days (D-M1, 11 Dec; the database refuses the rest: shown as such)
     range === "next7" ? Promise.resolve({ data: null, error: null }) : supabase.rpc("club_period_report", { p_club: club.club_id, p_from: from, p_to: to }),
     // the period's totals, from the database (the app shows the same numbers; never added up here)
     range === "next7" ? Promise.resolve({ data: null, error: null }) : supabase.rpc("club_period_totals", { p_club: club.club_id, p_from: from, p_to: to }),
@@ -94,7 +94,7 @@ export default async function ReportsPage({ params, searchParams }: { params: Pr
 
           <Card title="Money recorded at the desk">
             {range === "next7" ? <p className="text-sm text-muted">Money is reported for days that have passed.</p>
-              : money90.error ? <p className="text-sm text-muted">{club.rank >= 3 ? "Couldn't load the money report." : "The money report is shown for the period your role allows (owners: up to 93 days)."}</p>
+              : money90.error ? <p className="text-sm text-muted">{club.rank >= 3 ? "Couldn't load the money report." : "The money report is shown for the last 93 days."}</p>
               : !m || m.length === 0 ? <Empty title="No money recorded" /> : (
                 <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Money by day table"><table className="w-full min-w-[560px] text-sm">
                   <thead><tr className="text-left text-muted"><th className="py-1 font-medium">Day</th><th className="text-right font-medium">Played</th><th className="text-right font-medium">Earned</th><th className="text-right font-medium">Cash</th><th className="text-right font-medium">Card</th><th className="text-right font-medium">Waived</th><th className="text-right font-medium">Still owed</th></tr></thead>
