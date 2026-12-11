@@ -1,0 +1,198 @@
+import { isMissingFunction } from "../missingFunction";
+import { classify, type Outcome, type WalkIn } from "./walkIn";
+import type { RawAnswer } from "./payments";
+import type { CashSession, Customer, PeriodTotals, DeskBlock, DeskBooking, DeskClub, DeskCourt, FreeNow, Invitation, Membership, Method, MoneyRow, Origin, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
+
+/**
+ * Everything the club workspace reads or asks, behind one interface with two implementations:
+ *   server  — the database functions the website calls: the 0.8.0 desk functions, and Main's 0.9.0 club contract
+ *             (docs/club/090/CONTRACTS.md on club/090-portal: my_clubs, club_overview, club_usage_report,
+ *             club_period_report, club_money_day, my_cash_session, the drawer and record_reception_payment, the team
+ *             functions). Where a function is not deployed, the answer is "unavailable" and the screen says so;
+ *             nothing is invented and nothing is computed on the phone instead.
+ *   sample  — a synthetic club for review and screenshots (sample.ts), every screen labelled "Sample data". It is
+ *             offered only in test builds and never sends anything anywhere.
+ */
+export type Read<T> = { kind: "ok"; value: T; origin: Origin } | { kind: "unavailable"; reason: string } | { kind: "error"; message: string };
+
+export interface DeskSource {
+  origin: Origin;
+  /** my_clubs(): read fresh at every entry; a rank is never remembered. */
+  memberships(): Promise<Read<Membership[]>>;
+  club(clubId: string): Promise<Read<{ club: DeskClub; courts: DeskCourt[] }>>;
+  day(clubId: string, fromIso: string, toIso: string): Promise<Read<{ bookings: DeskBooking[]; blocks: DeskBlock[] }>>;
+  contacts(clubId: string, bookingIds: string[]): Promise<Read<Record<string, { name: string | null; phone: string | null }>>>;
+  freeNow(clubId: string): Promise<Read<FreeNow[]>>;
+  /** The server's price for this court and period (booking_quote, 0130), in cents. Never computed on the phone. */
+  quote(courtId: string, startIso: string, endIso: string): Promise<Read<{ cents: number; mode: string }>>;
+  recentGuests(clubId: string, query: string): Promise<Read<{ name: string; phone: string | null }[]>>;
+  walkIn(w: WalkIn, requestId: string): Promise<Outcome>;
+  checkRequest(clubId: string, requestId: string): Promise<Read<"landed" | "not_received">>;
+  withdraw(clubId: string, requestId: string): Promise<Read<"withdrawn" | "landed">>;
+  cancel(bookingId: string, clubCaused: boolean): Promise<Read<true>>;
+  noShow(bookingId: string): Promise<Read<true>>;
+  /** quote_move (0091): the price before and after a move, decided by the server. */
+  quoteMove(bookingId: string, courtId: string, startIso: string, endIso: string): Promise<Read<{ current: number; next: number }>>;
+  /** move_booking_priced (0099): moves only if the booking is still where the desk saw it, at the price shown. */
+  move(bookingId: string, courtId: string, startIso: string, endIso: string, expectedPrice: number, seen: { court: string; start: string; end: string }): Promise<Read<true>>;
+  paymentStates(bookingIds: string[]): Promise<Read<Record<string, { status: string; kind: string }>>>;
+  closeCourt(clubId: string, courtId: string, startIso: string, endIso: string, reason: string): Promise<Read<string>>;
+  // ---- Main's 0.9.0 club contract (drafts 0140–0142)
+  overview(clubId: string, day: string): Promise<Read<Overview>>;
+  usage(clubId: string, from: string, to: string, court?: string | null, sport?: string | null): Promise<Read<UsageReport>>;
+  period(clubId: string, from: string, to: string): Promise<Read<PeriodRow[]>>;
+  moneyDay(clubId: string, day: string): Promise<Read<MoneyRow[]>>;
+  cashSession(clubId: string): Promise<Read<CashSession | null>>;
+  openCash(clubId: string, floatCents: number): Promise<Read<string>>;
+  closeCash(sessionId: string, countedCents: number, note: string): Promise<Read<number>>;
+  /** record_reception_payment(p_booking, p_amount_cents, p_method, p_request): the club comes from the booking.
+   *  The raw answer goes to payments.ts, which alone decides recorded / refused / uncertain. */
+  recordPayment(bookingId: string, cents: number, method: Method, requestId: string, seenOutstandingCents: number): Promise<RawAnswer>;
+  /** club_period_totals (Main 10 Dec): the server's sums of club_period_report over the same days. */
+  periodTotals(clubId: string, from: string, to: string): Promise<Read<PeriodTotals | null>>;
+  /** club_customers: people who booked at THIS club, searched by the server (name or phone). */
+  customers(clubId: string, search: string): Promise<Read<Customer[]>>;
+  team(clubId: string): Promise<Read<StaffMember[]>>;
+  invitations(clubId: string): Promise<Read<Invitation[]>>;
+  invite(clubId: string, role: Rank, note: string): Promise<Read<string>>;
+  decideInvitation(invitationId: string, what: "confirm" | "refuse" | "revoke"): Promise<Read<string>>;
+  changeMember(clubId: string, profileId: string, what: "remove" | "manager" | "receptionist"): Promise<Read<string>>;
+  acceptInvitation(token: string): Promise<Read<{ status: string; club: string }>>;
+}
+
+/** The part of the Supabase client the server source uses (so tests can pass a fake). */
+export type RpcClient = {
+  rpc(fn: string, args?: Record<string, unknown>): PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>;
+  from(table: string): {
+    select(cols: string): {
+      eq(c: string, v: unknown): unknown;
+    };
+  };
+};
+
+/** A jsonb answer of the 0.9.0 contract: version 1 only (a breaking change bumps "v"; never guess at a new shape). */
+function v1<T>(d: unknown): T {
+  if (!d || typeof d !== "object" || (d as { v?: unknown }).v !== 1) throw new Error("unexpected_answer_version");
+  return d as T;
+}
+/** A RETURNS TABLE answer: rows, or nothing. Numeric columns arrive as numbers (bigint cents fit in a double). */
+const rows = <T>(d: unknown): T[] => (Array.isArray(d) ? (d as T[]) : []);
+
+const NOT_YET = (fn: string) => `Not available yet: this server has no ${fn} (Main's 0.9.0 club contract, drafts 0140–0142).`;
+const msg = (e: unknown) => (e as { message?: string } | null)?.message ?? String(e);
+/** A fetch that never reached an answer (offline, DNS, reset): the write may or may not have happened. */
+const lost = (e: unknown) => /network|fetch|timeout|aborted|Failed to fetch|Network request failed/i.test(msg(e));
+
+export function serverSource(db: RpcClient): DeskSource {
+  // every call below names its function and its parameters literally, so the stage-compatibility
+  // check proves each one against the database's real signatures and grants at every stage
+  const call = async <T>(fn: string, run: () => PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>, map: (d: unknown) => T): Promise<Read<T>> => {
+    try {
+      const { data, error } = await run();
+      if (error) return isMissingFunction(error) ? { kind: "unavailable", reason: NOT_YET(fn) } : { kind: "error", message: error.message ?? "error" };
+      return { kind: "ok", value: map(data), origin: "server" };
+    } catch (e) {
+      return { kind: "error", message: msg(e) };
+    }
+  };
+  // Plain table reads (clubs, courts, blocks) are what the website reads; RLS limits them as it does there.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sb = db as any;
+  return {
+    origin: "server",
+    memberships: () => call("my_clubs", () => db.rpc("my_clubs", {}), (d) => ((d ?? []) as { club_id: string; slug: string; name: string; role: Rank; rank: number; timezone: string; payment_mode: string; published: boolean; is_demo: boolean }[])
+      .filter((r) => r.role === "owner" || r.role === "manager" || r.role === "receptionist")
+      .map((r) => ({ club_id: r.club_id, slug: r.slug, name: r.name, rank: r.role, level: Number(r.rank), timezone: r.timezone, payment_mode: r.payment_mode, published: !!r.published, is_demo: !!r.is_demo }))),
+    async club(clubId) {
+      try {
+        const [c, k] = await Promise.all([
+          sb.from("clubs").select("id, name, timezone, open_time, close_time, slot_minutes, min_booking_minutes, max_booking_minutes, cancel_cutoff_hours, payment_mode").eq("id", clubId).single(),
+          sb.from("courts").select("id, name, sport").eq("club_id", clubId).eq("active", true).order("sort"),
+        ]);
+        if (c.error) return { kind: "error", message: c.error.message };
+        if (k.error) return { kind: "error", message: k.error.message };
+        return { kind: "ok", value: { club: c.data as DeskClub, courts: (k.data ?? []) as DeskCourt[] }, origin: "server" };
+      } catch (e) { return { kind: "error", message: msg(e) }; }
+    },
+    async day(clubId, fromIso, toIso) {
+      const b = await call("desk_bookings", () => db.rpc("desk_bookings", { p_club: clubId, p_from: fromIso, p_to: toIso }), (d) => (d ?? []) as DeskBooking[]);
+      if (b.kind !== "ok") return b;
+      try {
+        const k = await sb.from("blocks").select("id, court_id, start_at, end_at, reason").eq("club_id", clubId).lt("start_at", toIso).gt("end_at", fromIso);
+        if (k.error) return { kind: "error", message: k.error.message };
+        return { kind: "ok", value: { bookings: b.value, blocks: (k.data ?? []) as DeskBlock[] }, origin: "server" };
+      } catch (e) { return { kind: "error", message: msg(e) }; }
+    },
+    contacts: (clubId, ids) => call("club_booking_contacts", () => db.rpc("club_booking_contacts", { p_club: clubId, p_bookings: ids }),
+      (d) => Object.fromEntries(((d ?? []) as { booking_id: string; name: string | null; phone: string | null }[]).map((r) => [r.booking_id, { name: r.name, phone: r.phone }]))),
+    freeNow: (clubId) => call("club_courts_free_now", () => db.rpc("club_courts_free_now", { p_club: clubId }), (d) => (d ?? []) as FreeNow[]),
+    quote: (court, s0, e0) => call("booking_quote", () => db.rpc("booking_quote", { p_court: court, p_start: s0, p_end: e0 }), (d) => {
+      const q = (Array.isArray(d) ? d[0] : d) as { court_price?: number; payment_mode?: string } | null;
+      if (!q || typeof q.court_price !== "number") throw new Error("bad_quote");
+      return { cents: Math.round(q.court_price * 100), mode: q.payment_mode ?? "at_desk" };
+    }),
+    recentGuests: (clubId, query) => call("club_recent_guests", () => db.rpc("club_recent_guests", { p_club: clubId, p_query: query || null }), (d) => ((d ?? []) as { name: string; phone: string | null }[]).slice(0, 8)),
+    async walkIn(w, requestId) {
+      try {
+        const { data, error } = await db.rpc("staff_book_req", { p_club: w.club, p_court: w.court, p_start: w.start, p_end: w.end, p_name: w.name.trim(), p_phone: w.phone.trim(), p_request: requestId });
+        return classify({ data, error });
+      } catch (e) {
+        return classify({ networkLost: true, error: { message: msg(e) } });
+      }
+    },
+    checkRequest: (clubId, id) => call("desk_request_outcome", () => db.rpc("desk_request_outcome", { p_club: clubId, p_request: id }),
+      (d) => (Array.isArray(d) && d.length > 0 && (d[0] as { booking_id?: string }).booking_id ? "landed" : "not_received")),
+    withdraw: (clubId, id) => call("desk_withdraw_request", () => db.rpc("desk_withdraw_request", { p_club: clubId, p_request: id }),
+      (d) => (Array.isArray(d) && d.length > 0 && (d[0] as { booking_id?: string }).booking_id ? "landed" : "withdrawn")),
+    cancel: (id, clubCaused) => call("club_cancel_booking", () => db.rpc("club_cancel_booking", { p_booking: id, p_club_caused: clubCaused }), () => true as const),
+    noShow: (id) => call("mark_no_show", () => db.rpc("mark_no_show", { p_booking: id }), () => true as const),
+    quoteMove: (id, court, s0, e0) => call("quote_move", () => db.rpc("quote_move", { p_booking: id, p_court: court, p_start: s0, p_end: e0 }),
+      (d) => { const q = d as { current: number; new: number }; return { current: Number(q.current), next: Number(q.new) }; }),
+    move: (id, court, s0, e0, price, seen) => call("move_booking_priced", () => db.rpc("move_booking_priced", { p_booking: id, p_court: court, p_start: s0, p_end: e0, p_expected_price: price,
+      p_seen_court: seen.court, p_seen_start: seen.start, p_seen_end: seen.end }), () => true as const),
+    paymentStates: (ids) => call("desk_payment_states", () => db.rpc("desk_payment_states", { p_bookings: ids }),
+      (d) => Object.fromEntries(((d ?? []) as { booking_id: string; status: string; kind: string }[]).map((r) => [r.booking_id, { status: r.status, kind: r.kind }]))),
+    closeCourt: (clubId, courtId, s, e, reason) => call("staff_block", () => db.rpc("staff_block", { p_club: clubId, p_court: courtId, p_start: s, p_end: e, p_reason: reason }), (d) => String(d)),
+    overview: (clubId, day) => call("club_overview", () => db.rpc("club_overview", { p_club: clubId, p_day: day }), (d) => v1<Overview>(d)),
+    usage: (clubId, from, to, court, sport) => call("club_usage_report", () => db.rpc("club_usage_report", { p_club: clubId, p_from: from, p_to: to, p_court: court ?? null, p_sport: sport ?? null }), (d) => v1<UsageReport>(d)),
+    period: (clubId, from, to) => call("club_period_report", () => db.rpc("club_period_report", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<PeriodRow>(d)),
+    periodTotals: (clubId, from, to) => call("club_period_totals", () => db.rpc("club_period_totals", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<PeriodTotals>(d)[0] ?? null),
+    moneyDay: (clubId, day) => call("club_money_day", () => db.rpc("club_money_day", { p_club: clubId, p_day: day }), (d) => rows<MoneyRow>(d)),
+    cashSession: (clubId) => call("my_cash_session", () => db.rpc("my_cash_session", { p_club: clubId }), (d) => rows<CashSession>(d)[0] ?? null),
+    openCash: (clubId, cents) => call("open_cash_session", () => db.rpc("open_cash_session", { p_club: clubId, p_float_cents: cents }), (d) => String(d)),
+    closeCash: (session, counted, note) => call("close_cash_session", () => db.rpc("close_cash_session", { p_session: session, p_counted_cents: counted, p_note: note }), (d) => Number(d)),
+    async recordPayment(booking, cents, method, id, seen) {
+      try {
+        const { data, error } = await db.rpc("record_reception_payment", { p_booking: booking, p_amount_cents: cents, p_method: method, p_request: id, p_seen_outstanding_cents: seen });
+        return { data, error, networkLost: !!error && lost(error) };
+      } catch (e) {
+        return { networkLost: true, error: { message: msg(e) } };
+      }
+    },
+    customers: (clubId, search) => call("club_customers", () => db.rpc("club_customers", { p_club: clubId, p_search: search || null, p_limit: 20 }), (d) => rows<Customer>(d)),
+    async team(clubId) {
+      const list = await call("club_staff_list", () => db.rpc("club_staff_list", { p_club: clubId }), (d) => rows<{ profile_id: string; name: string | null; email: string | null }>(d));
+      if (list.kind !== "ok") return list;
+      try {
+        const r = await sb.from("club_staff").select("profile_id, role").eq("club_id", clubId);
+        if (r.error) return { kind: "error", message: r.error.message };
+        const role = new Map(((r.data ?? []) as { profile_id: string; role: Rank }[]).map((x) => [x.profile_id, x.role]));
+        return { kind: "ok", origin: "server", value: list.value.map((m) => ({ ...m, role: role.get(m.profile_id) ?? null })) };
+      } catch (e) { return { kind: "error", message: msg(e) }; }
+    },
+    invitations: (clubId) => call("club_invitations_list", () => db.rpc("club_invitations_list", { p_club: clubId }), (d) => rows<Invitation>(d)),
+    invite: (clubId, role, note) => call("create_club_invitation", () => db.rpc("create_club_invitation", { p_club: clubId, p_role: role, p_note: note }), (d) => {
+      if (typeof d !== "string" || !/^[0-9a-f]{64}$/.test(d)) throw new Error("bad_answer");
+      return d;
+    }),
+    decideInvitation: (id, what) => what === "revoke"
+      ? call("revoke_club_invitation", () => db.rpc("revoke_club_invitation", { p_invitation: id }), (d) => String(d))
+      : call("confirm_club_invitation", () => db.rpc("confirm_club_invitation", { p_invitation: id, p_confirm: what === "confirm" }), (d) => String(d)),
+    changeMember: (clubId, who, what) => what === "remove"
+      ? call("club_remove_member", () => db.rpc("club_remove_member", { p_club: clubId, p_subject: who }), (d) => String(d))
+      : call("club_set_role", () => db.rpc("club_set_role", { p_club: clubId, p_subject: who, p_role: what }), (d) => String(d)),
+    acceptInvitation: (token) => call("accept_club_invitation", () => db.rpc("accept_club_invitation", { p_token: token }), (d) => d as { status: string; club: string }),
+  };
+}
+
+export { lost as isLostAnswer };

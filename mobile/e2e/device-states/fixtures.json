@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "version": "dfx-080-c8.2",
+  "release": {
+    "candidate": "56c55b2fbfa8007bd9c7d45f1529719ed7c2ea26",
+    "candidate_mobile_tree": "8222dbcdbc28124e09ae0cdce052bdb219c6a52d",
+    "backend_contract": "2aaac88ada2a1edec86fae7616ea12f15716f9cd",
+    "staging_requires_migration": "0135",
+    "staging_requires_functions": [
+      "reserve_quoted",
+      "booking_quote",
+      "post_match",
+      "join_match",
+      "decide_join",
+      "set_match_status",
+      "cancel_booking",
+      "club_cancel_booking",
+      "club_slots"
+    ]
+  },
+  "targets": {
+    "local-disposable": "load.sh: courtbook_api on the local socket only; makes the five accounts itself (emails, no phones)",
+    "staging-reviewed": "Main's workflow (#378): accounts made by Supabase Auth; no admin role; no auth.users insert; loaded after S1"
+  },
+  "scenarios": {
+    "staging": [
+      "booking",
+      "cancellation",
+      "account-switching",
+      "game-creation",
+      "join-requests",
+      "chat",
+      "notifications",
+      "matchmaking"
+    ],
+    "local_only": [
+      "payment",
+      "payment-uncertain",
+      "same-payment",
+      "refund",
+      "profile-photos"
+    ]
+  },
+  "accounts": {
+    "de00000a-0000-4000-8000-0000000000da": "device.alpha@courtbook.test",
+    "de00000b-0000-4000-8000-0000000000db": "device.bravo@courtbook.test",
+    "de00000c-0000-4000-8000-0000000000dc": "device.charlie@courtbook.test",
+    "de00000d-0000-4000-8000-0000000000dd": "device.staff@courtbook.test",
+    "de00000e-0000-4000-8000-0000000000de": "device.admin@courtbook.test"
+  },
+  "clubs": {
+    "de0000c1-0000-4000-8000-0000000000c1": "Device Desk Club (both targets)",
+    "de0000c2-0000-4000-8000-0000000000c2": "Device Fee Club (both targets; on staging the payments-disabled check, payments are OFF)"
+  },
+  "files": {
+    "00-common.sql": "0b6ad0419184dcd24f84d865969c0c75bdecbf1e2e41e4189fa1f3c7542da879",
+    "account-switching.sql": "8e93690ad17e1e69b7ede95db044f0346f053448af58ceff718096f6e3fc57a1",
+    "booking.sql": "4b89537bc89ad6e40e718040271b813c522161cad43a086cc8fa41aafc8738fa",
+    "cancellation.sql": "38681071a85be373ef4c304738fb5b0d7d3a494b8944abb783993736bab41f16",
+    "chat.sql": "abfb8c65e1ae5159be2fd9a80e25a39f65b9659ce05ba00aefbd5f1940a50508",
+    "game-creation.sql": "b93c4486d7143b5af09fc0f0152476078287592be916215ad72b0a729e450517",
+    "join-requests.sql": "04a83804b1f1eb8b3cd420b78696600cddff4f7dfabc099aee5a0c4903936645",
+    "matchmaking.sql": "2652d6fb73e765fef98fee7a38f4d2c967d88459dc4dda4ffc6da70ee4aca90a",
+    "notifications.sql": "f5d643c4f594dcddb3ffd22e112c1b5fd396d60286244acbc02180902705b46e",
+    "payment-uncertain.sql": "a8f60a7370ef5bce228b7144ccddb41e884f9d1f82f5c5259310a7d189b1e646",
+    "payment.sql": "d9f96f8e952135eac14c5df2881538ec26653346a62e97d06980c6abbe8701d0",
+    "profile-photos.sql": "387ba6abd4445b80addba8d91933f19821f1ea2346bd1f63da5878eacc04e179",
+    "refund.sql": "70cf6d6b011ff8077e6464b4700e0d9948a8edfdfdb008d09114dd0d36b03705",
+    "same-payment.sql": "b6ba6133fb7ab24a6d2990998d5b7ac091b848f82d4d8684818701e34b6290e0",
+    "verify.sql": "69308a2b58ab6590e43518fac7ba1900b952ac4967ad0f440ee0331102f1c227"
+  }
+}

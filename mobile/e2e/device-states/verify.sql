@@ -1,6 +1,16 @@
 -- Checks that every loaded device state is exactly the state its file describes (run by load.sh after loading).
 \set ON_ERROR_STOP 1
 select set_config('device.scenarios', :'scenarios', false) as ignored \gset
+-- 0123: a booking's confirmation notice is written at COMMIT (deferred constraint trigger bookings_confirmation). Main's
+-- staging workflow loads and verifies in ONE transaction, so the confirmations of this load are fired here first, as
+-- commit would fire them (same function, same rules: a booking confirmed and cancelled in this transaction gets none),
+-- and the trigger is deferred again for the rest of the transaction. Locally (separate sessions) nothing is pending.
+do $$ begin
+  if exists (select 1 from pg_trigger where tgname = 'bookings_confirmation' and tgrelid = 'public.bookings'::regclass) then
+    execute 'set constraints bookings_confirmation immediate';
+    execute 'set constraints bookings_confirmation deferred';
+  end if;
+end $$;
 do $$
 declare
   s text[] := string_to_array(current_setting('device.scenarios'), ' ');
@@ -8,7 +18,10 @@ declare
   n int; r record;
   procedure_ok text[] := '{}';
 begin
-  if current_setting('courtbook.fixture_target', true) is distinct from 'local-disposable' then raise exception 'refusing: not the local disposable database'; end if;
+  if current_setting('courtbook.fixture_target', true) is distinct from 'local-disposable'
+     and not (current_setting('courtbook.fixture_target', true) = 'staging-reviewed' and to_regclass('staging_meta.applied') is not null) then
+    raise exception 'refusing: not the local disposable database nor the reviewed staging workflow';
+  end if;
   if 'booking' = any(s) then
     select count(*) filter (where status = 'confirmed' and start_at > now()) as up, count(*) filter (where status = 'confirmed' and end_at < now()) as past, count(*) filter (where status = 'cancelled') as cxl
       into r from bookings where client_token::text like 'de00b00_%' or id = 'de00b003-0000-4000-8000-00000000b003';
@@ -19,6 +32,20 @@ begin
     if r.ok <> 2 or r.cxl <> 1 then raise exception 'cancellation: % confirmed, % cancelled (want 2, 1)', r.ok, r.cxl; end if;
     select count(*) into n from notifications nt join bookings b on b.id = nt.booking_id where b.client_token = 'de00c003-0000-4000-8000-00000000c003' and nt.profile_id = DA and nt.read_at is null;
     if n < 1 then raise exception 'cancellation: no unread notice of the club cancellation'; end if;
+  end if;
+  if 'matchmaking' = any(s) then
+    select m.status, m.closed_reason, (select count(*) from match_players p where p.match_id = m.id and p.status = 'accepted') as acc
+      into r from matches m where m.client_token = 'de00a501-0000-4000-8000-00000000a501';
+    if r is null or r.status <> 'closed' or r.closed_reason <> 'full' or r.acc <> 1 then raise exception 'matchmaking full: %', r; end if;
+    select m.status, m.closed_reason, (select count(*) from match_players p where p.match_id = m.id and p.status = 'accepted' and p.profile_id = DC) as acc
+      into r from matches m where m.client_token = 'de00a502-0000-4000-8000-00000000a502';
+    if r is null or r.status <> 'closed' or r.closed_reason <> 'organizer' or r.acc <> 1 then raise exception 'matchmaking private: %', r; end if;
+    select m.status, m.players_needed, (select count(*) from match_players p where p.match_id = m.id) as anyone
+      into r from matches m where m.client_token = 'de00a503-0000-4000-8000-00000000a503';
+    if r is null or r.status <> 'open' or r.players_needed <> 1 or r.anyone <> 0 then raise exception 'matchmaking last place: %', r; end if;
+    select m.status, b.status as bk, m.booking_id is not null as linked into r
+      from matches m join bookings b on b.id = m.booking_id where m.client_token = 'de00a504-0000-4000-8000-00000000a504';
+    if r is null or r.status <> 'open' or r.bk <> 'confirmed' or not r.linked then raise exception 'matchmaking linked: %', r; end if;
   end if;
   if 'payment' = any(s) then
     select b.status, p.status as pay, p.total_usd, b.hold_expires_at > now() + interval '20 minutes' as long_hold,
