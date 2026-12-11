@@ -9,8 +9,8 @@ Client code searched (any quoted function name in `src/` or `mobile/`, dynamic c
 - int/pilot-26nov-staging `27951a13`: 215 function names
 - staging website `62c3fefb`: 215 function names
 - candidate 9 `56e79127`: 215 function names
-- club/090-portal `587691c3`: 246 function names
-- club/090-native `1ace3640`: 228 function names
+- club/090-portal `82262042`: 246 function names
+- club/090-native `2e2603f9`: 234 function names
 
 Functions in `public` (not from an extension): 440. Executable today by anon or authenticated: 248.
 **Needed by a client role: 236** (C client call, G top-level operation that checks its own caller, A 0.9.0 contract operation, P policy, V view/default/check, W trigger of a table a client role writes directly, I invoker caller that needs it).
