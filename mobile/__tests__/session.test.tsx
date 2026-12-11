@@ -3,10 +3,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Text } from "react-native";
 
 type Listener = (event: string, session: unknown) => void;
-const mockAuth = { listener: null as Listener | null, initial: null as unknown, deletion: null as unknown, signOut: jest.fn(async (..._a: unknown[]) => ({ error: null })), rpc: jest.fn(async (..._a: unknown[]) => ({ data: null as unknown, error: null })) };
+const mockAuth = { listener: null as Listener | null, initial: null as unknown, deletion: null as unknown, signOut: jest.fn(async (..._a: unknown[]) => ({ error: null })), rpc: jest.fn(async (..._a: unknown[]) => ({ data: null as unknown, error: null })), headers: [] as string[], bare: false, lazyThen: null as null | jest.Mock };
 jest.mock("../lib/supabase", () => ({
   supabase: {
-    rpc: (...a: unknown[]) => mockAuth.rpc(...a),
+    // a PostgREST builder: lazy, with setHeader (review finding 3: the app requires it); `mockAuth.bare` returns a plain promise
+    rpc: (...a: unknown[]) => {
+      if (mockAuth.lazyThen) return { then: mockAuth.lazyThen };   // a lazy builder WITHOUT setHeader: runs only if then'ed
+      if (mockAuth.bare) return mockAuth.rpc(...a);
+      let sent: Promise<unknown> | null = null;
+      const run = () => (sent ??= mockAuth.rpc(...a) as Promise<unknown>);
+      return { setHeader: (_k: string, v: string) => { mockAuth.headers.push(v); return { then: (f: never, r: never) => run().then(f, r) }; }, then: (f: never, r: never) => run().then(f, r) };
+    },
     auth: {
       signOut: (...a: unknown[]) => mockAuth.signOut(...a),
       getSession: jest.fn(async () => ({ data: { session: mockAuth.initial } })),
@@ -18,9 +25,10 @@ jest.mock("../lib/supabase", () => ({
   },
 }));
 
-const mockForget = { forget: jest.fn(async (_id: string) => {}), settle: jest.fn(async (..._a: unknown[]) => "none") };
+const mockForget = { mark: jest.fn(async (_id: string) => {}), forget: jest.fn(async (_id: string) => true), settle: jest.fn(async (..._a: unknown[]) => ({})) };
 jest.mock("../lib/forgetOnPhone", () => ({
   forgetAccountOnPhone: (id: string) => mockForget.forget(id),
+  markClosing: (id: string) => mockForget.mark(id),
   settleClosing: (...a: unknown[]) => mockForget.settle(...a),
 }));
 
@@ -125,20 +133,16 @@ describe("SessionProvider signs out an account closed elsewhere (M2, 0086)", () 
 describe("final release gate 5 (8 Dec evening): a delayed 'closed' answer never acts on the account signed in since", () => {
   beforeEach(() => { mockAuth.signOut.mockClear(); mockAuth.rpc.mockReset(); mockForget.forget.mockClear(); mockForget.settle.mockClear(); });
   it("A's check is still in flight when B signs in; A's answer 'closed' arrives: B stays signed in, only A's records are removed, the question went out with A's token", async () => {
-    const tokens: string[] = [];
+    mockAuth.headers.length = 0;
     let answerA: (v: unknown) => void = () => {};
-    mockAuth.rpc.mockImplementation((() => {
-      // a PostgREST builder: the header is set on it, then it is awaited
-      const pending = new Promise((r) => { answerA = r; });
-      return { setHeader: (_k: string, v: string) => { tokens.push(v); return pending; }, then: pending.then.bind(pending) };
-    }) as never);
+    mockAuth.rpc.mockImplementation((() => new Promise((r) => { answerA = r; })) as never);
     const { emit } = await mount({ user: { id: "A" }, access_token: "token-A" });
     await act(async () => {});
     mockAuth.rpc.mockImplementation(async () => ({ data: null, error: null }));   // B's own check: open
     await emit("SIGNED_IN", { user: { id: "B" }, access_token: "token-B" });
     await act(async () => { answerA({ data: { status: "closed", closed: true }, error: null }); });
     await act(async () => {});
-    expect(tokens[0]).toBe("Bearer token-A");
+    expect(mockAuth.headers[0]).toBe("Bearer token-A");
     expect(mockAuth.signOut).not.toHaveBeenCalled();                 // B is not signed out by A's answer
     expect(screen.getByText("signed-in")).toBeTruthy();
     expect(mockForget.forget.mock.calls).toEqual([["A"]]);           // A's records only, never B's
@@ -155,5 +159,39 @@ describe("final release gate 5 (8 Dec evening): a delayed 'closed' answer never 
     await act(async () => {});
     expect(mockForget.settle).toHaveBeenCalledWith(null, expect.any(Function));
     expect(mockAuth.rpc).not.toHaveBeenCalled();
+  });
+  it("review finding 3: if the account's own token cannot be applied, nothing is asked, nobody is signed out, nothing is removed", async () => {
+    mockAuth.bare = true;   // a client without setHeader
+    mockAuth.rpc.mockImplementation(async () => ({ data: { status: "closed", closed: true }, error: null }));
+    await mount({ user: { id: "A" }, access_token: "token-A" });
+    await act(async () => {});
+    mockAuth.bare = false;
+    expect(mockAuth.signOut).not.toHaveBeenCalled();
+    expect(mockForget.forget).not.toHaveBeenCalled();
+  });
+  it("review finding 3: a session without an access token: nothing is asked", async () => {
+    mockAuth.rpc.mockImplementation(async () => ({ data: { status: "closed", closed: true }, error: null }));
+    await mount({ user: { id: "A" } });
+    await act(async () => {});
+    expect(mockAuth.rpc).not.toHaveBeenCalled();
+    expect(mockAuth.signOut).not.toHaveBeenCalled();
+  });
+  it("review finding 2: closed elsewhere but removing the records failed: a marker is left so the next start retries", async () => {
+    mockForget.mark.mockClear(); mockForget.forget.mockImplementationOnce(async () => false);
+    mockAuth.rpc.mockImplementation(async () => ({ data: { status: "closed", closed: true }, error: null }));
+    await mount({ user: { id: "A" }, access_token: "token-A" });
+    await act(async () => {});
+    expect(mockForget.mark.mock.calls).toEqual([["A"]]);
+  });
+  it("review 8 Dec night: an unbound lazy request is never executed (never then'ed or resolved)", async () => {
+    const lazy = jest.fn();
+    mockAuth.lazyThen = lazy;
+    mockForget.forget.mockClear();
+    await mount({ user: { id: "A" }, access_token: "token-A" });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    mockAuth.lazyThen = null;
+    expect(lazy).not.toHaveBeenCalled();
+    expect(mockAuth.signOut).not.toHaveBeenCalled();
+    expect(mockForget.forget).not.toHaveBeenCalled();
   });
 });

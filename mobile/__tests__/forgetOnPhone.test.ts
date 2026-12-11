@@ -22,56 +22,92 @@ it("keys are per account", () => {
   expect(accountKeys("a").chunked.every((k) => k.endsWith("a"))).toBe(true);
 });
 
-describe("final release gate 5 (8 Dec evening): the app dies between the server's close and the phone's confirmation", () => {
+describe("final release gate 5 + review 8 Dec: per-account cleanup markers", () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { markClosing, readClosing, settleClosing, STALE_MS } = require("../lib/forgetOnPhone") as typeof import("../lib/forgetOnPhone");
+  const F = require("../lib/forgetOnPhone") as typeof import("../lib/forgetOnPhone");
   const mem = () => { const m = new Map<string, string>(); return { m, get: async (k: string) => m.get(k) ?? null, set: async (k: string, v: string) => { m.set(k, v); }, del: async (k: string) => { m.delete(k); } }; };
   const T0 = Date.parse("2026-12-08T18:00:00Z");
+  const okForget = () => jest.fn(async (_id: string) => true);
 
-  it("the marker is written before the close and survives a restart (phone storage)", async () => {
+  it("the marker is per account and survives a restart (phone storage)", async () => {
     const store = mem();
-    await markClosing("A", T0, store);
-    expect(await readClosing(store)).toEqual({ userId: "A", at: T0 });
+    await F.markClosing("A", T0, store);
+    expect(await F.readClosing("A", store)).toEqual({ userId: "A", at: T0 });
+    expect(store.m.has(F.closingKey("A"))).toBe(true);
   });
-  it("A still signed in at the next start and the server says closed: A's records removed, marker gone", async () => {
-    const store = mem(); const forget = jest.fn(async () => {});
-    await markClosing("A", T0, store);
-    await expect(settleClosing("A", async () => "closed", { store, forget, now: T0 + 1000 })).resolves.toBe("forgotten");
-    expect(forget).toHaveBeenCalledWith("A");
-    expect(await readClosing(store)).toBeNull();
+  it("finding 1: two consecutive deletions on one phone keep BOTH markers; each is settled on its own", async () => {
+    const store = mem(); const forget = okForget();
+    await F.markClosing("A", T0, store);
+    await F.markClosing("B", T0 + 60_000, store);
+    expect((await F.pendingClosings(null, store)).map((m) => m.userId).sort()).toEqual(["A", "B"]);
+    const r = await F.settleClosing(null, async () => "unknown", { store, forget, now: T0 + F.STALE_MS + 120_000 });
+    expect(r).toEqual({ A: "forgotten", B: "forgotten" });
+    expect(forget.mock.calls.map((c) => c[0]).sort()).toEqual(["A", "B"]);
+    expect(await F.pendingClosings(null, store)).toEqual([]);
   });
-  it("A still signed in and the server says OPEN (the close never committed): records KEPT, marker dropped", async () => {
-    const store = mem(); const forget = jest.fn(async () => {});
-    await markClosing("A", T0, store);
-    await expect(settleClosing("A", async () => "open", { store, forget })).resolves.toBe("kept");
+  it("finding 1: clearing one account's marker leaves the other's", async () => {
+    const store = mem();
+    await F.markClosing("A", T0, store); await F.markClosing("B", T0, store);
+    await F.clearClosing("A", store);
+    expect(await F.readClosing("A", store)).toBeNull();
+    expect(await F.readClosing("B", store)).toEqual({ userId: "B", at: T0 });
+  });
+  it("finding 2: a failed removal keeps the marker; the next start retries and then clears it", async () => {
+    const store = mem();
+    await F.markClosing("A", T0, store);
+    const failing = jest.fn(async () => false);
+    expect(await F.settleClosing("A", async () => "closed", { store, forget: failing })).toEqual({ A: "retry" });
+    expect(await F.readClosing("A", store)).not.toBeNull();
+    const throwing = jest.fn(async (): Promise<boolean> => { throw new Error("keychain"); });
+    expect(await F.settleClosing("A", async () => "closed", { store, forget: throwing })).toEqual({ A: "retry" });
+    expect(await F.readClosing("A", store)).not.toBeNull();
+    expect(await F.settleClosing("A", async () => "closed", { store, forget: okForget() })).toEqual({ A: "forgotten" });
+    expect(await F.readClosing("A", store)).toBeNull();
+  });
+  it("finding 2: forgetAccountOnPhone reports a partial failure", async () => {
+    await expect(F.forgetAccountOnPhone("u", { chunked: async () => {}, plain: async () => {} })).resolves.toBe(true);
+    await expect(F.forgetAccountOnPhone("u", { chunked: async (k) => { if (k.includes("pending")) throw new Error("x"); }, plain: async () => {} })).resolves.toBe(false);
+  });
+  it("signed in and the server says OPEN: records KEPT, marker dropped; unreachable: wait", async () => {
+    const store = mem(); const forget = okForget();
+    await F.markClosing("A", T0, store);
+    expect(await F.settleClosing("A", async () => "unknown", { store, forget })).toEqual({ A: "waiting" });
+    expect(await F.settleClosing("A", async () => "open", { store, forget })).toEqual({ A: "kept" });
     expect(forget).not.toHaveBeenCalled();
-    expect(await readClosing(store)).toBeNull();
+    expect(await F.readClosing("A", store)).toBeNull();
   });
-  it("A signed in but the server cannot be reached: nothing removed, marker kept for the next start", async () => {
-    const store = mem(); const forget = jest.fn(async () => {});
-    await markClosing("A", T0, store);
-    await expect(settleClosing("A", async () => "unknown", { store, forget })).resolves.toBe("waiting");
+  it("another account signed in: A is never asked about with B's token; removed only after STALE_MS", async () => {
+    const store = mem(); const forget = okForget(); const statusOf = jest.fn(async () => "closed" as const);
+    await F.markClosing("A", T0, store);
+    expect(await F.settleClosing("B", statusOf, { store, forget, now: T0 + F.STALE_MS - 1 })).toEqual({ A: "waiting" });
+    expect(await F.settleClosing("B", statusOf, { store, forget, now: T0 + F.STALE_MS + 1 })).toEqual({ A: "forgotten" });
+    expect(statusOf).not.toHaveBeenCalled();
+    expect(forget.mock.calls).toEqual([["A"]]);
+  });
+  it("the index lost: the signed-in account's own marker is still found", async () => {
+    const store = mem();
+    await F.markClosing("A", T0, store);
+    store.m.delete(F.CLOSING_INDEX);
+    expect(await F.settleClosing("A", async () => "closed", { store, forget: okForget() })).toEqual({ A: "forgotten" });
+  });
+  it("same email registered again = a new account ID: never matches A's marker", async () => {
+    const store = mem(); const forget = okForget();
+    await F.markClosing("A", T0, store);
+    await F.settleClosing("A-new", async () => "open", { store, forget, now: T0 + 60_000 });
     expect(forget).not.toHaveBeenCalled();
-    expect(await readClosing(store)).not.toBeNull();
+    expect(await F.readClosing("A", store)).not.toBeNull();
   });
-  it("A's session is gone (revoked by the close) or B signed in: never asked about A; removed only after STALE_MS", async () => {
-    for (const current of [null, "B"]) {
-      const store = mem(); const forget = jest.fn(async () => {}); const statusOf = jest.fn(async () => "closed" as const);
-      await markClosing("A", T0, store);
-      await expect(settleClosing(current, statusOf, { store, forget, now: T0 + STALE_MS - 1 })).resolves.toBe("waiting");
-      expect(forget).not.toHaveBeenCalled();
-      await expect(settleClosing(current, statusOf, { store, forget, now: T0 + STALE_MS + 1 })).resolves.toBe("forgotten");
-      expect(forget.mock.calls).toEqual([["A"]]);           // A's records, never the signed-in B's
-      expect(statusOf).not.toHaveBeenCalled();              // B's token never answers for A
+  it("review 8 Dec night: concurrent index updates (several deletions and a cleanup at once, slow storage) lose no account", async () => {
+    // storage that yields between a read and the write that follows it: an unqueued read-modify-write would drop entries
+    const m = new Map<string, string>();
+    const tick = () => new Promise((r) => setTimeout(r, Math.floor(Math.random() * 5)));
+    const store = { get: async (k: string) => { await tick(); return m.get(k) ?? null; }, set: async (k: string, v: string) => { await tick(); m.set(k, v); }, del: async (k: string) => { await tick(); m.delete(k); } };
+    for (let round = 0; round < 10; round++) {
+      m.clear();
+      await F.markClosing("Z", T0, store);
+      await Promise.all([F.markClosing("A", T0, store), F.markClosing("B", T0, store), F.markClosing("C", T0, store), F.clearClosing("Z", store), F.markClosing("D", T0, store)]);
+      expect((await F.pendingClosings(null, store)).map((x) => x.userId).sort()).toEqual(["A", "B", "C", "D"]);
+      expect(JSON.parse(m.get(F.CLOSING_INDEX) ?? "[]").sort()).toEqual(["A", "B", "C", "D"]);
     }
-  });
-  it("re-registering the same email is a new account ID: its records never match A's marker", async () => {
-    const store = mem(); const forget = jest.fn(async () => {});
-    await markClosing("A", T0, store);
-    await settleClosing("A-new", async () => "open", { store, forget, now: T0 + 60_000 });
-    expect(forget).not.toHaveBeenCalled();
-  });
-  it("no marker: nothing happens", async () => {
-    await expect(settleClosing("A", async () => "closed", { store: mem(), forget: jest.fn() })).resolves.toBe("none");
   });
 });

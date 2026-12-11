@@ -71,16 +71,17 @@ export function DeleteAccount() {
   };
   const who = closing;
   const done = async (r: CloseResult) => {
-    if (r.ok) { if (who) { await forgetAccountOnPhone(who); await clearClosing(); } setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, CLOSED_TEXT); return; }
+    // a failed removal keeps the account's marker, retried at the next start (review 8 Dec, finding 2)
+    if (r.ok) { if (who && await forgetAccountOnPhone(who)) await clearClosing(who); setCodeFor(null); setUsePassword(false); setPassword(""); Alert.alert(CLOSED_TITLE, CLOSED_TEXT); return; }
     // gate 5: nothing was written (refused, a fresh sign-in needed) → the marker goes; an unknown outcome keeps it
-    if ("reauth" in r || r.message !== CLOSE_FAILED) await clearClosing();
+    if (who && ("reauth" in r || r.message !== CLOSE_FAILED)) await clearClosing(who);
     if ("reauth" in r) { await askReauth(); return; }
     setProblem(r.message);
   };
   const appleDone = async (o: AppleDeletionOutcome) => {
     switch (o.kind) {
       case "closed":
-        if (who) { await forgetAccountOnPhone(who); await clearClosing(); }
+        if (who && await forgetAccountOnPhone(who)) await clearClosing(who);   // a failed removal keeps the marker
         setCodeFor(null); setFallbackIntent(null);
         Alert.alert(CLOSED_TITLE, o.revocation === "done" ? CLOSED_TEXT : `${CLOSED_TEXT}\n\n${REVOCATION_NOTE}`); return;
       case "use_fallback": {
@@ -90,9 +91,9 @@ export function DeleteAccount() {
         return;
       }
       case "not_configured": await done(await closeMyAccount(rpc, supabase.auth)); return;   // the existing flow
-      case "account_mismatch": await clearClosing(); setProblem(MISMATCH_TEXT); return;
+      case "account_mismatch": if (who) await clearClosing(who); setProblem(MISMATCH_TEXT); return;
       case "unknown": setProblem(UNKNOWN_TEXT); return;   // outcome unknown: the closing marker stays (gate 5)
-      case "refused": await clearClosing(); setProblem(o.message); return;
+      case "refused": if (who) await clearClosing(who); setProblem(o.message); return;
     }
   };
   // review 30 Nov: every action ends the busy state, even if a sign-in or network call throws; the person can retry

@@ -1,5 +1,7 @@
 # 0.8.0 core device acceptance: one sitting, Galaxy A17 and iPhone 11 (Aux, final 8 Dec afternoon)
 
+> **Superseded for candidate 8 by `DEVICE-ACCEPTANCE-CAMPAIGN-C8.md` (9 Dec):** fixture email accounts instead of phones, the 13-step authorization sequence, Stage 3 B1–B7 with the doors open, and new sessions (concurrent booking, notifications/messages, matchmaking full/private/last place/linked, payments disabled, profile and security). Kept for the record.
+
 **Scope:** push OFF, in-app payment OFF, photos paused. Push, real-payment and photo tests are separate sessions and are not part of this sitting. Rows are only those where a physical phone adds assurance. Everything else is already proven by automated tests (listed at the end), so Paul is not asked to repeat it.
 
 Nothing here has been run on a physical phone yet.
@@ -8,7 +10,7 @@ Nothing here has been run on a physical phone yet.
 
 | # | What | Who | Done when |
 |---|---|---|---|
-| P1 | Candidate 7 cut: `app/080-p0i` `90be1b6d` (mobile tree `64f1c957`) with Main's #374 `2aaac88a` | Aux, on Paul's word | manifest committed |
+| P1 | Candidate 7 cut: `cand/080-app-7` `4cc1d65a` (tree `ac1e9651`, mobile tree `5aa03c30`) from `app/080-p0j` `fb4794c5` with Main's #374 `6c7e7190` (contract `2aaac88a`) | Aux, on Paul's word | DONE 8 Dec — manifest `docs/native/release/manifest-080-c7.json` |
 | P2 | EAS **staging** build of candidate 7, both platforms, internal distribution. **App version 0.8.0**, build number as EAS assigns. No OTA. | Paul | install links |
 | P3 | Staging database at #374's 0123–0135 (0135 `6dde2a6eceffd4bf`), `push_delivery` **off** (0135 default; registration refused while off), the legacy door switched per Main | Main | Main's postcheck PASS |
 | P4 | The fixture request below, loaded 06:00–20:00 Beirut, right before the sitting | Main | the loader prints "verified" |

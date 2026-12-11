@@ -4,12 +4,13 @@
  * start can finish the cleanup (lib/forgetOnPhone settleClosing).
  */
 const order: string[] = [];
+let mockForgetOk = true;
 jest.mock("../lib/supabase", () => ({ supabase: { rpc: jest.fn(), auth: { signOut: jest.fn(), getSession: jest.fn(), getUser: jest.fn(), admin: { signOut: jest.fn() } } } }));
 jest.mock("../lib/session", () => ({ useSession: () => ({ status: "signed-in", session: { user: { id: "A" } } }) }));
 jest.mock("../lib/forgetOnPhone", () => ({
   markClosing: jest.fn(async (id: string) => { order.push(`mark ${id}`); }),
-  clearClosing: jest.fn(async () => { order.push("clear"); }),
-  forgetAccountOnPhone: jest.fn(async (id: string) => { order.push(`forget ${id}`); }),
+  clearClosing: jest.fn(async (id: string) => { order.push(`clear ${id}`); }),
+  forgetAccountOnPhone: jest.fn(async (id: string) => { order.push(`forget ${id}`); return mockForgetOk; }),
 }));
 import { Alert } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
@@ -22,7 +23,7 @@ const ok = (data: unknown = null) => ({ data, error: null });
 const err = (message: string) => ({ data: null, error: { message } });
 let alert: jest.SpyInstance;
 beforeEach(() => {
-  order.length = 0; rpc.mockReset();
+  order.length = 0; rpc.mockReset(); mockForgetOk = true;
   (supabase.auth.signOut as jest.Mock).mockResolvedValue({ error: null });
   (supabase.auth.getSession as jest.Mock).mockResolvedValue({ data: { session: { access_token: "this-phone" } }, error: null });
   (supabase.auth.getUser as jest.Mock).mockResolvedValue({ data: { user: { id: "A", app_metadata: {} } } });
@@ -43,14 +44,14 @@ it("closed: marker written before the close is sent; then A's records removed an
   const sent = order.indexOf("rpc close_my_account");
   expect(order.indexOf("mark A")).toBeGreaterThan(-1);
   expect(order.indexOf("mark A")).toBeLessThan(sent);
-  expect(order.slice(sent)).toEqual(expect.arrayContaining(["forget A", "clear"]));
+  expect(order.slice(sent)).toEqual(expect.arrayContaining(["forget A", "clear A"]));
 });
 
 it("refused (nothing written): marker cleared, records kept", async () => {
   rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); return fn === "my_account_deletion" ? ok(null) : err("staff_role"); });
   await confirm();
   expect(await screen.findByText(/staff at a club/)).toBeTruthy();
-  expect(order).toContain("clear");
+  expect(order).toContain("clear A");
   expect(order).not.toContain("forget A");
 });
 
@@ -60,6 +61,15 @@ it("answer lost and status unreadable (outcome unknown): marker KEPT for the nex
   await waitFor(() => expect(order).toContain("rpc close_my_account"));
   await new Promise((r) => setTimeout(r, 50));
   expect(order).toContain("mark A");
-  expect(order).not.toContain("clear");
+  expect(order).not.toContain("clear A");
   expect(order).not.toContain("forget A");
+});
+
+it("review finding 2: closed, but removing A's records failed: the marker is KEPT for the next start", async () => {
+  mockForgetOk = false;
+  rpc.mockImplementation(async (fn: string) => { order.push(`rpc ${fn}`); return fn === "my_account_deletion" ? ok(null) : ok({ status: "closing" }); });
+  await confirm();
+  await waitFor(() => expect(alert).toHaveBeenLastCalledWith(CLOSED_TITLE, CLOSED_TEXT));
+  expect(order).toContain("forget A");
+  expect(order).not.toContain("clear A");
 });
