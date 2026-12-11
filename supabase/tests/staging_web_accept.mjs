@@ -114,7 +114,6 @@ function cleanup() {
     delete from auth.users where email like 'web-%@courtbook.test';
     commit;`);
 }
-cleanup();
 // U1: a fingerprint of every row this run must not touch: every club, court, price rule, block, staff row, booking and
 // payment outside this run's clubs and accounts, the number of other accounts, and every setting
 const UNRELATED = () => sql(`select md5(concat_ws('|',
@@ -127,7 +126,19 @@ const UNRELATED = () => sql(`select md5(concat_ws('|',
   (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from payments t where booking_id is null or booking_id not in (select id from bookings where court_id in ${TESTCOURTS} or player_id in ${RUN()} or created_by in ${RUN()})),
   (select count(*)::text from auth.users where email not like 'web-%@courtbook.test' and id not in ${RUN()}),
   (select md5(coalesce(string_agg(t::text, ',' order by key), '')) from app_settings t)))`);
+// The first clean-up removes what earlier runs left (by the same names). Review of #434 (11 Dec): positive ownership —
+// every club it would remove must look like this test's own (a zz-web-… URL name AND a "ZZ Web…" name, demo or never
+// published by anyone but this test); anything else stops the run before a single row is removed (U0o). And U0: the
+// fingerprint of everything else is the same before and after that first clean-up.
+const strangers = sql(`select coalesce(string_agg(slug || ' (' || name || ')', ', '), '') from clubs
+  where id in ${TESTCLUBS} and not (slug ~ '^zzz?-web-[a-z0-9-]+$' and name ~* '^z+ ?web')`);
+record("U0o", "the first clean-up removes only this test's own leftovers (every club it selects is a ZZ Web test club)", strangers === "", strangers);
+if (strangers) { console.log("stopping before the first clean-up: a selected club is not this test's"); process.exit(1); }
+const leftovers = sql(`select (select count(*) from clubs where id in ${TESTCLUBS}) || ' clubs, ' || (select count(*) from auth.users where email like 'web-%@courtbook.test') || ' accounts'`);
+const UNRELATED_FIRST = UNRELATED();
+cleanup();
 const UNRELATED_BEFORE = UNRELATED();
+record("U0", `the first clean-up (earlier runs' leftovers: ${leftovers}) changed nothing outside them`, UNRELATED_BEFORE === UNRELATED_FIRST, `${UNRELATED_FIRST} → ${UNRELATED_BEFORE}`);
 let browser;
 const bye = () => { try { cleanup(); } finally { process.exit(130); } };
 process.on("SIGINT", bye); process.on("SIGTERM", bye);

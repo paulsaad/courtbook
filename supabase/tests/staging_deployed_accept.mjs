@@ -23,8 +23,13 @@
 // every preflight check has passed; a failed preflight stops the run at once, with 0 writes (counted: every write goes
 // through write() or account(), and the count is printed and asserted).
 // Fixtures belong to THIS run only: accounts dep-<tag>-<run>@courtbook.test (real Supabase Auth accounts, password
-// sign-in through @supabase/ssr exactly as web_accept does), the temporary court zz-dep-<run> in the demo club and a
-// hidden club zz-dep-<run>, where <run> is unique to the run. Cleanup selects exactly those names, so it can never touch
+// sign-in through @supabase/ssr exactly as web_accept does), the run's OWN visible demo club zz-depj-<run> (pay at the
+// club, Beirut, the demo club's rules and prices) with the temporary court zz-dep-<run>, and a hidden club
+// zz-dep-<run>, where <run> is unique to the run. Review of #434 (11 Dec): no existing club is written any more (the run
+// used to add its court and desk account to the Batroun demo club); every fixture's id is recorded when it is made, the
+// clean-up deletes by those ids only, and Z0 first checks that what the run's names select is exactly what it made.
+// U1 compares a fingerprint of everything else (clubs, courts, prices, blocks, staff, bookings, payments, accounts,
+// settings) taken before the first write with the same after the clean-up. Cleanup selects exactly those names, so it can never touch
 // another run's data, nor existing clubs, courts, players, bookings or blocks. It runs after the journey, on failure and
 // on cancellation, and only if this run wrote anything; Z1 checks it.
 //
@@ -69,16 +74,44 @@ function sql(q) {
   return r.stdout.trim();
 }
 const STAMP = `${Date.now().toString(36)}${randomUUID().replace(/-/g, "").slice(0, 6)}`;   // unique to this run: [a-z0-9]
-const COURT_NAME = `zz-dep-${STAMP}`, CLUB_SLUG = `zz-dep-${STAMP}`;
+const COURT_NAME = `zz-dep-${STAMP}`, CLUB_SLUG = `zz-dep-${STAMP}`, JSLUG = `zz-depj-${STAMP}`;
 let writes = 0;   // every write to the staging database or its Auth goes through write() or account()
 function write(q) { writes++; return sql(q); }
 const PW = `T-${randomUUID()}`;
 const U = `(select id from auth.users where email like 'dep-%-${STAMP}@courtbook.test')`;   // this run's accounts only
-const CLUB = sql("select id from clubs where slug = 'batroun'");
-const TZ = sql(`select timezone from clubs where id = '${CLUB}'`);
-const COURTS = `(select id from courts where club_id = '${CLUB}' and name = '${COURT_NAME}')`;   // this run's court only
-const TESTCLUBS = `(select id from clubs where slug = '${CLUB_SLUG}')`;                            // this run's club only
+let CLUB = null;                     // the run's own club (made after the preflight)
+const TZ = "Asia/Beirut";
+// what this run made, by id, recorded as it is made: the clean-up deletes these and what hangs off them, nothing else
+const MADE = { clubs: [], courts: [], accounts: [] };
+// (an empty list is a uuid nothing has: "x not in (null)" would be null, which filters EVERY row out of a fingerprint)
+const ids = (a) => `(${(a.length ? a : ["00000000-0000-0000-0000-000000000000"]).map((x) => `'${x}'`).join(",")})`;
+const clubsSel = () => `(select id from clubs where id in ${ids(MADE.clubs)})`;
+const courtsSel = () => `(select id from courts where id in ${ids(MADE.courts)} or club_id in ${ids(MADE.clubs)})`;
+const accountsSel = () => `(select id from auth.users where id in ${ids(MADE.accounts)})`;
+// Z0, before the clean-up: the run's names select exactly what the run recorded (a row the names reach that the run did
+// not make, or a made row the names miss, stops the clean-up for review instead of deleting it)
+function ownership() {
+  const diff = (byName, made) => sql(`select count(*) from (${byName}) n full join (select unnest(array[${made.map((x) => `'${x}'`).join(",")}]::uuid[]) id) m using (id) where n.id is null or m.id is null`);
+  return {
+    clubs: diff(`select id from clubs where slug in ('${CLUB_SLUG}', '${JSLUG}')`, MADE.clubs),
+    courts: diff(`select id from courts where name = '${COURT_NAME}' or club_id in ${ids(MADE.clubs)}`, MADE.courts),
+    accounts: diff(`select id from auth.users where email like 'dep-%-${STAMP}@courtbook.test'`, MADE.accounts),
+  };
+}
+// U1: everything this run must not touch
+const UNRELATED = () => sql(`select md5(concat_ws('|',
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from clubs t where id not in ${ids(MADE.clubs)}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from courts t where id not in ${ids(MADE.courts)}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from price_rules t where club_id not in ${ids(MADE.clubs)}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from blocks t where court_id not in ${ids(MADE.courts)}),
+  (select md5(coalesce(string_agg(t::text, ',' order by club_id, profile_id), '')) from club_staff t where club_id not in ${ids(MADE.clubs)} and profile_id not in ${ids(MADE.accounts)}),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from bookings t where court_id not in ${ids(MADE.courts)} and (player_id is null or player_id not in ${ids(MADE.accounts)}) and (created_by is null or created_by not in ${ids(MADE.accounts)})),
+  (select md5(coalesce(string_agg(t::text, ',' order by id), '')) from payments t where booking_id is null or booking_id not in (select id from bookings where court_id in ${ids(MADE.courts)} or player_id in ${ids(MADE.accounts)} or created_by in ${ids(MADE.accounts)})),
+  (select count(*)::text from auth.users where id not in ${ids(MADE.accounts)}),
+  (select md5(coalesce(string_agg(t::text, ',' order by key), '')) from app_settings t)))`);
+let UNRELATED_BEFORE = null;
 function cleanup() {
+  const U = accountsSel(), COURTS = courtsSel(), TESTCLUBS = clubsSel();
   write(`begin;
     delete from notifications where profile_id in ${U} or actor_id in ${U};
     delete from match_messages where profile_id in ${U} or match_id in (select id from matches where organizer_id in ${U});
@@ -93,7 +126,7 @@ function cleanup() {
     delete from courts where club_id in ${TESTCLUBS};
     delete from club_staff where profile_id in ${U} or club_id in ${TESTCLUBS};
     delete from clubs where id in ${TESTCLUBS};
-    delete from auth.users where email like 'dep-%-${STAMP}@courtbook.test';
+    delete from auth.users where id in ${ids(MADE.accounts)};
     commit;`);
 }
 const results = [];
@@ -120,6 +153,7 @@ async function account(tag, name, o = {}) {
     id = randomUUID();
     write(`insert into auth.users (id, email) values ('${id}', '${email}')`);
   }
+  MADE.accounts.push(id);
   if (o.fresh) return { id, email };   // a brand-new player: no name, phone or 18+ answer yet
   write(`update profiles set name = '${name}', age_confirmed_at = now(), age_confirmed_via = 'web'${o.phone ? `, phone = '${o.phone}'` : ""}${o.rules ? ", rules_accepted_at = now()" : ""} where id = '${id}'`);
   if (o.level) write(`insert into player_levels (profile_id, sport, level) values ('${id}', 'padel', ${o.level}) on conflict do nothing`);
@@ -177,7 +211,7 @@ async function servesNewBuild() {
     r.status === 400 && /no-store/.test(r.headers.get("cache-control") ?? ""), `HTTP ${r.status} ${r.headers.get("cache-control")}`);
 }
 
-const bye = () => { try { if (writes) cleanup(); } finally { process.exit(130); } };
+const bye = () => { try { if (writes && Object.values(ownership()).every((n) => n === "0")) cleanup(); } finally { process.exit(130); } };
 process.on("SIGINT", bye); process.on("SIGTERM", bye);
 
 // ---- PREFLIGHT: reads only; any failure stops here with 0 writes --------------------------------------------------
@@ -211,19 +245,31 @@ try {
 
   browser = await chromium.launch({ executablePath: process.env.CHROME ?? "/usr/bin/google-chrome", args: ["--no-sandbox"] });
   const anon = await context({ width: 1280, height: 900 });
-  await anon.page.goto(`${WEB}/club/batroun`, settled);
-  const clubName = sql(`select name from clubs where id = '${CLUB}'`);
-  record("D2", "signed out: the demo club's page is served", await anon.page.getByText(clubName).first().isVisible().catch(() => false));
-
-  // fixtures
-  const staff = await account("desk", "zz dep desk"), player = await account("player", "zz dep player");
-  write(`insert into club_staff (club_id, profile_id) values ('${CLUB}', '${staff.id}')`);
-  write(`insert into courts (club_id, name, sport, surface, sort) values ('${CLUB}', '${COURT_NAME}', 'padel', 'test', 941)`);
+  // fixtures: first the fingerprint of everything else, then the run's own visible demo club (shown while
+  // hide_demo_clubs is off, as on staging), with its court and prices, and its desk account
+  UNRELATED_BEFORE = UNRELATED();
+  write(`insert into clubs (name, slug, timezone, slot_minutes, cancel_cutoff_hours, open_time, close_time, min_booking_minutes, max_booking_minutes, is_demo, payment_mode, active)
+       values ('ZZ dep club ${STAMP} (temporary)', '${JSLUG}', '${TZ}', 30, 6, '08:00', '23:00', 60, 180, true, 'at_desk', true)`);
+  CLUB = sql(`select id from clubs where slug = '${JSLUG}'`); MADE.clubs.push(CLUB);
+  write(`insert into price_rules (club_id, court_id, weekday_mask, start_time, end_time, price_usd, label)
+       values ('${CLUB}', null, 127, '08:00', '17:00', 20, 'off-peak'), ('${CLUB}', null, 127, '17:00', '23:00', 30, 'peak')`);
+  write(`insert into courts (club_id, name, sport, surface, sort) values ('${CLUB}', '${COURT_NAME}', 'padel', 'test', 1)`);
+  const COURT = sql(`select id from courts where club_id = '${CLUB}' and name = '${COURT_NAME}'`); MADE.courts.push(COURT);
   write(`insert into clubs (name, slug, slot_minutes, cancel_cutoff_hours, open_time, close_time, min_booking_minutes, max_booking_minutes)
        values ('zz dep other ${STAMP}', '${CLUB_SLUG}', 30, 6, '08:00', '23:00', 60, 120)`);
-  const COURT = sql(`select id from courts where club_id = '${CLUB}' and name = '${COURT_NAME}'`);
+  MADE.clubs.push(sql(`select id from clubs where slug = '${CLUB_SLUG}'`));
+  await anon.page.goto(`${WEB}/club/${JSLUG}`, settled);
+  const clubName = sql(`select name from clubs where id = '${CLUB}'`);
+  record("D2", "signed out: the run's demo club's page is served", await anon.page.getByText(clubName).first().isVisible().catch(() => false));
+  const staff = await account("desk", "zz dep desk"), player = await account("player", "zz dep player");
+  write(`insert into club_staff (club_id, profile_id) values ('${CLUB}', '${staff.id}')`);
+  // LOCAL rehearsal controls only (staging_deployed_local.sh): a planted defect the end checks must catch
+  if (MODE === "local" && process.env.DEP_PLANT === "stray")   // a row the run's names reach but the run did not make → Z0
+    sql(`insert into courts (club_id, name, sport, surface, sort) select id, '${COURT_NAME}', 'padel', 'test', 999 from clubs where slug = 'batroun'`);
+  if (MODE === "local" && process.env.DEP_PLANT === "touch")   // a change to an existing club during the run → U1
+    sql(`update clubs set name = name || ' (touched)' where slug = 'batroun'`);
   const day = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 5 * 86400e3));
-  const cal = `${WEB}/staff/batroun?date=${day}`;
+  const cal = `${WEB}/staff/${JSLUG}?date=${day}`;
   const atLocal = (t) => sql(`select ((date '${day}' + time '${t}') at time zone '${TZ}')::text`);
   const on = (t) => sql(`select count(*) from bookings where court_id = '${COURT}' and status = 'confirmed' and start_at = '${atLocal(t)}'`);
 
@@ -327,7 +373,7 @@ try {
   write(`update profiles set phone = '${deskPhone}' where id = '${staff.id}'`);   // a number already on another account
   const fresh = await account("new", "", { fresh: true });
   const pday = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 6 * 86400e3));
-  const clubDay = `${WEB}/club/batroun?date=${pday}`;
+  const clubDay = `${WEB}/club/${JSLUG}?date=${pday}`;
   const anon2 = await context({ width: 1280, height: 900 });
   await anon2.page.goto(clubDay, settled);
   const freeP = await anon2.page.getByRole("button", { name: new RegExp(`^${COURT_NAME}, \\d\\d:\\d\\d, free$`) }).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
@@ -342,7 +388,7 @@ try {
   await (await sheetFor(anon2.page)).getByRole("button", { name: "Sign in to reserve" }).click();
   await anon2.page.waitForURL((u) => u.pathname === "/login", { timeout: 20000 }).catch(() => {});
   record("P1", "signed out: Reserve asks to sign in and will come back to that time",
-    new URL(anon2.page.url()).pathname === "/login" && (new URL(anon2.page.url()).searchParams.get("next") ?? "").startsWith("/club/batroun?at="), anon2.page.url());
+    new URL(anon2.page.url()).pathname === "/login" && (new URL(anon2.page.url()).searchParams.get("next") ?? "").startsWith(`/club/${JSLUG}?at=`), anon2.page.url());
   await anon2.ctx.close();
   const pl = await context({ width: 1280, height: 900 }, fresh);
   const pp = pl.page;
@@ -350,9 +396,9 @@ try {
   await pp.waitForURL((u) => u.pathname === "/age", { timeout: 20000 }).catch(() => {});
   record("P2a", "a new player is asked to confirm 18+ first", new URL(pp.url()).pathname === "/age", pp.url());
   await pp.getByRole("button", { name: "Yes, I am 18 or over" }).click();
-  await pp.waitForURL((u) => u.pathname === "/club/batroun", { timeout: 20000 }).catch(() => {});
+  await pp.waitForURL((u) => u.pathname === `/club/${JSLUG}`, { timeout: 20000 }).catch(() => {});
   record("P2b", "the answer is stored (web) and the player returns to the club",
-    sql(`select age_confirmed_via from profiles where id = '${fresh.id}'`) === "web" && new URL(pp.url()).pathname === "/club/batroun");
+    sql(`select age_confirmed_via from profiles where id = '${fresh.id}'`) === "web" && new URL(pp.url()).pathname === `/club/${JSLUG}`);
   await pp.goto(clubDay, settled);
   const reserveBtn = (sh) => sh.getByRole("button", { name: /^Reserve/ });
   await reserveBtn(await sheetFor(pp)).click();
@@ -367,7 +413,7 @@ try {
   record("P3f", "and nothing is saved", sql(`select coalesce(phone, '-') from profiles where id = '${fresh.id}'`) === "-");
   await pp.getByLabel("Contact phone").fill(ownPhone);
   await pp.getByRole("button", { name: "Save and continue" }).click();
-  await pp.waitForURL((u) => u.pathname === "/club/batroun", { timeout: 20000 }).catch(() => {});
+  await pp.waitForURL((u) => u.pathname === `/club/${JSLUG}`, { timeout: 20000 }).catch(() => {});
   record("P3c", "the player's own number is saved and they return to the club", sql(`select phone from profiles where id = '${fresh.id}'`) === ownPhone, sql(`select coalesce(phone, '-') from profiles where id = '${fresh.id}'`));
   const sh = pp.getByRole("dialog", { name: "Book this time" });
   if (!(await sh.waitFor({ timeout: 10000 }).then(() => true, () => false))) await sheetFor(pp);
@@ -384,7 +430,7 @@ try {
     record("P5", "the player cancels it", await waitFor(() => sql(`select status from bookings where id = '${m[2]}'`) === "cancelled"));
   }
   // ---- A: boundaries ---------------------------------------------------------------------------------------------
-  await pp.goto(`${WEB}/staff/batroun`, settled);
+  await pp.goto(`${WEB}/staff/${JSLUG}`, settled);
   record("A1", "a player opening the staff calendar: \"You are not staff …\"", await pp.getByText(/You are not staff at /).count() > 0);
   await pp.goto(`${WEB}/admin`, settled);
   record("A2", "a player opening /admin: \"Admins only.\"", await pp.getByText("Admins only.").count() > 0);
@@ -402,7 +448,7 @@ try {
   const gday = new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 7 * 86400e3));
   const note = `zz dep ${STAMP}`;
   const o = await context({ width: 1280, height: 900 }, org);
-  await o.page.goto(`${WEB}/club/batroun/matches`, settled);
+  await o.page.goto(`${WEB}/club/${JSLUG}/matches`, settled);
   for (let i = 0; i < 4 && !(await o.page.locator("form").count()); i++) { await o.page.getByRole("button", { name: /^Post a (game|match)$/ }).click(); await o.page.waitForTimeout(500); }
   const form = o.page.locator("form");
   await form.getByRole("button", { name: "Padel" }).click();
@@ -458,8 +504,14 @@ try {
 } finally {
   try { await browser?.close(); } catch { /* closed */ }
   try {
-    if (writes) cleanup();
-    const left = sql(`select (select count(*) from auth.users where email like 'dep-%-${STAMP}@courtbook.test') + (select count(*) from courts where name = '${COURT_NAME}') + (select count(*) from clubs where slug = '${CLUB_SLUG}') + (select count(*) from matches where note = 'zz dep ${STAMP}')`);
+    if (writes) {
+      const own = ownership();
+      record("Z0", "before the clean-up: the run's names select exactly the clubs, courts and accounts it recorded making",
+        Object.values(own).every((n) => n === "0"), JSON.stringify(own));
+      if (Object.values(own).every((n) => n === "0")) cleanup();
+      if (UNRELATED_BEFORE) { const after = UNRELATED(); record("U1", "nothing outside this run's fixtures changed (every other club, court, price, block, staff row, booking, payment, account count, setting)", after === UNRELATED_BEFORE, `${UNRELATED_BEFORE} → ${after}`); }
+    }
+    const left = sql(`select (select count(*) from auth.users where email like 'dep-%-${STAMP}@courtbook.test') + (select count(*) from courts where name = '${COURT_NAME}') + (select count(*) from clubs where slug in ('${CLUB_SLUG}', '${JSLUG}')) + (select count(*) from matches where note = 'zz dep ${STAMP}')`);
     record("Z1", "every fixture is removed", left === "0", left);
   } catch (e) { record("Z1", "every fixture is removed", false, String(e.message)); }
 }
