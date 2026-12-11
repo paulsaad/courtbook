@@ -30,11 +30,7 @@ create table if not exists booking_changes (
 alter table booking_changes enable row level security;                  -- no policy: definer functions only
 revoke all on booking_changes from public, anon, authenticated;
 -- (also in draft 0146; identical) booking_money's figures without its identifiers and status
-create or replace function booking_money_figures(p_booking uuid) returns jsonb
-language sql stable security definer set search_path = public as $$
-  select to_jsonb(m) - 'status' - 'booking_id' - 'club_id' from booking_money(p_booking) m
-$$;
-revoke all on function booking_money_figures(uuid) from public, anon, authenticated;
+-- booking_money_figures: defined once in 0141 (11 Dec, WS15)
 insert into app_settings (key, value) values ('club090.shorten_overpaid', 'refuse') on conflict (key) do nothing;   -- D-SH1
 
 create or replace function shorten_booking(p_booking uuid, p_start timestamptz, p_end timestamptz, p_expected_price numeric,

@@ -33,11 +33,7 @@ create table if not exists booking_desk_events (
 alter table booking_desk_events enable row level security;              -- no policy: definer functions only
 revoke all on booking_desk_events from public, anon, authenticated;
 
-create or replace function booking_money_figures(p_booking uuid) returns jsonb
-language sql stable security definer set search_path = public as $$
-  select to_jsonb(m) - 'status' - 'booking_id' - 'club_id' from booking_money(p_booking) m
-$$;
-revoke all on function booking_money_figures(uuid) from public, anon, authenticated;
+-- booking_money_figures: defined once in 0141 (11 Dec, WS15)
 
 create or replace function register_late_arrival(p_booking uuid, p_request uuid)
 returns jsonb language plpgsql security definer set search_path = public as $$
