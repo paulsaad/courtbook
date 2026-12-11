@@ -109,7 +109,7 @@ def fetch():
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
        where p.proname = any(array{names!r}::text[])) x"""))
     helpers = json.loads(psql("""select coalesce(json_object_agg(p.proname, pg_get_functiondef(p.oid)), '{}') from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
-       where p.proname in ('require_club_rank', 'club_can', 'assert_valid_court_slot', 'slot_hours_verdict', 'assert_valid_block', 'assert_club_editor', 'lock_courts')"""))
+       where p.proname in ('require_club_rank', 'require_club_member_rank', 'club_can', 'assert_valid_court_slot', 'slot_hours_verdict', 'assert_valid_block', 'assert_club_editor', 'lock_courts')"""))
     return names, rows, helpers
 
 CODE = re.compile(r"raise\s+exception\s+'([a-z][a-z0-9_]*)'", re.I)
@@ -140,7 +140,7 @@ RANK = {   # gates decided in the body with club_rank(): read from the drafts, s
 }
 def rank(body, name=None):
     if name in RANK: return RANK[name]
-    m = re.findall(r"(?:require_club_rank|club_can|club_rank_at_least|club_rank_may_change)\s*\([^,()]+(?:\([^()]*\))?[^,()]*,\s*(\d)\s*\)", body)
+    m = re.findall(r"(?:require_club_rank|require_club_member_rank|club_can|club_rank_at_least|club_rank_may_change)\s*\([^,()]+(?:\([^()]*\))?[^,()]*,\s*(\d)\s*\)", body)
     if m: return {"1": "receptionist", "2": "manager", "3": "owner"}[min(m)] + "+"
     if re.search(r"\bis_staff_of\s*\(|\bassert_club_editor\s*\(", body): return "club staff"
     if re.search(r"\bauth\.uid\(\)", body): return "signed in"
