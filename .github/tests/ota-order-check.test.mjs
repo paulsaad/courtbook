@@ -29,3 +29,15 @@ test("a roll-back-to-embedded entry is not 'code'", () => assert.equal(run([up(c
 test("no commit in the message: refused (cannot tell)", () => assert.equal(run([{ ...up(c1, "2026-12-10"), message: "manual" }], c2), 1));
 test("a commit not in this history: refused (cannot tell)", () => assert.equal(run([up("abcdef1234567", "2026-12-10")], c2), 1));
 test("unreadable list: refused", () => { g("checkout", "-q", c2); assert.equal(spawnSync("node", [script, "/nonexistent", "0.9.0"], { cwd: repo }).status, 1); });
+
+// WS23 (pilot campaign)
+test("a missing or unreadable publication time: refused (the latest cannot be told)", () => {
+  assert.equal(run([up(c1, "2026-12-09"), { ...up(c2, "2026-12-10"), createdAt: undefined }], c2), 1);
+  assert.equal(run([up(c1, "not a date")], c2), 1);
+});
+test("times with different offsets are compared as instants, not as text", () =>
+  // c1 at 10 Dec 00:30+03:00 (= 9 Dec 21:30Z) sorts AFTER c2 at 9 Dec 22:00Z as text, but is earlier: the latest is c2,
+  // so publishing c1 (older) is refused; a text sort would have allowed it
+  assert.equal(run([up(c1, "2026-12-10T00:30:00+03:00"), up(c2, "2026-12-09T22:00:00Z")], c1), 1));
+test("a misleading message (says a newer version) changes nothing: only the commit counts", () =>
+  assert.equal(run([{ ...up(c2, "2026-12-10"), message: "0.9.9 hotfix newest [main@" + c2.slice(0, 7) + "]" }], c1), 1));

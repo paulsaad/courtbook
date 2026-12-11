@@ -15,8 +15,11 @@ let list;
 try { list = JSON.parse(readFileSync(file, "utf8")); } catch { refuse("The channel's update list could not be read."); }
 const groups = Array.isArray(list?.currentPage) ? list.currentPage : Array.isArray(list) ? list : null;
 if (!groups) refuse("The channel's update list has an unexpected shape.");
-const mine = groups.filter((g) => g && g.runtimeVersion === runtime && !g.isRollBackToEmbedded)
-  .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
+const mine = groups.filter((g) => g && g.runtimeVersion === runtime && !g.isRollBackToEmbedded);
+// WS23 (pilot campaign): "latest" is decided by the publication time as an instant; an entry whose time cannot be read
+// makes the order unknowable, so nothing is published (a string sort would have put it last and hidden it)
+if (mine.some((g) => !Number.isFinite(Date.parse(String(g.createdAt ?? ""))))) refuse(`An update for runtime ${runtime} on this channel has no readable publication time; the latest one cannot be told.`);
+mine.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 if (!mine.length) { console.log(`No earlier update for runtime ${runtime} on this channel: first one.`); process.exit(0); }
 const latest = mine[0];
 const m = /@([0-9a-f]{7,40})\]\s*$/.exec(String(latest.message ?? ""));
