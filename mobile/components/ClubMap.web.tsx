@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { hhmm } from "@shared/time";
 import { Text } from "./Text";
-import { MapControls, MapPreview, MarkerBody, markerA11y } from "./ClubMapParts";
+import { MapControls, MapPreview, MarkerBody, markerA11y, previewMax } from "./ClubMapParts";
 import { clusterClubs, clampRegion, regionAround, regionNear, zoom, type Cluster, type MapRegion } from "../lib/clubMap";
 import type { ClubMapProps } from "./ClubMap";
 import { color } from "../lib/theme";
@@ -34,7 +34,7 @@ export function ClubMap({ clubs, origin, date, sport, height }: ClubMapProps) {
       <MapControls onZoomIn={() => go(zoom(region, 0.5))} onZoomOut={() => go(zoom(region, 2))}
         onRecenter={() => go(origin ? regionNear(origin) : regionAround(clubs.map((c) => c.point)))}
         recenterLabel={origin ? "Back to my approximate location" : "Show every club on the map"} />
-      {current ? <MapPreview cluster={current} date={date} sport={sport} onClose={() => setSelected(null)}
+      {current ? <MapPreview cluster={current} date={date} sport={sport} maxHeight={previewMax(height)} onClose={() => setSelected(null)}
         onPick={(c) => { setSelected(c.id); go({ latitude: c.point.lat, longitude: c.point.lng, latitudeDelta: 0.02, longitudeDelta: 0.02 }); }} /> : null}
     </View>
   );
@@ -42,7 +42,7 @@ export function ClubMap({ clubs, origin, date, sport, height }: ClubMapProps) {
 
 const s = StyleSheet.create({
   box: { backgroundColor: "#E9EFE7", overflow: "hidden", borderTopWidth: 1, borderBottomWidth: 1, borderColor: color.line },
-  label: { position: "absolute", left: 8, top: 8, color: color.muted },
+  label: { position: "absolute", left: 8, bottom: 6, color: color.muted },
   marker: { position: "absolute" },
   me: { position: "absolute", width: 16, height: 16, borderRadius: 8, backgroundColor: "#1A73E8", borderWidth: 3, borderColor: color.card },
 });

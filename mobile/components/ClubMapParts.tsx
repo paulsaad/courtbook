@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { hhmm } from "@shared/time";
@@ -23,6 +23,9 @@ export function openClub(c: MapClub, date: string, sport: string | null) {
   router.push({ pathname: "/club/[id]", params: { id: c.id, name: c.name, date, ...(sport ? { sport } : {}) } });
 }
 
+/** The preview may use the map's height minus the controls row: it never covers + − and recentre. */
+export const previewMax = (mapHeight: number) => Math.max(120, mapHeight - 64);
+
 /** The marker's look: emerald with free times, grey without; a count when several clubs share the spot. */
 export function MarkerBody({ cluster, selected }: { cluster: Cluster; selected: boolean }) {
   const n = cluster.clubs.length, free = cluster.clubs.some((c) => c.free);
@@ -46,15 +49,16 @@ export function MapControls({ onZoomIn, onZoomOut, onRecenter, recenterLabel }: 
 }
 
 /** The card for one club (or the short list for a cluster). The free times are a reading, not a reservation. */
-export function MapPreview({ cluster, date, sport, onClose, onPick }: { cluster: Cluster; date: string; sport: string | null; onClose: () => void; onPick: (c: MapClub) => void }) {
+export function MapPreview({ cluster, date, sport, onClose, onPick, maxHeight }: { cluster: Cluster; date: string; sport: string | null; onClose: () => void; onPick: (c: MapClub) => void; maxHeight: number }) {
   const sportName = useSportName();
   if (cluster.clubs.length > 1) {
     return (
-      <View style={styles.card} testID="map-preview-cluster" accessibilityViewIsModal={false}>
+      <View style={[styles.card, { maxHeight }]} testID="map-preview-cluster">
         <View style={styles.cardHead}>
           <Text variant="strong" style={{ flex: 1 }}>{`${cluster.clubs.length} clubs here`}</Text>
           <CloseButton onClose={onClose} />
         </View>
+        <ScrollView style={{ flexGrow: 0 }} nestedScrollEnabled>
         {cluster.clubs.slice(0, 6).map((c) => (
           <Pressable key={c.id} accessibilityRole="button" accessibilityLabel={markerLabel(c, (s) => hhmm(s, c.timezone))} onPress={() => onPick(c)} style={styles.row}>
             <View style={[styles.dot, c.free ? styles.pinFree : styles.pinNone]} />
@@ -63,14 +67,15 @@ export function MapPreview({ cluster, date, sport, onClose, onPick }: { cluster:
           </Pressable>
         ))}
         {cluster.clubs.length > 6 ? <Text variant="secondary">{`and ${cluster.clubs.length - 6} more: zoom in or use the list`}</Text> : null}
+        </ScrollView>
       </View>
     );
   }
   const c = cluster.clubs[0];
-  return <ClubPreview club={c} date={date} sport={sport} sportName={sportName} onClose={onClose} />;
+  return <ClubPreview club={c} date={date} sport={sport} sportName={sportName} onClose={onClose} maxHeight={maxHeight} />;
 }
 
-function ClubPreview({ club: c, date, sport, sportName, onClose }: { club: MapClub; date: string; sport: string | null; sportName: (s: string) => string; onClose: () => void }) {
+function ClubPreview({ club: c, date, sport, sportName, onClose, maxHeight }: { club: MapClub; date: string; sport: string | null; sportName: (s: string) => string; onClose: () => void; maxHeight: number }) {
   // only the selected club's picture is fetched (WS4: never every marker's)
   const covers = useClubCovers([c.id]);
   const cover = covers.data?.get(c.id) ?? null;
@@ -78,7 +83,7 @@ function ClubPreview({ club: c, date, sport, sportName, onClose }: { club: MapCl
   const sports = c.sports.map(sportName).join(", ");
   const from = sport ? null : c.priceFrom;
   return (
-    <View style={styles.card} testID="map-preview">
+    <ScrollView style={[styles.card, { maxHeight }]} contentContainerStyle={{ gap: 8 }} testID="map-preview" nestedScrollEnabled>
       <View style={styles.cardHead}>
         <View style={styles.thumb}>
           {cover ? <Image source={{ uri: cover }} style={styles.thumbImg} contentFit="cover" accessible={false} /> : <CourtLines opacity={0.3} width={56} height={56} right={0} top={0} />}
@@ -97,7 +102,7 @@ function ClubPreview({ club: c, date, sport, sportName, onClose }: { club: MapCl
       <Pressable accessibilityRole="button" accessibilityLabel={c.free ? `See times and book at ${c.name}` : `Open ${c.name}`} onPress={() => openClub(c, date, sport)} style={styles.cta} testID="map-preview-open">
         <Text style={styles.ctaText}>{c.free ? "See times and book" : "Open club"}</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -132,10 +137,11 @@ export const styles = StyleSheet.create({
   pinSelected: { transform: [{ scale: 1.2 }], borderColor: color.red ?? color.cedarDeep },
   pinText: { fontFamily: font.semibold, fontSize: 14, color: color.onDark },
   pinTextNone: { color: color.muted },
-  controls: { position: "absolute", top: space.md, right: space.md, gap: 8 },
+  // one row at the top right: the preview card (bottom) never reaches it, even on a 280 dp map (A17 with every filter)
+  controls: { position: "absolute", top: space.sm, right: space.sm, gap: 8, flexDirection: "row" },
   ctrl: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, backgroundColor: color.card, borderWidth: 1, borderColor: color.line, alignItems: "center", justifyContent: "center" },
   ctrlText: { fontFamily: font.semibold, fontSize: 22, color: color.cedar },
-  card: { position: "absolute", left: space.md, right: space.md, bottom: space.md, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14, gap: 8 },
+  card: { position: "absolute", left: space.sm, right: space.sm, bottom: space.sm, backgroundColor: color.card, borderRadius: radius.lg, borderWidth: 1, borderColor: color.line, padding: 14, gap: 8 },
   cardHead: { flexDirection: "row", gap: 12, alignItems: "flex-start" },
   thumb: { width: 56, height: 56, borderRadius: 12, backgroundColor: color.cedarDeep, overflow: "hidden" },
   thumbImg: { width: 56, height: 56 },

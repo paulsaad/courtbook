@@ -111,13 +111,18 @@ export default function Courts() {
   const origin = near.state.status === "on" ? near.state.point : null;
   // the map shows every club the list query returned for these choices: with free times (emerald) and without (grey)
   const mapped = useMemo(() => placeClubs(clubs, points.data, origin), [clubs, points.data, origin]);
-  const { height: winH } = useWindowDimensions();
+  // the map takes what the filters leave of the screen above the tab bar, and at least MAP_MIN_H (a short phone scrolls)
+  const [viewH, setViewH] = useState(0), [areaY, setAreaY] = useState(0), [mapTouch, setMapTouch] = useState(false);
+  const mapH = Math.max(MAP_MIN_H, viewH && areaY ? viewH - areaY : 0);
 
   return (
     <ScrollView
       style={styles.page}
-      scrollEnabled={!showMap}   // in Map mode the map takes the gestures (pan, zoom); the filters stay above it
-      contentContainerStyle={{ paddingBottom: 32 }}
+      // Map mode: the page still scrolls (a short phone needs it to reach the map), except while a finger is on the
+      // map, which then gets every gesture (pan, zoom) instead of the page
+      scrollEnabled={!mapTouch}
+      onLayout={(e) => setViewH(Math.round(e.nativeEvent.layout.height))}
+      contentContainerStyle={{ paddingBottom: showMap ? 0 : 32 }}
       // with the search keyboard open, the first tap on a club opens it (not just closes the keyboard)
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
@@ -187,9 +192,14 @@ export default function Courts() {
               freshness={freshnessWords(q.dataUpdatedAt || null, (ms) => hhmm(new Date(ms).toISOString(), BEIRUT))}
               outside={near.state.status === "on" && !inLebanon(near.state.point)} onShowList={() => pickView("list")} />
             {mapped.placed.length > 0 ? (
-              <ClubMap key={[date, sport, search, browseArea ? areaKey(browseArea) : ""].join("|")} clubs={mapped.placed} origin={origin && inLebanon(origin) ? origin : null}
-                date={date} sport={sport} availability={maps as Extract<typeof maps, { ok: true }>} height={Math.max(320, Math.round(winH * 0.58))}
-                onLoadError={() => setMapFailed(true)} />
+              <View style={{ height: mapH }} onLayout={(e) => setAreaY(Math.round(e.nativeEvent.layout.y))} testID="map-area"
+                onTouchStart={() => setMapTouch(true)} onTouchEnd={() => setMapTouch(false)} onTouchCancel={() => setMapTouch(false)}>
+                {mapH > 0 ? (
+                  <ClubMap key={[date, sport, search, browseArea ? areaKey(browseArea) : ""].join("|")} clubs={mapped.placed} origin={origin && inLebanon(origin) ? origin : null}
+                    date={date} sport={sport} availability={maps as Extract<typeof maps, { ok: true }>} height={mapH}
+                    onLoadError={() => setMapFailed(true)} />
+                ) : null}
+              </View>
             ) : null}
           </>
         )
@@ -249,6 +259,9 @@ export default function Courts() {
  * the column beside the price is too narrow and words break mid-word ("Batr/oun", F1, 18 Nov).
  */
 export const PRICE_BESIDE_NAME_MAX_SCALE = 1.3;
+
+/** The map's smallest height (dp): the controls row (top) and the preview card (bottom) both fit without overlapping. */
+export const MAP_MIN_H = 280;
 
 /** Club cards drawn at a time on the Courts list (perf, 7 Dec: 500 clubs). */
 export const CARD_PAGE = 50;

@@ -70,7 +70,9 @@ beforeEach(() => {
     }),
   }));
 });
-const toMap = async () => { await fireEvent.press(await screen.findByRole("tab", { name: "Map" })); await screen.findByTestId("rn-map"); };
+// the map takes the height the filters leave (onLayout); Jest has no layout, so the test gives it one
+const layout = async () => { await fireEvent(await screen.findByTestId("map-area"), "layout", { nativeEvent: { layout: { width: 390, height: 520, x: 0, y: 0 } } }); return screen.findByTestId("rn-map"); };
+const toMap = async () => { await fireEvent.press(await screen.findByRole("tab", { name: "Map" })); await layout(); };
 
 describe("List/Map toggle", () => {
   it("the map shows the same clubs as the list query: free (Beirut, Tripoli) and without free times (Full); the choice is remembered, never a position", async () => {
@@ -88,7 +90,7 @@ describe("List/Map toggle", () => {
   it("opening the tab with Map remembered opens the map", async () => {
     mockStore.set(VIEW_KEY, "map");
     await render(wrap(<Courts />));
-    expect(await screen.findByTestId("rn-map")).toBeTruthy();
+    expect(await layout()).toBeTruthy();
   });
   it("rapid List/Map switching reads the list once and the club points once", async () => {
     await render(wrap(<Courts />));
@@ -129,6 +131,7 @@ describe("stale answers, failures, privacy", () => {
     delay = { all: 300 };
     await render(wrap(<Courts />));
     await fireEvent.press(await screen.findByText("Tennis"));
+    await layout();
     expect(await screen.findByLabelText("Tripoli Club, free times from 18:00")).toBeTruthy();
     await act(async () => { await new Promise((r) => setTimeout(r, 400)); });
     expect(screen.queryByLabelText("Beirut Club, free times from 18:00")).toBeNull();
@@ -147,7 +150,7 @@ describe("stale answers, failures, privacy", () => {
       __maps.readyNever = true;
       mockStore.set(VIEW_KEY, "map");
       await render(wrap(<Courts />));
-      await screen.findByTestId("rn-map");
+      await layout();
       await act(async () => { jest.advanceTimersByTime(15_100); });
       expect(await screen.findByTestId("map-failed")).toBeTruthy();
       expect(screen.queryByTestId("rn-map")).toBeNull();

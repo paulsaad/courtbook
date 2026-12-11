@@ -3,7 +3,7 @@ import { StyleSheet, View, useWindowDimensions } from "react-native";
 import MapView, { Marker, PROVIDER_DEFAULT, PROVIDER_GOOGLE, type Region } from "react-native-maps";
 import { hhmm } from "@shared/time";
 import type { LatLng } from "@shared/places";
-import { MapControls, MapPreview, MarkerBody, markerA11y } from "./ClubMapParts";
+import { MapControls, MapPreview, MarkerBody, markerA11y, previewMax } from "./ClubMapParts";
 import { clusterClubs, clampRegion, regionAround, regionNear, zoom, type Cluster, type MapClub, type MapRegion } from "../lib/clubMap";
 import type { MapAvailability } from "../lib/mapAvailability";
 import { color } from "../lib/theme";
@@ -79,7 +79,7 @@ export function ClubMap({ clubs, origin, date, sport, availability, onLoadError,
       <MapControls onZoomIn={() => go(zoom(region, 0.5))} onZoomOut={() => go(zoom(region, 2))}
         onRecenter={() => go(origin ? regionNear(origin) : regionAround(clubs.map((c) => c.point)))}
         recenterLabel={origin ? "Back to my approximate location" : "Show every club on the map"} />
-      {current ? <MapPreview cluster={current} date={date} sport={sport} onClose={() => setSelected(null)}
+      {current ? <MapPreview cluster={current} date={date} sport={sport} maxHeight={previewMax(height)} onClose={() => setSelected(null)}
         onPick={(c) => { setSelected(c.id); go({ latitude: c.point.lat, longitude: c.point.lng, latitudeDelta: Math.min(region.latitudeDelta, 0.02), longitudeDelta: Math.min(region.longitudeDelta, 0.02) }); }} /> : null}
     </View>
   );

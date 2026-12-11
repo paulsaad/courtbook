@@ -45,3 +45,4 @@ next-env.d.ts
 demo-images/
 /public/test-media/
 mobile/e2e/screens/out-desk/
+mobile/e2e/screens/out-map/
