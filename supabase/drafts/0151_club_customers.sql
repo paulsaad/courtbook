@@ -34,6 +34,15 @@ $$;
 revoke all on function phone_query(text) from public, anon;
 grant execute on function phone_query(text) to authenticated;
 
+-- Does a stored number match what was typed? The typed digits must be the START of the stored number's digits (both
+-- normalised). Campaign III (WS4): matching anywhere inside the number let a full Lebanese number match an unrelated
+-- foreign one ("03 123 456" inside "+1 312 345 6789"); a number is searched from its beginning, as the desk reads it.
+create or replace function phone_matches(p_stored text, p_query_digits text) returns boolean language sql immutable as $$
+  select coalesce(length(p_query_digits) >= 3 and starts_with(phone_digits(coalesce(p_stored, '')), p_query_digits), false)
+$$;
+revoke all on function phone_matches(text, text) from public, anon;
+grant execute on function phone_matches(text, text) to authenticated;
+
 -- a name search term with LIKE's wildcards escaped (a '%' or '_' typed by the desk is a character, not a wildcard)
 create or replace function like_term(p text) returns text language sql immutable strict as $$
   select '%' || replace(replace(replace(btrim(p), '\', '\\'), '%', '\%'), '_', '\_') || '%'
@@ -78,7 +87,7 @@ begin
       from x
      where everyone                                                           -- no search: everyone
         or (length(q) >= 1 and x.nm ilike like_term(q))
-        or (length(qd) >= 3 and phone_digits(coalesce(x.ph, '')) like '%' || qd || '%')
+        or phone_matches(x.ph, qd)
      group by x.k)
   select g.k, g.kd, g.nm, g.ph, g.bk, g.up, g.cx, g.ns, g.lv, g.nv, g.bm, count(*) over ()
     from g
@@ -156,7 +165,7 @@ begin
   m as (
     select x.* from x
      where (length(q) >= 2 and x.nm ilike like_term(q))
-        or (length(qd) >= 3 and phone_digits(coalesce(x.ph, '')) like '%' || qd || '%'))
+        or phone_matches(x.ph, qd))
   select m.id, m.court_id, m.kname, m.start_at, m.end_at, m.st, m.src, m.nm, m.ph, m.up, count(*) over ()
     from m
    order by m.up desc, case when m.up then m.start_at end asc, m.start_at desc, m.id
