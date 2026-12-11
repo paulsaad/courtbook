@@ -21,6 +21,9 @@ export type DeskNote = { note_id: number; body: string | null; created_at: strin
   withdrawn_at: string | null; withdrawn_by_name: string | null; purged: boolean; can_withdraw: boolean };
 export type DeskProposal = { proposal_id: string; booking_id: string; status: string; to_court: string; to_start: string; to_end: string; price: number;
   proposed_by_name: string | null; proposed_at: string; expires_at: string; decided_at: string | null; failure: string | null };
+export type StaffCloseRow = { profile_id: string | null; name: string | null; role: string | null; current_member: boolean;
+  cash_cents: number; card_cents: number; voids_cents: number; refunds_cents: number; refunds_cash_cents: number; waivers_cents: number; adjustments_cents: number;
+  entries: number; drawers: number; drawers_open: number; float_cents: number; expected_cents: number | null; counted_cents: number | null; difference_cents: number | null; difference_notes: string | null };
 export interface DeskSource {
   origin: Origin;
   /** my_clubs(): read fresh at every entry; a rank is never remembered. */
@@ -45,6 +48,10 @@ export interface DeskSource {
   proposeReschedule(a: { booking: string; court: string; start: string; end: string; expectedPrice: number; seen: { court: string; start: string; end: string }; validMinutes: number | null; requestId: string }): Promise<Read<string>>;
   withdrawReschedule(proposalId: string): Promise<Read<string>>;
   deskProposals(clubId: string): Promise<Read<DeskProposal[]>>;
+  /** Draft 0147 per-staff daily close: one row per person who recorded money that club day; the rows add up to the
+   *  club's report (staffCloseCheck says so). Owner: last 93 days; manager: D-M1 window; receptionist: own row today. */
+  staffClose(clubId: string, day: string): Promise<Read<StaffCloseRow[]>>;
+  staffCloseCheck(clubId: string, day: string): Promise<Read<{ reconciled: boolean; people: number }>>;
   notes(bookingId: string): Promise<Read<DeskNote[]>>;
   addNote(bookingId: string, body: string, requestId: string): Promise<Read<number>>;
   withdrawNote(noteId: number): Promise<Read<true>>;
@@ -204,6 +211,17 @@ export function serverSource(db: RpcClient): DeskSource {
     }),
     withdrawReschedule: (id) => call("withdraw_reschedule", () => db.rpc("withdraw_reschedule", { p_proposal: id }), (d) => String(d ?? "")),
     deskProposals: (clubId) => call("desk_reschedule_proposals", () => db.rpc("desk_reschedule_proposals", { p_club: clubId }), (d) => rows<DeskProposal>(d).map((x) => ({ ...x, price: Number(x.price) }))),
+    staffClose: (club, day) => call("club_staff_close", () => db.rpc("club_staff_close", { p_club: club, p_day: day }), (d) => rows<StaffCloseRow>(d).map((r) => {
+      const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+      return { ...r, cash_cents: Number(r.cash_cents), card_cents: Number(r.card_cents), voids_cents: Number(r.voids_cents), refunds_cents: Number(r.refunds_cents),
+        refunds_cash_cents: Number(r.refunds_cash_cents), waivers_cents: Number(r.waivers_cents), adjustments_cents: Number(r.adjustments_cents), entries: Number(r.entries),
+        drawers: Number(r.drawers), drawers_open: Number(r.drawers_open), float_cents: Number(r.float_cents), expected_cents: n(r.expected_cents), counted_cents: n(r.counted_cents), difference_cents: n(r.difference_cents) };
+    })),
+    staffCloseCheck: (club, day) => call("club_staff_close_check", () => db.rpc("club_staff_close_check", { p_club: club, p_day: day }), (d) => {
+      const o = (d ?? {}) as { reconciled?: unknown; people?: unknown };
+      if (typeof o.reconciled !== "boolean") throw new Error("unexpected answer");   // never assume reconciled
+      return { reconciled: o.reconciled, people: Number(o.people ?? 0) };
+    }),
     notes: (id) => call("booking_notes_list", () => db.rpc("booking_notes_list", { p_booking: id }), (d) => rows<DeskNote>(d).map((n) => ({ ...n, note_id: Number(n.note_id) }))),
     addNote: (id, body, req) => call("add_booking_note", () => db.rpc("add_booking_note", { p_booking: id, p_body: body, p_request: req }), (d) => {
       const n = Number(d); if (!Number.isFinite(n) || n <= 0) throw new Error("unexpected answer"); return n;

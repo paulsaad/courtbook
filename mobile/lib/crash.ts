@@ -77,7 +77,7 @@ export const ROUTE_SEGMENTS = new Set([
   // 0.8.0: Profile → Notifications
   "notifications",
   // 0.9.0 club workspace (app/desk)
-  "desk", "overview", "calendar", "find", "more", "walk-in", "close", "money", "reports", "settings", "hours", "team", "join",
+  "desk", "overview", "calendar", "find", "more", "walk-in", "close", "money", "reports", "settings", "hours", "staff-close", "team", "join",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",

@@ -656,6 +656,21 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   ok("RS11 another club's staff can't list Cedars' proposals", errOf(await reception.deskProposals(TRIPOLI)).includes("forbidden"));
 }
 
+// ---- SC: per-staff daily close (draft 0147), against Main's SQL (today has the P-series payments)
+{
+  const oc = await owner.staffClose(CEDARS, today);
+  const ck = await owner.staffCloseCheck(CEDARS, today);
+  const [{ cash, card }] = await q(`select coalesce(sum(case when method = 'cash' then amount_cents end), 0)::bigint cash, coalesce(sum(case when method = 'card' then amount_cents end), 0)::bigint card
+       from club_ledger l join clubs c on c.id = l.club_id where l.club_id = $1 and kind = 'payment' and (l.created_at at time zone c.timezone)::date = $2::date`, [CEDARS, today]).catch(() => [{ cash: null, card: null }]);
+  ok("SC1 the owner sees one row per person for today; the server's check says they add up to the club report", oc.kind === "ok" && oc.value.length >= 1 && ck.kind === "ok" && ck.value.reconciled === true,
+    { rows: oc.kind === "ok" ? oc.value.map((r) => [r.name, r.cash_cents, r.card_cents]) : errOf(oc), ck: ck.kind === "ok" ? ck.value : errOf(ck), ledger: { cash, card } });
+  const rc = await reception.staffClose(CEDARS, today);
+  ok("SC2 a receptionist sees only their own row today", rc.kind === "ok" && rc.value.every((r) => r.profile_id === RECEPTION), rc.kind === "ok" ? rc.value.map((r) => r.profile_id) : errOf(rc));
+  ok("SC3 a receptionist can't read yesterday (forbidden)", /forbidden/.test(errOf(await reception.staffClose(CEDARS, addDay(today, -1)))));
+  ok("SC4 a player is refused; another club's staff is refused", /forbidden/.test(errOf(await player.staffClose(CEDARS, today))) && /forbidden/.test(errOf(await reception.staffClose(TRIPOLI, today))));
+  ok("SC5 a future day or older than 93 days: bad_range", /bad_range/.test(errOf(await owner.staffClose(CEDARS, addDay(today, 1)))) && /bad_range/.test(errOf(await owner.staffClose(CEDARS, addDay(today, -100)))));
+}
+
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 await db.end();
 process.exit(fail ? 1 : 0);

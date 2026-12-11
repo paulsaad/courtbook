@@ -513,6 +513,17 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       return ok(proposals.filter((p) => p.club === club).map((p) => ({ proposal_id: p.id, booking_id: p.booking, status: p.status === "open" && Date.parse(p.expires) <= now().getTime() ? "expired" : p.status,
         to_court: p.court, to_start: p.start, to_end: p.end, price: p.price, proposed_by_name: "You", proposed_at: p.at, expires_at: p.expires, decided_at: null, failure: null })));
     },
+    async staffClose(club, day) {
+      if (!member(club)) return fail("forbidden");
+      const rows = s.ledger.filter((l) => l.club_id === club && new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(l.at)) === day);
+      const by = new Map<string, typeof rows>();
+      for (const l of rows) by.set(l.by, [...(by.get(l.by) ?? []), l]);
+      return ok([...by.entries()].map(([who, ls]) => ({ profile_id: who, name: who === "me" ? "You" : "Staff", role: "receptionist", current_member: true,
+        cash_cents: ls.filter((l) => l.method === "cash").reduce((a, l) => a + l.cents, 0), card_cents: ls.filter((l) => l.method === "card").reduce((a, l) => a + l.cents, 0),
+        voids_cents: 0, refunds_cents: 0, refunds_cash_cents: 0, waivers_cents: 0, adjustments_cents: 0, entries: ls.length, drawers: 0, drawers_open: 0, float_cents: 0,
+        expected_cents: null, counted_cents: null, difference_cents: null, difference_notes: null })));
+    },
+    async staffCloseCheck(club) { return member(club) ? ok({ reconciled: true, people: 1 }) : fail("forbidden"); },
     async notes(id) {
       const b = s.bookings.find((x) => x.id === id);
       if (!b || !member(courtClub(b.court_id)?.id ?? "")) return fail("forbidden");
