@@ -53,7 +53,7 @@ if [ "$APP" != staging ]; then forbidden="$forbidden APP_VARIANT EXPO_PUBLIC_APP
 # No --non-interactive here: eas-cli 27.x's env:list has no such flag and refuses the whole command ("Nonexistent
 # flag", run 46727102699). It never prompts when the environment is given, as here (it resolves the project with
 # nonInteractive forced, and CI is non-interactive by default anyway).
-eas_names=""
+eas_names=""; project_names=""; account_names=""
 for scope in project account; do
   listing=$(NO_COLOR=1 FORCE_COLOR=0 eas env:list "$EAS_ENV" --scope "$scope" --format short) \
     || refuse "Could not list the $scope variables of EAS environment '$EAS_ENV'."
@@ -69,8 +69,15 @@ for scope in project account; do
        | grep -vxF "No variables found for this environment." | grep -qvE '^[A-Za-z_][A-Za-z0-9_]*='; then
     plain=""; refuse "The $scope variables of EAS environment '$EAS_ENV' contain a line that is not 'NAME=value'; cannot check them reliably."
   fi
-  eas_names="$eas_names $(printf '%s\n' "$plain" | sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' | tr '\n' ' ')"
+  names=$(printf '%s\n' "$plain" | sed -nE 's/^([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' | tr '\n' ' ')
+  eas_names="$eas_names $names"
+  if [ "$scope" = project ]; then project_names=$names; else account_names=$names; fi
   plain=""
+done
+# WS3 (10 Dec): a name set both for this project and account-wide is ambiguous (the project's value wins in this build,
+# while the account-wide one also reaches every other project): refused, naming only the variable.
+for v in $account_names; do
+  case " $project_names " in *" $v "*) refuse "$v is set both in the project and account-wide for EAS environment '$EAS_ENV'; keep one (names only shown)." ;; esac
 done
 for v in $forbidden; do
   case " $eas_names " in *" $v "*) refuse "The $APP app's EAS environment '$EAS_ENV' has $v, which no distributed $APP build may have. Remove it in EAS." ;; esac
