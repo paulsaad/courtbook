@@ -1,5 +1,5 @@
 import { classify, type WalkIn } from "./walkIn";
-import { CUSTOMER_PAGE, type DeskSource, type Read } from "./source";
+import { CUSTOMER_PAGE, LEDGER_PAGE, type DeskSource, type Read } from "./source";
 import { looksLikePhone, phoneDigits, phoneQuery } from "./phone";
 import type { RawAnswer } from "./payments";
 import type { CashSession, Customer, DeskBlock, DeskBooking, DeskClub, DeskCourt, Invitation, Membership, Method, MoneyRow, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
@@ -29,7 +29,7 @@ type State = {
   bookings: DeskBooking[];
   blocks: (DeskBlock & { club_id: string })[];
   requests: Map<string, { booking_id: string | null; key: string }>;
-  ledger: { id: number; club_id: string; booking_id: string; method: Method; cents: number; at: string; by: string; session: string | null; request: string }[];
+  ledger: { id: number; club_id: string; booking_id: string; method: Method; cents: number; at: string; by: string; session: string | null; request: string; kind?: "payment" | "void"; voids?: number; reason?: string }[];
   sessions: { id: string; club_id: string; by: string; opened_at: string; float_cents: number; closed: boolean }[];
   team: Record<string, StaffMember[]>;
   invitations: Record<string, Invitation[]>;
@@ -778,6 +778,47 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       }
       const all = [...by.values()];
       return ok({ rows: all.slice(offset, offset + CUSTOMER_PAGE), total: all.length });
+    },
+    async ledger(booking, offset = 0) {
+      const b = s.bookings.find((x) => x.id === booking);
+      const club = b ? courtClub(b.court_id)?.id : undefined;
+      if (!b || !club || !member(club)) return fail("not_found");
+      const mine = s.ledger.filter((l) => l.booking_id === booking);
+      const rev = mine.length, manager = level(club) >= 2;
+      const rows = mine.map((l, i) => {
+        const voidedBy = mine.find((x) => x.voids === l.id);
+        const open = l.session ? !s.sessions.find((x) => x.id === l.session)?.closed : null;
+        return { entry_id: l.id, booking_id: booking, kind: l.kind ?? "payment", method: l.method, amount_cents: l.cents, recorded_at: l.at, actor_is_me: l.by === me,
+          actor_name: manager || l.by === me ? (l.by === me ? "You" : l.by) : null, reason: manager || l.by === me ? l.reason ?? null : null,
+          reverses_entry: l.voids ?? null, reversed_by_entry: voidedBy?.id ?? null, session_id: l.session, session_open: open, entry_rev: i + 1, ledger_rev: rev,
+          can_void: (l.kind ?? "payment") === "payment" && l.by === me && !voidedBy && now().getTime() - Date.parse(l.at) < 24 * 3600e3 && open !== false };
+      }).reverse();
+      return ok({ rows: rows.slice(offset, offset + LEDGER_PAGE), total: rows.length, ledgerRev: rows.length ? rev : null });
+    },
+    async attendance(booking) {
+      const b = s.bookings.find((x) => x.id === booking);
+      const club = b ? courtClub(b.court_id)?.id : undefined;
+      if (!b || !club || !member(club)) return fail("not_found");
+      const m = marks.get(booking);
+      const out = [] as { kind: string; at: string; actor_is_me: boolean; actor_name: string | null; late_minutes: number | null; current: boolean }[];
+      if (m?.arrived_at) out.push({ kind: "arrived", at: m.arrived_at, actor_is_me: true, actor_name: "You", late_minutes: Math.max(0, Math.floor((Date.parse(m.arrived_at) - Date.parse(b.start_at)) / 60_000)), current: true });
+      if (m?.no_show_at || b.status === "no_show") out.push({ kind: "no_show", at: m?.no_show_at ?? b.start_at, actor_is_me: true, actor_name: "You", late_minutes: null, current: true });
+      return ok(out);
+    },
+    async voidPayment(entry, reason, request) {
+      const prior = s.ledger.find((l) => l.request === request);
+      if (prior) return prior.voids === entry ? ok(prior.id) : fail("request_conflict");
+      const l = s.ledger.find((x) => x.id === entry);
+      if (!l || !member(l.club_id)) return fail("not_found");
+      if (!reason.trim()) return fail("reason_required");
+      if ((l.kind ?? "payment") !== "payment") return fail("not_found");
+      if (l.by !== me) return fail("not_your_entry");
+      if (s.ledger.some((x) => x.voids === entry)) return fail("already_voided");
+      if (now().getTime() - Date.parse(l.at) >= 24 * 3600e3) return fail("too_late_ask_owner");
+      if (l.session && s.sessions.find((x) => x.id === l.session)?.closed) return fail("session_closed_ask_owner");
+      const id = 1000 + ++s.seq;
+      s.ledger.push({ id, club_id: l.club_id, booking_id: l.booking_id, method: l.method, cents: -l.cents, at: now().toISOString(), by: me, session: l.session, request, kind: "void", voids: entry, reason: reason.trim() });
+      return ok(id);
     },
     async readiness(club) {
       if (level(club) < 2) return fail("forbidden");

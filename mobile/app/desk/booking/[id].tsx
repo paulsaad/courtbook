@@ -17,6 +17,7 @@ import { addDays, atMinute, dateIn, dayKey, midnightIn, minuteOf, timeIn } from 
 import { checkInActions, deskErrorText } from "../../../lib/desk/checkIn";
 import { BookingNotes } from "../../../components/desk/BookingNotes";
 import { BookingMoney } from "../../../components/desk/BookingMoney";
+import { BookingHistory } from "../../../components/desk/BookingHistory";
 import { useLiveDay } from "../../../lib/desk/live";
 import { ShortenPanel } from "../../../components/desk/ShortenPanel";
 import { hoursFor } from "../../../lib/desk/calendar";
@@ -181,6 +182,7 @@ function DeskBooking() {
         </Card>
       ) : null}
       <BookingMoney bookingId={b.id} day={day} tz={tz} />
+      <BookingHistory bookingId={b.id} tz={tz} />
       <BookingNotes bookingId={b.id} tz={tz} />
 
       {live && offers(club.rank, "booking_actions") ? (

@@ -556,8 +556,8 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   // (exclusion constraint); finding for Main (11 Dec): the raw constraint text reaches the app, no contract error code.
   const nsTaken = await mk(`greatest(${dayStart}, now() - interval '31 minutes')`, `now() - interval '1 second'`, "no_show", hcourt);
   const taken = await reception.lateArrival(nsTaken, (await q(`select gen_random_uuid() r`))[0].r);
-  ok("H16c arrival after a no-show whose slot is taken again: refused, nothing changed (never a double booking)",
-    taken.kind === "error" && (await q(`select status from bookings where id = $1`, [nsTaken]))[0].status === "no_show", errOf(taken));
+  ok("H16c arrival after a no-show whose slot is taken again: refused with Main's code court_rebooked (not the raw constraint), nothing changed",
+    taken.kind === "error" && errOf(taken).includes("court_rebooked") && !errOf(taken).includes("no_double_booking") && (await q(`select status from bookings where id = $1`, [nsTaken]))[0].status === "no_show", errOf(taken));
   // yesterday: refused, deterministic (a booking placed yesterday on the dedicated court)
   const yId = await mk(`${dayStart} - interval '20 hours'`, `${dayStart} - interval '19 hours'`);
   ok("H18 yesterday's booking cannot be registered (not_today), nothing kept", errOf(await reception.lateArrival(yId, (await q(`select gen_random_uuid() r`))[0].r)).includes("not_today")
@@ -680,6 +680,58 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   const told = Number((await q(`select count(*) c from notifications where profile_id = $1 and kind = 'booking_moved' and match_id = $2`, [P1, m6]).catch((e) => [{ c: String(e.message) }]))[0].c);
   ok("SH11 a linked game follows the shortened booking (same end, still open); its organizer gets a notice", sh6.kind === "ok" && iso(mm.end_at) === cut6.end && mm.s === "open" && told >= 1, { sh6: sh6.kind, end: iso(mm.end_at), told });
 
+}
+
+// ---- HV: booking money history and voids (draft 0152 + void_reception_payment), against Main's SQL
+{
+  const iso = (t) => new Date(t).toISOString();
+  const [hb] = await q(`select id from bookings b where club_id = $1 and status = 'confirmed' and source = 'staff' and start_at > now() + interval '3 hours'
+      and not exists (select 1 from club_ledger l where l.booking_id = b.id) and not exists (select 1 from booking_changes c where c.booking_id = b.id) order by start_at desc limit 1`, [CEDARS]);
+  const [{ o: owe }] = await q(`select outstanding_cents::int o from booking_money($1)`, [hb.id]);
+  const p1 = await reception.recordPayment(hb.id, 1000, "card", randomUUID(), owe, await revOf(hb.id));
+  const p2 = await manager.recordPayment(hb.id, 500, "card", randomUUID(), owe - 1000, await revOf(hb.id));
+  const lr = await reception.ledger(hb.id, 0), lm = await manager.ledger(hb.id, 0);
+  const [{ n: dbn }] = await q(`select count(*)::int n from club_ledger where booking_id = $1`, [hb.id]);
+  ok("HV1 history: every entry, newest first, total and revision = the database's", lr.kind === "ok" && lr.value.total === dbn && lr.value.ledgerRev === dbn
+    && lr.value.rows.every((r, i, a) => i === 0 || a[i - 1].entry_id > r.entry_id), { lr: lr.kind === "ok" ? lr.value.total : errOf(lr), dbn, p1: p1.error, p2: p2.error });
+  const theirs = lr.kind === "ok" ? lr.value.rows.find((r) => !r.actor_is_me) : null;
+  ok("HV2 a receptionist sees another person's entry without a name or reason; a manager sees the name", !!theirs && theirs.actor_name === null && theirs.reason === null
+    && lm.kind === "ok" && lm.value.rows.every((r) => r.actor_name !== null), { theirs, lm: lm.kind });
+  ok("HV3 another club's staff: not_found (no hint that the booking exists); a player: not_found", errOf(await src(U(4)).ledger(hb.id, 0)).includes("not_found") && errOf(await player.ledger(hb.id, 0)).includes("not_found"));
+  const mine = lr.kind === "ok" ? lr.value.rows.find((r) => r.actor_is_me && r.kind === "payment") : null;
+  ok("HV4 can_void is offered on my own fresh payment only", !!mine && mine.can_void === true && !!theirs && theirs.can_void === false, { mine, theirs });
+  const req = randomUUID();
+  const v1 = await reception.voidPayment(mine.entry_id, "charged twice", req);
+  const v1again = await reception.voidPayment(mine.entry_id, "charged twice", req);   // lost answer, same request
+  const v2 = await reception.voidPayment(mine.entry_id, "again", randomUUID());       // another phone, new request
+  const [{ n: voids }] = await q(`select count(*)::int n from club_ledger where booking_id = $1 and kind = 'void'`, [hb.id]);
+  ok("HV5 void once; the same request answers the same void; a second void is already_voided; exactly one void entry", v1.kind === "ok" && v1again.kind === "ok" && v1again.value === v1.value
+    && errOf(v2).includes("already_voided") && voids === 1, { v1, v1again, v2: errOf(v2), voids });
+  ok("HV6 someone else's payment can't be voided by a receptionist (not_your_entry), nothing written", errOf(await reception.voidPayment(theirs.entry_id, "x", randomUUID())).includes("not_your_entry")
+    && (await q(`select count(*)::int n from club_ledger where booking_id = $1 and kind = 'void'`, [hb.id]))[0].n === 1);
+  ok("HV7 no reason: refused (reason_required)", errOf(await manager.voidPayment(theirs.entry_id, "  ", randomUUID())).includes("reason_required"));
+  const after = await reception.ledger(hb.id, 0);
+  const pay = after.kind === "ok" ? after.value.rows.find((r) => r.entry_id === mine.entry_id) : null;
+  ok("HV8 the voided payment stays listed and points to its void; the void points back; outstanding is the server's again", !!pay && pay.reversed_by_entry === v1.value && !pay.can_void
+    && after.value.rows.some((r) => r.entry_id === v1.value && r.reverses_entry === mine.entry_id && r.amount_cents === -1000)
+    && (await q(`select outstanding_cents::int o from booking_money($1)`, [hb.id]))[0].o === owe - 500, { pay, owe });
+  // the ledger is append-only (trigger): age one entry with triggers off, as a test fixture only
+  await q(`set session_replication_role = replica`);
+  try { await q(`update club_ledger set recorded_at = now() - interval '25 hours' where booking_id = $1 and id = (select max(id) from club_ledger where booking_id = $1 and kind = 'payment' and recorded_by = $2)`, [hb.id, MANAGER]); } finally { await q(`set session_replication_role = origin`); }
+  const old = (await manager.ledger(hb.id, 0));
+  const mOld = old.kind === "ok" ? old.value.rows.find((r) => r.actor_is_me && r.kind === "payment") : null;
+  ok("HV9 a payment older than 24 h: not offered, and the server refuses (too_late_ask_owner)", !!mOld && !mOld.can_void && errOf(await manager.voidPayment(mOld.entry_id, "late", randomUUID())).includes("too_late_ask_owner"), mOld);
+  // paging
+  const pg = await reception.ledger(hb.id, 1);
+  ok("HV10 paging: offset 1 starts at the second entry, same total", pg.kind === "ok" && lr.kind === "ok" && pg.value.total === after.value.total && pg.value.rows[0]?.entry_id === after.value.rows[1]?.entry_id);
+  // attendance attribution
+  const [ab] = await q(`select id from bookings where club_id = $1 and status = 'confirmed' and start_at <= now() and end_at > now() and arrived_at is null limit 1`, [CEDARS]);
+  if (ab) {
+    await reception.arrive(ab.id);
+    const at = await manager.attendance(ab.id);
+    ok("HV11 who registered the arrival: the server's actor, named to the manager", at.kind === "ok" && at.value.some((r) => r.kind === "arrived" && r.current && r.actor_name && !r.actor_is_me), at.kind === "ok" ? at.value : errOf(at));
+    ok("HV12 attendance of another club's booking: not_found", errOf(await src(U(4)).attendance(ab.id)).includes("not_found"));
+  } else ok("HV11 a booking running now exists to arrive", false);
 }
 
 // ---- RS: staff-proposed rescheduling (draft 0149), staff and player sides, against Main's SQL
