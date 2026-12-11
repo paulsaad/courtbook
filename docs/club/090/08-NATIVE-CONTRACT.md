@@ -27,7 +27,7 @@ database disagree. Nothing here is applied anywhere; drafts 0140–0143 wait for
 - **Concurrency.** Two desks never both succeed on one court and time (exclusion constraint); booking, move, block and
   change of hours serialize per club (WS4 H1); a change of a member's access waits for their running writes.
 
-Operations: 72 (73 signatures).
+Operations: 74 (75 signatures).
 
 ## Identity and access
 
@@ -280,6 +280,24 @@ Operations: 72 (73 signatures).
 - **Answer:** `TABLE(booking_id uuid, status text, kind text)`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `bad_input`, `not_authenticated`
+
+### `club_booking_ledger`
+
+- **Arguments:** `p_booking uuid, p_limit integer DEFAULT 50, p_offset integer DEFAULT 0`
+- **Answer:** `TABLE(entry_id bigint, booking_id uuid, kind text, method text, amount_cents bigint, recorded_at timestamp with time zone, actor_is_me boolean, actor_name text, reason text, reverses_entry bigint, reversed_by_entry bigint, session_id uuid, session_open boolean, entry_rev integer, ledger_rev integer, can_void boolean, total_matches bigint)`
+- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `bad_offset`, `not_authenticated`, `not_found`
+- **Paging:** p_limit default 50 (max 200), p_offset; newest first; total_matches.
+- **Money:** Integer cents, signed as stored (a void is negative). ledger_rev = the booking's revision for record_reception_payment's p_seen_ledger_rev; entry_rev = the revision just after that entry.
+- **Note:** Draft 0152. not_found for a booking outside the caller's club (no existence hint). actor_name and reason: managers and owners always; a receptionist only on her own entries (otherwise null = 'another staff member'). can_void is a hint; void_reception_payment decides. reverses_entry / reversed_by_entry link a void and its payment.
+
+### `club_booking_attendance`
+
+- **Arguments:** `p_booking uuid`
+- **Answer:** `TABLE(kind text, at timestamp with time zone, actor_is_me boolean, actor_name text, late_minutes integer, current boolean)`
+- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `not_authenticated`, `not_found`
+- **Note:** Draft 0152. Current arrival / no-show (current = true) plus every late-arrival audit row (0146), oldest first. The actor is the server's (arrived_by, no_show_by, by_profile), never caller-supplied; '(closed account)' when the account has no name. late_minutes from the booking's start. not_found outside the caller's club.
 
 ### `club_courts_free_now`
 
