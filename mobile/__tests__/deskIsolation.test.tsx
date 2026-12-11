@@ -139,6 +139,23 @@ describe("club mode isolation (WS6)", () => {
     expect(qc.getQueryCache().findAll({ queryKey: ["desk", "owner", "server", "club", "club-a"] })).toHaveLength(0);
   });
 
+  it("I11 a revoked membership: every cached read of that club is dropped at the next successful read (review round 2, item 7)", async () => {
+    mockAuto = { owner: [row("club-a", "owner", 3), row("club-c", "manager", 2)] };
+    const qc = client();
+    await render(tree(qc));
+    await waitFor(() => expect(seen!.memberships).toHaveLength(2));
+    await act(async () => { seen!.selectClub("club-a"); });
+    qc.setQueryData(deskKey(seen!, "notes", "b1"), "a staff note about a customer");
+    qc.setQueryData(["desk", "owner", "server", "club", "club-c", "customers"], "club-c customers");
+    mockAuto = { owner: [row("club-c", "manager", 2)] };                     // club-a revoked on the server
+    await act(async () => { seen!.onRefusal({ message: "forbidden" }); });   // the desk re-reads memberships on a refusal
+    await waitFor(() => expect(seen!.memberships).toHaveLength(1));
+    expect(qc.getQueryCache().findAll({ queryKey: ["desk", "owner", "server", "club", "club-a"] })).toHaveLength(0);
+    expect(qc.getQueryData(["desk", "owner", "server", "club", "club-c", "customers"])).toBe("club-c customers");
+    expect(seen!.club?.club_id).not.toBe("club-a");
+    qc.clear();                                                              // no 5-minute garbage-collection timer left
+  });
+
   it("I9 app restart with club mode open: a new provider shows no club until the server answers again", async () => {
     mockAuto = null;
     const qc = client();

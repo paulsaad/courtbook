@@ -121,6 +121,15 @@ export function DeskProvider({ children, forceSample = false }: { children: Reac
   const read = q.data;
   const memberships = read?.kind === "ok" ? read.value : null;
   const club = resolveClub(memberships, selected);
+  // Review round 2 (11 Dec, item 7): a membership the server no longer lists (revoked, club left) leaves nothing behind:
+  // every cached read of that club (customers, notes, payment reasons, reports) is dropped at once, not at garbage
+  // collection. Only a successful read decides; a failed one changes nothing (the desk is closed meanwhile anyway).
+  const memberIds = memberships ? memberships.map((m) => m.club_id).sort().join(",") : null;
+  useEffect(() => {
+    if (memberIds === null) return;
+    const keep = new Set(memberIds ? memberIds.split(",") : []);
+    qc.removeQueries({ queryKey: ["desk", owner, source.origin, "club"], predicate: (x) => !keep.has(String(x.queryKey[4])) });
+  }, [memberIds, owner, source.origin, qc]);
   const value = useMemo<Ctx>(() => ({
     source,
     account: owner,
