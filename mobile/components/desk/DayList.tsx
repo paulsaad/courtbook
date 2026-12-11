@@ -37,7 +37,10 @@ export function DayList({ bookings, courts, marks, money, moneyState, tz, outsid
           <Text variant="secondary" style={{ flexShrink: 1, textAlign: "right" }}>{court}</Text>
         </View>
         <Text variant="body">{`${l.who}${l.app ? " · app" : ""}`}</Text>
-        <Text variant="label" style={l.arrivalUrgent ? { color: color.warnInk } : undefined}>{status}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space.sm }}>
+          <Text variant="label" style={l.arrivalUrgent ? { color: color.warnInk } : undefined}>{l.arrival}</Text>
+          {l.pay ? <Text variant="label" style={{ color: color.ink }}>{`· ${l.pay}`}</Text> : null}
+        </View>
         {flags.length ? <Text variant="caption" style={{ color: color.warnInk }}>{`⚑ ${flags.join(" · ")}`}</Text> : null}
       </Pressable>
     );
