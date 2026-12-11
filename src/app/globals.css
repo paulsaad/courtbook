@@ -17,6 +17,7 @@
   --color-cedar-soft: #fbe7ea;
   --color-signature: #ff0000;   /* signature red: marks, edges and large bold text only, never small text */
   --color-sand: #8a6a1f;
+  --color-sand-deep: #74571a;    /* small text on sand-soft (5.6:1; sand itself is 4.4:1, below AA for small text) */
   --color-sand-soft: #f4efe3;
   --color-slate-soft: #e9ebe8;
   --color-action: #063d30;

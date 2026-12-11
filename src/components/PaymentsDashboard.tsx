@@ -59,7 +59,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
             <strong className="text-ink">Test money, not counted.</strong> {simulated.n} booking{simulated.n > 1 ? "s" : ""} worth {usd(simulated.total)} {simulated.n > 1 ? "were" : "was"} paid with a simulated provider. No money changed hands, so {simulated.n > 1 ? "they are" : "it is"} left out of every figure below.{simulated.r > 0 && ` ${simulated.r} cancelled simulated booking${simulated.r > 1 ? "s are" : " is"} not a refund anybody is owed.`}
           </p>
         )}
-        <div className="-mx-4 overflow-x-auto px-4">
+        <div className="-mx-4 overflow-x-auto px-4" tabIndex={0} role="region" aria-label="Payments by club (scrolls sideways)">
         <table className="w-full min-w-max text-sm">
           <thead className="text-left text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap pl-4 text-right">Paid bookings</th><th className="whitespace-nowrap pl-4 text-right">Collected</th><th className="whitespace-nowrap pl-4 text-right">MatchSlot fees</th><th className="whitespace-nowrap pl-4 text-right">Club share</th></tr></thead>
           <tbody>
@@ -80,7 +80,7 @@ export default function PaymentsDashboard({ month, summary, refunds, rows, clubI
 
       <section className="rounded-2xl border border-grid bg-white p-4">
         <h2 className="mb-2 font-medium">Club balances (all time)</h2>
-        <div className="-mx-4 overflow-x-auto px-4">
+        <div className="-mx-4 overflow-x-auto px-4" tabIndex={0} role="region" aria-label="Club balances (scrolls sideways)">
         <table className="w-full min-w-max text-sm">
           <thead className="text-left text-xs text-muted"><tr><th className="py-1">Club</th><th className="whitespace-nowrap pl-4 text-right">Club share</th><th className="whitespace-nowrap pl-4 text-right">Paid out</th><th className="whitespace-nowrap pl-4 text-right">Outstanding</th></tr></thead>
           <tbody>

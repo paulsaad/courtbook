@@ -13,7 +13,7 @@ import json, os, re, sys
 calls = json.load(open(sys.argv[1]))
 stage, ref = sys.argv[2], sys.argv[3]
 cat = {s: json.load(open(f"{os.environ.get('CATALOG_DIR', '/tmp/stg')}/cat_{s}.json")) for s in {stage, ref}}
-ROLES = ["anon", "authenticated", "service_role"]
+ROLES = ["anon", "authenticated", "service_role", "push_sender"]   # push_sender: from 0124 (absent before: nothing allowed)
 CMD = {"select": "r", "insert": "a", "update": "w", "delete": "d"}
 
 def split_top(s):
@@ -71,6 +71,7 @@ def or_cols(expr):
 def allowed(c, table, col, priv, role):
     r = c["relations"].get(table)
     if r is None: return False, f"relation `{table}` does not exist"
+    if role not in r["table_priv"]: return False, f"role {role} does not exist at this stage"
     if col not in ("*", "*embed*") and col not in r["columns"]: return False, f"column `{table}.{col}` does not exist"
     tp = r["table_priv"][role][priv]
     if col in ("*", "*embed*"):
@@ -137,7 +138,7 @@ def verdict_rpc(c, call):
     match = [s for s in sigs if keys <= set(s["args"]) and set(s["args"][: s["nargs"] - s["ndefaults"]]) <= keys]
     for r in ROLES:
         if not match: v[r] = (False, [f"`{call['fn']}`: no signature takes exactly-named args {sorted(keys)}"])
-        elif not any(s["exec"][r] for s in match): v[r] = (False, [f"`{call['fn']}`: no EXECUTE for {r}"])
+        elif not any(s["exec"].get(r, False) for s in match): v[r] = (False, [f"`{call['fn']}`: no EXECUTE for {r}"])
         else: v[r] = (True, [])
     return v, []
 
@@ -155,7 +156,7 @@ for call in calls:
     if vs is None or probs or unresolved:
         manual.append(f"{where} — {'; '.join(probs) or unresolved}")
         if vs is None: continue
-    roles = ["service_role"] if call["admin"] else ["anon", "authenticated"]
+    roles = ["push_sender"] if call.get("as") == "push_sender" else ["service_role"] if call["admin"] else ["anon", "authenticated"]
     for r in ROLES:
         if vr and vr[r][0] and not vs[r][0]:
             (regress if r in roles else changed).append(f"{where} — {r}: {'; '.join(vs[r][1])}")
@@ -170,7 +171,7 @@ n_from = sum(1 for x in calls if x["kind"] == "from"); n_rpc = len(calls) - n_fr
 print(f"## {os.path.basename(sys.argv[1]).removesuffix('.json')} at {stage} (reference {ref}): {n_from} table calls, {n_rpc} rpc calls")
 for title, items in [("MISSING at this stage (relation, column or function)", missing),
                      ("REGRESSION for the role the call uses (allowed at reference, refused at this stage)", regress),
-                     ("refused for the role the call uses (anon and authenticated, or service_role for admin files)", nobody),
+                     ("refused for the role the call uses (anon and authenticated; service_role for admin files; push_sender for the push sender)", nobody),
                      ("other verdict changes (roles the call does not use)", changed),
                      ("needs a manual look (non-literal input)", manual)]:
     print(f"- {title}: {len(items)}")

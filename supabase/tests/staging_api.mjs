@@ -128,7 +128,8 @@ try {
   const r3 = await loser.client.from("bookings").delete().eq("id", B).select("id");
   record("R3", "delete another player's booking: refused or no rows", (r3.error || r3.data?.length === 0) && sql(`select count(*) from bookings where id='${B}'`) === "1", errOf(r3) ?? "0 rows");
   const r4 = await loser.client.rpc("cancel_booking", { p_booking: B, p_club_caused: false });
-  record("R4", "cancel another player's booking: forbidden", errOf(r4)?.includes("forbidden"), errOf(r4) ?? "no error");
+  // M1: 'forbidden' before 0126, 'not_found' after it (cancel_booking is owner-only and reveals nothing)
+  record("R4", "cancel another player's booking: refused (forbidden, or not_found after M1 restrict)", /forbidden|not_found/.test(errOf(r4) ?? ""), errOf(r4) ?? "no error");
   const r5 = await loser.client.from("bookings").insert({ club_id: CLUB, court_id: COURT2, player_id: winner.u.id, start_at: at("16:00"), end_at: at("17:00"), status: "confirmed" }).select("id");
   record("R5", "write a booking directly (bypassing the functions): refused", !!r5.error, errOf(r5) ?? "inserted!");
   const r6 = await winner.u.client.from("bookings").update({ price_usd: 0 }).eq("id", B).select("id");

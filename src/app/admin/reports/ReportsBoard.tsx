@@ -28,7 +28,6 @@ const TABS = [["open", "Open"], ["actioned", "Handled"], ["dismissed", "Dismisse
 export default function ReportsBoard({ status, reports, unavailable, failed, blocksReceived = {}, state = null, photos = false }: { status: string; reports: Report[]; unavailable: boolean; failed: boolean; blocksReceived?: Record<string, number>; state?: Record<string, ReportState> | null; photos?: boolean }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-2xl flex-col gap-5 p-5 pb-16">
-      <Link href="/admin" className="text-sm text-muted">‹ Admin</Link>
       <h1 className="text-2xl font-semibold tracking-tight">Reports</h1>
       {state && <ClearOldText />}
       <nav className="flex gap-2" aria-label="Report status">
