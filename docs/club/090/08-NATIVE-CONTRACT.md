@@ -564,7 +564,7 @@ Operations: 72 (73 signatures).
 - **Arguments:** `p_club uuid, p_float_cents bigint`
 - **Answer:** `uuid`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `bad_amount`, `forbidden`, `session_already_open`
+- **Errors:** `bad_amount`, `forbidden`, `not_authenticated`, `session_already_open`
 - **Money:** Float in integer cents.
 
 ### `close_cash_session`
@@ -572,7 +572,7 @@ Operations: 72 (73 signatures).
 - **Arguments:** `p_session uuid, p_counted_cents bigint, p_note text`
 - **Answer:** `bigint`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `bad_amount`, `forbidden`, `not_found`, `note_required`, `session_closed`
+- **Errors:** `bad_amount`, `forbidden`, `not_authenticated`, `not_found`, `note_required`, `session_closed`
 - **Money:** Integer cents; returns the difference counted − expected (a non-zero difference needs p_note).
 
 ### `record_reception_payment`
@@ -580,7 +580,7 @@ Operations: 72 (73 signatures).
 - **Arguments:** `p_booking uuid, p_amount_cents bigint, p_method text, p_request uuid, p_seen_outstanding_cents bigint DEFAULT NULL::bigint, p_seen_ledger_rev integer DEFAULT NULL::integer`
 - **Answer:** `TABLE(entry_id bigint, outstanding_cents bigint, replayed boolean)`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `bad_amount`, `bad_method`, `forbidden`, `more_than_owed`, `no_open_session`, `not_found`, `paid_online`, `payment_changed_elsewhere`, `request_conflict`, `request_required`, `seen_required`
+- **Errors:** `bad_amount`, `bad_method`, `forbidden`, `more_than_owed`, `no_open_session`, `not_authenticated`, `not_found`, `paid_online`, `payment_changed_elsewhere`, `request_conflict`, `request_required`, `seen_required`
 - **Idempotency:** Idempotent by p_request (with the same booking, amount and method): the first answer, replayed=true. Another amount or method under the same id: request_conflict.
 - **Money:** Integer cents. p_seen_outstanding_cents and p_seen_ledger_rev are what the desk's screen showed; refused if the booking's money moved meanwhile.
 - **Note:** Cash needs the caller's open drawer (no_open_session); card never names a drawer.
@@ -590,7 +590,7 @@ Operations: 72 (73 signatures).
 - **Arguments:** `p_entry bigint, p_reason text, p_request uuid`
 - **Answer:** `bigint`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `already_voided`, `forbidden`, `not_found`, `not_your_entry`, `reason_required`, `refunded_ask_owner`, `request_conflict`, `request_required`, `session_closed_ask_owner`, `too_late_ask_owner`
+- **Errors:** `already_voided`, `forbidden`, `not_authenticated`, `not_found`, `not_your_entry`, `reason_required`, `refunded_ask_owner`, `request_conflict`, `request_required`, `session_closed_ask_owner`, `too_late_ask_owner`
 - **Idempotency:** Idempotent by p_request: the same void again returns the original void.
 - **Time:** Within 24 h and while its drawer is open; later: too_late_ask_owner / session_closed_ask_owner.
 
@@ -599,7 +599,7 @@ Operations: 72 (73 signatures).
 - **Arguments:** `p_booking uuid, p_kind text, p_amount_cents bigint, p_method text, p_reason text, p_request uuid, p_session uuid DEFAULT NULL::uuid`
 - **Answer:** `bigint`
 - **Kind:** write (volatile); min rank: owner+; executable by authenticated: yes; anon: no
-- **Errors:** `bad_amount`, `bad_kind`, `bad_method`, `bad_session`, `forbidden`, `more_than_owed`, `more_than_refund_due`, `not_found`, `reason_required`, `refund_outside_drawers`, `request_conflict`, `request_required`, `session_closed`, `session_required`
+- **Errors:** `bad_amount`, `bad_kind`, `bad_method`, `bad_session`, `forbidden`, `more_than_owed`, `more_than_refund_due`, `not_authenticated`, `not_found`, `reason_required`, `refund_outside_drawers`, `request_conflict`, `request_required`, `session_closed`, `session_required`
 - **Idempotency:** Idempotent by p_request (kind, amount, method and reason must match: else request_conflict).
 - **Money:** Integer cents.
 
