@@ -78,6 +78,13 @@ chk "C16 another club's receptionist cannot list Cedars' customers or read one" 
 chk "C17 a player cannot use the desk's customer search" "$(as $PLY "select count(*) from club_customers('$CED', 'Rami', 50, 0)")" "ERR forbidden"
 chk "C18 Cedars' list never contains a customer known only at Tripoli (no global directory)" \
   "$(as $REC "select count(*) from club_customers('$CED', null, 200, 0) where customer_key like 'guest:rami haddad|3123456%'")" "1"
+echo "== a closed account"
+R=$(as $PLY "select request_account_deletion('app')"); D=$(q "select delete_account_data('$PLY')"); case "$R $D" in *ERR*) echo "setup: account deletion refused: $R $D"; exit 2;; esac
+chk "C21 after the player closes their account they are not a customer any more (no 'Former player' entry), and their old key returns nothing" \
+  "$(as $REC "select count(*) from club_customers('$CED', null, 200, 0) where customer_key = 'player:$PLY' or name = 'Former player'") $(as $REC "select count(*) from club_customer_bookings('$CED', 'player:$PLY', 30, 0)")" "0 0"
+mk $CED $CC 52 09:00 "'Former player'" "'71 222 333'" >/dev/null || exit 2
+chk "C22 a walk-in the desk happens to name 'Former player' is still a customer (only app bookings with no player are closed accounts)" \
+  "$(as $REC "select count(*) from club_customers('$CED', 'Former player', 50, 0)")" "1"
 echo "== paging"
 q "insert into bookings (club_id, court_id, start_at, end_at, status, source, guest_name, guest_phone, price_usd)
    select '$CED', '$CC', (((now() at time zone 'Asia/Beirut')::date + 55 + g / 14) + time '08:00' + ((g % 14) || ' hours')::interval) at time zone 'Asia/Beirut',
