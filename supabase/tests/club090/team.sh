@@ -88,5 +88,15 @@ chk "M5 a removed member is refused at once (no cached access)" "$(as $REC "sele
 chk "M6 every change above is in the club's access log (invited, accepted, confirmed, invitation_revoked, role_changed, removed)" \
   "$(q "select count(distinct action) from club_access_log where club_id = '$CED' and action in ('invited', 'accepted', 'confirmed', 'invitation_revoked', 'role_changed', 'removed')")" "6"
 
+echo "== the owner safeguard guards owners only (11 Dec: ownerless clubs right after 0140)"
+chk "M7 the service path cannot take the last owner away either (direct delete; direct demotion)" \
+  "$(q "delete from club_staff where club_id = '$CED' and profile_id = '$OWN'") | $(q "update club_staff set role = 'manager' where club_id = '$CED' and profile_id = '$OWN'") $(role $OWN)" \
+  "ERR last_owner | ERR last_owner owner"
+BAT=$(q "select id from clubs where slug = 'batroun'")
+q "insert into club_staff (club_id, profile_id, role) values ('$BAT', '$N2', 'manager'), ('$BAT', '$N3', 'manager')" >/dev/null
+chk "M8 an active club with no owner yet (every club right after 0140): a member can still be removed or have a role changed" \
+  "$(q "delete from club_staff where club_id = '$BAT' and profile_id = '$N3' returning 'removed'") $(q "update club_staff set role = 'receptionist' where club_id = '$BAT' and profile_id = '$N2' returning role")" \
+  "removed receptionist"
+
 echo; echo "$n checks, $f failed"
 [ "$f" = 0 ] && echo "TEAM: PASS" || { echo "TEAM: FAIL"; exit 1; }

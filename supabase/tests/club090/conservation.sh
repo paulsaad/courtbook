@@ -4,14 +4,16 @@
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/conservation.sh            (20 seeds x 2 rules, 600 ops)
 #   SEEDS="7 424242" OPS=300 bash supabase/tests/club090/conservation.sh
 # Mutation controls (each must FAIL; the drafts are changed only in the scratch copy):
-#   MUTATION=seen     the payment ignores what the screen showed (the 4-argument behaviour)  → C8
+#   MUTATION=seen     the payment ignores what the screen showed (the 4-argument behaviour)  → C8, every run (part D2)
 #   MUTATION=cutoff   a cancellation's debt recomputed from the club's current cut-off (before S2b) → C10, every run (part D)
-#   MUTATION=drawer   a drawer's expected total ignores cash refunds taken from it            → C4
+#   MUTATION=drawer   a drawer's expected total ignores cash refunds taken from it → C4, every 'drawer' run (part D3)
 set -u
 cd "$(dirname "$0")/../../.."
 PSQL=${PSQL:-psql}; SRC=club090; T=club090_cons
 SEEDS=${SEEDS:-"1 2 3 4 5 6 7 8 9 10 11 12 13 99 2024 31337 90001 123456 424242 999983"}
-OPS=${OPS:-600}; MODES=${MODES:-"outside_drawers drawer"}
+OPS=${OPS:-600}
+# the drawer mutation is visible only when refunds go through drawers: its control runs that rule alone, so every run must FAIL
+if [ "${MUTATION:-}" = drawer ]; then MODES=${MODES:-drawer}; else MODES=${MODES:-"outside_drawers drawer"}; fi
 $PSQL -X -At -d $SRC -c "select 1" >/dev/null 2>&1 || { echo "needs $SRC (build.sh)"; exit 2; }
 trap '$PSQL -X -q -d postgres -c "drop database if exists $T" >/dev/null 2>&1' EXIT
 mutate() {
