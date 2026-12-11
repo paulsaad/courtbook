@@ -4,7 +4,7 @@ import { Wordmark } from "./Brand";
 
 type Item = { href: string; label: string; key: string };
 type Props =
-  | { area: "staff"; slug: string; clubName: string; active: "calendar" | "payments" | "settings" }
+  | { area: "staff"; slug: string; clubName: string; active: "calendar" | "payments" | "settings" | "overview" | "bookings" | "money" | "reports" }
   | { area: "admin"; active: "dashboard" | "clubs" | "payments" | "reports" | "photos" | "deletions" | "sports" | "notices" };
 
 /**
@@ -29,8 +29,13 @@ export default async function WorkNav(props: Props) {
 export function WorkNavBar(props: Props & { openReports?: number | null }) {
   const items: Item[] = props.area === "staff"
     ? [
+        // 0.9.0 club workspace (proposal): the calendar keeps its full-width page; the other sections are in the portal
+        { key: "overview", label: "Overview", href: `/staff/${props.slug}/overview` },
         { key: "calendar", label: "Calendar", href: `/staff/${props.slug}` },
+        { key: "bookings", label: "Bookings", href: `/staff/${props.slug}/bookings` },
+        { key: "money", label: "Money", href: `/staff/${props.slug}/money` },
         { key: "payments", label: "Payments", href: `/staff/${props.slug}/payments` },
+        { key: "reports", label: "Reports", href: `/staff/${props.slug}/reports` },
         { key: "settings", label: "Settings", href: `/staff/${props.slug}/settings` },
       ]
     : [

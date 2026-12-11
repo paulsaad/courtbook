@@ -108,7 +108,8 @@ describe("navigation bar guard", () => {
   const src = [...files("app"), ...files("components")];
   it("only the tab bar reads the bottom inset with useSafeAreaInsets", () => {
     const offenders = src.filter((f) => /useSafeAreaInsets\(\)/.test(readFileSync(f, "utf8")) && /insets\.bottom/.test(readFileSync(f, "utf8")));
-    expect(offenders).toEqual([join("app", "(tabs)", "_layout.tsx")]);
+    // the player tab bar and the club workspace tab bar (0.9.0, app/desk/(ws))
+    expect(offenders.sort()).toEqual([join("app", "(tabs)", "_layout.tsx"), join("app", "desk", "(ws)", "_layout.tsx")].sort());
   });
   it("bottom sheets (Modal) use the window's real edges", () => {
     const sheets = src.filter((f) => /<Modal\b/.test(readFileSync(f, "utf8")) && /insets\.bottom/.test(readFileSync(f, "utf8")));

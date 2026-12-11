@@ -1,0 +1,53 @@
+import { ScrollView, View } from "react-native";
+import { Redirect, useRouter } from "expo-router";
+import { Text } from "../../components/Text";
+import { Button } from "../../components/Button";
+import { Loading } from "../../components/StateView";
+import { Card, NotYet, Row, SampleBanner } from "../../components/desk/ui";
+import { useDesk } from "../../lib/desk/context";
+import { RANK_LABEL } from "../../lib/desk/access";
+import { sampleText } from "../../lib/desk/sampleBundle";
+import { space } from "../../lib/theme";
+
+/**
+ * Entry to club mode: which clubs this account works at, from the server, read now. One club opens directly; several
+ * are listed with the rank at each; none (an ordinary player) says so and offers nothing private.
+ */
+export default function DeskEntry() {
+  const d = useDesk();
+  const router = useRouter();
+  if (d.account === null && !d.useSample) {
+    return <View style={{ padding: space.lg, gap: space.md }}><Text variant="heading">Sign in first</Text><Text variant="secondary">The club workspace is for club staff, after signing in.</Text></View>;
+  }
+  if (d.membershipsState === "loading") return <Loading label="Checking your clubs" />;
+  if (d.club && (d.memberships?.length ?? 0) === 1) return <Redirect href="/desk/overview" />;
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: space.xxxl }}>
+      {d.useSample ? <SampleBanner /> : null}
+      <View style={{ padding: space.lg, gap: space.md }}>
+        {d.membershipsState === "unavailable" ? (
+          <NotYet title="Club workspace not available yet" body="This server cannot list your clubs yet (Main's club roles, C0). Use the website's staff pages for now." />
+        ) : d.membershipsState === "error" ? (
+          <NotYet title="Couldn't check your clubs" body="Check the connection and try again. Nothing is shown until the server confirms your access." />
+        ) : (d.memberships?.length ?? 0) === 0 ? (
+          <Card><Text variant="strong">You don't work at a club on MatchSlot</Text><Text variant="secondary">Club staff are added by their club. Your player account is unchanged.</Text></Card>
+        ) : (
+          <>
+            <Text variant="heading" accessibilityRole="header">Choose a club</Text>
+            <Card style={{ padding: 0 }}>
+              {d.memberships!.map((m, i) => (
+                <Row key={m.club_id} label={m.name} detail={RANK_LABEL[m.rank]} icon="court" testID={`club-${m.slug}`} last={i === d.memberships!.length - 1}
+                  onPress={() => { d.selectClub(m.club_id); router.push("/desk/overview"); }} />
+              ))}
+            </Card>
+          </>
+        )}
+        {d.membershipsState === "ok" ? <Button variant="secondary" label="I have an invitation from a club" onPress={() => router.push("/desk/join")} testID="open-join" /> : null}
+        {d.sampleAvailable && sampleText ? (
+          <Button variant="secondary" label={d.useSample ? sampleText.leave : sampleText.open} onPress={() => d.setUseSample(!d.useSample)} testID="toggle-sample" />
+        ) : null}
+        <Button variant="quiet" label="Back to player mode" onPress={() => router.replace("/(tabs)/profile")} />
+      </View>
+    </ScrollView>
+  );
+}
