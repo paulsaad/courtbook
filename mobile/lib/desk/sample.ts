@@ -229,6 +229,7 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
   const member = (club: string) => memberships.some((m) => m.club_id === club);
   const level = (club: string) => memberships.find((m) => m.club_id === club)?.level ?? 0;
   let lose = 0;
+  const notes: { id: number; booking: string; body: string | null; at: string; by: string; req: string; withdrawn_at: string | null }[] = [];
   const lateReq = new Map<string, { booking: string; answer: { arrived_at: string; late_minutes: number; was_no_show: boolean; replayed: boolean } }>();
   // hours (0143 in the sample): a weekly schedule per club (absent = the club's single pair every day), date rules, series
   const week = new Map<string, { isodow: number; open_min: number; close_min: number }[]>();
@@ -460,6 +461,34 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       if (day(b.start_at) !== day(now().toISOString())) return fail("not_today");
       const m = marks.get(id);
       if (!m?.arrived_at) marks.set(id, { booking_id: id, arrived_at: now().toISOString(), no_show_at: null, no_show_undo_until: null });
+      return ok(true as const);
+    },
+    async notes(id) {
+      const b = s.bookings.find((x) => x.id === id);
+      if (!b || !member(courtClub(b.court_id)?.id ?? "")) return fail("forbidden");
+      return ok(notes.filter((n) => n.booking === id).map((n) => ({ note_id: n.id, body: n.body, created_at: n.at, created_by_name: "You", mine: true,
+        withdrawn_at: n.withdrawn_at, withdrawn_by_name: n.withdrawn_at ? "You" : null, purged: false,
+        can_withdraw: !n.withdrawn_at && now().getTime() - Date.parse(n.at) < 24 * 3600e3 })));
+    },
+    async addNote(id, body, req) {
+      const b = s.bookings.find((x) => x.id === id);
+      if (!b || !member(courtClub(b.court_id)?.id ?? "")) return fail("forbidden");
+      const prev = notes.find((n) => n.req === req);
+      if (prev) return prev.booking === id && prev.body === body.trim() ? ok(prev.id) : fail("request_conflict");
+      const t = body.trim();
+      if (!t) return fail("note_empty");
+      if (t.length > 500) return fail("note_too_long");
+      if (notes.filter((n) => n.booking === id && !n.withdrawn_at).length >= 50) return fail("too_many_notes");
+      const n = { id: notes.length + 1, booking: id, body: t, at: now().toISOString(), by: "me", req, withdrawn_at: null };
+      notes.push(n); s.seq++;
+      return ok(n.id);
+    },
+    async withdrawNote(nid) {
+      const n = notes.find((x) => x.id === nid);
+      if (!n) return fail("forbidden");
+      if (n.withdrawn_at) return ok(true as const);
+      if (now().getTime() - Date.parse(n.at) >= 24 * 3600e3) return fail("too_late_ask_owner");
+      n.withdrawn_at = now().toISOString(); n.body = null; s.seq++;
       return ok(true as const);
     },
     async lateArrival(id, req) {

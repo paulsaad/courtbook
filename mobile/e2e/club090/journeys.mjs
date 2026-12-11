@@ -507,6 +507,35 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   ok("H18c a player (no club role) cannot register an arrival (forbidden)", /forbidden|not_authenticated/.test(errOf(await player.lateArrival(endedId, (await q(`select gen_random_uuid() r`))[0].r))));
 }
 
+// ---- N: private desk notes (draft 0145), against Main's SQL
+{
+  const [nb] = await q(`select id from bookings where club_id = $1 and status = 'confirmed' order by start_at limit 1`, [CEDARS]);
+  const [tb] = await q(`select id from bookings where club_id = $1 and status = 'confirmed' limit 1`, [TRIPOLI]);
+  const r1 = (await q(`select gen_random_uuid() r`))[0].r;
+  const body = "Pays half by phone <b>bold</b> مرحبا";
+  const a = await reception.addNote(nb.id, `  ${body}  `, r1);
+  ok("N1 a receptionist adds a note (trimmed, stored as typed)", a.kind === "ok" && (await q(`select body from booking_notes where id = $1`, [a.value]))[0].body === body, errOf(a));
+  const a2 = await reception.addNote(nb.id, body, r1);
+  ok("N2 the same request again answers the same note (lost answer), nothing new", a2.kind === "ok" && a2.value === a.value
+    && Number((await q(`select count(*) c from booking_notes where booking_id = $1`, [nb.id]))[0].c) === 1, a2);
+  ok("N3 the same request id with other text: request_conflict", errOf(await reception.addNote(nb.id, "different", r1)).includes("request_conflict"));
+  const l = await manager.notes(nb.id);
+  ok("N4 another staff member of the club reads it, with the author's name", l.kind === "ok" && l.value.length === 1 && l.value[0].body === body && !l.value[0].mine && !!l.value[0].created_by_name, l);
+  ok("N5 a player cannot read notes (forbidden)", /forbidden|not_authenticated/.test(errOf(await player.notes(nb.id))));
+  ok("N6 staff of Cedars cannot read a Tripoli booking's notes", /forbidden/.test(errOf(await reception.notes(tb.id))));
+  ok("N7 a player cannot add a note", /forbidden/.test(errOf(await player.addNote(nb.id, "x", (await q(`select gen_random_uuid() r`))[0].r))));
+  ok("N8 empty / too long refused", errOf(await reception.addNote(nb.id, "   ", (await q(`select gen_random_uuid() r`))[0].r)).includes("note_empty")
+    && errOf(await reception.addNote(nb.id, "y".repeat(501), (await q(`select gen_random_uuid() r`))[0].r)).includes("note_too_long"));
+  ok("N9 another staff member cannot withdraw the author's note within 24 h (not an owner)", errOf(await manager.withdrawNote(a.value)).includes("too_late_ask_owner")
+    || errOf(await manager.withdrawNote(a.value)).includes("forbidden"));
+  const w = await reception.withdrawNote(a.value);
+  const l2 = await reception.notes(nb.id);
+  ok("N10 its author withdraws it: text erased, who and when kept", w.kind === "ok" && l2.kind === "ok" && l2.value[0].body === null && !!l2.value[0].withdrawn_at, l2);
+  // the player's own view of the booking never carries a note (every player read of this booking)
+  const [{ pid }] = await q(`select player_id pid from bookings where id = $1`, [nb.id]);
+  ok("N11 no note text in the bookings row itself (player-facing functions: Main's booking_notes.sh proves them)", !pid || !JSON.stringify((await q(`select * from bookings where id = $1`, [nb.id]))).includes("Pays half"));
+}
+
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 await db.end();
 process.exit(fail ? 1 : 0);

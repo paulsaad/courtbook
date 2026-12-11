@@ -15,6 +15,7 @@ import { offers } from "../../../lib/desk/access";
 import { courtDay, hm } from "../../../lib/desk/calendar";
 import { addDays, dateIn, dayKey, midnightIn, timeIn } from "../../../lib/desk/format";
 import { checkInActions, deskErrorText } from "../../../lib/desk/checkIn";
+import { BookingNotes } from "../../../components/desk/BookingNotes";
 import { hoursFor } from "../../../lib/desk/calendar";
 import { color, space } from "../../../lib/theme";
 
@@ -131,6 +132,7 @@ function DeskBooking() {
         {b.status === "pending" && b.hold_expires_at ? <Text variant="secondary">On hold until {timeIn(b.hold_expires_at, tz)} (waiting for the player's payment)</Text> : null}
       </Card>
       {msg ? <Card><Text variant="strong" accessibilityRole="alert">{msg}</Text></Card> : null}
+      <BookingNotes bookingId={b.id} tz={tz} />
 
       {live && offers(club.rank, "booking_actions") ? (
         <>

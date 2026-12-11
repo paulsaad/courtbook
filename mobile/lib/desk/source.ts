@@ -17,6 +17,8 @@ import type { DeskMark, FindRow, CashSession, Customer, PeriodTotals, DeskBlock,
  */
 export type Read<T> = { kind: "ok"; value: T; origin: Origin } | { kind: "unavailable"; reason: string } | { kind: "error"; message: string };
 
+export type DeskNote = { note_id: number; body: string | null; created_at: string; created_by_name: string | null; mine: boolean;
+  withdrawn_at: string | null; withdrawn_by_name: string | null; purged: boolean; can_withdraw: boolean };
 export interface DeskSource {
   origin: Origin;
   /** my_clubs(): read fresh at every entry; a rank is never remembered. */
@@ -32,6 +34,11 @@ export interface DeskSource {
   /** Draft 0146 register_late_arrival(p_booking, p_request): any time of the booking's own club day, also after its end
    *  or after a same-day no-show (reversed in the same transaction). The time recorded is the registration's; the staff
    *  member is the caller; money never moves (money_would_change refuses). Idempotent by the request id. */
+  /** Draft 0145 private desk notes: staff of the booking's club only, never player-facing; append-only (a correction is
+   *  a new note); withdraw by its author within 24 h or an owner any time (text erased, who/when kept). */
+  notes(bookingId: string): Promise<Read<DeskNote[]>>;
+  addNote(bookingId: string, body: string, requestId: string): Promise<Read<number>>;
+  withdrawNote(noteId: number): Promise<Read<true>>;
   lateArrival(bookingId: string, requestId: string): Promise<Read<{ arrived_at: string; late_minutes: number; was_no_show: boolean; replayed: boolean }>>;
   undoArrive(bookingId: string): Promise<Read<true>>;
   undoNoShow(bookingId: string): Promise<Read<true>>;
@@ -176,6 +183,11 @@ export function serverSource(db: RpcClient): DeskSource {
     hoursOn: (clubId, from, to) => call("club_hours_on", () => db.rpc("club_hours_on", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<HoursRow>(d)),
     marks: (clubId, from, to) => call("desk_marks", () => db.rpc("desk_marks", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<DeskMark>(d)),
     arrive: (id) => call("mark_arrived", () => db.rpc("mark_arrived", { p_booking: id }), () => true as const),
+    notes: (id) => call("booking_notes_list", () => db.rpc("booking_notes_list", { p_booking: id }), (d) => rows<DeskNote>(d).map((n) => ({ ...n, note_id: Number(n.note_id) }))),
+    addNote: (id, body, req) => call("add_booking_note", () => db.rpc("add_booking_note", { p_booking: id, p_body: body, p_request: req }), (d) => {
+      const n = Number(d); if (!Number.isFinite(n) || n <= 0) throw new Error("unexpected answer"); return n;
+    }),
+    withdrawNote: (nid) => call("withdraw_booking_note", () => db.rpc("withdraw_booking_note", { p_note: nid }), () => true as const),
     lateArrival: (id, req) => call("register_late_arrival", () => db.rpc("register_late_arrival", { p_booking: id, p_request: req }), (d) => {
       const o = (d ?? {}) as Record<string, unknown>;
       if (typeof o.arrived_at !== "string") throw new Error("unexpected answer");   // never guess an arrival
