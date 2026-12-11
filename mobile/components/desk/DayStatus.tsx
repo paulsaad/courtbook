@@ -28,6 +28,9 @@ export function DayStatus({ overview, bookings, courts, from, to }: { overview: 
   const close = useQuery({ queryKey: deskKey(d, "staff-close", today), enabled: !!today, queryFn: () => d.source.staffClose(club.club_id, today!), refetchInterval: 60_000 });
   const check = useQuery({ queryKey: deskKey(d, "staff-close-check", today), enabled: !!today && offers(club.rank, "money_totals"), queryFn: () => d.source.staffCloseCheck(club.club_id, today!), refetchInterval: 120_000 });
 
+  // names as the server gives them to staff (club_money_day: the player's or guest's name), so "App player" is a last resort
+  const moneyQ = useQuery({ queryKey: deskKey(d, "money", today), enabled: !!today && offers(club.rank, "money_record"), queryFn: () => d.source.moneyDay(club.club_id, today!), refetchInterval: 60_000 });
+  const nameOf = (b: DeskBooking) => (moneyQ.data?.kind === "ok" ? moneyQ.data.value.find((r) => r.booking_id === b.id)?.customer : null) ?? b.guest_name ?? (b.player_id ? "App player" : "Booking");
   const now = Date.now();
   const soon = bookings ? arrivals(bookings, marks.data?.kind === "ok" ? marks.data.value : null, now) : null;
   const kept = outside.data?.kind === "ok" ? outsideAhead(outside.data.value, now) : null;
@@ -48,7 +51,7 @@ export function DayStatus({ overview, bookings, courts, from, to }: { overview: 
           : soon.length === 0 ? <View style={{ padding: space.lg }}><Text variant="secondary">No booking starts in the next hour.</Text></View>
           : soon.map((a, i, all) => (
             <Row key={a.booking.id} last={i === all.length - 1} testID={`arrival-${i}`}
-              label={`${timeIn(a.booking.start_at, tz)} · ${courtName(a.booking.court_id)} · ${a.booking.guest_name ?? (a.booking.player_id ? "App player" : "Booking")}`}
+              label={`${timeIn(a.booking.start_at, tz)} · ${courtName(a.booking.court_id)} · ${nameOf(a.booking)}${a.booking.player_id ? " · app" : ""}`}
               detail={`${STATE_WORD[a.state]}${a.startsInMin > 0 ? ` · starts in ${a.startsInMin} min` : " · started"}`}
               onPress={() => router.push({ pathname: "/desk/booking/[id]", params: { id: a.booking.id, start: a.booking.start_at } })} />
           ))}

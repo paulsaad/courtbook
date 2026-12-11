@@ -12,6 +12,7 @@ import { Icon } from "../../../components/Icon";
 import { SampleBanner } from "../../../components/desk/ui";
 import { DayList } from "../../../components/desk/DayList";
 import { deskKey, useDesk } from "../../../lib/desk/context";
+import { offers } from "../../../lib/desk/access";
 import { cellLabel, courtDay, dayEnvelope, filterCourts, hm, hoursFor, summarise, type Cell } from "../../../lib/desk/calendar";
 import { useLiveDay } from "../../../lib/desk/live";
 import { bookingState, stateText, type BookingStateKey } from "../../../lib/desk/states";
@@ -43,7 +44,8 @@ export default function Calendar() {
   const today = dayKey(new Date(), tz);
   const [day, setDay] = useState(today);
   const [sport, setSport] = useState<string | null>(null);
-  const [courtId, setCourtId] = useState<string | null>(null);
+  const [courtId, setCourtId] = useState<string | null>(null);   // filters: changing the day keeps sport, court and view;
+  // choosing a sport clears a single-court filter (the court may not be of that sport); "All sports" clears both
   const [view, setView] = useState<"grid" | "courts" | "list">("grid");
   const from = midnightIn(day, tz).toISOString(), to = midnightIn(addDays(day, 1), tz).toISOString();
   const q = useQuery({ queryKey: deskKey(d, "day", day), enabled: !!c, queryFn: () => d.source.day(club.club_id, from, to), refetchInterval: 60_000 });
@@ -66,6 +68,9 @@ export default function Calendar() {
   const outsideQ = useQuery({ queryKey: deskKey(d, "outside-hours"), enabled: !!c && view === "list", queryFn: () => d.source.outsideHours(club.club_id), staleTime: 5 * 60_000 });
   const propQ = useQuery({ queryKey: deskKey(d, "desk-proposals"), enabled: !!c && view === "list", queryFn: () => d.source.deskProposals(club.club_id), refetchInterval: 60_000 });
   const outsideIds = useMemo(() => outsideQ.data?.kind === "ok" ? new Set(outsideQ.data.value.map((r) => r.booking_id)) : null, [outsideQ.data]);
+  // the list's payment words and customer names: club_money_day of this club day (receptionist and up; the server decides)
+  const moneyQ = useQuery({ queryKey: deskKey(d, "money", day), enabled: !!c && view === "list" && offers(club.rank, "money_record"), queryFn: () => d.source.moneyDay(club.club_id, day), refetchInterval: 60_000 });
+  const moneyMap = useMemo(() => moneyQ.data?.kind === "ok" ? new Map(moneyQ.data.value.map((r) => [r.booking_id, r] as const)) : null, [moneyQ.data]);
   const propIds = useMemo(() => propQ.data?.kind === "ok" ? new Set(propQ.data.value.filter((p) => p.status === "open" && Date.parse(p.expires_at) > Date.now()).map((p) => p.booking_id)) : null, [propQ.data]);
 
   if (!c) return info.isLoading ? <Loading label="Opening the calendar" /> : <View style={{ padding: space.lg }}><Text>Couldn't open this club.</Text></View>;
@@ -103,7 +108,8 @@ export default function Calendar() {
         <View style={{ padding: space.lg, gap: space.sm }}><Text variant="strong">Couldn't read this day</Text><Text variant="secondary">Pull down to try again. Nothing on this screen is invented while offline.</Text></View>
       ) : view === "list" ? (
         <DayList bookings={bookings.filter((b) => courts.some((k) => k.id === b.court_id))} courts={c.courts} marks={marks} tz={tz} outside={outsideIds} proposals={propIds}
-          refreshing={pull.refreshing} onRefresh={pull.onRefresh} readAt={q.dataUpdatedAt || null}
+          money={moneyMap} moneyState={!offers(club.rank, "money_record") ? "hidden" : moneyMap ? "ok" : "unread"} isToday={day === today}
+          refreshing={pull.refreshing} onRefresh={() => { pull.onRefresh(); void moneyQ.refetch(); }} readAt={q.dataUpdatedAt || null}
           onOpen={(b) => router.push({ pathname: "/desk/booking/[id]", params: { id: b.id, start: b.start_at } })} />
       ) : view === "courts" ? (
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>

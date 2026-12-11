@@ -29,3 +29,23 @@ describe("onboarding lines (draft 0153)", () => {
     expect(Object.keys(STATE_WORDS)).toEqual(["draft", "incomplete", "ready_for_review", "approved", "published", "unpublished"]);
   });
 });
+
+describe("website link and summary (pilot review item 7)", () => {
+  const { websiteFor, setupSummary, onboardingLines } = require("../lib/desk/setup") as typeof import("../lib/desk/setup");
+  it("staging build → staging website; live build → matchslot.app; unknown build or odd slug → no link", () => {
+    expect(websiteFor("cedars", "setup", "app.matchslot.mobile.staging")).toBe("https://staging.matchslot.app/staff/cedars/setup");
+    expect(websiteFor("cedars", "setup", "app.matchslot.mobile")).toBe("https://matchslot.app/staff/cedars/setup");
+    expect(websiteFor("cedars", "setup", "com.example.other")).toBeNull();
+    expect(websiteFor("../admin", "setup", "app.matchslot.mobile")).toBeNull();
+  });
+  it("missing required first, recommended apart, in-place only counted", () => {
+    const s = setupSummary(onboardingLines([{ item: "owner", required: true, ok: false, detail: null }, { item: "photos", required: false, ok: false, detail: null }, { item: "name", required: true, ok: true, detail: null }]));
+    expect([s.missing.map((x) => x.key), s.recommended.map((x) => x.key), s.done]).toEqual([["owner"], ["photos"], 1]);
+  });
+  it("the settings screen offers the setup section and the website link only to managers and owners", () => {
+    const src = require("fs").readFileSync(require("path").join(__dirname, "../app/desk/settings.tsx"), "utf8") as string;
+    const i = src.indexOf("{manager ? ("), j = src.indexOf("setup-website");
+    expect(i).toBeGreaterThan(0); expect(j).toBeGreaterThan(i);
+    expect(src).toMatch(/const manager = offers\(club\.rank, "settings_edit"\)/);
+  });
+});

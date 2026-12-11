@@ -52,7 +52,7 @@ export function CustomerResults({ term, tz }: { term: string; tz: string }) {
         {v.rows.map((c, i, a) => (
           <View key={c.customer_key}>
             <Row last={i === a.length - 1 && open !== c.customer_key} testID={`customer-${i}`}
-              label={`${c.name ?? "Unnamed"}${c.kind === "player" ? " · app" : " · walk-in"}`}
+              label={`${c.name ?? "Unnamed"}${c.kind === "player" ? " · app" : ""}`}
               detail={`${c.phone ? `${c.phone} · ` : ""}${c.bookings} booking${c.bookings === 1 ? "" : "s"}${c.no_shows ? ` · ${c.no_shows} no-show` : ""}${c.next_visit ? ` · next ${dateIn(c.next_visit, tz)} ${timeIn(c.next_visit, tz)}` : c.last_visit ? ` · last ${dateIn(c.last_visit, tz)}` : ""}`}
               onPress={() => setOpen(open === c.customer_key ? null : c.customer_key)} />
             {open === c.customer_key ? <CustomerHistory customerKey={c.customer_key} name={c.name} tz={tz} /> : null}
