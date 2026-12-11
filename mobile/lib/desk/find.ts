@@ -1,4 +1,4 @@
-import { asciiDigits, looksLikePhone, phoneDigits, phoneQuery } from "./phone";
+import { asciiDigits, looksLikePhone, phoneMatches, phoneQuery } from "./phone";
 import type { DeskBooking } from "./types";
 // Find on every date (club_find_bookings, draft 0142, paged in 0143): pure helpers, shared by the screen and tests.
 /** Main's findSearchable (src/lib/club/findQuery.ts), the database's own rule for club_find_bookings (draft 0151): only
@@ -31,7 +31,7 @@ export function matchBooking(b: DeskBooking, who: { name: string | null; phone: 
   // the website's matchBookings (findBooking.ts) and the database's rule (draft 0151): Arabic-Indic digits, +961 / 00961 /
   // a leading 0, spaces and dashes all understood
   const q = term.trim().toLowerCase(), digits = phoneQuery(q);
-  if (digits.length >= 3 && looksLikePhone(q)) return phoneDigits(who?.phone ?? b.guest_phone ?? "").includes(digits);
+  if (digits.length >= 3 && looksLikePhone(q)) return phoneMatches(who?.phone ?? b.guest_phone ?? "", q);
   if (q.length < 2) return false;
   return [b.guest_name, who?.name].some((n) => (n ?? "").toLowerCase().includes(q));
 }

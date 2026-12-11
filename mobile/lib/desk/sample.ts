@@ -1,6 +1,6 @@
 import { classify, type WalkIn } from "./walkIn";
 import { CUSTOMER_PAGE, LEDGER_PAGE, type DeskSource, type Read } from "./source";
-import { looksLikePhone, phoneDigits, phoneQuery } from "./phone";
+import { looksLikePhone, phoneDigits, phoneMatches, phoneQuery } from "./phone";
 import type { RawAnswer } from "./payments";
 import type { CashSession, Customer, DeskBlock, DeskBooking, DeskClub, DeskCourt, Invitation, Membership, Method, MoneyRow, Overview, PeriodRow, Rank, StaffMember, UsageReport } from "./types";
 import type { DeskMark } from "./types";
@@ -767,7 +767,7 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       const by = new Map<string, Customer>();
       for (const b of s.bookings.filter((x) => courts.some((k) => k.id === x.court_id))) {
         const name = b.guest_name ?? (b.player_id ? "App player" : null);
-        if (n && !(byPhone ? digits.length >= 3 && phoneDigits(b.guest_phone ?? "").includes(digits) : (name ?? "").toLowerCase().includes(n))) continue;
+        if (n && !(byPhone ? digits.length >= 3 && phoneMatches(b.guest_phone, search) : (name ?? "").toLowerCase().includes(n))) continue;
         const key = customerKey(b);
         const c = by.get(key) ?? { customer_key: key, kind: b.player_id ? "player" as const : "walk_in" as const, name, phone: b.guest_phone, bookings: 0, upcoming: 0, cancelled: 0, no_shows: 0, booked_min: 0, last_visit: null, next_visit: null };
         if (b.status === "cancelled") c.cancelled++; else c.bookings++;
