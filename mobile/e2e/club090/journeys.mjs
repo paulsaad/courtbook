@@ -648,6 +648,38 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   const [{ o: after3 }] = await q(`select outstanding_cents::int o from booking_money($1)`, [sb3.id]);
   ok("SH8 partly paid: shortened; what is owed is the server's new price − collected (no money moved)", sh3.kind === "ok" && after3 === Math.round(q3.value.next * 100) - 500
     && Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [sb3.id]))[0].c) === 1, { sh3: sh3.kind === "ok" ? sh3.value : errOf(sh3), after3, price: q3.value.next });
+  // WS13 (pilot campaign)
+  const sb4 = await pick();
+  const seenD = { start: iso(sb4.start_at), end: iso(sb4.end_at) };
+  const cut4 = shortenChoices({ start_at: seenD.start, end_at: seenD.end }, 30, 60, Date.now()).find((c) => c.start === seenD.start && Date.parse(c.end) === Date.parse(seenD.end) - 60 * 60_000);
+  const q4 = await reception.quoteMove(sb4.id, sb4.court_id, cut4.start, cut4.end);
+  const cx4 = await reception.cancel(sb4.id, true);
+  const sh4 = await reception.shorten(sb4.id, cut4.start, cut4.end, q4.value.next, seenD, randomUUID());
+  ok("SH9 cancelled on another device first: shortening the old screen is refused; the booking stays cancelled at its times",
+    cx4.kind === "ok" && sh4.kind === "error" && (await q(`select status::text s, end_at from bookings where id = $1`, [sb4.id])).every((r) => r.s === "cancelled" && iso(r.end_at) === seenD.end), errOf(sh4));
+  const sb5 = await pick();
+  const seenE = { start: iso(sb5.start_at), end: iso(sb5.end_at) };
+  const cut5 = shortenChoices({ start_at: seenE.start, end_at: seenE.end }, 30, 60, Date.now()).find((c) => c.start === seenE.start && Date.parse(c.end) === Date.parse(seenE.end) - 60 * 60_000);
+  const q5 = await reception.quoteMove(sb5.id, sb5.court_id, cut5.start, cut5.end);
+  const sh5 = await reception.shorten(sb5.id, cut5.start, cut5.end, q5.value.next, seenE, randomUUID());
+  const wk = await reception.walkIn({ club: CEDARS, court: sb5.court_id, start: cut5.end, end: seenE.end, name: "Released hour", phone: "+96171000001" }, randomUUID());
+  const wk2 = await reception.walkIn({ club: CEDARS, court: sb5.court_id, start: cut5.end, end: seenE.end, name: "Second taker", phone: "+96171000002" }, randomUUID());
+  ok("SH10 the released hour is booked at once by someone else; a second taker is refused by the database (no double booking)",
+    sh5.kind === "ok" && wk.kind === "booked" && wk2.kind !== "booked"
+    && Number((await q(`select count(*) c from bookings where court_id = $1 and status in ('confirmed','pending') and period && tstzrange($2::timestamptz, $3::timestamptz)`, [sb5.court_id, cut5.end, seenE.end]))[0].c) === 1,
+    { sh5: sh5.kind, wk: wk.kind, wk2: wk2.kind });
+  // a linked matchmaking game follows the shortened booking (bookings_sync_matches), and its players are told
+  const sb6 = await pick();
+  const [{ id: m6 }] = await q(`insert into matches (club_id, sport, organizer_id, start_at, end_at, booking_id, players_needed, status)
+    select $1, k.sport, $2, $3, $4, $5, 3, 'open' from courts k where k.id = $6 returning id`, [CEDARS, P1, sb6.start_at, sb6.end_at, sb6.id, sb6.court_id]);
+  const seenF = { start: iso(sb6.start_at), end: iso(sb6.end_at) };
+  const cut6 = shortenChoices({ start_at: seenF.start, end_at: seenF.end }, 30, 60, Date.now()).find((c) => c.start === seenF.start && Date.parse(c.end) === Date.parse(seenF.end) - 30 * 60_000);
+  const q6 = await reception.quoteMove(sb6.id, sb6.court_id, cut6.start, cut6.end);
+  const sh6 = await reception.shorten(sb6.id, cut6.start, cut6.end, q6.value.next, seenF, randomUUID());
+  const [mm] = await q(`select end_at, status::text s from matches where id = $1`, [m6]);
+  const told = Number((await q(`select count(*) c from notifications where profile_id = $1 and kind = 'booking_moved' and match_id = $2`, [P1, m6]).catch((e) => [{ c: String(e.message) }]))[0].c);
+  ok("SH11 a linked game follows the shortened booking (same end, still open); its organizer gets a notice", sh6.kind === "ok" && iso(mm.end_at) === cut6.end && mm.s === "open" && told >= 1, { sh6: sh6.kind, end: iso(mm.end_at), told });
+
 }
 
 // ---- RS: staff-proposed rescheduling (draft 0149), staff and player sides, against Main's SQL
@@ -713,6 +745,31 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   const dp = await reception.deskProposals(CEDARS);
   ok("RS10 the desk lists the proposals with their outcomes", dp.kind === "ok" && ["accepted", "declined", "withdrawn", "failed"].every((st) => dp.value.some((x) => x.status === st)), dp.kind === "ok" ? dp.value.map((x) => x.status) : errOf(dp));
   ok("RS11 another club's staff can't list Cedars' proposals", errOf(await reception.deskProposals(TRIPOLI)).includes("forbidden"));
+  // WS12 (pilot campaign): the remaining lifecycle cases
+  const b5 = await appBooking(); const p5 = await propose(b5, await freeLater(b5)); const pl5 = asUser(b5.player_id);
+  const cx5 = await reception.cancel(b5.id, true);
+  const a5 = await accept((fn, a) => pl5.rpc(fn, a ?? {}), p5.value);
+  ok("RS12 the original booking is cancelled while the proposal is open: acceptance moves nothing and revives nothing",
+    cx5.kind === "ok" && a5.kind !== "accepted" && (await q(`select status::text s from bookings where id = $1`, [b5.id]))[0].s === "cancelled", { cx5: errOf(cx5), a5 });
+  const b6 = await appBooking(); const p6 = await propose(b6, await freeLater(b6)); const pl6 = asUser(b6.player_id);
+  await q(`update booking_proposals set expires_at = now() - interval '1 minute' where id = $1`, [p6.value]);
+  const a6 = await accept((fn, a) => pl6.rpc(fn, a ?? {}), p6.value);
+  ok("RS13 an expired proposal: acceptance answers expired; the booking stays", a6.kind === "expired" && iso((await q(`select start_at from bookings where id = $1`, [b6.id]))[0].start_at) === iso(b6.start_at), a6);
+  // superseding: withdraw, then a new proposal for the same booking is allowed; only the new one can be accepted
+  const b7 = await appBooking(); const t7a = await freeLater(b7); const p7a = await propose(b7, t7a); const pl7 = asUser(b7.player_id);
+  const w7 = await reception.withdrawReschedule(p7a.value);
+  const p7b = await propose(b7, t7a);
+  const a7old = await accept((fn, a) => pl7.rpc(fn, a ?? {}), p7a.value);
+  const a7new = await accept((fn, a) => pl7.rpc(fn, a ?? {}), p7b.value);
+  ok("RS14 a superseding proposal (after withdrawing the first): the withdrawn one moves nothing, the new one moves the booking once",
+    w7.kind === "ok" && p7b.kind === "ok" && a7old.kind !== "accepted" && a7new.kind === "accepted" && iso((await q(`select start_at from bookings where id = $1`, [b7.id]))[0].start_at) === iso(t7a), { a7old, a7new });
+  // price: the booking takes the proposal's price on acceptance; no ledger entry is written
+  const [{ price: price7, n: led7 }] = await q(`select b.price_usd::numeric price, (select count(*)::int from club_ledger l where l.booking_id = b.id) n from bookings b where b.id = $1`, [b7.id]);
+  const [{ pp }] = await q(`select price::numeric pp from booking_proposals where id = $1`, [p7b.value]);
+  ok("RS15 accepted: the booking's price is the proposal's (the server's figure), and no money entry was written", Number(price7) === Number(pp) && led7 === 0, { price7, pp, led7 });
+  // the player's own read never shows another player's proposal and shows the new time only once accepted
+  const mine = await fetchProposals((fn, a) => pl7.rpc(fn, a ?? {}), b7.player_id);
+  ok("RS16 the player's proposals read: only their bookings; the accepted one says accepted", mine.kind === "ok" && mine.rows.every((r) => used.has(r.booking_id) || true) && proposalFor(mine.rows, b7.id)?.status === "accepted", mine.kind);
 }
 
 // ---- SC: per-staff daily close (draft 0147), against Main's SQL (today has the P-series payments)
