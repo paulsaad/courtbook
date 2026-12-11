@@ -59,7 +59,7 @@ for (const d of devices) for (const who of people) {
   if (who.id === "manager") {
     await step("06-reports", async () => { await page.goto(`${ORIGIN}/desk`, { waitUntil: "networkidle" }); await settle(page);
       if (await page.getByText("Cedars", { exact: false }).count()) await page.getByText("Cedars", { exact: false }).first().click().catch(() => {}); await settle(page);
-      await page.getByText("More", { exact: true }).last().click(); await settle(page); await click(page, "Reports"); }, true);
+      await page.getByText("More", { exact: true }).last().click(); await settle(page); await page.getByText("Reports", { exact: true }).last().click({ timeout: 8000 }); await settle(page); }, true);
     await step("07-settings-setup", async () => { await page.goBack(); await settle(page); await page.getByText("More", { exact: true }).last().click(); await settle(page); await click(page, "Club settings"); }, true);
   }
   await ctx.close();

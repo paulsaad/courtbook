@@ -45,3 +45,21 @@ it("WS40 matrix: courts × bookings, ms per full calendar render (Node, minimum 
   }
   console.log(out.join("\n"));
 });
+
+// WS21 (pilot campaign): the new pilot computations, computer measurements (Node; a phone is slower — device checklist)
+import { arrivals } from "../../lib/desk/dayStatus";
+import { atMinute, minuteOf } from "../../lib/desk/format";
+import { entryWords } from "../../lib/desk/history";
+it("WS21: arrivals over 400 bookings, wall-clock conversions, 200 ledger lines (ms, minimum of 5 runs)", () => {
+  const base = Date.parse("2026-12-10T05:00:00Z"), now = base + 9 * 3600_000;
+  const bookings = Array.from({ length: 400 }, (_, i) => ({ id: `b${i}`, court_id: `k${i % 30}`, start_at: new Date(base + (i % 17) * 3600_000).toISOString(), end_at: new Date(base + ((i % 17) + 1) * 3600_000).toISOString(), status: "confirmed", guest_name: "G", player_id: null })) as never[];
+  const marks = bookings.slice(0, 200).map((b: { id: string }) => ({ booking_id: b.id, arrived_at: "x", no_show_at: null, no_show_undo_until: null }));
+  const best = (f: () => void) => { let m = Infinity; for (let r = 0; r < 5; r++) { const t = process.hrtime.bigint(); f(); m = Math.min(m, Number(process.hrtime.bigint() - t) / 1e6); } return m; };
+  const a = best(() => arrivals(bookings, marks, now));
+  const w = best(() => { for (let i = 0; i < 100; i++) { const t = atMinute("2026-12-14", 480 + i * 5, "Asia/Beirut"); minuteOf(t.toISOString(), "2026-12-14", "Asia/Beirut"); } });
+  const entries = Array.from({ length: 200 }, (_, i) => ({ entry_id: i, booking_id: "b", kind: i % 5 ? "payment" : "void", method: "cash", amount_cents: 1000, recorded_at: new Date(base + i * 60_000).toISOString(), actor_is_me: false,
+    actor_name: null, reason: null, reverses_entry: i % 5 ? null : i - 1, reversed_by_entry: null, session_id: null, session_open: null, entry_rev: i, ledger_rev: 200, can_void: false }));
+  const h = best(() => { for (const e of entries) entryWords(e, entries, "Asia/Beirut"); });
+  console.log(`WS21: arrivals(400) ${a.toFixed(2)} ms; 100 tap→instant→minute conversions ${w.toFixed(2)} ms; 200 ledger lines ${h.toFixed(2)} ms`);
+  expect(a + w + h).toBeGreaterThan(0);
+});
