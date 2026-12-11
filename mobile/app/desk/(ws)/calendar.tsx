@@ -10,12 +10,13 @@ import { DateStrip, type Day } from "../../../components/DateStrip";
 import { Loading } from "../../../components/StateView";
 import { Icon } from "../../../components/Icon";
 import { SampleBanner } from "../../../components/desk/ui";
+import { DayList } from "../../../components/desk/DayList";
 import { deskKey, useDesk } from "../../../lib/desk/context";
 import { cellLabel, courtDay, dayEnvelope, filterCourts, hm, hoursFor, summarise, type Cell } from "../../../lib/desk/calendar";
 import { useLiveDay } from "../../../lib/desk/live";
 import { bookingState, stateText, type BookingStateKey } from "../../../lib/desk/states";
 import type { DeskMark } from "../../../lib/desk/types";
-import { addDays, atMinute, dayKey, dayLabel, midnightIn, weekdayShort } from "../../../lib/desk/format";
+import { addDays, atMinute, dayKey, dayLabel, midnightIn, minuteOf, weekdayShort } from "../../../lib/desk/format";
 import { useSportName } from "../../../lib/sportNames";
 import { color, radius, space } from "../../../lib/theme";
 
@@ -28,7 +29,7 @@ import { color, radius, space } from "../../../lib/theme";
  * this screen is in front and the app is active). Opening hours come from club_hours_on (several periods a day, closed
  * dates): free periods are offered only inside them; the database still decides.
  */
-const SLOT_H = 44, GUTTER = 56, MIN_COL = 128;
+const SLOT_H = 44, GUTTER = 56, MIN_COL = 128, PAST_DAYS = 7, AHEAD_DAYS = 60;
 
 export default function Calendar() {
   const d = useDesk();
@@ -43,7 +44,7 @@ export default function Calendar() {
   const [day, setDay] = useState(today);
   const [sport, setSport] = useState<string | null>(null);
   const [courtId, setCourtId] = useState<string | null>(null);
-  const [view, setView] = useState<"grid" | "courts">("grid");
+  const [view, setView] = useState<"grid" | "courts" | "list">("grid");
   const from = midnightIn(day, tz).toISOString(), to = midnightIn(addDays(day, 1), tz).toISOString();
   const q = useQuery({ queryKey: deskKey(d, "day", day), enabled: !!c, queryFn: () => d.source.day(club.club_id, from, to), refetchInterval: 60_000 });
   const hoursQ = useQuery({ queryKey: deskKey(d, "hours", day), enabled: !!c, queryFn: () => d.source.hoursOn(club.club_id, day, day), staleTime: 5 * 60_000 });
@@ -56,15 +57,21 @@ export default function Calendar() {
   const pull = usePullRefresh(() => Promise.all([q.refetch(), hoursQ.refetch(), marksQ.refetch()]));
   useEffect(() => { if (q.data?.kind === "error") d.onRefusal(q.data.message); }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
 
-  const days: Day[] = useMemo(() => Array.from({ length: 8 }, (_, i) => {
-    const k = addDays(today, i - 1);
-    return { key: k, weekday: i === 1 ? "Today" : weekdayShort(k), day: String(Number(k.slice(8))), a11y: i === 1 ? `Today, ${dayLabel(k)}` : dayLabel(k) };
+  // WS4: a week back and 60 days ahead; the strip scrolls and "More" opens the whole window at once
+  const days: Day[] = useMemo(() => Array.from({ length: PAST_DAYS + 1 + AHEAD_DAYS }, (_, i) => {
+    const k = addDays(today, i - PAST_DAYS);
+    return { key: k, weekday: k === today ? "Today" : weekdayShort(k), day: String(Number(k.slice(8))), a11y: k === today ? `Today, ${dayLabel(k)}` : dayLabel(k) };
   }), [today]);
+  // the list view's two flags, read only while it is shown
+  const outsideQ = useQuery({ queryKey: deskKey(d, "outside-hours"), enabled: !!c && view === "list", queryFn: () => d.source.outsideHours(club.club_id), staleTime: 5 * 60_000 });
+  const propQ = useQuery({ queryKey: deskKey(d, "desk-proposals"), enabled: !!c && view === "list", queryFn: () => d.source.deskProposals(club.club_id), refetchInterval: 60_000 });
+  const outsideIds = useMemo(() => outsideQ.data?.kind === "ok" ? new Set(outsideQ.data.value.map((r) => r.booking_id)) : null, [outsideQ.data]);
+  const propIds = useMemo(() => propQ.data?.kind === "ok" ? new Set(propQ.data.value.filter((p) => p.status === "open" && Date.parse(p.expires_at) > Date.now()).map((p) => p.booking_id)) : null, [propQ.data]);
 
   if (!c) return info.isLoading ? <Loading label="Opening the calendar" /> : <View style={{ padding: space.lg }}><Text>Couldn't open this club.</Text></View>;
   const sports = [...new Set(c.courts.map((k) => k.sport))];
   const courts = filterCourts(c.courts, sport, courtId);
-  const nowMin = day === today ? Math.round((Date.now() - midnightIn(day, tz).getTime()) / 60_000) : day < today ? 1440 : -1;
+  const nowMin = day === today ? minuteOf(Date.now(), day, tz) : day < today ? 1440 : -1;
   const bookings = q.data?.kind === "ok" ? q.data.value.bookings : [];
   const blocks = q.data?.kind === "ok" ? q.data.value.blocks : [];
   const [open, close] = dayEnvelope(c.club, hours);
@@ -75,14 +82,14 @@ export default function Calendar() {
     <View style={{ flex: 1 }} testID="desk-calendar">
       {d.useSample ? <SampleBanner /> : null}
       <View style={{ backgroundColor: color.card, borderBottomWidth: 1, borderBottomColor: color.line, paddingBottom: space.sm }}>
-        <DateStrip days={days} selected={day} onSelect={setDay} />
+        <DateStrip days={days} selected={day} onSelect={setDay} more windowNote="A week back and 60 days ahead" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm, paddingHorizontal: space.lg }}>
           <Chip label="All sports" selected={!sport} onPress={() => { setSport(null); setCourtId(null); }} />
           {sports.map((s) => <Chip key={s} label={sportLabel(s)} selected={sport === s} onPress={() => { setSport(s); setCourtId(null); }} />)}
           {courtId ? <Chip label={`Only ${c.courts.find((k) => k.id === courtId)?.name ?? "court"} ✕`} selected onPress={() => setCourtId(null)} /> : null}
         </ScrollView>
         <View style={{ paddingHorizontal: space.lg, paddingTop: space.sm }}>
-          <Segmented options={[{ key: "grid", label: "Time grid" }, { key: "courts", label: `Courts (${courts.length})` }]} value={view} onChange={setView} />
+          <Segmented options={[{ key: "grid", label: "Time grid" }, { key: "list", label: "List" }, { key: "courts", label: `Courts (${courts.length})` }]} value={view} onChange={setView} />
         </View>
       </View>
       {hours?.kind === "closed" ? (
@@ -94,6 +101,10 @@ export default function Calendar() {
         <View style={{ padding: space.lg }}><Text variant="strong">No courts yet</Text><Text variant="secondary">Add courts on the website (Club settings) to start taking bookings.</Text></View>
       ) : q.isLoading ? <Loading label="Reading the day" /> : q.data?.kind !== "ok" ? (
         <View style={{ padding: space.lg, gap: space.sm }}><Text variant="strong">Couldn't read this day</Text><Text variant="secondary">Pull down to try again. Nothing on this screen is invented while offline.</Text></View>
+      ) : view === "list" ? (
+        <DayList bookings={bookings.filter((b) => courts.some((k) => k.id === b.court_id))} courts={c.courts} marks={marks} tz={tz} outside={outsideIds} proposals={propIds}
+          refreshing={pull.refreshing} onRefresh={pull.onRefresh} readAt={q.dataUpdatedAt || null}
+          onOpen={(b) => router.push({ pathname: "/desk/booking/[id]", params: { id: b.id, start: b.start_at } })} />
       ) : view === "courts" ? (
         <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
           {courts.map((k) => {
