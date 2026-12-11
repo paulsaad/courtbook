@@ -20,7 +20,16 @@ let answer: { data: unknown; error: { message: string } | null } = { data: { can
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
-    rpc: async (fn: string, args: unknown) => { calls.push([fn, args]); return answer; },
+    rpc: async (fn: string, args: unknown) => {
+      // M1 (0125): the booking is read through admin_booking_summary, recorded as a read with the id asked
+      if (fn === "admin_booking_summary") {
+        const asked = (args as { p_booking: string }).p_booking;
+        calls.push(["read:admin_booking_summary", args]); calls.push(["eq:id", asked]);
+        if (gate) { await gate; return { data: rows[asked] ?? null, error: null }; }
+        return { data: readError ? null : row, error: readError };
+      }
+      calls.push([fn, args]); return answer;
+    },
     from: (t: string) => {
       const b: Record<string, unknown> = {};
       b.select = (cols: string) => { calls.push([`read:${t}`, cols]); return b; };

@@ -9,7 +9,7 @@ import { clubLocalToUtc, dayBounds, hhmm, shiftDate, slotTimes, todayIn, toMin }
 import { explainBookingError } from "@/lib/report";
 import { type Club, type Court } from "@/lib/types";
 import { readPrefs } from "@/lib/prefs";
-import { BOOKING_OFFLINE, newToken, reserve as reserveSlot } from "@/lib/reserve";
+import { BOOKING_OFFLINE, loadQuote, newToken, priceChangedText, reserveQuoted, type BookingQuote } from "@/lib/reserve";
 import { selectionKey, tokenFor } from "@/lib/selection";
 import { useDialog } from "@/components/useDialog";
 import { bookingDurations } from "@/lib/durations";
@@ -63,8 +63,10 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
   const startSlots = Math.round(defaultLength(lengths, club.slot_minutes) / club.slot_minutes);
   const [notice, setNotice] = useState<string | null>(null);
   const namesRef = useRef<HTMLDivElement>(null);
-  // quote: loading → ok(value) | error(message); Reserve needs ok
-  const [quote, setQuote] = useState<{ state: "loading" } | { state: "ok"; value: number } | { state: "error"; message: string }>({ state: "loading" });
+  // quote (0130, booking_quote): loading → ok(the authoritative quote) | error(message); Reserve needs ok and sends it back
+  const [quote, setQuote] = useState<{ state: "loading" } | { state: "ok"; quote: BookingQuote } | { state: "error"; message: string }>({ state: "loading" });
+  // a price that changed at Reserve (nothing was booked): shown with the new quote until the player accepts or picks again
+  const [priceChange, setPriceChange] = useState<{ key: string; text: string } | null>(null);
   const [quoteTick, setQuoteTick] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -137,19 +139,17 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
     let cancelled = false;
     const start = clubLocalToUtc(date, pick.time, club.timezone);
     const end = new Date(start.getTime() + slots * club.slot_minutes * 60000);
-    createClient().rpc("quote_price", { p_court: pick.courtId, p_start: start.toISOString(), p_end: end.toISOString() })
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) setQuote({ state: "error", message: error.message.includes("no_price_rule") ? "No price is set for this time yet. The club has to add a price rule." : "Could not load the price." });
-        else if (data == null || Number.isNaN(Number(data))) setQuote({ state: "error", message: "Could not load the price." });
-        else setQuote({ state: "ok", value: Number(data) });
-      });
+    loadQuote({ clubId: club.id, courtId: pick.courtId, start, end }).then((r) => {
+      if (cancelled) return;
+      setQuote(r.ok ? { state: "ok", quote: r.quote } : { state: "error", message: r.message });
+    });
     return () => { cancelled = true; };
-  }, [pick, slots, date, club.timezone, club.slot_minutes, quoteTick]);
+  }, [pick, slots, date, club.id, club.timezone, club.slot_minutes, quoteTick]);
 
   // The selection as of the latest render, so a details check that finishes later can see whether the player changed it.
   const selKey = pick ? selectionKey(pick.courtId, clubLocalToUtc(date, pick.time, club.timezone), slots * club.slot_minutes) : "";
   const latestKey = useRef(selKey);
+  const changed = priceChange?.key === selKey ? priceChange.text : null;   // only for the selection it was about
   useLayoutEffect(() => { latestKey.current = selKey; }, [selKey]);   // after each commit, before anything else can run
 
   async function reserve() {
@@ -177,8 +177,14 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
       if (missing === "unreadable") { setError(UNREADABLE); return; }
       if (missing.length) { leaving = true; router.push(detailsPath(here)); return; }
       const token = tokenFor(tokenRef, key, newToken);   // a retry of this selection must not take a second court
-      const r = await reserveSlot({ mode: club.payment_mode, clubId: club.id, courtId: sel.courtId, start: sel.start,
-        end: new Date(sel.start.getTime() + sel.minutes * 60000), token });
+      const accepted = quote.quote;   // the quote on screen at the tap: the only price this tap may book at
+      const r = await reserveQuoted({ clubId: club.id, courtId: sel.courtId, start: sel.start,
+        end: new Date(sel.start.getTime() + sel.minutes * 60000), token, quote: accepted });
+      // 0130: the price is not the one shown. Nothing was recorded: show the new quote; a new tap accepts it.
+      if (!r.ok && "priceChanged" in r) {
+        if (latestKey.current === key) { setQuote({ state: "ok", quote: r.priceChanged }); setPriceChange({ key, text: priceChangedText(accepted, r.priceChanged) }); }
+        return;
+      }
       // #75: offline, say so and stay; a refresh would fail too and replace the page (and the selection) with the
       // browser's offline page. Retrying this same selection reuses its token, so it is safe.
       if (!r.ok) { setError(explainBookingError(r.message, r.code, r.offline ? BOOKING_OFFLINE : undefined)); if (!r.offline) router.refresh(); return; }
@@ -196,7 +202,8 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
   const fmtDur = (m: number) => (m < 60 ? `${m} min` : m % 60 === 0 ? `${m / 60} h` : `${Math.floor(m / 60)} h ${m % 60}`);
   const dayOf = (d: string) => clubLocalToUtc(d, "12:00", club.timezone);
   // what the panel says comes from the club's payment mode (W1: a desk club has no fee, no hold, nothing paid in the app)
-  const panel = panelText({ mode: club.payment_mode ?? null, courtUsd: quote.state === "ok" ? quote.value : null, serviceFeeUsd: club.service_fee_usd,
+  const shown = quote.state === "ok" ? quote.quote : null;
+  const panel = panelText({ mode: shown?.payment_mode ?? club.payment_mode ?? null, courtUsd: shown ? shown.court_price : null, serviceFeeUsd: shown ? shown.platform_fee : club.service_fee_usd,
     holdMinutes: club.hold_minutes, cutoffHours: club.cancel_cutoff_hours, signedIn, busy });
 
   const courtHead = (c: Court, extra = "") => (
@@ -283,7 +290,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
                   const state = selected ? "selected" : taken ? "booked" : past ? "past" : !known ? "checking" : bookable ? "free" : "too short to book";
                   return (
                     <button key={t} disabled={!bookable} aria-label={`${c.name}, ${t}, ${state}`} aria-pressed={bookable ? selected : undefined}
-                      onClick={() => { setPick({ courtId: c.id, time: t }); setSlots(Math.min(startSlots, freeRun(c.id, t))); setQuote({ state: "loading" }); setError(null); setNotice(null); }}
+                      onClick={() => { setPick({ courtId: c.id, time: t }); setSlots(Math.min(startSlots, freeRun(c.id, t))); setQuote({ state: "loading" }); setPriceChange(null); setError(null); setNotice(null); }}
                       className={`absolute inset-x-0 border-t text-xs first:border-t-0 ${i % labelEvery === 0 ? "border-grid" : "border-dashed border-grid/50"} ${
                         selected ? "bg-turf font-semibold text-white" : taken ? "hatch bg-slate-soft text-muted" : past ? "bg-[#eef0ed] text-muted/60" : bookable ? "hover:bg-turf-soft active:bg-turf-soft focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-turf" : "bg-white text-muted/60"}`}
                       style={{ top: i * ROW_PX, height: ROW_PX }}>
@@ -301,6 +308,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
         <div ref={dialogRef} role="dialog" aria-modal="false" aria-label="Book this time" className="sheet-enter fixed inset-x-0 bottom-0 z-30 mx-auto max-w-lg rounded-t-[22px] bg-white px-5 pb-8 pt-3 shadow-[0_-12px_40px_rgba(0,42,25,0.16)] lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-32 lg:z-0 lg:mx-0 lg:max-w-none lg:rounded-[20px] lg:px-6 lg:pb-6 lg:pt-6 lg:shadow-[var(--shadow-card)]">
           <span aria-hidden="true" className="mx-auto mb-3 block h-1 w-10 rounded-full bg-[#d5d9d6] lg:hidden" />
           {error && <p role="alert" className="mb-3 rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{error}</p>}
+          {changed && <p role="alert" className="mb-3 rounded-xl bg-sand-soft px-3.5 py-2.5 text-sm">{changed}</p>}
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">Your booking</p>
@@ -311,11 +319,11 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
           <p className="text-[14px] text-muted">{date === today ? "Today" : formatInTimeZone(dayOf(date), club.timezone, "EEEE d MMMM")}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {lengths.map((m) => m / club.slot_minutes).filter((n) => n <= maxSlotsHere).map((n) => (
-              <button key={n} onClick={() => { setSlots(n); setQuote({ state: "loading" }); }} aria-pressed={slots === n} className={`chip ${slots === n ? "chip-on" : ""}`}>{fmtDur(n * club.slot_minutes)}</button>
+              <button key={n} onClick={() => { setSlots(n); setQuote({ state: "loading" }); setPriceChange(null); }} aria-pressed={slots === n} className={`chip ${slots === n ? "chip-on" : ""}`}>{fmtDur(n * club.slot_minutes)}</button>
             ))}
           </div>
           {quote.state === "error" ? (
-            <p className="mt-4 flex items-center justify-between rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{quote.message}{quote.message.startsWith("Could") && <button onClick={() => { setQuote({ state: "loading" }); setQuoteTick((n) => n + 1); }} className="font-medium underline">Retry</button>}</p>
+            <p className="mt-4 flex items-center justify-between rounded-xl bg-[#fdf2f2] px-3.5 py-2.5 text-sm text-danger">{quote.message}{quote.message.startsWith("Could") && <button onClick={() => { setQuote({ state: "loading" }); setPriceChange(null); setQuoteTick((n) => n + 1); }} className="font-medium underline">Retry</button>}</p>
           ) : (
             <div className="mt-4 flex items-center justify-between border-t border-grid pt-3 text-[15px]">
               <span className="text-muted">{panel.priceLine}</span>
@@ -323,7 +331,7 @@ export default function PlayerGrid({ signedIn, club, courts: allCourts, occ: ini
             </div>
           )}
           <button disabled={busy || quote.state !== "ok" || !known || slots < minSlots || slots > maxSlotsHere} onClick={reserve} className="btn btn-primary mt-3 disabled:opacity-50">
-            {panel.button}
+            {changed && !busy ? "Accept the new price and reserve" : panel.button}
           </button>
           <p className="mt-2 text-center text-[13px] text-muted">{panel.footnote}</p>
         </div>

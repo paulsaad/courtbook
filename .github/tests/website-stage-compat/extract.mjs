@@ -110,6 +110,8 @@ for (const f of files) {
   const text = fs.readFileSync(f, "utf8");
   const sf = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true, f.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const admin = /createAdminClient|serviceDeps/.test(text);
+  // 0124: the push sender runs as the push_sender role (src/lib/push/client.ts), never as a player or the service role
+  const pushSender = /createPushSenderClient|\bPushDb\b/.test(text);
   const rel = path.relative(root, f);
   // local wrappers of the form `function call(fn: string, args: ...) { ... .rpc(fn, args) }`: their literal call sites are rpc calls
   const wrappers = new Set([...text.matchAll(/function (\w+)\(fn: string, args/g)].map((m) => m[1]));
@@ -122,7 +124,7 @@ for (const f of files) {
         const table = str(node.arguments[0]);
         if (table === null && /supabase|client|admin|db|sb|deps/i.test(recv.getText())) calls.push({ file: rel, line, admin, kind: "from", table: null, unresolved: `table name is not a literal: ${node.getText().slice(0, 80)}`, ...fingerprint(sf, node, [...node.arguments]) });
         if (table !== null && !/^Array$|^Buffer$/.test(recv.getText())) {
-          const c = { file: rel, line, admin, kind: "from", table, ops: [] };
+          const c = { file: rel, line, admin, ...(pushSender ? { as: "push_sender" } : {}), kind: "from", table, ops: [] };
           // walk up the method chain
           let cur = node; const argNodes = [];
           while (ts.isPropertyAccessExpression(cur.parent) && ts.isCallExpression(cur.parent.parent) && cur.parent.parent.expression === cur.parent) {
@@ -146,12 +148,12 @@ for (const f of files) {
         // M12 port (3 Dec): a library that is handed the server client calls it as `admin.rpc(...)` (lib/payments): that
         // call runs with the server key even though the file never creates the client itself
         const viaAdmin = admin || (ts.isIdentifier(recv) && recv.text === "admin");
-        calls.push({ file: rel, line, admin: viaAdmin, kind: "rpc", fn, keys: k.keys, unresolved: unres, ...(unres ? fingerprint(sf, node, [...node.arguments]) : {}) });
+        calls.push({ file: rel, line, admin: viaAdmin, ...(pushSender ? { as: "push_sender" } : {}), kind: "rpc", fn, keys: k.keys, unresolved: unres, ...(unres ? fingerprint(sf, node, [...node.arguments]) : {}) });
       }
     }
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && wrappers.has(node.expression.text) && str(node.arguments[0])) {
       const k = node.arguments[1] ? objKeys(node.arguments[1]) : { keys: [], unresolved: null };
-      calls.push({ file: rel, line: sf.getLineAndCharacterOfPosition(node.getStart()).line + 1, admin, kind: "rpc", fn: str(node.arguments[0]), keys: k.keys, unresolved: k.unresolved, via: node.expression.text, ...(k.unresolved ? fingerprint(sf, node, [...node.arguments]) : {}) });
+      calls.push({ file: rel, line: sf.getLineAndCharacterOfPosition(node.getStart()).line + 1, admin, ...(pushSender ? { as: "push_sender" } : {}), kind: "rpc", fn: str(node.arguments[0]), keys: k.keys, unresolved: k.unresolved, via: node.expression.text, ...(k.unresolved ? fingerprint(sf, node, [...node.arguments]) : {}) });
     }
     ts.forEachChild(node, visit);
   };

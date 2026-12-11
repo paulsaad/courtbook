@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, Text as RNText, View } from "react-native";
 import { useWindowInsets } from "../lib/insets";
 import { Image } from "expo-image";
@@ -8,7 +9,7 @@ import { AlertText, Text } from "./Text";
 import { initials } from "../lib/profile";
 import { color, font, radius, space, MAX_FONT_SCALE } from "../lib/theme";
 import {
-  acceptPhotoRules, liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
+  acceptPhotoRules, liveRemoveDeps, liveUploadDeps, PHOTO_TEXT, photoKeys, removePhoto, uploadPhoto, useMyPendingImage, useMyPhoto, usePhotoChanged, usePhotoImage,
   type Prepared, type RemoveDeps, type UploadDeps,
 } from "../lib/playerPhoto";
 import { deleteTemp, pickSquarePhoto } from "../lib/photoPicker";
@@ -105,6 +106,7 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
 }) {
   const mine = useMyPhoto(userId);
   const me = mine.data;
+  const client = useQueryClient();
   const changed = usePhotoChanged();
   // what is happening now, said on the button at once (device test 5 Dec: taps seemed to do nothing for seconds)
   const [busy, setBusy] = useState<"opening" | "preparing" | "upload" | "remove" | null>(null);
@@ -145,7 +147,11 @@ export function ProfilePhotoActions({ userId, pick, deps, removeDeps, cleanup, o
       setBusy("opening");
       // Not confirmed yet (still loading, a failed read, or a server without moderation): read it again now, and open
       // the picker only on a fresh, successful "moderation on". Otherwise say so at once (5 Dec: never a silent tap).
-      if (!canUpload) {
+      // canUpload is this render's view; a refresh that failed a moment ago may not have re-rendered yet (CI race,
+      // 11 Dec). The query cache's own latest state is read too, at the tap: both must say "moderation on".
+      const latest = client.getQueryState(photoKeys.mine(userId ?? ""));
+      const cachedOk = latest?.status === "success" && (latest.data as { preapproval?: boolean } | undefined)?.preapproval === true;
+      if (!canUpload || !cachedOk) {
         const fresh = await mine.refetch();
         if (!live()) return;
         if (fresh.isError || fresh.data?.preapproval !== true) { setBusy(null); setSaid({ ok: false, text: PHOTO_TEXT.uploadsUnavailable }); return; }

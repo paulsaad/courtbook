@@ -3,6 +3,7 @@ import type { MatchRow } from "./MatchBoard";
 import { fitLabel, rangeLabel } from "@/lib/levels";
 import { codeLabel } from "@/lib/labels";
 import { hhmm } from "@/lib/time";
+import { SeenZone } from "@/components/seen/Seen";
 
 /** The same status words as the game lists (MatchCard): open spots, full, cancelled, court cancelled, private. */
 export function gameStatusLabel(m: Pick<MatchRow, "status" | "closed_reason" | "players_needed" | "joined">): string {
@@ -18,7 +19,13 @@ export const NO_COURT = "No court booked through MatchSlot";   // the app's word
  * the start time large and "to <end>" smaller on the line below; one status pill (how many spots are left); then the
  * club and the court. Who organises, your status, the level fit and the note follow on white, as before.
  */
-export function GameHero({ m, tz, sportName }: { m: MatchRow; tz: string; sportName?: string | null }) {
+/**
+ * `seen` (the game page only, 0.8.0 read rules §7 review, 7 Dec): the parts that SHOW a notice's content become read
+ * zones, each only while it shows that content: the dark block (time, court) is "court"; its status pill is
+ * "cancelled" only for a cancelled game; the "you're in" line is "status:accepted" only while the player is in.
+ * Anywhere else GameHero renders exactly as before.
+ */
+export function GameHero({ m, tz, sportName, seen = false }: { m: MatchRow; tz: string; sportName?: string | null; seen?: boolean }) {
   const sport = sportName?.trim() || codeLabel(m.sport);
   const minutes = m.end_at ? Math.round((new Date(m.end_at).getTime() - new Date(m.start_at).getTime()) / 60000) : null;
   const status = gameStatusLabel(m);
@@ -26,7 +33,7 @@ export function GameHero({ m, tz, sportName }: { m: MatchRow; tz: string; sportN
   return (
     <section className="card overflow-hidden" aria-label={`${sport}, ${formatInTimeZone(new Date(m.start_at), tz, "EEEE d MMMM, HH:mm")}, ${status}`} data-testid="game-hero">
       <div className="h-1 bg-signature" aria-hidden="true" />
-      <div className="flex flex-col gap-2 bg-night p-5 text-white">
+      <Zone on={seen} zones={["court"]} className="flex flex-col gap-2 bg-night p-5 text-white">
         <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <span className="min-w-0 text-[13px] font-bold uppercase tracking-[0.06em] text-[#F2A0AC]">{sport} · {formatInTimeZone(new Date(m.start_at), tz, "EEE d MMM")}</span>
           <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-bold uppercase tracking-[0.05em]">{rangeLabel(m.level_min, m.level_max, m.level_legacy)}</span>
@@ -38,16 +45,23 @@ export function GameHero({ m, tz, sportName }: { m: MatchRow; tz: string; sportN
           </div>
           {minutes ? <span className="text-lg font-semibold uppercase text-[#CFE6D8]">{minutes}&nbsp;min</span> : null}
         </div>
-        <span className="self-start rounded-[10px] border border-white/20 bg-white/15 px-2.5 py-1 text-sm font-semibold" data-testid="game-status">{status}</span>
+        <Zone on={seen && m.status === "cancelled"} zones={["cancelled"]} as="span" className="self-start rounded-[10px] border border-white/20 bg-white/15 px-2.5 py-1 text-sm font-semibold" testId="game-status">{status}</Zone>
         <div className="my-1 h-px bg-white/15" aria-hidden="true" />
         <div className="text-[15px] font-semibold">{m.club_name}</div>
         <div className={`text-sm ${m.court_name ? "text-white" : "text-[#CFE6D8]"}`} data-testid="game-court">{m.court_name ? `${m.court_name} · Booked through MatchSlot` : NO_COURT}</div>
-      </div>
+      </Zone>
       <div className="flex flex-col gap-1 p-4 text-sm">
-        <div className="text-muted">By {m.organizer_name ?? "player"}{m.i_organize ? " (you)" : m.my_status === "accepted" ? " · you're in" : m.my_status === "pending" ? " · requested" : ""}{m.i_organize && m.pending > 0 ? ` · ${m.pending} waiting` : ""}</div>
+        <Zone on={seen && !m.i_organize && m.my_status === "accepted"} zones={["status:accepted"]} className="text-muted">By {m.organizer_name ?? "player"}{m.i_organize ? " (you)" : m.my_status === "accepted" ? " · you're in" : m.my_status === "pending" ? " · requested" : ""}{m.i_organize && m.pending > 0 ? ` · ${m.pending} waiting` : ""}</Zone>
         {fit && <div className={`text-xs ${fit.tone === "ok" ? "text-turf" : fit.tone === "warn" ? "text-sand" : "text-muted"}`}>{fit.text}</div>}
         {m.note && <p className="mt-1">{m.note}</p>}
       </div>
     </section>
   );
+}
+
+/** A read zone when `on`, otherwise the plain element (same tag, class and test id), so the layout never changes. */
+function Zone({ on, zones, as = "div", className, testId, children }: { on: boolean; zones: string[]; as?: "div" | "span"; className: string; testId?: string; children: React.ReactNode }) {
+  if (on) return <SeenZone zones={zones} as={as} className={className} label={false} testId={testId}>{children}</SeenZone>;
+  const Tag = as;
+  return <Tag className={className} data-testid={testId}>{children}</Tag>;
 }

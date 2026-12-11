@@ -17,6 +17,7 @@ const reported: Array<[string, string, unknown]> = [];
 // 0119 not applied: the notice retry finds no function (the default; the 0119 tests below set their own answer)
 const BEFORE_0119 = { error: { code: "PGRST202", message: "not found" } };
 let queueTable: "absent" | "present" = "absent";
+let ledgerTable: "absent" | "present" = "absent";   // 0123 booking_confirmations
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -31,9 +32,9 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    rpc: async (fn: string, args: Record<string, unknown>) => { calls.push({ client: "service", fn, args }); return { data: null, error: null, ...(serviceRpc[fn]?.(args) ?? (fn === "deliver_pending_notices" ? BEFORE_0119 : {})) }; },
+    rpc: async (fn: string, args: Record<string, unknown>) => { calls.push({ client: "service", fn, args }); return { data: null, error: null, ...(serviceRpc[fn]?.(args) ?? (fn === "deliver_pending_notices" || fn === "recover_booking_confirmation" || fn === "push_maintenance" ? BEFORE_0119 : {})) }; },
     // 0119's queue probe (the table): absent by default; a test sets queueTable to "present" to model a missing function after 0119
-    from: (table: string) => ({ select: async () => { calls.push({ client: "service", fn: `from:${table}`, args: null }); return queueTable === "present" ? { data: null, count: 0, error: null } : { data: null, count: null, error: { code: "PGRST205", message: "not found" } }; } }),
+    from: (table: string) => ({ select: async () => { calls.push({ client: "service", fn: `from:${table}`, args: null }); return (table === "booking_confirmations" ? ledgerTable : queueTable) === "present" ? { data: null, count: 0, error: null } : { data: null, count: null, error: { code: "PGRST205", message: "not found" } }; } }),
     auth: { admin: {
       updateUserById: async (id: string, attrs: unknown) => { calls.push({ client: "service", fn: "auth.ban", args: { id, attrs } }); return { error: null }; },
       deleteUser: async (id: string) => { calls.push({ client: "service", fn: "auth.delete", args: { id } }); return { error: null }; },
@@ -79,7 +80,7 @@ function happyService() {
   };
 }
 beforeEach(() => {
-  calls = []; user = { id: ME }; userRpc = {}; signOut = vi.fn(async () => ({ error: null })); reported.length = 0; queueTable = "absent";
+  calls = []; user = { id: ME }; userRpc = {}; signOut = vi.fn(async () => ({ error: null })); reported.length = 0; queueTable = "absent"; ledgerTable = "absent";
   checkIns.length = 0; sentryThrows = false;
   happyService();
   delete process.env.CRON_SECRET;
@@ -408,6 +409,83 @@ describe("GET|POST /api/internal/deletions/retry", () => {
       const res = await retry.GET(req(`Bearer ${SECRET}`));
       expect((await res.json()).notices).toBe("failed");
       expect(reported).toEqual([["noticeRetryFailed", "booking", { code: "bad_result" }]]);
+    });
+    it("0123: recovers owed confirmations AFTER notice delivery, one per call; counts under `confirmations`; status unchanged", async () => {
+      process.env.CRON_SECRET = SECRET;
+      serviceRpc.deliver_pending_notices = () => ({ data: [RUN] });
+      const owed = ["c1230000-0000-4000-8000-000000000001", "c1230000-0000-4000-8000-000000000002"];
+      serviceRpc.recover_booking_confirmation = () => ({ data: owed.shift() ?? null });
+      serviceRpc.booking_confirmation_health = () => ({ data: [{ recovered_24h: 2, queued_pending: 0, owed_now: 0 }] });
+      serviceRpc.note_missed_confirmations = () => ({ data: 0 });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.confirmations).toEqual({ recovered: 2, owed: 0, missed: 0 });
+      expect(calls.filter((c) => c.fn === "recover_booking_confirmation")).toHaveLength(3);
+      expect(calls.find((c) => c.fn === "recover_booking_confirmation")?.args).toEqual({ p_profile: null });
+      expect(calls.findIndex((c) => c.fn === "recover_booking_confirmation")).toBeGreaterThan(calls.findIndex((c) => c.fn === "deliver_pending_notices"));
+      expect(calls.find((c) => c.fn === "record_deletion_worker_run")?.args).toEqual({ p_counts: body });
+      expect(reported).toEqual([["confirmationsRecovered", "booking", { code: "recovered" }]]);
+    });
+    it("0124 retention (privacy §15): push_maintenance runs on this schedule even with push off; counts under `pushRetention`", async () => {
+      process.env.CRON_SECRET = SECRET;
+      delete process.env.PUSH_ENABLED;
+      serviceRpc.push_maintenance = () => ({ data: { outbox: 0, audit: 12, devices: 0, events: 3 } });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.pushRetention).toEqual({ outbox: 0, audit: 12, devices: 0, events: 3 });
+      expect(calls.filter((c) => c.fn === "push_maintenance" && c.client === "service")).toHaveLength(1);
+      expect(calls.findIndex((c) => c.fn === "push_maintenance")).toBeGreaterThan(calls.findIndex((c) => c.fn === "recover_booking_confirmation"));
+      expect(reported.filter(([k]) => k === "pushRetentionFailed")).toEqual([]);
+    });
+    it("0124 retention: before 0124 (missing function) nothing is added or reported; a failure is reported and never fails the run", async () => {
+      process.env.CRON_SECRET = SECRET;
+      let body = await (await retry.GET(req(`Bearer ${SECRET}`))).json();
+      expect(body.pushRetention).toBeUndefined();
+      expect(reported.filter(([k]) => k === "pushRetentionFailed")).toEqual([]);
+      serviceRpc.push_maintenance = () => ({ error: { code: "55P03", message: "lock" } });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      body = await res.json();
+      expect(body.pushRetention).toBe("failed");
+      expect(reported.filter(([k]) => k === "pushRetentionFailed")).toEqual([["pushRetentionFailed", "push", { code: "error" }]]);
+    });
+    it("0123: recovery runs even when notice delivery failed, and its failure never fails the run", async () => {
+      process.env.CRON_SECRET = SECRET;
+      serviceRpc.deliver_pending_notices = () => ({ error: { code: "57014", message: "x" } });
+      serviceRpc.recover_booking_confirmation = () => ({ error: { code: "57014", message: "Jana Probe" } });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.confirmations).toBe("failed");
+      expect(reported).toEqual([["noticeRetryFailed", "booking", { code: "57014" }], ["confirmationRecoveryFailed", "booking", { code: "57014" }]]);
+    });
+    it("0123: a confirmation still owed after the run is reported; the run still answers 200", async () => {
+      process.env.CRON_SECRET = SECRET;
+      serviceRpc.deliver_pending_notices = () => ({ data: [RUN] });
+      serviceRpc.recover_booking_confirmation = () => ({ data: null });
+      serviceRpc.booking_confirmation_health = () => ({ data: [{ recovered_24h: 0, queued_pending: 0, owed_now: 1 }] });
+      serviceRpc.note_missed_confirmations = () => ({ data: 0 });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      expect((await res.json()).confirmations).toEqual({ recovered: 0, owed: 1, missed: 0 });
+      expect(reported).toEqual([["confirmationsOwed", "booking", { code: "owed" }]]);
+    });
+    it("0123: with the ledger table present, a missing recovery function is a fault", async () => {
+      process.env.CRON_SECRET = SECRET;
+      serviceRpc.deliver_pending_notices = () => ({ data: [RUN] });
+      ledgerTable = "present";
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect((await res.json()).confirmations).toBe("failed");
+      expect(reported).toEqual([["confirmationRecoveryFailed", "booking", { code: "function_missing" }]]);
+    });
+    it("before 0123: no `confirmations` key, no report", async () => {
+      process.env.CRON_SECRET = SECRET;
+      serviceRpc.deliver_pending_notices = () => ({ data: [RUN] });
+      const body = await (await retry.GET(req(`Bearer ${SECRET}`))).json();
+      expect("confirmations" in body).toBe(false);
+      expect(reported).toEqual([]);
     });
   });
   it("a failing run records no heartbeat (so the app's one-step closing pauses)", async () => {

@@ -4,12 +4,12 @@
 //
 //   PSQL="sudo -u postgres psql" bash supabase/tests/run.sh
 //   PSQL="sudo -u postgres psql" bash supabase/tests/api/start.sh
-//   sudo -u postgres env PG_MODULE=/tmp/pgdeps/node_modules node --experimental-strip-types --no-warnings \
+//   sudo -u postgres env PG_MODULE=/tmp/pgdeps/node_modules node --experimental-transform-types --no-warnings \
 //     --import ./supabase/tests/api/register.mjs supabase/tests/api/journey.mjs
 //   bash supabase/tests/api/stop.sh
 import { createRequire } from "node:module";
 import { randomUUID } from "node:crypto";
-import { API_URL, API_DB, asAnon, asService, asUser } from "./lib.mjs";
+import { API_URL, API_DB, asAnon, asService, asUser, jwt } from "./lib.mjs";
 import { newAttempt, reserve, findByToken } from "../../../mobile/lib/reserve.ts";
 import { reserve as webReserve } from "../../../src/lib/reserve.ts";
 import { STAFF_BOOKING_COLUMNS, settlement, SETTLEMENT_TEXT } from "../../../src/lib/types.ts";
@@ -25,9 +25,16 @@ const one = async (sql, args = []) => Object.values((await q(sql, args))[0] ?? {
 const fault = (f) => fetch(`${API_URL}/__fault`, { method: "POST", body: JSON.stringify(f) });
 const section = (s) => console.log(`--- ${s}`);
 // F1: a desk's move carries what its screen shows; here the booking's current court and time, read as that desk
+// M1 (0125/0126): the desk reads a booking through desk_booking, never the bookings table
 const seenNow = async (client, id) => {
-  const { data } = await client.from("bookings").select("court_id, start_at, end_at").eq("id", id).maybeSingle();
-  return { p_seen_court: data?.court_id ?? null, p_seen_start: data?.start_at ?? null, p_seen_end: data?.end_at ?? null };
+  const { data } = await client.rpc("desk_booking", { p_booking: id });
+  const b = Array.isArray(data) ? data[0] : data;
+  return { p_seen_court: b?.court_id ?? null, p_seen_start: b?.start_at ?? null, p_seen_end: b?.end_at ?? null };
+};
+/** The desk's day as the switched website reads it (src/app/staff/[slug]/DayCalendar.tsx: desk_bookings). */
+const deskDay = async (client, day) => {
+  const { data, error } = await client.rpc("desk_bookings", { p_club: CLUB, p_from: iso(await at(day, "00:00")), p_to: iso(await at(day + 1, "00:00")) });
+  return { data: error ? null : (data ?? []).filter((b) => b.court_id !== null), error };
 };
 
 // ------------------------------------------------------------------ fixtures (a published desk club, players, staff)
@@ -67,9 +74,7 @@ const occupancy = async (client, day = 4) => {
 };
 const busyAt = (occ, court, startIso) => occ.some((o) => o.court_id === court && new Date(o.start_at) <= new Date(startIso) && new Date(o.end_at) > new Date(startIso));
 const staffDay = async (client, day = 4) => {                          // website staff calendar (DayCalendar's own query, contacts, payments)
-  const { data, error } = await client.from("bookings").select(STAFF_BOOKING_COLUMNS).eq("club_id", CLUB)
-    .or(`status.eq.confirmed,and(status.eq.pending,hold_expires_at.gt.${new Date().toISOString()})`).not("court_id", "is", null)
-    .lt("start_at", iso(await at(day + 1, "00:00"))).gt("end_at", iso(await at(day, "00:00"))).order("start_at");
+  const { data, error } = await deskDay(client, day);   // M1: desk_bookings (confirmed, and live holds), as the website
   if (error) return { error, rows: [] };
   const { data: contacts } = await client.rpc("club_booking_contacts", { p_club: CLUB, p_bookings: data.map((b) => b.id) });
   const by = new Map((contacts ?? []).map((c) => [c.booking_id, c]));
@@ -208,7 +213,8 @@ const moneyWithoutBooking = () => one(`select count(*)::int from payments p join
   asApp(p1);
   const unk = newAttempt({ mode: "simulated", clubId: CLUB, courtId: COURT, start: new Date(s), end: new Date(e) });
   const u = await reserve(unk);
-  const look = await findByToken(unk.token);
+  // the app's recovery read now carries the account it is for (mobile/lib/reserve.ts findByToken(token, auth), review of #197)
+  const look = await findByToken(unk.token, { userId: P1, token: jwt({ sub: P1, role: "authenticated", amr: [{ method: "otp", timestamp: Math.floor(Date.now() / 1000) }], session_id: randomUUID() }) });
   const n2 = Number(await one("select count(*) from bookings where client_token = $1", [unk.token]));
   rep("B13 no answer at all: the app says 'uncertain' (never 'failed'), then finds the one booking by its token", u.kind === "uncertain" && look.kind === "found" && n2 === 1, { u: u.kind, look, n2 });
   await fault({ match: "rpc/book_at_desk", mode: "no_connection", count: 1 });
@@ -277,7 +283,7 @@ section("2B-fee court at the desk, CourtBook fee online (fee_online): grants, RL
   await q("update payments set provider = 'whish' where id = $1", [pr2.id]);   // real money, so it can be refunded
   const a2 = (await p2.rpc("start_payment_attempt", { p_payment: pr2.id, p_request: newKey() })).data?.[0]?.attempt_id;
   await service.rpc("record_attempt_result", { p_attempt: a2, p_result: "succeeded", p_provider_ref: "W-journey-1", p_amount: 1, p_currency: "USD" });
-  const cc = await staff.rpc("cancel_booking", { p_booking: h2.value.bookingId, p_club_caused: true });
+  const cc = await staff.rpc("club_cancel_booking", { p_booking: h2.value.bookingId, p_club_caused: true });
   const charge2 = await one("select id from fee_charges where attempt_id = $1", [a2]);
   const staffMark = await staff.rpc("mark_refunded", { p_payment: pr2.id });
   const staffDone = await staff.rpc("complete_fee_refund", { p_charge: charge2, p_amount: 1, p_method: "provider_portal", p_reference: "WR-journey" });
@@ -360,15 +366,13 @@ const D3 = await DAY(6), S = (hhmm) => at(6, hhmm);
   rep("C8 ...the old time is free again for players, the new one is taken", await offered(anon, D3, COURT, iso(w.s)) && !(await offered(anon, D3, COURT2, iso(to))));
   const xq = await otherStaff.rpc("quote_move", { p_booking: w.id, p_court: COURT2, p_start: iso(to), p_end: iso(toEnd) });
   rep("C9 another club's desk can neither see the price nor move it", /forbidden/.test(xq.error?.message ?? ""));
-  const cancel = await staff.rpc("cancel_booking", { p_booking: w.id });
+  const cancel = await staff.rpc("club_cancel_booking", { p_booking: w.id });
   rep("C10 the desk cancels: cancelled, gone from the calendar, free for players", !cancel.error && (await row(w.id)).status === "cancelled" && !(await staffDayFor(6)).some((x) => x.id === w.id) && await offered(anon, D3, COURT2, iso(to)));
   rep("C11 no staff booking anywhere carries a CourtBook fee or payment (whole database)",
     Number(await one("select count(*) from bookings b where b.source = 'staff' and (b.fee_usd <> 0 or exists (select 1 from payments p where p.booking_id = b.id))")) === 0);
 }
 async function staffDayFor(d) {
-  const { data } = await staff.from("bookings").select(STAFF_BOOKING_COLUMNS).eq("club_id", CLUB)
-    .or(`status.eq.confirmed,and(status.eq.pending,hold_expires_at.gt.${new Date().toISOString()})`).not("court_id", "is", null)
-    .lt("start_at", iso(await at(d + 1, "00:00"))).gt("end_at", iso(await at(d, "00:00")));
+  const { data } = await deskDay(staff, d);
   return data ?? [];
 }
 

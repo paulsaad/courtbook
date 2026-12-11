@@ -89,11 +89,11 @@ insert into t values
   ('O13 the admin publishes the ready club', pg_temp.r(pg_temp.u(1), format($$update clubs set active = true where id = %L$$, pg_temp.x())) = 'ok', '');
 insert into t values
   ('O14 the club is now discoverable', pg_temp.r(null, $$select count(*)::text from club_discovery() where slug = 'm8-new-club'$$) = '1', ''),
-  ('O14 a player books it; the price comes from its rules', pg_temp.r(pg_temp.u(4), format($$select book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
+  ('O14 a player books it; the price comes from its rules', pg_temp.r(pg_temp.u(4), format($$select t_book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
        (select id from courts where name = 'M8 Padel 1'), pg_temp.at(5, 2), pg_temp.at(5, 2) + interval '60 min')) not like 'ERR%', '');
 insert into t values
   ('O14 ...booked at a configured price', (select price_usd in (30, 40) from bookings where player_id = pg_temp.u(4) and club_id = pg_temp.x()), ''),
-  ('O15 booking safety unchanged: the same slot cannot be booked twice', pg_temp.r(pg_temp.u(1), format($$select book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
+  ('O15 booking safety unchanged: the same slot cannot be booked twice', pg_temp.r(pg_temp.u(1), format($$select t_book_at_desk(%L, %L, %L, gen_random_uuid())::text$$,
        (select id from courts where name = 'M8 Padel 1'), pg_temp.at(5, 2), pg_temp.at(5, 2) + interval '60 min')) like 'ERR%', '');
 -- 6. after publishing: hiding is always possible; republishing needs the checks again
 -- 0092: a court with an upcoming booking cannot be deactivated (its bookings would vanish from the desk's calendar)

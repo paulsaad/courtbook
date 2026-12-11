@@ -227,3 +227,31 @@ describe("#196 review: diagnostics reach Sentry only through the fixed messages"
     expect(scrubEvent({ message: "Payment status: awaiting payment after a succeeded attempt" }).message).toBe("Payment status: awaiting payment after a succeeded attempt");
   });
 });
+
+// WS49 (11 Dec): 0.9.0 club data never leaves the phone in an error report: guest name and phone, a staff note,
+// an amount, a booking id in a desk route, a payment request id, and the shapes of the new desk functions.
+describe("0.9.0 club workspace data in error reports", () => {
+  const guest = "Nadine Haddad", phone = "+961 71 555 012", note = "Pays cash next week, key under the mat";
+  const booking = "8c1f2e3d-4b5a-4c6d-9e8f-0a1b2c3d4e5f", req = "11111111-2222-4333-8444-555555555555";
+  const all = (v: unknown) => JSON.stringify(v);
+  it("messages, exception values, breadcrumbs and routes keep none of it", () => {
+    const e = scrubEvent({
+      message: `Walk-in for ${guest} ${phone} failed`,
+      exception: { values: [{ type: "Error", value: `note "${note}" too long for booking ${booking}` }] },
+      request: { url: `matchslot-staging://desk/booking/${booking}?note=${encodeURIComponent(note)}` },
+      extra: { guest, phone, note, amount: "350000 LBP", request_id: req },
+      breadcrumbs: [
+        { category: "navigation", data: { from: `/desk/booking/${booking}`, to: `/desk/money?guest=${encodeURIComponent(guest)}` } },
+        { category: "fetch", type: "http", data: { method: "POST", url: `https://x.supabase.co/rest/v1/rpc/add_booking_note?id=${booking}`, status_code: 400, body: note } },
+        { category: "console", message: `collect 350000 for ${guest}` },
+      ],
+    } as unknown as ErrorEvent);
+    const out = all(e);
+    for (const secret of [guest, "Nadine", "Haddad", phone, "555 012", note, "key under the mat", booking, req, "350000"]) expect(out).not.toContain(secret);
+    expect(out).toContain("add_booking_note");   // the function name survives (allowlisted), its arguments do not
+  });
+  it("a desk route keeps only known segments", () => {
+    expect(safeUrl(`/desk/booking/${booking}`)).not.toContain(booking);
+    expect(safeUrl("/desk/staff-close")).toBe("/desk/staff-close");
+  });
+});

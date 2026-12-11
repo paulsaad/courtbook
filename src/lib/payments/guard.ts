@@ -1,6 +1,7 @@
 import "server-only";
 import { PaymentStartRefused, type AttemptStatus, type PaymentProvider, type ProviderCharge, type StartAttemptInput, type StartAttemptResult } from "./provider";
-import { isSafeRedirect, isUuid } from "./urls";
+import { isOwnHttpsUrl, isUuid } from "./urls";
+import { isAllowedPaymentPage } from "../paymentPage";
 
 /**
  * M12.3: the provider-independent contract every payment provider is held to, whatever its API looks like.
@@ -87,8 +88,9 @@ export function checkStart(r: unknown, simulated: boolean, pageHosts: readonly s
     return { kind: "immediate", evidence: x.evidence };
   }
   if (x?.kind !== "redirect") throw new ProviderAnswerInvalid("start_kind");
-  if (typeof x.url !== "string" || x.url.length > 2048 || !isSafeRedirect(x.url)) throw new ProviderAnswerInvalid("start_url");
-  if (pageHosts.length && !pageHosts.includes(new URL(x.url).hostname.toLowerCase())) throw new ProviderAnswerInvalid("start_host");
+  // A2 (8 Dec): exact authorised host, https, plain form, no credentials, default port; NO host configured = no page.
+  // Refused here = an invalid answer = the outcome is unknown: the attempt stays unresolved and is settled by asking.
+  if (typeof x.url !== "string" || !isAllowedPaymentPage(x.url, pageHosts)) throw new ProviderAnswerInvalid("start_url");
   if (typeof x.session !== "string" || !REF.test(x.session)) throw new ProviderAnswerInvalid("start_session");
   return { kind: "redirect", url: x.url, session: x.session };
 }
@@ -98,8 +100,8 @@ export function checkStartInput(i: StartAttemptInput): void {
   if (!isUuid(i.attemptId)) throw new PaymentStartRefused("bad_reference");
   if (!validAmount(i.amountUsd)) throw new PaymentStartRefused("bad_amount");
   if (i.currency !== "USD") throw new PaymentStartRefused("bad_currency");
-  if (!isSafeRedirect(i.returnUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(i.returnUrl)) throw new PaymentStartRefused("bad_return_url");
-  if (!isSafeRedirect(i.callbackUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(i.callbackUrl)) throw new PaymentStartRefused("bad_callback_url");
+  if (!isOwnHttpsUrl(i.returnUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(i.returnUrl)) throw new PaymentStartRefused("bad_return_url");
+  if (!isOwnHttpsUrl(i.callbackUrl) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(i.callbackUrl)) throw new PaymentStartRefused("bad_callback_url");
 }
 
 /** Resolves with the promise, or rejects after ms (the provider call itself is left to finish; its answer is ignored). */

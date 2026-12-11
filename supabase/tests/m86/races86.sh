@@ -77,7 +77,7 @@ rep "RC1: exactly one record; the second close got it back (new=false)" \
 
 echo "== RC2 the person's booking is being written when they close"
 setup
-race "$P" "select hold_slot((select id from clubs where slug = 'batroun'), '$C3', $(at 7 2), $(at 7 2) + interval '60 min', gen_random_uuid())" "$P" "select close_my_account('app')"
+race "$P" "select t_hold_slot((select id from clubs where slug = 'batroun'), '$C3', $(at 7 2), $(at 7 2) + interval '60 min', gen_random_uuid())" "$P" "select close_my_account('app')"
 rep "RC2: no deadlock; the booking was written first, then the close (it waited)" \
     "$(nodead && [ "$(cat $W/a.rc)$(cat $W/b.rc)" = 00 ] && [ "$(q "select count(*) from bookings where player_id = '$P' and status = 'pending'")" = 1 ] && echo true)" "$(tail -1 $W/a.out) / $(tail -1 $W/b.out)"
 svc "$DATA" >/dev/null
@@ -86,12 +86,12 @@ rep "RC2: the in-flight hold was cancelled with the rest (3 cancelled)" "$([ "$(
 
 echo "== RC3 the close is being written when the person tries to book"
 setup
-race "$P" "select close_my_account('app')" "$P" "select hold_slot((select id from clubs where slug = 'batroun'), '$C3', $(at 7 4), $(at 7 4) + interval '60 min', gen_random_uuid())"
+race "$P" "select close_my_account('app')" "$P" "select t_hold_slot((select id from clubs where slug = 'batroun'), '$C3', $(at 7 4), $(at 7 4) + interval '60 min', gen_random_uuid())"
 got=$(if [ "$(cat $W/b.rc)" = 0 ]; then echo "booking slipped in (statement began before the close committed)"; else grep -o "account_closed\|account_deletion_requested" $W/b.out | head -1; fi)
 echo "      (B: $got)"
 rep "RC3: no deadlock; the close succeeded" "$(nodead && [ "$(cat $W/a.rc)" = 0 ] && echo true)" "$(tail -1 $W/a.out)"
 rep "RC3: a booking attempted after the close is refused once the close is visible" \
-    "$([ "$(svc "select 1")" = 1 ] && $PSQL -X -q -At -d $DB -c "begin; $(who "$P") select hold_slot((select id from clubs where slug = 'batroun'), '$C3', $(at 8 4), $(at 8 4) + interval '60 min', gen_random_uuid()); commit;" 2>&1 | grep -q account_closed && echo true)" "not refused"
+    "$([ "$(svc "select 1")" = 1 ] && $PSQL -X -q -At -d $DB -c "begin; $(who "$P") select t_hold_slot((select id from clubs where slug = 'batroun'), '$C3', $(at 8 4), $(at 8 4) + interval '60 min', gen_random_uuid()); commit;" 2>&1 | grep -q account_closed && echo true)" "not refused"
 svc "$DATA" >/dev/null
 clean_after_data RC3
 

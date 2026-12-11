@@ -26,7 +26,7 @@ create function pg_temp.other() returns uuid language sql as $$ select id from c
 
 -- (own courts, so the shared test database's other bookings never collide)
 -- Rana books zz F3 A, day+5 18:00 and cancels it; Maya's walk-in at 10:00 is cancelled by Maya; one booking at the other club, cancelled
-select pg_temp.keep('rana', pg_temp.r(pg_temp.u(1), format('select booking_id::text from book_at_desk(%L,%L,%L,%L)', pg_temp.c('zz F3 A'), pg_temp.at(5,'18:00'), pg_temp.at(5,'19:00'), gen_random_uuid())));
+select pg_temp.keep('rana', pg_temp.r(pg_temp.u(1), format('select booking_id::text from t_book_at_desk(%L,%L,%L,%L)', pg_temp.c('zz F3 A'), pg_temp.at(5,'18:00'), pg_temp.at(5,'19:00'), gen_random_uuid())));
 select pg_temp.keep('rana_c', pg_temp.r(pg_temp.u(1), format('select cancel_booking(%L)::text', pg_temp.got('rana'))));
 select pg_temp.keep('walk', pg_temp.r(pg_temp.u(2), format('select staff_book(%L,%L,%L,%L,''Sami Walk In'',''+961 3 111 111'')::text', pg_temp.club(), pg_temp.c('zz F3 B'), pg_temp.at(5,'10:00'), pg_temp.at(5,'11:00'))));
 select pg_temp.keep('walk_c', pg_temp.r(pg_temp.u(2), format('select cancel_booking(%L)::text', pg_temp.got('walk'))));

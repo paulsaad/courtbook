@@ -100,7 +100,7 @@ rep "RD3: the moved booking was cancelled at its new place" \
 echo "== RD4 the person's own hold is being written (request not yet open) while the deletion runs"
 setup
 q "update account_deletions set status = 'cancelled', cancelled_at = now() where subject_id = '$P'" >/dev/null
-race "$P" "select hold_slot((select id from clubs where slug = 'batroun'), '$C1', $(at 7 2), $(at 7 2) + interval '60 min', gen_random_uuid())" \
+race "$P" "select t_hold_slot((select id from clubs where slug = 'batroun'), '$C1', $(at 7 2), $(at 7 2) + interval '60 min', gen_random_uuid())" \
      "$A" "select admin_record_deletion_request('$P'); $DEL"
 common RD4
 rep "RD4: the new hold was cancelled with the rest (3 cancelled)" \
@@ -119,7 +119,7 @@ rep "RD5: their own cancellation stands with the normal refund; the deletion can
 echo "== RD6 the person's hold on a court none of their bookings use (outside the deletion's court locks) is being written"
 setup
 q "update account_deletions set status = 'cancelled', cancelled_at = now() where subject_id = '$P'" >/dev/null
-race "$P" "select hold_slot((select id from clubs where slug = 'batroun'), '$C3', $(at 7 4), $(at 7 4) + interval '60 min', gen_random_uuid())" \
+race "$P" "select t_hold_slot((select id from clubs where slug = 'batroun'), '$C3', $(at 7 4), $(at 7 4) + interval '60 min', gen_random_uuid())" \
      "$A" "select admin_record_deletion_request('$P'); $DEL"
 common RD6
 rep "RD6: the new hold was cancelled with the rest (3 cancelled), its payment expired, nothing pending" \

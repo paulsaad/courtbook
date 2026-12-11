@@ -97,6 +97,8 @@ export default function PrivacyPage() {
             report itself. Such a report also carries a random identifier for this installation of the app (not linked
             to your account), the phone’s language and time zone, technical state such as memory, storage and battery,
             and the system’s own error message, which our filtering does not reach.</li>
+          <li>When the app checks for an update, Expo (the service that delivers app updates) receives a random
+            identifier for this installation of the app. We never receive it, and it is not linked to your account.</li>
           <li>Our hosting and database providers keep ordinary server records, including network (IP) addresses, for
             security and to fix problems.</li>
         </ul>

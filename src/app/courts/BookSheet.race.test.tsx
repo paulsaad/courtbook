@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { quotedAnswer, testQuote } from "@/test/quote";
 
 type Res = { data: unknown; error: unknown };
 const nav = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
@@ -18,7 +19,8 @@ vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({
     auth: { getUser: async () => ({ data: { user: { id: "u1" } } }) },
     rpc: async (fn: string, args: Record<string, unknown>) => {
-      if (fn === "book_at_desk" || fn === "hold_slot") { booked.push({ fn, ...args }); return bookAnswer(); }
+      if (fn === "booking_quote") return { data: testQuote(args, "at_desk"), error: null };
+      if (fn === "reserve_quoted") { booked.push({ fn, ...args }); return quotedAnswer(bookAnswer(), args); }
       return { data: 20, error: null };
     },
     from: (t: string) => {
@@ -72,7 +74,8 @@ describe("Courts sheet Reserve while the details are read (review of #73)", () =
     expect(booked).toEqual([]);
     await release();
     await waitFor(() => expect(booked).toHaveLength(1));
-    expect(booked[0]).toMatchObject({ fn: "book_at_desk", p_court: "k1", p_start: AT, p_end: "2026-12-01T09:00:00.000Z" });
+    expect(booked[0]).toMatchObject({ fn: "reserve_quoted", p_court: "k1", p_start: AT, p_end: "2026-12-01T09:00:00.000Z",
+      p_quote: { payment_mode: "at_desk", court_id: "k1", start_at: AT, end_at: "2026-12-01T09:00:00.000Z", total: 20 } });
   });
 
   it("the player picks another court while the details load: nothing is booked, the new court can be reserved", async () => {
