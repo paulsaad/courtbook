@@ -1,6 +1,6 @@
 {
   "_about": "What this native release needs from the backend, and what is known to block it. Changed by PR only. The release doctor and the release manifest read this file; nothing here is a secret.",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "forbiddenBuildEnv": [
     "EXPO_PUBLIC_PUSH",
     "EXPO_PUBLIC_FEE_PAYMENTS",
@@ -197,5 +197,10 @@
         "what": "server-side push sending is not activated (Main's push worker, staging: after release A); no push can be delivered until then"
       }
     ]
-  }
+  },
+  "supersedes": [
+    "0.7.0",
+    "0.8.0"
+  ],
+  "_supersedes": "Versions of installed, earlier releases. An update never carries one of them (config/releaseRuntime.js): 0.9.0 reaches 0.8.0 installs only as a new binary."
 }

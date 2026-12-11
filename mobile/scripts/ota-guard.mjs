@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { checkBuildEnv, BuildGuardError, forbiddenFromRequirements } = require("../config/buildGuard.js");
+const { checkReleaseRuntime, RuntimeError } = require("../config/releaseRuntime.js");
 
 const [app, envFile, namesFile] = process.argv.slice(2);
 const refuse = (m) => { console.log(`::error::${m} Nothing was published.`); process.exit(1); };
@@ -35,4 +36,14 @@ try {
   if (e instanceof BuildGuardError) refuse(`The update would be refused as a build: ${e.message}`);
   throw e;
 }
-console.log(`OTA guard: the ${app} update's environment passes the build guard (profile ${PROFILE[app]}).`);
+// the runtime this update will carry, and the release it belongs to (pilot review item 3)
+let rt;
+try {
+  const appJson = JSON.parse(readFileSync(new URL("../app.json", import.meta.url), "utf8"));
+  const req = JSON.parse(readFileSync(new URL("../release/requirements.json", import.meta.url), "utf8"));
+  rt = checkReleaseRuntime(appJson, req);
+} catch (e) {
+  if (e instanceof RuntimeError) refuse(`Runtime: ${e.message}`);
+  refuse("app.json or release/requirements.json could not be read.");
+}
+console.log(`OTA guard: the ${app} update's environment passes the build guard (profile ${PROFILE[app]}); runtime ${rt.runtime}.`);

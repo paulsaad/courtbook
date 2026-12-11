@@ -165,7 +165,7 @@ describe("app.config.ts with the guard (distributed EAS builds)", () => {
   it("a correct iOS staging build resolves to the staging app", () => {
     Object.assign(process.env, ios);
     const c = load();
-    expect([c.ios.bundleIdentifier, c.android.package, c.version, c.runtimeVersion]).toEqual([IDS.staging, IDS.staging, "0.8.0", { policy: "appVersion" }]);
+    expect([c.ios.bundleIdentifier, c.android.package, c.version, c.runtimeVersion]).toEqual([IDS.staging, IDS.staging, require("../release/requirements.json").version, { policy: "appVersion" }]);
   });
   it.each([
     ["push on", { EXPO_PUBLIC_PUSH: "1" }, /EXPO_PUBLIC_PUSH/],
