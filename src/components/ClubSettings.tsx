@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import ClubReadiness, { type ReadinessRow } from "./ClubReadiness";
+import ClubOnboarding, { type OnboardingRow } from "./ClubOnboarding";
 import ClubPhotos from "@/components/ClubPhotos";
 import ClubVenue, { type VenueRow } from "@/components/ClubVenue";
 import type { ClubMedia } from "@/lib/media";
@@ -35,7 +36,7 @@ const primary = "rounded-xl bg-action px-4 py-2.5 font-medium text-white disable
 const hhmm = (t: string) => t.slice(0, 5);
 const section = "flex flex-col gap-3 rounded-2xl border border-grid bg-white p-4";
 
-export default function ClubSettings({ club, courts, rules, staff, coaches, isAdmin, backHref, areas, sports, town, media, readiness }: { club: ClubRow; courts: CourtRow[]; rules: RuleRow[]; staff: StaffRow[]; coaches: CoachReq[]; isAdmin: boolean; backHref: string; areas: Governorate[]; sports: Sport[]; town: TownWithArea | null; media: ClubMedia[]; readiness?: ReadinessRow[] | null }) {
+export default function ClubSettings({ club, courts, rules, staff, coaches, isAdmin, backHref, areas, sports, town, media, readiness, onboarding }: { club: ClubRow; courts: CourtRow[]; rules: RuleRow[]; staff: StaffRow[]; coaches: CoachReq[]; isAdmin: boolean; backHref: string; areas: Governorate[]; sports: Sport[]; town: TownWithArea | null; media: ClubMedia[]; readiness?: ReadinessRow[] | null; onboarding?: OnboardingRow[] | null }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   // UI-1 (27 Nov): a refusal (e.g. deactivating a court with upcoming bookings) is shown in the box under the club
@@ -73,12 +74,13 @@ export default function ClubSettings({ club, courts, rules, staff, coaches, isAd
       <h1 className="text-2xl font-semibold tracking-tight">{club.name}</h1>
       {error && <p ref={errorBox} role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-danger">{error}</p>}
 
-      {readiness && <ClubReadiness clubId={club.id} active={club.active} rows={readiness} isAdmin={isAdmin} />}
-      {isAdmin && <AdminBasics club={club} busy={busy} run={run} hasChecklist={!!readiness} />}
+      {onboarding ? <ClubOnboarding clubId={club.id} rows={onboarding} isAdmin={isAdmin} />
+        : readiness && <ClubReadiness clubId={club.id} active={club.active} rows={readiness} isAdmin={isAdmin} />}
+      {isAdmin && <AdminBasics club={club} busy={busy} run={run} hasChecklist={!!readiness || !!onboarding} />}
       <ClubPhotos clubId={club.id} initial={media} />
       <ClubVenue club={club as unknown as VenueRow} />
       <Location f={f} setF={setF} areas={areas} town={town} busy={busy} save={save} />
-      {readiness && <Contact club={club} busy={busy} run={run} />}
+      {(readiness || onboarding) && <Contact club={club} busy={busy} run={run} />}
       <Hours f={f} setF={setF} busy={busy} save={save} />
       <Courts clubId={club.id} courts={courts} sports={sports} busy={busy} run={run} />
       <Prices clubId={club.id} courts={courts} rules={rules} busy={busy} run={run} open={f.open} close={f.close} />

@@ -1,3 +1,4 @@
+import { STATE_LABEL } from "@/lib/club/onboarding";
 import Link from "next/link";
 import PortalShell, { Card, Empty, Problem } from "@/components/club/PortalShell";
 import { can, portalContext } from "@/lib/club/portal";
@@ -22,6 +23,11 @@ export default async function SetupPage({ params }: { params: Promise<{ slug: st
     supabase.from("sports").select("code, name_en"),
     supabase.rpc("club_setup_preview", { p_club: club.club_id, p_days: 3 }),
   ]);
+  // WS5 (0153): MatchSlot's onboarding state and the first-owner item; absent before 0153 (the page works without them)
+  const onbRes = await supabase.rpc("club_onboarding_status", { p_club: club.club_id });
+  const onb = (onbRes.error ? [] : onbRes.data ?? []) as { state: string; item: string; required: boolean; ok: boolean; detail: string | null }[];
+  const onbState = onb[0]?.state ?? null;
+  const owner = onb.find((x) => x.item === "owner" && x.required);
   if (clubRes.error || courtsRes.error) return <PortalShell club={club} clubs={clubs} active="setup" title="Courts, hours & prices"><Problem what="the set-up" /></PortalShell>;
   const c = clubRes.data as { open_time: string; close_time: string; slot_minutes: number; min_booking_minutes: number; max_booking_minutes: number; booking_window_days: number; cancel_cutoff_hours: number; payment_mode: string; active: boolean; timezone: string };
   const courts = (courtsRes.data ?? []) as { id: string; name: string; sport: string; surface: string | null; active: boolean }[];
@@ -43,7 +49,8 @@ export default async function SetupPage({ params }: { params: Promise<{ slug: st
     { n: 5, title: "Prices for every opening hour", ...both("prices", "prices_unambiguous"), href: settings("prices"), action: "Edit prices" },
     { n: 6, title: "Desk team", ...both("staff"), href: `/staff/${slug}/team`, action: "Open team" },
     { n: 7, title: "Payment at the club", ...both("payment"), href: null, action: "" },
-    { n: 8, title: "What players will be offered", ok: pvProblem ? false : bookable.length > 0,
+    ...(owner ? [{ n: 8, title: "First owner (assigned by MatchSlot)", ok: owner.ok, detail: owner.detail ?? "assigned", href: null, action: "" }] : []),
+    { n: owner ? 9 : 8, title: "What players will be offered", ok: pvProblem ? false : bookable.length > 0,
       detail: pvProblem ? `not bookable yet: ${pvProblem === "no_price_rule" ? "a start time has no price" : pvProblem}` : bookable.length ? `${bookable.reduce((a, p) => a + p.free_starts, 0)} free start times in the next 3 days` : "no free start time in the next 3 days", href: null, action: "" },
   ];
   const done = steps.filter((x) => x.ok).length;
@@ -55,7 +62,7 @@ export default async function SetupPage({ params }: { params: Promise<{ slug: st
       actions={<Link href={`/staff/${slug}/settings`} className="inline-flex min-h-11 items-center rounded-xl bg-turf px-4 text-sm font-semibold text-white">Edit settings</Link>}>
       <div className="space-y-5">
         <Card title={`Getting ready to take bookings: ${done} of ${steps.length} done`}
-          aside={<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${c.active ? "bg-turf text-white" : allDone ? "bg-turf-soft text-turf" : "bg-sand/20 text-sand-deep"}`}>{c.active ? "Published" : allDone ? "Ready for MatchSlot's review" : "Not published"}</span>}>
+          aside={<span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${c.active ? "bg-turf text-white" : allDone ? "bg-turf-soft text-turf" : "bg-sand/20 text-sand-deep"}`}>{onbState ? (STATE_LABEL[onbState] ?? onbState) : c.active ? "Published" : allDone ? "Ready for MatchSlot's review" : "Not published"}</span>}>
           <div className="mb-3 h-2 overflow-hidden rounded-full bg-grid" aria-hidden><div className="h-full bg-turf" style={{ width: `${Math.round((done / steps.length) * 100)}%` }} /></div>
           {ready.length === 0 && <p className="mb-2 text-sm text-muted">The checklist could not be read; the steps below may be incomplete.</p>}
           <ol className="divide-y divide-grid" aria-label="Set-up steps">
