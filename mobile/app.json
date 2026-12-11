@@ -189,7 +189,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "MatchSlot uses your approximate location only while you use the app, to show the nearest clubs. Your location stays on your phone.",
+          "locationWhenInUsePermission": "MatchSlot uses your approximate location only while you use the app, to show the nearest clubs and centre the map near you. Your position is not stored or sent to MatchSlot; the map service loads the area shown.",
           "isIosBackgroundLocationEnabled": false,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false,
