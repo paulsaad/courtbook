@@ -38,6 +38,8 @@ delete from auth.users where id in $USERS;
 SQL
   } | psql "$DB" -v ON_ERROR_STOP=1 -q >/dev/null || echo "  (clean-up reported an error; Z1 below checks what is left)"
 }
+tc_require_doors                  # D0: before any write
+FUNCS_BEFORE=$(tc_functions)
 cleanup
 UNRELATED_BEFORE=$(tc_unrelated $SLUG "$USERS")
 trap cleanup EXIT
@@ -55,10 +57,10 @@ echo "test courts: zz-smoke-1..3 in the test club (temporary, removed at the end
 
 # the 0.8.0 path: the quote the player is shown, sent back unchanged (prints the reservation's jsonb)
 rq() { echo "reserve_quoted('$1', $2, $3, '$4', booking_quote('$1', $2, $3))"; }
-DOOR=$(q admin "select coalesce((select value from app_settings where key = 'legacy_booking'), '(no setting)')")
-echo "legacy booking doors (app_settings legacy_booking): $DOOR"
+DOOR=$(tc_doors)   # equals the expected state: D0 stopped the run otherwise
+echo "legacy booking doors (app_settings legacy_booking): $DOOR, expected $TC_EXPECT_DOORS"
 echo "--- S0. the legacy booking doors (book_at_desk, hold_slot)"
-if [ "$DOOR" != allowed ]; then
+if [ "$TC_EXPECT_DOORS" = closed ]; then
   $PSQL -q -c "update clubs set payment_mode='at_desk' where id='$CLUB';" >/dev/null
   fails_with $U1 "S0a doors closed: book_at_desk (0.7.x app) answers update_required" "select book_at_desk('$COURT3', $(at 12:00), $(at 13:00), gen_random_uuid());" update_required
   $PSQL -q -c "update clubs set payment_mode='simulated' where id='$CLUB';" >/dev/null
@@ -110,7 +112,7 @@ if [ "$HAS_TOKEN" = "1" ]; then
   check admin "S2c retry returns the same hold, marked as a replay" "select '${H2%%/*}' = '${H1%%/*}' and '$H2' like '%/true';" t
   check admin "S2d one pending booking for that token, payment pending" "select count(*)||'/'||max(b.status::text)||'/'||max(p.status::text) from bookings b join payments p on p.booking_id=b.id where b.player_id='$U1' and b.client_token='$T3';" "1/pending/pending"
   fails_with $U1 "S2e same token, different court: refused" "select $(rq "$COURT" "$(at 18:00)" "$(at 19:00)" "$T3");" token_reused
-  if [ "$DOOR" = allowed ]; then   # the pre-0.8.0 website's hold_slot call: only while the doors are open (S0c after S1)
+  if [ "$TC_EXPECT_DOORS" = open ]; then   # the pre-0.8.0 website's hold_slot call: only while the doors are open (S0c after S1)
     check $U2 "S2f the website's 4-argument call still works (no token)" "select (select count(*) from hold_slot('$CLUB','$COURT', $(at 20:00), $(at 21:00)));" 1
     check $U2 "S2g ...named-argument form too, which replaces that player's earlier hold as before" "select (select count(*) from hold_slot(p_club => '$CLUB', p_court => '$COURT', p_start => $(at 21:00), p_end => $(at 22:00)));" 1
     check admin "S2g2 ...one pending hold for that player (the earlier one expired)" "select count(*) from bookings where player_id='$U2' and status='pending';" 1
@@ -217,6 +219,7 @@ check admin "Z1 clean-up: no test users, no test club, courts, prices, blocks, b
 CHECKS=$((CHECKS+1)); UNRELATED_AFTER=$(tc_unrelated $SLUG "$USERS")
 if [ -n "$UNRELATED_BEFORE" ] && [ "$UNRELATED_BEFORE" = "$UNRELATED_AFTER" ]; then echo "  ok    U1 no other club, court, price rule, block, staff row, booking, payment or account changed"; else echo "  FAIL  U1 rows outside the test's fixtures changed during the run (before $UNRELATED_BEFORE, after $UNRELATED_AFTER); if someone was using staging at the same time, run again when it is quiet"; FAILS=$((FAILS+1)); fi
 echo
+tc_final_checks "$FUNCS_BEFORE"   # F1, D9
 echo "checks: $CHECKS, failures: $FAILS"
 [ "$FAILS" = 0 ] && echo "STAGING SMOKE OK"
 exit $([ "$FAILS" = 0 ] && echo 0 || echo 1)

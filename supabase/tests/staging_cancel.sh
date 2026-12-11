@@ -38,6 +38,8 @@ delete from auth.users where id in $USERS;
 SQL
   } | psql "$DB" -v ON_ERROR_STOP=1 -q >/dev/null || echo "  (clean-up reported an error; Z1 below checks what is left)"
 }
+tc_require_doors                  # D0: before any write
+FUNCS_BEFORE=$(tc_functions)
 cleanup
 UNRELATED_BEFORE=$(tc_unrelated $SLUG "$USERS")
 trap cleanup EXIT
@@ -145,6 +147,7 @@ check admin "Z1 clean-up: no test accounts, no test club, courts, prices, bookin
 CHECKS=$((CHECKS+1)); UNRELATED_AFTER=$(tc_unrelated $SLUG "$USERS")
 if [ -n "$UNRELATED_BEFORE" ] && [ "$UNRELATED_BEFORE" = "$UNRELATED_AFTER" ]; then echo "  ok    U1 no other club, court, price rule, block, staff row, booking, payment or account changed"; else echo "  FAIL  U1 rows outside the test's fixtures changed during the run (before $UNRELATED_BEFORE, after $UNRELATED_AFTER); if someone was using staging at the same time, run again when it is quiet"; FAILS=$((FAILS+1)); fi
 echo
+tc_final_checks "$FUNCS_BEFORE"   # F1, D9
 echo "checks: $CHECKS, failures: $FAILS"
 [ "$FAILS" = 0 ] && echo "STAGING CANCEL OK"
 exit $([ "$FAILS" = 0 ] && echo 0 || echo 1)

@@ -44,7 +44,7 @@ const host = new URL(URL_).host;
 const LOCAL = process.env.LOCAL_REHEARSAL === "1";
 const admin = createClient(URL_, SERVICE, opts);
 const anon = createClient(URL_, ANON, opts);
-if (LOCAL && !(/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) && /\/var\/run\/postgresql|host=localhost|@localhost|@127\.0\.0\.1/.test(DB))) {
+if (LOCAL && !(/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host) && /\/var\/run\/postgresql|host=\/tmp\/clockmatrix\.[A-Za-z0-9]+\/sock&|host=localhost|@localhost|@127\.0\.0\.1/.test(DB))) {
   console.log("LOCAL_REHEARSAL=1 is only for a local API and a local database: refusing"); process.exit(1);
 }
 if (LOCAL) console.log("  (local rehearsal: C1–C6 not run — they check staging credentials; nothing here can reach staging)");
@@ -64,31 +64,51 @@ if (results.some((r) => !r.pass)) process.exit(1);
 }
 
 // ---------------------------------------------------------------- setup
-const CLUB = sql("select id from clubs where slug='batroun'");
-const MODE = sql(`select payment_mode from clubs where id='${CLUB}'`);
-const day = new Date(Date.now() + 3 * 86400e3).toISOString().slice(0, 10);
-const at = (hhmm) => new Date(`${day}T${hhmm}:00+02:00`).toISOString(); // Beirut is UTC+2 in November
-
-// the test's own courts (padel, the club's hours and club-wide prices): existing bookings and calendar blocks are never touched
-const TESTCOURTS = `(select id from courts where club_id = '${CLUB}' and name like 'zz-api-%')`;
+// Review of #430/#431 (11 Dec): this suite runs on its OWN temporary club (supabase/tests/lib/temp_club.sh, the same
+// helper smoke and cancel use since #393): no other club's settings, holds, bookings or payments are read or changed
+// (U1 proves it), and its times are the club's own local times, in a fixed-offset zone where now is near local noon,
+// so nothing depends on Beirut's offset or daylight saving. It modifies no database function (F1 proves it): the
+// overload control that used to be created here is in the local rehearsal only.
+// The expected door state is explicit (EXPECT_DOORS, default closed: S1 is done). A door in any other state stops
+// the run before its first write (D0) and is checked again after clean-up (D9).
+const SLUG = "zz-api-club";
+const MINE = "(select id from auth.users where email like 'api-%@courtbook.test')";
+const LIB = new URL("./lib/temp_club.sh", import.meta.url).pathname;
+const tc = (script) => execFileSync("bash", ["-c", `set -e; PSQL="psql $DB -v ON_ERROR_STOP=1"; q() { psql "$DB" -At -v ON_ERROR_STOP=1 -c "$2"; }; . "$LIB"; ${script}`],
+  { encoding: "utf8", env: { ...process.env, DB, LIB } }).trim();
+const FUNCS = `select md5(coalesce(string_agg(p.oid::regprocedure::text || ':' || md5(p.prosrc) || ':' || coalesce(p.proacl::text, '') || ':' || p.prosecdef::text
+  || ':' || p.provolatile::text || ':' || coalesce(array_to_string(p.proconfig, ','), ''), '|' order by p.oid::regprocedure::text), ''))
+  || '/' || count(*) from pg_proc p where p.pronamespace = 'public'::regnamespace`;
+const EXPECT = (process.env.EXPECT_DOORS ?? "closed").trim();
+const doorNow = () => sql("select coalesce((select value from app_settings where key = 'legacy_booking'), '(no setting)')");
+const doorIs = (d) => (EXPECT === "closed" ? d === "refused" : EXPECT === "open" ? d === "allowed" : false);
+console.log(`--- D. legacy booking doors: expected ${EXPECT}`);
+record("D0", `the legacy doors are ${EXPECT} as expected (checked before any write)`, doorIs(doorNow()), `legacy_booking = ${doorNow()}`);
+if (results.some((r) => !r.pass)) { console.log(`FAILED: ${results.filter((r) => !r.pass).map((r) => r.id).join(", ")}`); console.log("stopping before any write"); process.exit(1); }
+const FUNCS_BEFORE = sql(FUNCS);
 function cleanup() {
-  const mine = "(select id from auth.users where email like 'api-%@courtbook.test')";
-  sql(`drop function if exists public.hold_slot(uuid, uuid, timestamptz, timestamptz);
-       delete from payments where booking_id in (select id from bookings where player_id in ${mine} or created_by in ${mine} or court_id in ${TESTCOURTS});
-       delete from bookings where player_id in ${mine} or created_by in ${mine} or court_id in ${TESTCOURTS};
-       delete from blocks where court_id in ${TESTCOURTS};
-       delete from courts where id in ${TESTCOURTS};
-       delete from club_staff where profile_id in ${mine};
-       delete from auth.users where email like 'api-%@courtbook.test';
-       update clubs set payment_mode='${MODE}' where id='${CLUB}';`);
+  sql(`delete from payments where booking_id in (select id from bookings where player_id in ${MINE} or created_by in ${MINE});
+       delete from bookings where player_id in ${MINE} or created_by in ${MINE};
+       ${tc(`tc_cleanup_sql ${SLUG}`)}
+       delete from club_staff where profile_id in ${MINE};
+       delete from auth.users where email like 'api-%@courtbook.test';`);
 }
 cleanup();
+const UNRELATED_BEFORE = sql(tc(`q() { echo "$2"; }; tc_unrelated ${SLUG} "${MINE}"`));
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { try { cleanup(); } finally { process.exit(130); } });
-sql(`insert into courts (club_id, name, sport, surface, sort) values ('${CLUB}','zz-api-1','padel','test',911), ('${CLUB}','zz-api-2','padel','test',912), ('${CLUB}','zz-api-3','padel','test',913)`);
+const [CLUB, TZ] = tc(`tc_setup ${SLUG} "zz api test club (temporary)" >/dev/null; echo "$TC_CLUB $TC_TZ"`).split(" ");
+console.log(`test club ${SLUG} (temporary): zone ${TZ}, now ${sql(`select to_char(now() at time zone '${TZ}', 'HH24:MI')`)} local`);
+// a fixed local time three days ahead, in the test club's own calendar (its zone has no daylight saving)
+const atCache = new Map();
+const at = (hhmm) => {
+  if (!atCache.has(hhmm)) atCache.set(hhmm, sql(`select to_char(((((now() at time zone '${TZ}')::date + 3) + time '${hhmm}') at time zone '${TZ}') at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS".000Z"')`));
+  return atCache.get(hhmm);
+};
+sql(`insert into courts (club_id, name, sport, surface, sort) values ('${CLUB}','zz-api-1','padel','test',1), ('${CLUB}','zz-api-2','padel','test',2), ('${CLUB}','zz-api-3','padel','test',3)`);
 const COURT = sql(`select id from courts where club_id='${CLUB}' and name='zz-api-1'`);
 const COURT2 = sql(`select id from courts where club_id='${CLUB}' and name='zz-api-2'`);
 const COURT3 = sql(`select id from courts where club_id='${CLUB}' and name='zz-api-3'`);
-console.log("test courts: zz-api-1..3 (temporary, removed at the end)");
+console.log("test courts: zz-api-1..3 in the test club (temporary, removed at the end)");
 
 async function player(n) {
   if (LOCAL) {   // local rehearsal only: no Auth server here; the account row and a token signed with the local API's secret
@@ -116,8 +136,7 @@ try {
 
   const errOf = (r) => r.error ? (r.error.message ?? String(r.error)) : null;
   const rowOf = (r) => (Array.isArray(r.data) ? r.data[0] : r.data);
-  const DOOR = sql("select coalesce((select value from app_settings where key = 'legacy_booking'), '(no setting)')");
-  console.log(`legacy booking doors (app_settings legacy_booking): ${DOOR}${DOOR === "allowed" ? " — open (before S1)" : " — closed (after S1)"}`);
+  const DOOR = doorNow();   // equals EXPECT: D0 stopped the run otherwise
   // reserve_quoted books only what booking_quote can quote: a published club a player can see. The demo club is hidden
   // from players only when hide_demo_clubs is on (a live-only switch): then this suite cannot book there, and says so.
   record("Q0", "the demo club is visible to players (hide_demo_clubs not on), so booking_quote can quote the test courts",
@@ -193,7 +212,7 @@ try {
   const legacyHold = (u, court, s, e, token) => u.client.rpc("hold_slot", { p_club: CLUB, p_court: court, p_start: at(s), p_end: at(e), p_token: token });
   const legacyDesk = (u, court, s, e, token) => u.client.rpc("book_at_desk", { p_court: court, p_start: at(s), p_end: at(e), p_token: token });
   const slotRows = (court, s) => sql(`select count(*) from bookings where court_id='${court}' and start_at='${at(s)}'`);
-  if (DOOR !== "allowed") {
+  if (EXPECT === "closed") {
     console.log("--- L. legacy doors CLOSED (after S1): every pre-0.8.0 booking call answers update_required and records nothing");
     sql(`update clubs set payment_mode='at_desk' where id='${CLUB}'`);
     const l1 = await legacyDesk(U1, COURT2, "12:00", "13:00", randomUUID());
@@ -216,20 +235,12 @@ try {
   console.log("--- B. holds through the API: reserve_quoted at an online-payment club (0.8.0 website and app)");
   sql(`update clubs set payment_mode='simulated' where id='${CLUB}'`);
   const app = (u, court, s, e, token) => reserve(u, court, s, e, token);
-  if (DOOR !== "allowed") console.log("  (B1–B3 test the pre-0.8.0 website's hold_slot call, closed after S1: not run; L3 checks it is refused)");
+  if (EXPECT === "closed") console.log("  (B1–B3 test the pre-0.8.0 website's hold_slot call, closed after S1: not run; L3 checks it is refused)");
   else {
   const b0 = await web(U2, COURT3, "09:00", "10:00");
   record("B1", "the website's call (4 named arguments) works: no 'could not choose' ambiguity", !b0.error && !!rowOf(b0)?.booking_id, errOf(b0) ?? `status ${b0.status}`);
-  // B1 must be able to fail: put back a second, 4-argument hold_slot (the situation 0065 removes)
-  // for a moment, and the very same call must be refused as ambiguous.
-  sql(`create function public.hold_slot(p_club uuid, p_court uuid, p_start timestamptz, p_end timestamptz)
-       returns table (booking_id uuid) language sql as $$ select null::uuid $$; notify pgrst, 'reload schema';`);
-  await new Promise((res) => setTimeout(res, 3000));
-  const amb = await web(U2, COURT3, "11:00", "12:00");
-  sql(`drop function public.hold_slot(uuid, uuid, timestamptz, timestamptz); notify pgrst, 'reload schema';`);
-  await new Promise((res) => setTimeout(res, 3000));
-  record("B1m", "...and with an old-style overload added back for a moment, that same call fails as ambiguous (so B1 can fail)",
-    !!amb.error && (amb.error.code === "PGRST203" || /could not choose|ambiguous|not unique/i.test(errOf(amb))), `${amb.error?.code ?? ""} ${errOf(amb) ?? "no error"}`);
+  // B1m (an old-style 4-argument overload added for a moment, so B1 can fail) changed a database function: it now runs
+  // only in the local rehearsal (supabase/tests/legacy/post_s1_verify_local.sh, control "overload"), never on staging.
   const b0b = await web(U2, COURT3, "12:00", "13:00");
   record("B2", "a second website hold replaces the first, as before",
     !b0b.error && sql(`select status from bookings where id='${rowOf(b0).booking_id}'`) === "expired" && sql(`select status from bookings where id='${rowOf(b0b).booking_id}'`) === "pending");
@@ -330,7 +341,7 @@ try {
   const priced = (u, court, s0, e0, p, seen = seenNow()) =>
     u.client.rpc("move_booking_priced", { p_booking: MB, p_court: court, p_start: at(s0), p_end: at(e0), p_expected_price: p, ...seen });
   const move = (u, court, s0, e0) => priced(u, court, s0, e0, null);
-  const span = () => sql(`select to_char(start_at at time zone 'Asia/Beirut','HH24:MI')||'-'||to_char(end_at at time zone 'Asia/Beirut','HH24:MI') from bookings where id='${MB}'`);
+  const span = () => sql(`select to_char(start_at at time zone '${TZ}','HH24:MI')||'-'||to_char(end_at at time zone '${TZ}','HH24:MI') from bookings where id='${MB}'`);
   const price = () => Number(sql(`select price_usd from bookings where id='${MB}'`));
   let m = await move(U1, COURT3, "09:00", "09:30");
   record("M2", "move to 30 min (below the 1 h minimum): bad_duration", errOf(m)?.includes("bad_duration"), errOf(m) ?? "moved!");
@@ -377,8 +388,16 @@ try {
   record("X", "test run stopped", false, e.message);
 } finally {
   cleanup();
-  const left = sql(`select (select count(*) from auth.users where email like 'api-%@courtbook.test') + (select count(*) from courts where club_id='${CLUB}' and name like 'zz-api-%')`);
-  record("Z1", "clean-up: no test players, test courts, bookings or payments left; club mode restored", left === "0" && sql(`select payment_mode from clubs where id='${CLUB}'`) === MODE, `left: ${left}`);
+  const left = sql(`select (select count(*) from auth.users where email like 'api-%@courtbook.test') + (select count(*) from clubs where slug = '${SLUG}')
+                         + (select count(*) from courts where name like 'zz-api-%')`);
+  record("Z1", "clean-up: no test players, test club, courts, bookings or payments left", left === "0", `left: ${left}`);
+  const unrelated = sql(tc(`q() { echo "$2"; }; tc_unrelated ${SLUG} "${MINE}"`));
+  record("U1", "nothing outside this run's fixtures changed: every other club, court, price, block, staff row, booking, payment, account count and setting identical",
+    unrelated === UNRELATED_BEFORE, `${UNRELATED_BEFORE} → ${unrelated}`);
+  const funcsAfter = sql(FUNCS);
+  record("F1", "no database function changed: every public function's definition, privileges, security mode, settings and overload signature identical",
+    funcsAfter === FUNCS_BEFORE, `${FUNCS_BEFORE} → ${funcsAfter}`);
+  record("D9", `the legacy doors are still ${EXPECT} after clean-up`, doorIs(doorNow()), `legacy_booking = ${doorNow()}`);
 }
 const failed = results.filter((r) => !r.pass);
 console.log(`\nchecks: ${results.length}, failures: ${failed.length}`);

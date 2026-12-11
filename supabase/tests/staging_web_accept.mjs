@@ -153,7 +153,9 @@ async function click(page, label, scope = "body") {
 const until = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, { timeout: ms }, arg);
 const hasText = (page, t, ms) => until(page, (t) => document.body.innerText.includes(t), t, ms).then(() => true, () => false);
 const errOf = (r) => r.error ? (r.error.message ?? String(r.error)) : null;
-const at = (days, hhmm) => sql(`select ((current_date + ${days} + time '${hhmm}') at time zone 'Asia/Beirut')`);
+// the club's local date (Beirut, daylight saving included), not the database session's date (UTC on Supabase): near
+// midnight the two differ, and a "3 days ahead" booking moved a day (review of #430/#431, 11 Dec)
+const at = (days, hhmm) => sql(`select ((((now() at time zone 'Asia/Beirut')::date + ${days}) + time '${hhmm}') at time zone 'Asia/Beirut')`);
 
 let exitCode = 0;
 try {

@@ -75,3 +75,28 @@ tc_unrelated() {
     -- changed. The workers' heartbeats live in their own tables, not here.
     (select md5(coalesce(string_agg(t::text, ',' order by key), '')) from app_settings t)))"
 }
+
+# Review of #430/#431 (11 Dec): the formal verification expects the legacy doors in ONE state, given explicitly
+# (EXPECT_DOORS, default closed: S1 is done). A door in any other state fails before the first write (D0) and is checked
+# again after clean-up (D9). And a verification never changes a database function: tc_functions fingerprints every
+# public function (definition, privileges, security mode, settings, overload signature), compared before and after (F1).
+TC_EXPECT_DOORS=${EXPECT_DOORS:-closed}
+tc_doors() { q admin "select coalesce((select value from app_settings where key = 'legacy_booking'), '(no setting)')"; }
+tc_doors_ok() { local d; d=$(tc_doors); case "$TC_EXPECT_DOORS" in closed) [ "$d" = refused ];; open) [ "$d" = allowed ];; *) false;; esac; }
+tc_functions() { q admin "select md5(coalesce(string_agg(p.oid::regprocedure::text || ':' || md5(p.prosrc) || ':' || coalesce(p.proacl::text, '') || ':' || p.prosecdef::text
+  || ':' || p.provolatile::text || ':' || coalesce(array_to_string(p.proconfig, ','), ''), '|' order by p.oid::regprocedure::text), '')) || '/' || count(*)
+  from pg_proc p where p.pronamespace = 'public'::regnamespace"; }
+# D0 (call before the first write): stops the run, writing nothing, if the doors are not as expected
+tc_require_doors() {
+  CHECKS=$((CHECKS+1))
+  if tc_doors_ok; then echo "  ok    D0 the legacy doors are $TC_EXPECT_DOORS as expected (checked before any write)"
+  else echo "  FAIL  D0 the legacy doors are not $TC_EXPECT_DOORS as expected: legacy_booking = $(tc_doors)"; echo "FAILED: D0"; echo "stopping before any write"; exit 1; fi
+}
+# D9 and F1 (call after clean-up)
+tc_final_checks() {  # <functions fingerprint taken before>
+  local after; after=$(tc_functions)
+  CHECKS=$((CHECKS+1)); if [ -n "$1" ] && [ "$after" = "$1" ]; then echo "  ok    F1 no database function changed (definitions, privileges, security modes, settings, overload signatures)"
+  else echo "  FAIL  F1 database functions changed: $1 → $after"; FAILS=$((FAILS+1)); fi
+  CHECKS=$((CHECKS+1)); if tc_doors_ok; then echo "  ok    D9 the legacy doors are still $TC_EXPECT_DOORS after clean-up"
+  else echo "  FAIL  D9 the legacy doors are not $TC_EXPECT_DOORS after clean-up: legacy_booking = $(tc_doors)"; FAILS=$((FAILS+1)); fi
+}
