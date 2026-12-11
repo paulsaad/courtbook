@@ -276,9 +276,17 @@ describe("payment records fail closed", () => {
     ["not a list", JSON.stringify({ id: "x" })],
     ["one invalid entry among valid ones", JSON.stringify([{ id: "d1", booking: "b1", cents: 4800, method: "cash", at: 1, tries: 1 }, { id: "d2", booking: "b2", cents: -5, method: "cash", at: 1, tries: 1 }])],
     ["an unknown method", JSON.stringify([{ id: "d1", booking: "b1", cents: 4800, method: "wire", at: 1, tries: 1 }])],
-    ["two pending payments for one booking", JSON.stringify([{ id: "d1", booking: "b1", cents: 1, method: "cash", at: 1, tries: 1 }, { id: "d2", booking: "b1", cents: 2, method: "cash", at: 1, tries: 1 }])],
+    // WS48 (11 Dec): this case used to lack `seen`, so it was refused as an invalid entry and never reached the
+    // duplicate-booking rule it names (a mutation removing that rule went unnoticed). Now each entry is valid alone.
+    ["two pending payments for one booking", JSON.stringify([{ id: "d1", booking: "b1", cents: 1, method: "cash", seen: 4800, rev: 0, at: 1, tries: 1 }, { id: "d2", booking: "b1", cents: 2, method: "cash", seen: 4800, rev: 0, at: 1, tries: 1 }])],
+    ["control: two valid entries for two bookings are readable (so the case above fails for the duplicate, not the shape)", "CONTROL"],
   ])("%s → unreadable (never an empty list)", async (_n, raw) => {
     const kv = new FaultyKV();
+    if (raw === "CONTROL") {
+      await durableWrite(kv, KEY, JSON.stringify([{ id: "d1", booking: "b1", cents: 1, method: "cash", seen: 4800, rev: 0, at: 1, tries: 1 }, { id: "d2", booking: "b2", cents: 2, method: "cash", seen: 4800, rev: 0, at: 1, tries: 1 }]));
+      expect(await pendingPayments(kv, A)).toMatchObject({ kind: "ok" });
+      return;
+    }
     await durableWrite(kv, KEY, raw);
     expect(await pendingPayments(kv, A)).toMatchObject({ kind: "unreadable" });
   });
