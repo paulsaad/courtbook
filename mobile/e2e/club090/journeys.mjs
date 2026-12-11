@@ -139,6 +139,28 @@ ok("C2 customers: player forbidden", errOf(await player.customers(CEDARS, "")).i
   ok("C10 a malformed key is refused (bad_customer), not guessed", errOf(await reception.customerBookings(CEDARS, "nonsense", 0)).includes("bad_customer"));
 }
 
+// WS10/WS11 (pilot campaign): setup checklist by role; a club without an owner
+{
+  const r = await manager.readiness(CEDARS);
+  ok("ST1 manager reads the setup checklist (club_readiness), server items only", r.kind === "ok" && r.value.length > 0 && r.value.every((i) => typeof i.ok === "boolean"), errOf(r));
+  ok("ST2 a receptionist is not offered the checklist (forbidden at the server too)", errOf(await reception.readiness(CEDARS)).includes("forbidden"));
+  ok("ST3 a player cannot read it", errOf(await player.readiness(CEDARS)).includes("forbidden"));
+  // a copy of Tripoli with a manager and no owner (the 0.8.0-era situation 0150 addresses); removed afterwards
+  const [{ id: NOOWN }] = await q(`insert into clubs select (jsonb_populate_record(null::clubs, to_jsonb(c) || jsonb_build_object('id', gen_random_uuid(), 'slug', 'st4-' || substr(md5(random()::text), 1, 8)))).* from clubs c where c.id = $1 returning id`, [TRIPOLI]);
+  try {
+    await q(`insert into club_staff (club_id, profile_id, role) values ($1, $2, 'manager')`, [NOOWN, MANAGER]);
+    const t = await manager.team(NOOWN);
+    ok("ST4 a club with a manager and no owner: the team read shows no owner (the screen says so; nobody is promoted)", t.kind === "ok" && t.value.length === 1 && !t.value.some((x) => x.role === "owner"), errOf(t));
+    const rd = await manager.readiness(NOOWN);
+    ok("ST5 its checklist still reads for the manager", rd.kind === "ok", errOf(rd));
+    const inv = await manager.invite(NOOWN, "manager", "ST4");
+    ok("ST6 inviting a manager there is refused by the server (owner-only), nothing made", inv.kind === "error" && (await q(`select count(*)::int n from club_invitations where club_id = $1`, [NOOWN]))[0].n === 0, errOf(inv));
+  } finally {
+    await q(`delete from club_staff where club_id = $1`, [NOOWN]);
+    await q(`delete from clubs where id = $1`, [NOOWN]);
+  }
+}
+
 // ---- money day and drawer
 const md = await reception.moneyDay(CEDARS, today);
 ok("D1 club_money_day rows have the contract keys", md.kind === "ok" && md.value.length > 0 && ["booking_id", "due_cents", "paid_cents", "outstanding_cents", "paid_online", "played"].every((k) => k in md.value[0]), errOf(md));

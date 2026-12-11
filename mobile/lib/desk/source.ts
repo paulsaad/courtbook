@@ -15,6 +15,7 @@ import type { DeskMark, FindRow, CashSession, Customer, CustomerBooking, Custome
  *   sample  — a synthetic club for review and screenshots (sample.ts), every screen labelled "Sample data". It is
  *             offered only in test builds and never sends anything anywhere.
  */
+export type ReadinessItem = { item: string; ok: boolean; detail: string | null };
 export type Read<T> = { kind: "ok"; value: T; origin: Origin } | { kind: "unavailable"; reason: string } | { kind: "error"; message: string };
 
 export type DeskNote = { note_id: number; body: string | null; created_at: string; created_by_name: string | null; mine: boolean;
@@ -103,6 +104,8 @@ export interface DeskSource {
   /** club_customers (draft 0151): people who booked at THIS club, searched and paged by the server (name or phone,
    *  Lebanese phone forms understood); total = all matches. Nothing is merged on the phone (D-CU1). */
   customers(clubId: string, search: string, offset?: number): Promise<Read<CustomerPage>>;
+  /** club_readiness (0.8.0, manager+): the club's setup checklist as the website's publish gate sees it. */
+  readiness(clubId: string): Promise<Read<ReadinessItem[]>>;
   /** club_customer_bookings (draft 0151): one customer's bookings at this club, upcoming first; paged by the server. */
   customerBookings(clubId: string, customerKey: string, offset?: number): Promise<Read<CustomerBookingPage>>;
   team(clubId: string): Promise<Read<StaffMember[]>>;
@@ -280,6 +283,7 @@ export function serverSource(db: RpcClient): DeskSource {
     },
     customers: (clubId, search, offset = 0) => call("club_customers", () => db.rpc("club_customers", { p_club: clubId, p_search: search || null, p_limit: CUSTOMER_PAGE, p_offset: offset }),
       (d) => { const r = rows<Customer & { total_matches: number | string }>(d); return { rows: r.map(({ total_matches: _t, ...c }) => c as Customer), total: r.length ? Number(r[0].total_matches) : 0 }; }),
+    readiness: (clubId) => call("club_readiness", () => db.rpc("club_readiness", { p_club: clubId }), (d) => rows<ReadinessItem>(d)),
     customerBookings: (clubId, key, offset = 0) => call("club_customer_bookings", () => db.rpc("club_customer_bookings", { p_club: clubId, p_customer: key, p_limit: CUSTOMER_PAGE, p_offset: offset }),
       (d) => { const r = rows<CustomerBooking & { total_matches: number | string }>(d); return { rows: r.map(({ total_matches: _t, ...b }) => b as CustomerBooking), total: r.length ? Number(r[0].total_matches) : 0 }; }),
     async team(clubId) {

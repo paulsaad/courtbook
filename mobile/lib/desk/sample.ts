@@ -779,6 +779,13 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       const all = [...by.values()];
       return ok({ rows: all.slice(offset, offset + CUSTOMER_PAGE), total: all.length });
     },
+    async readiness(club) {
+      if (level(club) < 2) return fail("forbidden");
+      const courts = s.clubs[club]?.courts ?? [];
+      return ok([{ item: "name", ok: true, detail: null }, { item: "location", ok: true, detail: null }, { item: "contact", ok: false, detail: "add a phone number players can call" },
+        { item: "hours", ok: true, detail: null }, { item: "courts", ok: courts.length > 0, detail: `${courts.length} active` }, { item: "prices", ok: true, detail: null },
+        { item: "prices_unambiguous", ok: true, detail: null }, { item: "staff", ok: true, detail: "3 assigned" }, { item: "payment", ok: true, detail: null }]);
+    },
     async customerBookings(club, key, offset = 0) {
       if (!member(club) || !s.clubs[club]) return fail("forbidden");
       const courts = s.clubs[club].courts;
