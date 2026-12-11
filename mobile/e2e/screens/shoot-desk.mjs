@@ -55,7 +55,16 @@ for (const d of devices) for (const who of people) {
   await step("04-booking", async () => { await page.locator('[data-testid="desk-day-list"] [role="button"]').first().click({ timeout: 8000 }); await settle(page); }, true);
   await step("05-find-customer", async () => { await page.goto(`${ORIGIN}/desk`, { waitUntil: "networkidle" }); await settle(page);
     if (await page.getByText("Cedars", { exact: false }).count()) await page.getByText("Cedars", { exact: false }).first().click().catch(() => {}); await settle(page);
-    await click(page, "Find a booking"); await page.getByPlaceholder("Name or phone").fill("+961 3 34"); await page.waitForTimeout(800); await settle(page); }, true);
+    await click(page, "Find a booking"); await page.locator('[data-testid="find-input"]').fill("+961 3 34"); await page.waitForTimeout(800); await settle(page); }, true);
+  // payment history of one booking (SHOTS_BOOKING: a booking with a payment and a void prepared on the LOCAL database)
+  if (process.env.SHOTS_BOOKING) {
+    await step("08-payment-history", async () => { await page.goto(`${ORIGIN}/desk`, { waitUntil: "networkidle" }); await settle(page);
+      if (await page.getByText("Cedars", { exact: false }).count()) await page.getByText("Cedars", { exact: false }).first().click().catch(() => {}); await settle(page);
+      await click(page, "Today's calendar"); await click(page, "List");
+      await page.locator(`[data-testid="day-line-${process.env.SHOTS_BOOKING}"]`).click({ timeout: 8000 }); await settle(page);
+      await page.locator('[data-testid="desk-booking-history"]').scrollIntoViewIfNeeded(); await page.waitForTimeout(400); });
+    await step("09-payment-history-entries", async () => { await page.locator('[data-testid^="ledger-"]').last().scrollIntoViewIfNeeded(); await page.waitForTimeout(400); });
+  }
   if (who.id === "manager") {
     await step("06-reports", async () => { await page.goto(`${ORIGIN}/desk`, { waitUntil: "networkidle" }); await settle(page);
       if (await page.getByText("Cedars", { exact: false }).count()) await page.getByText("Cedars", { exact: false }).first().click().catch(() => {}); await settle(page);
