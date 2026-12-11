@@ -121,15 +121,33 @@ export function DeskProvider({ children, forceSample = false }: { children: Reac
   const read = q.data;
   const memberships = read?.kind === "ok" ? read.value : null;
   const club = resolveClub(memberships, selected);
-  // Review round 2 (11 Dec, item 7): a membership the server no longer lists (revoked, club left) leaves nothing behind:
-  // every cached read of that club (customers, notes, payment reasons, reports) is dropped at once, not at garbage
-  // collection. Only a successful read decides; a failed one changes nothing (the desk is closed meanwhile anyway).
-  const memberIds = memberships ? memberships.map((m) => m.club_id).sort().join(",") : null;
+  // Review round 2 (item 7) and final review (item 3): what this account may still see is exactly the (club, rank)
+  // pairs of the latest SUCCESSFUL membership read. Every desk read is keyed by club AND rank (deskKey), so:
+  //  - a revoked membership: every cached read of that club is dropped at once;
+  //  - a demotion (manager → receptionist): every read made at the higher rank (reports, money totals, team) is dropped
+  //    at once, and the screens ask again at the new rank, which the server answers or refuses;
+  //  - an in-flight response or a late write (a request or mutation started before the change, completing after it)
+  //    lands under the old key: the cache guard below removes it the moment it is added, so it is never shown.
+  // A failed read changes nothing (the desk is closed meanwhile anyway).
+  const allowed = memberships ? memberships.map((m) => `${m.club_id}:${m.rank}`).sort().join(",") : null;
+  const allowedRef = useRef<{ owner: string | null; origin: string; set: Set<string> | null }>({ owner, origin: source.origin, set: null });
+  allowedRef.current = { owner, origin: source.origin, set: allowed === null ? allowedRef.current.set : new Set(allowed ? allowed.split(",") : []) };
+  const stale = (k: readonly unknown[]) => {
+    const a = allowedRef.current;
+    return a.set !== null && k[0] === "desk" && k[1] === a.owner && k[2] === a.origin && k[3] === "club" && !a.set.has(`${String(k[4])}:${String(k[5])}`);
+  };
   useEffect(() => {
-    if (memberIds === null) return;
-    const keep = new Set(memberIds ? memberIds.split(",") : []);
-    qc.removeQueries({ queryKey: ["desk", owner, source.origin, "club"], predicate: (x) => !keep.has(String(x.queryKey[4])) });
-  }, [memberIds, owner, source.origin, qc]);
+    if (allowed === null) return;
+    qc.removeQueries({ queryKey: ["desk", owner, source.origin, "club"], predicate: (x) => stale(x.queryKey) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allowed, owner, source.origin, qc]);
+  useEffect(() => {
+    const cache = qc.getQueryCache();
+    return cache.subscribe((ev) => {
+      if ((ev.type === "added" || ev.type === "updated") && stale(ev.query.queryKey)) queueMicrotask(() => cache.remove(ev.query));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [qc]);
   const value = useMemo<Ctx>(() => ({
     source,
     account: owner,
@@ -159,7 +177,7 @@ export function useDesk(): Ctx {
   return c;
 }
 
-/** Query key for a desk read: always scoped to account, source and club, so nothing crosses a switch. */
+/** Query key for a desk read: scoped to account, source, club AND rank, so nothing crosses a switch or a role change. */
 export function deskKey(ctx: Pick<Ctx, "account" | "source" | "club">, ...rest: unknown[]) {
-  return ["desk", ctx.account, ctx.source.origin, "club", ctx.club?.club_id ?? null, ...rest];
+  return ["desk", ctx.account, ctx.source.origin, "club", ctx.club?.club_id ?? null, ctx.club?.rank ?? null, ...rest];
 }

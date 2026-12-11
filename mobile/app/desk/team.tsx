@@ -177,4 +177,4 @@ function MemberLine({ m, last, owner, myRank, busy, onRole, onRemove }: { m: Sta
   );
 }
 
-export default requireClub(Team);
+export default requireClub(Team, "team");

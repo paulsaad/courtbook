@@ -40,7 +40,13 @@ import { requireClub } from "../components/desk/RequireClub";
 let seen: ReturnType<typeof useDesk> | null = null;
 function Probe() { seen = useDesk(); return <Text>{seen.club ? `club:${seen.club.club_id}:${seen.club.rank}` : `none:${seen.membershipsState}`}</Text>; }
 const tree = (qc: QueryClient, extra?: React.ReactNode) => <QueryClientProvider client={qc}><DeskProvider><Probe />{extra}</DeskProvider></QueryClientProvider>;
-const client = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// Final review item 7: a query keeps a 5-minute garbage-collection timer, also when it was removed while its request
+// was still running (I4: the previous account's read completes after the switch), so jest did not exit when this file
+// ran on its own. Here no query is ever garbage-collected by time (gcTime Infinity schedules no timer; nothing in these
+// tests depends on it), and every client is cleared after its test.
+const clients: QueryClient[] = [];
+const client = () => { const c = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } }); clients.push(c); return c; };
+afterEach(() => { for (const c of clients.splice(0)) c.clear(); });
 const answer = async (i: number, data: unknown) => { await act(async () => { mockPending[i].resolve({ data, error: null }); }); };
 
 beforeEach(() => { mockUser = "owner"; mockPending.length = 0; mockAuto = null; mockOffline = false; seen = null; });
@@ -146,14 +152,61 @@ describe("club mode isolation (WS6)", () => {
     await waitFor(() => expect(seen!.memberships).toHaveLength(2));
     await act(async () => { seen!.selectClub("club-a"); });
     qc.setQueryData(deskKey(seen!, "notes", "b1"), "a staff note about a customer");
-    qc.setQueryData(["desk", "owner", "server", "club", "club-c", "customers"], "club-c customers");
+    qc.setQueryData(["desk", "owner", "server", "club", "club-c", "manager", "customers"], "club-c customers");
     mockAuto = { owner: [row("club-c", "manager", 2)] };                     // club-a revoked on the server
     await act(async () => { seen!.onRefusal({ message: "forbidden" }); });   // the desk re-reads memberships on a refusal
     await waitFor(() => expect(seen!.memberships).toHaveLength(1));
     expect(qc.getQueryCache().findAll({ queryKey: ["desk", "owner", "server", "club", "club-a"] })).toHaveLength(0);
-    expect(qc.getQueryData(["desk", "owner", "server", "club", "club-c", "customers"])).toBe("club-c customers");
+    expect(qc.getQueryData(["desk", "owner", "server", "club", "club-c", "manager", "customers"])).toBe("club-c customers");
     expect(seen!.club?.club_id).not.toBe("club-a");
     qc.clear();                                                              // no 5-minute garbage-collection timer left
+  });
+
+  // Final review (11 Dec, item 3): demotion, in-flight answers, cached reports, pending operations
+  it("I12 demotion (manager → receptionist): every read made at the higher rank is dropped at once; the screen asks again at the new rank", async () => {
+    mockAuto = { owner: [row("club-a", "manager", 2)] };
+    const qc = client();
+    await render(tree(qc));
+    await waitFor(() => expect(seen!.club?.rank).toBe("manager"));
+    const asManager = deskKey(seen!, "reports", "week");
+    qc.setQueryData(asManager, "manager-only figures");
+    expect(asManager[5]).toBe("manager");
+    mockAuto = { owner: [row("club-a", "receptionist", 1)] };
+    await act(async () => { seen!.onRefusal({ message: "forbidden" }); });
+    await waitFor(() => expect(seen!.club?.rank).toBe("receptionist"));
+    await act(async () => { await Promise.resolve(); });
+    expect(qc.getQueryData(asManager)).toBeUndefined();
+    expect(qc.getQueryCache().findAll({ queryKey: ["desk", "owner", "server", "club", "club-a", "manager"] })).toHaveLength(0);
+    expect(deskKey(seen!, "reports", "week")[5]).toBe("receptionist");     // a new read, at the new rank (the server decides)
+    qc.clear();
+  });
+  it("I13 an answer or a mutation result arriving AFTER the demotion under the old rank is removed the moment it lands", async () => {
+    mockAuto = { owner: [row("club-a", "manager", 2)] };
+    const qc = client();
+    await render(tree(qc));
+    await waitFor(() => expect(seen!.club?.rank).toBe("manager"));
+    const oldKey = deskKey(seen!, "money", "totals");                         // captured by a request started before
+    mockAuto = { owner: [row("club-a", "receptionist", 1)] };
+    await act(async () => { seen!.onRefusal({ message: "forbidden" }); });
+    await waitFor(() => expect(seen!.club?.rank).toBe("receptionist"));
+    await act(async () => { qc.setQueryData(oldKey, "late manager answer"); await Promise.resolve(); await Promise.resolve(); });
+    expect(qc.getQueryData(oldKey)).toBeUndefined();
+    const nowKey = deskKey(seen!, "money", "today");
+    await act(async () => { qc.setQueryData(nowKey, "receptionist day"); await Promise.resolve(); });
+    expect(qc.getQueryData(nowKey)).toBe("receptionist day");               // what the current rank reads stays
+    qc.clear();
+  });
+  it("I14 a rank-gated screen (reports) open during a demotion goes back to the workspace entry", async () => {
+    mockAuto = { owner: [row("club-a", "manager", 2)] };
+    const qc = client();
+    const Reports = requireClub(() => <Text>reports-screen</Text>, "reports");
+    await render(tree(qc, <Reports />));
+    await waitFor(() => expect(screen.getByText("reports-screen")).toBeTruthy());
+    mockAuto = { owner: [row("club-a", "receptionist", 1)] };
+    await act(async () => { seen!.onRefusal({ message: "forbidden" }); });
+    await waitFor(() => expect(screen.getByText("redirect:/desk")).toBeTruthy());
+    expect(screen.queryByText("reports-screen")).toBeNull();
+    qc.clear();
   });
 
   it("I9 app restart with club mode open: a new provider shows no club until the server answers again", async () => {

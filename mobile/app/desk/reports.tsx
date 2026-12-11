@@ -10,6 +10,7 @@ import { Card, NotYet, SampleBanner, SectionTitle, Stat, usd } from "../../compo
 import { deskKey, useDesk } from "../../lib/desk/context";
 import { offers } from "../../lib/desk/access";
 import { addDays, dayKey, dayLabel } from "../../lib/desk/format";
+import { moneyWindow } from "../../lib/desk/moneyWindow";
 import { usePullRefresh } from "../../lib/pullRefresh";
 import type { PeriodRow, UsageLine } from "../../lib/desk/types";
 import { color, font, radius, space, TOUCH } from "../../lib/theme";
@@ -22,7 +23,7 @@ import { useSportName } from "../../lib/sportNames";
  *  - money by club day: club_period_report — one row per day, each column with ONE definition (R3: earned is not
  *    received, reserved for later is neither). The app never adds the rows together: a period total of money is the
  *    server's to give (requested from Main), so this screen shows each day's row as it came.
- * A manager's money window is the server's setting (D-M1, 2 club days in the draft); a refusal there says so.
+ * A manager's money window is the last 93 club days (D-M1, Paul 11 Dec; lib/desk/moneyWindow.ts); a refusal there says so.
  */
 type Range = Preset | "custom";
 const pct = (r: number | null) => (r === null ? "n/a" : `${Math.round(r * 1000) / 10}%`);
@@ -89,10 +90,7 @@ function Reports() {
   // its recent club days, so the app asks for what it allows.
   // WS8: the chosen days INTERSECTED with a manager's window (never other days under the chosen label); an empty
   // intersection asks nothing. The server still decides (D-M1) and its refusal is shown as such.
-  const mFrom0 = club.rank === "owner" ? from : (from > addDays(today, -1) ? from : addDays(today, -1));
-  const moneyTo = club.rank === "owner" ? to : (to < today ? to : today);
-  const moneyFrom = mFrom0;
-  const moneyDays = moneyFrom <= moneyTo;
+  const { from: moneyFrom, to: moneyTo, any: moneyDays } = moneyWindow(club.rank, from, to, today);   // D-M1: 93 club days
   const money = useQuery({ queryKey: deskKey(d, "period", moneyFrom, moneyTo), enabled: allowed && moneyDays && offers(club.rank, "money_reports"), queryFn: () => d.source.period(club.club_id, moneyFrom, moneyTo) });
   // the period's totals are the server's (club_period_totals): the phone never adds the days up
   const totals = useQuery({ queryKey: deskKey(d, "period-totals", moneyFrom, moneyTo), enabled: allowed && moneyDays && offers(club.rank, "money_reports"), queryFn: () => d.source.periodTotals(club.club_id, moneyFrom, moneyTo) });
@@ -179,7 +177,7 @@ function Reports() {
             </View>
           ) : totals.data?.kind === "unavailable" ? <Text variant="caption">Period totals are not available on this server; each day below stands alone.</Text> : null}
           {moneyDays ? <Text variant="caption" testID="money-basis">{`Money for ${dayLabel(moneyFrom)}${moneyFrom === moneyTo ? "" : ` – ${dayLabel(moneyTo)}`} (club days), the whole club (no court or sport filter)${club.rank !== "owner" && (moneyFrom !== from || moneyTo !== to) ? ". Managers see only the club's most recent days; the owner sees any range" : ""}.`}</Text>
-            : <NotYet title="No money for these days at your responsibility" body="Managers see money for the club's most recent days only. The owner sees any range." />}
+            : <NotYet title="No money for these days at your responsibility" body="Managers see money for the club's last 93 days, today included. Choose days in that period; the owner sees any range." />}
           {!moneyDays ? null : money.isLoading ? <Loading /> : money.data?.kind === "unavailable" ? (
             <NotYet title="Money report not available on this server" body="This part of MatchSlot isn't switched on for this club's server yet. Nothing is shown in its place; use the website meanwhile." />
           ) : money.data?.kind === "error" ? (
@@ -193,4 +191,4 @@ function Reports() {
   );
 }
 
-export default requireClub(Reports);
+export default requireClub(Reports, "reports");

@@ -83,4 +83,4 @@ function CloseCourt() {
   );
 }
 
-export default requireClub(CloseCourt);
+export default requireClub(CloseCourt, "close_court");
