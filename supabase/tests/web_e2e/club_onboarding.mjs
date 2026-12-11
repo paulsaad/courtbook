@@ -34,7 +34,7 @@ async function sessionCookies(sub) {
   if (error) throw new Error(`setSession: ${error.message}`);
   return jar.map((c) => ({ name: c.name, value: c.value, url: WEB }));
 }
-const OWNER = "e2e00000-0000-4000-8000-000000000012";   // 0153: the club's first owner (an account of its own)
+const OWNER = "e2e00000-0000-4000-8000-000000000031";   // 0153: the club's first owner (an id no other journey uses: 0012 is route_access's desk)
 const ADMIN = "e2e00000-0000-4000-8000-000000000011", PLAYER = "e2e00000-0000-4000-8000-000000000002", DESK = "e2e00000-0000-4000-8000-000000000007";
 const NAME = `Onboard Rehearsal ${Date.now() % 100000}`, SLUG = NAME.toLowerCase().replace(/ /g, "-");
 const settled = { waitUntil: "networkidle" };
@@ -132,11 +132,16 @@ try {
     const onb = page.locator("section[aria-labelledby=onboarding]");
     await onb.getByLabel("Owner's account email").fill("owner@e2e.test");
     await onb.getByLabel(/How you confirmed the owner/).fill("met the owner in person (rehearsal)");
-    await onb.getByRole("button", { name: "Assign first owner" }).click(); await saved(); await page.reload(settled);
+    await onb.getByRole("button", { name: "Assign first owner" }).click();
+    // wait for the server's answer (the panel refreshes to the new state, or shows the refusal), not a fixed delay
+    await page.getByText("Ready for MatchSlot's review").or(onb.getByRole("alert")).first().waitFor({ timeout: 20000 }).catch(() => {});
+    const said = await onb.getByRole("alert").allInnerTexts().catch(() => []);
     check(q(`select count(*) from club_staff where club_id = '${CID()}' and profile_id = '${OWNER}' and role = 'owner'`) === "1"
-      && (await page.getByText("Ready for MatchSlot's review").count()) === 1, "O7b 0153: the first owner assigned from the onboarding panel; Ready for MatchSlot's review");
+      && (await page.getByText("Ready for MatchSlot's review").count()) === 1, "O7b 0153: the first owner assigned from the onboarding panel; Ready for MatchSlot's review",
+      `${q(`select coalesce(string_agg(profile_id || ':' || role, ','), 'none') from club_staff where club_id = '${CID()}'`)}; owner account ${q(`select count(*) from profiles where id = '${OWNER}'`)}; ${said.join(" | ")}`);
     await page.locator("section[aria-labelledby=onboarding]").getByLabel(/Why MatchSlot approves/).fill("pilot agreement signed (rehearsal)");
-    await page.locator("section[aria-labelledby=onboarding]").getByRole("button", { name: "Approve this club" }).click(); await saved(); await page.reload(settled);
+    await page.locator("section[aria-labelledby=onboarding]").getByRole("button", { name: "Approve this club" }).click();
+    await page.getByText("Approved, not yet published").first().waitFor({ timeout: 20000 }).catch(() => {});
     check(q(`select approval_reason from clubs where id = '${CID()}'`) === "pilot agreement signed (rehearsal)", "O7c 0153: approved with the written reason");
   }
   const missing = q(`select coalesce(string_agg(item || ': ' || coalesce(detail, ''), '; '), '') from club_readiness_rows('${CID()}') where not ok`);
