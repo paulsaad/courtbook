@@ -75,6 +75,25 @@ begin
   end if;
   return false;
 end $$;
+-- Club MONEY writes (11 Dec, WS23): membership only. The roles matrix (docs/club/ROLES-AND-EMERGENCY-9DEC.md) gives a
+-- platform admin no money writes at all (refund settlement, waivers, voids, payments, drawers), whatever D-A1 says, and
+-- E5 keeps money out of every emergency window. These are club_can without the admin branch: the same FOR SHARE lock on
+-- the caller's own membership row (a removal waits for the write, later writes are refused).
+create or replace function club_member_can(p_club uuid, p_min int) returns boolean language plpgsql volatile security definer set search_path = public as $$
+declare r text;
+begin
+  if auth.uid() is null or p_club is null then return false; end if;
+  select role into r from club_staff where club_id = p_club and profile_id = auth.uid() for share;
+  return rank_of(r) >= p_min;
+end $$;
+create or replace function require_club_member_rank(p_club uuid, p_min int) returns void language plpgsql volatile security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;   -- same answers as require_club_rank
+  if not club_member_can(p_club, p_min) then raise exception 'forbidden'; end if;
+end $$;
+revoke all on function club_member_can(uuid, int), require_club_member_rank(uuid, int) from public, anon;
+grant execute on function club_member_can(uuid, int), require_club_member_rank(uuid, int) to authenticated;
+
 -- D-A1 in one place: may a platform administrator CHANGE this club's data (draft: allowed, audited; the reviewer
 -- recommends read-only: app_settings club090.admin_club_changes = 'refused'). Reads are not affected. MatchSlot's own
 -- duties (approving an ownership transfer, assigning an owner) are not club changes and keep is_admin().
@@ -443,7 +462,7 @@ grant execute on function club_set_role(uuid, uuid, text), club_remove_member(uu
 -- (rewrite step of the club-roles draft) rewrite every staff-gated function and policy to its minimum rank (docs/club/ARCHITECTURE.md §3).
 -- Reads (stable functions, read-only volatile desk functions, policies): club_rank_at_least(club, n) — no lock.
 -- Changes (volatile functions that write): club_can(club, n) — holds the caller's membership row FOR SHARE.
-create temp table rank_map (fn text primary key, min_rank int not null, kind text not null check (kind in ('read', 'change')));
+create temp table rank_map (fn text primary key, min_rank int not null, kind text not null check (kind in ('read', 'change', 'money')));
 insert into rank_map values
   -- receptionist (1)
   ('club_booking_contacts', 1, 'read'), ('club_recent_guests', 1, 'read'), ('club_common_duration', 1, 'read'),
@@ -461,7 +480,7 @@ insert into rank_map values
   ('set_club_contact', 2, 'change'), ('decide_coach_club', 2, 'change'),
   -- owner (3): money
   ('payments_summary', 3, 'read'), ('payments_list', 3, 'read'), ('refunds_due', 3, 'read'), ('club_balances', 3, 'read'),
-  ('mark_refunded', 3, 'change');
+  ('mark_refunded', 3, 'money');   -- money: members only, never an admin (WS23)
 
 do $$
 declare r record; def text; n int; done int := 0;
@@ -472,7 +491,7 @@ begin
     n := (select count(*) from regexp_matches(def, 'is_staff_of\(', 'g'));
     if n = 0 then continue; end if;                       -- an overload without a gate (e.g. the retired 5-arg move)
     def := regexp_replace(def, 'is_staff_of\(([a-z_.]+)\)',
-             case r.kind when 'read' then 'club_rank_at_least(\1, ' else 'club_can(\1, ' end || r.min_rank || ')', 'g');
+             case r.kind when 'read' then 'club_rank_at_least(\1, ' when 'money' then 'club_member_can(\1, ' else 'club_can(\1, ' end || r.min_rank || ')', 'g');
     -- a change function's own "or is_admin()" alternative follows D-A1 like club_can (review 10 Dec: set_club_contact,
     -- set_club_base_prices, staff_book, staff_book_req, desk_withdraw_request let an admin through whatever the setting)
     if r.kind = 'change' then def := replace(def, 'is_admin()', 'admin_may_change_club()'); end if;

@@ -146,7 +146,7 @@ create or replace function open_cash_session(p_club uuid, p_float_cents bigint) 
 language plpgsql security definer set search_path = public as $$
 declare s uuid;
 begin
-  perform require_club_rank(p_club, 1);
+  perform require_club_member_rank(p_club, 1);
   if p_float_cents is null or p_float_cents < 0 then raise exception 'bad_amount'; end if;
   insert into cash_sessions (club_id, opened_by, float_cents) values (p_club, auth.uid(), p_float_cents) returning id into s;
   return s;
@@ -184,7 +184,7 @@ begin
   if p_request is null then raise exception 'request_required'; end if;
   select * into b from bookings where id = p_booking;
   if not found then raise exception 'not_found'; end if;
-  perform require_club_rank(b.club_id, 1);                                     -- rechecked on every call (§13 role revoked)
+  perform require_club_member_rank(b.club_id, 1);                                     -- rechecked on every call (§13 role revoked)
   -- R1 (review 10 Dec): a request id names ONE payment: its kind, booking, amount, method and author. Anything else
   -- under the same id is request_conflict, never the first answer.
   select * into e from club_ledger where club_id = b.club_id and request_id = p_request;
@@ -229,7 +229,7 @@ begin
   if p_request is null then raise exception 'request_required'; end if;
   select * into e from club_ledger where id = p_entry for update;
   if not found or e.kind <> 'payment' then raise exception 'not_found'; end if;
-  perform require_club_rank(e.club_id, 1);
+  perform require_club_member_rank(e.club_id, 1);
   if e.recorded_by <> auth.uid() then raise exception 'not_your_entry'; end if;
   -- R5 (review 10 Dec): a void that already succeeded is answered again, even after its drawer closed or 24 h passed
   -- (the caller's rank and authorship are still checked above); only a NEW void meets the time and drawer rules.
@@ -289,7 +289,7 @@ begin
   if p_request is null then raise exception 'request_required'; end if;    -- R4
   select * into b from bookings where id = p_booking;
   if not found then raise exception 'not_found'; end if;
-  perform require_club_rank(b.club_id, 3);
+  perform require_club_member_rank(b.club_id, 3);
   if p_kind not in ('refund', 'waiver', 'adjustment') then raise exception 'bad_kind'; end if;
   if p_kind = 'refund' and v_method is null then raise exception 'bad_method'; end if;
   if p_kind <> 'refund' and p_method is not null then raise exception 'bad_method'; end if;   -- only a refund moves money
@@ -348,7 +348,7 @@ begin
   -- R2: FOR UPDATE waits for every payment or void holding this drawer FOR SHARE; the total below then counts them all
   select * into s from cash_sessions where id = p_session for update;
   if not found or s.opened_by <> auth.uid() then raise exception 'not_found'; end if;
-  perform require_club_rank(s.club_id, 1);
+  perform require_club_member_rank(s.club_id, 1);
   if s.closed_at is not null then raise exception 'session_closed'; end if;
   exp := s.float_cents + coalesce((select sum(case when kind = 'refund' then -amount_cents else amount_cents end) from club_ledger
                                      where session_id = s.id and method = 'cash' and kind in ('payment', 'void', 'refund')), 0);   -- S3
@@ -490,6 +490,8 @@ revoke all on function open_cash_session(uuid, bigint), record_reception_payment
 revoke all on function desk_method(text), club_policy_int(text) from public, anon, authenticated;
 grant execute on function cents(numeric) to authenticated;
 revoke all on function record_price_change(uuid, numeric, numeric), club_ledger_immutable() from public, anon, authenticated;
+
+-- (11 Dec, WS23) every money write above gates with require_club_member_rank: members only, never a platform admin.
 
 -- The booking's money figures as one comparable value (11 Dec, WS15): defined ONCE here, next to booking_money, for every
 -- operation that must prove it moved no money (0146 late arrival, 0148 shortening). It used to be defined identically

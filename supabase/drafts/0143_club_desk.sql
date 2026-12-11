@@ -433,6 +433,26 @@ begin
   update bookings set status = 'no_show', no_show_at = now(), no_show_by = auth.uid() where id = p_booking;
 end $$;
 -- undo a no-show (a late arrival, a wrong tap): receptionist and up, within club090.no_show_undo_hours of marking it
+-- WS11 (11 Dec, campaign III): a no-show frees the court (the exclusion constraint only counts confirmed and pending
+-- bookings), so someone may have booked that time since. Putting the no-show back to confirmed then hit the constraint
+-- and the desk saw Postgres' raw exclusion error. The caller holds the court lock (court, then booking), so this check
+-- is exact: it names what happened instead. The constraint stays the guarantee (the update below would still fail).
+create or replace function assert_no_rebooking(p_booking uuid) returns void
+language plpgsql stable security definer set search_path = public as $$
+declare b bookings%rowtype;
+begin
+  select * into b from bookings where id = p_booking;
+  if b.court_id is not null and exists (select 1 from bookings o where o.court_id = b.court_id and o.id <> b.id
+       and o.status in ('confirmed', 'pending') and o.period && b.period) then
+    raise exception 'court_rebooked' using hint = 'Another booking took this court after the no-show.';
+  end if;
+  if b.coach_id is not null and exists (select 1 from bookings o where o.coach_id = b.coach_id and o.id <> b.id
+       and o.status in ('confirmed', 'pending') and o.period && b.period) then
+    raise exception 'coach_rebooked';
+  end if;
+end $$;
+revoke all on function assert_no_rebooking(uuid) from public, anon, authenticated;
+
 create or replace function undo_no_show(p_booking uuid) returns void
 language plpgsql security definer set search_path = public as $$
 declare v_court uuid; b bookings%rowtype; hrs int;
@@ -446,6 +466,7 @@ begin
   if b.status <> 'no_show' then raise exception 'not_no_show'; end if;
   hrs := coalesce((select value::int from app_settings where key = 'club090.no_show_undo_hours'), 24);
   if b.no_show_at is null or b.no_show_at < now() - make_interval(hours => hrs) then raise exception 'too_late_to_undo'; end if;
+  perform assert_no_rebooking(p_booking);
   update bookings set status = 'confirmed', no_show_at = null, no_show_by = null where id = p_booking;
 end $$;
 revoke all on function mark_arrived(uuid), undo_arrived(uuid), mark_no_show(uuid), undo_no_show(uuid) from public, anon;
