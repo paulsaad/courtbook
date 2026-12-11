@@ -38,13 +38,21 @@ type.** The store forms and the privacy text must still say that **clubs enter d
 | Players' screens | Staff notes and desk money never reach a player screen | `deskNotes` |
 | Account deletion | The app side: sign-out on closure, caches cleared. **The server side is Main's (B7)**: see §3 D2–D3 | — |
 
-## 3. Decisions that are genuinely open (Paul, with Main for the server parts)
+## 3. Paul's direction (11 Dec night) and where each part stands
 
-| # | Decision | Why it is open | Proposed default |
+| # | Direction | Native side (done on the candidate) | Server and website side (Main) |
 |---|---|---|---|
-| D1 | The privacy text and store forms say that clubs record their customers' names, phone numbers, payments and attendance through MatchSlot, including customers who never install the app; and how such a person asks for removal | `src/app/privacy/page.tsx` describes data people give about themselves, plus staff roles. It does not mention walk-in customers recorded by staff, booking notes or desk payment records | Add a "Data clubs record about their customers" section (Main's page). Removal requests go to the club, or to MatchSlot's contact |
-| D2 | At account closure: are the **notes** about that person deleted, or kept and detached from them? (B7) | Notes are staff opinions about a customer. Keeping them after closure needs a reason | Delete them at closure (Main's deletion pipeline) |
-| D3 | At account closure: **money records** (`club_ledger`) are append-only accounting records. They cannot be deleted, so the customer's name in them stays | Accounting integrity against erasure | Keep amounts, method and time. Main to confirm whether the name is stored in the ledger row or read from the booking (then the booking's name is detached at closure) |
-| D4 | Walk-in customers' data at a club that leaves MatchSlot | Retention is not defined | Out of the initial pilot; decide before a broader launch |
+| D1 | Disclose that clubs enter customer information through MatchSlot, including customers without the app: names, phones, bookings, payments, attendance and booking notes, plus how to ask for removal | Nothing to change in the app. The manifest already declares these types | Privacy page text and store forms, Main and Paul. Proposed basis: §1. **Open** |
+| D2 | Identifying customer notes are deleted at account closure **or applicable removal** | No note is kept on the phone (§2). Revocation and demotion drop cached notes (§2) | Account closure: **done** (#435 B7 trigger, `booking_notes.sh` N12 with a control). Removal request for a **non-app customer**: **open**; proposed `remove_customer_identifiers` on #435 (7633244885) |
+| D3 | Financial and audit integrity kept, unnecessary customer identifiers anonymised; names are not retained merely because the ledger is append-only | Void reasons and drawer notes now say they are permanent and ask for no names or phone numbers (`PERMANENT_TEXT`, test) | `club_ledger` holds no customer name (identity comes through `booking_id`), so anonymising the booking is sufficient. Free text in `reason` / `difference_note`: redaction design asked of Main. **Open** |
+| D4 | Club departure, export, access termination and retention rules before commercial launch | — | Design asked of Main. **Before commercial launch, not a pilot blocker** |
 
-Nothing in §3 is decided by Aux.
+### 3a. What was verified natively in the final round
+| Leak path | Guarantee | Evidence |
+|---|---|---|
+| Role **demotion** (manager → receptionist) | Desk reads are keyed by club **and rank**. Every read made at the higher rank (reports, money totals, team) is dropped at once | `deskIsolation` I12 |
+| **In-flight** answers and mutation results arriving after a revocation or demotion | A cache guard removes anything that lands under a (club, rank) pair no longer granted, at the moment it lands | `deskIsolation` I13 |
+| A rank-gated screen open during a demotion | `requireClub(Screen, area)` sends the user back to the workspace entry | `deskIsolation` I14 |
+| Pending sensitive operations | The server decides every operation at the time it runs. A late result is removed by the same guard. Unconfirmed payments hold no personal data and stay with their own account (`deskAccess`) | I13, `deskAccess` |
+
+All three new tests fail without the change.
