@@ -4,12 +4,12 @@ import { Button } from "../../components/Button";
 import { useRouter } from "expo-router";
 import { requireClub } from "../../components/desk/RequireClub";
 import { useQuery } from "@tanstack/react-query";
-import { Text } from "../../components/Text";
+import { AlertText, Text } from "../../components/Text";
 import { Loading } from "../../components/StateView";
 import { Card, NotYet, Row, SampleBanner, SectionTitle } from "../../components/desk/ui";
 import { deskKey, useDesk } from "../../lib/desk/context";
 import { offers } from "../../lib/desk/access";
-import { NO_OWNER_TEXT, onboardingLines, setupSummary, STATE_WORDS, websiteFor } from "../../lib/desk/setup";
+import { NO_OWNER_TEXT, onboardingLines, setupStatus, setupSummary, websiteFor } from "../../lib/desk/setup";
 import { useSportName } from "../../lib/sportNames";
 import { space } from "../../lib/theme";
 
@@ -48,8 +48,17 @@ function Settings() {
             return (
               <>
                 <Card>
-                  <Text variant="strong" testID="setup-state">{STATE_WORDS[onb.data.value[0].state] ?? onb.data.value[0].state}</Text>
-                  <Text variant="secondary">{sm.missing.length ? `${sm.missing.length} required item${sm.missing.length > 1 ? "s" : ""} missing · ${sm.done} in place` : `Every required item is in place (${sm.done} in place)`}</Text>
+                  {(() => {
+                    const st = setupStatus(onb.data.value[0].state, sm.missing.length, sm.done);
+                    return (
+                      <>
+                        <Text variant="strong" testID="setup-visible">{st.visible}</Text>
+                        <Text testID="setup-approval">{st.approval}</Text>
+                        <Text testID="setup-complete">{st.setup}</Text>
+                        {st.warning ? <AlertText testID="setup-warning">{st.warning}</AlertText> : null}
+                      </>
+                    );
+                  })()}
                   <Text variant="caption">MatchSlot approves a club and makes it visible once everything required is in place. The phone shows the checklist; changes are made on the website.</Text>
                   {web ? <Button variant="secondary" label="Open club setup on the website" onPress={() => void Linking.openURL(web)} testID="setup-website" /> : null}
                 </Card>

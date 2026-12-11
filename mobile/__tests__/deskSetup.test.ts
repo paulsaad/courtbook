@@ -49,3 +49,24 @@ describe("website link and summary (pilot review item 7)", () => {
     expect(src).toMatch(/const manager = offers\(club\.rank, "settings_edit"\)/);
   });
 });
+
+describe("review round 2, item 6: publication, approval and setup completeness are separate", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { setupStatus, STATE_WORDS } = require("../lib/desk/setup") as typeof import("../lib/desk/setup");
+  it("a published club with missing items: visible yes, approved yes, setup incomplete, and a warning (no contradiction)", () => {
+    const s = setupStatus("published", 2, 14);
+    expect(s).toEqual({ visible: "Visible to players: yes", approval: "Approved by MatchSlot: yes", setup: "Setup: 2 required items missing · 14 in place", warning: expect.stringMatching(/^Players can see this club, but 2 required items are missing/) });
+  });
+  it("never claims bookability (the database decides at booking time)", () => {
+    for (const st of Object.keys(STATE_WORDS)) for (const m of [0, 1, 3]) expect(JSON.stringify(setupStatus(st, m, 5))).not.toMatch(/bookable/i);
+    expect(Object.values(STATE_WORDS).join(" ")).not.toMatch(/bookable/i);
+  });
+  it("each state reads consistently", () => {
+    expect(setupStatus("draft", 5, 1)).toMatchObject({ visible: "Visible to players: no", approval: "Approved by MatchSlot: not yet", warning: null });
+    expect(setupStatus("ready_for_review", 0, 9)).toMatchObject({ approval: "Approved by MatchSlot: not yet (ready for review)", setup: "Setup: complete (9 in place)" });
+    expect(setupStatus("approved", 0, 9)).toMatchObject({ visible: "Visible to players: no", approval: "Approved by MatchSlot: yes" });
+    expect(setupStatus("unpublished", 1, 8).visible).toMatch(/hidden for now/);
+    expect(setupStatus("unpublished", 1, 8).warning).toBeNull();
+    expect(setupStatus("published", 0, 10).warning).toBeNull();
+  });
+});

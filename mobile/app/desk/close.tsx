@@ -56,7 +56,7 @@ function CloseCourt() {
     else { setMsg({ ok: false, text: r.kind === "unavailable" ? r.reason : blockErrorText(r.message, c.club) }); d.onRefusal(r.kind === "error" ? r.message : ""); }
   };
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-close">
+    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-close">
       {d.useSample ? <SampleBanner /> : null}
       <SectionTitle>Court</SectionTitle>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.sm }}>{c.courts.map((x) => <Chip key={x.id} label={x.name} selected={court === x.id} onPress={() => { setCourt(x.id); setStart(null); setEnd(null); }} role="radio" />)}</View>

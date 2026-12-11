@@ -73,7 +73,7 @@ function Team() {
   const past = inv.filter((i) => !(i.status === "pending" || i.status === "awaiting_confirmation")).slice(0, 10);
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-team"
+    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-team"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
       {said ? <Text variant="strong" accessibilityRole="alert" style={{ color: said.ok ? color.cedarDeep : color.danger }}>{said.text}</Text> : null}
@@ -153,7 +153,7 @@ function MemberLine({ m, last, owner, myRank, busy, onRole, onRemove }: { m: Sta
     <View style={{ padding: space.md, gap: space.xs, borderBottomWidth: last ? 0 : 1, borderBottomColor: color.line }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", gap: space.sm }}>
         <View style={{ flex: 1 }}>
-          <Text variant="strong" numberOfLines={1}>{m.name ?? "Unnamed"}{me ? " (you)" : ""}</Text>
+          <Text variant="strong" numberOfLines={2}>{m.name ?? "Unnamed"}{me ? " (you)" : ""}</Text>
           {m.email ? <Text variant="caption" numberOfLines={1}>{m.email}</Text> : null}
         </View>
         <Text variant="label">{m.role ? RANK_LABEL[m.role] : "Staff"}</Text>

@@ -105,7 +105,7 @@ function Reports() {
   if (!allowed) return <View style={{ padding: space.lg }}><Text>Reports are for the club's managers and owner.</Text></View>;
   const u = usage.data?.kind === "ok" ? usage.data.value : null;
   return (
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-reports" refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
+    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-reports" refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
       <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }} accessibilityRole="radiogroup" accessibilityLabel="Period">
         {(Object.keys(PRESET_LABEL) as Preset[]).map((k) => <Chip key={k} label={PRESET_LABEL[k]} selected={range === k} onPress={() => setRange(k)} role="radio" />)}
