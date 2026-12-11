@@ -130,7 +130,7 @@ describe("live desk (desk_day_version)", () => {
 describe("Find on every date (club_find_bookings)", () => {
   it("the same short-search rule as the database (Main's findSearchable)", () => {
     // Main's cases: only digits and phone punctuation is a phone (3+ digits); anything else a name (2+ characters)
-    const cases: [string, boolean][] = [["", false], ["a", false], ["ab", true], ["12", false], ["123", true], ["+961 7", true], ["+9 6", false], ["+961", true],
+    const cases: [string, boolean][] = [["", false], ["a", false], ["ab", true], ["12", false], ["123", true], ["+961 7", false], ["+961 712", true], ["+9 6", false], ["+961", false], ["٠٣١٢", true],
       ["(71) 2", true], ["a1", true], ["%", false], ["%_", true], ["  ab  ", true], ["1-2", false], ["1.2.3", true]];
     for (const [t, want] of cases) expect([t, findSearchable(t)]).toEqual([t, want]);
   });
