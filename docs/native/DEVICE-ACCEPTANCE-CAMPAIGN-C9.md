@@ -58,24 +58,27 @@ shown price; B6 cancelled; B7 a game created then cancelled.
 | B6 | Open the booking → Cancel → confirm | "Cancelled"; the time is free on Courts again | still booked |
 | B7 | Book again → Find players → post a game; open the club's games and the game chat; then cancel the game | The game appears under the club and has a chat; after cancelling it is gone from Find a game | the game stays listed |
 
-## Results recorded so far (Paul, reported 10 Dec evening; reconciled by Aux)
+## Results recorded (Paul's device evidence; matches Main's register §16a, `docs/080-final-register` `d348cbd8`)
 
-Paul's report, as he gave it: both apps installed and working; **initial device acceptance 14 of 14 PASS**; **booking
-acceptance 6 of 7 PASS, staff calendar verification pending**; **B7 matchmaking acceptance 5 of 5 PASS**; no functional
-failure. His checklists are not numbered like this guide, so only what clearly maps is marked here; nothing untested is
-marked passed, and every mapping below is for Paul to confirm.
+Installed: Android #21 (EAS `0455223e`) and iOS #23, both from build commit `b4a7498d…`; doors OPEN; staging 0135.
+This is Paul's report, not an independently captured log.
 
-| Rows | Status | Basis |
+| Rows | Status | Paul's evidence |
 |---|---|---|
-| I1, I2 (A17 and iP) | PASS (both phones) | "both apps installed and working" and the initial acceptance; Android #21 and iOS #23 installed (build commit b4a7498d) |
-| B1–B4, B6 | PASS (to confirm: the 6 passing rows of the 7) | booking acceptance 6 of 7; B5 is the one with the staff calendar |
-| B5 | **PENDING** | needs the website's staff calendar check ("the booking appears once in both"): not yet done |
-| B7 | PASS | matchmaking 5 of 5 |
-| L1–L4 | NOT RUN | waits for step 3 (S1 phrase), not authorized |
-| S1–S15 | NOT RUN | waits for the fixture load (step 5), not authorized |
+| I1 | **PASS** both phones | initial checks 14/14; additional (1) Android shows 0.8.0, (2) iOS shows 0.8.0 |
+| I2 | **PASS** both phones | initial checks 14/14 |
+| B1 | **PASS** | initial checks; additional (1)(2) |
+| B2 | **PASS** | additional (3) no push prompt on Android, (4) none on iOS; no Pay button (initial checks) |
+| B3 | **PASS** | additional (5) court availability agrees with the website |
+| B4 | **PASS** | booking and cancellation passed |
+| B5 | **PASS** | additional (6) booking appears in the staff calendar; (8) an Android booking appears on the iPhone |
+| B6 | **PASS** | additional (7) cancellation releases the slot in the staff calendar; (9) iPhone cancellation appears on Android |
+| B7 | **PASS** | matchmaking 5/5 |
+| L1–L4 | **NOT RUN** | after S1 (register row 17), not authorized |
+| S1–S15 | **NOT RUN** | after the fixture load (row 18), not authorized |
 
-Open: which 14 rows the initial acceptance covered (if it included rows outside I1–I2/B1–B7, list them and they are
-recorded as passed); evidence files for B1–B7 in the shared folder; B5 on the website.
+**B1–B7 (register row 16) is complete.** The earlier "B5 pending" line in this guide (`87e8d777`, `23bdf9ee`) was out of
+date and is withdrawn.
 
 ## Stage 3: legacy booking closure L1–L4 (after step 3; Main closes the doors)
 
