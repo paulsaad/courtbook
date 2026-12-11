@@ -34,12 +34,12 @@ alter table clubs add column if not exists unpublished_reason text;
 do $$ begin
   alter table clubs add constraint clubs_approval_complete check ((approved_at is null) = (approval_reason is null));
 exception when duplicate_object then null; end $$;
--- the access log learns three MatchSlot actions
+-- the access log learns three MatchSlot actions (and keeps 0151's customer_details_removed)
 alter table club_access_log drop constraint if exists club_access_log_action_check;
 alter table club_access_log add constraint club_access_log_action_check check (action = any (array['invited', 'invitation_revoked',
   'accepted', 'confirmed', 'role_changed', 'removed', 'left', 'transfer_requested', 'transfer_accepted', 'transfer_approved',
   'transfer_refused', 'transfer_cancelled', 'transfer_expired', 'admin_access', 'owner_assigned', 'closed_account',
-  'club_approved', 'club_published', 'club_unpublished']));
+  'club_approved', 'club_published', 'club_unpublished', 'customer_details_removed']));
 
 -- The new columns are MatchSlot's record. authenticated holds table-level UPDATE on clubs (the admin page writes the
 -- table directly under the "admin update" policy), so a column revoke would not hold: a trigger refuses any signed-in
@@ -47,15 +47,62 @@ alter table club_access_log add constraint club_access_log_action_check check (a
 create or replace function clubs_onboarding_columns_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if auth.uid() is null or current_setting('club090.onboarding_write', true) = 'on' then return new; end if;
-  if (new.approved_at, new.approved_by, new.approval_reason, new.unpublished_at, new.unpublished_reason, new.in_service_before_090)
-     is distinct from (old.approved_at, old.approved_by, old.approval_reason, old.unpublished_at, old.unpublished_reason, old.in_service_before_090)
+  if auth.uid() is null then return new; end if;
+  -- review of #435 round 2 (WS1): the two migration-only marks, in_service_before_090 (OD-2's transition exception) and
+  -- is_demo (no approval, no owner, simulated payment), are never changed by a signed-in caller, not even through
+  -- MatchSlot's own functions (none of them writes either). A demo flip would otherwise skip approval and the owner and
+  -- publish a real club, or turn a published demo club real without them. Server work (no signed-in caller) only.
+  if (new.in_service_before_090, new.is_demo, new.fixture_generation, new.fixture_retired_at)
+     is distinct from (old.in_service_before_090, old.is_demo, old.fixture_generation, old.fixture_retired_at) then
+    raise exception 'onboarding_record_read_only';
+  end if;
+  if current_setting('club090.onboarding_write', true) = 'on' then return new; end if;
+  if (new.approved_at, new.approved_by, new.approval_reason, new.unpublished_at, new.unpublished_reason)
+     is distinct from (old.approved_at, old.approved_by, old.approval_reason, old.unpublished_at, old.unpublished_reason)
      or (new.first_published_at is distinct from old.first_published_at and not (new.active and not old.active)) then
     raise exception 'onboarding_record_read_only';
   end if;
   return new;
 end $$;
 revoke all on function clubs_onboarding_columns_guard() from public, anon, authenticated;
+
+-- WS6 (dfx-090-club.1): the device-test fixture marks (server work only, like the two above). fixture_generation names
+-- the synthetic generation a club belongs to ('dfx-090-club.1-gN'); fixture_retired_at is set once by the fixture's
+-- retire step. A retired fixture club is hidden, has no staff, and is excluded from every ordinary read: the clubs read
+-- policy below, the admin lists, discovery (unpublished), platform money and commercial reports (fixture clubs at all).
+alter table clubs add column if not exists fixture_generation text check (fixture_generation ~ '^dfx-[0-9]{3}-[a-z]+\.[0-9]+-g[0-9]+$'),
+                  add column if not exists fixture_retired_at timestamptz;
+alter table clubs drop constraint if exists clubs_fixture_retired_needs_generation;
+alter table clubs add constraint clubs_fixture_retired_needs_generation check (fixture_retired_at is null or (fixture_generation is not null and not active));
+drop policy if exists "clubs: read" on clubs;
+create policy "clubs: read" on clubs for select using (club_readable_by_me(id, is_demo) and fixture_retired_at is null);
+
+-- ...and the two gates every other read goes through leave a retired fixture club out, for every caller (an admin by
+-- status included): the platform read gate (club_rank_at_least, 0140) and the courts/prices read policy (0085)
+create or replace function club_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as $$
+  select (club_rank(p_club) >= p_min or is_admin())
+     and not exists (select 1 from clubs where id = p_club and fixture_retired_at is not null) $$;
+create or replace function club_id_readable_by_me(p_club uuid) returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select club_readable_by_me(c.id, c.is_demo) and c.fixture_retired_at is null from clubs c where c.id = p_club), true);
+$$;
+
+-- WS1: a club inserted by a signed-in caller (the admin page) never carries MatchSlot's record or a migration-only mark,
+-- whatever the client sent. This runs FIRST among the row triggers (clubs_00… sorts before clubs_admin_guard,
+-- clubs_fee_online_needs_enforcement, clubs_publish_guard), so every later trigger and check sees the reset values.
+create or replace function clubs_new_club_record() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then return new; end if;
+  new.active := false;
+  new.approved_at := null; new.approved_by := null; new.approval_reason := null; new.first_published_at := null;
+  new.unpublished_at := null; new.unpublished_reason := null;
+  new.in_service_before_090 := false; new.is_demo := false;
+  new.fixture_generation := null; new.fixture_retired_at := null;
+  return new;
+end $$;
+revoke all on function clubs_new_club_record() from public, anon, authenticated;
+drop trigger if exists clubs_00_new_club_record on clubs;
+create trigger clubs_00_new_club_record before insert on clubs for each row execute function clubs_new_club_record();
 
 -- Server work (no signed-in caller: seeds, the SQL editor, fixtures) stays trusted, as 0081 does for publishing: a club
 -- inserted that way is approved by that act, and says so. A club created by a signed-in caller (the admin page) starts
@@ -170,7 +217,11 @@ begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if not is_admin() then raise exception 'forbidden'; end if;
   if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
-  select * into c from clubs where id = p_club for update;
+  -- WS1 (review round 2, setup_stress): FOR NO KEY UPDATE, not FOR UPDATE. FOR UPDATE also blocks the key-share lock
+  -- every foreign-key insert takes on the club row (an access-log row, a staff row): a member's role change that holds
+  -- its staff row and then logs would wait for this transaction while this one waits for that staff row (a deadlock,
+  -- found by the stress test). NO KEY UPDATE still excludes the set-up check (FOR SHARE) and every other club update.
+  select * into c from clubs where id = p_club for no key update;
   if not found then raise exception 'not_found'; end if;
   if c.approved_at is not null then
     return jsonb_build_object('approved_at', c.approved_at, 'replayed', true);
@@ -195,7 +246,11 @@ declare c clubs%rowtype; missing text;
 begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if not is_admin() then raise exception 'forbidden'; end if;
-  select * into c from clubs where id = p_club for update;
+  -- WS1 (review round 2, setup_stress): FOR NO KEY UPDATE, not FOR UPDATE. FOR UPDATE also blocks the key-share lock
+  -- every foreign-key insert takes on the club row (an access-log row, a staff row): a member's role change that holds
+  -- its staff row and then logs would wait for this transaction while this one waits for that staff row (a deadlock,
+  -- found by the stress test). NO KEY UPDATE still excludes the set-up check (FOR SHARE) and every other club update.
+  select * into c from clubs where id = p_club for no key update;
   if not found then raise exception 'not_found'; end if;
   if p_published is null then raise exception 'bad_value'; end if;
   if p_published = c.active then return club_onboarding_state(p_club); end if;              -- already so: nothing changes
@@ -226,9 +281,10 @@ language plpgsql security definer set search_path = public as $$
 declare missing text;
 begin
   if auth.uid() is null then return new; end if;
-  if tg_op = 'INSERT' then
+  if tg_op = 'INSERT' then                  -- clubs_00_new_club_record already reset these; kept as a second line
     new.active := false;                    -- a new club cannot be ready: it has no courts, prices or staff yet
     new.approved_at := null; new.approved_by := null; new.approval_reason := null; new.first_published_at := null;
+    new.unpublished_at := null; new.unpublished_reason := null; new.in_service_before_090 := false; new.is_demo := false;
     return new;
   end if;
   if new.active and not old.active then
@@ -296,6 +352,7 @@ begin
          case when exists (select 1 from club_staff s where s.club_id = c.id and s.role = 'owner') then null
               else 'refunds handed back, waivers and adjustments; money history older than 93 days; staff roles; the access log' end
     from clubs c
+   where c.fixture_retired_at is null                -- WS6: a retired device-test fixture is in no admin list
    order by (c.is_demo), c.name;
 end $$;
 revoke all on function admin_clubs_onboarding() from public, anon, authenticated;
@@ -353,7 +410,11 @@ begin
       ('update_club_settings', 'club_can(p_club, 2)',            'club_setup_can(p_club, ''hours'')'),     -- hours, booking rules, map link
       ('set_club_base_prices', 'club_can(p_club, 2)',            'club_setup_can(p_club, ''prices'')'),
       ('set_club_venue',       'assert_club_editor(p_club)',     'require_club_setup(p_club, ''identity'')'),   -- description, arrival, address, facilities
-      ('club_set_hours',       'require_club_rank(p_club, 2)',   'require_club_setup(p_club, ''hours'')')) v(fn, old, new) loop
+      ('club_set_hours',       'require_club_rank(p_club, 2)',   'require_club_setup(p_club, ''hours'')'),
+      -- WS6: MatchSlot's owner preflight (0150) and platform money lists (0105) leave out device-test fixture clubs
+      ('club_ownership_preflight', '    from clubs c' || chr(10) || '   order by', '    from clubs c where c.fixture_generation is null' || chr(10) || '   order by'),
+      ('club_balances',        '  where club_rank_at_least(c.id, 3)', '  where c.fixture_generation is null and club_rank_at_least(c.id, 3)'),
+      ('payments_summary',     '  where club_rank_at_least(c.id, 3)', '  where c.fixture_generation is null and club_rank_at_least(c.id, 3)')) v(fn, old, new) loop
     select pg_get_functiondef(p.oid) into def from pg_proc p where p.proname = r.fn and p.pronamespace = 'public'::regnamespace;
     if def is null then raise exception 'set-up function % not found', r.fn; end if;
     n := (length(def) - length(replace(def, r.old, ''))) / length(r.old);

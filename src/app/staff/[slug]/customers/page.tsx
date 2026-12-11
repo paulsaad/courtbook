@@ -6,7 +6,7 @@ import { bookingDate, prettyDate } from "@/lib/time";
 type Customer = { customer_key: string; kind: "player" | "walk_in"; name: string | null; phone: string | null; bookings: number; upcoming: number;
   cancelled: number; no_shows: number; last_visit: string | null; next_visit: string | null; booked_min: number; total_matches?: number };
 type Visit = { booking_id: string; court: string; start_at: string; end_at: string; status: string; source: string; attendance: string;
-  price_cents: number | null; paid_cents: number | null; outstanding_cents: number | null; refund_due_cents: number | null; upcoming: boolean; total_matches: number };
+  price_cents: number | null; paid_cents: number | null; outstanding_cents: number | null; refund_due_cents: number | null; upcoming: boolean; total_matches: number; money_hidden?: boolean };
 const PAGE = 50, VISITS = 30;
 const ATTENDANCE: Record<string, string> = { upcoming: "Upcoming", arrived: "Arrived", no_show: "No-show", cancelled: "Cancelled", not_recorded: "Not recorded" };
 
@@ -57,6 +57,7 @@ export default async function CustomersPage({ params, searchParams }: { params: 
                   ))}
                 </tbody>
               </table>
+              {visits.some((v) => v.money_hidden) && <p className="mt-2 text-xs text-muted">Paid and still owed are shown for the last 93 club days. The owner sees older ones.</p>}
             </div>
           )}
           {visitTotal > VISITS && (

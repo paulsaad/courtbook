@@ -163,7 +163,10 @@ begin
                     where x.club_id = p_club and x.cancelled_at > v_now - interval '2 days') u
                  order by u.at desc limit 12) t));
   -- money: manager (today) and owner; from the ledger only
-  if v_rank >= 2 then
+  -- WS3 (review round 2): a manager asking for an old day got its money (p_day is the caller's): the D-M1 window applies
+  if v_rank >= 2 and not club_money_day_visible(p_club, v_day) then
+    r := r || jsonb_build_object('money', jsonb_build_object('state', 'outside_money_window'));
+  elsif v_rank >= 2 then
     if not exists (select 1 from club_ledger l where l.club_id = p_club) then
       m := jsonb_build_object('state', 'not_recorded');
     else
@@ -314,6 +317,7 @@ begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;
   if not club_member_rank_at_least(p_club, 1) then raise exception 'forbidden'; end if;   -- OD-3: members only
   if p_day is null then raise exception 'bad_range'; end if;
+  if not club_money_day_visible(p_club, p_day) then raise exception 'outside_money_window'; end if;   -- WS3: D-M1 window
   select timezone into tz from clubs where id = p_club;
   r := tstzrange(p_day::timestamp at time zone tz, (p_day + 1)::timestamp at time zone tz, '[)');
   return query

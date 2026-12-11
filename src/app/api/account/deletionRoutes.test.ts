@@ -32,7 +32,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminClient: () => ({
-    rpc: async (fn: string, args: Record<string, unknown>) => { calls.push({ client: "service", fn, args }); return { data: null, error: null, ...(serviceRpc[fn]?.(args) ?? (fn === "deliver_pending_notices" || fn === "recover_booking_confirmation" || fn === "push_maintenance" ? BEFORE_0119 : {})) }; },
+    rpc: async (fn: string, args: Record<string, unknown>) => { calls.push({ client: "service", fn, args }); return { data: null, error: null, ...(serviceRpc[fn]?.(args) ?? (fn === "deliver_pending_notices" || fn === "recover_booking_confirmation" || fn === "push_maintenance" || fn === "club_retention_maintenance" ? BEFORE_0119 : {})) }; },
     // 0119's queue probe (the table): absent by default; a test sets queueTable to "present" to model a missing function after 0119
     from: (table: string) => ({ select: async () => { calls.push({ client: "service", fn: `from:${table}`, args: null }); return (table === "booking_confirmations" ? ledgerTable : queueTable) === "present" ? { data: null, count: 0, error: null } : { data: null, count: null, error: { code: "PGRST205", message: "not found" } }; } }),
     auth: { admin: {
@@ -450,6 +450,35 @@ describe("GET|POST /api/internal/deletions/retry", () => {
       body = await res.json();
       expect(body.pushRetention).toBe("failed");
       expect(reported.filter(([k]) => k === "pushRetentionFailed")).toEqual([["pushRetentionFailed", "push", { code: "error" }]]);
+    });
+    it("0145 retention (WS2): the clubs' 400-day note retention runs on this schedule after the push retention; counts under `clubRetention`", async () => {
+      process.env.CRON_SECRET = SECRET;
+      serviceRpc.push_maintenance = () => ({ data: { outbox: 0 } });
+      serviceRpc.club_retention_maintenance = () => ({ data: { notes_purged: 7, notes_overdue: 0 } });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.clubRetention).toEqual({ notes_purged: 7, notes_overdue: 0 });
+      expect(calls.filter((c) => c.fn === "club_retention_maintenance" && c.client === "service")).toHaveLength(1);
+      expect(calls.findIndex((c) => c.fn === "club_retention_maintenance")).toBeGreaterThan(calls.findIndex((c) => c.fn === "push_maintenance"));
+      expect(calls.find((c) => c.fn === "record_deletion_worker_run")?.args).toEqual({ p_counts: body });
+      expect(reported.filter(([k]) => String(k).startsWith("clubRetention"))).toEqual([]);
+    });
+    it("0145 retention: before 0145 nothing is added; a failure is recorded in the database and reported, never failing the run; overdue notes are reported", async () => {
+      process.env.CRON_SECRET = SECRET;
+      let body = await (await retry.GET(req(`Bearer ${SECRET}`))).json();
+      expect(body.clubRetention).toBeUndefined();
+      serviceRpc.club_retention_maintenance = () => ({ error: { code: "55P03", message: "lock" } });
+      const res = await retry.GET(req(`Bearer ${SECRET}`));
+      expect(res.status).toBe(200);
+      body = await res.json();
+      expect(body.clubRetention).toBe("failed");
+      expect(calls.find((c) => c.fn === "record_club_retention_failure")?.args).toEqual({ p_code: "55P03" });
+      expect(reported.filter(([k]) => k === "clubRetentionFailed")).toEqual([["clubRetentionFailed", "club", { code: "error" }]]);
+      serviceRpc.club_retention_maintenance = () => ({ data: { notes_purged: 5000, notes_overdue: 12 } });
+      body = await (await retry.GET(req(`Bearer ${SECRET}`))).json();
+      expect(body.clubRetention).toEqual({ notes_purged: 5000, notes_overdue: 12 });
+      expect(reported.filter(([k]) => k === "clubRetentionOverdue")).toEqual([["clubRetentionOverdue", "club", { code: "overdue" }]]);
     });
     it("0123: recovery runs even when notice delivery failed, and its failure never fails the run", async () => {
       process.env.CRON_SECRET = SECRET;

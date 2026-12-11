@@ -15,7 +15,9 @@ for f in supabase/migrations/*.sql; do q -d $DB -1 -f "$f" >/dev/null 2>&1 || { 
 q -d $DB -f supabase/seed.sql >/dev/null 2>&1
 q -d $DB -c "update clubs set payment_mode = 'at_desk' where slug = 'batroun'" >/dev/null   # as staging
 # DRAFTS=0140 stops after the roles draft (cancel_cause.sh puts 0.8.0-era rows in, then applies 0141 itself)
-DRAFT_LIST="supabase/drafts/0140_club_roles.sql supabase/drafts/0141_club_money.sql supabase/drafts/0142_club_portal_reads.sql supabase/drafts/0143_club_desk.sql supabase/drafts/0145_booking_notes.sql supabase/drafts/0146_late_arrival.sql supabase/drafts/0147_staff_close.sql supabase/drafts/0148_shorten_booking.sql supabase/drafts/0149_reschedule_proposals.sql supabase/drafts/0150_first_owner.sql supabase/drafts/0151_club_customers.sql supabase/drafts/0152_desk_history.sql supabase/drafts/0153_club_onboarding.sql"
+# WS5 (review of #435, round 2): the drafts in the REVIEWED order, the final stage of stage_plan.txt without 0144 (0150
+# before 0145; 0144 only with DRAFT_0144=1, last) — the order the promotion proposal applies them in
+DRAFT_LIST=$(grep -v '^#' supabase/tests/club090/stage_plan.txt | tail -1 | cut -d' ' -f2- | tr ' ' '\n' | grep -v 0144_ | tr '\n' ' ')
 [ "${DRAFTS:-all}" = 0140 ] && DRAFT_LIST="supabase/drafts/0140_club_roles.sql"
 # DRAFT_0144=1 adds the internal-helper grants draft (sec/090-helper-grants; prove the suites with it applied)
 # (11 Dec) only on the complete stage: 0144 revokes helpers that later drafts define (a partial build stops before them)
