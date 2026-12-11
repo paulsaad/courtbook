@@ -88,6 +88,7 @@ begin
 end $$;
 create or replace function require_club_member_rank(p_club uuid, p_min int) returns void language plpgsql volatile security definer set search_path = public as $$
 begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;   -- same answers as require_club_rank
   if not club_member_can(p_club, p_min) then raise exception 'forbidden'; end if;
 end $$;
 revoke all on function club_member_can(uuid, int), require_club_member_rank(uuid, int) from public, anon;
