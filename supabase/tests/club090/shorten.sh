@@ -42,7 +42,9 @@ chk "S2 a later start (19:00–20:00) works the same way" "$(shorten $REC $B $D 
 chk "S3 not shorter, outside the booking, or moved: not_shorter / outside_booking / outside_booking" \
   "$(shorten $REC $B $D 19:00 20:00 0) / $(shorten $REC $B $D 18:30 20:00 0) / $(shorten $REC $B $D 19:30 20:30 0)" "ERR not_shorter / ERR outside_booking / ERR outside_booking"
 B3=$(walkin $D 21:00 22:30)
-chk "S4 off the grid or below the club's minimum length: refused by the slot rules" "$(shorten $REC $B3 $D 21:00 21:15 0)" "ERR bad_duration"
+chk "S4 off the grid (15 minutes): refused by the slot rules" "$(shorten $REC $B3 $D 21:00 21:15 0)" "ERR bad_duration"
+chk "S4b on the grid but below the club's minimum (30 of 60 minutes): refused bad_duration, nothing changed (11 Dec, Aux's SH4)" \
+  "$(shorten $REC $B3 $D 21:00 21:30) $(q "select to_char(end_at at time zone 'Asia/Beirut', 'HH24:MI') from bookings where id = '$B3'")" "ERR bad_duration $(q "select to_char(end_at at time zone 'Asia/Beirut', 'HH24:MI') from bookings where id = '$B3'")"
 
 echo "== money already collected (D-SH1: no automatic refund)"
 D=$(day 32); B=$(walkin $D 18:00 20:00); P1=$(price $B $D 18:00 19:00)
