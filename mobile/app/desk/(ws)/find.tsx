@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { FIND_DEBOUNCE_MS, FIND_PAGE, findSearchable, pageLabel } from "../../../lib/desk/find";
+import { FIND_DEBOUNCE_MS, FIND_PAGE, findSearchable, matchBooking, pageLabel } from "../../../lib/desk/find";
 import { Button } from "../../../components/Button";
 import { deskErrorText } from "../../../lib/desk/checkIn";
 import { Text } from "../../../components/Text";
@@ -21,12 +21,6 @@ import type { DeskBooking } from "../../../lib/desk/types";
  * Names and phones stay in memory for this session only.
  */
 const MIN = findSearchable;
-export function matchBooking(b: DeskBooking, who: { name: string | null; phone: string | null } | undefined, term: string): boolean {
-  const q = term.trim().toLowerCase(), digits = q.replace(/\D/g, "");
-  if (digits.length >= 3 && /^[\d\s+()-]+$/.test(q)) return (who?.phone ?? b.guest_phone ?? "").replace(/\D/g, "").includes(digits);
-  if (q.length < 2) return false;
-  return [b.guest_name, who?.name].some((n) => (n ?? "").toLowerCase().includes(q));
-}
 
 export default function Find() {
   const d = useDesk();

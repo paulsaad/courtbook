@@ -1,10 +1,13 @@
+import { looksLikePhone, phoneDigits, phoneQuery } from "./phone";
+import type { DeskBooking } from "./types";
 // Find on every date (club_find_bookings, draft 0142, paged in 0143): pure helpers, shared by the screen and tests.
-/** Main's findSearchable (src/lib/club/findQuery.ts), the database's own rule for club_find_bookings: only digits and
- *  phone punctuation → a phone, 3+ digits; otherwise a name, 2+ characters. Mirrored so a short search is not sent. */
+/** Main's findSearchable (src/lib/club/findQuery.ts), the database's own rule for club_find_bookings (draft 0151): only
+ *  digits (any script) and phone punctuation → a phone, 3+ digits that matter (after +961 / 00961 / the leading 0);
+ *  otherwise a name, 2+ characters. Mirrored so a short search is not sent. */
 export function findSearchable(text: string): boolean {
   const q = text.trim();
-  const digits = q.replace(/\D/g, "").length;
-  if (/^[0-9 +().-]*$/.test(q)) return digits >= 3;
+  const digits = phoneQuery(q).length;
+  if (looksLikePhone(q)) return digits >= 3;
   return q.length >= 2 || digits >= 3;
 }
 export const FIND_PAGE = 30;
@@ -21,4 +24,14 @@ export function debounceTerms(events: { at: number; text: string }[], ms = FIND_
   const out: string[] = [];
   events.forEach((e, i) => { const next = events[i + 1]; if (!next || next.at - e.at >= ms || e.text.trim() === "") out.push(e.text.trim()); });
   return out;
+}
+
+/** The day's bookings already loaded, matched like the website's matchBookings (findBooking.ts) and draft 0151. */
+export function matchBooking(b: DeskBooking, who: { name: string | null; phone: string | null } | undefined, term: string): boolean {
+  // the website's matchBookings (findBooking.ts) and the database's rule (draft 0151): Arabic-Indic digits, +961 / 00961 /
+  // a leading 0, spaces and dashes all understood
+  const q = term.trim().toLowerCase(), digits = phoneQuery(q);
+  if (digits.length >= 3 && looksLikePhone(q)) return phoneDigits(who?.phone ?? b.guest_phone ?? "").includes(digits);
+  if (q.length < 2) return false;
+  return [b.guest_name, who?.name].some((n) => (n ?? "").toLowerCase().includes(q));
 }
