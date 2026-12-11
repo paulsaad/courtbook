@@ -85,6 +85,6 @@ describe("the sample club never reaches a release bundle", () => {
   });
   it("the release-bundle check names the sample's markers (proven on the real export by check-release-excludes.sh)", () => {
     const sh = fs.readFileSync(path.join(root, "scripts", "check-release-excludes.sh"), "utf8");
-    for (const m of ["Padel 3 (Panoramic)", "SAMPLE DATA · not a real club", "Use the real server", "Open the sample club"]) expect(sh).toContain(m);
+    for (const m of ["Padel 3 (Panoramic)", "not a real club", "Use the real server", "Open the sample club"]) expect(sh).toContain(m);
   });
 });

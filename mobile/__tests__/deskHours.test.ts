@@ -154,3 +154,27 @@ describe("late arrival (Paul, 10 Dec): the same club day, after the booking ende
     expect(await s.arrive(other.id)).toMatchObject({ kind: "error", message: "not_today" });
   });
 });
+
+describe("late arrival through register_late_arrival (draft 0146)", () => {
+  it("after the end, or after a same-day no-show, the screen uses the late path; a cancelled booking never", () => {
+    const now = Date.parse("2026-12-10T18:00:00Z");
+    const ended = { status: "confirmed", start_at: "2026-12-10T15:00:00Z", end_at: "2026-12-10T16:00:00Z" };
+    expect(checkInActions(ended, undefined, true, now)).toMatchObject({ arrive: true, late: true });
+    expect(checkInActions({ ...ended, status: "no_show" }, undefined, true, now)).toMatchObject({ arrive: true, late: true });
+    expect(checkInActions({ ...ended, end_at: "2026-12-10T19:00:00Z" }, undefined, true, now)).toMatchObject({ arrive: true, late: false });
+    expect(checkInActions({ ...ended, status: "cancelled" }, undefined, true, now)).toMatchObject({ arrive: false, late: false });
+    expect(checkInActions({ ...ended, status: "no_show" }, undefined, false, now)).toMatchObject({ arrive: false });
+  });
+  it("the server call carries the request id and refuses an answer without an arrival time", async () => {
+    const calls: unknown[] = [];
+    const db = { rpc: (fn: string, args: unknown) => { calls.push([fn, args]); return Promise.resolve({ data: fn === "register_late_arrival" ? { replayed: false } : null, error: null }); } } as unknown as RpcClient;
+    const r = await serverSource(db).lateArrival("b1", "r1");
+    expect(calls).toEqual([["register_late_arrival", { p_booking: "b1", p_request: "r1" }]]);
+    expect(r.kind).toBe("error");   // never guess that it worked
+  });
+  it("the overlap refusal and money_would_change have their own words", () => {
+    const { deskErrorText } = require("../lib/desk/checkIn");
+    expect(deskErrorText('conflicting key value violates exclusion constraint "no_double_booking_court"')).toMatch(/booked again/);
+    expect(deskErrorText("money_would_change")).toMatch(/Nothing was changed/);
+  });
+});

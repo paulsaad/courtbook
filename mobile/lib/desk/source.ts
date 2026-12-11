@@ -17,6 +17,13 @@ import type { DeskMark, FindRow, CashSession, Customer, PeriodTotals, DeskBlock,
  */
 export type Read<T> = { kind: "ok"; value: T; origin: Origin } | { kind: "unavailable"; reason: string } | { kind: "error"; message: string };
 
+export type DeskNote = { note_id: number; body: string | null; created_at: string; created_by_name: string | null; mine: boolean;
+  withdrawn_at: string | null; withdrawn_by_name: string | null; purged: boolean; can_withdraw: boolean };
+export type DeskProposal = { proposal_id: string; booking_id: string; status: string; to_court: string; to_start: string; to_end: string; price: number;
+  proposed_by_name: string | null; proposed_at: string; expires_at: string; decided_at: string | null; failure: string | null };
+export type StaffCloseRow = { profile_id: string | null; name: string | null; role: string | null; current_member: boolean;
+  cash_cents: number; card_cents: number; voids_cents: number; refunds_cents: number; refunds_cash_cents: number; waivers_cents: number; adjustments_cents: number;
+  entries: number; drawers: number; drawers_open: number; float_cents: number; expected_cents: number | null; counted_cents: number | null; difference_cents: number | null; difference_notes: string | null };
 export interface DeskSource {
   origin: Origin;
   /** my_clubs(): read fresh at every entry; a rank is never remembered. */
@@ -29,6 +36,26 @@ export interface DeskSource {
   marks(clubId: string, fromIso: string, toIso: string): Promise<Read<DeskMark[]>>;
   /** mark_arrived / undo_arrived / undo_no_show (0143). The server decides (today only, 24 h undo). */
   arrive(bookingId: string): Promise<Read<true>>;
+  /** Draft 0146 register_late_arrival(p_booking, p_request): any time of the booking's own club day, also after its end
+   *  or after a same-day no-show (reversed in the same transaction). The time recorded is the registration's; the staff
+   *  member is the caller; money never moves (money_would_change refuses). Idempotent by the request id. */
+  /** Draft 0145 private desk notes: staff of the booking's club only, never player-facing; append-only (a correction is
+   *  a new note); withdraw by its author within 24 h or an owner any time (text erased, who/when kept). */
+  /** Draft 0148 shorten_booking: inside its own time, priced as quote_move; refuses when collected money exceeds the
+   *  new price (D-SH1). Pass the times the screen showed (stale: booking_changed_elsewhere). Idempotent by request. */
+  shorten(bookingId: string, startIso: string, endIso: string, expectedPrice: number, seen: { start: string; end: string }, requestId: string): Promise<Read<{ start_at: string; end_at: string; price: number; replayed: boolean }>>;
+  /** Draft 0149: propose a new court/time to the booking's player (reserves nothing; one open per booking). */
+  proposeReschedule(a: { booking: string; court: string; start: string; end: string; expectedPrice: number; seen: { court: string; start: string; end: string }; validMinutes: number | null; requestId: string }): Promise<Read<string>>;
+  withdrawReschedule(proposalId: string): Promise<Read<string>>;
+  deskProposals(clubId: string): Promise<Read<DeskProposal[]>>;
+  /** Draft 0147 per-staff daily close: one row per person who recorded money that club day; the rows add up to the
+   *  club's report (staffCloseCheck says so). Owner: last 93 days; manager: D-M1 window; receptionist: own row today. */
+  staffClose(clubId: string, day: string): Promise<Read<StaffCloseRow[]>>;
+  staffCloseCheck(clubId: string, day: string): Promise<Read<{ reconciled: boolean; people: number }>>;
+  notes(bookingId: string): Promise<Read<DeskNote[]>>;
+  addNote(bookingId: string, body: string, requestId: string): Promise<Read<number>>;
+  withdrawNote(noteId: number): Promise<Read<true>>;
+  lateArrival(bookingId: string, requestId: string): Promise<Read<{ arrived_at: string; late_minutes: number; was_no_show: boolean; replayed: boolean }>>;
   undoArrive(bookingId: string): Promise<Read<true>>;
   undoNoShow(bookingId: string): Promise<Read<true>>;
   /** desk_day_version (0143): a fingerprint of [fromIso, toIso) — instants, ≤ 8 days; re-read the day only when it changes. */
@@ -172,6 +199,39 @@ export function serverSource(db: RpcClient): DeskSource {
     hoursOn: (clubId, from, to) => call("club_hours_on", () => db.rpc("club_hours_on", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<HoursRow>(d)),
     marks: (clubId, from, to) => call("desk_marks", () => db.rpc("desk_marks", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<DeskMark>(d)),
     arrive: (id) => call("mark_arrived", () => db.rpc("mark_arrived", { p_booking: id }), () => true as const),
+    shorten: (id, s0, e0, price, seen, req) => call("shorten_booking", () => db.rpc("shorten_booking", { p_booking: id, p_start: s0, p_end: e0, p_expected_price: price,
+      p_seen_start: seen.start, p_seen_end: seen.end, p_request: req }), (d) => {
+      const o = (d ?? {}) as Record<string, unknown>;
+      if (typeof o.start_at !== "string" || typeof o.end_at !== "string") throw new Error("unexpected answer");
+      return { start_at: o.start_at, end_at: o.end_at, price: Number(o.price), replayed: o.replayed === true };
+    }),
+    proposeReschedule: (a) => call("propose_reschedule", () => db.rpc("propose_reschedule", { p_booking: a.booking, p_court: a.court, p_start: a.start, p_end: a.end,
+      p_expected_price: a.expectedPrice, p_seen_court: a.seen.court, p_seen_start: a.seen.start, p_seen_end: a.seen.end, p_valid_minutes: a.validMinutes, p_request: a.requestId }), (d) => {
+      if (typeof d !== "string" || !d) throw new Error("unexpected answer"); return d;
+    }),
+    withdrawReschedule: (id) => call("withdraw_reschedule", () => db.rpc("withdraw_reschedule", { p_proposal: id }), (d) => String(d ?? "")),
+    deskProposals: (clubId) => call("desk_reschedule_proposals", () => db.rpc("desk_reschedule_proposals", { p_club: clubId }), (d) => rows<DeskProposal>(d).map((x) => ({ ...x, price: Number(x.price) }))),
+    staffClose: (club, day) => call("club_staff_close", () => db.rpc("club_staff_close", { p_club: club, p_day: day }), (d) => rows<StaffCloseRow>(d).map((r) => {
+      const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+      return { ...r, cash_cents: Number(r.cash_cents), card_cents: Number(r.card_cents), voids_cents: Number(r.voids_cents), refunds_cents: Number(r.refunds_cents),
+        refunds_cash_cents: Number(r.refunds_cash_cents), waivers_cents: Number(r.waivers_cents), adjustments_cents: Number(r.adjustments_cents), entries: Number(r.entries),
+        drawers: Number(r.drawers), drawers_open: Number(r.drawers_open), float_cents: Number(r.float_cents), expected_cents: n(r.expected_cents), counted_cents: n(r.counted_cents), difference_cents: n(r.difference_cents) };
+    })),
+    staffCloseCheck: (club, day) => call("club_staff_close_check", () => db.rpc("club_staff_close_check", { p_club: club, p_day: day }), (d) => {
+      const o = (d ?? {}) as { reconciled?: unknown; people?: unknown };
+      if (typeof o.reconciled !== "boolean") throw new Error("unexpected answer");   // never assume reconciled
+      return { reconciled: o.reconciled, people: Number(o.people ?? 0) };
+    }),
+    notes: (id) => call("booking_notes_list", () => db.rpc("booking_notes_list", { p_booking: id }), (d) => rows<DeskNote>(d).map((n) => ({ ...n, note_id: Number(n.note_id) }))),
+    addNote: (id, body, req) => call("add_booking_note", () => db.rpc("add_booking_note", { p_booking: id, p_body: body, p_request: req }), (d) => {
+      const n = Number(d); if (!Number.isFinite(n) || n <= 0) throw new Error("unexpected answer"); return n;
+    }),
+    withdrawNote: (nid) => call("withdraw_booking_note", () => db.rpc("withdraw_booking_note", { p_note: nid }), () => true as const),
+    lateArrival: (id, req) => call("register_late_arrival", () => db.rpc("register_late_arrival", { p_booking: id, p_request: req }), (d) => {
+      const o = (d ?? {}) as Record<string, unknown>;
+      if (typeof o.arrived_at !== "string") throw new Error("unexpected answer");   // never guess an arrival
+      return { arrived_at: o.arrived_at, late_minutes: Number(o.late_minutes ?? 0), was_no_show: o.was_no_show === true, replayed: o.replayed === true };
+    }),
     undoArrive: (id) => call("undo_arrived", () => db.rpc("undo_arrived", { p_booking: id }), () => true as const),
     undoNoShow: (id) => call("undo_no_show", () => db.rpc("undo_no_show", { p_booking: id }), () => true as const),
     dayVersion: (clubId, from, to) => call("desk_day_version", () => db.rpc("desk_day_version", { p_club: clubId, p_from: from, p_to: to }), (d) => String(d ?? "")),

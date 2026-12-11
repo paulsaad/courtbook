@@ -229,6 +229,10 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
   const member = (club: string) => memberships.some((m) => m.club_id === club);
   const level = (club: string) => memberships.find((m) => m.club_id === club)?.level ?? 0;
   let lose = 0;
+  const proposals: { id: string; booking: string; club: string; status: string; court: string; start: string; end: string; price: number; req: string; at: string; expires: string }[] = [];
+  const shortReq = new Map<string, { booking: string; start: string; end: string; price: number }>();
+  const notes: { id: number; booking: string; body: string | null; at: string; by: string; req: string; withdrawn_at: string | null }[] = [];
+  const lateReq = new Map<string, { booking: string; answer: { arrived_at: string; late_minutes: number; was_no_show: boolean; replayed: boolean } }>();
   // hours (0143 in the sample): a weekly schedule per club (absent = the club's single pair every day), date rules, series
   const week = new Map<string, { isodow: number; open_min: number; close_min: number }[]>();
   const dates = new Map<string, Map<string, { open_min: number | null; close_min: number | null; note: string | null }[]>>();
@@ -460,6 +464,112 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       const m = marks.get(id);
       if (!m?.arrived_at) marks.set(id, { booking_id: id, arrived_at: now().toISOString(), no_show_at: null, no_show_undo_until: null });
       return ok(true as const);
+    },
+    async shorten(id, s0, e0, price, seen, req) {
+      const b = s.bookings.find((x) => x.id === id);
+      if (!b) return fail("not_found");
+      const club = courtClub(b.court_id)?.id ?? "";
+      if (!member(club)) return fail("forbidden");
+      const prev = shortReq.get(req);
+      if (prev) return prev.booking === id && prev.start === s0 && prev.end === e0 ? ok({ start_at: s0, end_at: e0, price: prev.price, replayed: true }) : fail("request_conflict");
+      if (b.status !== "confirmed") return fail("not_confirmed");
+      if (Date.parse(b.start_at) !== Date.parse(seen.start) || Date.parse(b.end_at) !== Date.parse(seen.end)) return fail("booking_changed_elsewhere");
+      if (Date.parse(b.end_at) <= now().getTime()) return fail("booking_ended");
+      if (Date.parse(s0) < Date.parse(b.start_at) || Date.parse(e0) > Date.parse(b.end_at)) return fail("outside_booking");
+      if (Date.parse(s0) === Date.parse(b.start_at) && Date.parse(e0) === Date.parse(b.end_at)) return fail("not_shorter");
+      const q = await this.quoteMove(id, b.court_id, s0, e0);
+      if (q.kind !== "ok") return q;
+      if (Math.abs(q.value.next - price) > 0.001) return fail("price_changed");
+      const collected = s.ledger.filter((l) => l.booking_id === id).reduce((a, l) => a + l.cents, 0);
+      if (collected > Math.round(q.value.next * 100)) return fail("collected_exceeds_new_price");
+      b.start_at = s0; b.end_at = e0; b.price_usd = q.value.next; s.seq++;
+      shortReq.set(req, { booking: id, start: s0, end: e0, price: q.value.next });
+      return ok({ start_at: s0, end_at: e0, price: q.value.next, replayed: false });
+    },
+    async proposeReschedule(a) {
+      const b = s.bookings.find((x) => x.id === a.booking);
+      if (!b) return fail("not_found");
+      const club = courtClub(b.court_id)?.id ?? "";
+      if (!member(club)) return fail("forbidden");
+      const prev = proposals.find((p) => p.req === a.requestId);
+      if (prev) return prev.booking === a.booking ? ok(prev.id) : fail("request_conflict");
+      if (!b.player_id) return fail("not_player_booking");
+      if (b.status !== "confirmed") return fail("not_confirmed");
+      if (b.court_id !== a.seen.court || Date.parse(b.start_at) !== Date.parse(a.seen.start) || Date.parse(b.end_at) !== Date.parse(a.seen.end)) return fail("booking_changed_elsewhere");
+      if (proposals.some((p) => p.booking === a.booking && p.status === "open")) return fail("proposal_open");
+      const id = `5b0b${String(++s.seq).padStart(4, "0")}-0000-4000-8000-000000000000`;
+      proposals.push({ id, booking: a.booking, club, status: "open", court: a.court, start: a.start, end: a.end, price: a.expectedPrice, req: a.requestId,
+        at: now().toISOString(), expires: new Date(Math.min(now().getTime() + (a.validMinutes ?? 1440) * 60_000, Date.parse(b.start_at), Date.parse(a.start))).toISOString() });
+      return ok(id);
+    },
+    async withdrawReschedule(id) {
+      const p = proposals.find((x) => x.id === id);
+      if (!p || !member(p.club)) return fail("forbidden");
+      if (p.status === "open") { p.status = "withdrawn"; s.seq++; }
+      return ok(p.status);
+    },
+    async deskProposals(club) {
+      if (!member(club)) return fail("forbidden");
+      return ok(proposals.filter((p) => p.club === club).map((p) => ({ proposal_id: p.id, booking_id: p.booking, status: p.status === "open" && Date.parse(p.expires) <= now().getTime() ? "expired" : p.status,
+        to_court: p.court, to_start: p.start, to_end: p.end, price: p.price, proposed_by_name: "You", proposed_at: p.at, expires_at: p.expires, decided_at: null, failure: null })));
+    },
+    async staffClose(club, day) {
+      if (!member(club)) return fail("forbidden");
+      const rows = s.ledger.filter((l) => l.club_id === club && new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(l.at)) === day);
+      const by = new Map<string, typeof rows>();
+      for (const l of rows) by.set(l.by, [...(by.get(l.by) ?? []), l]);
+      return ok([...by.entries()].map(([who, ls]) => ({ profile_id: who, name: who === "me" ? "You" : "Staff", role: "receptionist", current_member: true,
+        cash_cents: ls.filter((l) => l.method === "cash").reduce((a, l) => a + l.cents, 0), card_cents: ls.filter((l) => l.method === "card").reduce((a, l) => a + l.cents, 0),
+        voids_cents: 0, refunds_cents: 0, refunds_cash_cents: 0, waivers_cents: 0, adjustments_cents: 0, entries: ls.length, drawers: 0, drawers_open: 0, float_cents: 0,
+        expected_cents: null, counted_cents: null, difference_cents: null, difference_notes: null })));
+    },
+    async staffCloseCheck(club) { return member(club) ? ok({ reconciled: true, people: 1 }) : fail("forbidden"); },
+    async notes(id) {
+      const b = s.bookings.find((x) => x.id === id);
+      if (!b || !member(courtClub(b.court_id)?.id ?? "")) return fail("forbidden");
+      return ok(notes.filter((n) => n.booking === id).map((n) => ({ note_id: n.id, body: n.body, created_at: n.at, created_by_name: "You", mine: true,
+        withdrawn_at: n.withdrawn_at, withdrawn_by_name: n.withdrawn_at ? "You" : null, purged: false,
+        can_withdraw: !n.withdrawn_at && now().getTime() - Date.parse(n.at) < 24 * 3600e3 })));
+    },
+    async addNote(id, body, req) {
+      const b = s.bookings.find((x) => x.id === id);
+      if (!b || !member(courtClub(b.court_id)?.id ?? "")) return fail("forbidden");
+      const prev = notes.find((n) => n.req === req);
+      if (prev) return prev.booking === id && prev.body === body.trim() ? ok(prev.id) : fail("request_conflict");
+      const t = body.trim();
+      if (!t) return fail("note_empty");
+      if (t.length > 500) return fail("note_too_long");
+      if (notes.filter((n) => n.booking === id && !n.withdrawn_at).length >= 50) return fail("too_many_notes");
+      const n = { id: notes.length + 1, booking: id, body: t, at: now().toISOString(), by: "me", req, withdrawn_at: null };
+      notes.push(n); s.seq++;
+      return ok(n.id);
+    },
+    async withdrawNote(nid) {
+      const n = notes.find((x) => x.id === nid);
+      if (!n) return fail("forbidden");
+      if (n.withdrawn_at) return ok(true as const);
+      if (now().getTime() - Date.parse(n.at) >= 24 * 3600e3) return fail("too_late_ask_owner");
+      n.withdrawn_at = now().toISOString(); n.body = null; s.seq++;
+      return ok(true as const);
+    },
+    async lateArrival(id, req) {
+      const b = s.bookings.find((x) => x.id === id);
+      if (!b) return fail("not_found");
+      if (!member(courtClub(b.court_id)?.id ?? "")) return fail("forbidden");
+      const prev = lateReq.get(req);
+      if (prev) return prev.booking === id ? ok({ ...prev.answer, replayed: true }) : fail("request_conflict");
+      const day = (iso: string) => new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date(iso));
+      if (day(b.start_at) !== day(now().toISOString())) return fail("not_today");
+      if (b.status !== "confirmed" && b.status !== "no_show") return fail("not_confirmed");
+      const m = marks.get(id);
+      if (m?.arrived_at) return ok({ arrived_at: m.arrived_at, late_minutes: Math.max(0, Math.floor((Date.parse(m.arrived_at) - Date.parse(b.start_at)) / 60_000)), was_no_show: false, replayed: true });
+      const was = b.status === "no_show" || !!m?.no_show_at;
+      b.status = "confirmed";
+      const t = now().toISOString();
+      marks.set(id, { booking_id: id, arrived_at: t, no_show_at: null, no_show_undo_until: null, arrived_by_name: "You" });
+      const answer = { arrived_at: t, late_minutes: Math.max(0, Math.floor((Date.parse(t) - Date.parse(b.start_at)) / 60_000)), was_no_show: was, replayed: false };
+      lateReq.set(req, { booking: id, answer }); s.seq++;
+      return ok(answer);
     },
     async undoArrive(id) {
       const m = marks.get(id);

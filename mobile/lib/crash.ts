@@ -77,7 +77,7 @@ export const ROUTE_SEGMENTS = new Set([
   // 0.8.0: Profile → Notifications
   "notifications",
   // 0.9.0 club workspace (app/desk)
-  "desk", "overview", "calendar", "find", "more", "walk-in", "close", "money", "reports", "settings", "hours", "team", "join",
+  "desk", "overview", "calendar", "find", "more", "walk-in", "close", "money", "reports", "settings", "hours", "staff-close", "team", "join",
 ]);
 export const API_SEGMENTS = new Set([
   "rest", "auth", "functions", "storage", "v1", "rpc", "object", "public", "sign", "token", "user", "otp", "verify",
@@ -96,6 +96,9 @@ export const API_SEGMENTS = new Set([
   // Main's draft 0143 (the desk: hours, check-in, live version) and 0142's Find on every date
   "club_hours_on", "desk_marks", "mark_arrived", "undo_arrived", "undo_no_show", "desk_day_version", "club_find_bookings",
   "club_hours_week", "club_date_exceptions", "club_bookings_outside_hours_list", "club_set_hours", "staff_block_series", "staff_end_block_series",
+  // drafts 0145–0149 (notes, late arrival, staff close, shorten, reschedule)
+  "register_late_arrival", "add_booking_note", "booking_notes_list", "withdraw_booking_note", "club_staff_close", "club_staff_close_check",
+  "shorten_booking", "propose_reschedule", "withdraw_reschedule", "desk_reschedule_proposals", "my_reschedule_proposals", "accept_reschedule", "decline_reschedule",
   // RPCs
   // M2 (0086) and M14 (0087–0089), added when #14 met #18/#19 in the release candidate
   "close_my_account", "club_discovery", "dismiss_areas_question", "my_favourite_clubs", "my_playing_prefs",
