@@ -173,6 +173,8 @@ expect "S2 D-M1 unset (draft value 2): the third day back is refused again" "$(a
 BK1=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.outstanding_cents > 0 limit 1")
 expect "S3 D-A1 draft value (allowed): a platform admin still cannot record money at a club's desk (WS23: money is never an admin's)" \
   "$(as $ADM "select replayed from record_reception_payment('$BK1', 100, 'card', 'aaaaaaaa-0000-4000-8000-0000000000a1', $(q "select outstanding_cents from booking_money('$BK1')"), $(q "select count(*) from club_ledger where booking_id = '$BK1'"))" | sed 's/^ERR //') $(q "select count(*) from club_ledger where request_id = 'aaaaaaaa-0000-4000-8000-0000000000a1'")" "forbidden 0"
+expect "S3c a money write with no signed-in account answers not_authenticated, as every other club write does (native signs in again on it)" \
+  "$(as '' "select open_cash_session('$CED', 0)")" "ERR not_authenticated"
 expect "S3b ...while a non-money change (a court block) still goes through under D-A1 allowed, written to the access log" \
   "$(as $ADM "select staff_block('$CED', (select id from courts where club_id = '$CED' order by sort desc limit 1), (((now() at time zone 'Asia/Beirut')::date + 40) + time '10:00') at time zone 'Asia/Beirut', (((now() at time zone 'Asia/Beirut')::date + 40) + time '11:00') at time zone 'Asia/Beirut', 'admin S3b') is not null") $(q "select count(*) > 0 from club_access_log where actor = '$ADM' and action = 'admin_access'")" "t t"
 q "insert into app_settings (key, value) values ('club090.admin_club_changes', 'refused') on conflict (key) do update set value = excluded.value" >/dev/null
