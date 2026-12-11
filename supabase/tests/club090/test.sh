@@ -171,8 +171,10 @@ expect "S1 D-M1 = 93 (the reviewer's recommendation): a manager reads 93 days of
 q "delete from app_settings where key = 'club090.manager_money_days'" >/dev/null
 expect "S2 D-M1 unset (draft value 2): the third day back is refused again" "$(as $MAN "select count(*) from club_period_report('$CED', (now() at time zone 'Asia/Beirut')::date - 2, (now() at time zone 'Asia/Beirut')::date)")" "ERR forbidden"
 BK1=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.outstanding_cents > 0 limit 1")
-expect "S3 D-A1 draft value (allowed): a platform admin can record at a club's desk, and it is written to the access log" \
-  "$(as $ADM "select replayed from record_reception_payment('$BK1', 100, 'card', 'aaaaaaaa-0000-4000-8000-0000000000a1', $(q "select outstanding_cents from booking_money('$BK1')"), $(q "select count(*) from club_ledger where booking_id = '$BK1'"))") $(q "select count(*) > 0 from club_access_log where actor = '$ADM' and action = 'admin_access'")" "f t"
+expect "S3 D-A1 draft value (allowed): a platform admin still cannot record money at a club's desk (WS23: money is never an admin's)" \
+  "$(as $ADM "select replayed from record_reception_payment('$BK1', 100, 'card', 'aaaaaaaa-0000-4000-8000-0000000000a1', $(q "select outstanding_cents from booking_money('$BK1')"), $(q "select count(*) from club_ledger where booking_id = '$BK1'"))" | sed 's/^ERR //') $(q "select count(*) from club_ledger where request_id = 'aaaaaaaa-0000-4000-8000-0000000000a1'")" "forbidden 0"
+expect "S3b ...while a non-money change (a court block) still goes through under D-A1 allowed, written to the access log" \
+  "$(as $ADM "select staff_block('$CED', (select id from courts where club_id = '$CED' order by sort desc limit 1), (((now() at time zone 'Asia/Beirut')::date + 40) + time '10:00') at time zone 'Asia/Beirut', (((now() at time zone 'Asia/Beirut')::date + 40) + time '11:00') at time zone 'Asia/Beirut', 'admin S3b') is not null") $(q "select count(*) > 0 from club_access_log where actor = '$ADM' and action = 'admin_access'")" "t t"
 q "insert into app_settings (key, value) values ('club090.admin_club_changes', 'refused') on conflict (key) do update set value = excluded.value" >/dev/null
 expect "S4 D-A1 = refused (the reviewer's recommendation): the admin's change is refused, the admin still reads" \
   "$(as $ADM "select 1 from record_reception_payment('$BK1', 100, 'card', gen_random_uuid(), 100000, 0)") $(as $ADM "select club_overview('$CED') is not null")" "ERR forbidden t"
