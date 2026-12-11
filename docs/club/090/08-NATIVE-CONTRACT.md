@@ -27,7 +27,7 @@ database disagree. Nothing here is applied anywhere; drafts 0140–0143 wait for
 - **Concurrency.** Two desks never both succeed on one court and time (exclusion constraint); booking, move, block and
   change of hours serialize per club (WS4 H1); a change of a member's access waits for their running writes.
 
-Operations: 61 (62 signatures).
+Operations: 71 (72 signatures).
 
 ## Identity and access
 
@@ -138,6 +138,32 @@ Operations: 61 (62 signatures).
 - **Kind:** read (stable); min rank: owner+; executable by authenticated: yes; anon: no
 - **Errors:** `forbidden`
 - **Paging:** Keyset: p_before = the 'at' of the last row shown; p_limit default 50.
+
+## Player: reschedule proposals (draft 0149)
+
+### `my_reschedule_proposals`
+
+- **Arguments:** `(none)`
+- **Answer:** `TABLE(proposal_id uuid, booking_id uuid, club_name text, status text, from_court text, from_start timestamp with time zone, from_end timestamp with time zone, to_court text, to_start timestamp with time zone, to_end timestamp with time zone, price numeric, current_price numeric, expires_at timestamp with time zone, failure text)`
+- **Kind:** read (stable); min rank: signed in; executable by authenticated: yes; anon: no
+- **Errors:** `not_authenticated`
+- **Note:** The player's own proposals: open ones and those decided in the last 7 days; an open one past its time shows expired.
+
+### `accept_reschedule`
+
+- **Arguments:** `p_proposal uuid`
+- **Answer:** `jsonb`
+- **Kind:** write (volatile); min rank: signed in; executable by authenticated: yes; anon: no
+- **Errors:** `not_authenticated`, `not_found`
+- **Idempotency:** Accepting again answers the first outcome (replayed).
+- **Note:** Answers {status: accepted|failed|expired, reason}: failures (slot_taken, price_changed, booking_changed, not_confirmed, paid_length_change, collected_exceeds_new_price, hours) are recorded and leave the booking as it was; only not_authenticated/not_found raise.
+
+### `decline_reschedule`
+
+- **Arguments:** `p_proposal uuid`
+- **Answer:** `text`
+- **Kind:** write (volatile); min rank: signed in; executable by authenticated: yes; anon: no
+- **Errors:** `not_authenticated`, `not_found`
 
 ## Overview and reports
 
@@ -406,6 +432,51 @@ Operations: 61 (62 signatures).
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `forbidden`, `not_authenticated`, `not_found`, `not_no_show`, `too_late_to_undo`
 
+### `register_late_arrival`
+
+- **Arguments:** `p_booking uuid, p_request uuid`
+- **Answer:** `jsonb`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `money_would_change`, `not_authenticated`, `not_confirmed`, `not_found`, `not_today`, `request_conflict`, `request_required`
+- **Idempotency:** Idempotent by p_request; a booking already arrived answers its arrival (replayed=true).
+- **Time:** Any time of the booking's own club-local day (not_today otherwise); the time recorded is the registration's, never typed.
+- **Money:** Never moves money: refused money_would_change (nothing kept) if any booking_money figure would differ; a same-day no-show is reversed in the same transaction.
+
+### `shorten_booking`
+
+- **Arguments:** `p_booking uuid, p_start timestamp with time zone, p_end timestamp with time zone, p_expected_price numeric, p_seen_start timestamp with time zone, p_seen_end timestamp with time zone, p_request uuid`
+- **Answer:** `jsonb`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `bad_duration`, `bad_range`, `booking_changed_elsewhere`, `booking_ended`, `club_not_found`, `collected_exceeds_new_price`, `court_not_found`, `forbidden`, `not_a_court_booking`, `not_authenticated`, `not_confirmed`, `not_found`, `not_on_grid`, `not_shorter`, `outside_booking`, `outside_opening_hours`, `paid_length_change`, `price_changed`, `request_conflict`, `request_required`, `start_in_past`
+- **Idempotency:** Idempotent by p_request; another change under the same id: request_conflict.
+- **Money:** Price as a move of that length (p_expected_price from quote_move). If money collected exceeds the new price: collected_exceeds_new_price, nothing changes (D-SH1: no automatic refund).
+- **Note:** New times inside the old ones (later start, earlier end, or both); a started booking keeps its start. Pass the times the screen showed (stale: booking_changed_elsewhere).
+
+### `propose_reschedule`
+
+- **Arguments:** `p_booking uuid, p_court uuid, p_start timestamp with time zone, p_end timestamp with time zone, p_expected_price numeric, p_seen_court uuid, p_seen_start timestamp with time zone, p_seen_end timestamp with time zone, p_valid_minutes integer, p_request uuid`
+- **Answer:** `uuid`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `bad_duration`, `bad_validity`, `booking_changed_elsewhere`, `booking_started`, `club_not_found`, `collected_exceeds_new_price`, `court_not_found`, `forbidden`, `move_into_past`, `not_a_change`, `not_authenticated`, `not_confirmed`, `not_on_grid`, `not_player_booking`, `outside_opening_hours`, `paid_length_change`, `price_changed`, `proposal_open`, `request_conflict`, `request_required`
+- **Idempotency:** Idempotent by p_request.
+- **Time:** Open until the earliest of p_valid_minutes (default 24 h, 10 min to 72 h), the booking's start and the proposed start.
+- **Money:** Priced as a desk move (p_expected_price from quote_move); collected money above the new price: collected_exceeds_new_price.
+- **Note:** Reserves nothing. Player bookings only (not_player_booking for walk-ins); one open proposal per booking (proposal_open).
+
+### `withdraw_reschedule`
+
+- **Arguments:** `p_proposal uuid`
+- **Answer:** `text`
+- **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`, `not_authenticated`
+
+### `desk_reschedule_proposals`
+
+- **Arguments:** `p_club uuid`
+- **Answer:** `TABLE(proposal_id uuid, booking_id uuid, status text, to_court uuid, to_start timestamp with time zone, to_end timestamp with time zone, price numeric, proposed_by_name text, proposed_at timestamp with time zone, expires_at timestamp with time zone, decided_at timestamp with time zone, failure text)`
+- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`
+
 ## Court time
 
 ### `staff_block`
@@ -530,3 +601,20 @@ Operations: 61 (62 signatures).
 - **Errors:** `bad_range`, `forbidden`, `not_authenticated`
 - **Time:** p_day is the club's local date.
 - **Money:** Integer cents.
+
+### `club_staff_close`
+
+- **Arguments:** `p_club uuid, p_day date`
+- **Answer:** `TABLE(profile_id uuid, name text, role text, current_member boolean, cash_cents bigint, card_cents bigint, voids_cents bigint, refunds_cents bigint, refunds_cash_cents bigint, waivers_cents bigint, adjustments_cents bigint, entries integer, drawers integer, drawers_open integer, float_cents bigint, expected_cents bigint, counted_cents bigint, difference_cents bigint, difference_notes text)`
+- **Kind:** read (stable); min rank: signed in; executable by authenticated: yes; anon: no
+- **Errors:** `bad_range`, `forbidden`, `not_authenticated`
+- **Time:** p_day is the club's local date; an owner any of the last 93 days, a manager the D-M1 window, a receptionist their own row today.
+- **Money:** Integer cents; the rows add up to club_period_report for that day (club_staff_close_check).
+
+### `club_staff_close_check`
+
+- **Arguments:** `p_club uuid, p_day date`
+- **Answer:** `jsonb`
+- **Kind:** read (stable); min rank: —; executable by authenticated: yes; anon: no
+- **Errors:** `forbidden`
+- **Note:** reconciled=true only when cash, card, refunds, waivers and adjustments of the staff rows equal the club's report.
