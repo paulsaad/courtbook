@@ -13,3 +13,22 @@ export function checkRange(from: string, to: string, today: string): string | nu
   if (days > 93) return `That is ${days} days; a report covers at most 93.`;
   return null;
 }
+
+/** WS8 (pilot campaign): named periods in CLUB-local days, inclusive. A week runs Monday to Sunday (ISO). "This week" and
+ *  "This month" end today (days ahead have no money yet). Pure: `today` is the club's local date. */
+export type Preset = "today" | "yesterday" | "this_week" | "last_week" | "this_month" | "last_month";
+export const PRESET_LABEL: Record<Preset, string> = { today: "Today", yesterday: "Yesterday", this_week: "This week", last_week: "Last week", this_month: "This month", last_month: "Last month" };
+const shift = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+export function presetRange(p: Preset, today: string): { from: string; to: string } {
+  const isoDow = ((new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7) + 1;   // 1 = Monday
+  const monday = shift(today, 1 - isoDow);
+  const first = `${today.slice(0, 8)}01`;
+  switch (p) {
+    case "today": return { from: today, to: today };
+    case "yesterday": { const y = shift(today, -1); return { from: y, to: y }; }
+    case "this_week": return { from: monday, to: today };
+    case "last_week": return { from: shift(monday, -7), to: shift(monday, -1) };
+    case "this_month": return { from: first, to: today };
+    case "last_month": { const end = shift(first, -1); return { from: `${end.slice(0, 8)}01`, to: end }; }
+  }
+}
