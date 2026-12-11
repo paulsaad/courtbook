@@ -27,6 +27,7 @@ OPS = {
                             "cancel_ownership_transfer", "club_access_log_list"],
     "Player: reschedule proposals (draft 0149)": ["my_reschedule_proposals", "accept_reschedule", "decline_reschedule"],
     "Overview and reports": ["club_overview", "club_usage_report", "club_period_report", "club_period_totals", "club_customers",
+                             "club_customer_bookings",
                              "club_setup_preview"],
     "Calendar reads": ["desk_bookings", "desk_cancelled_bookings", "desk_occupancy", "desk_booking", "desk_marks", "desk_day_version",
                        "desk_payment_states", "club_courts_free_now", "club_recent_guests", "club_booking_contacts", "club_find_bookings",
@@ -53,9 +54,13 @@ NOTES = {
     "club_usage_report": {"page": "Range at most 93 days (range_too_long).", "time": "Club-local dates, inclusive."},
     "club_period_report": {"time": "Club-local dates, inclusive; one row per day.", "money": "Integer cents."},
     "club_period_totals": {"time": "Club-local dates, inclusive.", "money": "Integer cents."},
-    "club_customers": {"page": "p_limit default 50 (no offset: refine the search).", "note": "Only people who booked at this club."},
+    "club_customers": {"page": "p_limit default 50 (max 200), p_offset default 0; total_matches = all matches before paging (draft 0151). Stable order: latest booking first, then customer_key.",
+                       "note": "Only people who booked at this club. Phone search (draft 0151): Arabic-Indic digits, +961, 00961, the leading 0 and punctuation are understood; a phone-only text with fewer than 3 digits that matter matches nobody. Walk-ins are grouped by name + phone digits; nothing is merged automatically (D-CU1)."},
+    "club_customer_bookings": {"page": "p_limit default 30 (max 100), p_offset; total_matches. Upcoming first (soonest), then past (latest first).",
+                               "money": "Integer cents from booking_money (the figures the desk's money day shows).",
+                               "note": "p_customer is a customer_key from club_customers. A key with no booking at this club returns nothing; a malformed key: bad_customer."},
     "desk_day_version": {"note": "Live fingerprint of everything the desk shows for the range: poll it (e.g. every 5–10 s) and re-read only when it changes."},
-    "club_find_bookings": {"page": "Offset paging: p_limit default 30, p_offset default 0; ask for limit+1 to know whether there is more.", "time": "p_from/p_to are club-local dates (optional)."},
+    "club_find_bookings": {"page": "Offset paging: p_limit default 30, p_offset default 0; total_matches. Phones as in club_customers (draft 0151).", "time": "p_from/p_to are club-local dates (optional)."},
     "club_hours_on": {"page": "At most 62 days per call (range_too_long).", "time": "Minutes after the club's local midnight; close 1440 = 24:00."},
     "club_set_hours": {"idem": "Idempotent in effect (the same schedule again changes nothing).", "note": "p_dry_run=true lists the bookings the change would leave outside the hours; a real call must pass p_ack_bookings = that count or it is refused (bookings_outside_new_hours). Bookings are never changed. A change waits for in-flight bookings and moves, and they for it (WS4 H1, hours_races.sh)."},
     "staff_block_series": {"idem": "Not idempotent: a second identical call is refused (the first series is in the way: series_conflicts).", "note": "p_dry_run=true lists every occurrence and what is in the way; otherwise all or nothing."},
@@ -107,7 +112,7 @@ def fetch():
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
        where p.proname = any(array{names!r}::text[])) x"""))
     helpers = json.loads(psql("""select coalesce(json_object_agg(p.proname, pg_get_functiondef(p.oid)), '{}') from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
-       where p.proname in ('require_club_rank', 'club_can', 'assert_valid_court_slot', 'slot_hours_verdict', 'assert_valid_block', 'assert_club_editor', 'lock_courts')"""))
+       where p.proname in ('require_club_rank', 'club_can', 'require_club_member_rank', 'club_member_can', 'assert_valid_court_slot', 'slot_hours_verdict', 'assert_valid_block', 'assert_club_editor', 'lock_courts')"""))
     return names, rows, helpers
 
 CODE = re.compile(r"raise\s+exception\s+'([a-z][a-z0-9_]*)'", re.I)
@@ -138,7 +143,7 @@ RANK = {   # gates decided in the body with club_rank(): read from the drafts, s
 }
 def rank(body, name=None):
     if name in RANK: return RANK[name]
-    m = re.findall(r"(?:require_club_rank|club_can|club_rank_at_least|club_rank_may_change)\s*\([^,()]+(?:\([^()]*\))?[^,()]*,\s*(\d)\s*\)", body)
+    m = re.findall(r"(?:require_club_rank|club_can|club_rank_at_least|club_rank_may_change|require_club_member_rank|club_member_can)\s*\([^,()]+(?:\([^()]*\))?[^,()]*,\s*(\d)\s*\)", body)
     if m: return {"1": "receptionist", "2": "manager", "3": "owner"}[min(m)] + "+"
     if re.search(r"\bis_staff_of\s*\(|\bassert_club_editor\s*\(", body): return "club staff"
     if re.search(r"\bauth\.uid\(\)", body): return "signed in"

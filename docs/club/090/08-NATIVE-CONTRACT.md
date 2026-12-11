@@ -27,7 +27,7 @@ database disagree. Nothing here is applied anywhere; drafts 0140–0143 wait for
 - **Concurrency.** Two desks never both succeed on one court and time (exclusion constraint); booking, move, block and
   change of hours serialize per club (WS4 H1); a change of a member's access waits for their running writes.
 
-Operations: 71 (72 signatures).
+Operations: 72 (73 signatures).
 
 ## Identity and access
 
@@ -205,12 +205,22 @@ Operations: 71 (72 signatures).
 
 ### `club_customers`
 
-- **Arguments:** `p_club uuid, p_search text DEFAULT NULL::text, p_limit integer DEFAULT 50`
-- **Answer:** `TABLE(customer_key text, kind text, name text, phone text, bookings integer, upcoming integer, cancelled integer, no_shows integer, last_visit timestamp with time zone, next_visit timestamp with time zone, booked_min numeric)`
+- **Arguments:** `p_club uuid, p_search text DEFAULT NULL::text, p_limit integer DEFAULT 50, p_offset integer DEFAULT 0`
+- **Answer:** `TABLE(customer_key text, kind text, name text, phone text, bookings integer, upcoming integer, cancelled integer, no_shows integer, last_visit timestamp with time zone, next_visit timestamp with time zone, booked_min numeric, total_matches bigint)`
 - **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `forbidden`, `not_authenticated`
-- **Paging:** p_limit default 50 (no offset: refine the search).
-- **Note:** Only people who booked at this club.
+- **Errors:** `bad_offset`, `forbidden`, `not_authenticated`
+- **Paging:** p_limit default 50 (max 200), p_offset default 0; total_matches = all matches before paging (draft 0151). Stable order: latest booking first, then customer_key.
+- **Note:** Only people who booked at this club. Phone search (draft 0151): Arabic-Indic digits, +961, 00961, the leading 0 and punctuation are understood; a phone-only text with fewer than 3 digits that matter matches nobody. Walk-ins are grouped by name + phone digits; nothing is merged automatically (D-CU1).
+
+### `club_customer_bookings`
+
+- **Arguments:** `p_club uuid, p_customer text, p_limit integer DEFAULT 30, p_offset integer DEFAULT 0`
+- **Answer:** `TABLE(booking_id uuid, court text, start_at timestamp with time zone, end_at timestamp with time zone, status text, source text, attendance text, price_cents bigint, paid_cents bigint, outstanding_cents bigint, refund_due_cents bigint, upcoming boolean, total_matches bigint)`
+- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Errors:** `bad_customer`, `bad_offset`, `forbidden`, `not_authenticated`
+- **Paging:** p_limit default 30 (max 100), p_offset; total_matches. Upcoming first (soonest), then past (latest first).
+- **Money:** Integer cents from booking_money (the figures the desk's money day shows).
+- **Note:** p_customer is a customer_key from club_customers. A key with no booking at this club returns nothing; a malformed key: bad_customer.
 
 ### `club_setup_preview`
 
@@ -298,7 +308,7 @@ Operations: 71 (72 signatures).
 - **Answer:** `TABLE(booking_id uuid, court_id uuid, court_name text, start_at timestamp with time zone, end_at timestamp with time zone, status text, source text, name text, phone text, upcoming boolean, total_matches bigint)`
 - **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
 - **Errors:** `bad_offset`, `bad_range`, `forbidden`, `not_authenticated`, `search_too_short`
-- **Paging:** Offset paging: p_limit default 30, p_offset default 0; ask for limit+1 to know whether there is more.
+- **Paging:** Offset paging: p_limit default 30, p_offset default 0; total_matches. Phones as in club_customers (draft 0151).
 - **Time:** p_from/p_to are club-local dates (optional).
 
 ### `club_day_slots`
@@ -554,7 +564,7 @@ Operations: 71 (72 signatures).
 - **Arguments:** `p_club uuid, p_float_cents bigint`
 - **Answer:** `uuid`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `bad_amount`, `forbidden`, `not_authenticated`, `session_already_open`
+- **Errors:** `bad_amount`, `forbidden`, `session_already_open`
 - **Money:** Float in integer cents.
 
 ### `close_cash_session`
@@ -562,7 +572,7 @@ Operations: 71 (72 signatures).
 - **Arguments:** `p_session uuid, p_counted_cents bigint, p_note text`
 - **Answer:** `bigint`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `bad_amount`, `forbidden`, `not_authenticated`, `not_found`, `note_required`, `session_closed`
+- **Errors:** `bad_amount`, `forbidden`, `not_found`, `note_required`, `session_closed`
 - **Money:** Integer cents; returns the difference counted − expected (a non-zero difference needs p_note).
 
 ### `record_reception_payment`
@@ -570,7 +580,7 @@ Operations: 71 (72 signatures).
 - **Arguments:** `p_booking uuid, p_amount_cents bigint, p_method text, p_request uuid, p_seen_outstanding_cents bigint DEFAULT NULL::bigint, p_seen_ledger_rev integer DEFAULT NULL::integer`
 - **Answer:** `TABLE(entry_id bigint, outstanding_cents bigint, replayed boolean)`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `bad_amount`, `bad_method`, `forbidden`, `more_than_owed`, `no_open_session`, `not_authenticated`, `not_found`, `paid_online`, `payment_changed_elsewhere`, `request_conflict`, `request_required`, `seen_required`
+- **Errors:** `bad_amount`, `bad_method`, `forbidden`, `more_than_owed`, `no_open_session`, `not_found`, `paid_online`, `payment_changed_elsewhere`, `request_conflict`, `request_required`, `seen_required`
 - **Idempotency:** Idempotent by p_request (with the same booking, amount and method): the first answer, replayed=true. Another amount or method under the same id: request_conflict.
 - **Money:** Integer cents. p_seen_outstanding_cents and p_seen_ledger_rev are what the desk's screen showed; refused if the booking's money moved meanwhile.
 - **Note:** Cash needs the caller's open drawer (no_open_session); card never names a drawer.
@@ -580,7 +590,7 @@ Operations: 71 (72 signatures).
 - **Arguments:** `p_entry bigint, p_reason text, p_request uuid`
 - **Answer:** `bigint`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `already_voided`, `forbidden`, `not_authenticated`, `not_found`, `not_your_entry`, `reason_required`, `refunded_ask_owner`, `request_conflict`, `request_required`, `session_closed_ask_owner`, `too_late_ask_owner`
+- **Errors:** `already_voided`, `forbidden`, `not_found`, `not_your_entry`, `reason_required`, `refunded_ask_owner`, `request_conflict`, `request_required`, `session_closed_ask_owner`, `too_late_ask_owner`
 - **Idempotency:** Idempotent by p_request: the same void again returns the original void.
 - **Time:** Within 24 h and while its drawer is open; later: too_late_ask_owner / session_closed_ask_owner.
 
@@ -589,7 +599,7 @@ Operations: 71 (72 signatures).
 - **Arguments:** `p_booking uuid, p_kind text, p_amount_cents bigint, p_method text, p_reason text, p_request uuid, p_session uuid DEFAULT NULL::uuid`
 - **Answer:** `bigint`
 - **Kind:** write (volatile); min rank: owner+; executable by authenticated: yes; anon: no
-- **Errors:** `bad_amount`, `bad_kind`, `bad_method`, `bad_session`, `forbidden`, `more_than_owed`, `more_than_refund_due`, `not_authenticated`, `not_found`, `reason_required`, `refund_outside_drawers`, `request_conflict`, `request_required`, `session_closed`, `session_required`
+- **Errors:** `bad_amount`, `bad_kind`, `bad_method`, `bad_session`, `forbidden`, `more_than_owed`, `more_than_refund_due`, `not_found`, `reason_required`, `refund_outside_drawers`, `request_conflict`, `request_required`, `session_closed`, `session_required`
 - **Idempotency:** Idempotent by p_request (kind, amount, method and reason must match: else request_conflict).
 - **Money:** Integer cents.
 
