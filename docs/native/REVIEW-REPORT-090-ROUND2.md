@@ -62,7 +62,7 @@ This is the one report for the candidate. It supersedes `READINESS-REGISTER-090-
 | Head | Result |
 |---|---|
 | Candidate `e46f6c77` | checks: success (jest **3507 passed, 0 skipped**; the history fetch and photo fixture steps ran); credentials, layout and web: success |
-| Candidate `4db1c122` | checks ×2, credentials, layout ×2, web ×2: success. stage-compat: the newest-migration gates fail by design (§4). **browser-journeys and database-regression: running when this was written; see the final message** |
+| Candidate `4db1c122` (code), CI read on `7613da32` (same code, documents added) | **checks success** (jest 3507 passed, 0 skipped); **database-regression success** (72 of 72 suites); **browser-journeys success** (14 of 14); credentials, layout, web ×2: success. stage-compat: the newest-migration gates fail by design (§4); the s7 gate step passes. On `4db1c122` itself the two long jobs were cancelled by the document push, not failed |
 | #407 `52c572ce`, #408 `e0be5ca5` | all green |
 
 ### 3c. External dependencies (not verifiable here)
