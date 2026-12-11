@@ -19,7 +19,7 @@ export function DayList({ bookings, courts, marks, tz, outside, proposals, refre
   const rows = [...bookings].sort((a, b) => a.start_at.localeCompare(b.start_at) || (courts.findIndex((k) => k.id === a.court_id) - courts.findIndex((k) => k.id === b.court_id)));
   return (
     <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />} testID="desk-day-list">
-      {readAt ? <Text variant="caption">{`As read at ${new Date(readAt).toLocaleTimeString("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" })}. Free times are checked again when you book.`}</Text> : null}
+      {readAt ? <Text variant="caption">{`As read at ${timeIn(new Date(readAt).toISOString(), tz)} (club time). Free times are checked again when you book.`}</Text> : null}
       {rows.length === 0 ? <Text variant="secondary">No bookings this day.</Text> : rows.map((b) => {
         const st = bookingState(b, marks.get(b.id), now);
         const court = courts.find((k) => k.id === b.court_id)?.name ?? "Court";

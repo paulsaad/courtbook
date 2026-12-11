@@ -16,9 +16,9 @@ export function setupLines(items: ReadinessItem[] | null, team: StaffMember[] | 
   const lines: SetupLine[] = (items ?? []).map((i) => ({ key: i.item, label: ITEM_WORDS[i.item] ?? i.item, ok: i.ok, detail: i.detail, where: i.item === "hours" ? "phone" : "website" }));
   const owners = team === null ? null : team.filter((m) => m.role === "owner").length;
   lines.push({ key: "owner", label: "Owner", ok: owners === null ? null : owners > 0,
-    detail: owners === null ? "couldn't read the team" : owners > 0 ? null : "no owner yet — MatchSlot assigns the first owner; nobody is promoted automatically", where: "website" });
+    detail: owners === null ? "couldn't read the team" : owners > 0 ? null : "no owner yet. MatchSlot assigns the first owner; nobody is promoted automatically", where: "website" });
   lines.push({ key: "photos", label: "Photos", ok: null, detail: "checked on the website", where: "website" });
-  lines.push({ key: "published", label: "Visible to players", ok: published, detail: published ? null : "not published — publishing is done on the website once the checklist is complete", where: "website" });
+  lines.push({ key: "published", label: "Visible to players", ok: published, detail: published ? null : "not published. Publishing is done on the website once the checklist is complete", where: "website" });
   return lines;
 }
 /** What an owner-only action says when the club has no owner yet (instead of a bare "forbidden"). */

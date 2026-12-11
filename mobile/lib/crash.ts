@@ -98,7 +98,7 @@ export const API_SEGMENTS = new Set([
   "club_hours_week", "club_date_exceptions", "club_bookings_outside_hours_list", "club_set_hours", "staff_block_series", "staff_end_block_series",
   // drafts 0145–0149 (notes, late arrival, staff close, shorten, reschedule)
   "register_late_arrival", "add_booking_note", "booking_notes_list", "withdraw_booking_note", "club_staff_close", "club_staff_close_check",
-  "club_customer_bookings", "club_readiness", "shorten_booking", "propose_reschedule", "withdraw_reschedule", "desk_reschedule_proposals", "my_reschedule_proposals", "accept_reschedule", "decline_reschedule",
+  "club_customer_bookings", "club_readiness", "club_booking_ledger", "club_booking_attendance", "void_reception_payment", "shorten_booking", "propose_reschedule", "withdraw_reschedule", "desk_reschedule_proposals", "my_reschedule_proposals", "accept_reschedule", "decline_reschedule",
   // RPCs
   // M2 (0086) and M14 (0087–0089), added when #14 met #18/#19 in the release candidate
   "close_my_account", "club_discovery", "dismiss_areas_question", "my_favourite_clubs", "my_playing_prefs",

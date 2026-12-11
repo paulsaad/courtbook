@@ -40,6 +40,9 @@ const TEXT: Record<string, string> = {
   // whose time was booked again is the known case until Main returns a contract code). Neutral on purpose: it is also
   // what any other desk write would hit on an overlap.
   no_double_booking_court: "That time on this court is already booked by someone else. Nothing was changed.",
+  // Main's 0143/0146 (11 Dec): a no-show freed the court and it was booked since — the contract code replacing the raw error
+  court_rebooked: "After the no-show, this court was booked by someone else for that time, so the arrival can't be registered on it. Nothing was changed.",
+  coach_rebooked: "After the no-show, the coach was booked by someone else for that time. Nothing was changed.",
   money_would_change: "Registering the arrival would change what is owed, so it was refused. Nothing was changed. Use the money screen instead.",
   request_conflict: "That request was already used for another booking. Close this screen and try again.",
   search_too_short: "Type at least 2 letters of a name, or 3 digits of a phone number.",

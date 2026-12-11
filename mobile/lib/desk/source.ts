@@ -15,6 +15,14 @@ import type { DeskMark, FindRow, CashSession, Customer, CustomerBooking, Custome
  *   sample  — a synthetic club for review and screenshots (sample.ts), every screen labelled "Sample data". It is
  *             offered only in test builds and never sends anything anywhere.
  */
+/** club_booking_ledger (draft 0152): one booking's money entries, newest first. Amounts signed as stored (a void is
+ *  negative). actor_name/reason null = not shown to this role ("another staff member"). can_void is a hint only. */
+export type LedgerEntry = { entry_id: number; booking_id: string; kind: string; method: string | null; amount_cents: number; recorded_at: string;
+  actor_is_me: boolean; actor_name: string | null; reason: string | null; reverses_entry: number | null; reversed_by_entry: number | null;
+  session_id: string | null; session_open: boolean | null; entry_rev: number; ledger_rev: number; can_void: boolean };
+export type LedgerPage = { rows: LedgerEntry[]; total: number; ledgerRev: number | null };
+/** club_booking_attendance (draft 0152): who registered arrival / no-show, from the server's own columns. */
+export type AttendanceRow = { kind: string; at: string; actor_is_me: boolean; actor_name: string | null; late_minutes: number | null; current: boolean };
 export type ReadinessItem = { item: string; ok: boolean; detail: string | null };
 export type Read<T> = { kind: "ok"; value: T; origin: Origin } | { kind: "unavailable"; reason: string } | { kind: "error"; message: string };
 
@@ -104,6 +112,13 @@ export interface DeskSource {
   /** club_customers (draft 0151): people who booked at THIS club, searched and paged by the server (name or phone,
    *  Lebanese phone forms understood); total = all matches. Nothing is merged on the phone (D-CU1). */
   customers(clubId: string, search: string, offset?: number): Promise<Read<CustomerPage>>;
+  /** club_booking_ledger (draft 0152), paged by the server. */
+  ledger(bookingId: string, offset?: number): Promise<Read<LedgerPage>>;
+  /** club_booking_attendance (draft 0152). */
+  attendance(bookingId: string): Promise<Read<AttendanceRow[]>>;
+  /** void_reception_payment(entry, reason, request): the caller's own payment, 24 h, drawer open; idempotent by request.
+   *  A lost answer is "uncertain" (networkLost): the screen re-reads the ledger, it never sends again by itself. */
+  voidPayment(entryId: number, reason: string, requestId: string): Promise<Read<number> & { networkLost?: boolean }>;
   /** club_readiness (0.8.0, manager+): the club's setup checklist as the website's publish gate sees it. */
   readiness(clubId: string): Promise<Read<ReadinessItem[]>>;
   /** club_customer_bookings (draft 0151): one customer's bookings at this club, upcoming first; paged by the server. */
@@ -134,6 +149,7 @@ function v1<T>(d: unknown): T {
 /** A RETURNS TABLE answer: rows, or nothing. Numeric columns arrive as numbers (bigint cents fit in a double). */
 const rows = <T>(d: unknown): T[] => (Array.isArray(d) ? (d as T[]) : []);
 export const CUSTOMER_PAGE = 20;
+export const LEDGER_PAGE = 30;
 
 const NOT_YET = (fn: string) => `Not available yet: this server has no ${fn} (Main's 0.9.0 club contract, drafts 0140–0142).`;
 const msg = (e: unknown) => (e as { message?: string } | null)?.message ?? String(e);
@@ -283,6 +299,21 @@ export function serverSource(db: RpcClient): DeskSource {
     },
     customers: (clubId, search, offset = 0) => call("club_customers", () => db.rpc("club_customers", { p_club: clubId, p_search: search || null, p_limit: CUSTOMER_PAGE, p_offset: offset }),
       (d) => { const r = rows<Customer & { total_matches: number | string }>(d); return { rows: r.map(({ total_matches: _t, ...c }) => c as Customer), total: r.length ? Number(r[0].total_matches) : 0 }; }),
+    ledger: (bookingId, offset = 0) => call("club_booking_ledger", () => db.rpc("club_booking_ledger", { p_booking: bookingId, p_limit: LEDGER_PAGE, p_offset: offset }),
+      (d) => { const r = rows<LedgerEntry & { total_matches: number | string }>(d);
+        return { rows: r.map(({ total_matches: _t, ...e }) => ({ ...e, entry_id: Number(e.entry_id), amount_cents: Number(e.amount_cents), reverses_entry: e.reverses_entry === null ? null : Number(e.reverses_entry),
+          reversed_by_entry: e.reversed_by_entry === null ? null : Number(e.reversed_by_entry) })), total: r.length ? Number(r[0].total_matches) : 0, ledgerRev: r.length ? Number(r[0].ledger_rev) : null }; }),
+    attendance: (bookingId) => call("club_booking_attendance", () => db.rpc("club_booking_attendance", { p_booking: bookingId }), (d) => rows<AttendanceRow>(d)),
+    async voidPayment(entryId, reason, requestId) {
+      try {
+        const { data, error } = await db.rpc("void_reception_payment", { p_entry: entryId, p_reason: reason, p_request: requestId });
+        if (error) return lost(error) ? { kind: "error", message: error.message ?? "network", networkLost: true } : { kind: "error", message: error.message ?? "error" };
+        if (data === null || data === undefined || !Number.isFinite(Number(data))) return { kind: "error", message: "unexpected_answer", networkLost: true };
+        return { kind: "ok", value: Number(data), origin: "server" };
+      } catch (e) {
+        return { kind: "error", message: msg(e), networkLost: true };
+      }
+    },
     readiness: (clubId) => call("club_readiness", () => db.rpc("club_readiness", { p_club: clubId }), (d) => rows<ReadinessItem>(d)),
     customerBookings: (clubId, key, offset = 0) => call("club_customer_bookings", () => db.rpc("club_customer_bookings", { p_club: clubId, p_customer: key, p_limit: CUSTOMER_PAGE, p_offset: offset }),
       (d) => { const r = rows<CustomerBooking & { total_matches: number | string }>(d); return { rows: r.map(({ total_matches: _t, ...b }) => b as CustomerBooking), total: r.length ? Number(r[0].total_matches) : 0 }; }),
