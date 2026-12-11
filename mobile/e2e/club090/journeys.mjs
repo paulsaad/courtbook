@@ -330,6 +330,15 @@ ok("T8 owner confirms: the player is now reception at Cedars", (await owner.deci
 ok("T9 owner makes them manager", (await owner.changeMember(CEDARS, P1, "manager")).kind === "ok" && JSON.stringify(await mc(p1)) === JSON.stringify(["cedars:manager:2"]));
 ok("T10 a manager may not remove a manager", errOf(await manager.changeMember(CEDARS, P1, "remove")).includes("forbidden"));
 ok("T11 owner removes them: access ends now", (await owner.changeMember(CEDARS, P1, "remove")).kind === "ok" && JSON.stringify(await mc(p1)) === "[]");
+// WS47 Scenario D: the removed staff member's next read and next write are both refused; nothing is written
+{
+  const [anyB] = await q(`select id from bookings where club_id = $1 and status = 'confirmed' and court_id is not null limit 1`, [CEDARS]);
+  const n0 = Number((await q(`select count(*) c from club_ledger`))[0].c);
+  ok("BJ-D1 removed staff: the next read is refused (overview, money day, notes)", /forbidden/.test(errOf(await p1.overview(CEDARS, today))) && /forbidden/.test(errOf(await p1.moneyDay(CEDARS, today)))
+    && /forbidden/.test(errOf(await p1.notes(anyB.id))));
+  const w = await p1.recordPayment(anyB.id, 100, "card", randomUUID(), 0, 0);
+  ok("BJ-D2 removed staff: the next write is refused and nothing is recorded", !!w.error && /forbidden/.test(w.error.message ?? "") && Number((await q(`select count(*) c from club_ledger`))[0].c) === n0, w.error);
+}
 const t2 = await owner.invite(CEDARS, "receptionist", "Revoke me");
 const inv2 = await owner.invitations(CEDARS);
 const rv = inv2.kind === "ok" ? inv2.value.find((i) => i.note === "Revoke me") : null;
@@ -669,6 +678,82 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   ok("SC3 a receptionist can't read yesterday (forbidden)", /forbidden/.test(errOf(await reception.staffClose(CEDARS, addDay(today, -1)))));
   ok("SC4 a player is refused; another club's staff is refused", /forbidden/.test(errOf(await player.staffClose(CEDARS, today))) && /forbidden/.test(errOf(await reception.staffClose(TRIPOLI, today))));
   ok("SC5 a future day or older than 93 days: bad_range", /bad_range/.test(errOf(await owner.staffClose(CEDARS, addDay(today, 1)))) && /bad_range/.test(errOf(await owner.staffClose(CEDARS, addDay(today, -100)))));
+}
+
+// ---- BJ: multi-role business journeys (11 Dec campaign WS47), database invariants checked, not only answers
+{
+  // Scenario A — an ordinary club day for the MANAGER at the desk: drawer → booking → arrival → collections → close →
+  // per-staff close and the club report agree to the cent
+  const mgrDrawer = await manager.cashSession(CEDARS);
+  let sess = mgrDrawer.kind === "ok" && mgrDrawer.value ? mgrDrawer.value.id ?? mgrDrawer.value.session_id : null;
+  if (!sess) { const o = await manager.openCash(CEDARS, 2000); sess = o.kind === "ok" ? o.value : null; }
+  const [sa] = await q(`select b.id from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status = 'confirmed' and b.court_id is not null
+      and (b.start_at at time zone c.timezone)::date = (now() at time zone c.timezone)::date and not exists (select 1 from club_ledger l where l.booking_id = b.id)
+      and not exists (select 1 from payments p where p.booking_id = b.id) order by b.start_at desc limit 1`, [CEDARS]);
+  const [{ o: owedA }] = await q(`select outstanding_cents::int o from booking_money($1)`, [sa.id]);
+  const before = (await q(`select coalesce(sum(amount_cents), 0)::bigint s from club_ledger where club_id = $1`, [CEDARS]))[0].s;
+  const cash = Math.min(1000, owedA - 100), card = owedA - cash;
+  const p1 = await manager.recordPayment(sa.id, cash, "cash", randomUUID(), owedA, await revOf(sa.id));
+  const p2 = await manager.recordPayment(sa.id, card, "card", randomUUID(), owedA - cash, await revOf(sa.id));
+  const [{ o: owedAfter }] = await q(`select outstanding_cents::int o from booking_money($1)`, [sa.id]);
+  const after = (await q(`select coalesce(sum(amount_cents), 0)::bigint s from club_ledger where club_id = $1`, [CEDARS]))[0].s;
+  ok("BJ-A1 cash then card collected in full: nothing owed; the club ledger grew by exactly the booking's price", !p1.error && !p2.error && owedAfter === 0 && Number(after) - Number(before) === owedA,
+    { p1: p1.error, p2: p2.error, owedA, owedAfter, delta: Number(after) - Number(before) });
+  const sessRow = (await q(`select float_cents, (select coalesce(sum(amount_cents), 0) from club_ledger where session_id = s.id and method = 'cash')::bigint cash from cash_sessions s where id = $1`, [sess]))[0];
+  const close = await manager.closeCash(sess, Number(sessRow.float_cents) + Number(sessRow.cash), "BJ-A");
+  const mc = await manager.staffClose(CEDARS, today);
+  const mine = mc.kind === "ok" ? mc.value.find((r) => r.profile_id === MANAGER) : null;
+  const ck = await owner.staffCloseCheck(CEDARS, today);
+  ok("BJ-A2 the drawer closes exactly (difference 0); the manager's close row shows it; the staff rows reconcile with the club report",
+    close.kind === "ok" && mine && mine.difference_cents === 0 && mine.drawers_open === 0 && ck.kind === "ok" && ck.value.reconciled, { close: close.kind === "ok" ? close.value : errOf(close), mine, ck });
+  // Scenario E — opening hours change with a confirmed booking inside: shown, confirmed, kept; a new booking there refused
+  const dayE = addDay(today, 40);
+  const [eb] = await q(`select b.id, b.court_id from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status = 'confirmed'
+      and (b.start_at at time zone c.timezone)::date = $2::date order by b.start_at limit 1`, [CEDARS, dayE]);
+  let ebId = eb?.id, ebCourt = eb?.court_id;
+  if (!ebId) {
+    const [k] = await q(`select id from courts where club_id = $1 and active order by sort limit 1`, [CEDARS]);
+    const wst = new Date(`${dayE}T10:00:00+02:00`).toISOString();
+    const w = await reception.walkIn({ club: CEDARS, court: k.id, start: wst, end: new Date(Date.parse(wst) + 3600e3).toISOString(), name: "BJ-E guest", phone: "+96170000123" }, randomUUID());
+    ebId = (await q(`select id from bookings where court_id = $1 and start_at = $2 and status = 'confirmed'`, [k.id, wst]))[0]?.id; ebCourt = k.id;
+  }
+  const dryE = await manager.setHours(CEDARS, null, [{ date: dayE, closed: true, note: "BJ-E" }], true, 0);
+  ok("BJ-E1 the dry run lists the confirmed booking(s) that day", dryE.kind === "ok" && dryE.value.some((r) => r.booking_id === ebId), dryE.kind === "ok" ? dryE.value.length : errOf(dryE));
+  const saveE = await manager.setHours(CEDARS, null, [{ date: dayE, closed: true, note: "BJ-E" }], false, dryE.kind === "ok" ? dryE.value.length : 0);
+  ok("BJ-E2 confirmed: the day is closed and the booking is still confirmed", saveE.kind === "ok" && (await q(`select status from bookings where id = $1`, [ebId]))[0].status === "confirmed", errOf(saveE));
+  const wsE = new Date(`${dayE}T15:00:00+02:00`).toISOString();
+  const refusedE = await reception.walkIn({ club: CEDARS, court: ebCourt, start: wsE, end: new Date(Date.parse(wsE) + 3600e3).toISOString(), name: "BJ-E late", phone: "+96170000124" }, randomUUID());
+  ok("BJ-E3 a new desk booking on the closed day is refused; no booking row", JSON.stringify(refusedE).includes("outside_opening_hours")
+    && Number((await q(`select count(*) c from bookings where court_id = $1 and start_at = $2`, [ebCourt, wsE]))[0].c) === 0, refusedE);
+  const outE = await reception.outsideHours(CEDARS);
+  ok("BJ-E4 the kept booking is listed as outside the hours for the desk", outE.kind === "ok" && outE.value.some((r) => r.booking_id === ebId));
+  await manager.setHours(CEDARS, null, [{ date: dayE, clear: true }], false, 0);
+}
+
+// ---- BJ-C: concurrent collection on two devices; the first is voided; the old screen stays stale even though the
+// amount owed is back to what it showed; only a fresh read can collect (WS47 Scenario C, on Main's SQL)
+{
+  const dr = await reception.cashSession(CEDARS);
+  if (!(dr.kind === "ok" && dr.value)) await reception.openCash(CEDARS, 0);
+  const [cb] = await q(`select b.id from bookings b join clubs c on c.id = b.club_id where b.club_id = $1 and b.status = 'confirmed' and b.court_id is not null
+      and (b.start_at at time zone c.timezone)::date = (now() at time zone c.timezone)::date and not exists (select 1 from club_ledger l where l.booking_id = b.id)
+      and not exists (select 1 from payments p where p.booking_id = b.id) order by b.start_at limit 1`, [CEDARS]);
+  const [{ o: owed }] = await q(`select outstanding_cents::int o from booking_money($1)`, [cb.id]);
+  const screenA = { seen: owed, rev: await revOf(cb.id) }, screenB = { ...screenA };          // both devices read the same
+  const a = await reception.recordPayment(cb.id, 300, "cash", randomUUID(), screenA.seen, screenA.rev);
+  const b = await manager.recordPayment(cb.id, 300, "card", randomUUID(), screenB.seen, screenB.rev);
+  ok("BJ-C1 device A collects; device B's screen is stale and refused (payment_changed_elsewhere)", !a.error && /payment_changed_elsewhere/.test(b.error?.message ?? ""), { a: a.error, b: b.error });
+  const [{ id: entry }] = await q(`select id from club_ledger where booking_id = $1 and kind = 'payment' order by id desc limit 1`, [cb.id]);
+  const v = await asUser(RECEPTION).rpc("void_reception_payment", { p_entry: entry, p_reason: "BJ-C wrong booking", p_request: randomUUID() });
+  const [{ o: owedBack }] = await q(`select outstanding_cents::int o from booking_money($1)`, [cb.id]);
+  ok("BJ-C2 device A voids it (24 h, open drawer): what is owed is back to what device B's old screen shows", !v.error && owedBack === screenB.seen, { v: v.error, owedBack, seen: screenB.seen });
+  const b2 = await manager.recordPayment(cb.id, 300, "card", randomUUID(), screenB.seen, screenB.rev);
+  ok("BJ-C3 device B's old screen is STILL refused: same amount, different history (ledger revision)", /payment_changed_elsewhere/.test(b2.error?.message ?? ""), b2.error);
+  const fresh = { seen: owedBack, rev: await revOf(cb.id) };
+  const b3 = await manager.recordPayment(cb.id, 300, "card", randomUUID(), fresh.seen, fresh.rev);
+  const [{ o: owedEnd }] = await q(`select outstanding_cents::int o from booking_money($1)`, [cb.id]);
+  const [{ n: net }] = await q(`select coalesce(sum(amount_cents), 0)::int n from club_ledger where booking_id = $1`, [cb.id]);
+  ok("BJ-C4 after a fresh read device B collects once; ledger nets to exactly that collection", !b3.error && owedEnd === owedBack - 300 && net === 300, { b3: b3.error, owedEnd, net });
 }
 
 console.log(`\n${pass} PASS, ${fail} FAIL`);
