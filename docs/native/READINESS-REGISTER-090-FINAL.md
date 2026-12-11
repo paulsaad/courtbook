@@ -1,5 +1,7 @@
 # MatchSlot 0.9.0: final readiness register (Aux, 11 Dec evening)
 
+> **Superseded by `REVIEW-REPORT-090-ROUND2.md` (11 Dec night)** wherever the two differ.
+
 Item 13 of Paul's 11 Dec review. This is the one register for the 0.9.0 candidate. It replaces the registers in
 `PILOT-090-NATIVE.md` §A3/§C and `READINESS-AND-DECISIONS-090.md` §A where they differ.
 
