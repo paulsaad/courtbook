@@ -80,7 +80,19 @@ create index if not exists club_ledger_club_at on club_ledger (club_id, recorded
 create index if not exists club_ledger_booking on club_ledger (booking_id);
 alter table club_ledger enable row level security;
 revoke all on club_ledger from public, anon, authenticated;
-create or replace function club_ledger_immutable() returns trigger language plpgsql as $$ begin raise exception 'ledger_append_only'; end $$;
+-- Append-only. WS2 (review of #435, round 2): the ONE change ever allowed is a privacy redaction of the free-text reason
+-- (a person's name can be in it), by the privacy functions of 0145/0151 only (they set a transaction-local flag; no
+-- signed-in role has UPDATE on this table at all), to exactly '[removed on request]', every other column unchanged:
+-- amount, kind, method, timestamps, who recorded it, the request id, the reversal links and the drawer stay. No delete.
+create or replace function club_ledger_immutable() returns trigger language plpgsql as $$
+begin
+  if tg_op = 'UPDATE' and current_setting('club090.privacy_redaction', true) = 'on'
+     and old.reason is not null and new.reason = '[removed on request]'
+     and (to_jsonb(new) - 'reason') = (to_jsonb(old) - 'reason') then
+    return new;
+  end if;
+  raise exception 'ledger_append_only';
+end $$;
 drop trigger if exists club_ledger_immutable on club_ledger;
 create trigger club_ledger_immutable before update or delete on club_ledger for each row execute function club_ledger_immutable();
 
@@ -142,6 +154,28 @@ create or replace function club_policy_int(p_name text) returns int language sql
   select coalesce((select value::int from app_settings where key = 'club090.' || p_name and value ~ '^[0-9]+$'),
                   case p_name when 'manager_money_days' then 93 end)
 $$;
+
+-- 4c. WS3 (review of #435, round 2): THE financial visibility rule, in one place. Every read of the club's internal
+-- money (overview money, the day's money, a booking's ledger, a customer's money history, staff close, the money report
+-- and its totals, the CSV) asks this function for each club day it would show. A club day d is visible to the caller:
+--   owner of the club (member rank 3)            : any day (each read bounds its own period to 93 days)
+--   manager or receptionist (member rank 2 or 1) : d ≥ the club's today − (manager_money_days − 1)   (D-M1: the last
+--                                                  93 club days; never more, whatever the setting says)
+--   anyone else (an admin by status, a former member, another club's staff, a player): never (OD-3)
+-- Aggregates (report, totals, overview money) additionally need rank 2; a receptionist's staff close is today only;
+-- those role rules stay in the reads. The booking's agreed price (desk lists, Find) is booking terms, not money history.
+create or replace function club_money_day_visible(p_club uuid, p_day date) returns boolean
+language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and p_club is not null and p_day is not null and
+         case rank_of((select role from club_staff where club_id = p_club and profile_id = auth.uid()))
+           when 3 then true
+           when 2 then p_day >= (now() at time zone (select timezone from clubs where id = p_club))::date
+                                - (least(greatest(club_policy_int('manager_money_days'), 1), 93) - 1)
+           when 1 then p_day >= (now() at time zone (select timezone from clubs where id = p_club))::date
+                                - (least(greatest(club_policy_int('manager_money_days'), 1), 93) - 1)
+           else false end
+$$;
+revoke all on function club_money_day_visible(uuid, date) from public, anon, authenticated;   -- internal: definer reads only
 
 -- 5. desk operations
 create or replace function open_cash_session(p_club uuid, p_float_cents bigint) returns uuid
@@ -385,8 +419,9 @@ begin
   -- managers: a window counted in the CLUB'S days (current_date is the server's UTC date: wrong around midnight);
   -- its length is the setting manager_money_days (D-M1, decided 11 Dec: 93, reading only)
   -- OD-3 (decided 11 Dec): members only; a platform admin reads platform money elsewhere (payments_summary, club_balances)
-  if not (r >= 3 or (r = 2 and p_from >= (now() at time zone tz)::date - (club_policy_int('manager_money_days') - 1)))
-    then raise exception 'forbidden'; end if;
+  -- WS3: the one visibility rule (club_money_day_visible); the report is an aggregate: managers and owners only
+  if r < 2 then raise exception 'forbidden'; end if;
+  if not club_money_day_visible(p_club, p_from) then raise exception 'outside_money_window'; end if;
   if p_to < p_from or p_to - p_from > 92 then raise exception 'bad_range'; end if;
   return query
   with days as (select g::date as dy, (g::date::timestamp at time zone tz) t0, ((g::date + 1)::timestamp at time zone tz) t1 from generate_series(p_from, p_to, interval '1 day') g),

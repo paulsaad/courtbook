@@ -73,7 +73,8 @@ begin
       from bookings b left join profiles p on p.id = b.player_id
      where b.club_id = p_club and b.status in ('confirmed', 'no_show', 'cancelled')
        and (b.player_id is not null or b.guest_name is not null)
-       and not (b.player_id is null and b.source = 'app')),            -- a closed account (0086: "Former player"): no person any more
+       and not (b.player_id is null and b.source = 'app')             -- a closed account (0086: "Former player"): no person any more
+       and b.customer_removed_at is null),                             -- WS2: a removed customer (closed account, guest request) neither
   g as (
     select x.k, min(x.kd) kd, max(x.nm) nm, max(x.ph) ph,
            (count(*) filter (where x.status in ('confirmed', 'no_show')))::int bk,
@@ -102,10 +103,14 @@ grant execute on function club_customers(uuid, text, int, int) to authenticated;
 -- recent first), paged, with the attendance and the money as booking_money says (the same figures the desk's money day
 -- shows a receptionist). p_customer is a customer_key from club_customers; a key with no booking at this club returns
 -- nothing — never another club's bookings, never a person who did not book here.
+-- WS3 (review of #435, round 2): paid, still owed and owed back are money history: a booking whose club day is outside
+-- the caller's window (club_money_day_visible: a manager or receptionist, the last 93 club days) keeps its visit, its
+-- attendance and its agreed price, and shows those three as NULL with money_hidden = true (the owner sees them).
+drop function if exists club_customer_bookings(uuid, text, int, int);
 create or replace function club_customer_bookings(p_club uuid, p_customer text, p_limit int default 30, p_offset int default 0)
 returns table (booking_id uuid, court text, start_at timestamptz, end_at timestamptz, status text, source text,
                attendance text, price_cents bigint, paid_cents bigint, outstanding_cents bigint, refund_due_cents bigint,
-               upcoming boolean, total_matches bigint)
+               upcoming boolean, total_matches bigint, money_hidden boolean)
 language plpgsql stable security definer set search_path = public as $$
 declare kind text := split_part(coalesce(p_customer, ''), ':', 1); rest text := substr(coalesce(p_customer, ''), length(split_part(coalesce(p_customer, ''), ':', 1)) + 2);
         pid uuid; gname text; gdigits text;
@@ -128,8 +133,11 @@ begin
   select x.id, x.kname, x.start_at, x.end_at, x.status::text, x.source::text,
          case when x.status = 'no_show' then 'no_show' when x.arrived_at is not null then 'arrived'
               when x.status = 'cancelled' then 'cancelled' when x.end_at <= now() then 'not_recorded' else 'upcoming' end,
-         m.price_cents, m.paid_cents, m.outstanding_cents, m.refund_due_cents, x.start_at > now(), count(*) over ()
-    from x cross join lateral booking_money(x.id) m
+         m.price_cents, case when x.vis then m.paid_cents end, case when x.vis then m.outstanding_cents end,
+         case when x.vis then m.refund_due_cents end, x.start_at > now(), count(*) over (), not x.vis
+    from (select x0.*, club_money_day_visible(p_club, (x0.start_at at time zone (select timezone from clubs where id = p_club))::date) vis
+            from x x0) x
+    cross join lateral booking_money(x.id) m
    order by (x.start_at > now()) desc, case when x.start_at > now() then x.start_at end asc, x.start_at desc, x.id
    offset coalesce(p_offset, 0)
    limit least(greatest(coalesce(p_limit, 30), 1), 100);
@@ -174,3 +182,98 @@ begin
 end $$;
 revoke all on function club_find_bookings(uuid, text, int, int, date, date) from public, anon;
 grant execute on function club_find_bookings(uuid, text, int, int, date, date) to authenticated;
+
+-- ------------------------------------------------------------------ WS2: a walk-in guest's removal request
+-- (review of #435, round 2). A customer with no app account cannot close an account; the 400-day note retention alone
+-- does not answer a removal request. An owner or manager of the club (the club keeps its desk records), or MatchSlot
+-- (privacy requests that reach the platform), removes ONE guest's identifying details at ONE club, on a written
+-- request reference and reason:
+--   the guest's name and phone on every one of their bookings there → 'Removed customer' / none; the bookings are
+--   marked customer_removed_at (no new note can be added: 0145); their notes' text and the free-text reasons of their
+--   ledger rows are erased (booking_privacy_erase, the only ledger change 0141 allows).
+-- Kept: the bookings (court, times, status, source, price), every ledger amount, method, kind, timestamp, request id,
+-- reversal link and drawer, and the audit rows. Refused while the guest has an upcoming booking (cancel it first) or
+-- money open either way (collect, hand back or waive it first, with the owner): the accounting is settled before the
+-- name goes. The request itself is recorded WITHOUT the name or phone (customer_removal_requests), and in the access log.
+-- the access log learns the action (0153 repeats it in its own list, which extends this one)
+alter table club_access_log drop constraint if exists club_access_log_action_check;
+alter table club_access_log add constraint club_access_log_action_check check (action = any (array['invited', 'invitation_revoked',
+  'accepted', 'confirmed', 'role_changed', 'removed', 'left', 'transfer_requested', 'transfer_accepted', 'transfer_approved',
+  'transfer_refused', 'transfer_cancelled', 'transfer_expired', 'admin_access', 'owner_assigned', 'closed_account',
+  'customer_details_removed']));
+create table if not exists customer_removal_requests (
+  id            bigint generated always as identity primary key,
+  club_id       uuid not null references clubs(id),
+  kind          text not null check (kind in ('guest')),
+  reference     text not null check (length(btrim(reference)) between 1 and 120),
+  reason        text not null check (length(btrim(reason)) between 1 and 500),
+  processed_by  uuid not null,
+  processed_at  timestamptz not null default clock_timestamp(),
+  bookings      int not null,
+  notes_erased  int not null,
+  ledger_reasons_erased int not null,
+  request_id    uuid not null unique
+);
+alter table customer_removal_requests enable row level security;
+revoke all on customer_removal_requests from public, anon, authenticated;
+
+create or replace function club_remove_guest_details(p_club uuid, p_customer text, p_reference text, p_reason text, p_request uuid)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare kind text := split_part(coalesce(p_customer, ''), ':', 1); rest text := substr(coalesce(p_customer, ''), length(split_part(coalesce(p_customer, ''), ':', 1)) + 2);
+        gname text; gdigits text; ids uuid[]; r record; nb int := 0; nn int := 0; nl int := 0; e jsonb; prev customer_removal_requests%rowtype;
+        actor_rank text;
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if club_member_rank_at_least(p_club, 2) then actor_rank := case club_rank(p_club) when 3 then 'owner' else 'manager' end;
+  elsif is_admin() and exists (select 1 from clubs where id = p_club) then actor_rank := 'admin';
+  else raise exception 'forbidden'; end if;
+  if p_request is null then raise exception 'request_required'; end if;
+  select * into prev from customer_removal_requests where request_id = p_request;
+  if found then
+    if prev.club_id <> p_club or prev.processed_by <> auth.uid() then raise exception 'request_conflict'; end if;
+    return jsonb_build_object('replayed', true, 'bookings', prev.bookings, 'notes_erased', prev.notes_erased, 'ledger_reasons_erased', prev.ledger_reasons_erased);
+  end if;
+  if kind = 'player' then raise exception 'use_account_deletion'; end if;   -- an app account: its own closure (0086)
+  if not (kind = 'guest' and position('|' in rest) > 0) then raise exception 'bad_customer'; end if;
+  gname := split_part(rest, '|', 1); gdigits := substr(rest, length(gname) + 2);
+  if gname = '' or gname in ('former player', 'removed customer') then raise exception 'bad_customer'; end if;
+  if coalesce(btrim(p_reference), '') = '' or coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
+  -- the guest's bookings at this club, locked (a note being added waits for this, or this waits for it: 0145)
+  select array_agg(b.id order by b.id) into ids from (
+    select b.id from bookings b
+     where b.club_id = p_club and b.player_id is null and b.customer_removed_at is null
+       and lower(btrim(coalesce(b.guest_name, ''))) = gname and coalesce(phone_digits(b.guest_phone), '') = gdigits
+     order by b.id for no key update) b;
+  if ids is null then raise exception 'not_found'; end if;
+  if exists (select 1 from bookings b where b.id = any(ids) and b.status in ('confirmed', 'pending') and b.end_at > now()) then
+    raise exception 'has_upcoming_bookings';
+  end if;
+  if exists (select 1 from unnest(ids) i cross join lateral booking_money(i) m where m.outstanding_cents > 0 or m.refund_due_cents > 0) then
+    raise exception 'money_open';
+  end if;
+  for r in select unnest(ids) id loop
+    update bookings set guest_name = 'Removed customer', guest_phone = null, customer_removed_at = clock_timestamp() where id = r.id;
+    e := booking_privacy_erase(r.id);
+    nb := nb + 1; nn := nn + (e->>'notes')::int; nl := nl + (e->>'ledger_reasons')::int;
+  end loop;
+  insert into customer_removal_requests (club_id, kind, reference, reason, processed_by, bookings, notes_erased, ledger_reasons_erased, request_id)
+  values (p_club, 'guest', btrim(p_reference), btrim(p_reason), auth.uid(), nb, nn, nl, p_request);
+  insert into club_access_log (actor, actor_rank, club_id, subject, action, role_before, role_after, reason)
+  values (auth.uid(), actor_rank, p_club, null, 'customer_details_removed', null, null, 'privacy request ' || btrim(p_reference));
+  return jsonb_build_object('replayed', false, 'bookings', nb, 'notes_erased', nn, 'ledger_reasons_erased', nl);
+end $$;
+revoke all on function club_remove_guest_details(uuid, text, text, text, uuid) from public, anon;
+grant execute on function club_remove_guest_details(uuid, text, text, text, uuid) to authenticated;
+
+-- the requests handled at one club (owner, manager; MatchSlot): when, by whom, what was erased; never the name
+create or replace function club_removal_requests(p_club uuid)
+returns table (processed_at timestamptz, processed_by_name text, reference text, reason text, bookings int, notes_erased int, ledger_reasons_erased int)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not_authenticated'; end if;
+  if not (club_member_rank_at_least(p_club, 2) or is_admin()) then raise exception 'forbidden'; end if;
+  return query select r.processed_at, staff_display_name(r.processed_by), r.reference, r.reason, r.bookings, r.notes_erased, r.ledger_reasons_erased
+    from customer_removal_requests r where r.club_id = p_club order by r.processed_at desc, r.id desc limit 200;
+end $$;
+revoke all on function club_removal_requests(uuid) from public, anon;
+grant execute on function club_removal_requests(uuid) to authenticated;

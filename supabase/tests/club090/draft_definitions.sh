@@ -25,6 +25,8 @@ INTENDED = {
   "clubs_publish_guard":     ("0153", "0081", "publishing needs MatchSlot approval (WS5)", "club_not_approved"),
   "club_customers":          ("0151", "0142", "phone search understands Lebanese numbers; paging with a total", "phone_digits"),
   "club_find_bookings":      ("0151", "0142", "Find uses the same phone understanding", "phone_matches"),
+  "club_rank_at_least":      ("0153", "0140", "the platform read gate leaves a retired device-test fixture out (WS6, 12 Dec)", "fixture_retired_at"),
+  "club_id_readable_by_me":  ("0153", "0078", "courts and prices of a retired device-test fixture are read by nobody (WS6, 12 Dec)", "fixture_retired_at"),
 }
 def defs(files):
     d = {}

@@ -30,12 +30,17 @@ q "update app_settings set value = 'refused' where key = 'club090.admin_club_cha
 #   selfowner admin_set_club_owner without the self-assignment refusal                         → P1
 #   guard     the direct-update guard on 0081's readiness rows only (not the owner)            → D3
 #   od3       the members-only money reads admit the platform admin again                       → F1
+#   exempt    the insert reset without in_service_before_090 and is_demo (the review's finding)   → X1, X2
+#   demo      the update guard without the demo flag                                             → X3, X4
 redef() {  # <function> <old text> <new text>
   q "do \$\$ declare d text := pg_get_functiondef('$1'::regproc); begin if position(\$x\$$2\$x\$ in d) = 0 then raise exception 'control text not found'; end if; execute replace(d, \$x\$$2\$x\$, \$x\$$3\$x\$); end \$\$" ; }
 case "${CONTROL:-}" in
   generic)   redef club_can "if rank_of(r) >= p_min then return true; end if;" "if rank_of(r) >= p_min or club_setup_admin(p_club, 'identity') then return true; end if;" ;;
   selfowner) redef admin_set_club_owner "then raise exception 'self_assignment'" "then null" ;;
   guard)     redef clubs_publish_guard "missing := club_publish_blockers(new.id);" "select string_agg(item, ', ') into missing from club_readiness_rows(new.id) where not ok;" ;;
+  exempt)    redef clubs_new_club_record "new.in_service_before_090 := false; new.is_demo := false;" "null;"
+             redef clubs_publish_guard "new.in_service_before_090 := false; new.is_demo := false;" "null;" ;;
+  demo)      redef clubs_onboarding_columns_guard "(new.in_service_before_090, new.is_demo, new.fixture_generation, new.fixture_retired_at)" "(new.in_service_before_090, old.is_demo, new.fixture_generation, new.fixture_retired_at)" ;;
   od3)       redef club_member_rank_at_least "select auth.uid() is not null" "select club_rank_at_least(p_club, p_min) or auth.uid() is not null" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac
@@ -116,6 +121,42 @@ chk "D5 a club in service before 0.9.0 without an owner (transition exception): 
   "has unpublished published ok ok"
 chk "D6 the exception cannot be granted by hand: setting in_service_before_090 on the new club is refused" \
   "$(as $ADM "update clubs set in_service_before_090 = true where id = '$NEW'")" "ERR onboarding_record_read_only"
+
+echo "== X. forged historical exemptions and the demo flag (review of #435 round 2, WS1)"
+# X1: everything a client could send on INSERT that only migrations or MatchSlot's functions may set
+FORGED=$(as $ADM "insert into clubs (name, slug, is_demo, in_service_before_090, active, approved_at, approved_by, approval_reason, first_published_at, unpublished_at, unpublished_reason)
+  values ('ZZ Forged', 'zz-forged', true, true, true, now(), '$ADM', 'in service before 0.9.0 onboarding (0153)', now(), now(), 'x') returning id")
+chk "X1 a club inserted with a forged exemption, demo flag, approval and publication: every mark reset (not demo, not in service, unapproved, hidden)" \
+  "$([ ${#FORGED} = 36 ] && echo made) $(q "select is_demo, in_service_before_090, active, approved_at is null, approved_by is null, approval_reason is null, first_published_at is null, unpublished_at is null, unpublished_reason is null from clubs where id = '$FORGED'" | tr '|' ' ')" \
+  "made f f f t t t t t t"
+chk "X1b simulated payment rides on the demo flag: an insert asking for it is refused (the flag is reset first), nothing written" \
+  "$(as $ADM "insert into clubs (name, slug, is_demo, payment_mode) values ('ZZ Sim', 'zz-sim', true, 'simulated') returning id" | cut -c1-11) $(q "select count(*) from clubs where slug = 'zz-sim'")" \
+  "ERR new row 0"
+# X2: the forged club set up completely except the owner (courts, prices, contact, location, a receptionist)
+as $ADM "update clubs set town_id = '$TOWN', address = 'Forged road', lat = 34.3, lng = 35.7 where id = '$FORGED'" >/dev/null
+as $ADM "select set_club_contact('$FORGED', '+961 9 540 077', null)" >/dev/null
+as $ADM "insert into courts (club_id, name, sport, active, sort) values ('$FORGED', 'F1', 'padel', true, 1)" >/dev/null
+as $ADM "select set_club_base_prices('$FORGED', 20, '[]'::jsonb, true)" >/dev/null
+q "insert into club_staff (club_id, profile_id, role) values ('$FORGED', '$OTH', 'receptionist')" >/dev/null
+chk "X2 the ownerless new club: owner still required; approval refused (owner), publication refused by the function and the direct update; still hidden and unapproved" \
+  "$(q "select string_agg(item, ',') from club_onboarding_rows('$FORGED') where required and not ok") $(as $ADM2 "select admin_approve_club('$FORGED', 'forged')") $(as $ADM "select admin_set_club_published('$FORGED', true)") $(as $ADM "update clubs set active = true where id = '$FORGED'") $(q "select active || ' ' || (approved_at is null) from clubs where id = '$FORGED'")" \
+  "owner ERR club_not_ready ERR club_not_approved ERR club_not_approved false true"
+chk "X3 the exemption and the demo flag cannot be set afterwards by the admin (direct update), nor cleared on a legacy club" \
+  "$(as $ADM "update clubs set in_service_before_090 = true where id = '$FORGED'") $(as $ADM "update clubs set is_demo = true where id = '$FORGED'") $(as $ADM "update clubs set in_service_before_090 = false where id = '$LEG'") $(q "select is_demo || ' ' || in_service_before_090 from clubs where id = '$FORGED'")" \
+  "ERR onboarding_record_read_only ERR onboarding_record_read_only ERR onboarding_record_read_only false false"
+DEMO=$(q "select id from clubs where is_demo order by slug limit 1")
+chk "X4 a published demo club cannot be turned real by the admin (it would be a real club without approval or owner); unchanged" \
+  "$([ ${#DEMO} = 36 ] && echo demo) $(as $ADM "update clubs set is_demo = false where id = '$DEMO'") $(q "select is_demo from clubs where id = '$DEMO'")" \
+  "demo ERR onboarding_record_read_only t"
+CEDMARK=$(q "select is_demo || ' ' || in_service_before_090 from clubs where id = '$CED'")
+chk "X5 an owner or manager writing the club row directly changes nothing (no update policy for them): the demo flag and the exemption stay" \
+  "$(as $OWN "update clubs set is_demo = not is_demo, in_service_before_090 = not in_service_before_090 where id = '$CED' returning 1" | grep -c 1) $(as $MAN "update clubs set is_demo = not is_demo where id = '$CED' returning 1" | grep -c 1) $(q "select is_demo || ' ' || in_service_before_090 from clubs where id = '$CED'")" \
+  "0 0 $CEDMARK"
+chk "X6 no function writes either mark (only the reset and the guard name them in an assignment)" \
+  "$(q "select coalesce(string_agg(p.proname, ',' order by p.proname), 'none') from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prokind = 'f'
+        and pg_get_functiondef(p.oid) ~* '(set|,)\s*(is_demo|in_service_before_090)\s*=' and p.proname not in ('clubs_new_club_record', 'clubs_publish_guard')")" "none"
+chk "X7 the demo exception is the flag's alone (MatchSlot's server work): a demo club's owner is not required, a new real club's is" \
+  "$(q "select required from club_onboarding_rows('$DEMO') where item = 'owner'") $(q "select required from club_onboarding_rows('$FORGED') where item = 'owner'")" "f t"
 
 echo "== F. OD-3: internal club money is the members'; platform money is MatchSlot's"
 D="(now() at time zone 'Asia/Beirut')::date"

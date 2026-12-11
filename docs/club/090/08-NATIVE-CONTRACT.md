@@ -122,7 +122,7 @@ Operations: 74 (75 signatures).
 - **Arguments:** `p_transfer uuid, p_approve boolean, p_reason text`
 - **Answer:** `text`
 - **Kind:** write (volatile); min rank: platform admin; executable by authenticated: yes; anon: no
-- **Errors:** `forbidden`, `not_found`, `reason_required`, `transfer_closed`
+- **Errors:** `forbidden`, `not_found`, `reason_required`, `self_approval`, `transfer_closed`
 
 ### `cancel_ownership_transfer`
 
@@ -171,7 +171,7 @@ Operations: 74 (75 signatures).
 
 - **Arguments:** `p_club uuid, p_day date DEFAULT NULL::date`
 - **Answer:** `jsonb`
-- **Kind:** read (stable); min rank: receptionist+ (money: manager+); executable by authenticated: yes; anon: no
+- **Kind:** read (stable); min rank: receptionist+ (money: manager+, the last 93 club days for a manager; owner any day); executable by authenticated: yes; anon: no
 - **Errors:** `forbidden`, `not_authenticated`
 - **Time:** p_day is the club's local date (default: today there).
 - **Money:** Integer cents; 'money' is {state: not_permitted} below manager.
@@ -189,8 +189,8 @@ Operations: 74 (75 signatures).
 
 - **Arguments:** `p_club uuid, p_from date, p_to date`
 - **Answer:** `TABLE(day date, bookings_made integer, bookings_played integer, bookings_upcoming integer, no_shows integer, cancelled integer, late_cancellations integer, reserved_future_cents bigint, earned_cents bigint, cash_received_cents bigint, card_received_cents bigint, online_received_cents bigint, platform_fee_cents bigint, refunds_at_club_cents bigint, refunds_online_cents bigint, waived_cents bigint, adjustments_cents bigint, outstanding_cents bigint, settled_cents bigint)`
-- **Kind:** read (stable); min rank: owner; manager for the last club_policy manager_money_days club days (D-M1, decided 11 Dec: 93); executable by authenticated: yes; anon: no
-- **Errors:** `bad_range`, `forbidden`
+- **Kind:** read (stable); min rank: owner; manager for the last 93 club days (D-M1; outside_money_window beyond); executable by authenticated: yes; anon: no
+- **Errors:** `bad_range`, `forbidden`, `outside_money_window`
 - **Time:** Club-local dates, inclusive; one row per day.
 - **Money:** Integer cents.
 
@@ -215,8 +215,8 @@ Operations: 74 (75 signatures).
 ### `club_customer_bookings`
 
 - **Arguments:** `p_club uuid, p_customer text, p_limit integer DEFAULT 30, p_offset integer DEFAULT 0`
-- **Answer:** `TABLE(booking_id uuid, court text, start_at timestamp with time zone, end_at timestamp with time zone, status text, source text, attendance text, price_cents bigint, paid_cents bigint, outstanding_cents bigint, refund_due_cents bigint, upcoming boolean, total_matches bigint)`
-- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
+- **Answer:** `TABLE(booking_id uuid, court text, start_at timestamp with time zone, end_at timestamp with time zone, status text, source text, attendance text, price_cents bigint, paid_cents bigint, outstanding_cents bigint, refund_due_cents bigint, upcoming boolean, total_matches bigint, money_hidden boolean)`
+- **Kind:** read (stable); min rank: receptionist+ (members only; paid/owed shown for the last 93 club days, money_hidden otherwise; owner: all); executable by authenticated: yes; anon: no
 - **Errors:** `bad_customer`, `bad_offset`, `forbidden`, `not_authenticated`
 - **Paging:** p_limit default 30 (max 100), p_offset; total_matches. Upcoming first (soonest), then past (latest first).
 - **Money:** Integer cents from booking_money (the figures the desk's money day shows).
@@ -285,8 +285,8 @@ Operations: 74 (75 signatures).
 
 - **Arguments:** `p_booking uuid, p_limit integer DEFAULT 50, p_offset integer DEFAULT 0`
 - **Answer:** `TABLE(entry_id bigint, booking_id uuid, kind text, method text, amount_cents bigint, recorded_at timestamp with time zone, actor_is_me boolean, actor_name text, reason text, reverses_entry bigint, reversed_by_entry bigint, session_id uuid, session_open boolean, entry_rev integer, ledger_rev integer, can_void boolean, total_matches bigint)`
-- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `bad_offset`, `not_authenticated`, `not_found`
+- **Kind:** read (stable); min rank: receptionist+ (members only; the booking's club day within the last 93 for a receptionist or manager); executable by authenticated: yes; anon: no
+- **Errors:** `bad_offset`, `not_authenticated`, `not_found`, `outside_money_window`
 - **Paging:** p_limit default 50 (max 200), p_offset; newest first; total_matches.
 - **Money:** Integer cents, signed as stored (a void is negative). ledger_rev = the booking's revision for record_reception_payment's p_seen_ledger_rev; entry_rev = the revision just after that entry.
 - **Note:** Draft 0152. not_found for a booking outside the caller's club (no existence hint). actor_name and reason: managers and owners always; a receptionist only on her own entries (otherwise null = 'another staff member'). can_void is a hint; void_reception_payment decides. reverses_entry / reversed_by_entry link a void and its payment.
@@ -535,7 +535,7 @@ Operations: 74 (75 signatures).
 
 - **Arguments:** `p_club uuid, p_weekly jsonb, p_dates jsonb, p_dry_run boolean, p_ack_bookings integer DEFAULT 0`
 - **Answer:** `TABLE(booking_id uuid, court_name text, start_at timestamp with time zone, end_at timestamp with time zone, status text, name text, verdict text)`
-- **Kind:** write (volatile); min rank: manager+; executable by authenticated: yes; anon: no
+- **Kind:** write (volatile); min rank: manager+ (a platform admin: set-up of a club not yet approved); executable by authenticated: yes; anon: no
 - **Errors:** `bad_hours`, `bookings_outside_new_hours`, `date_in_past`, `date_too_far`, `forbidden`, `hours_dry_run`, `hours_overlap`, `not_authenticated`, `too_many`
 - **Idempotency:** Idempotent in effect (the same schedule again changes nothing).
 - **Note:** p_dry_run=true lists the bookings the change would leave outside the hours; a real call must pass p_ack_bookings = that count or it is refused (bookings_outside_new_hours). Bookings are never changed. A change waits for in-flight bookings and moves, and they for it (WS4 H1, hours_races.sh).
@@ -547,7 +547,7 @@ Operations: 74 (75 signatures).
 - **Arguments:** `p_booking uuid, p_body text, p_request uuid`
 - **Answer:** `bigint`
 - **Kind:** write (volatile); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `forbidden`, `not_authenticated`, `note_empty`, `note_too_long`, `request_conflict`, `request_required`, `too_many_notes`
+- **Errors:** `customer_removed`, `forbidden`, `not_authenticated`, `note_empty`, `note_too_long`, `request_conflict`, `request_required`, `too_many_notes`
 - **Idempotency:** Idempotent by p_request: the same request again returns the first note's id; another booking, author or length under it: request_conflict.
 - **Note:** Desk-only: never returned by any player-facing call. 1 to 500 characters after trimming; at most 50 live notes per booking.
 
@@ -625,8 +625,8 @@ Operations: 74 (75 signatures).
 
 - **Arguments:** `p_club uuid, p_day date`
 - **Answer:** `TABLE(booking_id uuid, court text, start_at timestamp with time zone, end_at timestamp with time zone, status text, source text, customer text, phone text, price_cents bigint, due_cents bigint, paid_cents bigint, refunded_cents bigint, outstanding_cents bigint, refund_due_cents bigint, paid_online boolean, played boolean, ledger_rev integer)`
-- **Kind:** read (stable); min rank: receptionist+; executable by authenticated: yes; anon: no
-- **Errors:** `bad_range`, `forbidden`, `not_authenticated`
+- **Kind:** read (stable); min rank: receptionist+ (members only; the last 93 club days for a receptionist or manager, any day for an owner); executable by authenticated: yes; anon: no
+- **Errors:** `bad_range`, `forbidden`, `not_authenticated`, `outside_money_window`
 - **Time:** p_day is the club's local date.
 - **Money:** Integer cents.
 
@@ -634,8 +634,8 @@ Operations: 74 (75 signatures).
 
 - **Arguments:** `p_club uuid, p_day date`
 - **Answer:** `TABLE(profile_id uuid, name text, role text, current_member boolean, cash_cents bigint, card_cents bigint, voids_cents bigint, refunds_cents bigint, refunds_cash_cents bigint, waivers_cents bigint, adjustments_cents bigint, entries integer, drawers integer, drawers_open integer, float_cents bigint, expected_cents bigint, counted_cents bigint, difference_cents bigint, difference_notes text)`
-- **Kind:** read (stable); min rank: signed in; executable by authenticated: yes; anon: no
-- **Errors:** `bad_range`, `forbidden`, `not_authenticated`
+- **Kind:** read (stable); min rank: receptionist (own row, today); manager (the last 93 club days); owner (any past day); executable by authenticated: yes; anon: no
+- **Errors:** `bad_range`, `forbidden`, `not_authenticated`, `outside_money_window`
 - **Time:** p_day is the club's local date; an owner any of the last 93 days, a manager the D-M1 window, a receptionist their own row today.
 - **Money:** Integer cents; the rows add up to club_period_report for that day (club_staff_close_check).
 

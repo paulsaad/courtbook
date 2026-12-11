@@ -4,39 +4,325 @@
 -- function below is called only by SECURITY DEFINER functions, triggers or nothing; none by a client, a policy, a
 -- view, a default, a check, or an invoker function that a client role runs. service_role keeps EXECUTE explicitly.
 -- Rollback: grant execute on each function to anon, authenticated (the grants they had: see the document).
+-- Review of #435, round 2 (WS5): this is the LAST step of 0.9.0 (stage s8, after 0153; the promotion proposal gives
+-- it the last file name). It is STRICT: a helper that does not exist makes the revoke fail (no skip, no notice), and
+-- the closing check fails the whole file unless (1) every helper below exists with no client EXECUTE and (2) the
+-- functions a client role can execute are EXACTLY the reviewed list (any missing or unintended grant: named, refused).
 begin;
-do $$ begin if to_regprocedure('assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone)'; return; end if;
-  revoke execute on function assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone) from public, anon, authenticated; grant execute on function assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone) to service_role; end $$;
-do $$ begin if to_regprocedure('club_can(uuid,integer)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'club_can(uuid,integer)'; return; end if;
-  revoke execute on function club_can(uuid,integer) from public, anon, authenticated; grant execute on function club_can(uuid,integer) to service_role; end $$;
-do $$ begin if to_regprocedure('club_member_can(uuid,integer)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'club_member_can(uuid,integer)'; return; end if;
-  revoke execute on function club_member_can(uuid,integer) from public, anon, authenticated; grant execute on function club_member_can(uuid,integer) to service_role; end $$;
-do $$ begin if to_regprocedure('club_member_rank_at_least(uuid,integer)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'club_member_rank_at_least(uuid,integer)'; return; end if;
-  revoke execute on function club_member_rank_at_least(uuid,integer) from public, anon, authenticated; grant execute on function club_member_rank_at_least(uuid,integer) to service_role; end $$;
-do $$ begin if to_regprocedure('club_rank(uuid)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'club_rank(uuid)'; return; end if;
-  revoke execute on function club_rank(uuid) from public, anon, authenticated; grant execute on function club_rank(uuid) to service_role; end $$;
-do $$ begin if to_regprocedure('deletion_processing_active()') is null then raise notice '0144: % not defined yet (later draft), skipped', 'deletion_processing_active()'; return; end if;
-  revoke execute on function deletion_processing_active() from public, anon, authenticated; grant execute on function deletion_processing_active() to service_role; end $$;
-do $$ begin if to_regprocedure('handle_new_user()') is null then raise notice '0144: % not defined yet (later draft), skipped', 'handle_new_user()'; return; end if;
-  revoke execute on function handle_new_user() from public, anon, authenticated; grant execute on function handle_new_user() to service_role; end $$;
-do $$ begin if to_regprocedure('lock_courts(uuid[])') is null then raise notice '0144: % not defined yet (later draft), skipped', 'lock_courts(uuid[])'; return; end if;
-  revoke execute on function lock_courts(uuid[]) from public, anon, authenticated; grant execute on function lock_courts(uuid[]) to service_role; end $$;
-do $$ begin if to_regprocedure('next_free_slot(uuid,sport)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'next_free_slot(uuid,sport)'; return; end if;
-  revoke execute on function next_free_slot(uuid,sport) from public, anon, authenticated; grant execute on function next_free_slot(uuid,sport) to service_role; end $$;
-do $$ begin if to_regprocedure('payment_uncertainty_window()') is null then raise notice '0144: % not defined yet (later draft), skipped', 'payment_uncertainty_window()'; return; end if;
-  revoke execute on function payment_uncertainty_window() from public, anon, authenticated; grant execute on function payment_uncertainty_window() to service_role; end $$;
-do $$ begin if to_regprocedure('phone_digits(text)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'phone_digits(text)'; return; end if;
-  revoke execute on function phone_digits(text) from public, anon, authenticated; grant execute on function phone_digits(text) to service_role; end $$;
-do $$ begin if to_regprocedure('phone_matches(text,text)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'phone_matches(text,text)'; return; end if;
-  revoke execute on function phone_matches(text,text) from public, anon, authenticated; grant execute on function phone_matches(text,text) to service_role; end $$;
-do $$ begin if to_regprocedure('phone_query(text)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'phone_query(text)'; return; end if;
-  revoke execute on function phone_query(text) from public, anon, authenticated; grant execute on function phone_query(text) to service_role; end $$;
-do $$ begin if to_regprocedure('rank_of(text)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'rank_of(text)'; return; end if;
-  revoke execute on function rank_of(text) from public, anon, authenticated; grant execute on function rank_of(text) to service_role; end $$;
-do $$ begin if to_regprocedure('require_club_member_rank(uuid,integer)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'require_club_member_rank(uuid,integer)'; return; end if;
-  revoke execute on function require_club_member_rank(uuid,integer) from public, anon, authenticated; grant execute on function require_club_member_rank(uuid,integer) to service_role; end $$;
-do $$ begin if to_regprocedure('require_club_rank(uuid,integer)') is null then raise notice '0144: % not defined yet (later draft), skipped', 'require_club_rank(uuid,integer)'; return; end if;
-  revoke execute on function require_club_rank(uuid,integer) from public, anon, authenticated; grant execute on function require_club_rank(uuid,integer) to service_role; end $$;
-do $$ begin if to_regprocedure('unread_conversation_count()') is null then raise notice '0144: % not defined yet (later draft), skipped', 'unread_conversation_count()'; return; end if;
-  revoke execute on function unread_conversation_count() from public, anon, authenticated; grant execute on function unread_conversation_count() to service_role; end $$;
+revoke execute on function assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone) from public, anon, authenticated; grant execute on function assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone) to service_role;
+revoke execute on function club_can(uuid,integer) from public, anon, authenticated; grant execute on function club_can(uuid,integer) to service_role;
+revoke execute on function club_member_can(uuid,integer) from public, anon, authenticated; grant execute on function club_member_can(uuid,integer) to service_role;
+revoke execute on function club_member_rank_at_least(uuid,integer) from public, anon, authenticated; grant execute on function club_member_rank_at_least(uuid,integer) to service_role;
+revoke execute on function club_rank(uuid) from public, anon, authenticated; grant execute on function club_rank(uuid) to service_role;
+revoke execute on function deletion_processing_active() from public, anon, authenticated; grant execute on function deletion_processing_active() to service_role;
+revoke execute on function handle_new_user() from public, anon, authenticated; grant execute on function handle_new_user() to service_role;
+revoke execute on function lock_courts(uuid[]) from public, anon, authenticated; grant execute on function lock_courts(uuid[]) to service_role;
+revoke execute on function next_free_slot(uuid,sport) from public, anon, authenticated; grant execute on function next_free_slot(uuid,sport) to service_role;
+revoke execute on function payment_uncertainty_window() from public, anon, authenticated; grant execute on function payment_uncertainty_window() to service_role;
+revoke execute on function phone_digits(text) from public, anon, authenticated; grant execute on function phone_digits(text) to service_role;
+revoke execute on function phone_matches(text,text) from public, anon, authenticated; grant execute on function phone_matches(text,text) to service_role;
+revoke execute on function phone_query(text) from public, anon, authenticated; grant execute on function phone_query(text) to service_role;
+revoke execute on function rank_of(text) from public, anon, authenticated; grant execute on function rank_of(text) to service_role;
+revoke execute on function require_club_member_rank(uuid,integer) from public, anon, authenticated; grant execute on function require_club_member_rank(uuid,integer) to service_role;
+revoke execute on function require_club_rank(uuid,integer) from public, anon, authenticated; grant execute on function require_club_rank(uuid,integer) to service_role;
+revoke execute on function unread_conversation_count() from public, anon, authenticated; grant execute on function unread_conversation_count() to service_role;
+do $$
+declare internal text[] := array['assert_valid_block(uuid,uuid,timestamp with time zone,timestamp with time zone)',
+    'club_can(uuid,integer)',
+    'club_member_can(uuid,integer)',
+    'club_member_rank_at_least(uuid,integer)',
+    'club_rank(uuid)',
+    'deletion_processing_active()',
+    'handle_new_user()',
+    'lock_courts(uuid[])',
+    'next_free_slot(uuid,sport)',
+    'payment_uncertainty_window()',
+    'phone_digits(text)',
+    'phone_matches(text,text)',
+    'phone_query(text)',
+    'rank_of(text)',
+    'require_club_member_rank(uuid,integer)',
+    'require_club_rank(uuid,integer)',
+    'unread_conversation_count()']::text[];
+        kept text[] := array['accept_club_invitation(text)',
+    'accept_community_rules()',
+    'accept_ownership_transfer(uuid)',
+    'accept_photo_rules()',
+    'accept_reschedule(uuid)',
+    'add_booking_note(uuid,text,uuid)',
+    'add_club_staff(uuid,text)',
+    'add_town(text,text,text)',
+    'admin_account_deletions()',
+    'admin_approve_club(uuid,text)',
+    'admin_blocks_received(uuid[])',
+    'admin_booking_summary(uuid)',
+    'admin_clubs_onboarding()',
+    'admin_deletion_progress()',
+    'admin_deletion_worker()',
+    'admin_hide_message(uuid)',
+    'admin_may_change_club()',
+    'admin_moderation_log(uuid,uuid)',
+    'admin_platform_fault(uuid,text)',
+    'admin_record_deletion_request(uuid)',
+    'admin_reopen_report(uuid,text)',
+    'admin_report_messages(uuid)',
+    'admin_report_state(uuid[])',
+    'admin_reports(text)',
+    'admin_resolve_report(uuid,text,text)',
+    'admin_set_club_owner(uuid,uuid,text)',
+    'admin_set_club_owner_by_email(uuid,text,text)',
+    'admin_set_club_published(uuid,boolean,text)',
+    'admin_set_legal_hold(uuid,boolean,text)',
+    'admin_suspend(uuid,text)',
+    'admin_unsuspend(uuid,text)',
+    'approve_ownership_transfer(uuid,boolean,text)',
+    'areas()',
+    'assert_club_editor(uuid)',
+    'assert_valid_court_slot(uuid,uuid,timestamp with time zone,timestamp with time zone)',
+    'block_player(uuid)',
+    'book_at_desk(uuid,timestamp with time zone,timestamp with time zone,uuid)',
+    'booking_confirmation_health()',
+    'booking_match(uuid)',
+    'booking_notes_list(uuid)',
+    'booking_quote(uuid,timestamp with time zone,timestamp with time zone)',
+    'bookings_validate_slot()',
+    'cancel_account_deletion()',
+    'cancel_booking(uuid,boolean)',
+    'cancel_ownership_transfer(uuid)',
+    'cents(numeric)',
+    'clear_notifications()',
+    'clear_old_report_text(integer)',
+    'close_cash_session(uuid,bigint,text)',
+    'close_club(uuid,timestamp with time zone,timestamp with time zone,text)',
+    'close_my_account(text)',
+    'club_access_log_list(uuid,integer,timestamp with time zone)',
+    'club_balances()',
+    'club_booking_attendance(uuid)',
+    'club_booking_contacts(uuid,uuid[])',
+    'club_booking_ledger(uuid,integer,integer)',
+    'club_bookings_outside_hours_list(uuid)',
+    'club_cancel_booking(uuid,boolean)',
+    'club_coach_requests(uuid)',
+    'club_common_duration(uuid)',
+    'club_courts_free_now(uuid)',
+    'club_customer_bookings(uuid,text,integer,integer)',
+    'club_customers(uuid,text,integer,integer)',
+    'club_date_exceptions(uuid)',
+    'club_day_order(date,sport,text,text,text)',
+    'club_day_slots(date,sport,text,text,text)',
+    'club_day_summary(date,sport,text,text,text,integer,integer,uuid)',
+    'club_day_summary_for(date,sport,text,text,text,uuid[])',
+    'club_discovery(sport,text,text,text)',
+    'club_find_bookings(uuid,text,integer,integer,date,date)',
+    'club_hours_on(uuid,date,date)',
+    'club_hours_week(uuid)',
+    'club_id_readable_by_me(uuid)',
+    'club_id_visible_to_me(uuid)',
+    'club_invitations_list(uuid)',
+    'club_money_day(uuid,date)',
+    'club_onboarding_status(uuid)',
+    'club_overview(uuid,date)',
+    'club_owner_assignment_report()',
+    'club_ownership_preflight()',
+    'club_period_report(uuid,date,date)',
+    'club_period_totals(uuid,date,date)',
+    'club_rank_at_least(uuid,integer)',
+    'club_rank_may_change(uuid,integer)',
+    'club_readable_by_me(uuid,boolean)',
+    'club_readiness(uuid)',
+    'club_recent_guests(uuid,text)',
+    'club_removal_requests(uuid)',
+    'club_remove_guest_details(uuid,text,text,text,uuid)',
+    'club_remove_member(uuid,uuid)',
+    'club_retention_health()',
+    'club_set_hours(uuid,jsonb,jsonb,boolean,integer)',
+    'club_set_role(uuid,uuid,text)',
+    'club_setup_admin(uuid,text)',
+    'club_setup_preview(uuid,integer)',
+    'club_slots(uuid,date,sport)',
+    'club_sports(uuid)',
+    'club_staff_close(uuid,date)',
+    'club_staff_close_check(uuid,date)',
+    'club_staff_list(uuid)',
+    'club_usage_report(uuid,date,date,uuid,text)',
+    'club_visible_to_me(uuid,boolean)',
+    'coach_availability(uuid,uuid,date,integer)',
+    'coach_card(uuid)',
+    'coach_listed_at(uuid,uuid)',
+    'coaches_at_club(uuid)',
+    'coaches_directory(text,text)',
+    'complete_fee_refund(uuid,numeric,text,text)',
+    'confirm_age(boolean,text)',
+    'confirm_club_invitation(uuid,boolean)',
+    'confirm_push_token(uuid,text,text)',
+    'conversation_messages(uuid,bigint,bigint,integer)',
+    'create_club_invitation(uuid,text,text)',
+    'credit_balance(uuid)',
+    'decide_coach_club(uuid,uuid,boolean)',
+    'decide_join(uuid,uuid,boolean)',
+    'decline_reschedule(uuid)',
+    'delete_account_data(uuid,boolean)',
+    'delete_match_message(uuid)',
+    'delete_notification(uuid)',
+    'desk_booking(uuid)',
+    'desk_bookings(uuid,timestamp with time zone,timestamp with time zone,uuid)',
+    'desk_cancelled_bookings(uuid,timestamp with time zone,timestamp with time zone)',
+    'desk_day_version(uuid,timestamp with time zone,timestamp with time zone)',
+    'desk_marks(uuid,timestamp with time zone,timestamp with time zone)',
+    'desk_occupancy(uuid,timestamp with time zone,timestamp with time zone,uuid[])',
+    'desk_payment_states(uuid[])',
+    'desk_request_outcome(uuid,uuid)',
+    'desk_reschedule_proposals(uuid)',
+    'desk_walk_in_landed(uuid,timestamp with time zone,timestamp with time zone,text)',
+    'desk_withdraw_request(uuid,uuid)',
+    'dismiss_areas_question()',
+    'escalated_notices()',
+    'fee_refunds_due()',
+    'finish_account_deletion(uuid)',
+    'forget_push_device(uuid,text)',
+    'hide_match(uuid,boolean)',
+    'hold_slot(uuid,uuid,timestamp with time zone,timestamp with time zone,uuid)',
+    'is_accepted_in_match(uuid)',
+    'is_admin()',
+    'is_in_match(uuid)',
+    'is_match_member(uuid)',
+    'is_photo_moderator()',
+    'is_staff_of(uuid)',
+    'join_match(uuid)',
+    'leave_match(uuid)',
+    'mark_arrived(uuid)',
+    'mark_conversation_read(uuid,bigint)',
+    'mark_messages_read(uuid)',
+    'mark_no_show(uuid)',
+    'mark_notices_read_for(uuid,uuid)',
+    'mark_notices_read_v(jsonb,text)',
+    'mark_notifications_read(uuid[])',
+    'mark_refunded(uuid)',
+    'match_board(uuid,integer)',
+    'match_detail(uuid)',
+    'match_is_hidden(uuid)',
+    'match_message_notify()',
+    'match_messages_list(uuid,timestamp with time zone)',
+    'match_participants(uuid)',
+    'match_photo_versions(uuid)',
+    'media_orphans_list()',
+    'moderator_hide_player_photo(uuid,text)',
+    'moderator_photo_evidence(uuid)',
+    'moderator_photo_evidence_list(uuid)',
+    'move_booking(uuid,uuid,timestamp with time zone,timestamp with time zone)',
+    'move_booking_priced(uuid,uuid,timestamp with time zone,timestamp with time zone,numeric)',
+    'move_booking_priced(uuid,uuid,timestamp with time zone,timestamp with time zone,numeric,uuid,timestamp with time zone,timestamp with time zone)',
+    'my_account_deletion()',
+    'my_account_status()',
+    'my_active_hold()',
+    'my_age_status()',
+    'my_agenda()',
+    'my_blocked_players()',
+    'my_booking(uuid)',
+    'my_booking_by_token(uuid)',
+    'my_booking_money(uuid)',
+    'my_booking_payment(uuid)',
+    'my_bookings_money(uuid[])',
+    'my_cash_session(uuid)',
+    'my_clubs()',
+    'my_coach_id()',
+    'my_conversations(integer,timestamp with time zone,uuid)',
+    'my_favourite_clubs()',
+    'my_levels()',
+    'my_payment_state(uuid)',
+    'my_pending_photo()',
+    'my_photo()',
+    'my_photo_version()',
+    'my_playing_prefs()',
+    'my_postable_bookings()',
+    'my_recent_players()',
+    'my_reschedule_proposals()',
+    'my_rules_accepted()',
+    'open_cash_session(uuid,bigint)',
+    'open_matches(sport,text,timestamp with time zone,timestamp with time zone,text,text,integer)',
+    'owner_money_entry(uuid,text,bigint,text,text,uuid,uuid)',
+    'payments_list(uuid,date)',
+    'payments_summary(date)',
+    'photo_review_image(uuid,integer)',
+    'photo_review_queue()',
+    'photo_rules_accepted()',
+    'player_names(uuid[])',
+    'player_photo(uuid)',
+    'post_match(uuid,sport,timestamp with time zone,timestamp with time zone,integer,integer,integer,text,uuid,text,uuid)',
+    'price_rules_no_overlap()',
+    'propose_reschedule(uuid,uuid,timestamp with time zone,timestamp with time zone,numeric,uuid,timestamp with time zone,timestamp with time zone,integer,uuid)',
+    'protect_profile_roles()',
+    'push_health()',
+    'push_preferences()',
+    'quote_move(uuid,uuid,timestamp with time zone,timestamp with time zone)',
+    'quote_price(uuid,timestamp with time zone,timestamp with time zone)',
+    'quote_prices(jsonb)',
+    'recently_authenticated(interval)',
+    'record_club_payout(uuid,numeric,text,text)',
+    'record_reception_payment(uuid,bigint,text,uuid,bigint,integer)',
+    'refunds_due()',
+    'register_late_arrival(uuid,uuid)',
+    'register_push_device(uuid,text,text,text,boolean,text)',
+    'reject_block_over_booking()',
+    'reject_booking_over_block()',
+    'release_held_deletion(uuid)',
+    'release_hold(uuid)',
+    'remove_club_staff(uuid,uuid)',
+    'remove_player(uuid,uuid)',
+    'remove_player_photo()',
+    'report_content(text,uuid,text,text)',
+    'request_account_deletion(text)',
+    'request_ownership_transfer(uuid,uuid,text)',
+    'reserve_quoted(uuid,timestamp with time zone,timestamp with time zone,uuid,jsonb)',
+    'resolve_court(uuid,uuid)',
+    'resolve_notice(bigint,text)',
+    'resolve_reconciliation_issue(uuid,text)',
+    'retry_notice_now(bigint)',
+    'revoke_club_invitation(uuid)',
+    'send_feedback(text,text,text)',
+    'set_club_base_prices(uuid,numeric,jsonb,boolean)',
+    'set_club_contact(uuid,text,text)',
+    'set_club_favourite(uuid,boolean)',
+    'set_club_payment_mode(uuid,text)',
+    'set_club_venue(uuid,text,text,text,boolean,boolean,boolean,boolean,boolean,boolean,boolean)',
+    'set_last_area(text,text,uuid)',
+    'set_match_status(uuid,match_status)',
+    'set_player_level(sport,integer)',
+    'set_playing_areas(jsonb)',
+    'set_push_preferences(boolean,boolean,boolean)',
+    'shorten_booking(uuid,timestamp with time zone,timestamp with time zone,numeric,timestamp with time zone,timestamp with time zone,uuid)',
+    'staff_block(uuid,uuid,timestamp with time zone,timestamp with time zone,text)',
+    'staff_block_series(uuid,uuid[],integer,text,text,date,date,text,boolean)',
+    'staff_book(uuid,uuid,timestamp with time zone,timestamp with time zone,text,text)',
+    'staff_book_req(uuid,uuid,timestamp with time zone,timestamp with time zone,text,text,uuid)',
+    'staff_end_block_series(uuid,date)',
+    'start_payment_attempt(uuid,uuid)',
+    'sync_match_with_booking()',
+    'unblock_player(uuid)',
+    'undo_arrived(uuid)',
+    'undo_no_show(uuid)',
+    'unread_notice_count()',
+    'unread_notice_counts()',
+    'update_club_settings(uuid,time without time zone,time without time zone,integer,integer,integer,integer,integer,integer,text,uuid,numeric,numeric)',
+    'update_match(uuid,integer,integer,integer,text,text)',
+    'void_reception_payment(bigint,text,uuid)',
+    'withdraw_booking_note(bigint)',
+    'withdraw_reschedule(uuid)']::text[];
+        missing text; granted text; unexpected text; absent text;
+begin
+  select string_agg(x, ', ') into missing from unnest(internal) x where to_regprocedure(x) is null;
+  select string_agg(x, ', ') into granted from unnest(internal) x where to_regprocedure(x) is not null
+     and (has_function_privilege('anon', to_regprocedure(x), 'execute') or has_function_privilege('authenticated', to_regprocedure(x), 'execute'));
+  select string_agg(s, ', ' order by s) into unexpected from (
+    select p.oid::regprocedure::text s from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public' and p.prokind in ('f', 'p')
+       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
+       and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))) q
+   where s <> all (kept);
+  select string_agg(x, ', ') into absent from unnest(kept) x where to_regprocedure(x) is null;
+  if missing is not null then raise exception '0144: internal helpers missing (wrong stage or order): %', missing; end if;
+  if granted is not null then raise exception '0144: internal helpers still executable by a client role: %', granted; end if;
+  if unexpected is not null then raise exception '0144: functions executable by a client role that the reviewed list does not have: %', unexpected; end if;
+  if absent is not null then raise exception '0144: reviewed client functions missing: %', absent; end if;
+end $$;
 commit;

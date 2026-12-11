@@ -67,8 +67,8 @@ expect "H2 a manager sets a weekly schedule with two intervals on weekdays (dry 
   "$(as $MAN "select count(*) from club_set_hours('$Z', '$WEEK', null, true)") $(q "select count(*) from club_weekly_hours where club_id = '$Z'") $(as $MAN "select count(*) from club_set_hours('$Z', '$WEEK', null, false)") $(q "select count(*) from club_weekly_hours where club_id = '$Z'")" "0 0 0 12"
 WD=$(q "select extract(isodow from $W)::int")
 if [ "$WD" -le 5 ]; then IN1=08:00; IN2=16:30; OUT=13:00; else IN1=09:00; IN2=16:30; OUT=08:00; fi
-expect "H3 the schedule decides: inside either interval accepted; between them refused; across the gap refused" \
-  "$(book $Z $ZA "$W" $IN1 "$( [ $WD -le 5 ] && echo 09:00 || echo 10:00)" | grep -c '^[0-9a-f]\{8\}-') $(book $Z $ZA "$W" $IN2 17:30 | grep -c '^[0-9a-f]\{8\}-') $(book $Z $ZB "$W" $OUT "$( [ $WD -le 5 ] && echo 14:00 || echo 09:00)") $( [ $WD -le 5 ] && book $Z $ZB "$W" 11:30 16:30 || echo 'ERR outside_opening_hours')" \
+expect "H3 the schedule decides: inside either interval accepted; between them refused; out of the first interval into the gap (11:30–13:00, within the length limits on every weekday) refused" \
+  "$(book $Z $ZA "$W" $IN1 "$( [ $WD -le 5 ] && echo 09:00 || echo 10:00)" | grep -c '^[0-9a-f]\{8\}-') $(book $Z $ZA "$W" $IN2 17:30 | grep -c '^[0-9a-f]\{8\}-') $(book $Z $ZB "$W" $OUT "$( [ $WD -le 5 ] && echo 14:00 || echo 09:00)") $( [ $WD -le 5 ] && book $Z $ZB "$W" 11:30 13:00 || echo 'ERR outside_opening_hours')" \
   "1 1 ERR outside_opening_hours ERR outside_opening_hours"
 expect "H4 old clients' single pair becomes the schedule's envelope (08:00 to 24:00)" "$(q "select open_time || '-' || close_time from clubs where id = '$Z'")" "08:00:00-24:00:00"
 expect "H5a a receptionist or a player cannot change hours; another club's manager neither" \

@@ -25,7 +25,7 @@ call() { local who=$1 sql=$2 role
   elif [ "$who" = anon ]; then role="set local role anon;"; else role="set local role authenticated; set local request.jwt.claim.sub = '${WHO[$who]}';"; fi
   $PSQL -X -q -At -d $T -c "begin; $role" -c "$sql" -c "rollback;" 2>&1 | grep -E 'ERROR' | head -1 | sed 's/^.*ERROR:  //'
 }
-gate() { case "$1" in forbidden*|not_authenticated*|"permission denied"*|not_your_entry*|"new row violates row-level security"*) return 0;; *) return 1;; esac; }   # refusals of the caller
+gate() { case "$1" in forbidden*|outside_money_window*|not_authenticated*|"permission denied"*|not_your_entry*|"new row violates row-level security"*) return 0;; *) return 1;; esac; }   # refusals of the caller
 B=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.outstanding_cents > 0 and m.paid_cents = 0 limit 1")
 BO=$(q "select outstanding_cents from booking_money('$B')")   # what a desk screen showed as owed
 BR=$(q "select count(*) from club_ledger where booking_id = '$B'")   # ...and the booking's ledger revision

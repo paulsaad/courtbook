@@ -92,3 +92,14 @@ Also from the review: approval, `admin_set_club_published` and the direct public
 - D-CU1 and D-CU2 are new.
 
 D-H3 (who sets hours) was decided by Paul on 10 Dec as "managers and owners", which matches the draft.
+
+## F. Review of #435, round 2 (11 Dec night): implemented as stated; Paul to confirm or change
+
+| # | Question | Why it matters | Implemented (recommended) | Main alternative | Blocks |
+|---|---|---|---|---|---|
+| PD-M2 | A receptionist or manager cannot see money older than 93 club days (D-M1 applied to every read). Who collects a debt older than that? | Old no-show debts | **The owner** (sees any period); the desk sees the visit without money | Show "still owed" (only) to the desk for any date | pilot |
+| PD-P1 | Who processes a walk-in guest's removal request? | Privacy compliance without app accounts | **The club's owner or manager, or MatchSlot** (with a request reference and reason; logged; never while money is open or a booking is ahead) | Owner only; or MatchSlot only | pilot |
+| PD-P2 | Retention of a club's accounting records (bookings, ledger, drawers) after a booking or after a club leaves | Legal obligation vs minimisation | **To be set with legal advice**; nothing deleted automatically meanwhile | — | commercial launch |
+| PD-P3 | Privacy policy amendments and club departure rules (`PRIVACY-AND-RETENTION-090.md` §4–§5) | The policy must describe the desk records | **Approve the text for legal review**; departure built only after PD-P2 | — | commercial launch |
+| PD-F1 | dfx-090-club.1: B4 is 120 min ($72) with two $36 cash entries; customer phones in Ofcom's drama range (+44 7700 900xxx), so K7's three spellings are `+44`, `0044` and Arabic-Indic | A literal double charge on $36 is refused by the desk (`more_than_owed`); no Lebanese number can be proven unassigned | **As implemented** (Aux to confirm on #432) | Keep a $36 B4 with one entry | device sessions |
+| PD-R1 | Platform-wide lists (balances, monthly payments, owner preflight) and every read leave out device-test fixture clubs; a retired fixture is excluded for every caller including an admin | Synthetic data must not reach commercial figures | **As implemented** | Show fixtures to admins, labelled | device sessions |

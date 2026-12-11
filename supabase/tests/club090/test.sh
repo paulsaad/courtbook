@@ -136,8 +136,8 @@ expect "M12e the revision is in the desk's money list (club_money_day.ledger_rev
 
 expect "M13 the period's totals come from the database and equal the sum of its days (Aux: never added up on a screen)" \
   "$(as $OWN "select (t.earned_cents = (select sum(earned_cents) from club_period_report('$CED', $D - 6, $D)) and t.outstanding_cents = (select sum(outstanding_cents) from club_period_report('$CED', $D - 6, $D)) and t.days = 7 and t.cash_received_cents is not null)::text from club_period_totals('$CED', $D - 6, $D) t")" "true"
-expect "M14 ...with the report's permission: a manager outside the 93-day money window (D-M1) is refused, a player too" \
-  "$(as $MAN "select 1 from club_period_totals('$CED', $D - 93, $D - 1)") $(as $PLY "select 1 from club_period_totals('$CED', $D, $D)")" "ERR forbidden ERR forbidden"
+expect "M14 ...with the report's permission: a manager outside the 93-day money window (D-M1) is refused (outside_money_window, WS3), a player too (forbidden)" \
+  "$(as $MAN "select 1 from club_period_totals('$CED', $D - 93, $D - 1)") $(as $PLY "select 1 from club_period_totals('$CED', $D, $D)")" "ERR outside_money_window ERR forbidden"
 echo "== who may read what (the roles drafts; parameters tampered)"
 expect "P1 visitor: overview, report, customers, my clubs all refused" "$(anon "select club_overview('$CED')") $(anon "select my_clubs()")" "ERR permission denied for function club_overview ERR permission denied for function my_clubs"
 expect "P2 player: no clubs to manage; Cedars overview, report, customers forbidden" "$(as $PLY "select count(*) from my_clubs()") $(as $PLY "select club_overview('$CED')") $(as $PLY "select club_usage_report('$CED', current_date, current_date)") $(as $PLY "select count(*) from club_customers('$CED')")" "0 ERR forbidden ERR forbidden ERR forbidden"
@@ -146,7 +146,7 @@ expect "P3 receptionist: overview yes, money not permitted; customers yes; usage
   "not_permitted t ERR forbidden ERR forbidden"
 expect "P4 manager: overview with money recorded; usage report yes; money report today yes, 30 days ago yes, 94 club days ago no (D-M1)" \
   "$(as $MAN "select club_overview('$CED')->'money'->>'state'") $(as $MAN "select (club_usage_report('$CED', current_date - 6, current_date)->'totals'->>'bookings')::int > 0") $(as $MAN "select count(*) from club_period_report('$CED', current_date, current_date)") $(as $MAN "select count(*) from club_period_report('$CED', $D - 30, $D - 30)") $(as $MAN "select count(*) from club_period_report('$CED', $D - 93, $D - 93)")" \
-  "recorded t 1 1 ERR forbidden"
+  "recorded t 1 1 ERR outside_money_window"
 expect "P5 owner: 30-day usage and money reports" "$(as $OWN "select jsonb_array_length(club_usage_report('$CED', current_date - 29, current_date)->'days')") $(as $OWN "select count(*) from club_period_report('$CED', current_date - 29, current_date)")" "30 30"
 expect "P6 owner: more than 93 days refused" "$(as $OWN "select club_usage_report('$CED', current_date - 100, current_date)")" "ERR range_too_long"
 expect "P7 the other club's receptionist: nothing of Cedars; Tripoli yes" "$(as $OTH "select club_overview('$CED')") $(as $OTH "select (club_overview('$TRI')->>'courts_active')")" "ERR forbidden 2"
@@ -164,17 +164,17 @@ q "update clubs set timezone = '$Z' where id = '$CED'" >/dev/null
 CD="(now() at time zone '$Z')::date"
 expect "P4z club date differs from the UTC date in $Z" "$(q "select $CD <> (now() at time zone 'UTC')::date")" "t"
 expect "P4z manager: the club's last 93 days (92 days back..today) allowed" "$(as $MAN "select count(*) from club_period_report('$CED', $CD - 92, $CD)")" "93"
-expect "P4z manager: the club's 94th day back refused" "$(as $MAN "select count(*) from club_period_report('$CED', $CD - 93, $CD)")" "ERR forbidden"
+expect "P4z manager: the club's 94th day back refused" "$(as $MAN "select count(*) from club_period_report('$CED', $CD - 93, $CD)")" "ERR outside_money_window"
 q "update clubs set timezone = 'Asia/Beirut' where id = '$CED'" >/dev/null
 
 echo "== the decided values (D-M1 93 days, D-A1 read-only, Paul 11 Dec) and the settings that hold them"
 BD="(now() at time zone 'Asia/Beirut')::date"
 expect "S1 D-M1 decided (no setting row: the draft's value is 93): a manager reads 93 days of money; a 94th day back is refused" \
-  "$(q "select count(*) from app_settings where key = 'club090.manager_money_days'") $(as $MAN "select count(*) from club_period_report('$CED', $BD - 92, $BD)") $(as $MAN "select count(*) from club_period_report('$CED', $BD - 93, $BD)")" "0 93 ERR forbidden"
+  "$(q "select count(*) from app_settings where key = 'club090.manager_money_days'") $(as $MAN "select count(*) from club_period_report('$CED', $BD - 92, $BD)") $(as $MAN "select count(*) from club_period_report('$CED', $BD - 93, $BD)")" "0 93 ERR outside_money_window"
 expect "S1b D-M1 gives a manager reading only: the owner-only money entries (refund handed back, waiver, adjustment) stay refused" \
   "$(as $MAN "select 1 from owner_money_entry('$(q "select id from bookings where club_id = '$CED' and status = 'confirmed' limit 1")', 'waiver', 100, null, 'x', gen_random_uuid())")" "ERR forbidden"
 q "insert into app_settings (key, value) values ('club090.manager_money_days', '2') on conflict (key) do update set value = excluded.value" >/dev/null
-expect "S2 the setting still governs it: set to 2, the third day back is refused (then removed again)" "$(as $MAN "select count(*) from club_period_report('$CED', $BD - 2, $BD)")" "ERR forbidden"
+expect "S2 the setting still governs it: set to 2, the third day back is refused (then removed again)" "$(as $MAN "select count(*) from club_period_report('$CED', $BD - 2, $BD)")" "ERR outside_money_window"
 q "delete from app_settings where key = 'club090.manager_money_days'" >/dev/null
 BK1=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.outstanding_cents > 0 limit 1")
 # a platform admin's NON-money change (a court block): the one D-A1 governs. Day offset → a distinct free slot each time.
