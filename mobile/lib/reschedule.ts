@@ -20,7 +20,7 @@ export const proposalsKey = (userId: string) => ["reschedule-proposals", userId]
  *  an answer that arrives after an account switch. */
 export async function fetchProposals(rpc: Rpc, owner: string): Promise<ProposalsRead> {
   try {
-    const { data, error } = await rpc("my_reschedule_proposals");
+    const { data, error } = await rpc("my_reschedule_proposals", {});
     if (error) return isMissingFunction(error) ? { kind: "unavailable" } : { kind: "error" };
     if (!Array.isArray(data)) return { kind: "error" };
     return { kind: "ok", owner, rows: data.map((r) => ({ ...(r as Proposal), price: Number((r as Proposal).price), current_price: Number((r as Proposal).current_price) })) };
