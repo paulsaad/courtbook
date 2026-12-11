@@ -53,6 +53,17 @@ PATHS=(
   "club_period_report (money, 30 days)|3|read|select count(*) from club_period_report('$CED', $D - 29, $D)"
   "record_reception_payment|1|money|select * from record_reception_payment('$B', 100, 'card', gen_random_uuid(), $BO, $BR)"
   "open_cash_session|1|money|select open_cash_session('$CED', 0)"
+  # WS19 (11 Dec): the rest of the money surface. memberread = a read only club members get (club_staff_close uses
+  # club_rank, which ignores the platform admin; club_period_report admits the admin: OD-3 decides which is right).
+  "club_customers (paged, 0151)|1|read|select count(*) from club_customers('$CED', '03', 50, 50)"
+  "club_customer_bookings (per-booking money, 0151)|1|read|select count(*) from club_customer_bookings('$CED', 'player:c9000000-0000-4000-8000-0000000b0021', 5)"
+  "club_staff_close (today)|1|memberread|select count(*) from club_staff_close('$CED', $D)"
+  "club_staff_close (yesterday)|2|memberread|select count(*) from club_staff_close('$CED', $D - 1)"
+  "club_staff_close (8 days ago)|3|memberread|select count(*) from club_staff_close('$CED', $D - 8)"
+  "owner_money_entry (adjustment)|3|money|select owner_money_entry('$B', 'adjustment', 100, null, 'matrix', gen_random_uuid())"
+  "register_late_arrival|1|change|select register_late_arrival('$B', gen_random_uuid())"
+  "shorten_booking|1|change|select shorten_booking('$B', (select start_at from bookings where id = '$B'), (select end_at from bookings where id = '$B'), 0, null, null, gen_random_uuid())"
+  "propose_reschedule|1|change|select propose_reschedule('$B', '$CT', $FUT, $FUT + interval '1 hour', 0, null, null, null, 60, gen_random_uuid())"
   "create_club_invitation (reception)|2|change|select create_club_invitation('$CED', 'receptionist', 'matrix')"
   "owner_money_entry (waiver)|3|money|select owner_money_entry('$B', 'waiver', 100, null, 'matrix', gen_random_uuid())"
   "owner_money_entry (refund)|3|money|select owner_money_entry('${RB:-$B}', 'refund', 100, 'cash', 'matrix', gen_random_uuid())"
@@ -100,7 +111,7 @@ for admin_mode in allowed refused missing Allowed; do
       err=$(call "$who" "$sql" "${mode:-user}")
       if gate "$err"; then got=refused; else got=through; fi
       if [ "$kind" = none ]; then want=refused
-      elif [ "$who" = admin ] && [ "$kind" = money ]; then want=refused     # WS23: never a platform admin, whatever D-A1 says
+      elif [ "$who" = admin ] && { [ "$kind" = money ] || [ "$kind" = memberread ]; }; then want=refused   # WS23: never a platform admin, whatever D-A1 says
       elif [ "$who" = admin ]; then want=$([ "$kind" != change ] || [ "$admin_mode" = allowed ] && echo through || echo refused)
       else want=$([ "${RANK[$who]}" -ge "$min" ] && echo through || echo refused); fi
       n=$((n+1)); [ "$got" = "$want" ] || { f=$((f+1)); echo "FAIL $label as $who (admin changes $admin_mode): wanted $want, got $got${err:+ ($err)}"; }
