@@ -159,7 +159,8 @@ ok("C2 customers: player forbidden", errOf(await player.customers(CEDARS, "")).i
     const rd = await manager.readiness(NOOWN);
     ok("ST5 its checklist still reads for the manager", rd.kind === "ok", errOf(rd));
     const on = await manager.onboarding(NOOWN);
-    ok("ON4 the no-owner club (a copy of a published club, as existing clubs are) names the missing owner as a required item", on.kind === "ok" && on.value.some((r) => r.item === "owner" && r.required && !r.ok), on.kind === "ok" ? on.value.map((r) => [r.state, r.item, r.ok]).slice(0, 3) : errOf(on));
+    const [{ demo }] = await q(`select is_demo demo from clubs where id = $1`, [NOOWN]);
+    ok("ON4 the no-owner club names the missing owner (required for a real club, recommended for a demo club, as the server says)", on.kind === "ok" && on.value.some((r) => r.item === "owner" && !r.ok && r.required === !demo), on.kind === "ok" ? on.value.map((r) => [r.state, r.item, r.ok]).slice(0, 3) : errOf(on));
     const inv = await manager.invite(NOOWN, "manager", "ST4");
     ok("ST6 inviting a manager there is refused by the server (owner-only), nothing made", inv.kind === "error" && (await q(`select count(*)::int n from club_invitations where club_id = $1`, [NOOWN]))[0].n === 0, errOf(inv));
   } finally {
