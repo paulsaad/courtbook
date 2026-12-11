@@ -26,6 +26,9 @@ ledger() { q "select count(*) from club_ledger where club_id = '$CED'"; }
 # the synthetic club's own bookings on Squash today and yesterday are moved out of the way (cancelled by the club)
 q "update bookings set status = 'cancelled', cancelled_at = now(), cancelled_cause = 'club' where court_id = '$SQ' and status in ('confirmed', 'pending', 'no_show')
      and (start_at at time zone '$Z')::date between '$TODAY'::date - 1 and '$TODAY'::date" >/dev/null
+# ...and so are the fixture's blocks on Squash those two days: they sit at fixed times, so with the club moved to the zone
+# above, which hour they cover depends on when the run happens (L8's 13:00 booking was refused slot_blocked on 11 Dec)
+q "delete from blocks where court_id = '$SQ' and (start_at at time zone '$Z')::date between '$TODAY'::date - 1 and '$TODAY'::date" >/dev/null
 B1=$(mk 10 0); B2=$(mk 11 -1); B3=$(mk 12 0); B4=$(mk 9 0)
 [ -n "$B1" ] && [ -n "$B3" ] || { echo "SETUP: could not create the bookings ($Z)"; exit 2; }
 L0=$(ledger)
@@ -63,11 +66,24 @@ chk "L6b ...and nothing was kept: still a no-show, not arrived, no audit row" \
 chk "L7 another club's staff: forbidden; anon: no function" \
   "$(as $OTH "select register_late_arrival('$B1', gen_random_uuid())") / $($PSQL -X -q -At -d $T -c "set role anon" -c "select register_late_arrival('$B1', gen_random_uuid())" 2>&1 | sed 's/^.*ERROR:  /ERR /' | head -1)" \
   "ERR forbidden / ERR permission denied for function register_late_arrival"
-q "update bookings set status = 'cancelled', cancelled_at = now() where id = '$(mk 13 0)'" >/dev/null
+q "update bookings set status = 'cancelled', cancelled_at = now() where id = '$(mk 16 0)'" >/dev/null
 CX=$(q "select id from bookings where court_id = '$SQ' and status = 'cancelled' and guest_name = 'Late test' limit 1")
+[ ${#CX} = 36 ] || { echo "SETUP: no cancelled booking for L8"; exit 2; }
 chk "L8 a cancelled booking: not_confirmed" "$(as $REC "select register_late_arrival('$CX', gen_random_uuid())")" "ERR not_confirmed"
 chk "L9 the ledger was never written by any registration" "$(ledger)" "$L0"
 chk "L10 the audit table is unreadable to the desk directly (definer functions only)" "$(as $REC "select count(*) from booking_desk_events")" "ERR permission denied for table booking_desk_events"
+
+# WS11 (11 Dec, campaign III): the no-show freed the court and someone booked it since. Was: Postgres' raw exclusion
+# error ("conflicting key value violates exclusion constraint"). Now a precise code, and nothing kept.
+[ "${CONTROL:-}" = rawrebook ] && { q "create or replace function assert_no_rebooking(p_booking uuid) returns void language sql as 'select'" >/dev/null; echo "CONTROL rawrebook: no rebooking check (L11b must fail)"; }
+B5=$(mk 13 0); as $REC "select mark_no_show('$B5')" >/dev/null 2>&1 || true
+TOOK=$(q "insert into bookings (club_id, court_id, start_at, end_at, status, source, guest_name, price_usd, fee_usd, created_by)
+          select club_id, court_id, start_at, end_at, 'confirmed', 'staff', 'Took the freed court', 30, 0, '$REC' from bookings where id = '$B5' returning id" | head -1)
+chk "L11 setup: B5 is a no-show and another walk-in took its court and time" "$(q "select status from bookings where id = '$B5'") $( [ ${#TOOK} = 36 ] && echo took)" "no_show took"
+chk "L11b the players of B5 come after all: court_rebooked (not a raw database error), not slot_taken" \
+  "$(as $REC "select register_late_arrival('$B5', gen_random_uuid())")" "ERR court_rebooked"
+chk "L11c ...and nothing was kept: B5 still a no-show, not arrived, no audit row; the other booking untouched" \
+  "$(q "select status || '|' || (arrived_at is null)::text from bookings where id = '$B5'") $(q "select count(*) from booking_desk_events where booking_id = '$B5'") $(q "select status from bookings where id = '$TOOK'")" "no_show|true 0 confirmed"
 
 echo
 echo "$n checks, $fails failed"

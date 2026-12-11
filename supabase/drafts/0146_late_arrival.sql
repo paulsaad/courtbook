@@ -63,6 +63,9 @@ begin
   was_ns := b.status = 'no_show';
   t := clock_timestamp();
   late := greatest(0, floor(extract(epoch from (t - b.start_at)) / 60))::int;
+  -- WS11 (11 Dec, campaign III): a no-show freed the court; if it was booked since, say so (court_rebooked / coach_rebooked)
+  -- instead of the raw exclusion error. The court lock above makes the check exact; the constraint stays the guarantee.
+  if was_ns then perform assert_no_rebooking(p_booking); end if;
   update bookings set status = 'confirmed', no_show_at = null, no_show_by = null, arrived_at = t, arrived_by = auth.uid()
    where id = p_booking;
   after := booking_money_figures(p_booking);
