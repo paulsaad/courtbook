@@ -16,6 +16,8 @@ const U = { newbie: "c9000000-0000-4000-8000-0000000f00e1", owner: "c9000000-000
   other: "c9000000-0000-4000-8000-00000000a004", admin: "c9000000-0000-4000-8000-00000000a005", player: "c9000000-0000-4000-8000-00000000a006" };
 const sql = (q) => execFileSync("sudo", ["-u", "postgres", "psql", "-X", "-At", "-d", DB, "-c", q]).toString().trim();
 let n = 0, fails = 0;
+// WS5 (11 Dec): every date is the club's day relative to now (the fixtures move with the clock); never a fixed date
+const DAY = (n) => sql(`select ((now() at time zone 'Asia/Beirut')::date + (${Number(n)}))::text`);
 const ok = (name, pass, detail = "") => { n++; if (!pass) fails++; console.log(`${pass ? "ok  " : "FAIL"} ${name}${detail ? ` — ${detail}` : ""}`); };
 
 async function cookiesFor(sub) {
@@ -57,7 +59,7 @@ try {
     const nav = await page.locator('nav[aria-label="Club sections"] a').allInnerTexts();
     ok("R2 reception: no Reports, Team or set-up in the navigation", !nav.some((t) => /Reports|Team|Courts, hours/.test(t)), nav.join("|"));
     await go(page, "/staff/cedars/reports"); ok("R3 reception: the reports URL typed directly shows the refusal, no figures", (await page.locator("text=Reports are for managers and owners").count()) === 1);
-    const csv = await page.request.get(WEB + "/staff/cedars/reports/csv?from=2026-12-01&to=2026-12-07");
+    const csv = await page.request.get(WEB + `/staff/cedars/reports/csv?from=${DAY(-6)}&to=${DAY(0)}`);
     ok("R4 reception: CSV download refused by the database (403)", csv.status() === 403, `HTTP ${csv.status()}`);
     await ctx.close(); }
 
@@ -139,8 +141,8 @@ try {
     ok("O5 the owner cannot publish it (no button, and the database changes nothing)", (await o.page.getByRole("button", { name: /^Publish/ }).count()) === 0
        && sql(`select active from clubs where id = '${OB}'`) === "f", `owner update answered: ${self}`);
     sql(`update clubs set active = true where id = '${OB}'`);   // MatchSlot publishes it (the admin page; tested in web_e2e/club_onboarding.mjs)
-    const v = await as(null, 390, 844); await go(v.page, "/club/zz-onboard");
-    ok("O6 published by MatchSlot: a visitor on a phone finds it with free times", (await v.page.getByText("Byblos Courts").count()) > 0 && (await v.page.getByRole("button", { name: /, free$/ }).count()) > 0);
+    const v = await as(null, 390, 844); await go(v.page, `/club/zz-onboard?date=${DAY(1)}`);   // WS5: tomorrow, whatever the hour
+    ok("O6 published by MatchSlot: a visitor on a phone finds it with free times (tomorrow: never clock-dependent)", (await v.page.getByText("Byblos Courts").count()) > 0 && (await v.page.getByRole("button", { name: /, free$/ }).count()) > 0);
     await shot(v.page, "phone-onboarded-public");
     await Promise.all([o.ctx.close(), v.ctx.close()]); }
 
@@ -321,7 +323,7 @@ try {
 
   // ---- accessibility of the pages changed on 10 Dec (axe, WCAG 2.1 A/AA; critical and serious fail, as web_e2e WS11)
   { const AXE = fs.readFileSync(`${process.env.PW_MODULE}/axe-core/axe.min.js`, "utf8");
-    for (const [who, w, h, p, open] of [[null, 390, 844, "/club/cedars"], [null, 834, 1112, "/club/cedars"], [null, 1440, 900, "/club/cedars"],
+    for (const [who, w, h, p, open] of [[null, 390, 844, "/club/cedars"], [null, 834, 1112, "/club/cedars"], [null, 1440, 900, "/club/cedars"], [null, 390, 844, `/club/cedars?date=${DAY(-1)}`], [null, 1440, 900, `/club/cedars?date=${DAY(-1)}`],
                                         ["reception", 390, 844, "/staff/cedars", true], ["reception", 1440, 900, "/staff/cedars"], ["owner", 390, 844, "/staff/cedars/money"], ["reception", 390, 844, "/staff/cedars/bookings?q=walk&all=1"], ["manager", 390, 844, "/staff/cedars/hours"], ["manager", 1440, 900, "/staff/cedars/hours"]]) {
       const { ctx, page } = await as(who, w, h); await go(page, p); await page.waitForTimeout(300);
       if (open) await page.locator('header nav[aria-label="Club sections"] summary').click();
@@ -343,13 +345,16 @@ try {
     await shot(page, "desktop-calendar"); await ctx.close(); }
   { // Tripoli made closed right now (opening a while from now), its manager looks at "Now", then the hours are restored
     const was = sql("select open_time || '|' || close_time from clubs where slug = 'tripoli-tennis'").split("|");
-    const loc = sql("select to_char((now() at time zone 'Asia/Beirut') + interval '2 hours', 'HH24:00') || '|' || to_char((now() at time zone 'Asia/Beirut') + interval '3 hours', 'HH24:00')").split("|");
-    const shifted = loc[0] < loc[1];   // near midnight the two hours would wrap: then this check is skipped, not faked
-    if (shifted) sql(`update clubs set open_time = '${loc[0]}', close_time = '${loc[1]}' where slug = 'tripoli-tennis'`);
+    // WS5: a one-hour opening that is never "now": after the current hour when there is room before midnight, before it
+    // otherwise (late at night: "Opens tomorrow"). Always applied; the check never depends on the hour it runs.
+    const h = Number(sql("select extract(hour from now() at time zone 'Asia/Beirut')::int"));
+    const loc = h <= 21 ? [`${String(h + 1).padStart(2, "0")}:00`, `${String(h + 2).padStart(2, "0")}:00`] : [`${String(h - 2).padStart(2, "0")}:00`, `${String(h - 1).padStart(2, "0")}:00`];
+    const shifted = true;
+    sql(`update clubs set open_time = '${loc[0]}', close_time = '${loc[1]}' where slug = 'tripoli-tennis'`);
     const { ctx, page } = await as("manager", 390, 844); await go(page, "/staff/tripoli-tennis?view=now");
     const body = await page.locator("main").innerText();
     if (shifted) ok("V2 the club is closed now: it says so and when it opens; no court is labelled free",
-       /The club is closed now/.test(body) && /Opens today at/.test(body) && !/· free/.test(body), body.slice(0, 120).replace(/\n/g, " / "));
+       /The club is closed now/.test(body) && new RegExp(`Opens ${h <= 21 ? "today" : "tomorrow"} at ${loc[0]}`).test(body) && !/· free/.test(body), body.slice(0, 120).replace(/\n/g, " / "));
     await shot(page, "phone-calendar-closed");
     if (shifted) sql(`update clubs set open_time = '${was[0]}', close_time = '${was[1]}' where slug = 'tripoli-tennis'`);
     await ctx.close(); }
@@ -528,14 +533,51 @@ try {
     ok("B1 control: the Cedars manager captions it through the same route → 200", st === 200 && caption() === "manager", `HTTP ${st}, caption ${caption()}`);
     setting("allowed");
     st = await call("admin", "PATCH", { action: "caption", clubId: CEDID, mediaId: MID, caption: "admin" });
-    ok("B1 allowed (draft value): the admin captions it → 200, written to the access log", st === 200 && caption() === "admin"
+    ok("B1 allowed (only by a deliberate 'allowed' row; D-A1 decided read-only): the admin captions it → 200, written to the access log", st === 200 && caption() === "admin"
        && sql(`select count(*) from club_access_log where club_id = '${CEDID}' and actor = '${U.admin}' and action = 'admin_access' and reason = 'media' and origin = 'admin'`) !== "0", `HTTP ${st}`);
     sql(`delete from club_staff where club_id = '${TRI}' and profile_id = '${U.admin}'`); sql(`delete from club_media where id = '${MID}'`);
-    sql(`delete from app_settings where key = 'club090.admin_club_changes'`);
+    setting("refused");   // back to D-A1 as decided
   }
-  { const { ctx, page } = await as("owner"); const r = await page.request.get(WEB + "/staff/cedars/reports/csv?from=2026-11-20&to=2026-12-09");
+  // OD-3 (decided 11 Dec): the club's money CSV is the club's members'; a platform admin (not a member) gets no data
+  { const { ctx, page } = await as("admin"); const r = await page.request.get(WEB + `/staff/cedars/reports/csv?from=${DAY(-19)}&to=${DAY(0)}`);
+    const body = await r.text();
+    ok("C0 platform admin (not a member): the money CSV is refused, no figures", (r.status() === 403 || r.status() === 404) && !/cash|earned/i.test(body), `HTTP ${r.status()}`);
+    await ctx.close(); }
+  { const { ctx, page } = await as("owner"); const r = await page.request.get(WEB + `/staff/cedars/reports/csv?from=${DAY(-19)}&to=${DAY(0)}`);
     const body = await r.text();
     ok("C1 owner: CSV of 20 days, header + 20 rows, no cell can be a formula", r.status() === 200 && body.trim().split(/\r\n/).length === 21 && !/(^|,)"?[=+\-@]/.test(body.split("\r\n").slice(1).join("\n").replace(/,-?\d/g, ",0")), `HTTP ${r.status()}`);
+    await ctx.close(); }
+  // WS3: the CSV and the report are one source: the owner's CSV money cells equal club_period_report for the same caller
+  { const { ctx, page } = await as("owner"); const r = await page.request.get(WEB + `/staff/cedars/reports/csv?from=${DAY(-6)}&to=${DAY(0)}`);
+    const rows = (await r.text()).trim().split(/\r\n/).slice(1).map((l) => l.split(","));
+    const db = sql(`set role authenticated; set request.jwt.claim.sub = '${U.owner}'; select string_agg(day || ':' || cash_received_cents || ':' || card_received_cents || ':' || outstanding_cents, ' ' order by day) from club_period_report('c9000000-0000-4000-8000-0000000c0001', '${DAY(-6)}', '${DAY(0)}')`).split("\n").pop();
+    const csv = rows.map((c) => `${c[0].replace(/"/g, "")}:${Math.round(Number(c[8]) * 100)}:${Math.round(Number(c[9]) * 100)}:${Math.round(Number(c[11]) * 100)}`).join(" ");
+    ok("C2 owner: the CSV's cash, card and still-owed cells equal the money report, day by day (7 days)", r.status() === 200 && csv === db, `${csv} | ${db}`);
+    await ctx.close(); }
+  { const { ctx, page } = await as("manager"); const r = await page.request.get(WEB + `/staff/cedars/reports/csv?from=${DAY(-100)}&to=${DAY(-94)}`);
+    const rows = (await r.text()).trim().split(/\r\n/).slice(1).map((l) => l.split(","));
+    ok("C3 manager, 94–100 days back: the usage rows come, every money cell is empty (D-M1, WS3)", r.status() === 200 && rows.length === 7 && rows.every((c) => c.slice(6).every((x) => x === "")), `HTTP ${r.status()} ${rows.length} rows`);
+    await ctx.close(); }
+  // WS2: a walk-in guest's removal request from the Customers page (a manager); the database decides
+  { sql(`set session_replication_role = replica; insert into bookings (club_id, court_id, start_at, end_at, status, source, guest_name, guest_phone, price_usd, cancel_cutoff_hours)
+         select c.id, k.id, ((now() at time zone 'Asia/Beirut')::date - 50 + time '07:00') at time zone 'Asia/Beirut', ((now() at time zone 'Asia/Beirut')::date - 50 + time '08:00') at time zone 'Asia/Beirut',
+                'confirmed', 'staff', 'Zz Privacy Guest', '+44 7700 900555', 0, 6 from clubs c join courts k on k.club_id = c.id where c.slug = 'cedars' order by k.sort limit 1`);
+    const { ctx, page } = await as("manager", 390, 844); await go(page, "/staff/cedars/customers?q=privacy");
+    await page.getByRole("link", { name: /Zz Privacy Guest/ }).first().click(); await page.waitForLoadState("networkidle");
+    await page.getByText("Remove this customer's details").click();
+    const f = page.getByRole("form", { name: "Remove this customer's details" });
+    await f.getByLabel("Request reference").fill("REQ-PORTAL-1"); await f.getByLabel("How it was made").fill("asked at the desk, identity checked");
+    await f.getByRole("button", { name: "Remove their details" }).click();
+    await page.getByRole("status").waitFor({ timeout: 10000 }).catch(() => {});
+    const said = await page.getByRole("status").innerText().catch(() => "");
+    ok("G-UI a manager removes a walk-in guest's details from Customers: confirmed in words; the name and phone are gone; the request is recorded without them",
+      /^Removed: the name and phone are gone from 1 booking/.test(said) && sql("select count(*) from bookings where guest_name = 'Zz Privacy Guest'") === "0"
+      && sql("select count(*) from customer_removal_requests where reference = 'REQ-PORTAL-1' and bookings = 1") === "1", said);
+    await shot(page, "phone-customer-removed"); await ctx.close(); }
+  { const { ctx, page } = await as("reception", 390, 844); await go(page, "/staff/cedars/customers?q=walk");
+    const link = page.getByRole("link").filter({ hasText: /walk/i }).first();
+    if (await link.count()) { await link.click(); await page.waitForLoadState("networkidle"); }
+    ok("G-UI2 a receptionist is not offered the removal", (await page.getByText("Remove this customer's details").count()) === 0);
     await ctx.close(); }
 } finally { await browser.close(); }
 console.log(`\n${n} checks, ${fails} failed\nshots: ${SHOTS}`);

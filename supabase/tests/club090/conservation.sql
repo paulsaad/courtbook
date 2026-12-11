@@ -141,8 +141,11 @@ do $$
 declare late uuid; early uuid; k uuid; t timestamptz; res text; m record;
 begin
   select id into k from courts where club_id = pg_temp.club() order by sort limit 1;
-  -- late: starts in 3 to 3.5 hours (inside the 6-hour cut-off); early: five days ahead
-  t := date_trunc('hour', now()) + interval '3 hours' + case when extract(minute from now()) >= 30 then interval '1 hour' else interval '30 minutes' end;
+  -- late: tomorrow 10:00 at the club (always inside the opening hours), with the club's cut-off set just past it for
+  -- this check, so it is late at any hour of the run (11 Dec: "3 hours from now" fell after closing from 19:30 Beirut,
+  -- and every run failed between 19:30 and 23:59); early: five days ahead, far outside that cut-off
+  t := (((now() at time zone 'Asia/Beirut')::date + 1) + time '10:00') at time zone 'Asia/Beirut';
+  update clubs set cancel_cutoff_hours = ceil(extract(epoch from t - now()) / 3600)::int + 1 where id = pg_temp.club();
   late := pg_temp.as(3, format('select booking_id::text from staff_book_req(%L, %L, %L, %L, %L, null, gen_random_uuid())', pg_temp.club(), k, t, t + interval '1 hour', 'zz late canceller'))::uuid;
   t := (((now() at time zone 'Asia/Beirut')::date + 5) + time '10:00') at time zone 'Asia/Beirut';
   early := pg_temp.as(3, format('select booking_id::text from staff_book_req(%L, %L, %L, %L, %L, null, gen_random_uuid())', pg_temp.club(), k, t, t + interval '1 hour', 'zz early canceller'))::uuid;
@@ -156,6 +159,7 @@ begin
   res := pg_temp.as(3, format('select club_cancel_booking(%L, false)::text', late));
   res := res || ' ' || pg_temp.as(3, format('select club_cancel_booking(%L, false)::text', early));
   insert into cons_log values (0, 'cancel', 3, res, false);
+  update clubs set cancel_cutoff_hours = 6 where id = pg_temp.club();   -- back to the club's own cut-off (decisions are recorded)
   insert into cons_fail select 0, 'D1', format('late player cancellation: cancel_owes %s, owes %s, outstanding %s (%s)', b.cancel_owes, x.owes, x.outstanding_cents, res)
     from bookings b cross join lateral booking_money(b.id) x where b.id = late and not (b.cancel_owes and x.owes and x.outstanding_cents > 0);
   insert into cons_fail select 0, 'D1', format('early player cancellation: cancel_owes %s, owes %s, refund due %s (%s)', b.cancel_owes, x.owes, x.refund_due_cents, res)

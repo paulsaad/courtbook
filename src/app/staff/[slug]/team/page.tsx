@@ -81,12 +81,12 @@ export default async function TeamPage({ params }: { params: Promise<{ slug: str
               <InviteForm slug={slug} club={club.club_id} roles={inviteRoles} />
               <p className="mt-3 text-xs text-muted">How it works: you send the link yourself → they open it signed in → you confirm it is them. Until you confirm, they see nothing of the club.</p>
             </Card>
-            <Card title="What each responsibility can do (proposal, not approved)">
+            <Card title="What each responsibility can do">
               <table className="w-full text-sm">
                 <thead><tr className="text-left text-muted"><th className="py-1 font-medium"></th><th className="font-medium">Reception</th><th className="font-medium">Manager</th><th className="font-medium">Owner</th></tr></thead>
                 <tbody>
                   {[["Calendar, walk-ins, moves, cancellations", 1, 1, 1], ["Customers and their phone numbers", 1, 1, 1], ["Record payments at the desk", 1, 1, 1],
-                    ["Day money totals", 0, 1, 1], ["Usage reports", 0, 1, 1], ["Money reports", 0, "set by policy", "93 days"],
+                    ["Day money totals", 0, 1, 1], ["Usage reports", 0, 1, 1], ["Money reports (reading only)", 0, "93 days", "93 days"],
                     ["Courts, hours, prices, closures", 0, 1, 1], ["Invite and remove reception", 0, 1, 1], ["Invite managers, change responsibilities", 0, 0, 1], ["Refunds and corrections", 0, 0, 1]].map(([k, ...v]) => (
                     <tr key={String(k)} className="border-t border-grid/60"><td className="py-1.5 pr-2">{k}</td>{v.map((x, i) => <td key={i} className={x ? "text-turf" : "text-muted"}>{x === 1 ? "Yes" : x === 0 ? "-" : String(x)}</td>)}</tr>
                   ))}

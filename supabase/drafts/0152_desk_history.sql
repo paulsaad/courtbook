@@ -36,8 +36,12 @@ begin
   if me is null then raise exception 'not_authenticated'; end if;
   if coalesce(p_offset, 0) < 0 then raise exception 'bad_offset'; end if;
   select b.club_id into c from bookings b where b.id = p_booking;
-  if c is null or not club_rank_at_least(c, 1) then raise exception 'not_found'; end if;
-  r := case when is_admin() then 3 else club_rank(c) end;
+  -- OD-3 (decided 11 Dec): a booking's money entries are the club's internal money: members only
+  if c is null or not club_member_rank_at_least(c, 1) then raise exception 'not_found'; end if;
+  r := club_rank(c);
+  -- WS3 (review round 2): the D-M1 window, on the booking's club day (club_money_day_visible; the owner any day)
+  if not club_money_day_visible(c, (select (b.start_at at time zone k.timezone)::date from bookings b join clubs k on k.id = b.club_id
+                                     where b.id = p_booking)) then raise exception 'outside_money_window'; end if;
   select count(*)::int into rev from club_ledger l where l.booking_id = p_booking;
   return query
   with e as (

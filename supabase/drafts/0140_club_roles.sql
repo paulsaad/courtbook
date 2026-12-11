@@ -67,8 +67,9 @@ begin
   if auth.uid() is null or p_club is null then return false; end if;
   select role into r from club_staff where club_id = p_club and profile_id = auth.uid() for share;
   if rank_of(r) >= p_min then return true; end if;
-  -- D-A1 (open): the draft lets a platform admin change a club's data, audited; the reviewer recommends read-only.
-  -- A setting until Paul decides: app_settings club090.admin_club_changes = 'refused' makes admins read-only here.
+  -- D-A1 (decided 11 Dec: read-only): app_settings club090.admin_club_changes = 'refused', recorded below, so this
+  -- branch is closed; it opens only if that row is deliberately set to exactly 'allowed' (audited, never money).
+  -- Onboarding assistance is NOT here: it is an explicit list of set-up operations in 0153 (club_setup_*).
   if admin_may_change_club() then
     insert into club_access_log (actor, actor_rank, club_id, action, reason) values (auth.uid(), 'admin', p_club, 'admin_access', 'rank ' || p_min);
     return true;
@@ -91,19 +92,28 @@ begin
   if auth.uid() is null then raise exception 'not_authenticated'; end if;   -- same answers as require_club_rank
   if not club_member_can(p_club, p_min) then raise exception 'forbidden'; end if;
 end $$;
+-- OD-3 (decided 11 Dec): a club's internal money (drawers, the desk ledger, customers' money histories, staff money
+-- activity, the club's daily money reports) is read by the club's members only, never by admin status alone. Reads of
+-- platform money (online payments and fees, refunds due online, settlements and payouts) keep club_rank_at_least.
+create or replace function club_member_rank_at_least(p_club uuid, p_min int) returns boolean language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and p_club is not null
+     and rank_of((select role from club_staff where club_id = p_club and profile_id = auth.uid())) >= p_min $$;
+revoke all on function club_member_rank_at_least(uuid, int) from public, anon;
+grant execute on function club_member_rank_at_least(uuid, int) to authenticated;
 revoke all on function club_member_can(uuid, int), require_club_member_rank(uuid, int) from public, anon;
 grant execute on function club_member_can(uuid, int), require_club_member_rank(uuid, int) to authenticated;
 
--- D-A1 in one place: may a platform administrator CHANGE this club's data (draft: allowed, audited; the reviewer
--- recommends read-only: app_settings club090.admin_club_changes = 'refused'). Reads are not affected. MatchSlot's own
--- duties (approving an ownership transfer, assigning an owner) are not club changes and keep is_admin().
+-- D-A1 in one place: may a platform administrator CHANGE this club's data? Decided by Paul on 11 Dec: NO, read-only
+-- (app_settings club090.admin_club_changes = 'refused'). MatchSlot's own duties (approving an ownership transfer,
+-- assigning the first owner, approval and publication in 0153, moderation) keep is_admin(); onboarding assistance is
+-- 0153's explicit list of set-up operations, for a club not yet approved. No money operation by admin status alone.
 -- Review 10 Dec (S3): fail closed. Only the exact value 'allowed' lets an admin change club data; a missing row, an
--- empty or misspelt value (e.g. 'Allowed', 'yes') means read-only. The draft records its value explicitly just below,
--- so the draft's behaviour is unchanged; deciding D-A1 is changing that one row.
+-- empty or misspelt value (e.g. 'Allowed', 'yes') means read-only. The decided value is recorded explicitly below.
 create or replace function admin_club_changes_allowed() returns boolean language sql stable security definer set search_path = public as $$
   select coalesce((select value = 'allowed' from app_settings where key = 'club090.admin_club_changes'), false) $$;
 revoke all on function admin_club_changes_allowed() from public, anon, authenticated;
-insert into app_settings (key, value) values ('club090.admin_club_changes', 'allowed') on conflict (key) do nothing;   -- draft value (D-A1 open)
+insert into app_settings (key, value) values ('club090.admin_club_changes', 'refused')
+  on conflict (key) do update set value = excluded.value;   -- D-A1 decided 11 Dec: read-only
 create or replace function admin_may_change_club() returns boolean language sql stable security definer set search_path = public as $$
   select is_admin() and admin_club_changes_allowed() $$;
 revoke all on function admin_may_change_club() from public, anon;
@@ -375,6 +385,8 @@ begin
   if not found then raise exception 'not_found'; end if;
   if x.status <> 'accepted' or x.expires_at <= now() then raise exception 'transfer_closed'; end if;
   if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
+  -- review of #435 (11 Dec): an admin never approves a transfer that makes them the club's owner (or one they asked for)
+  if p_approve and auth.uid() in (x.to_profile, x.from_owner) then raise exception 'self_approval'; end if;
   perform lock_club_members(x.club_id);
   if not p_approve then
     update club_ownership_transfers set status = 'refused', decided_at = now(), decided_by = auth.uid(), reason = p_reason where id = x.id;
@@ -462,7 +474,7 @@ grant execute on function club_set_role(uuid, uuid, text), club_remove_member(uu
 -- (rewrite step of the club-roles draft) rewrite every staff-gated function and policy to its minimum rank (docs/club/ARCHITECTURE.md §3).
 -- Reads (stable functions, read-only volatile desk functions, policies): club_rank_at_least(club, n) — no lock.
 -- Changes (volatile functions that write): club_can(club, n) — holds the caller's membership row FOR SHARE.
-create temp table rank_map (fn text primary key, min_rank int not null, kind text not null check (kind in ('read', 'change', 'money')));
+create temp table rank_map (fn text primary key, min_rank int not null, kind text not null check (kind in ('read', 'memberread', 'change', 'money')));
 insert into rank_map values
   -- receptionist (1)
   ('club_booking_contacts', 1, 'read'), ('club_recent_guests', 1, 'read'), ('club_common_duration', 1, 'read'),
@@ -491,7 +503,7 @@ begin
     n := (select count(*) from regexp_matches(def, 'is_staff_of\(', 'g'));
     if n = 0 then continue; end if;                       -- an overload without a gate (e.g. the retired 5-arg move)
     def := regexp_replace(def, 'is_staff_of\(([a-z_.]+)\)',
-             case r.kind when 'read' then 'club_rank_at_least(\1, ' when 'money' then 'club_member_can(\1, ' else 'club_can(\1, ' end || r.min_rank || ')', 'g');
+             case r.kind when 'read' then 'club_rank_at_least(\1, ' when 'memberread' then 'club_member_rank_at_least(\1, ' when 'money' then 'club_member_can(\1, ' else 'club_can(\1, ' end || r.min_rank || ')', 'g');
     -- a change function's own "or is_admin()" alternative follows D-A1 like club_can (review 10 Dec: set_club_contact,
     -- set_club_base_prices, staff_book, staff_book_req, desk_withdraw_request let an admin through whatever the setting)
     if r.kind = 'change' then def := replace(def, 'is_admin()', 'admin_may_change_club()'); end if;
@@ -555,7 +567,9 @@ create policy "bookings: staff delete" on bookings for delete to public using (a
 -- (c) the clubs row: the admin update policy stays (publishing, fee, payment mode are duties); a trigger refuses any
 -- other column an admin who is not the club's manager or owner tries to change while D-A1 is 'refused'
 create or replace function clubs_admin_guard() returns trigger language plpgsql security definer set search_path = public as $$
-declare duty text[] := array['active', 'service_fee_usd', 'payment_mode', 'is_demo'];
+-- (11 Dec) 0153's approval and publication record is a duty too; its own guard lets only 0153's functions write it.
+declare duty text[] := array['active', 'service_fee_usd', 'payment_mode', 'is_demo', 'approved_at', 'approved_by', 'approval_reason',
+                             'first_published_at', 'unpublished_at', 'unpublished_reason', 'in_service_before_090'];
 begin
   if auth.uid() is null or not is_admin() or admin_may_change_club() or club_rank(new.id) >= 2 then return new; end if;
   if (to_jsonb(new) - duty) is distinct from (to_jsonb(old) - duty) then raise exception 'forbidden'; end if;

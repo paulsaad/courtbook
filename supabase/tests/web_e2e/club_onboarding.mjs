@@ -123,7 +123,14 @@ try {
   const staff = section("Staff (admin)");
   await staff.getByPlaceholder("staff@email.com").fill("outsider@e2e.test");
   await staff.getByRole("button", { name: "Add" }).click(); await saved();
-  check(q(`select count(*) from club_staff where club_id = '${CID()}' and profile_id = '${DESK}'`) === "1", "O7 a desk account added by email");
+  if (ONB) {
+    // D-A1 (decided 11 Dec): onboarding assistance covers identity, contact, location, hours, courts, prices and photos,
+    // never staff. The admin's Add is refused by the database; the desk account joins through the club's owner (their
+    // invitation, accepted: team.sh), recorded here as data once the first owner is assigned (O7b).
+    check(q(`select count(*) from club_staff where club_id = '${CID()}' and profile_id = '${DESK}'`) === "0", "O7 0153: the admin cannot add a desk account (staff are the owner's; D-A1)");
+  } else {
+    check(q(`select count(*) from club_staff where club_id = '${CID()}' and profile_id = '${DESK}'`) === "1", "O7 a desk account added by email");
+  }
 
   // ---- O8 publish ----------------------------------------------------------------------------------------------------
   await page.reload(settled);
@@ -136,6 +143,8 @@ try {
     // wait for the server's answer (the panel refreshes to the new state, or shows the refusal), not a fixed delay
     await page.getByText("Ready for MatchSlot's review").or(onb.getByRole("alert")).first().waitFor({ timeout: 20000 }).catch(() => {});
     const said = await onb.getByRole("alert").allInnerTexts().catch(() => []);
+    q(`insert into club_staff (club_id, profile_id, role) values ('${CID()}', '${DESK}', 'receptionist') on conflict do nothing`);   // the owner's invitation, accepted
+    await page.reload(settled);
     check(q(`select count(*) from club_staff where club_id = '${CID()}' and profile_id = '${OWNER}' and role = 'owner'`) === "1"
       && (await page.getByText("Ready for MatchSlot's review").count()) === 1, "O7b 0153: the first owner assigned from the onboarding panel; Ready for MatchSlot's review",
       `${q(`select coalesce(string_agg(profile_id || ':' || role, ','), 'none') from club_staff where club_id = '${CID()}'`)}; owner account ${q(`select count(*) from profiles where id = '${OWNER}'`)}; ${said.join(" | ")}`);

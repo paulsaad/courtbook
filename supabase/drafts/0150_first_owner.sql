@@ -21,6 +21,9 @@ language plpgsql security definer set search_path = public as $$
 declare old_role text; other_owner uuid;
 begin
   if not is_admin() then raise exception 'forbidden'; end if;
+  -- review of #435 (11 Dec): a platform admin never assigns the first owner role to themselves (that would give admin
+  -- status a club's owner rights, money included, indirectly); another admin must assign it, with a reason
+  if p_profile is not null and p_profile = auth.uid() then raise exception 'self_assignment'; end if;
   if coalesce(btrim(p_reason), '') = '' then raise exception 'reason_required'; end if;
   if not exists (select 1 from clubs where id = p_club) then raise exception 'club_not_found'; end if;
   if not exists (select 1 from profiles where id = p_profile) then raise exception 'not_found'; end if;

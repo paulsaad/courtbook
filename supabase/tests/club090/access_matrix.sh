@@ -3,9 +3,10 @@
 # Cedars. A call is "let through" when the database answers anything but a refusal of WHO is calling (a business
 # refusal such as more_than_owed still means the gate let the caller in). Expected: through exactly when the caller's
 # rank at Cedars reaches the path's minimum; never for anon, a player or another club's staff. Platform admin: reads
-# through; changes through only while D-A1 is the draft value (admin_club_changes allowed), and refused when set to
-# (money writes — payments, drawers, waivers, refunds — are refused to a platform admin in every mode: WS23, 11 Dec);
-# refused. Scratch copy of club090. LOCAL ONLY.
+# through; changes refused under D-A1 as decided by Paul on 11 Dec (admin_club_changes refused, recorded by 0140), and
+# also when the setting is missing or misspelt; through only if the row is deliberately set to exactly 'allowed'.
+# Money writes (payments, drawers, waivers, refunds) are refused to a platform admin in every mode (WS23, 11 Dec).
+# Scratch copy of club090. LOCAL ONLY.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/access_matrix.sh
 set -u
 cd "$(dirname "$0")/../../.."
@@ -24,7 +25,7 @@ call() { local who=$1 sql=$2 role
   elif [ "$who" = anon ]; then role="set local role anon;"; else role="set local role authenticated; set local request.jwt.claim.sub = '${WHO[$who]}';"; fi
   $PSQL -X -q -At -d $T -c "begin; $role" -c "$sql" -c "rollback;" 2>&1 | grep -E 'ERROR' | head -1 | sed 's/^.*ERROR:  //'
 }
-gate() { case "$1" in forbidden*|not_authenticated*|"permission denied"*|not_your_entry*|"new row violates row-level security"*) return 0;; *) return 1;; esac; }   # refusals of the caller
+gate() { case "$1" in forbidden*|outside_money_window*|not_authenticated*|"permission denied"*|not_your_entry*|"new row violates row-level security"*) return 0;; *) return 1;; esac; }   # refusals of the caller
 B=$(q "select b.id from bookings b cross join lateral booking_money(b.id) m where b.club_id = '$CED' and m.outstanding_cents > 0 and m.paid_cents = 0 limit 1")
 BO=$(q "select outstanding_cents from booking_money('$B')")   # what a desk screen showed as owed
 BR=$(q "select count(*) from club_ledger where booking_id = '$B'")   # ...and the booking's ledger revision
@@ -41,32 +42,36 @@ DO() { echo "do \$\$ begin $1; if not found then raise exception 'forbidden'; en
 PATHS=(
   "club_overview (customers, money)|1|read|select club_overview('$CED')::text"
   "club_customers (names, phones)|1|read|select count(*) from club_customers('$CED', null, 50)"
-  "club_money_day (amounts, phones)|1|read|select count(*) from club_money_day('$CED', $D - 1)"
+  "club_money_day (amounts, phones)|1|memberread|select count(*) from club_money_day('$CED', $D - 1)"
   "club_booking_contacts|1|read|select count(*) from club_booking_contacts('$CED', array['$B']::uuid[])"
   "desk_bookings|1|read|select count(*) from desk_bookings('$CED', now() - interval '1 day', now())"
-  "my_cash_session|1|read|select count(*) from my_cash_session('$CED')"
+  "my_cash_session|1|memberread|select count(*) from my_cash_session('$CED')"
   "club_usage_report|2|read|select club_usage_report('$CED', $D - 6, $D)::text"
-  "club_period_report (money, today)|2|read|select count(*) from club_period_report('$CED', $D, $D)"
+  "club_period_report (money, today)|2|memberread|select count(*) from club_period_report('$CED', $D, $D)"
   "club_invitations_list|2|read|select count(*) from club_invitations_list('$CED')"
   "club_setup_preview|2|read|select count(*) from club_setup_preview('$CED', 1)"
   "club_access_log_list|3|read|select count(*) from club_access_log_list('$CED', 10, null)"
-  "club_period_report (money, 30 days)|3|read|select count(*) from club_period_report('$CED', $D - 29, $D)"
+  "club_period_report (money, 30 days)|2|memberread|select count(*) from club_period_report('$CED', $D - 29, $D)"
+  "club_period_report (money, from 92 days back: D-M1 93 days)|2|memberread|select count(*) from club_period_report('$CED', $D - 92, $D - 80)"
+  "club_period_report (money, from 93 days back: outside D-M1)|3|memberread|select count(*) from club_period_report('$CED', $D - 93, $D - 80)"
+  # OD-3 (decided 11 Dec): more of the club's internal money, members only; and platform money, which an admin reads
+  "club_period_totals (money, 7 days)|2|memberread|select count(*) from club_period_totals('$CED', $D - 6, $D)"
   "record_reception_payment|1|money|select * from record_reception_payment('$B', 100, 'card', gen_random_uuid(), $BO, $BR)"
   "open_cash_session|1|money|select open_cash_session('$CED', 0)"
   # WS19 (11 Dec): the rest of the money surface. memberread = a read only club members get (club_staff_close uses
   # club_rank, which ignores the platform admin; club_period_report admits the admin: OD-3 decides which is right).
   "club_customers (paged, 0151)|1|read|select count(*) from club_customers('$CED', '03', 50, 50)"
-  "club_customer_bookings (per-booking money, 0151)|1|read|select count(*) from club_customer_bookings('$CED', 'player:c9000000-0000-4000-8000-0000000b0021', 5)"
+  "club_customer_bookings (per-booking money, 0151)|1|memberread|select count(*) from club_customer_bookings('$CED', 'player:c9000000-0000-4000-8000-0000000b0021', 5)"
   "club_staff_close (today)|1|memberread|select count(*) from club_staff_close('$CED', $D)"
   "club_staff_close (yesterday)|2|memberread|select count(*) from club_staff_close('$CED', $D - 1)"
-  "club_staff_close (8 days ago)|3|memberread|select count(*) from club_staff_close('$CED', $D - 8)"
+  "club_staff_close (8 days ago)|2|memberread|select count(*) from club_staff_close('$CED', $D - 8)"
   "owner_money_entry (adjustment)|3|money|select owner_money_entry('$B', 'adjustment', 100, null, 'matrix', gen_random_uuid())"
   "register_late_arrival|1|change|select register_late_arrival('$B', gen_random_uuid())"
   "shorten_booking|1|change|select shorten_booking('$B', (select start_at from bookings where id = '$B'), (select end_at from bookings where id = '$B'), 0, null, null, gen_random_uuid())"
   "propose_reschedule|1|change|select propose_reschedule('$B', '$CT', $FUT, $FUT + interval '1 hour', 0, null, null, null, 60, gen_random_uuid())"
   # 0152 (campaign III): booking money entries and attendance. They answer not_found to anyone outside the booking's club
   # (no existence hint, WS12): "nf" counts that answer as the refusal.
-  "club_booking_ledger (0152)|1|read|select count(*) from club_booking_ledger('$B')|nf"
+  "club_booking_ledger (0152)|1|memberread|select count(*) from club_booking_ledger('$B')|nf"
   "club_booking_attendance (0152)|1|read|select count(*) from club_booking_attendance('$B')|nf"
   "create_club_invitation (reception)|2|change|select create_club_invitation('$CED', 'receptionist', 'matrix')"
   "owner_money_entry (waiver)|3|money|select owner_money_entry('$B', 'waiver', 100, null, 'matrix', gen_random_uuid())"
@@ -105,13 +110,13 @@ PATHS=(
 )
 n=0; f=0; rows=()
 # S3 (review 10 Dec): a missing or misspelt setting must behave as 'refused' (fail closed)
-for admin_mode in allowed refused missing Allowed; do
+for admin_mode in refused allowed missing Allowed; do   # refused first: D-A1 as decided (11 Dec), every caller
   if [ "$admin_mode" = missing ]; then q "delete from app_settings where key = 'club090.admin_club_changes'" >/dev/null
   else q "insert into app_settings (key, value) values ('club090.admin_club_changes', '$admin_mode') on conflict (key) do update set value = excluded.value" >/dev/null; fi
   for p in "${PATHS[@]}"; do
     IFS='|' read -r label min kind sql mode <<< "$p"
     for who in anon player other_club_staff receptionist manager owner admin; do
-      [ "$admin_mode" != allowed ] && [ "$who" != admin ] && continue     # the later passes re-check the admin only
+      [ "$admin_mode" != refused ] && [ "$who" != admin ] && continue     # the later passes re-check the admin only
       err=$(call "$who" "$sql" "$([ "${mode:-}" = svc ] && echo svc || echo user)")
       if gate "$err" || { [ "${mode:-}" = nf ] && [[ "$err" == not_found* ]]; }; then got=refused; else got=through; fi
       if [ "$kind" = none ]; then want=refused
@@ -123,7 +128,8 @@ for admin_mode in allowed refused missing Allowed; do
     done
   done
 done
-echo "$n calls checked (${#PATHS[@]} paths × 7 callers, then the admin again with admin_club_changes refused, missing and misspelt)"
+q "update app_settings set value = 'refused' where key = 'club090.admin_club_changes'" >/dev/null 2>&1 || q "insert into app_settings (key, value) values ('club090.admin_club_changes', 'refused')" >/dev/null
+echo "$n calls checked (${#PATHS[@]} paths × 7 callers with D-A1 as decided (refused), then the admin again with admin_club_changes allowed, missing and misspelt)"
 printf '%s\n' "${rows[@]}" | awk -F'|' '$3 == "allowed" { m[$1] = m[$1] sprintf(" %s:%s", substr($2, 1, 5), $4 == "through" ? "Y" : "-") } END { for (k in m) printf "  %-38s%s\n", k, m[k] }' | sort
 echo; echo "$n checks, $f failed"
 [ "$f" = 0 ] && echo "ACCESS MATRIX: PASS" || { echo "ACCESS MATRIX: FAIL"; exit 1; }

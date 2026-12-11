@@ -66,7 +66,8 @@ chk "P8 the preflight changes nothing (no owner anywhere new, no log row)" "$(q 
 echo "== ownerless clubs keep working (booking and reception)"
 chk "O1 the desk took a walk-in and a reception payment at the several-member club with no owner" "$( [[ "$BK" =~ ^[0-9a-f-]{36}$ ]] && [[ "$PAY" =~ ^[0-9]+$ ]] && echo yes)" "yes"
 chk "O2 a manager still invites a receptionist and changes nothing owner-only" "$(as "$(U 107)" "select length(create_club_invitation('$DISP', 'receptionist', 'evening desk'))")" "64"
-chk "O3 owner-only work has nobody yet: a manager cannot read the club's period report" "$(as "$(U 107)" "select count(*) from club_period_report('$DISP', current_date - 7, current_date)")" "ERR forbidden"
+chk "O3 owner-only work has nobody yet: a manager reads the money (D-M1, 93 days) but not the owner's access log" \
+  "$(as "$(U 107)" "select count(*) > 0 from club_period_report('$DISP', (now() at time zone 'Asia/Beirut')::date - 7, (now() at time zone 'Asia/Beirut')::date)") $(as "$(U 107)" "select count(*) from club_access_log_list('$DISP', 10, null)")" "t ERR forbidden"
 chk "O4 a member can be removed from an ownerless club (0140 owner safeguard guards owners only)" "$(as "$(U 107)" "select club_remove_member('$DISP', '$(U 109)')")" "removed"
 chk "O5 nobody becomes owner by themselves: a manager's own promotion is refused, so is a non-admin assignment" "$(as "$(U 107)" "select club_set_role('$DISP', '$(U 107)', 'owner')") $(as "$(U 107)" "select admin_set_club_owner('$DISP', '$(U 107)', 'me')")" "ERR bad_role ERR forbidden"
 

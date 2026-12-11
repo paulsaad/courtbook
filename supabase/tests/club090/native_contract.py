@@ -116,7 +116,8 @@ def fetch():
         from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
        where p.proname = any(array{names!r}::text[])) x"""))
     helpers = json.loads(psql("""select coalesce(json_object_agg(p.proname, pg_get_functiondef(p.oid)), '{}') from pg_proc p join pg_namespace n on n.oid = p.pronamespace and n.nspname = 'public'
-       where p.proname in ('require_club_rank', 'club_can', 'require_club_member_rank', 'club_member_can', 'assert_valid_court_slot', 'slot_hours_verdict', 'assert_valid_block', 'assert_club_editor', 'lock_courts')"""))
+       where p.proname in ('require_club_rank', 'club_can', 'require_club_member_rank', 'club_member_can', 'assert_valid_court_slot', 'slot_hours_verdict', 'assert_valid_block', 'assert_club_editor', 'lock_courts',
+                           'club_setup_can', 'require_club_setup', 'club_setup_admin_as')"""))
     return names, rows, helpers
 
 CODE = re.compile(r"raise\s+exception\s+'([a-z][a-z0-9_]*)'", re.I)
@@ -138,17 +139,23 @@ RANK = {   # gates decided in the body with club_rank(): read from the drafts, s
     "club_invitations_list": "manager+ (a manager sees receptionist invitations only)",
     "request_ownership_transfer": "owner", "cancel_ownership_transfer": "the requesting owner",
     "accept_ownership_transfer": "the member it names", "approve_ownership_transfer": "platform admin",
-    "club_period_report": "owner; manager for the last club_policy manager_money_days club days (D-M1)",
+    "club_period_report": "owner; manager for the last 93 club days (D-M1; outside_money_window beyond)",
     "club_period_totals": "as club_period_report (it reads it)",
-    "club_overview": "receptionist+ (money: manager+)",
+    "club_overview": "receptionist+ (money: manager+, the last 93 club days for a manager; owner any day)",
+    "club_money_day": "receptionist+ (members only; the last 93 club days for a receptionist or manager, any day for an owner)",
+    "club_booking_ledger": "receptionist+ (members only; the booking's club day within the last 93 for a receptionist or manager)",
+    "club_customer_bookings": "receptionist+ (members only; paid/owed shown for the last 93 club days, money_hidden otherwise; owner: all)",
+    "club_staff_close": "receptionist (own row, today); manager (the last 93 club days); owner (any past day)",
     "club_day_slots": "anyone who can see the club (players included)",
     "club_hours_on": "anyone who can see the club (players included)", "club_hours_week": "anyone who can see the club (players included)",
     "move_booking_priced": "club staff (8-argument form); the 5-argument 0091 form always refuses move_needs_reload",
 }
 def rank(body, name=None):
     if name in RANK: return RANK[name]
-    m = re.findall(r"(?:require_club_rank|club_can|club_rank_at_least|club_rank_may_change|require_club_member_rank|club_member_can)\s*\([^,()]+(?:\([^()]*\))?[^,()]*,\s*(\d)\s*\)", body)
+    m = re.findall(r"(?:require_club_rank|club_can|club_rank_at_least|club_rank_may_change|require_club_member_rank|club_member_can|club_member_rank_at_least)\s*\([^,()]+(?:\([^()]*\))?[^,()]*,\s*(\d)\s*\)", body)
     if m: return {"1": "receptionist", "2": "manager", "3": "owner"}[min(m)] + "+"
+    # 0153 (onboarding assistance): manager+, or a platform admin on a club not yet approved, for that set-up item
+    if re.search(r"\b(club_setup_can|require_club_setup)\s*\(", body): return "manager+ (a platform admin: set-up of a club not yet approved)"
     if re.search(r"\bis_staff_of\s*\(|\bassert_club_editor\s*\(", body): return "club staff"
     if re.search(r"\bauth\.uid\(\)", body): return "signed in"
     return "—"
@@ -174,7 +181,7 @@ def render(names, rows, helpers):
          "  `outside_opening_hours`, `not_on_grid`). A club the caller is not a member of answers `forbidden`, exactly as a rank too",
          "  low: the app must not tell \"not yours\" from \"not allowed\". Anything else (a constraint, a timeout) is a generic failure.",
          "- **Ranks.** receptionist 1 < manager 2 < owner 3; *min rank* is read from the function body. A platform admin passes",
-         "  club gates only under decision D-A1 (open).",
+         "  club READ gates; under decision D-A1 (decided 11 Dec: read-only) it passes no change gate of an approved club and never a money one.",
          "- **Time.** `timestamptz` travels as UTC ISO-8601. Days (`p_day`, `p_from`, `p_to`, `on_date`) are the CLUB's local date",
          "  (`clubs.timezone`, `Asia/Beirut` for every pilot club); minutes (`*_min`) are after the club's local midnight. Show",
          "  times in the club's time zone, never the phone's. Every time decision (today, windows, undo limits) uses the database",

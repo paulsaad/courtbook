@@ -3,6 +3,8 @@
 # (is_staff_of), and every function 0140 rank-gates must carry a rank gate. A later migration that redefines one of them
 # from an older body (as run.sh's re-application once did, see 106h) would silently drop the club's roles: this catches it.
 # Scratch copy of club090. LOCAL ONLY.
+# (11 Dec) the set-up gates of 0153 (club_setup_can, require_club_setup: club_can, or onboarding assistance) and the
+# members-only money read (club_member_rank_at_least) count as rank gates.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/gate_audit.sh
 #   CONTROL=reapply: re-applies 0105 (the 0.8.0 payments_summary/payments_list/refunds_due/club_balances) → G1 and G2 fail.
 set -u
@@ -27,7 +29,7 @@ chk "G1 no function still uses the pre-0.9.0 staff gate (is_staff_of)" \
 chk "G1b no policy uses it either" "$(q "select count(*) from pg_policies where coalesce(qual, '') ~ 'is_staff_of\(' or coalesce(with_check, '') ~ 'is_staff_of\('")" "0"
 missing=""
 for fn in $GATED; do
-  r=$(q "select bool_or(prosrc ~ '(club_rank_at_least|club_can|require_club_rank|club_member_can|require_club_member_rank)\(') from pg_proc where pronamespace = 'public'::regnamespace and proname = '$fn'")
+  r=$(q "select bool_or(prosrc ~ '(club_rank_at_least|club_can|require_club_rank|club_member_can|require_club_member_rank|club_member_rank_at_least|club_setup_can|require_club_setup)\(') from pg_proc where pronamespace = 'public'::regnamespace and proname = '$fn'")
   [ "$r" = t ] || missing="$missing $fn($r)"
 done
 chk "G2 every function 0140 gates carries a rank gate ($(echo $GATED | wc -w) functions)" "${missing:-none}" "none"

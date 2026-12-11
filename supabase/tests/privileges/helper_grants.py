@@ -59,7 +59,8 @@ def client_names(names):
     pats = "\n".join(f'{q}{n}{q}' for n in names for q in ('"', "'", "`"))
     found, per = set(), {}
     for label, ref in TREES.items():
-        sha = git("rev-parse", "--short=8", ref).strip()
+        # this branch's own commit is not recorded (the document is part of that commit: it could never match itself)
+        sha = "this branch (HEAD)" if ref == "HEAD" else git("rev-parse", "--short=8", ref).strip()
         out = subprocess.run(["git", "-C", ROOT, "grep", "-hoF", "-f", "/dev/stdin", ref, "--", "src", "mobile"],
                              input=pats, capture_output=True, text=True).stdout
         got = {x.strip("\"'`") for x in out.split()}
@@ -110,6 +111,9 @@ def classify(fns, pol, dep, clients, trig_direct):
         if f["name"] in api: r.append("A")
         if f["trig"] and str(f["oid"]) in trig_direct: r.append("W")
         if not f["trig"] and not calls[f["oid"]] and re.search(r"\b(auth\.uid|is_admin)\(\)", f["src"] or ""): r.append("G")
+        # (11 Dec) an admin_* operation that checks is_admin() itself stays a top-level admin operation even when another
+        # admin operation also calls it (0153's admin_set_club_owner_by_email calls admin_set_club_owner)
+        elif not f["trig"] and f["name"].startswith("admin_") and re.search(r"\bis_admin\(\)", f["src"] or ""): r.append("G")
         if re.search(rf"\b{re.escape(f['name'])}\s*\(", pol): r.append("P")
         if str(f["oid"]) in dep: r.append("V")
         why[f["oid"]] = r
@@ -156,11 +160,35 @@ def render(fns, by, calls, why, per):
          "-- function below is called only by SECURITY DEFINER functions, triggers or nothing; none by a client, a policy, a",
          "-- view, a default, a check, or an invoker function that a client role runs. service_role keeps EXECUTE explicitly.",
          "-- Rollback: grant execute on each function to anon, authenticated (the grants they had: see the document).",
+         "-- Review of #435, round 2 (WS5): this is the LAST step of 0.9.0 (stage s8, after 0153; the promotion proposal gives",
+         "-- it the last file name). It is STRICT: a helper that does not exist makes the revoke fail (no skip, no notice), and",
+         "-- the closing check fails the whole file unless (1) every helper below exists with no client EXECUTE and (2) the",
+         "-- functions a client role can execute are EXACTLY the reviewed list (any missing or unintended grant: named, refused).",
          "begin;"]
     for f in revoke:
-        S.append(f"revoke execute on function {f['sig']} from public, anon, authenticated;")
-        S.append(f"grant execute on function {f['sig']} to service_role;")
-    S.append("commit;")
+        S.append(f"revoke execute on function {f['sig']} from public, anon, authenticated; grant execute on function {f['sig']} to service_role;")
+    lit = lambda xs: "array[" + ",\n    ".join("'" + x.replace("'", "''") + "'" for x in xs) + "]::text[]"
+    S += ["do $$",
+          "declare internal text[] := " + lit([f["sig"] for f in revoke]) + ";",
+          "        kept text[] := " + lit(sorted(f["sig"] for f in keep)) + ";",
+          "        missing text; granted text; unexpected text; absent text;",
+          "begin",
+          "  select string_agg(x, ', ') into missing from unnest(internal) x where to_regprocedure(x) is null;",
+          "  select string_agg(x, ', ') into granted from unnest(internal) x where to_regprocedure(x) is not null",
+          "     and (has_function_privilege('anon', to_regprocedure(x), 'execute') or has_function_privilege('authenticated', to_regprocedure(x), 'execute'));",
+          "  select string_agg(s, ', ' order by s) into unexpected from (",
+          "    select p.oid::regprocedure::text s from pg_proc p join pg_namespace n on n.oid = p.pronamespace",
+          "     where n.nspname = 'public' and p.prokind in ('f', 'p')",
+          "       and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')",
+          "       and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))) q",
+          "   where s <> all (kept);",
+          "  select string_agg(x, ', ') into absent from unnest(kept) x where to_regprocedure(x) is null;",
+          "  if missing is not null then raise exception '0144: internal helpers missing (wrong stage or order): %', missing; end if;",
+          "  if granted is not null then raise exception '0144: internal helpers still executable by a client role: %', granted; end if;",
+          "  if unexpected is not null then raise exception '0144: functions executable by a client role that the reviewed list does not have: %', unexpected; end if;",
+          "  if absent is not null then raise exception '0144: reviewed client functions missing: %', absent; end if;",
+          "end $$;",
+          "commit;"]
     return doc, "\n".join(S) + "\n", revoke, keep
 
 

@@ -95,10 +95,13 @@ chk "N9 publish: visible to players, state published, first publication recorded
 chk "N10 temporarily unpublished: a reason is required; hidden; the booking made stays confirmed" \
   "$(as $ADM "select admin_set_club_published('$NEW', false)") $(as $ADM "select admin_set_club_published('$NEW', false, 'renovation until January')") $(as $PLY "select count(*) from clubs where id = '$NEW'") $(q "select string_agg(status::text, ',') from bookings where club_id = '$NEW'")" \
   "ERR reason_required unpublished 0 confirmed"
-as $ADM "delete from price_rules where club_id = '$NEW'" >/dev/null
+# D-A1 (decided 11 Dec): once approved, the club is no longer in onboarding; MatchSlot only reads its data
+chk "N10b D-A1: after approval the platform admin cannot change the club's data (prices, address); the owner can" \
+  "$(as $ADM "delete from price_rules where club_id = '$NEW' returning 1" | grep -c 1) $(as $ADM "update clubs set address = 'x' where id = '$NEW'") $(q "select count(*) > 0 from price_rules where club_id = '$NEW'")" "0 ERR forbidden t"
+as $OWN "delete from price_rules where club_id = '$NEW'" >/dev/null
 chk "N11 losing a required item (prices removed): the state says incomplete, naming it, and republishing is refused" \
   "$(ST) $(MISS) $(as $ADM "select admin_set_club_published('$NEW', true)")" "incomplete prices ERR club_not_ready"
-as $ADM "insert into price_rules (club_id, weekday_mask, start_time, end_time, price_usd, sort) values ('$NEW', 127, '00:00', '23:59:59', 24, 1)" >/dev/null
+as $OWN "insert into price_rules (club_id, weekday_mask, start_time, end_time, price_usd, sort) values ('$NEW', 127, '00:00', '23:59:59', 24, 1)" >/dev/null
 chk "N12 resumed: fixed, republished; the unpublish reason is cleared, the first publication kept" \
   "$(as $ADM "select admin_set_club_published('$NEW', true)") $(q "select (unpublished_reason is null) || ' ' || (first_published_at < now()) from clubs where id = '$NEW'")" "published true true"
 chk "N13 the checklist: managers and owners of the club and MatchSlot read it; a receptionist, a player and another club's manager get not_found" \

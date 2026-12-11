@@ -5,7 +5,7 @@
 -- the cash drawers only, plus one row for entries with no recorded person (none today; kept so the sum always holds).
 -- The rows ADD UP to the club's own report for that day (club_period_report): cash, card, refunds at the club,
 -- waivers and adjustments. club_staff_close_check says so for one day, field by field, and fails loudly otherwise.
--- Who: an owner, any day of the last 93; a manager, the days club_period_report allows them (D-M1); a receptionist,
+-- Who: an owner, any past day (WS3: older history is the owner's); a manager, the days club_period_report allows them (D-M1); a receptionist,
 -- their own row for today only. Staff who have since left are listed by name with current_member = false.
 
 create or replace function club_staff_close(p_club uuid, p_day date)
@@ -22,10 +22,12 @@ begin
   select timezone into tz from clubs where id = p_club;
   if not found then raise exception 'forbidden'; end if;
   r := club_rank(p_club); today := (now() at time zone tz)::date;
-  if p_day is null or p_day > today or p_day < today - 92 then raise exception 'bad_range'; end if;
-  if not (r >= 3 or (r = 2 and p_day >= today - (club_policy_int('manager_money_days') - 1)) or (r = 1 and p_day = today)) then
-    raise exception 'forbidden';
-  end if;
+  -- WS3 (review round 2): the one visibility rule. An owner reads any past day (D-M1: older history is the owner's,
+  -- one day here); a manager the last 93 club days; a receptionist their own row, today only; nobody else (OD-3).
+  if r < 1 then raise exception 'forbidden'; end if;
+  if p_day is null or p_day > today then raise exception 'bad_range'; end if;
+  if r = 1 and p_day <> today then raise exception 'forbidden'; end if;
+  if not club_money_day_visible(p_club, p_day) then raise exception 'outside_money_window'; end if;
   t0 := p_day::timestamp at time zone tz; t1 := (p_day + 1)::timestamp at time zone tz;
   return query
   with lg as (select * from club_ledger l where l.club_id = p_club and l.recorded_at >= t0 and l.recorded_at < t1),
@@ -57,7 +59,7 @@ create or replace function club_staff_close_check(p_club uuid, p_day date)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare s record; c record; ok boolean;
 begin
-  if club_rank(p_club) < 2 and not is_admin() then raise exception 'forbidden'; end if;
+  if club_rank(p_club) < 2 then raise exception 'forbidden'; end if;   -- OD-3: members only (managers and owners)
   select coalesce(sum(cash_cents), 0) cash, coalesce(sum(card_cents), 0) card, coalesce(sum(refunds_cents), 0) refunds,
          coalesce(sum(waivers_cents), 0) waivers, coalesce(sum(adjustments_cents), 0) adjustments, count(*) people
     into s from club_staff_close(p_club, p_day);
