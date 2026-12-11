@@ -26,8 +26,14 @@ describe("this release's runtime", () => {
   });
   it("the installed 0.8.0 builds' commit says runtime 0.8.0 (read from git when the history is present)", () => {
     let old: string | null = null;
-    try { old = execFileSync("git", ["show", `${INSTALLED_080.build}:mobile/app.json`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* shallow checkout */ }
-    if (old === null) return;
+    try { old = execFileSync("git", ["show", `${INSTALLED_080.build}:mobile/app.json`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* not fetched */ }
+    // CI fetches the commit and sets REQUIRE_HISTORY=1: there, a missing commit FAILS (review item 4: no silent return).
+    // Elsewhere (a local clone without that commit) the test says so on the console and asserts the fixed values only.
+    if (old === null) {
+      expect(process.env.REQUIRE_HISTORY).not.toBe("1");
+      console.warn("runtimeSeparation090: b4a7498d is not in this clone; the installed build's config was NOT read");
+      return;
+    }
     const o = JSON.parse(old).expo;
     expect([o.version, o.runtimeVersion]).toEqual([INSTALLED_080.runtime, { policy: "appVersion" }]);
   });

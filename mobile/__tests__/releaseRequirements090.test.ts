@@ -58,8 +58,9 @@ describe("release/requirements.json is the 0.9.0 description", () => {
     const hist = fs.readFileSync(path.join(root, "release/history/requirements-0.8.0.json"), "utf8");
     expect(JSON.parse(hist).version).toBe("0.8.0");
     let orig: string | null = null;
-    try { orig = execFileSync("git", ["show", "b4a7498df46df0557fe6e8f8bc06a185ef26690d:mobile/release/requirements.json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* covered in CI by the history step of runtimeSeparation090 */ }
-    if (orig !== null) expect(hist).toBe(orig);
+    try { orig = execFileSync("git", ["show", "b4a7498df46df0557fe6e8f8bc06a185ef26690d:mobile/release/requirements.json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* not fetched */ }
+    if (orig === null) expect(process.env.REQUIRE_HISTORY).not.toBe("1");   // CI fetches b4a7498d: there it must be read
+    else expect(hist).toBe(orig);
   });
 });
 // the release manifest's refusal for un-numbered drafts is tested in scripts/release-manifest.nodetest.mjs (ESM)

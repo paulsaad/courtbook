@@ -25,7 +25,19 @@ jobs:
       - run: npm ci
       - name: Type-check
         run: npm run typecheck
+      # 0.9.0 review item 4: the tests that need more than the shallow checkout get it, and fail (never skip) without it.
+      # (1) the installed 0.8.0 builds' commit, read by runtimeSeparation090 and releaseRequirements090 (one object fetch).
+      - name: Fetch the installed 0.8.0 build's commit (build/080-c9 b4a7498d) for the runtime-separation tests
+        run: git fetch --no-tags --depth=1 origin b4a7498df46df0557fe6e8f8bc06a185ef26690d
+      # (2) the real image files of e2e/photos/photoLifecycle.test.ts (synthetic, generated here; nothing uploaded).
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Generate the synthetic photo fixtures (Pillow)
+        run: |
+          python3 -m pip install --quiet --disable-pip-version-check pillow==12.3.0
+          python3 e2e/photos/make_fixtures.py /tmp/matchslot-photo-fixtures
       - name: Unit tests
+        env: { REQUIRE_HISTORY: "1", REQUIRE_PHOTO_FIXTURES: "1" }
         run: npm test -- --ci
       # Test-run clean-up (throwaway PostgreSQL): the demo club's payment mode is restored only from the
       # run's own record (P1); only the run's own account is deleted; one shared concurrency group.
