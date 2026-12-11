@@ -22,6 +22,14 @@ done
 [ -n "${EXTRA_MIGRATIONS:-}" ] && echo "extra migrations: $EXTRA_MIGRATIONS"
 $PSQL -q -d $DB -v ON_ERROR_STOP=1 -f supabase/seed.sql || exit 1
 echo "migrations + seed: OK"
+# 0.9.0 drafts given as EXTRA_MIGRATIONS (club roles 0140, desk 0143): this suite's staff are pre-0.9.0 members, so they
+# get 0140's migration rule (existing members -> manager) after each fixture insert (roles090). Expectations that 0.9.0
+# changes on purpose (docs/club/ROLES-AND-EMERGENCY-9DEC.md) branch on ROLES_090; with no drafts nothing changes.
+ROLES_090=$($PSQL -At -d $DB -c "select to_regclass('public.club_access_log') is not null")
+# 0144 (helper grants) among the drafts: next_free_slot, public since 0.7, is internal (only club_discovery calls it; no
+# app or website version ever did: git log -S over every branch), so anon no longer executes it.
+HELPERS_0144=$(echo "${EXTRA_MIGRATIONS:-}" | grep -c "0144_internal_helper_grants" || true)
+roles090() { [ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "update club_staff set role = 'manager' where role = 'receptionist'" >/dev/null; return 0; }
 # SELFTEST=1: deliberately break a privacy rule to prove the suite fails (expect exit 1 with 82f/I9 failing)
 if [ -n "${SELFTEST:-}" ]; then $PSQL -q -d $DB -c "grant select (created_by) on towns to anon; grant select on notifications to anon;"; echo "SELFTEST: privacy deliberately broken"; fi
 
@@ -33,6 +41,7 @@ insert into clubs (name, slug) values ('Other Club', 'other');
 insert into courts (club_id, name, sport) select id, 'Other 1', 'padel' from clubs where slug='other';
 insert into club_staff (club_id, profile_id) select id, '$STAFF_B' from clubs where slug='other';
 EOF
+roles090
 COURT=$($PSQL -At -d $DB -c "select id from courts where name='Padel 1'")
 COURT2=$($PSQL -At -d $DB -c "select id from courts where name='Padel 2'")
 COURT3=$($PSQL -At -d $DB -c "select id from courts where name='Padel 3'")
@@ -196,6 +205,7 @@ insert into payments (booking_id, profile_id, club_id, provider, provider_ref, a
 values ('66666666-6666-6666-6666-666666666666','$ADMIN','$CLUB','simulated','SIM-L2',30,1,31,'paid',now());
 insert into club_staff (club_id, profile_id) values ('$CLUB','$STAFF_B');
 EOF
+roles090
 { as_user $ADMIN; cat <<EOF
 \set ON_ERROR_STOP off
 \echo '23. staff cancels OWN booking inside cutoff -> payment stays paid (no refund) ; flags own as club-caused -> forbidden'
@@ -726,7 +736,7 @@ check service "I2 at most one live match per booking"         "select count(*) f
 check service "I3 no live match linked to a non-confirmed booking" "select count(*) from matches m join bookings b on b.id=m.booking_id where m.status<>'cancelled' and b.status<>'confirmed';" 0
 check service "I4 every live hold has a pending payment"      "select count(*) from bookings b where b.status='pending' and not exists (select 1 from payments p where p.booking_id=b.id and p.status='pending');" 0
 check service "I5 no player holds two live slots"             "select count(*) from (select player_id from bookings where status='pending' and hold_expires_at>now() group by 1 having count(*)>1) x;" 0
-check service "I6 anon can execute only the public RPCs (effective, incl. PUBLIC; 0124: forget_push_device, offline sign-out; 0129: club_day_summary, club_slots, quote_prices, club_day_order, club_day_summary_for; 0130: booking_quote, the price before sign-in as quote_price)" "select string_agg(distinct p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e') and has_function_privilege('anon', p.oid, 'EXECUTE');" "areas,booking_quote,club_day_order,club_day_slots,club_day_summary,club_day_summary_for,club_discovery,club_id_readable_by_me,club_id_visible_to_me,club_readable_by_me,club_slots,club_sports,forget_push_device,next_free_slot,quote_price,quote_prices"
+check service "I6 anon can execute only the public RPCs (effective, incl. PUBLIC; 0124: forget_push_device, offline sign-out; 0129: club_day_summary, club_slots, quote_prices, club_day_order, club_day_summary_for; 0130: booking_quote, the price before sign-in as quote_price)" "select string_agg(distinct p.proname, ',' order by p.proname) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and not exists (select 1 from pg_depend d where d.objid=p.oid and d.deptype='e') and has_function_privilege('anon', p.oid, 'EXECUTE');" "$( [ "$ROLES_090" = t ] && echo "areas,booking_quote,club_day_order,club_day_slots,club_day_summary,club_day_summary_for,club_discovery,club_hours_on,club_hours_week,club_id_readable_by_me,club_id_visible_to_me,club_readable_by_me,club_slots,club_sports,forget_push_device,next_free_slot,quote_price,quote_prices" | { [ "$HELPERS_0144" = 1 ] && sed 's/,next_free_slot//' || cat; } || echo "areas,booking_quote,club_day_order,club_day_slots,club_day_summary,club_day_summary_for,club_discovery,club_id_readable_by_me,club_id_visible_to_me,club_readable_by_me,club_slots,club_sports,forget_push_device,next_free_slot,quote_price,quote_prices")"
 $PSQL -q -d $DB -c "create function _probe_fn() returns int language sql as 'select 1';"
 denied anon    "I6b a new function without grants is not executable by anon" "select _probe_fn();"
 check  service "I6c ...nor by authenticated (explicit grant needed)" "select has_function_privilege('authenticated', '_probe_fn()', 'EXECUTE');" f
@@ -1425,11 +1435,13 @@ $PSQL -q -d $DB -c "insert into auth.users (id, phone) values ('$STAFF_C','+9617
   insert into profiles (id, name) values ('$STAFF_C','Desk of this club') on conflict do nothing;
   delete from club_staff where profile_id='$STAFF_C';
   insert into club_staff (club_id, profile_id) values ('$CLUB','$STAFF_C');" >/dev/null
+[ "$ROLES_090" = t ] && $PSQL -q -d $DB -c "update club_staff set role = 'owner' where profile_id = '$STAFF_C' and club_id = '$CLUB'" >/dev/null
 denied $STAFF_D "105n nor by staff of a different club"                "select mark_refunded('$REALP');"
 denied $P1     "105o nor by a player"                                  "select mark_refunded('$REALP');"
 # reset it, so this check stands on its own rather than on 105m having already consumed the row
 $PSQL -q -d $DB -c "update payments set status='refund_due', refunded_at=null where id='$SIMP';" >/dev/null
 denied $STAFF_C "105p staff cannot refund uncollected money either"    "select mark_refunded('$SIMP');"
+[ "$ROLES_090" = t ] && denied $STAFF_B "105q0 (0.9.0) a manager of this club cannot settle a refund: it is the owner's" "select mark_refunded('$REALP');"
 check $STAFF_C "105q but staff can complete their own club's refund"   "select 'done' || coalesce((select mark_refunded('$REALP'))::text,'');" "done"
 check service  "105r and it is recorded as refunded"                   "select status from payments where id='$REALP';" "refunded"
 
@@ -1540,6 +1552,14 @@ $PSQL -q -d $DB -c "update clubs set min_booking_minutes = 60 where id='$CLUB';"
 fails_with $ADMIN "AN7 the slot trigger still refuses an off-grid move" "select move_booking_priced('$MB','$COURT2', $(at13 14:10), $(at13 15:40), (select price_usd from bookings where id='$MB'), (select court_id from desk_booking('$MB')), (select start_at from desk_booking('$MB')), (select end_at from desk_booking('$MB')));" not_on_grid
 
 echo "--- AL. every migration from 0041 can be applied twice"
+# With EXTRA_MIGRATIONS (drafts), re-applying the folder would put back the folder's versions of the functions the drafts
+# replace (0140's rank gates), and everything after this section, the browser journeys included, would run on a mixture
+# of the two stages. So the re-application and its "afterwards" checks then run on a copy; this database is untouched.
+RERUN_KEEP=
+if [ -n "${EXTRA_MIGRATIONS:-}" ]; then
+  RERUN_KEEP=$DB; $PSQL -q -d postgres -c "drop database if exists ${DB}_rerun" -c "create database ${DB}_rerun template $DB" >/dev/null && DB=${DB}_rerun
+  echo "  (drafts given: the re-application runs on a copy, $DB)"
+fi
 # What this asserts: re-application raises no error. It does NOT assert that a second application
 # leaves the data identical — a migration that rewrites rows would pass this and still change them.
 # Every check above runs against a singly-applied database, so that stronger property is untested.
@@ -1573,6 +1593,12 @@ check service "106b and the uploader is still not public afterwards"  "select ha
 check service "106d and still exactly one hold_slot after 0051/0052 re-created the old one" "select count(*)||'/'||max(pronargs) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname='hold_slot';" "1/5"
 check service "106c and publication is still server-only afterwards"  "select count(*) from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='public' and p.proname in ('set_club_image','add_club_gallery','reorder_club_gallery','set_gallery_caption','remove_club_media','record_media_orphan') and has_function_privilege('authenticated', p.oid, 'EXECUTE');" 0
 
+
+if [ -n "$RERUN_KEEP" ]; then
+  DB=$RERUN_KEEP; $PSQL -q -d postgres -c "drop database if exists ${DB}_rerun" >/dev/null
+  check service "106h (drafts) this database kept the drafts' stage: payments_summary is still the owner's (0140 rank gate)" \
+    "select (pg_get_functiondef('payments_summary'::regproc) like '%club_rank_at_least%')::text" "true"
+fi
 
 echo "--- 108. blocks are independent of the booking length rules (Paul, 5 Dec): any whole number of slots, up to closing"
 # A block is validated by the grid, the opening hours and the overlap rules only (assert_valid_block, 0076), never by
