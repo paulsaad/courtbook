@@ -48,6 +48,8 @@ jobs:
         run: node --test .github/tests/stage-record-check.test.mjs
       - name: checks_only never writes to EAS (static check of mobile-build.yml and the scripts it calls)
         run: python3 .github/tests/checks-only.py
+      - name: database-stage decision (unknown stops a real build; only warns in checks_only)
+        run: bash .github/tests/stage-policy.sh
       - name: The build's feature switches are read reliably (fake eas; failures, secret switches, formats)
         run: bash .github/tests/eas-build-env.test.sh
       - name: Deletion-retry probe never sends the real bearer before the final call (fake curl; protected, public, broken)

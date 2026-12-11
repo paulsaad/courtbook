@@ -115,3 +115,66 @@ timed-out apply after the anchor (unknown), failed undo, still-running apply, pa
 - Whole native suite under seven environments: staging build variables, live build variables, neutral (`env -i`),
   deliberately conflicting (EAS Android pilot with APP_VARIANT=staging and a bogus live file), missing Firebase file,
   wrong Firebase project, wrong profile/variant/platform combination. Results in the WS13 report.
+
+
+## 11 Dec review package (Aux)
+
+### A. Is every claimed iOS field really returned by Expo?
+Checked against Expo's own client, **eas-cli 28.2.0** (npm, unpacked locally; not a synthetic test): its GraphQL
+fragments request, on `IosAppBuildCredentials`, `iosDistributionType`, `distributionCertificate { serialNumber
+validityNotAfter … }` and `provisioningProfile { expiration status developerPortalIdentifier provisioningProfile
+appleTeam appleDevices { identifier } }` (`build/graphql/types/credentials/*.js`). `provisioningProfile` is the
+base64 profile itself. So every field the check reads exists in Expo's schema. What only a real run can show: that
+Expo returns them **for this account's token** (permissions); a missing value is refused, never passed
+("EAS returned no content…"). The check never requests `certificateP12`, `certificatePassword` or keystore secrets.
+
+**Which set EAS uses.** eas-cli takes `iosAppCredentials[0].iosAppBuildCredentialsList[0]` for the app identifier and
+the distribution type (`IosAppBuildCredentialsQuery.byAppIdentifierIdAndDistributionTypeAsync`). The check therefore
+requires exactly one app-credentials record for the bundle and exactly one set of the profile's distribution type,
+counted **before** dropping incomplete sets (an incomplete set beside a good one is ambiguous; an incomplete only set
+is missing).
+
+**Chain checked:** profile (eas.json) → app variant → bundle id → distribution type → the one set → EAS's own
+certificate validity, profile status (ACTIVE) and profile expiry → the profile content: team 28GH75WDR6, bundle,
+not the other app, type (devices present for ad hoc, absent for store), plist expiry, the certificate's serial among
+the profile's certificates, devices registered, required entitlements (`aps-environment`,
+`com.apple.developer.applesignin`), malformed/unavailable content refused.
+
+**Negative controls** (each mutation of the check, applied locally and reverted, fails the tests):
+ambiguity refusal removed; selection back to the filtered list; ACTIVE status ignored; certificate expiry ignored;
+profile expiry ignored; two app records allowed (6/6 caught). Profile-content checks: `ios-profile.test.mjs` (13).
+
+### B. checks_only cannot change anything outside the runner
+`checks-only.py` now reads every script run **before** Build (9: eas-app-env.sh, secret-guard.sh,
+ios-entitlements.mjs, eas-credentials-check.mjs, check-bundle.sh via `npm run check:bundle`, check-legal-pages.mjs,
+eas-build-env.sh, check-api-origin.mjs, check-store-artwork.mjs) and refuses: EAS writes (build, update/OTA, submit,
+credentials, env set/delete, build:version:set, init, device:create, metadata:push), a GraphQL mutation, `supabase db
+push`/migrations/psql, vercel, expo publish, fastlane/altool, git push, GitHub API writes, HTTP write methods.
+Two allowed reads are named: the EAS GraphQL POST carrying a `query`; `check-api-origin.mjs`'s POST/DELETE probes,
+which carry a deliberately invalid bearer and must be refused by the website (they can change nothing).
+Negative controls: injecting `git push`, `gh api -X POST`, `vercel deploy`, `supabase db push`, `eas update`, or
+turning the credentials query into a mutation: each caught. Removing Build's skip, or eas-app-env's CHECKS_ONLY: caught.
+Build number: `autoIncrement` acts only inside `eas build`, which is skipped. Push keys and credentials: no step
+calls `eas credentials`. Website, store, OTA, migrations: no step can.
+
+### C. Database stage: evidence vs proof, and when a build stops
+| Result of the history check | checks_only | real build |
+|---|---|---|
+| consistent | go on | go on (stage-compatibility check follows) |
+| stale (record ahead or behind the history) | stop | stop |
+| unknown (failed/cancelled/running apply or undo, partial batch, untitled run, anchor missing, incomplete history) | warn, go on (builds nothing) | **stop** |
+| checker crash | stop | stop |
+Proven by `stage-policy.sh` (7 cases, the real step's script with stub gh/node; the mutation "unknown passes" is
+caught). Manual interventions, a rollback done outside the workflow, a record ahead or behind the database and a
+wrong database identity are invisible to run history: only Main's stage attestation (#412, `staging_meta.applied`,
+18 cases incl. wrong database) proves them. When #412 is merged, a real build should require a CONSISTENT attestation;
+until then a staging build depends on the history check plus Paul's row-by-row register.
+
+### D. Proposed checks-only run (not dispatched)
+Branch `wf/090-release-hardening` at the head named on #407; inputs app `staging`, platform `ios`, checks_only
+ticked; Paul adds the branch to the `eas` environment and approves the job. Expected: database-stage either consistent
+or "UNKNOWN … checks_only … goes on" (warning); "Checks only: EAS settings were NOT written or deleted"; "ios profile:
+ad-hoc, team 28GH75WDR6, app.matchslot.mobile.staging, until …, 1 device(s), 1 certificate(s), entitlements:
+aps-environment, com.apple.developer.applesignin"; "iOS profile check: AD_HOC profile fits"; typecheck, tests,
+bundling, legal, API origin, artwork pass; "Checks only (no build)"; Build and "Where to get the build" skipped;
+on expo.dev no new build and the staging build number unchanged.

@@ -51,10 +51,12 @@ const android = (app.androidAppCredentials ?? [])
   .filter((c) => c.applicationIdentifier === bundleId)
   .flatMap((c) => c.androidAppBuildCredentialsList)
   .filter((b) => b.androidKeystore);
-const ios = (app.iosAppCredentials ?? [])
-  .filter((c) => c.appleAppIdentifier?.bundleIdentifier === bundleId)
-  .flatMap((c) => c.iosAppBuildCredentialsList)
-  .filter((b) => b.distributionCertificate && b.provisioningProfile);
+// 11 Dec review: every credential set for the bundle, INCLUDING incomplete ones. eas-cli picks
+// iosAppCredentials[0].iosAppBuildCredentialsList[0] for the distribution type (IosAppBuildCredentialsQuery,
+// eas-cli 28.2.0); dropping incomplete sets first could hide the very set EAS would take.
+const iosApps = (app.iosAppCredentials ?? []).filter((c) => c.appleAppIdentifier?.bundleIdentifier === bundleId);
+const iosAll = iosApps.flatMap((c) => c.iosAppBuildCredentialsList ?? []);
+const ios = iosAll.filter((b) => b.distributionCertificate && b.provisioningProfile);
 
 console.log(`Signing credentials in EAS for ${bundleId}:`);
 for (const b of android)
@@ -64,7 +66,7 @@ for (const b of ios)
   console.log(`  ios: ${b.iosDistributionType}, certificate valid until ${b.distributionCertificate.validityNotAfter}, profile ${b.provisioningProfile.status ?? "?"} until ${b.provisioningProfile.expiration}, ${b.provisioningProfile.appleDevices?.length ?? 0} device(s)`);
 if (!ios.length) console.log("  ios: none");
 
-if ((platform === "android" ? android : ios).length === 0) {
+if ((platform === "android" ? android : iosAll).length === 0) {
   console.log(`::error::No ${platform} signing credentials in EAS for ${bundleId}. Nothing was built.`);
   process.exit(1);
 }
@@ -108,12 +110,21 @@ if (platform === "ios" && appName) {
   if (BUNDLES[appName] !== bundleId) { console.log(`::error::App ${appName} is ${BUNDLES[appName]}, not ${bundleId}. Nothing was built.`); process.exit(1); }
   // EAS keeps one set of build credentials per distribution type for an app; the build signs with exactly that set.
   // Zero is missing; more than one is ambiguous (which one EAS picks cannot be told from here): both refused.
-  const candidates = ios.filter((b) => b.iosDistributionType === distribution);
+  if (iosApps.length > 1) { console.log(`::error::${iosApps.length} iOS app credential records in EAS for ${bundleId}: which one the build would use is ambiguous. Nothing was built.`); process.exit(1); }
+  const candidates = iosAll.filter((b) => b.iosDistributionType === distribution);
   if (!candidates.length) { console.log(`::error::No ${distribution} iOS credentials in EAS for ${bundleId}. ${FIX_HINT}`); process.exit(1); }
+  if (candidates.length === 1 && !(candidates[0].distributionCertificate && candidates[0].provisioningProfile)) {
+    console.log(`::error::The ${distribution} iOS credentials in EAS for ${bundleId} have no ${candidates[0].distributionCertificate ? "provisioning profile" : "distribution certificate"}. ${FIX_HINT}`); process.exit(1);
+  }
   if (candidates.length > 1) { console.log(`::error::${candidates.length} sets of ${distribution} iOS credentials in EAS for ${bundleId}: which profile the build would use is ambiguous. Keep one (expo.dev → the app → Credentials). Nothing was built.`); process.exit(1); }
   let fits = 0;
   for (const b of candidates) {
     const pp = b.provisioningProfile;
+    // what EAS itself records about the pair, in addition to the profile's own content
+    const live = (d) => typeof d === "string" && Number.isFinite(Date.parse(d)) && Date.parse(d) > Date.now();
+    if (!live(b.distributionCertificate.validityNotAfter)) { console.log(`::error::The ${distribution} distribution certificate for ${bundleId} has expired or has no validity date (${b.distributionCertificate.validityNotAfter ?? "none"}). ${FIX_HINT}`); continue; }
+    if (pp.status !== "ACTIVE") { console.log(`::error::EAS says the ${distribution} provisioning profile for ${bundleId} is ${pp.status ?? "of unknown status"}, not ACTIVE. ${FIX_HINT}`); continue; }
+    if (!live(pp.expiration)) { console.log(`::error::EAS says the ${distribution} provisioning profile for ${bundleId} expired (${pp.expiration ?? "no date"}). ${FIX_HINT}`); continue; }
     if (typeof pp.provisioningProfile !== "string" || !pp.provisioningProfile) {
       console.log(`::error::EAS returned no content for the ${distribution} provisioning profile of ${bundleId}; it cannot be checked. ${FIX_HINT}`);
       continue;

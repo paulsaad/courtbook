@@ -43,12 +43,19 @@ jobs:
       - name: The recorded staging stage is not stale (Staging database run history; no secret)
         if: inputs.app == 'staging'
         env:
+          CHECKS_ONLY: ${{ inputs.checks_only && 'true' || 'false' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/${{ github.repository }}/actions/workflows/staging-db.yml/runs?per_page=100" --jq '.workflow_runs' > "$RUNNER_TEMP/staging-runs.json"
           rc=0; node .github/scripts/stage-record-check.mjs .github/tests/website-stage-compat/deployed-stages.txt "$RUNNER_TEMP/staging-runs.json" || rc=$?
-          # 3 = cannot tell yet (runs untitled until staging-db.yml gets its run-name; record without staging_confirmed_run): warn only.
-          [ "$rc" = 0 ] || [ "$rc" = 3 ]
+          # 11 Dec policy (docs/native/RELEASE-WORKFLOW-HARDENING-090.md §3): 0 consistent → go on; 1 stale → stop;
+          # 3 unknown → a checks_only run warns and goes on (it builds nothing); a real build STOPS. Uncertainty is never
+          # turned into a pass. Run history is evidence only: when Main's stage attestation (#412) is merged, the
+          # attestation (staging_meta.applied) is required instead, and the history check stays as an early warning.
+          if [ "$rc" = 0 ]; then exit 0; fi
+          if [ "$rc" = 3 ] && [ "$CHECKS_ONLY" = true ]; then echo "::warning::Stage record UNKNOWN from run history; checks_only builds nothing, so it goes on."; exit 0; fi
+          [ "$rc" = 3 ] && echo "::error::Stage record UNKNOWN from run history: a real build stops. Prove the stage first (staging-db stage attestation), then run again. Nothing was built."
+          exit 1
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci --no-audit --no-fund

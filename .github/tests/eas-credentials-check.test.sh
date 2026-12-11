@@ -69,6 +69,27 @@ fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "bm90IGEgcHJvZmlsZQ==")]"
 check "malformed profile content refused" "$(run ios staging)" 1
 fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "")]"
 check "profile content missing from EAS refused" "$(run ios staging)" 1
+# 11 Dec review: the set EAS will take, not a filtered list; EAS's own status and dates; incomplete sets
+incomplete='{"iosDistributionType":"AD_HOC","distributionCertificate":{"validityNotAfter":"'$FUTURE'","serialNumber":"1A2B3C4D"},"provisioningProfile":null}'
+fixture "[$incomplete,$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG")]"
+check "staging: an incomplete ad hoc set beside a fitting one is still ambiguous (EAS may take the incomplete one)" "$(BUNDLE=$STG run ios staging)" 1
+fixture "[$incomplete]"
+check "staging: the only ad hoc set has no profile: refused as missing" "$(BUNDLE=$STG run ios staging)" 1
+check "  ...saying the profile is missing" "$(grep -c 'have no provisioning profile' "$work/out")" 1
+fixture "[$(cred AD_HOC $PAST $FUTURE ACTIVE "$P_STG")]"
+check "staging: distribution certificate expired (EAS's own date): refused" "$(BUNDLE=$STG run ios staging)" 1
+fixture "[$(cred AD_HOC $FUTURE $FUTURE INVALID "$P_STG")]"
+check "staging: EAS says the profile is INVALID: refused" "$(BUNDLE=$STG run ios staging)" 1
+fixture "[$(cred AD_HOC $FUTURE $PAST ACTIVE "$P_STG")]"
+check "staging: EAS says the profile expired: refused" "$(BUNDLE=$STG run ios staging)" 1
+cat > "$work/f.json" <<JSON
+{"data":{"app":{"byFullName":{"androidAppCredentials":[],"iosAppCredentials":[
+ {"appleAppIdentifier":{"bundleIdentifier":"$STG"},"iosAppBuildCredentialsList":[$(cred APP_STORE $FUTURE $FUTURE ACTIVE "$P_STG")]},
+ {"appleAppIdentifier":{"bundleIdentifier":"$STG"},"iosAppBuildCredentialsList":[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG")]}]}}}}
+JSON
+check "staging: two app credential records for one bundle (EAS takes the first, which has no ad hoc set): refused as ambiguous" "$(BUNDLE=$STG run ios staging)" 1
+fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG")]"
+check "no profile content, certificate or private material is printed (no base64 profile, no p12)" "$(BUNDLE=$STG run ios staging >/dev/null; grep -c "${P_STG:0:40}\|certificateP12\|BEGIN" "$work/out")" 0
 fixture "[$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG"),$(cred AD_HOC $FUTURE $FUTURE ACTIVE "$P_STG_NOPUSH")]"
 check "two ad hoc credential sets (one fitting): refused as ambiguous, never 'one of them fits' (review 10 Dec)" "$(run ios staging)" 1
 check "  ...saying which profile the build would use is ambiguous" "$(grep -c 'is ambiguous' "$work/out")" 1
