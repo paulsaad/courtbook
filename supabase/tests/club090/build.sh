@@ -23,4 +23,4 @@ for f in $DRAFT_LIST; do
   q -d $DB -1 -f "$f" >/dev/null 2>&1 || { echo "draft failed: $f"; q -d $DB -1 -f "$f" 2>&1 | grep -m3 ERROR; exit 1; }
 done
 if [ "${FIXTURE:-1}" = 1 ]; then q -d $DB -f supabase/tests/club090/fixture.sql > /tmp/club090-fixture.log 2>&1 || { grep -m3 ERROR /tmp/club090-fixture.log; exit 1; }; fi
-echo "built $DB: 0001–0135, seed, drafts 0140–0143${FIXTURE:+}, fixture: $($PSQL -X -At -d $DB -c "select count(*) from bookings where club_id::text like 'c9000000-%'") bookings"
+echo "built $DB: 0001–0135, seed, drafts $(for f in $DRAFT_LIST; do basename "$f" | cut -c1-4; done | paste -sd " "), fixture: $($PSQL -X -At -d $DB -c "select count(*) from bookings where club_id::text like 'c9000000-%'") bookings"
