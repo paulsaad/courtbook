@@ -1,66 +1,117 @@
-// LOCAL rehearsal of staging_web_accept.mjs's fixture handling (review of #434, 11 Dec), without a browser or Supabase
-// Auth: the script's OWN fixture SQL (read from the file, not copied) runs on a scratch copy of courtbook_test.
-//   F1 the first clean-up removes an earlier run's leftovers and nothing else (U0: the fingerprint of everything else is
-//      the same before and after it), and the ownership check (U0o) accepts them
-//   F2 a club the names select that is not this test's (a stranger) stops the run before any row is removed (U0o)
-//   F3 the run's own club is created as the script creates it, bookable through booking_quote → reserve_quoted, and the
-//      final clean-up leaves the fingerprint identical (U1) and no function changed; a planted change is caught
+// LOCAL rehearsal of staging_web_accept.mjs's fixture handling (review of #434, rounds 1 and 2, 11 Dec), without a
+// browser or Supabase Auth: the script's OWN fixture code (read from the file, not copied: selection, ownership check,
+// removal by ids, fingerprint) runs on a scratch copy of courtbook_test.
+//   F1 an earlier run's leftovers (club, court, price, account, its booking and game): accepted, removed, nothing else
+//      changed (U0)                                       F2 a club the names select that is not this test's: stops
+//   F3 the run's own club as the script creates it; booked; U1 identical; a planted change caught; final clean-up
+//   F4 unexpected rows stop the clean-up before anything is removed, each named: a "zz-web-*" court at a real club, a
+//      look-alike account outside the pattern, a test account's staff row and booking at a real club, a real person's
+//      booking at a test club, a real person in a test game; and the fingerprint covers the real club's court
+//   F5 an interrupted run (killed before its clean-up): the next run's first clean-up removes its rows, U0 holds
+//   F6 a clean-up that fails part way: nothing at all removed (one transaction), the error surfaces; the retry succeeds
+//   F7 a test account deleted through the website: its deletion record is recognised by its e-mail and removed
 //   node supabase/tests/web_accept_fixtures_local.mjs     (PSQL="sudo -u postgres psql"; needs courtbook_test: run.sh)
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 const P = (process.env.PSQL ?? "psql").split(" ");
 const SCRATCH = "wa_fixtures_rehearsal";
-const psql = (db, q) => execFileSync(P[0], [...P.slice(1), "-X", "-At", "-v", "ON_ERROR_STOP=1", "-d", db, "-c", q], { encoding: "utf8" }).trim();
-psql("postgres", `drop database if exists ${SCRATCH}`); psql("postgres", `create database ${SCRATCH} template courtbook_test`);
+const psql = (db, q) => execFileSync(P[0], [...P.slice(1), "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-d", db, "-c", q], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+psql("postgres", `drop database if exists ${SCRATCH}`); psql("postgres", `create database ${SCRATCH} template ${process.env.TEMPLATE ?? "courtbook_test"}`);
 const sql = (q) => psql(SCRATCH, q);
 let n = 0, fails = 0;
 const chk = (what, pass, detail = "") => { n++; if (!pass) fails++; console.log(`${pass ? "ok  " : "FAIL"} ${what}${detail && !pass ? ` — ${detail}` : ""}`); };
 try {
   const src = readFileSync(new URL("./staging_web_accept.mjs", import.meta.url), "utf8");
   const grab = (re) => { const m = src.match(re); if (!m) throw new Error(`not found in the script: ${re}`); return m[0]; };
-  const STAMP = "rehearse1", IDS = [];
+  // the script's fixture block, from OWNED_CLUB to the UNRELATED fingerprint, run with this scratch database
+  const block = grab(/const OWNED_CLUB = [\s\S]*?\n\/\/ The first clean-up removes what earlier runs left/).replace(/\n\/\/ The first clean-up removes what earlier runs left$/, "");
+  const F = new Function("sql", `${block}\nreturn { selection, ownershipProblems, removeIds, cleanup, UNRELATED, IDS, count };`)(sql);
+  const STAMP = "rehearse1";
   const ACC = `zz-web-acc-${STAMP}`; let CLUB = null;
-  const TESTCLUBS = eval(grab(/const TESTCLUBS = ("[^\n]+");/).replace(/^const TESTCLUBS = /, "").replace(/;$/, ""));
-  const TESTCOURTS = eval(grab(/const TESTCOURTS = ("[^\n]+");/).replace(/^const TESTCOURTS = /, "").replace(/;$/, ""));
-  const RUN = () => `(select id from auth.users where email like 'web-%@courtbook.test' union all select unnest(array[${IDS.map((i) => `'${i}'`).join(",")}]::uuid[]))`;
-  const UNRELATED = eval("() => sql(" + grab(/`select md5\(concat_ws\('\|',\n[\s\S]*?\)\)\)`/) + ")");
-  const STRANGERS = eval("() => sql(" + grab(/`select coalesce\(string_agg\(slug \|\| ' \(' \|\| name[\s\S]*?\)`\)/).replace(/\)$/, "") + ")");
-  const cleanup = () => { const U = RUN(); return eval(grab(/sql\(`begin;\n    alter table moderation_log[\s\S]*?commit;`\)/)); };
   const fns = () => sql("select md5(string_agg(p.oid::regprocedure::text || md5(p.prosrc), '|' order by 1)) from pg_proc p where pronamespace = 'public'::regnamespace");
-  const town = sql("select id from towns limit 1");
-  // an earlier run's leftovers (as an interrupted run leaves them): its admin-made club, a court, an account
-  sql(`insert into clubs (name, slug, is_demo, active) values ('ZZ Web old1', 'zz-web-old1', false, false)`);
-  sql(`insert into courts (club_id, name, sport, surface, sort) select id, 'Court 1', 'padel', 'test', 1 from clubs where slug = 'zz-web-old1'`);
-  sql(`insert into auth.users (id, email) values (gen_random_uuid(), 'web-old-x@courtbook.test')`);
+  const BAT = sql("select id from clubs where slug = 'batroun'"), BATC = sql(`select id from courts where club_id = '${BAT}' order by sort limit 1`);
+  const at = (d, h) => sql(`select ((((now() at time zone 'Asia/Beirut')::date + ${d}) + time '${h}') at time zone 'Asia/Beirut')`);
+  const REAL = sql("insert into auth.users (id, email) values (gen_random_uuid(), 'real.person@example.org') returning id");   // a real person (not a test account)
+  const user = (email) => sql(`insert into auth.users (id, email) values (gen_random_uuid(), '${email}') returning id`);
+  const leftovers = (tag) => {  // what an interrupted run leaves: its club (court, price), account, a booking there, a game
+    const c = sql(`insert into clubs (name, slug, is_demo, active) values ('ZZ Web ${tag}', 'zz-web-${tag}', true, false) returning id`);
+    const k = sql(`insert into courts (club_id, name, sport, surface, sort) values ('${c}', 'zz-web-1', 'padel', 'test', 1) returning id`);
+    sql(`insert into price_rules (club_id, weekday_mask, start_time, end_time, price_usd) values ('${c}', 127, '08:00', '23:00', 20)`);
+    const a = user(`web-p18-${tag}@courtbook.test`);
+    sql(`set session_replication_role = replica; insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source)
+         values ('${c}', '${k}', '${a}', '${at(4, "10:00")}', '${at(4, "11:00")}', 'confirmed', 'app')`);
+    sql(`insert into matches (organizer_id, sport, start_at, status) select '${a}', 'padel', '${at(5, "10:00")}', 'open' where exists (select 1 from information_schema.columns where table_name = 'matches' and column_name = 'organizer_id')`);
+    return { c, k, a };
+  };
+  const all = () => sql("select (select count(*) from clubs) || '/' || (select count(*) from courts) || '/' || (select count(*) from bookings) || '/' || (select count(*) from auth.users) || '/' || (select count(*) from club_staff)");
+
   // F1
-  const first = UNRELATED(); const strangers = STRANGERS();
-  chk("F1a the ownership check accepts an earlier run's ZZ Web club (U0o)", strangers === "", strangers);
-  cleanup();
-  chk("F1b the first clean-up removes the leftovers", sql("select (select count(*) from clubs where slug = 'zz-web-old1') + (select count(*) from auth.users where email like 'web-%@courtbook.test')") === "0");
-  const before = UNRELATED();
-  chk("F1c ...and nothing else: the fingerprint of everything else is the same before and after it (U0)", before === first, `${first} → ${before}`);
+  const L1 = leftovers("old1");
+  const S1 = F.selection(), p1 = F.ownershipProblems(S1);
+  chk("F1a an earlier run's leftovers are all this test's (club, court, price, account, its booking, its game): no problem", p1 === "", p1);
+  const u1 = F.UNRELATED(S1); F.removeIds(S1);
+  chk("F1b removed by their ids", sql(`select (select count(*) from clubs where id = '${L1.c}') + (select count(*) from courts where id = '${L1.k}') + (select count(*) from auth.users where id = '${L1.a}') + (select count(*) from bookings where player_id = '${L1.a}')`) === "0");
+  const before = F.UNRELATED(S1);
+  chk("F1c nothing else changed: the fingerprint outside those ids is identical (U0)", before === u1, `${u1} → ${before}`);
   // F2
   sql(`insert into clubs (name, slug, is_demo, active) values ('Real Padel Club', 'zz-web-real', false, true)`);
-  const s2 = STRANGERS();
-  chk("F2 a club the names select that is not this test's is named, and the run would stop before removing anything (U0o)", s2.includes("zz-web-real (Real Padel Club)"), s2);
+  const n2 = all(); const p2 = F.ownershipProblems(F.selection()); let thrown2 = ""; try { F.cleanup(); } catch (e) { thrown2 = e.message; }
+  chk("F2 a club the names select that is not this test's: named, the clean-up withheld, nothing removed", p2.includes("zz-web-real (Real Padel Club)") && thrown2.includes("withheld") && all() === n2, p2);
   sql(`delete from clubs where slug = 'zz-web-real'`);
-  // F3
-  const f0 = fns();
-  eval(grab(/  sql\(`insert into clubs \(name, slug, timezone[\s\S]*?const COURT = [^\n]+/).replace("const COURT", "globalThis.COURT").replace("CLUB = sql(", "CLUB = sql("));
+  // F4 unexpected rows (each alone: named, clean-up withheld, nothing removed)
+  const L4 = leftovers("old4");
+  const unexpected = [
+    ["a 'zz-web-*' court at a real club (Batroun)", `insert into courts (club_id, name, sport, surface, sort) values ('${BAT}', 'zz-web-legacy', 'padel', 'test', 99)`, "delete from courts where name = 'zz-web-legacy'", "court zz-web-legacy at batroun"],
+    ["a look-alike account outside the pattern", "insert into auth.users (id, email) values (gen_random_uuid(), 'web-admin@courtbook.test')", "delete from auth.users where email = 'web-admin@courtbook.test'", "web-admin@courtbook.test is not a test account"],
+    ["a test account's staff row at a real club", `insert into club_staff (club_id, profile_id, role) values ('${BAT}', '${L4.a}', 'manager')`, `delete from club_staff where club_id = '${BAT}' and profile_id = '${L4.a}'`, "a test account is staff at batroun"],
+    ["a test account's booking at a real club", `set session_replication_role = replica; insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('${BAT}', '${BATC}', '${L4.a}', '${at(6, "07:00")}', '${at(6, "08:00")}', 'confirmed', 'app')`, `delete from bookings where club_id = '${BAT}' and player_id = '${L4.a}'`, "of a test account at batroun"],
+    ["a real person in a test account's game", `insert into match_players (match_id, profile_id) select id, '${REAL}' from matches where organizer_id = '${L4.a}'`, `delete from match_players where profile_id = '${REAL}'`, "a real person plays in the test game"],
+    ["a real person's booking at a test club", `set session_replication_role = replica; insert into bookings (club_id, court_id, player_id, start_at, end_at, status, source) values ('${L4.c}', '${L4.k}', '${REAL}', '${at(7, "10:00")}', '${at(7, "11:00")}', 'confirmed', 'app')`, `delete from bookings where club_id = '${L4.c}' and player_id = '${REAL}'`, "is a real person's"],
+  ];
+  for (const [what, plant, unplant, expect] of unexpected) {
+    sql(plant); const nb = all(); const p = F.ownershipProblems(F.selection()); let thrown = ""; try { F.cleanup(); } catch (e) { thrown = e.message; }
+    chk(`F4 ${what}: named, the clean-up withheld, nothing removed`, p.includes(expect) && thrown.includes("withheld") && all() === nb, p || "no problem found");
+    sql(unplant);
+  }
+  { sql(`insert into courts (club_id, name, sport, surface, sort) values ('${BAT}', 'zz-web-legacy', 'padel', 'test', 99)`);
+    const S = F.selection(), fp = F.UNRELATED(S); sql("delete from courts where name = 'zz-web-legacy'");
+    chk("F4b the fingerprint covers such a court (it is not excluded by its name): removing it would be caught", F.UNRELATED(S) !== fp); }
+  // F5 the interrupted run's rows (L4) are taken by the next first clean-up
+  { const S = F.selection(); const p = F.ownershipProblems(S); const u = F.UNRELATED(S); F.removeIds(S);
+    chk("F5 an interrupted run's rows: accepted and removed by the next run's first clean-up; nothing else changed (U0)",
+      p === "" && sql(`select count(*) from clubs where id = '${L4.c}'`) === "0" && F.UNRELATED(S) === u, p); }
+  // F6 a clean-up that fails part way: one transaction, so nothing at all is removed; the retry succeeds
+  { const L6 = leftovers("old6");
+    sql(`create or replace function pg_temp_refuse() returns trigger language plpgsql as $$ begin raise exception 'planted_failure'; end $$;
+         create trigger zz_refuse before delete on clubs for each row execute function pg_temp_refuse();`);
+    const nb = all(); let thrown = ""; try { F.cleanup(); } catch (e) { thrown = String(e.stderr ?? e.message); }
+    chk("F6a a clean-up failing at its last step (the clubs): the error surfaces and nothing at all was removed (court, booking, account still there)",
+      /planted_failure/.test(thrown) && all() === nb && sql(`select count(*) from bookings where player_id = '${L6.a}'`) === "1", thrown.slice(0, 200));
+    sql("drop trigger zz_refuse on clubs; drop function pg_temp_refuse()");
+    F.cleanup();
+    chk("F6b the retry removes them", sql(`select (select count(*) from clubs where id = '${L6.c}') + (select count(*) from auth.users where id = '${L6.a}')`) === "0"); }
+  // F7 a deleted test account's deletion record (its account row is gone; the e-mail in the summary identifies it)
+  { sql(`insert into account_deletions (subject_id, requested_via, status, summary) values (gen_random_uuid(), 'web', 'data_removed', '{"email": "web-del-old7@courtbook.test"}')`);
+    const S = F.selection(); F.removeIds(S);
+    chk("F7 a deleted test account's deletion record: selected by its e-mail and removed", S.deletion_records.length === 1 && sql("select count(*) from account_deletions where summary::text like '%web-del-old7%'") === "0"); }
+  // F3 the run's own club, as the script makes it
+  const f0 = fns(); const base = F.UNRELATED(F.selection());
+  eval(grab(/  sql\(`insert into clubs \(name, slug, timezone[\s\S]*?const COURT = [^\n]+/).replace("const COURT", "globalThis.COURT"));
   chk("F3a the run's own club: demo, active, pay at the club, Beirut", sql(`select is_demo || '/' || active || '/' || payment_mode || '/' || timezone from clubs where id = '${CLUB}'`) === "true/true/at_desk/Asia/Beirut");
-  const P1 = "5a0e0009-0000-4000-8000-000000000001"; IDS.push(P1);
+  const P1 = "5a0e0009-0000-4000-8000-000000000001"; F.IDS.push(P1);
   sql(`insert into auth.users (id, email) values ('${P1}', 'web-p18-${STAMP}@courtbook.test')`);
-  const at = (d, h) => sql(`select ((((now() at time zone 'Asia/Beirut')::date + ${d}) + time '${h}') at time zone 'Asia/Beirut')`);
   const s0 = at(3, "12:00"), s1 = at(3, "13:00");
   const r = sql(`begin; set local role authenticated; set local request.jwt.claim.sub = '${P1}'; select (reserve_quoted('${globalThis.COURT}', '${s0}', '${s1}', gen_random_uuid(), booking_quote('${globalThis.COURT}', '${s0}', '${s1}')))->>'result'; commit;`);
   chk("F3b a player books it through booking_quote → reserve_quoted", /booked/.test(r), r);
-  chk("F3c during the run only the run's rows changed (U1)", UNRELATED() === before);
-  sql("update clubs set name = name || ' x' where slug = 'batroun'"); const caught = UNRELATED() !== before; sql("update clubs set name = regexp_replace(name, ' x$', '') where slug = 'batroun'");
+  const S3 = F.selection();
+  chk("F3c during the run only the run's rows changed (U1, by exact ids)", F.UNRELATED(S3) === base);
+  sql("update clubs set name = name || ' x' where slug = 'batroun'"); const caught = F.UNRELATED(S3) !== base; sql("update clubs set name = regexp_replace(name, ' x$', '') where slug = 'batroun'");
   chk("F3d control: a planted change to the demo club is caught by U1", caught);
-  cleanup();
-  chk("F3e after the final clean-up: nothing left, U1 identical, no function changed",
-    sql(`select (select count(*) from clubs where slug like 'zz-web-%') + (select count(*) from courts where name like 'zz-web-%') + (select count(*) from auth.users where email like 'web-%@courtbook.test')`) === "0"
-    && UNRELATED() === before && fns() === f0);
+  chk("F3e the run's own rows are all provably its own", F.ownershipProblems(S3) === "");
+  F.cleanup();
+  chk("F3f after the final clean-up: nothing of this run left, U1 identical, no function changed",
+    sql(`select (select count(*) from clubs where slug like 'zz-web-%') + (select count(*) from auth.users where email like 'web-%@courtbook.test') + (select count(*) from bookings where player_id = '${P1}')`) === "0"
+    && F.UNRELATED(S3) === base && fns() === f0);
 } finally { psql("postgres", `drop database if exists ${SCRATCH}`); }
 console.log(`\n${n} checks, ${fails} failed`); console.log(fails ? "WEB_ACCEPT FIXTURES (local): FAIL" : "WEB_ACCEPT FIXTURES (local): PASS");
 process.exit(fails ? 1 : 0);
