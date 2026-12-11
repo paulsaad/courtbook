@@ -58,7 +58,11 @@ CI shows the same: #419's database-regression **failed** at 2026-12-11 00:05 UTC
 
 **CI:**
 - #393's own head: database-regression **success**, run during Beirut 05:33–05:54 (10 Dec 03:33–03:54 UTC); browser-journeys, stage-compat and web success.
-- CI on the exact merge result: scratch branch `ci/393-merge-preview`, commit `661730b7`, `[no-deploy]`, never to be merged (see below).
+- CI on the exact merge result: scratch branch `ci/393-merge-preview`, commit `661730b7696f6be790876413c60df5a67cb1208d` (tree `b7e1d409`, parents int `27951a13` and #393 `8f145d16`, `[no-deploy]`, never to be merged).
+  - Database checks were dispatched manually; website and workflow checks ran on the push.
+  - Results: **database-regression success** (72 suites, `m1/m1_0126_verify_cases.sh` PASS), browser-journeys, stage-compat, web and credentials success.
+  - Both Vercel projects: "Canceled by Ignored Build Step".
+  - That run was during the day (11:07–11:31 UTC). The night hours are covered by #393's own CI (05:33 Beirut) and the local matrix.
 
 **Deployment implications:**
 - Merging triggers only the ordinary CI on int (database, website and workflow checks; local runners, no secrets).
