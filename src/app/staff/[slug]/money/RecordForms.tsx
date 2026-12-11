@@ -68,7 +68,13 @@ const Answer = ({ state }: { state: RecordState }) => <>
 
 /** Close my own drawer: what I counted, and a note when it differs from what the drawer should hold. */
 export function CloseDrawer({ slug, session, expectedCents }: { slug: string; session: string; expectedCents: number }) {
-  const [state, action, pending] = useActionState<RecordState, FormData>(closeDrawer, null);
+  const tell = useContext(Recorded);
+  // told from inside the action: once closed, the drawer card shows "open my drawer" instead of this form
+  const [state, action, pending] = useActionState<RecordState, FormData>(async (prev, fd) => {
+    const r = await closeDrawer(prev, fd);
+    if (r?.ok) tell(r.ok);
+    return r;
+  }, null);
   return (
     <form action={action} className="flex flex-wrap items-end gap-2" aria-label="Close my drawer">
       <input type="hidden" name="slug" value={slug} /><input type="hidden" name="session" value={session} />
@@ -86,7 +92,13 @@ export function CloseDrawer({ slug, session, expectedCents }: { slug: string; se
 
 /** Void one of my own payments (24 h, drawer open): the reason is kept with the entry. */
 export function VoidEntry({ slug, entry, request, label }: { slug: string; entry: number; request: string; label: string }) {
-  const [state, action, pending] = useActionState<RecordState, FormData>(voidPayment, null);
+  const tell = useContext(Recorded);
+  // told from inside the action: the voided payment can no longer be voided, so this form leaves the list with its answer
+  const [state, action, pending] = useActionState<RecordState, FormData>(async (prev, fd) => {
+    const r = await voidPayment(prev, fd);
+    if (r?.ok) tell(r.ok);
+    return r;
+  }, null);
   return (
     <form action={action} className="flex flex-wrap items-center gap-2" aria-label={`Void ${label}`}>
       <input type="hidden" name="slug" value={slug} /><input type="hidden" name="entry" value={entry} /><input type="hidden" name="request" value={request} />

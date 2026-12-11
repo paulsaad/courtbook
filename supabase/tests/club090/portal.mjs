@@ -459,14 +459,16 @@ try {
     await voidForm.getByRole("button", { name: "Void this payment" }).click(); await page.waitForTimeout(2000);
     ok("M6 she voids her own cash payment from the booking's entries, with the reason kept; the screen says so",
        sql(`select count(*) || '|' || max(reason) from club_ledger where voids_id = ${cashId || 0} and kind = 'void'`) === "1|typed on the wrong booking"
-       && (await page.locator("text=Payment voided").count()) >= 1);
+       && (await page.locator("text=Payment voided").count()) >= 1,
+       `${sql(`select count(*) || '|' || coalesce(max(reason), '-') from club_ledger where voids_id = ${cashId || 0} and kind = 'void'`)}; ${(await page.locator('[role=status], [role=alert]').allInnerTexts()).join(" | ").slice(0, 200)}`);
     ok("M6b a receptionist sees no owner correction form", (await page.locator('form[aria-label="Owner correction"]').count()) === 0);
     await go(page, `/staff/cedars/money?date=${day}`);
     const close = page.locator('form[aria-label="Close my drawer"]');
     await close.locator('input[name="counted"]').fill("0.00"); await close.getByRole("button", { name: "Close my drawer" }).click(); await page.waitForTimeout(2000);
     ok("M7 she closes her drawer with $0.00 counted: matches (the void took the cash back out), closed in the database",
        sql(`select count(*) from cash_sessions where opened_by = '${U.reception}' and closed_at is not null and counted_cents = 0 and expected_cents = 0`) !== "0"
-       && (await page.locator("text=The count matches").count()) >= 1);
+       && (await page.locator("text=The count matches").count()) >= 1,
+       `${sql(`select coalesce(string_agg(coalesce(closed_at::text, 'open') || ' ' || coalesce(counted_cents::text, '-') || '/' || coalesce(expected_cents::text, '-'), '; '), 'none') from cash_sessions where opened_by = '${U.reception}'`)}; ${(await page.locator('[role=status], [role=alert]').allInnerTexts()).join(" | ").slice(0, 200)}`);
     await ctx.close(); }
   { const { ctx, page } = await as("owner", 1440, 900);
     const day = sql("select to_char((b.start_at at time zone 'Asia/Beirut')::date, 'YYYY-MM-DD') from bookings b cross join lateral booking_money(b.id) m where b.club_id = 'c9000000-0000-4000-8000-0000000c0001' and m.outstanding_cents > 100 and b.status = 'confirmed' and b.end_at < now() order by b.start_at desc limit 1");

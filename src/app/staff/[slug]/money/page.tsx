@@ -49,10 +49,12 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
           {!r && <p className="text-sm text-muted">Day totals are shown to managers and owners. You can record payments below.</p>}
 
           <Card title="Your cash drawer">
+            <RecordedNotice>
             {session
               ? <div className="space-y-2"><p className="text-sm">Open since {hhmm(session.opened_at, club.timezone)} · started with {money(session.float_cents)} · cash recorded since: <b>{money(session.cash_in_cents)}</b></p>
                   <CloseDrawer slug={slug} session={session.session_id} expectedCents={session.float_cents + session.cash_in_cents} /></div>
               : <div className="space-y-2"><p className="text-sm text-muted">Cash payments are recorded into your open drawer. Card payments don&apos;t need one.</p><OpenDrawer slug={slug} club={club.club_id} /></div>}
+            </RecordedNotice>
           </Card>
 
           <Card title={`Still owed (${owing.length})`} aside={<span className="text-muted">record what the customer pays</span>}>
@@ -78,6 +80,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
 
           {picked && (
             <Card title={`Money entries: ${picked.customer ?? "booking"} ${hhmm(picked.start_at, club.timezone)}`} aside={<Link href={nav(day)} className="text-sm underline-offset-2 hover:underline">Close</Link>}>
+              <RecordedNotice>
               {led?.error ? <Problem what="this booking's entries" /> : entries.length === 0 ? <p className="text-sm text-muted">Nothing recorded for this booking.</p> : (
                 <ul className="divide-y divide-grid text-sm">
                   {entries.map((e) => (
@@ -90,6 +93,7 @@ export default async function MoneyPage({ params, searchParams }: { params: Prom
                   ))}
                 </ul>
               )}
+              </RecordedNotice>
               {club.rank >= 3 && <div className="mt-3 border-t border-grid pt-3"><p className="mb-2 text-sm font-semibold">Owner correction</p>
                 <OwnerEntry slug={slug} booking={picked.booking_id} request={randomUUID()} refundDueCents={picked.refund_due_cents} outstandingCents={picked.outstanding_cents} /></div>}
             </Card>
