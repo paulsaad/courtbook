@@ -16,8 +16,11 @@ describe("matchBookings (find a booking on this day)", () => {
     expect(matchBookings(rows, "  ")).toEqual([]);
   });
   it("phones: three digits or more, ignoring spaces, + and dashes; the app player's phone too", () => {
-    expect(matchBookings(rows, "123 4").map((x) => x.id)).toEqual(["1"]);
-    expect(matchBookings(rows, "999888").map((x) => x.id)).toEqual(["2"]);
+    // Campaign III (WS4): from the START of the number, not anywhere in it (before: "123 4" and "999888" matched the
+    // middle). Matching anywhere let a full Lebanese number find an unrelated foreign one; the database does the same.
+    expect(matchBookings(rows, "03 123 4").map((x) => x.id)).toEqual(["1"]);
+    expect(matchBookings(rows, "70999888").map((x) => x.id)).toEqual(["2"]);
+    expect(matchBookings(rows, "999888")).toEqual([]);
     expect(matchBookings(rows, "12")).toEqual([]);
   });
   it("phones written the Lebanese ways (WS4, 0.9.0): the country code and the leading 0 are not digits that matter", () => {

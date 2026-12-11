@@ -1249,7 +1249,7 @@ describe("Phase I-2b: find a booking on this day", () => {
     expect(screen.getByText("2 bookings found")).toBeDefined();
     expect(screen.getByRole("button", { name: /^Rami Haddad,/ }).className).toContain("ring-turf");
     expect(screen.getByRole("button", { name: /^Maya Khoury,/ }).className).not.toContain("ring-turf");
-    fireEvent.change(box, { target: { value: "999 8" } });                 // phone from club_booking_contacts
+    fireEvent.change(box, { target: { value: "70 999" } });                // phone from club_booking_contacts (from its start: campaign III WS4)
     expect(Array.from(screen.getByRole("list", { name: "Matching bookings" }).querySelectorAll("button")).map((b) => b.textContent)).toEqual([expect.stringContaining("Maya Khoury")]);
     expect(queries).toBe(before);                                           // searching read nothing
     // Enter in the box does nothing; ↓ goes to the result; Enter/click opens it; Esc in the box clears it

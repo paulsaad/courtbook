@@ -1,4 +1,4 @@
-import { looksLikePhone, phoneDigits, phoneQuery } from "@/lib/club/phone";
+import { looksLikePhone, phoneMatches, phoneQuery } from "@/lib/club/phone";
 import type { Booking } from "@/lib/types";
 
 /**
@@ -6,7 +6,7 @@ import type { Booking } from "@/lib/types";
  * screen, by name or phone. It never reads anything: the rows passed in are the ones the calendar loaded for
  * this club's staff (bookings, and names and phones from club_booking_contacts).
  *   - name: the typed text (2 characters or more) anywhere in the customer's or player's name, any case;
- *   - phone: the typed digits (3 or more that matter) anywhere in the phone number, the way the database matches
+ *   - phone: the typed digits (3 or more that matter) at the START of the phone number, the way the database matches
  *     (src/lib/club/phone.ts): Arabic-Indic digits, +961 / 00961 / a leading 0, spaces and dashes all understood.
  */
 export function matchBookings(rows: readonly Booking[], query: string): Booking[] {
@@ -16,8 +16,7 @@ export function matchBookings(rows: readonly Booking[], query: string): Booking[
   const byPhone = digits.length >= 3 && looksLikePhone(q);
   return rows.filter((b) => {
     if (byPhone) {
-      const phone = phoneDigits(b.contact_phone ?? b.guest_phone ?? "");
-      return phone.includes(digits);
+      return phoneMatches(b.contact_phone ?? b.guest_phone, q);
     }
     if (q.length < 2) return false;
     return [b.guest_name, b.player_name].some((n) => (n ?? "").toLowerCase().includes(q));
