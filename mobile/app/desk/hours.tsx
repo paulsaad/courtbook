@@ -73,7 +73,7 @@ function Hours() {
   };
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-hours">
+    <ScrollView automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} keyboardShouldPersistTaps="handled" testID="desk-hours">
       {d.useSample ? <SampleBanner /> : null}
       {!canEdit ? <Card><Text variant="secondary">Managers and owners change the hours. You can see them here.</Text></Card> : null}
 

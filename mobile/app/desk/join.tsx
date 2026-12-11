@@ -33,7 +33,7 @@ export default function Join() {
     return <View style={{ padding: space.lg, gap: space.md }}><Text variant="heading">Sign in first</Text><Text variant="secondary">Sign in with the account you will use at the club, then open the invitation again.</Text></View>;
   }
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-join">
+    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-join">
       {d.useSample ? <SampleBanner /> : null}
       <Text variant="heading" accessibilityRole="header">Join a club's team</Text>
       <Text variant="secondary">Paste the invitation link the club sent you. It works once. The account you are signed in with now is the one that joins.</Text>

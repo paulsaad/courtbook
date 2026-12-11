@@ -156,7 +156,7 @@ function DeskBooking() {
     async () => { setBusy(true); await after(await d.source.withdrawReschedule(id), "Proposal withdrawn."); void qc.invalidateQueries({ queryKey: deskKey(d, "proposals") }); });
   const status = bookingState(b, mark, Date.now());   // review 10 Dec: the same words as the calendar (lib/desk/states.ts)
   return (
-    <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-booking">
+    <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-booking">
       {d.useSample ? <SampleBanner /> : null}
       <Card>
         <View style={{ flexDirection: "row", gap: space.sm, flexWrap: "wrap" }}>

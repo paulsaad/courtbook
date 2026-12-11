@@ -110,7 +110,7 @@ function WalkInScreen() {
   if (outcome && outcome.kind !== "refused") {
     const p = current;
     return (
-      <ScrollView contentContainerStyle={{ padding: space.lg, gap: space.md }} testID="walk-in-outcome">
+      <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={{ padding: space.lg, gap: space.md }} testID="walk-in-outcome">
         {d.useSample ? <SampleBanner /> : null}
         {outcome.kind === "booked" ? (
           <Card>
@@ -146,7 +146,7 @@ function WalkInScreen() {
   return (
     <KeyboardAware>
       {d.useSample ? <SampleBanner /> : null}
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 120 }} testID="walk-in-form">
+      <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: 120 }} testID="walk-in-form">
         {live.length > 0 ? (
           <Card style={{ borderColor: color.warnInk }}>
             <Text variant="strong">{live.length} earlier booking{live.length > 1 ? "s" : ""} not confirmed</Text>

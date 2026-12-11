@@ -61,7 +61,7 @@ export default function Find() {
   const hits = found ? found.rows.filter((b) => matchBooking(b, found.who[b.id], term)).sort((a, b) => a.start_at.localeCompare(b.start_at)).slice(0, 20) : [];
   const courts = info.data?.kind === "ok" ? info.data.value.courts : [];
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-find">
+    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-find">
       {d.useSample ? <SampleBanner /> : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
         <TextInput value={text} onChangeText={setText} placeholder="Search a name or a phone, e.g. Rania or 03 123 456" accessibilityLabel="Search bookings and customers by name or phone" autoFocus

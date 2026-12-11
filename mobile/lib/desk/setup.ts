@@ -33,7 +33,7 @@ export const STATE_WORDS: Record<string, string> = {
   incomplete: "Setup incomplete: some required items are missing",
   ready_for_review: "Ready for MatchSlot's review: every required item is in place",
   approved: "Approved by MatchSlot, not visible to players yet",
-  published: "Visible to players and bookable",
+  published: "Visible to players",
   unpublished: "Hidden from players for now (bookings already made stay valid)",
 };
 const MORE_WORDS: Record<string, string> = { owner: "Owner", cancellation: "Cancellation rule", grid: "Booking grid and lengths", description: "Description",
@@ -58,4 +58,24 @@ export function websiteFor(slug: string, page: WebPage, appId: string | null | u
 /** Items needing attention first; what is in place is summarised, not listed (it is shown on request). */
 export function setupSummary(lines: (SetupLine & { required: boolean })[]): { missing: (SetupLine & { required: boolean })[]; recommended: (SetupLine & { required: boolean })[]; done: number } {
   return { missing: lines.filter((l) => l.required && !l.ok), recommended: lines.filter((l) => !l.required && !l.ok), done: lines.filter((l) => l.ok).length };
+}
+
+/**
+ * Review round 2 (11 Dec, item 6): publication, MatchSlot's approval and setup completeness are three different facts and
+ * are said separately. The server's state names only one of them (a published club stays "published" even when a
+ * required item has gone missing since). The phone never says "bookable": whether a booking is accepted is decided by
+ * the database at the moment of booking (published club, courts, prices, hours), not by this screen.
+ */
+export type SetupStatus = { visible: string; approval: string; setup: string; warning: string | null };
+export function setupStatus(state: string, missing: number, done: number): SetupStatus {
+  const visible = state === "published" ? "Visible to players: yes"
+    : state === "unpublished" ? "Visible to players: no, hidden for now (bookings already made stay valid)"
+    : "Visible to players: no";
+  const approved = state === "approved" || state === "published" || state === "unpublished";
+  const approval = approved ? "Approved by MatchSlot: yes" : state === "ready_for_review" ? "Approved by MatchSlot: not yet (ready for review)" : "Approved by MatchSlot: not yet";
+  const setup = missing ? `Setup: ${missing} required item${missing > 1 ? "s" : ""} missing · ${done} in place` : `Setup: complete (${done} in place)`;
+  const warning = state === "published" && missing > 0
+    ? `Players can see this club, but ${missing === 1 ? "a required item is" : `${missing} required items are`} missing. Fix ${missing === 1 ? "it" : "them"} on the website: until then the club cannot be published again if it is hidden.`
+    : null;
+  return { visible, approval, setup, warning };
 }

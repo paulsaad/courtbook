@@ -65,7 +65,7 @@ function Money() {
   const elsewhere = pending.filter((p) => p.booking !== row?.booking_id);   // the open sheet shows its own
 
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-money"
+    <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.sm, paddingBottom: space.xxxl }} testID="desk-money"
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}>
       {d.useSample ? <SampleBanner /> : null}
 
@@ -153,7 +153,7 @@ function MoneyLine({ r, tz, last, unconfirmed, canTake, onPress }: { r: MoneyRow
         <Text variant="strong" style={{ color: tone }}>{state}</Text>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" }}>
-        <Text variant="secondary" numberOfLines={1} style={{ flexShrink: 1 }}>{r.customer ?? "Booking"}</Text>
+        <Text variant="secondary" numberOfLines={2} style={{ flexShrink: 1 }}>{r.customer ?? "Booking"}</Text>
         {r.status === "cancelled" ? <StatusChip kind="cancelled" /> : r.status === "no_show" ? <StatusChip kind="no_show" /> : null}
       </View>
       <Text variant="caption">Total {usd(r.due_cents)} · Paid {usd(r.paid_cents)} · Outstanding {usd(r.outstanding_cents)}{r.refunded_cents ? ` · refunded ${usd(r.refunded_cents)}` : ""}</Text>
