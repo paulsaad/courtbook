@@ -18,8 +18,17 @@ describe("matchBookings (find a booking on this day)", () => {
   it("phones: three digits or more, ignoring spaces, + and dashes; the app player's phone too", () => {
     expect(matchBookings(rows, "123 4").map((x) => x.id)).toEqual(["1"]);
     expect(matchBookings(rows, "999888").map((x) => x.id)).toEqual(["2"]);
-    expect(matchBookings(rows, "+961").map((x) => x.id)).toEqual(["1"]);
     expect(matchBookings(rows, "12")).toEqual([]);
+  });
+  it("phones written the Lebanese ways (WS4, 0.9.0): the country code and the leading 0 are not digits that matter", () => {
+    // Changed rule, not a loosened test: before 0151, "+961" alone matched the number stored as "+961 3 123 456" only
+    // (the digits 961 happened to be in it) and missed the same number stored as "03 123 456". The code is not part
+    // of the number, so "+961" alone matches nobody, and the code or the 0 typed in front of a number is ignored.
+    expect(matchBookings(rows, "+961")).toEqual([]);
+    expect(matchBookings(rows, "03 123").map((x) => x.id)).toEqual(["1"]);
+    expect(matchBookings(rows, "+961 70 999").map((x) => x.id)).toEqual(["2"]);
+    expect(matchBookings(rows, "٠٣ ١٢٣ ٤٥٦").map((x) => x.id)).toEqual(["1"]);
+    expect(matchBookings(rows, "۷۰۹۹۹").map((x) => x.id)).toEqual(["2"]);
   });
   it("never adds rows: only what it was given", () => {
     expect(matchBookings([], "ram")).toEqual([]);
