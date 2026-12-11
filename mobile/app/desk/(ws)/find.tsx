@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ScrollView, TextInput, View } from "react-native";
+import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { FIND_DEBOUNCE_MS, FIND_PAGE, findSearchable, matchBooking, pageLabel, shortSearchHint } from "../../../lib/desk/find";
@@ -63,8 +63,13 @@ export default function Find() {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: space.xxxl }} testID="desk-find">
       {d.useSample ? <SampleBanner /> : null}
-      <TextInput value={text} onChangeText={setText} placeholder="Name or phone" accessibilityLabel="Search bookings and customers by name or phone" autoFocus
-        style={{ minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} placeholderTextColor={color.muted} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space.xs }}>
+        <TextInput value={text} onChangeText={setText} placeholder="Search a name or a phone, e.g. Rania or 03 123 456" accessibilityLabel="Search bookings and customers by name or phone" autoFocus
+          returnKeyType="search" autoCorrect={false} testID="find-input"
+          style={{ flex: 1, minHeight: TOUCH, borderWidth: 1, borderColor: color.line, borderRadius: radius.sm, backgroundColor: color.card, paddingHorizontal: space.md, fontFamily: font.regular, fontSize: 16, color: color.ink }} placeholderTextColor={color.muted} />
+        {text ? <Pressable onPress={() => setText("")} accessibilityRole="button" accessibilityLabel="Clear the search" hitSlop={8} testID="find-clear"
+          style={{ minWidth: TOUCH, minHeight: TOUCH, alignItems: "center", justifyContent: "center" }}><Text variant="strong">✕</Text></Pressable> : null}
+      </View>
       {!MIN(term) ? <Text variant="secondary">{shortSearchHint(term)}</Text> : (
         <>
           {useServer || server.isLoading ? (

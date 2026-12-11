@@ -1,4 +1,6 @@
-import { ScrollView, View } from "react-native";
+import { useState } from "react";
+import { Linking, ScrollView, View } from "react-native";
+import { Button } from "../../components/Button";
 import { useRouter } from "expo-router";
 import { requireClub } from "../../components/desk/RequireClub";
 import { useQuery } from "@tanstack/react-query";
@@ -7,7 +9,7 @@ import { Loading } from "../../components/StateView";
 import { Card, NotYet, Row, SampleBanner, SectionTitle } from "../../components/desk/ui";
 import { deskKey, useDesk } from "../../lib/desk/context";
 import { offers } from "../../lib/desk/access";
-import { NO_OWNER_TEXT, onboardingLines, STATE_WORDS } from "../../lib/desk/setup";
+import { NO_OWNER_TEXT, onboardingLines, setupSummary, STATE_WORDS, websiteFor } from "../../lib/desk/setup";
 import { useSportName } from "../../lib/sportNames";
 import { space } from "../../lib/theme";
 
@@ -22,6 +24,7 @@ function Settings() {
   const sportName = useSportName();
   const info = useQuery({ queryKey: deskKey(d, "info"), queryFn: () => d.source.club(club.club_id) });
   const manager = offers(club.rank, "settings_edit");
+  const [showRec, setShowRec] = useState(false);
   // WS11: the club's onboarding as the server derives it (draft 0153); approval and publication are MatchSlot's
   const onb = useQuery({ queryKey: deskKey(d, "onboarding"), enabled: manager, queryFn: () => d.source.onboarding(club.club_id) });
   if (info.isLoading) return <Loading />;
@@ -34,21 +37,29 @@ function Settings() {
       {manager ? (
         <>
           <SectionTitle>Setup</SectionTitle>
-          {onb.isLoading ? <Loading label="Checking the setup" /> : onb.data?.kind === "ok" && onb.data.value.length ? (
-            <>
-              <Card><Text variant="strong" testID="setup-state">{STATE_WORDS[onb.data.value[0].state] ?? onb.data.value[0].state}</Text>
-                <Text variant="caption">MatchSlot approves a club and makes it visible once every required item is in place. The phone never publishes.</Text></Card>
-              {onb.data.value.some((r) => r.item === "owner" && !r.ok) ? <NotYet title="No owner yet" body={NO_OWNER_TEXT} /> : null}
-              <Card style={{ padding: 0 }}>
-                {onboardingLines(onb.data.value).map((l, i, a) => (
-                  <Row key={l.key} last={i === a.length - 1} testID={`setup-${l.key}`}
-                    label={`${l.ok ? "✓" : l.required ? "✕" : "–"} ${l.label}${l.required ? "" : " (recommended)"}`}
-                    detail={[l.detail, !l.ok ? (l.where === "phone" ? "change it in Hours & closures" : "change it on the website") : null].filter(Boolean).join(" · ") || undefined}
-                    onPress={l.where === "phone" && !l.ok ? () => router.push("/desk/hours") : undefined} />
-                ))}
-              </Card>
-            </>
-          ) : <Text variant="secondary">{onb.data?.kind === "unavailable" ? "The setup checklist isn't available on this server yet." : "Couldn't read the setup checklist. Pull down to try again."}</Text>}
+          {onb.isLoading ? <Loading label="Checking the setup" /> : onb.data?.kind === "ok" && onb.data.value.length ? (() => {
+            const sm = setupSummary(onboardingLines(onb.data.value));
+            const web = websiteFor(club.slug, "setup");
+            const row = (l: (typeof sm.missing)[number], i: number, a: unknown[]) => (
+              <Row key={l.key} last={i === a.length - 1} testID={`setup-${l.key}`} label={`${l.required ? "✕" : "–"} ${l.label}`}
+                detail={[l.detail, l.where === "phone" ? "change it in Hours & closures" : "change it on the website"].filter(Boolean).join(" · ")}
+                onPress={l.where === "phone" ? () => router.push("/desk/hours") : undefined} />
+            );
+            return (
+              <>
+                <Card>
+                  <Text variant="strong" testID="setup-state">{STATE_WORDS[onb.data.value[0].state] ?? onb.data.value[0].state}</Text>
+                  <Text variant="secondary">{sm.missing.length ? `${sm.missing.length} required item${sm.missing.length > 1 ? "s" : ""} missing · ${sm.done} in place` : `Every required item is in place (${sm.done} in place)`}</Text>
+                  <Text variant="caption">MatchSlot approves a club and makes it visible once everything required is in place. The phone shows the checklist; changes are made on the website.</Text>
+                  {web ? <Button variant="secondary" label="Open club setup on the website" onPress={() => void Linking.openURL(web)} testID="setup-website" /> : null}
+                </Card>
+                {onb.data.value.some((r) => r.item === "owner" && !r.ok && r.required) ? <NotYet title="No owner yet" body={NO_OWNER_TEXT} /> : null}
+                {sm.missing.length ? <Card style={{ padding: 0 }}>{sm.missing.map(row)}</Card> : null}
+                {sm.recommended.length ? (showRec ? <><Text variant="label">Recommended</Text><Card style={{ padding: 0 }}>{sm.recommended.map(row)}</Card></>
+                  : <Button variant="quiet" label={`Show ${sm.recommended.length} recommended item${sm.recommended.length > 1 ? "s" : ""}`} onPress={() => setShowRec(true)} />) : null}
+              </>
+            );
+          })() : <Text variant="secondary">{onb.data?.kind === "unavailable" ? "The setup checklist isn't available on this server yet." : "Couldn't read the setup checklist. Pull down to try again."}</Text>}
         </>
       ) : null}
       <SectionTitle>Booking rules</SectionTitle>
