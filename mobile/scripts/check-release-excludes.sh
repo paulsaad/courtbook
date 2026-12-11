@@ -15,14 +15,16 @@ work=$(mktemp -d -p "$(dirname "$nm")" .release-excludes.XXXXXX); trap 'rm -rf "
 MARKERS=("push-diag-panel" "push-diag-state" "injectReceived" "Push diagnostics (synthetic"
   # review 10 Dec: the club workspace's sample club (lib/desk/sample.ts: its court ids, a court name, its banner) and
   # the toggle to it; never in a release bundle (lib/desk/sampleBundle.ts)
-  "5ac00003-0000-4000-8000-000000000003" "Padel 3 (Panoramic)" "SAMPLE DATA · not a real club" "Use the real server" "Open the sample club")
+  "5ac00003-0000-4000-8000-000000000003" "Padel 3 (Panoramic)" "not a real club" "Use the real server" "Open the sample club"
+  # 11 Dec WS6: the emulator screenshot sample games (lib/e2eGamesData.ts), found shipped in release bundles
+  "e2e-club")
 tar --exclude=./node_modules --exclude=./ios --exclude=./android --exclude='./.release-excludes.*' -cf - . | tar -C "$work" -xf -
 cp -al "$nm" "$work/node_modules" 2>/dev/null || cp -a "$nm" "$work/node_modules"
 fails=0
 bundle() { # $1 platform, $2 E2E value ("" = unset)
   local out="$work/out-$1-${2:-release}"; mkdir -p "$out"
-  (cd "$work" && env -u EXPO_PUBLIC_E2E -u EXPO_PUBLIC_PUSH ${2:+EXPO_PUBLIC_E2E=$2} CI=1 EXPO_OFFLINE=1 npx expo export:embed --eager --platform "$1" --dev false --reset-cache \
-    --entry-file node_modules/expo-router/entry.js --bundle-output "$out/main.bundle" --assets-dest "$out" >"$out.log" 2>&1) \
+  (cd "$work" && env -u EXPO_PUBLIC_E2E -u EXPO_PUBLIC_PUSH ${2:+EXPO_PUBLIC_E2E=$2} CI=1 EXPO_OFFLINE=1 npx expo export:embed --eager --platform "$1" --dev false --minify true --reset-cache \
+    --entry-file node_modules/expo-router/entry.js --bundle-output "$out/main.bundle" --sourcemap-output "$out/main.map" --assets-dest "$out" >"$out.log" 2>&1) \
     || { echo "FAIL  export $1 ${2:-release} (log: tail below)"; tail -5 "$out.log"; fails=$((fails+1)); return 1; }
   echo "$out/main.bundle"
 }
@@ -33,6 +35,25 @@ for platform in android ios; do
     if grep -qF "$m" "$rel"; then echo "FAIL  $platform release bundle contains '$m'"; fails=$((fails+1)); else echo "ok    $platform release bundle: no '$m'"; fi
     if grep -qF "$m" "$e2e"; then echo "ok    $platform e2e bundle (control): has '$m'"; else echo "FAIL  $platform e2e bundle lacks '$m': the marker no longer proves anything"; fails=$((fails+1)); fi
   done
+  # 11 Dec WS6: which of the app's own MODULES are in the bundle (from the source map, not from strings): the emulator
+  # and sample modules must be absent from the release and present in the emulator bundle (control). Minified, as the
+  # shipped Hermes bytecode carries no comments; strings stay, so the string markers above still apply.
+  mods() { python3 -c "import json,sys; m=json.load(open(sys.argv[1])); print('\n'.join(s for sec in m.get('sections',[{'map':m}]) for s in sec['map'].get('sources',[]) if 'node_modules' not in s))" "$1"; }
+  relmods=$(mods "${rel%main.bundle}main.map" | tr -d '\000'); e2emods=$(mods "${e2e%main.bundle}main.map" | tr -d '\000')
+  for mod in lib/desk/sample.ts lib/e2eGamesData.ts components/PushDiagnosticsPanel.tsx lib/push/diagnostics.ts; do
+    if echo "$relmods" | grep -q "/$mod$"; then echo "FAIL  $platform release bundle includes module $mod"; fails=$((fails+1)); else echo "ok    $platform release bundle: module $mod not bundled"; fi
+    if echo "$e2emods" | grep -q "/$mod$"; then echo "ok    $platform e2e bundle (control): module $mod bundled"; else echo "FAIL  $platform e2e bundle lacks module $mod: the module check no longer proves anything"; fails=$((fails+1)); fi
+  done
+  for mod in __tests__/ /e2e/ /supabase/ /docs/ /scripts/ fixture; do
+    if echo "$relmods" | grep -q "$mod"; then echo "FAIL  $platform release bundle includes a module under $mod"; fails=$((fails+1)); else echo "ok    $platform release bundle: nothing under $mod"; fi
+  done
+  # private operational material and test identities: never in a release bundle (strings, after minification)
+  for pat in 'postgres://' 'postgresql://' 'STAGING_DEVICE_PASSWORD' 'EXPO_TOKEN' 'dfx-080' 'Device Desk Club' 'AUTHORIZATION-REGISTER' 'SUPABASE_SERVICE_ROLE' 'courtbook.test' 'matchslot.test'; do
+    if grep -qF -- "$pat" "$rel"; then echo "FAIL  $platform release bundle contains '$pat'"; fails=$((fails+1)); else echo "ok    $platform release bundle: no '$pat'"; fi
+  done
+  # assets: images and fonts only (no SQL, documents, keys or JSON data shipped as assets)
+  bad=$(find "${rel%/main.bundle}" -type f ! -name main.bundle ! -name main.map | grep -vE '\.(png|jpg|jpeg|webp|gif|ttf|otf|xml)$' | sed "s|${rel%/main.bundle}/||" | head -5)
+  if [ -n "$bad" ]; then echo "FAIL  $platform release assets include non-media files: $bad"; fails=$((fails+1)); else echo "ok    $platform release assets: media and fonts only"; fi
   # WS11 (overnight 7→8 Dec): no credential in a release bundle. PEM keys, service-account JSON, a Stripe-style live
   # key, an APNs .p8 marker; and every JWT in the bundle decoded: only the public anon key may be there. Values are
   # never printed, only what kind of thing was found.

@@ -87,7 +87,8 @@ describe("check-in (mark_arrived, undo_arrived, undo_no_show)", () => {
     const m = { booking_id: b.id, arrived_at: null, no_show_at: at("10:20"), no_show_undo_until: new Date(Date.parse(at("10:20")) + 24 * 3600e3).toISOString() };
     expect(checkInActions(ns, m, true, now).undoNoShow).toBe(true);
     expect(checkInActions(ns, m, true, Date.parse(at("10:20")) + 25 * 3600e3).undoNoShow).toBe(false);
-    expect(checkInActions(ns, m, true, now)).toMatchObject({ arrive: false, noShow: false });
+    // 11 Dec (draft 0146, Paul's 10 Dec decision): the same day, an arrival may be registered on a no-show (it reverses it)
+    expect(checkInActions(ns, m, true, now)).toMatchObject({ arrive: true, late: true, noShow: false });
   });
   it("cancelled or a hold: nothing", () => {
     for (const status of ["cancelled", "pending"]) expect(checkInActions({ ...b, status }, undefined, true, now)).toMatchObject({ arrive: false, undoArrive: false, noShow: false, undoNoShow: false });

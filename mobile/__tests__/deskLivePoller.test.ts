@@ -162,3 +162,16 @@ describe("live poller", () => {
     expect(s.maxOpen).toBe(1);
   });
 });
+
+describe("WS41: sharing never crosses identities", () => {
+  it("two accounts watching the same club and day get two separate request streams and their own answers", async () => {
+    const s = server(); const p = createLivePoller(s.fetch); const a = jest.fn(), b = jest.fn();
+    p.subscribe("acct-A|c1|d", a); p.subscribe("acct-B|c1|d", b);
+    expect(s.calls.map((c) => c.key).sort()).toEqual(["acct-A|c1|d", "acct-B|c1|d"]);
+    s.calls[0].resolve(ok("A1")); s.calls[1].resolve(ok("B1")); await flush();
+    await advance(3000);
+    const [ca, cb] = [s.calls.find((c, i) => i > 1 && c.key.startsWith("acct-A")), s.calls.find((c, i) => i > 1 && c.key.startsWith("acct-B"))];
+    ca!.resolve(ok("A2")); cb!.resolve(ok("B1")); await flush();
+    expect(a).toHaveBeenCalledTimes(1); expect(b).not.toHaveBeenCalled();   // B's screen is not refreshed by A's change
+  });
+});

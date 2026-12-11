@@ -28,3 +28,20 @@ it("Find: requests while typing 'fares khoury' at 120 ms a key, before and after
   expect(after).toBeLessThan(before);
   expect(after).toBe(2);
 });
+
+it("WS40 matrix: courts × bookings, ms per full calendar render (Node, minimum of 5 runs)", () => {
+  const out: string[] = [];
+  for (const nc of [2, 8, 20, 30]) for (const nb of [50, 200, 400]) {
+    const courts = Array.from({ length: nc }, (_, i) => ({ id: `k${i}`, name: `Court ${i}`, sport: "padel" }));
+    const base = Date.parse("2026-12-10T05:00:00Z");
+    const bookings = Array.from({ length: nb }, (_, i) => ({ id: `b${i}`, court_id: `k${i % nc}`, start_at: new Date(base + (Math.floor(i / nc) % 17) * 3600_000).toISOString(),
+      end_at: new Date(base + ((Math.floor(i / nc) % 17) + 1) * 3600_000).toISOString(), status: "confirmed", source: "app", player_id: null, guest_name: "G", price_usd: 40, hold_expires_at: null })) as never[];
+    let best = Infinity;
+    for (let r = 0; r < 5; r++) {
+      const t0 = process.hrtime.bigint(); for (let x = 0; x < 20; x++) for (const k of courts) courtDay(club, k as never, bookings, [], 600);
+      best = Math.min(best, Number(process.hrtime.bigint() - t0) / 1e6 / 20);
+    }
+    out.push(`${nc} courts / ${nb} bookings: ${best.toFixed(2)} ms`);
+  }
+  console.log(out.join("\n"));
+});
