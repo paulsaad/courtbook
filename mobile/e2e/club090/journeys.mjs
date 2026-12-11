@@ -536,6 +536,61 @@ ok("T12 revoke a pending link; it no longer works", (await owner.decideInvitatio
   ok("N11 no note text in the bookings row itself (player-facing functions: Main's booking_notes.sh proves them)", !pid || !JSON.stringify((await q(`select * from bookings where id = $1`, [nb.id]))).includes("Pays half"));
 }
 
+// ---- SH: shortening a booking (draft 0148), against Main's SQL
+{
+  const { shortenChoices } = await import("../../lib/desk/shorten.ts");
+  const pick = async () => (await q(`select id, court_id, start_at, end_at from bookings b where club_id = $1 and status = 'confirmed' and source = 'staff'
+      and start_at > now() + interval '3 hours' and end_at - start_at = interval '120 minutes'
+      and not exists (select 1 from club_ledger l where l.booking_id = b.id) and not exists (select 1 from booking_changes c where c.booking_id = b.id)
+      order by start_at limit 1`, [CEDARS]))[0];
+  const iso = (t) => new Date(t).toISOString();
+  const sb = await pick();
+  const seen = { start: iso(sb.start_at), end: iso(sb.end_at) };
+  const ch = shortenChoices({ start_at: seen.start, end_at: seen.end }, 30, 60, Date.now()).find((c) => c.start === seen.start && Date.parse(c.end) === Date.parse(seen.end) - 30 * 60_000);
+  const qm = await reception.quoteMove(sb.id, sb.court_id, ch.start, ch.end);
+  const req = randomUUID();
+  const led0 = Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [sb.id]))[0].c);
+  const r = await reception.shorten(sb.id, ch.start, ch.end, qm.value.next, seen, req);
+  const [row] = await q(`select start_at, end_at, price_usd from bookings where id = $1`, [sb.id]);
+  ok("SH1 shortened by 30 min at the quoted price: times changed, audit row, ledger untouched", r.kind === "ok" && iso(row.end_at) === ch.end && Number(row.price_usd) === qm.value.next
+    && Number((await q(`select count(*) c from booking_changes where booking_id = $1 and request_id = $2`, [sb.id, req]))[0].c) === 1
+    && Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [sb.id]))[0].c) === led0, r.kind === "ok" ? r.value : errOf(r));
+  const again = await reception.shorten(sb.id, ch.start, ch.end, qm.value.next, seen, req);
+  ok("SH2 the same request again replays (lost answer), nothing more changes", again.kind === "ok" && again.value.replayed
+    && Number((await q(`select count(*) c from booking_changes where booking_id = $1`, [sb.id]))[0].c) === 1, again);
+  ok("SH3 a stale screen (old times) is refused: booking_changed_elsewhere", errOf(await reception.shorten(sb.id, ch.start, iso(Date.parse(ch.end) - 30 * 60_000), qm.value.next, seen, randomUUID())).includes("booking_changed_elsewhere"));
+  const seen2 = { start: ch.start, end: ch.end };
+  const below = iso(Date.parse(ch.start) + 30 * 60_000);
+  const shortQ = await reception.quoteMove(sb.id, sb.court_id, ch.start, below);
+  const shortR = await reception.shorten(sb.id, ch.start, below, shortQ.kind === "ok" ? shortQ.value.next : 0, seen2, randomUUID());
+  ok("SH4 below the club's minimum: refused (bad_duration), nothing changed", /bad_duration/.test(errOf(shortR)) && iso((await q(`select end_at from bookings where id = $1`, [sb.id]))[0].end_at) === ch.end,
+    { quote: shortQ.kind === "ok" ? shortQ.value : errOf(shortQ), shorten: errOf(shortR) });
+  ok("SH5 the released 30 min is free: no live booking on the court then", Number((await q(`select count(*) c from bookings where court_id = $1 and status in ('confirmed','pending')
+      and tstzrange(start_at, end_at) && tstzrange($2::timestamptz, $3::timestamptz)`, [sb.court_id, ch.end, seen.end]))[0].c) === 0);
+  ok("SH6 a player cannot shorten (forbidden)", /forbidden|not_authenticated/.test(errOf(await player.shorten(sb.id, ch.start, iso(Date.parse(ch.end) - 30 * 60_000), 0, seen2, randomUUID()))));
+  // money: collected more than the new price → refused, nothing changes (D-SH1); collected at most → owed = new − collected
+  const sb2 = await pick();
+  const [{ o: owe2 }] = await q(`select outstanding_cents::int o from booking_money($1)`, [sb2.id]);
+  const pay = await reception.recordPayment(sb2.id, owe2, "card", randomUUID(), owe2, await revOf(sb2.id));
+  const seenB = { start: iso(sb2.start_at), end: iso(sb2.end_at) };
+  const half = shortenChoices({ start_at: seenB.start, end_at: seenB.end }, 30, 60, Date.now()).find((c) => c.start === seenB.start && Date.parse(c.end) === Date.parse(seenB.end) - 60 * 60_000);
+  const q2 = await reception.quoteMove(sb2.id, sb2.court_id, half.start, half.end);
+  const refused = await reception.shorten(sb2.id, half.start, half.end, q2.value.next, seenB, randomUUID());
+  ok("SH7 fully paid, then shortened to a cheaper length: refused collected_exceeds_new_price; times, price and ledger unchanged",
+    !pay.error && errOf(refused).includes("collected_exceeds_new_price") && iso((await q(`select end_at from bookings where id = $1`, [sb2.id]))[0].end_at) === seenB.end
+    && Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [sb2.id]))[0].c) === 1, { pay: pay.error, refused: errOf(refused), q2: q2.value });
+  const sb3 = await pick();
+  const seenC = { start: iso(sb3.start_at), end: iso(sb3.end_at) };
+  const cut = shortenChoices({ start_at: seenC.start, end_at: seenC.end }, 30, 60, Date.now()).find((c) => c.start === seenC.start && Date.parse(c.end) === Date.parse(seenC.end) - 30 * 60_000);
+  const q3 = await reception.quoteMove(sb3.id, sb3.court_id, cut.start, cut.end);
+  const [{ o: owe3 }] = await q(`select outstanding_cents::int o from booking_money($1)`, [sb3.id]);
+  await reception.recordPayment(sb3.id, 500, "card", randomUUID(), owe3, await revOf(sb3.id));
+  const sh3 = await reception.shorten(sb3.id, cut.start, cut.end, q3.value.next, seenC, randomUUID());
+  const [{ o: after3 }] = await q(`select outstanding_cents::int o from booking_money($1)`, [sb3.id]);
+  ok("SH8 partly paid: shortened; what is owed is the server's new price − collected (no money moved)", sh3.kind === "ok" && after3 === Math.round(q3.value.next * 100) - 500
+    && Number((await q(`select count(*) c from club_ledger where booking_id = $1`, [sb3.id]))[0].c) === 1, { sh3: sh3.kind === "ok" ? sh3.value : errOf(sh3), after3, price: q3.value.next });
+}
+
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 await db.end();
 process.exit(fail ? 1 : 0);

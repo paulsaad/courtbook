@@ -229,6 +229,7 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
   const member = (club: string) => memberships.some((m) => m.club_id === club);
   const level = (club: string) => memberships.find((m) => m.club_id === club)?.level ?? 0;
   let lose = 0;
+  const shortReq = new Map<string, { booking: string; start: string; end: string; price: number }>();
   const notes: { id: number; booking: string; body: string | null; at: string; by: string; req: string; withdrawn_at: string | null }[] = [];
   const lateReq = new Map<string, { booking: string; answer: { arrived_at: string; late_minutes: number; was_no_show: boolean; replayed: boolean } }>();
   // hours (0143 in the sample): a weekly schedule per club (absent = the club's single pair every day), date rules, series
@@ -462,6 +463,27 @@ export function sampleSource(opts: { now?: () => Date; memberships?: Membership[
       const m = marks.get(id);
       if (!m?.arrived_at) marks.set(id, { booking_id: id, arrived_at: now().toISOString(), no_show_at: null, no_show_undo_until: null });
       return ok(true as const);
+    },
+    async shorten(id, s0, e0, price, seen, req) {
+      const b = s.bookings.find((x) => x.id === id);
+      if (!b) return fail("not_found");
+      const club = courtClub(b.court_id)?.id ?? "";
+      if (!member(club)) return fail("forbidden");
+      const prev = shortReq.get(req);
+      if (prev) return prev.booking === id && prev.start === s0 && prev.end === e0 ? ok({ start_at: s0, end_at: e0, price: prev.price, replayed: true }) : fail("request_conflict");
+      if (b.status !== "confirmed") return fail("not_confirmed");
+      if (Date.parse(b.start_at) !== Date.parse(seen.start) || Date.parse(b.end_at) !== Date.parse(seen.end)) return fail("booking_changed_elsewhere");
+      if (Date.parse(b.end_at) <= now().getTime()) return fail("booking_ended");
+      if (Date.parse(s0) < Date.parse(b.start_at) || Date.parse(e0) > Date.parse(b.end_at)) return fail("outside_booking");
+      if (Date.parse(s0) === Date.parse(b.start_at) && Date.parse(e0) === Date.parse(b.end_at)) return fail("not_shorter");
+      const q = await this.quoteMove(id, b.court_id, s0, e0);
+      if (q.kind !== "ok") return q;
+      if (Math.abs(q.value.next - price) > 0.001) return fail("price_changed");
+      const collected = s.ledger.filter((l) => l.booking_id === id).reduce((a, l) => a + l.cents, 0);
+      if (collected > Math.round(q.value.next * 100)) return fail("collected_exceeds_new_price");
+      b.start_at = s0; b.end_at = e0; b.price_usd = q.value.next; s.seq++;
+      shortReq.set(req, { booking: id, start: s0, end: e0, price: q.value.next });
+      return ok({ start_at: s0, end_at: e0, price: q.value.next, replayed: false });
     },
     async notes(id) {
       const b = s.bookings.find((x) => x.id === id);

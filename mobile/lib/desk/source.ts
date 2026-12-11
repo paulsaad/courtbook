@@ -36,6 +36,9 @@ export interface DeskSource {
    *  member is the caller; money never moves (money_would_change refuses). Idempotent by the request id. */
   /** Draft 0145 private desk notes: staff of the booking's club only, never player-facing; append-only (a correction is
    *  a new note); withdraw by its author within 24 h or an owner any time (text erased, who/when kept). */
+  /** Draft 0148 shorten_booking: inside its own time, priced as quote_move; refuses when collected money exceeds the
+   *  new price (D-SH1). Pass the times the screen showed (stale: booking_changed_elsewhere). Idempotent by request. */
+  shorten(bookingId: string, startIso: string, endIso: string, expectedPrice: number, seen: { start: string; end: string }, requestId: string): Promise<Read<{ start_at: string; end_at: string; price: number; replayed: boolean }>>;
   notes(bookingId: string): Promise<Read<DeskNote[]>>;
   addNote(bookingId: string, body: string, requestId: string): Promise<Read<number>>;
   withdrawNote(noteId: number): Promise<Read<true>>;
@@ -183,6 +186,12 @@ export function serverSource(db: RpcClient): DeskSource {
     hoursOn: (clubId, from, to) => call("club_hours_on", () => db.rpc("club_hours_on", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<HoursRow>(d)),
     marks: (clubId, from, to) => call("desk_marks", () => db.rpc("desk_marks", { p_club: clubId, p_from: from, p_to: to }), (d) => rows<DeskMark>(d)),
     arrive: (id) => call("mark_arrived", () => db.rpc("mark_arrived", { p_booking: id }), () => true as const),
+    shorten: (id, s0, e0, price, seen, req) => call("shorten_booking", () => db.rpc("shorten_booking", { p_booking: id, p_start: s0, p_end: e0, p_expected_price: price,
+      p_seen_start: seen.start, p_seen_end: seen.end, p_request: req }), (d) => {
+      const o = (d ?? {}) as Record<string, unknown>;
+      if (typeof o.start_at !== "string" || typeof o.end_at !== "string") throw new Error("unexpected answer");
+      return { start_at: o.start_at, end_at: o.end_at, price: Number(o.price), replayed: o.replayed === true };
+    }),
     notes: (id) => call("booking_notes_list", () => db.rpc("booking_notes_list", { p_booking: id }), (d) => rows<DeskNote>(d).map((n) => ({ ...n, note_id: Number(n.note_id) }))),
     addNote: (id, body, req) => call("add_booking_note", () => db.rpc("add_booking_note", { p_booking: id, p_body: body, p_request: req }), (d) => {
       const n = Number(d); if (!Number.isFinite(n) || n <= 0) throw new Error("unexpected answer"); return n;

@@ -16,6 +16,7 @@ import { courtDay, hm } from "../../../lib/desk/calendar";
 import { addDays, dateIn, dayKey, midnightIn, timeIn } from "../../../lib/desk/format";
 import { checkInActions, deskErrorText } from "../../../lib/desk/checkIn";
 import { BookingNotes } from "../../../components/desk/BookingNotes";
+import { ShortenPanel } from "../../../components/desk/ShortenPanel";
 import { hoursFor } from "../../../lib/desk/calendar";
 import { color, space } from "../../../lib/theme";
 
@@ -50,6 +51,7 @@ function DeskBooking() {
   const lateReq = useRef<string>(Crypto.randomUUID());
   const [msg, setMsg] = useState<string | null>(null);
   const [moving, setMoving] = useState(false);
+  const [shortening, setShortening] = useState(false);
   const [moveTo, setMoveTo] = useState<number | null>(null);
   useEffect(() => { if (q.data?.kind === "error") d.onRefusal(q.data.message); }, [q.data]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -137,6 +139,9 @@ function DeskBooking() {
       {live && offers(club.rank, "booking_actions") ? (
         <>
           {!ended ? <Button variant="secondary" label={moving ? "Close the move" : "Move to another time"} onPress={() => setMoving(!moving)} /> : null}
+          {!ended && b.status === "confirmed" ? <Button variant="secondary" label={shortening ? "Close shortening" : "Shorten the booking"} onPress={() => setShortening(!shortening)} /> : null}
+          {shortening && !ended && b.status === "confirmed" ? <ShortenPanel b={b} grid={cl.slot_minutes} minMinutes={cl.min_booking_minutes} tz={tz}
+            onDone={(m) => { setShortening(false); setMsg(m); void qc.invalidateQueries({ queryKey: deskKey(d, "day") }); }} /> : null}
           {moving ? (
             <Card>
               <Text variant="strong">Same court, same length ({mins} min)</Text>
