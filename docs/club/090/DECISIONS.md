@@ -46,3 +46,12 @@ Until Paul decides, the rules that differ are isolated so that a decision is a s
   **Refused under `refused`:** everything else an admin could change, including renaming a club, its booking cap
   (`max_upcoming_bookings`), its images, and adding or removing staff directly (owners invite instead). Say if any of
   these should stay MatchSlot's.
+
+## Staff-proposed rescheduling (draft 0149, 10 Dec night): values in the draft, for Paul to confirm
+
+| # | Question | Draft value |
+|---|---|---|
+| D-RS1 | How long a proposal stays open | 24 h unless the desk says otherwise (10 min to 72 h), and never past the original booking's start or the proposed start |
+| D-RS2 | Does a proposal hold the proposed time? | No. Anyone may book it meanwhile; the acceptance then fails (`slot_taken`) and the original booking stays. (Holding it would block other players for up to 72 h.) |
+| D-RS3 | The club's prices change before the player accepts | The acceptance fails (`price_changed`); the desk proposes again at the new price. The player never accepts a price they were not shown. |
+| D-RS4 | Telling the player | Not wired in this draft: an in-app notice when a proposal is made, accepted, declined, failed or expired (push is off in 0.8.0). Follow-up. |
