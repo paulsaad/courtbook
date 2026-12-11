@@ -59,7 +59,8 @@ def client_names(names):
     pats = "\n".join(f'{q}{n}{q}' for n in names for q in ('"', "'", "`"))
     found, per = set(), {}
     for label, ref in TREES.items():
-        sha = git("rev-parse", "--short=8", ref).strip()
+        # this branch's own commit is not recorded (the document is part of that commit: it could never match itself)
+        sha = "this branch (HEAD)" if ref == "HEAD" else git("rev-parse", "--short=8", ref).strip()
         out = subprocess.run(["git", "-C", ROOT, "grep", "-hoF", "-f", "/dev/stdin", ref, "--", "src", "mobile"],
                              input=pats, capture_output=True, text=True).stdout
         got = {x.strip("\"'`") for x in out.split()}

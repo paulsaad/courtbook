@@ -40,7 +40,7 @@ case "${CONTROL:-}" in
   guard)     redef clubs_publish_guard "missing := club_publish_blockers(new.id);" "select string_agg(item, ', ') into missing from club_readiness_rows(new.id) where not ok;" ;;
   exempt)    redef clubs_new_club_record "new.in_service_before_090 := false; new.is_demo := false;" "null;"
              redef clubs_publish_guard "new.in_service_before_090 := false; new.is_demo := false;" "null;" ;;
-  demo)      redef clubs_onboarding_columns_guard "(new.in_service_before_090, new.is_demo) is distinct from (old.in_service_before_090, old.is_demo)" "new.in_service_before_090 is distinct from old.in_service_before_090" ;;
+  demo)      redef clubs_onboarding_columns_guard "(new.in_service_before_090, new.is_demo, new.fixture_generation, new.fixture_retired_at)" "(new.in_service_before_090, old.is_demo, new.fixture_generation, new.fixture_retired_at)" ;;
   od3)       redef club_member_rank_at_least "select auth.uid() is not null" "select club_rank_at_least(p_club, p_min) or auth.uid() is not null" ;;
   '') ;; *) echo "unknown control"; exit 2 ;;
 esac

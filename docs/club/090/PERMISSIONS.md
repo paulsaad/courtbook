@@ -23,7 +23,9 @@ browser by `portal.sh`.
 | Refund handed back, waiver, adjustment, corrections | — | — (D-M1 grants reading only) | ✓ (reason required) | — (never) | — |
 | Courts, hours, prices, club details, photos | — | ✓ | ✓ | only a NEW club before approval (onboarding assistance, logged); otherwise — | — |
 | Close courts for a period | — | ✓ | ✓ | — | — |
-| Desk drawers, the desk ledger, customers' money history, staff close (internal club money) | own drawer / per booking | ✓ | ✓ | — (OD-3) | — |
+| Desk drawers, the desk ledger, customers' money history, staff close (internal club money) | own drawer / per booking, the last 93 club days; own staff close today | ✓ the last 93 club days | ✓ any day (≤ 93 days per period) | — (OD-3) | — |
+| Remove a walk-in guest's details on request (WS2) | — | ✓ | ✓ | ✓ (privacy requests that reach MatchSlot; logged) | — |
+| A retired device-test fixture club (dfx-090-club.1) | — | — | — | — (excluded from every read and list) | — |
 | Platform money: online payments and fees, refunds due online, settlements | — | — | ✓ (own club) | ✓ (OD-3) | — |
 | Record a payout (MatchSlot → club) | — | — | — | off for the pilot (`payouts_disabled`) | — |
 | Team: invite, change role, remove | — | reception only | ✓ (club keeps one owner) | — | — |
@@ -53,3 +55,10 @@ Notes
   call); the website shows the refusal, not stale success.
 - The managers' 93-day money window is counted in the club's days, not the server's UTC date. Tests P4z, S1, S1b, S2;
   control `utcday` fails it.
+- Review of #435 round 2 (WS3): ONE rule decides every read of a club's internal money, `club_money_day_visible`
+  (0141): owner any day; manager or receptionist the last 93 club days (never more, whatever the setting says);
+  anybody else never. A refusal outside the window is `outside_money_window` (no longer `forbidden`); in a customer's
+  history the visit stays and its paid/owed/owed back are hidden (`money_hidden`). The overview's money for an old
+  day was the bypass the review found (`club_overview` p_day). The booking's agreed price is booking terms, not money
+  history. Proved for seven callers × five club days × eight reads by `money_visibility.sh`; the CSV by `portal.mjs` C2/C3.
+- Consequence to confirm (decision PD-M2): a debt older than 93 club days is not visible to the desk; the owner collects it.

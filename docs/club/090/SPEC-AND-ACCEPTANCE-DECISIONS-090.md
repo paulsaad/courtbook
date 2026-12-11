@@ -75,6 +75,13 @@ Before MatchSlot approves a NEW club, a platform administrator may configure its
 | A-S-3 | Approval, `admin_set_club_published` and the direct update give one readiness answer, owner included for a new club; a running court removal is counted | `setup_boundaries.sh` D3–D5; `setup_races.sh` R3, R4; controls `guard`, `nolock2` |
 | A-S-4 | No admin path to a club role: no self-assignment as owner, no self-approved transfer, no staff rows | `setup_boundaries.sh` P1–P5; control `selfowner` |
 | A-OD3-1 | The club's internal money is refused to an admin who is not a member (also one who manages another club), to another club's staff and in direct table reads; platform money reads work | `setup_boundaries.sh` F1–F6; `access_matrix.sh`; `portal.sh` C0; control `od3` |
+| A-R2-1 | Forged exemption, demo flag, approval or publication on a club created by a signed-in admin: all reset; an ownerless new club cannot be approved or published; the demo flag and the exemption cannot be changed by a signed-in caller | `setup_boundaries.sh` X1–X7; controls `exempt`, `demo` |
+| A-R2-2 | Approval and publication against concurrent inserts, updates, deletes and role changes: no set-up write commits after the approval, no deadlock | `setup_races.sh` R1–R9 (control `forupdate`), `setup_stress.sh` (I1–I4, 0 deadlocks) |
+| A-R2-3 | Every internal-money read applies the one visibility rule for seven callers and five club days; the CSV equals the report | `money_visibility.sh` (controls `overview`, `ledger`); `portal.mjs` C2, C3 |
+| A-R2-4 | No note can restore identifying text after an account closure (either order); a guest's removal request erases names, phones, notes and ledger reasons and keeps every amount; the ledger stays append-only | `booking_notes.sh` N13–N15 (control `noremoved`); `privacy.sh` (controls `noflag`, `wide`) |
+| A-R2-5 | 0144 fails at any stage but the last, on a missing helper and on an unintended grant | `helper_grants_strict.sh` H1–H5 |
+| A-R2-6 | The reception's operations against each other (payments, cancellation, shortening, no-show/arrival, move, retries) and two-drawer reconciliation | `reception.sh` RX1–RX7 |
+| A-R2-7 | dfx-090-club.1: load, verify, lane isolation, retirement (excluded from every read), interruption, repeatability | `dfx090.sh` (controls `nogate`, `nopolicy`) |
 | A-PAY-1 | Payout recording refused while the switch is off; the infrastructure works when it is on | `setup_boundaries.sh` F7, F8; `run.sh` 105w0 |
 
 ### Paul, on his phone and the website (with device acceptance; nothing is activated on staging or live for this)
@@ -85,3 +92,5 @@ Before MatchSlot approves a NEW club, a platform administrator may configure its
 | P-D2 | As a manager, open Reports, choose the last 90 days, and look at the money table and its CSV | Money is shown for the whole period; no refund, waiver or adjustment button is offered |
 | P-D3 | As a receptionist, search Customers for a customer's phone number | The customer is found with their phone; a customer who only booked at another club is not found |
 | P-D4 | As the admin, try to approve or publish a new test club that has no owner | Refused, naming the missing owner; the onboarding overview lists the club as waiting for an owner |
+| P-D5 | As a manager, open Money and go back to a day more than 93 days ago (‹ repeatedly, or a date in the address) | "Shown to the owner only"; no figures. As the owner, the same day shows its money |
+| P-D6 | As a manager, open a walk-in customer you created for this test, remove their details (reference and reason), then search for them | The customer is gone from Customers; their old visits still count in Reports; a note cannot be added to those bookings |

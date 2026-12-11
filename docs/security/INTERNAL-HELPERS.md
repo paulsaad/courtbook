@@ -9,7 +9,7 @@ Client code searched (any quoted function name in `src/` or `mobile/`, dynamic c
 - int/pilot-26nov-staging `568006c0`: 215 function names
 - staging website `62c3fefb`: 215 function names
 - candidate 9 `56e79127`: 215 function names
-- club/090-portal `f43e2cf3`: 256 function names
+- club/090-portal `this branch (HEAD)`: 258 function names
 - club/090-native `888e8d0a`: 265 function names
 
 Functions in `public` (not from an extension): 499. Executable today by anon or authenticated: 281.

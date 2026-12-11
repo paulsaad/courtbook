@@ -558,6 +558,27 @@ try {
     const rows = (await r.text()).trim().split(/\r\n/).slice(1).map((l) => l.split(","));
     ok("C3 manager, 94–100 days back: the usage rows come, every money cell is empty (D-M1, WS3)", r.status() === 200 && rows.length === 7 && rows.every((c) => c.slice(6).every((x) => x === "")), `HTTP ${r.status()} ${rows.length} rows`);
     await ctx.close(); }
+  // WS2: a walk-in guest's removal request from the Customers page (a manager); the database decides
+  { sql(`set session_replication_role = replica; insert into bookings (club_id, court_id, start_at, end_at, status, source, guest_name, guest_phone, price_usd, cancel_cutoff_hours)
+         select c.id, k.id, ((now() at time zone 'Asia/Beirut')::date - 50 + time '07:00') at time zone 'Asia/Beirut', ((now() at time zone 'Asia/Beirut')::date - 50 + time '08:00') at time zone 'Asia/Beirut',
+                'confirmed', 'staff', 'Zz Privacy Guest', '+44 7700 900555', 0, 6 from clubs c join courts k on k.club_id = c.id where c.slug = 'cedars' order by k.sort limit 1`);
+    const { ctx, page } = await as("manager", 390, 844); await go(page, "/staff/cedars/customers?q=privacy");
+    await page.getByRole("link", { name: /Zz Privacy Guest/ }).first().click(); await page.waitForLoadState("networkidle");
+    await page.getByText("Remove this customer's details").click();
+    const f = page.getByRole("form", { name: "Remove this customer's details" });
+    await f.getByLabel("Request reference").fill("REQ-PORTAL-1"); await f.getByLabel("How it was made").fill("asked at the desk, identity checked");
+    await f.getByRole("button", { name: "Remove their details" }).click();
+    await page.getByRole("status").waitFor({ timeout: 10000 }).catch(() => {});
+    const said = await page.getByRole("status").innerText().catch(() => "");
+    ok("G-UI a manager removes a walk-in guest's details from Customers: confirmed in words; the name and phone are gone; the request is recorded without them",
+      /^Removed: the name and phone are gone from 1 booking/.test(said) && sql("select count(*) from bookings where guest_name = 'Zz Privacy Guest'") === "0"
+      && sql("select count(*) from customer_removal_requests where reference = 'REQ-PORTAL-1' and bookings = 1") === "1", said);
+    await shot(page, "phone-customer-removed"); await ctx.close(); }
+  { const { ctx, page } = await as("reception", 390, 844); await go(page, "/staff/cedars/customers?q=walk");
+    const link = page.getByRole("link").filter({ hasText: /walk/i }).first();
+    if (await link.count()) { await link.click(); await page.waitForLoadState("networkidle"); }
+    ok("G-UI2 a receptionist is not offered the removal", (await page.getByText("Remove this customer's details").count()) === 0);
+    await ctx.close(); }
 } finally { await browser.close(); }
 console.log(`\n${n} checks, ${fails} failed\nshots: ${SHOTS}`);
 console.log(fails ? "CLUB PORTAL JOURNEYS: FAIL" : "CLUB PORTAL JOURNEYS: PASS");
