@@ -123,7 +123,11 @@ revoke all on function assert_club_editor_as(uuid, uuid) from public, anon, auth
 create or replace function club_keeps_an_owner() returns trigger language plpgsql security definer set search_path = public as $$
 declare c uuid := coalesce(old.club_id, new.club_id);
 begin
-  if exists (select 1 from clubs where id = c and active) and not exists (select 1 from club_staff where club_id = c and role = 'owner') then
+  -- only a change that takes an owner away (removal, or a role change away from owner) can leave the club without one.
+  -- (11 Dec: the first version refused ANY member change in an active club with no owner, and every club is ownerless
+  -- right after this migration until its first owner is assigned: removing a former employee was impossible there.)
+  if old.role = 'owner' and (tg_op = 'DELETE' or new.role is distinct from 'owner' or new.club_id is distinct from old.club_id)
+     and exists (select 1 from clubs where id = c and active) and not exists (select 1 from club_staff where club_id = c and role = 'owner') then
     raise exception 'last_owner';
   end if;
   return null;
