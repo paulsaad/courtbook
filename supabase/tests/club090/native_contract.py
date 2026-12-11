@@ -33,6 +33,7 @@ OPS = {
     "Booking lifecycle (desk)": ["staff_book_req", "desk_request_outcome", "desk_withdraw_request", "staff_book", "quote_move",
                                  "move_booking_priced", "club_cancel_booking", "mark_arrived", "undo_arrived", "mark_no_show", "undo_no_show"],
     "Court time": ["staff_block", "staff_block_series", "staff_end_block_series", "club_set_hours"],
+    "Booking notes (draft 0145)": ["add_booking_note", "booking_notes_list", "withdraw_booking_note"],
     "Money": ["my_cash_session", "open_cash_session", "close_cash_session", "record_reception_payment", "void_reception_payment",
               "owner_money_entry", "club_money_day"],
 }
@@ -65,6 +66,10 @@ NOTES = {
     "move_booking_priced": {"note": "Pass what the desk's screen showed (seen court/start/end) and the price quote_move gave; refused booking_changed_elsewhere / price_changed if either moved meanwhile."},
     "mark_arrived": {"idem": "Idempotent: a second call returns the first arrival time.", "time": "Only on the booking's own club-local day (not_today)."},
     "mark_no_show": {"time": "Undo window: app setting club090.no_show_undo_hours (proposed 24 h, decision D-N1)."},
+    "add_booking_note": {"idem": "Idempotent by p_request: the same request again returns the first note's id; another booking, author or length under it: request_conflict.",
+                         "note": "Desk-only: never returned by any player-facing call. 1 to 500 characters after trimming; at most 50 live notes per booking."},
+    "booking_notes_list": {"note": "Oldest first; withdrawn or purged notes come without their text (body null) but with who and when."},
+    "withdraw_booking_note": {"idem": "Idempotent: withdrawing a withdrawn note does nothing.", "time": "Its author within 24 h (database clock); an owner at any time: too_late_ask_owner otherwise."},
     "record_reception_payment": {"idem": "Idempotent by p_request (with the same booking, amount and method): the first answer, replayed=true. Another amount or method under the same id: request_conflict.",
                                  "money": "Integer cents. p_seen_outstanding_cents and p_seen_ledger_rev are what the desk's screen showed; refused if the booking's money moved meanwhile.", "note": "Cash needs the caller's open drawer (no_open_session); card never names a drawer."},
     "void_reception_payment": {"idem": "Idempotent by p_request: the same void again returns the original void.", "time": "Within 24 h and while its drawer is open; later: too_late_ask_owner / session_closed_ask_owner."},
