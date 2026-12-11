@@ -4,6 +4,7 @@
 # refusal such as more_than_owed still means the gate let the caller in). Expected: through exactly when the caller's
 # rank at Cedars reaches the path's minimum; never for anon, a player or another club's staff. Platform admin: reads
 # through; changes through only while D-A1 is the draft value (admin_club_changes allowed), and refused when set to
+# (money writes — payments, drawers, waivers, refunds — are refused to a platform admin in every mode: WS23, 11 Dec);
 # refused. Scratch copy of club090. LOCAL ONLY.
 #   PSQL="sudo -u postgres psql" bash supabase/tests/club090/access_matrix.sh
 set -u
@@ -50,11 +51,11 @@ PATHS=(
   "club_setup_preview|2|read|select count(*) from club_setup_preview('$CED', 1)"
   "club_access_log_list|3|read|select count(*) from club_access_log_list('$CED', 10, null)"
   "club_period_report (money, 30 days)|3|read|select count(*) from club_period_report('$CED', $D - 29, $D)"
-  "record_reception_payment|1|change|select * from record_reception_payment('$B', 100, 'card', gen_random_uuid(), $BO, $BR)"
-  "open_cash_session|1|change|select open_cash_session('$CED', 0)"
+  "record_reception_payment|1|money|select * from record_reception_payment('$B', 100, 'card', gen_random_uuid(), $BO, $BR)"
+  "open_cash_session|1|money|select open_cash_session('$CED', 0)"
   "create_club_invitation (reception)|2|change|select create_club_invitation('$CED', 'receptionist', 'matrix')"
-  "owner_money_entry (waiver)|3|change|select owner_money_entry('$B', 'waiver', 100, null, 'matrix', gen_random_uuid())"
-  "owner_money_entry (refund)|3|change|select owner_money_entry('${RB:-$B}', 'refund', 100, 'cash', 'matrix', gen_random_uuid())"
+  "owner_money_entry (waiver)|3|money|select owner_money_entry('$B', 'waiver', 100, null, 'matrix', gen_random_uuid())"
+  "owner_money_entry (refund)|3|money|select owner_money_entry('${RB:-$B}', 'refund', 100, 'cash', 'matrix', gen_random_uuid())"
   "club_set_role|3|change|select club_set_role('$CED', 'c9000000-0000-4000-8000-00000000a003', 'manager')"
   # review 10 Dec (B1): every other way an admin could change Cedars. 99 = no club rank is enough (MatchSlot only).
   "set_club_contact|2|change|select set_club_contact('$CED', '+961 3 000000', null)"
@@ -99,6 +100,7 @@ for admin_mode in allowed refused missing Allowed; do
       err=$(call "$who" "$sql" "${mode:-user}")
       if gate "$err"; then got=refused; else got=through; fi
       if [ "$kind" = none ]; then want=refused
+      elif [ "$who" = admin ] && [ "$kind" = money ]; then want=refused     # WS23: never a platform admin, whatever D-A1 says
       elif [ "$who" = admin ]; then want=$([ "$kind" != change ] || [ "$admin_mode" = allowed ] && echo through || echo refused)
       else want=$([ "${RANK[$who]}" -ge "$min" ] && echo through || echo refused); fi
       n=$((n+1)); [ "$got" = "$want" ] || { f=$((f+1)); echo "FAIL $label as $who (admin changes $admin_mode): wanted $want, got $got${err:+ ($err)}"; }
